@@ -1,0 +1,31 @@
+# The tests the "determinism" gate runs, for scripts/check.sh and
+# scripts/check.ps1 alike: a crate, then a test of its library by its whole
+# path. Each runs its work on one thread and on eight and holds the two the
+# same, asserting it was given as many as it asked for; the golden ones also
+# hold whole programs to the SHA-256 recorded for each (decision 0043). The
+# drop-cutter's, the morph's and pass ordering's do no parallel work: theirs
+# is the same answer however often and wherever it is asked.
+camcraft-core run::tests::bounded_runs_are_deterministic
+camcraft-core run::tests::adaptive_runs_are_deterministic
+camcraft-core run::tests_surfaces::grouped_runs_are_deterministic
+camcraft-core run::tests_surfaces::grouped_scallops_are_deterministic
+camcraft-core run::tests_surfaces::grouped_contours_are_deterministic
+camcraft-core cutter::dropcutter::tests::is_deterministic
+camcraft-core strategy::scallop::tests::is_deterministic
+camcraft-core strategy::spiral_3d::tests::is_deterministic
+camcraft-core strategy::grain_finish::tests::a_dish_is_lines_then_one_ring
+camcraft-core strategy::waterline::tests::is_deterministic
+camcraft-core strategy::morph::tests::is_deterministic
+camcraft-core strategy::ramp::tests::is_deterministic
+camcraft-core strategy::pencil::tests::is_deterministic
+camcraft-core strategy::project::tests::is_deterministic
+camcraft-core strategy::morph_curves::tests::is_deterministic
+camcraft-core arrange::tests::is_deterministic
+camcraft-core path::ordering::tests::ordering_is_deterministic
+camcraft-session golden::rail_jig_programs
+camcraft-session golden::sheet_programs
+camcraft-session golden::ops_3d_programs
+camcraft-session golden::passes_programs
+camcraft-session golden::dish_programs
+camcraft-session golden::grain_programs
+camcraft-session golden::slotted_programs

@@ -1,0 +1,336 @@
+//! A job file of an older format, read as this build's: step by step, on its
+//! TOML, before it is read as a job.
+//!
+//! What a file of format N means never changes. Its defaults are part of the
+//! format: a setting a file leaves out has the value format N gave it, which
+//! `crates/camcraft-core/job-defaults/version-N.txt` records and the test in
+//! `job/defaults.rs` holds the code to. So a
+//! change to what a file means, a default changed, a setting renamed or
+//! restructured, or a new setting whose default cuts otherwise than files
+//! did without it, is a new format: [`JOB_VERSION`] goes up by one and a step
+//! is added here that reads a file of the old format as the new one, so that
+//! it cuts as it did.
+//!
+//! Reading a file ([`migrate`]): its version first; a file newer than this
+//! build is refused, naming both formats; an older one is taken through every
+//! step from its format to this build's, one at a time, each setting
+//! `version` to the format it reads the file as; then it is read as a job.
+//! The file itself is not touched: it is written again, in this build's
+//! format, only when it is saved.
+//!
+//! # Writing a step
+//!
+//! A step is a function from the file's TOML as format N leaves it to the
+//! same file as format N + 1 says it, `STEPS[N - 1]`:
+//!
+//! - **A default changed.** The step writes the old default wherever a file
+//!   of format N leaves the setting out, so the file cuts as it did, and
+//!   leaves it alone wherever the file gives it. A default of an operation's
+//!   section goes into every operation, the section made where the file has
+//!   none ([`keep_default`]); one of a strategy's own settings only into the
+//!   operations of that strategy:
+//!
+//!   ```
+//!   # use camcraft_core::job::migrate::{keep_default, operations_mut};
+//!   /// Format 1 to 2: the ramp angle a file leaves out went from 2° to 3°.
+//!   fn ramp_angle_was_two(file: &mut toml::Table) -> Result<(), String> {
+//!       for op in operations_mut(file) {
+//!           keep_default(op, &["linking", "ramp_angle"], 2.0.into())?;
+//!       }
+//!       Ok(())
+//!   }
+//!   ```
+//!
+//! - **A setting renamed or restructured.** The step moves or rewrites it,
+//!   and only where the file has it.
+//! - **A setting added** whose default cuts as files did without it needs no
+//!   step and no new format: the defaults are recorded again for the same
+//!   format, saying so. One whose default cuts otherwise is a default
+//!   changed: the step writes, wherever the file leaves it out, the value
+//!   that cuts as before.
+//!
+//! A step says what it could not do as an error, which refuses the file
+//! naming the format it was read from; it never guesses. Each step has a
+//! test of its own that a file of the old format reads, after it, as the
+//! same job.
+
+use super::{JOB_VERSION, JobError};
+
+/// One step: a file of a format read as the next.
+pub type Step = fn(&mut toml::Table) -> Result<(), String>;
+
+/// The formats this build reads, and the steps between them.
+#[derive(Debug, Clone, Copy)]
+pub struct Formats<'a> {
+    /// The oldest format read.
+    pub oldest: u32,
+    /// `steps[i]` reads a file of format `oldest + i` as `oldest + i + 1`.
+    pub steps: &'a [Step],
+}
+
+impl Formats<'_> {
+    /// The format the last step reads a file as: this build's, for
+    /// [`FORMATS`].
+    pub fn current(&self) -> u32 {
+        let steps = u32::try_from(self.steps.len()).unwrap_or(u32::MAX);
+        self.oldest.saturating_add(steps)
+    }
+}
+
+/// The steps from each older format to the next, oldest first. Format 1 is
+/// the first, so there are none yet.
+const STEPS: &[Step] = &[];
+
+/// Every format this build reads, from format 1 to [`JOB_VERSION`].
+pub const FORMATS: Formats<'static> = Formats {
+    oldest: 1,
+    steps: STEPS,
+};
+
+// A format with no step to it, or a step to none.
+const _: () = assert!(STEPS.len() + 1 == JOB_VERSION as usize);
+
+/// Read the TOML of job file `file` as this build's format: unchanged if it
+/// is, taken through every step from its format to this one if it is older.
+/// Says the format it was read from when it was older, and refuses one newer
+/// than this build. A file whose version is not a whole number is left for
+/// reading it as a job to refuse.
+pub fn migrate(file: &mut toml::Table) -> Result<Option<u32>, JobError> {
+    migrate_by(file, &FORMATS)
+}
+
+/// [`migrate`] with `formats` for the ones this build reads: for a test that
+/// drives a made-up old format through a made-up step.
+pub fn migrate_by(file: &mut toml::Table, formats: &Formats<'_>) -> Result<Option<u32>, JobError> {
+    let current = formats.current();
+    let Some(version) = file
+        .get("version")
+        .and_then(toml::Value::as_integer)
+        .and_then(|v| u32::try_from(v).ok())
+    else {
+        return Ok(None);
+    };
+    if version > current {
+        return Err(JobError::NewerVersion {
+            file: version,
+            build: current,
+        });
+    }
+    if version < formats.oldest {
+        return Err(JobError::UnsupportedVersion(version));
+    }
+    let mut at = version;
+    for step in formats
+        .steps
+        .iter()
+        .skip((version - formats.oldest) as usize)
+    {
+        step(file).map_err(|why| JobError::Migration {
+            from: version,
+            at,
+            why,
+        })?;
+        at += 1;
+        file.insert("version".into(), i64::from(at).into());
+    }
+    Ok((version < current).then_some(version))
+}
+
+/// Every setup of job file `file`, as tables.
+pub fn setups_mut(file: &mut toml::Table) -> impl Iterator<Item = &mut toml::Table> {
+    tables_mut(file.get_mut("setup"))
+}
+
+/// Every operation of every setup of job file `file`, as tables, in order.
+pub fn operations_mut(file: &mut toml::Table) -> impl Iterator<Item = &mut toml::Table> {
+    setups_mut(file).flat_map(|setup| tables_mut(setup.get_mut("operation")))
+}
+
+/// The tables of an array of tables, if `value` is one.
+fn tables_mut(value: Option<&mut toml::Value>) -> impl Iterator<Item = &mut toml::Table> {
+    value
+        .and_then(toml::Value::as_array_mut)
+        .into_iter()
+        .flatten()
+        .filter_map(toml::Value::as_table_mut)
+}
+
+/// Write `value` at `path` in `table` where the file leaves it out, making
+/// the tables on the way where it has none: an old format's default kept for
+/// a file of it. Where the file gives it, it is left as given. Says so where
+/// something on the way is not a table.
+pub fn keep_default(
+    table: &mut toml::Table,
+    path: &[&str],
+    value: toml::Value,
+) -> Result<(), String> {
+    let Some((last, on_the_way)) = path.split_last() else {
+        return Err("no setting named".into());
+    };
+    let mut at = table;
+    for key in on_the_way {
+        at = at
+            .entry(*key)
+            .or_insert_with(|| toml::Value::Table(toml::Table::new()))
+            .as_table_mut()
+            .ok_or_else(|| format!("`{key}` is not a table"))?;
+    }
+    at.entry(*last).or_insert(value);
+    Ok(())
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::float_cmp
+)]
+mod tests {
+    use super::*;
+
+    /// A made-up format 1 to 2: the ramp angle a file left out was 2°, and is
+    /// 3° in format 2; and the job's `tol` is `tolerance`.
+    fn one_to_two(file: &mut toml::Table) -> Result<(), String> {
+        if let Some(tol) = file.remove("tol") {
+            file.insert("tolerance".into(), tol);
+        }
+        for op in operations_mut(file) {
+            keep_default(op, &["linking", "ramp_angle"], 2.0.into())?;
+        }
+        Ok(())
+    }
+
+    /// A made-up format 2 to 3, which says it was there.
+    fn two_to_three(file: &mut toml::Table) -> Result<(), String> {
+        file.insert("three".into(), true.into());
+        Ok(())
+    }
+
+    fn refuses(_: &mut toml::Table) -> Result<(), String> {
+        Err("a pass it cannot read".into())
+    }
+
+    const MADE_UP: Formats<'static> = Formats {
+        oldest: 1,
+        steps: &[one_to_two, two_to_three],
+    };
+
+    fn file(text: &str) -> toml::Table {
+        toml::from_str(text).unwrap()
+    }
+
+    const OLD: &str = "version = 1\ntol = 0.02\n\
+        [[setup]]\nname = \"s\"\n\
+        [[setup.operation]]\nname = \"left out\"\nstrategy = \"parallel\"\n\
+        [[setup.operation]]\nname = \"given\"\nstrategy = \"parallel\"\n\
+        linking = { ramp_angle = 5.0 }\n";
+
+    /// A file of an old format goes through every step from its format to
+    /// the newest, in order, each saying the format it reads it as; the old
+    /// default is written where it was left out, and only there, and what
+    /// was renamed is moved.
+    #[test]
+    fn an_old_format_is_read_step_by_step() {
+        let mut f = file(OLD);
+        assert_eq!(migrate_by(&mut f, &MADE_UP), Ok(Some(1)));
+        assert_eq!(f["version"].as_integer(), Some(3));
+        assert_eq!(f["tolerance"].as_float(), Some(0.02));
+        assert!(!f.contains_key("tol"));
+        assert_eq!(f["three"].as_bool(), Some(true));
+        let angles: Vec<Option<f64>> = operations_mut(&mut f)
+            .map(|op| op["linking"]["ramp_angle"].as_float())
+            .collect();
+        assert_eq!(angles, [Some(2.0), Some(5.0)]);
+
+        // From format 2, the second step alone.
+        let mut f = file("version = 2\ntol = 0.02\n");
+        assert_eq!(migrate_by(&mut f, &MADE_UP), Ok(Some(2)));
+        assert_eq!(f["version"].as_integer(), Some(3));
+        assert!(f.contains_key("tol"), "the first step is not run again");
+    }
+
+    /// A file of the newest format is left as it is, and said to be.
+    #[test]
+    fn the_newest_format_is_left_alone() {
+        let mut f = file("version = 3\ntol = 0.02\n");
+        let before = f.clone();
+        assert_eq!(migrate_by(&mut f, &MADE_UP), Ok(None));
+        assert_eq!(f, before);
+    }
+
+    /// A file newer than the build is refused, naming both formats; one
+    /// older than the oldest, or a step that cannot read it, is refused too.
+    #[test]
+    fn what_cannot_be_read_is_refused() {
+        let err = migrate_by(&mut file("version = 4\n"), &MADE_UP).unwrap_err();
+        assert_eq!(err, JobError::NewerVersion { file: 4, build: 3 });
+        let said = err.to_string();
+        assert!(
+            said.contains("format 4") && said.contains("format 3"),
+            "{said}"
+        );
+        assert!(said.contains("newer camcraft"), "{said}");
+        assert_eq!(
+            migrate_by(&mut file("version = 0\n"), &MADE_UP),
+            Err(JobError::UnsupportedVersion(0))
+        );
+        let failing = Formats {
+            oldest: 1,
+            steps: &[one_to_two, refuses],
+        };
+        assert_eq!(
+            migrate_by(&mut file(OLD), &failing),
+            Err(JobError::Migration {
+                from: 1,
+                at: 2,
+                why: "a pass it cannot read".into()
+            })
+        );
+    }
+
+    /// This build reads format 1 to its own, and a file of its own is left
+    /// as it is.
+    #[test]
+    fn this_build_reads_its_own_format() {
+        assert_eq!((FORMATS.oldest, FORMATS.current()), (1, JOB_VERSION));
+        let mut f = file(&format!("version = {JOB_VERSION}\n"));
+        assert_eq!(migrate(&mut f), Ok(None));
+        assert_eq!(
+            migrate(&mut file(&format!("version = {}\n", JOB_VERSION + 1))),
+            Err(JobError::NewerVersion {
+                file: JOB_VERSION + 1,
+                build: JOB_VERSION
+            })
+        );
+    }
+
+    /// An old default is kept only where the file leaves it out, the tables
+    /// on the way made; something on the way that is not a table is said.
+    #[test]
+    fn an_old_default_is_kept_where_it_was_left_out() {
+        let mut op = file("name = \"o\"\n");
+        keep_default(
+            &mut op,
+            &["passes", "holder", "shank_clearance"],
+            1.0.into(),
+        )
+        .unwrap();
+        assert_eq!(
+            op["passes"]["holder"]["shank_clearance"].as_float(),
+            Some(1.0)
+        );
+        keep_default(
+            &mut op,
+            &["passes", "holder", "shank_clearance"],
+            2.0.into(),
+        )
+        .unwrap();
+        assert_eq!(
+            op["passes"]["holder"]["shank_clearance"].as_float(),
+            Some(1.0)
+        );
+        let mut op = file("linking = { leads = false }\n");
+        assert!(keep_default(&mut op, &["linking", "leads", "sweep"], 90.0.into()).is_err());
+    }
+}

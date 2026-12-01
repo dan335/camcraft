@@ -1,0 +1,48 @@
+[package]
+name        = "camcraft-gui"
+description = "camcraft desktop app: open a part and a job, run it, see what will be cut."
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+repository.workspace   = true
+authors.workspace      = true
+
+[[bin]]
+name = "camcraft-gui"
+path = "src/main.rs"
+
+[dependencies]
+camcraft-core.workspace    = true
+camcraft-geom.workspace    = true
+camcraft-sim.workspace     = true
+camcraft-session.workspace = true
+bytemuck.workspace         = true
+# camcraft's config folder, where palette files are kept (`ui::themes`).
+directories.workspace      = true
+eframe = { workspace = true, features = ["persistence"] }
+egui_extras.workspace      = true
+glam.workspace             = true
+# The operating system's file dialogs, and what waits on their answers.
+pollster.workspace         = true
+rayon.workspace            = true
+rfd.workspace              = true
+serde.workspace            = true
+# The job's settings as a job file has them, to tell a form's changed
+# ones from its defaults (`ui::defaults`).
+toml.workspace = true
+egui_kittest = { workspace = true, optional = true }
+image = { version = "0.25", default-features = false, features = ["png"], optional = true }
+
+[dev-dependencies]
+# wgpu's own shader compiler, the version wgpu builds with: the shaders are
+# parsed and validated by the ordinary tests, not first by a GPU at run time.
+naga = { version = "30.0.1", features = ["wgsl-in"] }
+
+[features]
+# Renders real UI headlessly to PNGs under target/ui-snapshots. Off by default:
+# the snapshot harness is a long compile, and the tests need a GPU adapter.
+ui-snapshots = ["dep:egui_kittest", "dep:image"]
+
+[lints]
+workspace = true

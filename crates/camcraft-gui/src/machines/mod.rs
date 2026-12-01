@@ -1,0 +1,641 @@
+//! The machine library: the person's own machines, as the tool library holds
+//! their tools ([decision 0055]).
+//!
+//! It opens in a window inside the app and manages only the library. A setup
+//! chooses its machine on its Post tab, which copies it into the job, never
+//! links it ([`choice`]), so a job still checks and times what it was verified
+//! with after the library changes.
+//!
+//! The machines are listed on the left, the person's own and under them the
+//! System machines, built in, which cannot be changed and are copied out of.
+//! The one selected is edited in place on the right ([`editor`]): what it is,
+//! its spindle's nose with a drawing of it holding a bit, and how it moves. The
+//! library saves itself whenever an edit is finished and every machine checks
+//! clean, to the user's app-data folder beside the tool library
+//! (`camcraft_session::library::machines`). What an edit does to the library,
+//! apart from how it is drawn, is in [`library`].
+//!
+//! [decision 0055]: ../../../../docs/decisions/0055-a-library-of-machines.md
+
+pub mod choice;
+pub mod editor;
+mod library;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+mod tests;
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use camcraft_core::job::Machine;
+use camcraft_session::library::machines::{MachineLibrary, machine_library_path};
+use eframe::egui;
+
+use crate::help::Help;
+use crate::help::topics::machine as topics;
+use crate::tools::manager::short_path;
+use crate::ui::measure::Measure;
+use crate::ui::theme;
+use crate::ui::widgets::{self, Icon, Level, Size, Variant, list_row_background};
+use crate::undo::Edited;
+
+use editor::machine_fields;
+
+/// Why a System machine cannot be changed, and what to do instead.
+const LOCKED: &str = "The System machines can't be changed; copy one to your machines to change it";
+
+/// What copying a System machine out is called.
+const COPY_OUT: &str = "Copy to my machines";
+
+/// A machine in the list: one of the person's, or one of the System ones, by
+/// name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Which {
+    /// One of the person's own.
+    Mine(String),
+    /// One of the System machines.
+    System(String),
+}
+
+impl Which {
+    fn name(&self) -> &str {
+        match self {
+            Self::Mine(n) | Self::System(n) => n,
+        }
+    }
+}
+
+/// The last thing that happened, for the status bar.
+#[derive(Debug, Clone, PartialEq)]
+struct Said {
+    level: Level,
+    text: String,
+}
+
+impl Said {
+    fn ok(text: String) -> Self {
+        Self {
+            level: Level::Ok,
+            text,
+        }
+    }
+
+    fn err(text: String) -> Self {
+        Self {
+            level: Level::Err,
+            text,
+        }
+    }
+}
+
+/// Something done to a machine in the list, applied once it has been drawn.
+enum ListAction {
+    Select(Which),
+    Rename(String),
+    Duplicate(Which),
+    Delete(Which),
+}
+
+/// The machine library window's state.
+pub struct MachineManager {
+    /// Whether its window is showing.
+    pub open: bool,
+    /// How lengths and speeds are shown; the machines stay in millimetres.
+    pub measure: Measure,
+    library_path: Option<PathBuf>,
+    library: Edited<BTreeMap<String, Machine>>,
+    library_error: Option<String>,
+    /// Why the library's last edits could not be saved: tried again once
+    /// another edit lands, not every frame.
+    library_unsaved: Option<String>,
+    /// The built-in machines, in their order.
+    system: Vec<(&'static str, Machine)>,
+    /// The machine being edited.
+    selected: Option<Which>,
+    name_buffer: String,
+    /// The name field takes the keyboard next frame, as for a new machine.
+    focus_name: bool,
+    message: Option<Said>,
+    /// Closing was asked for with unsaved changes.
+    closing: bool,
+}
+
+impl MachineManager {
+    /// A manager for the user's own library.
+    pub fn new() -> Self {
+        match machine_library_path() {
+            Ok(path) => Self::with_library(path),
+            Err(e) => {
+                let mut m = Self::with_library(PathBuf::new());
+                m.library_path = None;
+                m.library_error = Some(e.to_string());
+                m
+            }
+        }
+    }
+
+    /// A manager for the library at `path`.
+    pub fn with_library(path: PathBuf) -> Self {
+        let (library, library_error) = match MachineLibrary::load(&path) {
+            Ok(lib) => (lib, None),
+            Err(e) => (MachineLibrary::default(), Some(e.to_string())),
+        };
+        Self {
+            open: false,
+            measure: Measure::default(),
+            library_path: Some(path),
+            library: Edited::new(library.machines),
+            library_error,
+            library_unsaved: None,
+            system: camcraft_session::builtin_machines(),
+            selected: None,
+            name_buffer: String::new(),
+            focus_name: false,
+            message: None,
+            closing: false,
+        }
+    }
+
+    /// What a setup's machine is chosen from besides the job's own: the
+    /// person's machines as they stand, and the System ones.
+    pub fn libraries(&self) -> choice::Libraries<'_> {
+        choice::Libraries {
+            library: &self.library.edited,
+            system: &self.system,
+        }
+    }
+
+    fn system_machine(&self, name: &str) -> Option<&Machine> {
+        self.system
+            .iter()
+            .find_map(|(n, m)| (*n == name).then_some(m))
+    }
+
+    fn select(&mut self, which: Option<Which>) {
+        self.name_buffer = which
+            .as_ref()
+            .map(|w| w.name().to_string())
+            .unwrap_or_default();
+        self.selected = which;
+    }
+
+    fn selected_machine(&self) -> Option<&Machine> {
+        match self.selected.as_ref()? {
+            Which::Mine(name) => self.library.edited.get(name),
+            Which::System(name) => self.system_machine(name),
+        }
+    }
+
+    /// Undo the library's last edit; the machine selected stays so if it is
+    /// still there.
+    pub fn undo(&mut self) {
+        self.library.undo();
+        self.keep_selection();
+    }
+
+    /// Redo the library's last undone edit.
+    pub fn redo(&mut self) {
+        self.library.redo();
+        self.keep_selection();
+    }
+
+    /// Let go of the machine selected if an undo or redo took it away.
+    fn keep_selection(&mut self) {
+        if self.selected_machine().is_none() {
+            self.select(None);
+        }
+    }
+
+    /// Show one of the person's machines, `name`, put there as `machine`. Only
+    /// the snapshot harness asks.
+    #[cfg(all(test, feature = "ui-snapshots"))]
+    pub fn show_for_snapshot(&mut self, name: &str, machine: Machine) {
+        self.library.edit().insert(name.to_string(), machine);
+        self.library.checkpoint();
+        self.select(Some(Which::Mine(name.to_string())));
+    }
+
+    /// The person's machines as they stand. Only the snapshot harness asks.
+    #[cfg(all(test, feature = "ui-snapshots"))]
+    pub fn library_for_snapshot(&self) -> &BTreeMap<String, Machine> {
+        &self.library.edited
+    }
+
+    /// The person's machines, to change. Only the snapshot harness asks.
+    #[cfg(all(test, feature = "ui-snapshots"))]
+    pub fn library_edit_for_snapshot(&mut self) -> &mut BTreeMap<String, Machine> {
+        self.library.edit()
+    }
+
+    /// Show the System machine `name`. Only the snapshot harness asks.
+    #[cfg(all(test, feature = "ui-snapshots"))]
+    pub fn system_for_snapshot(&mut self, name: &str) {
+        self.select(Some(Which::System(name.to_string())));
+    }
+
+    /// The id of its window, which is also its layer's: to tell when it is on
+    /// top.
+    pub fn window_id() -> egui::Id {
+        egui::Id::new("camcraft-machine-manager")
+    }
+
+    /// Show the window, if open.
+    pub fn show(&mut self, ctx: &egui::Context) {
+        if !self.open {
+            return;
+        }
+        // A window inside the app's own, as the tool library is.
+        let screen = ctx.content_rect().shrink(16.0);
+        let mut open = true;
+        egui::Window::new("Machine library")
+            .id(Self::window_id())
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(true)
+            .default_size(egui::vec2(1080.0, 700.0).min(screen.size()))
+            .min_size(egui::vec2(860.0, 500.0).min(screen.size()))
+            .max_size(screen.size())
+            .constrain_to(screen)
+            .show(ctx, |ui| self.ui(ui));
+        if !open {
+            self.save_library();
+            if self.dirty() {
+                self.closing = true;
+            } else {
+                self.open = false;
+            }
+        }
+    }
+
+    /// The whole window, in `ui`.
+    pub fn ui(&mut self, ui: &mut egui::Ui) {
+        let bar = egui::Frame::new()
+            .fill(theme::egui_color(theme::surface_1()))
+            .inner_margin(egui::Margin::symmetric(12, 8));
+        egui::Panel::top("machines-top")
+            .frame(bar)
+            .show(ui, |ui| self.top_bar(ui));
+        egui::Panel::bottom("machines-status")
+            .frame(bar.inner_margin(egui::Margin::symmetric(12, 4)))
+            .show(ui, |ui| self.status_bar(ui));
+        egui::Panel::left("machines-list")
+            .resizable(true)
+            .default_size(theme::SIDEBAR + 20.0)
+            .min_size(200.0)
+            .frame(bar.inner_margin(egui::Margin::symmetric(8, 12)))
+            .show(ui, |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| self.list(ui));
+            });
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::egui_color(theme::bg()))
+                    .inner_margin(egui::Margin::symmetric(24, 16)),
+            )
+            .show(ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| self.editor(ui));
+            });
+        // An edit is finished once no field is being typed in or dragged: it
+        // becomes one step to undo, and is saved.
+        let ctx = ui.ctx();
+        if ctx.memory(|m| m.focused().is_none()) && ctx.dragged_id().is_none() {
+            self.library.checkpoint();
+            self.save_library();
+        }
+    }
+
+    /// The library's name and count, and the way to add a machine. A question
+    /// waiting on an answer takes the row over, so it is not missed.
+    fn top_bar(&mut self, ui: &mut egui::Ui) {
+        if self.closing {
+            widgets::diagnostic(ui, Level::Warn, "There are unsaved changes.", |ui| {
+                if widgets::button(ui, Variant::Danger, Size::Sm, None, "Discard and close")
+                    .clicked()
+                {
+                    self.library.revert();
+                    self.closing = false;
+                    self.open = false;
+                }
+                if widgets::button(ui, Variant::Secondary, Size::Sm, None, "Keep editing").clicked()
+                {
+                    self.closing = false;
+                }
+            });
+            ui.add_space(theme::SPACE_3);
+        }
+        ui.horizontal(|ui| {
+            ui.label(
+                widgets::medium("Machine library", theme::TEXT_MD)
+                    .family(egui::FontFamily::Name(theme::SEMIBOLD.into()))
+                    .color(theme::egui_color(theme::text_1())),
+            );
+            widgets::tag(ui, &self.library.edited.len().to_string()).on_hover_text("your machines");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let keys = |key| {
+                    ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(
+                        egui::Modifiers::COMMAND,
+                        key,
+                    ))
+                };
+                let (undo_keys, redo_keys) = (keys(egui::Key::Z), keys(egui::Key::Y));
+                ui.add_enabled_ui(self.library.can_redo(), |ui| {
+                    if widgets::button(ui, Variant::Ghost, Size::Md, None, "Redo")
+                        .on_hover_text(format!("redo the library's last undone edit ({redo_keys})"))
+                        .clicked()
+                    {
+                        self.redo();
+                    }
+                });
+                ui.add_enabled_ui(self.library.can_undo(), |ui| {
+                    if widgets::button(ui, Variant::Ghost, Size::Md, None, "Undo")
+                        .on_hover_text(format!("undo the library's last edit ({undo_keys})"))
+                        .clicked()
+                    {
+                        self.undo();
+                    }
+                });
+                if widgets::button(
+                    ui,
+                    Variant::Primary,
+                    Size::Md,
+                    Some(Icon::Plus),
+                    "New machine",
+                )
+                .on_hover_text("a new machine of your own, to fill in")
+                .clicked()
+                {
+                    self.new_machine();
+                }
+            });
+        });
+    }
+
+    /// Where the library is kept and whether it is saved, and the last thing
+    /// that happened, on one quiet line at the bottom.
+    fn status_bar(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            let (level, text) = if let Some(e) = &self.library_error {
+                (Level::Err, format!("not read: {e}"))
+            } else if let Some(why) = &self.library_unsaved {
+                (Level::Err, format!("not saved: {why}"))
+            } else {
+                (Level::Ok, "saved as you go".to_string())
+            };
+            widgets::status_dot(ui, level.color(), true);
+            let color = if level == Level::Ok {
+                theme::egui_color(theme::text_3())
+            } else {
+                Level::Err.color()
+            };
+            ui.add(egui::Label::new(egui::RichText::new(text).color(color)).truncate());
+            if let Some(p) = &self.library_path {
+                ui.label(
+                    widgets::mono(short_path(p), theme::TEXT_XS)
+                        .color(theme::egui_color(theme::text_4())),
+                )
+                .on_hover_text(p.display().to_string());
+            }
+            if let Some(said) = &self.message {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let color = match said.level {
+                        Level::Ok => theme::egui_color(theme::text_2()),
+                        level => level.color(),
+                    };
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(&said.text).color(color)).truncate(),
+                    );
+                });
+            }
+        });
+    }
+
+    /// The machines: the person's own, then the System ones.
+    fn list(&mut self, ui: &mut egui::Ui) {
+        let mut actions = Vec::new();
+        group_heading(ui, "My machines", None);
+        ui.spacing_mut().item_spacing.y = 0.0;
+        if self.library.edited.is_empty() {
+            ui.add_space(theme::SPACE_2);
+            egui::Frame::new()
+                .inner_margin(egui::Margin::symmetric(8, 0))
+                .show(ui, |ui| {
+                    widgets::hint(
+                        ui,
+                        "None yet. Make a new one, or copy a System machine to start from.",
+                    );
+                });
+        }
+        for (name, machine) in &self.library.edited {
+            let which = Which::Mine(name.clone());
+            machine_row(ui, &which, machine, self.selected.as_ref(), &mut actions);
+        }
+        ui.add_space(theme::SPACE_6);
+        group_heading(
+            ui,
+            "System",
+            Some("Built in and read-only. Copy one to your machines to change it."),
+        );
+        for (name, machine) in &self.system {
+            let which = Which::System((*name).to_string());
+            machine_row(ui, &which, machine, self.selected.as_ref(), &mut actions);
+        }
+        for action in actions {
+            match action {
+                ListAction::Select(which) => {
+                    if self.selected.as_ref() != Some(&which) {
+                        self.select(Some(which));
+                    }
+                }
+                ListAction::Rename(name) => {
+                    self.select(Some(Which::Mine(name)));
+                    self.focus_name = true;
+                }
+                ListAction::Duplicate(which) => self.duplicate(&which),
+                ListAction::Delete(which) => self.delete(&which),
+            }
+        }
+    }
+
+    fn editor(&mut self, ui: &mut egui::Ui) {
+        let Some(which) = self.selected.clone() else {
+            let mut new = false;
+            widgets::empty_state(
+                ui,
+                Icon::Search,
+                "No machine selected",
+                "Pick one from the list to see and edit it, or make a new one.",
+                |ui| {
+                    new = widgets::button(
+                        ui,
+                        Variant::Secondary,
+                        Size::Md,
+                        Some(Icon::Plus),
+                        "New machine",
+                    )
+                    .clicked();
+                },
+            );
+            if new {
+                self.new_machine();
+            }
+            return;
+        };
+        let Some(original) = self.selected_machine().cloned() else {
+            self.select(None);
+            return;
+        };
+        let locked = matches!(which, Which::System(_));
+        // Its name, edited in place and applied when editing finishes, beside
+        // what its spindle takes.
+        ui.horizontal(|ui| {
+            let r = ui
+                .add_enabled(
+                    !locked,
+                    egui::TextEdit::singleline(&mut self.name_buffer)
+                        .font(egui::FontId::new(
+                            theme::TEXT_MD,
+                            egui::FontFamily::Name(theme::SEMIBOLD.into()),
+                        ))
+                        .desired_width(360.0),
+                )
+                .help(&topics::NAME);
+            if std::mem::take(&mut self.focus_name) {
+                r.request_focus();
+            }
+            if r.lost_focus()
+                && let Which::Mine(name) = &which
+                && self.name_buffer != *name
+            {
+                let to = self.name_buffer.clone();
+                self.rename(name, &to);
+            }
+            if !original.spindle.is_empty() {
+                widgets::tag(ui, &original.spindle).on_hover_text("what its spindle takes");
+            }
+            if locked {
+                widgets::tag(ui, "System").on_hover_text("built in, read-only");
+            }
+        });
+        ui.add_space(theme::SPACE_3);
+        ui.horizontal(|ui| {
+            if locked {
+                ui.label(widgets::hint_text(
+                    "One of the System machines, which can't be changed.",
+                ));
+                ui.add_space(theme::SPACE_3);
+                if widgets::button(ui, Variant::Secondary, Size::Sm, Some(Icon::Copy), COPY_OUT)
+                    .on_hover_text("a copy in your machines, to change there")
+                    .clicked()
+                {
+                    self.duplicate(&which);
+                }
+            } else {
+                if widgets::button(ui, Variant::Ghost, Size::Sm, Some(Icon::Copy), "Duplicate")
+                    .clicked()
+                {
+                    self.duplicate(&which);
+                }
+                if widgets::button(ui, Variant::Danger, Size::Sm, Some(Icon::Trash), "Delete")
+                    .clicked()
+                {
+                    self.delete(&which);
+                }
+            }
+        });
+        ui.add_space(theme::SPACE_5);
+        let mut machine = original.clone();
+        machine_fields(ui, &mut machine, &self.system, self.measure, !locked);
+        // The edit lands under whatever name the machine has now.
+        if machine != original
+            && !locked
+            && let Some(Which::Mine(name)) = self.selected.clone()
+            && let Some(slot) = self.library.edit().get_mut(&name)
+        {
+            *slot = machine;
+        }
+    }
+}
+
+/// A heading over a group of machines, with what it is on hover.
+fn group_heading(ui: &mut egui::Ui, title: &str, about: Option<&str>) {
+    ui.horizontal(|ui| {
+        ui.add_space(theme::SPACE_2);
+        let r = ui.label(widgets::section_label(title));
+        if let Some(about) = about {
+            r.on_hover_text(about);
+        }
+    });
+    ui.add_space(theme::SPACE_3);
+}
+
+/// One machine's row: its name and what its spindle takes, selected on a
+/// click, with what can be done to it on a right-click.
+fn machine_row(
+    ui: &mut egui::Ui,
+    which: &Which,
+    machine: &Machine,
+    selected: Option<&Which>,
+    actions: &mut Vec<ListAction>,
+) {
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), theme::CONTROL_MD + 4.0),
+        egui::Sense::click(),
+    );
+    let is = selected == Some(which);
+    list_row_background(ui, rect, is, response.hovered());
+    let mut row = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect.shrink2(egui::vec2(theme::SPACE_3, 0.0)))
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    row.spacing_mut().item_spacing.x = theme::SPACE_3;
+    let color = if is { theme::text_1() } else { theme::text_2() };
+    // What the spindle takes on the right, drawn first so the name truncates
+    // before it.
+    row.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.label(
+            widgets::mono(machine.spindle.as_str(), theme::TEXT_XS)
+                .color(theme::egui_color(theme::text_4())),
+        );
+        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.add(
+                egui::Label::new(egui::RichText::new(which.name()).color(theme::egui_color(color)))
+                    .truncate()
+                    .selectable(false),
+            );
+        });
+    });
+    if response.clicked() || response.secondary_clicked() {
+        actions.push(ListAction::Select(which.clone()));
+    }
+    let response = if machine.description.is_empty() {
+        response
+    } else {
+        response.on_hover_text(&machine.description)
+    };
+    response.context_menu(|ui| match which {
+        Which::System(_) => {
+            if ui.button(COPY_OUT).clicked() {
+                actions.push(ListAction::Duplicate(which.clone()));
+                ui.close();
+            }
+        }
+        Which::Mine(name) => {
+            if ui.button("Rename").clicked() {
+                actions.push(ListAction::Rename(name.clone()));
+                ui.close();
+            }
+            if ui.button("Duplicate").clicked() {
+                actions.push(ListAction::Duplicate(which.clone()));
+                ui.close();
+            }
+            ui.separator();
+            if ui.button(widgets::error_text("Delete")).clicked() {
+                actions.push(ListAction::Delete(which.clone()));
+                ui.close();
+            }
+        }
+    });
+}

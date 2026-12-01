@@ -1,0 +1,297 @@
+# What a toolpath's passes are, held whole: the settings that read a pass for
+# what it is (closed or open, the level it is cut at, the side its material is
+# on, the area or hole it belongs to) set on three of the parts made for
+# camcraft's operations. Whole programs posted from this job are held byte for
+# byte (crates/camcraft-session/src/golden.rs), so a change to how passes are
+# recorded, trimmed, ordered, tabbed or slowed shows here first.
+#
+# block: a facing cut both ways, and a profile with tabs round two pockets
+#   picked, whose floors are 6 and 8 mm down.
+# plate: a trace twice round a closed edge, an engraving, and a drilling whose
+#   tool's holder cannot reach the bottom of one of its two holes, so skips it.
+# pocket: pocket clearing; a parallel and a scallop on a tool whose shank meets
+#   the dome, smoothed, the one pulled away and the other trimmed; a
+#   scallop and a parallel between a Top and a Bottom; a parallel with a face
+#   avoided; a spiral, radial and morphed spiral; a flat; and two contours,
+#   smoothed and slowed into their corners, one climbing with its ramp between
+#   levels and one both ways.
+
+version = 1
+tolerance = 0.05
+
+[tools.flat-6]
+kind = "flat"
+diameter = 6.0
+number = 1
+rpm = 18000
+flute_length = 20.0
+shank_diameter = 6.0
+stickout = 22.5
+comment = "6mm flat"
+
+[tools.ball-6]
+kind = "ball"
+diameter = 6.0
+number = 2
+rpm = 18000
+flute_length = 20.0
+shank_diameter = 6.0
+stickout = 22.5
+comment = "6mm ball"
+
+# A 6 mm ball on an 8 mm shank 3 mm up: on the pocket's floor beside the
+# dome, and down the dome's sides, the shank would meet the dome.
+[tools.ball-6-short]
+kind = "ball"
+diameter = 6.0
+number = 3
+rpm = 18000
+flute_length = 3.0
+shoulder_length = 3.0
+shank_diameter = 8.0
+stickout = 30.0
+comment = "6mm ball, 8mm shank"
+
+[tools.vee]
+kind = "cone"
+diameter = 6.0
+angle = 90.0
+number = 4
+rpm = 18000
+flute_length = 3.0
+shank_diameter = 6.0
+stickout = 20.0
+comment = "6mm 90deg V"
+
+# Its holder 18 mm up: deep enough for the blind hole, 10 mm, not for the
+# through hole, 20.
+[tools.drill-6]
+kind = "drill"
+diameter = 6.0
+angle = 118.0
+number = 5
+rpm = 3000
+flute_length = 12.0
+shank_diameter = 6.0
+stickout = 18.0
+comment = "6mm drill"
+
+[tools.drill-6.holder]
+name = "collet"
+segments = [{ length = 20.0, diameter = 22.0 }]
+
+[[model]]
+name = "block"
+path = "../step/ops_block.step"
+
+[[model]]
+name = "plate"
+path = "../step/ops_2d.step"
+
+[[model]]
+name = "pocket"
+path = "../step/ops_3d.step"
+
+[[stock]]
+name = "block-stock"
+kind = "around-models"
+models = ["block"]
+margin = [5.0, 5.0, 2.0]
+
+[[stock]]
+name = "plate-stock"
+kind = "around-models"
+models = ["plate"]
+margin = [5.0, 5.0, 0.0]
+
+[[stock]]
+name = "pocket-stock"
+kind = "around-models"
+models = ["pocket"]
+margin = [5.0, 5.0, 0.0]
+
+# ops_block: a 100 x 70 x 20 mm block with a pocket 40 x 36 x 6 mm with R6
+# corners and a round one 24 across and 8 deep.
+
+[[setup]]
+name = "block"
+models = ["block"]
+stocks = ["block-stock"]
+wcs = 54
+post = "masso"
+
+[[setup.operation]]
+name = "face"
+strategy = "face"
+tool = "flat-6"
+direction = "both-ways"
+passes = { stepover = 4.0, feed = 1500.0 }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
+
+[[setup.operation]]
+name = "profile-tabs"
+strategy = "profile"
+tool = "flat-6"
+side = "inside"
+outline = "selection"
+selection = { faces = [
+  { model = "block", index = 0, at = [-20.0, 0.0, 14.0] },
+  { model = "block", index = 0, at = [25.0, 10.0, 12.0] },
+] }
+passes = { stepdown = 3.0, feed = 1500.0, tabs = { width = 4.0, height = 2.0, spacing = 40.0 } }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
+
+# ops_2d: a 140 x 100 x 20 mm block with a through hole 16 across at (-55, 35),
+# a blind hole 14 across and 10 deep at (-30, 35) and a round pocket 30 across
+# and 8 deep at (0, 32).
+
+[[setup]]
+name = "plate"
+models = ["plate"]
+stocks = ["plate-stock"]
+wcs = 54
+post = "masso"
+
+[[setup.operation]]
+name = "trace-twice"
+strategy = "trace"
+tool = "vee"
+repeat = true
+selection = { edges = [{ model = "plate", index = 0, at = [15.0, 32.0, 20.0] }] }
+passes = { feed = 1000.0 }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
+
+[[setup.operation]]
+name = "engrave"
+strategy = "engrave"
+tool = "vee"
+selection = { faces = [{ model = "plate", index = 0, at = [5.0, 32.0, 12.0] }] }
+passes = { feed = 1000.0 }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
+
+[[setup.operation]]
+name = "drill-held"
+strategy = "drill"
+tool = "drill-6"
+selection = { edges = [
+  { model = "plate", index = 0, at = [-47.0, 35.0, 20.0] },
+  { model = "plate", index = 0, at = [-23.0, 35.0, 20.0] },
+] }
+passes = { feed = 300.0, holder = { mode = "trim" } }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
+linking = { plunge_feed = 300.0 }
+
+# ops_3d: a 60 x 40 x 20 mm block with a pocket 38 x 26 and 10 deep, its -X
+# wall drafted 15°, its floor's edges R4, a dome 14 across and 5 tall on its
+# floor about (-8, 0), and the block's top edge at +X rounded R8.
+
+[[setup]]
+name = "pocket"
+models = ["pocket"]
+stocks = ["pocket-stock"]
+wcs = 54
+post = "masso"
+
+[[setup.operation]]
+name = "clear"
+strategy = "pocket-clearing"
+tool = "flat-6"
+passes = { stepover = 2.4, stepdown = 3.0, feed = 1500.0, stock_to_leave = { radial = 0.5, axial = 0.5 } }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
+
+# Kept to the dome, the tool's centre within its foot, and for the scallop a
+# millimetre past it: the shank meets the dome's smooth sides and never the
+# pocket's upright walls.
+[[setup.operation]]
+name = "parallel-pulled"
+strategy = "parallel"
+tool = "ball-6-short"
+angle = 0.0
+selection = { faces = [{ model = "pocket", index = 0, at = [-8.0, 0.0, 15.0] }] }
+boundary = { kind = "selection", containment = "center" }
+passes = { stepover = 1.0, feed = 1500.0, smoothing = true, holder = { mode = "pull-away", shank_clearance = 0.5 } }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
+
+[[setup.operation]]
+name = "scallop-trimmed"
+strategy = "scallop"
+tool = "ball-6-short"
+selection = { faces = [{ model = "pocket", index = 0, at = [-8.0, 0.0, 15.0] }] }
+boundary = { kind = "selection", containment = "center", margin = 1.0 }
+passes = { stepover = 1.0, feed = 1500.0, smoothing = true, holder = { mode = "trim", shank_clearance = 0.5 } }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
+
+[[setup.operation]]
+name = "scallop-band"
+strategy = "scallop"
+tool = "ball-6"
+passes = { stepover = 1.0, feed = 1500.0 }
+heights = { clearance = { ref = "stock-top", offset = 6.0 }, top = { ref = "absolute", offset = 17.0 }, bottom = { ref = "absolute", offset = 12.0 } }
+
+[[setup.operation]]
+name = "parallel-band"
+strategy = "parallel"
+tool = "ball-6"
+angle = 90.0
+passes = { stepover = 1.0, feed = 1500.0 }
+heights = { clearance = { ref = "stock-top", offset = 6.0 }, top = { ref = "absolute", offset = 17.0 }, bottom = { ref = "absolute", offset = 12.0 } }
+
+[[setup.operation]]
+name = "parallel-avoid"
+strategy = "parallel"
+tool = "ball-6"
+angle = 45.0
+passes = { stepover = 1.0, feed = 1500.0 }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
+
+[setup.operation.surfaces]
+
+[[setup.operation.surfaces.group]]
+action = "avoid"
+radial = 1.0
+axial = 1.0
+faces = [{ model = "pocket", index = 0, at = [-8.0, 0.0, 15.0] }]
+
+[[setup.operation]]
+name = "spiral"
+strategy = "spiral"
+tool = "ball-6"
+passes = { stepover = 1.0, feed = 1500.0 }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
+
+[[setup.operation]]
+name = "radial"
+strategy = "radial"
+tool = "ball-6"
+passes = { stepover = 1.0, feed = 1500.0 }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
+
+[[setup.operation]]
+name = "morphed-spiral"
+strategy = "morphed-spiral"
+tool = "ball-6"
+passes = { stepover = 1.0, feed = 1500.0 }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
+
+[[setup.operation]]
+name = "flat"
+strategy = "flat"
+tool = "flat-6"
+passes = { stepover = 2.4, feed = 1500.0 }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
+
+[[setup.operation]]
+name = "contour-climb"
+strategy = "contour"
+tool = "ball-6"
+direction = "climb"
+passes = { stepdown = 1.0, feed = 1500.0, smoothing = true, feed_optimization = { reduced_feed = 600.0 } }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
+
+[[setup.operation]]
+name = "contour-both"
+strategy = "contour"
+tool = "ball-6"
+direction = "both-ways"
+passes = { stepdown = 1.0, feed = 1500.0, smoothing = true, feed_optimization = { reduced_feed = 600.0 } }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }

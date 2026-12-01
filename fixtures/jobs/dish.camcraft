@@ -1,0 +1,60 @@
+# A made-up dish (fixtures/stl/README.md) roughed with an Adaptive and
+# finished with a 3D spiral: one spiral from the middle of its floor out, up
+# the inside wall, over the flat rim between its two sharp edges and down the
+# outside to the Bottom. Whole programs posted from this job are held byte
+# for byte (crates/camcraft-session/src/golden.rs).
+
+version = 1
+tolerance = 0.05
+
+[tools.flat-6]
+kind = "flat"
+diameter = 6.0
+number = 1
+rpm = 18000
+flute_length = 20.0
+shank_diameter = 6.0
+stickout = 22.5
+comment = "6mm flat"
+
+[tools.ball-4]
+kind = "ball"
+diameter = 4.0
+number = 2
+rpm = 18000
+flute_length = 12.0
+shank_diameter = 4.0
+stickout = 20.0
+comment = "4mm ball"
+
+[[model]]
+name = "dish"
+path = "../stl/dish.stl"
+units = "mm"
+
+# The block: 6 mm round the dish, level with its rim.
+[[stock]]
+name = "block"
+kind = "around-models"
+margin = [6.0, 6.0, 0.0]
+
+[[setup]]
+name = "top"
+models = ["dish"]
+stocks = ["block"]
+wcs = 54
+post = "masso"
+
+[[setup.operation]]
+name = "rough"
+strategy = "adaptive"
+tool = "flat-6"
+passes = { stepover = 2.0, stepdown = 6.0, feed = 1500.0, stock_to_leave = { radial = 0.5, axial = 0.5 } }
+heights = { clearance = { ref = "stock-top", offset = 6.0 }, bottom = { ref = "model-bottom", offset = 1.0 } }
+
+[[setup.operation]]
+name = "spiral"
+strategy = "3d-spiral"
+tool = "ball-4"
+passes = { stepover = 0.8, feed = 2000.0 }
+heights = { clearance = { ref = "stock-top", offset = 6.0 }, bottom = { ref = "model-bottom", offset = 1.0 } }

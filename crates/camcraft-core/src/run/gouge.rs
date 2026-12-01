@@ -1,0 +1,145 @@
+//! Whether a program cuts into the part, asked of the part itself, with no
+//! grid between: the check the program must pass not to be refused (CC112),
+//! and the note that an operation cut into what it was to leave (CC226).
+//!
+//! # The rule
+//!
+//! Along every move the program feeds on, the cutting tool, shrunk all round
+//! by the slack, is dropped onto the part as the setup's operations mean to
+//! leave it ([`MeantPart`]). Where it comes to rest above the tool's tip,
+//! the tool is more than the slack into the part. The slack is the job's
+//! tolerance and the operation's smoothing tolerance, which the program
+//! follows the part within. The tool is the job's cutter with nothing added
+//! but stock to leave below nothing, which is a cut past the part asked
+//! for. With the operation's stock to leave and each group of faces' own as
+//! well, the same drop says where it cut into what it was to leave.
+//!
+//! The moves are the engine's own, as they are posted before the post rounds
+//! them to its decimals: nothing here reads a program back.
+//!
+//! # One question
+//!
+//! Each move is asked what everything that lays moves on the part asks as it
+//! lays them ([`KeepOut`]): so what a strategy or the linker accepted, the
+//! check accepts, and the way it samples, and what it promises, is said
+//! there. Moves are looked at in parallel and their answers added up in
+//! order, so the result does not depend on thread count.
+
+use glam::DVec3;
+use rayon::prelude::*;
+
+use super::meant::MeantPart;
+use super::{OperationResult, RunError, part_surfaces, tool_of};
+use crate::cutter::allowance::{Allowance, EffectiveTool};
+use crate::cutter::keep_out::{KeepOut, Verdict};
+use crate::cutter::surfaces::PartSurfaces;
+use crate::job::{Job, Operation, SurfaceAction};
+use crate::path::toolpath::{Move, MoveRole};
+use crate::setup::{Bodies, Prepared};
+
+/// Where a program's tool went into the part, or into what it was to leave.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Incursion {
+    /// Moves that go in.
+    pub moves: u64,
+    /// The first of them, by its place in the program, and where on it the
+    /// tool went deepest in.
+    pub first: Option<(usize, DVec3)>,
+    /// How far the tool, shrunk by the slack, came to rest above its tip at
+    /// worst, in millimetres: how much further than the slack it went in.
+    pub deepest: f64,
+    /// Single-triangle tests made.
+    pub tests: u64,
+}
+
+impl Incursion {
+    /// Whether the tool went in anywhere.
+    pub fn found(&self) -> bool {
+        self.moves > 0
+    }
+}
+
+/// What the check found of one operation's program.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Gouges {
+    /// Where its tool went into the part as meant (CC112).
+    pub into_part: Incursion,
+    /// Where it went into the stock it was to leave, its own and its groups'
+    /// (CC226): `None` where it was to leave none.
+    pub into_left: Option<Incursion>,
+    /// The slack: the tolerance and the smoothing tolerance, in millimetres.
+    pub slack: f64,
+}
+
+/// Operation `spec` of `job`, as `made`, checked against `part`, the part as
+/// its setup means to leave it, laid out as `prepared` from `bodies`.
+pub fn gouges(
+    job: &Job,
+    spec: &Operation,
+    made: &OperationResult,
+    part: &MeantPart<'_>,
+    (prepared, bodies): (&Prepared, &Bodies<'_>),
+) -> Result<Gouges, RunError> {
+    let slack = job.tolerance + spec.smoothing(job.tolerance).unwrap_or(0.0);
+    let (_, cutting) = tool_of(job, spec)?;
+    let base = cutting.base();
+    let leave = spec.stock_to_leave();
+    // Into the part: the cutter, cut past the part only as asked.
+    let into = Allowance::new(leave.radial.min(0.0), leave.axial.min(0.0))?;
+    let tool = EffectiveTool::of(base, into)?;
+    let whole = PartSurfaces::whole(part.cutter());
+    let seat = whole.under(&tool)?;
+    let into_part = incursion(made.path.moves(), &KeepOut::new(&seat, slack));
+    // Into what it was to leave: with its stock to leave and its groups'.
+    let groups_leave = spec
+        .surfaces
+        .groups
+        .iter()
+        .any(|g| g.action == SurfaceAction::Machine && (g.radial > 0.0 || g.axial > 0.0));
+    let into_left = if leave.radial > 0.0 || leave.axial > 0.0 || groups_leave {
+        let surfaces = part_surfaces(job, spec, prepared, bodies)?;
+        let seat = surfaces.under(&cutting)?;
+        Some(incursion(
+            made.path.moves(),
+            &KeepOut::machined(&seat, slack),
+        ))
+    } else {
+        None
+    };
+    Ok(Gouges {
+        into_part,
+        into_left,
+        slack,
+    })
+}
+
+/// Where `moves` go in, as `keep` asks of each that feeds.
+fn incursion(moves: &[Move], keep: &KeepOut<'_>) -> Incursion {
+    let starts: Vec<DVec3> = std::iter::once(moves.first().map_or(DVec3::ZERO, |m| m.to))
+        .chain(moves.iter().map(|m| m.to))
+        .collect();
+    let each: Vec<Verdict> = moves
+        .par_iter()
+        .zip(starts.par_iter())
+        .map(|(m, &from)| {
+            if m.role == MoveRole::Rapid {
+                return Verdict::default();
+            }
+            keep.along(from, m)
+        })
+        .collect();
+    let mut out = Incursion::default();
+    for (i, v) in each.iter().enumerate() {
+        out.tests += v.tests;
+        if let Some((deep, at)) = v.deepest {
+            out.moves += 1;
+            out.first.get_or_insert((i, at));
+            out.deepest = out.deepest.max(deep);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp, clippy::indexing_slicing)]
+mod tests;

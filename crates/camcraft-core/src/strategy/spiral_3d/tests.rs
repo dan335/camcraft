@@ -1,0 +1,495 @@
+use super::*;
+use crate::cutter::dropcutter::DropCutter;
+use crate::cutter::surfaces::PartSurfaces;
+use crate::fixture::{ball, disc};
+use crate::path::toolpath::MoveRole;
+use camcraft_geom::isoline::{Lies, Mark};
+use camcraft_geom::mesh::TriMesh;
+use camcraft_geom::synthetic;
+use glam::dvec3;
+
+/// A stepover of 0.8 at a tolerance of 0.05, down to a Bottom of 1.
+fn params() -> Spiral3dParams {
+    Spiral3dParams {
+        stepover: 0.8,
+        tolerance: 0.05,
+        bottom: 1.0,
+        ..Default::default()
+    }
+}
+
+/// The surface `height` of the place over the square `half` either way of
+/// the origin, `n` cells a side, as triangles.
+fn field(height: impl Fn(f64, f64) -> f64, half: f64, n: u32) -> TriMesh {
+    let at = |i: u32| -half + 2.0 * half * f64::from(i) / f64::from(n);
+    let mut v = Vec::new();
+    for j in 0..=n {
+        for i in 0..=n {
+            let (x, y) = (at(i), at(j));
+            v.push(dvec3(x, y, height(x, y)));
+        }
+    }
+    let id = |i: u32, j: u32| j * (n + 1) + i;
+    let mut t = Vec::new();
+    for j in 0..n {
+        for i in 0..n {
+            t.push([id(i, j), id(i + 1, j), id(i + 1, j + 1)]);
+            t.push([id(i, j), id(i + 1, j + 1), id(i, j + 1)]);
+        }
+    }
+    TriMesh::new(v, t).unwrap()
+}
+
+/// Five high inside `shape`, on a plate below the Bottom.
+fn raised(shape: impl Fn(f64, f64) -> bool) -> TriMesh {
+    field(move |x, y| if shape(x, y) { 5.0 } else { 0.0 }, 24.0, 192)
+}
+
+/// The spiral over `mesh` with a 2 mm ball, within `r` of the origin.
+fn spiral_over(mesh: &TriMesh, r: f64) -> Result<(Toolpath, Spiral3dReport), StrategyError> {
+    let part = PartSurfaces::whole(DropCutter::new(mesh));
+    let seat = part.under(&ball(1.0)).unwrap();
+    spiral_3d_finish(&seat, &disc(r), &params())
+}
+
+/// On a dome, cut at the Bottom into one disc, the spiral is one pass from
+/// its peak out to once round along the Bottom, with no link in it; the same
+/// on one thread and on eight.
+#[test]
+fn is_deterministic() {
+    let mesh = synthetic::uv_sphere(10.0, 60, 90);
+    let part = PartSurfaces::whole(DropCutter::new(&mesh));
+    let seat = part.under(&ball(2.0)).unwrap();
+    let p = Spiral3dParams {
+        bottom: 4.0,
+        ..params()
+    };
+    let path = crate::threads::same_on_one_and_eight(|| {
+        spiral_3d_finish(&seat, &disc(12.0), &p).unwrap().0
+    });
+    let links = path
+        .moves()
+        .iter()
+        .filter(|m| m.role != MoveRole::Cut)
+        .count();
+    assert_eq!(links, 1, "{} moves", path.moves().len());
+    let first = path.moves()[0].to;
+    let last = path.moves().last().unwrap().to;
+    assert!(first.z > 9.0 && first.truncate().length() < 2.0, "{first}");
+    assert!((last.z - 4.0).abs() < 0.01, "{last}");
+}
+
+/// On a dome whose area's boundary crosses its slope, the tool's centre on
+/// the boundary, the ground ends on the boundary's own line, found along the
+/// surface as its other ends are: the spiral's last turn runs round on it
+/// and goes no further out, where it followed the lattice's steps beside it,
+/// a third of a stepover out at most, and turned sharply at each.
+#[test]
+fn the_ground_ends_on_the_boundary() {
+    let mesh = synthetic::uv_sphere(10.0, 60, 90);
+    let part = PartSurfaces::whole(DropCutter::new(&mesh));
+    let seat = part.under(&ball(2.0)).unwrap();
+    let p = Spiral3dParams {
+        bottom: 4.0,
+        ..params()
+    };
+    let r = 7.0;
+    let (path, report) = spiral_3d_finish(&seat, &disc(r), &p).unwrap();
+    assert_eq!(report.sharp, 0, "{report:?}");
+    let cut: Vec<DVec3> = path
+        .moves()
+        .iter()
+        .filter(|m| m.role == MoveRole::Cut)
+        .map(|m| m.to)
+        .collect();
+    // The disc's corners are a degree apart, inside the circle by at most
+    // r (1 - cos 0.5°), 0.0003.
+    let tol = p.tolerance;
+    let out = cut
+        .iter()
+        .map(|q| q.truncate().length() - r)
+        .fold(f64::NEG_INFINITY, f64::max);
+    assert!(out <= tol, "{out} past the boundary");
+    // From the end back, once round on the boundary to within the tolerance.
+    let off = |q: &DVec3| (q.truncate().length() - r).abs();
+    let from = cut.iter().rposition(|q| off(q) > tol).unwrap_or(0);
+    let round: f64 = cut[from..]
+        .windows(2)
+        .map(|w| w[0].truncate().angle_to(w[1].truncate()).abs())
+        .sum();
+    assert!(round > 0.95 * std::f64::consts::TAU, "{round} round on it");
+}
+
+/// A level floor with a sharp inside corner round it, its wall rising
+/// steeply and rounding over to a rim, and an area whose boundary runs just
+/// outside the corner, across the foot of the wall: the ground ends on the
+/// boundary where each lattice edge first leaves the area, and the spiral's
+/// last turn along it is even. Where the boundary crossed a lattice edge
+/// twice, or a side up the wall touched the floor at once from wherever it
+/// started, the ground's border ran out along the edge and back, and the
+/// turn along it turned back on itself there.
+#[test]
+fn a_boundary_across_the_foot_of_a_wall_ends_the_ground_evenly() {
+    let wall =
+        |r: f64| 6.0 * (std::f64::consts::FRAC_PI_2 * ((r - 10.0) / 3.0).clamp(0.0, 1.0)).sin();
+    let mesh = field(|x, y| wall(x.hypot(y)), 24.0, 192);
+    let part = PartSurfaces::whole(DropCutter::new(&mesh));
+    let seat = part.under(&ball(1.0)).unwrap();
+    let p = Spiral3dParams {
+        bottom: -1.0,
+        ..params()
+    };
+    for r in [9.3, 10.4, 11.5] {
+        let (_, report) = spiral_3d_finish(&seat, &disc(r), &p).unwrap();
+        assert_eq!(
+            (report.sharp, report.backward),
+            (0, 0),
+            "radius {r}: {report:?}"
+        );
+    }
+}
+
+/// Two raised squares joined by a narrow bridge: the floor's blend has two
+/// peaks, one over each, and the spiral is refused, saying where.
+#[test]
+fn a_floor_with_two_peaks_is_refused() {
+    let mesh = raised(|x, y| {
+        ((x.abs() - 9.0).abs() <= 4.0 && y.abs() <= 4.0) || (x.abs() <= 6.0 && y.abs() <= 1.0)
+    });
+    match spiral_over(&mesh, 22.0) {
+        Err(StrategyError::Spiral3d(Refusal::Peaks { count: 2, at })) => {
+            assert!(at[0].x * at[1].x < 0.0, "{at:?}");
+            assert!(at.iter().all(|p| (p.x.abs() - 9.0).abs() < 3.0), "{at:?}");
+        }
+        other => panic!("{:?}", other.map(|(_, r)| r)),
+    }
+}
+
+/// A round dish, exactly centred on the origin: its floor of radius `r`
+/// dished 1.5 deep in eight rings, 72 points round each, a wall up to a flat
+/// rim at nought, `r + 6` round, and a side down to −8, each place as an STL
+/// file holds it, in single precision.
+fn round_dish(r: f64) -> TriMesh {
+    const N: u32 = 72;
+    let single = |p: DVec3| p.as_vec3().as_dvec3();
+    let ring = |radius: f64, z: f64| -> Vec<DVec3> {
+        (0..N)
+            .map(|i| {
+                let a = std::f64::consts::TAU * f64::from(i) / f64::from(N);
+                single(dvec3(radius * a.cos(), radius * a.sin(), z))
+            })
+            .collect()
+    };
+    let mut rings: Vec<Vec<DVec3>> = (1..=8)
+        .map(|k| {
+            let k = f64::from(k) / 8.0;
+            ring(k * r, -6.0 + 1.5 * k * k)
+        })
+        .collect();
+    rings.push(ring(r + 3.0, 0.0));
+    rings.push(ring(r + 6.0, 0.0));
+    rings.push(ring(r + 6.0, -8.0));
+    let mut v = vec![dvec3(0.0, 0.0, -6.0)];
+    v.extend(rings.iter().flatten());
+    let bottom = u32::try_from(v.len()).unwrap();
+    v.push(dvec3(0.0, 0.0, -8.0));
+    let at = |k: u32, i: u32| 1 + k * N + i % N;
+    let mut t = Vec::new();
+    for i in 0..N {
+        t.push([0, at(0, i), at(0, i + 1)]);
+    }
+    for k in 0..u32::try_from(rings.len()).unwrap() - 1 {
+        for i in 0..N {
+            t.push([at(k, i), at(k + 1, i), at(k + 1, i + 1)]);
+            t.push([at(k, i), at(k + 1, i + 1), at(k, i + 1)]);
+        }
+    }
+    let side = u32::try_from(rings.len()).unwrap() - 1;
+    for i in 0..N {
+        t.push([bottom, at(side, i + 1), at(side, i)]);
+    }
+    TriMesh::new(v, t).unwrap()
+}
+
+/// The square `half` either way of the origin.
+fn square(half: f64) -> Region {
+    use camcraft_geom::contour::Contour;
+    let c = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+    let points = c.iter().map(|&(x, y)| glam::dvec2(x, y) * half).collect();
+    Region::new(vec![Contour::new(points).unwrap()])
+}
+
+/// A round dish exactly centred, a 3 mm ball at a stepover of 0.5, is one
+/// spiral round one peak at its centre. Over these areas the lattice does
+/// not fall on the centre, and the vertices round the floor's peak make two
+/// highest points and a saddle between, a sixth of a millimetre apart and
+/// about a thousandth apart in the blend, far nearer its top than its last
+/// turn is: what is inside the last turn is the one peak, and
+/// the spiral's centre the highest point counted there. Each was refused as
+/// a floor of two peaks.
+#[test]
+fn a_round_dish_centred_is_one_spiral() {
+    for (r, half) in [(5.0, 12.7), (8.0, 16.4)] {
+        let mesh = round_dish(r);
+        let part = PartSurfaces::whole(DropCutter::new(&mesh));
+        let seat = part.under(&ball(1.5)).unwrap();
+        let p = Spiral3dParams {
+            stepover: 0.5,
+            tolerance: 0.05,
+            bottom: -7.0,
+            ..Default::default()
+        };
+        let (path, report) = match spiral_3d_finish(&seat, &square(half), &p) {
+            Ok(done) => done,
+            Err(e) => panic!("floor radius {r}: {e}"),
+        };
+        assert_eq!(report.passes, 1, "{report:?}");
+        assert_eq!(report.off_spiral + report.backward, 0, "{report:?}");
+        assert!(!report.too_wide(), "{report:?}");
+        let peak = report.peak.unwrap();
+        assert!(peak.truncate().length() < 0.2, "{peak}");
+        // Its first turn round the centre, and its last along the area's
+        // edge.
+        let cut: Vec<DVec3> = path
+            .moves()
+            .iter()
+            .filter(|m| m.role == MoveRole::Cut)
+            .map(|m| m.to)
+            .collect();
+        let first = cut[0].truncate().length();
+        assert!(first < 1.0, "starts {first} from the centre");
+        assert!((cut.last().unwrap().z - p.bottom).abs() < 0.01);
+    }
+}
+
+/// Two raised squares apart: two floors, each a disc, make no one chain.
+#[test]
+fn two_floors_apart_are_refused() {
+    let mesh = raised(|x, y| (x.abs() - 9.0).abs() <= 4.0 && y.abs() <= 4.0);
+    match spiral_over(&mesh, 22.0) {
+        Err(StrategyError::Spiral3d(Refusal::Chain { discs: 2, .. })) => {}
+        other => panic!("{:?}", other.map(|(_, r)| r)),
+    }
+}
+
+/// A raised square with two pits through it, below the Bottom: the ground
+/// round them is a band with three borders.
+#[test]
+fn a_band_round_two_holes_is_refused() {
+    let mesh = raised(|x, y| {
+        x.abs() <= 13.0 && y.abs() <= 8.0 && !((x.abs() - 6.0).abs() <= 3.0 && y.abs() <= 3.0)
+    });
+    match spiral_over(&mesh, 22.0) {
+        Err(StrategyError::Spiral3d(Refusal::Band { borders: 3, .. })) => {}
+        other => panic!("{:?}", other.map(|(_, r)| r)),
+    }
+}
+
+/// A band of triangles: a hexagon round a vertex, and two more round it,
+/// the outer always on the border; where `ring`, the inner too, and the
+/// vertex in the middle not of the band, left out as a border's is.
+fn hexagons(ring: bool) -> (Vec<[u32; 3]>, Vec<DVec3>, Vec<bool>) {
+    let mut places = vec![DVec3::ZERO];
+    for r in [1.0, 2.0, 3.0] {
+        for k in 0..6 {
+            let a = f64::from(k) * std::f64::consts::TAU / 6.0;
+            places.push(dvec3(r * a.cos(), r * a.sin(), 0.0));
+        }
+    }
+    let at = |ring: u32, k: u32| 1 + 6 * ring + k % 6;
+    let mut faces = Vec::new();
+    for k in 0..6 {
+        if !ring {
+            faces.push([0, at(0, k), at(0, k + 1)]);
+        }
+        for r in 0..2 {
+            faces.push([at(r, k), at(r + 1, k), at(r + 1, k + 1)]);
+            faces.push([at(r, k), at(r + 1, k + 1), at(r, k + 1)]);
+        }
+    }
+    let on_border = (0..places.len())
+        .map(|v| v > 12 || (ring && v <= 6))
+        .collect();
+    (faces, places, on_border)
+}
+
+/// The count of a blend's peaks and saddles: a disc's one peak passes, two
+/// are refused as two peaks, and a ring's bump as a false peak; each names
+/// where.
+#[test]
+fn the_count_refuses_a_second_peak_and_a_false_one() {
+    let (faces, places, on_border) = hexagons(false);
+    let one: Vec<f64> = places.iter().map(|p| 9.0 - p.length_squared()).collect();
+    assert_eq!(
+        shaped_as_asked((&faces, &places, &on_border), (true, None), &one, 1),
+        Ok(())
+    );
+    // Two peaks on the middle hexagon, opposite, over a dip at the centre.
+    let mut two: Vec<f64> = places
+        .iter()
+        .map(|p| match p.length() {
+            r if r < 0.5 => 3.0,
+            r if r < 1.5 => 4.0,
+            r if r < 2.5 => 5.0,
+            _ => 0.0,
+        })
+        .collect();
+    two[7] = 9.0;
+    two[10] = 9.0;
+    match shaped_as_asked((&faces, &places, &on_border), (true, None), &two, 1) {
+        Err(Refusal::Peaks { count: 2, at }) => assert_eq!(at, vec![places[7], places[10]]),
+        other => panic!("{other:?}"),
+    }
+    let (faces, places, on_border) = hexagons(true);
+    let rising: Vec<f64> = places.iter().map(|p| p.length() - 1.0).collect();
+    assert_eq!(
+        shaped_as_asked((&faces, &places, &on_border), (false, None), &rising, 2),
+        Ok(())
+    );
+    let mut bump = rising;
+    bump[9] = 5.0;
+    match shaped_as_asked((&faces, &places, &on_border), (false, None), &bump, 2) {
+        Err(Refusal::FalsePeaks {
+            band: 2, peaks, at, ..
+        }) => {
+            assert_eq!(peaks, 1);
+            assert_eq!(at[0], places[9]);
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+/// On a disc, what is critical above its last turn is inside it, the one
+/// peak: two highest points and the saddle between there pass, and the
+/// highest of them is named. Below it they are two peaks still, and a
+/// saddle below it is refused however few the highest points above.
+#[test]
+fn what_is_inside_the_last_turn_is_one_peak() {
+    let (faces, places, on_border) = hexagons(false);
+    let shape = (&faces[..], &places[..], &on_border[..]);
+    // A smooth peak whose top is two points, opposite round the centre,
+    // the centre a saddle between them.
+    let mut tops: Vec<f64> = places.iter().map(|p| 9.0 - p.length_squared()).collect();
+    tops[1] = 9.5;
+    tops[4] = 9.5;
+    match shaped_as_asked(shape, (true, None), &tops, 1) {
+        Err(Refusal::Peaks { count: 2, .. }) => {}
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(shaped_as_asked(shape, (true, Some(8.5)), &tops, 1), Ok(()));
+    match shaped_as_asked(shape, (true, Some(9.2)), &tops, 1) {
+        Err(Refusal::FalsePeaks {
+            peaks: 0,
+            saddles: 1,
+            at,
+            ..
+        }) => assert_eq!(at, vec![places[0]]),
+        other => panic!("{other:?}"),
+    }
+    // Two peaks, the middle a third, a last turn above the middle's: the
+    // middle is a second peak below it.
+    let mut two: Vec<f64> = places
+        .iter()
+        .map(|p| {
+            if p.length() < 2.5 {
+                5.0 - p.length()
+            } else {
+                0.0
+            }
+        })
+        .collect();
+    two[7] = 9.0;
+    two[10] = 9.0;
+    match shaped_as_asked(shape, (true, Some(6.0)), &two, 1) {
+        Err(Refusal::Peaks { count: 2, at }) => assert_eq!(at, vec![places[10], places[0]]),
+        other => panic!("{other:?}"),
+    }
+    // The peak named is the highest in the count's order.
+    assert_eq!(gb::highest(&tops), Some(4));
+}
+
+/// A turn of two lines, or of one open one, is refused, naming which.
+#[test]
+fn a_turn_not_one_closed_loop_is_refused() {
+    let line = |x: f64, closed: bool| IsoLine {
+        points: vec![Mark {
+            at: dvec3(x, 0.0, 0.0),
+            lies: Lies::Inside,
+            onward: 0,
+        }],
+        closed,
+        high: 0,
+    };
+    let mut turns = gb::Turns {
+        levels: vec![0.0, 0.5, 1.0],
+        lines: vec![
+            vec![line(0.0, true)],
+            vec![line(1.0, true)],
+            vec![line(2.0, true)],
+        ],
+        ..Default::default()
+    };
+    assert_eq!(one_loop_each(&turns, 3), Ok(()));
+    turns.lines[1].push(line(4.0, true));
+    assert_eq!(
+        one_loop_each(&turns, 3),
+        Err(Refusal::Level {
+            band: 3,
+            turn: 1,
+            lines: 2,
+            at: dvec3(1.0, 0.0, 0.0)
+        })
+    );
+    turns.lines[1].pop();
+    turns.lines[2][0].closed = false;
+    assert!(matches!(
+        one_loop_each(&turns, 3),
+        Err(Refusal::Level {
+            turn: 2,
+            lines: 1,
+            ..
+        })
+    ));
+}
+
+/// A spiral out from a radius of 5 mm, a millimetre a revolution, a point
+/// every 2°, from point `from` to point `to`.
+fn even_spiral(from: u32, to: u32) -> Vec<DVec3> {
+    (from..to)
+        .map(|i| {
+            let a = (2.0 * f64::from(i)).to_radians();
+            let r = 5.0 + a / std::f64::consts::TAU;
+            dvec3(r * a.cos(), r * a.sin(), 0.0)
+        })
+        .collect()
+}
+
+/// It goes back round its middle where the path as laid does, a run of
+/// moves at a time and each piece on its own; and the line drawn across the
+/// triangles, stepping back a millionth of a millimetre where it crosses a
+/// sliver whose corners are one place to as little, as it did once on a
+/// user's bowl, is smoothed as the path is into one that does not.
+#[test]
+fn it_goes_back_where_the_path_as_laid_does() {
+    let sense = |p: DVec3| gb::fraction(p, DVec2::ZERO);
+    let even = even_spiral(0, 900);
+    assert!(path::going_back(std::slice::from_ref(&even), &sense).is_empty());
+
+    // Two moves back the way it came, then on: one place, where it turns.
+    let mut hooked = even.clone();
+    hooked.splice(301..301, [even[299], even[298]]);
+    assert_eq!(path::going_back(&[hooked], &sense), vec![even[300]]);
+
+    // Broken, the second piece starts behind where the first ended.
+    let pieces = [even[..450].to_vec(), even[440..].to_vec()];
+    assert!(path::going_back(&pieces, &sense).is_empty());
+
+    // The seam: a point a millionth of a millimetre back along the way.
+    let mut seam = even.clone();
+    let back = (even[500] - even[501]).normalize() * 1e-6;
+    seam.insert(501, even[500] + back);
+    assert_eq!(path::going_back(&[seam.clone()], &sense), vec![even[500]]);
+    let stepover = 0.8;
+    let smooth = gb::smoothed(&seam, stepover / 5.0, 20, stepover / 50.0);
+    assert!(path::going_back(&[smooth.points], &sense).is_empty());
+}

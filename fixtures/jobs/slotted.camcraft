@@ -1,0 +1,46 @@
+# A made-up boss with a long pocket in its top (fixtures/stl/README.md),
+# roughed with an Adaptive kept to a band round it, with slot clearing: the
+# channel round the boss and the pocket are each closed, and each is gone
+# into along a slot down its middle, ramped a little deeper each lap, and
+# cleared out from it (decision 0052). Whole programs posted from this job
+# are held byte for byte (crates/camcraft-session/src/golden.rs).
+
+version = 1
+tolerance = 0.05
+
+[tools.flat-6]
+kind = "flat"
+diameter = 6.0
+number = 1
+rpm = 18000
+flute_length = 20.0
+shank_diameter = 6.0
+stickout = 25.0
+comment = "6mm flat"
+
+[[model]]
+name = "boss"
+path = "../stl/boss-pocket.stl"
+units = "mm"
+
+# The block: 10 mm round the boss, level with its top.
+[[stock]]
+name = "block"
+kind = "around-models"
+margin = [10.0, 10.0, 0.0]
+
+[[setup]]
+name = "top"
+models = ["boss"]
+stocks = ["block"]
+wcs = 54
+post = "masso"
+
+[[setup.operation]]
+name = "rough"
+strategy = "adaptive"
+tool = "flat-6"
+slot_clearing = true
+passes = { stepover = 1.2, stepdown = 5.0, feed = 1500.0, stock_to_leave = { radial = 0.5, axial = 0.5 } }
+heights = { clearance = { ref = "stock-top", offset = 6.0 }, bottom = { ref = "model-bottom", offset = 2.0 } }
+boundary = { kind = "silhouette", containment = "outside", margin = 8.0 }

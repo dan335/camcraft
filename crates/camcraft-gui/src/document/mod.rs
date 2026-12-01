@@ -1,0 +1,666 @@
+//! One open job: the job as edited, as saved, its models as loaded, and what each
+//! of its setups last ran to.
+//!
+//! Everything a tab holds is here, and nothing about how it is drawn, so the rules
+//! (what counts as unsaved, what a rename carries with it, when a result is out of
+//! date) are tested without a window.
+//!
+//! Setups are kept by name, not position, so reordering, undo and redo never hand
+//! one setup's result to another. A result is out of date when anything it was run
+//! from has changed since: the setup, the tools it uses, its stock or its models.
+//!
+//! The types a setup keeps that are not in the job are in [`setup_state`]; editing
+//! the job is in [`edit`]; running it, and what came of a run, in [`run`].
+
+mod arrange;
+mod edit;
+mod history;
+mod passes;
+mod run;
+mod setup_state;
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::float_cmp
+)]
+mod tests;
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::float_cmp
+)]
+mod tests_sheets;
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+
+use camcraft_core::arrange::{Arrangement, Outlines};
+use camcraft_core::control::Control;
+use camcraft_core::job::{ExpressionFault, Job, LengthUnit, ModelDef, StockDef, StockSpec};
+use camcraft_core::setup::Bodies;
+use camcraft_geom::bvh::MeshBvh;
+use camcraft_session::fs::{job_dir, real, relative_path, resolve};
+use camcraft_session::{Model, SessionError, write_job};
+
+use crate::worker::DocId;
+
+pub use arrange::{ArrangeKey, SheetNow};
+pub use edit::{Wanted, is_stl};
+use history::Step;
+
+use crate::undo::History;
+pub use run::{OpStatus, Status};
+pub use setup_state::{
+    Halt, Layout, Look, OpWork, PanelTab, RanSetup, Running, SetupState, SetupView, Shown,
+    Transport, ViewMode,
+};
+#[cfg(test)]
+pub(crate) use tests::with_plate;
+
+/// A number never handed out before, for telling uploads apart.
+pub fn next_key() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+/// How much a log line matters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Level {
+    /// For the record.
+    Info,
+    /// Worth reading.
+    Warn,
+    /// Something failed.
+    Error,
+}
+
+/// What a model was loaded from and where it was placed: when this changes, it
+/// is loaded again, or only placed again when its file is the same. Where its
+/// copies stand on a sheet is not here: a sheet arranged again moves them, and
+/// never places the body again ([`arrange`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelKey {
+    /// The file, as the file system names it ([`real`]): a job saved
+    /// elsewhere names it another way, and it is still the same file.
+    pub path: PathBuf,
+    /// What an STL's numbers mean.
+    pub units: Option<LengthUnit>,
+    /// The machining tolerance it was tessellated for, as bits.
+    pub tolerance: u64,
+    /// Its position, rotation and scale, as bits.
+    pub transform: [u64; 9],
+}
+
+impl ModelKey {
+    /// The key for `def` in a job in `dir`, at `tolerance`.
+    pub fn of(dir: &Path, def: &ModelDef, tolerance: f64) -> Self {
+        let t = &def.transform;
+        let mut transform = [0; 9];
+        for (bits, v) in transform
+            .iter_mut()
+            .zip(t.position.iter().chain(&t.rotation).chain(&t.scale))
+        {
+            *bits = v.to_bits();
+        }
+        Self {
+            path: real_once(resolve(dir, &def.path)),
+            units: def.units,
+            tolerance: tolerance.to_bits(),
+            transform,
+        }
+    }
+
+    /// Whether `other` is loaded from the same file the same way, wherever it is
+    /// placed.
+    pub fn same_file(&self, other: &ModelKey) -> bool {
+        self.path == other.path && self.units == other.units && self.tolerance == other.tolerance
+    }
+}
+
+/// `path` as the file system names it ([`real`]), asked of it once per path:
+/// the keys are made every frame, and a file system can be slow to answer, as a
+/// network drive gone away is.
+fn real_once(path: PathBuf) -> PathBuf {
+    static SEEN: LazyLock<Mutex<HashMap<PathBuf, PathBuf>>> = LazyLock::new(Mutex::default);
+    let mut seen = SEEN.lock().unwrap_or_else(PoisonError::into_inner);
+    seen.entry(path)
+        .or_insert_with_key(|path| real(path))
+        .clone()
+}
+
+/// A model, as far as loading it has got.
+#[derive(Debug, Clone)]
+pub enum ModelSlot {
+    /// On its way.
+    Loading(ModelKey),
+    /// Loaded, with the index picking casts rays against.
+    Ready(ModelKey, Arc<Model>, Arc<MeshBvh>),
+    /// Not loaded, and why; `missing` when the file is not where the job says.
+    Failed {
+        /// What was asked for.
+        key: ModelKey,
+        /// Why not.
+        why: String,
+        /// The file is not there.
+        missing: bool,
+    },
+}
+
+impl ModelSlot {
+    fn key(&self) -> &ModelKey {
+        match self {
+            ModelSlot::Loading(k) | ModelSlot::Ready(k, ..) | ModelSlot::Failed { key: k, .. } => k,
+        }
+    }
+
+    /// The model, if loaded.
+    pub fn model(&self) -> Option<&Arc<Model>> {
+        match self {
+            ModelSlot::Ready(_, m, _) => Some(m),
+            _ => None,
+        }
+    }
+
+    /// The model and its picking index, if loaded.
+    pub fn loaded(&self) -> Option<(&Arc<Model>, &Arc<MeshBvh>)> {
+        match self {
+            ModelSlot::Ready(_, m, bvh) => Some((m, bvh)),
+            _ => None,
+        }
+    }
+}
+
+/// What is selected in the job's tree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Selection {
+    /// The job itself.
+    Job,
+    /// The models group.
+    Models,
+    /// One model, by name.
+    Model(String),
+    /// The stocks group.
+    Stocks,
+    /// One stock, by name.
+    Stock(String),
+    /// The setups group.
+    Setups,
+    /// One setup, by name.
+    Setup(String),
+    /// One operation: its setup's name and its place in it.
+    Operation(String, usize),
+}
+
+/// How long the job stays as it is before editing counts as settled.
+const SETTLED: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// As [`SETTLED`], while a field is still being typed in or dragged.
+const SETTLED_TYPING: std::time::Duration = std::time::Duration::from_millis(1500);
+
+/// One open job.
+#[derive(Debug)]
+pub struct Document {
+    /// Tells this job's work from any other's.
+    pub id: DocId,
+    /// Where it is saved; `None` until it is.
+    pub path: Option<PathBuf>,
+    /// The job as edited.
+    pub job: Job,
+    saved: Job,
+    /// The job when last checkpointed, and what came before and after it.
+    checkpoint: Job,
+    history: History<Step>,
+    /// Its models, by name, as far as loading has got.
+    pub models: BTreeMap<String, ModelSlot>,
+    /// Models being placed again, by name, with where to: each still shown where
+    /// it was until it is.
+    placing: BTreeMap<String, ModelKey>,
+    /// Its setups' state, by name.
+    pub setups: BTreeMap<String, SetupState>,
+    /// What is selected in its tree.
+    pub selection: Selection,
+    /// The setup the view shows.
+    pub active: Option<String>,
+    /// What has happened, for the log.
+    pub log: Vec<(Level, String)>,
+    /// Missing models have been asked about.
+    pub asked_missing: bool,
+    /// Runs asked for so far, to tell the latest.
+    seq: u64,
+    /// Parts' shadows from above, each in its setup's turned frame, by what
+    /// they were cast from, the latest last: a layout or a run of the same
+    /// models turned the same way takes one rather than casting it again,
+    /// whatever its stock or work zero ([`run::ShadowKey`]).
+    turned_shadows: Vec<(run::ShadowKey, Arc<camcraft_geom::shadow::Shadow>)>,
+    /// The job as last seen, and when it last changed: what tells whether
+    /// editing has settled ([`Document::settled`]).
+    seen: Job,
+    edited_at: std::time::Instant,
+    /// The job as its expressions were last worked out, and those that could
+    /// not be ([`Document::work_out_expressions`]).
+    worked_out: Job,
+    expression_faults: Vec<ExpressionFault>,
+    /// Its sheets arranged, each by what it was made from, the latest last;
+    /// or why one ended without an answer ([`arrange`]).
+    arrangements: Vec<(arrange::ArrangeKey, Result<Arc<Arrangement>, String>)>,
+    /// The arrangement being worked out: which it is, what it is made from,
+    /// and what stops it.
+    arranging: Option<(u64, arrange::ArrangeKey, Control)>,
+    /// Its sheets' parts' outlines, kept for each arrangement to lay rather
+    /// than cast again.
+    outlines: Outlines,
+    /// A reading of the Analyze tab kept to compare others with: it outlives
+    /// runs and edits, is never saved in the job, and goes when the document
+    /// closes or it is dropped.
+    pub kept: Option<crate::analyze::Kept>,
+}
+
+impl Document {
+    /// Every model loaded, by name, as the engine takes them: each its body and
+    /// where its copies stand, as its sheet is laid now, or was last while it
+    /// is arranged again. A model on a sheet never laid stands nowhere yet,
+    /// and is left out.
+    pub fn bodies(&self) -> Bodies<'_> {
+        Bodies::standing(self.models.iter().filter_map(|(n, slot)| {
+            let m = slot.model()?;
+            Some((n.as_str(), &m.body, self.stands_shown(n)?))
+        }))
+    }
+
+    /// A new, empty job: one stock around whatever models are added, and one setup
+    /// using it.
+    pub fn untitled(id: DocId) -> Self {
+        let mut job = Job::default();
+        job.stocks.push(StockDef {
+            name: "Stock 1".into(),
+            material: None,
+            spec: StockSpec::default(),
+        });
+        let mut setup = edit::fresh_setup("Setup 1");
+        setup.stocks = vec!["Stock 1".into()];
+        job.setups.push(setup);
+        let mut doc = Self::opened(id, None, job);
+        doc.selection = Selection::Setup("Setup 1".into());
+        doc
+    }
+
+    /// A job read from `path`, or new when `path` is `None`.
+    pub fn opened(id: DocId, path: Option<PathBuf>, job: Job) -> Self {
+        let active = job.setups.first().map(|s| s.name.clone());
+        let selection = active.clone().map_or(Selection::Job, Selection::Setup);
+        Self {
+            id,
+            path,
+            saved: job.clone(),
+            checkpoint: job.clone(),
+            seen: job.clone(),
+            edited_at: std::time::Instant::now(),
+            job,
+            history: History::default(),
+            models: BTreeMap::new(),
+            placing: BTreeMap::new(),
+            setups: BTreeMap::new(),
+            selection,
+            active,
+            log: Vec::new(),
+            asked_missing: false,
+            seq: 0,
+            turned_shadows: Vec::new(),
+            worked_out: Job::default(),
+            expression_faults: Vec::new(),
+            arrangements: Vec::new(),
+            arranging: None,
+            outlines: Outlines::default(),
+            kept: None,
+        }
+    }
+
+    /// Work out the job's expressions into their settings where it has
+    /// changed since they last were, as each frame does before anything reads
+    /// them: so a setting follows its tool, and what it reads, as soon as they
+    /// change. What could not be worked out is kept for its panel
+    /// ([`Document::expression_faults`]).
+    pub fn work_out_expressions(&mut self) {
+        if !self.job.has_expressions() {
+            // Worked out afresh if they come back, as by undoing.
+            self.expression_faults.clear();
+            self.worked_out = Job::default();
+            return;
+        }
+        if self.job != self.worked_out {
+            self.expression_faults = self.job.work_out_expressions();
+            self.worked_out = self.job.clone();
+        }
+    }
+
+    /// Why each expression of operation `index` of setup `setup` that cannot
+    /// be worked out cannot, by setting.
+    pub fn expression_faults(&self, setup: &str, index: usize) -> Vec<(String, String)> {
+        self.expression_faults
+            .iter()
+            .filter(|f| f.setup == setup && f.operation == index)
+            .map(|f| (f.setting.clone(), f.message.clone()))
+            .collect()
+    }
+
+    /// The name on its tab.
+    pub fn title(&self) -> String {
+        self.path
+            .as_ref()
+            .and_then(|p| p.file_stem())
+            .map_or_else(|| "Untitled".into(), |s| s.to_string_lossy().into_owned())
+    }
+
+    /// Whether it has changed since it was saved.
+    pub fn dirty(&self) -> bool {
+        self.job != self.saved
+    }
+
+    /// The folder its relative paths start from.
+    pub fn dir(&self) -> PathBuf {
+        self.path
+            .as_deref()
+            .map_or_else(|| std::env::current_dir().unwrap_or_default(), job_dir)
+    }
+
+    /// Say something in the log.
+    pub fn note(&mut self, level: Level, text: impl Into<String>) {
+        self.log.push((level, text.into()));
+    }
+
+    // ---- saving and undo ------------------------------------------------------
+
+    /// Save to `path`, as it is named: model paths made relative to it, tools no
+    /// operation uses dropped, written whole or not at all. A name chosen
+    /// without the job extension is given it before this, where the person can
+    /// be asked about a file of that name ([`crate::file_dialog::save_target`]).
+    pub fn save_to(&mut self, path: &Path) -> Result<(), SessionError> {
+        let path = path.to_path_buf();
+        let new_dir = job_dir(&path);
+        let old_dir = self.dir();
+        let mut job = self.job.clone();
+        rebase(&mut job, &old_dir, &new_dir);
+        let used = self.used_tools();
+        job.tools.retain(|name, _| used.contains(name));
+        write_job(&path, &job)?;
+        // Everything kept from before finds its files from the new folder too:
+        // the edits to undo and redo, and what each setup ran and was laid out
+        // from, so none reads as changed.
+        if old_dir != new_dir {
+            for j in self.history.steps_mut() {
+                rebase(&mut j.job, &old_dir, &new_dir);
+            }
+            for state in self.setups.values_mut() {
+                if let Some(ran) = &mut state.ran {
+                    rebase(&mut ran.job, &old_dir, &new_dir);
+                    ran.inputs.rebase(&old_dir, &new_dir);
+                }
+                if let Some(running) = &mut state.running {
+                    rebase(&mut running.job, &old_dir, &new_dir);
+                    running.inputs.rebase(&old_dir, &new_dir);
+                }
+                if let Some((inputs, _)) = &mut state.halted {
+                    inputs.rebase(&old_dir, &new_dir);
+                }
+                if let Some(layout) = &mut state.layout {
+                    layout.inputs.0.rebase(&old_dir, &new_dir);
+                }
+            }
+        }
+        // The keys are unchanged, since each still resolves to the same file,
+        // which is what a key holds ([`ModelKey::path`]).
+        self.job = job.clone();
+        self.checkpoint = job.clone();
+        self.saved = job;
+        self.path = Some(path);
+        Ok(())
+    }
+
+    /// How long until editing settles, as of `now`: zero once it has, the job
+    /// unchanged for a moment, or for longer while a field is still being
+    /// typed in or dragged (`editing`), as a value typed and left in its field
+    /// is. What a setup is generated by itself after, so a run is not started
+    /// at every keystroke.
+    pub fn until_settled(&mut self, now: std::time::Instant, editing: bool) -> std::time::Duration {
+        if self.job != self.seen {
+            self.seen = self.job.clone();
+            self.edited_at = now;
+        }
+        let quiet = if editing { SETTLED_TYPING } else { SETTLED };
+        quiet.saturating_sub(now.saturating_duration_since(self.edited_at))
+    }
+
+    /// Note an edit as finished: what the job was before it becomes one undo,
+    /// named for what changed. What the edit's expressions make of it is
+    /// worked out first and is part of it, not a step of its own, which
+    /// undoing would only see worked out again.
+    pub fn checkpoint(&mut self) {
+        self.work_out_expressions();
+        if self.job != self.checkpoint {
+            let change = history::change(&self.checkpoint, &self.job);
+            let before = std::mem::replace(&mut self.checkpoint, self.job.clone());
+            self.history.record(Step {
+                job: before,
+                change,
+            });
+        }
+    }
+
+    /// What undoing would undo, as the menu names it, if anything: the edit
+    /// not finished yet, or the last that was.
+    pub fn undo_name(&self) -> Option<String> {
+        if self.job != self.checkpoint {
+            return Some(history::change(&self.checkpoint, &self.job).what);
+        }
+        self.history.last_undo().map(|s| s.change.what.clone())
+    }
+
+    /// What redoing would redo, if anything.
+    pub fn redo_name(&self) -> Option<String> {
+        self.history.last_redo().map(|s| s.change.what.clone())
+    }
+
+    /// Undo the last edit, and show where it was: it is selected, and the
+    /// setting it changed, if it was one, is given for its tab to be shown.
+    pub fn undo(&mut self) -> Option<String> {
+        self.checkpoint();
+        let step = self.history.undo()?;
+        let was = std::mem::replace(&mut self.job, step.job);
+        self.moved(&was);
+        let setting = self.show_where(&was);
+        self.history.undone(Step {
+            job: was,
+            change: step.change,
+        });
+        setting
+    }
+
+    /// Redo the last undone edit, and show where it was, as [`Document::undo`].
+    pub fn redo(&mut self) -> Option<String> {
+        let step = self.history.redo()?;
+        let was = std::mem::replace(&mut self.job, step.job);
+        self.moved(&was);
+        let setting = self.show_where(&was);
+        self.history.redone(Step {
+            job: was,
+            change: step.change,
+        });
+        setting
+    }
+
+    /// The job has just gone from `was` to what it is by undoing or
+    /// redoing: what was run follows its setups through renames.
+    fn moved(&mut self, was: &Job) {
+        self.follow_renames(was);
+        self.checkpoint = self.job.clone();
+    }
+
+    /// Select where the job changed from `was` to what it is, in the job as
+    /// it is now, and say the setting, if it was one.
+    fn show_where(&mut self, was: &Job) -> Option<String> {
+        let setting = history::change(was, &self.job).at.and_then(|at| {
+            if let Selection::Setup(s) | Selection::Operation(s, _) = &at.selection {
+                self.active = Some(s.clone());
+            }
+            self.selection = at.selection;
+            at.setting
+        });
+        self.tidy_selection();
+        setting
+    }
+
+    /// Carry each setup's state, the view's and the selection's to its name now,
+    /// when the job has just gone from `was` to what it is by renaming it: a
+    /// rename undone or redone keeps what the setup ran, as the rename did.
+    /// A setup is taken to be renamed where one in the same place has a name the
+    /// other job does not have, so setups reordered keep theirs.
+    fn follow_renames(&mut self, was: &Job) {
+        if was.setups.len() != self.job.setups.len() {
+            return;
+        }
+        let named = |job: &Job, name: &str| job.setups.iter().any(|s| s.name == name);
+        let renames: Vec<(String, String)> = was
+            .setups
+            .iter()
+            .zip(&self.job.setups)
+            .filter(|(from, to)| {
+                from.name != to.name && !named(&self.job, &from.name) && !named(was, &to.name)
+            })
+            .map(|(from, to)| (from.name.clone(), to.name.clone()))
+            .collect();
+        for (from, to) in renames {
+            if let Some(state) = self.setups.remove(&from) {
+                self.setups.insert(to.clone(), state);
+            }
+            if self.active.as_deref() == Some(from.as_str()) {
+                self.active = Some(to.clone());
+            }
+            self.selection = match &self.selection {
+                Selection::Setup(s) if *s == from => Selection::Setup(to),
+                Selection::Operation(s, i) if *s == from => Selection::Operation(to, *i),
+                other => other.clone(),
+            };
+        }
+    }
+
+    /// Keep the selection and the view on things that still exist.
+    pub fn tidy_selection(&mut self) {
+        let setups: Vec<&str> = self.job.setups.iter().map(|s| s.name.as_str()).collect();
+        let ok = match &self.selection {
+            Selection::Model(m) => self.job.model(m).is_some(),
+            Selection::Stock(s) => self.job.stock(s).is_some(),
+            Selection::Setup(s) => setups.contains(&s.as_str()),
+            Selection::Operation(s, i) => self.operation(s, *i).is_some(),
+            _ => true,
+        };
+        if !ok {
+            self.selection = Selection::Job;
+        }
+        if self.active.as_deref().is_none_or(|a| !setups.contains(&a)) {
+            self.active = setups.first().map(|s| (*s).to_string());
+        }
+        self.setups
+            .retain(|name, _| setups.contains(&name.as_str()));
+    }
+}
+
+/// `job`'s paths, found from `from`, written from `to`: its models' files, and
+/// its setups' machine profiles that are files rather than built in.
+fn rebase(job: &mut Job, from: &Path, to: &Path) {
+    for m in &mut job.models {
+        m.path = moved(&m.path, from, to);
+    }
+    for s in &mut job.setups {
+        s.post = moved_post(&s.post, from, to);
+    }
+}
+
+/// `path`, found from `from`, written from `to`.
+fn moved(path: &str, from: &Path, to: &Path) -> String {
+    relative_path(to, &resolve(from, path))
+}
+
+/// A setup's machine profile, `post`, moved as [`moved`] moves a path when it
+/// names a file, and as it is when it names one built in.
+fn moved_post(post: &str, from: &Path, to: &Path) -> String {
+    let builtin = camcraft_session::builtin_posts().any(|b| b.eq_ignore_ascii_case(post));
+    if builtin || post.is_empty() {
+        post.to_string()
+    } else {
+        moved(post, from, to)
+    }
+}
+
+/// A name not in `taken`. Setups and stocks count from one ("Setup 1", "Setup
+/// 2"); anything else keeps `base` until it is taken ("rough", "rough 2").
+fn free<'a>(base: &str, taken: impl Iterator<Item = &'a str>) -> String {
+    let taken: Vec<&str> = taken.collect();
+    let counted = matches!(base, "Setup" | "Stock");
+    (1..)
+        .map(|n| {
+            if n == 1 && !counted {
+                base.to_string()
+            } else {
+                format!("{base} {n}")
+            }
+        })
+        .find(|n| !taken.contains(&n.as_str()))
+        .unwrap_or_else(|| base.to_string())
+}
+
+/// `to`, trimmed, if it can name a `what` among `names` in place of `from`.
+fn checked_name<'a>(
+    to: &str,
+    what: &str,
+    mut names: impl Iterator<Item = &'a str>,
+    from: &str,
+) -> Result<String, String> {
+    let a = if what.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        "an"
+    } else {
+        "a"
+    };
+    let to = to.trim();
+    if to.is_empty() {
+        return Err(format!("{a} {what} needs a name"));
+    }
+    if to != from && names.any(|n| n == to) {
+        return Err(format!("there is already {a} {what} called '{to}'"));
+    }
+    Ok(to.to_string())
+}
+
+fn rename_in(names: &mut [String], from: &str, to: &str) {
+    for n in names.iter_mut().filter(|n| *n == from) {
+        *n = to.to_string();
+    }
+}
+
+/// Where the item at `k` ends up when the one at `from` is moved to `to`.
+fn moved_index(k: usize, from: usize, to: usize) -> usize {
+    if k == from {
+        to
+    } else if from < k && k <= to {
+        k - 1
+    } else if to <= k && k < from {
+        k + 1
+    } else {
+        k
+    }
+}
+
+/// Move item `i` by `by` places, within the list; where it ended up.
+fn shift<T>(items: &mut [T], i: usize, by: isize) -> Option<usize> {
+    let to = i.checked_add_signed(by)?;
+    if to >= items.len() || i >= items.len() {
+        return None;
+    }
+    items.swap(i, to);
+    Some(to)
+}

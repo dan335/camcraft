@@ -1,0 +1,1435 @@
+//! The chips read from the material, against what they are by hand: the
+//! textbook `fz · sin φ` and chip thinning at a radial width for a flat
+//! cutter's side, a ball's chip at a depth and down a ramp, a plunge, the
+//! constant-load roughing's own arc of engagement, a move's chips at the
+//! feed asked and at the speed a machine reaches, and the window a bit wants.
+
+use std::f64::consts::{FRAC_PI_2, PI};
+
+use camcraft_geom::contour::Region;
+use camcraft_geom::engagement::engaged;
+use camcraft_sim::stock::{CellRect, Stock};
+use glam::{DVec2, DVec3, dvec2, dvec3};
+
+use super::engagement::Sample;
+use super::window::{HARDWOOD, THINNEST};
+use super::*;
+use crate::cutter::tool::{Ball, Cutter, Flat};
+use crate::job::{MaterialKind, Motion, Species, SpindleDirection};
+use crate::path::motion::plan;
+use crate::path::toolpath::{MoveRole, Toolpath};
+
+/// A 3/8 in bit's radius, in millimetres.
+const R: f64 = 4.7625;
+
+/// A block 60 mm square round the origin, `pitch` apart, each cell as high as
+/// `height` says at its centre.
+fn stock(pitch: f64, height: impl Fn(DVec2) -> f64) -> Stock {
+    let mut s = Stock::block(dvec2(-30.0, -30.0), dvec2(30.0, 30.0), 10.0, -40.0, pitch).unwrap();
+    let field = s.field();
+    let (nx, ny) = (field.nx(), field.ny());
+    let cells: Vec<f32> = (0..ny)
+        .flat_map(|iy| (0..nx).map(move |ix| (ix, iy)))
+        .map(|(ix, iy)| height(s.field().position(ix, iy).unwrap()) as f32)
+        .collect();
+    s.write_cells(CellRect::all(nx, ny), &cells);
+    s
+}
+
+/// A flat cutter at level `-depth` with `width` of material on its left: the
+/// material `depth` deep where `y > R − width`, cut down to the tool's level
+/// elsewhere, as the last pass left it.
+fn side_cut(pitch: f64, width: f64, depth: f64) -> Stock {
+    stock(pitch, |p| if p.y > R - width { 0.0 } else { -depth })
+}
+
+fn sample(tool: Cutter, s: &Stock, tip: DVec3, dir: DVec3) -> Option<Sample> {
+    Recorder::new(&tool, Some(2), s)
+        .unwrap()
+        .sample(s.field(), tip, dir.normalize())
+}
+
+fn flat() -> Cutter {
+    Flat::new(R).unwrap().into()
+}
+
+fn ball() -> Cutter {
+    Ball::new(R).unwrap().into()
+}
+
+/// The textbook chip of a flat cutter's side cutting `width` wide: the
+/// element at the entry angle `φ = acos(1 − width/R)` takes `fz · sin φ`, the
+/// most of any, and the arc in material is `φ` (chip thinning; a slot's is a
+/// half circle, its chip the whole `fz`). Found from the material to within
+/// what a cell's width of the radial width moves it, and the arc to within a
+/// cell's width at the rim and one place round the axis. The errors here are
+/// the ones the decision gives.
+#[test]
+fn a_flat_cutters_side_takes_the_textbook_chip() {
+    for pitch in [0.05, 0.132] {
+        for width in [0.5, 1.0, 1.778, 3.0, R, 6.0, 2.0 * R] {
+            let s = side_cut(pitch, width, 3.0);
+            let got = sample(flat(), &s, dvec3(0.0, 0.0, -3.0), DVec3::X).unwrap();
+            let phi = (1.0 - width / R).clamp(-1.0, 1.0).acos();
+            let lead = if phi < FRAC_PI_2 { phi.sin() } else { 1.0 };
+            // How much the chip and the arc move for a cell's width more or
+            // less: d sin φ / d width and dφ / d width.
+            let per_width = (1.0 - width / R).abs() / (R * phi.sin().max(0.05));
+            let dphi = 1.0 / (R * phi.sin().max(0.05));
+            let places = (std::f64::consts::TAU * (R + pitch) / pitch).ceil();
+            let each = std::f64::consts::TAU / places;
+            eprintln!(
+                "flat side, pitch {pitch}, width {width:.3}: chip {:.4} fz against {lead:.4} \
+                 ({:+.2}%), arc {:.2}° against {:.2}° ({:+.2}°)",
+                got.lead,
+                100.0 * (got.lead - lead) / lead,
+                got.arc.to_degrees(),
+                phi.to_degrees(),
+                (got.arc - phi).to_degrees()
+            );
+            assert!(
+                (got.lead - lead).abs() <= per_width * pitch + 1.0 / 255.0,
+                "{pitch} {width}: {got:?} against {lead}"
+            );
+            assert!(
+                (got.arc - phi).abs() <= dphi * pitch + 2.0 * each,
+                "{pitch} {width}: {got:?} against {phi}"
+            );
+            assert!((got.depth - 3.0).abs() < 1e-6, "{got:?}");
+        }
+    }
+}
+
+/// Running along a wall it has already cut, a flat cutter's side meets
+/// nothing the grid can tell from the wall's edge: nothing is in material,
+/// though the cells just outside its rim at its flank hold the wall. A cut
+/// a cell and a half wide is.
+#[test]
+fn a_wall_already_cut_is_not_material() {
+    for pitch in [0.05, 0.132] {
+        let wide = side_cut(pitch, 1.5 * pitch, 3.0);
+        assert!(sample(flat(), &wide, dvec3(0.0, 0.0, -3.0), DVec3::X).is_some());
+        for width in [0.0, -0.3 * pitch] {
+            let s = side_cut(pitch, width, 3.0);
+            assert_eq!(
+                sample(flat(), &s, dvec3(0.0, 0.0, -3.0), DVec3::X),
+                None,
+                "{pitch} {width}"
+            );
+        }
+    }
+}
+
+/// A link that comes down beside a wall it does not reach, as adaptive
+/// clearing's do onto the start of a pass, reads the wall just outside its
+/// rim; the simulator cuts nothing along it, so nothing is kept of it. Where
+/// the wall stands within its reach, the move cuts and what it met is kept.
+#[test]
+fn a_move_that_cuts_nothing_met_nothing() {
+    use crate::cutter::allowance::{Allowance, EffectiveTool};
+    use crate::path::simadapt::sim_moves;
+    let pitch = 0.132;
+    let tool = EffectiveTool::of(&flat(), Allowance::none()).unwrap();
+    let met_by = |wall: f64| {
+        let mut s = stock(pitch, |p| if p.y > wall { 0.0 } else { -2.0 });
+        let mut path = Toolpath::new();
+        path.rapid_to(dvec3(0.0, 0.0, -1.8)).unwrap();
+        path.feed_to(dvec3(0.0, 0.04, -2.0), MoveRole::Transition, 5842.0)
+            .unwrap();
+        let mut rec = Recorder::new(&flat(), Some(2), &s).unwrap();
+        let mut read = Reading::new(Some(&mut rec), path.moves(), 0);
+        s.sweep_watched(&sim_moves(&path), &tool, &mut read);
+        rec.finish().met(1)
+    };
+    // Beyond the rim by more than the move comes towards it, within where
+    // the side reads.
+    let beside = met_by(R + 0.06);
+    assert!(!beside.engaged() && beside.removed == 0.0, "{beside:?}");
+    let into = met_by(R - 0.5);
+    assert!(into.engaged() && into.removed > 0.0, "{into:?}");
+}
+
+/// What the simulator took on each move is kept with what the tool met, for
+/// every move that took any, read or not: together it is what the
+/// material's volume fell by.
+#[test]
+fn what_each_move_took_is_the_simulators() {
+    use crate::cutter::allowance::{Allowance, EffectiveTool};
+    use crate::path::simadapt::sim_moves;
+    let tool = EffectiveTool::of(&flat(), Allowance::none()).unwrap();
+    let mut s = stock(0.132, |_| 0.0);
+    let before = s.volume();
+    let mut path = Toolpath::new();
+    path.rapid_to(dvec3(-20.0, 0.0, 5.0)).unwrap();
+    path.feed_to(dvec3(-20.0, 0.0, -2.0), MoveRole::Plunge, 600.0)
+        .unwrap();
+    path.feed_to(dvec3(10.0, 0.0, -2.0), MoveRole::Cut, 3000.0)
+        .unwrap();
+    path.feed_to(dvec3(10.0, 5.0, -3.0), MoveRole::Cut, 3000.0)
+        .unwrap();
+    path.feed_to(dvec3(10.0, 5.0, 5.0), MoveRole::Retract, 3000.0)
+        .unwrap();
+    let mut rec = Recorder::new(&flat(), Some(2), &s).unwrap();
+    let mut read = Reading::new(Some(&mut rec), path.moves(), 0);
+    s.sweep_watched(&sim_moves(&path), &tool, &mut read);
+    let met = rec.finish();
+    let fell = before - s.volume();
+    let took: Vec<f64> = (0..path.len())
+        .map(|i| f64::from(met.met(i).removed))
+        .collect();
+    let all: f64 = took.iter().sum();
+    assert!((all - fell).abs() < 1e-5 * fell, "{took:?} against {fell}");
+    // The plunge, a 3/8 in circle 2 mm into the block, and the slot 30 mm
+    // long after it, which takes its rounded far end and leaves the near
+    // one, the plunge's: by the grid, to a few cells' share.
+    let plunge = PI * R * R * 2.0;
+    assert!((took[1] - plunge).abs() < 0.02 * plunge, "{took:?}");
+    let slot = 30.0 * 2.0 * R * 2.0;
+    assert!((took[2] - slot).abs() < 0.02 * slot, "{took:?}");
+    assert!(took[3] > 0.0 && took[4] == 0.0, "{took:?}");
+}
+
+/// The same arc as the constant-load roughing finds for the same material
+/// ([`camcraft_geom::engagement::engaged`]), with the region exact where the
+/// recorder reads cells: to within a cell's width at the rim and a place
+/// round the axis.
+#[test]
+fn the_arc_is_the_roughings_own() {
+    let pitch = 0.1;
+    for width in [0.6, 1.2, 1.778, 2.5, 4.0] {
+        let s = side_cut(pitch, width, 2.0);
+        let got = sample(flat(), &s, dvec3(0.0, 0.0, -2.0), DVec3::X).unwrap();
+        let uncut = Region::rectangle(dvec2(-30.0, R - width), dvec2(30.0, 30.0));
+        let trail = [dvec2(-20.0, 0.0), DVec2::ZERO];
+        let own = engaged(DVec2::ZERO, R, &uncut, &trail, R).angle();
+        let dphi = 1.0 / (R * own.sin().max(0.05));
+        // Read as a run reads it, along a pass, the cells ahead asked whether
+        // the tool goes on to cut them.
+        let path = path_along(&[dvec2(-15.0, 0.0), dvec2(15.0, 0.0)]);
+        let (_, along, _) = most(&read_both_ways(&side_cut(pitch, width, 3.0), &path), &path);
+        eprintln!(
+            "against the roughing's arc, width {width}: {:.2}° at a sample, {:.2}° along a \
+             pass, against {:.2}°",
+            got.arc.to_degrees(),
+            along.to_degrees(),
+            own.to_degrees()
+        );
+        for arc in [got.arc, along] {
+            assert!(
+                (arc - own).abs() <= dphi * pitch + 2.0 * PI / 150.0,
+                "{width}: {arc:.4} against {own:.4}"
+            );
+        }
+    }
+}
+
+/// Read move 1 of `path` in `s` as it stands, nothing after it.
+fn read_one(rec: &mut Recorder, s: &Stock, path: &Toolpath) {
+    let (from, m) = (path.moves()[0].to, &path.moves()[1]);
+    let own = s.pieces(from, &crate::path::simadapt::sim_move(m));
+    rec.read(s, (1, from, m), (&own, &[]));
+}
+
+/// How high the walls earlier levels left stand above the tool's tip, as
+/// a roughing three millimetres a level leaves them after thirteen levels.
+const WALL: f64 = 40.0;
+
+/// What a flat tool, its tip `-3` down, meets along a path in the material
+/// `height` gives: the path's first move where it starts, then a feed along
+/// `points`.
+fn path_along(points: &[DVec2]) -> Toolpath {
+    let mut path = Toolpath::new();
+    let mut points = points.iter();
+    if let Some(p) = points.next() {
+        path.rapid_to(p.extend(-3.0)).unwrap();
+    }
+    for p in points {
+        path.feed_to(p.extend(-3.0), MoveRole::Cut, 3000.0).unwrap();
+    }
+    path
+}
+
+/// What a flat tool meets along `path`, cut into `s`, swept `chunk` moves at
+/// a time as the linker sweeps what it has linked, each stretch from the last
+/// move of the one before: what follows a stretch is not known while it is
+/// read.
+fn read_along(s: Stock, path: &Toolpath, chunk: usize) -> Engagement {
+    swept(s, path, chunk).0
+}
+
+/// What a flat tool meets along `path` in `s`, read as a run reads it, cut
+/// `chunk` moves at a time, and the material it leaves.
+fn swept(mut s: Stock, path: &Toolpath, chunk: usize) -> (Engagement, Stock) {
+    use crate::cutter::allowance::{Allowance, EffectiveTool};
+    use crate::path::simadapt::sim_moves_of;
+    let tool = EffectiveTool::of(&flat(), Allowance::none()).unwrap();
+    let mut rec = Recorder::new(&flat(), Some(2), &s).unwrap();
+    let moves = path.moves();
+    let mut next = 0;
+    while next + 1 < moves.len() {
+        let end = (next + chunk).min(moves.len() - 1);
+        let stretch = &moves[next..=end];
+        let mut read = Reading::new(Some(&mut rec), stretch, next);
+        s.sweep_watched(&sim_moves_of(stretch), &tool, &mut read);
+        next = end;
+    }
+    (rec.finish(), s)
+}
+
+/// The most of what `met` says of each move of `path` after its first: how
+/// deep, the arc, and how deep where full width.
+fn most(met: &Engagement, path: &Toolpath) -> (f64, f64, f64) {
+    (1..path.len())
+        .map(|i| met.met(i))
+        .fold((0.0, 0.0, 0.0), |(d, a, f), m| {
+            (
+                d.max(f64::from(m.depth)),
+                a.max(f64::from(m.arc)),
+                f.max(f64::from(m.full_width_depth)),
+            )
+        })
+}
+
+/// Read along `path` in `s` whole, and a move at a time: the same either
+/// way, since what waits on the moves after a stretch is settled when they
+/// come. What was read.
+fn read_both_ways(s: &Stock, path: &Toolpath) -> Engagement {
+    let whole = read_along(s.clone(), path, usize::MAX / 2);
+    let piecemeal = read_along(s.clone(), path, 1);
+    assert_eq!(whole, piecemeal, "read whole and a move at a time");
+    whole
+}
+
+/// Along the bottom of a channel its own width, between walls earlier levels
+/// left 40 mm above its tip, a flat tool taking the next 3 mm full width
+/// reads 3 mm, full width: the walls at its flanks are beside it, and it
+/// never cuts them.
+#[test]
+fn a_channel_its_own_width_reads_the_level_not_its_walls() {
+    for pitch in [0.05, 0.132] {
+        let s = stock(pitch, |p| {
+            if p.y.abs() > R {
+                WALL - 3.0
+            } else if p.x > 0.0 {
+                0.0
+            } else {
+                -3.0
+            }
+        });
+        let path = path_along(&[dvec2(-15.0, 0.0), dvec2(15.0, 0.0)]);
+        let (depth, arc, full) = most(&read_both_ways(&s, &path), &path);
+        eprintln!(
+            "channel, pitch {pitch}: {depth:.3} mm deep, arc {:.1}°, full width {full:.3} mm",
+            arc.to_degrees()
+        );
+        assert!((depth - 3.0).abs() < 1e-5, "{pitch}: {depth}");
+        assert!((full - 3.0).abs() < 1e-5, "{pitch}: {full}");
+    }
+}
+
+/// A flat tool taking a strip 1 or 2 mm wide, 3 mm deep, along a wall
+/// earlier levels left 40 mm above its tip reads 3 mm, and the same arc as
+/// with no wall there, not full width: the wall at its flank is beside it
+/// either way.
+#[test]
+fn a_strip_along_a_tall_wall_reads_the_strip() {
+    for pitch in [0.05, 0.132] {
+        for width in [1.0, 2.0] {
+            let walled = stock(pitch, |p| {
+                if p.y > R {
+                    WALL - 3.0
+                } else if p.y > R - width {
+                    0.0
+                } else {
+                    -3.0
+                }
+            });
+            let plain = side_cut(pitch, width, 3.0);
+            let path = path_along(&[dvec2(-15.0, 0.0), dvec2(15.0, 0.0)]);
+            let (depth, arc, full) = most(&read_both_ways(&walled, &path), &path);
+            let (_, without, _) = most(&read_both_ways(&plain, &path), &path);
+            let exact = (1.0 - width / R).acos();
+            eprintln!(
+                "strip {width} mm along a {WALL} mm wall, pitch {pitch}: {depth:.3} mm deep, \
+                 arc {:.2}° against {:.2}° with no wall and {:.2}° exact",
+                arc.to_degrees(),
+                without.to_degrees(),
+                exact.to_degrees()
+            );
+            assert!((depth - 3.0).abs() < 1e-5, "{pitch} {width}: {depth}");
+            assert_eq!(arc, without, "{pitch} {width}");
+            assert_eq!(full, 0.0);
+        }
+    }
+}
+
+/// A flat tool truly cutting full width 40 mm deep, into a block standing
+/// that high ahead of it, reads 40 mm, full width: what is ahead and cut is
+/// what it meets.
+#[test]
+fn a_deep_slot_reads_deep() {
+    let s = stock(0.132, |p| {
+        if p.x > 0.0 || p.y.abs() > R {
+            WALL - 3.0
+        } else {
+            -3.0
+        }
+    });
+    let path = path_along(&[dvec2(-15.0, 0.0), dvec2(15.0, 0.0)]);
+    let met = read_both_ways(&s, &path);
+    let (depth, _, full) = most(&met, &path);
+    assert!((depth - WALL).abs() < 1e-5, "{depth}");
+    assert!((full - WALL).abs() < 1e-5, "{full}");
+    // And it is noted, deeper than half the bit (CC239).
+    let found = slots(&path, &met, R);
+    assert_eq!(found.moves, 1);
+    assert!(found.deepest.is_some_and(|p| (p.value - WALL).abs() < 1e-5));
+}
+
+/// A slot ramped down round a closed loop, 2 mm a lap, to 6 mm, its lap at
+/// the level, and then widened by a pass round it 2 mm further in, as slot
+/// clearing opens an area along its middle and its passes widen it: each lap
+/// reads the layer it takes, full width and no deeper than its 2 mm and the
+/// rounding of a cell, not the 6 mm its walls stand to, though the widening
+/// pass, stepping in from the end of the lap at the level, cuts the inner
+/// wall at once; the widening pass reads the 6 mm it takes, a strip, not
+/// full width. None is noted as a full-width cut deeper than half the bit,
+/// as none is one. Read as it was before decision 0054's amendment of
+/// 2026-11-27, the lap at the level read the 6 mm wall beside it as its
+/// depth.
+#[test]
+fn a_ramped_slots_laps_read_their_own_layer() {
+    let s = stock(0.1, |_| 0.0);
+    let ring = |out: f64| {
+        let (a, b) = (15.0 + out, 10.0 + out);
+        [dvec2(-a, -b), dvec2(a, -b), dvec2(a, b), dvec2(-a, b)]
+    };
+    let lap = ring(0.0);
+    let perimeter = 100.0;
+    let mut path = Toolpath::new();
+    path.rapid_to(lap[0].extend(0.0)).unwrap();
+    // Down 2 mm a lap round the loop, each corner a share of it on.
+    let mut gone = 0.0;
+    for k in 0..3 {
+        for i in 1..=4 {
+            let (p, q) = (lap[i - 1], lap[i % 4]);
+            gone += p.distance(q);
+            let z = -2.0 * (f64::from(k) + gone / perimeter);
+            path.feed_to(q.extend(z), MoveRole::Ramp, 3000.0).unwrap();
+        }
+        gone = 0.0;
+    }
+    let slot_moves = path.len();
+    for q in lap.iter().skip(1).chain([&lap[0]]) {
+        path.feed_to(q.extend(-6.0), MoveRole::Ramp, 3000.0)
+            .unwrap();
+    }
+    let laps = path.len();
+    let wide = ring(-2.0);
+    path.feed_to(wide[0].extend(-6.0), MoveRole::Cut, 3000.0)
+        .unwrap();
+    for q in wide.iter().skip(1).chain([&wide[0]]) {
+        path.feed_to(q.extend(-6.0), MoveRole::Cut, 3000.0).unwrap();
+    }
+    let met = read_both_ways(&s, &path);
+    let deepest = |range: std::ops::Range<usize>| {
+        range.fold((0.0f64, 0.0f64), |(d, f), i| {
+            let m = met.met(i);
+            (
+                d.max(f64::from(m.depth)),
+                f.max(f64::from(m.full_width_depth)),
+            )
+        })
+    };
+    let (ramps, ramps_full) = deepest(1..slot_moves);
+    let (level, level_full) = deepest(slot_moves..laps);
+    let (widened, widened_full) = deepest(laps + 1..path.len());
+    eprintln!(
+        "slot ramps {ramps:.3} deep, {ramps_full:.3} full width; its level lap \
+         {level:.3}, {level_full:.3}; widening {widened:.3}, {widened_full:.3}"
+    );
+    assert!(ramps_full > 1.5 && ramps_full < 2.5, "{ramps_full}");
+    assert!(level_full > 1.5 && level_full < 2.5, "{level_full}");
+    assert!(ramps < 2.5 && level < 2.5, "{ramps} {level}");
+    assert!((widened - 6.0).abs() < 0.1, "{widened}");
+    assert_eq!(widened_full, 0.0);
+    assert_eq!(slots(&path, &met, R).moves, 0);
+}
+
+/// A straight slot ramped back and forth 1.25 mm a way to 5 mm, so that
+/// each way takes up to 2.5 mm where the one before turned, its lap at the
+/// level, and then widened from its end, the next move stepping sideways
+/// into its wall and back along it, as the held slotted job does: near the
+/// end of the lap at the level the tool reads the corner the next move
+/// drives into, 5 mm, as the deepest it meets, but no lap is a full-width
+/// cut deeper than the layer it takes, and none is noted (CC239). Read before
+/// decision 0054's amendment of 2026-11-27, the lap at the level was a
+/// full-width cut 5 mm deep.
+#[test]
+fn a_slot_widened_from_its_end_reads_its_laps_layers() {
+    let s = stock(0.1, |_| 0.0);
+    let mut path = Toolpath::new();
+    path.rapid_to(dvec3(-10.0, 0.0, 0.0)).unwrap();
+    for to in [
+        dvec3(10.0, 0.0, -1.25),
+        dvec3(-10.0, 0.0, -2.5),
+        dvec3(10.0, 0.0, -3.75),
+        dvec3(-10.0, 0.0, -5.0),
+        dvec3(10.0, 0.0, -5.0),
+    ] {
+        path.feed_to(to, MoveRole::Ramp, 3000.0).unwrap();
+    }
+    let laps = path.len();
+    for to in [dvec3(10.0, 2.0, -5.0), dvec3(-10.0, 2.0, -5.0)] {
+        path.feed_to(to, MoveRole::Cut, 3000.0).unwrap();
+    }
+    let met = read_both_ways(&s, &path);
+    let full = (1..laps)
+        .map(|i| f64::from(met.met(i).full_width_depth))
+        .fold(0.0, f64::max);
+    let level = f64::from(met.met(laps - 1).depth);
+    eprintln!(
+        "slot widened from its end: laps {full:.3} full width, the level lap {level:.3} deep"
+    );
+    assert!(full > 1.5 && full < 3.0, "{full}");
+    assert!((level - 5.0).abs() < 0.1, "{level}");
+    assert_eq!(slots(&path, &met, R).moves, 0);
+}
+
+/// A pass taking 3 mm that ends against a wall 40 mm tall squarely ahead
+/// reads 3 mm: it stops short of the wall and never cuts it. Taking a strip
+/// 1 mm wide, its arc is the strip's, not full width; taking the layer full
+/// width, it is full width, 3 mm deep.
+#[test]
+fn a_pass_that_stops_short_of_a_wall_reads_what_it_took() {
+    for pitch in [0.05, 0.132] {
+        for strip in [Some(1.0), None] {
+            let s = stock(pitch, |p| {
+                if p.x > 10.0 {
+                    WALL - 3.0
+                } else if strip.is_none_or(|w| p.y > R - w) && p.x > -5.0 {
+                    0.0
+                } else {
+                    -3.0
+                }
+            });
+            let path = path_along(&[dvec2(-15.0, 0.0), dvec2(10.0 - R, 0.0)]);
+            let (depth, arc, full) = most(&read_both_ways(&s, &path), &path);
+            eprintln!(
+                "stopping short of a wall, pitch {pitch}, strip {strip:?}: {depth:.3} mm deep, \
+                 arc {:.1}°, full width {full:.3} mm",
+                arc.to_degrees()
+            );
+            assert!((depth - 3.0).abs() < 1e-5, "{pitch} {strip:?}: {depth}");
+            match strip {
+                Some(w) => {
+                    let exact = (1.0 - w / R).acos();
+                    assert!((arc - exact).abs() < 0.1, "{pitch}: {arc} against {exact}");
+                    assert_eq!(full, 0.0, "{pitch}");
+                }
+                None => assert!((full - 3.0).abs() < 1e-5, "{pitch}: {full}"),
+            }
+        }
+    }
+}
+
+/// A path of chords a tenth of a millimetre long, along a strip 1 mm wide
+/// and 3 mm deep beside a 40 mm wall, reads what one move along it reads:
+/// each sample looks on past the end of its move, through as many moves as
+/// it takes. Round a curve of chords, beside a wall round its outside, it
+/// reads 3 mm.
+#[test]
+fn a_path_of_short_chords_reads_as_one_move() {
+    let pitch = 0.05;
+    let width = 1.0;
+    let walled = stock(pitch, |p| {
+        if p.y > R {
+            WALL - 3.0
+        } else if p.y > R - width {
+            0.0
+        } else {
+            -3.0
+        }
+    });
+    let one = path_along(&[dvec2(-15.0, 0.0), dvec2(15.0, 0.0)]);
+    let chords: Vec<DVec2> = (0..=300)
+        .map(|k| dvec2(-15.0 + 0.1 * f64::from(k), 0.0))
+        .collect();
+    let short = path_along(&chords);
+    let (d1, a1, _) = most(&read_both_ways(&walled, &one), &one);
+    let (d2, a2, f2) = most(&read_both_ways(&walled, &short), &short);
+    eprintln!(
+        "chords along a strip: {d2:.3} mm deep, arc {:.2}°, against {d1:.3} mm and {:.2}° in one \
+         move",
+        a2.to_degrees(),
+        a1.to_degrees()
+    );
+    assert!(
+        (d2 - 3.0).abs() < 1e-5 && (d1 - 3.0).abs() < 1e-5,
+        "{d1} {d2}"
+    );
+    assert!((a2 - a1).abs() < 1e-5, "{a2} against {a1}");
+    assert_eq!(f2, 0.0);
+    // Round a circle of 20 mm radius in chords of 0.1 mm, a strip 1 mm wide
+    // on its outside and a wall beyond the tool's reach of it.
+    let (r0, centre) = (20.0, DVec2::ZERO);
+    let curved = stock(pitch, |p| {
+        let out = p.distance(centre) - r0;
+        if out > R {
+            WALL - 3.0
+        } else if out > R - width {
+            0.0
+        } else {
+            -3.0
+        }
+    });
+    let steps = (std::f64::consts::FRAC_PI_2 * r0 / 0.1).ceil() as u32;
+    let round: Vec<DVec2> = (0..=steps)
+        .map(|k| {
+            DVec2::from_angle(std::f64::consts::FRAC_PI_2 * f64::from(k) / f64::from(steps)) * r0
+        })
+        .collect();
+    let path = path_along(&round);
+    let (depth, arc, full) = most(&read_both_ways(&curved, &path), &path);
+    eprintln!(
+        "chords round a curve beside a wall: {depth:.3} mm deep, arc {:.2}°",
+        arc.to_degrees()
+    );
+    assert!((depth - 3.0).abs() < 1e-5, "{depth}");
+    assert!(arc < 0.95 * PI && full == 0.0, "{arc}");
+}
+
+/// A full slot: the whole half circle ahead in material, the chip the whole
+/// chip load, full width; and the cut a little narrower than the tool is
+/// not full width.
+#[test]
+fn a_slot_is_full_width() {
+    let pitch = 0.132;
+    let slot = sample(
+        flat(),
+        &side_cut(pitch, 3.0 * R, 4.0),
+        dvec3(0.0, 0.0, -4.0),
+        DVec3::X,
+    )
+    .unwrap();
+    assert!(slot.lead > 0.999 && slot.arc >= 0.95 * PI, "{slot:?}");
+    let narrower = sample(
+        flat(),
+        &side_cut(pitch, 1.9 * R, 4.0),
+        dvec3(0.0, 0.0, -4.0),
+        DVec3::X,
+    )
+    .unwrap();
+    assert!(narrower.arc < 0.95 * PI, "{narrower:?}");
+}
+
+/// A flat cutter going straight down cuts with its end, the whole chip load;
+/// going level over material only as high as its end, it cuts nothing; going
+/// straight up out of a hole, nothing.
+#[test]
+fn a_flat_end_cuts_only_going_down() {
+    let s = stock(0.1, |_| 0.0);
+    let down = sample(flat(), &s, dvec3(0.0, 0.0, -2.0), -DVec3::Z).unwrap();
+    assert!(
+        (down.lead - 1.0).abs() < 1e-12 && down.arc == 0.0,
+        "{down:?}"
+    );
+    assert!((down.depth - 2.0).abs() < 1e-6);
+    let floor = stock(0.1, |_| -2.0);
+    assert_eq!(
+        sample(flat(), &floor, dvec3(0.0, 0.0, -2.0), DVec3::X),
+        None
+    );
+    let hole = stock(0.1, |p| if p.length() < R + 0.5 { -5.0 } else { 0.0 });
+    assert_eq!(sample(flat(), &hole, dvec3(0.0, 0.0, -2.0), DVec3::Z), None);
+}
+
+/// A ball going level through a layer `a` deep cuts as far out as its
+/// surface is under the layer's top, `r = √(a(2R − a))`, the element there
+/// leaning out by `r / R`: its chip `fz · r / R`, `fz · sin ψ` for its
+/// contact reaching `ψ = acos(1 − a/R)` from straight down. Going down a
+/// ramp at `α`, the element `ψ` out leans into the way it goes by
+/// `sin(α + ψ)`: its chip `fz · sin(α + ψ)`, the whole chip load where
+/// `α + ψ` reaches square.
+#[test]
+fn a_balls_chip_is_the_feed_along_its_normal() {
+    let pitch = 0.05;
+    for a in [0.2, 0.5, 1.0, 2.0, 4.0] {
+        let s = stock(pitch, |_| 0.0);
+        let tip = dvec3(0.0, 0.0, -a);
+        let level = sample(ball(), &s, tip, DVec3::X).unwrap();
+        let r = (a * (2.0 * R - a)).sqrt();
+        // A cell further out or in moves it by its share of the radius.
+        let exact = r / R;
+        eprintln!(
+            "ball level, depth {a}: chip {:.4} fz against {exact:.4} ({:+.2}%)",
+            level.lead,
+            100.0 * (level.lead - exact) / exact
+        );
+        assert!(
+            (level.lead - exact).abs() <= pitch / R + 1.0 / 255.0,
+            "{a}: {level:?}"
+        );
+        let psi = (1.0 - a / R).acos();
+        for alpha in [5.0_f64, 20.0, 45.0, 80.0] {
+            let alpha = alpha.to_radians();
+            let dir = dvec3(alpha.cos(), 0.0, -alpha.sin());
+            let got = sample(ball(), &s, tip, dir).unwrap();
+            let exact = (alpha + psi).min(FRAC_PI_2).sin();
+            eprintln!(
+                "ball ramp, depth {a}, {:.0}°: chip {:.4} fz against {exact:.4} ({:+.2}%)",
+                alpha.to_degrees(),
+                got.lead,
+                100.0 * (got.lead - exact) / exact
+            );
+            assert!(
+                (got.lead - exact).abs() <= 2.0 * pitch / R + 1.0 / 255.0,
+                "{a} {alpha}: {got:?} against {exact}"
+            );
+        }
+    }
+}
+
+/// A move along a side cut, from rest at its feed: at the feed asked the
+/// chip is `F / (rpm · flutes) · sin φ` all along it; on a machine that is
+/// slow to get going it is thinner where it speeds up and slows down, and
+/// that time is below the window.
+#[test]
+fn a_moves_chips_are_at_the_speed_reached() {
+    let pitch = 0.132;
+    let width = 1.778;
+    let s = side_cut(pitch, width, 3.0);
+    let mut path = Toolpath::new();
+    path.rapid_to(dvec3(-10.0, 0.0, -3.0)).unwrap();
+    path.feed_to(dvec3(10.0, 0.0, -3.0), MoveRole::Cut, 5842.0)
+        .unwrap();
+    let mut rec = Recorder::new(&flat(), Some(2), &s).unwrap();
+    read_one(&mut rec, &s, &path);
+    let met = rec.finish();
+    assert!(met.met(1).engaged() && !met.met(0).engaged());
+    let phi = (1.0 - width / R).acos();
+    let fz = 5842.0 / (18000.0 * 2.0);
+    let asked = Chips::of(&path, &met, 18000, None, None).unwrap();
+    assert!(!asked.machine);
+    let largest = asked.largest.unwrap();
+    assert_eq!(largest.at, 1);
+    assert!(
+        (largest.value / (fz * phi.sin()) - 1.0).abs() < 0.03,
+        "{largest:?} against {}",
+        fz * phi.sin()
+    );
+    // At the feed asked every sample's chip is the same: one state, the
+    // move's, the window's for a 3/8 in bit (0.15 to 0.20 mm).
+    let m = asked.moves()[1];
+    assert!((m.seconds - 20.0 / 5842.0 * 60.0).abs() < 1e-9, "{m:?}");
+    assert_eq!(m.state(), Some(State::Below), "{} mm", m.largest);
+    assert!(asked.share(State::Below).0 > 0.999);
+    // Its time by thickness is its time in material, nearly all of it in the
+    // thousandth its largest chip is in, as far as that.
+    let by = asked.by_thickness();
+    #[allow(clippy::cast_sign_loss)]
+    let step = (largest.value / THICKNESS_STEP).floor() as usize;
+    assert_eq!(by.len(), step + 1);
+    assert!((by.iter().sum::<f64>() - asked.in_material()).abs() < 1e-12);
+    assert!(by[step] > 0.99 * asked.in_material(), "{by:?}");
+    // Slow to get going: the middle at the feed, the ends thinner.
+    let slow = Motion {
+        top_speed: [15240.0, 15240.0, 7620.0],
+        acceleration: [500.0; 3],
+        junction_deviation: 0.006,
+    };
+    let planned = plan(&path, &slow);
+    let reached = Chips::of(&path, &met, 18000, Some(&planned), None).unwrap();
+    assert!(reached.machine);
+    let r = reached.moves()[1];
+    assert!(r.seconds > m.seconds, "{r:?}");
+    assert!((r.largest - m.largest).abs() < 1e-9 * m.largest);
+    // Spun slower, the same move cuts inside the window but where it is
+    // getting going and slowing.
+    let inside = Chips::of(&path, &met, 13000, Some(&planned), None).unwrap();
+    let (time, length) = inside.share(State::Below);
+    assert!(
+        time > 0.05 && time < 0.95 && length < time,
+        "{time} {length}"
+    );
+    assert!(inside.share(State::Inside).0 > 0.05);
+    let thin = inside.thinnest.unwrap();
+    assert_eq!(thin.at, 1);
+    assert!(thin.point.x.abs() > 9.0, "at an end: {thin:?}");
+    // Without flutes or a spindle speed there are no chips.
+    let mut unsaid = met.clone();
+    unsaid.flutes = None;
+    assert_eq!(
+        Chips::of(&path, &unsaid, 18000, None, None),
+        Err(Unknown::Flutes)
+    );
+    assert_eq!(Chips::of(&path, &met, 0, None, None), Err(Unknown::Spindle));
+}
+
+/// A move along a slot deeper than half the tool is found as such; along a
+/// side cut, or a slot shallower, not.
+#[test]
+fn deep_full_width_cuts_are_found() {
+    let pitch = 0.132;
+    let mut path = Toolpath::new();
+    path.rapid_to(dvec3(-10.0, 0.0, -6.0)).unwrap();
+    path.feed_to(dvec3(10.0, 0.0, -6.0), MoveRole::Cut, 2000.0)
+        .unwrap();
+    let read = |s: &Stock| {
+        let mut rec = Recorder::new(&flat(), Some(2), s).unwrap();
+        read_one(&mut rec, s, &path);
+        rec.finish()
+    };
+    let limit = SLOT_DEPTH * 2.0 * R;
+    let slot = slots(&path, &read(&side_cut(pitch, 3.0 * R, 6.0)), limit);
+    assert_eq!(slot.moves, 1);
+    assert!((slot.length - 20.0).abs() < 1e-9);
+    let deepest = slot.deepest.unwrap();
+    assert!((deepest.value - 6.0).abs() < 1e-6 && deepest.point.x.abs() < 1e-9);
+    assert_eq!(
+        slots(&path, &read(&side_cut(pitch, 1.778, 6.0)), limit).moves,
+        0
+    );
+    assert_eq!(
+        slots(
+            &path,
+            &read(&stock(pitch, |p| if p.y.abs() < 10.0 { -6.0 } else { 0.0 })),
+            limit
+        )
+        .moves,
+        0,
+        "the tool in air at the bottom of a wider pocket"
+    );
+}
+
+fn close(a: f64, b: f64) -> bool {
+    (a - b).abs() < 1e-12
+}
+
+/// The chart's rows are its own, a bit between two rows is between them,
+/// and past the ends the chart goes on along its end rows, the least never
+/// under the thinnest.
+#[test]
+fn the_window_is_the_charts() {
+    for (d, least, most) in HARDWOOD {
+        let w = Window::for_bit(MaterialKind::Hardwood, d).unwrap();
+        assert!(close(w.least, least) && close(w.most, most), "{w:?}");
+    }
+    let w = Window::for_bit(MaterialKind::Hardwood, 8.0).unwrap();
+    assert!(w.least > 0.13 && w.least < 0.15 && w.most > 0.18 && w.most < 0.20);
+    let small = Window::for_bit(MaterialKind::Hardwood, 1.5875).unwrap();
+    assert!(
+        close(small.least, 0.055) && close(small.most, 0.105),
+        "{small:?}"
+    );
+    // The chart's first two rows meet the thinnest at no diameter at all.
+    assert!(close(
+        Window::for_bit(MaterialKind::Hardwood, 0.0).unwrap().least,
+        THINNEST
+    ));
+    assert_eq!(
+        Window::for_bit(MaterialKind::Hardwood, -1.0).unwrap().least,
+        THINNEST
+    );
+    let big = Window::for_bit(MaterialKind::Hardwood, 19.05).unwrap();
+    assert!(close(big.least, 0.24) && close(big.most, 0.29), "{big:?}");
+}
+
+/// Up to a diameter deep the most is the chart's; at two diameters three
+/// quarters of it, at three half, and no less deeper still; and never under
+/// the least, so the window never closes.
+#[test]
+fn deeper_cuts_want_thinner_chips() {
+    let w = Window::for_bit(MaterialKind::Hardwood, 6.35).unwrap();
+    assert_eq!(w.most_at(3.0), 0.18);
+    assert_eq!(w.most_at(6.35), 0.18);
+    assert!(close(w.most_at(12.7), 0.135));
+    let wide = Window::for_bit(MaterialKind::Hardwood, 12.7).unwrap();
+    assert!(close(wide.most_at(19.05), 0.23 * 0.875));
+    assert!(close(wide.most_at(38.1), 0.18), "half is under the least");
+    assert!(close(w.most_at(40.0), 0.13), "never under the least");
+    assert_eq!(w.state(0.1, 1.0, 0.0), State::Below);
+    assert_eq!(w.state(0.15, 1.0, 0.0), State::Inside);
+    assert_eq!(w.state(0.15, 19.05, 0.0), State::Above);
+    // Out of the window only by more than the chip is known to.
+    let known = chip_known(0.15);
+    assert_eq!(w.state(w.least - 0.5 * known, 1.0, known), State::Inside);
+    assert_eq!(w.state(w.least - 2.0 * known, 1.0, known), State::Below);
+    assert_eq!(w.state(w.most + 0.5 * known, 1.0, known), State::Inside);
+    assert!(!deeper_than(3.0 + 1.0e-6, 3.0) && deeper_than(3.01, 3.0));
+}
+
+// Whether a path makes sense ([`sense`]): each measure against a made-up
+// shape that provokes it and one that does not.
+
+use super::sense::{Asked, CLIMB, Kind, Sense, Side, seconds_of};
+
+/// What `path`, read into `s` whole, comes to, asked as `asked`.
+fn sense_of(s: Stock, path: &Toolpath, asked: &Asked) -> (Engagement, Sense) {
+    let met = read_along(s, path, usize::MAX / 2);
+    let seconds = seconds_of(path, None);
+    let sense = Sense::of(path, &met, &seconds, None, asked);
+    (met, sense)
+}
+
+fn asked() -> Asked {
+    Asked {
+        direction: None,
+        safe_distance: 2.0,
+        finishing: false,
+        drills: false,
+    }
+}
+
+/// With the spindle turning clockwise seen from above, a tooth with the
+/// material on the right of the way the tool goes meets it where its chip is
+/// thickest and leaves it at the wall, where its chip is nothing: climb. On
+/// the left, the other way round: conventional. Worked out from the teeth: a
+/// tooth at angle θ, the way the tool goes along +X, takes `fz · cos θ`
+/// across its radius; stepped clockwise round, it meets a strip of material
+/// on one side and leaves it, and the chip there is read where it does.
+#[test]
+fn climb_is_on_the_right() {
+    let (r, fz, width) = (R, 0.1, R / 2.0);
+    // Where a tooth meets a strip `width` wide on the side `sign` (+1 left,
+    // -1 right) of the way, stepping clockwise, and where it leaves it: the
+    // chip at each.
+    let chips = |sign: f64| {
+        let n = 3600;
+        let step = std::f64::consts::TAU / f64::from(n);
+        let mut inside = false;
+        let (mut meets, mut leaves) = (None, None);
+        for k in 0..=n {
+            // Clockwise from the front: the angle falls.
+            let theta = -step * f64::from(k);
+            let (x, y) = (r * theta.cos(), r * theta.sin());
+            // Ahead of the axis, in the strip.
+            let now = x > 0.0 && sign * y >= r - width;
+            if now && !inside {
+                meets = Some(fz * theta.cos());
+            }
+            if !now && inside {
+                leaves = Some(fz * (theta + step).cos());
+            }
+            inside = now;
+        }
+        (meets.unwrap(), leaves.unwrap())
+    };
+    let (meets, leaves) = chips(-1.0);
+    assert!(
+        meets > 0.5 * fz && leaves < 0.01 * fz,
+        "right: {meets} then {leaves}"
+    );
+    let (meets, leaves) = chips(1.0);
+    assert!(
+        meets < 0.01 * fz && leaves > 0.5 * fz,
+        "left: {meets} then {leaves}"
+    );
+    assert_eq!(CLIMB, Side::Right);
+}
+
+/// A strip `R / 2` wide on the side `sign` (+1 left of +X, -1 right), 3 mm
+/// deep, the rest cut away.
+fn strip(pitch: f64, sign: f64) -> Stock {
+    stock(
+        pitch,
+        move |p| if sign * p.y > R / 2.0 { 0.0 } else { -3.0 },
+    )
+}
+
+/// The reading says which side of the way the material is: a strip on the
+/// left, on the right, and a slot, on both; and asked to climb, a pass with
+/// the material on its left goes against it.
+#[test]
+fn the_side_the_material_is_on_is_read() {
+    let pitch = 0.1;
+    let path = path_along(&[dvec2(-20.0, 0.0), dvec2(20.0, 0.0)]);
+    for (shape, side) in [
+        (strip(pitch, 1.0), 1),
+        (strip(pitch, -1.0), 0),
+        (stock(pitch, |_| 0.0), 2),
+    ] {
+        let met = read_along(shape, &path, usize::MAX / 2);
+        let sides = met.met(1).sides;
+        let all: u32 = sides.iter().sum();
+        assert!(all > 0, "{side}: nothing read");
+        assert!(
+            f64::from(sides[side]) > 0.95 * f64::from(all),
+            "{side}: {sides:?}"
+        );
+    }
+    let climb = Asked {
+        direction: Some(crate::job::CutDirection::Climb),
+        ..asked()
+    };
+    let (_, s) = sense_of(strip(pitch, 1.0), &path, &climb);
+    assert_eq!((s.passes, s.against.len()), (1, 1), "{s:?}");
+    let (_, s) = sense_of(strip(pitch, -1.0), &path, &climb);
+    assert_eq!((s.passes, s.against.len()), (1, 0));
+    assert!(s.sides[0] > 0.0 && s.sides[1] == 0.0, "{:?}", s.sides);
+}
+
+/// A ramp down back and forth from 2 mm over `top` to 3 mm down, along x
+/// from -5 to 5, then a cut along.
+fn ramp_in(top: f64) -> Toolpath {
+    let mut path = Toolpath::new();
+    path.rapid_to(dvec3(-5.0, 0.0, top + 5.0)).unwrap();
+    path.rapid_to(dvec3(-5.0, 0.0, top + 2.0)).unwrap();
+    let mut z = top + 2.0;
+    let mut x = 5.0;
+    while z > -3.0 + 1e-9 {
+        z = (z - 1.0).max(-3.0);
+        path.feed_to(dvec3(x, 0.0, z), MoveRole::Ramp, 1000.0)
+            .unwrap();
+        x = -x;
+    }
+    path.feed_to(dvec3(20.0, 0.0, -3.0), MoveRole::Cut, 2000.0)
+        .unwrap();
+    path
+}
+
+/// An entry into solid material takes more than the tool's own body sunk
+/// as deep; one down onto a thin post left standing in a hole takes less,
+/// and is found. How far each is fed down before it meets material is read
+/// against where it starts.
+#[test]
+fn an_entry_into_less_than_the_tool_is_found() {
+    let pitch = 0.1;
+    let path = ramp_in(0.0);
+    let (met, s) = sense_of(stock(pitch, |_| 0.0), &path, &asked());
+    assert_eq!(s.entries.len(), 1, "{:?}", s.entries);
+    let e = s.entries[0];
+    assert!(!e.helix);
+    assert!((e.depth - 3.0).abs() < 0.05, "{e:?}");
+    let own = PI * R * R * 3.0;
+    assert!((e.own - own).abs() < 0.01 * own, "{} against {own}", e.own);
+    assert!(e.removed > e.own, "{e:?}");
+    assert_eq!(s.starved().count(), 0);
+    // Fed down 2 mm through air before it meets the material.
+    assert!((e.above - 2.0).abs() < 0.1, "{e:?}");
+    assert!(met.own_volume(0.0) == 0.0);
+    // A post a millimetre across standing in a hole 3 mm deep.
+    let post = stock(pitch, |p| {
+        if (p - dvec2(-5.0, 0.0)).length() < 0.5 {
+            0.0
+        } else {
+            -3.0
+        }
+    });
+    let (_, s) = sense_of(post, &path, &asked());
+    let e = s.entries[0];
+    assert!(e.removed < 0.1 * e.own, "{e:?}");
+    assert_eq!(s.starved().count(), 1);
+}
+
+/// A lift from a cut, up, across and straight down to the next. Across a
+/// channel already cut, the plunge goes down through air to the cut at the
+/// channel's floor, and the lift with it: going straight across at the
+/// floor would have cut nothing. Into solid material, the plunge meets it at
+/// its top, and the lift comes down there, the plunge cutting from there on:
+/// asked at the higher of where it left and the top, going straight across
+/// over the top cuts nothing either, and it went further above that than
+/// the safe distance. Read a move at a time, it comes down at the same
+/// place, as the reading knows where each move meets material.
+#[test]
+fn a_lift_that_could_have_stayed_down_is_found() {
+    let pitch = 0.1;
+    let mut path = Toolpath::new();
+    path.rapid_to(dvec3(-25.0, 0.0, -3.0)).unwrap();
+    path.feed_to(dvec3(-15.0, 0.0, -3.0), MoveRole::Cut, 2000.0)
+        .unwrap();
+    path.feed_to(dvec3(-15.0, 0.0, 5.0), MoveRole::Retract, 2000.0)
+        .unwrap();
+    path.rapid_to(dvec3(15.0, 0.0, 5.0)).unwrap();
+    path.feed_to(dvec3(15.0, 0.0, -3.0), MoveRole::Plunge, 400.0)
+        .unwrap();
+    path.feed_to(dvec3(25.0, 0.0, -3.0), MoveRole::Cut, 2000.0)
+        .unwrap();
+    let solid = stock(pitch, |_| 0.0);
+    let channel = stock(pitch, |p| {
+        if p.y.abs() < 8.0 && p.x.abs() < 21.0 {
+            -3.0
+        } else {
+            0.0
+        }
+    });
+    // The plunge's samples are half a cell apart, 160 of them down its 8 mm:
+    // the first in the solid is the 101st, its tip 0.025 mm under the top,
+    // and the lift comes down at the one before, 0.025 mm over it.
+    let top = (100.0 - 0.5) / 160.0;
+    for (shape, to, along, line) in [(solid, 4, top, 5.0 - 8.0 * top), (channel, 5, 0.0, -3.0)] {
+        for chunk in [usize::MAX / 2, 1] {
+            let met = read_along(shape.clone(), &path, chunk);
+            let lifts = met.lifts();
+            assert_eq!(lifts.len(), 1, "{lifts:?}");
+            let l = lifts[0];
+            assert_eq!((l.from, l.to), (1, to), "{l:?}");
+            assert!((l.along - along).abs() < 1e-9, "{l:?}");
+            assert!(l.clear, "{l:?}");
+            assert!((l.rise - (5.0 - line)).abs() < 1e-9, "{l:?}");
+            assert!(l.needless(2.0));
+            // Asked to clear by more than it rose, it went no higher than
+            // it had to.
+            assert!(!l.needless(10.0));
+        }
+    }
+    // Between cuts at their height, with the material between standing to
+    // the top, going across at the higher end would cut it: needed.
+    let mut low = Toolpath::new();
+    low.rapid_to(dvec3(-25.0, 0.0, -3.0)).unwrap();
+    low.feed_to(dvec3(-15.0, 0.0, -3.0), MoveRole::Cut, 2000.0)
+        .unwrap();
+    low.feed_to(dvec3(-15.0, 0.0, 5.0), MoveRole::Retract, 2000.0)
+        .unwrap();
+    low.rapid_to(dvec3(15.0, 0.0, 5.0)).unwrap();
+    low.rapid_to(dvec3(15.0, 0.0, -3.0)).unwrap();
+    low.feed_to(dvec3(25.0, 0.0, -3.0), MoveRole::Cut, 2000.0)
+        .unwrap();
+    let wells = stock(pitch, |p| {
+        if p.x.abs() > 10.0 && p.y.abs() < 8.0 {
+            -3.0
+        } else {
+            0.0
+        }
+    });
+    let met = read_along(wells, &low, usize::MAX / 2);
+    assert!(!met.lifts()[0].clear, "{:?}", met.lifts());
+}
+
+/// A lift down onto a ramp that cuts: it comes down where the ramp meets the
+/// material, not where the ramp ends, and what it takes is the moves up,
+/// across and down through air to there, at most what staying down could
+/// have saved, none of the ramp's cutting after.
+#[test]
+fn a_lift_onto_a_ramp_that_cuts_ends_where_the_ramp_meets_material() {
+    let pitch = 0.1;
+    let mut path = Toolpath::new();
+    path.rapid_to(dvec3(-20.0, 0.0, -3.0)).unwrap();
+    path.feed_to(dvec3(-15.0, 0.0, -3.0), MoveRole::Cut, 2000.0)
+        .unwrap();
+    path.feed_to(dvec3(-15.0, 0.0, 5.0), MoveRole::Retract, 2000.0)
+        .unwrap();
+    path.rapid_to(dvec3(10.0, 0.0, 5.0)).unwrap();
+    path.rapid_to(dvec3(10.0, 0.0, 2.0)).unwrap();
+    path.feed_to(dvec3(10.0, 0.0, 0.5), MoveRole::Plunge, 400.0)
+        .unwrap();
+    // Down 1.5 mm over 15: it meets the top a third of the way along.
+    path.feed_to(dvec3(25.0, 0.0, -1.0), MoveRole::Ramp, 600.0)
+        .unwrap();
+    path.feed_to(dvec3(28.0, 0.0, -1.0), MoveRole::Cut, 2000.0)
+        .unwrap();
+    // Cut away on the left, where it leaves; solid where it comes down.
+    let s = stock(pitch, |p| {
+        if p.x < 0.0 && p.y.abs() < 8.0 {
+            -3.0
+        } else {
+            0.0
+        }
+    });
+    let (met, sense) = sense_of(s, &path, &asked());
+    let lifts = met.lifts();
+    assert_eq!(lifts.len(), 1, "{lifts:?}");
+    let l = lifts[0];
+    assert_eq!((l.from, l.to), (1, 6), "{l:?}");
+    // At the ramp's sample before the first in material, a sample's step
+    // along it before a third of the way, where its tip is under the top.
+    let step = pitch * 0.5 / (15.0_f64.powi(2) + 1.5_f64.powi(2)).sqrt();
+    assert!(
+        l.along < 1.0 / 3.0 && l.along > 1.0 / 3.0 - 2.0 * step,
+        "{l:?}"
+    );
+    let land = path.moves()[6].point_at(path.moves()[5].to, l.along);
+    // Asked at the higher of where it left, 3 mm down, and where it comes
+    // back to the material, the top: straight across over the top cuts
+    // nothing, and it rose 5 mm over it.
+    assert!(l.clear);
+    assert!((l.rise - (5.0 - land.z)).abs() < 1e-9, "{l:?}");
+    let seconds = seconds_of(&path, None);
+    let lifted: f64 = seconds[2..6].iter().sum::<f64>() + l.along * seconds[6];
+    assert_eq!(sense.needless().count(), 1);
+    assert!(
+        (sense.needless_seconds - lifted).abs() < 1e-9,
+        "{} against {lifted}: the ramp's {} s and the cut's {} s are not in it",
+        sense.needless_seconds,
+        seconds[6],
+        seconds[7]
+    );
+}
+
+/// Turning back in material: a cut along, then one back beside it, is
+/// counted; one going on is not.
+#[test]
+fn turning_back_in_material_is_counted() {
+    let pitch = 0.1;
+    let back = path_along(&[dvec2(-10.0, 0.0), dvec2(0.0, 0.0), dvec2(-10.0, 4.0)]);
+    let on = path_along(&[dvec2(-10.0, 0.0), dvec2(0.0, 0.0), dvec2(10.0, 4.0)]);
+    let (_, s) = sense_of(stock(pitch, |_| 0.0), &back, &asked());
+    assert_eq!(s.turned(), 1);
+    assert_eq!(s.turns[Kind::Cut.index()], 1);
+    let (i, angle) = s.sharpest.unwrap();
+    assert_eq!(i, 2);
+    let want = 180.0 - (4.0f64 / 10.0).atan().to_degrees();
+    assert!((angle - want).abs() < 0.01, "{angle} against {want}");
+    let (_, s) = sense_of(stock(pitch, |_| 0.0), &on, &asked());
+    assert_eq!(s.turned(), 0);
+}
+
+/// A finish cutting deeper than its bit, and one that does not; and the
+/// share of the time in material fed at the entry feeds, and in air.
+#[test]
+fn a_finish_asked_to_rough_and_the_entry_feeds() {
+    let pitch = 0.1;
+    let finishing = Asked {
+        finishing: true,
+        ..asked()
+    };
+    let deep = |z: f64| {
+        let mut path = Toolpath::new();
+        path.rapid_to(dvec3(-20.0, 0.0, z)).unwrap();
+        path.feed_to(dvec3(20.0, 0.0, z), MoveRole::Cut, 2000.0)
+            .unwrap();
+        path
+    };
+    let (_, s) = sense_of(stock(pitch, |_| 0.0), &deep(-12.0), &finishing);
+    assert!((s.deeper_than_bit.length - 40.0).abs() < 1e-9, "{s:?}");
+    assert!((s.deeper_than_half.length - 40.0).abs() < 1e-9);
+    let (_, s) = sense_of(stock(pitch, |_| 0.0), &deep(-3.0), &finishing);
+    assert_eq!(s.deeper_than_bit.length, 0.0);
+    assert_eq!(s.deeper_than_half.length, 0.0);
+    // Roughing, it is not asked.
+    let (_, s) = sense_of(stock(pitch, |_| 0.0), &deep(-12.0), &asked());
+    assert_eq!(s.deeper_than_bit.length, 0.0);
+
+    // The ramp in solid material, then 15 mm of cut: most of the time in
+    // material at the ramp feed, as the ramp is long and slow.
+    let path = ramp_in(0.0);
+    let (_, s) = sense_of(stock(pitch, |_| 0.0), &path, &asked());
+    assert!(s.entry_feed > 0.5 * s.in_material, "{s:?}");
+    assert!(s.longest_entry_feed.is_some());
+    // Fed through air: the ramp's first 2 mm down, before the material.
+    let ramp_air = s.air[Kind::Ramp.index()];
+    assert!(ramp_air.0 > 0.0 && ramp_air.1 > 0.0, "{ramp_air:?}");
+    assert_eq!(s.air[Kind::Cut.index()].0, 0.0);
+}
+
+/// Each kind of material has its maker's chart, and soft plastic none; a
+/// stock that does not say is held to hardwood's, and the chips say it was
+/// assumed.
+#[test]
+fn each_kind_has_its_chart() {
+    let rows = [
+        (
+            MaterialKind::Softwood,
+            [0.15, 0.18, 0.20, 0.23],
+            [0.20, 0.23, 0.25, 0.28],
+        ),
+        (
+            MaterialKind::Hardwood,
+            [0.08, 0.13, 0.15, 0.18],
+            [0.13, 0.18, 0.20, 0.23],
+        ),
+        (
+            MaterialKind::Plywood,
+            [0.08, 0.13, 0.15, 0.18],
+            [0.13, 0.18, 0.20, 0.23],
+        ),
+        (
+            MaterialKind::Mdf,
+            [0.13, 0.15, 0.18, 0.20],
+            [0.18, 0.20, 0.23, 0.25],
+        ),
+        (
+            MaterialKind::HardPlastic,
+            [0.05, 0.10, 0.10, 0.15],
+            [0.10, 0.15, 0.15, 0.20],
+        ),
+    ];
+    for (kind, least, most) in rows {
+        for (k, d) in [3.175, 6.35, 9.525, 12.7].into_iter().enumerate() {
+            let w = Window::for_bit(kind, d).unwrap();
+            assert!(close(w.least, least[k]) && close(w.most, most[k]), "{w:?}");
+            assert_eq!(w.kind, kind);
+        }
+    }
+    assert_eq!(Window::for_bit(MaterialKind::SoftPlastic, 6.35), None);
+
+    let (path, met, _) = along_a_side_cut(5842.0);
+    let unsaid = Chips::of(&path, &met, 18000, None, None).unwrap();
+    assert!(unsaid.assumed && unsaid.window.kind == MaterialKind::Hardwood);
+    let soft = Chips::of(&path, &met, 18000, None, Some(MaterialKind::Softwood)).unwrap();
+    assert!(!soft.assumed && soft.window.kind == MaterialKind::Softwood);
+    assert!(soft.window.least > unsaid.window.least);
+    assert_eq!(
+        Chips::of(&path, &met, 18000, None, Some(MaterialKind::SoftPlastic)),
+        Err(Unknown::Window(MaterialKind::SoftPlastic))
+    );
+}
+
+/// A flat cutter's path from X−10 to X10 at Z−3, at `feed`, along a side cut
+/// 1.778 mm wide on its left, what it met there, and the material it left.
+fn along_a_side_cut(feed: f64) -> (Toolpath, Engagement, Stock) {
+    let mut path = Toolpath::new();
+    path.rapid_to(dvec3(-10.0, 0.0, -3.0)).unwrap();
+    path.feed_to(dvec3(10.0, 0.0, -3.0), MoveRole::Cut, feed)
+        .unwrap();
+    let (met, left) = swept(side_cut(0.132, 1.778, 3.0), &path, 1);
+    (path, met, left)
+}
+
+/// A side cut leaves a wall on the side its material is: on the left going
+/// one way along it, on the right going back; a slot leaves both, and a
+/// plunge, cutting with its end, none.
+#[test]
+fn the_side_says_which_side_leaves_a_wall() {
+    let s = side_cut(0.05, 1.778, 3.0);
+    let tip = dvec3(0.0, 0.0, -3.0);
+    let ahead = sample(flat(), &s, tip, DVec3::X).unwrap().walls;
+    assert_eq!(
+        ahead,
+        Walls {
+            left: true,
+            right: false
+        }
+    );
+    let back = sample(flat(), &s, tip, -DVec3::X).unwrap().walls;
+    assert_eq!(
+        back,
+        Walls {
+            left: false,
+            right: true
+        }
+    );
+    let slot = stock(0.05, |p| {
+        if p.x > 0.0 || p.y.abs() > R {
+            0.0
+        } else {
+            -3.0
+        }
+    });
+    let both = sample(flat(), &slot, tip, DVec3::X).unwrap().walls;
+    assert_eq!(
+        both,
+        Walls {
+            left: true,
+            right: true
+        }
+    );
+    let level = stock(0.05, |_| 0.0);
+    let down = sample(flat(), &level, tip, -DVec3::Z).unwrap().walls;
+    assert_eq!(down, Walls::default());
+}
+
+/// A wall's line turned clockwise from the grain is cut against it with a
+/// clockwise spindle, whichever way along it the tool goes and whichever way
+/// along the grain is given; anticlockwise, with it; a counter-clockwise
+/// spindle the other way round. Along and square across the grain, neither.
+#[test]
+fn a_wall_turned_clockwise_from_the_grain_is_against_it() {
+    let cw = SpindleDirection::Clockwise;
+    let ccw = SpindleDirection::CounterClockwise;
+    let at = |deg: f64| DVec2::from_angle(deg.to_radians());
+    let x = DVec2::X;
+    for line in [at(-30.0), at(150.0)] {
+        for grain in [x, -x] {
+            assert!((against(grain, line, cw) - 30.0).abs() < 1e-9);
+            assert_eq!(against(grain, line, ccw), 0.0);
+        }
+    }
+    assert_eq!(against(x, at(30.0), cw), 0.0);
+    assert!((against(x, at(30.0), ccw) - 30.0).abs() < 1e-9);
+    assert_eq!(against(x, x, cw), 0.0);
+    assert_eq!(against(x, DVec2::Y, cw), 0.0);
+    assert!(!noted(10.0) && noted(20.0) && noted(45.0) && noted(80.0) && !noted(85.0));
+}
+
+/// Along a side cut with its wall on the left, the grain at 45° to it: cut
+/// with a clockwise spindle the wall is conventional and against the grain
+/// along all its length in material, one stretch; the grain the other way
+/// across it, with the grain; a counter-clockwise spindle climbs the same
+/// wall, against the grain the second way round and not noted.
+#[test]
+fn walls_against_the_grain_are_found_along_a_path() {
+    let (path, met, s) = along_a_side_cut(2000.0);
+    let up = DVec2::from_angle(45.0_f64.to_radians());
+    let down = DVec2::from_angle((-45.0_f64).to_radians());
+    let cw = SpindleDirection::Clockwise;
+    let found = TearOut::of(&path, &met, up, cw, &s);
+    assert!(found.in_material > 19.0, "{found:?}");
+    assert!((found.conventional - found.in_material).abs() < 1e-9);
+    assert!((found.share() - 1.0).abs() < 1e-9 && found.climbing == 0.0);
+    let longest = found.longest.unwrap();
+    assert_eq!(longest.at, 1);
+    assert!((longest.length - found.conventional).abs() < 1e-9);
+    assert!(longest.from.x < longest.to.x);
+    let with = TearOut::of(&path, &met, down, cw, &s);
+    assert!(with.conventional == 0.0 && with.longest.is_none() && with.in_material > 19.0);
+    let ccw = TearOut::of(&path, &met, down, SpindleDirection::CounterClockwise, &s);
+    assert!(ccw.conventional == 0.0 && (ccw.climbing - ccw.in_material).abs() < 1e-9);
+    // A later pass of the operation took the wall away: no wall is kept.
+    let cleared = stock(0.132, |_| -3.0);
+    let gone = TearOut::of(&path, &met, up, cw, &cleared);
+    assert!(gone.conventional == 0.0 && gone.longest.is_none() && gone.in_material > 19.0);
+}
+
+/// Round a disc, anticlockwise, the grain along X: the wall is on the
+/// tool's left all the way round, conventional for a clockwise spindle, and
+/// a third of it is turned 20° to 80° clockwise from the grain, in two
+/// opposite quarters, the first and the third, as a woodworker routing round
+/// a disc finds tear-out in two opposite quarters and not the two between.
+#[test]
+fn round_a_disc_two_opposite_quarters_are_against_the_grain() {
+    let pitch = 0.1;
+    // A disc 11 mm across standing 3 mm proud, the tool taking 1 mm off it.
+    let s = stock(pitch, |p| if p.length() <= 11.0 { 0.0 } else { -3.0 });
+    let r = 10.0 + R;
+    let steps = 360;
+    let mut path = Toolpath::new();
+    let on = |k: u32| {
+        let a = f64::from(k) / f64::from(steps) * std::f64::consts::TAU;
+        dvec3(r * a.cos(), r * a.sin(), -3.0)
+    };
+    path.rapid_to(on(0)).unwrap();
+    for k in 1..=steps {
+        path.feed_to(on(k), MoveRole::Cut, 2000.0).unwrap();
+    }
+    let (met, s) = swept(s, &path, 1);
+    let found = TearOut::of(&path, &met, DVec2::X, SpindleDirection::Clockwise, &s);
+    let round = std::f64::consts::TAU * r;
+    // In material all the way round but the last few millimetres, where it
+    // comes back to where it began cutting, already cut.
+    assert!(
+        found.in_material < round && found.in_material > round - 2.0 * R,
+        "{found:?} round {round}"
+    );
+    assert!(
+        (found.conventional / round - 1.0 / 3.0).abs() < 0.01 && found.climbing == 0.0,
+        "{found:?}"
+    );
+    let longest = found.longest.unwrap();
+    assert!(
+        (longest.length / (round / 6.0) - 1.0).abs() < 0.02,
+        "{longest:?}"
+    );
+    let middle = (longest.from + longest.to) / 2.0;
+    assert!(
+        middle.x * middle.y > 0.0,
+        "the first or third quarter: {longest:?}"
+    );
+}
+
+/// A species' density is the handbook's specific gravity at 12% moisture
+/// with the water it holds; its kind is the list's; and the cutting figure
+/// follows the density.
+#[test]
+fn a_species_has_its_density() {
+    assert!((Species::HardMaple.density() - 705.6).abs() < 1e-9);
+    assert_eq!(Species::HardMaple.kind(), MaterialKind::Hardwood);
+    assert_eq!(Species::WhitePine.kind(), MaterialKind::Softwood);
+    assert!(Species::ALL.iter().all(|s| s.kind().is_wood()));
+    let (low, high) = cutting_figure(Species::HardMaple.density());
+    assert!((low - 14.112).abs() < 1e-9 && (high - 42.336).abs() < 1e-9);
+    let mut m = crate::job::Material::of(MaterialKind::Hardwood);
+    assert_eq!(m.density(), None);
+    m.species = Some(Species::Walnut);
+    assert!((m.density().unwrap() - 616.0).abs() < 1e-9);
+}

@@ -1,0 +1,17 @@
+# The ignored tests no gate runs, for scripts/check.sh and scripts/check.ps1
+# alike: a crate, then a test by its whole path. Each is a measurement, a
+# timing or a picture, run by hand when it is wanted, as its #[ignore] says;
+# some are meant for a release build, some read a job named in the
+# environment. The full run runs every other ignored test, so a test marked
+# #[ignore] is run by it unless it is named here. The name is skipped in every
+# crate's tests, by its whole path.
+camcraft-core arrange::tests::benchmark
+camcraft-core arrange::tests::copies_benchmark
+camcraft-core strategy::adaptive::tests::the_engagement_along_a_step_against_where_it_ends
+camcraft-gui analyze::tests::turns_back_traced
+camcraft-gui analyze::tests::moves_under_the_resolution
+camcraft-gui analyze::tests::sense_of_a_job
+camcraft-gui stock::live::tests::keeps_up
+camcraft-gui worker::tests::generate_times
+camcraft-session run::tests_sheets::twenty_copies_timed
+camcraft-session proof::baseline

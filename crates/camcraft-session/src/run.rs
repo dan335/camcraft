@@ -1,0 +1,464 @@
+//! Running a setup: the one engine path, and the one verification policy.
+
+use camcraft_core::control::Control;
+use camcraft_core::job::{Job, JobError};
+use camcraft_core::path::motion::Planned;
+use camcraft_core::run::{
+    Made, OperationResult, Plan, Progress, RunError, SetupResult, Stage, StrategyDetail,
+    run_prepared_planned,
+};
+use camcraft_core::threads::Threads;
+use std::sync::Arc;
+
+use camcraft_core::setup::{Prepared, prepare};
+use camcraft_geom::shadow::Shadow;
+
+use crate::checks::{self, Checks};
+use crate::chips::Worked;
+use crate::{Models, SessionError, chips, scorecard, sheet_notes, timing};
+
+/// A setup, run.
+#[derive(Debug, Clone)]
+pub struct Ran {
+    /// What the engine produced.
+    pub result: SetupResult,
+    /// The setup laid out as it ran: its part as the setup machined it, its
+    /// models merged, turned and measured from its work zero; shared with
+    /// the layout it was run from, and with what was worked out from it.
+    pub prepared: Arc<Prepared>,
+    /// What happened, in order, for a log.
+    pub notes: Vec<String>,
+    /// Everything worth a person's attention: the setup's and its models'.
+    pub warnings: Vec<String>,
+    /// What the checks found. The gate is "no failures here".
+    pub checks: Checks,
+    /// Each adaptive clearing operation's scorecard, where the run read what
+    /// its tools met (decision 0069): nothing while it goes.
+    pub cards: Vec<scorecard::Card>,
+    /// Whether the run got to the end: every operation made, the material
+    /// verified and the checks run. What a run tells while it goes is not,
+    /// and never passes ([`Ran::passed`]).
+    pub finished: bool,
+}
+
+/// What a setup's run tells as it goes ([`run_setup_watched`]).
+#[derive(Debug, Clone)]
+pub enum Underway {
+    /// It has started on a [`Stage`].
+    Stage(Stage),
+    /// What it has made so far: every operation made, in order, with the
+    /// material after each, drawn against the part as the finished result
+    /// will be; neither verified nor checked, so not [`Ran::finished`].
+    SoFar(Box<Ran>),
+}
+
+/// The one engine path: setup `index` of `job`, with its models, on every
+/// core ([`Threads::all`]).
+pub fn run_setup(job: &Job, index: usize, models: &Models<'_>) -> Result<Ran, SessionError> {
+    run_setup_planned(job, index, models, &[], &mut |_| {})
+}
+
+/// As [`run_setup`], on `threads` and only on them.
+pub fn run_setup_on(
+    job: &Job,
+    index: usize,
+    models: &Models<'_>,
+    threads: &Threads,
+) -> Result<Ran, SessionError> {
+    let operations = job.setups.get(index).map_or(0, |s| s.operations.len());
+    run_setup_watched(
+        job,
+        index,
+        models,
+        &[],
+        LaidOut::Nothing,
+        &Control::new(operations),
+        threads,
+        &mut |_| {},
+    )
+}
+
+/// Whether setup `index` of `job` can run, and if not, why.
+///
+/// Only the operations the run will work out or keep are checked, those for which
+/// `runs` holds by their place: one it skips is left out, and may be unfinished.
+/// [`run_setup_planned`] asks this before computing anything, and the app asks it
+/// to say why a run is not offered, so the two cannot disagree. The app asks every
+/// frame, so it says which operations run without building the plans themselves.
+pub fn check_runnable(
+    job: &Job,
+    index: usize,
+    runs: &dyn Fn(usize) -> bool,
+) -> Result<(), JobError> {
+    job.check_common()?;
+    job.check_setup_where(index, runs)
+}
+
+/// As [`run_setup`], doing with each operation what `plans` says, by its place
+/// (see [`run_prepared_planned`]), and telling `progress` each [`Stage`] as it
+/// starts. Only the operations that will run are checked beforehand. On
+/// every core.
+pub fn run_setup_planned(
+    job: &Job,
+    index: usize,
+    models: &Models<'_>,
+    plans: &[Plan],
+    progress: &mut dyn FnMut(Stage),
+) -> Result<Ran, SessionError> {
+    let operations = job.setups.get(index).map_or(0, |s| s.operations.len());
+    let control = Control::new(operations);
+    let threads = Threads::all().map_err(RunError::from)?;
+    run_setup_watched(
+        job,
+        index,
+        models,
+        plans,
+        LaidOut::Nothing,
+        &control,
+        &threads,
+        &mut |u| {
+            if let Underway::Stage(stage) = u {
+                progress(stage);
+            }
+        },
+    )
+}
+
+/// What a run can take of its setup laid out already, rather than lay it out
+/// again and work out afresh what is worked out from the part alone.
+#[derive(Debug, Clone, Default)]
+pub enum LaidOut {
+    /// Nothing: it is laid out afresh.
+    #[default]
+    Nothing,
+    /// The part's shadow from above, already cast in the setup's turned
+    /// frame, as
+    /// [`Prepared::turned_shadow`](camcraft_core::setup::Prepared::turned_shadow)
+    /// gives it for the same models turned the same way.
+    Shadow(Arc<Shadow>),
+    /// The setup laid out as the job has it now, with whatever has been
+    /// worked out from its part already ([`Prepared`]).
+    Prepared(Arc<Prepared>),
+}
+
+/// As [`run_setup_planned`], as `control` lets it and telling it how far each
+/// operation has got, and telling `underway` each stage it starts and what it
+/// has made so far, each time an operation is made. Stopped, it ends with
+/// an error that [`SessionError::is_stopped`]; what it made before was told.
+/// What of the setup is laid out already is `laid_out`. All its work, its
+/// checks' included, is done on `threads`.
+#[allow(clippy::too_many_arguments)]
+pub fn run_setup_watched(
+    job: &Job,
+    index: usize,
+    models: &Models<'_>,
+    plans: &[Plan],
+    laid_out: LaidOut,
+    control: &Control,
+    threads: &Threads,
+    underway: &mut dyn FnMut(Underway),
+) -> Result<Ran, SessionError> {
+    // Validation happens before anything is computed, so a bad job fails on its own
+    // terms rather than part-way through an operation.
+    check_runnable(job, index, &|i| !matches!(plans.get(i), Some(Plan::Skip)))?;
+    let setup = job.setups.get(index).ok_or(JobError::NoSetups)?;
+    let mut notes = vec![format!(
+        "setup '{}': {} operation(s), tolerance {} mm",
+        setup.name,
+        setup.operations.len(),
+        job.tolerance
+    )];
+    // Where each part of its sheets stands, so what was cut is on record.
+    for stock in &setup.stocks {
+        if let Some(sheet) = models.arrangement().sheet(stock) {
+            notes.extend(sheet_notes(sheet));
+        }
+    }
+    let bodies = models.bodies();
+    underway(Underway::Stage(Stage::Preparing));
+    let prepared = match laid_out {
+        LaidOut::Prepared(prepared) => prepared,
+        LaidOut::Shadow(turned) => {
+            let prepared = threads.install(|| prepare(job, index, &bodies))?;
+            prepared.adopt_shadow(&turned);
+            Arc::new(prepared)
+        }
+        LaidOut::Nothing => Arc::new(threads.install(|| prepare(job, index, &bodies))?),
+    };
+    let mut model_warnings = Vec::new();
+    for m in job.models_for(index) {
+        if let Some(model) = models.get(m.name.as_str()) {
+            model_warnings.extend(model.warnings.iter().map(|w| format!("{}: {w}", m.name)));
+        }
+    }
+    // What it has made so far, grown as each operation is made.
+    let mut so_far: Option<SetupResult> = None;
+    let result = run_prepared_planned(
+        job,
+        index,
+        &prepared,
+        &bodies,
+        plans,
+        control,
+        threads,
+        &mut |p| match p {
+            Progress::Stage(stage) => underway(Underway::Stage(stage)),
+            Progress::Begun(begun) => so_far = Some(begun.clone()),
+            Progress::Made { op, after, .. } => {
+                let Some(result) = so_far.as_mut() else {
+                    return;
+                };
+                result.operations.push(op.clone());
+                result.keyframes.push(std::sync::Arc::clone(after));
+                let mut warnings = result.warnings();
+                warnings.extend(model_warnings.iter().cloned());
+                underway(Underway::SoFar(Box::new(Ran {
+                    result: result.clone(),
+                    prepared: Arc::clone(&prepared),
+                    notes: notes.clone(),
+                    warnings,
+                    checks: Checks::default(),
+                    cards: Vec::new(),
+                    finished: false,
+                })));
+            }
+        },
+    )?;
+    // Each operation planned on the machine and its chips worked out once,
+    // for the report and the checks alike.
+    let machine = timing::motion_of(job, setup);
+    let stock = chips::Stock::of(job, setup, &result.frame);
+    let worked = threads.install(|| {
+        Worked::all(
+            &result.operations,
+            &result.keyframes,
+            machine.map(|(_, m)| m),
+            &stock,
+        )
+    });
+    // Each adaptive operation's scorecard, where its tool's meeting was
+    // read (decision 0069).
+    let cards =
+        threads.install(|| scorecard::cards(job, index, &result, &prepared.part, &worked, false));
+    notes.extend(summary(
+        &result,
+        &worked,
+        &cards,
+        machine.map(|(name, _)| name),
+    ));
+
+    underway(Underway::Stage(Stage::Checking));
+    let checks = threads.install(|| {
+        checks::check(
+            job,
+            index,
+            (&prepared, &bodies, models.arrangement()),
+            (&result.operations, &worked),
+            &result.verify,
+            result.verify_budget,
+            &model_warnings,
+        )
+    });
+    let mut warnings = result.warnings();
+    warnings.extend(model_warnings);
+    Ok(Ran {
+        result,
+        prepared,
+        notes,
+        warnings,
+        checks,
+        cards,
+        finished: true,
+    })
+}
+
+/// A line per operation, with a line for its chips after it where it was
+/// cut, and one for the verdict, from what was `worked` out of each, one for
+/// each operation in order, and an adaptive one's two lines of its
+/// scorecard where it has one among `cards`; where the setup's machine says
+/// how it moves, `machine`, each operation's time on it beside its time at
+/// the feeds asked, its chips at the speeds it reaches, and a line for the
+/// whole setup.
+fn summary(
+    result: &SetupResult,
+    worked: &[Worked],
+    cards: &[scorecard::Card],
+    machine: Option<&str>,
+) -> Vec<String> {
+    let mut out: Vec<String> = result
+        .operations
+        .iter()
+        .zip(worked)
+        .enumerate()
+        .flat_map(|(i, (op, w))| {
+            let line = operation_line(op, machine.zip(w.planned.as_ref()));
+            let card = cards
+                .iter()
+                .find(|c| c.op == i)
+                .map(|c| scorecard::lines(&op.name, c, machine));
+            let [first, second] = card.map_or([None, None], |[a, b]| [Some(a), Some(b)]);
+            [
+                Some(line),
+                adaptive_line(op),
+                first,
+                second,
+                chips::line(op, w.chips.as_ref(), machine),
+            ]
+            .into_iter()
+            .flatten()
+        })
+        .collect();
+    if let Some(name) = machine {
+        out.push(timing::setup_time(
+            name,
+            worked.iter().filter_map(|w| w.planned.as_ref()),
+        ));
+    }
+    out.push(format!(
+        "verified: {} column(s) compared, gouges {}, deepest {:.3} mm, budget {:.3} mm",
+        result.verify.compared,
+        result.verify.gouged,
+        result.verify.deepest_gouge_mm,
+        result.verify_budget
+    ));
+    out.push(format!("worked on {} thread(s)", result.threads));
+    out
+}
+
+/// The run's line for `op`, with its time on a machine where it was planned
+/// on one: the machine's name and the path as it makes it.
+fn operation_line(op: &OperationResult, timed: Option<(&str, &Planned)>) -> String {
+    match op.made {
+        Made::Skipped => format!("{}: not generated", op.name),
+        Made::Disabled => format!("{}: turned off", op.name),
+        Made::Generated | Made::Relinked | Made::Kept => format!(
+            "{}: {} passes, {} links stayed down, {} ramped, {} down a helix, \
+                 removed {:.0} mm3, travel saved {:.0}%, rapid contacts {}{}{}{}{}{}{}",
+            op.name,
+            op.passes,
+            op.links.stayed_down,
+            op.links.ramps,
+            op.links.helixes,
+            op.sim.removed_mm3,
+            op.travel_saved * 100.0,
+            op.sim.rapid_contacts,
+            match &op.detail {
+                StrategyDetail::Adaptive(r) | StrategyDetail::Adaptive2d(r) if r.slots > 0 =>
+                    format!(", {} slot(s) along an area's middle", r.slots),
+                _ => String::new(),
+            },
+            leads_line(&op.links),
+            op.smoothing.map_or(String::new(), |f| format!(
+                ", smoothed {} moves to {} ({} arcs)",
+                f.before, f.after, f.arcs
+            )),
+            op.corners.map_or(String::new(), |c| format!(
+                ", slowed at {} corners and {} arcs, {:.0} mm",
+                c.corners, c.arcs, c.slowed
+            )),
+            match op.made {
+                Made::Kept => ", kept from before",
+                Made::Relinked => ", its passes kept from before",
+                _ => "",
+            },
+            timed.map_or(String::new(), |(name, planned)| timing::operation_time(
+                name, planned
+            ))
+        ),
+    }
+}
+
+/// What the run's line says of the leads off the part (decision 0065): how
+/// many went along the part's normal, and how many had no room and went
+/// upright instead, where any did either.
+fn leads_line(links: &camcraft_core::path::linker::LinkReport) -> String {
+    match (links.leads_off_the_part, links.leads_without_room) {
+        (0, 0) => String::new(),
+        (off, 0) => format!(", {off} lead(s) off the part"),
+        (off, none) => format!(", {off} lead(s) off the part, {none} upright for want of room"),
+    }
+}
+
+/// The run's line for an adaptive clearing operation `op` it made, 3D or
+/// 2D: how often each of its guards, caps and fallbacks changed the path,
+/// those that did, what it could reach and left, and the most a step of its
+/// steering took on against the target and the limit (decision 0066).
+fn adaptive_line(op: &OperationResult) -> Option<String> {
+    let (StrategyDetail::Adaptive(r) | StrategyDetail::Adaptive2d(r)) = &op.detail else {
+        return None;
+    };
+    if matches!(op.made, Made::Skipped | Made::Disabled) {
+        return None;
+    }
+    let g = &r.guards;
+    let hit: Vec<String> = g
+        .counts()
+        .filter(|(_, n)| *n > 0)
+        .map(|(guard, n)| format!("{} {n}", guard.name()))
+        .collect();
+    let share = |a: f64, b: f64| if b > 0.0 { a / b } else { 0.0 };
+    // The moves fed slower for taking more than the load along themselves.
+    let slowed = match r.slowed.least {
+        Some((least, at)) => format!(
+            "; {} move(s), {:.0} mm, fed slower for a cut wider than the load, the slowest \
+             at {:.0}% of the feed set, at X{:.3} Y{:.3} Z{:.3}",
+            r.slowed.moves,
+            r.slowed.length,
+            least * 100.0,
+            at.x,
+            at.y,
+            at.z
+        ),
+        None => String::new(),
+    };
+    Some(format!(
+        "{}: adaptive's guards: {}; left {:.1} mm2, {:.1} mm3 it could reach; the most a \
+         step took on {:.2} of the target, {:.2} of the limit{slowed}",
+        op.name,
+        if hit.is_empty() {
+            "none hit".to_string()
+        } else {
+            hit.join(", ")
+        },
+        r.left_mm2,
+        r.left_mm3,
+        share(g.largest, g.target),
+        share(g.largest, g.limit),
+    ))
+}
+
+/// How a setup got past the gate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Passed {
+    /// It verified.
+    Verified,
+    /// It did not, and the caller insisted.
+    Forced,
+}
+
+impl Ran {
+    /// Whether it may be posted: it got to the end, it verified, and no check
+    /// fails.
+    pub fn passed(&self) -> bool {
+        self.finished && self.result.is_clean() && self.checks.passed()
+    }
+}
+
+/// The one verification policy: no program from a setup that did not verify, or
+/// that any check fails, unless the caller insists.
+pub fn gate(ran: &Ran, force: bool) -> Result<Passed, SessionError> {
+    if ran.passed() {
+        Ok(Passed::Verified)
+    } else if force {
+        Ok(Passed::Forced)
+    } else {
+        Err(SessionError::Refused)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp, clippy::indexing_slicing)]
+mod tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+mod tests_sheets;

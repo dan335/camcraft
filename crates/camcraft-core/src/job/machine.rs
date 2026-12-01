@@ -1,0 +1,159 @@
+//! A machine, as far as a job needs to know it: what its spindle holds a
+//! tool in ([decision 0021]), and how it moves ([decision 0053]). On a router
+//! that holds the bit in its own collet there is no holder: the collet nut and
+//! the spindle's nose are what reach down past the tool, the same for every
+//! tool, so the machine gives their shape, and a tool with no holder of its own
+//! is checked with it. On a machine whose tools sit in holders (ISO20, ISO30,
+//! BT30), each tool's holder is its own.
+//!
+//! How it moves is optional: given, a run says how long each operation takes
+//! on this machine, speeding up and slowing down as it does, beside how long
+//! it would take at the feeds asked ([`crate::path::motion`]).
+//!
+//! [decision 0021]: ../../../../docs/decisions/0021-shank-and-holder.md
+//! [decision 0053]: ../../../../docs/decisions/0053-how-a-machine-moves.md
+
+use serde::{Deserialize, Serialize};
+
+use super::{HolderSegment, is_default};
+use crate::is_positive;
+
+/// A machine a setup is cut on.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Machine {
+    /// What it is, for the person: "Avid PRO4848, 80 mm ER20 spindle".
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    /// What its spindle takes a tool in: "ER20", "ISO30". For the person, and
+    /// for which holders suit it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub spindle: String,
+    /// Whether its tools sit in holders of their own, changed with them, as
+    /// an ATC spindle's do: then a tool's holder is checked, and the nose
+    /// only above a tool that has none.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub holders: bool,
+    /// The spindle's nose, from the face the tool comes out of upward, as a
+    /// holder's segments are: its collet nut, then the spindle's own body.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub nose: Vec<HolderSegment>,
+    /// How it moves, where the job says: without it a run says nothing of
+    /// how long a program takes on this machine.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub motion: Option<Motion>,
+    /// The fastest feed a program may ask of it outside rapids, in mm/min,
+    /// where it is less rigid than its top speeds: what adaptive clearing fed
+    /// from the cut goes at through air, and its thin cuts no faster
+    /// (decision 0070). Left out, the slower of its X and Y top speeds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fastest_feed: Option<f64>,
+}
+
+impl Machine {
+    /// What holds a tool without a holder of its own, where the machine says.
+    pub fn nose(&self) -> Option<&[HolderSegment]> {
+        (!self.nose.is_empty()).then_some(self.nose.as_slice())
+    }
+
+    /// The first thing about it no machine can have, if there is one: what a
+    /// job naming it refuses, and what a library of machines will not keep.
+    pub fn fault(&self) -> Option<MachineFault> {
+        if let Some(i) = self.nose.iter().position(|s| {
+            !is_positive(s.lower_diameter)
+                || !is_positive(s.upper_diameter)
+                || !is_positive(s.length)
+        }) {
+            return Some(MachineFault::Nose(i + 1));
+        }
+        if self.fastest_feed.is_some_and(|f| !is_positive(f)) {
+            return Some(MachineFault::FastestFeed);
+        }
+        self.motion
+            .as_ref()
+            .and_then(Motion::fault)
+            .map(MachineFault::Motion)
+    }
+}
+
+/// What about a [`Machine`] is not one a machine can have.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MachineFault {
+    /// A segment of its nose, counted from one, has a diameter or a length
+    /// that is not above zero, or not finite.
+    Nose(usize),
+    /// Its fastest feed is not above zero, or not finite.
+    FastestFeed,
+    /// A figure of how it moves.
+    Motion(MotionFault),
+}
+
+impl std::fmt::Display for MachineFault {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Nose(segment) => write!(
+                f,
+                "nose segment {segment} needs positive diameters and a length"
+            ),
+            Self::FastestFeed => write!(f, "its fastest feed must be above zero"),
+            Self::Motion(fault) => fault.fmt(f),
+        }
+    }
+}
+
+/// How a machine moves: what it does, not what its controller is set to.
+///
+/// Each figure is best fitted from a timed run of the machine, and may
+/// differ from its controller's settings: a controller whose planner takes
+/// corners more briskly than this model does fits a higher acceleration than
+/// it is set to. Every figure is the machine's, in millimetres, whatever
+/// units a program is posted in.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Motion {
+    /// The fastest each axis goes, X, Y and Z, in mm/min: rapids go at it,
+    /// and no feed goes faster.
+    pub top_speed: [f64; 3],
+    /// How quickly each axis speeds up and slows down, X, Y and Z, in mm/s².
+    pub acceleration: [f64; 3],
+    /// How far from a corner the machine may stray going round it without
+    /// stopping, in millimetres: the junction deviation of GRBL's planner,
+    /// which decides how fast a corner is taken.
+    pub junction_deviation: f64,
+}
+
+/// Which of a [`Motion`]'s figures is not one a machine can have.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MotionFault {
+    /// An axis's top speed is not above zero, or not finite.
+    TopSpeed(usize),
+    /// An axis's acceleration is not above zero, or not finite.
+    Acceleration(usize),
+    /// The junction deviation is below zero, or not finite.
+    JunctionDeviation,
+}
+
+impl std::fmt::Display for MotionFault {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let axis = |i: &usize| ["X", "Y", "Z"].get(*i).copied().unwrap_or("?");
+        match self {
+            Self::TopSpeed(i) => write!(f, "its {} top speed must be above zero", axis(i)),
+            Self::Acceleration(i) => write!(f, "its {} acceleration must be above zero", axis(i)),
+            Self::JunctionDeviation => write!(f, "its junction deviation must not be below zero"),
+        }
+    }
+}
+
+impl Motion {
+    /// The first figure a machine cannot have, if there is one.
+    pub fn fault(&self) -> Option<MotionFault> {
+        if let Some(i) = self.top_speed.iter().position(|v| !is_positive(*v)) {
+            return Some(MotionFault::TopSpeed(i));
+        }
+        if let Some(i) = self.acceleration.iter().position(|v| !is_positive(*v)) {
+            return Some(MotionFault::Acceleration(i));
+        }
+        let j = self.junction_deviation;
+        (!(j.is_finite() && j >= 0.0)).then_some(MotionFault::JunctionDeviation)
+    }
+}

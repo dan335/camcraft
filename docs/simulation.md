@@ -1,0 +1,185 @@
+# Simulation, verification and playback
+
+The simulator verifies every run against material, and the gate refuses a program
+it has not verified. The same material is what the app plays back. Whether the
+program cuts into the part is asked of the part itself as well, with no grid
+between (CC112, [What each check can see](#what-each-check-can-see)).
+
+## The material
+
+The stock is a height field seen from above (`camcraft_sim::stock::Stock`): every
+column has one top. That is complete for 3-axis work from above, which cannot make
+an undercut. It cannot carry what a top setup leaves to a flipped bottom one; that
+needs a volumetric stock.
+
+### Resolution
+
+The grid follows the job (`core::run::sim_pitch`): fine enough that the setup's
+narrowest tool cuts a slot 8 cells wide, never coarser than tolerance × 8, finer
+still to spend 2 million cells on a small stock, and never more than 64 million
+cells (`MAX_SIM_CELLS`), never finer than 0.02 mm. So:
+
+- the lego brick at 0.053 mm;
+- a 300 mm stock with a 1/32" cutter at 0.1 mm;
+- a full 5' × 12' × 8" sheet at 0.4 mm with a 1/4" cutter, and at 0.3 mm (the cap)
+  with a 1/16".
+
+The verifier runs on the same grid, its budget the tolerance, the smoothing
+tolerance and the pitch.
+
+### Sweeps
+
+Sweeps are exact where they can be. A level move is swept in closed form (every
+cell to the tool's underside at its distance from the move's line, in parallel
+rows for a long pass), a move straight up or down is the tool at its lowest end,
+and only climbing moves are sampled every half cell. A climbing move's samples
+are taken a row of cells at a time, each row by every sample over it in order,
+and a cell already at or under the lowest the tool comes on its row is passed
+over, as the tool's profile only rises away from its axis: the same material,
+bit for bit, as stamping each sample in turn over every cell it reaches, about
+ten times faster on a 3D finish. The part surface is rasterised triangle by
+triangle, over the part's own footprint only.
+
+### Walls
+
+Beside a vertical wall a column's height cannot tell a hair past the wall from a
+gouge the wall's height deep. `PartSurface::reaching` judges material against the
+lowest the part comes within the budget across (none beside no part, or past the
+grid), looked for only where the material is already that far below its own
+column. So walls are judged across as well as down.
+
+### What each check can see
+
+**The material on its grid (CC107)** is judged column by column against the
+part sampled on the same grid. Its budget is a whole cell more than the
+tolerance, and its reach across, the budget over the pitch, is a little over one
+cell, so a column is judged against its four neighbours. That makes it blind to:
+
+- a rib or pin narrower than two cells: every cell of it is within the reach of
+  the part beside it, so cut away it is judged against the plate. From three
+  cells across it is always seen;
+- a cut up to a cell into the part's outline, or into a through hole's wall, at
+  any depth: beside a column with no part the part is judged against nothing;
+- a cut into a face shallower than the budget, though the grid holds a level
+  cut's height exactly.
+
+How much that is grows with the stock, as its pitch does. Measured with a
+quarter-inch flat at a tolerance of 0.02 mm (`run::tests_gouge`):
+
+| Cut, through the whole run                   | 100 mm block (pitch 0.071, budget 0.091) | Full sheet (pitch 0.295, budget 0.315) |
+|----------------------------------------------|-----------------|-----------------|
+| rib cut away, half the budget wide           | CC107 passes it | CC107 passes it |
+| rib cut away, the budget wide                | CC107 passes it | CC107 passes it |
+| rib cut away, 4 budgets wide                 | CC107 fails     | CC107 fails     |
+| rib 0.5 mm wide cut away                     | CC107 fails     | CC107 passes it |
+| pin the budget across cut away               | CC107 passes it | CC107 passes it |
+| pin 4 budgets across cut away                | CC107 fails     | CC107 fails     |
+| pin 0.5 mm across cut away                   | CC107 fails     | CC107 passes it |
+| outer wall cut 0.9 budget in, 1 or 10 mm down | CC107 passes it | CC107 passes it |
+| top cut 0.1 mm into                          | CC107 fails     | CC107 passes it |
+| top cut 2 mm into                            | CC107 fails     | CC107 fails     |
+
+On the small block a feature is always seen from 0.21 mm across and never below
+0.14 mm; on the sheet, from 0.89 mm and never below 0.59 mm. Smoothing widens
+the budget, and with it the reach.
+
+**The part itself (CC112)** has no grid: it fails every case in the table, on
+both, at the move that makes the cut. Along every move the program feeds on, as
+posted, the job's cutter, shrunk all round by the tolerance and the smoothing
+tolerance, is dropped onto the part as the setup means to leave it, its declared
+cuts taken away (`run::meant`), and must rest no higher than the move
+(`run::gouge`). The answer is exact, with nothing sampled: the drop onto one
+triangle is a concave function of where a convex tool is, so along a straight
+move each triangle's depth into the tool is bounded from three points of it and
+searched only where that does not decide, to rounding, and nothing is left
+undecided ([decision 0045](decisions/0045-a-gouge-check-on-the-part-itself.md)).
+An arc is asked as chords, with the tool shrunk that much less. A property test
+holds it to an answer worked out apart, triangle by triangle, on random moves
+over a dome, a wall and a plate with a hole, with a flat, a ball and a V-bit. A cone is shrunk exactly, the same cone
+with its tip raised by the slack over the sine of its half-angle, so drills and
+V-bits are held to it too. The moves are the engine's, before the post rounds
+them to its decimals.
+
+**What lays moves on the part asks the same question** (`cutter::keep_out`), to
+the job's tolerance, as it lays them: a span of a finish, of a link over the
+part, of a half turn between zigzag passes, or a helix beside a pass, is kept
+only where the tool along it, shrunk by the tolerance, is shown to keep out of
+the part, and split where it is not. A span short enough is shown so from the
+tool resting at its ends alone; the linker asks it of the way it chose. So a program follows the part within the
+tolerance, into it as well as above it: above it, by the chord's middle, as
+before; into it, along the whole of every span.
+
+CC107 is still run, as a second opinion from the material, and every test that
+runs both holds that a gouge it finds CC112 finds too. The grid is still what
+the material is: what plays back, what is left (CC206), what rest machining and
+the regression figures read.
+
+### Memory
+
+The stock after each operation is kept packed (`camcraft_sim::stock::PackedStock`: runs of equal
+heights, and machined material is mostly flat) and shared by the run and its
+playback; the part surface is shared too. A full sheet at the 64 million cell cap:
+the run peaks at 1.1 GB, the app at about 2.4 GB with the sheet playing
+(`sheet_playback` snapshot, measured with `/usr/bin/time -l`).
+
+## Playback
+
+**One position.** The app's playhead is whole segments made plus a fraction of the
+next. The clock, the paths drawn, the cutter (part-way along its move) and the
+material all come from it, turned into a replay position.
+
+**The UI thread never sweeps.** Each setup being played has a thread that owns a
+`camcraft_core::run::replay::Live` stock. The UI sends the playhead when it moves; the
+thread works only on the newest, 12 ms at a time, and sends back the cells that
+changed, recoloured. The viewport uploads only that rectangle. "cutting…" beside
+the clock means the material is still catching up.
+
+**Exact.** `Live` advances by whole moves and sweeps a part-way move onto the
+stock, putting those cells back before the next step. Tests hold any walk,
+forward, back and part-way, to `Replay::stock_at` bit for bit, and every changed
+cell inside the rectangle reported.
+
+**Rewind is bounded.** `Live` drops a packed checkpoint every 1/64th of the
+program, within 256 MB a setup. The thread's idle sweep drops them all; the stock
+that seeks does not pack any, so a seek someone waits on never pauses to. A
+restore unpacks in place and redraws only the cells that differ. The end of an
+operation is the run's own stock after it, so going there, or to the end of the
+program, restores at once with no sweeping.
+
+**Only what the cutter touched moves.** Changes are kept in 32 × 32-cell tiles:
+only those are classified (in parallel, and only cells whose height changed), and
+a frame uploads at most 4 million cells of them, the rest following over the next
+frames, so a long seek never stalls the window. The playback thread and the UI
+share one image of the material behind a lock, taken only to classify a batch or
+upload one. The same thread keeps the material's ambient occlusion up to date:
+the cells cut are shaded with the cut, so fresh material never shows the shade of
+the surface taken away; the cells round them, whose horizon the cut changed, in
+short slices when there is time.
+
+Measured (`cargo test --release -p camcraft-gui -- --ignored keeps_up --nocapture`,
+with `CAMCRAFT_SHEET_JOB` naming a sheet job for the third), the thread's work a
+frame at 1,000×, and the worst rewind after the idle sweep:
+
+| Job         | Work a frame | Worst rewind |
+|-------------|--------------|--------------|
+| router jig  | 2 ms         | 60 ms        |
+| lego brick  | 8.5 ms       | 15 ms        |
+| full sheet  | 9 ms         | 0.3 s        |
+
+## Drawing the material
+
+**Walls are drawn vertical.** The stock shader traces each pixel's ray down a
+pyramid of maxima (the height texture's mips) to the first column it meets: a
+column's top, or its side as a vertical wall, lit by which way the material around
+it falls away so round walls read round. Rays start where they enter the box, so a
+sheet seen from metres off draws as cleanly as a brick up close. Colour is one
+byte a cell, mapped on the GPU, so switching material and compare colours redraws
+nothing.
+
+**Big stock is drawn as tiles**: 2040 cells square, each its own box, textures and
+pyramid, with a 4-cell apron of its neighbours so seams do not show; eframe gives
+textures 8192 across at most, and a sheet at 0.3 mm is 12,000. The view frames the
+part and its stock together and can always zoom out to all the stock.
+
+**Shaders are checked by the tests** (naga, as wgpu builds it), not first by a GPU
+when the app draws.

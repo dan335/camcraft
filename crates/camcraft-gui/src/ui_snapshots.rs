@@ -1,0 +1,2863 @@
+//! Renders the real app headlessly to PNG files, so it can be looked at without a
+//! window and a person at the screen.
+//!
+//! The approach is nodemangler's (`mangler_gui/src/ui_snapshots.rs`). These are
+//! not assertions about pixels. They exist because a visual defect (the part
+//! upside down, a panel cramped, a label clipped) is invisible to ordinary tests.
+//! The viewport renders offscreen through wgpu, so it appears in the snapshot too.
+//!
+//! Behind the off-by-default `ui-snapshots` feature and `#[ignore]`d. Run with
+//! `--release`, because the job runs in the engine:
+//!
+//! ```text
+//! cargo test --release -p camcraft-gui --features ui-snapshots -- --ignored --nocapture
+//! ```
+//!
+//! and open the paths it prints (under `target/ui-snapshots/`).
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::expect_used,
+    clippy::indexing_slicing
+)]
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use eframe::egui;
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable as _;
+
+use crate::app::App;
+
+fn output_dir() -> PathBuf {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/ui-snapshots");
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn repo(path: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(path)
+}
+
+/// Step frames until the worker has replied, and anything the reply started (a
+/// job's models, once it has opened) has finished too.
+fn settle(harness: &mut Harness<'_, App>) {
+    let deadline = Instant::now() + Duration::from_secs(600);
+    loop {
+        harness.step();
+        while harness.state().busy().is_some() {
+            assert!(Instant::now() < deadline, "the worker never finished");
+            std::thread::sleep(Duration::from_millis(50));
+            harness.step();
+        }
+        // Let the reply's effects land and the layout settle; stop once that
+        // starts nothing more.
+        harness.run_steps(4);
+        if harness.state().busy().is_none() {
+            break;
+        }
+    }
+}
+
+/// Step frames until the playback material stands, shaded, where the playhead
+/// is, for no longer than `secs`; then let the frames after it land.
+fn catch_up(harness: &mut Harness<'_, App>, secs: u64) {
+    let deadline = Instant::now() + Duration::from_secs(secs);
+    harness.run_steps(2);
+    while !harness.state_mut().live_caught_up_for_snapshot() {
+        assert!(Instant::now() < deadline, "the material never caught up");
+        std::thread::sleep(Duration::from_millis(20));
+        harness.step();
+    }
+    harness.run_steps(3);
+}
+
+fn shoot<S>(harness: &mut Harness<'_, S>, name: &str) {
+    // A busy GPU can outlast one wait: a second and third try, as the first
+    // frame after a large upload often needs.
+    let mut rendered = harness.render();
+    for _ in 0..2 {
+        if rendered.is_ok() {
+            break;
+        }
+        std::thread::sleep(Duration::from_secs(2));
+        harness.step();
+        rendered = harness.render();
+    }
+    match rendered {
+        Ok(image) => {
+            let path = output_dir().join(format!("{name}.png"));
+            image.save(&path).unwrap();
+            println!("wrote {}", path.display());
+        }
+        // No GPU adapter (a headless box): say so rather than fail.
+        Err(err) => println!("skipped {name}: could not render ({err})"),
+    }
+}
+
+/// The app, generating only when a picture asks it to, so a setup pictured
+/// before it is generated never races a run.
+fn harness() -> Harness<'static, App> {
+    // As the app has it, so a picture taken while it generates is drawn.
+    crate::leave_a_core_for_the_window();
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1400.0, 1250.0))
+        .wgpu()
+        .build_eframe(|cc| App::new(cc));
+    h.state_mut().generate_by_itself_for_snapshot(false);
+    h
+}
+
+/// The router jig from STEP with the example job, run: the view a person gets
+/// after pressing Run.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn main_window_after_a_run() {
+    let mut h = harness();
+    h.run_steps(2);
+    shoot(&mut h, "start_screen");
+
+    let ctx = h.ctx.clone();
+    h.state_mut()
+        .open_job(&ctx, repo("examples/rail-jig.camcraft"));
+    settle(&mut h);
+    shoot(&mut h, "job_opened");
+
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+
+    let outcome = h.state().outcome().expect("the run produced a result");
+    let passes: Vec<u64> = outcome.result.operations.iter().map(|o| o.passes).collect();
+    println!("passes {passes:?}, verified {}", outcome.result.is_clean());
+    h.run_steps(2);
+    shoot(&mut h, "after_run");
+
+    // Setting up, M shows the material in place of the part, as the setup
+    // leaves it, and with roughing selected, as roughing does; M again, the
+    // part.
+    h.key_press(egui::Key::M);
+    catch_up(&mut h, 60);
+    shoot(&mut h, "setup_material");
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    let selected = std::mem::replace(
+        &mut doc.selection,
+        crate::document::Selection::Operation("top".into(), 0),
+    );
+    catch_up(&mut h, 60);
+    shoot(&mut h, "setup_material_after_rough");
+    h.state_mut().doc_for_snapshot().unwrap().selection = selected;
+    h.key_press(egui::Key::M);
+    h.run_steps(2);
+
+    // Played back with the toolpaths: part-way through roughing, with the cutter
+    // where the playhead stands.
+    h.state_mut().playback_for_snapshot(true);
+    h.state_mut().set_view_for_snapshot(0, 0.4, u32::MAX);
+    h.run_steps(2);
+    shoot(&mut h, "scrub_mid_rough");
+
+    // Part-way through finishing: the ball riding the top of the part.
+    h.state_mut().set_view_for_snapshot(1, 0.5, u32::MAX);
+    h.run_steps(2);
+    shoot(&mut h, "scrub_mid_finish");
+
+    // Rapids alone, all the way through: every traverse in the program.
+    h.state_mut().set_view_for_snapshot(1, 1.0, 1 << 1);
+    h.run_steps(2);
+    shoot(&mut h, "rapids_only");
+
+    // The finished material, with its legend; then after roughing, what
+    // finishing starts from.
+    h.state_mut().playback_for_snapshot(false);
+    for (op, name) in [(passes.len() - 1, "stock_final"), (0, "stock_after_rough")] {
+        h.state_mut().set_view_for_snapshot(op, 1.0, u32::MAX);
+        catch_up(&mut h, 60);
+        shoot(&mut h, name);
+    }
+
+    // Playing: the material cut as far as the playhead, part-way through
+    // roughing and then finishing, in the material's colour, with the transport.
+    for (op, fraction, name) in [
+        (0, 0.3, "playback_mid_rough"),
+        (1, 0.5, "playback_mid_finish"),
+    ] {
+        h.state_mut().playback_for_snapshot(false);
+        h.state_mut().set_view_for_snapshot(op, fraction, u32::MAX);
+        catch_up(&mut h, 60);
+        shoot(&mut h, name);
+    }
+
+    // From below, part-way through roughing: nothing of the material shades
+    // its underside, however its top is cut.
+    h.state_mut().set_view_for_snapshot(0, 0.3, u32::MAX);
+    h.state_mut().orbit_for_snapshot(0.0, -180.0);
+    catch_up(&mut h, 60);
+    shoot(&mut h, "playback_mid_rough_below");
+    h.state_mut().orbit_for_snapshot(0.0, 180.0);
+
+    // Space plays: the playhead moves on in machining time, and Space again stops
+    // it where it is.
+    let (before, _) = h.state_mut().playhead_for_snapshot().unwrap();
+    h.key_press(egui::Key::Space);
+    h.run_steps(20);
+    let (playing, is_playing) = h.state_mut().playhead_for_snapshot().unwrap();
+    assert!(is_playing, "Space should start playback");
+    assert!(playing.shown > before.shown, "{before:?} -> {playing:?}");
+    h.key_press(egui::Key::Space);
+    h.run_steps(2);
+    let (stopped, is_playing) = h.state_mut().playhead_for_snapshot().unwrap();
+    assert!(!is_playing, "Space again should pause");
+    h.run_steps(5);
+    assert_eq!(h.state_mut().playhead_for_snapshot().unwrap().0, stopped);
+    println!("played from {before:?} to {stopped:?}");
+
+    // Clicking the deepest steep descent: playhead, stock and camera all go there.
+    let deepest = h.state_mut().jump_to_deepest_for_snapshot();
+    println!("deepest steep descent {deepest:?}");
+    h.run_steps(3);
+    shoot(&mut h, "steep_deepest");
+
+    // Faces picked for finishing: lit in the view, listed in the panel, the
+    // boundary they make drawn at the stock's top.
+    let faces = h.state_mut().pick_faces_for_snapshot(1);
+    println!("{faces} faces on the model");
+    h.run_steps(4);
+    shoot(&mut h, "faces_picked");
+    h.state_mut().escape_for_snapshot();
+
+    // The work zero, picked on a hole: the pointer over its rim offers the
+    // centre, and a click puts the work zero there.
+    let (rim, centre) = h
+        .state_mut()
+        .arm_work_zero_for_snapshot()
+        .expect("the model has a round rim in view");
+    h.run_steps(2);
+    h.hover_at(rim);
+    h.run_steps(3);
+    shoot(&mut h, "work_zero_hover");
+    h.drag_at(rim);
+    h.step();
+    h.drop_at(rim);
+    h.run_steps(4);
+    shoot(&mut h, "work_zero_picked");
+    let origin = h.state_mut().doc_for_snapshot().unwrap().job.setups[0]
+        .origin
+        .clone();
+    let camcraft_core::job::Origin::Point { point, .. } = &origin else {
+        panic!("the click did not set the work zero: {origin:?}");
+    };
+    assert_eq!(point.snap, camcraft_core::job::Snap::CircleCenter);
+    println!("work zero on {point:?}, rim centre was {centre}");
+    // Back as it was, for the shots after.
+    h.state_mut().doc_for_snapshot().unwrap().undo();
+    h.run_steps(2);
+
+    // The same, in inches, with the settings window that chose them open.
+    h.state_mut()
+        .settings_for_snapshot(crate::ui::measure::Measure::Imperial);
+    h.run_steps(3);
+    shoot(&mut h, "steep_deepest_imperial");
+
+    // A check fails: the HALT banner, and posting asks before writing anyway.
+    h.state_mut()
+        .settings_for_snapshot(crate::ui::measure::Measure::Metric);
+    let out = output_dir().join("posted");
+    let _ = std::fs::remove_dir_all(&out);
+    h.state_mut().fail_a_check_and_post_for_snapshot(&out);
+    h.run_steps(3);
+    shoot(&mut h, "checks_failed_post_prompt");
+}
+
+/// The example, run and showing its cut stock with an operation open, in
+/// some of the themes Omarchy ships, dark and light, as bundled. The palette
+/// is the whole window's: run alone.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn omarchy_themes() {
+    const THEMES: [&str; 5] = [
+        "tokyo-night",
+        "catppuccin-latte",
+        "gruvbox",
+        "rose-pine",
+        "white",
+    ];
+    let mut h = harness();
+    let ctx = h.ctx.clone();
+    h.state_mut()
+        .open_job(&ctx, repo("examples/rail-jig.camcraft"));
+    settle(&mut h);
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+    h.key_press(egui::Key::M);
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = crate::document::Selection::Operation("top".into(), 0);
+    }
+    catch_up(&mut h, 60);
+    // The first frame drawn after the stock is filled can outlast the GPU's
+    // wait: drawn once first, unseen.
+    let _ = h.render();
+    for name in THEMES {
+        let (_, colors) = crate::ui::themes::BUNDLED
+            .iter()
+            .find(|(n, _)| *n == name)
+            .unwrap();
+        let palette = crate::ui::desktop::palette_of(colors, false).unwrap();
+        crate::ui::theme::set_palette(&ctx, palette);
+        h.run_steps(3);
+        shoot(&mut h, &format!("omarchy_{}", name.replace('-', "_")));
+    }
+    crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+    // The Theme setting open, listing them all.
+    h.state_mut()
+        .settings_for_snapshot(crate::ui::measure::Measure::Metric);
+    h.run_steps(2);
+    h.get_by_value("System").click();
+    h.run_steps(3);
+    shoot(&mut h, "theme_list");
+}
+
+/// A job with a top and a bottom setup sharing one block, open beside the example,
+/// with the tree, an operation's properties, the tool picker and the prompt before
+/// unsaved work is lost.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn two_setups_in_tabs() {
+    use crate::document::Selection;
+    use camcraft_core::job::{Along, BoxOf, Origin};
+    use camcraft_core::setup::frame::Orientation;
+
+    // The example, with a second setup turned over and zeroed on the stock's top.
+    let dir = output_dir().join("two-sided");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
+    job.models[0].path = repo("fixtures/step/sled_base.step").display().to_string();
+    let mut bottom = job.setups[0].clone();
+    bottom.name = "bottom".into();
+    bottom.wcs = 55;
+    bottom.orientation = Orientation::default().flipped();
+    bottom.origin = Origin::BoxPoint {
+        of: BoxOf::Stock,
+        x: Along::Center,
+        y: Along::Center,
+        z: Along::Max,
+        offset: [0.0; 3],
+    };
+    bottom.operations.truncate(1);
+    job.setups.push(bottom);
+    let path = dir.join("two-sided.camcraft");
+    camcraft_session::write_job(&path, &job).unwrap();
+
+    let mut h = harness();
+    h.run_steps(2);
+    h.state_mut().library_for_snapshot(dir.join("library.toml"));
+    let ctx = h.ctx.clone();
+    h.state_mut()
+        .open_job(&ctx, repo("examples/rail-jig.camcraft"));
+    settle(&mut h);
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+
+    // The bottom setup: the part turned over, its zero on the stock's top.
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.show("bottom");
+    }
+    h.run_steps(3);
+    shoot(&mut h, "two_sided_bottom");
+
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+    h.run_steps(2);
+    shoot(&mut h, "two_sided_bottom_generated");
+
+    // An operation's properties.
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Operation("top".into(), 1);
+        doc.active = Some("top".into());
+    }
+    h.run_steps(3);
+    shoot(&mut h, "operation_properties");
+
+    // Choosing its tool, from a folder of the library.
+    h.state_mut().pick_tool_for_snapshot(Some(("top", 1)));
+    // Many frames: a window that grows a little each frame only shows after a while.
+    h.run_steps(60);
+    shoot(&mut h, "tool_picker");
+    h.state_mut().pick_tool_for_snapshot(None);
+
+    // An edit makes the job unsaved, and its result out of date; closing asks.
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.job.setups[1].operations[0].passes.stepover = 2.0;
+        doc.selection = Selection::Setup("bottom".into());
+        doc.active = Some("bottom".into());
+    }
+    h.run_steps(3);
+    shoot(&mut h, "stale_after_edit");
+    h.state_mut().close_for_snapshot();
+    h.run_steps(3);
+    shoot(&mut h, "close_unsaved_prompt");
+}
+
+/// The setup's panel on each of its tabs, the list of models to add from, and
+/// models picked in the view with the job's others shown faintly beside the part.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn setup_panel() {
+    use crate::document::Selection;
+    use crate::picking::slots::Slot;
+    use camcraft_core::job::{FixedBox, ModelDef, StockDef, StockSpec};
+
+    // The example, with two more models and a second stock the setup does not use.
+    let dir = output_dir().join("setup-panel");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
+    job.models[0].path = repo("fixtures/step/sled_base.step").display().to_string();
+    for (name, file) in [
+        ("rail_guide", "rail_guide.step"),
+        ("hinge_jig", "hinge_jig.step"),
+    ] {
+        job.models.push(ModelDef {
+            name: name.into(),
+            path: repo(&format!("fixtures/step/{file}")).display().to_string(),
+            units: None,
+            transform: Default::default(),
+        });
+    }
+    job.stocks.push(StockDef {
+        name: "offcut".into(),
+        material: None,
+        spec: StockSpec::FixedBox(FixedBox::at([120.0, 0.0, 0.0], [80.0, 60.0, 20.0])),
+    });
+    let path = dir.join("setup-panel.camcraft");
+    camcraft_session::write_job(&path, &job).unwrap();
+
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Setup("top".into());
+        doc.active = Some("top".into());
+    }
+    for (tab, name) in [
+        (0_usize, "setup_parts"),
+        (1, "setup_position"),
+        (2, "setup_post"),
+    ] {
+        ctx.data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), tab));
+        h.run_steps(3);
+        shoot(&mut h, name);
+    }
+
+    // The work zero on the stock's top back-left corner, chosen from the grid.
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.job.setups[0].origin = camcraft_core::job::Origin::BoxPoint {
+            of: camcraft_core::job::BoxOf::Stock,
+            x: camcraft_core::job::Along::Min,
+            y: camcraft_core::job::Along::Max,
+            z: camcraft_core::job::Along::Max,
+            offset: [0.0, 0.0, 1.5],
+        };
+    }
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 1_usize));
+    h.run_steps(4);
+    shoot(&mut h, "setup_work_zero_grid");
+
+    // The list of models to add from.
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 0_usize));
+    h.run_steps(2);
+    // The models card's button, not the Add menu in the menu bar above.
+    h.get_all_by_label("Add")
+        .find(|n| n.rect().top() > 40.0)
+        .unwrap()
+        .click();
+    h.run_steps(3);
+    shoot(&mut h, "setup_add_models");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+
+    // Picking models in the view: the job's others drawn faintly where the setup
+    // would put them.
+    h.state_mut().arm_for_snapshot(Slot::Models {
+        setup: "top".into(),
+    });
+    h.run_steps(4);
+    shoot(&mut h, "setup_pick_models");
+    h.state_mut().arm_for_snapshot(Slot::Stocks {
+        setup: "top".into(),
+    });
+    h.run_steps(4);
+    shoot(&mut h, "setup_pick_stocks");
+    h.state_mut().escape_for_snapshot();
+
+    // The machine's motion, on the Post tab: not said, with the kinds of
+    // machine to start from; then started from one, in millimetres and in
+    // inches.
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Setup("top".into());
+        doc.job
+            .machines
+            .insert("router".into(), camcraft_core::job::Machine::default());
+        doc.job.setups[0].machine = Some("router".into());
+    }
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 2_usize));
+    h.run_steps(3);
+    // Not said: the kinds of machine laid out to compare, in the panel's width.
+    shoot(&mut h, "setup_post_motion_not_said");
+    h.get_all_by_label("Start from these")
+        .nth(1)
+        .unwrap()
+        .click();
+    h.run_steps(3);
+    shoot(&mut h, "setup_post_motion");
+    let motion = h.state_mut().doc_for_snapshot().unwrap().job.machines["router"].motion;
+    assert_eq!(motion, Some(camcraft_session::motion_kinds()[1].motion));
+    h.state_mut()
+        .settings_for_snapshot(crate::ui::measure::Measure::Imperial);
+    h.run_steps(3);
+    shoot(&mut h, "setup_post_motion_imperial");
+    h.state_mut()
+        .settings_for_snapshot(crate::ui::measure::Measure::Metric);
+    h.run_steps(2);
+
+    // The machines a setup's is chosen from: the job's own, the person's
+    // library and the System ones, each under its heading.
+    let machines = dir.join("machines.toml");
+    let _ = std::fs::remove_file(&machines);
+    h.state_mut().machines_for_snapshot(
+        machines,
+        "my router",
+        camcraft_session::builtin_machine("80 mm ER20 spindle").unwrap(),
+    );
+    h.run_steps(2);
+    h.get_by(|n| {
+        n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("router")
+    })
+    .click();
+    h.run_steps(3);
+    shoot(&mut h, "setup_post_machines");
+    h.get_by_label("my router").click();
+    h.run_steps(3);
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    assert_eq!(doc.job.setups[0].machine.as_deref(), Some("my router"));
+    assert!(
+        doc.job.machines.contains_key("router"),
+        "the job's own is kept"
+    );
+    shoot(&mut h, "setup_post_machine_chosen");
+
+    // An operation's panel, on its tabs.
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Operation("top".into(), 1);
+    }
+    for (tab, name) in [
+        (0_usize, "operation_tool"),
+        (1, "operation_geometry"),
+        (2, "operation_heights"),
+        (3, "operation_passes"),
+        (4, "operation_linking"),
+    ] {
+        ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), tab));
+        h.run_steps(3);
+        shoot(&mut h, name);
+    }
+
+    // A roughing operation's heights: clearance, top and bottom, as planes.
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Operation("top".into(), 0);
+    }
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 2_usize));
+    h.run_steps(3);
+    shoot(&mut h, "operation_heights_rough");
+    // And its passes: stock to leave ticked, the wall's and the floor's, and
+    // slowing down in corners.
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.job.setups[0].operations[0].passes.feed_optimization =
+            Some(camcraft_core::job::FeedOptimization::default());
+    }
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 3_usize));
+    h.run_steps(3);
+    shoot(&mut h, "operation_passes_rough");
+    // Made adaptive, with rest machining and its corner, cavity, slot,
+    // order, flat and shallow area settings: its passes, rest machining on its
+    // geometry, and how its links stay down.
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        let op = &mut doc.job.setups[0].operations[0];
+        op.strategy = camcraft_core::job::StrategySpec::named("adaptive").unwrap_or(op.strategy);
+        if let camcraft_core::job::StrategySpec::Adaptive {
+            min_cutting_radius,
+            order,
+            rest_machining,
+            ignore_stock_less_than,
+            slot_clearing,
+            min_flat_stepdown,
+            shallow_areas,
+            min_axial_engagement,
+            stay_down_level,
+            lift_height,
+            ..
+        } = &mut op.strategy
+        {
+            *min_cutting_radius = 1.0;
+            *order = camcraft_core::job::ContourOrder::ByArea;
+            *rest_machining = true;
+            *ignore_stock_less_than = 0.2;
+            *slot_clearing = true;
+            *min_flat_stepdown = 0.5;
+            *shallow_areas = true;
+            *min_axial_engagement = 0.5;
+            *stay_down_level = 50.0;
+            *lift_height = 1.0;
+        }
+        op.passes.smoothing = true;
+        // Its optimal load from the tool, and a stepdown that cannot be
+        // worked out: the one in the accent, the other in red.
+        op.expressions
+            .insert("passes.stepover".into(), "tool_diameter * 0.2".into());
+        op.expressions
+            .insert("passes.stepdown".into(), "tool_fluteLength * depth".into());
+    }
+    h.run_steps(3);
+    shoot(&mut h, "operation_passes_adaptive");
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 4_usize));
+    h.run_steps(3);
+    shoot(&mut h, "operation_linking_adaptive");
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 1_usize));
+    h.run_steps(3);
+    shoot(&mut h, "operation_geometry_adaptive");
+
+    // The finish made a 3D spiral: its passes, a maximum stepover, climb or
+    // conventional and middle out or outside in; and its geometry, the
+    // boundary with no faces to machine or avoid.
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Operation("top".into(), 1);
+        let op = &mut doc.job.setups[0].operations[1];
+        op.strategy = camcraft_core::job::StrategySpec::named("3d-spiral").unwrap_or(op.strategy);
+    }
+    for (tab, name) in [
+        (3_usize, "operation_passes_spiral_3d"),
+        (1, "operation_geometry_spiral_3d"),
+    ] {
+        ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), tab));
+        h.run_steps(3);
+        shoot(&mut h, name);
+    }
+
+    // The same finish made a grain finish: its turns' way round and its
+    // split, and a maximum stepover.
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        let op = &mut doc.job.setups[0].operations[1];
+        op.strategy = camcraft_core::job::StrategySpec::named(camcraft_core::job::GRAIN_FINISH)
+            .unwrap_or(op.strategy);
+    }
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 3_usize));
+    h.run_steps(3);
+    shoot(&mut h, "operation_passes_grain_finish");
+
+    // A fixed box at a corner, wherever the models are; then one placed against the
+    // setup's models, with the block it comes to.
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Stock("offcut".into());
+    }
+    h.run_steps(3);
+    shoot(&mut h, "stock_fixed_at_corner");
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Stock("block".into());
+    }
+    h.run_steps(3);
+    shoot(&mut h, "stock_around_models");
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Stock("offcut".into());
+    }
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        if let Some(s) = doc.job.stocks.iter_mut().find(|s| s.name == "offcut") {
+            s.spec = StockSpec::FixedBox(FixedBox {
+                place: [
+                    camcraft_core::job::Place::Center {},
+                    camcraft_core::job::Place::Min { offset: 5.0 },
+                    camcraft_core::job::Place::Max { offset: 1.5 },
+                ],
+                ..FixedBox::centred([200.0, 120.0, 30.0])
+            });
+        }
+        doc.job.setups[0].stocks = vec!["offcut".into()];
+    }
+    h.run_steps(4);
+    shoot(&mut h, "stock_fixed_placed");
+}
+
+/// The example's stock and its Material card: not said, with the kinds to
+/// pick from; picked; then a species and the grain along X, drawn on the
+/// stock's underside in the view; and a softwood typed in by density, its grain at
+/// an angle.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn stock_material() {
+    use crate::document::Selection;
+    use camcraft_core::job::{Grain, GrainAxis, Material, MaterialKind, Species};
+
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut()
+        .open_job(&ctx, repo("examples/rail-jig.camcraft"));
+    settle(&mut h);
+    let stock = h.state_mut().doc_for_snapshot().unwrap().job.stocks[0]
+        .name
+        .clone();
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Stock(stock.clone());
+    }
+    h.run_steps(3);
+    shoot(&mut h, "stock_material_not_said");
+    h.get_by(|n| {
+        n.role() == egui::accesskit::Role::ComboBox
+            && n.value().as_deref() == Some("a kind of material…")
+    })
+    .click();
+    h.run_steps(3);
+    shoot(&mut h, "stock_material_kinds");
+    h.get_by_label("hardwood").click();
+    h.run_steps(3);
+    let picked = h.state_mut().doc_for_snapshot().unwrap().job.stocks[0].material;
+    assert_eq!(picked, Some(Material::of(MaterialKind::Hardwood)));
+    shoot(&mut h, "stock_material_picked");
+
+    let set = |h: &mut Harness<'_, App>, m: Material| {
+        if let Some(doc) = h.state_mut().doc_for_snapshot() {
+            doc.job.stocks[0].material = Some(m);
+        }
+        h.run_steps(4);
+    };
+    set(
+        &mut h,
+        Material {
+            species: Some(Species::HardMaple),
+            grain: Some(Grain::Along(GrainAxis::X)),
+            ..Material::of(MaterialKind::Hardwood)
+        },
+    );
+    shoot(&mut h, "stock_material_grain_x");
+    set(
+        &mut h,
+        Material {
+            density: Some(520.0),
+            grain: Some(Grain::Angle(30.0)),
+            ..Material::of(MaterialKind::Softwood)
+        },
+    );
+    shoot(&mut h, "stock_material_grain_angle");
+    // The same on a light palette, the grain still fainter than the
+    // stock's outline. The palette is the whole window's: run alone.
+    let (_, colors) = crate::ui::themes::BUNDLED
+        .iter()
+        .find(|(n, _)| *n == "catppuccin-latte")
+        .unwrap();
+    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
+    assert!(!light.dark);
+    crate::ui::theme::set_palette(&ctx, light);
+    h.run_steps(3);
+    shoot(&mut h, "stock_material_grain_angle_light");
+    crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+    h.run_steps(2);
+    set(&mut h, Material::of(MaterialKind::SoftPlastic));
+    shoot(&mut h, "stock_material_soft_plastic");
+}
+
+/// The Add menu's operations: the 3D group with only those reviewed, as the
+/// app starts; then with *Show operations not yet reviewed* on, the 3D and 2D
+/// groups with the rest marked; and the example's parallel finish, not
+/// reviewed, its panel saying so.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn add_operation_menus() {
+    use crate::document::Selection;
+
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut()
+        .open_job(&ctx, repo("examples/rail-jig.camcraft"));
+    settle(&mut h);
+    let open = |h: &mut Harness<'_, App>, group: &str, name: &str| {
+        // The Add menu in the menu bar, not a card's Add button below it.
+        h.get_all_by_label("Add")
+            .find(|n| n.rect().top() < 40.0)
+            .unwrap()
+            .click();
+        h.run_steps(2);
+        // The group's submenu button, its arrow after its name.
+        h.get_by_label_contains(group).click();
+        h.run_steps(3);
+        shoot(h, name);
+        h.key_press(egui::Key::Escape);
+        h.run_steps(2);
+        h.key_press(egui::Key::Escape);
+        h.run_steps(2);
+    };
+    open(&mut h, "3D", "add_menu_3d_reviewed");
+    h.state_mut().show_unreviewed_for_snapshot(true);
+    open(&mut h, "3D", "add_menu_3d_all");
+    open(&mut h, "2D", "add_menu_2d_all");
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Operation("top".into(), 1);
+    }
+    h.run_steps(3);
+    shoot(&mut h, "operation_not_reviewed");
+
+    // Its Geometry on the part's silhouette: where the tool goes against it.
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.job.setups[0].operations[1].boundary.kind = camcraft_core::job::Boundary::Silhouette;
+    }
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 1_usize));
+    h.run_steps(3);
+    shoot(&mut h, "operation_geometry_tool_position");
+}
+
+/// The router jig's parallel finish with two surface groups on its Geometry
+/// tab: its largest upward face machined with more stock left on it, the next
+/// avoided and kept clear of, and the part tinted by what is done to each
+/// face. Then picking into the avoided group, its face drawn as picked.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn surface_groups() {
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut()
+        .open_job(&ctx, repo("examples/rail-jig.camcraft"));
+    settle(&mut h);
+    assert!(h.state_mut().surface_groups_for_snapshot(1, false));
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 1_usize));
+    h.run_steps(4);
+    shoot(&mut h, "operation_geometry_surfaces");
+    assert!(h.state_mut().surface_groups_for_snapshot(1, true));
+    h.run_steps(4);
+    shoot(&mut h, "operation_geometry_surfaces_picking");
+}
+
+/// An arranged sheet's panel: five parts, some in copies, laid live on a
+/// sheet too short for them all, one too large for it, and a pin standing in
+/// a plate's through hole. Then one part chosen, its copies lit in the
+/// drawing and the view; and the sheet being arranged again, drawn faint as
+/// it was last laid.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn stock_arranged() {
+    use crate::document::{Selection, SheetNow};
+    use camcraft_core::arrange::Laid;
+    use camcraft_core::job::StockSpec;
+
+    let dir = output_dir().join("stock-arranged");
+    std::fs::create_dir_all(&dir).unwrap();
+    let step = |f: &str| repo(&format!("fixtures/step/{f}")).display().to_string();
+    let job = format!(
+        r#"version = 1
+tolerance = 0.05
+
+[[model]]
+name = "plate"
+path = '{plate}'
+
+[[model]]
+name = "brick"
+path = '{brick}'
+
+[[model]]
+name = "jig"
+path = '{jig}'
+
+[[model]]
+name = "pin"
+path = '{pin}'
+transform = {{ scale = [0.3, 0.3, 0.3] }}
+
+[[model]]
+name = "bowl"
+path = '{bowl}'
+
+[[stock]]
+name = "sheet"
+kind = "arranged"
+size = [420.0, 112.0, 40.0]
+spacing = 4.0
+border = 4.0
+parts = [
+  {{ model = "plate", copies = 2 }},
+  {{ model = "brick", copies = 3 }},
+  {{ model = "jig", copies = 4, rotation = "none" }},
+  {{ model = "pin" }},
+  {{ model = "bowl" }},
+]
+
+[[setup]]
+name = "top"
+models = ["plate", "brick", "jig", "pin", "bowl"]
+stocks = ["sheet"]
+"#,
+        plate = step("ops_2d.step"),
+        brick = step("lego_4x2_01.step"),
+        jig = step("hinge_jig.step"),
+        pin = step("cone_point.step"),
+        bowl = step("bowl_01.step"),
+    );
+    let path = dir.join("sheet.camcraft");
+    std::fs::write(&path, job).unwrap();
+
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    let id = {
+        let doc = h.state_mut().doc_for_snapshot().unwrap();
+        doc.selection = Selection::Stock("sheet".into());
+        doc.active = Some("top".into());
+        doc.id
+    };
+    settle(&mut h);
+    h.run_steps(4);
+
+    // Laid: the bowl too large, a brick or more with no room, and the pin in
+    // a plate's hole: inside one of the rings that are its outline's holes.
+    {
+        use camcraft_geom::contour::Region;
+        let doc = h.state_mut().doc_for_snapshot().unwrap();
+        let SheetNow::Laid(_, sheet) = doc.sheet_now("sheet") else {
+            panic!("the sheet was not laid");
+        };
+        let Laid::Done { parts, .. } = &sheet.laid else {
+            panic!("the sheet was not laid: {:?}", sheet.laid);
+        };
+        let part = |m: &str| parts.iter().find(|p| p.model == m).unwrap();
+        assert_eq!(part("bowl").too_large(), 1);
+        assert!(part("brick").no_room() > 0, "every brick placed");
+        let pin = part("pin").copies[0].outline.as_ref().unwrap();
+        let (lo, hi) = pin.bounds().unwrap();
+        let middle = (lo + hi) / 2.0;
+        let in_a_hole = part("plate")
+            .copies
+            .iter()
+            .filter_map(|c| c.outline.as_ref())
+            .flat_map(|o| o.rings())
+            .filter(|r| r.signed_area() < 0.0)
+            .any(|r| Region::new(vec![r.clone()]).contains(middle));
+        assert!(in_a_hole, "the pin is not in a plate's hole");
+    }
+    shoot(&mut h, "stock_arranged");
+
+    // The bricks chosen: their row marked, their copies lit in the drawing
+    // and in the view.
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            crate::properties::chosen_id(id, "sheet"),
+            "brick".to_string(),
+        );
+    });
+    h.run_steps(4);
+    shoot(&mut h, "stock_arranged_chosen");
+
+    // Spaced further apart: drawn faint as it was last laid while it is
+    // arranged again, if the picture is taken before it is.
+    if let Some(doc) = h.state_mut().doc_for_snapshot()
+        && let Some(StockSpec::Arranged(a)) = doc.job.stocks.first_mut().map(|s| &mut s.spec)
+    {
+        a.spacing = 8.0;
+    }
+    h.run_steps(1);
+    shoot(&mut h, "stock_arranged_arranging");
+}
+
+/// The file dialog, open on the job filter: drawn inside the app, themed with it.
+/// A model's panel with its transform, and three copies of a part moved, turned
+/// and scaled through the app, one unevenly: each placed again from the one
+/// loaded, the stock around all three, generated clean and played back.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn model_transform() {
+    use crate::document::Selection;
+    use camcraft_core::job::{ModelDef, Transform};
+
+    let dir = output_dir().join("model-transform");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
+    let hinge = ModelDef {
+        path: repo("fixtures/step/hinge_jig.step").display().to_string(),
+        ..job.models[0].clone()
+    };
+    let names = ["a", "b", "c"];
+    job.models = names
+        .iter()
+        .map(|n| ModelDef {
+            name: (*n).into(),
+            ..hinge.clone()
+        })
+        .collect();
+    job.setups[0].models = names.iter().map(|n| (*n).to_string()).collect();
+    let path = dir.join("model-transform.camcraft");
+    camcraft_session::write_job(&path, &job).unwrap();
+
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Model("b".into());
+    }
+    h.run_steps(4);
+    shoot(&mut h, "models_at_file");
+
+    let places = [
+        ([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [1.0; 3]),
+        ([60.0, 5.0, 0.0], [0.0, 0.0, 30.0], [1.5; 3]),
+        ([0.0, 60.0, 0.0], [0.0, 0.0, -90.0], [1.2, 1.0, 0.6]),
+    ];
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        for (m, (position, rotation, scale)) in doc.job.models.iter_mut().zip(places) {
+            m.transform = Transform {
+                position,
+                rotation,
+                scale,
+            };
+        }
+    }
+    settle(&mut h);
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    assert!(doc.wanted_loads().is_empty(), "placed where the job says");
+    for n in names {
+        println!("{n}: {:?}", doc.models[n].model().unwrap().bounds);
+    }
+    // All three in sight: the box round them.
+    h.state_mut()
+        .focus_for_snapshot(glam::DVec3::new(30.0, 28.0, 5.0), 75.0);
+    h.run_steps(4);
+    shoot(&mut h, "models_placed");
+
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+    let outcome = h.state().outcome().expect("the run produced a result");
+    println!(
+        "passes {:?}, clean {}, warnings {:?}",
+        outcome
+            .result
+            .operations
+            .iter()
+            .map(|o| o.passes)
+            .collect::<Vec<_>>(),
+        outcome.result.is_clean(),
+        outcome.warnings
+    );
+    assert!(outcome.result.is_clean());
+    h.run_steps(2);
+    shoot(&mut h, "models_placed_generated");
+    h.state_mut().playback_for_snapshot(false);
+    h.state_mut().set_view_for_snapshot(1, 0.5, u32::MAX);
+    catch_up(&mut h, 60);
+    shoot(&mut h, "models_placed_playback");
+
+    // Duplicated: another beside it, placed from the one loaded.
+    h.state_mut().setup_for_snapshot();
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    let copy = doc.duplicate_model("b").unwrap();
+    settle(&mut h);
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    assert!(doc.wanted_loads().is_empty(), "the copy is placed");
+    let (b, c) = (
+        doc.models["b"].model().unwrap().bounds,
+        doc.models[&copy].model().unwrap().bounds,
+    );
+    let gap = c.min.x - b.max.x;
+    assert!((10.0..11.0).contains(&gap), "{b:?} {c:?}");
+    assert!(doc.setup("top").unwrap().models.contains(&copy));
+    h.state_mut()
+        .focus_for_snapshot(glam::DVec3::new(60.0, 28.0, 5.0), 100.0);
+    h.run_steps(4);
+    shoot(&mut h, "models_duplicated");
+}
+
+/// The tool manager, rendered from its real UI: the library with a fully
+/// described tool, the same in inches, and a validation error.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn tool_manager() {
+    use crate::tools::manager::ToolManager;
+    use camcraft_core::job::{
+        Coolant, Holder, HolderSegment, Preset, SpindleDirection, StockToLeave, ToolKind,
+        ToolMaterial, ToolSpec,
+    };
+
+    let library = output_dir().join("snapshot-library.toml");
+    let _ = std::fs::remove_file(&library);
+    let mut manager = ToolManager::with_library(library);
+
+    // Each shot names the editor's tab to show, or none for the one it opens on.
+    let shoot_tabs = |manager: ToolManager, shots: &[(&str, Option<&str>)]| {
+        use egui_kittest::kittest::Queryable;
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(1280.0, 860.0))
+            .wgpu()
+            .build_ui_state(
+                |ui, m: &mut ToolManager| {
+                    // The harness draws a frame before the theme can be applied,
+                    // and the app never does: skip it, since the fonts the
+                    // manager names are not loaded yet.
+                    if ui
+                        .ctx()
+                        .fonts(|f| f.definitions().font_data.contains_key("plex"))
+                    {
+                        m.ui(ui);
+                    }
+                },
+                manager,
+            );
+        crate::ui::theme::apply(&h.ctx);
+        h.run_steps(3);
+        for (name, tab) in shots {
+            if let Some(tab) = tab {
+                h.get_by_label(tab).click();
+                h.run_steps(3);
+            }
+            match h.render() {
+                Ok(image) => {
+                    let path = output_dir().join(format!("{name}.png"));
+                    image.save(&path).unwrap();
+                    println!("wrote {}", path.display());
+                }
+                Err(err) => println!("skipped {name}: could not render ({err})"),
+            }
+        }
+        h.into_state()
+    };
+    let shoot_manager = |manager: ToolManager, name: &str| shoot_tabs(manager, &[(name, None)]);
+    let described = ToolSpec {
+        kind: ToolKind::Bullnose,
+        diameter: 8.0,
+        corner: 1.0,
+        angle: None,
+        tip_diameter: 0.0,
+        pitch: None,
+        number: 4,
+        rpm: 16000,
+        comment: "8mm bullnose r1".into(),
+        flutes: Some(3),
+        flute_length: Some(20.0),
+        shoulder_length: Some(24.0),
+        shank_diameter: Some(8.0),
+        overall_length: Some(63.0),
+        stickout: Some(32.0),
+        material: Some(ToolMaterial::Carbide),
+        vendor: Some("Amana".into()),
+        product: Some("46260".into()),
+        holder: Some(Holder {
+            name: "ER20 collet chuck".into(),
+            segments: vec![
+                HolderSegment::cylinder(34.0, 22.0),
+                HolderSegment::cylinder(44.0, 30.0),
+            ],
+        }),
+        spindle: SpindleDirection::Clockwise,
+        coolant: Coolant::Mist,
+        presets: vec![
+            Preset {
+                name: "Roughing".into(),
+                rpm: Some(16000),
+                feed: Some(2400.0),
+                plunge_feed: Some(500.0),
+                stepdown: Some(3.0),
+                stepover: Some(3.0),
+                stock_to_leave: Some(StockToLeave {
+                    radial: 0.3,
+                    axial: 0.2,
+                }),
+                ..Preset::default()
+            },
+            Preset {
+                name: "Finishing".into(),
+                comment: "from the maker's chart".into(),
+                stepover: Some(0.4),
+                stock_to_leave: Some(StockToLeave::default()),
+                ..Preset::default()
+            },
+        ],
+    };
+    manager.show_for_snapshot("bullnose-8", Some(described.clone()));
+    let mut manager = shoot_tabs(
+        manager,
+        &[
+            ("tools_library", None),
+            ("tools_library_general", Some("General")),
+            ("tools_library_holder", Some("Holder")),
+            ("tools_library_presets", Some("Presets")),
+            ("tools_library_post", Some("Post")),
+        ],
+    );
+
+    // The same tool shown in inches: the fields and labels are wider.
+    manager.measure = crate::ui::measure::Measure::Imperial;
+    let mut manager = shoot_manager(manager, "tools_library_imperial");
+    manager.measure = crate::ui::measure::Measure::Metric;
+
+    // Flutes longer than the stickout: the error sits beside the field.
+    let wrong = ToolSpec {
+        flute_length: Some(40.0),
+        ..described
+    };
+    manager.show_for_snapshot("bullnose-8", Some(wrong));
+    let mut manager = shoot_manager(manager, "tools_error");
+
+    // A 60° V-bit with a small flat tip: the flank drawn to its angle.
+    let vbit = ToolSpec {
+        kind: ToolKind::Cone,
+        diameter: 12.7,
+        angle: Some(60.0),
+        tip_diameter: 0.5,
+        number: 7,
+        comment: "1/2in 60° V-bit".into(),
+        flutes: Some(2),
+        flute_length: Some(14.0),
+        shank_diameter: Some(12.7),
+        stickout: Some(25.0),
+        overall_length: Some(50.0),
+        ..ToolSpec::default()
+    };
+    manager.show_for_snapshot("vbit-60", Some(vbit));
+    let mut manager = shoot_manager(manager, "tools_vbit");
+
+    // Folders for two machines, the first open with the tools inside it.
+    manager.folders_for_snapshot();
+    let mut manager = shoot_manager(manager, "tools_library_folders");
+
+    // The System library: its bits, read-only, one with its presets.
+    manager.system_for_snapshot();
+    let mut manager = shoot_tabs(
+        manager,
+        &[
+            ("tools_system", None),
+            ("tools_system_presets", Some("Presets")),
+        ],
+    );
+
+    // A folder with nothing in it: what to do instead of a blank table.
+    manager.empty_folder_for_snapshot();
+    shoot_manager(manager, "tools_empty_folder");
+}
+
+/// The machine library, rendered from its real UI: with none of the person's
+/// yet, one of theirs on each of its tabs, its nose in inches, and a System
+/// machine, read-only.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn machine_library() {
+    use crate::machines::MachineManager;
+    use camcraft_core::job::{HolderSegment, Machine};
+
+    let library = output_dir().join("snapshot-machines.toml");
+    let _ = std::fs::remove_file(&library);
+    let manager = MachineManager::with_library(library);
+
+    // Each shot names the editor's tab to show, or none for the one it opens on.
+    let shoot_tabs = |manager: MachineManager, shots: &[(&str, Option<&str>)]| {
+        use egui_kittest::kittest::Queryable;
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(1080.0, 720.0))
+            .wgpu()
+            .build_ui_state(
+                |ui, m: &mut MachineManager| {
+                    // As the tool library's: not before the theme's fonts are in.
+                    if ui
+                        .ctx()
+                        .fonts(|f| f.definitions().font_data.contains_key("plex"))
+                    {
+                        m.ui(ui);
+                    }
+                },
+                manager,
+            );
+        crate::ui::theme::apply(&h.ctx);
+        h.run_steps(3);
+        for (name, tab) in shots {
+            if let Some(tab) = tab {
+                h.get_by_label(tab).click();
+                h.run_steps(3);
+            }
+            match h.render() {
+                Ok(image) => {
+                    let path = output_dir().join(format!("{name}.png"));
+                    image.save(&path).unwrap();
+                    println!("wrote {}", path.display());
+                }
+                Err(err) => println!("skipped {name}: could not render ({err})"),
+            }
+        }
+        h.into_state()
+    };
+
+    // Nothing of the person's yet: the System machines to copy from.
+    let mut manager = shoot_tabs(manager, &[("machines_empty", None)]);
+
+    // A router of the person's: its nose a trim router's, roughly, measured
+    // with a ruler, and its motion started from a kind of machine.
+    let router = Machine {
+        description: "4 by 4 ft hobby router, 1.25 hp trim router".into(),
+        spindle: "1/4 in collet".into(),
+        holders: false,
+        nose: vec![
+            HolderSegment::cylinder(22.0, 12.0),
+            HolderSegment {
+                length: 8.0,
+                lower_diameter: 30.0,
+                upper_diameter: 52.0,
+            },
+            HolderSegment::cylinder(70.0, 110.0),
+        ],
+        motion: Some(camcraft_session::motion_kinds()[1].motion),
+        fastest_feed: None,
+    };
+    manager.show_for_snapshot("my router", router);
+    let mut manager = shoot_tabs(
+        manager,
+        &[
+            ("machines_edit", None),
+            ("machines_edit_nose", Some("Nose")),
+            ("machines_edit_motion", Some("Motion")),
+        ],
+    );
+    manager.measure = crate::ui::measure::Measure::Imperial;
+    let mut manager = shoot_tabs(manager, &[("machines_edit_nose_imperial", Some("Nose"))]);
+    manager.measure = crate::ui::measure::Measure::Metric;
+
+    // A System machine: read-only, with the way to copy it out.
+    manager.system_for_snapshot("80 mm ER20 spindle");
+    let mut manager = shoot_tabs(
+        manager,
+        &[
+            ("machines_system", None),
+            ("machines_system_nose", Some("Nose")),
+        ],
+    );
+
+    // A tool changer's body, drawn standing on a bit's holder.
+    manager.system_for_snapshot("4 HP ISO30 ATC spindle");
+    let mut manager = shoot_tabs(manager, &[("machines_system_atc_nose", Some("Nose"))]);
+
+    // The noses to start from, grouped: collet spindles, then tool changers.
+    manager.show_for_snapshot("my router", Machine::default());
+    let mut h = machine_window(manager, egui::vec2(1080.0, 720.0));
+    h.get_by_label("Nose").click();
+    h.run_steps(3);
+    h.get_by_label("Start from…").click();
+    h.run_steps(3);
+    shoot(&mut h, "machines_nose_start_from");
+}
+
+/// The example job, its roughing's bit given one flute and its finishing's
+/// two, on machine 'router', written into `dir`: at its feed, the roughing's
+/// chip in the window, and thinner where the machine slows.
+fn rail_jig_chips(dir: &Path) -> PathBuf {
+    std::fs::create_dir_all(dir).unwrap();
+    let example = std::fs::read_to_string(repo("examples/rail-jig.camcraft")).unwrap();
+    let model = repo("fixtures/step/sled_base.step");
+    let mut job = example
+        .replace("\r\n", "\n")
+        .replace(
+            "path = \"../fixtures/step/sled_base.step\"",
+            &format!("path = '{}'", model.display()),
+        )
+        // One flute on the roughing's bit: at its feed, a chip in the
+        // window, and thinner where the machine slows.
+        .replace("rpm = 16000\n", "rpm = 16000\nflutes = 1\n")
+        .replace("rpm = 18000\n", "rpm = 18000\nflutes = 2\n")
+        .replace(
+            "post = \"masso\"\n",
+            "post = \"masso\"\nmachine = \"router\"\n",
+        );
+    // A table of its own, after everything else, so it takes none of theirs.
+    job.push_str(
+        "\n[machines.router]\nmotion = { top_speed = [15000.0, 15000.0, 5000.0], \
+         acceleration = [700.0, 700.0, 700.0], junction_deviation = 0.006 }\n",
+    );
+    assert!(
+        job.contains("flutes = 1") && job.contains("machine = \"router\""),
+        "{job}"
+    );
+    let path = dir.join("rail-jig-chips.camcraft");
+    std::fs::write(&path, job).unwrap();
+    path
+}
+
+/// The bar's tabs on the example job before it is generated, Playback and
+/// Analyze greyed and nothing said, and after, as they always are; on the
+/// dark palette and a light one.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn playback_tabs() {
+    let mut h = harness();
+    let ctx = h.ctx.clone();
+    h.state_mut()
+        .open_job(&ctx, repo("examples/rail-jig.camcraft"));
+    settle(&mut h);
+    let (_, colors) = crate::ui::themes::BUNDLED
+        .iter()
+        .find(|(n, _)| *n == "white")
+        .unwrap();
+    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
+    let both = |h: &mut Harness<'_, App>, name: &str| {
+        h.run_steps(3);
+        shoot(h, name);
+        crate::ui::theme::set_palette(&ctx, light);
+        h.run_steps(3);
+        shoot(h, &format!("{name}_light"));
+        crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+        h.run_steps(3);
+    };
+    both(&mut h, "tabs_not_generated");
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+    both(&mut h, "tabs_generated");
+}
+
+/// The example job, its tools giving their flutes, on a machine that says
+/// how it moves, played back: the panel's Info tab on a cut, on the dark
+/// palette and a light one, in air, at the app's least width, on a move with
+/// a finding, and with a tool that does not say its flutes; its Properties
+/// tab on an operation; the toolpaths coloured by each measure with its
+/// legend, on the dark palette and a light one; and a finding marked on the
+/// path, hovered and clicked.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn cut_analysis() {
+    use crate::view::scene::Contact;
+    use crate::view::shading::ColorBy;
+    use camcraft_core::path::toolpath::MoveRole;
+    let path = rail_jig_chips(&output_dir().join("cut-analysis"));
+
+    let mut h = harness();
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+    let notes = h.state().outcome().unwrap().notes.clone();
+    for n in notes.iter().filter(|n| n.contains("chips")) {
+        println!("{n}");
+    }
+    let counts = h.state_mut().shade_counts_for_snapshot().unwrap();
+    for (by, c) in crate::view::shading::MEASURES.iter().zip(counts) {
+        println!("{by:?} classes: {c:?}");
+    }
+    for (op, c) in h.state_mut().op_shades_for_snapshot(ColorBy::Depth) {
+        println!("{op}: depth classes {c:?}");
+    }
+
+    // On a cut part-way through roughing, the toolpaths drawn as they always
+    // are: the panel's Info tab says what the tool does there.
+    h.state_mut().playback_for_snapshot(true);
+    let cutting = |s: &crate::view::scene::Segment| {
+        s.op == 0
+            && s.ends_at > 600.0
+            && s.role == MoveRole::Cut
+            && s.cut.chip.is_some()
+            && s.cut.depth > 2.0
+    };
+    let at = h.state_mut().stand_at_for_snapshot(cutting).unwrap();
+    println!("cutting at move {at}");
+    catch_up(&mut h, 60);
+    // The first frame drawn after the stock is filled can outlast the GPU's
+    // wait: drawn once first, unseen.
+    let _ = h.render();
+    shoot(&mut h, "playback_info_cutting");
+    let (_, colors) = crate::ui::themes::BUNDLED
+        .iter()
+        .find(|(n, _)| *n == "white")
+        .unwrap();
+    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
+    crate::ui::theme::set_palette(&ctx, light);
+    h.run_steps(3);
+    shoot(&mut h, "playback_info_cutting_light");
+    crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+    h.run_steps(3);
+
+    // At the app's least width.
+    h.set_size(egui::vec2(820.0, 520.0));
+    h.run_steps(4);
+    shoot(&mut h, "playback_info_least_width");
+    h.set_size(egui::vec2(1400.0, 1250.0));
+    h.run_steps(3);
+
+    // The Properties tab, the roughing selected in the tree: its panel, as
+    // setting up, with its footer.
+    h.state_mut()
+        .select_for_snapshot(crate::document::Selection::Operation("top".into(), 0));
+    h.state_mut()
+        .panel_for_snapshot(crate::document::PanelTab::Properties);
+    h.run_steps(3);
+    shoot(&mut h, "playback_properties");
+    h.state_mut()
+        .panel_for_snapshot(crate::document::PanelTab::Info);
+    h.state_mut()
+        .select_for_snapshot(crate::document::Selection::Setup("top".into()));
+
+    // In air: a rapid between passes.
+    let in_air = |s: &crate::view::scene::Segment| {
+        s.op == 0 && s.ends_at > 600.0 && s.role == MoveRole::Rapid && s.cut.contact == Contact::Air
+    };
+    h.state_mut().stand_at_for_snapshot(in_air).unwrap();
+    catch_up(&mut h, 60);
+    shoot(&mut h, "playback_info_in_air");
+
+    // Each measure, part-way through finishing, with its legend.
+    h.state_mut().stand_at_for_snapshot(cutting).unwrap();
+    for (by, name) in [
+        (ColorBy::Chip, "analysis_by_chip"),
+        (ColorBy::Speed, "analysis_by_speed"),
+        (ColorBy::Depth, "analysis_by_depth"),
+    ] {
+        h.state_mut().color_by_for_snapshot(by);
+        h.state_mut().set_view_for_snapshot(1, 0.5, u32::MAX);
+        catch_up(&mut h, 60);
+        shoot(&mut h, name);
+    }
+
+    // The chips on a light palette.
+    h.state_mut().color_by_for_snapshot(ColorBy::Chip);
+    crate::ui::theme::set_palette(&ctx, light);
+    h.run_steps(3);
+    shoot(&mut h, "analysis_by_chip_light");
+    crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+
+    // A finding marked on the path: hovered, it says what it is; clicked,
+    // the playhead goes there. The example as set up above has none, so the
+    // roughing's bit is given a second flute, which halves its chip and
+    // brings a thin-chip finding.
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    doc.job.tools.get_mut("rough-6-flat").unwrap().flutes = Some(2);
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+    h.state_mut().playback_for_snapshot(true);
+    h.state_mut().stand_at_for_snapshot(cutting).unwrap();
+    h.state_mut().color_by_for_snapshot(ColorBy::Kind);
+    h.state_mut().set_view_for_snapshot(0, 0.05, u32::MAX);
+    // In the middle of the view.
+    if let Some(at) = h.state_mut().first_pin_for_snapshot() {
+        h.state_mut().focus_for_snapshot(at, 150.0);
+    }
+    catch_up(&mut h, 60);
+    let _ = h.render();
+    if let Some(pin) = h.state_mut().pin_point_for_snapshot() {
+        h.hover_at(pin);
+        h.run_steps(3);
+        shoot(&mut h, "analysis_pin_hover");
+        let before = h.state_mut().playhead_for_snapshot().unwrap().0;
+        h.drag_at(pin);
+        h.step();
+        h.drop_at(pin);
+        catch_up(&mut h, 60);
+        let after = h.state_mut().playhead_for_snapshot().unwrap().0;
+        println!("a mark clicked: playhead from {before:?} to {after:?}");
+        assert_ne!(before, after, "clicking a mark moves the playhead");
+        // The Info tab says what was found there.
+        shoot(&mut h, "playback_info_on_a_finding");
+        crate::ui::theme::set_palette(&ctx, light);
+        h.run_steps(3);
+        shoot(&mut h, "playback_info_on_a_finding_light");
+        crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+        h.run_steps(3);
+    } else {
+        println!("no mark on the path to picture");
+    }
+
+    // A tool that does not say its flutes: the Info tab says why there is no
+    // chip.
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    doc.job.tools.get_mut("rough-6-flat").unwrap().flutes = None;
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+    h.state_mut().playback_for_snapshot(true);
+    let no_chip = |s: &crate::view::scene::Segment| {
+        s.op == 0
+            && s.ends_at > 600.0
+            && s.role == MoveRole::Cut
+            && s.cut.in_material()
+            && s.cut.depth > 2.0
+    };
+    h.state_mut().stand_at_for_snapshot(no_chip).unwrap();
+    catch_up(&mut h, 60);
+    let _ = h.render();
+    let _ = h.render();
+    shoot(&mut h, "playback_info_no_flutes");
+}
+
+/// The Analyze tab on the example job, as [`cut_analysis`] has it: the whole
+/// setup, one operation selected in the tree, two read, a graph clicked,
+/// dragged and hovered, on a light palette, at the app's least width, and
+/// with a tool that does not say its flutes. What a frame costs with the tab
+/// open is printed beside what it costs playing back.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn analyze_tab() {
+    use crate::document::Selection;
+    let path = rail_jig_chips(&output_dir().join("analyze"));
+    let mut h = harness();
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+
+    // What a frame costs, playing back and with the tab open, standing.
+    h.state_mut().playback_for_snapshot(false);
+    h.state_mut().set_view_for_snapshot(0, 0.3, u32::MAX);
+    catch_up(&mut h, 60);
+    let _ = h.render();
+    let frames = |h: &mut Harness<'_, App>| {
+        h.run_steps(3);
+        let start = Instant::now();
+        for _ in 0..40 {
+            h.step();
+        }
+        start.elapsed().as_secs_f64() * 1000.0 / 40.0
+    };
+    let playing = frames(&mut h);
+    h.state_mut()
+        .select_for_snapshot(Selection::Setup("top".into()));
+    h.state_mut().analyze_for_snapshot();
+    let first = Instant::now();
+    h.step();
+    let built = first.elapsed().as_secs_f64() * 1000.0;
+    let analyzing = frames(&mut h);
+    println!(
+        "a frame: {playing:.2} ms playing back, {analyzing:.2} ms with the Analyze tab open \
+         ({built:.1} ms the frame it was first worked out)"
+    );
+    let _ = h.render();
+    shoot(&mut h, "analyze_setup");
+
+    // What the tool does under the playhead, at the top of the tab, folded,
+    // and open again.
+    h.get_by_label("AT THE PLAYHEAD").click();
+    h.run_steps(4);
+    shoot(&mut h, "analyze_at_playhead_folded");
+    h.get_by_label("AT THE PLAYHEAD").click();
+    h.run_steps(4);
+
+    // One operation, selected in the tree.
+    h.state_mut()
+        .select_for_snapshot(Selection::Operation("top".into(), 1));
+    h.run_steps(3);
+    shoot(&mut h, "analyze_one_operation");
+
+    // Two, the second read too from the tab's own button, after selecting
+    // the first.
+    h.state_mut()
+        .select_for_snapshot(Selection::Operation("top".into(), 0));
+    h.run_steps(2);
+    h.state_mut().toggle_analyzed_for_snapshot(1);
+    h.run_steps(3);
+    shoot(&mut h, "analyze_two_operations");
+
+    // A graph clicked, then dragged: the playhead goes to the time under
+    // the pointer.
+    let plot = |h: &Harness<'_, App>, title: &str| {
+        h.ctx
+            .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("analyze-plot").with(title)))
+            .unwrap()
+    };
+    let scroll = |h: &mut Harness<'_, App>, y: f32| {
+        h.ctx
+            .data_mut(|d| d.insert_temp(egui::Id::new("analyze-scroll"), y));
+        h.run_steps(3);
+    };
+    // The graphs lie low on the tab, the speed's at the window's foot or
+    // under it: scrolled to the middle of what is in sight before it is
+    // pointed at, so the pointer lands on it and not past the panel.
+    let into_view = |h: &mut Harness<'_, App>, title: &str| {
+        let seen = |h: &Harness<'_, App>| {
+            h.ctx
+                .data(|d| d.get_temp::<(egui::Rect, f32)>(egui::Id::new("analyze-view")))
+                .unwrap()
+        };
+        let (view, top) = seen(h);
+        let r = plot(h, title);
+        println!("{title} graph at {r:?}, the tab in sight {view:?}");
+        scroll(
+            h,
+            (view.top() - top + r.center().y - view.center().y).max(0.0),
+        );
+        let (view, _) = seen(h);
+        let r = plot(h, title);
+        assert!(
+            view.contains(r.left_center()) && view.contains(r.right_center()),
+            "{title}: {r:?} out of {view:?}"
+        );
+        r
+    };
+    let speed = into_view(&mut h, "speed");
+    let at = |r: egui::Rect, share: f32| egui::pos2(r.left() + share * r.width(), r.center().y);
+    let within = |h: &mut Harness<'_, App>, share: f64, what: &str| {
+        let (want, got) = h.state_mut().analyze_times_for_snapshot(share).unwrap();
+        println!("{what}: playhead at {got:.1} s, {want:.1} s under the pointer");
+        // A pixel's time either way.
+        let pixel =
+            h.state_mut().analyze_times_for_snapshot(1.0).unwrap().0 / f64::from(speed.width());
+        assert!(
+            (got - want).abs() <= 1.5 * pixel,
+            "{what}: {got} against {want}"
+        );
+    };
+    h.drag_at(at(speed, 0.25));
+    h.step();
+    h.drop_at(at(speed, 0.25));
+    h.run_steps(2);
+    within(&mut h, 0.25, "clicked");
+    h.drag_at(at(speed, 0.3));
+    h.step();
+    h.hover_at(at(speed, 0.45));
+    h.step();
+    h.hover_at(at(speed, 0.6));
+    h.step();
+    within(&mut h, 0.6, "dragged");
+    h.drop_at(at(speed, 0.6));
+    h.run_steps(2);
+
+    // The pointer over the chip's graph.
+    let chip = plot(&h, "chip per tooth");
+    h.hover_at(at(chip, 0.4));
+    h.run_steps(3);
+    catch_up(&mut h, 60);
+    shoot(&mut h, "analyze_pointer");
+    scroll(&mut h, 0.0);
+
+    // On a light palette.
+    let (_, colors) = crate::ui::themes::BUNDLED
+        .iter()
+        .find(|(n, _)| *n == "white")
+        .unwrap();
+    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
+    crate::ui::theme::set_palette(&ctx, light);
+    h.hover_at(egui::pos2(5.0, 5.0));
+    h.run_steps(3);
+    shoot(&mut h, "analyze_light");
+    crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+
+    // At the app's least width.
+    h.set_size(egui::vec2(820.0, 520.0));
+    h.run_steps(4);
+    shoot(&mut h, "analyze_least_width");
+    h.set_size(egui::vec2(1400.0, 1250.0));
+    h.run_steps(3);
+
+    // The lower part of the tab: the time by chip and the flags.
+    scroll(&mut h, 100_000.0);
+    shoot(&mut h, "analyze_lower");
+    // Whether the path makes sense, under the figures.
+    scroll(&mut h, 280.0);
+    shoot(&mut h, "analyze_sense");
+    // A note's show me: the playhead goes to its move.
+    scroll(&mut h, 100_000.0);
+    let before = h.state_mut().playhead_for_snapshot().unwrap().0;
+    let shown = h
+        .get_all_by_label("show me")
+        .next()
+        .map(|show| show.click());
+    if shown.is_some() {
+        h.run_steps(2);
+        catch_up(&mut h, 60);
+        let after = h.state_mut().playhead_for_snapshot().unwrap().0;
+        println!("show me: playhead from {before:?} to {after:?}");
+        assert_ne!(before, after, "show me moves the playhead");
+        shoot(&mut h, "analyze_show_me");
+    } else {
+        println!("no finding at a move to show");
+    }
+    scroll(&mut h, 0.0);
+
+    // In inches.
+    h.state_mut()
+        .measure_for_snapshot(crate::ui::measure::Measure::Imperial);
+    h.run_steps(3);
+    shoot(&mut h, "analyze_imperial");
+    h.state_mut()
+        .measure_for_snapshot(crate::ui::measure::Measure::Metric);
+}
+
+/// The example opened, its finishing ball given `diameter`, run, and the
+/// Analyze tab open on the whole setup, the playhead in operation `op`: a
+/// harness of its own, as a run made again in one already drawing the
+/// material outlasts the renderer's wait.
+fn analyze_harness(name: &str, finish: f64, op: usize) -> Harness<'static, App> {
+    use crate::document::Selection;
+    let path = rail_jig_chips(&output_dir().join(name));
+    let mut h = harness();
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    doc.job.tools.get_mut("finish-6-ball").unwrap().diameter = finish;
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+    h.state_mut().playback_for_snapshot(false);
+    h.state_mut()
+        .select_for_snapshot(Selection::Setup("top".into()));
+    h.state_mut().analyze_for_snapshot();
+    h.state_mut().set_view_for_snapshot(op, 0.3, u32::MAX);
+    catch_up(&mut h, 60);
+    let _ = h.render();
+    h
+}
+
+/// Scroll the Analyze tab to `y` points down.
+fn scroll_analyze(h: &mut Harness<'_, App>, y: f32) {
+    h.ctx
+        .data_mut(|d| d.insert_temp(egui::Id::new("analyze-scroll"), y));
+    h.run_steps(3);
+}
+
+/// Two bits, two windows: the example's finishing ball an eighth of an inch.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn analyze_two_bits() {
+    let mut h = analyze_harness("analyze-two-bits", 3.175, 1);
+    shoot(&mut h, "analyze_two_bits");
+    scroll_analyze(&mut h, 100_000.0);
+    shoot(&mut h, "analyze_two_bits_lower");
+}
+
+/// Two cuts side by side: the example's roughing kept, its stepover
+/// changed and the setup made again, kept against now, dark and light and
+/// at the app's least width, with what a frame costs; then dropped, and its
+/// two operations side by side.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn analyze_compare() {
+    use crate::document::Selection;
+    let mut h = analyze_harness("analyze-compare", 6.0, 0);
+    let ctx = h.ctx.clone();
+    h.state_mut()
+        .select_for_snapshot(Selection::Operation("top".into(), 0));
+    h.run_steps(3);
+    h.get_by_label("keep to compare").click();
+    h.run_steps(3);
+    assert!(h.state_mut().doc_for_snapshot().unwrap().kept.is_some());
+    // The stepover from 3 mm to 2.5, made again.
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    doc.job.setups[0].operations[0].passes.stepover = 2.5;
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+    assert!(
+        h.state_mut().doc_for_snapshot().unwrap().kept.is_some(),
+        "a kept reading outlives a run made again"
+    );
+    h.state_mut().analyze_for_snapshot();
+    h.state_mut().set_view_for_snapshot(0, 0.3, u32::MAX);
+    catch_up(&mut h, 60);
+    // The material drawn again after the run outlasts the renderer's wait
+    // a while: drawn until it does not.
+    for _ in 0..6 {
+        if h.render().is_ok() {
+            break;
+        }
+        std::thread::sleep(Duration::from_secs(3));
+        h.step();
+    }
+    let frames = |h: &mut Harness<'_, App>| {
+        h.run_steps(3);
+        let start = Instant::now();
+        for _ in 0..40 {
+            h.step();
+        }
+        start.elapsed().as_secs_f64() * 1000.0 / 40.0
+    };
+    println!("a frame with a reading kept: {:.2} ms", frames(&mut h));
+    shoot(&mut h, "analyze_kept");
+    scroll_analyze(&mut h, 700.0);
+    shoot(&mut h, "analyze_kept_graphs");
+    scroll_analyze(&mut h, 100_000.0);
+    shoot(&mut h, "analyze_kept_lower");
+    scroll_analyze(&mut h, 0.0);
+
+    let (_, colors) = crate::ui::themes::BUNDLED
+        .iter()
+        .find(|(n, _)| *n == "white")
+        .unwrap();
+    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
+    crate::ui::theme::set_palette(&ctx, light);
+    h.run_steps(3);
+    shoot(&mut h, "analyze_kept_light");
+    scroll_analyze(&mut h, 700.0);
+    shoot(&mut h, "analyze_kept_graphs_light");
+    scroll_analyze(&mut h, 0.0);
+    crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+
+    h.set_size(egui::vec2(820.0, 520.0));
+    h.run_steps(4);
+    shoot(&mut h, "analyze_kept_least_width");
+    h.set_size(egui::vec2(1400.0, 1250.0));
+    h.run_steps(3);
+
+    // Dropped; then the two operations side by side.
+    h.get_by_label("drop").click();
+    h.run_steps(3);
+    assert!(h.state_mut().doc_for_snapshot().unwrap().kept.is_none());
+    // The same, with nothing kept: what keeping costs a frame.
+    println!("a frame with nothing kept: {:.2} ms", frames(&mut h));
+    h.state_mut()
+        .select_for_snapshot(Selection::Setup("top".into()));
+    h.run_steps(3);
+    h.get_by_label("side by side").click();
+    h.run_steps(3);
+    shoot(&mut h, "analyze_side_by_side");
+    scroll_analyze(&mut h, 700.0);
+    shoot(&mut h, "analyze_side_by_side_graphs");
+}
+
+/// The Analyze tab on the example, its roughing's bit not saying its flutes:
+/// the chips row says whose shares it gives, and the roughing's stretch of
+/// the chip graph says why it has none. A harness of its own, as a run made
+/// again in one already drawing the material outlasts the renderer's wait.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn analyze_no_flutes() {
+    use crate::document::Selection;
+    let dir = output_dir().join("analyze-no-flutes");
+    let path = rail_jig_chips(&dir);
+    let job = std::fs::read_to_string(&path)
+        .unwrap()
+        .replace("rpm = 16000\nflutes = 1\n", "rpm = 16000\n");
+    assert!(!job.contains("flutes = 1"));
+    std::fs::write(&path, job).unwrap();
+    let mut h = harness();
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+    h.state_mut().playback_for_snapshot(false);
+    h.state_mut()
+        .select_for_snapshot(Selection::Setup("top".into()));
+    h.state_mut().analyze_for_snapshot();
+    h.state_mut().set_view_for_snapshot(0, 0.3, u32::MAX);
+    catch_up(&mut h, 60);
+    let _ = h.render();
+    shoot(&mut h, "analyze_no_flutes");
+}
+
+/// The machine library's window, `size`, drawing `manager` once the theme's
+/// fonts are in.
+fn machine_window(
+    manager: crate::machines::MachineManager,
+    size: egui::Vec2,
+) -> Harness<'static, crate::machines::MachineManager> {
+    let mut h = Harness::builder().with_size(size).wgpu().build_ui_state(
+        |ui, m: &mut crate::machines::MachineManager| {
+            if ui
+                .ctx()
+                .fonts(|f| f.definitions().font_data.contains_key("plex"))
+            {
+                m.ui(ui);
+            }
+        },
+        manager,
+    );
+    crate::ui::theme::apply(&h.ctx);
+    h.run_steps(3);
+    h
+}
+
+/// A machine that does not say how it moves, on its Motion tab: the kinds of
+/// machine to start from laid out to compare, on the dark palette and a light
+/// one; started from one; in inches; and at the window's least width. The
+/// palette is the whole window's: run alone.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn machine_motion_kinds() {
+    use crate::machines::MachineManager;
+    use camcraft_core::job::Machine;
+
+    let library = output_dir().join("snapshot-motion-kinds.toml");
+    let _ = std::fs::remove_file(&library);
+    let mut manager = MachineManager::with_library(library);
+    manager.show_for_snapshot(
+        "my router",
+        Machine {
+            description: "4 by 4 ft router".into(),
+            ..Machine::default()
+        },
+    );
+    let wide = egui::vec2(1080.0, 900.0);
+    let mut h = machine_window(manager, wide);
+    h.get_by_label("Motion").click();
+    h.run_steps(3);
+    shoot(&mut h, "machine_motion_kinds");
+    let (_, colors) = crate::ui::themes::BUNDLED
+        .iter()
+        .find(|(n, _)| *n == "white")
+        .unwrap();
+    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
+    crate::ui::theme::set_palette(&h.ctx, light);
+    h.run_steps(3);
+    shoot(&mut h, "machine_motion_kinds_light");
+    crate::ui::theme::set_palette(&h.ctx, crate::ui::theme::Palette::CAMCRAFT);
+    h.run_steps(3);
+
+    // Started from the heaviest: its figures, and which kind they started from.
+    let kinds = camcraft_session::motion_kinds();
+    let last = kinds.len() - 1;
+    h.get_all_by_label("Start from these")
+        .nth(last)
+        .unwrap()
+        .scroll_to_me();
+    h.run_steps(3);
+    h.get_all_by_label("Start from these")
+        .nth(last)
+        .unwrap()
+        .click();
+    h.run_steps(3);
+    shoot(&mut h, "machine_motion_started");
+    let mut manager = h.into_state();
+    assert_eq!(
+        manager.library_for_snapshot()["my router"].motion,
+        Some(kinds[last].motion)
+    );
+
+    // The kinds again, in inches, and at the window's least width.
+    if let Some(m) = manager.library_edit_for_snapshot().get_mut("my router") {
+        m.motion = None;
+    }
+    manager.measure = crate::ui::measure::Measure::Imperial;
+    let mut h = machine_window(manager, wide);
+    h.get_by_label("Motion").click();
+    h.run_steps(3);
+    shoot(&mut h, "machine_motion_kinds_imperial");
+    let mut manager = h.into_state();
+    manager.measure = crate::ui::measure::Measure::Metric;
+    let mut h = machine_window(manager, egui::vec2(860.0, 900.0));
+    h.get_by_label("Motion").click();
+    h.run_steps(3);
+    shoot(&mut h, "machine_motion_kinds_narrow");
+}
+
+/// The lego brick roughed from a block, as it plays: the material at the
+/// simulator's fine pitch, with the walls the cutter leaves standing vertical.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn lego_playback() {
+    let dir = output_dir().join("lego");
+    std::fs::create_dir_all(&dir).unwrap();
+    let model = repo("fixtures/step/lego_4x2_01.step");
+    let job = format!(
+        r#"version = 1
+tolerance = 0.05
+
+[tools.rough-6-flat]
+kind = "flat"
+diameter = 6.35
+number = 1
+rpm = 16000
+
+[[model]]
+name = "lego"
+path = '{}'
+
+[[stock]]
+name = "block"
+kind = "around-models"
+margin = [2.0, 2.0, 2.0]
+
+[[setup]]
+name = "top"
+models = ["lego"]
+stocks = ["block"]
+
+[[setup.operation]]
+name = "rough"
+strategy = "pocket-clearing"
+passes = {{ stepdown = 2.0 }}
+min_ring_length = 3.0
+tool = "rough-6-flat"
+"#,
+        model.display()
+    );
+    let path = dir.join("lego.camcraft");
+    std::fs::write(&path, job).unwrap();
+
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+
+    for (fraction, name) in [(0.5, "lego_half_roughed"), (1.0, "lego_roughed")] {
+        h.state_mut().playback_for_snapshot(false);
+        h.state_mut().set_view_for_snapshot(0, fraction, u32::MAX);
+        catch_up(&mut h, 120);
+        shoot(&mut h, name);
+    }
+    // How long a frame of the whole brick takes to draw and read back: an upper
+    // bound on what drawing the material costs.
+    let frame_ms = |h: &mut Harness<'_, App>| {
+        let started = Instant::now();
+        for _ in 0..20 {
+            h.step();
+            let _ = h.render();
+        }
+        started.elapsed().as_secs_f64() * 1e3 / 20.0
+    };
+    let with = frame_ms(&mut h);
+    h.state_mut().setup_for_snapshot();
+    let without = frame_ms(&mut h);
+    h.state_mut().playback_for_snapshot(false);
+    h.run_steps(3);
+    println!(
+        "lego frame, drawn and read back: {with:.1} ms with the material, {without:.1} ms without"
+    );
+
+    // Close in on a stud, to see the walls and the cells.
+    h.state_mut()
+        .focus_for_snapshot(glam::DVec3::new(20.0, 12.0, 30.0), 18.0);
+    h.run_steps(3);
+    shoot(&mut h, "lego_close");
+}
+
+/// The lego brick in a block well past it, roughed only in a channel round its
+/// silhouette: the Geometry tab with the boundary, the tool's centre's limit and
+/// the hatched channel in the view, then the brick roughed with the block around
+/// the channel left standing.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn lego_silhouette_boundary() {
+    use crate::document::Selection;
+    let dir = output_dir().join("lego-boundary");
+    std::fs::create_dir_all(&dir).unwrap();
+    let model = repo("fixtures/step/lego_4x2_01.step");
+    let job = format!(
+        r#"version = 1
+tolerance = 0.05
+
+[tools.rough-6-flat]
+kind = "flat"
+diameter = 6.35
+number = 1
+rpm = 16000
+
+[[model]]
+name = "lego"
+path = '{}'
+
+[[stock]]
+name = "block"
+kind = "around-models"
+margin = [20.0, 20.0, 2.0]
+
+[[setup]]
+name = "top"
+models = ["lego"]
+stocks = ["block"]
+
+[[setup.operation]]
+name = "rough"
+strategy = "pocket-clearing"
+passes = {{ stepdown = 2.0 }}
+min_ring_length = 3.0
+tool = "rough-6-flat"
+boundary = {{ kind = "silhouette", containment = "outside", margin = 6.35 }}
+"#,
+        model.display()
+    );
+    let path = dir.join("lego-boundary.camcraft");
+    std::fs::write(&path, job).unwrap();
+
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Operation("top".into(), 0);
+    }
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 1_usize));
+    h.run_steps(4);
+    shoot(&mut h, "lego_boundary_geometry");
+
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+    h.state_mut().playback_for_snapshot(false);
+    h.state_mut().set_view_for_snapshot(0, 1.0, u32::MAX);
+    catch_up(&mut h, 120);
+    shoot(&mut h, "lego_boundary_roughed");
+}
+
+/// The lego brick faced and cut out of its block with a 2D profile: the face's
+/// Geometry and Passes tabs, the profile's Geometry tab with its contour in the
+/// view, its Passes tab, and the brick played back to the end.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn lego_profile_and_pocket() {
+    use crate::document::Selection;
+    use camcraft_core::job::{ProfileSide, StrategySpec};
+    let dir = output_dir().join("lego-2d");
+    std::fs::create_dir_all(&dir).unwrap();
+    let model = repo("fixtures/step/lego_4x2_01.step");
+    let job = format!(
+        r#"version = 1
+tolerance = 0.05
+
+[tools.eighth-flat]
+kind = "flat"
+diameter = 3.175
+number = 1
+rpm = 18000
+
+[[model]]
+name = "lego"
+path = '{}'
+
+[[stock]]
+name = "block"
+kind = "around-models"
+margin = [8.0, 8.0, 3.0]
+
+[[setup]]
+name = "top"
+models = ["lego"]
+stocks = ["block"]
+
+[[setup.operation]]
+name = "face"
+strategy = "face"
+tool = "eighth-flat"
+passes = {{ stepdown = 2.0, feed = 1500.0, stepover = 3.0 }}
+
+[[setup.operation]]
+name = "cut out"
+strategy = "profile"
+tool = "eighth-flat"
+passes = {{ stepdown = 3.0, feed = 1500.0 }}
+"#,
+        model.display()
+    );
+    let path = dir.join("lego-2d.camcraft");
+    std::fs::write(&path, job).unwrap();
+
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Operation("top".into(), 0);
+    }
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 1_usize));
+    h.run_steps(4);
+    shoot(&mut h, "lego_2d_face_geometry");
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 3_usize));
+    h.run_steps(4);
+    shoot(&mut h, "lego_2d_face_passes");
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Operation("top".into(), 1);
+    }
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 1_usize));
+    h.run_steps(4);
+    shoot(&mut h, "lego_2d_profile_geometry");
+    // The profile round a loop picked along the brick's bottom, from one click on
+    // one of its edges.
+    assert!(h.state_mut().pick_bottom_loop_for_snapshot(1));
+    h.run_steps(4);
+    shoot(&mut h, "lego_2d_profile_loop");
+    // Choosing what side to cut redraws what the tool cuts away.
+    for (side, name) in [
+        (ProfileSide::Inside, "lego_2d_profile_inside"),
+        (ProfileSide::On, "lego_2d_profile_on"),
+    ] {
+        if let Some(doc) = h.state_mut().doc_for_snapshot()
+            && let Some(o) = doc.operation_mut("top", 1)
+            && let StrategySpec::Profile { side: s, .. } = &mut o.strategy
+        {
+            *s = side;
+        }
+        h.run_steps(4);
+        shoot(&mut h, name);
+    }
+    // Its heights, with the loop picked: without a Bottom it goes down to the
+    // picks; then the Bottom measured from them, half a millimetre under, with
+    // the list of what it can be measured from open.
+    h.state_mut().picking_disarm_for_snapshot();
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 2_usize));
+    h.run_steps(4);
+    shoot(&mut h, "lego_2d_profile_heights_picks");
+    if let Some(doc) = h.state_mut().doc_for_snapshot()
+        && let Some(o) = doc.operation_mut("top", 1)
+    {
+        o.heights.bottom = Some(camcraft_core::job::Height {
+            reference: camcraft_core::job::HeightRef::Selection,
+            offset: -0.5,
+        });
+    }
+    h.run_steps(4);
+    h.get_by_value("selection").click();
+    h.run_steps(4);
+    shoot(&mut h, "lego_2d_profile_heights_selection");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    if let Some(doc) = h.state_mut().doc_for_snapshot()
+        && let Some(o) = doc.operation_mut("top", 1)
+    {
+        o.heights.bottom = None;
+        o.outline = camcraft_core::job::Outline::Silhouette;
+        o.selection.edges.clear();
+        if let StrategySpec::Profile { side, .. } = &mut o.strategy {
+            *side = ProfileSide::Outside;
+        }
+    }
+    // Held by tabs, triangular so none is plunged off.
+    if let Some(doc) = h.state_mut().doc_for_snapshot()
+        && let Some(o) = doc.operation_mut("top", 1)
+    {
+        o.passes.tabs = Some(camcraft_core::job::Tabs {
+            shape: camcraft_core::job::TabShape::Triangular,
+            ..Default::default()
+        });
+        o.linking.leads = Some(camcraft_core::job::Leads::default());
+    }
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 3_usize));
+    h.run_steps(4);
+    shoot(&mut h, "lego_2d_profile_passes");
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 4_usize));
+    h.run_steps(4);
+    shoot(&mut h, "lego_2d_profile_linking");
+
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+    h.state_mut().playback_for_snapshot(false);
+    h.state_mut().set_view_for_snapshot(1, 1.0, u32::MAX);
+    catch_up(&mut h, 120);
+    shoot(&mut h, "lego_2d_played");
+    // The cut out's paths: leads on and off each ring, and the tabs ridden over.
+    h.state_mut().playback_for_snapshot(true);
+    h.run_steps(3);
+    shoot(&mut h, "lego_2d_paths");
+}
+
+/// The view cube on the lego brick, faced and cut out: the first view, a face of
+/// the cube under the pointer, then clicked to Top (orthographic, straight
+/// down), to the edge between Top and Front, and to Front (orthographic again).
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn view_cube() {
+    use glam::IVec3;
+    let dir = output_dir().join("view-cube");
+    std::fs::create_dir_all(&dir).unwrap();
+    let model = repo("fixtures/step/lego_4x2_01.step");
+    let job = format!(
+        r#"version = 1
+tolerance = 0.05
+
+[tools.eighth-flat]
+kind = "flat"
+diameter = 3.175
+number = 1
+rpm = 18000
+
+[[model]]
+name = "lego"
+path = '{}'
+
+[[stock]]
+name = "block"
+kind = "around-models"
+margin = [8.0, 8.0, 3.0]
+
+[[setup]]
+name = "top"
+models = ["lego"]
+stocks = ["block"]
+
+[[setup.operation]]
+name = "rough"
+strategy = "pocket-clearing"
+tool = "eighth-flat"
+passes = {{ stepdown = 3.0, feed = 1500.0, stepover = 1.9 }}
+"#,
+        model.display()
+    );
+    let path = dir.join("view-cube.camcraft");
+    std::fs::write(&path, job).unwrap();
+
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+    h.state_mut().playback_for_snapshot(false);
+    h.state_mut().set_view_for_snapshot(0, 1.0, u32::MAX);
+    catch_up(&mut h, 120);
+    assert!(!h.state().camera_for_snapshot().orthographic());
+    shoot(&mut h, "cube_first_view");
+
+    let top = h.state().cube_point_for_snapshot(IVec3::Z).unwrap();
+    h.hover_at(top);
+    h.run_steps(2);
+    shoot(&mut h, "cube_hover_top");
+
+    let click = |h: &mut Harness<'_, App>, region: IVec3| {
+        let at = h.state().cube_point_for_snapshot(region).unwrap();
+        h.hover_at(at);
+        h.step();
+        h.drag_at(at);
+        h.step();
+        h.drop_at(at);
+        // Long enough for the turn to arrive.
+        h.run_steps(6);
+    };
+    click(&mut h, IVec3::Z);
+    let c = h.state().camera_for_snapshot();
+    assert!(c.orthographic(), "top is orthographic");
+    shoot(&mut h, "cube_top");
+
+    click(&mut h, IVec3::new(0, -1, 1));
+    assert!(!h.state().camera_for_snapshot().orthographic());
+    shoot(&mut h, "cube_top_front_edge");
+
+    click(&mut h, IVec3::NEG_Y);
+    assert!(h.state().camera_for_snapshot().orthographic(), "front");
+    shoot(&mut h, "cube_front");
+
+    click(&mut h, IVec3::new(1, -1, 1));
+    assert!(!h.state().camera_for_snapshot().orthographic());
+    shoot(&mut h, "cube_corner");
+}
+
+/// A full 5 by 12 foot sheet, 8 inches thick, with a sixteenth-inch cutter in the
+/// setup: the largest stock a router here takes, at the finest pitch memory allows
+/// for it, drawn as tiles. Surfaced down to the lego brick with a half-inch end
+/// mill; the sixteenth has nothing to clear and only sets the pitch.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn sheet_playback() {
+    let dir = output_dir().join("sheet");
+    std::fs::create_dir_all(&dir).unwrap();
+    let model = repo("fixtures/step/lego_4x2_01.step");
+    let job = format!(
+        r#"version = 1
+tolerance = 0.05
+
+[tools.half-inch]
+kind = "flat"
+diameter = 12.7
+number = 1
+
+[tools.sixteenth]
+kind = "flat"
+diameter = 1.5875
+number = 2
+
+[[model]]
+name = "lego"
+path = '{}'
+
+[[stock]]
+name = "sheet"
+kind = "fixed-box"
+size = [1524.0, 3658.0, 203.2]
+x = {{ from = "at", coordinate = -700.0 }}
+y = {{ from = "at", coordinate = -1800.0 }}
+z = {{ from = "at", coordinate = -163.0 }}
+
+[[setup]]
+name = "top"
+models = ["lego"]
+stocks = ["sheet"]
+
+[[setup.operation]]
+name = "surface"
+strategy = "pocket-clearing"
+tool = "half-inch"
+passes = {{ stepdown = 20.0, stepover = 6.0, feed = 5000.0 }}
+
+[[setup.operation]]
+name = "detail"
+strategy = "pocket-clearing"
+tool = "sixteenth"
+heights = {{ top = {{ ref = "stock-top", offset = 3.0 }}, bottom = {{ ref = "stock-top", offset = 1.0 }} }}
+passes = {{ stepdown = 1.0, stepover = 0.8, feed = 1500.0 }}
+"#,
+        model.display()
+    );
+    let path = dir.join("sheet.camcraft");
+    std::fs::write(&path, job).unwrap();
+
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    let started = Instant::now();
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+    println!("sheet run: {:.1} s", started.elapsed().as_secs_f64());
+
+    for (fraction, name) in [(0.4, "sheet_part_surfaced"), (1.0, "sheet_surfaced")] {
+        h.state_mut().playback_for_snapshot(false);
+        h.state_mut().set_view_for_snapshot(0, fraction, u32::MAX);
+        let started = Instant::now();
+        catch_up(&mut h, 300);
+        println!(
+            "{name}: caught up in {:.1} s",
+            started.elapsed().as_secs_f64()
+        );
+        shoot(&mut h, name);
+    }
+    let frame = |h: &mut Harness<'_, App>| {
+        let started = Instant::now();
+        for _ in 0..10 {
+            h.step();
+            let _ = h.render();
+        }
+        started.elapsed().as_secs_f64() * 1e3 / 10.0
+    };
+    println!("sheet frame, drawn and read back: {:.1} ms", frame(&mut h));
+    // In close on the brick, where the tiles meet nothing but material.
+    h.state_mut()
+        .focus_for_snapshot(glam::DVec3::new(0.0, 0.0, 40.0), 120.0);
+    h.run_steps(3);
+    shoot(&mut h, "sheet_close");
+    // The whole sheet: eighteen tiles, and no seams between them.
+    h.state_mut()
+        .focus_for_snapshot(glam::DVec3::new(62.0, 29.0, 0.0), 2600.0);
+    h.run_steps(3);
+    shoot(&mut h, "sheet_whole");
+}
+
+/// Every topic's popup laid out side by side, those with a sketch first, to
+/// look over together; then a real one, shown on hovering a field itself
+/// rather than its label.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn help_popups() {
+    use crate::help::{self, Topic, topics};
+    use crate::ui::widgets;
+
+    let fonts_loaded = |ui: &egui::Ui| {
+        ui.ctx()
+            .fonts(|f| f.definitions().font_data.contains_key("plex"))
+    };
+    let all: Vec<&Topic> = [
+        topics::feeds::ALL,
+        topics::geometry::ALL,
+        topics::heights::ALL,
+        topics::passes::ALL,
+        topics::linking::ALL,
+        topics::library::ALL,
+        topics::stock::ALL,
+        topics::setup::ALL,
+        topics::model::ALL,
+        topics::app::ALL,
+    ]
+    .concat();
+    let (drawn, told): (Vec<&Topic>, Vec<&Topic>) =
+        all.into_iter().partition(|t| t.figure.is_some());
+    let pages = drawn
+        .chunks(16)
+        .map(|c| (4, c))
+        .chain(told.chunks(40).map(|c| (4, c)));
+    for (page, (columns, chunk)) in pages.enumerate() {
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(1240.0, 1500.0))
+            .wgpu()
+            .build_ui(|ui| {
+                if !fonts_loaded(ui) {
+                    return;
+                }
+                egui::Grid::new("popups")
+                    .spacing([12.0, 12.0])
+                    .show(ui, |ui| {
+                        for (i, t) in chunk.iter().enumerate() {
+                            ui.vertical(|ui| help::show_in_place(ui, t));
+                            if (i + 1) % columns == 0 {
+                                ui.end_row();
+                            }
+                        }
+                    });
+            });
+        crate::ui::theme::apply(&h.ctx);
+        h.run_steps(3);
+        match h.render() {
+            Ok(image) => {
+                let path = output_dir().join(format!("help-popups-{page}.png"));
+                image.save(&path).unwrap();
+                println!("wrote {}", path.display());
+            }
+            Err(err) => println!("skipped help popups: could not render ({err})"),
+        }
+    }
+
+    // A form's field, hovered over the field rather than its label.
+    struct Form {
+        stepover: f64,
+        stepdown: f64,
+        field: egui::Rect,
+    }
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(560.0, 420.0))
+        .wgpu()
+        .build_ui_state(
+            |ui, f: &mut Form| {
+                if !fonts_loaded(ui) {
+                    return;
+                }
+                ui.add_space(24.0);
+                widgets::form(ui, "help-form", |ui| {
+                    widgets::row(ui, &topics::passes::STEPOVER, |ui| {
+                        f.field = ui.add(widgets::number(&mut f.stepover)).rect;
+                    });
+                    widgets::row(ui, &topics::passes::STEPDOWN, |ui| {
+                        ui.add(widgets::number(&mut f.stepdown));
+                    });
+                });
+            },
+            Form {
+                stepover: 3.0,
+                stepdown: 2.0,
+                field: egui::Rect::NOTHING,
+            },
+        );
+    crate::ui::theme::apply(&h.ctx);
+    h.run_steps(3);
+    let at = h.state().field.center();
+    h.input_mut().events.push(egui::Event::PointerMoved(at));
+    h.run_steps(90);
+    match h.render() {
+        Ok(image) => {
+            let path = output_dir().join("help-hover-field.png");
+            image.save(&path).unwrap();
+            println!("wrote {}", path.display());
+        }
+        Err(err) => println!("skipped help hover: could not render ({err})"),
+    }
+}
+
+/// The Settings window on its own, close up: as it opens, every setting at its
+/// default; then with every one changed, so each row ends in its ↺.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn settings_window() {
+    use crate::settings::Settings;
+    use crate::ui::measure::Measure;
+    use crate::ui::themes::{BUNDLED, Choice};
+
+    let changed = Settings {
+        measure: Measure::Imperial,
+        generate: false,
+        theme: Choice::Bundled(BUNDLED[0].0.to_owned()),
+        unreviewed: true,
+    };
+    for (name, settings) in [
+        ("settings_window", Settings::default()),
+        ("settings_window_changed", changed),
+    ] {
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(560.0, 400.0))
+            .wgpu()
+            .build_ui_state(
+                |ui, s: &mut Settings| {
+                    let mut open = true;
+                    s.show(ui.ctx(), &mut open);
+                },
+                settings,
+            );
+        crate::ui::theme::apply(&h.ctx);
+        h.run_steps(4);
+        match h.render() {
+            Ok(image) => {
+                let path = output_dir().join(format!("{name}.png"));
+                image.save(&path).unwrap();
+                println!("wrote {}", path.display());
+            }
+            Err(err) => println!("skipped {name}: could not render ({err})"),
+        }
+    }
+}
+
+/// The fine stepdown typed into in the app, a key at a time: the field keeps
+/// the keyboard from key to key, as a lost one sends each key nowhere, which
+/// Windows answers with its error sound.
+#[test]
+#[ignore = "drives the whole app; run with --features ui-snapshots"]
+fn the_fine_stepdown_keeps_the_keyboard_in_the_app() {
+    use crate::document::Selection;
+    use egui_kittest::kittest::Queryable as _;
+    let dir = output_dir().join("fine-stepdown");
+    std::fs::create_dir_all(&dir).unwrap();
+    let model = repo("fixtures/step/lego_4x2_01.step");
+    let job = format!(
+        r#"version = 1
+tolerance = 0.05
+
+[tools.flat]
+kind = "flat"
+diameter = 6.35
+number = 1
+
+[[model]]
+name = "lego"
+path = '{}'
+
+[[stock]]
+name = "block"
+kind = "around-models"
+margin = [8.0, 8.0, 3.0]
+
+[[setup]]
+name = "top"
+models = ["lego"]
+stocks = ["block"]
+
+[[setup.operation]]
+name = "rough"
+strategy = "adaptive"
+tool = "flat"
+passes = {{ stepdown = 12.7, fine_stepdown = 3.25 }}
+"#,
+        model.display()
+    );
+    let path = dir.join("fine.camcraft");
+    std::fs::write(&path, job).unwrap();
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Operation("top".into(), 0);
+    }
+    // The Passes tab.
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 3_usize));
+    h.run_steps(4);
+    h.get_all_by_role(egui::accesskit::Role::SpinButton)
+        .find(|n| n.value().is_some_and(|v| v.starts_with("3.25")))
+        .expect("the fine stepdown's field")
+        .click();
+    h.run_steps(2);
+    for c in "2.54".chars() {
+        let focused = h
+            .get_all_by_role(egui::accesskit::Role::SpinButton)
+            .filter(|n| n.is_focused())
+            .count();
+        assert_eq!(focused, 1, "the keyboard was lost before {c:?}");
+        h.get_all_by_role(egui::accesskit::Role::SpinButton)
+            .find(|n| n.is_focused())
+            .unwrap()
+            .type_text(&c.to_string());
+        h.run_steps(2);
+    }
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    assert_eq!(
+        doc.job.setups[0].operations[0].passes.fine_stepdown,
+        Some(2.54)
+    );
+}
+
+/// The example opened with generating by itself on, as a person has it: it
+/// generates as soon as its models load, the tree and the operation's panel
+/// saying how far each operation has got, and each operation drawn as soon as
+/// it is made; then a change to the finish generates the finish again alone,
+/// the roughing kept as it was.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn generating_as_it_goes() {
+    use crate::document::Selection;
+    let mut h = harness();
+    h.state_mut().generate_by_itself_for_snapshot(true);
+    let ctx = h.ctx.clone();
+    h.state_mut()
+        .open_job(&ctx, repo("examples/rail-jig.camcraft"));
+    // Opened on the worker: the finish selected once it is.
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while h.state_mut().doc_for_snapshot().is_none() {
+        assert!(Instant::now() < deadline, "the job never opened");
+        std::thread::sleep(Duration::from_millis(20));
+        h.step();
+    }
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Operation("top".into(), 1);
+        doc.active = Some("top".into());
+    }
+    // Under way, and then with the roughing made but the finish not.
+    let deadline = Instant::now() + Duration::from_secs(600);
+    let (mut started, mut part_way) = (false, false);
+    loop {
+        h.step();
+        let made = h
+            .state()
+            .outcome()
+            .map(|r| (r.finished, r.result.operations.len()));
+        let busy = h.state().busy().is_some();
+        let generating = h.state().generating_for_snapshot();
+        if generating && made.is_none() && !started {
+            // A moment in, so how far it has got shows.
+            for _ in 0..20 {
+                std::thread::sleep(Duration::from_millis(50));
+                h.step();
+            }
+            shoot(&mut h, "generating_started");
+            started = true;
+        }
+        if let Some((false, n)) = made
+            && n >= 1
+            && !part_way
+        {
+            h.run_steps(2);
+            shoot(&mut h, "generating_part_way");
+            part_way = true;
+        }
+        if matches!(made, Some((true, _))) && !busy {
+            break;
+        }
+        assert!(Instant::now() < deadline, "it never finished generating");
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    h.run_steps(3);
+    shoot(&mut h, "generated_by_itself");
+
+    // The finish changed: it alone is generated again, once editing settles.
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.job.setups[0].operations[1].passes.stepover *= 1.5;
+    }
+    let deadline = Instant::now() + Duration::from_secs(600);
+    let mut shot = false;
+    loop {
+        h.step();
+        let busy = h.state().busy().is_some();
+        if busy && !shot {
+            for _ in 0..10 {
+                std::thread::sleep(Duration::from_millis(50));
+                h.step();
+            }
+            shoot(&mut h, "regenerating_the_finish");
+            shot = true;
+        }
+        if shot && !busy {
+            break;
+        }
+        assert!(Instant::now() < deadline, "it never generated the change");
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    let kept = h.state().outcome().map(|r| r.result.operations[0].made);
+    assert_eq!(
+        kept,
+        Some(camcraft_core::run::Made::Kept),
+        "the roughing kept"
+    );
+    h.run_steps(3);
+    shoot(&mut h, "regenerated_the_finish");
+}

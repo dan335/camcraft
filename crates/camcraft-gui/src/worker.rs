@@ -1,0 +1,369 @@
+//! Engine work off the UI thread.
+//!
+//! A STEP file takes seconds to tessellate and a setup tens of seconds to run. The
+//! window must stay responsive through both, so each piece of work runs on its own
+//! thread and reports back over a channel, waking the UI when it is done.
+//!
+//! Several can run at once: each open job loads its own models and runs its own
+//! setups. Every piece is tagged with the job and what it is for, so a reply lands
+//! where it belongs, and one for a job since closed, or for a run since superseded,
+//! is dropped.
+//!
+//! A run takes the job as the app holds it, not as it is on disk, so what runs is
+//! what is on screen, saved or not. Its toolpaths are laid out for drawing here
+//! too, and a program is rendered and written here, so a long one never holds
+//! the window up.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::sync::{Arc, OnceLock};
+
+use camcraft_core::arrange::{Arrangement, Outlines, arrange};
+use camcraft_core::control::{Control, Stopped};
+use camcraft_core::job::{Job, ModelDef, Setup, Transform};
+use camcraft_core::run::{Plan, RunError, Stage};
+use camcraft_core::setup::Prepared;
+use camcraft_core::threads::Threads;
+use camcraft_geom::bvh::MeshBvh;
+use camcraft_geom::shadow::Shadow;
+use camcraft_geom::topology::Body;
+use camcraft_session::{
+    JobFile, LaidOut, Model, Models, Posting, Ran, SessionError, Underway, load_job_model,
+    open_job, plan_posting, run_setup_watched, write_posting,
+};
+use eframe::egui;
+
+use crate::document::ArrangeKey;
+use crate::view::scene::Scene;
+
+/// Which open job a piece of work is for.
+pub type DocId = u64;
+
+/// What a piece of work is for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Task {
+    /// Opening a job file into a new tab.
+    Open,
+    /// Loading one of the job's models, by name, as it was asked for then.
+    Load {
+        /// The model's name.
+        name: String,
+        /// What was asked for, to tell a reply from one since superseded.
+        key: crate::document::ModelKey,
+    },
+    /// Running a setup, by name.
+    Run {
+        /// The setup's name.
+        setup: String,
+        /// Which run of it, to tell a reply from one since superseded.
+        seq: u64,
+    },
+    /// Casting the shadow of a setup's part, for the layout with this key.
+    Shadow {
+        /// The layout's key.
+        layout: u64,
+    },
+    /// Arranging a job's sheets.
+    Arrange {
+        /// Which arrangement, to tell it from one since asked for.
+        seq: u64,
+    },
+    /// Rendering programs, to write them or ask first.
+    Post,
+    /// Writing programs rendered.
+    Write {
+        /// Where to.
+        dir: PathBuf,
+        /// The setups among them that did not pass their checks.
+        refused: Vec<String>,
+    },
+}
+
+/// Work for the worker.
+#[derive(Debug, Clone)]
+pub enum Request {
+    /// Read a job file.
+    Open {
+        /// The job file.
+        path: PathBuf,
+    },
+    /// Load one of a job's models, found from the job's folder.
+    Load {
+        /// The job's folder, for a relative path.
+        dir: PathBuf,
+        /// The model.
+        model: ModelDef,
+        /// Tessellation follows from the job's machining tolerance.
+        tolerance: f64,
+    },
+    /// Place a loaded model again, without reading its file.
+    Place {
+        /// The model, as loaded.
+        model: Arc<Model>,
+        /// Where it goes.
+        transform: Transform,
+    },
+    /// Arrange a job's sheets with its parts' bodies, as loaded.
+    Arrange {
+        /// What it is made from, to keep it by.
+        key: ArrangeKey,
+        /// The job, as it is in the app, saved or not.
+        job: Box<Job>,
+        /// The bodies of its sheets' parts, by model.
+        models: BTreeMap<String, Arc<Model>>,
+        /// The outlines kept so far, for it to cast none again.
+        outlines: Outlines,
+        /// What stops it: the window holds the same.
+        control: Control,
+    },
+    /// Run one setup of a job as it stands, the way `camcraft job` runs it.
+    Run {
+        /// The job, as it is in the app, saved or not.
+        job: Box<Job>,
+        /// Which setup.
+        setup: usize,
+        /// Its models, loaded, by name.
+        models: BTreeMap<String, Arc<Model>>,
+        /// Where its sheets stand their models.
+        arrangement: Arc<Arrangement>,
+        /// What to do with each operation; none, to work them all out.
+        plans: Vec<Plan>,
+        /// What of the setup is laid out already, for the run to take rather
+        /// than work out again.
+        laid_out: LaidOut,
+        /// What stops it, and is told how far each operation has got: the
+        /// window holds the same.
+        control: Control,
+    },
+    /// Cast a setup's part's shadow from above, into the setup as laid out,
+    /// where the window finds it once it is cast ([`Prepared::shadow`]).
+    Shadow {
+        /// The setup, as laid out, shared with the window.
+        prepared: Arc<Prepared>,
+    },
+    /// Render the programs of setups into a folder, writing nothing, as
+    /// [`plan_posting`] does.
+    Post {
+        /// Each setup, as it ran, with what running it made.
+        setups: Vec<(Setup, Ran)>,
+        /// The job's folder, where a machine profile that is a file is found.
+        job_dir: PathBuf,
+        /// Where the programs go.
+        dir: PathBuf,
+    },
+    /// Write programs rendered, all or none.
+    Write {
+        /// What to write, and where.
+        posting: Box<Posting>,
+    },
+}
+
+/// What came back.
+#[derive(Debug)]
+pub enum Reply {
+    /// A job file, read, and which format it was read from.
+    Opened(Box<Result<(PathBuf, JobFile), SessionError>>),
+    /// A model, loaded, with the index picking in the view casts rays against:
+    /// built here, off the UI thread, because a large model takes a while.
+    Loaded(Result<(Arc<Model>, Arc<MeshBvh>), SessionError>),
+    /// A setup, run, with its toolpaths laid out for drawing: built here, off
+    /// the UI thread, because a long program takes a while.
+    Ran(Box<Result<(Ran, Scene), SessionError>>),
+    /// A part's shadow, cast into its layout, and as it is in the setup's
+    /// turned frame, to keep; or why it could not be.
+    Shadowed(Result<Arc<Shadow>, String>),
+    /// A job's sheets arranged, or stopped, by what they were arranged from,
+    /// with the outlines kept for it.
+    Arranged(Box<(ArrangeKey, Result<Arrangement, Stopped>, Outlines)>),
+    /// Programs rendered, and not written yet.
+    Planned(Box<Result<Posting, SessionError>>),
+    /// Programs written: how many.
+    Written(Result<usize, SessionError>),
+    /// What a run has started on: sent as it goes, before [`Reply::Ran`].
+    Progress(Stage),
+    /// What a run has made so far, with its toolpaths laid out for drawing:
+    /// sent each time it makes an operation, before [`Reply::Ran`].
+    SoFar(Box<(Ran, Scene)>),
+    /// The thread stopped without replying: it panicked, most likely inside the
+    /// geometry kernel. What it was doing.
+    Died(&'static str),
+}
+
+struct Pending {
+    rx: Receiver<Reply>,
+    doc: DocId,
+    task: Task,
+    what: &'static str,
+}
+
+/// Every piece of work in flight.
+#[derive(Default)]
+pub struct Worker {
+    pending: Vec<Pending>,
+}
+
+impl Worker {
+    /// Whether nothing at all is running.
+    pub fn idle(&self) -> bool {
+        self.pending.is_empty()
+    }
+
+    /// Start `request` for `doc`, tagged `task`.
+    pub fn start(&mut self, ctx: &egui::Context, doc: DocId, task: Task, request: Request) {
+        let what = match request {
+            Request::Open { .. } => "opening job",
+            Request::Load { .. } => "loading model",
+            Request::Place { .. } => "placing model",
+            Request::Arrange { .. } => "arranging sheets",
+            Request::Run { .. } => "running setup",
+            Request::Shadow { .. } => "working out the part's silhouette",
+            Request::Post { .. } => "rendering programs",
+            Request::Write { .. } => "writing programs",
+        };
+        let (tx, rx) = channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let reply = execute(request, &mut |word| {
+                // The receiver is gone only if the app is closing; nothing to tell.
+                let _ = tx.send(word);
+                ctx.request_repaint();
+            });
+            let _ = tx.send(reply);
+            ctx.request_repaint();
+        });
+        self.pending.push(Pending {
+            rx,
+            doc,
+            task,
+            what,
+        });
+    }
+
+    /// Every reply that has come in, with its job and task: any progress, then
+    /// the answer, which ends the piece of work.
+    pub fn poll(&mut self) -> Vec<(DocId, Task, Reply)> {
+        let mut out = Vec::new();
+        self.pending.retain(|p| {
+            loop {
+                let reply = match p.rx.try_recv() {
+                    Ok(reply) => reply,
+                    Err(TryRecvError::Empty) => return true,
+                    // Say so rather than wait forever for a reply that cannot come.
+                    Err(TryRecvError::Disconnected) => Reply::Died(p.what),
+                };
+                let done = !matches!(reply, Reply::Progress(_) | Reply::SoFar(_));
+                out.push((p.doc, p.task.clone(), reply));
+                if done {
+                    return false;
+                }
+            }
+        });
+        out
+    }
+}
+
+/// What every run works on: a thread for every core but one, which is the
+/// window's, as the app's own work has ([`crate::leave_a_core_for_the_window`]).
+/// Started for the first run, and kept for every one after.
+fn run_threads() -> Result<Threads, SessionError> {
+    static RUNS: OnceLock<Threads> = OnceLock::new();
+    if let Some(runs) = RUNS.get() {
+        return Ok(runs.clone());
+    }
+    let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    let made = Threads::new(cores.saturating_sub(1).max(1)).map_err(RunError::from)?;
+    Ok(RUNS.get_or_init(|| made).clone())
+}
+
+/// Do `request`, telling `word` what it has got to as it goes, where it says.
+fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
+    match request {
+        Request::Open { path } => Reply::Opened(Box::new(open_job(&path).map(|file| (path, file)))),
+        Request::Load {
+            dir,
+            model,
+            tolerance,
+        } => Reply::Loaded(load_job_model(&dir, &model, tolerance).map(|m| {
+            let bvh = Arc::new(MeshBvh::new(m.mesh()));
+            (Arc::new(m), bvh)
+        })),
+        Request::Place { model, transform } => Reply::Loaded(model.placed(&transform).map(|m| {
+            let bvh = Arc::new(MeshBvh::new(m.mesh()));
+            (Arc::new(m), bvh)
+        })),
+        Request::Arrange {
+            key,
+            job,
+            models,
+            mut outlines,
+            control,
+        } => {
+            let bodies: BTreeMap<&str, &Body> =
+                models.iter().map(|(n, m)| (n.as_str(), &m.body)).collect();
+            let arranged = arrange(&job, &bodies, &mut outlines, &control.watch(0));
+            Reply::Arranged(Box::new((key, arranged, outlines)))
+        }
+        Request::Run {
+            job,
+            setup,
+            models,
+            arrangement,
+            plans,
+            laid_out,
+            control,
+        } => {
+            let refs =
+                Models::arranged(models.iter().map(|(n, m)| (n.as_str(), &**m)), &arrangement);
+            let scene_of = |ran: &Ran| {
+                job.setups
+                    .get(setup)
+                    .map(|s| Scene::build(&job, s, &ran.result))
+                    .unwrap_or_default()
+            };
+            let ran = run_threads().and_then(|threads| {
+                run_setup_watched(
+                    &job,
+                    setup,
+                    &refs,
+                    &plans,
+                    laid_out,
+                    &control,
+                    &threads,
+                    &mut |u| match u {
+                        Underway::Stage(stage) => word(Reply::Progress(stage)),
+                        Underway::SoFar(ran) => {
+                            let scene = scene_of(&ran);
+                            word(Reply::SoFar(Box::new((*ran, scene))));
+                        }
+                    },
+                )
+            });
+            Reply::Ran(Box::new(ran.map(|ran| {
+                let scene = scene_of(&ran);
+                (ran, scene)
+            })))
+        }
+        Request::Shadow { prepared } => {
+            Reply::Shadowed(prepared.shadow().map_err(|e| e.to_string()).and_then(|_| {
+                prepared
+                    .turned_shadow()
+                    .map(Arc::new)
+                    .ok_or_else(|| "the shadow was not kept".to_string())
+            }))
+        }
+        Request::Post {
+            setups,
+            job_dir,
+            dir,
+        } => {
+            let setups: Vec<(&Setup, &Ran)> = setups.iter().map(|(s, r)| (s, r)).collect();
+            Reply::Planned(Box::new(plan_posting(&setups, &job_dir, &dir, None)))
+        }
+        Request::Write { posting } => Reply::Written(write_posting(&posting)),
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+mod tests;

@@ -1,0 +1,156 @@
+# 0058. Does the path make sense
+
+Date: 2026-11-26
+
+## Context
+
+Decisions 0054, 0056 and 0057 read what each tool meets as it cuts and show
+it. The owner asked that a job also be checked for sense, not only safety:
+a helix down into a hole already bored, a ramp fed slowly through air, a
+lift over material that is no longer there, a pass the wrong way round, a
+finish doing a roughing's work. Each is a figure in the Analyze tab, and
+past a limit, a note in the checks.
+
+Rules set with the owner: a note never fails a job, never stops a program
+being posted, and never moves one; every limit says its reason and comes
+from the job's own settings or the thing's own definition, never a tuned
+number, and a measure with neither stays a figure; the measures ride on the
+reading, so they are on in the app always and on the command line with
+`--chips`, and cost generating nothing to speak of.
+
+## Decision
+
+The measures are worked out from an operation's path, what its tool met
+(`load::Engagement`) and how long each move takes, in one pass
+(`load::sense::Sense`). The checks note them (`camcraft_session::sense`,
+CC241 to CC246) at the checks' least severity that never fails a job, a
+note; each note names its worst move, which the app's flags go to. The tab
+shows them under the figures, *Does the path make sense*, added up over the
+operations read.
+
+1. **Entries** (CC241). Each run of ramp moves, down a helix where any goes
+   round an arc, that meets material: what the simulator took on it,
+   against the tool's own body from its tip to the depth from the highest
+   material under the entry to its foot. The body is integrated from the
+   tool's own underside, kept with the reading in rings of equal area
+   (`Engagement::own_volume`). Noted when an entry took less: it went down
+   where the material was already cut away. Straight plunges are left out,
+   as a plunge always takes its own shape.
+2. **In air**: time and distance fed through air by kind of move, cut,
+   lead, link, ramp, helix, plunge and retract, each move counted by the
+   share of its samples in material. A figure: nothing in the job says how
+   much air is too much.
+3. **Above the material** (CC242). How far each entry is fed down before it
+   meets material, to the sample before the first in material, so it is a
+   least to within a sample's step; and how long. The job says where an
+   entry should start feeding: `linking.safe_distance`, how far above the
+   material the tool stops rapiding and feeds. Noted past it by more than
+   the reading can tell, a micron, and than the program can state, a step
+   of its last place (0.001 mm in a millimetre program): the entry's start
+   and the floor it meets are each posted to that, and a height over by
+   less is one the program cannot be told to start lower. (Held to the
+   micron alone, an entry read a micron and a quarter over was noted, with
+   *the highest 2.00 mm*.) The height noted is printed to as many places as
+   tell it from the limit.
+4. **Lifts** (CC243). A lift starts where a retract or a rapid follows a
+   move at a feed, and comes down where the tool comes back to the
+   material: at the start of the first move after it that is not a plunge
+   or a ramp, or partway down the first plunge or ramp that meets material,
+   at the sample before its first in material, read as the reading reads a
+   move (its side's cells each taken as cut). A plunge or ramp through air
+   is part of the lift; one that meets material is cutting from there,
+   whatever its role, by the reading's own account of what it meets. What a
+   lift takes is its moves up, across and down to there: what staying down
+   could have saved at most, with no move that cuts in it. (It first came
+   down at the end of every plunge and ramp after it, so a lift onto a slot
+   cut by ramping along its middle took the slot's ramping, minutes of it,
+   and was asked straight across to the far end of the ramp, where the tool
+   never went straight to: on the example with a machine, 82 of 320 of the
+   roughing's lifts could have stayed down, taking 10:38; asked to where
+   each comes back to the material, 107, taking 8:24. Of the lifts onto a
+   plunge or ramp, 30 more could have stayed down, the line now at the
+   height the tool comes back to the material rather than at the foot of
+   its descent, which cut what stood between, and 1 fewer, its rise over
+   that higher line within the safe distance; the lifts themselves are the
+   same 320.) Asked once for each lift, where it comes down, before that
+   cuts anything, the moves down before it having cut nothing: would going
+   straight across, level at the higher of where it left and where it comes
+   back to the material, lower anything in the stock as it stands (`Stock::lowers_any`, each cell within reach asked as the
+   sweep asks one); and how far above that line it went. It could have
+   stayed down where the line would have cut nothing and it went further
+   above it than `linking.safe_distance`, the most the job asks it to clear
+   material by: one that rose no more than that, as out of one of the
+   sheet's holes and across to the top of the next, where each hole's helix
+   starts, went no higher than it had to; all eleven of those read as
+   could-stay-down before this. A line below the stock's floor runs through what holds
+   the stock, a bed or a board the stock does not hold, and is not counted
+   as one that could stay down: the sheet's through-holes, cut a little
+   past the stock, read so. Noted for each operation with any. Where it comes down is
+   always known when it comes down, so every lift is asked; one the path
+   ends in, never coming back, is no lift.
+5. **Which side** (CC244). The reading splits the side's arc: a sample's
+   material is on the right where the side meets material at the right
+   flank of the way it goes and not the left, on the left the other way,
+   and on both where it meets both, as in a slot, or neither, as straight
+   ahead (`Met::sides`). Every program here turns the spindle clockwise
+   (`M3`), and with it the right is climb: a tooth comes round from the
+   front to the right, meets the material where its chip, `fz · cos θ`
+   across its radius, is thickest and leaves it at the wall, where it is
+   nothing (`climb_is_on_the_right` steps a tooth round past a strip on
+   each side and reads the chip where it meets and leaves it). Noted where
+   an operation is asked to cut one way and a pass, a run of cuts, spends
+   more than half its one-sided cutting on the other side: more than half
+   is the definition of mostly.
+6. **Turning back**: consecutive moves at a feed, both in material, whose
+   ways where they meet, an arc's tangent, are more than a right angle
+   apart; counted by the kind of the move turned into, and the time moves in
+   material take on the machine over the time at the feeds asked, where a
+   machine says how it moves. A figure only, with no note. Traced turn by
+   turn on the example's roughing, its 1 757 turns back are an offset
+   pocket's own way of cutting: 66 are between moves shorter than the
+   program's resolution, 437 more between moves under a hundredth of a
+   millimetre, and the rest between longer ones, most on the diagonal
+   where each ring steps out to the next along a link, which the ring then
+   leaves at 135°, and where its rings meet round the bosses. A note that
+   fires on every offset pocket tells nobody anything, and any limit on the
+   count would be a tuned number. A ramp back and forth turns back at
+   every end by design too.
+7. **A finish asked to rough** (CC245). For an operation that finishes a
+   surface, one that does not clear material and follows the part down, how
+   far and how long it cuts deeper than half its bit
+   and than all of it, by the depth classes of decision 0056 and
+   `load::deeper_than`. Noted past the whole bit. What a roughing leaves is
+   not measured: the stock after each operation is kept, but measuring it
+   against the part is the verifier's work for every column, not cheap. A
+   2D operation or a hole's cuts to its depth level by level by design, and
+   is not held to it: the sheet's bored holes and drilled ones went deeper
+   than their bits and read as finishes before this.
+8. **Entry feeds** (CC246). The share of the time in material on ramp and
+   plunge moves, fed at the entry feeds. Noted past half: the slow feed is
+   doing most of the work. A drill is left out: its plunge is its cut.
+
+The reading's additions are small: three counts on each move, the side's
+material at each flank as each sample reads it; each lift and the answer to
+its one question; and the tool's underside, a thousand heights an
+operation.
+
+## Consequences
+
+Generating in the app, reading on, on the kept jobs, before and after
+(`worker::tests::generate_times`, release, this machine): rail-jig 17.93 s
+and 17.95 s, sheet 0.73 s and 0.74 s, dish 4.52 s and 4.46 s, ops-3d 8.20 s
+and 8.22 s, passes 20.92 s and 21.03 s, slotted 1.95 s and 1.97 s: within
+what one run differs from the next.
+
+Moves shorter than the program's resolution, a thousandth of a millimetre
+in every profile built in: the example's roughing has 10 913 of its 310 081,
+the post leaving out 7 264, every axis rounding to where the machine already
+is, and writing 3 649 as a step of one thousandth; they come from pocket
+clearing's offset rings stepping along the outline, as the to-do list has
+it. Its finish has 27, the sheet's plate pocket 36 and block pockets 16,
+ops-3d's parallel 1 and contour 3; the other kept operations none. They are
+counted here, not changed.
+
+The notes are judgements, not faults: a ramp's back and forth turns back by
+its nature, and a lift the stock as it stood did not need may still clear a
+clamp the job does not know.

@@ -1,0 +1,479 @@
+//! Whole programs held byte for byte.
+//!
+//! Seven jobs, the two examples, `fixtures/jobs/ops-3d.camcraft`,
+//! `fixtures/jobs/passes.camcraft`, `fixtures/jobs/dish.camcraft`,
+//! `fixtures/jobs/grain.camcraft` and `fixtures/jobs/slotted.camcraft`, are each
+//! loaded, run, checked and posted
+//! as `camcraft job --out` posts them, once on
+//! one thread and once on eight ([`Threads`]). The two must post the same
+//! programs, byte for byte, and each program must be the one recorded: its
+//! SHA-256 is in `golden/<platform>/<job>.sha256` beside this crate's
+//! manifest, a line a program, as `sha256sum` writes them, so a folder
+//! `camcraft job --out` wrote is checked against it with `sha256sum -c` from
+//! inside it.
+//!
+//! The hashes are kept for each platform: Windows's maths library and Linux's
+//! round sines, cosines and the like differently in their last bit, and a
+//! part's tessellation, an arc's points or a pass that a hair decides can move
+//! with them (decision 0043). On Windows and Linux a hash missing or moved
+//! fails the test. On another platform with no folder of hashes (macOS today)
+//! it holds one thread to agreeing with eight, says once that none are
+//! recorded there and how to record them, and passes.
+//!
+//! The seven are `#[ignore]`d for the time they take: the full run
+//! (`scripts/check.sh --all`, `scripts/check.ps1`) runs them with every other
+//! ignored test, and its determinism gate holds that each ran and passed, by
+//! the names in `scripts/determinism.txt`; `scripts/golden.sh` runs them alone.
+//!
+//! Each program is hashed with the header's line naming the build put as it
+//! reads for a build named `BUILD` ([`unbuilt`]), so the hashes stay the same
+//! from one commit to the next; every other byte is held. A test beside them
+//! holds that the real line is in each program, where its profile puts it,
+//! naming this build.
+//!
+//! Each setup of each job is posted as one program too
+//! ([decision 0074](../../../docs/decisions/0074-one-program-for-a-setup.md)),
+//! and read back: each operation's motion in it must be its own program's, and
+//! what comes between two operations exactly the frame the decision gives.
+//! Its hash is not kept; the programs it is held to are.
+//!
+//! A change meant to move a program records the hashes anew,
+//! `bash scripts/golden.sh --record`, and Linux's with
+//! `.\scripts\golden-linux.ps1 -Record` on Windows, and says in its commit why
+//! they moved.
+
+#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::sync::Once;
+
+use camcraft_core::job::Setup;
+use camcraft_core::threads::Threads;
+use camcraft_post::profile::Profile;
+use camcraft_post::render::build_line;
+use sha2::{Digest, Sha256};
+
+use crate::fs::job_dir;
+use crate::post::frames::one_program_is_its_operations;
+use camcraft_core::control::Control;
+
+use crate::{
+    BUILD_NAME, LaidOut, Ran, gate, load_models, models_of, plan_posting, read_job,
+    run_setup_watched, setup_profile,
+};
+
+/// What setting it to `record` does: write the hashes rather than hold the
+/// programs to them.
+const RECORD: &str = "CAMCRAFT_GOLDEN";
+
+/// The platforms whose hashes are kept: on these a missing hash fails.
+const KEPT: [&str; 2] = ["windows", "linux"];
+
+/// The repository's root.
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// Where job `name`'s hashes are kept, for the platform this runs on.
+fn hashes_of(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("golden")
+        .join(std::env::consts::OS)
+        .join(format!("{name}.sha256"))
+}
+
+/// What a program's build line is put as before it is hashed.
+const TOKEN: &str = "BUILD";
+
+/// `text`, program `program` posted for `profile` by this build, with the
+/// header's line naming the build put as it reads for [`TOKEN`]: what is
+/// hashed. An error where the line is not where the profile puts it, naming
+/// this build. A profile whose header does not name the build leaves the
+/// text as it is.
+fn unbuilt(text: &str, profile: &Profile, program: &str) -> Result<String, String> {
+    unbuilt_by(text, profile, program, BUILD_NAME)
+}
+
+/// [`unbuilt`], for a program posted by `build`.
+fn unbuilt_by(text: &str, profile: &Profile, program: &str, build: &str) -> Result<String, String> {
+    let (Some((at, real)), Some((_, token))) = (
+        build_line(profile, program, build),
+        build_line(profile, program, TOKEN),
+    ) else {
+        return Ok(text.to_string());
+    };
+    let mut lines = text.split_inclusive('\n');
+    let mut out: String = lines.by_ref().take(at).collect();
+    match lines.next() {
+        Some(line) if line.trim_end_matches(['\r', '\n']) == real => {
+            out.push_str(&token);
+            out.push_str(&line[real.len()..]);
+        }
+        line => {
+            return Err(format!(
+                "{program}: line {} is {line:?}, not {real:?}",
+                at + 1
+            ));
+        }
+    }
+    out.extend(lines);
+    Ok(out)
+}
+
+/// The built-in profile named `name`, as a posted program's `profile` names
+/// it.
+fn builtin_named(name: &str) -> Profile {
+    Profile::builtin_names()
+        .map(|n| Profile::builtin(n).unwrap().unwrap())
+        .find(|p| p.name == name)
+        .unwrap_or_else(|| panic!("the golden jobs post with built-in profiles, not {name}"))
+}
+
+/// A program as posted, and as hashed ([`unbuilt`]).
+#[derive(Debug, PartialEq)]
+struct Posted {
+    text: String,
+    held: String,
+}
+
+/// Every program `job` posts, by file name, its every setup run on
+/// `threads`, its models loaded and its sheets arranged on them too; and
+/// what each operation's tool met, read as each was cut, so the programs
+/// held are those of a run that reads it ([decision 0054]).
+///
+/// [decision 0054]: ../../../docs/decisions/0054-the-chip-a-tooth-takes.md
+fn posted(job: &Path, threads: &Threads) -> (BTreeMap<String, Posted>, Vec<Met>) {
+    let spec = read_job(job).unwrap();
+    let dir = job_dir(job);
+    let all: Vec<usize> = (0..spec.setups.len()).collect();
+    let loaded = threads.install(|| load_models(&spec, &dir, &all)).unwrap();
+    let models = models_of(&loaded);
+    let runs: Vec<Ran> = all
+        .iter()
+        .map(|&i| {
+            let control = Control::new(spec.setups[i].operations.len());
+            control.read_chips();
+            run_setup_watched(
+                &spec,
+                i,
+                &models,
+                &[],
+                LaidOut::Nothing,
+                &control,
+                threads,
+                &mut |_| {},
+            )
+            .unwrap()
+        })
+        .collect();
+    let met: Vec<Met> = runs
+        .iter()
+        .flat_map(|r| r.result.operations.iter().map(|o| o.engagement.clone()))
+        .collect();
+    for ran in &runs {
+        assert_eq!(
+            ran.result.threads,
+            threads.count(),
+            "worked on the wrong threads"
+        );
+        gate(ran, false).unwrap();
+    }
+    let setups: Vec<(&Setup, &Ran)> = spec.setups.iter().zip(&runs).collect();
+    // Each setup as one program is its operations' own programs, between
+    // them the frame (decision 0074).
+    for (setup, ran) in &setups {
+        let profile = setup_profile(setup, &dir, None).unwrap();
+        one_program_is_its_operations(setup, ran, &profile);
+    }
+    let posting = plan_posting(&setups, &dir, Path::new("programs"), None).unwrap();
+    let programs = posting
+        .programs
+        .into_iter()
+        .map(|p| {
+            let name = p.path.file_name().unwrap().to_string_lossy().into_owned();
+            let stem = p.path.file_stem().unwrap().to_string_lossy().into_owned();
+            let held = unbuilt(&p.text, &builtin_named(&p.profile), &stem)
+                .unwrap_or_else(|e| panic!("{} names no build: {e}", job.display()));
+            (name, Posted { text: p.text, held })
+        })
+        .collect();
+    (programs, met)
+}
+
+/// What an operation's tool met, where it was cut.
+type Met = Option<std::sync::Arc<camcraft_core::load::Engagement>>;
+
+/// `text`'s SHA-256, in hex.
+fn sha256(text: &str) -> String {
+    Sha256::digest(text.as_bytes())
+        .iter()
+        .fold(String::with_capacity(64), |mut hex, b| {
+            let _ = write!(hex, "{b:02x}");
+            hex
+        })
+}
+
+/// The first line `a` and `b` differ at, numbered from one, with each.
+fn first_difference(a: &str, b: &str) -> String {
+    let (mut a, mut b) = (a.lines(), b.lines());
+    for n in 1.. {
+        match (a.next(), b.next()) {
+            (Some(x), Some(y)) if x == y => {}
+            (None, None) => break,
+            (x, y) => {
+                return format!(
+                    "line {n}: {} / {}",
+                    x.unwrap_or("(ends)"),
+                    y.unwrap_or("(ends)")
+                );
+            }
+        }
+    }
+    "the same lines, differing in their line ends".to_string()
+}
+
+/// Hashes as `sha256sum` writes them: a program a line, by name.
+fn written(hashes: &BTreeMap<String, String>) -> String {
+    hashes
+        .iter()
+        .map(|(name, hash)| format!("{hash}  {name}\n"))
+        .collect()
+}
+
+/// Hashes as [`written`] wrote them.
+fn read(text: &str) -> BTreeMap<String, String> {
+    text.lines()
+        .filter_map(|l| l.split_once("  "))
+        .map(|(hash, name)| (name.to_string(), hash.to_string()))
+        .collect()
+}
+
+/// Job `name`, in `file` from the repository's root, posting the same
+/// programs on one thread as on eight, and the ones recorded.
+fn holds(name: &str, file: &str) {
+    let job = root().join(file);
+    let (one, met_one) = posted(&job, &Threads::new(1).unwrap());
+    let (eight, met_eight) = posted(&job, &Threads::new(8).unwrap());
+    assert!(!one.is_empty(), "{file} posts nothing");
+    assert!(
+        met_one == met_eight,
+        "{file}: what the tools met differs on one thread and on eight"
+    );
+    assert_eq!(
+        one.keys().collect::<Vec<_>>(),
+        eight.keys().collect::<Vec<_>>(),
+        "{file}: other programs on one thread than on eight"
+    );
+    let apart: Vec<String> = one
+        .iter()
+        .filter(|(program, p)| eight[*program] != **p)
+        .map(|(program, p)| {
+            format!(
+                "  {program}: {}",
+                first_difference(&p.text, &eight[program].text)
+            )
+        })
+        .collect();
+    assert!(
+        apart.is_empty(),
+        "{file} posts other programs on one thread than on eight (one / eight):\n{}",
+        apart.join("\n")
+    );
+
+    let now: BTreeMap<String, String> = one
+        .iter()
+        .map(|(program, p)| (program.clone(), sha256(&p.held)))
+        .collect();
+    let kept = hashes_of(name);
+    if std::env::var(RECORD).is_ok_and(|v| v == "record") {
+        std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
+        std::fs::write(&kept, written(&now)).unwrap();
+        return;
+    }
+    let os = std::env::consts::OS;
+    if !KEPT.contains(&os) && !kept.parent().is_some_and(Path::is_dir) {
+        // Said once, to the terminal past the test's own capture, where a
+        // passing test's words would never be seen.
+        static SAID: Once = Once::new();
+        SAID.call_once(|| {
+            let _ = writeln!(
+                std::io::stderr(),
+                "golden: no hashes are recorded for {os}; the programs were held to one \
+                 thread agreeing with eight only. Record them with \
+                 `bash scripts/golden.sh --record`."
+            );
+        });
+        return;
+    }
+    let Ok(recorded) = std::fs::read_to_string(&kept).map(|t| read(&t)) else {
+        panic!(
+            "{file}: no hashes are recorded for {os}, in {kept}. The programs are the same \
+             on one thread and on eight; record them with `bash scripts/golden.sh --record`.",
+            kept = kept.display(),
+        );
+    };
+    if recorded == now {
+        return;
+    }
+    // Moved: the programs as posted now, kept to look at.
+    let out = std::env::temp_dir().join("camcraft-golden").join(name);
+    std::fs::create_dir_all(&out).unwrap();
+    for (program, p) in &one {
+        std::fs::write(out.join(program), &p.text).unwrap();
+    }
+    let mut moved = String::new();
+    for program in recorded
+        .keys()
+        .chain(now.keys().filter(|p| !recorded.contains_key(*p)))
+    {
+        match (recorded.get(program), now.get(program)) {
+            (Some(was), Some(is)) if was != is => {
+                let _ = writeln!(moved, "  {program}: was {was}, now {is}");
+            }
+            (Some(_), None) => {
+                let _ = writeln!(moved, "  {program}: no longer posted");
+            }
+            (None, Some(is)) => {
+                let _ = writeln!(moved, "  {program}: new, {is}");
+            }
+            _ => {}
+        }
+    }
+    panic!(
+        "{file}: programs moved from the hashes in {kept}:\n{moved}\
+         The programs as posted now are in {out}. To see how they moved, post the job \
+         from the commit that recorded the hashes (`git log -1 -- {kept}`) with \
+         `cargo run --release -p camcraft-cli -- job {file} --out before`, and compare \
+         the folders (`diff -r before {out}`). If the move is meant, record the hashes \
+         anew with `bash scripts/golden.sh --record` (and Linux's from Windows with \
+         `.\\scripts\\golden-linux.ps1 -Record`), and say in the commit why the \
+         programs moved.",
+        kept = kept.display(),
+        out = out.display(),
+    );
+}
+
+// Together they take three minutes or more, so a plain `cargo test` and
+// the everyday `scripts/check.sh` leave them out: the full run runs them,
+// as does scripts/golden.sh.
+
+/// The example job: a sled base roughed and finished.
+#[test]
+#[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
+fn rail_jig_programs() {
+    holds("rail-jig", "examples/rail-jig.camcraft");
+}
+
+/// The example sheet: five copies of two parts laid out on a board and cut.
+#[test]
+#[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
+fn sheet_programs() {
+    holds("sheet", "examples/sheet.camcraft");
+}
+
+/// The 3D test part, roughed with an Adaptive and finished with a Scallop, a
+/// Parallel and a Contour.
+#[test]
+#[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
+fn ops_3d_programs() {
+    holds("ops-3d", "fixtures/jobs/ops-3d.camcraft");
+}
+
+/// The settings that read a pass for what it is, on three of the parts made
+/// for camcraft's operations: tabs round areas whose floors are at two
+/// heights; a facing, the finishes and two contours cut one way and both
+/// ways; smoothing and feed optimisation; a shank the passes are pulled away
+/// from and trimmed for, after smoothing; a Top and a Bottom; a face avoided;
+/// a trace twice round a closed edge; and a drilling whose holder skips a hole.
+#[test]
+#[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
+fn passes_programs() {
+    holds("passes", "fixtures/jobs/passes.camcraft");
+}
+
+/// A made-up dish roughed with an Adaptive and finished with a 3D spiral, one
+/// spiral over its floor, its walls and the flat rim between its two sharp
+/// edges.
+#[test]
+#[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
+fn dish_programs() {
+    holds("dish", "fixtures/jobs/dish.camcraft");
+}
+
+/// The same dish roughed the same way and finished with a grain finish:
+/// lines along the stock's grain over its floor and rim, then a 3D spiral
+/// round each of its two steep rings.
+#[test]
+#[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
+fn grain_programs() {
+    holds("grain", "fixtures/jobs/grain.camcraft");
+}
+
+/// A made-up boss with a long pocket in its top, roughed with an Adaptive
+/// kept to a band round it, with slot clearing: the channel round it and the
+/// pocket each gone into along a slot down its middle.
+#[test]
+#[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
+fn slotted_programs() {
+    holds("slotted", "fixtures/jobs/slotted.camcraft");
+}
+
+/// A program names this build on the line its profile puts it, in every
+/// built-in profile; its hash is the same whatever build posted it, and every
+/// other byte is held.
+#[test]
+fn a_program_names_its_build_and_hashes_without_it() {
+    let ran = crate::test_support::run_small();
+    let op = ran.result.operations.first().unwrap();
+    for name in Profile::builtin_names() {
+        let profile = Profile::builtin(name).unwrap().unwrap();
+        let text = crate::program(op, 54, &profile, "01-finish").unwrap().0;
+        let at = profile
+            .header
+            .iter()
+            .position(|l| l.contains("{build}"))
+            .unwrap();
+        assert_eq!(at, 1, "{name}: the build is named under the program's name");
+        let want = if profile.comment_upper {
+            format!("(CAMCRAFT {})", BUILD_NAME.to_uppercase().replace('+', " "))
+        } else {
+            format!("(camcraft {BUILD_NAME})")
+        };
+        assert_eq!(text.lines().nth(at), Some(want.as_str()), "{name}:\n{text}");
+        let held = unbuilt(&text, &profile, "01-finish").unwrap();
+        assert_eq!(
+            held.lines().nth(at).map(str::to_uppercase).as_deref(),
+            Some("(CAMCRAFT BUILD)"),
+            "{name}"
+        );
+        // Posted by another build, it hashes the same; changed anywhere
+        // else, it does not.
+        let other = "9.9.9+fedcba9.dirty";
+        let spec = crate::post::program_spec(op, 54, &profile);
+        let ops = camcraft_post::op::lower(&op.path, &spec).unwrap();
+        let (again, _) = camcraft_post::render::render(&ops, &profile, "01-finish", other);
+        assert_ne!(again, text, "{name}");
+        let again = unbuilt_by(&again, &profile, "01-finish", other).unwrap();
+        assert_eq!(sha256(&again), sha256(&held), "{name}");
+        let moved = text.replacen("G54", "G55", 1);
+        assert_ne!(
+            sha256(&unbuilt(&moved, &profile, "01-finish").unwrap()),
+            sha256(&held),
+            "{name}"
+        );
+        // A program whose line names another build is not this build's.
+        let another = text.replacen(&want, "(camcraft 9.9.9)", 1);
+        assert!(unbuilt(&another, &profile, "01-finish").is_err(), "{name}");
+    }
+}
+
+#[test]
+fn a_hash_is_sha256() {
+    assert_eq!(
+        sha256("abc"),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+}

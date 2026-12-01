@@ -1,0 +1,987 @@
+//! Running a setup: its operations in order, against one block of material.
+//!
+//! Every operation reads the stock as it currently stands and writes back what it
+//! removed, so the next one never re-cuts cleared air. That ordering is the whole of
+//! rest machining.
+//!
+//! Each operation is simulated as it runs, not at the end. A gouge in operation one
+//! is worth knowing about before operation two is planned against the material it
+//! left behind.
+//!
+//! A 3D operation whose boundary is its selection is kept to what its picked
+//! faces and edges enclose ([`Picking::machining_boundary`]) as well as to the
+//! stock's footprint. Picks nothing of the operation reads are kept, and never
+//! found.
+
+mod error;
+mod fine;
+mod gouge;
+mod meant;
+mod operation;
+mod pitch;
+/// The material at any point in a finished job, for showing and for playback.
+pub mod replay;
+mod result;
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::float_cmp,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+mod tests;
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::float_cmp,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation
+)]
+mod tests_bowl;
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::float_cmp,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::cast_possible_truncation
+)]
+mod tests_exact;
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::float_cmp,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::cast_possible_truncation
+)]
+mod tests_gouge;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+mod tests_grain_finish;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+mod tests_slotted;
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::float_cmp,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+mod tests_spiral_3d;
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::float_cmp,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+mod tests_surfaces;
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, channel};
+
+use camcraft_sim::stock::{PackedStock, PartSurface, Stock};
+use glam::DVec2;
+
+use crate::control::{Control, Watch};
+use crate::cutter::allowance::{Allowance, EffectiveTool};
+use crate::cutter::surfaces::{Group, PartSurfaces};
+use crate::job::{
+    Curves, HeightContext, Holes, Job, JobError, Machine, Operation, Setup, StrategySpec,
+    SurfaceAction, ToolSpec,
+};
+use crate::load::{Reading, Recorder};
+use crate::path::simadapt::sim_moves;
+use crate::setup::features::{FeatureError, Picking, group_faces};
+use crate::setup::{Bodies, Prepared};
+use crate::strategy::adaptive::rest::Earlier;
+use crate::strategy::morph_curves::MorphError;
+use crate::threads::Threads;
+
+pub use crate::path::toolpath::PLUNGE_RATIO;
+pub use error::RunError;
+pub use fine::{FINE_CELLS, read_finely};
+pub use gouge::{Gouges, Incursion, gouges};
+pub use meant::{Declared, MeantPart, declared};
+pub use operation::Planned;
+pub use result::{
+    Contact, Kept, Made, OperationResult, Plan, Progress, SetupResult, Stage, StrategyDetail,
+};
+
+use error::in_op;
+use operation::{
+    Target, Work, chamfers_picked, curves_picked, cut_operation, drill_holes, engravings_picked,
+    heights_of, not_made, plan_operation, planar_areas, round_walls, slots_picked,
+};
+use pitch::sim_pitch;
+
+/// Material further above the part than this, in millimetres, counts as left over.
+///
+/// Leftover is not a failure; it is where the cutter could not reach. It is named
+/// here so that anything drawing the material classifies it by the same rule the
+/// verifier counts it by.
+pub const LEFTOVER_LIMIT: f64 = 1.0;
+
+/// Check, lay out and run setup `index` of `job`, with its models by name, on
+/// every core.
+#[cfg(test)]
+pub(crate) fn run_setup(
+    job: &Job,
+    index: usize,
+    bodies: &Bodies<'_>,
+) -> Result<SetupResult, RunError> {
+    run_setup_on(job, index, bodies, &Threads::all()?)
+}
+
+/// As [`run_setup`], on `threads`.
+#[cfg(test)]
+pub(crate) fn run_setup_on(
+    job: &Job,
+    index: usize,
+    bodies: &Bodies<'_>,
+    threads: &Threads,
+) -> Result<SetupResult, RunError> {
+    let operations = job.setups.get(index).map_or(0, |s| s.operations.len());
+    run_setup_controlled(job, index, bodies, threads, &Control::new(operations))
+}
+
+/// As [`run_setup`], what the tool meets along each operation's path read
+/// as it is cut ([`Control::read_chips`]).
+#[cfg(test)]
+pub(crate) fn run_setup_reading_chips(
+    job: &Job,
+    index: usize,
+    bodies: &Bodies<'_>,
+    threads: &Threads,
+) -> Result<SetupResult, RunError> {
+    let operations = job.setups.get(index).map_or(0, |s| s.operations.len());
+    let control = Control::new(operations);
+    control.read_chips();
+    run_setup_controlled(job, index, bodies, threads, &control)
+}
+
+/// As [`run_setup`], on `threads`, as `control` asks.
+#[cfg(test)]
+fn run_setup_controlled(
+    job: &Job,
+    index: usize,
+    bodies: &Bodies<'_>,
+    threads: &Threads,
+    control: &Control,
+) -> Result<SetupResult, RunError> {
+    job.check_common()?;
+    job.check_setup(index)?;
+    let prepared = threads.install(|| crate::setup::prepare(job, index, bodies))?;
+    let result = run_prepared_planned(
+        job,
+        index,
+        &prepared,
+        bodies,
+        &[],
+        control,
+        threads,
+        &mut |_| {},
+    )?;
+    gouges_agree(
+        &result,
+        &gouges_with(job, index, &prepared, bodies, &result)?,
+    );
+    Ok(result)
+}
+
+/// Each operation of setup `index` of `job`, as `result` made it, checked
+/// against the part as its setup means to leave it ([`gouges`]): `None` for
+/// one with no paths.
+#[cfg(test)]
+pub(crate) fn gouges_with(
+    job: &Job,
+    index: usize,
+    prepared: &Prepared,
+    bodies: &Bodies<'_>,
+    result: &SetupResult,
+) -> Result<Vec<Option<Gouges>>, RunError> {
+    let setup = job.setups.get(index).ok_or(JobError::NoSetups)?;
+    let meant = MeantPart::of(job, index, prepared, bodies, &result.operations)?;
+    setup
+        .operations
+        .iter()
+        .zip(&result.operations)
+        .map(|(spec, made)| {
+            made.made
+                .has_paths()
+                .then(|| gouges(job, spec, made, &meant, (prepared, bodies)))
+                .transpose()
+        })
+        .collect()
+}
+
+/// As [`gouges_with`], setup `index` laid out afresh from `bodies`: for a
+/// test to check a run against a job changed since.
+#[cfg(test)]
+pub(crate) fn gouges_of(
+    job: &Job,
+    index: usize,
+    bodies: &Bodies<'_>,
+    result: &SetupResult,
+) -> Result<Vec<Option<Gouges>>, RunError> {
+    let prepared = crate::setup::prepare(job, index, bodies)?;
+    gouges_with(job, index, &prepared, bodies, result)
+}
+
+/// Whether the check of the part finds any of `checked` cut into it.
+#[cfg(test)]
+pub(crate) fn any_into(checked: &[Option<Gouges>]) -> bool {
+    checked.iter().flatten().any(|g| g.into_part.found())
+}
+
+/// A column of the material the grid finds below the part is a cut into the
+/// part, which the check of the part itself finds too: wherever a test runs
+/// both, they agree that way round.
+#[cfg(test)]
+pub(crate) fn gouges_agree(result: &SetupResult, checked: &[Option<Gouges>]) {
+    let found = checked.iter().flatten().any(|g| g.into_part.found());
+    assert!(
+        result.verify.gouged == 0 || found,
+        "the material is below the part ({:?}) but no cut into it was found: {checked:?}",
+        result.verify
+    );
+}
+
+/// The moves of the first operation of setup 0 of `job`, run on one thread
+/// and on eight: the same, each run on as many as it was given. For the tests
+/// that hold a run the same on any number of threads.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+pub(crate) fn same_on_one_and_eight(job: &Job, bodies: &Bodies<'_>) -> SetupResult {
+    let on = |count: usize| {
+        let ran = run_setup_reading_chips(job, 0, bodies, &Threads::new(count).unwrap()).unwrap();
+        assert_eq!(ran.threads, count, "worked on the wrong threads");
+        ran
+    };
+    let one = on(1);
+    assert!(
+        one.operations.first().is_some_and(|op| !op.path.is_empty()),
+        "nothing to compare"
+    );
+    let eight = on(8);
+    assert_eq!(
+        one.operations.first().map(|op| &op.path),
+        eight.operations.first().map(|op| &op.path),
+        "one thread and eight disagree"
+    );
+    // And on what the tool met along it, which the chips are worked out from.
+    assert_eq!(
+        one.operations.first().map(|op| &op.engagement),
+        eight.operations.first().map(|op| &op.engagement),
+        "one thread and eight disagree on what the tool met"
+    );
+    assert!(
+        one.operations
+            .first()
+            .and_then(|op| op.engagement.as_deref())
+            .is_some_and(|e| !e.is_empty()),
+        "nothing met to compare"
+    );
+    one
+}
+
+/// How much of an operation working out its passes is, as it says how far it
+/// has got: the rest is linking them and cutting them into the material.
+const PLANNING: f64 = 0.85;
+
+/// Run every operation of setup `index` against its block of material, already
+/// laid out in its frame, telling `progress` what it starts on and each
+/// operation as it is made ([`Progress`]), and `control` how far each has got.
+/// The job must have been checked. `bodies` are the models it was laid out
+/// from, where picked faces and edges are found.
+///
+/// Each operation is done as `plans` says, by its place: an operation with no
+/// plan is worked out, and one turned off is left out whatever its plan. Kept
+/// operations are cut into the material again, so what comes after them is
+/// planned against what they leave.
+///
+/// All of it is worked on `threads`, and only on them. Every operation's
+/// passes that are worked out from the part alone are worked out at once,
+/// each started on them as a piece of work of its own; one that clears what
+/// the ones before it left ([`Uses::rest`](crate::job::Uses::rest)) waits for
+/// them. Each is linked over the material and cut into it in order, as soon as
+/// its passes and the ones before it are done, so the result is the same
+/// however the threads go, and however many there are. Called from one of
+/// `threads` itself, it works each operation out in turn instead, since
+/// waiting there for one worked out at once would hold a thread it needs.
+///
+/// Stopped from an operation on (`control`), the run ends there with
+/// [`RunError::Stopped`]: every operation before it was made, and told.
+#[allow(clippy::too_many_arguments)]
+pub fn run_prepared_planned(
+    job: &Job,
+    index: usize,
+    prepared: &Prepared,
+    bodies: &Bodies<'_>,
+    plans: &[Plan],
+    control: &Control,
+    threads: &Threads,
+    progress: &mut dyn FnMut(Progress<'_>),
+) -> Result<SetupResult, RunError> {
+    let setup = job.setups.get(index).ok_or(JobError::NoSetups)?;
+    let all = prepared.stock_bounds();
+    let lo = all.min.truncate();
+    let hi = all.max.truncate();
+    let ctx = prepared.heights();
+
+    let narrowest = setup
+        .operations
+        .iter()
+        .filter_map(|op| job.tool_for(op))
+        .map(|t| t.diameter)
+        .fold(None, |n: Option<f64>, d| Some(n.map_or(d, |n| n.min(d))));
+    let sim_pitch = sim_pitch(job.tolerance, hi - lo, narrowest);
+    let blocks: Vec<(DVec2, DVec2, f64)> = prepared
+        .stocks
+        .iter()
+        .map(|b| (b.min.truncate(), b.max.truncate(), b.max.z))
+        .collect();
+    let mut stock =
+        threads.install(|| Stock::from_boxes(&blocks, ctx.stock_bottom - 1.0, sim_pitch))?;
+    // What an operation worked out at once with the ones before it is given:
+    // the stock uncut, which none of them reads.
+    let uncut = stock.clone();
+    let shared = Shared {
+        job,
+        prepared,
+        bodies,
+        bounds: (lo, hi),
+        blocks: &blocks,
+        heights: &ctx,
+        machine: job.machine_for(setup),
+        // The grain lies in the stock's XY, turned as the setup turns it.
+        grain: setup
+            .stocks
+            .first()
+            .and_then(|name| job.stock(name))
+            .and_then(|stock| stock.material)
+            .and_then(|m| m.grain)
+            .and_then(|g| prepared.frame.level(g.direction())),
+        threads,
+    };
+    let plan_of = |i: usize| plans.get(i).unwrap_or(&Plan::Generate);
+    // Smoothing strays from the passes by up to its tolerance, on top of the
+    // job's: the total tolerance is the two together.
+    let smoothing = setup
+        .operations
+        .iter()
+        .filter_map(|op| op.smoothing(job.tolerance))
+        .fold(0.0, f64::max);
+    let budget = job.tolerance + smoothing + sim_pitch;
+
+    // This thread waits for what is worked out at once: never one of the
+    // run's own, which the work may need.
+    let at_once = !threads.is_current();
+    let ran = threads.scope(|scope| {
+        // Every operation worked out from the part alone, at once.
+        let mut early: Vec<Option<Receiver<Planning<'_>>>> =
+            setup.operations.iter().map(|_| None).collect();
+        for (i, op) in setup.operations.iter().enumerate() {
+            let made_here = op.enabled && matches!(plan_of(i), Plan::Generate);
+            if !at_once || !made_here || op.strategy.uses().rest {
+                continue;
+            }
+            let (tx, rx) = channel();
+            if let Some(slot) = early.get_mut(i) {
+                *slot = Some(rx);
+            }
+            let (shared, uncut) = (&shared, &uncut);
+            let watch = control.watch(i).part(0.0, PLANNING);
+            scope.spawn(move |_| {
+                // Gone only if the run ended first, when the answer is wanted
+                // by no one.
+                let _ = tx.send(shared.plan(op, watch, uncut, &[]));
+            });
+            progress(Progress::Stage(Stage::Operation(i)));
+        }
+        let ran = shared.run(
+            setup,
+            (plan_of, &mut early),
+            (&mut stock, sim_pitch, budget),
+            control,
+            progress,
+        );
+        // Whatever ended it, nothing still being worked out is wanted.
+        if ran.is_err() {
+            control.stop();
+        }
+        ran
+    });
+    let (operations, keyframes, base) = match ran {
+        Ok(ran) => ran,
+        Err(e) if e.is_stopped() => return Err(RunError::Stopped),
+        Err(e) => return Err(e),
+    };
+
+    // The simulator resolves the surface on a grid, so it cannot be held finer than
+    // one cell plus the chordal tolerance the paths were built to; and that holds
+    // across as well as down, or every vertical wall is a gouge beside it.
+    progress(Progress::Stage(Stage::Verifying));
+    let meant = declared(job, index, prepared, bodies, &operations)?;
+    let (part, verify) = threads.install(|| {
+        let part = cut_past(setup, &meant, base, &keyframes)?;
+        let part = Arc::new(part.reaching(budget));
+        let verify = stock.verify(&part, budget, LEFTOVER_LIMIT);
+        Ok::<_, RunError>((part, verify))
+    })?;
+
+    Ok(SetupResult {
+        setup: setup.name.clone(),
+        frame: prepared.frame,
+        operations,
+        part,
+        verify,
+        verify_budget: budget,
+        stocks: prepared.stocks.clone(),
+        stock_min: lo,
+        stock_max: hi,
+        heights: ctx,
+        keyframes,
+        threads: threads.count(),
+    })
+}
+
+/// An operation's passes, worked out, with what they were worked out with.
+type Planning<'j> = Result<(Tooled<'j>, Planned), RunError>;
+
+/// What an operation is worked out and cut with, found once for it: its tool,
+/// as the job describes it and as it cuts, the part as its tool meets it, and
+/// what its heights resolve against.
+struct Tooled<'j> {
+    spec: &'j ToolSpec,
+    tool: EffectiveTool,
+    surfaces: PartSurfaces<'j>,
+    heights: HeightContext,
+}
+
+/// What a setup's operations share while it runs.
+struct Shared<'a> {
+    job: &'a Job,
+    prepared: &'a Prepared,
+    bodies: &'a Bodies<'a>,
+    bounds: (DVec2, DVec2),
+    blocks: &'a [(DVec2, DVec2, f64)],
+    heights: &'a HeightContext,
+    /// The setup's machine, where it names one: its spindle nose holds a
+    /// tool that has no holder of its own, or on a tool changer stands above one.
+    machine: Option<&'a Machine>,
+    /// A unit vector along its stock's grain in its level, where the stock
+    /// gives one and the setup looks down on its top or its bottom.
+    grain: Option<DVec2>,
+    /// What all of it is worked on.
+    threads: &'a Threads,
+}
+
+/// The material a run cuts into, the grid's pitch it is simulated at, and the
+/// budget it is verified to.
+type Material<'s> = (&'s mut Stock, f64, f64);
+
+/// The material after each operation, the first the stock uncut.
+type Keyframes = Vec<Arc<PackedStock>>;
+
+impl<'a> Shared<'a> {
+    /// Operation `op`'s work, with `tooled`, telling `watch`.
+    fn work<'s>(
+        &'s self,
+        op: &'s Operation,
+        tooled: &'s Tooled<'a>,
+        before: &'s [Earlier],
+        watch: Watch,
+    ) -> Work<'s> {
+        Work {
+            before,
+            job: self.job,
+            op,
+            spec: tooled.spec,
+            tool: &tooled.tool,
+            surfaces: &tooled.surfaces,
+            heights: &tooled.heights,
+            prepared: self.prepared,
+            bounds: self.bounds,
+            blocks: self.blocks,
+            watch,
+            machine: self.machine,
+            grain: self.grain,
+        }
+    }
+
+    /// Work out `op`'s passes, telling `watch`, over `stock`, the material as
+    /// it stands, and after `before`, the operations before it as cut, which
+    /// only a strategy that clears what is left reads.
+    fn plan(
+        &self,
+        op: &'a Operation,
+        watch: Watch,
+        stock: &Stock,
+        before: &[Earlier],
+    ) -> Planning<'a> {
+        self.on_threads(op)?;
+        // A pick on a model with no copy placed finds nothing: every pick on
+        // one is said to be, rather than left to read as nothing picked.
+        if let Some(model) = self.only_unplaced(op) {
+            return Err(in_op(op)(FeatureError::NotPlaced(model.to_string())));
+        }
+        // A morph is between two curves, and a pick on a model of several
+        // copies is on each: said, rather than left to read as more than two.
+        if matches!(op.strategy, StrategySpec::Morph { .. })
+            && let Some((model, copies)) = op.selection.iter().find_map(|r| {
+                let n = self.bodies.get(&r.model)?.stands.len();
+                (n > 1).then(|| (r.model.clone(), n))
+            })
+        {
+            return Err(in_op(op)(MorphError::Copies { model, copies }));
+        }
+        // Its picks, found once, however many of its settings read them.
+        let picking = self.picking(op);
+        let Tooled {
+            spec,
+            tool,
+            surfaces,
+            heights,
+        } = self.tooled(op, &picking)?;
+        // A drilling operation's picked edges are its holes, and a 2D one's
+        // outline is what it cuts round or clears, not a limit.
+        let uses = op.strategy.uses();
+        let target = if uses.boundary {
+            let limit = picking
+                .machining_boundary(&op.boundary, tool.cutter_radius())
+                .map_err(in_op(op))?;
+            // A project's picks are the curves it runs along, and a morph's
+            // those its passes are laid between, within its boundary.
+            if uses.curves == Some(Curves::Traced) {
+                Target::Along(
+                    limit,
+                    curves_picked(self.job, op, self.prepared, self.bodies)?,
+                )
+            } else {
+                Target::Limit(limit)
+            }
+        } else if uses.outline {
+            Target::Areas(planar_areas(
+                self.job,
+                op,
+                &picking,
+                self.bodies,
+                &heights,
+                &tool,
+            )?)
+        } else if uses.holes == Some(Holes::Rims) {
+            Target::Holes(drill_holes(
+                self.job,
+                op,
+                self.prepared,
+                self.bodies,
+                &heights,
+            )?)
+        } else if uses.holes == Some(Holes::Walls) {
+            Target::Rounds(round_walls(
+                self.job,
+                op,
+                self.prepared,
+                self.bodies,
+                &heights,
+            )?)
+        } else if uses.curves == Some(Curves::Slots) {
+            Target::Slots(slots_picked(
+                self.job,
+                op,
+                self.prepared,
+                self.bodies,
+                &heights,
+            )?)
+        } else if uses.curves == Some(Curves::Traced) {
+            Target::Curves(curves_picked(self.job, op, self.prepared, self.bodies)?)
+        } else if uses.curves == Some(Curves::Chamfered) {
+            Target::Chamfers(chamfers_picked(self.job, op, self.prepared, self.bodies)?)
+        } else if uses.curves == Some(Curves::Engraved) {
+            Target::Engravings(engravings_picked(self.job, op, self.prepared, self.bodies)?)
+        } else {
+            // Facing works from the stock alone.
+            Target::Limit(None)
+        };
+        let tooled = Tooled {
+            spec,
+            tool,
+            surfaces,
+            heights,
+        };
+        let planned = plan_operation(&self.work(op, &tooled, before, watch), &target, stock)?;
+        Ok((tooled, planned))
+    }
+
+    /// That `op`'s work, here, is on the run's threads, whatever started it.
+    fn on_threads(&self, op: &Operation) -> Result<(), RunError> {
+        if self.threads.is_current() {
+            Ok(())
+        } else {
+            Err(RunError::OffThreads {
+                op: op.name.clone(),
+            })
+        }
+    }
+
+    /// `op`'s passes, `planned`, linked over `stock` and cut into it, and the
+    /// material after, packed: on the run's threads, telling `watch`.
+    fn cut(
+        &self,
+        op: &Operation,
+        tooled: &Tooled<'a>,
+        planned: &Arc<Planned>,
+        stock: &mut Stock,
+        watch: &Watch,
+    ) -> Result<(OperationResult, Arc<PackedStock>), RunError> {
+        self.threads.install(|| {
+            let work = self.work(op, tooled, &[], Watch::default());
+            let made = cut_operation(&work, planned, stock, watch)?;
+            Ok((made, Arc::new(PackedStock::pack(stock))))
+        })
+    }
+
+    /// The model every pick `op` reads is on, where it has picks it reads and
+    /// all are on models with no copy placed: the first of them.
+    fn only_unplaced<'o>(&self, op: &'o Operation) -> Option<&'o str> {
+        if !(op.cuts_selection() || op.heights.measured_from_selection()) {
+            return None;
+        }
+        let unplaced = |model: &str| self.bodies.get(model).is_some_and(|c| c.stands.is_empty());
+        let mut picks = op.selection.iter().map(|r| r.model.as_str());
+        let first = picks.next()?;
+        (unplaced(first) && picks.all(unplaced)).then_some(first)
+    }
+
+    /// What `op` picks on the part, found when first asked.
+    fn picking(&self, op: &'a Operation) -> Picking<'a> {
+        Picking::new(
+            &op.selection,
+            self.prepared,
+            self.bodies,
+            self.job.tolerance,
+        )
+    }
+
+    /// What `op` is worked out and cut with: its tool, the part as it meets
+    /// it ([`part_surfaces`]), and its heights, resolved against its picks.
+    fn tooled(&self, op: &Operation, picking: &Picking<'_>) -> Result<Tooled<'a>, RunError> {
+        let (spec, tool) = tool_of(self.job, op)?;
+        let heights = heights_of(op, picking, self.heights)?;
+        Ok(Tooled {
+            spec,
+            tool,
+            surfaces: part_surfaces(self.job, op, self.prepared, self.bodies)?,
+            heights,
+        })
+    }
+
+    /// Cut each of `setup`'s operations into the material in order, each as
+    /// `plan_of` says, those worked out already (`early`) waited for, telling
+    /// `progress` each as it is made. Each operation's result, the material
+    /// after each, and the part as the simulator sees it.
+    fn run<'p>(
+        &self,
+        setup: &'a Setup,
+        (plan_of, early): (
+            impl Fn(usize) -> &'p Plan,
+            &mut [Option<Receiver<Planning<'a>>>],
+        ),
+        (stock, sim_pitch, budget): Material<'_>,
+        control: &Control,
+        progress: &mut dyn FnMut(Progress<'_>),
+    ) -> Result<(Vec<OperationResult>, Keyframes, PartSurface), RunError> {
+        let job = self.job;
+        let (lo, hi) = self.bounds;
+        // The part as the simulator sees it: worked out while the operations'
+        // passes are, and what a result is drawn against from its first.
+        let (base, first) = self.threads.install(|| {
+            let base = (*self.prepared.part_surface(sim_pitch)?).clone();
+            Ok::<_, RunError>((base, Arc::new(PackedStock::pack(stock))))
+        })?;
+        let mut keyframes = vec![first];
+        let begun = SetupResult {
+            setup: setup.name.clone(),
+            frame: self.prepared.frame,
+            operations: Vec::new(),
+            part: Arc::new(base.clone().reaching(budget)),
+            verify: Default::default(),
+            verify_budget: budget,
+            stocks: self.prepared.stocks.clone(),
+            stock_min: lo,
+            stock_max: hi,
+            heights: *self.heights,
+            keyframes: keyframes.clone(),
+            threads: self.threads.count(),
+        };
+        progress(Progress::Begun(&begun));
+
+        let mut operations: Vec<OperationResult> = Vec::with_capacity(setup.operations.len());
+        // Whether the material is as the run the kept operations came from
+        // left it here: so long as every operation so far was kept, it is.
+        let mut as_before = true;
+        for (i, op) in setup.operations.iter().enumerate() {
+            let watch = control.watch(i);
+            if watch.stopped() {
+                return Err(RunError::Stopped);
+            }
+            let plan = if op.enabled { plan_of(i) } else { &Plan::Skip };
+            match plan {
+                Plan::Skip => {
+                    let made = if op.enabled {
+                        Made::Skipped
+                    } else {
+                        Made::Disabled
+                    };
+                    operations.push(not_made(op, job.tool_for(op), made));
+                    // Nothing cut: the material is as it was, and so is its
+                    // keyframe; but not as it was when it was made.
+                    let same = match keyframes.last() {
+                        Some(last) => Arc::clone(last),
+                        None => self.threads.install(|| Arc::new(PackedStock::pack(stock))),
+                    };
+                    keyframes.push(same);
+                    as_before = false;
+                }
+                Plan::Keep(kept) => {
+                    progress(Progress::Stage(Stage::Cutting(i)));
+                    let (made, after) = self
+                        .threads
+                        .install(|| keep(job, op, kept, (as_before, watch.reads_chips()), stock))?;
+                    keyframes.push(after);
+                    operations.push(made);
+                }
+                Plan::Relink(planned) => {
+                    progress(Progress::Stage(Stage::Cutting(i)));
+                    let tooled = self
+                        .threads
+                        .install(|| self.tooled(op, &self.picking(op)))?;
+                    let (mut made, after) = self.cut(op, &tooled, planned, stock, &watch)?;
+                    made.made = Made::Relinked;
+                    operations.push(made);
+                    keyframes.push(after);
+                    as_before = false;
+                }
+                Plan::Generate => {
+                    let planned = match early.get_mut(i).and_then(Option::take) {
+                        Some(rx) => rx.recv().unwrap_or_else(|_| {
+                            Err(RunError::Lost {
+                                op: op.name.clone(),
+                            })
+                        }),
+                        None => {
+                            progress(Progress::Stage(Stage::Operation(i)));
+                            let stock: &Stock = stock;
+                            let made = &operations;
+                            self.threads.install(|| {
+                                let before = if op.strategy.uses().rest {
+                                    earlier(job, setup, made)?
+                                } else {
+                                    Vec::new()
+                                };
+                                self.plan(op, watch.part(0.0, PLANNING), stock, &before)
+                            })
+                        }
+                    };
+                    let (tooled, planned) = planned?;
+                    progress(Progress::Stage(Stage::Cutting(i)));
+                    let (made, after) = self.cut(
+                        op,
+                        &tooled,
+                        &Arc::new(planned),
+                        stock,
+                        &watch.part(PLANNING, 1.0),
+                    )?;
+                    operations.push(made);
+                    keyframes.push(after);
+                    as_before = false;
+                }
+            }
+            watch.report(1.0);
+            if let (Some(op), Some(after)) = (operations.last(), keyframes.last()) {
+                progress(Progress::Made {
+                    index: i,
+                    op,
+                    after,
+                });
+            }
+            // Made, it is drawn as made: what it showed while worked out goes.
+            control.forget_shown(i);
+        }
+        Ok((operations, keyframes, base))
+    }
+}
+
+/// Operation `op` as `kept` from an earlier run, and the material after it.
+/// The material it left is put back where the material before it is what it
+/// cut (`as_before`), on the same grid; else it is cut again, into `stock`,
+/// what the tool meets read again where the run reads it (`chips`).
+fn keep(
+    job: &Job,
+    op: &Operation,
+    kept: &Kept,
+    (as_before, chips): (bool, bool),
+    stock: &mut Stock,
+) -> Result<(OperationResult, Arc<PackedStock>), RunError> {
+    let mut made = kept.result.clone();
+    made.made = Made::Kept;
+    let put_back = kept
+        .after
+        .as_ref()
+        .filter(|after| as_before && after.restore(stock).is_some());
+    let after = match put_back {
+        Some(after) => Arc::clone(after),
+        None => {
+            // Cut again into other material, it meets other material: what
+            // it meets is read again as it cuts.
+            let (spec, tool) = tool_of(job, op)?;
+            let mut recorder = Recorder::if_read(chips, tool.base(), spec.flutes, stock);
+            let sim = sim_moves(&made.path);
+            let mut reading = Reading::new(recorder.as_mut(), made.path.moves(), 0);
+            made.sim = stock.apply_watched(&sim, &tool, &mut reading);
+            made.engagement = recorder.map(|r| Arc::new(r.finish()));
+            Arc::new(PackedStock::pack(stock))
+        }
+    };
+    Ok((made, after))
+}
+
+/// The part as the setup's operations mean to leave it, on the grid: cut
+/// past where one with negative stock to leave cut, and lowered to what each
+/// declares it cuts ([`declared`]: a 2D chamfer's bevels, a thread's walls
+/// moved out) where it cut, each then no gouge there and nowhere else.
+/// Where each cut is the material it took down, between the stock before it
+/// and after (`keyframes`).
+fn cut_past(
+    setup: &Setup,
+    meant: &[Vec<Declared>],
+    mut part: PartSurface,
+    keyframes: &[Arc<PackedStock>],
+) -> Result<PartSurface, RunError> {
+    for (i, op) in setup.operations.iter().enumerate() {
+        if !op.enabled {
+            continue;
+        }
+        let leave = op.stock_to_leave();
+        let (radial, axial) = (-leave.radial.min(0.0), -leave.axial.min(0.0));
+        let meant = meant.get(i).filter(|cuts| !cuts.is_empty());
+        if radial == 0.0 && axial == 0.0 && meant.is_none() {
+            continue;
+        }
+        let (Some(before), Some(after)) = (keyframes.get(i), keyframes.get(i + 1)) else {
+            continue;
+        };
+        let (before, after) = (before.unpack()?, after.unpack()?);
+        let (before, after) = (before.field(), after.field());
+        let cut = |ix: u32, iy: u32| matches!((before.get(ix, iy), after.get(ix, iy)), (Some(b), Some(a)) if a < b - 1e-6);
+        if radial != 0.0 || axial != 0.0 {
+            part = part.cut_past(radial, axial, cut);
+        }
+        if let Some(cuts) = meant {
+            let lowest =
+                |p: glam::DVec2| cuts.iter().filter_map(|c| c.height_at(p)).reduce(f64::min);
+            part = part.lowered(lowest, cut);
+        }
+    }
+    Ok(part)
+}
+
+/// The tool an operation cuts with: the job's cutter, grown by the stock to
+/// leave it cuts with to find where the tip goes, and swept as it is.
+///
+/// The one place this is built, so a replay of the material sweeps exactly the
+/// tool the run did.
+pub fn cutting_tool(job: &Job, op: &Operation) -> Result<EffectiveTool, RunError> {
+    tool_of(job, op).map(|(_, tool)| tool)
+}
+
+/// The part as operation `op` meets it, laid out as `prepared` from `bodies`.
+///
+/// To an operation that puts no faces in groups, it is the whole part,
+/// dropped onto with the index it shares with every other operation. To one
+/// that does ([`Operation::surfaces`]), it is each group's faces, found once on
+/// their model's body and so on every copy of it, and every face in no group
+/// as the model's; a face in two groups is refused.
+pub fn part_surfaces<'p>(
+    job: &Job,
+    op: &Operation,
+    prepared: &'p Prepared,
+    bodies: &Bodies<'_>,
+) -> Result<PartSurfaces<'p>, RunError> {
+    let surfaces = &op.surfaces;
+    if surfaces.is_whole() {
+        return Ok(PartSurfaces::whole(prepared.drop_cutter()));
+    }
+    let found = group_faces(surfaces, bodies, job.tolerance).map_err(in_op(op))?;
+    let group_of: BTreeMap<(&str, u32), usize> = found
+        .iter()
+        .enumerate()
+        .flat_map(|(k, faces)| faces.iter().map(move |(m, f)| ((m.as_str(), *f), k)))
+        .collect();
+    // The groups in order, then the model: every face in none of them.
+    let model = surfaces.groups.len();
+    let meshes = prepared.by_face_saying(model + 1, |piece, face| {
+        let group = face.and_then(|f| group_of.get(&(piece.model.as_str(), f)));
+        Some(group.copied().unwrap_or(model))
+    })?;
+    let actions = surfaces
+        .groups
+        .iter()
+        .map(|g| (g.action, Allowance::new(g.radial, g.axial)))
+        .chain([(surfaces.model.action, Ok(Allowance::none()))]);
+    let groups = meshes
+        .into_iter()
+        .zip(actions)
+        .map(|((mesh, said), (action, offset))| {
+            Ok(Group::new(mesh, offset?, action == SurfaceAction::Machine).saying(said))
+        })
+        .collect::<Result<Vec<Group>, RunError>>()?;
+    Ok(PartSurfaces::grouped(groups))
+}
+
+/// The operations of `setup` made so far (`made`), as cut, each with the real
+/// tool it was cut with: what a rest operation clears after.
+fn earlier(job: &Job, setup: &Setup, made: &[OperationResult]) -> Result<Vec<Earlier>, RunError> {
+    setup
+        .operations
+        .iter()
+        .zip(made)
+        .filter(|(_, r)| !r.path.is_empty())
+        .map(|(op, r)| {
+            let (_, tool) = tool_of(job, op)?;
+            Ok(Earlier {
+                path: Arc::clone(&r.path),
+                cutter: *tool.base(),
+            })
+        })
+        .collect()
+}
+
+/// The tool `op` names, both as the job describes it and as it cuts
+/// ([`cutting_tool`]), looked up and built once.
+fn tool_of<'j>(job: &'j Job, op: &Operation) -> Result<(&'j ToolSpec, EffectiveTool), RunError> {
+    let spec = job.tool_for(op).ok_or_else(|| unknown_tool(op))?;
+    let base = spec.build()?;
+    let leave = op.stock_to_leave();
+    let leave = Allowance::new(leave.radial, leave.axial)?;
+    Ok((spec, EffectiveTool::of(&base, leave)?))
+}
+
+fn unknown_tool(op: &Operation) -> JobError {
+    match &op.tool {
+        Some(tool) => JobError::UnknownTool {
+            op: op.name.clone(),
+            tool: tool.clone(),
+        },
+        None => JobError::NoTool {
+            op: op.name.clone(),
+        },
+    }
+}

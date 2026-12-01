@@ -1,0 +1,1775 @@
+# Changelog
+
+What changed in each release, newest first. Each release's page
+([Releases](https://github.com/dan335/camcraft/releases)) has the downloads and
+the same notes at more length.
+
+## Unreleased
+
+- **A setup can be posted as one program.** A setup's Programs, on its Post
+  tab (`programs` in the job file), is *One for the whole setup*: one file
+  named for the setup, every operation in it in order, the tool changed
+  inside it where the next operation's tool is another; or *One per
+  operation*, as before. A setup made new in the app is one for the whole
+  setup; a job file that does not say is one per operation, so every job
+  already saved posts exactly what it did. Between two operations the tool
+  always goes straight up clear of everything first, even when the tool
+  stays the same; then, for another tool, the spindle stops, the tool is
+  changed, and the work offset and spindle are set, as at the start of every
+  program; for the same tool the spindle keeps turning, its speed set again
+  only where it differs. The one program is read back and checked as each
+  operation's own program is, each operation against its own path, and a
+  test holds every example job's operations in it to their own programs,
+  move for move. Every built-in post writes it
+  ([decision 0074](docs/decisions/0074-one-program-for-a-setup.md)).
+- **Masso block numbers stay within five digits.** After `N99995` the
+  numbering starts again from `N10`; before, a long program numbered on (a
+  user's part as one program reached `N129285`, the example's roughing
+  `N1524760`). Only the block
+  numbers past the first `N99995` change: the example job's two programs,
+  roughing and finish, are the held programs that reach it. Other profiles
+  are as they were; a profile of your own can say the same with
+  `numbering.highest`.
+- **No block that moves nothing.** A straight move to where the tool already
+  was, as rounding leaves after some arcs, was written as a block with a
+  motion word and perhaps a feed but no axis (`N65 G1 F1270.`): fifteen of
+  them in the roughing of a user's part. Such a move now writes no block;
+  the next block that moves says its own motion and feed. What every program
+  does, read back, is the same; seven of the held programs lose 1 to 18
+  such lines each.
+- **What adaptive clearing leaves is said honestly, and a level cut short
+  fails.** A piece left no thicker than the radial stock the operation is to
+  leave (and never less than the job's tolerance) is the finish's to take
+  anyway: CC248 now tells such pieces apart, how many and how much, and does
+  not count them as left, and the scorecard's "complete" follows. With no
+  stock to leave nothing changes. On a user's bowl and a user's part, each
+  read incomplete for a crumb within the stock, they now read complete. A
+  level that ends on a bound on its work (50,000 passes, 20,000,000 steps,
+  or 64 passes in a row that cut nothing) now fails the job's checks, CC115,
+  with how much it left and where: such a program is not to be run. 0.14.0
+  ran one level of a user's part to the pass cap, left a band 12 mm wide and
+  said all checks passed; no part measured here reaches a bound now. No path
+  or feed changes
+  ([decision 0066](docs/decisions/0066-adaptive-clearing-without-hacks.md),
+  amended).
+- **Adaptive clearing feeds a cut that takes more than the load slower.**
+  Each cutting move of a pass, and of a way along material narrower than the
+  tool, is read as it is made for the width it takes along itself, the area
+  it newly takes out of the material over its length; where that is more
+  than the load, its feed is the feed you set by the load over that width,
+  so it removes no more a minute than a pass at the load. It is always on,
+  only ever lowers a feed, and needs no setting or machine; the path is the
+  same, only feed words change. On a made-up part with two bites over the
+  limit, both are now fed at half the feed and no longer cut faster than the
+  set cut; on a user's part the hardest stretch went from 2.2 times the set
+  cut's removal a minute to 0.78. The lowest feed in any program measured is
+  a fifth of the feed set, on a stretch of 0.03 mm at a pocket's corner.
+  Over every test part, the held jobs and a user's bowl and part, the time
+  on the owner's machine model grows 1.0%, most of it on a part cut at a
+  fortieth of the tool, whose passes took 0.175 mm where the load is 0.15
+  and are now held to it (17% longer); programs grow up to 28%. Entries are
+  held by their depth a lap already, and the ways a pass is stayed down to
+  by are not read. The held dish, grain dish, 3D test part and slotted job
+  post new feeds, their hashes recorded anew
+  ([decision 0070](docs/decisions/0070-feed-from-the-cut.md), amended).
+
+- **Adaptive clearing can feed thin cuts faster, to try.** With
+  `feed_from_cut = true` on an adaptive operation (off by default; not yet
+  in the app), each cutting move narrower than the load is fed faster, as
+  far as brings the chip each tooth takes back to what a pass at the load
+  takes at the feed you set, and no further, and no faster than the
+  machine's top speed where the setup's machine says how it moves. Entries,
+  slots, links, moves through air and anything as wide as the load or wider
+  stay at the feed set, and nothing is slowed; the path is the same. On the
+  owner's router, as its run-time simulator times it, a user's bowl's
+  roughing is 10.8% faster and the made-up parts up to 10.2%, most 0% to 3%;
+  each raised move carries its own feed word, so programs are longer (the
+  bowl's by 12%). It needs the setup's machine to say how it moves: without
+  one every feed is as set, and the run says so. Where a pass is stayed down
+  to across what is already cleared, the stretch of the way that camcraft's
+  record of the material vouches is clear of everything, the part included,
+  goes at the machine's fastest feed, which a machine may now limit with
+  `fastest_feed` (a machine that jolts at its top speed lowers it); no move
+  fed so met material when the cut was simulated again on every test part,
+  a few seconds saved on most and 70 s on the largest. Nothing has been cut
+  with it yet. The scorecard now also gives each operation's chip against
+  what a pass at the load takes
+  ([decision 0070](docs/decisions/0070-feed-from-the-cut.md)).
+- **Adaptive clearing cannot start the same pass for ever.** A pass that
+  takes no more than the record's tolerance, the sliver over the length it
+  went engaged, now gives up its start as a pass that cut nothing does, so
+  the level does not start it again. Steerings tried and rejected ran a
+  level to its cap on passes by starting one such pass over and over; on
+  today's steering it arises once over every proof part, a user's bowl and
+  the held jobs: one pass at one level of the busy level, 14 points that
+  took 0.047 mm², which is gone. No held program changes
+  ([decision 0066](docs/decisions/0066-adaptive-clearing-without-hacks.md)).
+
+## 0.14.0 — 2026-11-30
+
+- **Adaptive clearing steers by the width of its cut.** Each step is
+  turned until the width of the cut it takes, square to the way it goes, is
+  the optimal load, where before it was the arc of the tool's edge in
+  material. For a cut beside the tool the two are the same; with material
+  ahead, as where a pass turns into a corner or starts, the same arc is a
+  wider cut, past the limit. Over the proof parts and the held jobs the
+  places where a pass took more than twice the load go from 87 to 5 (the
+  full sheet, read too coarsely to tell, aside); the held slotted job's 48
+  go to none. Worse: a fin's roughing newly leaves a crumb 0.08 mm wide, a
+  free ring 0.1 mm² it could reach, and passes beside material thinner than
+  the load go round on the spot more often; most parts are a little less
+  efficient, the held slotted job's roughing 6 % longer on the owner's
+  machine model, a user's bowl the same within 0.1 %. Every adaptive
+  program changes: of the held jobs, the roughing of the dish, the grain
+  dish, the 3D operations and the slotted job, their hashes recorded anew;
+  the held rail jig, sheet and passes jobs post the same programs
+  ([decision 0073](docs/decisions/0073-steer-by-the-width-of-cut.md)).
+- **A grain finish.** A new finishing operation
+  (`strategy = "grain-finish"`, a working name) cuts a bowl as its inside
+  is commonly cut with a bowl bit: the ground gentler than its split, 22.5°
+  to start, by lines along the stock's grain, back and forth, then each ring
+  of steeper ground by a 3D spiral of its own, starting along the split over
+  the lines' ends. On made-up dishes and a tray the floor and slopes go from
+  12% to 25% along the grain to 65% to 85%, and on a user's bowl from 37% to
+  45%, the walls as before, at between 10% less and 18% more time on the
+  machine. It takes its grain from the stock's material and refuses, cutting
+  nothing, where the stock gives none (CC113) and where its steeper ground is
+  no ring round gentler ground (CC114), saying where and what to try. It is held whole on the
+  made-up dish (`fixtures/jobs/grain.camcraft`); no other program changes. The
+  app offers it among the 3D finishes, after the 3D spiral, its split beside
+  its turns' way round
+  ([decision 0067](docs/decisions/0067-grain-finish.md)).
+- **3D Spiral ends its ground evenly where its area's edge runs across the
+  foot of a wall.** Where the edge ran on a level floor just beside a steep
+  wall, the surface ended in spikes up to a lattice edge long, and the
+  spiral's turn along the edge followed each out and back: on the held grain
+  dish's inside ring it turned sharply at 108 places, by 169° at the most,
+  and went back round its middle at 3; now at none, with no gouge. The held
+  grain job's finish changes, 5,320 mm fed where it was 5,329, 192.4 s on
+  the machine by the run-time model where it was 194.6; no other held
+  program changes, the 3D spiral's held dish among them
+  ([decision 0051](docs/decisions/0051-one-spiral-that-follows-the-edges.md)).
+- **Adaptive clearing's ways in take no more than a pass.** A helix's turn,
+  a slot's lap and a ramp's lap now go down no more than the load by the
+  level's depth over the width the entry cuts across (the tool's diameter
+  for a slot or a ramp; for a helix, the ring its turn cuts over the turn's
+  length), and no steeper than before. At a light load that is many shallow
+  turns: the light pocket's helix goes down 0.125 mm a turn where it went
+  0.59, and its bites over the limit go from 15 to 4; the held slotted job's
+  slots 1 mm a lap where 2. Slower where the ways in took more than a pass
+  (the held slotted job's roughing 25% longer on the owner's machine model),
+  the same where they did not (a user's bowl within a tenth of a percent)
+  ([decision 0072](docs/decisions/0072-an-entry-takes-no-more-than-a-pass.md)).
+- **The checks run while working take a third of the time.**
+  `scripts/check.sh` and `--since main` now leave to the full run (`--all`,
+  `scripts/check.ps1`) the 49 tests that take ten seconds or more on their
+  own, most of them whole jobs, and the seven golden ones: for
+  a change to camcraft-core they took 1,205 s and 1,221 s on the owner's PC,
+  and now 375 s and 477 s. The full run runs every test it ran before, the
+  same 1,714, and every ignored test but the measurements named in
+  `scripts/by-hand.txt`; its determinism gate reads what the test gate ran
+  rather than building every crate a second time to run those tests again.
+  The full run also runs the examples in the API documentation, which no
+  gate had run. A failing test no longer keeps the other crates' tests from
+  running, and each gate's time is in the summary. No program changes
+  ([decision 0068](docs/decisions/0068-an-everyday-run-and-a-full-run.md)).
+- **3D Spiral cuts a round dish exactly centred.** It refused one as a
+  floor of two peaks, the two named a sixth of a millimetre apart beside
+  its centre: where the lattice does not fall on the centre, the surface's
+  vertices there make two highest points of the floor's one smooth peak, a
+  thousandth apart in a field of 128. Over 40 squares and 40 discs round
+  each of two such dishes, floor radii 5 and 8, 144 of the 160 areas were
+  refused this way. Now what is inside the floor's last turn, which is one
+  closed loop, is its one peak, and the spiral goes round it: 158 of the
+  160 areas cut as one spiral, its centre within 0.12 mm of the dish's,
+  and the two left, discs whose edge falls just where the tool leaves the
+  part, are refused for peaks round their edge. A second peak or a saddle
+  outside the last turn is refused as before, and a job that ran before
+  posts the same program
+  ([decision 0051](docs/decisions/0051-one-spiral-that-follows-the-edges.md),
+  amended).
+- **Adaptive clearing is scored by what it is for.** Where a run reads what
+  its tools meet (`--chips`, and the app always), each adaptive operation
+  gets two lines of the run's report: whether no move cut more than the
+  limit (its largest cut's cross-section against the load's and the limit's,
+  entries and slots included, and the most arc at a level), whether it left
+  nothing it could reach and how even the stock it left on the part is,
+  measured square to the part's surface rather than as a height, and
+  whether any guard changed the path; then its efficiency (what it removed,
+  over its load by its stepdown by its feed, over its time), at the feeds
+  asked and on the machine where the setup has one, where its time goes by
+  how hard the bit works and by kind of cut, and its chip against the chip
+  asked of a tooth. The figures describe and decide nothing; no program
+  changes ([decision 0069](docs/decisions/0069-what-adaptive-clearing-is-for.md)).
+- **A finish leaves a wall sideways, not up along it.** A finishing pass
+  was left, and entered, along an arc in its upright plane, turning to
+  straight up: right off a floor, but off a wall the tool rose the wall's
+  height with its side on the finished surface, likely to mark it. The arc
+  now turns to the part's normal where the pass ends or starts, away from
+  it: straight up off a floor as before, sideways off a wall, between on a
+  slope, so the tool goes up with the lead radius of room beside it. On a
+  user's bowl, finished by the 3D spiral, the ball now rises from the foot
+  of its outside wall with 0.97 mm beside it where it had 0.02. Where that
+  arc would reach the part or end in the material, the upright one is taken
+  as before; the run's line says how many leads went off the part and how
+  many went upright for want of room. Every finish over the part, Contour
+  and Ramp take it; a trace's and the 2D operations' leads are as they were.
+  A finish's link across and down to the next pass now goes across at the
+  higher of its two ends, no lower than where the cut ended, so a lead that
+  ends low or a lead-in that starts high does not make it lift: no program
+  lifts more than before, and one held job lifts 69 times where it lifted 75.
+  Their programs move; no check's result changes and none gouges
+  ([decision 0065](docs/decisions/0065-leads-off-the-part.md)).
+- **Adaptive clearing gets in more simply.** Where the helix asked for has no
+  room, it is the largest that fits rather than half and half again. A slot
+  down an area's middle starts its ramp at the end of its line nearest the
+  tool wherever the tool's place is known: the held slotted job crosses
+  56 mm to its slots where it crossed 115, a user's bowl 710 where it
+  crossed 902. Whether an area is fit for a slot is decided exactly, by
+  whether clearing has made a hole in it, rather than by shares of the
+  tool. Programs move: the roughing of the held 3D test part and slotted job
+  ([decision 0066](docs/decisions/0066-adaptive-clearing-without-hacks.md),
+  amending [0036](docs/decisions/0036-adaptive-levels-order-and-entries.md)).
+- **Adaptive clearing's links stay down wherever a way round is clear, and
+  keep off the material.** A way round what stands between gave up after 400
+  legs or among 64 corners and lifted: on a cone with a fine stepdown 23 of
+  its 24 lifts were so, and 22 on a level of 42 islands. Now every corner
+  within the length allowed is tried, and the search ends because they are
+  few, not because a count runs out; a curve's corners are as many as keep
+  the way round it within the precision the region is drawn to. A link
+  could come to nine tenths of the tool's radius of the material anywhere;
+  now it keeps the tool off it, but as near as its own end is where a pass
+  starts in thin material. Lifts: the cone 24 to 1, the islands 24 to 1, a
+  rounded pocket 17 to 3; a link that came 0.27 mm into the tool's reach is
+  refused, and a few more lift for it. Programs move: the roughing programs of the
+  held dish, 3D test part and slotted jobs, recorded anew on Windows and Linux
+  ([decision 0066](docs/decisions/0066-adaptive-clearing-without-hacks.md),
+  amending [0007](docs/decisions/0007-adaptive-clearing.md)).
+- **Adaptive clearing's fine levels no longer fall a hair below the level
+  above.** They came up from each level a fine stepdown apart, and the last
+  fell wherever it fell, as close as a hair below the level above: a level
+  of passes over the terrace for nothing worth one, 0.133 mm below it on a
+  user's bowl. They are now spaced evenly up to the level above, as they
+  already were up to a flat face. Programs with a fine stepdown move where
+  it does not divide a slab whole; none of the held ones has one
+  ([decision 0066](docs/decisions/0066-adaptive-clearing-without-hacks.md),
+  amending [0036](docs/decisions/0036-adaptive-levels-order-and-entries.md)).
+- **Adaptive clearing tells what it left, and where.** What the tool could
+  reach and left, worth a pass by the job's tolerance, is now a note, CC248,
+  with each level's leftover: how much, how wide at its widest, a point in
+  it, and why it was left (narrower than the tool with no way along it, no
+  room to go down into it, cavities not machined, or a bound reached). It
+  was a run warning, and only above 1 mm². A guard, cap or fallback that
+  changed the path, a pass ended going round on the spot or a way round given
+  up at a cap, is a note too, CC247, with how often and where it was first
+  hit. Neither fails a job. Where adaptive clearing would need more levels or
+  tiles than it is bounded to, it now refuses, saying so, where it stopped
+  short. No program changes
+  ([decision 0066](docs/decisions/0066-adaptive-clearing-without-hacks.md)).
+- **Adaptive clearing says which of its guards bit.** Every place in it
+  that changes the path when it is hit, a guard against going round on the
+  spot, a cap on a search, a threshold that refuses or shortens a step, or
+  a fallback taken where the first way failed, is now counted as it is hit,
+  and the run's log has a line for each adaptive operation naming those
+  that were, with what it could reach and left, now as a volume too, and
+  the most a step of its steering took on against the load's angle and the
+  limit. Made-up parts, each built to provoke one of them, and a
+  measurement that runs them and the held jobs and prints a table, are the
+  baseline the rework of adaptive clearing is judged by. No program changes
+  ([decision 0066](docs/decisions/0066-adaptive-clearing-without-hacks.md)).
+- **A slot's laps no longer read its walls as the depth of their cut.**
+  The chip reading counted a wall beside the tool toward a cut's depth
+  where a later pass took it, so the laps of a slot down an area's middle,
+  which run between walls the passes widening it take next, read the
+  slot's whole depth, and CC239 noted them as full-width cuts that deep: on
+  a user's bowl, 86 moves read 5.7 mm deep while each took at most 2.1 mm.
+  A wall beside the tool is now never the depth of its cut, and a
+  full-width cut is as deep as what it takes stands across its whole width,
+  so a lap reads its own layer; a slot truly cut full width and deep is
+  still noted. CC239 no longer notes anything on the held slotted job (3
+  before), the held dish (8, its helixes), or that bowl (86). The depth
+  classes, the Info panel's cut row and the colour by depth no longer read
+  the walls beside the tool either. No program changes
+  ([decision 0054](docs/decisions/0054-the-chip-a-tooth-takes.md)).
+- **A slot along a line goes down no more than its stepdown in a lap there
+  and back.** A slot down an area's middle that does not close is ramped
+  there and back along the line, and its slope was held to the stepdown over
+  one way along; but the tool passes a place again only after going to the
+  end and back, so as it came to each end it met twice the stepdown across
+  its whole width, at the cutting feed since slots are fed by their slope.
+  A lap is now there and back, and the deepest layer anywhere along the slot
+  is no more than the stepdown. On a user's bowl its open slots, which met up
+  to 1.44 times the stepdown, meet at most 0.99 of it, for half a percent
+  more time; no held program moves
+  ([decision 0063](docs/decisions/0063-a-slots-ramp-fed-by-its-slope.md),
+  amended).
+- **A model or stock in use can be removed.** *Remove* on a model a setup
+  machined or a stock was built round did nothing that could be seen: it
+  was refused, and the refusal went to the log, which is closed unless
+  opened. Now it removes it, taking it out of every setup and stock that
+  names it, with every pick on it, as one edit that one undo puts back
+  whole, and the log says what it was taken out of. The Edit menu names
+  such an edit for the model or stock, where it said *several edits*; a
+  model renamed or copied is named so too. A stock in use is
+  removed the same way. Taking a model out of a setup with the x on its
+  Parts tab now takes the picks on it in that setup with it too: they were
+  left behind, and the setup would not run until they were picked again.
+  No program changes.
+
+- **The kinds of machine a motion starts from can be told apart.** A
+  machine that does not say how it moves now shows each kind laid out to
+  compare, lightest built first: its name, by how the machine is built and
+  driven, machines of the kind as examples, its top speed and acceleration
+  across and in Z in the units showing, and where its figures come from. A
+  fourth kind is new, a fast gantry router with ball screws, such as the
+  Onefinity Elite, with figures fitted from timed runs of one; the others are
+  a light router driven by belts (such as the X-Carve), a router driven by
+  lead screws (the LongMill) and a heavy cast-iron router with ball screws
+  (the Tormach 24R, once called the desktop router). Once chosen, the card
+  says which kind the figures started from, and that a machine's own come
+  from its controller's axis settings
+  ([decision 0053](docs/decisions/0053-how-a-machine-moves.md), amended).
+  Nothing gets figures unless a kind is chosen; job files are as they were.
+- **A tool changer's spindle body is checked above each tool's holder, and
+  one is built in.** On a machine whose tools sit in holders of their own,
+  its nose is the spindle's body above the holder's gauge line, and is
+  checked, avoided and drawn standing on each tool's holder; before, only the
+  holder was. A new System machine, a 4 HP ISO30 ATC spindle, has its body
+  from the 3D model its seller publishes of the AV40S. The Nose tab's
+  **Start from…** lists collet spindles, then tool changers, each saying on
+  hover what it is. No built-in machine had a body above a holder, so no job
+  that names one checks or cuts differently; one written by hand with a
+  tool changer and a nose is now checked with it
+  ([decision 0021](docs/decisions/0021-shank-and-holder.md), amended).
+
+- **A new adaptive operation cuts deep and narrow, with a preset too.** A
+  preset's stepdown, how deep its bit may cut full width,
+  became a new adaptive operation's stepdown: with the System library's
+  1/4" bit in hardwood, 1.6 mm levels at 40% of the bit. Adaptive now keeps
+  its stepdown as deep as the flutes allow, its load the width at which that
+  depth takes the preset's full-width cut's cross-section (11% of the bit in
+  hardwood, 22% in softwood), its fine stepdown on at the preset's depth so
+  the finish is left no more than today's roughing leaves it, and the
+  preset's depth the most its slots and helixes go down a lap. At the
+  preset's feed it takes two and a half times the material a minute it did;
+  on a user's bowl the roughing's time at its feeds is 62% of what it was,
+  leaving the finish the same. Without a preset, a hardwood full-width cut
+  a quarter of the bit deep is taken, which is gentler, and slower, than the
+  0.4 of the bit at full depth a new operation had. A saved job reads as it
+  did ([decision 0064](docs/decisions/0064-how-deep-and-how-wide-adaptive-cuts.md)).
+- **Adaptive clearing feeds a slot down an area's middle by its slope.** A
+  slot went down a little each lap round its area, a shallow ramp, and all of
+  it, with its lap at the level, was fed at the ramp feed: on a user's bowl,
+  whose ramp feed is its plunge feed, two thirds of the roughing's time. It
+  is now fed at the cutting feed, but never going down faster than the
+  plunge feed; and it comes down through the air above the material at the
+  ramp angle, the most a lap goes down kept for the material, so the safe
+  distance no longer costs a lap at the shallow slope. On the bowl the
+  roughing's time at its feeds is about half what it was, taking off the
+  same material; the held slotted job's is 29% shorter. Helixes and other
+  ramps are as they were
+  ([decision 0063](docs/decisions/0063-a-slots-ramp-fed-by-its-slope.md)).
+- **A lift that could have stayed down is measured to where the tool comes
+  back to the material.** A lift onto a ramp or plunge that cuts, as a slot
+  cut by ramping along its middle is, took the ramp's cutting into its
+  time, minutes of it, and was asked whether going straight across would
+  have cut anything all the way to the ramp's far end. A lift now ends
+  where the tool meets the material again: the start of the next move that
+  is not a plunge or a ramp, or partway down the first plunge or ramp that
+  meets material. Its time is what staying down could have saved at most,
+  with no cutting in it, and it is asked straight across to there, at the
+  higher of where it left and where it comes back to the material. On the
+  example with a machine, the roughing's lifts that could have stayed down
+  go from 82 of 320, taking 10:38, to 107 of 320, taking 8:24 (CC243). The
+  Analyze tab no longer counts lifts not asked: every lift is asked.
+- **An entry is noted as fed down from too high only by more than the
+  program can state.** An entry read a micron and a quarter over the safe
+  distance was noted, with *the highest 2.00 mm*. CC242 now notes an entry
+  only past the safe distance by more than the reading can tell, a micron,
+  and than the program can state, a step of its last place, and prints the
+  height to as many places as tell it from the limit
+  ([decision 0058](docs/decisions/0058-does-the-path-make-sense.md)). No
+  program changes.
+
+- **Adaptive clearing takes a strip beside a slot in a pass, not dozens.** In
+  a closed channel barely wider than the bit, slotted round its middle, the
+  strip left on each side was taken a couple of millimetres a pass, each pass
+  linked to the next: with its step grown long running straight, a pass that
+  turned onto the edge of the room the bit has found every heading it tried
+  leaving that room, and ended. A step that finds no way on is now halved
+  and tried again before the pass ends, and a pass along such a strip
+  follows the room's edge whole rather than in pieces. On a made-up channel
+  the strips are taken in 2 passes where they took 49; in the held slotted
+  job the roughing has 44 passes where it had 58, 22 rapids where it had
+  28, and is 3% shorter fed, taking off the same material. No other job's
+  program moves
+  ([decision 0062](docs/decisions/0062-a-step-longer-than-the-room.md)).
+- **Playback and Analyze are greyed out until there is something to play.**
+  A setup not yet generated no longer says it plays back once it is; its
+  Playback and Analyze tabs are faded and take no click. One generated before
+  the setup changed still says it is out of date.
+
+- **Two cuts side by side.** *Keep to compare* on the Analyze tab holds its
+  reading; change the job and make it again, and the tab shows kept against
+  now: every figure in three columns with the difference, now less kept,
+  and each graph drawing both, the kept as a dotted violet line. The kept
+  reading outlives runs and edits, is never saved, and goes with *drop* or
+  when the job closes. Two operations read can be set side by side, the
+  first against the second, the same way. A difference is a number with its
+  sign; nothing is coloured better or worse. Two operations side by side
+  each run over their own whole length. Figures that apply to nothing read,
+  a finish's depth on a roughing, which side where no direction was asked,
+  are left out
+  ([decision 0059](docs/decisions/0059-two-cuts-side-by-side.md)). Going to
+  a move, from the tab, the checks window, a mark or a steep descent, now
+  frames it with what is round it.
+
+- **Does the path make sense.** From what each tool meets as it cuts, every
+  operation is measured for what a person checking it would ask about, a
+  section of its own on the Analyze tab: what each helix or ramp entry took
+  against the tool's own body sunk as deep; how long and how far each kind of
+  move is fed through air; how far entries are fed down before they meet
+  material; lifts, and those that could have stayed down; the time with the
+  material on the tool's right, climb, or its left, conventional; turning
+  back in material, a figure only, as an offset pocket turns back at every
+  ring by design; a finish cutting deeper than its bit; and the share of
+  the time at the entry feeds. Past a limit the job sets or the measure's own
+  definition gives, the checks note it, CC241 to CC246, each with its worst
+  move to go to; a note never fails a job, and no program changes. The
+  command line notes them with `--chips`
+  ([decision 0058](docs/decisions/0058-does-the-path-make-sense.md)).
+
+- **Analyze: what a cut does, over all of it.** A third tab beside Setup and
+  Playback plays the setup back as Playback does and fills the panel on the
+  right with what the operations read do: the operation selected in the
+  tree, others picked with a button each, or the whole setup. Figures first:
+  the time on the machine and at the feeds asked, how far it feeds, how long
+  in material and in air, how the time cutting splits between a chip thin,
+  in the window and thick, the largest chip, the deepest cut and how far it
+  cuts full width, its entries down a helix, a ramp or straight down, its
+  lifts, and the material removed. A line says what is read and whether the
+  tree or the tab's buttons chose it. Then graphs on one time axis, the
+  playhead through them all: the chip with its window, the speed reached
+  against the feed asked, the depth and width of cut, the removal a minute
+  and the height, each pixel's least to most drawn faint and its mean as a
+  line; click or drag to move the playhead, hover to read them. The removal
+  a minute, here and on playback's Info tab, is taken over a quarter of a
+  second of cutting at least: a move of a moment carries a whole simulated
+  cell, and alone read hundreds of cm³/min. The Info tab says a cut's width as
+  *49% of the bit wide*.
+  Then the time cutting by chip thickness, and what the checks found, each
+  with *show me*. Nothing of it fails a job, and no program changes
+  ([decision 0057](docs/decisions/0057-the-analyze-tab.md)).
+
+- **Your machines have a library of their own, as your tools do.**
+  **View → Machine library** lists your machines and, under them, the
+  built-in ones as System machines, which can't be changed and are copied
+  out of. A machine is edited in place: its description and spindle, whether
+  its tools sit in holders of their own, its nose as segments with a drawing
+  of it holding a bit for scale, and how it moves. A nose can start from a
+  System machine's and a motion from a kind of machine, so nothing needs
+  measuring first. The library saves itself as you edit, beside the tool
+  library (`machines.toml`), with undo and redo. A setup's *Machine* row on
+  its Post tab now offers the job's own machines, yours and the System ones,
+  and copies the one chosen into the job, never linking it, as a tool is
+  copied: change a machine in the library and a job takes the change when it
+  is chosen again. Job files are as they were, and no program changes
+  ([decision 0055](docs/decisions/0055-a-library-of-machines.md)).
+- **Playback says what the tool does under the playhead.** Every run in the
+  app now reads what each tool meets as it cuts, and playing back, the panel
+  on the right has two tabs: *Properties*, the panel for what is selected in
+  the tree as it always was, and *Info*, shown first, which says of the move
+  under way: its operation and tool; its kind, and which move it is of how
+  many; the
+  fastest the machine gets to of the feed asked, where the setup's machine
+  says how it moves; its chip against the window its bit wants, with a small
+  gauge of thin, in the window and thick; how deep and how wide a share of
+  the bit it cuts; how much material the simulation takes on it a minute;
+  what the stock is made of, whose window the chip is held to, and that it
+  is taken to be hardwood where the stock does not say; the time; where the
+  tool is; and what the checks found there. Nothing of
+  it lies over the view, and its rows keep their places as it plays. The
+  Analyze tab has the same at its top, under a header that folds. In air it
+  says so; a tool that does not say its flutes, or an operation with no
+  spindle speed, says why it has no chip. *Colour by*, in
+  the Show panel, colours the toolpaths by the chip, the speed reached
+  against the feed asked or the depth of cut, with a legend, as well as by
+  the kind of move; moves in air are faint, and the classes to look at first
+  are drawn wide. What the checks found at a move is marked on the path, and
+  a click on a mark takes the playhead there. How deep a cut is now comes only
+  from what the tool cuts: a wall it runs beside, or one a pass stops short of,
+  no longer counts, so CC239 names far fewer full-width cuts, and none deeper
+  than what each takes. A depth is past a line only by more than the reading
+  can tell, a micron, so a 3 mm cut on a 6 mm bit is not a CC239 slot and is
+  coloured *a quarter to half the bit*; a chip is out of the window only by
+  more than it is known to, and the Info tab prints it to as many places as tell
+  it from the window's end. Nothing of it fails a job, and no program changes;
+  generating takes a quarter to three quarters longer
+  ([decision 0056](docs/decisions/0056-what-the-tool-did-in-the-app.md)).
+- **A stock can say what it is made of, and which way its grain runs.** Its
+  panel has a Material card: the kind (softwood, hardwood, plywood, MDF,
+  hard or soft plastic), the wood from a short list of species or its
+  density typed in, and the grain along X, along Y or at an angle, drawn
+  faintly on the stock's underside in the view, under the part and the
+  paths. In the job file it is the stock's
+  `material`. The chips, on playback's Info tab, *Colour by chip*, the
+  Analyze tab, the run's report and CC238, are held to a bit maker's chart
+  for that kind of material, and say which; a stock that does not say is
+  held to hardwood's, as before, and now says it is assumed. Soft plastics
+  have no chart, and their chips are not measured. Where the grain is given,
+  a new note says how much of an operation cuts a wall conventional against
+  the grain, where tear-out is likely, and where the longest such stretch is
+  (CC240), marked on the path and on the Analyze tab like the other notes;
+  climbing it presses the fibres in instead. It is a flag, not a prediction.
+  A material changed reads the setup again keeping every toolpath: nothing
+  is worked out again and no program changes, and a job that says nothing of
+  its stock's material runs as before
+  ([decision 0061](docs/decisions/0061-what-the-stock-is-made-of.md)).
+- **Adaptive clearing no longer goes down a helix, again and again, into
+  material that is hardly there.** On a user's bowl it went down ten helixes
+  in a row at one level, each into a strip under 5% of the tool's width,
+  each bore holding under 2% of what a full one would. A flat face had two
+  levels less than a micrometre apart, one at the height the model says and
+  one at the face's top found from its triangles; the lower could not go
+  over the face and left the higher only a strip of stock over it. A flat
+  and a peak within a tenth of the tolerance are now one level, the higher,
+  as flats among themselves already were. And nothing narrower than the
+  tool is gone down into any more: it is taken along from the side, staying
+  down where the way is clear, or left where it is too thin to be worth a
+  pass. On the bowl the roughing has no helixes where it had 10, 38% fewer
+  passes and 36% fewer rapids, and takes off the same material. Adaptive
+  programs that had such levels or strips change; of the jobs held to
+  recorded programs, the 3D test part's roughing does
+  ([decision 0060](docs/decisions/0060-going-down-only-where-it-is-worth-it.md)).
+- **The Settings window is laid out so it reads at a glance.** Its second
+  unit, inches, was drawn over the Generate setting, and the Themes folder
+  button over the setting below it; now each setting's controls sit on one
+  line, the four settings stand well apart, the note that jobs and programs
+  stay in millimetres is under Units, and the window has room inside its
+  edge. The settings, and what they do, are the same.
+
+## 0.13.1 — 2026-11-25
+
+- **A run can say what chip each tooth takes, and where it is thinner or
+  thicker than the bit wants.** Asked (`camcraft job --chips`), as each
+  operation is cut into the simulated material, what of the tool is in
+  material on every move is read, and the
+  chip each tooth takes there worked out at the speed the machine reaches,
+  where the job says how it moves, or at the feeds asked where it does not.
+  After each operation's line the run's report says what share of its time
+  and length in material cuts a chip below, inside and above the window a
+  maker's chart gives for its bit's diameter, and its largest chip and where.
+  A new note says where more than a quarter of the time in material of an
+  operation that clears material, roughing or facing, cuts a chip under the
+  window, where an edge is likely to rub rather than cut (CC238); a finish
+  takes a thin chip by design and is not noted. Another says where a
+  full-width cut goes deeper than half the bit's diameter, where chips have
+  no way out but up (CC239).
+  Nothing to enter: the tool's diameter and flutes and the spindle speed are
+  the job's; a tool that does not say how many flutes it has gets no chips,
+  and the report says so. These are flags, not predictions, and no program
+  changes. It is read only when asked, since it makes a run a fifth to a half
+  longer on 3D finishing
+  ([decision 0054](docs/decisions/0054-the-chip-a-tooth-takes.md)).
+- **A job with slot clearing on and a negative `slot_width` is no longer
+  refused.** The setting is read and kept as written and does nothing since
+  the slot became the tool's width
+  ([decision 0052](docs/decisions/0052-open-an-area-along-its-middle.md)), so
+  no value of it is a reason to refuse a job.
+- **`bash scripts/check.sh` checks the crates a change can affect on Windows
+  too.** Run with no options or with `--since`, it stopped where `python3` is
+  Windows's stand-in that only says Python is not installed, and where it did
+  find a Python it would have counted every change as one to every crate. It
+  now uses whichever of `python3` and `python` runs.
+
+## 0.13.0 — 2026-11-25
+
+- **Adaptive clearing's slot clearing now opens each closed area along its
+  middle.** Ticked, a closed area is gone into along a slot the tool's width
+  down its middle line, round it where the area is a channel round a part,
+  ramped a little deeper each lap, and then cleared out from it, in place of
+  the helix; before, it cut a straight slot after the helix, which in a
+  curved channel was a short chord. A job that has it on cuts differently
+  now. On a user's bowl, the channel round it went from loops across it,
+  three quarters of the predicted time, to long passes along its walls: the
+  roughing is 60 % shorter by a simulator fitted to that machine
+  ([decision 0052](docs/decisions/0052-open-an-area-along-its-middle.md)).
+  It is off to start, a switch to try. **In the slot the tool cuts its full
+  width, a heavier cut than the rest of the operation:** each lap goes down
+  no more than *Most per lap* (`linking.ramp_stepdown`), or a third of the
+  tool's diameter where none is given. Try it on scrap first. *Slot width*
+  is no longer shown: the slot is the tool's width, and a job that sets
+  `slot_width` still opens and keeps it as written. The run's summary says
+  how many slots were cut.
+- **A machine can say how it moves, and a run then says how long each
+  operation really takes on it.** A job's machine may give each axis's top
+  speed and acceleration and its junction deviation
+  (`[machines.NAME.motion]`), best fitted from a timed run. Each operation's
+  line in the run's report then gives its time on the machine, speeding up
+  and slowing down as it does and slowing for corners and arcs, beside its
+  time at the feeds asked, and a line gives the setup's. A new note says
+  where an operation's cuts go well under the feed they ask for, and what
+  share of them goes at under half of it (CC236); another, where a feed is
+  faster than the machine goes, which is timed at its top speed and posted
+  as written (CC237). The app's machining times are the machine's then too,
+  and its *Motion* group, under *Machine* on a setup's *Post* tab, edits
+  them, shared by every setup on that machine, starting from a kind of
+  machine you pick (a light belt-driven hobby router, one with lead screws,
+  a desktop router with ball screws) whose published figures you then
+  replace with your machine's own. The time is from where each operation's
+  path starts: not the tool change, nor the first approach from wherever the
+  machine is, so a controller's clock reads a second or two longer. A machine
+  that does not say is reported as before, and no program changes.
+- **A 3D spiral follows its boundary exactly where the boundary crosses the
+  part.** Its last turns followed the steps of the grid the surface is
+  sampled on, a third of a stepover in and out all round, and turned sharply
+  at each; on a user's bowl bounded by its outline, with the tool's centre on
+  it, 961 sharp turns were said (CC227). Now the surface ends on the
+  boundary's own line, and the turns beside it follow it smoothly.
+- **Whether a 3D spiral is refused no longer turns on rounding.** Places on
+  the surface the tool rides less than a hundredth of the tolerance from a
+  point of the grid it is sampled on, or from where the surface ends, were
+  kept apart from it, and the spiral's blend over them could put a false
+  peak there on one computer and not on another, or with the part turned a
+  thousandth of a degree. They are that point now. Programs from the 3D
+  spiral and Scallop move by under a hundredth of a millimetre where the
+  surface had such places.
+- **A 3D spiral is said to go back round its middle only where the path it
+  cuts does.** The warning (CC231) read the line drawn across the surface
+  before it is smoothed, and could be given where that line stepped back by
+  a millionth of a millimetre crossing a sliver of the surface, which no
+  program shows. It now reads the path as laid on the part, and each stretch
+  of it that goes back is one place.
+- **A 3D spiral going back round its middle has a check code of its own,
+  and both it and the pieces off the spiral say where.** CC229 was given to
+  two findings; the spiral going back round its middle is now CC231, and
+  each names the first place in the job's coordinates (X, Y and Z) and is
+  at the move nearest it, as the sharp-turn warning is. A spiral's warnings
+  read the same in the run's warnings and in the checks.
+- **Drilling no longer shows *Largest drop while cutting*,** which did
+  nothing there: a drill's feed down is its own. A drilling job that sets
+  `max_cut_step` still opens and keeps it as written.
+- **Scallop and the 3D spiral say when a search stopped at its bound.**
+  New notes say how many places where the ground ends were found only to
+  the bound of their search (CC233), and, for the 3D spiral, steps between
+  its turns found only to theirs, so closer than they need be (CC234), and
+  bands whose flips to Delaunay stopped at theirs (CC235). A new warning
+  says when prisms of the surface the tool rides were left out, a hole in
+  it the passes over it may cut wrongly (CC232); none has been seen.
+- **A fault in camcraft's own work stops the operation and says so,** where
+  it was guessed past before: a level move into the part with nothing found
+  holding the tool there, or a lattice short of what it needs, was taken as
+  machined ground. None has been seen on any job.
+
+## 0.12.0 — 2026-11-24
+
+- **Only the operations reviewed so far are offered: adaptive clearing and
+  the 3D spiral.** The operations are being gone over closely one at a time.
+  Until one has been, the menus that add an operation list it only with
+  *Show operations not yet reviewed* ticked in Settings, in its usual place
+  and marked *(not yet reviewed)*. A job that already has one opens, edits,
+  runs and posts as before, its panel noting quietly that it has not been
+  reviewed yet, and `camcraft post --strategy` takes every strategy, its help
+  listing the reviewed one first and marking the rest.
+- **The 3D spiral's Direction is clockwise or counter-clockwise,** its way
+  round seen from above, where it read climb or conventional, which seemed
+  not to apply when one spiral cuts a wall round a hollow one way and a wall
+  round a boss the other. Each choice says on hover which walls it climbs
+  with the tool's spindle; the job file keeps climb or conventional as
+  before.
+- **The 3D spiral no longer offers slowing down in corners.** Corner feeds
+  take one side of the passes as the material's for the whole operation, and
+  the spiral has it on one side round a hollow and on the other round a boss:
+  round a boss they left the corners that load the tool at full feed. A job
+  that asks for it on a 3D spiral is read as before and cuts at its feed.
+- **Clearer names on the Geometry and Passes tabs.** The boundary's *Tool*
+  is *Tool position*, its choices *centre on boundary*, *inside boundary* and
+  *outside boundary* (it read *reaching in from outside*); *Deepest step cut*
+  is *Largest drop while cutting*, its help saying what it does: a pass that
+  would drop almost straight down further than that ends there, and the
+  tool lifts and comes back in below. The job file's keys and values are as
+  they were.
+- **With smoothing on, the 3D spiral's arcs join tangentially.** Its short
+  moves are fitted with arcs and lines that leave each join in the direction
+  they arrived in, seen from above, where the fit the other strategies use
+  only keeps within the tolerance and leaves a small turn at each join, which
+  a controller with no corner rounding slows for. Smoothing is off unless the
+  job asks, as before.
+- **A new finish, the 3D spiral: one continuous spiral over a bowl, with no
+  links** ([decision 0051](docs/decisions/0051-one-spiral-that-follows-the-edges.md)).
+  Its turns follow the part's edges where they are near them, the edge of
+  the area at the Bottom and both edges of a flat rim, and change shape
+  gradually between, so the middle of a floor is cut in smooth ovals, with
+  no point or line down it, and the rim is crossed without a break. The
+  stepover is a maximum: no two neighbouring turns are farther apart, and
+  where edges come closer the turns close up, so the path is longer than at
+  a constant stepover. It goes from the middle out unless asked to go from
+  the outside in, and round one way, climbing on a wall round a hollow
+  unless asked. It is in the job file (`strategy = "3d-spiral"`), the app
+  (*3D spiral*, after Scallop) and `camcraft post --strategy 3d-spiral`. A
+  floor with two deep places is refused, saying where, and faces to machine
+  or avoid are not offered. Where it crosses a sharp edge that is not a rim
+  flat, as a pocket's corner, it turns with it, and the checks say where
+  (CC227). On a user's bowl it is one pass where Scallop linked its rings,
+  13% longer, and by one model of a controller's planning it runs in 5.5
+  minutes where Scallop's program takes 6.1, slowing below half feed in 49
+  places where 388; it takes 56 s to work out where Scallop takes 35.
+  `fixtures/jobs/dish.camcraft` roughs a made-up dish and finishes it with
+  one, its programs held byte for byte.
+
+- **Scallop's rings run smoothly down steep ground and on down beside the
+  part** ([decision 0050](docs/decisions/0050-the-tool-surface-from-exact-crossings.md)).
+  Scallop measured its rings over a heightmap of drops from above, which
+  puts a wall a whole cell wide and, where the tool leaves a bulging part,
+  turns a hair of facet into tenths of a millimetre of height. Its ground is
+  now the surface of places the tool's tip can be, walls and the flank
+  beside the part faces of it, built from exact drops and exact level moves
+  and cut at the Bottom. The rings down the flank are the field's own, so
+  there are no level rings below where the tool leaves the part; outside in,
+  those wholly down the flank are cut first, from the top down, to the level
+  cut at the Bottom, which the surface knows from how it was built rather
+  than from a drop that comes out either way there. Each ring point is
+  dropped where the ground is gentle and found by a level move at its own
+  height where it is steep. On a user's bowl the rings round its outside
+  rise and fall by more than 0.02 mm 16 to 34 times where they did about
+  2,000, with no lifts and 4 to 5% less fed; on `ops_3d` no pass is broken
+  at a wall where 9, and 4 each way, were, and its Scallop feeds 6 to 9%
+  less and outside in no longer has the shank meet the stock. Building the surface makes a run 11 to
+  39% longer on the bowl. Outside in, where the ring at the Bottom and the
+  first over the part's edge are a step apart in height, the tool can still
+  lift between them. The Parallel, Contour, Spiral and Radial
+  programs after a Scallop move where an approach or retract over the stock
+  the Scallop left moved.
+
+- **A link beside the part can rise onto it without lifting**
+  ([decision 0045](docs/decisions/0045-a-gouge-check-on-the-part-itself.md)).
+  A link staying down from a pass beside a wall was refused wherever the part
+  along it reached above its lower end, so it could never climb from beside
+  a wall onto the part; it is now refused only where the tool along it would
+  go into the part, asked exactly as the program's check asks it. The router
+  jig's finish lifts twice less, and one link each in `ops_3d`'s Parallel and
+  the passes job's Spiral, Radial and morphed Spiral is a straight feed where
+  it was a lead-out and a hop.
+
+- **Scallop finds its points round a wall exactly.** Where a ring crosses
+  steep ground, its point at the field's height is found across the slope
+  by a level move at that height to where it first goes into the part, in
+  place of halving on drops to a hundredth of the tolerance. Points move by
+  a thousandth of a millimetre at most but for a few dozen on `ops_3d`;
+  lifts, passes broken and every check are as before, a little less stock
+  is left, and `ops_3d`'s Scallop feeds 0.1% further inside out.
+
+- **A straight move can ask where it first goes into the part**
+  ([decision 0049](docs/decisions/0049-where-and-how-the-tool-touches.md)).
+  The first touch counts the tool standing on a floor at its level as
+  touching it, everywhere along the floor; the first entry leaves what it
+  stands on out, and finds where a triangle's own drop first rises more than
+  1e-10 mm above the tip: exactly, to rounding, as looking along the move a
+  ten-thousandth of a millimetre apart finds it, and the tool there clear.
+  The hair is past the rounding of a level face's drop, which a hair of
+  nought is not. Nothing reads it yet. No program changed.
+
+- **Fixed: CC112 could refuse a good move beside an upright face**
+  ([decision 0045](docs/decisions/0045-a-gouge-check-on-the-part-itself.md)).
+  Where the tool, shrunk by the slack, passed an upright face at exactly its
+  radius, to rounding, the check could take the face as one the tool might
+  touch with its tip, and refuse the move as in by as much as the face stood
+  over the tip: a 6 mm ball resting on a face's top edge was called 2.40 mm
+  in where it was the slack clear. 0.11.1 has this fault. The tool is now
+  taken to touch such a face no lower than its rim, as nothing of it is
+  further out. No program changed.
+
+- **The first readers of where the tool touches were tried, and none kept**
+  ([decision 0049](docs/decisions/0049-where-and-how-the-tool-touches.md)).
+  The slope a slope range keeps a stretch by, where Contour and Ramp pull
+  a ring onto the wall, and which sheet Pencil's tool rests on were each
+  read from the new contact instead of the drops they make, measured, and
+  taken back out. A slope from the normal broke Contour's rings where they
+  run round a wall the drop does not see; a level first touch counts the
+  tool resting on a floor at the level as touching it, which Contour's
+  levels at every flat's height are; Pencil, in a little over half the
+  time, found some of its lines up to 0.17 mm from where they were. No
+  program changed.
+
+- **A drilled hole is come down to at rapid onto its R plane**
+  ([decision 0046](docs/decisions/0046-passes-that-know-what-they-are.md)).
+  Every hole of a drilling after the first was come down to its R plane,
+  2 mm over its rim, the last 2 mm at the plunge feed, through nothing but
+  air. A pass can now say that it starts clear of the part, as a hole's
+  does at its R plane, and onto such a start the tool rapids down as far as
+  the material under it allows, feeding only what is left. So with canned
+  cycles on, every hole is called from the same R as the first (`R22.` on
+  the test part, where the rest were `R24.`). Where stock stands over a
+  hole's rim, the rapid still stops the safe distance over the stock, as
+  before. Of the example programs only the sheet's block holes changed: at
+  each hole after the first, that 2 mm is now a rapid.
+
+- **What a pass is told is read**
+  ([decision 0046](docs/decisions/0046-passes-that-know-what-they-are.md),
+  stage C). Where a stage worked out what a pass is from its moves and the
+  pass now says it, the stage reads what it says, and works it out as
+  before only where the pass says nothing. Feed optimisation slows only
+  the corners that turn into the material on the side each pass says its
+  material is on, rather than the side the operation's direction gives
+  every pass. A helix down into a pass turns, and goes down off, that same
+  side. Tabs go on the rings that say they are closed at the deepest level.
+  Ordering by level groups passes by the level each says it is cut at,
+  rather than by the height it starts at. No program changed: wherever the
+  example jobs go, what the passes say is what was worked out. Three
+  stages that tested whether a pass closes were found to ask whether its
+  ends meet, which its moves answer exactly, and are left as they were.
+
+- **A program names the build that posted it**
+  ([decision 0047](docs/decisions/0047-a-saved-job-keeps-its-meaning.md)).
+  The second line of every program, which said
+  `(generated by camcraft -- verify before running)`, now says which camcraft
+  posted it: `(camcraft 0.11.1+a1b2c3d)`, the version and the first seven
+  digits of the commit it was built from, with `.dirty` after them where the
+  build's files differed from that commit, or the version alone for a build
+  made without its repository, as from a source archive. The Centroid
+  profiles write it in capitals with a space for the `+`, which their
+  comments do not hold: `(CAMCRAFT 0.11.1 A1B2C3D)`. A saved job's
+  `written_by` and `camcraft --version` name the build the same way. A
+  profile of your own can name it with `{build}` in its `header` or
+  `footer`, as `{name}` names the program. Nothing else in any program
+  changed.
+
+- **The engine can ask where and how the tool touches the part**
+  ([decision 0049](docs/decisions/0049-where-and-how-the-tool-touches.md)).
+  A drop straight down said only how high the tool comes to rest. Now it also
+  says the point of the part it touches, whether a face, an edge or a corner,
+  the normal of the surface there, and where the tool is held twice, in a
+  crease. A second question moves the tool straight, level or not, and says
+  where it first touches the part: resting on it, or meeting it with its
+  upright side, as against a wall. Both are exact, the second by the gouge
+  check's own search. Nothing reads them yet, so no program changes; they are
+  what slopes, walls, Pencil's sheets and the level bands will be worked out
+  from, in place of differences of drops and searches round a point.
+
+- **Flats are the level planes, and crowns are tops**
+  ([decision 0044](docs/decisions/0044-exact-shapes-from-the-kernel.md),
+  stage 3). The setup's part now knows which face of which copy each of its
+  triangles is, and what each face exactly is. A flat is a face the file says
+  is a plane lying level; a top is where the part stops rising, such as a
+  dome's crown. Flat no longer cuts a ring at the top of a dome or a crown,
+  and the rings at flats after a finish no longer go round one; adaptive and
+  pocket clearing keep their level there, with flat areas on, so a crown is
+  cleared by the rough and not left as a slab. On `ops_3d`, Flat in a job
+  whose rough has flat areas off now leaves the rough's slab on the dome's
+  crown (253 mm³ on the part where 192); with them on, as by default, the
+  rough takes it. An STL model's flats are found from its triangles as
+  before.
+
+- **Each strategy says what its passes are**
+  ([decision 0046](docs/decisions/0046-passes-that-know-what-they-are.md),
+  stage A2). As it writes a pass, each strategy but Scallop now records what
+  it knows of it: whether it closes, whether it runs over the part or round
+  it at a level (and which), which side the material it cuts is on, and for
+  a 2D cut and a drilling which area or hole it is. A fact a strategy cannot
+  state for certain is left unsaid, and nothing yet reads any of it. Every
+  program is byte for byte as before.
+
+- **What a pass is survives everything done to it**
+  (decision 0046, stage B). Ordering, the Top and Bottom trims, the faces
+  avoided, the holder check, tabs, smoothing, corner feeds and linking now
+  carry each pass's facts through to the path a program is posted from. A
+  piece of a pass cut short is said to be open, a pass turned round to cut
+  the other way has its side turned too, and a pass lifted clear of the
+  holder no longer says it lies over the part or at a level: what is no
+  longer true is dropped, never carried. Still nothing reads them, and every
+  program is byte for byte as before.
+
+- **The distance along the surface is true at obtuse corners**
+  ([decision 0048](docs/decisions/0048-the-march-on-any-triangle.md)). The
+  march that measures Scallop's field gave a triangle's obtuse corner the
+  way along its nearer edge, so on a mesh of corners a little over a right
+  angle the distance drifted toward distance along the edges. Each such
+  corner is now split by a virtual edge to a corner found by unfolding the
+  triangles beyond it, and a plane front is carried exactly across them.
+  It is for a ground with real nodes down a wall: on today's grounds nearly
+  every obtuse corner touches an edge bent down a cliff, which is not
+  unfolded, and every program is byte for byte as before. Scallop's report
+  counts what became of the corners.
+
+## 0.11.1 — 2026-11-22
+
+- **Fixed: a program could cut into the part without being refused**
+  ([decision 0045](docs/decisions/0045-a-gouge-check-on-the-part-itself.md)).
+  The only check of the cutting moves compared the simulated material, a grid
+  0.07 mm across on a small block and 0.3 mm on a full sheet, with the part on
+  the same grid, allowing a whole cell. Until now a program could cut away a
+  rib or pin narrower than three cells of that grid, cut up to a cell into a
+  part's outline or a through hole's wall at any depth, or cut a face less
+  deep than a cell, and pass. A new check, CC112, refuses it: along every move
+  the program feeds on, the cutter, shrunk by the tolerance, must keep out of
+  the part itself, with no grid. It is answered exactly, triangle by
+  triangle, with nothing sampled and nothing left undecided. It names
+  the move, where, and how deep, and says when a drill is wider than its hole.
+  Drills, V-bits and thread mills are held to it as exactly as end mills. A
+  chamfer and a thread are cut into the part on purpose as the job declares
+  them, from their picks and settings, no longer from what the strategy
+  reported. CC226 warns where an operation cut into the stock it was asked to
+  leave. The grid check, CC107, still runs, and the material is what it was.
+
+- **Fixed: finishes and links over the part could go a few microns past the
+  tolerance into it** ([decision 0045](docs/decisions/0045-a-gouge-check-on-the-part-itself.md)).
+  CC112 found the rail-jig example's Parallel finish 0.0043 mm past its
+  0.05 mm tolerance, and links over the part 0.0022 mm past 0.01: a span laid
+  on the part was kept when its middle was near the chord, which says nothing
+  of the rest of it. Now every span a finish, a link, a half turn or a helix
+  lays over the part is kept only where the tool along it, shrunk by the
+  tolerance, keeps out of the part, the question CC112 asks, by the same code,
+  and split where it does not. A short span is shown clear from the tool
+  resting at its ends alone, and the linker asks of the way it chose, so a
+  finish takes about as long as before. The programs these lay change a
+  little: of the example jobs held byte for byte, only the rail jig's finish,
+  127 spans that went in now split.
+
+- **A saved job keeps its meaning**
+  ([decision 0047](docs/decisions/0047-a-saved-job-keeps-its-meaning.md)).
+  A job file leaves out every setting at its default, as the app saves it and
+  as a job is written by hand, so a default changed in a later camcraft would
+  have changed what every saved job cut, saying nothing. Now what a file of a
+  format means never changes: a setting it leaves out has the default of its
+  format. Format 1's defaults are recorded, every setting of every strategy,
+  and a test fails when the code's differ, until it is decided what files
+  already written mean by the change. A file of an older format is read as
+  this build's a step at a time, each step writing the old default where the
+  file left it out, and the app and `camcraft job` say it was; the file is
+  left as it is until it is saved. One newer than the build is refused,
+  naming both formats. A saved job says which camcraft wrote it, on the line
+  after its format (`written_by = "camcraft 0.11.0"`), for the person reading
+  it; nothing reads it for meaning, and a file written by hand leaves it out.
+  Format 1 is the first, so nothing reads differently, and nothing a job cuts
+  changes.
+
+- **Fixed: drill cycles drilled where the program was checked not to**
+  ([decision 0046](docs/decisions/0046-passes-that-know-what-they-are.md)).
+  With a post set to write canned cycles (`drill_cycles = true`), the cycles
+  were written from the list of holes the drilling was asked for, not from
+  the path the simulator cut and the checks passed. Two things were wrong.
+  With a holder that could not reach a hole, the program drilled that hole
+  anyway, though the path leaves it out. And under stock standing more than
+  2 mm over a hole's rim, the cycle rapided down into the stock to its R
+  plane, 2 mm over the rim, where the path stops rapiding a safe distance
+  over the stock and feeds from there. No built-in post writes cycles, so no
+  program posted with one was wrong. Now each hole of a drilling's path says
+  which hole it is, the holder check and the linker keep that, and a cycle
+  is posted for a pass of the path only where it is exactly that pass: the
+  same place and bottom, the same pecks, called from where the path stops
+  coming down at rapid. Anything else is posted as its moves. The program is
+  read back against the path's holes, its crossings between them no lower
+  than the path's and no higher than the clearance height. So every hole
+  after the first is now called from 2 mm higher than before, where the path
+  feeds down to it. The drilling's report says which holes were left
+  undrilled.
+
+- **Scallop asks nothing from above of a line of its field**
+  ([decision 0042](docs/decisions/0042-a-view-of-the-part-along-the-surface.md),
+  stage C1). A point of a ring on steep ground is found round the wall at its
+  height wherever the ground under it turns steep, by the triangles either
+  side of it, each by its own plane; a spine's seeds are the corners of the
+  triangles its ring runs through; the mesh holds each drop's own height. On
+  `ops_3d` both orders of Scallop lift twice fewer and break four passes at a
+  wall where they broke 24; a user's bowl is cut as before.
+
+- **A toolpath keeps an index of its passes**
+  ([decision 0046](docs/decisions/0046-passes-that-know-what-they-are.md),
+  stage A1). Beside its moves, which are as they were, a path keeps a span for
+  each pass: the moves that get the tool to it, its own moves, how it got
+  there, and what its strategy said it is, whether closed, how it lies on the
+  part, which side its material is on and which area or hole it is in, each
+  left unsaid until a strategy says it. Nothing says anything yet, and nothing
+  reads it: every program is byte for byte as before. A debug build checks the
+  index against the moves wherever an operation's path is planned, kept clear
+  of the holder and linked.
+
+- **A fourth job held byte for byte, for what a pass is**
+  ([decision 0046](docs/decisions/0046-passes-that-know-what-they-are.md),
+  stage 0). The golden jobs covered mostly default settings; the changes that
+  will let a toolpath's passes say what they are touch tabs, corner feeds, the
+  trims for heights, faces avoided and the holder, and ordering, and none of
+  those were covered. `fixtures/jobs/passes.camcraft` covers them on
+  `ops_block`, `ops_2d` and `ops_3d`: a facing both ways, a profile with tabs
+  round two pockets with floors at two heights, a trace twice round a closed
+  edge, an engraving, a drilling whose holder skips a hole, pocket clearing, a
+  parallel pulled away and a scallop trimmed for a shank after smoothing, a
+  scallop and a parallel between a Top and a Bottom, a parallel avoiding a
+  face, a spiral, a radial, a morphed spiral, a flat and two contours smoothed
+  and slowed into their corners, one climbing and one both ways. Its programs
+  are recorded for Windows and Linux. No program changes. Found on the way,
+  and not yet fixed: a drilling posted as canned cycles drills every hole
+  picked, the one its holder check left out too, which the simulator never
+  cut; no built-in post writes cycles. A test shows it, ignored until it is
+  fixed.
+
+- **A plan to move Scallop onto a view of the part along the surface**
+  ([decision 0042](docs/decisions/0042-a-view-of-the-part-along-the-surface.md)).
+  Scallop's field is measured on a lattice seen from above, whose nodes are
+  far apart up a steep wall and one edge apart up an upright one: the bumps
+  near where the tool leaves a bulging part and the rings that climb a
+  pocket's rim come from that. It moves, in four stages, onto a triangle mesh
+  of where the tool rests, its edges about a pitch long along the surface.
+  The first is done: a line of the field now lies on the surface it was
+  drawn on, each point knowing the edge it crosses, how far along and its
+  height there, and laying it no longer works those out again from where it
+  is seen from above. Nothing it cuts changes but for rounding, a hundredth
+  of a millimetre at most (the decision gives the figures). The second is
+  done too: the ground Scallop's field runs on is a mesh of its own, built
+  from the grid and its cuts one for one, and the strips, zones, bands and
+  spine are found on it by its triangles rather than by the grid's columns
+  and rows. Every program it posts is byte for byte as before.
+
+- **What a STEP model exactly is, read where it is asked**
+  ([decision 0044](docs/decisions/0044-exact-shapes-from-the-kernel.md), stage
+  2). A round edge's centre, snapped to for a work zero, is the file's own
+  circle's, and the view names a face by what it is, a cylinder with its
+  diameter, a cone with its angle, a sphere, a torus or a spline, where it
+  said "curved", and an edge an ellipse or a spline where it said "curve". An
+  STL model is described as before.
+  A hole to drill goes down
+  the cylinders below its rim, so a hole written as two halves is one and a
+  drill point or countersink below it is not taken for its wall.
+  A face picked for a bore, a
+  circular or a thread is the cylinder the file says it is, a boss or a hole
+  by which way it faces, and a cone is refused by its angle.
+  A 2D cut's boundary snaps to
+  the model's own circles and arcs, however few points they are drawn in.
+  A picked edge is followed as
+  what it is: an arc about its own centre, an ellipse or a tilted arc through
+  points of it, so an arc of an ellipse that a circle fitted is no longer cut
+  as a circle.
+
+- **A STEP model keeps its exact shapes**
+  ([decision 0044](docs/decisions/0044-exact-shapes-from-the-kernel.md), stage
+  1). Each face keeps the surface the file puts it on, a plane, cylinder,
+  cone, sphere or torus with its size and which way it faces, or what else it
+  is; each edge keeps the lines, arcs and other curves it runs along, the
+  file's edges matched to the topology's. They move with the model when it is
+  placed, and a scale that differs between directions leaves them off. Nothing
+  reads them yet: every program and every pick is as it was. The next stage
+  moves holes, bores, threads, level arcs and flats onto them, in place of
+  shapes fitted to the triangles.
+
+- **The same programs on any number of threads, shown.** A run is given the
+  threads it works on (`camcraft_core::threads::Threads`), and every piece of
+  its work, each operation's included, is done on them: `camcraft --threads N`
+  sets how many; when not given, as many as `RAYON_NUM_THREADS` says where it
+  is set, and otherwise every core; and the app keeps one core for its window
+  as before. Until now an operation worked out at once with the others
+  did its parallel work on whatever pool the process had, so three of the four
+  tests that meant to compare a run on one thread with a run on eight compared
+  two runs on the same threads. Each test the "determinism" gate runs now works
+  on one thread and on eight and holds that it did. New golden tests post the
+  two example jobs and a job on `ops_3d` (`fixtures/jobs/ops-3d.camcraft`) both
+  ways and hold every program to the SHA-256 recorded for it
+  (`bash scripts/golden.sh`, `--record` to record them anew; a plain
+  `cargo test` leaves them out for the 50 s they take), and
+  `scripts/golden-linux.ps1` runs them in WSL's Linux. Windows and Linux are
+  recorded each on their own: their maths libraries round sines, cosines and
+  the like differently in the last bit, and the `ops-3d` job's programs and the
+  sheet's cut-out move by it
+  ([decision 0043](docs/decisions/0043-same-programs-on-any-core-count.md)).
+  No program changes.
+
+## 0.11.0 — 2026-11-21
+
+- **camcraft's tests check camcraft's own results.** The tests that held
+  camcraft's programs to other software's now hold them to what camcraft's
+  own runs recorded: every check passes, nothing gouges, and the lifts, the
+  length fed and the simulated stock left are as recorded. The G-code
+  programs made by other software, the tests that compared camcraft's
+  programs with them and the scripts that drove that software are gone from
+  the repository. The documents describe camcraft in its own terms.
+  `CONTRIBUTING.md` says how to work on camcraft and the rules every change
+  keeps, and `DISCLAIMER.md` says what camcraft does not promise. A new gate,
+  "names", in `scripts/check.sh` and `check.ps1`, fails if a tracked file
+  names another product.
+
+- **Outside in too, Scallop's innermost rings go round a spine**
+  ([decision 0040](docs/decisions/0040-scallop-spine-inside-the-last-smooth-ring.md)).
+  A new Scallop starts outside in, and there, with nothing avoided, a user's
+  bowl's innermost rings still came to sharp points at both ends of its
+  floor: 24 of its rings turned more than 30° over a millimetre. Now the
+  rings inside the last smooth ring are the ones inside out lays round a
+  spine along its middle, cut in to it, the spine last: only the two
+  smallest round the spine turn so sharply. It feeds 41.03 m where 40.43,
+  lifting once as before. Inside out is as it was.
+
+- **Scallop's blended rings are counted by their real spacing**
+  ([decision 0038, amended](docs/decisions/0038-scallop-rings-blend-into-an-edge-at-a-slant.md)).
+  A band's count is how far apart its rings would lie at their widest,
+  measured on each triangle of the band, and a triangle lying across a
+  ridge of the field, where its rings turn a corner, measured the two
+  fronts' mean, shorter than either, as width: on a user's bowl cut outside
+  in, the band into the floor's edge was counted 11.88 mm wide where it is
+  8.48 at most, 12 rings where 8 do. Now each distance's gradient is taken
+  as unit, as a distance's is: it feeds 40.13 m where 40.73, and with nothing
+  avoided, inside out, 41.44 m where 41.65, the rings no further apart where
+  the tool touches than a stepover. Every other band is as it was.
+
+- **From the boundary in, Scallop's rings start where the level rings below
+  them end** ([decision 0041](docs/decisions/0041-scallop-hole-rings-after-what-is-inside.md)).
+  Cut outside in, the level rings down the wall below where the tool leaves
+  the part go first, and the field's rings started where the first of them
+  was found: on a user's bowl the tool lifted from the last level ring and
+  went 129 mm across the bowl to it. Now the first ring over the part starts
+  nearest where the level rings ended, its seam running on from there, and
+  the tool steps up onto it staying down: it lifts once, at the end, where
+  twice, and goes 0.08 m at rapid where 0.28. Inside out is as it was.
+
+- **Outside in, Scallop stops at a sharp rim and starts again past it too**
+  ([decision 0039](docs/decisions/0039-scallop-zones-at-a-sharp-rim.md)).
+  Cut outside in, a user's bowl's rings still crossed its flat rim's two
+  edges at a slant and came out in pieces there: 7 rings rolled over each
+  edge, and the tool lifted 5 times between the pieces. Now the zones either
+  side of each edge are cut from the outermost in, each measured in from its
+  outer edges and its rings blended into the one closed edge inside it, the
+  strip's border or the floor's edge: one ring touches each edge, and it
+  lifts twice, where 7 times, feeding 40.70 m where 39.82, the rings under
+  the rim a stepover apart.
+
+- **From the boundary in, Scallop cuts a region's rings round its holes after
+  what is inside it** ([decision 0041](docs/decisions/0041-scallop-hole-rings-after-what-is-inside.md)).
+  A region with a hole, measured from both its edges, has a ring toward its
+  outside and a ring toward its hole at every level, and each level's two
+  were cut together, the nearest next: on a user's bowl, cut outside in, the
+  tool went back and forth between the two families, lifting 36 times. Now
+  the rings round a region's outside are cut before what is inside them and
+  its rings round its holes after, from the middle out the other way: it
+  lifts 7 times, feeding 39.82 m where it fed 40.52. On the `ops_3d` test
+  part, Scallop with the dome avoided lifts 4 times where 3, feeding
+  2.9% less, and with only the floor machined 3 times where twice. Pocket
+  clearing, flat finishing and inside out are as they were.
+
+- **Scallop's innermost rings go out from a spine, where they came to
+  points** ([decision 0040](docs/decisions/0040-scallop-spine-inside-the-last-smooth-ring.md)).
+  Inside out with nothing avoided, the rings in a user's bowl were offsets in
+  from the rim, and deeper in than the bowl's ends are round they came to
+  sharp points at both ends and kept them to the middle: 24 of its rings
+  turned more than 30° over a millimetre, the sharpest 162°. Now, going in,
+  the last ring with no corner is kept, and inside it the rings go out from
+  a spine, a line midway between its two sides, and blend into it: only the
+  two smallest rings round the spine turn so sharply, their ends a stepover
+  round. It feeds 41.65 m where it fed 40.86, lifting once as before, and
+  the simulated stock is left no higher. A round bowl, a pocket with
+  corners, outside in, and anything whose band into the last smooth ring is
+  refused are as they were.
+
+- **Scallop stops at a sharp rim and starts again past it**
+  ([decision 0039](docs/decisions/0039-scallop-zones-at-a-sharp-rim.md)).
+  Round a user's bowl, whose flat rim lies between two sharp edges, the
+  rings up the inside wall met the rim at a slant, and 11 to 13 of them each
+  climbed over an edge onto the rim and dropped back twice a lap: 4 to 9
+  crossings at a section did nothing but roll the ball over an edge, its
+  contact staying on the edge while its tip rose 3 to 4 mm. Now, inside out,
+  where the tool rolls over a sharp convex edge along a strip that runs right
+  round, with ground either side, the rings stop where it starts rolling and
+  start again where it has rolled over, each of those lines a ring: the rings
+  up the wall blend into the first, the rings across the rim start from the
+  second, and so on over the outer edge and down the outside. No ring rolls
+  over either edge but those two, the tool goes over each once, staying down
+  on the seam, and it feeds 41.90 m where it fed 42.87, lifting once at the
+  end as before; the simulated stock is left no higher on the wall's top,
+  the rim or the outside's top. An edge that runs off the area, or along a
+  wall too narrow seen from above, is crossed as before. Where the rim
+  breaks the ground into zones whose rings cannot all close, as on a block
+  with an off-centre pocket, whose rings from the rim out would end in arcs
+  on the block's edge, the ground is cut as one, as it was: the program is
+  byte for byte the one before, lifting 3 times.
+
+- **A finish over the part goes across and down to a ring just under the
+  last** ([decision 0004, amended](docs/decisions/0004-linking-and-entries.md)).
+  Where the next ring starts nearly under the last, down a wall steeper than
+  a plunge, the way over the part between them fell at the cutting feed
+  further than the cut step, and the tool lifted to the clearance height and
+  plunged back onto nearly the same place. It now goes off the ring along
+  its lead, across at that height, and straight down at the plunge feed onto
+  the next ring's lead, as a profile goes to its ring's next depth. On a
+  user's part its scallop lifts 26 times where it lifted 28, and 9 where 12
+  without its face avoided, feeding a little less; on the `ops_3d` test part,
+  Scallop lifts once where it lifted 12 times, and 5 times
+  where 7 with the dome avoided, Spiral once where twice, and Parallel with
+  the dome avoided 9 times where 11; the example rail jig's finish lifts 77
+  times where 113. The same material comes off. Going across, what the tool
+  would cut is measured against its own shape, so a ball beside a steep wall
+  is not held off by a wall its side never reaches (a Contour with a ball,
+  the dome avoided, lifts 13 times where 15), and the shank and holder are
+  kept clear of the material, as on every other link that stays down: a
+  ring's next depth was gone down to without asking.
+- **Scallop's rings blend into where the tool leaves the part, where they meet
+  it at a slant** ([decision 0038](docs/decisions/0038-scallop-rings-blend-into-an-edge-at-a-slant.md)).
+  Down a user's bulging bowl that line runs from Z-32.3 to Z-35.7 round the
+  bowl, and the rings, a fixed distance from the floor's edge, met it at a
+  slant: for thirteen stepovers before it each was cut into arcs, and below
+  it the level rings into pieces, each lifted to and from. Now, inside out,
+  the ground between the last ring that goes all the way round and that line
+  is filled with closed rings that turn gradually from the one into the
+  other, as many as the band's spacing, measured, needs, and below the line
+  closed rings go down beside the wall to the first level ring, which starts
+  half a stepover under the line's lowest point. Every pass from the floor's
+  edge to the Bottom is a closed ring and no gap at the six sections is over
+  1.1 mm; it lifts once, at the end, where it lifted 26 times, and feeds
+  42.9 m where it fed 39.4, a closed ring being as long however thin the band
+  is there. Where the band is wider than twice the tool's diameter, or not a
+  ring, the rings are cut by the line as before.
+- **The line where the tool leaves the part no longer bobs up and down.**
+  Its height there, where the tool's widest circle passes the part's widest
+  point, jumped by 0.1 to 0.3 mm from one grid cell to the next with the
+  part's facets, 673 times round a user's bowl, though the tool touches the
+  same place over that height. It now takes the highest height under that
+  which rises and falls no faster than the tool ramps: 29 turns, every 5 mm.
+- **Down a steep wall Scallop ramps onto the next ring along it whether the
+  ring is level or not**, riding above it, where it lifted; after a ring
+  ramped onto, the next starts where the tool is rather than back at the
+  seam; and the level rings below the field are ramped onto, the first from
+  where the field's last ring ended. On the `ops_3d` test part it lifts 3 times
+  where 5 with the dome avoided, and twice where 3 with only the floor
+  machined.
+- Inside out from an inner edge, the line where the tool leaves the part and
+  the outer boundary's ring are cut the way the rings before them are; they
+  were cut the other way.
+- A ring ramped down onto the ring below it is never run backwards: every
+  other pair of Scallop's level rings was, climbing the ramp and cutting both
+  rings conventional.
+- Scallop is less code: one way to read a field at a node, to find the one line of a field at a level, to measure a polyline and to tell which way a ring turns; the spine's part lives in its own module, each step a function; the strip test is split into its pieces, the ground round them and their Euler numbers; and the placing of lines asks the ground itself where a strip is. Every program it writes is unchanged.
+- Linking is less code: each way a link is made without lifting (round onto the next pass, over the part, beside it, at a level, across and down) is one function, tried in one order, and what they ask of the part and the material is asked in one place each; every program it writes is unchanged.
+- Scallop says when a ring is cut in one place: each line lies on one side of its region, round its outside or a hole, and is cut before what is inside the region where the cut goes on into it; rings that are no region's (a band, the rings below where the tool leaves the part, the rings round a spine) are one sequence each. Every program it writes is unchanged.
+
+## 0.10.0 — 2026-11-20
+
+- **Scallop finishes down to where the tool leaves the part, and up upright
+  walls** ([decision 0037](docs/decisions/0037-scallop-to-where-the-tool-leaves-the-part.md)).
+  Its field's grid ended a cell short of where the tool leaves the part,
+  where the way down falls as a square root, and its area's edge a tolerance
+  short of it: down a user's bulging bowl a band round its widest part was
+  left with gaps of 2.4 to 3.3 mm between the passes, against 0.97 elsewhere,
+  and the ring above it wandered 4.2 mm up and down. Now the grid's cells are
+  cut where the ground machined ends, where the tool leaves the part and
+  where it leaves a face machined for faces avoided, each found exactly, so
+  the rings run right down to that line and the last along it; the level
+  rings below start a stepover under its highest point. At the six sections
+  measured on that bowl no gap is over 1.1 mm but one of 1.20, where it was
+  up to 3.25; it feeds 39.4 m where it fed 38.0, and lifts 28 times where it
+  lifted 16: its rings, cut one way, end in arcs on that line, each lower
+  down the bulge than the last, and the link from one to the next would
+  plunge. Without the floor avoided, cut
+  outside in, it feeds 40.1 m where it fed 39.0 and lifts 12 times where it
+  lifted 19. Beside an upright wall the tool's path stands upright, and
+  where a face avoided meets the wall's foot, as a pocket's floor, the
+  wall was left out; the face the tool rises beside now decides, so the
+  rings run up such a wall from its foot. The edge of a face avoided is
+  found exactly, where it zigzagged by ±6° across a face running smoothly
+  into it.
+- **A round whose edge stands a little off it reads at 0.01 mm.** STEP import
+  is ogeom 0.11.5, which draws the seam it adds round a face with no seam edge
+  to the tolerance asked: on 0.11.0 that seam stood 0.09 mm off when the
+  face's edge was a file's slop off its surface, and the part was refused.
+  Every other part meshes exactly as before. ogeom stays on 0.11: from 0.12 it
+  is LGPL-2.1-only, and nothing in a `camcraft` binary is LGPL.
+- **Simulating 3D finishing is about ten times faster**: a climbing move's
+  samples are swept a row of cells at a time, passing over cells the tool
+  cannot come under, leaving the same material bit for bit. Simulating a
+  Parallel finish over a pocket and dome took 17.6 s and takes 1.6 s.
+- **The tests run faster.** They build camcraft-session, camcraft-import and
+  camcraft-post optimised, as the geometry crates already were: two long
+  tests ran in 165 s where they took 325. Tests that ran the same job
+  share one run, and the determinism gate runs three more tests.
+- **Cut by area, adaptive clearing comes to each area where the tool last was
+  in it** ([decision 0036](docs/decisions/0036-adaptive-levels-order-and-entries.md)):
+  a level starts each area nearest where that area's last pass below ended,
+  and a pass that follows one of the same area some passes back in the level
+  comes from it staying down, rather than lifting. On a user's part the
+  adaptive lifts 14 times where it lifted 19, with 1,395 mm of rapids where
+  there were 2,119.
+- **Adaptive clearing lifts only where it must**
+  ([decision 0036](docs/decisions/0036-adaptive-levels-order-and-entries.md)).
+  A way back across what a level has cleared stays down wherever it is no
+  longer than lifting out, across and down again would be, not only within the
+  stay-down distance; from a level up to the next in its slab, the tool rises
+  at the feed beside where it is and crosses at the new level, rather than
+  lifting out; and a slab's own level starts nearest where the tool is. On a
+  user's part the adaptive lifts 19 times where it lifted 57, with 2,119 mm of
+  rapids where there were 5,051, removing the same material.
+- **3/8" bits in the System library:** an up-cut and a down-cut spiral and a
+  ball nose, each on a 3/8" shank, as T21 to T23, so the first twenty keep
+  their numbers.
+- **Adaptive clearing cuts by area in an order a machinist would**
+  ([decision 0036](docs/decisions/0036-adaptive-levels-order-and-entries.md)).
+  By area, each area gets each slab's level and then its fine levels up the
+  wall from the bottom, then the next slab down, and is finished before the
+  next begins: a pass is the area's most of it is in, where a fine level's
+  terrace, outside its slab's area, went to whichever area's box was nearest,
+  a channel round an island taking the island's. Levels are spaced evenly,
+  the fewest no more than the stepdown apart, so the last is never a sliver
+  costing a lap; fine levels up to a flat face are spaced evenly to it, so
+  none falls a hair below the flat's own level and leaves the face standing
+  alone. A pass that would go round on the spot ends, and material narrower
+  than the tool is taken in passes along it, a sliver in one: on a user's part a
+  third of the program's lines had been a pass going round an octagon a
+  quarter of a millimetre across. The helix into a closed area is never made
+  smaller than half the tool less its corners, where it went down to a quarter
+  of its size; where not even that fits, the area is ramped into back and
+  forth along its middle at the ramp angle, rather than left. A fine level
+  starts nearest where the level below it ended. On the user's part the
+  program is 109,213 lines where it was 169,671, removing the same material,
+  with a lift and 185 mm of rapids fewer.
+- **Scallop cuts every slope, as one family of rings**
+  ([decision 0035](docs/decisions/0035-scallop-over-every-slope.md)). Its
+  passes no longer leave ground steeper than a plunge to rings round the
+  walls: on steep ground each point is found round the wall at the height the
+  field puts it at, so the rings stay a stepover apart along the surface up
+  and down walls, upright ones included. Below where the tool last rests on
+  the part from above, as down a part's upright outside, level rings a
+  stepover apart finish it to the Bottom. The edge of a face avoided is an
+  edge of the rings, laid anew round what is avoided, instead
+  of being laid across it and cut out of it; inside out, where the ground has
+  a hole or a face avoided in it, the rings start along that edge and grow
+  outward.
+  Each closed ring starts on one straight seam, and the rings are cut in the
+  field's order, not reordered for travel, each piece a height or a face
+  avoided cuts one into taken from its nearer end. A link from a pass beside
+  a wall, below where the tool would rest from above, to the next now stays
+  down where the way between is clear of the part, which joins the rings round
+  the walls of Parallel, Spiral, Radial and Morphed Spiral too: on `ops_3d`,
+  unroughed, they lift 4, 47, 3 and 111 times where they lifted 40, 83, 40 and
+  147. There Scallop lifts 12 times, taking the field's regions in its own
+  order, and with only the floor machined 3 times, where it lifted 12. CC211
+  is no longer raised.
+- **The finishes over the part come straight down onto a pass and cut the
+  nearest next**
+  ([decision 0034](docs/decisions/0034-entries-and-order-of-the-finishes-over-the-part.md)).
+  Parallel, Scallop, Spiral, Radial and Morphed Spiral no longer ramp into a
+  pass: the tool comes straight down at the plunge feed, onto the vertical
+  lead where it is clear of the material, as Pencil, Project and Morph
+  already did, and they have no ramp settings. Spiral, Radial and
+  Morphed Spiral cut the nearest pass next, as Parallel does; unticking *Reorder passes* cuts them in the
+  order laid out. Where an operation cuts both ways (Parallel always,
+  the others with direction both ways), a pass is taken from its nearer end;
+  asked to cut one way it is cut as laid. A new Spiral and Morphed Spiral cut
+  both ways, and a new Flat comes straight down onto each ring; its ramp
+  along the ring is a choice on its *Linking* tab. On `ops_3d`, Spiral lifts
+  twice where it lifted 71 times, and with the dome avoided 8 times where it
+  lifted 121.
+  A job file reads as before: ramp settings on these finishes are not read, a
+  Spiral or Morphed Spiral that leaves its direction out climbs, and a Flat
+  that leaves its entry out ramps.
+- **Faces machined and avoided**, on every 3D finish: Parallel, Scallop, Spiral, Radial, Morphed Spiral, Pencil, Project,
+  Morph, Contour, Ramp and Flat
+  ([decision 0033](docs/decisions/0033-surface-groups.md)). In the job file,
+  `[setup.operation.surfaces]` says whether the model is machined or avoided,
+  and each `[[setup.operation.surfaces.group]]` is picked faces, machined or
+  avoided, with a radial and an axial offset of its own added to the stock to
+  leave. In the app, on an operation's Geometry tab, the model is set to
+  machine or avoid, and groups of picked faces are each machined or avoided
+  with their own radial and axial offsets, tinted in the view. The tool meets
+  each group grown by its offsets and rests on whatever is highest; a pass is
+  kept where it touches a face machined, and cut out, not lifted over, where it
+  touches only faces avoided. A link that would stay down on or beside a face
+  avoided lifts. CC111 fails a program that comes within an avoided face's
+  clearance. Where the tool touches a face machined and one avoided at once,
+  Parallel, Scallop and Spiral stop and Contour and Ramp keep the ring there;
+  at an avoided face's clearance the tool lifts. Refused: groups on
+  roughing, 2D operations and drilling, a face in two groups, the model
+  avoided with nothing machined, and a V-bit or chamfer mill where anything is
+  avoided. A roughing before such a finish still cuts beside the faces
+  avoided. `camcraft post` cannot pick faces. An operation with no groups is
+  cut as before.
+- **The operating system's own file dialogs** in the app, in place of one drawn
+  inside it ([decision 0032](docs/decisions/0032-native-file-dialogs.md)):
+  Explorer's on Windows, the desktop's file chooser through the XDG portal on
+  Linux, and the open and save panels on macOS, which sort, search and list
+  recent files. Each kind of file (jobs, models, machine profiles, tool
+  libraries, the folder posted into) starts in the folder it was last picked
+  from, remembered between runs; Save As starts at the job's own file, and
+  finding a missing model where it was. A job saved under a name without
+  `.camcraft` is given it, and the app asks before replacing a file of that
+  name, which the dialog did not ask about; a job opened from a file named
+  otherwise is saved back to it. On Linux a dialog needs a file chooser portal
+  or `zenity`: with neither, none appears, and that looks like Cancel. The
+  dialog is not drawn in the app's theme.
+- **A boundary or outline set to picked faces and edges starts picking at
+  once** when nothing is picked yet. Before, the view waited for **Select in view…** on the Faces or
+  Edges card to be pressed, and the operation failed to generate meanwhile.
+- **An operation's status line wraps beside its button.** A long reason for a
+  failure ran under **Try again** and was cut off.
+
+## 0.9.0 — 2026-11-15
+
+- **Sheets that arrange their parts**, a third kind of stock
+  (`kind = "arranged"`) in the job file and the app's stock panel
+  ([decision 0031](docs/decisions/0031-arranged-sheets.md)). A sheet of a size
+  you give, at a corner of its own, lays its parts out on itself by their true
+  shape seen from above, holes and all, and lays them again whenever a part,
+  the sheet or a setting changes; where they stand is never written down.
+  Spacing and border (10 mm each to start), the turns a part may take (none, a
+  half turn, quarter turns or a step), the corner packing starts from, the axis
+  it is used up along, and the face the parts stand on. A part can ask for up
+  to 1000 copies and have a grain of its own; a smaller part stands in a larger
+  one's hole. A model is one body and each copy a turn and a move of it, so a
+  face or hole picked once is cut on every copy. Every layout is checked
+  exactly before it is used. CC109 fails a sheet that leaves a part out, CC110
+  a part standing above or below its sheet, and CC225 says which parts on a
+  sheet a setup does not machine; `camcraft job` logs where each copy stands.
+  Fifty mixed parts at a 15° step on a 2440 by 1220 sheet are laid in about a
+  second on four threads. Parts may stand up to a quarter of the spacing
+  further apart than asked; there is one sheet only, so parts with no room are
+  reported, not put on another; no part can be placed by hand; and neither a
+  work zero nor a Morph's curves can be picked on a part of several copies.
+  `examples/sheet.camcraft` lays three copies of one part and two of another on
+  a board and cuts them out.
+- **Morph**, a new 3D finishing strategy (`strategy = "morph"`) in the
+  job file and the app's 3D menu
+  ([decision 0030](docs/decisions/0030-morph.md)); with it the app's menus
+  list no operation as planned. Passes between
+  two curves picked on the part, both open or both closed, each a step of the
+  way from the one to the other, as many as keep each point of one within a
+  stepover of its match on the next, dropped onto the part within the
+  boundary. Direction (both ways, one way, other way), the stepover and the
+  slopes.
+- **Project**, a new 3D finishing strategy (`strategy = "project"`) in
+  the job file and the app's 3D menu
+  ([decision 0029](docs/decisions/0029-project.md)). Edges picked on the part,
+  open or closed, each seen from above and dropped onto it, the tool run along
+  where it rests there, within the boundary, in the order picked. Direction
+  (both ways, one way, other way), axial offset and the slopes.
+  A strategy whose picks are the curves it follows can no longer be given
+  them as its boundary too.
+- **Pencil**, a new 3D finishing strategy (`strategy = "pencil"`) in
+  the job file and the app's 3D menu
+  ([decision 0028](docs/decisions/0028-pencil.md)). The tool run along where
+  it touches the part in two places at once: the foot of every wall it
+  reaches and every crease between faces that meet sharper than the
+  bitangency angle, each point where the tool rests dropped onto the part.
+  Direction (both ways, one way, other way), bitangency angle, overthickness
+  and number of stepovers.
+- **Radial is no longer refused where a spoke stops short of the middle.**
+  `camcraft post fixtures/step/ops_3d.step --strategy radial --stepover 0.5`
+  ended "the arc to … is not a usable arc from where the path is", and wrote
+  nothing. A spoke broken on its way in, and the next one out from the
+  middle, lie in line, a micron or two apart by rounding; the link between
+  them was made a half turn that wide, which is no arc. Passes in line, no
+  further apart than the tolerance, are now joined by the straight line
+  between them. No program was written wrong: the operation was refused.
+- **Operations that are not planned are gone from the app's 3D menu**, where
+  they were listed greyed as not implemented yet.
+
+## 0.8.2 — 2026-11-14
+
+- **Ramp**, a new 3D finishing strategy (`strategy = "ramp"`) in the
+  job file and the app's 3D menu
+  ([decision 0027](docs/decisions/0027-ramp.md)). Contour's rings, gone down
+  wall by wall without stopping: each wall entered from the level above its
+  top ring along that ring, once round it there but on the first wall,
+  then down to each ring below with the tool on the part at every height
+  between, a stepdown each time round the longer of the two rings and no
+  steeper than the ramp angle, and once round its foot. Direction, flat areas,
+  the slopes, the stepdown and the ramp angle; it lifts to the retract height
+  between walls.
+- **A part for the 3D finishing operations to come**,
+  `fixtures/step/ops_3d.step`: steep and drafted walls, a rounded edge,
+  concave fillets, sharp inside corners and a dome.
+- **The example job's programs are written again.** `camcraft job
+  examples/rail-jig.camcraft --out DIR` refused its roughing since 0.7.0 at
+  the latest: "does not read back to its path". The program was right and
+  the check was wrong. Where a path holds moves shorter than the check's
+  tolerance one after another, as the rings of a pocket do where two corners
+  all but meet, the check took each as reached before reading its line, then
+  took the lines when they came for the move after. It now takes a line to a
+  place the path has just been for what it is. The release's own test of
+  each archive now writes the example's programs, which it never did.
+- The determinism gate ran one of its six tests: the other five were named
+  without their whole paths, and matched nothing. All six ran in the test
+  gate all along. The gate now fails unless as many run as it names.
+- 0.8.0's operations are less code: what they did each their own way, their levels, leads, order and picks, is shared, and so is their tests' set-up; every program they write is unchanged.
+
+## 0.8.1 — 2026-11-13
+
+- **OpenCascade is gone from the repository.** It was the STEP reader before
+  ogeom, kept behind `camcraft-import`'s `opencascade` feature to cross-check
+  ogeom against. The feature, its test, `vendor/` (the patched bindings) and
+  the `--opencascade` gate are deleted
+  ([decision 0001](docs/decisions/0001-step-backend.md)). Nothing in the
+  repository is LGPL now, nothing needs cmake or a C++ compiler, and the
+  crates no longer carry a dependency patched in by path. No release build
+  ever included it.
+- **A solid that is ogeom's already loads without a file.**
+  `camcraft_import::native::load_shapes` takes shapes held in memory, and
+  `load_native` the same written in ogeom's native format, and gives the
+  body a STEP file of them would: every face meshed to the tolerance,
+  measured against its surface and kept as a face. For programs built on
+  ogeom that use camcraft's engine, as
+  [PrintCAD-cam-wb](https://github.com/gilbertorconde/PrintCAD-cam-wb) does,
+  whose copy of the engine had this first.
+- **The app says why the graphics device was lost.** When a driver gives up
+  (reset, out of memory, or an error it does not name), the window cannot
+  draw again, and the app used to end with a panic about a staging buffer
+  that said nothing of the cause. The driver's own words, and the adapter
+  they came from, are now written to the terminal first.
+- The README's picture of the app is the app as it is now.
+
+## 0.8.0 — 2026-11-13
+
+- **Eight more 2D operations**, each a new strategy in the job file and
+  the app's 2D menu:
+  - **Bore** and **Circular** ([decision 0022](docs/decisions/0022-bore-and-circular.md)):
+    holes and bosses picked by their round walls. Bore goes down a helix, by
+    pitch or ramp angle; Circular level by level, each pass down its own lead.
+    Stepovers, finishing passes, repeat, leads and lead to center, climb or
+    conventional.
+  - **Slot** and **Trace** ([decision 0023](docs/decisions/0023-slot-and-trace.md)):
+    Slot cuts a closed slot along its middle, ramping back and forth along
+    its whole length from the ramp clearance height, then once along the
+    floor; a tool narrower than the slot leaves the walls.
+    Trace follows picked edges, on the curve or to its left or right, with
+    axial offset, pass extension, maximum angle and multiple depths.
+  - **2D Chamfer** and **2D Adaptive Clearing**
+    ([decision 0024](docs/decisions/0024-chamfer-and-2d-adaptive.md)):
+    2D Chamfer breaks picked edges with a V-bit or chamfer mill, to a width
+    asked or along a chamfer the model has, and the checks hold the chamfer
+    asked as cut on purpose: anything deeper is still a gouge. 2D Adaptive
+    clears a 2D pocket's areas with adaptive's engine, islands and open
+    pockets too.
+  - **Engrave** ([decision 0025](docs/decisions/0025-engrave.md)): a V-bit's
+    flank on a shape's outline, round a wide shape at depth, along the
+    middle of a narrow one, and up into its sharp corners.
+  - **Thread** ([decision 0026](docs/decisions/0026-thread.md)): a thread
+    milled in holes picked by their walls, with a single-profile thread
+    mill: down the centre, a helical lead onto the thread, the helix at
+    the pitch from the bottom to the top, and back to the centre. Pitch,
+    pitch diameter offset, right or left hand, climb or conventional,
+    multiple passes. The thread cut into the wall is held by the checks
+    as cut on purpose. The helical lead carries the thread's slope
+    below a blind hole's floor: the run says how
+    far (CC224) and the part check refuses it until the Bottom is raised
+    that much or the leads are levelled.
+- **A thread mill** is a kind of tool (`thread-mill`), with its pitch and
+  profile angle, in the tool library and editor and read from a tool
+  library's CSV.
+- **Operations still to come are in the menus**, greyed out, saying "Not
+  implemented yet".
+- **[PROGRESS.md](PROGRESS.md)** says where camcraft stands, feature by
+  feature: done, partial or not started, with what each lacks. It replaces
+  `STATUS.md`.
+- **A ramp round a whole circle is a helix.** Where a pass was one arc all
+  the way round, a tool pocketing a hole not much wider than itself, the ramp
+  down onto it went straight down into the material. It now goes round the
+  circle as it falls.
+- New checks: CC218 (a bore or circular left a core standing), CC219 (a slot
+  wider than the tool, its walls left), CC220 (stretches of a trace steeper
+  than its maximum angle left out), CC221 (stretches of a 2D chamfer lifted
+  to keep its clearance), CC222 (a bore's passes past a hole's middle left
+  out), CC223 (an engraving cuts into the part), CC224 (a thread's lead goes
+  below a hole's floor).
+
+## 0.7.0 — 2026-11-11
+
+- **A Theme setting**, in Settings and **View → Theme**: *System* (the
+  desktop's theme on Omarchy, as before), *camcraft*, the 23 themes Omarchy
+  ships, light and dark, bundled, or any palette of your own in Omarchy's
+  `colors.toml` format dropped into camcraft's themes folder, an Omarchy
+  theme's folder as it is ([decision 0018](docs/decisions/0018-themes.md)).
+  A palette of your own is watched, so editing it shows at once.
+- **Generating is about twice as fast** on a large adaptive job: the serving
+  tray from 198 s to 93 s, the regression job from 152 s to 96 s, and Shaft
+  and Holder's avoidance from 135 s more to under 10. Adaptive grew the
+  material round the tool by its radius before each pass, a jagged outline
+  folding over itself many times; it is simplified first now, to the
+  tolerance passes start to. Adaptive's steps read only the edges near them,
+  its levels' forbidden regions are worked out together, the holder's are
+  grown as loosely as its clearance allows, and the drop-cutter tries the
+  highest triangles first and stops once the rest are lower.
+- A lone cell of the simulated material standing into the shank, a crumb
+  narrower than the grid can resolve, no longer fails the shank check.
+- **A blind hole is drilled to its floor.** A hole picked by its top rim alone
+  went down to the operation's Bottom height, which starts at the part's
+  bottom, so a blind hole was drilled through the part (and refused by the
+  material check, CC107). Each hole now goes to its own bottom, where its round
+  wall ends; a Bottom height set
+  still takes every hole there.
+- **New 2D pockets and contours start differently**
+  ([decision 0020](docs/decisions/0020-defaults.md), amended): one pass to
+  the bottom, Multiple Depths off, where a new 2D pocket stepped down 0.6 mm
+  a level; a 2D pocket leaving 0.5 mm each way; and a 2D contour straight
+  down onto its lead, Ramp off, where it helixed down at 2°. These are how
+  new operations start; saved jobs keep theirs. Face's pass extension is now
+  to the tool's centre: a saved job's runs a radius shorter at each end, and
+  one that leaves it out stops just clear, as before.
+- **`camcraft compare`** cuts another G-code program from the same stock and
+  compares it with camcraft's own: it runs a setup, cuts each other program
+  from the material camcraft had before that operation, with the same tool,
+  and compares what the two programs do and the material each leaves, column
+  by column and against the part. The other program is read as Masso, Haas
+  and Centroid read one, the motion before a drilling cycle in force again
+  after `G80`; camcraft's own are still held to RS274/NGC's stricter reading,
+  so they run on either.
+
+## 0.6.0 — 2026-11-05
+
+- **The whole tool is checked**, not only what cuts
+  ([decision 0021](docs/decisions/0021-shank-and-holder.md)): its neck,
+  shank, and holder, or the spindle's nose where it has none, are swept
+  through the part and stock with every move, and meeting them fails the
+  checks (CC108) with how far out of the holder the tool would have to be. A
+  setup names its machine (an 80 mm ER20 spindle, or an ISO30, BT30 or ISO20
+  ATC spindle); a holder's segments can taper, and **Standard…** puts an ER
+  nut, a BT30 holder or an ISO30 ER16 to ER32 holder on a tool. Playback and
+  the tool's drawing show the whole of it.
+- **Shaft and holder** on each 3D operation and drilling:
+  off, as before; pull away or trim, finishes lifted or cut out where the
+  rest of the tool would meet the part or stock, levels kept to where it
+  clears, links lifted over the material by it, and holes it cannot reach
+  not drilled; or fail.
+- **New defaults for new operations**
+  ([decision 0020](docs/decisions/0020-defaults.md)), as expressions where
+  they follow the tool: pockets step down
+  `Math.min(tool_fluteLength * 0.75; tool_diameter * 0.1)` and profiles three
+  quarters of the flutes, flat steps over 0.3 of the tool and facing 0.7 of
+  its flat with passes running half a tool past the stock, adaptive blends
+  corners tighter than a tenth of the tool and lifts 0.2 mm between passes,
+  plunges are a third of the cutting feed and ramps the plunge feed, and the
+  clearance height is 10 mm above the retract. Feed optimisation slows at
+  25°, within a twentieth of the tool, from a fifth of it before, and a 2D
+  pocket's helix is 0.95 of the tool less its corners across, no less than a
+  quarter of the tool: both for saved jobs too, where they leave them out. Otherwise a saved job reads as it did.
+- **Undo, made whole** ([decision 0019](docs/decisions/0019-undo.md)): what an
+  edit's expressions work out undoes with it, where undoing a tool's diameter
+  used to seem to do nothing; each field typed into is its own step; the Edit
+  menu says what it undoes (*Undo stepover of rough*), and undoing shows where,
+  the operation selected and the setting's tab open; Ctrl+Y redoes; and the
+  tool library has undo, so a tool or folder deleted there comes back.
+- **Stepovers and stepdowns start as expressions**: a
+  new operation's follows its tool, and a number typed over one, or a preset's,
+  takes its place; ↺ brings the expression back.
+- **Generating starts when a value is entered**, without the mouse having to
+  move.
+- **No pause after each run on a long program**: the replay the cut stock and
+  playback are drawn from is built off the window's thread, from toolpaths now
+  shared rather than copied.
+- **Pocket clearing cuts rest material on walls at every level**: material
+  an earlier operation left thicker than this one's stock to leave was only
+  cut at the bottom level, where the shank then rubbed it. **Adaptive leaves
+  walls to the tolerance**, not twice it.
+- Plainer hints in the Show panel and on expressions.
+
+## 0.5.0 — 2026-11-05
+
+- **The cut stock while setting up.** Part or cut stock at the top of the Show
+  panel, or M, shows the stock as the selected operation leaves it, or the
+  whole setup with none selected, and follows each edit as it is generated.
+- **Omarchy's theme, followed**: on Omarchy the window is drawn in the
+  desktop's theme, light or dark, and changes with it as soon as it is
+  switched. Moves, picks, the material and ok, warning and error keep their
+  colours ([decision 0018](docs/decisions/0018-themes.md), which plans the
+  rest: a light theme, following the system's light or dark, palette files).
+- **Expressions**: any number of an operation's can be worked
+  out from the tool and its other settings, `tool_diameter * 0.4` or
+  `Math.min(tool_fluteLength * 0.75; tool_diameter * 2.5)`, with ƒx beside it,
+  and follows a new tool. Saved in the job file beside the number.
+- **Times in the tree**: each operation's estimated machining time beside it,
+  and the setup's total beside the setup. The table of
+  passes and volumes under the tree is a one-line verdict now.
+- **Adaptive's starting values follow the tool**: an optimal load
+  of `tool_diameter * 0.4`, and for adaptive and pocket clearing a stepdown of
+  `Math.min(tool_fluteLength * 0.75; tool_diameter * 2.5)`, set as the tool is
+  chosen, as the stepover already was.
+- **A setting that only counts while another is on hangs under it**, indented
+  with a guide down its left: slot clearing under machine cavities, the
+  minimum stepdown under flat areas, the shallow area settings, a helix's
+  diameter, leads, reversing under reordering, and each ticked group's rows.
+- **Adaptive clearing gets rest machining**, from the operations before
+  it in the setup, each swept exactly with the tool it was cut with, and its
+  *Ignore stock less than*.
+- **And its minimum cutting radius, machine cavities and order by area.** A
+  minimum cutting radius blends every sharper inside corner, leaving it for a
+  smaller tool; machine cavities unticked leaves the pockets it could only go
+  down into; by area clears each pocket all the way down before the next.
+- **Adaptive stays down round what stands between passes**, through what it has
+  cleared, rather than lifting wherever the way straight is blocked.
+- **Adaptive has no Deepest step cut**: its passes stay on
+  their levels.
+- **Better help for adaptive's Passes tab**: sketches for fine stepdown, flat
+  areas, deepest step cut, both ways, minimum cutting radius and machine
+  cavities.
+- **Adaptive machines shallow areas**: where the levels leave a
+  terrace wider than the most asked, levels are added between, cutting only
+  there. On a serving tray the scallop finish after it takes 15% less.
+- **And more of adaptive's settings**: flat area detection finds
+  peaks too, with a minimum stepdown, and a minimum axial engagement leaves out
+  levels that would only skim; slot clearing cuts a slot along a pocket's middle
+  before clearing out from it; and on the Linking tab, the stay-down level,
+  stay-down clearance and lift height.
+- **Smoothing**, on every operation but drilling: runs of short
+  moves fitted with arcs and longer lines within a tolerance, before linking,
+  so what is simulated and checked is the program. On a serving tray the
+  adaptive program went from 34 MB to 6 MB, and 1.3 million lines to 181,000.
+- **Smoothing fits helices**, about Z: a ramp round a ring is a few arcs
+  falling as they turn, rather than lines.
+- **Feed optimisation**, on every operation but drilling and
+  adaptive clearing: cuts slowed into and out of sharp corners and round tight
+  arcs, only those turning into the material unless asked.
+- **Generating keeps more of what it worked out.** An operation unchanged
+  itself after one that changed links its passes again over the new material
+  rather than finding them again; passes are kept by what they were found
+  from, so an edit undone or an operation moved finds them too; a kept
+  operation's material is put back rather than cut again; and a run takes the
+  setup as the window laid it out, with the part's index and surface built
+  once. On a serving tray, a finish's edit undone takes 6 s where it took 21.
+- **Every program is read back before it is written**, as a controller would
+  read it, and refused if it does not cut the path it was posted from. Until
+  now only the tests did this.
+- **The stock's underside is no longer shaded** by what is cut in its top, in
+  playback seen from below.
+- **Renaming or removing a model follows fixed-size stocks too**: a stock of a
+  fixed size placed against a model kept the old name.
+- **A failure in ordering, smoothing or feed optimisation names the operation**
+  it happened in.
+- **A link staying down keeps clear of the material** between the passes it
+  joins, where it could come a tenth of the tool into it.
+
+## 0.4.0 — 2026-11-04
+
+- **Toolpaths show as they are worked out.** Each operation's passes are drawn as
+  its strategy finds them, in a quieter green than a cut, until the operation is
+  made and its real toolpath replaces them.
+- **Every 3D finish finishes the walls.** Parallel, spiral, radial and morphed
+  spiral leave ground steeper than a plunge to rings round the walls, as scallop
+  does ([decision 0014](docs/decisions/0014-walls-for-every-finish-over-the-part.md)).
+  On a serving tray each now leaves 11 columns more than 1 mm above the part,
+  where it left between 1,263 and 7,690. A slope range that stops short of
+  vertical turns it off. The rings have a level at each flat face, so a floor
+  beside a wall is finished too: the router jig's finish leaves 7,898 columns
+  more than 1 mm above the part, the tallest 2.5 mm, where 0.3.0 left 11,806
+  and the tallest 52 mm.
+- **Roughing large parts is faster.** Adaptive keeps the material grown by the
+  tool tile by tile: on the tray the slowest level went from 190 s to 80 s, and
+  the roughing from 246 s to 153 s.
+- **Fixed:** a pass that measured itself engaged while taking nothing could run
+  to its level's step limit and leave the rest of the level uncut; it now ends
+  once it takes less than a sliver over a tool's width.
+- **Fixed:** a stay-down link could climb a wall from a ring round its foot,
+  where nothing is under the tool, through a convex corner of the part.
+
+## 0.3.0 — 2026-11-03
+
+- **Toolpaths generate by themselves** as editing settles, keeping what still
+  stands; operations that read the part alone are worked out at once; a change
+  stops only the operations it touches; Stop, and a setting to turn it off
+  ([decision 0013](docs/decisions/0013-generating-by-itself.md)).
+- **Each operation shows as it is made,** with how far each has got in the tree
+  and the operation's panel.
+- **More for finishing a curved part:** adaptive's fine stepdown; a Top
+  and Bottom on every 3D finish; finishing ramped into; scallop leaving its steep
+  ground to rings round the walls; contour keeping rings along a boundary; a
+  short open pass ramped into back and forth.
+- **The app:** no freeze adding a 3D operation to a large part, or on Save As;
+  every input shows and resets its default; typing `.0` no longer completes
+  early; a tool import says in full what it skipped.
+
+## 0.2.0 — 2026-10-14
+
+The first release: the desktop app and command line, STEP and STL import,
+adaptive and pocket roughing, parallel, scallop, contour, flat, spiral, radial
+and morphed spiral finishing, 2D profiles, pockets, facing and drilling, tool
+libraries with presets, several setups a job, simulation of every program
+against the stock, playback, and posts for Masso, Centroid and GRBL.

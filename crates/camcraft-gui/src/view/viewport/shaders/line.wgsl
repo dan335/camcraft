@@ -1,0 +1,73 @@
+struct LineIn {
+    @location(0) a: vec3<f32>,
+    @location(1) b: vec3<f32>,
+    @location(2) kind: u32,
+    @location(3) op: u32,
+    @location(4) shade: u32,
+};
+struct LineOut {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) color: vec4<f32>,
+};
+
+@vertex
+fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32, l: LineIn) -> LineOut {
+    var out: LineOut;
+    out.color = vec4<f32>(0.0);
+    let kind_on = ((f.masks.x >> l.kind) & 1u) == 1u;
+    let is_move = l.kind < MOVE_KINDS;
+    // The one operation shown alone, if there is one; otherwise by the mask,
+    // operations past its 32 always.
+    let by_mask = l.op >= 32u || ((f.masks.y >> l.op) & 1u) == 1u;
+    let op_on = select(by_mask, l.op + 1u == f.masks.w, f.masks.w != 0u);
+    let reached = ii < f.masks.z;
+    let ca = f.view_proj * vec4<f32>(l.a, 1.0);
+    let cb = f.view_proj * vec4<f32>(l.b, 1.0);
+    // Hidden, past the playhead, or crossing the eye: put it outside the clip volume.
+    if (!kind_on || (is_move && (!op_on || !reached)) || ca.w <= 1e-6 || cb.w <= 1e-6) {
+        out.clip = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+        return out;
+    }
+
+    let half = f.viewport.xy * 0.5;
+    let sa = ca.xy / ca.w * half;
+    let sb = cb.xy / cb.w * half;
+    var dir = sb - sa;
+    if (length(dir) < 1e-6) {
+        dir = vec2<f32>(1.0, 0.0);
+    }
+    dir = normalize(dir);
+    let normal = vec2<f32>(-dir.y, dir.x);
+
+    // Two triangles: which end, which side.
+    var ends = array<f32, 6>(0.0, 1.0, 1.0, 0.0, 1.0, 0.0);
+    var sides = array<f32, 6>(-1.0, -1.0, 1.0, -1.0, 1.0, 1.0);
+    let t = ends[vi];
+    var clip = mix(ca, cb, t);
+    // Picks and the boundary are drawn twice as wide, to read over the part.
+    var wide = ((WIDE_KINDS >> l.kind) & 1u) == 1u;
+    var color = f.colors[l.kind];
+    // A move coloured by a measure: its class under it, four bits each, picks
+    // its colour, and the class to look at first is drawn wide.
+    let measure = f.shading.x;
+    if (is_move && measure != 0u) {
+        let rank = (l.shade >> (4u * (measure - 1u))) & 15u;
+        let slot = min((measure - 1u) * SHADES + rank, SHADE_SLOTS - 1u);
+        color = f.shades[slot];
+        wide = ((WIDE_SHADES >> slot) & 1u) == 1u;
+    }
+    let width = select(f.viewport.z, f.viewport.z * 2.0, wide);
+    let offset = normal * sides[vi] * width * 0.5 + dir * (t * 2.0 - 1.0) * width * 0.5;
+    clip = vec4<f32>(clip.xy + offset / half * clip.w, clip.z, clip.w);
+    // A cut runs exactly on the surface it follows; pull it towards the eye so the
+    // surface cannot flicker through it. Scaled by w, so the pull is constant in NDC.
+    clip.z = clip.z - f.viewport.w * clip.w;
+    out.clip = clip;
+    out.color = color;
+    return out;
+}
+
+@fragment
+fn fs(i: LineOut) -> @location(0) vec4<f32> {
+    return vec4<f32>(to_srgb(i.color.rgb), 1.0);
+}

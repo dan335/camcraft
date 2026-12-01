@@ -1,0 +1,616 @@
+//! The chip each tooth takes in each operation, at the speed its machine
+//! reaches where the job says how it moves, and at the feeds asked where it
+//! does not ([decision 0054]), against the window for what the stock is made
+//! of, and the walls it cuts against the stock's grain where it gives one
+//! ([decision 0061]): a line of the run's report for each operation, and
+//! what the checks note of it.
+//!
+//! These are risk flags, not predictions: a chip under the window is where
+//! an edge is likely to rub, one over it where it is likely to tear out, and
+//! neither says that it will.
+//!
+//! [decision 0054]: ../../../docs/decisions/0054-the-chip-a-tooth-takes.md
+//! [decision 0061]: ../../../docs/decisions/0061-what-the-stock-is-made-of.md
+
+use std::sync::Arc;
+
+use camcraft_core::job::{Job, Material, MaterialKind, Motion, Setup, SpindleDirection};
+use camcraft_core::load::{AGAINST, Chips, Place, SLOT_DEPTH, State, TearOut, Unknown, slots};
+use camcraft_core::path::motion::{Planned, plan};
+use camcraft_core::run::OperationResult;
+use camcraft_core::setup::frame::Frame;
+use camcraft_sim::stock::PackedStock;
+use glam::{DVec2, DVec3};
+use rayon::prelude::*;
+
+use crate::checks::{Finding, Level};
+use crate::timing::minutes;
+
+/// What a setup's chips are read against: what its stocks are made of, the
+/// way their grain runs in the setup, where it is level there, and which way
+/// each operation's spindle turns ([decision 0061]).
+///
+/// [decision 0061]: ../../../docs/decisions/0061-what-the-stock-is-made-of.md
+#[derive(Debug, Clone, Default)]
+pub struct Stock {
+    /// What its stocks are made of, where they say: a setup's stocks are one
+    /// material.
+    pub material: Option<Material>,
+    /// A unit vector along the grain in the setup's level: nothing where the
+    /// stock gives no grain, or the setup looks at a side of the stock, where
+    /// the grain stands upright.
+    pub grain: Option<DVec2>,
+    /// Which way each operation's spindle turns, in order.
+    pub spindles: Vec<SpindleDirection>,
+}
+
+impl Stock {
+    /// Setup `s` of `job`, turned into its machine's axes by `frame`.
+    pub fn of(job: &Job, s: &Setup, frame: &Frame) -> Self {
+        let material = s
+            .stocks
+            .first()
+            .and_then(|name| job.stock(name))
+            .and_then(|stock| stock.material);
+        // The grain lies in the stock's XY: level in a setup that looks at
+        // its top or its bottom, turned as the setup turns the part.
+        let grain = material
+            .and_then(|m| m.grain)
+            .and_then(|g| frame.level(g.direction()));
+        let spindles = s
+            .operations
+            .iter()
+            .map(|op| {
+                job.tool_for(op)
+                    .map_or_else(Default::default, |t| t.spindle)
+            })
+            .collect();
+        Self {
+            material,
+            grain,
+            spindles,
+        }
+    }
+
+    /// The kind of material, where the stock says.
+    pub fn kind(&self) -> Option<MaterialKind> {
+        self.material.map(|m| m.kind)
+    }
+}
+
+/// What is worked out of an operation once it is made, once in a run, for
+/// its lines in the run's report and for the checks alike: its path as its
+/// machine makes it, where the job says how the machine moves; its chips, at
+/// the speeds that gives, against the window for its bit in the stock's
+/// material, where the run read what its tool met; and its walls cut against
+/// the grain, where the stock gives a grain.
+#[derive(Debug, Clone, Default)]
+pub struct Worked {
+    /// Its path as the machine makes it: nothing where the job does not say
+    /// how the machine moves, or the operation has no paths.
+    pub planned: Option<Planned>,
+    /// Its chips, or what they cannot be worked out without: nothing where
+    /// the run did not read what its tool met.
+    pub chips: Option<Result<Chips, Unknown>>,
+    /// Its walls against the grain: nothing where the run did not read what
+    /// its tool met, or the stock gives no grain level in the setup.
+    pub tear_out: Option<TearOut>,
+}
+
+impl Worked {
+    /// `op`, cut from `stock`, on a machine that moves as `motion` says
+    /// where there is one: its path as the machine makes it and its chips,
+    /// not its walls, which need the material it leaves ([`Worked::all`]).
+    pub fn of(op: &OperationResult, motion: Option<&Motion>, stock: &Stock) -> Self {
+        let planned = motion
+            .filter(|_| op.made.has_paths())
+            .map(|m| plan(&op.path, m));
+        let chips = op
+            .engagement
+            .as_deref()
+            .map(|met| Chips::of(&op.path, met, op.rpm, planned.as_ref(), stock.kind()));
+        Self {
+            planned,
+            chips,
+            tear_out: None,
+        }
+    }
+
+    /// Each of `operations`, in order, side by side, cut from `stock`; and,
+    /// where the stock gives a grain level in the setup, their walls against
+    /// it, each held to the material it leaves, `keyframes[i + 1]` for
+    /// operation `i` ([`SetupResult::keyframes`]), unpacked one at a time, as
+    /// a sheet's is large.
+    ///
+    /// [`SetupResult::keyframes`]: camcraft_core::run::SetupResult::keyframes
+    pub fn all(
+        operations: &[OperationResult],
+        keyframes: &[Arc<PackedStock>],
+        motion: Option<&Motion>,
+        stock: &Stock,
+    ) -> Vec<Self> {
+        let mut out: Vec<Self> = operations
+            .par_iter()
+            .map(|op| Self::of(op, motion, stock))
+            .collect();
+        let Some(grain) = stock.grain else {
+            return out;
+        };
+        for (i, (worked, op)) in out.iter_mut().zip(operations).enumerate() {
+            let Some(met) = op.engagement.as_deref() else {
+                continue;
+            };
+            let Some(left) = keyframes.get(i + 1).and_then(|k| k.unpack().ok()) else {
+                continue;
+            };
+            let spindle = stock.spindles.get(i).copied().unwrap_or_default();
+            worked.tear_out = Some(TearOut::of(&op.path, met, grain, spindle, &left));
+        }
+        out
+    }
+}
+
+/// An operation that spends more than this share of its time in material
+/// with a chip under its bit's window is noted (CC238). A judgement: a
+/// quarter of the time is more than the corners and reversals of a pass
+/// that otherwise cuts as its bit wants account for, and few enough that
+/// the note means something when it is raised.
+pub const RUBBING: f64 = 0.25;
+
+/// Where a place is, as a report says it.
+fn at(p: &Place) -> String {
+    at3(p.point)
+}
+
+/// At what speeds the chips are worked out, on `machine` where there is
+/// one, as a report says it.
+fn speeds(chips: &Chips, machine: Option<&str>) -> String {
+    match machine {
+        Some(name) if chips.machine => format!("at the speeds reached on machine '{name}'"),
+        _ => "at the feeds asked".into(),
+    }
+}
+
+/// The kind of material whose window `chips` were held to, as a report says
+/// it, saying where it was assumed.
+fn material(chips: &Chips) -> String {
+    let kind = chips.window.kind.name();
+    if chips.assumed {
+        format!("{kind}, assumed as the stock does not say what it is made of")
+    } else {
+        kind.to_string()
+    }
+}
+
+/// The run's line for `op`'s chips, `chips` ([`Worked::chips`]), where it
+/// was cut, on `machine` where the job says how it moves.
+pub(crate) fn line(
+    op: &OperationResult,
+    chips: Option<&Result<Chips, Unknown>>,
+    machine: Option<&str>,
+) -> Option<String> {
+    let chips = match chips? {
+        Ok(c) => c,
+        Err(Unknown::Flutes) => {
+            return Some(format!(
+                "{}: no chips worked out: its tool does not say how many flutes it has",
+                op.name
+            ));
+        }
+        Err(Unknown::Spindle) => {
+            return Some(format!(
+                "{}: no chips worked out: it has no spindle speed",
+                op.name
+            ));
+        }
+        Err(Unknown::Window(kind)) => {
+            return Some(format!(
+                "{}: no chips measured: no chart of the chips a bit wants in {} was found",
+                op.name,
+                kind.name()
+            ));
+        }
+    };
+    // Moves past what the reading holds, where there were any.
+    let unread = match op.engagement.as_deref().map_or(0, |met| met.unread()) {
+        0 => String::new(),
+        n => format!(
+            "; {n} move(s) not read, past the {} samples an operation's reading holds",
+            u32::MAX
+        ),
+    };
+    if chips.in_material() <= 0.0 {
+        return Some(format!(
+            "{}: chips: its tool met no material{unread}",
+            op.name
+        ));
+    }
+    let pct = |v: f64| format!("{:.0}%", 100.0 * v);
+    let (time, length) = (chips.seconds, chips.length);
+    let w = chips.window;
+    Some(format!(
+        "{}: chips {}: in material {}, of that time {} below, {} inside and {} above the \
+         {:.3} to {:.3} mm window for a {:.2} mm bit in {}, of that length {}, {} and {}{}{unread}",
+        op.name,
+        speeds(chips, machine),
+        minutes(chips.in_material()),
+        pct(time.share(State::Below)),
+        pct(time.share(State::Inside)),
+        pct(time.share(State::Above)),
+        w.least,
+        w.most,
+        w.diameter,
+        material(chips),
+        pct(length.share(State::Below)),
+        pct(length.share(State::Inside)),
+        pct(length.share(State::Above)),
+        chips.largest.map_or(String::new(), |p| format!(
+            "; largest {:.3} mm at {}",
+            p.value,
+            at(&p)
+        ))
+    ))
+}
+
+/// What the checks note of `op`'s chips and walls, `worked` out of it, on
+/// `machine` where the job says how it moves: time spent rubbing, where its
+/// strategy clears material (`clears`, [`Uses::clears`]) and so is held to a
+/// chart for cutting into the stock (CC238); and, for every operation,
+/// full-width cuts deeper than chips clear from (CC239), and walls cut
+/// conventional against the grain, where the stock gives one (CC240).
+///
+/// [`Uses::clears`]: camcraft_core::job::Uses::clears
+pub(crate) fn findings(
+    op: &OperationResult,
+    worked: &Worked,
+    machine: Option<&str>,
+    clears: bool,
+) -> Vec<Finding> {
+    let mut out = Vec::new();
+    let Some(met) = op.engagement.as_deref() else {
+        return out;
+    };
+    if let Some(Ok(chips)) = worked.chips.as_ref().filter(|_| clears) {
+        out.extend(rubbing(chips, machine));
+    }
+    if let Some(tear) = &worked.tear_out {
+        out.extend(tear_out(tear, met.diameter));
+    }
+    let limit = SLOT_DEPTH * met.diameter;
+    let found = slots(&op.path, met, limit);
+    if let Some(deepest) = found.deepest {
+        out.push(Finding {
+            level: Level::Note,
+            code: "CC239",
+            message: format!(
+                "{} full-width cut(s), {:.0} mm of them, deeper than {limit:.2} mm, half the \
+                 bit's diameter, where chips have no way out but up; deepest {:.2} mm at {}",
+                found.moves,
+                found.length,
+                deepest.value,
+                at(&deepest)
+            ),
+            detail: "half a diameter is the rule for a downcut bit and one for an upcut; the \
+                     job does not say which way its bit lifts chips, so the stricter is used"
+                .into(),
+            at_move: Some(deepest.at),
+        });
+    }
+    out
+}
+
+/// CC238, where more than [`RUBBING`] of the time in material cuts a chip
+/// under the window.
+fn rubbing(chips: &Chips, machine: Option<&str>) -> Option<Finding> {
+    let all = chips.in_material();
+    let below = chips.seconds.below;
+    if all <= 0.0 || below <= RUBBING * all {
+        return None;
+    }
+    let worst = chips.thinnest?;
+    Some(Finding {
+        level: Level::Note,
+        code: "CC238",
+        message: format!(
+            "{:.0}% of its time in material cuts a chip thinner than the {:.3} mm its {:.2} mm \
+             bit wants in {}, {}, where an edge is likely to rub rather than cut; the move \
+             longest so is at {}, its chip there {:.3} mm",
+            100.0 * below / all,
+            chips.window.least,
+            chips.window.diameter,
+            material(chips),
+            speeds(chips, machine),
+            at(&worst),
+            worst.value
+        ),
+        detail: format!(
+            "{} of {} in material; corners, reversals and plunges, where the feed falls and \
+             the spindle does not, and a feed low for the bit's chip load",
+            minutes(below),
+            minutes(all)
+        ),
+        at_move: Some(worst.at),
+    })
+}
+
+/// CC240, where a stretch of walls cut conventional against the grain is at
+/// least as long as the bit, `diameter`, is wide: shorter, it is a corner
+/// turning through the grain.
+fn tear_out(tear: &TearOut, diameter: f64) -> Option<Finding> {
+    let longest = tear.longest.filter(|s| s.length >= diameter)?;
+    let climbing = if tear.climbing > 0.0 {
+        format!(
+            "; {:.0} mm more of wall against the grain is cut climbing, and not noted",
+            tear.climbing
+        )
+    } else {
+        String::new()
+    };
+    Some(Finding {
+        level: Level::Note,
+        code: "CC240",
+        message: format!(
+            "{:.0}% of its length in material, {:.0} mm, cuts a wall conventional {:.0}° to \
+             {:.0}° against the grain, where the edge leaves the wall lifting its fibres and \
+             tear-out is likely; the longest stretch, {:.0} mm, runs from {} to {}",
+            100.0 * tear.share(),
+            tear.conventional,
+            AGAINST.0,
+            AGAINST.1,
+            longest.length,
+            at3(longest.from),
+            at3(longest.to)
+        ),
+        detail: format!(
+            "a flag, not a prediction: the grain is taken to run as the stock says, and a \
+             board's wanders; cut climbing, the edge would come to the wall pressing the fibres \
+             in rather than lifting them{climbing}"
+        ),
+        at_move: Some(longest.at),
+    })
+}
+
+/// A point, as a report says it.
+fn at3(p: DVec3) -> String {
+    format!("X{:.3} Y{:.3} Z{:.3}", p.x, p.y, p.z)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::test_support::run_small;
+
+    /// The small job's finishing pass, its tool given `flutes`, its spindle
+    /// at `rpm`.
+    fn small_op(flutes: Option<u32>, rpm: u32) -> OperationResult {
+        let mut op = run_small().result.operations[0].clone();
+        Arc::make_mut(op.engagement.as_mut().unwrap()).flutes = flutes;
+        op.rpm = rpm;
+        op
+    }
+
+    /// The run's line for `op`, on machine 'router' moving as `motion` says
+    /// where there is one.
+    fn line_of(op: &OperationResult, motion: Option<&Motion>) -> Option<String> {
+        line_in(op, motion, &Stock::default())
+    }
+
+    /// The run's line for `op` cut from `stock`, on machine 'router' moving
+    /// as `motion` says where there is one.
+    fn line_in(op: &OperationResult, motion: Option<&Motion>, stock: &Stock) -> Option<String> {
+        let worked = Worked::of(op, motion, stock);
+        line(op, worked.chips.as_ref(), motion.map(|_| "router"))
+    }
+
+    /// What the checks note of `op`'s chips at the feeds asked.
+    fn findings_of(op: &OperationResult, clears: bool) -> Vec<Finding> {
+        let worked = Worked::of(op, None, &Stock::default());
+        findings(op, &worked, None, clears)
+    }
+
+    /// A tool that does not say its flutes gets no chips, and the line says
+    /// why; one that does gets the shares and the largest, at the feeds
+    /// asked or at the speeds its machine reaches.
+    #[test]
+    fn the_report_says_the_chips() {
+        let unsaid = line_of(&small_op(None, 18000), None).unwrap();
+        assert_eq!(
+            unsaid,
+            "finish: no chips worked out: its tool does not say how many flutes it has"
+        );
+        let op = small_op(Some(2), 18000);
+        let said = line_of(&op, None).unwrap();
+        assert!(
+            said.starts_with("finish: chips at the feeds asked: in material ")
+                && said.contains(
+                    "of that time 100% below, 0% inside and 0% above the 0.124 to 0.174 mm"
+                )
+                && said.contains(
+                    "window for a 6.00 mm bit in hardwood, assumed as the stock does not say \
+                     what it is made of, of that length"
+                )
+                && said.contains("; largest "),
+            "{said}"
+        );
+        // A stock that says is held to its own kind's window, and says so.
+        let softwood = Stock {
+            material: Some(Material::of(MaterialKind::Softwood)),
+            ..Stock::default()
+        };
+        let soft = line_in(&op, None, &softwood).unwrap();
+        assert!(
+            soft.contains("the 0.177 to 0.227 mm window for a 6.00 mm bit in softwood, of that"),
+            "{soft}"
+        );
+        let plastic = Stock {
+            material: Some(Material::of(MaterialKind::SoftPlastic)),
+            ..Stock::default()
+        };
+        assert_eq!(
+            line_in(&op, None, &plastic).unwrap(),
+            "finish: no chips measured: no chart of the chips a bit wants in soft plastic was found"
+        );
+        let motion = Motion {
+            top_speed: [15000.0, 15000.0, 7500.0],
+            acceleration: [500.0; 3],
+            junction_deviation: 0.01,
+        };
+        let on = line_of(&op, Some(&motion)).unwrap();
+        assert!(
+            on.starts_with("finish: chips at the speeds reached on machine 'router': "),
+            "{on}"
+        );
+        let mut none = op.clone();
+        none.rpm = 0;
+        assert!(
+            line_of(&none, None)
+                .unwrap()
+                .ends_with("it has no spindle speed")
+        );
+    }
+
+    /// 1200 mm/min at 18 000 rev/min on two flutes is 0.033 mm a tooth, under
+    /// a 6 mm bit's 0.13: the pass rubs, and, taken as one that clears
+    /// material, is noted at the move longest so; taken as the finish it is,
+    /// it is not. At 500 rev/min it is 1.2 mm, and nothing rubs.
+    #[test]
+    fn thin_chips_are_noted() {
+        let found = findings_of(&small_op(Some(2), 18000), true);
+        let codes: Vec<_> = found.iter().map(|f| f.code).collect();
+        assert_eq!(codes, ["CC238"]);
+        assert!(
+            found[0]
+                .message
+                .contains("where an edge is likely to rub rather than cut")
+                && found[0].at_move.is_some(),
+            "{:?}",
+            found[0]
+        );
+        assert!(findings_of(&small_op(Some(2), 500), true).is_empty());
+        assert!(findings_of(&small_op(None, 18000), true).is_empty());
+        // A finish takes a thin chip by design: the same pass, finishing, is
+        // not noted.
+        assert!(findings_of(&small_op(Some(2), 18000), false).is_empty());
+    }
+
+    /// A stretch of wall cut conventional against the grain as long as the
+    /// bit is wide is noted, where it runs and how much is cut climbing said;
+    /// a shorter one, a corner turning through the grain, is not.
+    #[test]
+    fn walls_against_the_grain_are_noted() {
+        use camcraft_core::load::Stretch;
+        let stretch = |length| Stretch {
+            at: 7,
+            from: DVec3::new(1.0, 2.0, -3.0),
+            to: DVec3::new(11.0, 2.0, -3.0),
+            length,
+        };
+        let tear = TearOut {
+            in_material: 100.0,
+            conventional: 30.0,
+            climbing: 12.0,
+            longest: Some(stretch(10.0)),
+        };
+        let found = tear_out(&tear, 6.0).unwrap();
+        assert_eq!(found.code, "CC240");
+        assert_eq!(found.at_move, Some(7));
+        assert_eq!(
+            found.message,
+            "30% of its length in material, 30 mm, cuts a wall conventional 20° to 80° against \
+             the grain, where the edge leaves the wall lifting its fibres and tear-out is likely; \
+             the longest stretch, 10 mm, runs from X1.000 Y2.000 Z-3.000 to X11.000 Y2.000 \
+             Z-3.000"
+        );
+        assert!(
+            found.detail.starts_with("a flag, not a prediction")
+                && found.detail.ends_with(
+                    "12 mm more of wall against the grain is cut climbing, and not noted"
+                ),
+            "{}",
+            found.detail
+        );
+        let corner = TearOut {
+            longest: Some(stretch(5.0)),
+            ..tear
+        };
+        assert!(tear_out(&corner, 6.0).is_none());
+        assert!(tear_out(&TearOut::default(), 6.0).is_none());
+    }
+
+    /// A grain along the stock's X runs along the setup's X where the setup
+    /// looks down on the stock as drawn, along its Y where it is turned a
+    /// quarter about Z, and is not read where it looks at a side.
+    #[test]
+    fn the_grain_is_turned_with_the_setup() {
+        use camcraft_core::job::{Grain, GrainAxis};
+        use camcraft_core::setup::frame::{Axis, Orientation};
+        let mut job = crate::test_support::small_job();
+        let name = job.setups[0].stocks[0].clone();
+        let stock = job.stocks.iter_mut().find(|s| s.name == name).unwrap();
+        stock.material = Some(Material {
+            grain: Some(Grain::Along(GrainAxis::X)),
+            ..Material::of(MaterialKind::Hardwood)
+        });
+        let grain = |orientation| {
+            let frame = Frame {
+                orientation,
+                ..Frame::default()
+            };
+            Stock::of(&job, &job.setups[0], &frame).grain
+        };
+        let along = grain(Orientation::default()).unwrap();
+        assert!((along - DVec2::X).length() < 1e-12);
+        let turned = grain(Orientation {
+            z: Axis::PosZ,
+            x: Axis::PosY,
+        })
+        .unwrap();
+        assert!(turned.x.abs() < 1e-12 && (turned.y.abs() - 1.0).abs() < 1e-12);
+        assert!(
+            grain(Orientation {
+                z: Axis::PosY,
+                x: Axis::PosX,
+            })
+            .is_none()
+        );
+        assert_eq!(
+            Stock::of(&job, &job.setups[0], &Frame::default())
+                .spindles
+                .len(),
+            1
+        );
+    }
+
+    /// The strategies that clear material, roughing and facing, are held to
+    /// the chart; the finishes, and what cuts round a wall or along a line,
+    /// are not.
+    #[test]
+    fn only_what_clears_material_is_held_to_the_chart() {
+        use camcraft_core::job::StrategySpec;
+        let clearing = [
+            "adaptive",
+            "adaptive-2d",
+            "pocket-clearing",
+            "pocket",
+            "face",
+        ];
+        let not = [
+            "parallel",
+            "scallop",
+            "3d-spiral",
+            "contour",
+            "flat",
+            "profile",
+            "trace",
+        ];
+        for (names, clears) in [(&clearing[..], true), (&not[..], false)] {
+            for name in names {
+                let uses = StrategySpec::named(name).unwrap().uses();
+                assert_eq!(uses.clears, clears, "{name}");
+            }
+        }
+    }
+}

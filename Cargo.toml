@@ -1,0 +1,105 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+# A bare `cargo run` opens the app. This also narrows a bare `cargo build` or `cargo
+# test` to the app; scripts/check.sh names its crates, so it is unaffected.
+default-members = ["crates/camcraft-gui"]
+
+[workspace.package]
+version      = "0.14.0"
+edition      = "2024"
+rust-version = "1.98"
+license      = "MIT OR Apache-2.0"
+repository   = "https://github.com/dan335/camcraft"
+authors      = ["dan335"]
+
+[workspace.dependencies]
+# internal — the dependency DAG is enforced per-crate, see README
+camcraft-geom   = { path = "crates/camcraft-geom",   version = "0.14.0" }
+camcraft-import = { path = "crates/camcraft-import", version = "0.14.0" }
+# Kept free of camcraft, for any STEP importer to use; see its crate docs.
+step-check      = { path = "crates/step-check",      version = "0.14.0" }
+camcraft-sim    = { path = "crates/camcraft-sim",    version = "0.14.0" }
+camcraft-core   = { path = "crates/camcraft-core",   version = "0.14.0" }
+camcraft-post   = { path = "crates/camcraft-post",   version = "0.14.0" }
+camcraft-session = { path = "crates/camcraft-session", version = "0.14.0" }
+
+# external
+bytemuck           = { version = "1", features = ["derive"] }
+eframe             = "0.36"
+egui_extras        = "0.36"
+# The operating system's own file dialogs (docs/decisions/0032-native-file-dialogs.md).
+# Linux's backend is the XDG portal, which loads libdbus as it runs: nothing to
+# build against, so Linux builds without GTK. `wayland` parents a dialog on a
+# Wayland window. `gtk3` and `gtk4` are left out on purpose.
+rfd                = { version = "0.18", default-features = false, features = ["xdg-portal", "wayland"] }
+# Waits on a file dialog's answer, off the window's thread.
+pollster           = "1.0"
+egui_kittest       = { version = "0.36", features = ["eframe", "wgpu", "snapshot"] }
+clap               = { version = "4.6", features = ["derive"] }
+clipper2-rust      = "1.2"
+csv                = "1.4"
+directories        = "6"
+glam               = { version = "0.33", features = ["serde"] }
+# STEP backend, see docs/decisions/0001-step-backend.md: ogeom, pure Rust.
+# Held to 0.11: 0.11.5 is its last release under MIT or Apache-2.0, and from
+# 0.12 it is LGPL-2.1-only, which no camcraft binary may link
+# (scripts/release/about.toml).
+ogeom-core         = "0.11.5"
+ogeom-io           = "0.11.5"
+ogeom-geom         = "0.11.5"
+ogeom-math         = "0.11.5"
+ogeom-mesh         = "0.11.5"
+ogeom-topo         = "0.11.5"
+parry3d-f64        = "0.31"
+proptest           = "1.11"
+rayon              = "1.12"
+spade              = "2.15"
+serde              = { version = "1.0", features = ["derive"] }
+stl_io             = "0.11"
+thiserror          = "2.0"
+toml               = "1.1"
+tracing            = "0.1"
+tracing-subscriber = "0.3"
+
+# Correctness rules from the plan, enforced by the compiler rather than by memory.
+[workspace.lints.rust]
+unsafe_code  = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+unwrap_used         = "deny"
+expect_used         = "deny"
+panic               = "deny"
+indexing_slicing    = "warn"
+float_cmp           = "warn"
+cast_possible_truncation = "warn"
+cast_precision_loss = "warn"
+
+[profile.release]
+lto           = "thin"
+codegen-units = 1
+
+# Geometry work is unusably slow in an unoptimised debug build; tests included.
+[profile.dev.package."*"]
+opt-level = 2
+
+# The same holds for our own geometry crates: their tests spend their time in
+# drop-cutting, simulation and roughing, and ran about twice as fast optimised
+# (measured: core's unit tests 63-89 s -> 34 s, pipeline 57 s -> 24 s, job 48 s
+# -> 20 s, oracle 37 s -> 16 s). Debug assertions and debug info stay on, so a
+# failing test still reports properly; only the compile gets a few seconds longer.
+[profile.dev.package.camcraft-geom]
+opt-level = 2
+[profile.dev.package.camcraft-sim]
+opt-level = 2
+[profile.dev.package.camcraft-core]
+opt-level = 2
+# The regression tests in camcraft-session spend theirs running whole jobs:
+# importing the STEP, posting, checking and measuring what each operation leaves.
+[profile.dev.package.camcraft-session]
+opt-level = 2
+[profile.dev.package.camcraft-import]
+opt-level = 2
+[profile.dev.package.camcraft-post]
+opt-level = 2

@@ -1,0 +1,479 @@
+## todo list by dan for claude
+
+## Foundational changes
+
+From an audit of the whole code on 2026-11-21, asked for after Scallop's
+heightmap turned out to be the cause behind two days of patches. Each item is
+a choice of representation or structure that caps how good results can get, or
+that makes special cases pile up round it. They are not bugs or missing
+features. The rule: fix these at the root, in this order, before building more
+on top of them.
+
+Each says what is there today, what it costs, the change, and how sure the
+audit is. "Read" means the claim was checked in the code; "to confirm" means it
+is reasoned from the code and wants a test or a measurement first.
+
+### In progress
+
+1. **A view of the part along the surface, in place of the heightmap lattice.**
+   - Today: Scallop, Pencil and the steep-ground split for Parallel, Spiral,
+     Radial and Morphed Spiral all work on a lattice seen from above, one
+     height a node (`strategy/field.rs`, `camcraft_geom::trigrid`, `cut`).
+     Nodes are even seen from above, not along the surface.
+   - Costs: steep and upright ground is badly resolved; bumps near where the
+     tool leaves the part; five patches in Scallop; Pencil has the same flaw
+     with none of the patches and leaves upright stretches out.
+   - Change: a triangle mesh of tool positions, edges about a pitch long along
+     the surface, in `camcraft_geom`. Plan: decision 0042 and
+     `surface-mesh-for-scallop.md`. Stages A to D.
+   - Sure: high (read, and measured on a user's bowl).
+   - State, 2026-11-23: done for Scallop (decision 0050, local main). Stage C
+     as first planned (points added down walls by drops, joined by rules of
+     its own) failed on real programs twice and was dropped. What replaced
+     it: one surface of where the tool's tip can be, walls and the flank
+     beside the part as faces, cut at the Bottom; drops at lattice nodes,
+     exact level moves along lattice edges on steep ground, a foot at the
+     foot of each upright wall; cells joined by a fixed table and cut into
+     their best-shaped triangles; each ring point laid by the measurement
+     that suits its slope. On a user's bowl the outside rings went from
+     about 2,000 height reversals over 0.02 mm to 16 to 34, with no lifts
+     and 4 to 5% less fed; passes broken at a wall on the test part went
+     from 9 and 4 to none. Five patches and the separate level rings are
+     gone.
+   - Left, in the decision's own list: the surface takes about 20 s to build
+     on the bowl where the grid took 4 (run time up 11 to 39%); small steps
+     in the first ring under a rim, from the facets of the band's edge; a
+     tiny loop where one vertex sits on a ridge of the field; rings bunching
+     at the Bottom when cut inside out under a tilted leaving line; the step
+     from the flank onto the part still lifts on one test part; slots the
+     tool barely fits; three or more feet meeting in one cell not looked at.
+   - Next on the same surface: Pencil (its lines are the surface's creases),
+     and the steep-ground split under Parallel and the patterns (item 9).
+   - To ask Dan: one field for both cut orders (inside out cutting the same
+     rings in reverse) would remove the blend and close every ring, but
+     changes what inside out does on his bowl.
+
+   - 2026-11-24: Dan looked at Scallop's toolpath on his bowl and listed what
+     it gets wrong for him: rings on the floor linked one to the next round a
+     centre line, blank bands either side of the rim, three ring families
+     that do not blend across the shape. Those are what Scallop is, lines a
+     constant distance from an edge, and they are older than the new surface.
+     What he wanted became an operation of its own, **3D Spiral** (decision
+     0051, local main): one continuous spiral whose turns follow the bottom
+     edge and the rim's two edges and change gradually between, the stepover
+     a maximum. On his bowl: one pass, 44.6 m against Scallop's 39.5 m, a
+     model of his controller predicts it faster (5.5 against 6.1 minutes).
+   - To do for 3D Spiral: a timed air cut on Dan's machine of the same path
+     as straight moves and as arcs, since the model cannot say which runs
+     faster; a pocket of two deep places joined by a narrow channel is cut in
+     pieces where it should be refused; sharp edges that are not a rim flat
+     are crossed with a corner; faces to machine or avoid; the height along
+     the path rises and falls by a few hundredths on the floor (facets, or
+     the part: not established).
+   - 3D spiral, 2026-11-25, three faults found on Dan's jobs and mended at
+     their causes (local main). CC231 on his job was rounding in the line
+     drawn before smoothing, a millionth of a millimetre; the check reads the
+     path as laid now. On a second computer the same operation was refused
+     for false peaks: vertices of the surface a tenth of a micron from a
+     lattice node left slivers the blend read differently by rounding; such a
+     vertex is the node now. With the boundary on the part's outline the last
+     turns followed the lattice's steps (961 sharp turns); the ground ends on
+     the boundary's own line now. The second computer ran the mended build the same
+     day: one pass, no warning, every check passed. Left: level vertices up a hollow narrower than the surface
+     resolves, near each other and near no node, are still merged only within
+     rounding (decision 0050); a made-up bowl twice the dish's size gets a
+     shank contact on one move (CC108, 1.66 mm) since the change though its
+     path moved under 0.03 mm, thought to be clearance that was already at
+     its limit on an 87° wall and not shown to be.
+   - 3D spiral's time, measured 2026-11-25: on the made-up bowl the blend's
+     solve is the largest phase (about 4.3 s of 9 summed over its bands),
+     then sampling the surface (3.2 s) and the first solve (3.7 s). The
+     solve's triangular steps run in order, so making them parallel with the
+     same bits needs level scheduling: not tried.
+   - Clean-up, 2026-11-24: an audit of the week's code ranked 18 things
+     (`.claude/reports/Clean-up audit 2026-11-24.md`, not in the repository)
+     and the first batch is in: work the 3D spiral did and threw away, bounds
+     counted and never reported (CC232 to CC235), code nothing read, missing
+     facts that were put down as "machined", helpers written twice, names
+     left from the trials, CC229 split from CC231 and both saying where. The
+     second batch, 2026-11-25: the surface's build split into its phases, a
+     stated reason for every constant of the spiral and the surface (none
+     changed), the bowl tests sharing their runs. The third batch,
+     2026-11-25, the code of the 3D spiral and adaptive clearing with no
+     program moved: adaptive's passes, starts and entries as types, what was
+     written twice written once, its long functions split along their own
+     comments, what only a module uses private, every unnamed number named
+     with its recorded reason or as set by trial, and the spiral's refusals
+     for what cannot happen made faults; 66 programs from 39 jobs, most
+     with an adaptive option changed, posted the same byte for byte before
+     and after each step. Left: the prisms built on
+     one thread, and the audit's lower items. A
+     quicker search for the spiral's turns was tried and gained nothing in
+     six timed runs each way, so it came back out: time the blend's solve
+     apart from the turns before trying again.
+   - Clean-up of the app, 2026-11-25: its longest panels and frame split along
+     their own comments, controls and rules written more than once said once
+     (one undo history for a job and the tool library), the UI snapshots the
+     same as before; left are the viewport's drawing, the transport bar, the
+     live stock's run and the tool editor's holder and presets.
+   - Adaptive clearing, under review since 2026-11-24. On Dan's bowl the
+     program is 10 minutes at its feed and a model of his machine (500 mm/s²)
+     says 31, 24 of them in the closed channel round the outside, which is
+     cut in loops 2 to 5 mm across that no machine of that acceleration can
+     go round at the feed; posted as arcs it is 43,000 moves for 109,000 and
+     no quicker. Research (`.claude/reports/Roughing channels on slow
+     machines.md`) puts a ramped slot down the channel's middle and passes
+     along its walls at 3 to 5 times quicker there. Built 2026-11-25 as slot
+     clearing's new meaning (decision 0052, local main), off to start, a
+     switch for Dan to try on scrap: his bowl's roughing 28.1 to 11.1 minutes
+     by the simulator fitted to his machine, the channel 24.0 to 4.4. Left:
+     the pocket is no quicker (a spiral that takes the pocket's shape),
+     lead-ins on the fine levels' rings that are arcs and not hooks, the hook
+     where a ring pass ends, quicker moves between cuts. On branch
+     `adaptive-steering` (decision 0062): a strip a slot leaves in a channel
+     barely wider than the bit is taken in a pass, not dozens of 2 mm ones
+     (a step longer than the room beside it found no way on); only the slotted
+     job's roughing moves. Left for their own work: ramps that start high,
+     rapids between levels and where a slot starts. Decision 0063, chosen by
+     Dan 2026-11-27 over the cautious alternative (never above the ramp
+     feed): a slot fed by its slope (the cutting feed, going down no faster
+     than the plunge feed) and down through the air at the ramp angle; on a
+     user's bowl the roughing's time at its feeds about halves. Still to ask
+     him: whether helixes and other ramps should follow the same rule.
+   - The toolpath load model, approved by Dan 2026-11-25 (plan and research
+     in `.claude/reports/Toolpath load model.md`, not in the repository):
+     what is good or bad in a toolpath said from the chip the tool takes at
+     the speed the machine really reaches. Stage 1 is in (decision 0053,
+     local main): a machine's motion in the job, a planner, run times within
+     2% of the simulator fitted to his machine. Stage 2a is in (decision
+     0054): a run asked to (`camcraft job --chips`) reads the chip each tooth
+     takes on every move and says the share of time below, inside and above
+     the bit's window, with CC238 (rubbing, clearing operations only) and
+     CC239 (a full-width cut deeper than half the bit). On a user's bowl the
+     roughing spends over 99.8% of its time in material below the window: at
+     full feed its chip is 0.127 mm against 0.150, and the machine averages
+     46% of the feed asked. Left of 2a: reading costs 11% to 54% of a run, so
+     it is asked for and not always on (it wants reading inside the sweep's
+     own loop); the slot rule assumes a downcut bit, since a tool does not say
+     which way it lifts chips. Cleaned up 2026-11-25: a run plans each
+     operation and works out its chips once, where it planned four times and
+     worked them out twice, with no program, figure or line moved. Stage 2b's first half is in
+     (decision 0061): a stock says what it is made of, its kind, its wood by
+     species or density and its grain; the chips are held to that kind's
+     window, hardwood's where it does not say; CC240 notes walls kept by an
+     operation cut conventional against the grain; and a material changed
+     in the app reads the run again keeping every path. Left of 2b: power
+     and force from the density (stage 4 takes `load::cutting_figure`). Cut analysis in the app, asked for 2026-11-26 ("analyze", always
+     on, never failing a job): stage 1 is in on branch `cut-analysis`
+     (decision 0056): every app run reads the chips; each move keeps what the
+     tool did on it, and the simulator says what each move took; a block at
+     the foot of the view says it of the move under the playhead; the path is
+     coloured by chip, speed reached or depth of cut, with a legend; and what
+     the checks found at a move is marked on the path, a click going there.
+     It makes the app's generating 28% to 74% longer on the kept jobs (since a cell the side reads counts only where the tool goes on to cut it);
+     reading within the sweep's own loop is what would cut that. A depth is
+     past a line, and a chip out of its window, only by more than the reading
+     can tell. Stage 2 is in on the same branch (decision 0057): the
+     *Analyze* tab beside Playback, figures, graphs on one time axis, the
+     time by chip thickness and the flags, for the operations chosen; and
+     stage 3, whether each path makes sense, eight measures, CC241 to CC246
+     as notes (decision 0058); and stage 4, two cuts side by side, a reading
+     kept against now or two operations (decision 0059). Not yet: what a
+     roughing leaves against the part, and a user's bowl before and after
+     the helix fix, which needs both branches merged. To ask him: his
+     3/8 inch upcut's flute count, each axis's travel, his controller's
+     settings, photographs of any burn marks when he cuts the bowl.
+   - Pocket clearing leaves moves under a micron long (10,913 in the rail
+     jig's roughing): its offset rings follow the outline in sideways steps
+     the post writes as micron steps about half the time. Taking them out
+     moves its programs and its distance from the part, so it is for pocket
+     clearing's own review, not done with the planner that found them.
+   - To do for Scallop, when Dan asks: he thinks it was at a good point a
+     while ago and found it "very broken" on 2026-11-24. Its programs for his
+     bowl from 0.10.0, 0.11.0 and 0.11.1 are posted and rendered (0.9.0
+     refuses the job's newer settings); put them side by side with today's
+     and let him say which was right, then revert to it or fix forward.
+   - 2026-11-24, Dan's order of work from here: only operations he has gone
+     over are offered (adaptive clearing and the 3D spiral; the list is
+     `camcraft_core::job::REVIEWED`), the rest behind a setting until each
+     has been reviewed; release that as 0.12.0; then 3D adaptive: test it on
+     his bowl with pictures, research it, write a plan, and build a new
+     operation beside it if that is better than mending it; then a clean-up
+     pass over what went in fast (an audit and a ranked list first, then the
+     fixes with every held program unchanged). He will do a test carve on
+     his machine soon. Drilling shows *Largest drop while cutting* though it
+     does nothing there: take it off that tab in the clean-up.
+
+### Next: safety and the things everything else rests on
+
+2. **A gouge check that does not depend on the stock grid.**
+   - Today: the only gouge check on cutting moves (CC107) compares the
+     simulated stock with the part, and its allowance is tolerance + smoothing
+     + the grid's cell size (`run/mod.rs:185`, `run/pitch.rs`). On a full sheet
+     the cell is about 0.3 mm against a tolerance of 0.01 to 0.05.
+   - Costs: the verdict gets coarser as the stock gets larger. By the audit's
+     reading a wall, rib or pin narrower than about twice the allowance can be
+     cut away with the check still passing, and a column within the allowance
+     of the part's outline can never count as a gouge.
+   - First: a test that cuts a thin wall away and shows whether CC107 passes.
+   - Change: drop the tool, with its stock to leave, onto the part along every
+     cutting move, as the rapid check (CC102) and the avoided-face check
+     (CC111) already do. Cuts into the part on purpose (chamfer, thread,
+     engrave) are declared, not inferred. The grid stays for material only.
+   - Sure: the dependence on the grid is read; the vanishing wall is to confirm.
+   - State, 2026-11-22 (decision 0045, on a branch, not on main): confirmed.
+     Tests cut a thin rib, a thin pin, the part's outer wall and a shallow
+     groove away with CC107 passing. The new check, CC112, drops the cutter
+     shrunk by the tolerance along every feed move and catches each. It also
+     found that programs already shipping go a few microns past the tolerance:
+     Parallel's passes (0.0043 mm past 0.05 on the rail-jig example) and the
+     linker's links that stay down over the part. Cause: a span of a line
+     laid on the part is accepted from its ends and middle alone. Fix under
+     way: the makers ask the check's own question of each move. CC112 lands
+     with that fix. Built once by sampled drops, it was right (one move added
+     a job) but 30 to 60% slower on fine finishes. Rebuilt exact: over one
+     triangle the drop of a convex tool is a concave function of where the
+     tool is, so how far a straight move goes into the part is found triangle
+     by triangle with a certain bound, no sampling. DONE, released in 0.11.1:
+     CC112 and the makers' fix together cost 1 to 9% on a finish, one program
+     of the four golden jobs moved (the rail-jig finish, its 127 overruns
+     split), nothing is left undecided. Still open after it: the faces a declared cut (a chamfer,
+     a thread) leaves are not part of the part as meant.
+
+3. **Keep the exact shapes from the CAD file.**
+   - Today: import keeps a triangle mesh and one face number a triangle
+     (`camcraft-import/src/step.rs`). Whether a face is a cylinder, a cone or a
+     sphere, and what curve an edge is, is dropped. `Topology` knows only
+     Plane or Curved, and Line, Circle (a fit through mesh points) or Curve.
+     The setup's part is one merged mesh with no faces.
+   - Costs: holes, bores and threads are found by fitting circles; tapered
+     walls are missed; a curved top can read as a flat; arcs exist only where
+     a circle could be fitted, and ellipses and splines never; rolling over a
+     sharp edge is guessed from a 30° fold between triangles.
+   - Change: carry each face's surface and each edge's curve from the kernel
+     into `Topology`, and face numbers onto the setup's part. Fitting stays
+     only for STL. This is also the first step to cutting from the CAD
+     surface, and it lets shadows be built face by face (item 9).
+   - Sure: high (read).
+   - State, 2026-11-22 (decision 0044, local main): stage 1 carries the
+     shapes; stage 2 has five readers use them (snapping and describing, drill
+     holes, Bore/Circular/Thread walls, level circles for 2D cuts, picked
+     edges as curves). Stage 3 (local main, 2026-11-22): the setup's part
+     knows which face of which copy each triangle is; a flat is a face that
+     is exactly a level plane, and a top (where the part stops rising) is
+     named apart from it, so Flat no longer cuts a ring at a dome's crown
+     while roughing keeps its level there. Open: a top is still found from a
+     nearly level triangle; the true rule is the part's local highest places.
+
+4. **A toolpath made of passes that know what they are.**
+   - Today: `Toolpath` is a flat list of moves (`path/toolpath.rs`). A pass is
+     "the moves between two links". Nothing records whether it is a closed
+     ring, its level, its region, which side the material is on, or whether it
+     runs over the part or round it at a level.
+   - Costs: ordering, linking, tabs, trimming and corner feeds each guess that
+     back from geometry (a pass is closed if its ends are within 1e-9; its
+     level is its first move's height). Many special cases in the linker and
+     the ordering exist to recover it. One kind of move stands for three
+     different things.
+   - Change: a toolpath is a list of passes, each carrying its kind, closed or
+     open, level, region, side and origin, with links between them. Every
+     transform maps pass to pass.
+   - Sure: high (read).
+   - State, 2026-11-22 (decision 0046, local main): a fourth golden job,
+     `fixtures/jobs/passes.camcraft`, holds whole programs for the settings
+     that read a pass; a path keeps a span and facts for each pass beside its
+     moves, told nothing yet, checked in every debug run. Found on the way and
+     being fixed first: with drill cycles on, the post wrote a cycle for every
+     hole in the drilling's report, a hole the holder check had skipped
+     included. The path, not the report, is what may be posted. Fixed on
+     local main (6fb7bb1): Drill says which hole each pass is, the holder
+     check and the linker keep it, the post writes a cycle only for a pass
+     that is exactly its cycle, and readback holds the program to the path. A
+     second hazard went with it: a cycle's retract height under stock more
+     than 2 mm over a rim was in the stock. Then (local main, 2026-11-22):
+     every strategy but Scallop says what its passes are as it writes them,
+     and every transform keeps it; no program moved. Then (local main,
+     2026-11-23): the readers read it where it answers what they ask: pass
+     ordering and tabs the level, tabs whether a pass is a ring, corner feeds
+     and the linker's helix the side the material is on. No program moved.
+     The rest ask whether a pass's ends meet, which the moves say exactly,
+     and stay on that. A fifth fact came with it: a drilling's pass says it
+     starts clear of the part, and the linker comes down onto it at rapid,
+     where it fed 2 mm of air onto every hole after the first. Open: Scallop
+     says nothing of its passes yet; and a ring the Top or Bottom cuts away
+     in one place is still two pieces: joined into one it
+     cut worse (two more lifts on the held Scallop band), since where rings
+     begin was chosen before the trim. That belongs to item 8.
+
+### Then: the engine's core questions
+
+5. **One contact question that says where and how the tool touches.**
+   - Today: the only question is a drop straight down, and it returns a
+     height. No contact point, normal or face. Walls are invisible to it.
+   - Costs: slopes by finite differences; a 16-direction search to find a
+     wall; "beside the wall" as a separate query; contact-point boundaries
+     missing in Scallop, Pencil, Project and Morph; level work built from
+     shadows grown in bands half a tolerance apart, up to 4,096 of them, which
+     refuses large balls at fine tolerances and grows with the triangle count.
+   - Change: the drop returns height, contact point, normal, face and kind of
+     contact; and a second question pushes the tool sideways at a height.
+     Exact level slices come from that and replace the bands.
+   - Sure: high that the bands and probes are patches round it; the speed
+     gain is to confirm.
+   - State, 2026-11-22 (decision 0049, local main): both questions are built
+     and tested, exact, and nothing reads them yet. The drop says its contact
+     (the point, the normal, what touched, resting or by the tool's side,
+     held twice or not); "the tool moved straight until it first touches"
+     is answered triangle by triangle, in any direction, on the gouge
+     check's result that the drop on one triangle is concave. The plain
+     drop is as fast as before; the contact drop takes 1.4 times as long.
+     Tried, 2026-11-23: the survey's first three readers (the slope limit,
+     the rings pulled onto walls, Pencil's creases), each written in,
+     measured and taken back out: none asks quite what the contact answers.
+     A ring's slope and where a ring meets a wall are about the part above
+     the tool's level, which a drop's normal never sees and a level first
+     touch confuses with the floor the tool stands on; Pencil ran nearly
+     twice as fast but its lines moved past the tolerance. So the question
+     itself wants one more answer first: a level move's first touch with
+     what is above its level, apart from what it rests on. Readers after
+     that, each measured as these were.
+
+6. **One general tool, described once.**
+   - Today: a cutter is a bullnose or a cone, each with its own exact
+     mathematics, and the same tool is described four ways: for dropping, for
+     level work, for the simulator and for the holder.
+   - Costs: V-bits and chamfer mills are refused wherever a face is avoided
+     (stock to leave only works inside the bullnose family); a thread mill is
+     modelled as a cone; tapered ball, lollipop, dovetail and T-slot cutters
+     would each need their own code.
+   - Change: one tool as a convex profile of lines and arcs, dropped by one
+     general solve, with stock to leave growing the profile itself.
+   - Sure: high (read).
+
+7. **Material that can be more than one height a spot, asked through one door.**
+   - Today: the stock is one height a column. Pocket clearing reads that grid;
+     adaptive rebuilds its own outlines from earlier paths; finishing reads
+     nothing. "Stock left" is measured straight up.
+   - Costs: a flipped setup cannot start from what the first left; undercut
+     tools cannot be simulated; rest finishing has no honest input; a skin on
+     a steep wall reads wrong; patches make the two roughing models agree.
+   - Change: columns that hold several intervals (or a similar volume), one
+     service every strategy, the linker and the checks ask, and stock left
+     measured square to the surface.
+   - Sure: high for the single height (read); the two models disagreeing is
+     to confirm.
+
+8. **Decide where a pass may run when it is laid, and plan moves between passes in one place.**
+   - Today: a strategy lays its passes, then separate steps cut them for
+     heights, avoided faces and the holder, then order them, then link them.
+     Entries and transitions are made in about nine places.
+   - Costs: a strategy's own order and seam are broken after it chose them;
+     fitted arcs turn back into chords; ordering cannot see which links will
+     lift; a fix to an entry lands in one copy.
+   - Change: one "where may a pass run" answer given to the strategy; one
+     planner for entries and transitions; ordering that scores candidates
+     with the linker's own tests. Needs item 4.
+   - Sure: medium to high.
+   - Two cases found 2026-11-22, both refused by their checks today, both
+     from the holder pass running after the strategy's own care: a Parallel
+     pulled away from a wall falls 4 mm at cutting feed where the shank comes
+     off the wall's top (CC105); a Scallop trimmed then smoothed still has the
+     shank 0.27 mm into the material (CC108). Written up in decision 0046.
+   - Found 2026-11-23: two decisions here turn a micron into millimetres.
+     Moving every ring point by under a micron moved one Parallel program by
+     3.1 mm and two Contours by 0.8 mm. (a) Pass ordering picks the nearest
+     start; up and down a wall the stretch a level above and the one a level
+     below are equally near by construction, the last micron picks, and
+     every link after follows. (b) The linker drops the full tool at a pass
+     end or a lead's top that lies exactly a tool radius from an upright
+     wall, where the drop jumps by 7 to 27 mm. Two plain fixes were built,
+     measured and taken out: ties within the tolerance given to the pass
+     laid first (cured the Parallel under the test, but two to three more
+     lifts on three held programs, since real near-ties got the worse walk),
+     and the slimmer tool at those points (13 more lifts on a Spiral: beside
+     a wall is meant to count as off the part). What is left to try: keep a
+     strategy's own order for stretches it laid in order, and ask those
+     points with the tool grown by the tolerance. Belongs with the one
+     planner above, not as patches.
+
+9. **One mechanism for steep ground under the from-above finishes.**
+   - Today: Parallel, Spiral, Radial and Morphed Spiral space passes seen from
+     above, and wall rings start only at the plunge limit, 84°.
+   - Costs: between about 45° and 84° nothing covers the spreading: passes are
+     twice the stepover apart along the surface at 60°, nearly three times at
+     70°. Scallop's rings below the part are a second, separate wall
+     mechanism.
+   - Change: split steep from shallow by the cusp it would leave, with one
+     wall mechanism shared by every finish. Uses items 1 and 5.
+   - Sure: high (read).
+
+### Round the engine
+
+10. **A saved job that fixes its own meaning.** Format version 1 and no
+    converter; a setting equal to today's default is left out of the file, so
+    a later build reads a different value; neither the job nor the program
+    says which build made it. Change: write resolved values, stamp the build,
+    migrate by version. Sure: high.
+    State, 2026-11-22 (decision 0047, local main): what a file of format N
+    means never changes. Format 1's defaults are recorded (274 settings a
+    file may leave out) and a test holds the code to them; a file is read
+    step by step from its format to the build's, one newer than the build is
+    refused; a saved job says which build wrote it. Saved files are no
+    longer, and hand-written ones stay terse. Still open, and it is item 11:
+    many settings left out are worked out when the job runs (a ramp feed
+    from the cutting feed, lead sizes from the tool, a drill's angle), by
+    code the snapshot does not see.
+11. **One description of each setting.** A setting is written by hand in about
+    ten places (the file, defaults, validation twice, the engine's parameters,
+    the panel, help, the docs). Change: one declared entry a setting, the rest
+    generated or checked from it. Sure: high.
+    First piece, from item 10's hole: one function that resolves an
+    operation with its tool and job to every value the run uses, nothing
+    left to work out later, read by every part of the engine, and recorded
+    for each strategy with a few reference tools. Waits for the gouge fix,
+    which is in the files that read settings.
+12. **Regeneration decided in the session, stage by stage.** What is worked
+    out again lives in the app and compares whole operations, so a feed
+    change recomputes passes and a small tool added anywhere re-cuts
+    everything. Change: keys a stage (passes, links, feeds), owned by the
+    session, shared with the command line. Sure: medium to high.
+13. **A machine.** Nothing knows travel, feed or spindle limits, the tool
+    changer or the table; the rapid rate is a constant in the app; fixtures
+    have nowhere to live. Change: one machine a setup, read by the checks, the
+    time estimate and the post. Sure: high.
+14. **A program for a setup, and controller differences as data.** One
+    operation is one program, each with its own start and end; a controller
+    that differs in more than formatting needs code. Sure: medium to high.
+15. **Proof of identical output.** DONE on local main 2026-11-21 (decision
+    0043): a run works on the threads it is given, each determinism test
+    really runs on one thread and on eight, whole programs of three jobs are
+    held by checksum for Windows and for Linux, and `scripts/golden-linux.ps1`
+    runs the Linux side in WSL. Found: output was already identical on any
+    core count; Windows and Linux differ in five of eleven programs because
+    their maths libraries differ in the last digit. As it was: Three of the four determinism tests
+    probably do not vary the thread count they claim to; there are no whole
+    programs held byte for byte; nothing compares platforms. Change: an
+    explicit thread count for a run, whole-job golden programs, and the same
+    check run locally on Windows and in WSL's Linux. No CI: Dan, 2026-11-21,
+    "do it locally for now". Sure: medium (to confirm by running).
+16. **Warnings as data.** Engine warnings are free text. Sure: medium.
+17. **The STEP kernel.** Held at an old version for its licence and dropped
+    after meshing; it refuses some parts below 0.04 mm. Evaluate a
+    permissively licensed kernel, and keep the kernel's model with the part
+    (item 3 needs it). Sure: medium.
+
+### Sound: leave alone
+
+The exact drop on triangles as the source of every point. The 2D boolean
+engine in integer ticks. The import checks. The crate graph that keeps G-code
+out of the engine. One toolpath feeding both the post and the simulator, and
+the posted program read back independently. Fast marching itself. The ring
+nesting tree. Symbolic heights. Whole-job undo. Millimetres everywhere with
+units only on display.
+
+### Order
+
+1 is under way. 2 and 15 are started alongside it (2026-11-21): 2 because it
+is about safety and is small, 15 because every later change is proved by it.
+Then 3 and 4, which most of the rest build on. 5 and 6 before 7. 8 and 9 after 4 and 5.
+The items round the engine can go in between, 10 and 15 first.

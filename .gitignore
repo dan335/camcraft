@@ -1,0 +1,23 @@
+/target
+**/*.rs.bk
+*.pdb
+# generated G-code and sim output from local runs
+/out
+*.nc
+# ...except the post goldens, which are the test. Ignoring them meant a fresh clone
+# failed the golden tests: the files only ever existed on the machine that made them.
+!/crates/camcraft-post/tests/golden/*.nc
+
+# Commercial fixtures must never be committed. See fixtures/step/README.md and use
+# CAMCRAFT_FIXTURES for parts that cannot be published.
+/fixtures/step/production_*
+
+# macOS Finder metadata
+.DS_Store
+
+# Claude Code: the shared settings, the agents and the hooks travel with the
+# repository; everything else under .claude is one machine's own.
+/.claude/*
+!/.claude/settings.json
+!/.claude/agents/
+!/.claude/hooks/

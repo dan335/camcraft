@@ -1,0 +1,824 @@
+//! The properties of whatever is selected in the job's tree, edited in place.
+//!
+//! Every field writes straight into the job. Nothing here runs anything: a change
+//! takes out of the setup's last run the operation it changes and every one after
+//! it, and Generate runs them again, from the setup's right-click menu or, for an
+//! operation alone, from the button the app keeps under its panel. Lengths and
+//! feeds are shown in the chosen units and kept in millimetres.
+//!
+//! The panel edits. What the tree already shows (the setups' operations, where
+//! each stands) and what its right-click menus already do (add, remove) is not
+//! repeated here. A setup and an operation put their fields on tabs, as the tool
+//! library does, so each shows a short form rather than one long scroll.
+//!
+//! A property filled by picking in the view (a setup's models, stocks and work
+//! zero, an operation's faces or edges) has a button that asks the app to arm the
+//! view for it ([`crate::picking::slots`]), and lists what is picked as the engine
+//! will find it, so a pick that is gone says so here first.
+
+mod material;
+mod operation;
+mod parts;
+mod setup;
+mod sheet;
+mod stock;
+mod work_zero;
+
+pub use operation::{HeightPlanes, OperationTab, show_tab_of};
+/// Where a sheet's chosen part is kept: the snapshots choose one.
+#[cfg(all(test, feature = "ui-snapshots"))]
+pub(crate) use sheet::chosen_id;
+
+use eframe::egui;
+
+use crate::document::{Document, Level, Selection};
+use crate::help::topics::app;
+use crate::machines::choice::Libraries;
+use crate::picking::slots::{PickList, Shown, Slot};
+use crate::tools::drawing::kind_name;
+use crate::ui::defaults::Defaults;
+use crate::ui::measure::Measure;
+use crate::ui::theme;
+use crate::ui::widgets::{self, Icon, Size, Variant, form, hint};
+use crate::worker::DocId;
+
+/// Something the panel asks the app to do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PropAction {
+    /// Pick model files to add, and to add to the named setup too.
+    AddModels(Option<String>),
+    /// Find model `name`'s file.
+    Locate(String),
+    /// Pick a machine profile file for setup `setup`.
+    ProfileFile(String),
+    /// Pick a tool for operation `index` of setup `setup`.
+    PickTool(String, usize),
+    /// Fill `slot` by picking in the view.
+    Arm(Slot),
+    /// Stop picking.
+    Disarm,
+    /// Row `i` of a list of picked faces or edges is under the pointer.
+    HoverRow(PickList, usize),
+}
+
+/// What the panel needs to know of picking in the view.
+#[derive(Clone, Copy, Default)]
+pub struct ViewPicks<'a> {
+    /// The slot being filled, if any.
+    pub armed: Option<&'a Slot>,
+    /// What the selection's picks are, as the engine finds them.
+    pub shown: Option<&'a Shown>,
+}
+
+/// What the panel asks of the app, and what it shows that the view follows.
+#[derive(Debug, Default)]
+pub struct Panel {
+    /// What to do, in order.
+    pub actions: Vec<PropAction>,
+    /// The tab of the selected operation showing, when an operation is selected.
+    pub operation_tab: Option<OperationTab>,
+    /// The model whose every copy the view lights: a sheet's part under the
+    /// pointer in its panel, or chosen there.
+    pub lit: Option<String>,
+}
+
+/// The panel for `doc`'s selection; a setup's machine is chosen from the job's own
+/// and `machines`.
+pub fn show(
+    ui: &mut egui::Ui,
+    doc: &mut Document,
+    m: Measure,
+    picks: ViewPicks<'_>,
+    machines: Libraries<'_>,
+) -> Panel {
+    let mut actions = Vec::new();
+    let mut operation_tab = None;
+    let mut lit = None;
+    // A name being typed when something else was chosen: its field will not be
+    // drawn to say it was left, so it is applied here.
+    if let Some(p) = ui.data(|d| d.get_temp::<PendingName>(pending_id()))
+        && p.doc == doc.id
+        && p.what != doc.selection
+    {
+        ui.data_mut(|d| {
+            d.remove::<PendingName>(pending_id());
+            d.remove::<String>(p.field);
+        });
+        apply_name(doc, &p.what, &p.to);
+    }
+    match doc.selection.clone() {
+        Selection::Job => job(ui, doc, m),
+        Selection::Models => group(
+            ui,
+            "Models",
+            "The design files this job machines. Each setup chooses which it includes. \
+             Right-click Models in the tree to add more.",
+            doc.job
+                .models
+                .is_empty()
+                .then_some((Icon::Upload, "No models yet", "Add models…")),
+            || actions.push(PropAction::AddModels(None)),
+        ),
+        Selection::Model(name) => parts::model(ui, doc, m, &name, &mut actions),
+        Selection::Stocks => {
+            let mut add = false;
+            group(
+                ui,
+                "Stocks",
+                "Blocks of material, in the models' own coordinates. Setups that turn the \
+                 part over see the same block from the other side.",
+                doc.job
+                    .stocks
+                    .is_empty()
+                    .then_some((Icon::Plus, "No stock yet", "New stock")),
+                || add = true,
+            );
+            if add {
+                doc.add_stock();
+            }
+        }
+        Selection::Stock(name) => lit = stock::stock(ui, doc, m, &name),
+        Selection::Setups => {
+            let mut add = false;
+            group(
+                ui,
+                "Setups",
+                "Each setup holds the part one way on the machine, and runs from its own \
+                 stock. Right-click a setup to generate it or add operations.",
+                doc.job
+                    .setups
+                    .is_empty()
+                    .then_some((Icon::Plus, "No setups yet", "New setup")),
+                || add = true,
+            );
+            if add {
+                doc.add_setup();
+            }
+        }
+        Selection::Setup(name) => setup::show(ui, doc, m, &name, picks, machines, &mut actions),
+        Selection::Operation(setup, index) => {
+            operation_tab = operation::show(ui, doc, m, &setup, index, picks, &mut actions);
+        }
+    }
+    Panel {
+        actions,
+        operation_tab,
+        lit,
+    }
+}
+
+/// A group in the tree: what it holds, and, when it holds nothing, the way to
+/// start it.
+fn group(
+    ui: &mut egui::Ui,
+    title: &str,
+    about: &str,
+    empty: Option<(Icon, &str, &str)>,
+    mut add: impl FnMut(),
+) {
+    ui.label(widgets::section_label(title));
+    ui.add_space(theme::SPACE_2);
+    hint(ui, about);
+    if let Some((icon, what, button)) = empty {
+        widgets::empty_state(ui, icon, what, "", |ui| {
+            if widgets::button(ui, Variant::Secondary, Size::Sm, Some(Icon::Plus), button).clicked()
+            {
+                add();
+            }
+        });
+    }
+}
+
+/// A name typed into a field that has it still, and what it renames.
+#[derive(Clone)]
+struct PendingName {
+    doc: DocId,
+    field: egui::Id,
+    what: Selection,
+    to: String,
+}
+
+fn pending_id() -> egui::Id {
+    egui::Id::new("pending-name")
+}
+
+/// Rename `what` of `doc` to `to`, saying why not if it cannot be.
+fn apply_name(doc: &mut Document, what: &Selection, to: &str) {
+    let r = match what {
+        Selection::Model(name) => doc.rename_model(name, to),
+        Selection::Stock(name) => doc.rename_stock(name, to),
+        Selection::Setup(name) => doc.rename_setup(name, to),
+        Selection::Operation(setup, index) => doc.rename_operation(setup, *index, to),
+        _ => return,
+    };
+    renamed(doc, r);
+}
+
+/// The top of an entity's panel: what it is, and its name, applied when editing
+/// finishes. The new name, if it changed.
+fn header(
+    ui: &mut egui::Ui,
+    kind: &str,
+    id: egui::Id,
+    current: &str,
+    (doc, what): (DocId, Selection),
+) -> Option<String> {
+    ui.label(widgets::section_label(kind));
+    ui.add_space(theme::SPACE_2);
+    let mut rename = None;
+    form(ui, id.with("header"), |ui| {
+        rename = widgets::row(ui, &app::NAME, |ui| {
+            name_field(ui, id.with("name"), current, (doc, what))
+        });
+    });
+    rename
+}
+
+/// A name, applied when editing finishes: the new one, if it changed. Editing
+/// finishes when the field is left, however it is left: while it is typed in,
+/// it is noted as pending ([`PendingName`]), so choosing something else in the
+/// tree, which takes this field away before it can say it was left, applies it
+/// all the same.
+fn name_field(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    current: &str,
+    (doc, what): (DocId, Selection),
+) -> Option<String> {
+    let mut buffer = ui
+        .data(|d| d.get_temp::<String>(id))
+        .unwrap_or_else(|| current.to_string());
+    let r = ui.add(
+        egui::TextEdit::singleline(&mut buffer)
+            .id(id)
+            .desired_width(200.0),
+    );
+    let pending = ui
+        .data(|d| d.get_temp::<PendingName>(pending_id()))
+        .is_some_and(|p| p.field == id);
+    if r.lost_focus() || (pending && !r.has_focus()) {
+        ui.data_mut(|d| {
+            d.remove::<String>(id);
+            d.remove::<PendingName>(pending_id());
+        });
+        return (buffer.trim() != current).then_some(buffer);
+    }
+    if r.has_focus() {
+        ui.data_mut(|d| {
+            d.insert_temp(
+                pending_id(),
+                PendingName {
+                    doc,
+                    field: id,
+                    what,
+                    to: buffer.clone(),
+                },
+            );
+            d.insert_temp(id, buffer);
+        });
+    } else {
+        ui.data_mut(|d| d.remove::<String>(id));
+    }
+    None
+}
+
+/// Why setup `name` cannot be generated, if it cannot: the tree's dot says it
+/// cannot, and this says why.
+fn cannot_generate(ui: &mut egui::Ui, doc: &Document, name: &str) {
+    if let Some(why) = doc.cannot_generate(name, None) {
+        widgets::diagnostic(ui, widgets::Level::Warn, &why, |_| {});
+        ui.add_space(theme::SPACE_3);
+    }
+}
+
+fn job(ui: &mut egui::Ui, doc: &mut Document, m: Measure) {
+    ui.label(widgets::section_label("Job"));
+    ui.add_space(theme::SPACE_2);
+    let new = camcraft_core::job::Job::default();
+    let mut d = Defaults::of(&doc.job, &new);
+    form(ui, "job", |ui| {
+        widgets::key_label(ui, "File");
+        match &doc.path {
+            Some(p) => ui.label(widgets::mono(p.display().to_string(), theme::TEXT_SM)),
+            None => hint(ui, "not saved yet"),
+        };
+        ui.end_row();
+        d.row(ui, &app::TOLERANCE, "tolerance", |ui| {
+            m.length_field(ui, &mut doc.job.tolerance, 0.001, 10.0, "");
+        });
+    });
+    d.apply(&mut doc.job);
+    if doc.job.tolerance < 0.001 {
+        doc.job.tolerance = 0.001;
+    }
+
+    ui.add_space(theme::SPACE_4);
+    let used = doc.used_tools();
+    widgets::card(
+        ui,
+        Some("Tools in this job"),
+        |_| {},
+        |ui| {
+            if doc.job.tools.is_empty() {
+                hint(ui, "None yet: an operation's Select tool brings one in.");
+            }
+            egui::Grid::new("job-tools")
+                .num_columns(4)
+                .spacing([theme::SPACE_3, theme::ROW_GAP])
+                .show(ui, |ui| {
+                    for (name, t) in &doc.job.tools {
+                        widgets::tag(ui, &format!("T{}", t.number));
+                        ui.label(name);
+                        ui.label(
+                            widgets::mono(
+                                format!("{} Ø{}", kind_name(t.kind), m.length_trimmed(t.diameter)),
+                                theme::TEXT_SM,
+                            )
+                            .color(theme::egui_color(theme::text_3())),
+                        );
+                        if used.contains(name) {
+                            ui.label("");
+                        } else {
+                            hint(ui, "unused; dropped on save");
+                        }
+                        ui.end_row();
+                    }
+                });
+        },
+    );
+}
+
+/// Warn of a rename that could not be made.
+fn renamed(doc: &mut Document, result: Result<(), String>) -> bool {
+    match result {
+        Ok(()) => true,
+        Err(e) => {
+            doc.note(Level::Warn, e);
+            false
+        }
+    }
+}
+
+#[cfg(all(test, feature = "ui-snapshots"))]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod tests {
+    use super::*;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable as _;
+
+    /// No machines of the person's nor System ones to choose from: these tests
+    /// are not about them.
+    fn no_machines() -> Libraries<'static> {
+        static NONE: std::collections::BTreeMap<String, camcraft_core::job::Machine> =
+            std::collections::BTreeMap::new();
+        Libraries {
+            library: &NONE,
+            system: &[],
+        }
+    }
+
+    /// A name typed into a setup's field, and then another thing chosen in the
+    /// tree before the field is left: the name is kept, though the field is gone
+    /// before it could say it was left.
+    #[test]
+    fn a_name_typed_is_kept_when_something_else_is_chosen() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/rail-jig.camcraft");
+        let job = camcraft_session::read_job(&path).unwrap();
+        let mut doc = Document::opened(1, Some(path), job);
+        doc.selection = Selection::Setup("top".into());
+        // The fonts the panel uses take a frame to arrive.
+        let mut fonts = false;
+        let mut h = Harness::new_ui_state(
+            move |ui, doc: &mut Document| {
+                if !fonts {
+                    theme::apply(ui.ctx());
+                    fonts = true;
+                    return;
+                }
+                show(
+                    ui,
+                    doc,
+                    Measure::Metric,
+                    ViewPicks::default(),
+                    no_machines(),
+                );
+            },
+            doc,
+        );
+        h.run();
+        let field = |h: &Harness<'_, Document>| {
+            h.get_by(|n| {
+                n.role() == egui::accesskit::Role::TextInput && n.value().as_deref() == Some("top")
+            })
+            .focus();
+        };
+        field(&h);
+        h.run();
+        h.get_by_role(egui::accesskit::Role::TextInput)
+            .type_text(" side");
+        h.run();
+        // The tree, drawn first, chooses something else.
+        h.state_mut().selection = Selection::Job;
+        h.run();
+        assert_eq!(h.state().job.setups[0].name, "top side");
+    }
+
+    /// Every input of every operation tab, for every strategy, is bound to a
+    /// setting there is. Drawn at an operation's defaults, none shows as
+    /// changed; drawn with its optional groups given, every setting the tabs
+    /// ask about names one of an operation's, so none is mistyped.
+    #[test]
+    fn every_operation_input_is_bound_to_a_setting() {
+        use crate::ui::defaults::ASKED;
+        use camcraft_core::job::{Finishing, Leads, Tabs, ToolSpec};
+        let (mut doc, setup) = crate::document::with_plate();
+        doc.job.tools.insert(
+            "t".into(),
+            ToolSpec {
+                diameter: 6.0,
+                ..ToolSpec::default()
+            },
+        );
+        let strategies: Vec<_> = crate::browser::operation_groups()
+            .into_iter()
+            .flat_map(|(_, sections)| sections.into_iter().flatten())
+            .map(|(_, s)| s)
+            .collect();
+        let mut fonts = false;
+        let mut h = Harness::new_ui_state(
+            move |ui, doc: &mut Document| {
+                if !fonts {
+                    theme::apply(ui.ctx());
+                    fonts = true;
+                    return;
+                }
+                show(
+                    ui,
+                    doc,
+                    Measure::Metric,
+                    ViewPicks::default(),
+                    no_machines(),
+                );
+            },
+            doc,
+        );
+        h.run();
+        let resets = |h: &Harness<'_, Document>| {
+            h.query_all_by(|n| n.label().is_some_and(|l| l.contains('\u{e148}')))
+                .count()
+        };
+        let tab = |h: &mut Harness<'_, Document>, k: usize| {
+            h.ctx
+                .data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), k));
+            h.run();
+        };
+        for strategy in strategies {
+            let name = strategy.name();
+            let doc = h.state_mut();
+            doc.job.setups[0].operations.clear();
+            let i = doc.add_operation(&setup, strategy).unwrap();
+            doc.use_tool(&setup, i, "t".into(), None);
+            doc.selection = Selection::Operation(setup.clone(), i);
+            for k in 0..5 {
+                tab(&mut h, k);
+                assert_eq!(resets(&h), 0, "{name}, tab {k}: changed at its defaults");
+            }
+            // Its optional groups given, so their settings are drawn too.
+            let op = h.state_mut().operation_mut(&setup, i).unwrap();
+            op.passes.tabs = Some(Tabs::default());
+            op.passes.finishing = Some(Finishing::default());
+            op.linking.leads = Some(Leads::default());
+            ASKED.with(|a| a.borrow_mut().clear());
+            for k in 0..5 {
+                tab(&mut h, k);
+            }
+            let wrong: Vec<String> = ASKED.with(|a| {
+                a.borrow()
+                    .iter()
+                    .filter(|(.., names)| !names)
+                    .map(|(of, path, _)| format!("{of}: {path}"))
+                    .collect()
+            });
+            assert!(wrong.is_empty(), "{name}: no such setting: {wrong:?}");
+        }
+    }
+
+    /// The settings the asked forms named, that name none.
+    fn no_such_settings() -> Vec<String> {
+        crate::ui::defaults::ASKED.with(|a| {
+            a.borrow()
+                .iter()
+                .filter(|(.., names)| !names)
+                .map(|(of, path, _)| format!("{of}: {path}"))
+                .collect()
+        })
+    }
+
+    /// The other panels' inputs, as the operation's: a new job's setup on each
+    /// of its tabs, its stock of either shape, its model, the job itself, and
+    /// every page of a new tool and its preset, show nothing changed; and every
+    /// setting they ask about names one.
+    #[test]
+    fn every_other_input_is_bound_to_a_setting() {
+        use crate::ui::defaults::ASKED;
+        use camcraft_core::job::{FixedBox, Preset, StockSpec, ToolKind, ToolSpec};
+        let (doc, setup) = crate::document::with_plate();
+        let mut fonts = false;
+        let mut h = Harness::new_ui_state(
+            move |ui, doc: &mut Document| {
+                if !fonts {
+                    theme::apply(ui.ctx());
+                    fonts = true;
+                    return;
+                }
+                show(
+                    ui,
+                    doc,
+                    Measure::Metric,
+                    ViewPicks::default(),
+                    no_machines(),
+                );
+            },
+            doc,
+        );
+        h.run();
+        let resets = |h: &Harness<'_, Document>| {
+            h.query_all_by(|n| n.label().is_some_and(|l| l.contains('\u{e148}')))
+                .count()
+        };
+        ASKED.with(|a| a.borrow_mut().clear());
+        let stock = h.state().job.stocks[0].name.clone();
+        for (what, selection, tab) in [
+            (
+                "setup's parts",
+                Selection::Setup(setup.clone()),
+                Some(0_usize),
+            ),
+            ("setup's position", Selection::Setup(setup.clone()), Some(1)),
+            ("setup's post", Selection::Setup(setup.clone()), Some(2)),
+            ("stock", Selection::Stock(stock.clone()), None),
+            ("model", Selection::Model("p".into()), None),
+            ("job", Selection::Job, None),
+        ] {
+            h.state_mut().selection = selection;
+            if let Some(k) = tab {
+                h.ctx
+                    .data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), k));
+            }
+            h.run();
+            assert_eq!(resets(&h), 0, "{what}: changed as new");
+        }
+        // A box of its own size: what a fixed box starts as, for the models.
+        h.state_mut().selection = Selection::Stock(stock);
+        h.state_mut().job.stocks[0].spec = StockSpec::FixedBox(FixedBox::centred([1.0; 3]));
+        h.run();
+        h.run();
+        let wrong = no_such_settings();
+        assert!(wrong.is_empty(), "no such setting: {wrong:?}");
+
+        // A sheet, turning its parts by a step, so the step's row is drawn
+        // too: nothing changed as a new one starts, every row a setting. No
+        // worker arranges it here, so its drawing spins as it waits: a few
+        // frames are drawn, not as many as it takes to stop.
+        use camcraft_core::job::{Arranged, Rotation, SheetPart};
+        let mut sheet = Arranged::new([2440.0, 1220.0, 18.0]);
+        sheet.parts = vec![SheetPart::of("p")];
+        h.state_mut().job.stocks[0].spec = StockSpec::Arranged(sheet.clone());
+        h.run_steps(4);
+        // Its kind is not one: a job file must give it, so it has no
+        // default to go back to.
+        assert_eq!(resets(&h), 0, "a sheet: changed as new");
+        sheet.rotation = Rotation::Step(15.0);
+        h.state_mut().job.stocks[0].spec = StockSpec::Arranged(sheet.clone());
+        ASKED.with(|a| a.borrow_mut().clear());
+        h.run_steps(4);
+        let wrong = no_such_settings();
+        assert!(wrong.is_empty(), "no such setting: {wrong:?}");
+        // Its part of several copies, with a grain of its own by a step, so
+        // that step's row is drawn too: its copies, its grain and its step
+        // each changed, every row a setting.
+        sheet.parts[0].copies = 4;
+        sheet.parts[0].rotation = Some(Rotation::Step(30.0));
+        h.state_mut().job.stocks[0].spec = StockSpec::Arranged(sheet);
+        ASKED.with(|a| a.borrow_mut().clear());
+        h.run_steps(4);
+        let wrong = no_such_settings();
+        assert!(wrong.is_empty(), "no such setting: {wrong:?}");
+        let asked: Vec<String> =
+            ASKED.with(|a| a.borrow().iter().map(|(_, p, _)| p.clone()).collect());
+        for path in [
+            "parts.0.copies",
+            "parts.0.rotation",
+            "parts.0.rotation.step",
+        ] {
+            assert!(
+                asked.iter().any(|p| p == path),
+                "{path} not drawn: {asked:?}"
+            );
+        }
+
+        // A new tool of each kind, with a preset, on every page.
+        for kind in [
+            ToolKind::Flat,
+            ToolKind::Ball,
+            ToolKind::Bullnose,
+            ToolKind::Cone,
+            ToolKind::ThreadMill,
+        ] {
+            let tool = ToolSpec {
+                kind,
+                diameter: 6.0,
+                pitch: (kind == ToolKind::ThreadMill).then_some(1.0),
+                presets: vec![Preset {
+                    name: "wood".into(),
+                    ..Preset::default()
+                }],
+                ..ToolSpec::default()
+            };
+            for page in 0..5_usize {
+                ASKED.with(|a| a.borrow_mut().clear());
+                let mut fonts = false;
+                let mut t = Harness::new_ui_state(
+                    move |ui, tool: &mut ToolSpec| {
+                        if !fonts {
+                            theme::apply(ui.ctx());
+                            fonts = true;
+                            return;
+                        }
+                        let id = ui.id().with("tool-page");
+                        ui.data_mut(|d| d.insert_temp(id, page));
+                        crate::tools::editor::tool_fields(ui, tool, Measure::Metric, true);
+                    },
+                    tool.clone(),
+                );
+                t.run();
+                t.run();
+                let count = t
+                    .query_all_by(|n| n.label().is_some_and(|l| l.contains('\u{e148}')))
+                    .count();
+                assert_eq!(count, 0, "{kind:?}, page {page}: changed as new");
+                let wrong = no_such_settings();
+                assert!(
+                    wrong.is_empty(),
+                    "{kind:?}, page {page}: no such setting: {wrong:?}"
+                );
+            }
+        }
+    }
+
+    /// A boundary set to what is picked, with nothing picked, starts picking
+    /// faces in the view at once; shown again as it is, it does not.
+    #[test]
+    fn a_boundary_set_to_picks_starts_picking() {
+        use camcraft_core::job::StrategySpec;
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        let (mut doc, setup) = crate::document::with_plate();
+        let parallel = crate::browser::operation_groups()
+            .into_iter()
+            .flat_map(|(_, sections)| sections.into_iter().flatten())
+            .map(|(_, s)| s)
+            .find(|s| matches!(s, StrategySpec::Parallel { .. }))
+            .unwrap();
+        let i = doc.add_operation(&setup, parallel).unwrap();
+        doc.selection = Selection::Operation(setup.clone(), i);
+        let asked: Rc<RefCell<Vec<PropAction>>> = Rc::default();
+        let (said, mut fonts) = (asked.clone(), false);
+        let mut h = Harness::new_ui_state(
+            move |ui, doc: &mut Document| {
+                if !fonts {
+                    theme::apply(ui.ctx());
+                    fonts = true;
+                    return;
+                }
+                let panel = show(
+                    ui,
+                    doc,
+                    Measure::Metric,
+                    ViewPicks::default(),
+                    no_machines(),
+                );
+                said.borrow_mut().extend(panel.actions);
+            },
+            doc,
+        );
+        h.run();
+        h.ctx
+            .data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 1_usize));
+        h.run();
+        assert!(asked.borrow().is_empty(), "{:?}", asked.borrow());
+        h.get_by(|n| {
+            n.role() == egui::accesskit::Role::ComboBox
+                && n.value().as_deref() == Some("the part's silhouette")
+        })
+        .click();
+        h.run();
+        h.get_by_label("picked faces and edges").click();
+        h.run();
+        assert_eq!(
+            *asked.borrow(),
+            [PropAction::Arm(Slot::Faces {
+                setup: setup.clone(),
+                op: i
+            })]
+        );
+        // Drawn again with the boundary as it now is: nothing more is asked.
+        asked.borrow_mut().clear();
+        h.run();
+        assert!(asked.borrow().is_empty(), "{:?}", asked.borrow());
+    }
+
+    /// Add group adds a group doing the other of what the model does, and
+    /// starts picking its faces at once. A group taken out before the one
+    /// being picked into leaves picking in that one, at its place now; the
+    /// one being picked into taken out stops picking.
+    #[test]
+    fn a_group_is_picked_into_as_it_is_added_and_others_go() {
+        use camcraft_core::job::{StrategySpec, SurfaceAction};
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        let (mut doc, setup) = crate::document::with_plate();
+        let i = doc
+            .add_operation(&setup, StrategySpec::Parallel { angle: 0.0 })
+            .unwrap();
+        doc.selection = Selection::Operation(setup.clone(), i);
+        let asked: Rc<RefCell<Vec<PropAction>>> = Rc::default();
+        let (said, mut fonts) = (asked.clone(), false);
+        // The job, and the slot being picked into as the app would have it;
+        // tall enough for three groups' cards.
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(600.0, 1600.0))
+            .build_ui_state(
+                move |ui, (doc, armed): &mut (Document, Option<Slot>)| {
+                    if !fonts {
+                        theme::apply(ui.ctx());
+                        fonts = true;
+                        return;
+                    }
+                    let picks = ViewPicks {
+                        armed: armed.as_ref(),
+                        shown: None,
+                    };
+                    let panel = show(ui, doc, Measure::Metric, picks, no_machines());
+                    for a in panel.actions {
+                        match &a {
+                            PropAction::Arm(slot) => *armed = Some(slot.clone()),
+                            PropAction::Disarm => *armed = None,
+                            _ => continue,
+                        }
+                        said.borrow_mut().push(a);
+                    }
+                },
+                (doc, None),
+            );
+        h.run();
+        h.ctx
+            .data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 1_usize));
+        h.run();
+        let into = |group, groups| Slot::GroupFaces {
+            setup: setup.clone(),
+            op: i,
+            group,
+            groups,
+        };
+        for k in 0..3 {
+            h.get_by_label("Add group").click();
+            h.run();
+            assert_eq!(
+                asked.borrow().last(),
+                Some(&PropAction::Arm(into(k, k + 1)))
+            );
+        }
+        let groups = |h: &Harness<'_, (Document, Option<Slot>)>| {
+            h.state().0.job.setups[0].operations[i]
+                .surfaces
+                .groups
+                .len()
+        };
+        let op = &h.state().0.job.setups[0].operations[i];
+        assert!(
+            op.surfaces
+                .groups
+                .iter()
+                .all(|g| g.action == SurfaceAction::Avoid && g.faces.is_empty())
+        );
+
+        // Picking into the third, the first taken out.
+        h.get_all_by_label("remove the group")
+            .next()
+            .unwrap()
+            .click();
+        h.run();
+        assert_eq!(groups(&h), 2);
+        assert_eq!(h.state().1, Some(into(1, 2)));
+        // The one being picked into taken out.
+        h.get_all_by_label("remove the group")
+            .nth(1)
+            .unwrap()
+            .click();
+        h.run();
+        assert_eq!(groups(&h), 1);
+        assert_eq!(h.state().1, None);
+    }
+}

@@ -1,0 +1,1647 @@
+//! An operation's Passes tab: how its strategy lays its passes out, how far
+//! apart they are, the levels it cuts in, the stock it leaves and its tabs.
+
+use std::ops::RangeInclusive;
+
+use camcraft_core::job::{
+    Compensation, ContourOrder, CutDirection, Depths, FaceDirection, FeedOptimization, Finishing,
+    HolderClearance, HolderMode, Leave, Links, Operation, PassOrder, Passes, ProjectDirection,
+    RadialDirection, SpindleDirection, StockToLeave, StrategySpec, TabShape, Tabs, ThreadHand,
+    Uses,
+};
+use eframe::egui;
+
+use crate::browser::strategy_label;
+use crate::help::topics::passes as pass;
+use crate::help::{Help, Topic};
+use crate::ui::defaults::Defaults;
+use crate::ui::measure::{Measure, follow_radial};
+use crate::ui::theme;
+
+use super::{across, left_out};
+use crate::ui::widgets::{self, form, hint};
+
+pub(super) fn passes(
+    ui: &mut egui::Ui,
+    m: Measure,
+    op: &mut Operation,
+    d: &mut Defaults<Operation>,
+    (least, diameter, spindle): (StockToLeave, Option<f64>, SpindleDirection),
+) {
+    let uses = op.strategy.uses();
+    form(ui, "passes", |ui| {
+        strategy_rows(ui, d, m, op, (diameter, spindle));
+        stepover_rows(ui, d, m, op, uses);
+    });
+    if uses.depths != Depths::None {
+        widgets::section(ui, "Multiple depths");
+        multiple_depths(ui, d, m, op);
+    }
+    if uses.stock_to_leave != Leave::None {
+        widgets::section(ui, "Stock to leave");
+        stock_to_leave(ui, d, m, op, least);
+    }
+    if uses.tabs {
+        widgets::section(ui, "Tabs");
+        tabs(ui, d, m, &mut op.passes.tabs);
+    }
+    if uses.finishing {
+        widgets::section(ui, "Finishing passes");
+        // A bore's is one pass, at the cutting feed, its last pass repeated
+        // by its own Repeat Passes, above: it has only a stepover.
+        let bore = matches!(op.strategy, StrategySpec::Bore { .. });
+        finishing(ui, d, m, &mut op.passes, diameter, bore);
+    }
+    if let Some(modes) = holder_modes(&op.strategy) {
+        widgets::section(ui, "Shaft and holder");
+        holder(ui, d, m, &mut op.passes.holder, modes);
+    }
+    if uses.smoothing {
+        widgets::section(ui, "Smoothing");
+        smoothing(ui, d, m, &mut op.passes);
+    }
+    if uses.feed_optimization {
+        widgets::section(ui, "Feed optimization");
+        feed_optimization(ui, d, m, &mut op.passes, diameter);
+    }
+}
+
+/// The rows of `op`'s strategy's own settings, at the top of the tab, in the
+/// order each strategy has them. An arm that only lists rows lists them here;
+/// one that works something out between them is a function of its own.
+fn strategy_rows(
+    ui: &mut egui::Ui,
+    d: &mut Defaults<Operation>,
+    m: Measure,
+    op: &mut Operation,
+    (diameter, spindle): (Option<f64>, SpindleDirection),
+) {
+    match &mut op.strategy {
+        StrategySpec::Parallel { angle } => angle_row(ui, d, angle),
+        // One way round, never both: climbing or not on a wall round a
+        // hollow, the other way on one round a boss.
+        StrategySpec::Spiral3d { direction, order } => {
+            spiral_3d_direction(ui, d, spindle, direction);
+            order_row(
+                ui,
+                d,
+                &pass::SPIRAL_3D_ORDER,
+                order,
+                MIDDLE_OUT_OR_OUTSIDE_IN,
+            );
+        }
+        // Its turns go round one way, as a 3D spiral's.
+        StrategySpec::GrainFinish { direction, split } => {
+            spiral_3d_direction(ui, d, spindle, direction);
+            d.row(ui, &pass::GRAIN_SPLIT, "split", |ui| {
+                ui.add(degrees(split, 1.0..=89.0));
+            });
+        }
+        StrategySpec::Scallop {
+            direction,
+            order,
+            slope_from,
+            slope_to,
+        } => {
+            direction_row(
+                ui,
+                d,
+                &pass::DIRECTION_SCALLOP,
+                direction,
+                BOTH_WAYS_OR_CLIMB,
+            );
+            order_row(ui, d, &pass::SCALLOP_ORDER, order, OUTSIDE_IN_OR_INSIDE_OUT);
+            slopes(ui, d, slope_from, slope_to);
+        }
+        StrategySpec::Contour {
+            direction,
+            order,
+            slope_from,
+            slope_to,
+        } => {
+            direction_row(
+                ui,
+                d,
+                &pass::DIRECTION_SCALLOP,
+                direction,
+                BOTH_WAYS_OR_CLIMB,
+            );
+            order_row(ui, d, &pass::CONTOUR_ORDER, order, BY_DEPTH_OR_AREA);
+            slopes(ui, d, slope_from, slope_to);
+        }
+        // A ramp's direction is climb or conventional only.
+        StrategySpec::Ramp {
+            direction,
+            flat_areas,
+            slope_from,
+            slope_to,
+        } => {
+            climb_direction(ui, d, &pass::DIRECTION_2D, direction);
+            d.row(ui, &pass::RAMP_FLAT_AREAS, "flat_areas", |ui| {
+                ui.checkbox(flat_areas, "a level on each flat face");
+            });
+            slopes(ui, d, slope_from, slope_to);
+        }
+        StrategySpec::Pencil {
+            direction,
+            bitangency_angle,
+            overthickness,
+            stepovers,
+        } => {
+            direction_row(ui, d, &pass::DIRECTION_PENCIL, direction, BOTH_WAYS_OR_ONE);
+            d.row(ui, &pass::BITANGENCY_ANGLE, "bitangency_angle", |ui| {
+                ui.add(degrees(bitangency_angle, 1.0..=179.0));
+            });
+            d.row(ui, &pass::OVERTHICKNESS, "overthickness", |ui| {
+                m.length_field(ui, overthickness, 0.05, 100.0, "");
+            });
+            d.row(ui, &pass::PENCIL_STEPOVERS, "stepovers", |ui| {
+                ui.add(widgets::number(stepovers).range(0..=1000));
+            });
+        }
+        StrategySpec::Project {
+            direction,
+            axial_offset,
+            slope_from,
+            slope_to,
+        } => {
+            direction_row(ui, d, &pass::DIRECTION_PROJECT, direction, PROJECTED_WAYS);
+            d.row(ui, &pass::PROJECT_AXIAL_OFFSET, "axial_offset", |ui| {
+                m.signed_length_field(ui, axial_offset, 0.05, 1000.0, "");
+            });
+            slopes(ui, d, slope_from, slope_to);
+        }
+        StrategySpec::Morph {
+            direction,
+            slope_from,
+            slope_to,
+        } => {
+            direction_row(ui, d, &pass::DIRECTION_MORPH, direction, PROJECTED_WAYS);
+            slopes(ui, d, slope_from, slope_to);
+        }
+        StrategySpec::Flat { direction, order } => {
+            climb_direction(ui, d, &pass::DIRECTION_2D, direction);
+            order_row(ui, d, &pass::SCALLOP_ORDER, order, OUTSIDE_IN_OR_INSIDE_OUT);
+        }
+        StrategySpec::Spiral {
+            centre,
+            inner_radius,
+            outer_radius,
+            direction,
+            order,
+            slope_from,
+            slope_to,
+        } => {
+            centred(ui, d, m, centre, inner_radius, outer_radius);
+            direction_row(
+                ui,
+                d,
+                &pass::DIRECTION_SPIRAL,
+                direction,
+                BOTH_WAYS_OR_CLIMB,
+            );
+            order_row(ui, d, &pass::SPIRAL_ORDER, order, OUTSIDE_IN_OR_INSIDE_OUT);
+            slopes(ui, d, slope_from, slope_to);
+        }
+        StrategySpec::Radial {
+            centre,
+            inner_radius,
+            outer_radius,
+            angle_from,
+            angle_to,
+            direction,
+            slope_from,
+            slope_to,
+        } => {
+            centred(ui, d, m, centre, inner_radius, outer_radius);
+            radial_angles(ui, d, angle_from, angle_to);
+            direction_row(ui, d, &pass::RADIAL_DIRECTION, direction, RADIAL_WAYS);
+            slopes(ui, d, slope_from, slope_to);
+        }
+        StrategySpec::MorphedSpiral {
+            centre,
+            direction,
+            order,
+            slope_from,
+            slope_to,
+        } => {
+            d.row(ui, &pass::MORPH_CENTRE, "centre", |ui| {
+                centre_field(ui, m, centre, "the point furthest inside");
+            });
+            direction_row(
+                ui,
+                d,
+                &pass::DIRECTION_SPIRAL,
+                direction,
+                BOTH_WAYS_OR_CLIMB,
+            );
+            order_row(ui, d, &pass::SPIRAL_ORDER, order, OUTSIDE_IN_OR_INSIDE_OUT);
+            slopes(ui, d, slope_from, slope_to);
+        }
+        StrategySpec::PocketClearing {
+            min_ring_length,
+            conventional,
+            flat_areas,
+        } => {
+            climb_or_conventional(ui, d, (&pass::DIRECTION_2D, "conventional"), conventional);
+            flat_areas_row(ui, d, flat_areas);
+            d.row(ui, &pass::SHORTEST_RING, "min_ring_length", |ui| {
+                m.length_field(ui, min_ring_length, 0.1, 1000.0, "");
+            });
+        }
+        StrategySpec::Adaptive {
+            direction,
+            flat_areas,
+            machine_cavities,
+            min_cutting_radius,
+            order,
+            slot_clearing,
+            min_flat_stepdown,
+            ..
+        } => {
+            min_cutting_radius_row(ui, d, m, min_cutting_radius);
+            d.row(ui, &pass::MACHINE_CAVITIES, "machine_cavities", |ui| {
+                ui.checkbox(machine_cavities, "go down into closed pockets");
+            });
+            widgets::dependent(ui, *machine_cavities, |ui| {
+                slot_clearing_row(ui, d, slot_clearing);
+            });
+            adaptive_direction_and_order(ui, d, direction, order);
+            flat_areas_row(ui, d, flat_areas);
+            widgets::dependent(ui, *flat_areas, |ui| {
+                d.row(ui, &pass::MIN_FLAT_STEPDOWN, "min_flat_stepdown", |ui| {
+                    widgets::optional_positive(ui, min_flat_stepdown, 0.5, "none", |ui, v| {
+                        m.length_field(ui, v, 0.01, 100.0, "");
+                    });
+                });
+            });
+        }
+        // 2D adaptive: no flats or cavities to choose, a pocket is always
+        // gone down into.
+        StrategySpec::Adaptive2d {
+            direction,
+            min_cutting_radius,
+            order,
+            slot_clearing,
+            ..
+        } => {
+            min_cutting_radius_row(ui, d, m, min_cutting_radius);
+            slot_clearing_row(ui, d, slot_clearing);
+            adaptive_direction_and_order(ui, d, direction, order);
+        }
+        StrategySpec::Chamfer2d {
+            width,
+            tip_offset,
+            clearance,
+            finishing_overlap,
+            preserve_order,
+        } => {
+            d.row(ui, &pass::CHAMFER_WIDTH, "width", |ui| {
+                m.length_field(ui, width, 0.05, 100.0, "");
+            });
+            d.row(ui, &pass::CHAMFER_TIP_OFFSET, "tip_offset", |ui| {
+                m.length_field(ui, tip_offset, 0.05, 100.0, "");
+            });
+            d.row(ui, &pass::CHAMFER_CLEARANCE, "clearance", |ui| {
+                m.length_field(ui, clearance, 0.05, 100.0, "");
+            });
+            d.row(ui, &pass::FINISHING_OVERLAP, "finishing_overlap", |ui| {
+                m.length_field(ui, finishing_overlap, 0.1, 1000.0, "");
+            });
+            preserve_order_row(ui, d, preserve_order);
+        }
+        StrategySpec::Engrave {
+            depth,
+            sharp_corner_angle,
+        } => {
+            d.row(ui, &pass::ENGRAVE_DEPTH, "depth", |ui| {
+                // As a 90° V's own: 0.95 of its radius.
+                let start = 0.95 * across(diameter) / 2.0;
+                widgets::optional(ui, depth, start, "0.95 of the flank's", |ui, v| {
+                    m.length_field(ui, v, 0.05, 100.0, "");
+                });
+            });
+            d.row(ui, &pass::SHARP_CORNER_ANGLE, "sharp_corner_angle", |ui| {
+                ui.add(degrees(sharp_corner_angle, 0.0..=180.0));
+            });
+        }
+        StrategySpec::Profile { conventional, .. } | StrategySpec::Pocket { conventional } => {
+            climb_or_conventional(ui, d, (&pass::DIRECTION_2D, "conventional"), conventional);
+        }
+        StrategySpec::Face {
+            angle,
+            direction,
+            pass_extension,
+            ..
+        } => {
+            angle_row(ui, d, angle);
+            direction_row(ui, d, &pass::DIRECTION_FACE, direction, FACING_WAYS);
+            d.row(ui, &pass::PASS_EXTENSION, "pass_extension", |ui| {
+                let radius = across(diameter) / 2.0;
+                widgets::optional(ui, pass_extension, radius, "just clear", |ui, e| {
+                    m.length_field(ui, e, 0.1, 1000.0, "");
+                });
+            });
+        }
+        StrategySpec::Bore {
+            use_ramp_angle,
+            ramp_angle,
+            pitch,
+            multiple_passes,
+            stepovers,
+            conventional,
+            repeat,
+            ..
+        } => {
+            helix(ui, d, m, use_ramp_angle, ramp_angle, pitch);
+            climb_or_conventional(
+                ui,
+                d,
+                (&pass::DIRECTION_ROUND, "conventional"),
+                conventional,
+            );
+            round_passes(
+                ui,
+                d,
+                m,
+                (multiple_passes, stepovers, repeat),
+                &mut op.passes.stepover,
+            );
+        }
+        StrategySpec::Circular {
+            multiple_passes,
+            stepovers,
+            conventional,
+            repeat,
+            ..
+        } => {
+            climb_or_conventional(
+                ui,
+                d,
+                (&pass::DIRECTION_ROUND, "conventional"),
+                conventional,
+            );
+            round_passes(
+                ui,
+                d,
+                m,
+                (multiple_passes, stepovers, repeat),
+                &mut op.passes.stepover,
+            );
+        }
+        StrategySpec::Thread {
+            pitch,
+            pitch_diameter_offset,
+            hand,
+            conventional,
+            multiple_passes,
+            stepovers,
+            ..
+        } => {
+            d.row(ui, &pass::THREAD_PITCH, "pitch", |ui| {
+                m.length_field(ui, pitch, 0.01, 100.0, "");
+            });
+            d.row(
+                ui,
+                &pass::PITCH_DIAMETER_OFFSET,
+                "pitch_diameter_offset",
+                |ui| {
+                    m.signed_length_field(ui, pitch_diameter_offset, 0.01, 100.0, "");
+                },
+            );
+            d.row(ui, &pass::THREAD_HAND, "hand", |ui| {
+                widgets::segmented(
+                    ui,
+                    hand,
+                    &[(ThreadHand::Right, "right"), (ThreadHand::Left, "left")],
+                );
+            });
+            climb_or_conventional(
+                ui,
+                d,
+                (&pass::DIRECTION_THREAD, "conventional"),
+                conventional,
+            );
+            passes_out(
+                ui,
+                d,
+                m,
+                (&pass::THREAD_PASSES, &pass::THREAD_STEPOVERS, "thread"),
+                (multiple_passes, stepovers),
+                &mut op.passes.stepover,
+            );
+        }
+        StrategySpec::Slot {
+            backoff_distance,
+            repeat,
+            preserve_order,
+            ..
+        } => {
+            d.row(ui, &pass::BACKOFF, "backoff_distance", |ui| {
+                m.length_field(ui, backoff_distance, 0.05, 100.0, "");
+            });
+            d.row(ui, &pass::SLOT_REPEAT, "repeat", |ui| {
+                ui.checkbox(repeat, "along the floor a second time");
+            });
+            preserve_order_row(ui, d, preserve_order);
+        }
+        StrategySpec::Trace {
+            compensation,
+            axial_offset,
+            pass_extension,
+            max_angle,
+            repeat,
+            preserve_order,
+            ..
+        } => {
+            d.row(ui, &pass::COMPENSATION, "compensation", |ui| {
+                widgets::segmented(
+                    ui,
+                    compensation,
+                    &[
+                        (Compensation::Center, "on the curve"),
+                        (Compensation::Left, "left"),
+                        (Compensation::Right, "right"),
+                    ],
+                );
+            });
+            d.row(ui, &pass::AXIAL_OFFSET, "axial_offset", |ui| {
+                m.signed_length_field(ui, axial_offset, 0.05, 1000.0, "");
+            });
+            d.row(ui, &pass::TRACE_EXTENSION, "pass_extension", |ui| {
+                m.length_field(ui, pass_extension, 0.1, 1000.0, "");
+            });
+            d.row(ui, &pass::MAX_ANGLE, "max_angle", |ui| {
+                ui.add(degrees(max_angle, 1.0..=90.0));
+            });
+            d.row(ui, &pass::TRACE_REPEAT, "repeat", |ui| {
+                ui.checkbox(repeat, "cut the last pass twice");
+            });
+            preserve_order_row(ui, d, preserve_order);
+        }
+        StrategySpec::Drill { peck, dwell } => {
+            d.row(ui, &pass::PECK, "peck", |ui| {
+                widgets::optional(ui, peck, 2.0, "all the way at once", |ui, p| {
+                    m.length_field(ui, p, 0.05, 100.0, "");
+                });
+            });
+            d.row(ui, &pass::DWELL, "dwell", |ui| {
+                widgets::optional(ui, dwell, 0.5, "none", |ui, d| {
+                    ui.add(
+                        widgets::number(d)
+                            .speed(0.05)
+                            .range(0.0..=60.0)
+                            .suffix(" s at the bottom"),
+                    );
+                });
+            });
+        }
+    }
+}
+
+/// The stepover, under the strategy's own rows, as the strategy names it, and
+/// the largest drop between passes. A hole's passes have their stepover with
+/// them, above.
+fn stepover_rows(
+    ui: &mut egui::Ui,
+    d: &mut Defaults<Operation>,
+    m: Measure,
+    op: &mut Operation,
+    uses: Uses,
+) {
+    if uses.stepover && uses.holes.is_none() {
+        // Adaptive clearing's stepover is the width of cut it holds.
+        if uses.load {
+            d.row(ui, &pass::OPTIMAL_LOAD, "passes.stepover", |ui| {
+                m.length_field(ui, &mut op.passes.stepover, 0.01, 100.0, "");
+            });
+        } else if matches!(
+            op.strategy,
+            StrategySpec::Spiral3d { .. } | StrategySpec::GrainFinish { .. }
+        ) {
+            // A 3D spiral's turns close up where edges come together:
+            // its stepover is the most they are apart.
+            d.row(ui, &pass::MAXIMUM_STEPOVER, "passes.stepover", |ui| {
+                m.length_field(ui, &mut op.passes.stepover, 0.05, 100.0, "");
+            });
+        } else {
+            d.row(ui, &pass::STEPOVER, "passes.stepover", |ui| {
+                m.length_field(ui, &mut op.passes.stepover, 0.05, 100.0, "");
+            });
+        }
+    }
+    if uses.cut_step {
+        d.row(ui, &pass::LARGEST_DROP, "passes.max_cut_step", |ui| {
+            m.length_field(ui, &mut op.passes.max_cut_step, 0.05, 50.0, "");
+        });
+    }
+}
+
+/// A bore's helix: set by its angle, or by its pitch, whichever is ticked.
+fn helix(
+    ui: &mut egui::Ui,
+    d: &mut Defaults<Operation>,
+    m: Measure,
+    use_ramp_angle: &mut bool,
+    ramp_angle: &mut f64,
+    pitch: &mut f64,
+) {
+    d.row(ui, &pass::USE_RAMP_ANGLE, "use_ramp_angle", |ui| {
+        ui.checkbox(use_ramp_angle, "set the helix by its angle");
+    });
+    widgets::dependent(ui, *use_ramp_angle, |ui| {
+        d.row(ui, &pass::BORE_RAMP_ANGLE, "ramp_angle", |ui| {
+            ui.add(
+                widgets::number(ramp_angle)
+                    .speed(0.1)
+                    .range(0.1..=89.0)
+                    .suffix("°"),
+            );
+        });
+    });
+    widgets::dependent(ui, !*use_ramp_angle, |ui| {
+        d.row(ui, &pass::PITCH, "pitch", |ui| {
+            m.length_field(ui, pitch, 0.01, 100.0, "");
+        });
+    });
+}
+
+/// The angles a radial pattern's spokes run between, put right as they are set
+/// if the job would refuse them.
+fn radial_angles(
+    ui: &mut egui::Ui,
+    d: &mut Defaults<Operation>,
+    angle_from: &mut f64,
+    angle_to: &mut f64,
+) {
+    d.row(ui, &pass::RADIAL_ANGLES, "angle_from,angle_to", |ui| {
+        ui.add(degrees(angle_from, -360.0..=360.0).prefix("from "));
+        ui.add(degrees(angle_to, -360.0..=720.0).prefix("to "));
+    });
+    if *angle_to <= *angle_from {
+        *angle_to = *angle_from + 1.0;
+    }
+    if *angle_to > *angle_from + 360.0 {
+        *angle_to = *angle_from + 360.0;
+    }
+}
+
+/// Feed optimisation: ticked to slow the cuts at their corners,
+/// then where and to what. A value left out is camcraft's default, and says
+/// what it comes to.
+fn feed_optimization(
+    ui: &mut egui::Ui,
+    d: &mut Defaults<Operation>,
+    m: Measure,
+    passes: &mut Passes,
+    diameter: Option<f64>,
+) {
+    d.optional_group(
+        ui,
+        &pass::FEED_OPTIMIZATION,
+        "passes.feed_optimization",
+        "Slow down in corners",
+        &mut passes.feed_optimization,
+    );
+    let feed = passes.feed;
+    let Some(f) = passes.feed_optimization.as_mut() else {
+        return;
+    };
+    // What each value left out comes to, as the engine has it.
+    let given = FeedOptimization::default().sizes(across(diameter) / 2.0, feed);
+    let twentieth = left_out(m, diameter, given.radius, "a twentieth of the tool");
+    let fifth = left_out(m, diameter, given.distance, "a fifth of the tool");
+    widgets::sub_form(ui, "feed_optimization", |ui| {
+        d.row(
+            ui,
+            &pass::MAX_DIRECTIONAL_CHANGE,
+            "passes.feed_optimization.max_directional_change",
+            |ui| {
+                ui.add(degrees(&mut f.max_directional_change, 1.0..=179.0));
+            },
+        );
+        d.row(
+            ui,
+            &pass::REDUCED_FEED_RADIUS,
+            "passes.feed_optimization.reduced_feed_radius",
+            |ui| {
+                widgets::optional(
+                    ui,
+                    &mut f.reduced_feed_radius,
+                    given.radius,
+                    &twentieth,
+                    |ui, v| {
+                        m.length_field(ui, v, 0.01, 100.0, "");
+                    },
+                );
+            },
+        );
+        d.row(
+            ui,
+            &pass::REDUCED_FEED_DISTANCE,
+            "passes.feed_optimization.reduced_feed_distance",
+            |ui| {
+                widgets::optional(
+                    ui,
+                    &mut f.reduced_feed_distance,
+                    given.distance,
+                    &fifth,
+                    |ui, v| {
+                        m.length_field(ui, v, 0.01, 100.0, "");
+                    },
+                );
+            },
+        );
+        d.row(
+            ui,
+            &pass::REDUCED_FEED,
+            "passes.feed_optimization.reduced_feed",
+            |ui| {
+                let half = format!(
+                    "half the cutting feed: {} {}",
+                    m.feed_number(given.feed),
+                    m.feed_unit()
+                );
+                widgets::optional(ui, &mut f.reduced_feed, given.feed, &half, |ui, v| {
+                    m.feed_field(ui, v, 50_000.0);
+                });
+            },
+        );
+        d.row(
+            ui,
+            &pass::ONLY_INNER_CORNERS,
+            "passes.feed_optimization.only_inner_corners",
+            |ui| {
+                ui.checkbox(&mut f.only_inner_corners, "those turning into the material");
+            },
+        );
+    });
+}
+
+/// How a strategy may keep its shank and holder clear, each way named as it
+/// is for it: `None` for one that does not (facing, 2D cutting).
+fn holder_modes(strategy: &StrategySpec) -> Option<&'static [(HolderMode, &'static str)]> {
+    const OVER_PART: &[(HolderMode, &str)] = &[
+        (HolderMode::Off, "off"),
+        (HolderMode::PullAway, "pull away"),
+        (HolderMode::Trim, "trim"),
+        (HolderMode::Fail, "fail"),
+    ];
+    // At a fixed height there is nothing to lift to: trimming is all.
+    const LEVELS: &[(HolderMode, &str)] = &[
+        (HolderMode::Off, "off"),
+        (HolderMode::Trim, "trim"),
+        (HolderMode::Fail, "fail"),
+    ];
+    const HOLES: &[(HolderMode, &str)] = &[
+        (HolderMode::Off, "off"),
+        (HolderMode::Trim, "skip holes"),
+        (HolderMode::Fail, "fail"),
+    ];
+    match strategy {
+        // A trace has no shaft and holder settings, though it follows its
+        // curves as a finish follows the part; nor have 2D adaptive, engrave
+        // and thread.
+        StrategySpec::Trace { .. }
+        | StrategySpec::Adaptive2d { .. }
+        | StrategySpec::Engrave { .. }
+        | StrategySpec::Thread { .. } => None,
+        // Its 2D Chamfer has one, over the part, as a finish's.
+        _ if strategy.uses().links == Links::OverPart => Some(OVER_PART),
+        StrategySpec::Contour { .. }
+        | StrategySpec::Ramp { .. }
+        | StrategySpec::Flat { .. }
+        | StrategySpec::Adaptive { .. }
+        | StrategySpec::PocketClearing { .. } => Some(LEVELS),
+        StrategySpec::Drill { .. } => Some(HOLES),
+        _ => None,
+    }
+}
+
+/// Shaft and holder: what generating does where the rest of the
+/// tool would meet the material, and how near each part of it may come.
+fn holder(
+    ui: &mut egui::Ui,
+    d: &mut Defaults<Operation>,
+    m: Measure,
+    h: &mut HolderClearance,
+    modes: &[(HolderMode, &str)],
+) {
+    form(ui, "holder", |ui| {
+        d.row(ui, &pass::HOLDER_MODE, "passes.holder.mode", |ui| {
+            // A mode this strategy has no use for, from another it was, is
+            // trimming, as the run takes it; shown so, and kept until changed.
+            let known = modes.iter().any(|(mode, _)| *mode == h.mode);
+            let mut shown = if known { h.mode } else { HolderMode::Trim };
+            widgets::segmented(ui, &mut shown, modes);
+            if shown != h.mode && (known || shown != HolderMode::Trim) {
+                h.mode = shown;
+            }
+        });
+        widgets::dependent(ui, h.mode != HolderMode::Off, |ui| {
+            d.row(
+                ui,
+                &pass::SHANK_CLEARANCE,
+                "passes.holder.shank_clearance",
+                |ui| {
+                    m.length_field(ui, &mut h.shank_clearance, 0.0, 100.0, "");
+                },
+            );
+            d.row(
+                ui,
+                &pass::HOLDER_CLEARANCE,
+                "passes.holder.holder_clearance",
+                |ui| {
+                    m.length_field(ui, &mut h.holder_clearance, 0.0, 100.0, "");
+                },
+            );
+        });
+    });
+}
+
+/// Smoothing: ticked to fit the passes with arcs and longer lines,
+/// then how far they may stray, the job's tolerance unless given.
+fn smoothing(ui: &mut egui::Ui, d: &mut Defaults<Operation>, m: Measure, passes: &mut Passes) {
+    form(ui, "smoothing", |ui| {
+        d.row(ui, &pass::SMOOTHING, "passes.smoothing", |ui| {
+            ui.checkbox(&mut passes.smoothing, "fit arcs and longer lines");
+        });
+        widgets::dependent(ui, passes.smoothing, |ui| {
+            d.row(
+                ui,
+                &pass::SMOOTHING_TOLERANCE,
+                "passes.smoothing_tolerance",
+                |ui| {
+                    widgets::optional(
+                        ui,
+                        &mut passes.smoothing_tolerance,
+                        0.01,
+                        "the job's tolerance",
+                        |ui, t| {
+                            m.length_field(ui, t, 0.001, 1.0, "");
+                        },
+                    );
+                },
+            );
+        });
+    });
+}
+
+/// A pocket's finishing passes along its walls, off until asked for: how many,
+/// how far apart, how fast the last goes, and whether it goes twice; a
+/// `bore`'s, how far in from the wall its one is. A value left out is the
+/// default, and says what it comes to.
+fn finishing(
+    ui: &mut egui::Ui,
+    d: &mut Defaults<Operation>,
+    m: Measure,
+    passes: &mut Passes,
+    diameter: Option<f64>,
+    bore: bool,
+) {
+    d.optional_group(
+        ui,
+        &pass::FINISHING,
+        "passes.finishing",
+        "Finish the walls with the side of the tool",
+        &mut passes.finishing,
+    );
+    let feed = passes.feed;
+    let Some(f) = passes.finishing.as_mut() else {
+        return;
+    };
+    // What each value left out comes to, as the engine has it.
+    let given = Finishing::default().sizes(across(diameter), feed);
+    let tenth = left_out(m, diameter, given.stepover, "a tenth of the tool");
+    widgets::sub_form(ui, "finishing", |ui| {
+        if !bore {
+            d.row(
+                ui,
+                &pass::FINISHING_PASSES,
+                "passes.finishing.passes",
+                |ui| {
+                    let mut n = f.passes.unwrap_or(1);
+                    ui.add(widgets::number(&mut n).range(1..=20));
+                    f.passes = (n != 1).then_some(n);
+                },
+            );
+        }
+        d.row(
+            ui,
+            &pass::FINISHING_STEPOVER,
+            "passes.finishing.stepover",
+            |ui| {
+                widgets::optional(ui, &mut f.stepover, given.stepover, &tenth, |ui, v| {
+                    m.length_field(ui, v, 0.01, 100.0, "");
+                });
+            },
+        );
+        if bore {
+            return;
+        }
+        d.row(ui, &pass::FINISHING_FEED, "passes.finishing.feed", |ui| {
+            widgets::optional(ui, &mut f.feed, feed, "the cutting feed", |ui, v| {
+                m.feed_field(ui, v, 50_000.0);
+            });
+        });
+        d.row(
+            ui,
+            &pass::FINISHING_REPEAT,
+            "passes.finishing.repeat",
+            |ui| {
+                ui.checkbox(&mut f.repeat, "cut the last one twice");
+            },
+        );
+    });
+}
+
+/// A bore's or a circular's passes out to the wall ([`passes_out`]), and
+/// whether the last is cut twice.
+fn round_passes(
+    ui: &mut egui::Ui,
+    d: &mut Defaults<Operation>,
+    m: Measure,
+    (multiple, stepovers, repeat): (&mut bool, &mut u32, &mut bool),
+    stepover: &mut f64,
+) {
+    passes_out(
+        ui,
+        d,
+        m,
+        (&pass::MULTIPLE_PASSES, &pass::STEPOVERS, "wall"),
+        (multiple, stepovers),
+        stepover,
+    );
+    d.row(ui, &pass::REPEAT_PASS, "repeat", |ui| {
+        ui.checkbox(repeat, "cut the last one twice");
+    });
+}
+
+/// Passes out to a hole's wall or its thread, `to`, as Multiple passes:
+/// ticked, how many, the last at it, and how far apart, each row with
+/// its help, `topics`.
+fn passes_out(
+    ui: &mut egui::Ui,
+    d: &mut Defaults<Operation>,
+    m: Measure,
+    (multiple_topic, stepovers_topic, to): (&Topic, &Topic, &str),
+    (multiple, stepovers): (&mut bool, &mut u32),
+    stepover: &mut f64,
+) {
+    d.row(ui, multiple_topic, "multiple_passes", |ui| {
+        ui.checkbox(multiple, format!("more than one out to the {to}"));
+    });
+    widgets::dependent(ui, *multiple, |ui| {
+        d.row(ui, stepovers_topic, "stepovers", |ui| {
+            ui.add(widgets::number(stepovers).range(1..=1000));
+        });
+        d.row(ui, &pass::STEPOVER, "passes.stepover", |ui| {
+            m.length_field(ui, stepover, 0.05, 100.0, "");
+        });
+    });
+}
+
+/// Adaptive clearing's tightest turn into an inside corner, 3D or 2D: none, or
+/// a radius.
+fn min_cutting_radius_row(ui: &mut egui::Ui, d: &mut Defaults<Operation>, m: Measure, r: &mut f64) {
+    d.row(ui, &pass::MIN_CUTTING_RADIUS, "min_cutting_radius", |ui| {
+        widgets::optional_positive(ui, r, 1.0, "none: into every corner", |ui, r| {
+            m.length_field(ui, r, 0.05, 100.0, "");
+        });
+    });
+}
+
+/// Adaptive clearing's slot down a closed area's middle, 3D or 2D. Its
+/// width, once a setting, is the tool's: a saved `slot_width` is kept and
+/// not shown.
+fn slot_clearing_row(ui: &mut egui::Ui, d: &mut Defaults<Operation>, slot_clearing: &mut bool) {
+    d.row(ui, &pass::SLOT_CLEARING, "slot_clearing", |ui| {
+        ui.checkbox(slot_clearing, "open each area along its middle first");
+    });
+}
+
+/// Which way adaptive clearing's passes cut, 3D or 2D, and whether it clears
+/// level by level or area by area.
+fn adaptive_direction_and_order(
+    ui: &mut egui::Ui,
+    d: &mut Defaults<Operation>,
+    direction: &mut CutDirection,
+    order: &mut ContourOrder,
+) {
+    direction_row(ui, d, &pass::DIRECTION_ADAPTIVE, direction, CLIMB_FIRST);
+    order_row(ui, d, &pass::ADAPTIVE_ORDER, order, BY_DEPTH_OR_AREA);
+}
+
+/// The direction passes run, in degrees from X.
+fn angle_row(ui: &mut egui::Ui, d: &mut Defaults<Operation>, angle: &mut f64) {
+    d.row(ui, &pass::PASS_ANGLE, "angle", |ui| {
+        ui.add(degrees(angle, -360.0..=360.0));
+    });
+}
+
+/// A field of degrees within `range`, dragged a degree at a time.
+fn degrees(value: &mut f64, range: RangeInclusive<f64>) -> egui::DragValue<'_> {
+    widgets::number(value).speed(1.0).range(range).suffix("°")
+}
+
+/// Whether a level is added on each flat face and peak.
+fn flat_areas_row(ui: &mut egui::Ui, d: &mut Defaults<Operation>, flat_areas: &mut bool) {
+    d.row(ui, &pass::FLAT_AREAS, "flat_areas", |ui| {
+        ui.checkbox(flat_areas, "a level on each flat face and peak");
+    });
+}
+
+/// Whether the picks are cut in the order they were picked.
+fn preserve_order_row(ui: &mut egui::Ui, d: &mut Defaults<Operation>, preserve_order: &mut bool) {
+    d.row(ui, &pass::PRESERVE_ORDER, "preserve_order", |ui| {
+        ui.checkbox(preserve_order, "in the order picked");
+    });
+}
+
+/// The stepdown a box ticked to step down in levels starts at: the
+/// strategy's own, or a millimetre for a slot, a trace and an engraving, or
+/// 2 mm.
+pub(super) fn starting_stepdown(op: &Operation) -> f64 {
+    let otherwise = match op.strategy {
+        StrategySpec::Slot { .. } | StrategySpec::Trace { .. } | StrategySpec::Engrave { .. } => {
+            1.0
+        }
+        _ => 2.0,
+    };
+    op.strategy.default_stepdown().unwrap_or(otherwise)
+}
+
+/// Multiple depths, on the Passes tab: ticked to cut in levels,
+/// then the deepest each may be. Unticked is the bottom in one pass. A strategy
+/// that always cuts in levels, as roughing does, cannot be unticked.
+fn multiple_depths(ui: &mut egui::Ui, d: &mut Defaults<Operation>, m: Measure, op: &mut Operation) {
+    let required = op.strategy.uses().depths == Depths::Required;
+    let mut on = op.passes.stepdown.is_some();
+    let r = ui
+        .horizontal(|ui| {
+            let r = ui
+                .add_enabled(
+                    !(required && on),
+                    egui::Checkbox::new(&mut on, "Step down in levels"),
+                )
+                .help(&pass::MULTIPLE_DEPTHS)
+                .on_disabled_hover_text(format!(
+                    "{} always cuts in levels",
+                    strategy_label(&op.strategy)
+                ));
+            // Where it always does, the stepdown's own row has the ↺.
+            if !required {
+                d.reset_group(ui, "passes.stepdown");
+            }
+            r
+        })
+        .inner;
+    if r.changed() {
+        op.passes.stepdown = on.then(|| starting_stepdown(op));
+        // Its stepdown's expression comes and goes with the levels: left on,
+        // it would put them back.
+        let worked_out = op
+            .strategy
+            .default_expressions()
+            .into_iter()
+            .find(|(setting, _)| *setting == "passes.stepdown");
+        match worked_out.filter(|_| on) {
+            Some((setting, text)) => {
+                op.expressions.insert(setting.into(), text.into());
+            }
+            None => {
+                op.expressions.remove("passes.stepdown");
+            }
+        }
+    }
+    let fine = op.strategy.uses().fine_stepdown;
+    let Some(stepdown) = &mut op.passes.stepdown else {
+        return;
+    };
+    ui.add_space(theme::SPACE_2);
+    widgets::sub_form(ui, "multiple-depths", |ui| {
+        d.row(ui, &pass::STEPDOWN, "passes.stepdown", |ui| {
+            m.length_field(ui, stepdown, 0.05, 100.0, "");
+        });
+        if let StrategySpec::Circular { even_stepdowns, .. }
+        | StrategySpec::Adaptive2d { even_stepdowns, .. } = &mut op.strategy
+        {
+            d.row(ui, &pass::EVEN_STEPDOWNS, "even_stepdowns", |ui| {
+                ui.checkbox(even_stepdowns, "all the same depth");
+            });
+        }
+        // A trace's levels are above its curves, so many of them.
+        if let StrategySpec::Trace {
+            stepdowns,
+            order,
+            both_ways,
+            ..
+        } = &mut op.strategy
+        {
+            d.row(ui, &pass::STEPDOWNS, "stepdowns", |ui| {
+                ui.add(widgets::number(stepdowns).range(1..=1000));
+            });
+            order_row(ui, d, &pass::TRACE_ORDER, order, BY_DEPTH_OR_CURVE);
+            d.row(ui, &pass::BOTH_WAYS, "both_ways", |ui| {
+                ui.checkbox(both_ways, "back and forth along open curves");
+            });
+        }
+        // Ticked, it starts at a quarter of the stepdown.
+        if fine {
+            let start = *stepdown / 4.0;
+            let most = *stepdown;
+            d.row(ui, &pass::FINE_STEPDOWN, "passes.fine_stepdown", |ui| {
+                widgets::optional(ui, &mut op.passes.fine_stepdown, start, "none", |ui, f| {
+                    m.length_field(ui, f, 0.05, most, "");
+                });
+            });
+        }
+        if let StrategySpec::Adaptive {
+            shallow_areas,
+            min_shallow_stepdown,
+            max_shallow_stepover,
+            min_axial_engagement,
+            ..
+        } = &mut op.strategy
+        {
+            shallow(
+                ui,
+                d,
+                m,
+                *stepdown,
+                (shallow_areas, min_shallow_stepdown, max_shallow_stepover),
+            );
+            d.row(
+                ui,
+                &pass::MIN_AXIAL_ENGAGEMENT,
+                "min_axial_engagement",
+                |ui| {
+                    widgets::optional_positive(ui, min_axial_engagement, 0.5, "none", |ui, v| {
+                        m.length_field(ui, v, 0.01, 100.0, "");
+                    });
+                },
+            );
+        }
+    });
+}
+
+/// Adaptive clearing's shallow areas, on the Passes tab: ticked
+/// to add levels where the terraces are wide, then the closest they come and
+/// the widest a terrace may be.
+fn shallow(
+    ui: &mut egui::Ui,
+    d: &mut Defaults<Operation>,
+    m: Measure,
+    stepdown: f64,
+    (on, min_stepdown, max_stepover): (&mut bool, &mut f64, &mut f64),
+) {
+    d.row(ui, &pass::SHALLOW_AREAS, "shallow_areas", |ui| {
+        ui.checkbox(on, "levels between where the slope is shallow");
+    });
+    widgets::dependent(ui, *on, |ui| {
+        d.row(
+            ui,
+            &pass::MIN_SHALLOW_STEPDOWN,
+            "min_shallow_stepdown",
+            |ui| {
+                m.length_field(ui, min_stepdown, 0.01, stepdown.max(0.01), "");
+            },
+        );
+        d.row(
+            ui,
+            &pass::MAX_SHALLOW_STEPOVER,
+            "max_shallow_stepover",
+            |ui| {
+                m.length_field(ui, max_stepover, 0.01, 1000.0, "");
+            },
+        );
+    });
+}
+
+/// Whether `op` leaves any stock: of what its strategy cuts with, so a wall's
+/// that it has no walls to leave on is none.
+fn leaves_stock(op: &Operation) -> bool {
+    op.stock_to_leave() != StockToLeave::default()
+}
+
+/// The stock to leave ticking "Leave stock" starts `op` at: roughing's half a
+/// millimetre on what its strategy leaves stock on, and nothing on the rest.
+fn stock_to_start(op: &Operation) -> StockToLeave {
+    let half = 0.5;
+    match op.strategy.uses().stock_to_leave {
+        Leave::Both => StockToLeave {
+            radial: half,
+            axial: half,
+        },
+        Leave::Axial => StockToLeave {
+            radial: 0.0,
+            axial: half,
+        },
+        Leave::None => StockToLeave::default(),
+    }
+}
+
+/// Stock to leave, on the Passes tab: ticked to leave any, then how
+/// much on the walls and floors, as far as the strategy leaves any on either.
+/// Unticked is none, and ticked starts at roughing's half a millimetre; set back
+/// to none, it unticks.
+fn stock_to_leave(
+    ui: &mut egui::Ui,
+    d: &mut Defaults<Operation>,
+    m: Measure,
+    op: &mut Operation,
+    least: StockToLeave,
+) {
+    let leave = op.strategy.uses().stock_to_leave;
+    let mut on = leaves_stock(op);
+    let ticked = ui
+        .horizontal(|ui| {
+            let r = ui
+                .checkbox(&mut on, "Leave stock for a finishing pass")
+                .help(&pass::STOCK_TO_LEAVE)
+                .changed();
+            d.reset(ui, "passes.stock_to_leave");
+            r
+        })
+        .inner;
+    if ticked {
+        op.passes.stock_to_leave = if on {
+            stock_to_start(op)
+        } else {
+            StockToLeave::default()
+        };
+    }
+    if !on {
+        return;
+    }
+    ui.add_space(theme::SPACE_2);
+    let stock = &mut op.passes.stock_to_leave;
+    let before = *stock;
+    widgets::sub_form(ui, "stock-to-leave", |ui| {
+        if leave == Leave::Both {
+            d.row(ui, &pass::WALLS, "passes.stock_to_leave.radial", |ui| {
+                m.wall_to_leave_field(ui, &mut stock.radial, least.radial, "");
+            });
+        }
+        d.row(ui, &pass::FLOORS, "passes.stock_to_leave.axial", |ui| {
+            m.floor_to_leave_field(ui, &mut stock.axial, least.axial, "");
+        });
+    });
+    follow_radial(stock, before);
+}
+
+/// Tabs left across the deepest cut to hold what it frees, and their size.
+fn tabs(ui: &mut egui::Ui, d: &mut Defaults<Operation>, m: Measure, tabs: &mut Option<Tabs>) {
+    d.optional_group(
+        ui,
+        &pass::TABS,
+        "passes.tabs",
+        "Leave tabs to hold the part",
+        tabs,
+    );
+    let Some(t) = tabs else {
+        return;
+    };
+    widgets::sub_form(ui, "tabs", |ui| {
+        d.row(ui, &pass::TAB_SHAPE, "passes.tabs.shape", |ui| {
+            widgets::select(
+                ui,
+                "tab-shape",
+                &mut t.shape,
+                &[TabShape::Rectangular, TabShape::Triangular],
+                |s| match s {
+                    TabShape::Rectangular => "rectangular",
+                    TabShape::Triangular => "triangular: ramped, no plunge",
+                },
+            );
+        });
+        d.row(ui, &pass::TAB_WIDTH, "passes.tabs.width", |ui| {
+            m.length_field(ui, &mut t.width, 0.1, 1000.0, "");
+        });
+        d.row(ui, &pass::TAB_HEIGHT, "passes.tabs.height", |ui| {
+            m.length_field(ui, &mut t.height, 0.1, 1000.0, "");
+        });
+        d.row(ui, &pass::TAB_SPACING, "passes.tabs.spacing", |ui| {
+            m.length_field(ui, &mut t.spacing, 1.0, 100_000.0, "about ");
+        });
+    });
+    hint(
+        ui,
+        "Tabs go evenly round each loop cut at the deepest level, and every cut \
+         over one rides over its top.",
+    );
+}
+
+/// Which way a pass cuts, as one of `ways`, `topic` saying what each means for
+/// it.
+fn direction_row<T: Clone + PartialEq>(
+    ui: &mut egui::Ui,
+    d: &mut Defaults<Operation>,
+    topic: &Topic,
+    direction: &mut T,
+    ways: &[(T, &str)],
+) {
+    d.row(ui, topic, "direction", |ui| {
+        widgets::segmented(ui, direction, ways);
+    });
+}
+
+/// A finishing pass's ways: both ways among them.
+const BOTH_WAYS_OR_CLIMB: &[(CutDirection, &str)] = &[
+    (CutDirection::BothWays, "both ways"),
+    (CutDirection::Climb, "climb"),
+    (CutDirection::Conventional, "conventional"),
+];
+
+/// Facing's ways, as a finishing pass's.
+const FACING_WAYS: &[(FaceDirection, &str)] = &[
+    (FaceDirection::BothWays, "both ways"),
+    (FaceDirection::Climb, "climb"),
+    (FaceDirection::Conventional, "conventional"),
+];
+
+/// Adaptive clearing's ways, climb first.
+const CLIMB_FIRST: &[(CutDirection, &str)] = &[
+    (CutDirection::Climb, "climb"),
+    (CutDirection::Conventional, "conventional"),
+    (CutDirection::BothWays, "both ways"),
+];
+
+/// A pencil's ways: both, one or the other.
+const BOTH_WAYS_OR_ONE: &[(CutDirection, &str)] = &[
+    (CutDirection::BothWays, "both ways"),
+    (CutDirection::Climb, "one way"),
+    (CutDirection::Conventional, "other way"),
+];
+
+/// A projected or morphed pattern's ways: both, one or the other.
+const PROJECTED_WAYS: &[(ProjectDirection, &str)] = &[
+    (ProjectDirection::BothWays, "both ways"),
+    (ProjectDirection::OneWay, "one way"),
+    (ProjectDirection::OtherWay, "other way"),
+];
+
+/// A radial pattern's ways: both, out from its centre or in to it.
+const RADIAL_WAYS: &[(RadialDirection, &str)] = &[
+    (RadialDirection::BothWays, "both ways"),
+    (RadialDirection::Outward, "outward"),
+    (RadialDirection::Inward, "inward"),
+];
+
+/// Whether a pass cuts conventional rather than climb.
+fn climb_or_conventional(
+    ui: &mut egui::Ui,
+    d: &mut Defaults<Operation>,
+    (topic, path): (&Topic, &str),
+    conventional: &mut bool,
+) {
+    d.row(ui, topic, path, |ui| {
+        widgets::segmented(
+            ui,
+            conventional,
+            &[(false, "climb"), (true, "conventional")],
+        );
+    });
+}
+
+/// Which way a pass cuts, climb or conventional: both ways, which has no
+/// meaning for it, reads as climb.
+fn climb_direction(
+    ui: &mut egui::Ui,
+    d: &mut Defaults<Operation>,
+    topic: &Topic,
+    direction: &mut CutDirection,
+) {
+    let was = *direction == CutDirection::Conventional;
+    let mut conventional = was;
+    climb_or_conventional(ui, d, (topic, "direction"), &mut conventional);
+    // Left as it was unless changed, so a job's both ways is kept.
+    if conventional != was {
+        *direction = if conventional {
+            CutDirection::Conventional
+        } else {
+            CutDirection::Climb
+        };
+    }
+}
+
+/// Which way round a 3D spiral goes, seen from above, shown as that and kept
+/// as how it cuts a wall round a hollow, climb or conventional, which with
+/// `spindle` is that way round ([`SpindleDirection::keeps_on_right`]); each
+/// choice says on hover which walls it climbs.
+fn spiral_3d_direction(
+    ui: &mut egui::Ui,
+    d: &mut Defaults<Operation>,
+    spindle: SpindleDirection,
+    direction: &mut CutDirection,
+) {
+    let was = spiral_3d_shown(spindle, *direction);
+    let mut anticlockwise = was;
+    d.row(ui, &pass::DIRECTION_SPIRAL_3D, "direction", |ui| {
+        let mut changed = false;
+        let mut response = ui
+            .horizontal(|ui| {
+                for way in [false, true] {
+                    let hover = spiral_3d_walls(spindle, way);
+                    changed |= ui
+                        .selectable_value(&mut anticlockwise, way, spiral_3d_way(way))
+                        .on_hover_text(hover)
+                        .changed();
+                }
+            })
+            .response;
+        if changed {
+            response.mark_changed();
+        }
+        response
+    });
+    // Left as it was unless changed.
+    if anticlockwise != was {
+        *direction = spiral_3d_stored(spindle, anticlockwise);
+    }
+}
+
+/// Whether a 3D spiral cutting a wall round a hollow `direction` goes round
+/// anticlockwise, seen from above, with `spindle`.
+fn spiral_3d_shown(spindle: SpindleDirection, direction: CutDirection) -> bool {
+    spindle.keeps_on_right(direction == CutDirection::Conventional)
+}
+
+/// How a 3D spiral going round `anticlockwise` or not cuts a wall round a
+/// hollow with `spindle`, as its job keeps it.
+fn spiral_3d_stored(spindle: SpindleDirection, anticlockwise: bool) -> CutDirection {
+    if spindle.keeps_on_right(false) == anticlockwise {
+        CutDirection::Climb
+    } else {
+        CutDirection::Conventional
+    }
+}
+
+/// A 3D spiral's way round as its Direction shows it: counter-clockwise or
+/// clockwise, seen from above.
+fn spiral_3d_way(anticlockwise: bool) -> &'static str {
+    if anticlockwise {
+        "counter-clockwise"
+    } else {
+        "clockwise"
+    }
+}
+
+/// What a 3D spiral going round `anticlockwise` or not climbs with `spindle`:
+/// a wall round a hollow is on its right going anticlockwise.
+fn spiral_3d_walls(spindle: SpindleDirection, anticlockwise: bool) -> &'static str {
+    if spiral_3d_stored(spindle, anticlockwise) == CutDirection::Climb {
+        "Climbs on walls round a hollow; cuts walls round a boss conventionally."
+    } else {
+        "Climbs on walls round a boss; cuts walls round a hollow conventionally."
+    }
+}
+
+/// The order passes or levels are cut in, as one of `orders`, `topic` saying
+/// what each means for it.
+fn order_row<T: Clone + PartialEq>(
+    ui: &mut egui::Ui,
+    d: &mut Defaults<Operation>,
+    topic: &Topic,
+    order: &mut T,
+    orders: &[(T, &str)],
+) {
+    d.row(ui, topic, "order", |ui| {
+        widgets::segmented(ui, order, orders);
+    });
+}
+
+/// Outside in or inside out.
+const OUTSIDE_IN_OR_INSIDE_OUT: &[(PassOrder, &str)] = &[
+    (PassOrder::OutsideIn, "outside in"),
+    (PassOrder::InsideOut, "inside out"),
+];
+
+/// A 3D spiral's: from the middle out, or outside in.
+const MIDDLE_OUT_OR_OUTSIDE_IN: &[(PassOrder, &str)] = &[
+    (PassOrder::InsideOut, "middle out"),
+    (PassOrder::OutsideIn, "outside in"),
+];
+
+/// Level by level, or area by area.
+const BY_DEPTH_OR_AREA: &[(ContourOrder, &str)] = &[
+    (ContourOrder::ByDepth, "by depth"),
+    (ContourOrder::ByArea, "by area"),
+];
+
+/// A trace's: level by level, or curve by curve.
+const BY_DEPTH_OR_CURVE: &[(ContourOrder, &str)] = &[
+    (ContourOrder::ByDepth, "by depth"),
+    (ContourOrder::ByArea, "by curve"),
+];
+
+/// The range of slopes a finishing pass keeps to, put right as it is set if the
+/// job would refuse it.
+fn slopes(
+    ui: &mut egui::Ui,
+    d: &mut Defaults<Operation>,
+    slope_from: &mut f64,
+    slope_to: &mut f64,
+) {
+    d.row(ui, &pass::SLOPES, "slope_from,slope_to", |ui| {
+        ui.add(degrees(slope_from, 0.0..=89.0).prefix("from "));
+        ui.add(degrees(slope_to, 1.0..=90.0).prefix("to "));
+    });
+    if *slope_from >= *slope_to {
+        *slope_to = (*slope_from + 1.0).min(90.0);
+        *slope_from = slope_from.min(*slope_to - 1.0);
+    }
+}
+
+/// A pattern's centre, given or `absent`, as X and Y from the work zero.
+fn centre_field(ui: &mut egui::Ui, m: Measure, centre: &mut Option<[f64; 2]>, absent: &str) {
+    widgets::optional(ui, centre, [0.0, 0.0], absent, |ui, c| {
+        let [x, y] = c;
+        ui.label("X");
+        m.signed_length_field(ui, x, 0.1, 10_000.0, "");
+        ui.label("Y");
+        m.signed_length_field(ui, y, 0.1, 10_000.0, "");
+    });
+}
+
+/// A pattern about a centre's centre and radii, the inner kept inside the outer.
+fn centred(
+    ui: &mut egui::Ui,
+    d: &mut Defaults<Operation>,
+    m: Measure,
+    centre: &mut Option<[f64; 2]>,
+    inner: &mut f64,
+    outer: &mut f64,
+) {
+    d.row(ui, &pass::CENTRE, "centre", |ui| {
+        centre_field(ui, m, centre, "the boundary's middle");
+    });
+    d.row(ui, &pass::INNER_RADIUS, "inner_radius", |ui| {
+        m.length_field(ui, inner, 0.1, 10_000.0, "");
+    });
+    // Zero is none given.
+    let mut given = (*outer > 0.0).then_some(*outer);
+    d.row(ui, &pass::OUTER_RADIUS, "outer_radius", |ui| {
+        widgets::optional(
+            ui,
+            &mut given,
+            *inner + 10.0,
+            "all of the boundary",
+            |ui, r| {
+                m.length_field(ui, r, 0.1, 10_000.0, "");
+            },
+        );
+    });
+    *outer = given.unwrap_or(0.0);
+    if *outer > 0.0 && *inner >= *outer {
+        *outer = *inner + 1.0;
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp, clippy::indexing_slicing)]
+mod tests {
+    use super::*;
+
+    /// How many times `path`'s cutting moves go round `c` seen from above,
+    /// anticlockwise positive.
+    fn turns(path: &camcraft_core::path::toolpath::Toolpath, c: glam::DVec2) -> f64 {
+        let mut at = path.moves()[0].to;
+        let mut sum = 0.0;
+        for m in path.moves() {
+            if m.role.at_cutting_feed() {
+                let (a, b) = (at.truncate() - c, m.to.truncate() - c);
+                sum += a.perp_dot(b).atan2(a.dot(b));
+            }
+            at = m.to;
+        }
+        sum / std::f64::consts::TAU
+    }
+
+    /// The way round the 3D spiral's Direction shows is the way its path
+    /// goes round, seen from above, with either spindle: each way chosen is
+    /// shown again as itself, and the dish run as the choice stores it, the
+    /// spiral's cuts wind round the dish's middle that way.
+    #[test]
+    #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+    fn the_way_round_shown_is_the_way_the_spiral_goes() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/jobs");
+        let mut job = camcraft_session::read_job(&dir.join("dish.camcraft")).unwrap();
+        job.setups[0].operations.retain(|o| o.name == "spiral");
+        job.setups[0].operations[0].passes.stepover = 2.0;
+        for spindle in [
+            SpindleDirection::Clockwise,
+            SpindleDirection::CounterClockwise,
+        ] {
+            for anticlockwise in [false, true] {
+                let shown = spiral_3d_way(anticlockwise);
+                let stored = spiral_3d_stored(spindle, anticlockwise);
+                assert_eq!(spiral_3d_shown(spindle, stored), anticlockwise, "{shown}");
+                let mut run = job.clone();
+                run.setups[0].operations[0].strategy = StrategySpec::Spiral3d {
+                    direction: stored,
+                    order: PassOrder::InsideOut,
+                };
+                run.tools.get_mut("ball-4").unwrap().spindle = spindle;
+                let ran = crate::test_jobs::run_setup_zero(&run, &dir);
+                let path = &ran.result.operations[0].path;
+                let (lo, hi) = path
+                    .moves()
+                    .iter()
+                    .fold((glam::DVec2::MAX, glam::DVec2::MIN), |(lo, hi), m| {
+                        (lo.min(m.to.truncate()), hi.max(m.to.truncate()))
+                    });
+                let n = turns(path, 0.5 * (lo + hi));
+                assert!(
+                    if anticlockwise { n > 5.0 } else { n < -5.0 },
+                    "{spindle:?} spindle, shown {shown}, stored {stored:?}: {n:.1} turns \
+                     anticlockwise"
+                );
+            }
+        }
+    }
+
+    fn op(strategy: &str) -> Operation {
+        let text = format!("name = \"op\"\nstrategy = \"{strategy}\"\n");
+        toml::from_str(&text).unwrap()
+    }
+
+    /// A strategy that leaves stock only on the floor is ticked by its floor
+    /// alone, and ticking it starts only the floor: a wall's left over from
+    /// another strategy, which it neither shows nor cuts with, does not count,
+    /// and none is written that it cannot show.
+    #[test]
+    fn leaving_stock_is_what_the_strategy_leaves() {
+        let mut face = op("face");
+        face.passes.stock_to_leave = StockToLeave {
+            radial: 0.5,
+            axial: 0.0,
+        };
+        assert!(!leaves_stock(&face), "a wall it has none of is no stock");
+        assert_eq!(
+            stock_to_start(&face),
+            StockToLeave {
+                radial: 0.0,
+                axial: 0.5
+            }
+        );
+        let rough = op("pocket-clearing");
+        assert_eq!(
+            stock_to_start(&rough),
+            StockToLeave {
+                radial: 0.5,
+                axial: 0.5
+            }
+        );
+        assert_eq!(stock_to_start(&op("drill")), StockToLeave::default());
+    }
+}
+
+#[cfg(all(test, feature = "ui-snapshots"))]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod field_tests {
+    use super::*;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable as _;
+
+    /// The fine stepdown, typed into a key at a time, keeps the keyboard from
+    /// key to key, and takes what was typed on Enter.
+    #[test]
+    fn the_fine_stepdown_keeps_the_keyboard_while_typed_into() {
+        let mut op = Operation::new("rough", StrategySpec::named("adaptive").unwrap());
+        op.passes.stepdown = Some(12.7);
+        op.passes.fine_stepdown = Some(3.175);
+        let def = op.clone();
+        let mut h = Harness::new_ui_state(
+            move |ui, op: &mut Operation| {
+                let mut d = Defaults::of(&*op, &def);
+                multiple_depths(ui, &mut d, Measure::Metric, op);
+                d.apply(op);
+            },
+            op,
+        );
+        h.run();
+        let fields = h.get_all_by_role(egui::accesskit::Role::SpinButton).count();
+        assert_eq!(fields, 2, "the stepdown and the fine stepdown");
+        h.get_all_by_role(egui::accesskit::Role::SpinButton)
+            .nth(1)
+            .unwrap()
+            .click();
+        h.run();
+        for c in "2.54".chars() {
+            let focused = h
+                .get_all_by_role(egui::accesskit::Role::SpinButton)
+                .filter(|n| n.is_focused())
+                .count();
+            assert_eq!(focused, 1, "focus lost before typing {c:?}");
+            h.get_all_by_role(egui::accesskit::Role::SpinButton)
+                .find(|n| n.is_focused())
+                .unwrap()
+                .type_text(&c.to_string());
+            h.run();
+        }
+        h.key_press(egui::Key::Enter);
+        h.run();
+        assert_eq!(h.state().passes.fine_stepdown, Some(2.54));
+    }
+}

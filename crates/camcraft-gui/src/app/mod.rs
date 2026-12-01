@@ -1,0 +1,1310 @@
+//! The window: open jobs in tabs, each with its tree on the left, the properties of
+//! what is selected on the right and the part in the middle; the log, the checks,
+//! the tool library and the settings in windows of their own.
+//!
+//! A job is a document, as in any program: New, Open, Save, Save As and Close,
+//! with a prompt before unsaved work is lost. Each tab keeps its own models,
+//! results and view, and switching between them is immediate.
+//!
+//! What runs is exactly what `camcraft job` runs. Generate takes the setup as the
+//! app holds it and goes through `camcraft-session`, so the app never holds a
+//! second opinion about the engine.
+//!
+//! The menu bar, the job tabs and the start screen are in [`menu`], the questions
+//! the app stops to ask in [`prompts`], and posting in [`post`].
+
+mod generating;
+mod menu;
+mod post;
+mod prompts;
+#[cfg(all(test, feature = "ui-snapshots"))]
+mod snapshot;
+
+use std::path::{Path, PathBuf};
+
+use camcraft_core::control::Control;
+use camcraft_session::{Posting, SessionError};
+use eframe::egui;
+
+use crate::analyze;
+use crate::browser::{self, BrowserAction};
+use crate::document::{
+    Document, Level, ModelSlot, PanelTab, Selection, Status, ViewMode, Wanted, next_key,
+};
+use crate::file_dialog::{self, AppFileDialog, FileRequest, Finished, SaveTo};
+use crate::machines::MachineManager;
+use crate::picking::Picking;
+use crate::playback;
+use crate::playback::transport;
+use crate::properties::{self, HeightPlanes, PropAction, ViewPicks};
+use crate::settings::Settings;
+use crate::tools::manager::ToolManager;
+use crate::tools::picker::{Outcome, Picked, ToolPicker};
+use crate::ui::measure::Measure;
+use crate::ui::theme;
+use crate::ui::themes::Follower;
+use crate::ui::widgets;
+use crate::view::viewport::{Content, Viewport};
+use crate::worker::{DocId, Reply, Request, Task, Worker};
+
+use prompts::Prompt;
+
+/// Where each kind of file was last picked from ([`file_dialog::Folders`]).
+const STORAGE_FOLDERS: &str = "file_folders";
+const STORAGE_SETTINGS: &str = "settings";
+const STORAGE_RECENT: &str = "recent_jobs";
+/// Jobs remembered under Open Recent.
+const RECENT: usize = 10;
+
+/// A session error, worded for this app rather than for the command line.
+pub fn explain(e: &SessionError) -> String {
+    match e {
+        SessionError::InModel { name, source }
+            if matches!(**source, SessionError::StlNeedsUnits) =>
+        {
+            format!(
+                "model '{name}' is an STL, which carries no units. Choose millimetres or \
+                 inches for it; guessing would make an inch part 25.4 times too small."
+            )
+        }
+        other => other.to_string(),
+    }
+}
+
+/// The colour a log line of `level` is written in: body text, or the status
+/// colour for a warning or an error.
+fn log_color(level: Level) -> egui::Color32 {
+    match level {
+        Level::Info => theme::egui_color(theme::text_2()),
+        Level::Warn => widgets::Level::Warn.color(),
+        Level::Error => widgets::Level::Err.color(),
+    }
+}
+
+/// The file a dialog for `request` is about, if there is one, for it to start
+/// beside: the job's own file for Save As, or a bare `{title}.camcraft` for a
+/// job never saved; where a missing model was, for finding it.
+fn dialog_about(docs: &[Document], request: &FileRequest) -> Option<PathBuf> {
+    let doc = docs.iter().find(|d| Some(d.id) == request.doc())?;
+    match request {
+        FileRequest::SaveJob(_) => Some(
+            doc.path
+                .clone()
+                .unwrap_or_else(|| PathBuf::from(format!("{}.camcraft", doc.title()))),
+        ),
+        FileRequest::Locate(_, name) => {
+            let model = doc.job.models.iter().find(|m| &m.name == name)?;
+            Some(camcraft_session::fs::resolve(&doc.dir(), &model.path))
+        }
+        _ => None,
+    }
+}
+
+/// The app's state.
+pub struct App {
+    docs: Vec<Document>,
+    /// The tab showing.
+    active: usize,
+    /// Whose camera the viewport holds: a job and a setup.
+    shown: Option<(DocId, String)>,
+    worker: Worker,
+    viewport: Viewport,
+    /// Picking in the view: what is armed, under the pointer, and looked at.
+    picking: Picking,
+    /// The tab of the selected operation the properties panel shows, as of the
+    /// panel's last drawing.
+    operation_tab: Option<properties::OperationTab>,
+    /// The selected operation's heights, drawn while its Heights tab shows.
+    planes: HeightPlanes,
+    dialog: AppFileDialog,
+    /// The tool library, in a window inside the app when open.
+    tools: ToolManager,
+    /// The machine library, in a window inside the app when open.
+    machines: MachineManager,
+    picker: Option<ToolPicker>,
+    settings: Settings,
+    /// Keeps the window drawn in the theme the settings choose.
+    themes: Follower,
+    settings_open: bool,
+    /// Whether the log window is open.
+    log_open: bool,
+    /// Whether the checks window is open.
+    checks_open: bool,
+    recent: Vec<PathBuf>,
+    prompt: Option<Prompt>,
+    /// Close this job once it has been saved.
+    close_after_save: Option<DocId>,
+    /// What happened outside any job: a file that would not open.
+    log: Vec<(Level, String)>,
+    /// Programs rendered and waiting on [`Prompt::Post`], for job `doc`.
+    post_plan: Option<(DocId, Posting)>,
+    /// Job `doc`, to be saved at a path the file dialog never asked about,
+    /// waiting on [`Prompt::Replace`]: see [`file_dialog::SaveTo::AskFirst`].
+    replace: Option<(DocId, PathBuf)>,
+    /// Whether posting setups that did not pass their checks has been confirmed.
+    post_anyway: bool,
+    /// The field that had the keyboard last frame, to tell when it moves on.
+    focus: Option<egui::Id>,
+}
+
+/// Whether an edit is finished, the keyboard with the field `now` having had
+/// it with `was`, and something `dragging` or not: nothing typed in or
+/// dragged, or the keyboard gone on to another field, as Tab takes it.
+fn edit_finished(was: Option<egui::Id>, now: Option<egui::Id>, dragging: bool) -> bool {
+    !dragging && (now.is_none() || (was.is_some() && was != now))
+}
+
+impl App {
+    /// The app, restoring what it remembers.
+    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        theme::apply(&cc.egui_ctx);
+        let folders = cc
+            .storage
+            .and_then(|s| eframe::get_value(s, STORAGE_FOLDERS))
+            .unwrap_or_default();
+        let settings: Settings = cc
+            .storage
+            .and_then(|s| eframe::get_value(s, STORAGE_SETTINGS))
+            .unwrap_or_default();
+        let mut themes = Follower::default();
+        themes.show(&cc.egui_ctx, &settings.theme);
+        let recent = cc
+            .storage
+            .and_then(|s| eframe::get_value(s, STORAGE_RECENT))
+            .unwrap_or_default();
+        Self {
+            docs: Vec::new(),
+            active: 0,
+            shown: None,
+            worker: Worker::default(),
+            viewport: Viewport::default(),
+            picking: Picking::default(),
+            operation_tab: None,
+            planes: HeightPlanes::default(),
+            dialog: AppFileDialog::new(folders),
+            tools: ToolManager::new(),
+            machines: MachineManager::new(),
+            picker: None,
+            settings,
+            themes,
+            settings_open: false,
+            log_open: false,
+            checks_open: false,
+            recent,
+            prompt: None,
+            close_after_save: None,
+            log: Vec::new(),
+            post_plan: None,
+            replace: None,
+            post_anyway: false,
+            focus: None,
+        }
+    }
+
+    /// The app, with jobs already open, as from the command line.
+    pub fn with_jobs(cc: &eframe::CreationContext<'_>, jobs: Vec<PathBuf>) -> Self {
+        let mut app = Self::new(cc);
+        for job in jobs {
+            app.open_job(&cc.egui_ctx, job);
+        }
+        app
+    }
+
+    fn measure(&self) -> Measure {
+        self.settings.measure
+    }
+
+    fn doc(&self) -> Option<&Document> {
+        self.docs.get(self.active)
+    }
+
+    fn doc_mut(&mut self) -> Option<&mut Document> {
+        self.docs.get_mut(self.active)
+    }
+
+    fn find(&mut self, id: DocId) -> Option<&mut Document> {
+        self.docs.iter_mut().find(|d| d.id == id)
+    }
+
+    // ---- files ----------------------------------------------------------------
+
+    /// A new, empty job in its own tab.
+    pub fn new_job(&mut self) {
+        self.docs.push(Document::untitled(next_key()));
+        self.active = self.docs.len() - 1;
+    }
+
+    /// Open a job file in its own tab, or show its tab if it is open already.
+    pub fn open_job(&mut self, ctx: &egui::Context, path: PathBuf) {
+        let wanted = path.canonicalize().ok();
+        let same = |p: &Path| p == path || (wanted.is_some() && p.canonicalize().ok() == wanted);
+        if let Some(i) = self
+            .docs
+            .iter()
+            .position(|d| d.path.as_deref().is_some_and(same))
+        {
+            self.active = i;
+            return;
+        }
+        self.worker
+            .start(ctx, next_key(), Task::Open, Request::Open { path });
+    }
+
+    fn remember(&mut self, path: &Path) {
+        self.recent.retain(|p| p != path);
+        self.recent.insert(0, path.to_path_buf());
+        self.recent.truncate(RECENT);
+    }
+
+    /// Save job `id` to `path`, or where it was when `path` is `None`, asking where
+    /// if it has never been saved.
+    fn save_job(&mut self, id: DocId, path: Option<PathBuf>) {
+        let Some(doc) = self.find(id) else {
+            return;
+        };
+        let Some(path) = path.or_else(|| doc.path.clone()) else {
+            self.save_as(id);
+            return;
+        };
+        match doc.save_to(&path) {
+            Ok(()) => {
+                let saved = doc.path.clone().unwrap_or(path);
+                doc.note(Level::Info, format!("saved {}", saved.display()));
+                self.remember(&saved);
+                if self.close_after_save == Some(id) {
+                    self.close_after_save = None;
+                    self.remove(id);
+                }
+            }
+            Err(e) => doc.note(Level::Error, explain(&e)),
+        }
+    }
+
+    /// Ask where to save job `id`: the dialog starts at its own file, or with
+    /// its title in the folder jobs were last in ([`dialog_about`]).
+    fn save_as(&mut self, id: DocId) {
+        self.dialog.open(FileRequest::SaveJob(id));
+    }
+
+    /// Close job `id`, asking first if it has unsaved changes.
+    fn close(&mut self, id: DocId) {
+        if self.find(id).is_some_and(|d| d.dirty()) {
+            self.prompt = Some(Prompt::Close(id));
+        } else {
+            self.remove(id);
+        }
+    }
+
+    fn remove(&mut self, id: DocId) {
+        remove_doc(&mut self.docs, &mut self.active, id);
+        if self.shown.as_ref().is_some_and(|(d, _)| *d == id) {
+            self.shown = None;
+        }
+    }
+
+    // ---- work -----------------------------------------------------------------
+
+    /// Generate setup `setup` of job `at`, by its place among the open jobs:
+    /// every operation not still standing from before, keeping those that are.
+    /// Asked for, it says why it cannot be where it cannot.
+    fn generate_in(&mut self, ctx: &egui::Context, at: usize, setup: &str, asked: bool) {
+        let Some(doc) = self.docs.get_mut(at) else {
+            return;
+        };
+        let Some(index) = doc.setup_index(setup) else {
+            return;
+        };
+        if let Some(why) = doc.cannot_generate(setup, None) {
+            if asked {
+                doc.note(Level::Warn, format!("'{setup}' cannot run: {why}"));
+            }
+            return;
+        }
+        let (Some(models), Some(arrangement)) =
+            (doc.models_for_run(index), doc.arrangement_for(index))
+        else {
+            return;
+        };
+        let plans = doc.plans(index, None);
+        let operations = doc.setup(setup).map_or(0, |s| s.operations.len());
+        let control = Control::new(operations);
+        // Every run reads what each tool meets, for what playback shows of
+        // it (decision 0056): it changes nothing the run makes.
+        control.read_chips();
+        let seq = doc.started(setup, control.clone(), &plans);
+        let request = Request::Run {
+            job: Box::new(doc.job.clone()),
+            setup: index,
+            models,
+            arrangement,
+            plans,
+            laid_out: doc.laid_out_for_run(index),
+            control,
+        };
+        let task = Task::Run {
+            setup: setup.to_string(),
+            seq,
+        };
+        self.worker.start(ctx, doc.id, task, request);
+    }
+
+    /// Generate setup `setup` of the showing job again, as asked: let go of
+    /// whatever stopped it, and start it now if it is not running.
+    fn generate(&mut self, ctx: &egui::Context, setup: &str) {
+        let Some(doc) = self.docs.get_mut(self.active) else {
+            return;
+        };
+        doc.resume_generating(setup);
+        if doc.status(setup) != Status::Running {
+            self.generate_in(ctx, self.active, setup, true);
+        }
+    }
+
+    /// Generate every setup of the showing job again, as asked.
+    fn generate_all(&mut self, ctx: &egui::Context) {
+        let names: Vec<String> = self
+            .doc()
+            .map(|d| d.job.setups.iter().map(|s| s.name.clone()).collect())
+            .unwrap_or_default();
+        for name in names {
+            self.generate(ctx, &name);
+        }
+    }
+
+    /// Stop generating setup `setup` of the showing job: what it has made
+    /// stands, and it is left as it is until it changes or is asked for.
+    fn stop_generating(&mut self, setup: &str) {
+        if let Some(doc) = self.docs.get_mut(self.active) {
+            doc.stop_generating(setup);
+        }
+    }
+
+    /// Generate, by themselves, the setups of every open job that want it
+    /// ([`Document::wanting_runs`]), once editing each has settled; stop each
+    /// run in flight from whatever has changed since it was sent; and take
+    /// what each has shown of the passes it is working out, to draw.
+    fn generate_wanted(&mut self, ctx: &egui::Context, editing: bool) {
+        let now = std::time::Instant::now();
+        for at in 0..self.docs.len() {
+            let Some(doc) = self.docs.get_mut(at) else {
+                continue;
+            };
+            doc.stop_changed_runs();
+            // What is being worked out, drawn as it is found.
+            doc.take_previews(now);
+            if !self.settings.generate {
+                continue;
+            }
+            let wait = doc.until_settled(now, editing);
+            if !wait.is_zero() {
+                // A frame when it settles, to start it: nothing else may draw
+                // one, as after a value typed and entered, the mouse still.
+                ctx.request_repaint_after(wait);
+                continue;
+            }
+            for name in doc.wanting_runs() {
+                self.generate_in(ctx, at, &name, false);
+            }
+        }
+    }
+
+    fn accept(&mut self, ctx: &egui::Context, id: DocId, task: Task, reply: Reply) {
+        match (task, reply) {
+            (Task::Open, Reply::Opened(opened)) => match *opened {
+                Ok((path, file)) => {
+                    let name = path.display().to_string();
+                    let (saved_by, read_from_older) =
+                        (file.saved_by(&name), file.read_from_older(&name));
+                    let mut doc = Document::opened(id, Some(path.clone()), file.job);
+                    let text = format!(
+                        "opened {name}: {} model(s), {} setup(s)",
+                        doc.job.models.len(),
+                        doc.job.setups.len()
+                    );
+                    doc.note(Level::Info, text);
+                    if let Some(note) = saved_by {
+                        doc.note(Level::Info, note);
+                    }
+                    // Not changed until it is saved, which writes it in this
+                    // build's format.
+                    if let Some(note) = read_from_older {
+                        doc.note(Level::Warn, note);
+                    }
+                    if let Err(e) = doc.job.check_common() {
+                        doc.note(Level::Warn, e.to_string());
+                    }
+                    self.remember(&path);
+                    self.docs.push(doc);
+                    self.active = self.docs.len() - 1;
+                }
+                Err(e) => self.log.push((Level::Error, explain(&e))),
+            },
+            (Task::Load { name, key }, Reply::Loaded(result)) => {
+                if let Some(doc) = self.find(id) {
+                    doc.loaded(&name, &key, result);
+                }
+            }
+            (Task::Run { seq, .. }, Reply::Progress(stage)) => {
+                if let Some(doc) = self.find(id) {
+                    doc.progressed(seq, stage);
+                }
+            }
+            (Task::Run { seq, .. }, Reply::SoFar(so_far)) => {
+                if let Some(doc) = self.find(id) {
+                    let (ran, scene) = *so_far;
+                    doc.so_far(seq, ran, scene);
+                }
+            }
+            (Task::Run { seq, .. }, Reply::Ran(ran)) => {
+                if let Some(doc) = self.find(id) {
+                    doc.finished(seq, *ran);
+                }
+            }
+            (Task::Shadow { layout }, Reply::Shadowed(result)) => {
+                if let Some(doc) = self.find(id) {
+                    doc.cast(layout, result);
+                }
+            }
+            (Task::Arrange { seq }, Reply::Arranged(arranged)) => {
+                if let Some(doc) = self.find(id) {
+                    let (key, result, outlines) = *arranged;
+                    doc.arranged(seq, key, result, outlines);
+                }
+            }
+            (Task::Post, Reply::Planned(planned)) => self.planned(ctx, id, *planned),
+            (Task::Write { dir, refused }, Reply::Written(written)) => {
+                self.written(id, (&dir, &refused), written);
+            }
+            (task, Reply::Died(what)) => {
+                let text = format!(
+                    "the engine stopped while {what} and gave no answer. This is a bug; the \
+                     command line may say more."
+                );
+                match self.find(id) {
+                    Some(doc) => {
+                        if let Task::Run { seq, .. } = &task {
+                            doc.lost(*seq, text.clone());
+                        }
+                        // Not waited for again, nor asked for again.
+                        if let Task::Shadow { layout } = &task {
+                            doc.cast(*layout, Err("the engine stopped".into()));
+                        }
+                        if let Task::Arrange { seq } = &task {
+                            doc.arrangement_lost(*seq, "the engine stopped".into());
+                        }
+                        doc.note(Level::Error, text);
+                    }
+                    None => self.log.push((Level::Error, text)),
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Start loading every model a job needs and does not have, and arranging
+    /// its sheets where they want it.
+    fn load_models(&mut self, ctx: &egui::Context) {
+        for doc in &mut self.docs {
+            let dir = doc.dir();
+            for (def, key, how) in doc.wanted_loads() {
+                let request = match how {
+                    Wanted::Read => {
+                        doc.loading(&def.name, key.clone());
+                        Request::Load {
+                            dir: dir.clone(),
+                            model: def.clone(),
+                            tolerance: doc.job.tolerance,
+                        }
+                    }
+                    Wanted::Place(model) => {
+                        doc.placing(&def.name, key.clone());
+                        Request::Place {
+                            model,
+                            transform: def.transform,
+                        }
+                    }
+                };
+                let task = Task::Load {
+                    name: def.name,
+                    key,
+                };
+                self.worker.start(ctx, doc.id, task, request);
+            }
+            // Its sheets, arranged again as soon as what they are laid from
+            // has changed.
+            if let Some(a) = doc.arrange_wanted() {
+                let request = Request::Arrange {
+                    key: a.key,
+                    job: Box::new(a.job),
+                    models: a.models,
+                    outlines: a.outlines,
+                    control: a.control,
+                };
+                let task = Task::Arrange { seq: a.seq };
+                self.worker.start(ctx, doc.id, task, request);
+            }
+            // Once loading settles, say once which models were not found.
+            let settled = !doc
+                .models
+                .values()
+                .any(|s| matches!(s, ModelSlot::Loading(_)));
+            if settled && !doc.asked_missing && !doc.missing_models().is_empty() {
+                doc.asked_missing = true;
+                if self.prompt.is_none() {
+                    self.prompt = Some(Prompt::Missing(doc.id));
+                }
+            }
+        }
+    }
+
+    /// Undo the showing job's last edit, and show where it was.
+    pub(super) fn undo(&mut self, ctx: &egui::Context) {
+        if let Some(setting) = self.doc_mut().and_then(Document::undo) {
+            properties::show_tab_of(ctx, &setting);
+        }
+    }
+
+    /// Redo the showing job's last undone edit, and show where it was.
+    pub(super) fn redo(&mut self, ctx: &egui::Context) {
+        if let Some(setting) = self.doc_mut().and_then(Document::redo) {
+            properties::show_tab_of(ctx, &setting);
+        }
+    }
+
+    // ---- the frame ------------------------------------------------------------
+
+    fn shortcuts(&mut self, ctx: &egui::Context) {
+        use egui::{Key, KeyboardShortcut, Modifiers};
+        let typing = ctx.memory(|m| m.focused().is_some());
+        let pressed =
+            |mods, key| ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(mods, key)));
+        let shift = Modifiers::COMMAND | Modifiers::SHIFT;
+        let id = self.doc().map(|d| d.id);
+        if pressed(shift, Key::S) {
+            if let Some(id) = id {
+                self.save_as(id);
+            }
+        } else if pressed(Modifiers::COMMAND, Key::S)
+            && let Some(id) = id
+        {
+            self.save_job(id, None);
+        }
+        if pressed(Modifiers::COMMAND, Key::N) {
+            self.new_job();
+        }
+        if pressed(Modifiers::COMMAND, Key::O) {
+            self.dialog.open(FileRequest::OpenJobs);
+        }
+        if pressed(Modifiers::COMMAND, Key::W)
+            && let Some(id) = id
+        {
+            self.close(id);
+        }
+        // Esc stops picking, unless a window over everything wants it.
+        let modal = self.prompt.is_some() || self.picker.is_some();
+        if !typing && !modal && ctx.input(|i| i.key_pressed(Key::Escape)) {
+            self.picking.escape();
+        }
+        // While a library's window is open, its edits are what undo: the
+        // machine library's when it is the only one open or the one on top,
+        // else the tool library's.
+        if !typing {
+            let redo = pressed(shift, Key::Z) || pressed(Modifiers::COMMAND, Key::Y);
+            let undo = !redo && pressed(Modifiers::COMMAND, Key::Z);
+            let on_top = ctx.top_layer_id().map(|l| l.id) == Some(MachineManager::window_id());
+            let machines = self.machines.open && (on_top || !self.tools.open);
+            match (machines, self.tools.open, undo, redo) {
+                (true, _, true, _) => self.machines.undo(),
+                (true, _, _, true) => self.machines.redo(),
+                (false, true, true, _) => self.tools.undo(),
+                (false, true, _, true) => self.tools.redo(),
+                (false, false, true, _) => self.undo(ctx),
+                (false, false, _, true) => self.redo(ctx),
+                _ => {}
+            }
+        }
+        let n = self.docs.len();
+        if n > 1 {
+            if pressed(Modifiers::CTRL | Modifiers::SHIFT, Key::Tab) {
+                self.active = (self.active + n - 1) % n;
+            } else if pressed(Modifiers::CTRL, Key::Tab) {
+                self.active = (self.active + 1) % n;
+            }
+        }
+    }
+
+    fn left(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        let m = self.measure();
+        let unreviewed = self.settings.unreviewed;
+        let Some(doc) = self.docs.get_mut(self.active) else {
+            return;
+        };
+        let id = doc.id;
+        let mut actions = Vec::new();
+        egui::Panel::top("browser")
+            .resizable(true)
+            .default_size(300.0)
+            .show(ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| actions = browser::show(ui, doc, unreviewed));
+            });
+        let mut focus = None;
+        egui::CentralPanel::default().show(ui, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                let Some(name) = doc.active.clone() else {
+                    return;
+                };
+                let status = doc.status(&name);
+                let share = doc.generated_share(&name);
+                let state = doc.setups.entry(name.clone()).or_default();
+                if state.ran.is_some() || status == Status::Running {
+                    generating::banner(ui, status, share);
+                }
+                if state.ran.is_some() {
+                    playback::result(ui, state, m);
+                    ui.separator();
+                }
+                focus = playback::controls(ui, state, m).or(focus);
+            });
+        });
+        if let Some((at, around)) = focus {
+            self.viewport.focus(at, around);
+        }
+        for a in actions {
+            match a {
+                BrowserAction::AddModels => self.dialog.open(FileRequest::AddModels(id, None)),
+                BrowserAction::Locate(name) => self.dialog.open(FileRequest::Locate(id, name)),
+                BrowserAction::Generate(name) => self.generate(&ctx, &name),
+                BrowserAction::Stop(name) => self.stop_generating(&name),
+            }
+        }
+    }
+
+    fn right(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        let m = self.measure();
+        let Some(doc) = self.docs.get_mut(self.active) else {
+            return;
+        };
+        let id = doc.id;
+        // Analyzing, the tab in place of the properties.
+        if let Some(name) = doc.active.clone()
+            && let Some(state) = doc.setups.get_mut(&name)
+            && state.view.mode == ViewMode::Analyze
+            && playback::playing_back(state)
+        {
+            let tree = playback::selected_operation(&doc.selection, &name);
+            // What the tool does under the playhead, above what scrolls, so it
+            // stays in sight as the tab is read; folded, kept folded.
+            egui::CollapsingHeader::new(widgets::section_label("At the playhead"))
+                .id_salt("analyze-at-playhead")
+                .default_open(true)
+                .show(ui, |ui| playback::info(ui, state, m));
+            ui.add_space(theme::SPACE_2);
+            #[allow(unused_mut)]
+            let mut area = egui::ScrollArea::vertical()
+                .id_salt("analyze")
+                .auto_shrink([false, false]);
+            // A picture asks for the panel scrolled down.
+            #[cfg(all(test, feature = "ui-snapshots"))]
+            if let Some(y) = ctx.data_mut(|d| d.remove_temp::<f32>(egui::Id::new("analyze-scroll")))
+            {
+                area = area.vertical_scroll_offset(y);
+            }
+            let focus = area
+                .show(ui, |ui| {
+                    // What of the tab is in sight, and where its top is, for a
+                    // picture to scroll a graph into view before it points at it.
+                    #[cfg(all(test, feature = "ui-snapshots"))]
+                    ui.data_mut(|d| {
+                        d.insert_temp(
+                            egui::Id::new("analyze-view"),
+                            (ui.clip_rect(), ui.max_rect().top()),
+                        );
+                    });
+                    analyze::show(ui, state, (&mut doc.kept, &name), tree, m)
+                })
+                .inner;
+            if let Some((at, around)) = focus {
+                self.viewport.focus(at, around);
+                ctx.request_repaint();
+            }
+            return;
+        }
+        // Playing back, the panel has two tabs: what the tool does under the
+        // playhead, and the selection's properties, as setting up. Which is
+        // kept through clicks in the tree.
+        if let Some(name) = doc.active.clone()
+            && let Some(state) = doc.setups.get_mut(&name)
+            && playback::panel_tabs(state)
+        {
+            let mut page = usize::from(state.view.panel == PanelTab::Properties);
+            let tabs = [widgets::Tab::new("Info"), widgets::Tab::new("Properties")];
+            if widgets::tabs(ui, &mut page, &tabs) {
+                state.view.panel = if page == 0 {
+                    PanelTab::Info
+                } else {
+                    PanelTab::Properties
+                };
+            }
+            ui.add_space(theme::SPACE_3);
+            if state.view.panel == PanelTab::Info {
+                egui::ScrollArea::vertical()
+                    .id_salt("playback-info")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| playback::info(ui, state, m));
+                return;
+            }
+        }
+        let picks = ViewPicks {
+            armed: self.picking.armed(id),
+            shown: self.picking.shown(id),
+        };
+        let machines = self.machines.libraries();
+        // An operation's panel ends with where generating it stands, kept in
+        // sight below its fields however far they scroll.
+        let mut asked = None;
+        let auto = self.settings.generate;
+        if let Selection::Operation(setup, index) = &doc.selection {
+            egui::Panel::bottom("operation-generate")
+                .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(0, 8)))
+                .show(ui, |ui| {
+                    if let Some(what) = generating::footer(ui, doc, (setup, *index), auto) {
+                        asked = Some((setup.clone(), what));
+                    }
+                });
+        }
+        let panel = egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| properties::show(ui, doc, m, picks, machines))
+            .inner;
+        self.operation_tab = panel.operation_tab;
+        if self.picking.light_model(id, panel.lit) {
+            ctx.request_repaint();
+        }
+        match asked {
+            Some((setup, generating::Asked::Stop)) => self.stop_generating(&setup),
+            Some((setup, generating::Asked::Generate)) => self.generate(&ctx, &setup),
+            None => {}
+        }
+        for a in panel.actions {
+            match a {
+                PropAction::Arm(slot) => self.picking.arm(id, slot),
+                PropAction::Disarm => self.picking.disarm(),
+                PropAction::HoverRow(list, i) => {
+                    if self.picking.hover_row(list, i) {
+                        ctx.request_repaint();
+                    }
+                }
+                PropAction::AddModels(setup) => self.dialog.open(FileRequest::AddModels(id, setup)),
+                PropAction::Locate(name) => self.dialog.open(FileRequest::Locate(id, name)),
+                PropAction::ProfileFile(setup) => self.dialog.open(FileRequest::Profile(id, setup)),
+                PropAction::PickTool(setup, op) => {
+                    if let Some(doc) = self.find(id) {
+                        let picker = ToolPicker::new(id, setup, op, &doc.job);
+                        self.picker = Some(picker);
+                    }
+                }
+            }
+        }
+    }
+
+    /// What the checks found for the setup showing, in its own window, opened
+    /// from the View menu. A finding at a move, clicked, brings the view to it.
+    fn checks_window(&mut self, ctx: &egui::Context) {
+        let mut open = self.checks_open;
+        let mut focus = None;
+        egui::Window::new("Checks")
+            .open(&mut open)
+            .default_size([420.0, 360.0])
+            .resizable(true)
+            .show(ctx, |ui| {
+                let Some(doc) = self.docs.get_mut(self.active) else {
+                    ui.label(widgets::hint_text("No job is open."));
+                    return;
+                };
+                let Some(name) = doc.active.clone() else {
+                    ui.label(widgets::hint_text("No setup is showing."));
+                    return;
+                };
+                let state = doc.setups.entry(name.clone()).or_default();
+                if state.ran.is_none() {
+                    ui.label(widgets::hint_text(format!(
+                        "'{name}' has not been generated yet."
+                    )));
+                    return;
+                }
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    focus = playback::checks(ui, state);
+                });
+            });
+        self.checks_open = open;
+        if let Some((at, around)) = focus {
+            self.viewport.focus(at, around);
+        }
+    }
+
+    /// What happened, in its own window, opened from the View menu: the tree,
+    /// the panels and the view already say what matters as it happens.
+    fn log_window(&mut self, ctx: &egui::Context) {
+        let mut open = self.log_open;
+        egui::Window::new("Log")
+            .open(&mut open)
+            .default_size([640.0, 280.0])
+            .resizable(true)
+            .show(ctx, |ui| self.log_panel(ui));
+        self.log_open = open;
+    }
+
+    fn log_panel(&self, ui: &mut egui::Ui) {
+        let lines = self.doc().map_or(&self.log, |d| &d.log);
+        egui::ScrollArea::vertical()
+            .stick_to_bottom(true)
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                for (level, text) in lines {
+                    ui.label(
+                        egui::RichText::new(text)
+                            .monospace()
+                            .color(log_color(*level)),
+                    );
+                }
+            });
+    }
+
+    /// Hand the viewport the camera of the setup now showing, keeping the last one's.
+    fn swap_camera(&mut self) {
+        let now = self.doc().and_then(|d| Some((d.id, d.active.clone()?)));
+        if now == self.shown {
+            return;
+        }
+        let camera = self.viewport.camera();
+        if let Some((id, name)) = self.shown.take()
+            && let Some(state) = self
+                .docs
+                .iter_mut()
+                .find(|d| d.id == id)
+                .and_then(|d| d.setups.get_mut(&name))
+        {
+            state.view.camera = Some(camera);
+        }
+        if let Some((id, name)) = &now
+            && let Some(doc) = self.docs.iter_mut().find(|d| d.id == *id)
+        {
+            let state = doc.setups.entry(name.clone()).or_default();
+            self.viewport
+                .use_camera(state.view.camera, state.view.framing);
+        }
+        self.shown = now;
+    }
+
+    /// Show the file dialog asked for, parented on `window`, and do what one
+    /// that has just finished was for.
+    fn file_dialog_results(&mut self, ctx: &egui::Context, window: &eframe::Frame) {
+        let docs = &self.docs;
+        let finished = self
+            .dialog
+            .update(ctx, window, |request| dialog_about(docs, request));
+        let (request, paths) = match finished {
+            None => return,
+            Some(Finished::Chosen(request, paths)) => (request, paths),
+            Some(Finished::Failed(request, why)) => {
+                self.file_dialog_failed(&request, why);
+                return;
+            }
+        };
+        match request {
+            FileRequest::OpenJobs => {
+                for p in paths {
+                    self.open_job(ctx, p);
+                }
+            }
+            FileRequest::SaveJob(id) => {
+                if let Some(chosen) = paths.first() {
+                    match file_dialog::save_target(chosen, Path::exists) {
+                        SaveTo::Write(path) => self.save_job(id, Some(path)),
+                        SaveTo::AskFirst(path) => self.replace = Some((id, path)),
+                    }
+                }
+            }
+            FileRequest::AddModels(id, setup) => {
+                if let Some(doc) = self.find(id) {
+                    let names = doc.add_models(&paths);
+                    if let Some(setup) = setup {
+                        doc.include_models(&setup, &names);
+                    }
+                    doc.note(Level::Info, format!("added {}", names.join(", ")));
+                }
+            }
+            FileRequest::Locate(id, name) => {
+                if let (Some(doc), Some(path)) = (self.find(id), paths.first()) {
+                    doc.locate_model(&name, path);
+                }
+            }
+            FileRequest::PostTo(id, scope) => {
+                if let Some(dir) = paths.into_iter().next() {
+                    self.prepare_post(ctx, id, scope, &dir);
+                }
+            }
+            FileRequest::ImportTools => {
+                for path in &paths {
+                    self.tools.import_csv(path);
+                }
+            }
+            FileRequest::Profile(id, setup) => {
+                if let (Some(doc), Some(path)) = (self.find(id), paths.first()) {
+                    let post = match &doc.path {
+                        Some(_) => camcraft_session::fs::relative_path(&doc.dir(), path),
+                        None => path.display().to_string(),
+                    };
+                    if let Some(s) = doc.setup_mut(&setup) {
+                        s.post = post;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Say that the file dialog for `request` failed, and `why`: on its job,
+    /// in the tool library for an import, or the app's own log for opening.
+    fn file_dialog_failed(&mut self, request: &FileRequest, why: String) {
+        if *request == FileRequest::ImportTools {
+            self.tools.report_error(why);
+            return;
+        }
+        match request.doc().and_then(|id| self.find(id)) {
+            Some(doc) => doc.note(Level::Error, why),
+            None => self.log.push((Level::Error, why)),
+        }
+    }
+
+    fn tool_picker(&mut self, ctx: &egui::Context) {
+        let Some(picker) = self.picker.as_mut() else {
+            return;
+        };
+        let (id, setup, op) = picker.target.clone();
+        let m = self.settings.measure;
+        let library = self.tools.library();
+        let Some(doc) = self.docs.iter_mut().find(|d| d.id == id) else {
+            self.picker = None;
+            return;
+        };
+        let (picked, preset) = match picker.show(ctx, &doc.job, library, m) {
+            Outcome::Open => return,
+            Outcome::Cancelled => {
+                self.picker = None;
+                return;
+            }
+            Outcome::Chosen { tool, preset } => {
+                self.picker = None;
+                (tool, preset)
+            }
+        };
+        let name = match picked {
+            Picked::Job(name) => name,
+            Picked::Library(hint, spec) => doc.adopt_tool(&hint, &spec),
+        };
+        doc.use_tool(&setup, op, name, preset.as_deref());
+    }
+
+    /// The showing setup's state, if there is one.
+    fn active_state_mut(&mut self) -> Option<&mut crate::document::SetupState> {
+        let d = self.docs.get_mut(self.active)?;
+        let name = d.active.clone()?;
+        d.setups.get_mut(&name)
+    }
+
+    /// What the viewport should draw this frame.
+    fn content(&self) -> Content<'_> {
+        let shown = self.doc().and_then(|d| {
+            let name = d.active.as_ref()?;
+            Some((d.setups.get(name)?, name, &d.selection))
+        });
+        let mut content = match shown {
+            Some((state, name, selection)) => playback::content(state, name, selection),
+            None => Content::empty(),
+        };
+        if let Some(doc) = self.doc() {
+            let geometry = self.operation_tab == Some(properties::OperationTab::Geometry);
+            self.picking.decorate(doc.id, geometry, &mut content);
+        }
+        content.planes = self.planes.planes();
+        content
+    }
+
+    /// The showing job's setup kept up with, each frame before anything is
+    /// drawn: its layout, its part's shadow, and its playback.
+    fn keep_active_setup(&mut self, ctx: &egui::Context) {
+        let Some(doc) = self.docs.get_mut(self.active) else {
+            return;
+        };
+        doc.tidy_selection();
+        let Some(name) = doc.active.clone() else {
+            return;
+        };
+        // The work zero moved: keep the view on the part, which moved with
+        // it. The camera is the viewport's if this setup is showing, else
+        // the one kept for it.
+        if let Some(by) = doc.refresh_layout(&name) {
+            if self.shown.as_ref() == Some(&(doc.id, name.clone())) {
+                self.viewport.shift(by);
+            } else if let Some(c) = doc
+                .setups
+                .get_mut(&name)
+                .and_then(|s| s.view.camera.as_mut())
+            {
+                c.shift(by.as_vec3());
+            }
+        }
+        // Its part's shadow, cast off this thread: a large part's takes
+        // a while, and what is drawn from it waits for it.
+        for (key, prepared) in doc.shadows_wanted() {
+            doc.casting(key);
+            self.worker.start(
+                ctx,
+                doc.id,
+                Task::Shadow { layout: key },
+                Request::Shadow { prepared },
+            );
+        }
+        let only = playback::selected_operation(&doc.selection, &name);
+        let state = doc.setups.entry(name).or_default();
+        playback::settle_mode(state);
+        transport::keys(ctx, state);
+        transport::tick(ctx, state);
+        playback::follow_stock(ctx, state, only);
+    }
+
+    /// The middle of the window, with a job open: the transport bar under the
+    /// view, and the view.
+    fn centre(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame, m: Measure) {
+        let ctx = ui.ctx().clone();
+        if let Some(state) = self.active_state_mut() {
+            egui::Panel::bottom("transport")
+                .frame(
+                    egui::Frame::new()
+                        .fill(theme::egui_color(theme::surface_1()))
+                        .inner_margin(egui::Margin::symmetric(8, 6)),
+                )
+                .show(ui, |ui| transport::bar(ui, state, m));
+        }
+        #[cfg(all(test, feature = "ui-snapshots"))]
+        let rect = ui.available_rect_before_wrap();
+        // After the panel, so the heights drawn are the ones just edited.
+        let tab = self.operation_tab;
+        match self.docs.get(self.active) {
+            Some(d) => {
+                self.planes.update(d, m, tab);
+            }
+            None => self.planes = HeightPlanes::default(),
+        }
+        // The viewport is taken out for the call, because the content it
+        // draws borrows the rest of the app.
+        let mut viewport = std::mem::take(&mut self.viewport);
+        let content = self.content();
+        let drew_live = content.stock.is_some();
+        let event = viewport.show(ui, frame.wgpu_render_state(), &content);
+        drop(content);
+        self.viewport = viewport;
+        // Playing back, a mark on the path clicked goes there.
+        let mut clicked = None;
+        if let Some(state) = self.active_state_mut() {
+            clicked = playback::click_pin(state, event.as_ref());
+        }
+        if let Some((at, around)) = clicked {
+            self.viewport.focus(at, around);
+            ctx.request_repaint();
+        }
+        // A frame with a GPU that drew the material uploads whatever of
+        // it changed; one that did not leaves it for one that does.
+        if drew_live
+            && frame.wgpu_render_state().is_some()
+            && let Some(live) = self.active_state_mut().and_then(|s| s.drawn_stock_mut())
+        {
+            live.uploaded();
+            // What one frame did not take, the next does.
+            if live.uploading() {
+                ctx.request_repaint();
+            }
+        }
+        // A click that went to a mark picks nothing.
+        let event = event.filter(|_| clicked.is_none());
+        if let Some(doc) = self.docs.get_mut(self.active)
+            && self.picking.pointer(doc, event)
+        {
+            ctx.request_repaint();
+        }
+        #[cfg(all(test, feature = "ui-snapshots"))]
+        self.picking.view_for_snapshot(rect);
+    }
+
+    /// The end of each frame: an edit finished becomes a step to undo, closing
+    /// with unsaved jobs asks first, and work running keeps the spinners turning.
+    fn end_frame(&mut self, ctx: &egui::Context) {
+        // An edit is finished once no field is being typed in or dragged, or
+        // the keyboard has moved on to another field: then it becomes one step
+        // to undo.
+        let focus = ctx.memory(|m| m.focused());
+        if edit_finished(self.focus, focus, ctx.dragged_id().is_some()) {
+            for d in &mut self.docs {
+                d.checkpoint();
+            }
+        }
+        self.focus = focus;
+
+        if ctx.input(|i| i.viewport().close_requested()) && self.docs.iter().any(Document::dirty) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.prompt = Some(Prompt::Quit);
+        }
+
+        // Keep the spinners turning while work runs; its reply wakes us anyway.
+        if !self.worker.idle() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+    }
+}
+
+/// Take job `id` out of `docs`, and everything it holds with it (a reading
+/// kept to compare among them), keeping `active` on the job it was on.
+fn remove_doc(docs: &mut Vec<Document>, active: &mut usize, id: DocId) {
+    if let Some(i) = docs.iter().position(|d| d.id == id) {
+        docs.remove(i);
+        if *active >= i && *active > 0 {
+            *active -= 1;
+        }
+    }
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        for (id, task, reply) in self.worker.poll() {
+            self.accept(&ctx, id, task, reply);
+        }
+        // Not while a field is being typed in or dragged: dragging the tolerance
+        // would otherwise tessellate every model at every step of the drag.
+        let editing = ctx.memory(|m| m.focused().is_some()) || ctx.dragged_id().is_some();
+        if !editing {
+            self.load_models(&ctx);
+        }
+        for doc in &mut self.docs {
+            doc.work_out_expressions();
+            doc.invalidate_changed_operations();
+        }
+        self.generate_wanted(&ctx, editing);
+        self.shortcuts(&ctx);
+        if self.active >= self.docs.len() {
+            self.active = self.docs.len().saturating_sub(1);
+        }
+        self.keep_active_setup(&ctx);
+        self.swap_camera();
+        let m = self.measure();
+        self.picking.refresh(self.docs.get(self.active), m);
+        self.tools.measure = m;
+        self.machines.measure = m;
+        self.tools.show(&ctx);
+        self.machines.show(&ctx);
+        if std::mem::take(&mut self.tools.import_requested) {
+            self.dialog.open(FileRequest::ImportTools);
+        }
+
+        egui::Panel::top("menu").show(ui, |ui| self.menu(ui));
+        egui::Panel::top("tabs").show(ui, |ui| self.tabs(ui));
+        self.settings.show(&ctx, &mut self.settings_open);
+        self.themes.show(&ctx, &self.settings.theme);
+        self.log_window(&ctx);
+        self.checks_window(&ctx);
+        self.file_dialog_results(&ctx, frame);
+        // A tab set to close once saved closes on that save or not at all: the
+        // save it waits for was cancelled, or failed, once nothing is asking
+        // where to save it, nor whether to replace a file to save it.
+        if let Some(id) = self.close_after_save
+            && !self.dialog.saving(id)
+            && self.replace.as_ref().is_none_or(|(d, _)| *d != id)
+        {
+            self.close_after_save = None;
+        }
+        self.tool_picker(&ctx);
+        self.prompts(&ctx);
+
+        if self.docs.is_empty() {
+            egui::CentralPanel::default().show(ui, |ui| self.start_screen(ui));
+        } else {
+            egui::Panel::left("side")
+                .resizable(true)
+                .default_size(320.0)
+                .show(ui, |ui| self.left(ui));
+            egui::Panel::right("properties")
+                .resizable(true)
+                .default_size(380.0)
+                .show(ui, |ui| self.right(ui));
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(ui, |ui| self.centre(ui, frame, m));
+        }
+        self.end_frame(&ctx);
+    }
+
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        // eframe saves on the way out, so a library edit still in a field is kept.
+        self.tools.save_library();
+        self.machines.save_library();
+        eframe::set_value(storage, STORAGE_FOLDERS, self.dialog.folders());
+        eframe::set_value(storage, STORAGE_SETTINGS, &self.settings);
+        eframe::set_value(storage, STORAGE_RECENT, &self.recent);
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::indexing_slicing)]
+mod tests {
+    use super::{Document, edit_finished, remove_doc};
+    use eframe::egui::Id;
+
+    /// A reading kept to compare with goes when its job closes: it is the
+    /// job's own, and closing takes the job out with all it holds; the other
+    /// jobs' are left as they are.
+    #[test]
+    fn a_kept_reading_goes_with_its_job() {
+        use crate::analyze::Kept;
+        use crate::analyze::series::Axis;
+        use crate::analyze::summary::Summary;
+        use crate::view::scene::Scene;
+        let kept = || {
+            Kept::new(
+                "1. rough".into(),
+                Summary::default(),
+                &Axis::default(),
+                &Scene::default(),
+            )
+        };
+        let mut docs = vec![Document::untitled(1), Document::untitled(2)];
+        for d in &mut docs {
+            d.kept = Some(kept());
+        }
+        let mut active = 1;
+        remove_doc(&mut docs, &mut active, 2);
+        assert_eq!(docs.iter().map(|d| d.id).collect::<Vec<_>>(), [1]);
+        assert_eq!(active, 0);
+        assert!(docs[0].kept.is_some(), "another job's is left");
+        remove_doc(&mut docs, &mut active, 1);
+        assert!(docs.iter().all(|d| d.kept.is_none()));
+        assert!(docs.is_empty());
+    }
+
+    /// An edit is finished once nothing is typed in or dragged, or once the
+    /// keyboard goes on to another field: two fields typed into with Tab
+    /// between are two steps to undo.
+    #[test]
+    fn an_edit_is_finished_field_by_field() {
+        let (a, b) = (Some(Id::new("a")), Some(Id::new("b")));
+        assert!(edit_finished(None, None, false), "nothing being edited");
+        assert!(edit_finished(a, None, false), "the field let go");
+        assert!(edit_finished(a, b, false), "on to the next field");
+        assert!(!edit_finished(a, a, false), "still typing");
+        assert!(!edit_finished(None, a, false), "just started typing");
+        assert!(!edit_finished(None, None, true), "dragging");
+    }
+}

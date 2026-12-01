@@ -1,0 +1,669 @@
+//! A setup made ready to run: its models merged and turned the way the part sits,
+//! its stock laid out, and everything measured from its work zero.
+//!
+//! Past this point everything is in the setup frame. Strategies, the linker, the
+//! simulator and the post never see a rotation or a model coordinate. The one way
+//! back is [`Prepared::frame`]: a pick is found on its own model, where its point
+//! is in model coordinates, and brought into the frame ([`crate::setup::features`]).
+//! [`Prepared::pieces`] names the copies the part was merged from.
+//!
+//! # Copies
+//!
+//! A model is one body and where each copy of it stands ([`Bodies`]): a model
+//! laid on a sheet stands once for each copy, turned about Z and moved
+//! ([`Stand`]); any other stands once, where it is. The body is never placed
+//! again for a copy. Whatever is read from it, a pick above all, is found once
+//! on the body and taken into the frame for each copy, through its stand and
+//! then the frame ([`Frame::to_setup_as`]). A copy standing where it is does
+//! nothing at all on the way, so a job without sheets is laid out bit for bit
+//! as it was before copies.
+//!
+//! A stand only turns about Z and moves, so it keeps what lies level level and
+//! a circle a circle of the same radius: a round edge's or hole's radius is read
+//! from the body for every copy, and only its centre and axis are taken where
+//! the copy stands.
+//!
+//! What every operation of the setup reads from the part alone is worked out
+//! once, when first asked for, and kept with it: its shadow from above.
+
+mod faces;
+pub mod features;
+pub mod frame;
+mod memo;
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, OnceLock};
+
+use camcraft_geom::bvh::MeshBvh;
+use camcraft_geom::contour::RegionError;
+use camcraft_geom::mesh::{Aabb, MeshError, TriMesh};
+use camcraft_geom::shadow::{Shadow, shadow_above};
+use camcraft_geom::topology::Body;
+use camcraft_sim::stock::{PartSurface, StockError};
+use glam::DVec3;
+
+use crate::arrange::{Arrangement, Stand, WHERE_IT_IS};
+use crate::cutter::dropcutter::DropCutter;
+use crate::job::{Arranged, BoxOf, HeightContext, Job, JobError, Origin, Setup, StockSpec};
+pub use faces::{Flatness, PartFace, PartFaces, flat_heights_said};
+pub(crate) use faces::{SAME_FLAT_TOLERANCES, merged_highest};
+use features::FeatureError;
+use frame::{BadOrientation, Frame, Orientation};
+use memo::Memo;
+
+/// A model as the engine takes it: its body, and where each copy of it stands.
+#[derive(Debug, Clone, Copy)]
+pub struct Copies<'a> {
+    /// Its triangles and topology, in model coordinates, where its own
+    /// transform places it: one body however many copies stand.
+    pub body: &'a Body,
+    /// Where each copy stands, in order: one, [`Stand::NONE`], for a model off
+    /// a sheet; none for one its sheet had no room for, which has nothing to
+    /// machine.
+    pub stands: &'a [Stand],
+}
+
+impl Copies<'_> {
+    /// The box around every copy, in model coordinates; `None` when no copy
+    /// stands or the body is empty. One copy standing where it is has the
+    /// body's own box, bit for bit.
+    pub fn bounds(&self) -> Option<Aabb> {
+        let mesh = self.body.mesh();
+        self.stands
+            .iter()
+            .filter_map(|s| stood_bounds(mesh, s))
+            .reduce(|a, b| a.union(&b))
+    }
+}
+
+/// The box around `mesh` where the copy standing at `stand` has it.
+fn stood_bounds(mesh: &TriMesh, stand: &Stand) -> Option<Aabb> {
+    if stand.is_none() {
+        return mesh.bounds();
+    }
+    // A turn by a free angle turns the box too, so the box is the stood
+    // points', not the body's box stood.
+    let mut points = mesh.vertices().iter().map(|&p| stand.point(p));
+    let first = points.next()?;
+    let (min, max) = points.fold((first, first), |(lo, hi), p| (lo.min(p), hi.max(p)));
+    Some(Aabb { min, max })
+}
+
+/// A job's models, by name, as the engine takes them: each its body, in model
+/// coordinates with its topology, and where each copy of it stands.
+///
+/// Collected from name and body pairs, each model stands once, where it is.
+#[derive(Debug, Clone, Default)]
+pub struct Bodies<'a>(BTreeMap<&'a str, Copies<'a>>);
+
+impl<'a> Bodies<'a> {
+    /// The models named, each with its body and where its copies stand.
+    pub fn standing(models: impl IntoIterator<Item = (&'a str, &'a Body, &'a [Stand])>) -> Self {
+        Self(
+            models
+                .into_iter()
+                .map(|(name, body, stands)| (name, Copies { body, stands }))
+                .collect(),
+        )
+    }
+
+    /// The bodies `loaded`, by model, each standing where `arrangement` has
+    /// it: as its sheet laid it, or once where it is for a model no sheet
+    /// arranges. A model on a sheet that was not laid stands nowhere yet, and
+    /// is left out, as a model not given is.
+    pub fn arranged(
+        loaded: impl IntoIterator<Item = (&'a str, &'a Body)>,
+        arrangement: &'a Arrangement,
+    ) -> Self {
+        Self::standing(
+            loaded
+                .into_iter()
+                .filter_map(|(name, body)| Some((name, body, arrangement.stands(name)?))),
+        )
+    }
+
+    /// Model `name`'s body and where its copies stand, if it is loaded.
+    pub fn get(&self, name: &str) -> Option<Copies<'a>> {
+        self.0.get(name).copied()
+    }
+
+    /// Model `name`'s body, if it is loaded: the one body all its copies are
+    /// of, in model coordinates, where no copy need stand.
+    pub fn body(&self, name: &str) -> Option<&'a Body> {
+        self.0.get(name).map(|c| c.body)
+    }
+
+    /// The loaded models' names, in order.
+    pub fn names(&self) -> impl Iterator<Item = &'a str> + '_ {
+        self.0.keys().copied()
+    }
+
+    /// Model `name`'s body and its one stand, for a pick that must mean one
+    /// place, as the work zero does: refused where the model has no copy or
+    /// several, since which copy is first is no reason to pick it.
+    pub fn standing_once(&self, name: &str) -> Result<(&'a Body, &'a Stand), PrepareError> {
+        let c = self
+            .get(name)
+            .ok_or_else(|| FeatureError::NotLoaded(name.to_string()))?;
+        match c.stands {
+            [one] => Ok((c.body, one)),
+            many => Err(PrepareError::NotOnce {
+                model: name.to_string(),
+                copies: many.len(),
+            }),
+        }
+    }
+}
+
+impl<'a> FromIterator<(&'a str, &'a Body)> for Bodies<'a> {
+    /// Each model standing once, where it is.
+    fn from_iter<I: IntoIterator<Item = (&'a str, &'a Body)>>(models: I) -> Self {
+        Self::standing(
+            models
+                .into_iter()
+                .map(|(name, body)| (name, body, WHERE_IT_IS)),
+        )
+    }
+}
+
+/// A setup that could not be prepared.
+#[derive(Debug, thiserror::Error)]
+pub enum PrepareError {
+    /// The job did not describe it fully.
+    #[error(transparent)]
+    Job(#[from] JobError),
+    /// A model it needs was not given.
+    #[error("model '{0}' is not loaded")]
+    NotLoaded(String),
+    /// A model it needs has no geometry.
+    #[error("model '{0}' has no geometry")]
+    EmptyModel(String),
+    /// Its orientation is not square.
+    #[error(transparent)]
+    Orientation(#[from] BadOrientation),
+    /// The models could not be merged.
+    #[error(transparent)]
+    Mesh(#[from] MeshError),
+    /// The work zero was picked on something that is no longer there.
+    #[error("work zero: {0}")]
+    Feature(#[from] FeatureError),
+    /// The work zero was picked on a model that does not stand exactly once,
+    /// so the pick is no one place.
+    #[error(
+        "the work zero is picked on '{model}', which {}: pick it on the stock, or on a model \
+         that stands once",
+        standing(.copies)
+    )]
+    NotOnce {
+        /// The model.
+        model: String,
+        /// How many copies of it stand.
+        copies: usize,
+    },
+    /// No copy of any of the models stands anywhere, so there is nothing to
+    /// machine or to be around.
+    #[error("no copy of {0} stands anywhere")]
+    NoCopies(String),
+}
+
+/// How many copies of a model stand, as a sentence goes on.
+fn standing(copies: &usize) -> String {
+    match *copies {
+        0 => "has no copy placed".into(),
+        n => format!("stands {n} times"),
+    }
+}
+
+/// One copy of one of the models merged into the part.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Piece {
+    /// The model, by name.
+    pub model: String,
+    /// Which copy of it, by its place among the model's stands.
+    pub copy: usize,
+    /// Where the copy stands.
+    pub stand: Stand,
+}
+
+/// A setup in its own frame.
+///
+/// Its part is not to be changed once laid out: what is worked out from it
+/// alone is kept with it, for every run that uses it to share: its shadow,
+/// the index drops onto it search, the surface the simulator judges against,
+/// and the heights of its flats.
+#[derive(Debug, Clone)]
+pub struct Prepared {
+    /// Every model the setup machines, as one mesh.
+    pub part: TriMesh,
+    /// The copies it was merged from: each of the setup's models in its
+    /// order, and each model's copies in theirs.
+    pub pieces: Vec<Piece>,
+    /// Which face of which of them each of its triangles is, and what each
+    /// face exactly is, where its model says.
+    faces: PartFaces,
+    /// Its bounds.
+    pub model_bounds: Aabb,
+    /// Each stock block.
+    pub stocks: Vec<Aabb>,
+    /// How model coordinates became these.
+    pub frame: Frame,
+    /// The part's shadow, once cast ([`Prepared::shadow`]).
+    shadow: OnceLock<Shadow>,
+    /// The part's spatial index, once built ([`Prepared::drop_cutter`]).
+    bvh: OnceLock<Arc<MeshBvh>>,
+    /// The part as the simulator sees it, for the grid pitch it was laid out
+    /// at ([`Prepared::part_surface`]).
+    surface: Memo<u64, PartSurface>,
+    /// The heights of the part's flats, for the tolerance they were found to
+    /// ([`Prepared::flat_heights`]).
+    flats: Memo<(u64, bool), Vec<f64>>,
+}
+
+impl Prepared {
+    /// Whether the part was merged from a copy of model `model`.
+    pub fn machines(&self, model: &str) -> bool {
+        self.pieces.iter().any(|p| p.model == model)
+    }
+
+    /// The box around every stock block.
+    pub fn stock_bounds(&self) -> Aabb {
+        Aabb::union_all(&self.stocks).unwrap_or(self.model_bounds)
+    }
+
+    /// What a height resolves against in this setup: its stock's top and
+    /// bottom, and its models'. No picks: an operation's are its own.
+    pub fn heights(&self) -> HeightContext {
+        let all = self.stock_bounds();
+        HeightContext {
+            stock_top: all.max.z,
+            stock_bottom: all.min.z,
+            model_top: self.model_bounds.max.z,
+            model_bottom: self.model_bounds.min.z,
+            picked: None,
+        }
+    }
+
+    /// The part's shadow from straight above, cast onto a level below it:
+    /// everything it covers, seen from the top. Its silhouette, and where a
+    /// tool can touch it, are grown from this.
+    ///
+    /// Cast once, when first asked for, and kept for every operation after. A
+    /// shadow that cannot be cast is not kept, since its error cannot be: it
+    /// is cast again, and fails again, each time it is asked for.
+    pub fn shadow(&self) -> Result<&Shadow, RegionError> {
+        if let Some(cast) = self.shadow.get() {
+            return Ok(cast);
+        }
+        let cast = shadow_above(&self.part, self.model_bounds.min.z - 1.0)?;
+        Ok(self.shadow.get_or_init(|| cast))
+    }
+
+    /// Drops onto the part, its index built the first time one is asked for.
+    pub fn drop_cutter(&self) -> DropCutter<'_> {
+        let bvh = self.bvh.get_or_init(|| Arc::new(MeshBvh::new(&self.part)));
+        DropCutter::sharing(&self.part, Arc::clone(bvh))
+    }
+
+    /// The part as the simulator sees it, over the stock's footprint on a grid
+    /// of `pitch`: laid out the first time it is asked for at that pitch.
+    pub fn part_surface(&self, pitch: f64) -> Result<Arc<PartSurface>, StockError> {
+        self.surface.get_or_try(pitch.to_bits(), || {
+            let all = self.stock_bounds();
+            PartSurface::from_mesh(&self.part, all.min.truncate(), all.max.truncate(), pitch)
+        })
+    }
+
+    /// The heights of the part's flats that face up, and with `tops` its
+    /// tops too, found to `tolerance` ([`flat_heights_said`]): found the first
+    /// time they are asked for so.
+    pub fn flat_heights(&self, tolerance: f64, tops: bool) -> Arc<Vec<f64>> {
+        let key = (tolerance.to_bits(), tops);
+        self.flats.get_or(key, || {
+            flat_heights_said(&self.part, |t| self.faces.flatness(t), tolerance, tops)
+        })
+    }
+
+    /// Which face of which piece each of the part's triangles is.
+    pub fn faces(&self) -> &PartFaces {
+        &self.faces
+    }
+
+    /// The part's triangles, sorted into `count` meshes by `into`, which says
+    /// of each, by the copy it is of and its face on that copy's model, which
+    /// mesh it goes in, if any: each a mesh of the part's own points, so a
+    /// triangle is exactly where it is in the part. Each triangle's face is
+    /// the part's own word ([`Prepared::faces`]).
+    pub fn by_face(
+        &self,
+        count: usize,
+        into: impl Fn(&Piece, Option<u32>) -> Option<usize>,
+    ) -> Result<Vec<TriMesh>, PrepareError> {
+        Ok(self
+            .by_face_saying(count, into)?
+            .into_iter()
+            .map(|(mesh, _)| mesh)
+            .collect())
+    }
+
+    /// As [`by_face`](Self::by_face), each mesh with what the part's model
+    /// says of each of its triangles' faces as a flat ([`PartFaces::flatness`]).
+    pub fn by_face_saying(
+        &self,
+        count: usize,
+        into: impl Fn(&Piece, Option<u32>) -> Option<usize>,
+    ) -> Result<Vec<(TriMesh, Vec<Flatness>)>, PrepareError> {
+        let mut sorted: Vec<(Vec<[u32; 3]>, Vec<Flatness>)> = vec![(Vec::new(), Vec::new()); count];
+        for (t, tri) in self.part.triangles().iter().enumerate() {
+            let Ok(t) = u32::try_from(t) else { break };
+            let Some(face) = self.faces.face_of(t) else {
+                continue;
+            };
+            let Some(piece) = self.pieces.get(face.piece as usize) else {
+                continue;
+            };
+            if let Some((mesh, said)) = into(piece, Some(face.face)).and_then(|k| sorted.get_mut(k))
+            {
+                mesh.push(*tri);
+                said.push(self.faces.flatness(t));
+            }
+        }
+        let points = self.part.vertices();
+        sorted
+            .into_iter()
+            .map(|(t, said)| Ok((TriMesh::new(points.to_vec(), t)?, said)))
+            .collect()
+    }
+
+    /// The part's shadow, if [`Prepared::shadow`] has cast it already: never
+    /// casts it, so a window can ask without waiting while another thread
+    /// casts it.
+    pub fn cast_shadow(&self) -> Option<&Shadow> {
+        self.shadow.get()
+    }
+
+    /// Its shadow as cast, if it has been, in the setup's turned frame: before
+    /// the work zero is taken off. It is the same for every work zero and every
+    /// stock, so it is kept for whatever setup lays out the same models turned
+    /// the same way ([`Prepared::adopt_shadow`]), rather than cast again.
+    pub fn turned_shadow(&self) -> Option<Shadow> {
+        let origin = self.frame.origin.truncate();
+        self.shadow.get().map(|s| s.translated(origin))
+    }
+
+    /// Take `turned`, the shadow of this setup's part in its turned frame, as
+    /// [`Prepared::turned_shadow`] gave it for the same models, placed and
+    /// tessellated the same, turned the same way: moved to its work zero, as
+    /// its own, instead of casting one. Whether it was taken: not if it has one
+    /// already.
+    ///
+    /// The work zero only moves the part, and the shadow is cast from below
+    /// all of it, so moved by as much it is the shadow the part casts.
+    pub fn adopt_shadow(&self, turned: &Shadow) -> bool {
+        let origin = self.frame.origin.truncate();
+        self.shadow.set(turned.translated(-origin)).is_ok()
+    }
+}
+
+/// The box around every copy of the named models, in model coordinates. A
+/// model with no copy standing adds nothing, but some copy must stand.
+pub fn bounds_of(names: &[String], bodies: &Bodies<'_>) -> Result<Aabb, PrepareError> {
+    if names.is_empty() {
+        return Err(JobError::NoModels(String::new()).into());
+    }
+    let mut out: Option<Aabb> = None;
+    for n in names {
+        let copies = bodies
+            .get(n.as_str())
+            .ok_or_else(|| PrepareError::NotLoaded(n.clone()))?;
+        // What has no box has no geometry, however many copies of it stand.
+        if copies.body.mesh().vertices().is_empty() {
+            return Err(PrepareError::EmptyModel(n.clone()));
+        }
+        if let Some(b) = copies.bounds() {
+            out = Some(out.map_or(b, |o| o.union(&b)));
+        }
+    }
+    out.ok_or_else(|| PrepareError::NoCopies(quoted(names)))
+}
+
+/// `names`, each in quotes, as a list in a sentence: 'a', 'b' or 'c'.
+fn quoted(names: &[String]) -> String {
+    let all: Vec<String> = names.iter().map(|n| format!("'{n}'")).collect();
+    match all.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} or {last}", rest.join(", ")),
+        _ => all.concat(),
+    }
+}
+
+/// A stock block in model coordinates. One around no named models is around
+/// `model_box`, the box of the models of the setup using it.
+fn block(spec: &StockSpec, model_box: Aabb, bodies: &Bodies<'_>) -> Result<Aabb, PrepareError> {
+    Ok(match spec {
+        StockSpec::AroundModels {
+            models,
+            margin,
+            below,
+        } => {
+            let around = if models.is_empty() {
+                model_box
+            } else {
+                bounds_of(models, bodies)?
+            };
+            Aabb {
+                min: DVec3::new(
+                    around.min.x - margin[0],
+                    around.min.y - margin[1],
+                    around.min.z - below,
+                ),
+                max: DVec3::new(
+                    around.max.x + margin[0],
+                    around.max.y + margin[1],
+                    around.max.z + margin[2],
+                ),
+            }
+        }
+        StockSpec::FixedBox(b) => {
+            let against = if b.models.is_empty() {
+                model_box
+            } else {
+                bounds_of(&b.models, bodies)?
+            };
+            let ([px, py, pz], [sx, sy, sz]) = (b.place, b.size);
+            let (lo, hi) = (against.min, against.max);
+            let min = DVec3::new(
+                px.low(lo.x, hi.x, sx),
+                py.low(lo.y, hi.y, sy),
+                pz.low(lo.z, hi.z, sz),
+            );
+            Aabb {
+                min,
+                max: min + DVec3::from_array(b.size),
+            }
+        }
+        StockSpec::Arranged(a) => sheet_block(a),
+    })
+}
+
+/// A sheet's block: where it is, wherever its parts stand on it.
+fn sheet_block(a: &Arranged) -> Aabb {
+    let min = DVec3::from_array(a.corner);
+    Aabb {
+        min,
+        max: min + DVec3::from_array(a.size),
+    }
+}
+
+/// A stock block in model coordinates, for a setup machining `models`: where it
+/// is, whichever setup it is shown for.
+pub fn stock_block(
+    spec: &StockSpec,
+    models: &[String],
+    bodies: &Bodies<'_>,
+) -> Result<Aabb, PrepareError> {
+    match spec {
+        StockSpec::Arranged(a) => Ok(sheet_block(a)),
+        StockSpec::AroundModels { .. } | StockSpec::FixedBox(_) => {
+            block(spec, bounds_of(models, bodies)?, bodies)
+        }
+    }
+}
+
+/// `b` turned the way the part sits. The turn only swaps and negates, so a box
+/// stays a box: its corners' low and high ends are the new box.
+fn turn(o: Orientation, b: &Aabb) -> Aabb {
+    let (a, c) = (o.apply(b.min), o.apply(b.max));
+    Aabb {
+        min: a.min(c),
+        max: a.max(c),
+    }
+}
+
+/// Where a stock block would be in a setup's `frame`, were the setup to use it:
+/// for showing a stock the setup does not use, to be picked into it. `models` are
+/// the setup's, which a block around no named models is around.
+pub fn stock_in_frame(
+    spec: &StockSpec,
+    models: &[String],
+    frame: &Frame,
+    bodies: &Bodies<'_>,
+) -> Result<Aabb, PrepareError> {
+    let b = turn(frame.orientation, &stock_block(spec, models, bodies)?);
+    Ok(b.translated(-frame.origin))
+}
+
+/// Where setup `index`'s part and stock are, in its own frame.
+pub fn prepare(job: &Job, index: usize, bodies: &Bodies<'_>) -> Result<Prepared, PrepareError> {
+    let setup: &Setup = job.setups.get(index).ok_or(JobError::NoSetups)?;
+    setup.orientation.check()?;
+    if setup.models.is_empty() {
+        return Err(JobError::NoModels(setup.name.clone()).into());
+    }
+
+    // Each copy of each model, in the setup's order.
+    let mut pieces: Vec<(Piece, &Body)> = Vec::new();
+    for n in &setup.models {
+        let copies = bodies
+            .get(n.as_str())
+            .ok_or_else(|| PrepareError::NotLoaded(n.clone()))?;
+        pieces.extend(copies.stands.iter().enumerate().map(|(copy, &stand)| {
+            let piece = Piece {
+                model: n.clone(),
+                copy,
+                stand,
+            };
+            (piece, copies.body)
+        }));
+    }
+    let model_box = bounds_of(&setup.models, bodies)?;
+    let blocks = blocks_of(job, setup, model_box, bodies)?;
+
+    let o = setup.orientation;
+    let turned_blocks: Vec<Aabb> = blocks.iter().map(|b| turn(o, b)).collect();
+    let turned_model = turn(o, &model_box);
+    let origin = work_zero(job, setup, bodies, &turned_blocks, turned_model)?;
+    let frame = Frame {
+        orientation: o,
+        origin,
+    };
+
+    // Each copy is taken into the frame alone, then they are merged: each point
+    // is moved the same either way, so a model standing once where it is lays
+    // out exactly as it would merged first and moved after.
+    let laid: Vec<TriMesh> = pieces
+        .iter()
+        .map(|(piece, body)| body.mesh().mapped(|p| frame.to_setup_as(&piece.stand, p)))
+        .collect::<Result<_, _>>()?;
+    let faces = PartFaces::new(pieces.iter().map(|(piece, body)| {
+        (
+            *body,
+            faces::affine_of(|p| frame.to_setup_as(&piece.stand, p)),
+        )
+    }));
+    let part = match <[TriMesh; 1]>::try_from(laid) {
+        Ok([one]) => one,
+        Err(laid) => TriMesh::merged(&laid.iter().collect::<Vec<_>>())?,
+    };
+    let pieces = pieces.into_iter().map(|(piece, _)| piece).collect();
+    let model_bounds = part
+        .bounds()
+        .ok_or_else(|| PrepareError::EmptyModel(setup.name.clone()))?;
+    Ok(Prepared {
+        part,
+        pieces,
+        faces,
+        model_bounds,
+        stocks: turned_blocks
+            .iter()
+            .map(|b| b.translated(-origin))
+            .collect(),
+        frame,
+        shadow: OnceLock::new(),
+        bvh: OnceLock::new(),
+        surface: Memo::new(),
+        flats: Memo::new(),
+    })
+}
+
+/// Each of `setup`'s stock blocks, in model coordinates. A block around no named
+/// models is around `model_box`, the setup's.
+fn blocks_of(
+    job: &Job,
+    setup: &Setup,
+    model_box: Aabb,
+    bodies: &Bodies<'_>,
+) -> Result<Vec<Aabb>, PrepareError> {
+    let mut blocks = Vec::with_capacity(setup.stocks.len());
+    for name in &setup.stocks {
+        let def = job.stock(name).ok_or_else(|| JobError::UnknownStock {
+            setup: setup.name.clone(),
+            stock: name.clone(),
+        })?;
+        blocks.push(block(&def.spec, model_box, bodies)?);
+    }
+    if blocks.is_empty() {
+        return Err(JobError::NoStock(setup.name.clone()).into());
+    }
+    Ok(blocks)
+}
+
+/// Where `setup`'s work zero is, with the part turned the way it sits: its blocks
+/// are `turned_blocks` and its models' box `turned_model`, both turned.
+fn work_zero(
+    job: &Job,
+    setup: &Setup,
+    bodies: &Bodies<'_>,
+    turned_blocks: &[Aabb],
+    turned_model: Aabb,
+) -> Result<DVec3, PrepareError> {
+    let o = setup.orientation;
+    Ok(match &setup.origin {
+        Origin::ModelOrigin { offset } => DVec3::from_array(*offset),
+        Origin::Point { point, offset } => {
+            let (body, stand) = bodies.standing_once(&point.model)?;
+            let tol = features::tolerance(job.tolerance, body);
+            let (p, _) = features::find_point(body, point, tol)?;
+            o.apply(stand.point(p)) + DVec3::from_array(*offset)
+        }
+        &Origin::BoxPoint {
+            of,
+            x,
+            y,
+            z,
+            offset,
+        } => {
+            let b = match of {
+                BoxOf::Stock => Aabb::union_all(turned_blocks).unwrap_or(turned_model),
+                BoxOf::Model => turned_model,
+            };
+            DVec3::new(
+                x.pick(b.min.x, b.max.x),
+                y.pick(b.min.y, b.max.y),
+                z.pick(b.min.z, b.max.z),
+            ) + DVec3::from_array(offset)
+        }
+    })
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp, clippy::indexing_slicing)]
+mod tests;

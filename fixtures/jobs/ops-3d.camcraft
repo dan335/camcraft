@@ -1,0 +1,72 @@
+# The 3D test part roughed with an Adaptive, then finished three ways: a
+# Scallop, a Parallel and a Contour. Whole programs posted from this job are
+# held byte for byte (crates/camcraft-session/src/golden.rs).
+
+version = 1
+tolerance = 0.05
+
+[tools.flat-6]
+kind = "flat"
+diameter = 6.0
+number = 1
+rpm = 18000
+flute_length = 20.0
+shank_diameter = 6.0
+stickout = 22.5
+comment = "6mm flat"
+
+[tools.ball-6]
+kind = "ball"
+diameter = 6.0
+number = 2
+rpm = 18000
+flute_length = 20.0
+shank_diameter = 6.0
+stickout = 22.5
+comment = "6mm ball"
+
+[[model]]
+name = "part"
+path = "../step/ops_3d.step"
+
+# The block: 5 mm round the part, level with its top.
+[[stock]]
+name = "block"
+kind = "around-models"
+margin = [5.0, 5.0, 0.0]
+
+[[setup]]
+name = "top"
+models = ["part"]
+stocks = ["block"]
+wcs = 54
+post = "masso"
+
+[[setup.operation]]
+name = "rough"
+strategy = "adaptive"
+tool = "flat-6"
+passes = { stepover = 2.0, stepdown = 6.0, feed = 1500.0, stock_to_leave = { radial = 0.5, axial = 0.5 } }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
+
+[[setup.operation]]
+name = "scallop"
+strategy = "scallop"
+tool = "ball-6"
+passes = { stepover = 1.0, feed = 1500.0 }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
+
+[[setup.operation]]
+name = "parallel"
+strategy = "parallel"
+tool = "ball-6"
+angle = 45.0
+passes = { stepover = 1.0, feed = 1500.0 }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
+
+[[setup.operation]]
+name = "contour"
+strategy = "contour"
+tool = "ball-6"
+passes = { stepdown = 1.0, feed = 1500.0 }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
