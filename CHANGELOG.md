@@ -104,6 +104,8 @@ the same notes at more length.
   the held jobs: one pass at one level of the busy level, 14 points that
   took 0.047 mm², which is gone. No held program changes
   ([decision 0066](docs/decisions/0066-adaptive-clearing-without-hacks.md)).
+- **An operation's Tool tab shows its tool's number**, `T3` say, beside the
+  tool's name. No program changes.
 
 ## 0.14.0 — 2026-11-30
 

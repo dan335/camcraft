@@ -29,6 +29,9 @@ pub(super) fn tool(
         widgets::row(ui, &feeds::TOOL, |ui| {
             if let Some(t) = tool_name {
                 ui.strong(t);
+                if let Some(spec) = doc.job.tools.get(t) {
+                    widgets::tag(ui, &format!("T{}", spec.number)).on_hover_text("its tool number");
+                }
             }
             if widgets::button(ui, Variant::Secondary, Size::Sm, None, "Select tool…").clicked() {
                 actions.push(PropAction::PickTool(setup.to_string(), index));

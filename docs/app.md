@@ -757,7 +757,8 @@ whatever the person calls them), each with any of spindle speed, cutting, plunge
 and ramp feed, stepdown, stepover and stock to leave. Choosing a tool for an
 operation chooses one of its presets too and copies its values in; the operation
 then says what has changed since, can be reset to the preset, and can save its
-values as a new preset of the job's copy. Beside each speed and feed the editor
+values as a new preset of the job's copy. The operation's Tool tab names its
+tool with its tool number beside it. Beside each speed and feed the editor
 shows surface speed and chip load, and typing either sets the spindle speed or
 feed. Helixes and ramps go down at the ramp feed.
 
