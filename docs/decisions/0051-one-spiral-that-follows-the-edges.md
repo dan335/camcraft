@@ -419,3 +419,16 @@ lattice, its faults and what laying found. Where there is more than one,
 each warning and check (CC227 to CC231, CC234, CC235) names which, "spiral
 k of n", and CC230 counts the pieces one spiral was broken into, so two whole
 spirals are not two pieces.
+
+**What was measured**, on that user's job, roughed and then finished, and on
+the same job with one copy: two spirals, each one pass, every check passed
+and nothing gouged. The first spiral's program is the one copy's, line for
+line; the second's, over the second copy, is 0.004% shorter and makes 0.01
+of a revolution fewer, its lattice falling differently on it. Each goes
+anticlockwise round, climbing the inside wall with the clockwise spindle,
+as the one copy does. Between them is the one link: the tool lifted at the
+retract feed, across half a millimetre above the stock's top, down again
+and in at the plunge feed onto the second floor's peak, as the first was
+entered. By the fitted model of the user's controller the two spirals take
+14.4 minutes, the one copy's 7.4. Working them out took 2.3 times as long
+as one copy's, measured beside other work on the same computer.
