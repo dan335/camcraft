@@ -9,7 +9,7 @@ use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
 use super::{
-    Key, Link, ROUNDS, Refusal, SHARP, Solved, Spiral3dParams, Spiral3dReport, WITHIN, count, key,
+    Key, Link, ROUNDS, Refusal, SHARP, Solved, Spiral3dParams, SpiralFound, WITHIN, count, key,
     turned,
 };
 use crate::cutter::keep_out::KeepOut;
@@ -36,14 +36,16 @@ struct Tagged {
 }
 
 /// The spiral over `chain`, its bands' blends and turns `solved`, laid on
-/// `grounds` and cut as `params` ask: what was found in `report`.
+/// `grounds` and cut as `params` ask: what was found of it in `report`, and
+/// what laying it on the part found added to `sweep`. Its path, and the
+/// centre it goes round, seen from above.
 pub(super) fn cut(
     seat: &Seat<'_>,
     grounds: &[&Ground],
     (chain, solved): (&[Link], &mut [Solved]),
     params: &Spiral3dParams,
-    report: &mut Spiral3dReport,
-) -> Result<Toolpath, StrategyError> {
+    (report, sweep): (&mut SpiralFound, &mut LayReport),
+) -> Result<(Toolpath, DVec2), StrategyError> {
     let surface = Merged::of(chain)?;
     let (peak, centre) = centre(chain, solved)?;
     report.peak = peak;
@@ -74,7 +76,7 @@ pub(super) fn cut(
     report.off_spiral_at = drawn.spiral.other_at;
     let tagged = drawn.tagged;
     params.watch.check()?;
-    let mut pieces = laid(seat, grounds, &tagged, params, &mut report.sweep);
+    let mut pieces = laid(seat, grounds, &tagged, params, sweep);
     let back = going_back(&pieces, &sense);
     report.backward = count(back.len());
     report.backward_at = back.first().copied();
@@ -110,7 +112,7 @@ pub(super) fn cut(
         }
         report.passes += 1;
     }
-    Ok(out)
+    Ok((out, centre))
 }
 
 /// The centre the spiral goes round, seen from above, of `chain`, its bands'

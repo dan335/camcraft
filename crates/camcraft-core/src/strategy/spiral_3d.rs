@@ -55,13 +55,22 @@
 //!   move refined to the tolerance and kept out of the part by the exact
 //!   check. Where the check refuses a move the spiral is broken there, and
 //!   the linker joins the pieces.
+//! - **A spiral for each separate ground.** Where the ground is in pieces
+//!   not joined to one another, as two copies of a part on a sheet or two
+//!   bosses above the Bottom, each piece is a chain of its own and is cut as
+//!   its own spiral, exactly as it would be alone ([`chains`]): first the one
+//!   whose centre is nearest the area's least corner, then each next the one
+//!   that starts nearest where the last ended ([`in_order`]), the linker
+//!   joining one to the next.
 //!
 //! # What it refuses
 //!
-//! A surface that is not such a chain ([`Refusal`]): a floor with more than
-//! one peak, a blend with a false peak or a saddle, a band that is neither a
-//! ring nor a disc, a level that is not one closed loop, bands that do not
-//! make one chain. Each is said plainly, and nothing is guessed.
+//! A piece of ground that is not such a chain ([`Refusal`]): a floor with
+//! more than one peak, a blend with a false peak or a saddle, a band that is
+//! neither a ring nor a disc, a level that is not one closed loop, bands
+//! joined to one another that do not make one chain. Each is said plainly,
+//! and nothing is guessed; one piece refused refuses the whole operation, and
+//! nothing is cut in part.
 
 use std::collections::HashMap;
 
@@ -126,10 +135,11 @@ impl Default for Spiral3dParams {
     }
 }
 
-/// What laying out the spiral found.
+/// What laying out the spirals found: one for each separate piece of ground,
+/// in the order they are cut.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Spiral3dReport {
-    /// Passes cut: one, but where the check of a move broke the spiral.
+    /// Passes cut: one a spiral, but where the check of a move broke one.
     pub passes: u64,
     /// Lattice nodes the tool was dropped at: what the node budget counts.
     pub nodes: u64,
@@ -139,14 +149,41 @@ pub struct Spiral3dReport {
     pub pitch: f64,
     /// Whether the grid was coarsened to stay within its budget.
     pub coarsened: bool,
-    /// The bands of the chain, from the middle out.
+    /// The stepover asked for, in millimetres.
+    pub stepover: f64,
+    /// What went wrong building the surface and cutting the two grounds the
+    /// bands are of from it.
+    pub faults: GroundFaults,
+    /// What laying the spirals on the part found.
+    pub sweep: LayReport,
+    /// Each spiral, in the order cut: one for each separate piece of ground.
+    pub spirals: Vec<SpiralFound>,
+}
+
+impl Spiral3dReport {
+    /// Each spiral, in the order cut, with what it is called where the
+    /// operation has more than one: "spiral k of n"; none where it has one.
+    pub fn named(&self) -> impl Iterator<Item = (Option<String>, &SpiralFound)> {
+        let n = self.spirals.len();
+        self.spirals
+            .iter()
+            .enumerate()
+            .map(move |(k, s)| ((n > 1).then(|| format!("spiral {} of {n}", k + 1)), s))
+    }
+}
+
+/// What laying out one spiral found: the spiral over one separate piece of
+/// ground.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SpiralFound {
+    /// Passes cut: one, but where the check of a move broke the spiral.
+    pub passes: u64,
+    /// The bands of its chain, from the middle out.
     pub bands: u64,
     /// Rim flats among them.
     pub flats: u64,
     /// How many revolutions the spiral makes.
     pub revolutions: f64,
-    /// The stepover asked for, in millimetres.
-    pub stepover: f64,
     /// The widest gap measured between two neighbouring turns, in
     /// millimetres: no more than the stepover.
     pub widest: f64,
@@ -178,29 +215,26 @@ pub struct Spiral3dReport {
     pub sharp: u64,
     /// The sharpest, in degrees, and where.
     pub sharpest: Option<(f64, DVec3)>,
-    /// What went wrong building the surface and cutting the two grounds the
-    /// bands are of from it.
-    pub faults: GroundFaults,
     /// Steps between turns whose search stopped at its bound short of the
     /// stepover, so closer than they need be.
     pub steps_bounded: u64,
     /// Bands whose flips to Delaunay stopped at their bound, the blend
     /// solved on a triangulation not every edge of which is Delaunay.
     pub flips_bounded: u64,
-    /// What laying the spiral on the part found.
-    pub sweep: LayReport,
 }
 
-impl Spiral3dReport {
+impl SpiralFound {
     /// Whether the spiral is farther from itself a revolution before than
-    /// the stepover by more than a hundredth of it somewhere.
-    pub fn too_wide(&self) -> bool {
-        self.apart.1 > (1.0 + WITHIN) * self.stepover
+    /// `stepover`, the one asked for, by more than a hundredth of it
+    /// somewhere.
+    pub fn too_wide(&self, stepover: f64) -> bool {
+        self.apart.1 > (1.0 + WITHIN) * stepover
     }
 
-    /// What it says of the spiral that is not the one even spiral asked
-    /// for, each worded once for the run's warnings and the checks.
-    pub fn said(&self) -> Vec<Said> {
+    /// What it says of the spiral, cut at `stepover`, that is not the one
+    /// even spiral asked for, each worded once for the run's warnings and
+    /// the checks.
+    pub fn said(&self, stepover: f64) -> Vec<Said> {
         let mut out = Vec::new();
         let mut say = |what, summary: String, detail: &str, at| {
             out.push(Said {
@@ -223,12 +257,12 @@ impl Spiral3dReport {
                 Some(at),
             );
         }
-        if self.too_wide() {
+        if self.too_wide(stepover) {
             say(
                 Saying::TooWide,
                 format!(
-                    "3D spiral {:.3} mm from its turn before, past its {:.3} mm stepover",
-                    self.apart.1, self.stepover
+                    "3D spiral {:.3} mm from its turn before, past its {stepover:.3} mm stepover",
+                    self.apart.1
                 ),
                 &format!(
                     "its turns were drawn closer {} time(s) and are still that far apart in \
@@ -279,7 +313,7 @@ impl Spiral3dReport {
 }
 
 /// Which of the things a 3D spiral says of itself one is
-/// ([`Spiral3dReport::said`]).
+/// ([`SpiralFound::said`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Saying {
     /// It turns sharply where it crosses an edge.
@@ -378,18 +412,22 @@ pub enum Refusal {
     /// A band could not be blended.
     #[error("a band of the surface cannot be blended: {0}")]
     Unblended(String),
-    /// The bands do not make one chain from the middle out.
+    /// The bands of one piece of ground do not make one chain from the
+    /// middle out.
     #[error(
-        "the surface's {bands} band(s), {discs} of them disc(s), do not make one chain, each \
-         inside the next: {why}"
+        "the {bands} band(s) of the surface near {}, {discs} of them disc(s), joined to one \
+         another, do not make one chain, each inside the next: {why}",
+        places(std::slice::from_ref(at))
     )]
     Chain {
-        /// How many bands.
+        /// How many bands the piece has.
         bands: usize,
         /// How many of them discs.
         discs: usize,
         /// What breaks the chain.
         why: &'static str,
+        /// A place on the piece.
+        at: DVec3,
     },
     /// A blend's solve did not settle within its bound.
     #[error("the blend over band {band} did not settle in {iterations} steps")]
@@ -456,9 +494,10 @@ fn places(at: &[DVec3]) -> String {
 /// How many places a refusal names at most.
 const NAMED: usize = 4;
 
-/// The 3D spiral over `area`, where the tool's centre may go.
+/// The 3D spiral over `area`, where the tool's centre may go: one for each
+/// separate piece of ground ([`chains`]), in the order [`in_order`] gives.
 ///
-/// The path is one [`MoveRole::Cut`] pass after a [`MoveRole::Link`] onto
+/// Each spiral is one [`MoveRole::Cut`] pass after a [`MoveRole::Link`] onto
 /// its first point, for the linker to resolve, or more where the check of a
 /// move broke it, in the order they are cut.
 ///
@@ -508,31 +547,104 @@ pub fn spiral_3d_finish(
     };
     params.watch.report(0.35);
     let grounds = [&flat, &rest];
-    let chain = chain(&grounds)?;
-    report.bands = count(chain.len());
-    report.flats = count(chain.iter().filter(|l| l.ground == 0).count());
-    if chain.is_empty() {
-        return Ok((Toolpath::new(), report));
-    }
-    params.watch.check()?;
-    let mut solved = solved(&grounds, &chain, params.stepover)?;
-    params.watch.check()?;
-    params.watch.report(0.7);
-    let path = path::cut(seat, &grounds, (&chain, &mut solved), params, &mut report)?;
-    report.widest = solved
-        .iter()
-        .flat_map(|s| s.turns.gaps.iter().copied())
-        .fold(0.0, f64::max);
-    report.steps_bounded = count(
-        solved
+    let chains = chains(&grounds)?;
+    let share = |k: usize| f64::from(u32::try_from(k).unwrap_or(u32::MAX));
+    let n = share(chains.len());
+    let mut cut: Vec<Spiral> = Vec::with_capacity(chains.len());
+    for (i, chain) in chains.iter().enumerate() {
+        let mut found = SpiralFound {
+            bands: count(chain.len()),
+            flats: count(chain.iter().filter(|l| l.ground == 0).count()),
+            ..Default::default()
+        };
+        params.watch.check()?;
+        let mut solved = solved(&grounds, chain, params.stepover)?;
+        params.watch.check()?;
+        params.watch.report(0.35 + (0.65 * share(i) + 0.35) / n);
+        let (path, centre) = path::cut(
+            seat,
+            &grounds,
+            (chain, &mut solved),
+            params,
+            (&mut found, &mut report.sweep),
+        )?;
+        found.widest = solved
             .iter()
-            .flat_map(|s| &s.turns.bounded)
-            .filter(|&&b| b)
-            .count(),
-    );
-    report.flips_bounded = count(solved.iter().filter(|s| s.flips_bounded).count());
+            .flat_map(|s| s.turns.gaps.iter().copied())
+            .fold(0.0, f64::max);
+        found.steps_bounded = count(
+            solved
+                .iter()
+                .flat_map(|s| &s.turns.bounded)
+                .filter(|&&b| b)
+                .count(),
+        );
+        found.flips_bounded = count(solved.iter().filter(|s| s.flips_bounded).count());
+        cut.push(Spiral {
+            path,
+            found,
+            centre,
+        });
+    }
+    let mut path = Toolpath::new();
+    for i in in_order(&cut, bounds.0) {
+        let Some(spiral) = cut.get(i) else { continue };
+        path.append_path(&spiral.path)?;
+        report.passes += spiral.found.passes;
+        report.spirals.push(spiral.found.clone());
+    }
     params.watch.report(1.0);
     Ok((path, report))
+}
+
+/// One spiral as cut: its path, what was found of it, and the centre it goes
+/// round, seen from above.
+struct Spiral {
+    path: Toolpath,
+    found: SpiralFound,
+    centre: DVec2,
+}
+
+impl Spiral {
+    /// Where it starts and where it ends, seen from above: its centre where
+    /// it cut nothing.
+    fn ends(&self) -> (DVec2, DVec2) {
+        let moves = self.path.moves();
+        let at =
+            |m: Option<&crate::path::toolpath::Move>| m.map_or(self.centre, |m| m.to.truncate());
+        (at(moves.first()), at(moves.last()))
+    }
+}
+
+/// The order `spirals` are cut in, fixed by where they are alone: first the
+/// one whose centre is nearest `corner`, the area's least, then each next
+/// the one whose start is nearest where the last one ended, all seen from
+/// above; of two as near, the first found.
+fn in_order(spirals: &[Spiral], corner: DVec2) -> Vec<usize> {
+    let mut left: Vec<usize> = (0..spirals.len()).collect();
+    let mut order = Vec::with_capacity(left.len());
+    let mut from: Option<DVec2> = None;
+    while !left.is_empty() {
+        let gap = |i: usize| {
+            spirals.get(i).map_or(f64::INFINITY, |s| match from {
+                None => s.centre.distance(corner),
+                Some(end) => s.ends().0.distance(end),
+            })
+        };
+        // The first of the nearest: `left` is in the order found.
+        let Some((k, _)) = left
+            .iter()
+            .map(|&i| gap(i))
+            .enumerate()
+            .reduce(|a, b| if b.1 < a.1 { b } else { a })
+        else {
+            break;
+        };
+        let i = left.remove(k);
+        from = spirals.get(i).map(|s| s.ends().1);
+        order.push(i);
+    }
+    order
 }
 
 /// A band of the chain: which ground it is of (0 the flats', 1 the rest),
@@ -559,7 +671,7 @@ impl Link {
     }
 
     /// Its border `k` as a line, the `band_no`th band from the middle: a
-    /// ring has two and the disc one, as [`chain`] keeps them.
+    /// ring has two and the disc one, as [`chains`] keeps them.
     fn border_line(&self, k: usize, band_no: usize) -> Result<IsoLine, Refusal> {
         self.band.border_line(k).ok_or(Refusal::Border {
             band: band_no,
@@ -576,13 +688,16 @@ fn key(p: DVec3) -> Key {
     (p.x.to_bits(), p.y.to_bits(), p.z.to_bits())
 }
 
-/// The bands of `grounds` as one chain, each inside the next, from the
-/// middle out: the disc first where there is one, its border its inner one;
-/// where there is none, the ring whose free border is the smaller seen from
-/// above, from it. Two bands are joined where a border of the one is, point
-/// for point, a border of the other, as the flats' and the rest's are
-/// ([`Ground::split`]).
-fn chain(grounds: &[&Ground]) -> Result<Vec<Link>, Refusal> {
+/// The bands of `grounds` as chains, one for each separate piece of ground,
+/// in the order the pieces' first bands are found. Two bands are joined
+/// where a border of the one is, point for point, a border of the other, as
+/// the flats' and the rest's are ([`Ground::split`]); a piece is the bands
+/// joined to one another. Each piece's bands are one chain, each inside the
+/// next, from the middle out: the disc first where there is one, its border
+/// its inner one; where there is none, the ring whose free border is the
+/// smaller seen from above, from it. A piece that is no such chain refuses
+/// the whole: nothing is cut in part.
+fn chains(grounds: &[&Ground]) -> Result<Vec<Vec<Link>>, Refusal> {
     let mut bands: Vec<(usize, SpiralBand)> = Vec::new();
     for (g, ground) in grounds.iter().enumerate() {
         for band in gb::bands_of(&ground.mesh) {
@@ -597,22 +712,12 @@ fn chain(grounds: &[&Ground]) -> Result<Vec<Link>, Refusal> {
             bands.push((g, band));
         }
     }
-    let count = bands.len();
-    let discs = bands
-        .iter()
-        .filter(|(_, b)| b.shape() == Shape::Disc)
-        .count();
-    let refuse = |why| Refusal::Chain {
-        bands: count,
-        discs,
-        why,
-    };
-    if count == 0 {
-        return Ok(Vec::new());
-    }
-    if discs > 1 {
-        return Err(refuse("there is more than one disc"));
-    }
+    chained(bands)
+}
+
+/// `bands`, each a ring or a disc and the ground it is of, as [`chains`]
+/// has them.
+fn chained(bands: Vec<(usize, SpiralBand)>) -> Result<Vec<Vec<Link>>, Refusal> {
     // Which band and border each border vertex's place is on.
     let mut on: HashMap<Key, Vec<(usize, usize)>> = HashMap::new();
     for (i, (_, b)) in bands.iter().enumerate() {
@@ -634,14 +739,88 @@ fn chain(grounds: &[&Ground]) -> Result<Vec<Link>, Refusal> {
                 })
         })
     };
-    let start = match bands.iter().position(|(_, b)| b.shape() == Shape::Disc) {
+    // The pieces: each band's lowest-numbered band joined to it, through
+    // others or not.
+    let mut piece: Vec<usize> = (0..bands.len()).collect();
+    let root = |piece: &[usize], mut i: usize| {
+        while let Some(&up) = piece.get(i).filter(|&&up| up != i) {
+            i = up;
+        }
+        i
+    };
+    for (i, (_, b)) in bands.iter().enumerate() {
+        for k in 0..b.borders.len() {
+            if let Some((j, _)) = joined(i, k) {
+                let (a, c) = (root(&piece, i), root(&piece, j));
+                if let Some(up) = piece.get_mut(a.max(c)) {
+                    *up = a.min(c);
+                }
+            }
+        }
+    }
+    let mut pieces: Vec<Vec<usize>> = Vec::new();
+    let mut of: HashMap<usize, usize> = HashMap::new();
+    for i in 0..bands.len() {
+        let r = root(&piece, i);
+        let p = *of.entry(r).or_insert_with(|| {
+            pieces.push(Vec::new());
+            pieces.len() - 1
+        });
+        if let Some(members) = pieces.get_mut(p) {
+            members.push(i);
+        }
+    }
+    let orders = pieces
+        .iter()
+        .map(|members| chain_of(&bands, members, &joined))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut taken: Vec<Option<(usize, SpiralBand)>> = bands.into_iter().map(Some).collect();
+    Ok(orders
+        .into_iter()
+        .map(|order| {
+            order
+                .into_iter()
+                .filter_map(|(i, zero)| {
+                    let (ground, band) = taken.get_mut(i)?.take()?;
+                    Some(Link { ground, band, zero })
+                })
+                .collect()
+        })
+        .collect())
+}
+
+/// The bands `members` of `bands`, one piece of ground, joined as `joined`
+/// finds, as one chain from the middle out: each band and its inner border.
+fn chain_of(
+    bands: &[(usize, SpiralBand)],
+    members: &[usize],
+    joined: &impl Fn(usize, usize) -> Option<(usize, usize)>,
+) -> Result<Vec<(usize, usize)>, Refusal> {
+    let count = members.len();
+    let is_disc = |i: usize| bands.get(i).is_some_and(|(_, b)| b.shape() == Shape::Disc);
+    let discs = members.iter().filter(|&&i| is_disc(i)).count();
+    let refuse = |why| Refusal::Chain {
+        bands: count,
+        discs,
+        why,
+        at: members
+            .first()
+            .and_then(|&i| bands.get(i))
+            .and_then(|(_, b)| b.places.first().copied())
+            .unwrap_or_default(),
+    };
+    if discs > 1 {
+        return Err(refuse("there is more than one disc"));
+    }
+    let start = match members.iter().copied().find(|&i| is_disc(i)) {
         Some(d) => (d, 0),
         None => {
             // A free border of a ring: the chain's inner end is the smaller.
-            let free: Vec<(usize, usize, f64)> = (0..count)
-                .flat_map(|i| (0..2).map(move |k| (i, k)))
+            let free: Vec<(usize, usize, f64)> = members
+                .iter()
+                .flat_map(|&i| (0..2).map(move |k| (i, k)))
                 .filter(|&(i, k)| joined(i, k).is_none())
-                .map(|(i, k)| (i, k, border_area(&bands, i, k)))
+                .map(|(i, k)| (i, k, border_area(bands, i, k)))
                 .collect();
             if free.len() != 2 {
                 return Err(refuse("its rings do not have two free borders"));
@@ -654,17 +833,13 @@ fn chain(grounds: &[&Ground]) -> Result<Vec<Link>, Refusal> {
     };
     let mut order: Vec<(usize, usize)> = vec![start];
     while let Some(&(at, zero)) = order.last() {
-        let disc = bands.get(at).is_some_and(|(_, b)| b.shape() == Shape::Disc);
-        let far = if disc { zero } else { 1 - zero };
+        let far = if is_disc(at) { zero } else { 1 - zero };
         match joined(at, far) {
             Some((next, _)) if order.iter().any(|&(o, _)| o == next) => {
                 return Err(refuse("a band is joined round to one inside it"));
             }
             Some((next, k)) => {
-                if bands
-                    .get(next)
-                    .is_some_and(|(_, b)| b.shape() == Shape::Disc)
-                {
+                if is_disc(next) {
                     return Err(refuse("the disc is not at the middle"));
                 }
                 order.push((next, k));
@@ -673,16 +848,9 @@ fn chain(grounds: &[&Ground]) -> Result<Vec<Link>, Refusal> {
         }
     }
     if order.len() != count {
-        return Err(refuse("some bands are not joined to the others"));
+        return Err(refuse("some bands are not on the chain"));
     }
-    let mut taken: Vec<Option<(usize, SpiralBand)>> = bands.into_iter().map(Some).collect();
-    Ok(order
-        .into_iter()
-        .filter_map(|(i, zero)| {
-            let (ground, band) = taken.get_mut(i)?.take()?;
-            Some(Link { ground, band, zero })
-        })
-        .collect())
+    Ok(order)
 }
 
 /// How much border `k` of band `i` of `bands` bounds, seen from above.

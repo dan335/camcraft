@@ -465,3 +465,142 @@ fn twenty_copies_timed() {
         );
     }
 }
+
+/// The made-up dish (`fixtures/stl/dish.stl`) finished with a 3D spiral
+/// alone, its 4 mm ball at a stepover of 0.8 down to a millimetre above its
+/// base, on the stock `stock` gives.
+fn dish(stock: &str) -> Job {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/stl/dish.stl");
+    let text = format!(
+        r#"
+version = 1
+tolerance = 0.05
+
+[tools.ball-4]
+kind = "ball"
+diameter = 4.0
+number = 2
+rpm = 18000
+flute_length = 12.0
+shank_diameter = 4.0
+stickout = 20.0
+
+[[model]]
+name = "dish"
+path = "{}"
+units = "mm"
+
+[[stock]]
+name = "block"
+{stock}
+
+[[setup]]
+name = "top"
+models = ["dish"]
+stocks = ["block"]
+post = "masso"
+
+[[setup.operation]]
+name = "spiral"
+strategy = "3d-spiral"
+tool = "ball-4"
+passes = {{ stepover = 0.8, feed = 2000.0 }}
+heights = {{ clearance = {{ ref = "stock-top", offset = 6.0 }}, bottom = {{ ref = "model-bottom", offset = 1.0 }} }}
+"#,
+        path.display().to_string().replace('\\', "/"),
+    );
+    crate::parse_job(&text, "dish").unwrap()
+}
+
+/// Two copies of the dish on an arranged sheet, 12 mm apart: its ground is
+/// two pieces, and each is cut as its own spiral, as the dish alone is: its
+/// bands and flat, one pass, as many revolutions to within one, within the
+/// stepover of itself; nothing gouged; each pass over its own dish, and the
+/// one link between them up above the rims.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn two_dishes_are_two_spirals() {
+    use camcraft_core::path::toolpath::{Move, MoveRole};
+    let spirals = |ran: &Ran| match &ran.result.operations[0].detail {
+        StrategyDetail::Spiral3d(r) => r.clone(),
+        other => panic!("{other:?}"),
+    };
+    let alone = spirals(&run(&dish(
+        "kind = \"around-models\"\nmargin = [6.0, 6.0, 0.0]",
+    )));
+    let [one] = &alone.spirals[..] else {
+        panic!("{alone:?}")
+    };
+    let ran = run(&dish(
+        "kind = \"arranged\"\nsize = [170.0, 90.0, 12.0]\nspacing = 12.0\n\
+         parts = [{ model = \"dish\", copies = 2, rotation = \"none\" }]",
+    ));
+    assert_eq!(ran.result.verify.gouged, 0);
+    let r = spirals(&ran);
+    assert_eq!((r.passes, r.spirals.len()), (2, 2), "{r:?}");
+    for s in &r.spirals {
+        assert_eq!(
+            (s.passes, s.bands, s.flats),
+            (one.passes, one.bands, one.flats),
+            "{s:?}"
+        );
+        assert_eq!((s.off_spiral, s.backward), (0, 0), "{s:?}");
+        assert!(
+            (s.revolutions - one.revolutions).abs() < 1.0,
+            "{} revolutions, alone {}",
+            s.revolutions,
+            one.revolutions
+        );
+        assert!(!s.too_wide(r.stepover), "{s:?}");
+    }
+    let peaks: Vec<glam::DVec2> = r
+        .spirals
+        .iter()
+        .map(|s| s.peak.unwrap().truncate())
+        .collect();
+    // A dish apart, the sheet nesting them as it will.
+    assert!(peaks[0].distance(peaks[1]) > 40.0, "{peaks:?}");
+    // Each cut run over its own dish, the skirt 30 at most round its middle.
+    let moves = ran.result.operations[0].path.moves();
+    let cut = |m: &&Move| m.role == MoveRole::Cut;
+    let mut runs: Vec<Vec<&Move>> = Vec::new();
+    let mut cutting = false;
+    for m in moves {
+        let now = cut(&m);
+        if now && !cutting {
+            runs.push(Vec::new());
+        }
+        if let (true, Some(last)) = (now, runs.last_mut()) {
+            last.push(m);
+        }
+        cutting = now;
+    }
+    assert_eq!(runs.len(), 2, "{} cut runs", runs.len());
+    for (run, c) in runs.iter().zip(&peaks) {
+        let far = run
+            .iter()
+            .map(|m| m.to.truncate().distance(*c))
+            .fold(0.0, f64::max);
+        assert!(far < 35.0, "{far} from its middle");
+    }
+    // Between them, up above the highest cut, the rims, and down again.
+    let rims = moves
+        .iter()
+        .filter(cut)
+        .map(|m| m.to.z)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let between: Vec<&Move> = moves
+        .iter()
+        .skip_while(|m| !cut(m))
+        .skip_while(cut)
+        .take_while(|m| !cut(m))
+        .collect();
+    let top = between
+        .iter()
+        .map(|m| m.to.z)
+        .fold(f64::NEG_INFINITY, f64::max);
+    assert!(
+        top > rims + 1.0,
+        "the link between the dishes rises to {top}, the rims at {rims}: {between:?}"
+    );
+}

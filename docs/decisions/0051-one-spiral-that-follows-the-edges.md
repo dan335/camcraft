@@ -115,9 +115,12 @@ an outside wall, round a boss, the other way; both ways is refused.
 **What it refuses**, saying where: a floor with more than one peak, which
 wants a boundary for each; a blend with a false peak or a saddle; a band
 that is neither a ring nor a disc, as one round two holes; a turn that is
-not one closed loop; bands that make no one chain; a solve that does not
-settle in its bound, and turns that stop short of a band's far border.
-Faces to machine or avoid are refused by the job.
+not one closed loop; bands joined to one another that make no one chain; a
+solve that does not settle in its bound, and turns that stop short of a
+band's far border. Ground in separate pieces is not refused: each piece is a
+spiral of its own (below, 2026-12-02); but one piece refused refuses the
+whole operation, and nothing is cut in part. Faces to machine or avoid are
+refused by the job.
 
 **What it warns of**, in the run's warnings and the checks: a turn sharper
 than 30° away from the peak (CC227, at the sharpest's move), where the
@@ -127,7 +130,8 @@ of the turns left off the spiral (CC229), and the spiral going back round its
 middle (CC231), each at the move nearest the first and saying where that is
 (the two were one code, CC229, until 2026-11-24); and the pieces the check of
 its moves broke it into (CC230, a note). Each is worded once, for the run's
-warnings and the checks alike (`Spiral3dReport::said`). As notes, the
+warnings and the checks alike (`SpiralFound::said`), and is of one spiral,
+named "spiral k of n" where an operation cuts more than one. As notes, the
 searches that stopped at their bound: the places where its grounds end
 (CC233), the steps between its turns (CC234) and a band's flips to Delaunay
 (CC235); and, as a warning, prisms of the surface left out (CC232).
@@ -197,6 +201,13 @@ preconditioned and shared among threads.
 - **Faces to machine or avoid are not offered.**
 - **The time is mostly the surface's build**, as it is for Scallop
   (decision 0050).
+- **Parts nearer than the tool's diameter** are refused. The tool then
+  rests on both in the gap between them, the ground is one piece round both,
+  and it is a band with three borders or a floor with two peaks. Dividing
+  such ground between its parts is a design of its own.
+- **One lattice covers the whole area**, however many separate pieces of
+  ground are in it: many copies of a part on a large sheet share one node
+  budget, and the grid may be coarsened for all of them (said by CC210).
 
 ## Arcs
 
@@ -317,8 +328,11 @@ on its peak; the incomplete factor exact on a path; a ring one spiral out
 one turn a revolution; smoothing taking out corners within its bound; the
 spiral tightened where the step between turns changes quickly.
 `strategy::spiral_3d`: a dome cut in one pass, the same on one thread and
-on eight; two peaks, two floors apart, a band round two holes, a false peak
-and a turn that is two lines each refused; what is critical above a disc's
+on eight; two floors apart two spirals, each round its own peak, the same on
+one thread and on eight; bands grouped by what they are joined to, a disc and
+its ring one chain and a disc apart another, two discs joined refused saying
+where; two peaks, a band round two holes (alone, and beside a floor apart
+from it), a false peak and a turn that is two lines each refused; what is critical above a disc's
 last turn its one peak, and below it two peaks or a saddle still refused;
 a round dish exactly centred, at floor radii 5 and 8, one spiral round its
 centre. `run::tests_spiral_3d`: a
@@ -326,8 +340,12 @@ made-up bowl with a flat rim cut in one spiral with no link, its three bands
 and the flat between, within 2% of the stepover of itself a revolution
 before, the rim's two edges each between two turns, the last on the Bottom
 all round; outside in the same path reversed; the direction as asked on the
-inside wall; sharp corners cut and said; faces and both ways refused; and
-`fixtures/stl/dish.stl` the same bowl, byte for byte. The held job
+inside wall; sharp corners cut and said; faces and both ways refused; two
+copies on an arranged sheet two spirals, each as the bowl alone, the link
+between them a retract; and
+`fixtures/stl/dish.stl` the same bowl, byte for byte. The session's checks:
+two whole spirals are no spiral in pieces (CC230), and the second's finding
+names it. The held job
 `fixtures/jobs/dish.camcraft` roughs that dish and finishes it with a 3D
 spiral, its programs held to their hashes on Windows and Linux; the session
 test `a_new_3d_spiral` holds its figures on `ops_3d` and its CC227.
@@ -366,3 +384,38 @@ disc boundary 0.3 mm outside where a 2 mm ball's centre is as it first meets
 the same wall turned sharply at 5, by 118°, and now at none. Halving the
 side's other end to the first crossing where it is a lattice edge (drops)
 was tried as well and changed nothing measured, so it was left out.
+## A spiral for each separate ground (2026-12-02)
+
+A user's job of two copies of a part on an arranged sheet, finished with a
+3D spiral, was refused: *the surface's 6 band(s), 2 of them disc(s), do not
+make one chain, each inside the next: there is more than one disc*. The
+ground was built rightly: two pieces, one round each copy, each a chain of
+three bands, the outside wall, the rim flat and the inside wall with its
+floor. What refused it was the rule that every band of the ground join into
+one chain. The same refusal met any job whose ground above the Bottom is in
+separate pieces: copies on a sheet, two models in one setup, a part with two
+bosses above the Bottom.
+
+**The rule now.** The bands are grouped by what they are joined to, a border
+of the one a border of the other point for point, as before; each group is
+one piece of ground, and its bands are one chain by the rules as they were:
+one disc at most, at the middle, two free borders where there is no disc,
+every band of the group on the chain. Only "all the bands are one group" is
+gone. A group that is no chain still refuses the whole operation, now saying
+where; nothing is cut in part. Each chain is solved and cut on its own,
+exactly as it would be alone, and the paths are joined by the linker.
+
+**Their order** is fixed, the same on any number of threads: first the
+spiral whose centre is nearest the area's least corner, then each next the
+one that starts nearest where the last ended, seen from above; of two as
+near, the first found. A job whose ground is one piece makes the same calls
+in the same order as before and posts the same program; the held programs
+did not move.
+
+**What is said** is of each spiral: its passes, bands, revolutions, widest
+gap, how far it is from itself a revolution back, its peak, sharp turns,
+pieces off it and going back (`SpiralFound`); the operation keeps its
+lattice, its faults and what laying found. Where there is more than one,
+each warning and check (CC227 to CC231, CC234, CC235) names which, "spiral
+k of n", and CC230 counts the pieces one spiral was broken into, so two whole
+spirals are not two pieces.

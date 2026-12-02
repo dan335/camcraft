@@ -866,7 +866,7 @@ fn operation_findings(
             finished(op, r.passes, "nothing within the boundary", &mut out);
             coarsened(op, r.coarsened, r.pitch, &mut out);
             ground_faults(op, &r.faults, &mut out);
-            spiral_3d(op, r, &mut out);
+            spiral_3d(op, r, None, &mut out);
         }
         StrategyDetail::GrainFinish(r) => grain_finish(op, r, &mut out),
         StrategyDetail::Flat(r) => finished(
@@ -1464,52 +1464,71 @@ fn ground_faults(op: &OperationResult, f: &GroundFaults, out: &mut Vec<Finding>)
     }
 }
 
-/// What a 3D spiral found that is not the one even spiral it was asked for:
-/// sharp turns where it crosses an edge of the part (CC227), at the sharpest's
-/// move; turns farther apart than the stepover (CC228); pieces of its turns
-/// left off it (CC229) and its going back round its middle (CC231), each at
-/// the move nearest the first and saying where that is; and the pieces the
-/// check of its moves broke it into (CC230).
-fn spiral_3d(op: &OperationResult, r: &Spiral3dReport, out: &mut Vec<Finding>) {
-    for said in r.said() {
-        let (level, code) = match said.what {
-            Saying::Sharp => (Level::Warn, "CC227"),
-            Saying::TooWide => (Level::Warn, "CC228"),
-            Saying::OffSpiral => (Level::Warn, "CC229"),
-            Saying::Backward => (Level::Warn, "CC231"),
-            Saying::Pieces => (Level::Note, "CC230"),
+/// What each of a 3D spiral's spirals found that is not the one even spiral
+/// it was asked for: sharp turns where it crosses an edge of the part
+/// (CC227), at the sharpest's move; turns farther apart than the stepover
+/// (CC228); pieces of its turns left off it (CC229) and its going back round
+/// its middle (CC231), each at the move nearest the first and saying where
+/// that is; the pieces the check of its moves broke it into (CC230); and its
+/// searches stopped at their bound (CC234, CC235). Where the operation has
+/// more than one spiral, each finding says which: "spiral k of n", after
+/// `whose`, the steep ring a grain finish's spirals are of.
+fn spiral_3d(
+    op: &OperationResult,
+    r: &Spiral3dReport,
+    whose: Option<&str>,
+    out: &mut Vec<Finding>,
+) {
+    for (name, s) in r.named() {
+        let named = match (whose, name) {
+            (Some(w), Some(n)) => format!("{w}, {n}: "),
+            (Some(w), None) => format!("{w}: "),
+            (None, Some(n)) => format!("{n}: "),
+            (None, None) => String::new(),
         };
-        let f = finding(level, code, said.summary, said.detail);
-        out.push(
-            match said.at.and_then(|p| nearest_move(op.path.as_ref(), p)) {
-                Some(i) => f.at(i),
-                None => f,
-            },
-        );
-    }
-    if r.steps_bounded > 0 {
-        out.push(finding(
-            Level::Note,
-            "CC234",
-            format!(
-                "{} step(s) between a 3D spiral's turns found only to their search's bound",
-                r.steps_bounded
-            ),
-            "each is within the stepover and closer than it need be: more turns than needed".into(),
-        ));
-    }
-    if r.flips_bounded > 0 {
-        out.push(finding(
-            Level::Note,
-            "CC235",
-            format!(
-                "{} band(s) of a 3D spiral blended before every edge was flipped to Delaunay",
-                r.flips_bounded
-            ),
-            "the flips stopped at their bound; the blend was still counted for false peaks, \
-             and none was found"
-                .into(),
-        ));
+        for said in s.said(r.stepover) {
+            let (level, code) = match said.what {
+                Saying::Sharp => (Level::Warn, "CC227"),
+                Saying::TooWide => (Level::Warn, "CC228"),
+                Saying::OffSpiral => (Level::Warn, "CC229"),
+                Saying::Backward => (Level::Warn, "CC231"),
+                Saying::Pieces => (Level::Note, "CC230"),
+            };
+            let f = finding(level, code, format!("{named}{}", said.summary), said.detail);
+            out.push(
+                match said.at.and_then(|p| nearest_move(op.path.as_ref(), p)) {
+                    Some(i) => f.at(i),
+                    None => f,
+                },
+            );
+        }
+        if s.steps_bounded > 0 {
+            out.push(finding(
+                Level::Note,
+                "CC234",
+                format!(
+                    "{named}{} step(s) between a 3D spiral's turns found only to their search's \
+                     bound",
+                    s.steps_bounded
+                ),
+                "each is within the stepover and closer than it need be: more turns than needed"
+                    .into(),
+            ));
+        }
+        if s.flips_bounded > 0 {
+            out.push(finding(
+                Level::Note,
+                "CC235",
+                format!(
+                    "{named}{} band(s) of a 3D spiral blended before every edge was flipped to \
+                     Delaunay",
+                    s.flips_bounded
+                ),
+                "the flips stopped at their bound; the blend was still counted for false peaks, \
+                 and none was found"
+                    .into(),
+            ));
+        }
     }
 }
 
@@ -1532,11 +1551,13 @@ fn grain_finish(op: &OperationResult, r: &GrainFinishReport, out: &mut Vec<Findi
     }
     sampling(&r.lines, out);
     finished(op, r.passes, "nothing within the boundary", out);
-    for ring in &r.rings {
+    let rings = r.rings.len();
+    for (k, ring) in r.rings.iter().enumerate() {
         sampling(&ring.sweep, out);
         coarsened(op, ring.coarsened, ring.pitch, out);
         ground_faults(op, &ring.faults, out);
-        spiral_3d(op, ring, out);
+        let whose = (rings > 1).then(|| format!("steep ring {}", k + 1));
+        spiral_3d(op, ring, whose.as_deref(), out);
     }
 }
 
@@ -1592,6 +1613,7 @@ fn sampling(r: &LayReport, out: &mut Vec<Finding>) {
 mod tests {
     use super::*;
     use crate::test_support::{recheck, run_small};
+    use camcraft_core::strategy::spiral_3d::SpiralFound;
 
     fn failed(checks: &Checks) -> Vec<&'static str> {
         checks.failures().map(|(_, f)| f.code).collect()
@@ -1634,10 +1656,14 @@ mod tests {
         let report = Spiral3dReport {
             passes: 1,
             stepover: 1.0,
-            off_spiral: 2,
-            off_spiral_at: Some(DVec3::new(1.25, -2.5, 3.0)),
-            backward: 3,
-            backward_at: Some(DVec3::new(-4.0, 6.125, 0.5)),
+            spirals: vec![SpiralFound {
+                passes: 1,
+                off_spiral: 2,
+                off_spiral_at: Some(DVec3::new(1.25, -2.5, 3.0)),
+                backward: 3,
+                backward_at: Some(DVec3::new(-4.0, 6.125, 0.5)),
+                ..Default::default()
+            }],
             ..Default::default()
         };
         let checks = crate::test_support::recheck_as(&ran, StrategyDetail::Spiral3d(report));
@@ -1657,6 +1683,43 @@ mod tests {
         assert!(back.message.contains("3 place(s)"), "{back:?}");
         assert!(back.message.contains("X-4.000 Y6.125 Z0.500"), "{back:?}");
         assert!(off.at_move.is_some() && back.at_move.is_some());
+        // One spiral is not named.
+        assert!(!off.message.contains("spiral 1 of"), "{off:?}");
+    }
+
+    /// Two whole spirals, one for each separate piece of ground, are two
+    /// passes but no spiral cut in pieces (no CC230); what the second found
+    /// names it.
+    #[test]
+    fn two_spirals_are_not_pieces_and_each_is_named() {
+        let ran = run_small();
+        let whole = SpiralFound {
+            passes: 1,
+            ..Default::default()
+        };
+        let report = Spiral3dReport {
+            passes: 2,
+            stepover: 1.0,
+            spirals: vec![
+                whole.clone(),
+                SpiralFound {
+                    backward: 1,
+                    backward_at: Some(DVec3::new(-4.0, 6.125, 0.5)),
+                    ..whole
+                },
+            ],
+            ..Default::default()
+        };
+        let checks = crate::test_support::recheck_as(&ran, StrategyDetail::Spiral3d(report));
+        let found: Vec<&Finding> = checks.groups.iter().flat_map(|g| &g.findings).collect();
+        assert!(!found.iter().any(|f| f.code == "CC230"), "{found:?}");
+        let back: Vec<&&Finding> = found.iter().filter(|f| f.code == "CC231").collect();
+        assert_eq!(back.len(), 1, "{found:?}");
+        assert!(
+            back[0].message.starts_with("spiral 2 of 2: "),
+            "{:?}",
+            back[0]
+        );
     }
 
     /// A clean run passes every failure check, and says so check by check.

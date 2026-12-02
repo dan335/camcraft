@@ -234,8 +234,11 @@ pub(super) fn spiral_3d_paths(
     if report.passes == 0 {
         warnings.push("found nothing to finish: nothing within the boundary".into());
     }
-    for said in report.said() {
-        warnings.push(format!("{}: {}", said.summary, said.detail));
+    for (name, spiral) in report.named() {
+        for said in spiral.said(report.stepover) {
+            let named = name.as_ref().map_or(String::new(), |n| format!("{n}: "));
+            warnings.push(format!("{named}{}: {}", said.summary, said.detail));
+        }
     }
     sampling_warnings(&report.sweep, warnings);
     ground_warnings(&report.faults, warnings);
@@ -291,13 +294,16 @@ pub(super) fn grain_paths(
     }
     sampling_warnings(&report.lines, warnings);
     for (k, ring) in report.rings.iter().enumerate() {
-        for said in ring.said() {
-            warnings.push(format!(
-                "steep ring {}: {}: {}",
-                k + 1,
-                said.summary,
-                said.detail
-            ));
+        for (name, spiral) in ring.named() {
+            for said in spiral.said(ring.stepover) {
+                let named = name.as_ref().map_or(String::new(), |n| format!("{n}: "));
+                warnings.push(format!(
+                    "steep ring {}: {named}{}: {}",
+                    k + 1,
+                    said.summary,
+                    said.detail
+                ));
+            }
         }
         sampling_warnings(&ring.sweep, warnings);
         ground_warnings(&ring.faults, warnings);

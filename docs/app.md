@@ -272,7 +272,7 @@ it.
   hole or a face avoided, where there is one), and the slopes it finishes
   between, walls included. A 3D spiral's, one continuous spiral over the
   part whose turns follow its edges and are ovals round the middle of a
-  floor, has a *Maximum stepover* in place of the stepover (parallel's to
+  floor (one for each separate part, or piece of a part, above the Bottom), has a *Maximum stepover* in place of the stepover (parallel's to
   start: no two neighbouring turns are farther apart, and where two edges
   come close together they are closer, as its sketch shows), a *Direction*
   that is its way round seen from above, *clockwise* or *counter-clockwise*

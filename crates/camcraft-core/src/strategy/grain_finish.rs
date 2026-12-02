@@ -150,7 +150,8 @@ pub struct GrainFinishReport {
     pub passes: u64,
     /// What laying the lines found; its passes the lines'.
     pub lines: LayReport,
-    /// Each steep ring's 3D spiral, in the order cut.
+    /// Each steep ring's 3D spiral, in the order cut: one spiral for each
+    /// separate piece of its ground.
     pub rings: Vec<Spiral3dReport>,
     /// Steep knolls the lines went over.
     pub knolls: u64,

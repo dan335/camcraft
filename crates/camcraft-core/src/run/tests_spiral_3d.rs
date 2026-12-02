@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use super::tests_bowl::{FLOOR, RIM, SKIRT, bowl, radii, ringed};
 use super::*;
 use crate::path::toolpath::MoveRole;
-use crate::strategy::spiral_3d::Spiral3dReport;
+use crate::strategy::spiral_3d::{Spiral3dReport, SpiralFound};
 use camcraft_geom::mesh::closest_point_on_segment;
 use camcraft_geom::topology::Body;
 use glam::{DVec2, DVec3, dvec2};
@@ -107,6 +107,15 @@ fn report(op: &OperationResult) -> &Spiral3dReport {
     r
 }
 
+/// The one spiral of `op`'s report.
+fn only(op: &OperationResult) -> &SpiralFound {
+    let r = report(op);
+    let [s] = &r.spirals[..] else {
+        panic!("{} spirals: {r:?}", r.spirals.len());
+    };
+    s
+}
+
 /// The revolutions about `c` along `points`, from nought at the first.
 fn unwound(points: &[DVec3], c: DVec2) -> Vec<f64> {
     let mut acc = 0.0;
@@ -134,7 +143,7 @@ fn a_bowl_is_cut_in_one_spiral() {
     let op = &result.operations[0];
     assert_eq!(result.verify.gouged, 0);
     assert_eq!(op.sim.rapid_contacts, 0);
-    let r = report(op);
+    let r = only(op);
     assert_eq!((r.passes, r.bands, r.flats), (1, 3, 1), "{r:?}");
     assert_eq!((r.off_spiral, r.backward, r.sharp), (0, 0, 0), "{r:?}");
     assert!(r.widest <= 1.01 * STEPOVER, "{r:?}");
@@ -281,7 +290,7 @@ fn outside_in_is_the_same_path_reversed() {
 fn it_goes_round_as_its_direction_asks_of_the_inside_wall() {
     let round = |result: &SetupResult| {
         let op = &result.operations[0];
-        let c = report(op).peak.unwrap().truncate();
+        let c = only(op).peak.unwrap().truncate();
         let pass = &passes(&op.path)[0];
         *unwound(pass, c).last().unwrap()
     };
@@ -316,7 +325,7 @@ fn sharp_corners_are_cut_and_said() {
     let result = run_setup(&job(""), 0, &bodies).unwrap();
     let op = &result.operations[0];
     assert_eq!(result.verify.gouged, 0);
-    let r = report(op);
+    let r = only(op);
     let (angle, at) = r.sharpest.unwrap();
     assert!(r.sharp > 0 && angle > 30.0, "{r:?}");
     assert!(at.y.abs() < 1.0, "sharpest at {at}");

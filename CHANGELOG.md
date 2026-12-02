@@ -6,6 +6,18 @@ the same notes at more length.
 
 ## Unreleased
 
+- **A 3D spiral over several parts cuts a spiral for each.** Where the ground
+  above the Bottom is in separate pieces, as two copies of a part on an
+  arranged sheet, two models in one setup or two bosses on one part, the 3D
+  spiral refused (*… do not make one chain, each inside the next: there is
+  more than one disc*). Each piece is now cut as its own spiral, exactly as
+  it would be alone, the one nearest the area's front-left corner first and
+  then each next the nearest, linked one to the next. Its warnings and
+  checks (CC227 to CC231, CC234, CC235) say which spiral they are of,
+  "spiral 2 of 2: …", where there is more than one. Parts nearer than the
+  tool's diameter, whose ground is one piece round both, are still refused.
+  A job whose ground is one piece posts exactly what it did
+  ([decision 0051](docs/decisions/0051-one-spiral-that-follows-the-edges.md)).
 - **A setup can be posted as one program.** A setup's Programs, on its Post
   tab (`programs` in the job file), is *One for the whole setup*: one file
   named for the setup, every operation in it in order, the tool changed

@@ -227,10 +227,16 @@ seen from above hanging on the tool's spindle (the app shows it as clockwise
 or counter-clockwise); `"both-ways"` is refused,
 as are surface groups, and it has no slopes. Each point is laid on the part
 as scallop's are, and where the check of a move breaks the spiral the pieces
-are linked. A surface that is no chain of ring-shaped bands, each inside the
-next, ending in one with a single peak is refused, saying where: a floor with
-two deep places, which wants a boundary for each, a band round two holes,
-two floors apart. Where it crosses a sharp edge that is no flat between two
+are linked. Where the ground above the Bottom is in separate pieces, as two
+copies of a part on a sheet, two models in one setup or two bosses, each
+piece is cut as a spiral of its own, as it would be alone: first the one
+whose middle is nearest the area's least corner, then each next the one that
+starts nearest where the last ended, the linker joining them. A piece that
+is no chain of ring-shaped bands, each inside the next, ending in one with a
+single peak refuses the whole operation, saying where: a floor with two deep
+places, which wants a boundary for each, a band round two holes, two parts
+nearer than the tool's diameter, whose ground is one piece round both. Where
+it crosses a sharp edge that is no flat between two
 strips, as a pocket's sharp corner, it turns with it, and CC227
 says where. It suits a bowl or a dish: a floor, a wall and a rim. Its
 stepover starts as parallel's.
@@ -1737,6 +1743,13 @@ with.
 | CC247 | note    | adaptive clearing fell back on a guard, cap or fallback that changed its path |
 | CC248 | note    | adaptive clearing left material the tool could reach, level by level, with where and why |
 | CC299 | warn    | a warning from reading the model                                 |
+
+**CC227** to **CC231**, **CC234** and **CC235** are each of one spiral. Where
+a 3D spiral cuts more than one, one for each separate piece of ground, each
+finding says which, "spiral 2 of 3: …", in the order they are cut; a grain
+finish's say which steep ring too where it has more than one. CC230 counts
+the pieces one spiral was broken into, so two whole spirals are not two
+pieces.
 
 **CC247** and **CC248** are adaptive clearing's own
 ([decision 0066](decisions/0066-adaptive-clearing-without-hacks.md)). CC247 names

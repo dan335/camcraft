@@ -211,6 +211,9 @@ fn a_ring_along_a_sharp_corner_turns_evenly() {
     assert_eq!(report.refused, None);
     assert!(!report.rings.is_empty(), "{report:?}");
     for ring in &report.rings {
-        assert_eq!((ring.sharp, ring.backward), (0, 0), "{ring:?}");
+        assert!(!ring.spirals.is_empty(), "{ring:?}");
+        for s in &ring.spirals {
+            assert_eq!((s.sharp, s.backward), (0, 0), "{ring:?}");
+        }
     }
 }

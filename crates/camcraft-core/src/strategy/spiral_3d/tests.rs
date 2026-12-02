@@ -95,7 +95,8 @@ fn the_ground_ends_on_the_boundary() {
     };
     let r = 7.0;
     let (path, report) = spiral_3d_finish(&seat, &disc(r), &p).unwrap();
-    assert_eq!(report.sharp, 0, "{report:?}");
+    assert_eq!(report.spirals.len(), 1, "{report:?}");
+    assert_eq!(report.spirals[0].sharp, 0, "{report:?}");
     let cut: Vec<DVec3> = path
         .moves()
         .iter()
@@ -141,9 +142,10 @@ fn a_boundary_across_the_foot_of_a_wall_ends_the_ground_evenly() {
     };
     for r in [9.3, 10.4, 11.5] {
         let (_, report) = spiral_3d_finish(&seat, &disc(r), &p).unwrap();
+        let s = &report.spirals[0];
         assert_eq!(
-            (report.sharp, report.backward),
-            (0, 0),
+            (report.spirals.len(), s.sharp, s.backward),
+            (1, 0, 0),
             "radius {r}: {report:?}"
         );
     }
@@ -244,9 +246,12 @@ fn a_round_dish_centred_is_one_spiral() {
             Err(e) => panic!("floor radius {r}: {e}"),
         };
         assert_eq!(report.passes, 1, "{report:?}");
-        assert_eq!(report.off_spiral + report.backward, 0, "{report:?}");
-        assert!(!report.too_wide(), "{report:?}");
-        let peak = report.peak.unwrap();
+        let [s] = &report.spirals[..] else {
+            panic!("{report:?}")
+        };
+        assert_eq!(s.off_spiral + s.backward, 0, "{report:?}");
+        assert!(!s.too_wide(p.stepover), "{report:?}");
+        let peak = s.peak.unwrap();
         assert!(peak.truncate().length() < 0.2, "{peak}");
         // Its first turn round the centre, and its last along the area's
         // edge.
@@ -262,13 +267,121 @@ fn a_round_dish_centred_is_one_spiral() {
     }
 }
 
-/// Two raised squares apart: two floors, each a disc, make no one chain.
+/// Two raised squares apart: two floors, each a disc and a piece of ground
+/// of its own, are two spirals, each one pass round its own peak, nothing
+/// off either or going back; the one nearer the area's least corner first,
+/// each come to by a link; the same on one thread and on eight.
 #[test]
-fn two_floors_apart_are_refused() {
+fn two_floors_apart_are_two_spirals() {
     let mesh = raised(|x, y| (x.abs() - 9.0).abs() <= 4.0 && y.abs() <= 4.0);
-    match spiral_over(&mesh, 22.0) {
-        Err(StrategyError::Spiral3d(Refusal::Chain { discs: 2, .. })) => {}
+    let part = PartSurfaces::whole(DropCutter::new(&mesh));
+    let seat = part.under(&ball(1.0)).unwrap();
+    let (path, report) = crate::threads::same_on_one_and_eight(|| {
+        spiral_3d_finish(&seat, &disc(22.0), &params()).unwrap()
+    });
+    assert_eq!((report.passes, report.spirals.len()), (2, 2), "{report:?}");
+    for s in &report.spirals {
+        assert_eq!((s.passes, s.bands), (1, 1), "{s:?}");
+        assert_eq!((s.off_spiral, s.backward), (0, 0), "{s:?}");
+        assert!(!s.too_wide(report.stepover), "{s:?}");
+    }
+    let peaks: Vec<DVec3> = report.spirals.iter().map(|s| s.peak.unwrap()).collect();
+    assert!(peaks[0].x < -5.0 && peaks[1].x > 5.0, "{peaks:?}");
+    assert!(peaks.iter().all(|p| p.y.abs() < 1.0), "{peaks:?}");
+    let links: Vec<DVec3> = path
+        .moves()
+        .iter()
+        .filter(|m| m.role != MoveRole::Cut)
+        .map(|m| m.to)
+        .collect();
+    assert_eq!(links.len(), 2, "{links:?}");
+    assert!(links[0].x < 0.0 && links[1].x > 0.0, "{links:?}");
+}
+
+/// Two raised pieces apart, one of them a band round two pits through it,
+/// below the Bottom: the piece that is no chain refuses the whole operation,
+/// saying where, and nothing is cut of the other.
+#[test]
+fn two_floors_apart_one_round_two_holes_are_refused() {
+    let mesh = field(
+        |x, y| {
+            let holed = (x + 12.0).abs() <= 10.0
+                && y.abs() <= 7.0
+                && !(((x + 12.0).abs() - 5.0).abs() <= 2.5 && y.abs() <= 2.5);
+            let plain = (x - 14.0).abs() <= 6.0 && y.abs() <= 6.0;
+            if holed || plain { 5.0 } else { 0.0 }
+        },
+        30.0,
+        240,
+    );
+    match spiral_over(&mesh, 27.0) {
+        Err(StrategyError::Spiral3d(e @ Refusal::Band { borders: 3, at, .. })) => {
+            assert!(at.x < -1.0, "{at}");
+            assert!(e.to_string().contains(&format!("{:.2}", at.x)), "{e}");
+        }
         other => panic!("{:?}", other.map(|(_, r)| r)),
+    }
+}
+
+/// A band of `places`, its `borders` and its Euler number: all the chains
+/// read of one.
+fn band(places: Vec<DVec3>, borders: Vec<Vec<u32>>, euler: i64) -> SpiralBand {
+    SpiralBand {
+        triangles: Vec::new(),
+        nodes: Vec::new(),
+        faces: Vec::new(),
+        places,
+        borders,
+        euler,
+    }
+}
+
+/// Bands are grouped by what they are joined to: a disc and the ring round
+/// it, joined at the disc's border, are one chain, the disc first; a disc
+/// apart from them a chain of its own, after. A second disc joined to the
+/// first makes a piece that is no chain, refused saying where.
+#[test]
+fn bands_joined_to_one_another_are_one_chain_each() {
+    let square = |c: f64, half: f64, z: f64| -> Vec<DVec3> {
+        [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
+            .iter()
+            .map(|&(x, y)| dvec3(c + half * x, half * y, z))
+            .collect()
+    };
+    let inner = square(0.0, 1.0, 5.0);
+    let disc_a = || band(inner.clone(), vec![vec![0, 1, 2, 3]], 1);
+    let mut round = inner.clone();
+    round.extend(square(0.0, 3.0, 1.0));
+    let ring = band(round, vec![vec![0, 1, 2, 3], vec![4, 5, 6, 7]], 0);
+    let apart = band(square(20.0, 1.0, 5.0), vec![vec![0, 1, 2, 3]], 1);
+
+    let chains = chained(vec![(1, ring), (1, disc_a()), (0, apart.clone())]).unwrap();
+    let shape = |c: &[Link]| -> Vec<(usize, Shape, usize)> {
+        c.iter()
+            .map(|l| (l.ground, l.band.shape(), l.zero))
+            .collect()
+    };
+    assert_eq!(chains.len(), 2);
+    assert_eq!(
+        shape(&chains[0]),
+        [(1, Shape::Disc, 0), (1, Shape::Ring, 0)]
+    );
+    assert_eq!(shape(&chains[1]), [(0, Shape::Disc, 0)]);
+
+    // The second disc's border the first's, point for point.
+    match chained(vec![(0, apart), (1, disc_a()), (1, disc_a())]) {
+        Err(
+            e @ Refusal::Chain {
+                bands: 2,
+                discs: 2,
+                at,
+                ..
+            },
+        ) => {
+            assert_eq!(at, inner[0]);
+            assert!(e.to_string().contains("(-1.00, -1.00, 5.00)"), "{e}");
+        }
+        other => panic!("{:?}", other.map(|c| c.len())),
     }
 }
 
