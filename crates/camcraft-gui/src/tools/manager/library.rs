@@ -5,12 +5,18 @@
 use std::path::Path;
 
 use camcraft_core::job::ToolSpec;
-use camcraft_session::library::system::is_system;
-use camcraft_session::library::{Folder, FolderPath, Library, folder_label, free_name, tool_csv};
+use camcraft_session::library::system::{add_system, is_system};
+use camcraft_session::library::{
+    Folder, FolderPath, Library, folder_label, free_name, library_path_in, tool_csv,
+};
 
 use super::{LOCKED, Message, ToolManager};
 use crate::ui::widgets::Level;
 use crate::undo::Edited;
+
+/// Why a library is not written over a file changed since it was read here.
+const CHANGED_ELSEWHERE: &str = "its file has been changed since it was read here, by another \
+                                 computer or by hand, so it is not written over; read it again";
 
 /// "1 tool", "3 tools".
 fn count(n: usize, what: &str) -> String {
@@ -84,7 +90,19 @@ impl ToolManager {
             let lib = Library {
                 root: self.library.edited.clone(),
             };
-            lib.save(&path).err().map(|e| e.to_string())
+            // Written only over what was read here: a folder several
+            // computers share may hold another's changes by now.
+            match Library::text_at(&path) {
+                Err(e) => Some(e.to_string()),
+                Ok(now) if now != self.on_disk => Some(CHANGED_ELSEWHERE.into()),
+                Ok(_) => match lib.save_text(&path) {
+                    Ok(text) => {
+                        self.on_disk = Some(text);
+                        None
+                    }
+                    Err(e) => Some(e.to_string()),
+                },
+            }
         } else {
             Some("there is nowhere to keep the library".into())
         };
@@ -97,6 +115,102 @@ impl ToolManager {
     /// Whether anything is unsaved.
     pub fn dirty(&self) -> bool {
         self.library.dirty()
+    }
+
+    /// The folder the person keeps the library in, where they chose one.
+    pub fn kept_in(&self) -> Option<&Path> {
+        self.kept_in.as_deref()
+    }
+
+    /// Show `library`, read from text `on_disk`, in place of the one showing:
+    /// nothing of the old one is selected, shown or to be undone.
+    fn take(&mut self, library: Library, on_disk: Option<String>) {
+        let mut root = library.root;
+        add_system(&mut root);
+        self.library = Edited::new(root);
+        self.on_disk = on_disk;
+        self.library_error = None;
+        self.library_unsaved = None;
+        self.folder.clear();
+        self.own_folder.clear();
+        self.select(None);
+        self.renaming = None;
+        self.confirm_delete = None;
+        self.closing = false;
+    }
+
+    /// Read the library from its file again, whatever has been edited since:
+    /// what another computer wrote, or what could not be read before.
+    pub fn reload(&mut self) {
+        let Some(path) = self.library_path.clone() else {
+            return;
+        };
+        match Library::read(&path) {
+            Ok((library, text)) => {
+                self.take(library, text);
+                self.message = Some(Message::ok("read again from its file".into()));
+            }
+            Err(e) => self.library_error = Some(e.to_string()),
+        }
+    }
+
+    /// Read the library again if its file has changed since it was read or
+    /// written here and nothing edited here would be lost: what another
+    /// computer wrote to a folder they share. Asked as the window or a tool
+    /// picker opens, not every frame: a network folder is slow to answer.
+    pub fn refresh(&mut self) {
+        if self.dirty() || self.library_error.is_some() {
+            return;
+        }
+        let Some(path) = self.library_path.clone() else {
+            return;
+        };
+        if Library::text_at(&path).is_ok_and(|now| now != self.on_disk) {
+            self.reload();
+        }
+    }
+
+    /// Keep the library in `folder` from now on, or where it is kept when no
+    /// folder is chosen. A library already there is the one used, so a second
+    /// computer pointed at a shared folder reads what the first put there; a
+    /// folder with none gets this one. What is edited is saved where it was
+    /// kept first. Nothing changes if it cannot be done, and why is said.
+    pub fn keep_in(&mut self, folder: Option<&Path>) -> Result<(), String> {
+        let path = library_path_in(folder).map_err(|e| e.to_string())?;
+        if self.library_path.as_deref() == Some(path.as_path()) {
+            self.kept_in = folder.map(Path::to_path_buf);
+            return Ok(());
+        }
+        // Looked at again, so what is edited is saved where it was kept first.
+        let _ = self.library.edit();
+        self.save_library();
+        if self.dirty() && self.library_error.is_none() {
+            return Err(format!(
+                "the library has changes that could not be saved where it is now: {}",
+                self.library_unsaved.as_deref().unwrap_or("not saved")
+            ));
+        }
+        let said = match Library::read(&path).map_err(|e| e.to_string())? {
+            (library, Some(text)) => {
+                self.take(library, Some(text));
+                format!("using the library already in {}", path.display())
+            }
+            (_, None) => {
+                let own = Library {
+                    root: self.library.edited.clone(),
+                };
+                let text = own.save_text(&path).map_err(|e| e.to_string())?;
+                self.on_disk = Some(text);
+                self.library.saved();
+                self.library_error = None;
+                self.library_unsaved = None;
+                format!("the library is now kept in {}", path.display())
+            }
+        };
+        self.library_path = Some(path);
+        self.kept_in = folder.map(Path::to_path_buf);
+        self.message = Some(Message::ok(said));
+        Ok(())
     }
 
     /// Bring the tools in the tool library CSV at `path` into the folder

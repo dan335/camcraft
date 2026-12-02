@@ -67,6 +67,8 @@ pub enum FileRequest {
     PostTo(DocId, Option<String>),
     /// Tool library CSV files to bring into the tool library.
     ImportTools,
+    /// The folder to keep the tool library in.
+    ToolLibrary,
 }
 
 impl FileRequest {
@@ -78,7 +80,7 @@ impl FileRequest {
             | Self::Locate(id, _)
             | Self::Profile(id, _)
             | Self::PostTo(id, _) => Some(*id),
-            Self::OpenJobs | Self::ImportTools => None,
+            Self::OpenJobs | Self::ImportTools | Self::ToolLibrary => None,
         }
     }
 
@@ -89,6 +91,7 @@ impl FileRequest {
             Self::Profile(..) => Kind::Profiles,
             Self::PostTo(..) => Kind::Post,
             Self::ImportTools => Kind::Tools,
+            Self::ToolLibrary => Kind::Library,
         }
     }
 
@@ -97,7 +100,7 @@ impl FileRequest {
             Self::OpenJobs | Self::AddModels(..) | Self::ImportTools => How::Many,
             Self::Locate(..) | Self::Profile(..) => How::One,
             Self::SaveJob(_) => How::Save,
-            Self::PostTo(..) => How::Folder,
+            Self::PostTo(..) | Self::ToolLibrary => How::Folder,
         }
     }
 
@@ -110,6 +113,7 @@ impl FileRequest {
             Self::Profile(..) => "Choose a machine profile",
             Self::PostTo(..) => "Post programs into",
             Self::ImportTools => "Import tools from CSV files",
+            Self::ToolLibrary => "Keep the tool library in",
         }
     }
 
@@ -123,7 +127,7 @@ impl FileRequest {
             Self::AddModels(..) | Self::Locate(..) => &[MODELS, ALL],
             Self::Profile(..) => &[PROFILES, ALL],
             Self::ImportTools => &[TOOLS, ALL],
-            Self::PostTo(..) => &[],
+            Self::PostTo(..) | Self::ToolLibrary => &[],
         }
     }
 }
@@ -137,6 +141,8 @@ enum Kind {
     Tools,
     /// The folder programs are posted into.
     Post,
+    /// The folder the tool library is kept in.
+    Library,
 }
 
 /// What a dialog asks for.
@@ -190,6 +196,7 @@ pub struct Folders {
     profiles: Option<PathBuf>,
     tools: Option<PathBuf>,
     post: Option<PathBuf>,
+    library: Option<PathBuf>,
 }
 
 impl Folders {
@@ -200,6 +207,7 @@ impl Folders {
             Kind::Profiles => &mut self.profiles,
             Kind::Tools => &mut self.tools,
             Kind::Post => &mut self.post,
+            Kind::Library => &mut self.library,
         }
     }
 
@@ -210,6 +218,7 @@ impl Folders {
             Kind::Profiles => self.profiles.as_deref(),
             Kind::Tools => self.tools.as_deref(),
             Kind::Post => self.post.as_deref(),
+            Kind::Library => self.library.as_deref(),
         }
     }
 
@@ -520,7 +529,7 @@ mod tests {
         dir
     }
 
-    const EVERY: [FileRequest; 7] = [
+    const EVERY: [FileRequest; 8] = [
         FileRequest::OpenJobs,
         FileRequest::SaveJob(1),
         FileRequest::AddModels(1, None),
@@ -528,6 +537,7 @@ mod tests {
         FileRequest::Profile(1, String::new()),
         FileRequest::PostTo(1, None),
         FileRequest::ImportTools,
+        FileRequest::ToolLibrary,
     ];
 
     /// Each kind of file is offered by its extensions, in both cases, with
@@ -858,16 +868,24 @@ mod tests {
     }
 
     /// Every request names a kind, a title and a way to ask; and every one is
-    /// for a job but opening jobs and importing tools.
+    /// for a job but opening jobs, importing tools and choosing where the tool
+    /// library is kept. The two that ask for a folder are where programs are
+    /// posted and where the library is kept.
     #[test]
     fn every_request_is_described() {
         for r in &EVERY {
             assert!(!r.title().is_empty());
             assert_eq!(
                 r.doc().is_none(),
-                matches!(r, FileRequest::OpenJobs | FileRequest::ImportTools)
+                matches!(
+                    r,
+                    FileRequest::OpenJobs | FileRequest::ImportTools | FileRequest::ToolLibrary
+                )
             );
-            assert_eq!(r.how() == How::Folder, r.kind() == Kind::Post);
+            assert_eq!(
+                r.how() == How::Folder,
+                matches!(r.kind(), Kind::Post | Kind::Library)
+            );
         }
     }
 }

@@ -106,6 +106,13 @@ the same notes at more length.
   ([decision 0066](docs/decisions/0066-adaptive-clearing-without-hacks.md)).
 - **An operation's Tool tab shows its tool's number**, `T3` say, beside the
   tool's name. No program changes.
+- **The tool library can be kept in a folder you choose**, one several
+  computers share, say: **Tool library** in Settings. A folder that already
+  holds a library is used as it is, and a folder with none gets this
+  computer's. A library two computers have open is not written over by the
+  one that is behind: its edit stays unsaved, it says so, and *Read again*
+  takes what the other wrote. It is read again by itself, when nothing is
+  unsaved, as its window or a tool picker opens.
 - **Facing is offered.** Face is in the 2D menu without *Show operations
   not yet reviewed* turned on, with adaptive clearing, the 3D spiral and
   the grain finish. No program changes.

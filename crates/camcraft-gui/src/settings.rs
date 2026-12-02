@@ -3,6 +3,9 @@
 //! They live in eframe's storage with the rest of what the app remembers, not in
 //! any job, so opening someone else's job never changes them.
 
+use std::path::PathBuf;
+
+use camcraft_session::library::{LIBRARY_ENV, library_path_in};
 use eframe::egui;
 use serde::{Deserialize, Serialize};
 
@@ -28,6 +31,14 @@ pub struct Settings {
     /// Offer the operations not yet reviewed in the menus that add
     /// operations, each marked so: off unless turned on.
     pub unreviewed: bool,
+    /// The folder the tool library is kept in, as `tools.toml`, where one is
+    /// chosen: one several computers share, say. Not chosen, it is in the
+    /// person's app-data folder.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool_library: Option<PathBuf>,
+    /// The person asked to choose that folder; the app opens the dialog.
+    #[serde(skip)]
+    pub choose_tool_library: bool,
 }
 
 impl Default for Settings {
@@ -37,6 +48,8 @@ impl Default for Settings {
             generate: true,
             theme: Choice::default(),
             unreviewed: false,
+            tool_library: None,
+            choose_tool_library: false,
         }
     }
 }
@@ -80,6 +93,26 @@ impl Settings {
                     d.row(ui, &app::UNREVIEWED, "unreviewed", |ui| {
                         ui.checkbox(&mut self.unreviewed, "in the menus that add them");
                     });
+                    widgets::form_break(ui);
+                    d.row(ui, &app::TOOL_LIBRARY, "tool_library", |ui| {
+                        // Somewhere else is over a folder chosen here.
+                        let elsewhere = std::env::var_os(LIBRARY_ENV).is_some();
+                        if ui
+                            .add_enabled(!elsewhere, egui::Button::new("Choose folder…"))
+                            .on_disabled_hover_text(format!("{LIBRARY_ENV} says where it is"))
+                            .clicked()
+                        {
+                            self.choose_tool_library = true;
+                        }
+                    });
+                    // Where it is, under the way to change it.
+                    ui.label("");
+                    widgets::hint(
+                        ui,
+                        &library_path_in(self.tool_library.as_deref())
+                            .map_or_else(|e| e.to_string(), |p| p.display().to_string()),
+                    );
+                    ui.end_row();
                 });
                 d.apply(self);
             });
@@ -119,6 +152,8 @@ mod tests {
             generate: false,
             theme: Choice::File("tokyo-night".into()),
             unreviewed: true,
+            tool_library: Some(PathBuf::from("/shared/tools")),
+            choose_tool_library: false,
         };
         let stored = toml::to_string(&imperial).unwrap();
         assert_eq!(toml::from_str::<Settings>(&stored).unwrap(), imperial);

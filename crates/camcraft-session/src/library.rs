@@ -11,7 +11,15 @@
 //! before folders is a file of top-level tools, and reads as one.
 //!
 //! It lives in the user's app-data folder (`~/Library/Application Support/camcraft/
-//! tools.toml` on macOS), or wherever `CAMCRAFT_TOOL_LIBRARY` points.
+//! tools.toml` on macOS), in a folder the person chooses instead
+//! ([`library_path_in`]), or wherever `CAMCRAFT_TOOL_LIBRARY` points.
+//!
+//! A folder chosen may be one several computers share. Each reads the whole
+//! file and writes the whole file, so one that wrote over a file another had
+//! changed since would lose the other's changes: whoever keeps a library open
+//! keeps the text it last read or wrote ([`Library::read`],
+//! [`Library::save_text`]) and asks what is there now ([`Library::text_at`])
+//! before writing.
 //!
 //! Beside the user's own tools the library shows the [`system`] library, a folder
 //! of common bits that is built in, cannot be changed, and is never saved.
@@ -301,28 +309,64 @@ pub fn library_path() -> Result<PathBuf, LibraryError> {
         .ok_or(LibraryError::NoHome)
 }
 
+/// Where the library lives for a person who keeps it in `folder`: there, as
+/// `tools.toml`; with no folder chosen, where [`library_path`] says.
+/// `CAMCRAFT_TOOL_LIBRARY` is over both.
+pub fn library_path_in(folder: Option<&Path>) -> Result<PathBuf, LibraryError> {
+    match folder {
+        Some(folder) if std::env::var_os(LIBRARY_ENV).is_none() => Ok(folder.join("tools.toml")),
+        _ => library_path(),
+    }
+}
+
 impl Library {
     /// Read the library at `path`. A library that does not exist yet is empty.
     pub fn load(path: &Path) -> Result<Self, LibraryError> {
-        let name = path.display().to_string();
-        let text = match std::fs::read_to_string(path) {
-            Ok(t) => t,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
-            Err(source) => return Err(LibraryError::Io { path: name, source }),
+        Self::read(path).map(|(library, _)| library)
+    }
+
+    /// The library at `path` and the text it was read from: no text, and an
+    /// empty library, where there is no file yet.
+    pub fn read(path: &Path) -> Result<(Self, Option<String>), LibraryError> {
+        let Some(text) = Self::text_at(path)? else {
+            return Ok((Self::default(), None));
         };
-        toml::from_str(&text).map_err(|source| LibraryError::Parse { path: name, source })
+        let library = toml::from_str(&text).map_err(|source| LibraryError::Parse {
+            path: path.display().to_string(),
+            source,
+        })?;
+        Ok((library, Some(text)))
+    }
+
+    /// What the file at `path` holds now, or nothing where there is none: to
+    /// tell whether it has been written since it was read here.
+    pub fn text_at(path: &Path) -> Result<Option<String>, LibraryError> {
+        match std::fs::read_to_string(path) {
+            Ok(text) => Ok(Some(text)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(source) => Err(LibraryError::Io {
+                path: path.display().to_string(),
+                source,
+            }),
+        }
     }
 
     /// Write the library to `path`, making its folder if need be. Refuses a tool
     /// that does not check clean, so the library never holds one a job would refuse.
     /// The System library, being built in, is left out.
     pub fn save(&self, path: &Path) -> Result<(), LibraryError> {
+        self.save_text(path).map(|_| ())
+    }
+
+    /// [`Self::save`], handing back the text written: what the file holds
+    /// until someone writes it again.
+    pub fn save_text(&self, path: &Path) -> Result<String, LibraryError> {
         let mut own = self.clone();
         own.root.folders.remove(system::SYSTEM);
         own.write(path)
     }
 
-    fn write(&self, path: &Path) -> Result<(), LibraryError> {
+    fn write(&self, path: &Path) -> Result<String, LibraryError> {
         for (folder, name, tool) in self.root.walk() {
             if let Some(source) = tool.check().into_iter().next() {
                 let mut at = folder;
@@ -345,7 +389,8 @@ impl Library {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(io)?;
         }
-        write_atomically(path, &text).map_err(io)
+        write_atomically(path, &text).map_err(io)?;
+        Ok(text)
     }
 }
 

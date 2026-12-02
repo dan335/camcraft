@@ -182,7 +182,7 @@ impl App {
             operation_tab: None,
             planes: HeightPlanes::default(),
             dialog: AppFileDialog::new(folders),
-            tools: ToolManager::new(),
+            tools: ToolManager::kept(settings.tool_library.as_deref()),
             machines: MachineManager::new(),
             picker: None,
             settings,
@@ -806,6 +806,9 @@ impl App {
                     if let Some(doc) = self.find(id) {
                         let picker = ToolPicker::new(id, setup, op, &doc.job);
                         self.picker = Some(picker);
+                        // Picked from the library as it is now, another
+                        // computer's changes to a shared one included.
+                        self.tools.refresh();
                     }
                 }
             }
@@ -954,6 +957,12 @@ impl App {
                     self.tools.import_csv(path);
                 }
             }
+            // The setting only: the library follows it ([`Self::keep_tool_library`]).
+            FileRequest::ToolLibrary => {
+                if let Some(folder) = paths.into_iter().next() {
+                    self.settings.tool_library = Some(folder);
+                }
+            }
             FileRequest::Profile(id, setup) => {
                 if let (Some(doc), Some(path)) = (self.find(id), paths.first()) {
                     let post = match &doc.path {
@@ -965,6 +974,24 @@ impl App {
                     }
                 }
             }
+        }
+    }
+
+    /// Keep the tool library where Settings says, when that has changed: in
+    /// the folder chosen, or back in the person's own. Where it cannot be
+    /// kept there the setting goes back to where it is, and why is logged.
+    fn keep_tool_library(&mut self) {
+        let wanted = self.settings.tool_library.as_deref();
+        if wanted == self.tools.kept_in() {
+            return;
+        }
+        if let Err(why) = self.tools.keep_in(wanted) {
+            self.log.push((
+                Level::Error,
+                format!("the tool library stays where it is: {why}"),
+            ));
+            self.log_open = true;
+            self.settings.tool_library = self.tools.kept_in().map(Path::to_path_buf);
         }
     }
 
@@ -1232,6 +1259,10 @@ impl eframe::App for App {
         egui::Panel::top("menu").show(ui, |ui| self.menu(ui));
         egui::Panel::top("tabs").show(ui, |ui| self.tabs(ui));
         self.settings.show(&ctx, &mut self.settings_open);
+        if std::mem::take(&mut self.settings.choose_tool_library) {
+            self.dialog.open(FileRequest::ToolLibrary);
+        }
+        self.keep_tool_library();
         self.themes.show(&ctx, &self.settings.theme);
         self.log_window(&ctx);
         self.checks_window(&ctx);

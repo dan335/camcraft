@@ -2661,6 +2661,8 @@ fn settings_window() {
         generate: false,
         theme: Choice::Bundled(BUNDLED[0].0.to_owned()),
         unreviewed: true,
+        tool_library: None,
+        choose_tool_library: false,
     };
     for (name, settings) in [
         ("settings_window", Settings::default()),

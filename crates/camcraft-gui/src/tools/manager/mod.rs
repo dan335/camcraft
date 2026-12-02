@@ -8,7 +8,11 @@
 //! on the left ([`tree`]); a tool moves between them by dragging it onto one, or
 //! with "Move to". Tools are listed in a table ([`rows`]) and edited in place,
 //! and the library saves itself whenever an edit is finished and every tool
-//! checks clean, to the user's app-data folder (`camcraft_session::library`).
+//! checks clean, to the user's app-data folder or the folder chosen in Settings
+//! (`camcraft_session::library`). That folder may be one several computers
+//! share, so the library is never written over a file changed since it was
+//! read here, and is read again when its window or a tool picker opens
+//! ([`library`]).
 //! What an edit does to the library, apart from how it is drawn, is in
 //! [`library`].
 //!
@@ -30,7 +34,7 @@ use camcraft_core::job::ToolSpec;
 use camcraft_session::library::system::SYSTEM;
 use camcraft_session::library::system::add_system;
 use camcraft_session::library::system::is_system;
-use camcraft_session::library::{Folder, FolderPath, Library, folder_label, library_path};
+use camcraft_session::library::{Folder, FolderPath, Library, folder_label, library_path_in};
 use eframe::egui;
 
 use crate::tools::drawing::paint_tool;
@@ -95,6 +99,13 @@ pub struct ToolManager {
     /// How lengths and feeds are shown; the tools themselves stay in millimetres.
     pub measure: Measure,
     library_path: Option<PathBuf>,
+    /// The folder the person keeps the library in, where they chose one.
+    kept_in: Option<PathBuf>,
+    /// What the library's file held when last read or written here, nothing
+    /// where there was no file: another computer's write shows as a change.
+    on_disk: Option<String>,
+    /// Whether the window was showing last frame, to tell its opening.
+    was_open: bool,
     library: Edited<Folder>,
     library_error: Option<String>,
     /// Why the library's last edits could not be saved: tried again once
@@ -124,9 +135,10 @@ pub struct ToolManager {
 }
 
 impl ToolManager {
-    /// A manager for the user's own library.
-    pub fn new() -> Self {
-        match library_path() {
+    /// A manager for the user's own library, kept in `folder` where they
+    /// chose one.
+    pub fn kept(folder: Option<&Path>) -> Self {
+        let mut m = match library_path_in(folder) {
             Ok(path) => Self::with_library(path),
             Err(e) => {
                 let mut m = Self::with_library(PathBuf::new());
@@ -134,14 +146,16 @@ impl ToolManager {
                 m.library_error = Some(e.to_string());
                 m
             }
-        }
+        };
+        m.kept_in = folder.map(Path::to_path_buf);
+        m
     }
 
     /// A manager for the library at `path`, with the System library in it.
     pub fn with_library(path: PathBuf) -> Self {
-        let (library, library_error) = match Library::load(&path) {
-            Ok(lib) => (lib, None),
-            Err(e) => (Library::default(), Some(e.to_string())),
+        let (library, on_disk, library_error) = match Library::read(&path) {
+            Ok((lib, text)) => (lib, text, None),
+            Err(e) => (Library::default(), None, Some(e.to_string())),
         };
         let mut root = library.root;
         add_system(&mut root);
@@ -149,6 +163,9 @@ impl ToolManager {
             open: false,
             measure: Measure::default(),
             library_path: Some(path),
+            kept_in: None,
+            on_disk,
+            was_open: false,
             library: Edited::new(root),
             library_error,
             library_unsaved: None,
@@ -253,6 +270,11 @@ impl ToolManager {
 
     /// Show the window, if open.
     pub fn show(&mut self, ctx: &egui::Context) {
+        // Opened: another computer may have changed the library since.
+        if self.open && !self.was_open {
+            self.refresh();
+        }
+        self.was_open = self.open;
         if !self.open {
             return;
         }
@@ -462,6 +484,15 @@ impl ToolManager {
                 Level::Err.color()
             };
             ui.add(egui::Label::new(egui::RichText::new(text).color(color)).truncate());
+            // Not read or not saved: read it again, as once a shared folder is
+            // back, or to take what another computer wrote.
+            if level == Level::Err
+                && widgets::button(ui, Variant::Secondary, Size::Sm, None, "Read again")
+                    .on_hover_text("Reads the library from its file. Changes not saved are lost.")
+                    .clicked()
+            {
+                self.reload();
+            }
             if let Some(p) = &self.library_path {
                 ui.label(
                     widgets::mono(short_path(p), theme::TEXT_XS)

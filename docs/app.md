@@ -734,9 +734,21 @@ is seen with what is round it.
 
 ## Tool library
 
-**Tools** opens the per-user library
-(`~/Library/Application Support/camcraft/tools.toml` on macOS, or
-`CAMCRAFT_TOOL_LIBRARY`), which saves itself as you edit. Tools are grouped in
+**Tools** opens the per-user library, which saves itself as you edit. It is
+one file, `tools.toml`, in the person's app-data folder
+(`%APPDATA%\camcraft\data` on Windows, `~/.local/share/camcraft` on Linux,
+`~/Library/Application Support/camcraft` on macOS), or in the folder chosen
+under **Tool library** in Settings, or wherever `CAMCRAFT_TOOL_LIBRARY`
+points, which is over both. The folder chosen may be one several computers
+share: a folder that already holds a library is used as it is, so each
+computer pointed at it has the same tools, and a folder with none gets this
+computer's. Each computer writes the whole file, so the library is never
+written over a file changed since it was read here: the edit stays unsaved,
+the status line says so, and **Read again** takes what the other computer
+wrote (losing what was not saved). The library is also read again, when
+nothing here is unsaved, as its window or a tool picker opens. The arrow
+beside the setting puts the library back in the app-data folder, where the
+file it had there still is. Tools are grouped in
 folders that nest (a folder per machine, say); drag a tool onto a folder, or use
 Move to. Tools carry the detail a cut needs: flutes, lengths, shank, stickout,
 holder, material and vendor, with a scale drawing and per-field checks. A value
