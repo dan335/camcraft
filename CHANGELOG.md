@@ -22,6 +22,27 @@ the same notes at more length.
   have their model's size under their name, X by Y by Z, one copy's; a box
   has its own size and the size of the models it is around or placed against
   above its corners. No program changes.
+- **NC programs: what is a machine's is kept apart from what is cut.** A job
+  has NC programs (`[[output]]` in the job file), one for each machine it is
+  cut on: each says its post, its machine, the work offset each setup is cut
+  at there, the folder its files go into and how they are named (one for each
+  setup or one for each operation, after a name of its own for each setup),
+  and which setups, and which of their operations, it writes. A setup no
+  longer has a post, work offset, programs or machine of its own: it can be
+  cut on any machine, and is generated once for each machine among the NC
+  programs that write it, since the machine can change the moves (a spindle
+  nose kept off the part, feeds from the cut capped by the machine). The job
+  file is format 2; a file of format 1 is read as before, each setup's post,
+  work offset, programs and machine becoming an NC program, so every program
+  it posted is posted again under the same name, byte for byte, and it is
+  saved in format 2. `camcraft job --post` writes each NC program into its own
+  folder and records in the job file what it wrote, so whether its programs
+  are still what the job makes is known whenever the job is opened; `--out
+  DIR` writes them all into one folder and records nothing; `--output NAME`
+  keeps to one NC program. In the app, a setup's Post tab edits the first NC
+  program that writes it, and Post… and Post all… write each setup through it;
+  the app's own place for NC programs comes next
+  ([decision 0075](docs/decisions/0075-nc-programs.md)).
 - **A 3D spiral over several parts cuts a spiral for each.** Where the ground
   above the Bottom is in separate pieces, as two copies of a part on an
   arranged sheet, two models in one setup or two bosses on one part, the 3D

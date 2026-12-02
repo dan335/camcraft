@@ -2,6 +2,11 @@
 
 **Status:** decided, 2026-11-26 · **Milestone:** 0.14.0
 
+> **Amended by [decision 0075](0075-nc-programs.md).** A machine is chosen for
+> an NC program, not a setup: a setup is generated for each machine among the
+> NC programs that write it. It is still copied into the job as described
+> here.
+
 ## Question
 
 A setup names the machine it is cut on: what holds a tool that has no holder

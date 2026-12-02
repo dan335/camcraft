@@ -2,7 +2,7 @@
 
 ## A job file
 
-A job (`.camcraft`, TOML) has three groups.
+A job (`.camcraft`, TOML) has three groups, and its NC programs.
 `examples/rail-jig.camcraft` is the reference job.
 
 - **Models**: design files, referenced by path relative to the job file (with `/`
@@ -29,13 +29,17 @@ A job (`.camcraft`, TOML) has three groups.
   setup share one block
   and see it from each side.
 - **Setups**, in the order they are machined: which models and stocks each
-  includes (by name), its work offset, post, how its programs are written
-  (`programs`, [Posts](#posts)), orientation (the 24 square ways a part
+  includes (by name), orientation (the 24 square ways a part
   sits) and work zero (the model's, a point on the stock or model box, or a point
   picked on a model, plus an offset), and its operations. Everything past layout
   (`core::setup::prepare`) is in the setup's own frame, so strategies, linker,
   simulator and post never see a rotation. With the default orientation and work
-  zero, a run is bit-identical to before setups existed.
+  zero, a run is bit-identical to before setups existed. A setup can be cut on
+  any machine: what is a particular machine's is an NC program's.
+- **NC programs** (`[[output]]`, [NC programs](#nc-programs)): one for each
+  machine the job is cut on, each with its post, its machine, the work offset
+  each setup is cut at there, its folder and how its files are named, and the
+  setups and operations it writes.
 
 **An arranged sheet** (`kind = "arranged"`,
 [decision 0031](decisions/0031-arranged-sheets.md)) is a sheet of a fixed size
@@ -1279,7 +1283,7 @@ running, and says why.
 
 ### Format
 
-A job file says which format it is written in, `version = 1`. What a file of a
+A job file says which format it is written in, `version = 2`. What a file of a
 format means never changes: what it says and, for every setting it leaves out,
 the default that format gives it
 ([decision 0047](decisions/0047-a-saved-job-keeps-its-meaning.md)). Leaving a
@@ -1287,8 +1291,9 @@ setting out is how a job is written by hand, and how the app saves one, which
 writes a setting only when it is not its default; either way it means *this
 format's* default, never a later camcraft's.
 
-So the defaults are part of the format. Format 1's are recorded in
-`crates/camcraft-core/job-defaults/version-1.txt`: what the least a file may
+So the defaults are part of the format. Format 2's are recorded in
+`crates/camcraft-core/job-defaults/version-2.txt`, and format 1's are kept in
+`version-1.txt`: what the least a file may
 say of each thing reads as, every setting of it, each strategy's own among
 them. A test holds the code to the record, so a default cannot change, nor a
 setting be added with one, without saying what files already written mean by
@@ -1305,15 +1310,26 @@ writes the old one wherever the file leaves it out, so the file cuts as it
 did; where a key was renamed or moved, it moves it. The file is not changed:
 the app and `camcraft job` say it was read from its format, and it is written
 in this build's when it is saved. A file of a format newer than this build is
-refused, naming both: open it with a newer camcraft. Format 1 is the first,
-so there are no steps yet; `crates/camcraft-core/src/job/migrate.rs` says how
-one is written.
+refused, naming both: open it with a newer camcraft.
+`crates/camcraft-core/src/job/migrate.rs` says how a step is written.
+
+Format 2 took what was a particular machine's out of the setups into NC
+programs ([decision 0075](decisions/0075-nc-programs.md)). A format-1 file's
+setups said their `post` (`masso` where left out), `wcs` (54), `programs`
+(one per operation where left out) and `machine` (none); read as format 2,
+they become NC programs, one for each different post, machine and `programs`
+among them, in the order the first setup of each comes in, each named after
+its post (a profile file by its name alone; a second of the same name
+numbered, `masso 2`), listing its setups with their work offsets, their files
+named after them, writing them as `programs` said, into the job file's
+folder. Every program a format-1 file posted is posted again under the same
+name, byte for byte.
 
 A saved job says which camcraft wrote it, on the line after its format:
 
 ```toml
-version = 1
-written_by = "camcraft 0.11.0"
+version = 2
+written_by = "camcraft 0.15.0"
 ```
 
 It is for the person reading the file. Nothing reads it for meaning, and no
@@ -1352,9 +1368,9 @@ segments = [
 ]
 ```
 
-A tool without a holder is held by its setup's machine's spindle nose, where the
-setup names a machine. The job keeps its machines as it keeps its tools, a copy
-of what the setup was set up with:
+A tool without a holder is held by the spindle nose of the machine its setup is
+generated for: an NC program's machine ([NC programs](#nc-programs)). The job
+keeps its machines as it keeps its tools, a copy of what it was set up with:
 
 ```toml
 [machines."80 mm ER20 spindle"]
@@ -1366,9 +1382,12 @@ nose = [
   { length = 160.0, diameter = 80.0 },
 ]
 
-[[setup]]
-name = "top"
+[[output]]
+name = "ER20"
 machine = "80 mm ER20 spindle"
+
+[[output.setup]]
+name = "top"
 ```
 
 `holders = true` marks a machine whose tools sit in holders of their own (ISO30,
@@ -1822,19 +1841,30 @@ so it is not shown and not read, and its links and the check use the default,
 # Run and check every setup; nothing is written
 cargo run --release -p camcraft-cli -- job examples/rail-jig.camcraft
 
-# Then write its programs: one per operation, or one per setup that asks
+# Then write its NC programs, each into its own folder
+cargo run --release -p camcraft-cli -- job examples/rail-jig.camcraft --post
+
+# Or all of them into one folder
 cargo run --release -p camcraft-cli -- job examples/rail-jig.camcraft --out out
 ```
 
-`job` options:
+`job` runs each setup once for each machine among the NC programs that write
+it, and once for no machine where none does, and checks each run. Options:
 
 - `--setup NAME` runs only that setup; give it more than once for several.
-- `--profile P` posts every setup with `P` (a builtin name, or a TOML profile's
-  path) instead of each setup's own post.
-- `-o, --out DIR` writes the programs, named `<setup>-NN-<operation>`, one per
-  operation that was made; or, for a setup that says `programs = "per-setup"`,
-  one named `<setup>`, holding every operation that was made
-  ([Posts](#posts)).
+- `--output NAME` keeps to that NC program: only the setups it writes are run,
+  for its machine, and only its files written.
+- `--profile P` posts every NC program with `P` (a builtin name, or a TOML
+  profile's path) instead of each one's own post.
+- `--post` writes each NC program's files into its own folder, as it says
+  ([NC programs](#nc-programs)): one for each setup, `<file>.<ext>`, or one for
+  each operation that was made, `<file>-NN-<operation>.<ext>`, each with its
+  post and the setup's work offset there. It records in the job file what it
+  wrote (each setup's `posted`), saving the file in this build's format; a
+  file written with `--profile` is not the NC program's own, and nothing is
+  recorded.
+- `-o, --out DIR` writes every NC program's files into `DIR` instead of each
+  one's own folder, and records nothing. Not with `--post`.
 - `--force` writes even though a check failed, and says loudly that it did.
 - `--chips` reads the chip each tooth takes on every move and reports it, with
   CC238, CC239 and, where the stock gives its grain, CC240
@@ -1843,8 +1873,11 @@ cargo run --release -p camcraft-cli -- job examples/rail-jig.camcraft --out out
   ([Does the path make sense](#does-the-path-make-sense)); it changes no
   program and makes the run longer.
 
-With `--out`, every setup passes or nothing is written, and every program is
-rendered before any is written: half a job's programs are a trap on the machine.
+With `--post` or `--out`, every setup written passes or nothing is written,
+and every program is rendered before any is written: half a job's programs are
+a trap on the machine. Two files of one name are refused before anything is
+written: two NC programs writing a setup into one folder must name its files
+apart (`file`).
 
 `job` says first which camcraft saved the file, where it says, and, for a file
 of an older format, which it was read from; the file itself is left as it is
@@ -1869,7 +1902,9 @@ A part of one copy is named alone; a copy left out says why (*there is no room
 left for it*, or *it does not fit inside the border at any turn it may take*).
 A sheet that cannot be arranged stops the run, saying why.
 The app's Post goes through the same code (`camcraft_session::plan_posting`), so
-the two write the same files under the same names.
+the two write the same files under the same names. For now the app posts each
+setup through the first NC program that writes it, into a folder it asks for,
+and records nothing.
 
 `post` writes a single finishing operation described with flags (`camcraft post --help`):
 any 3D finishing strategy that needs no picks, `--strategy parallel` unless another
@@ -1904,12 +1939,82 @@ job's tolerance unless given) are alike. A program given is read as a
 Fanuc-style controller (Masso, Haas, Centroid) reads it.
 
 Exit codes: `0` clean, `2` ran with warnings worth reading (or, with `--force`, wrote
-programs that failed a check), `1` a check failed (and, with `--out`, nothing was
-written).
+programs that failed a check), `1` a check failed (and, with `--post` or `--out`,
+nothing was written).
+
+## NC programs
+
+An NC program says everything of one machine
+([decision 0075](decisions/0075-nc-programs.md)): its post, the machine, the
+work offset each setup is cut at there, where its files go and how they are
+named, and the setups and operations it writes. A job has one for each
+machine it is cut on.
+
+```toml
+[[output]]
+name = "Masso"
+post = "masso"
+machine = "80 mm ER20 spindle"
+folder = "nc"
+files = "per-setup"
+
+[[output.setup]]
+name = "top"
+wcs = 54
+file = "top"
+operations = ["rough", "finish"]
+posted = "9f2c…"
+```
+
+- `name`, unique among the job's NC programs.
+- `post` (`masso`): a builtin profile, or a TOML profile file found from the
+  job's folder ([Posts](#posts)).
+- `machine`: one of the job's `[machines.*]`, by name, what its setups are cut
+  on ([Shank, holder and machine](#shank-holder-and-machine)); none where left
+  out.
+- `folder`: where `camcraft job --post` writes its files, relative to the job
+  file or absolute; the job file's folder where left out.
+- `files` (`"per-operation"`): `"per-operation"`, a file for each operation
+  that was made, or `"per-setup"`, one for the whole setup
+  ([One program per setup or per operation](#one-program-per-setup-or-per-operation)).
+- `auto` (off): whether the app posts it as soon as every setup it writes has
+  been generated and passed its checks. The app does not do this yet.
+- `[[output.setup]]`, each setup it writes, in order:
+  - `name`, a setup of the job, listed once;
+  - `wcs` (54), the work offset it is cut at on this machine, 54 to 59;
+  - `file`, what its files are named after (letters, digits and `-`); the
+    setup's name where left out, each character but a letter, a digit or `-`
+    made `-`. Two setups' files may not be named alike in one folder;
+  - `operations`, the operations it writes, by name, in the setup's order
+    whatever the order here; every operation where left out, those added later
+    too;
+  - `posted`, written by `camcraft job --post`: the fingerprint of what decided
+    its files when they were written.
+
+**What decides a setup's files** is fingerprinted, a SHA-256 over it written
+out canonically: the NC program's post (a profile file by its content), its
+machine (by name and as it is) and `files`; the setup's `wcs`, `file` and
+`operations`; the job's tolerance; the setup with its operations up to the last
+one written (each one before it cuts the material it cuts), the tools they
+name, the stocks it starts from, and each model by its file's content, not its
+path or date. Not the camcraft that posted it. An NC program is current when
+every setup it writes has the fingerprint `posted` says, out of date when any
+has another, and not output when none says one; it needs no run, so it is known
+as soon as the job is read (`camcraft_session::fingerprint`).
+
+**A setup is generated for a machine.** The machine changes the moves where an
+operation keeps its shank and holder off the part (its holder mode is not
+`off`) and where adaptive clearing feeds from the cut, and always the holder
+and nose check, the times and the chips. So a setup is generated once for each
+machine among the NC programs that write it, and once for no machine where
+none does; two NC programs on one machine share one run, and an NC program is
+posted only from a run for its own machine.
+
+Tool numbers are the job's, one for each tool, whatever the machine.
 
 ## Posts
 
-A setup's `post` names a builtin profile (`masso`, `masso-inch`, `grbl`,
+An NC program's `post` names a builtin profile (`masso`, `masso-inch`, `grbl`,
 `centroid-avid` or `centroid-avid-inch`, from `crates/camcraft-post/profiles/`)
 or a TOML profile file, found from the job's folder. A profile is a dialect:
 header and footer (where `{name}` is the program's name and `{build}` the
@@ -1955,18 +2060,23 @@ stored `G28` position may be anywhere, so it has none).
 
 ### One program per setup or per operation
 
-A setup's `programs` says how its programs are written:
+An NC program's `files` says how each setup's programs are written, each
+named after the setup's `file`, by default its name:
 
-- `"per-operation"`, what a setup that does not say gets: one program per
-  operation that was made, named `<setup>-NN-<operation>`, each as above.
-- `"per-setup"`: one program for the whole setup, named `<setup>`, holding
+- `"per-operation"`, what an NC program that does not say gets: one program per
+  operation that was made, named `<file>-NN-<operation>`, numbered by its place
+  in the setup, each as above.
+- `"per-setup"`: one program for the whole setup, named `<file>`, holding
   every operation that was made, in order, with the tool changes inside it.
-  A setup made new in the app says this.
+  A job made new in the app says this.
 
 ```toml
-[[setup]]
+[[output]]
+name = "masso"
+files = "per-setup"
+
+[[output.setup]]
 name = "top"
-programs = "per-setup"
 ```
 
 The one program is each operation's own program in order, the header, units,

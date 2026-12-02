@@ -93,11 +93,13 @@ its tool, or where the part and stock sit), and says so. A changed operation
 takes its toolpath with it, and every operation after it, since each cuts what
 the ones before left: the run is cut back to the operations before it, still
 drawn and ready to be kept, and the playhead comes back to their end. A change
-to the part, stock or tolerance takes the whole run. A new setup name, work
-offset or post changes no path, so the paths stay; the setup is out of date
-until it is generated again, since its checks and program depend on those.
-How its programs are written (Programs, on the Post tab) changes nothing it
-cut and leaves it up to date: Post writes them as the setup says now.
+to the part, stock or tolerance takes the whole run. A new setup name, or
+another post for the NC program that writes it, changes no path, so the paths
+stay; the setup is out of date until it is generated again, since its checks
+depend on those. Another machine for that NC program is generated again, since
+the machine can change the moves. Its work offset and how its programs are
+written (on the Post tab, its NC program's) change nothing it cut and leave it
+up to date: Post writes them as the NC program says now.
 
 An arranged sheet is laid out again, off the window's thread, whenever one of
 its settings or parts changes, or a part's model loads or is turned or scaled;
@@ -195,11 +197,15 @@ it.
   - *Position*: orientation (the 24 square ways, with Turn over) and work zero,
     chosen from a small top view of the box with a height, or picked on the part,
     with its offset folded away.
-  - *Post*: work offset, machine profile, Programs (*One for the whole
-    setup*, every operation in one file with the tool changed inside it, or
-    *One per operation*; a setup made new in the app is one for the whole
-    setup, one from a file that does not say is one per operation), and the
-    machine, whose spindle nose
+  - *Post*: the first NC program that writes the setup
+    ([decision 0075](decisions/0075-nc-programs.md)), named above its rows:
+    the setup's work offset there, and the NC program's machine profile,
+    Programs (*One for the whole setup*, every operation in one file with the
+    tool changed inside it, or *One per operation*) and machine, which are
+    every setup's it writes. A job made new in the app has one NC program,
+    for Masso, one for the whole setup, and a setup added is written by the
+    job's first; a setup no NC program writes has *Post it*. The setup is
+    generated for that NC program's machine, whose spindle nose
     holds a tool without a holder of its own. Its list has *Not said*, then
     under a heading each the job's own machines, the person's machine library
     and the System machines; one from the library or the System ones is
@@ -527,10 +533,12 @@ in the Show panel, and work the same way.
 **Post {setup}…** and **Post all…** write the same programs, names and folder
 layout as `camcraft job --out`, all setups or none, from results that are up to
 date, into a folder chosen in the system's folder dialog, which starts in the
-folder last posted into. They ask before replacing files, and a setup that failed a check is posted
-only after ticking "I know why" and pressing Post anyway. Each setup is written
-as its Post tab's Programs says, one file for the whole setup or one per
-operation, and the menu item's hover says which.
+folder last posted into. They replace files of the same names without asking,
+and a setup that failed a check is posted only after ticking "I know why" and
+pressing Post anyway. Each setup is written through the first NC program that
+writes it, as its Post tab shows, one file for the whole setup or one per
+operation, and the menu item's hover says which. Nothing is recorded as
+posted yet.
 
 ## The view
 

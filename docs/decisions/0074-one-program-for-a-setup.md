@@ -4,6 +4,13 @@
 a setup's operations. No program a job already posts moves. · **Milestone:**
 0.15.0
 
+> **Amended by [decision 0075](0075-nc-programs.md).** Whether a setup is
+> written as one program or one for each operation is its NC program's
+> `files`, not the setup's `programs`, and the program is named after the
+> file name the NC program gives the setup, by default the setup's name. A
+> format-1 file's `programs` is carried into the NC program its setup becomes
+> part of, so every program it posted is posted again under the same name.
+
 ## Question
 
 camcraft wrote one program per operation. A setup of a roughing and a
