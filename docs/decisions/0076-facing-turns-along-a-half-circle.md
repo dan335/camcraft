@@ -115,12 +115,29 @@ which the next pass then does not.
 
 The stepover's own engagement is 120° (4.5 of 6 mm). Along X no turn is
 engaged more than a straight pass. At 45° the most a turn is engaged is
-1.2° past the most of any straight pass; at 30° a straight pass meets
-132.8°, 14° more than before (118.8°): which pass, and where along it, was
-not located; the likely place is where a pass starts into the stock after a
-turn that ended nearer it than the old step did. Nothing comes near a
-slot's 180°, and a turn takes at most a third of the material a millimetre
-that a straight pass does.
+1.2° past the most of any straight pass. Nothing comes near a slot's
+180°, and a turn takes at most a third of the material a millimetre that a
+straight pass does.
+
+**Where a straight pass is engaged more.** At 30° a straight pass meets
+132.8°, 14° more than the most before (118.8°). It is each pass that runs
+from a turn on the right down into the stock's bottom edge (131.7°, and
+132.8° on the one that leaves by the corner). The pass beside it, on the
+side already cut, started from its turn at that edge 0.92 mm off the stock
+where it used to start 3.05 off, so it swept only its own strip there, not
+its whole width, and the material between 2.25 and 3 mm across from it is
+left for the next. The next pass takes it as it reaches the edge, with
+material from 48° behind square on its cut side where a pass in the open has
+it from 30°. A 2D model of the material swept along that pass in 0.05 mm
+steps (rim read 0.02 mm inside, which reads every arc about 10° low, the
+same before and after) places it where the tool's centre is 5 to 7 mm short
+of crossing the edge: the arc there 122.5° against 106.5° to 108° before,
+and the material taken 9.33 to 9.61 mm³ a millimetre against 8.72 to 8.98,
+some 7% more over about 2 mm. The pass as a whole takes less, 456 mm³
+against 473. It is real, small
+and at each edge the passes run into at a slant; ending each turn where the
+pass beside it has swept its whole width to the edge would remove it, at
+the cost of turns standing further off the stock still, and is not done.
 
 ## What is not solved
 
