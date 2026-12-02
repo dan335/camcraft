@@ -137,7 +137,7 @@ pub struct App {
     /// What happened outside any job: a file that would not open.
     log: Vec<(Level, String)>,
     /// Programs rendered and waiting on [`Prompt::Post`], for job `doc`.
-    post_plan: Option<(DocId, Posting)>,
+    post_plan: Option<(DocId, PathBuf, Posting)>,
     /// Job `doc`, to be saved at a path the file dialog never asked about,
     /// waiting on [`Prompt::Replace`]: see [`file_dialog::SaveTo::AskFirst`].
     replace: Option<(DocId, PathBuf)>,
@@ -471,7 +471,7 @@ impl App {
                     doc.arranged(seq, key, result, outlines);
                 }
             }
-            (Task::Post, Reply::Planned(planned)) => self.planned(ctx, id, *planned),
+            (Task::Post { dir }, Reply::Planned(planned)) => self.planned(ctx, id, dir, *planned),
             (Task::Write { dir, refused }, Reply::Written(written)) => {
                 self.written(id, (&dir, &refused), written);
             }
@@ -969,8 +969,9 @@ impl App {
                         Some(_) => camcraft_session::fs::relative_path(&doc.dir(), path),
                         None => path.display().to_string(),
                     };
-                    if let Some(s) = doc.setup_mut(&setup) {
-                        s.post = post;
+                    // The post of the NC program its Post tab shows.
+                    if let Some(o) = doc.job.outputs.iter_mut().find(|o| o.includes(&setup)) {
+                        o.post = post;
                     }
                 }
             }

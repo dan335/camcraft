@@ -187,13 +187,17 @@ mod tests {
 
     use super::*;
 
-    /// The job files kept in the repository: the examples and the fixtures.
-    const JOBS: [&str; 5] = [
+    /// The job files kept in the repository: the examples, written in this
+    /// build's format, and the fixtures, kept in format 1 so that every
+    /// program held from them is posted from a file read from format 1.
+    const JOBS: [&str; 7] = [
         "examples/rail-jig.camcraft",
         "examples/sheet.camcraft",
         "fixtures/jobs/ops-3d.camcraft",
         "fixtures/jobs/passes.camcraft",
         "fixtures/jobs/dish.camcraft",
+        "fixtures/jobs/grain.camcraft",
+        "fixtures/jobs/slotted.camcraft",
     ];
 
     fn repo(path: &str) -> std::path::PathBuf {
@@ -215,15 +219,19 @@ mod tests {
         assert_eq!(read_job(&path).unwrap(), job);
     }
 
-    /// Every job file kept reads, is saved as it was written before saved
-    /// jobs said who saved them but for that one line, after the format,
-    /// and reads back the same, every setting of it.
+    /// Every job file kept reads, each of format 1 as this build's; is
+    /// saved, in this build's format, as it was written before saved jobs
+    /// said who saved them but for that one line, after the format; and
+    /// reads back the same, every setting of it, of this build's format.
     #[test]
     fn every_kept_job_saves_as_before_but_for_who_saved_it() {
         let line = format!("written_by = \"{BUILD}\"\n");
         for path in JOBS {
             let file = open_job(&repo(path)).unwrap();
-            assert_eq!(file.read_from, None, "{path}");
+            let format_one = path.starts_with("fixtures/");
+            assert_eq!(file.read_from, format_one.then_some(1), "{path}");
+            file.job.validate().unwrap();
+            assert!(!file.job.outputs.is_empty(), "{path}");
             assert_eq!(
                 file.job.written_by.as_str(),
                 None,
@@ -242,6 +250,7 @@ mod tests {
             );
             assert_eq!(saved.replacen(&line, "", 1), before, "{path}");
             let again = parse_job_file(&saved, path).unwrap();
+            assert_eq!(again.read_from, None, "{path}");
             assert_eq!(again.job.written_by.as_str(), Some(BUILD));
             // Every setting, compared by what it prints, not by equality,
             // which takes no notice of who saved it.
@@ -370,9 +379,10 @@ mod tests {
         Ok(())
     }
 
+    /// The made-up format 0, then this build's own formats.
     const WITH_FORMAT_ZERO: Formats<'static> = Formats {
         oldest: 0,
-        steps: &[zero_to_one],
+        steps: &[zero_to_one, migrate::FORMATS.steps[0]],
     };
 
     /// A file of an older format is read through its steps as this build's

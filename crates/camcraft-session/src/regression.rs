@@ -25,7 +25,7 @@ use camcraft_post::readback;
 use camcraft_sim::stock::{Stock, VerifyReport};
 
 use crate::compare::figures;
-use crate::{Ran, load_models, models_of, program, run_setup, setup_profile};
+use crate::{Ran, load_models, models_of, program, run_setup, setup_post};
 
 mod ops_2d;
 mod ops_3d;
@@ -110,9 +110,8 @@ pub(crate) fn measure(job: &Job, ran: &Ran, op: &str) -> Measured {
         .unwrap_or_else(|| panic!("no operation {op} ran"));
     let made = &ran.result.operations[index];
     let material = ran.result.keyframes[index + 1].unpack().unwrap();
-    let setup = &job.setups[0];
-    let profile = setup_profile(setup, here(), None).unwrap();
-    let (text, _) = program(made, setup.wcs, &profile, op).unwrap();
+    let (profile, wcs) = setup_post(job, 0, ran.machine.as_deref(), here()).unwrap();
+    let (text, _) = program(made, wcs, &profile, op).unwrap();
     dump(job, op, &text);
     let posted = figures(&readback::read(&text).unwrap());
     let verify = material.verify(&ran.result.part, ran.result.verify_budget, LEFTOVER_LIMIT);

@@ -10,8 +10,9 @@
 //! - the one engine path ([`run_setup`]),
 //! - the one set of checks ([`checks`]) and the one verification policy
 //!   ([`gate`]): no program from a setup with a failure among them,
-//! - and how a program is named, rendered and written ([`plan_posting`],
-//!   [`program_name`], [`setup_program_name`]).
+//! - and how an NC program's files are named, rendered and written
+//!   ([`plan_posting`], [`program_name`], [`setup_program_name`]), and whether
+//!   they are still what the job makes ([`fingerprint`]).
 //!
 //! Position in the dependency DAG: depends on every library crate, and only the two
 //! binaries depend on it. It says nothing about how anything is shown. It returns
@@ -24,6 +25,7 @@ pub mod checks;
 pub mod chips;
 pub mod compare;
 mod error;
+pub mod fingerprint;
 mod finish;
 pub mod fs;
 #[cfg(test)]
@@ -57,8 +59,9 @@ pub use model::{
     units_of,
 };
 pub use post::{
-    Posting, Program, builtin_posts, load_profile, plan_posting, program, program_name,
-    program_spec, setup_profile, setup_program, setup_program_name, write_posting,
+    Posted, Posting, Program, builtin_posts, load_profile, output_folder, output_profile,
+    plan_posting, program, program_name, program_spec, setup_post, setup_program,
+    setup_program_name, write_posting,
 };
 pub use run::{
     LaidOut, Passed, Ran, Underway, check_runnable, gate, run_setup, run_setup_on,

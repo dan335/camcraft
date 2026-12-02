@@ -1,5 +1,6 @@
 //! A setup: how the part sits on the machine, where its work zero is, and what
-//! it machines.
+//! it machines. What is a particular machine's, its post, work offset and
+//! the machine itself, is an NC program's ([`super::NcProgram`]).
 
 use serde::{Deserialize, Serialize};
 
@@ -18,20 +19,6 @@ pub struct Setup {
     /// The job's stocks this setup starts from, by name.
     #[serde(default)]
     pub stocks: Vec<String>,
-    /// Work offset, 54 for `G54`.
-    #[serde(default = "default_wcs")]
-    pub wcs: u8,
-    /// The post processor: a built-in name, or a profile file relative to the job.
-    #[serde(default = "default_post")]
-    pub post: String,
-    /// How its programs are written: one per operation, or one for the whole
-    /// setup with the tools changed inside it.
-    #[serde(default, skip_serializing_if = "is_default")]
-    pub programs: Programs,
-    /// The machine it is cut on, one of the job's, by name: what holds a tool
-    /// that has no holder of its own. None where it is not said.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub machine: Option<String>,
     /// Which model directions become the machine's Z and X.
     #[serde(default, skip_serializing_if = "is_default")]
     pub orientation: Orientation,
@@ -50,10 +37,6 @@ impl Setup {
             name: name.into(),
             models: Vec::new(),
             stocks: Vec::new(),
-            wcs: default_wcs(),
-            post: default_post(),
-            programs: Programs::default(),
-            machine: None,
             orientation: Orientation::default(),
             origin: Origin::default(),
             operations: Vec::new(),
@@ -81,30 +64,6 @@ impl Setup {
         }
         *self != before
     }
-}
-
-/// How a setup's programs are written.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Programs {
-    /// One program per operation, each named for its setup and operation: what
-    /// a setup that does not say gets.
-    #[default]
-    PerOperation,
-    /// One program for the whole setup, named for it, holding every operation
-    /// in order, the tool changed inside it where the next operation's is
-    /// another ([decision 0074]).
-    ///
-    /// [decision 0074]: ../../../../docs/decisions/0074-one-program-for-a-setup.md
-    PerSetup,
-}
-
-fn default_wcs() -> u8 {
-    54
-}
-
-fn default_post() -> String {
-    "masso".into()
 }
 
 /// Where a setup's work zero is.

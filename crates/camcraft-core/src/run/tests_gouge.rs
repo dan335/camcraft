@@ -144,6 +144,7 @@ fn checked(job: &Job, part: TriMesh, plans: &[Plan]) -> Checked {
     let result = run_prepared_planned(
         job,
         0,
+        None,
         &prepared,
         &bodies,
         plans,

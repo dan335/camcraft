@@ -1,0 +1,200 @@
+use std::path::PathBuf;
+
+use super::*;
+use crate::{parse_job, read_job, write_job};
+
+/// A folder of the test's own, emptied.
+fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "camcraft-fingerprint-{}-{name}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// A model file's bytes, written by the test, so its fingerprint is the same
+/// wherever the test runs.
+const PART: &[u8] = b"solid part\nendsolid part\n";
+
+/// The example job, its model a file of [`PART`] in `dir`, and a third
+/// operation after its two that its NC program does not write.
+fn job_in(dir: &Path) -> Job {
+    std::fs::write(dir.join("part.stl"), PART).unwrap();
+    let text = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/rail-jig.camcraft"),
+    )
+    .unwrap()
+    .replace("../fixtures/step/sled_base.step", "part.stl")
+    .replace("path = \"part.stl\"", "path = \"part.stl\"\nunits = \"mm\"");
+    let mut job = parse_job(&text, "rail-jig").unwrap();
+    let mut last = job.setups[0].operations[1].clone();
+    last.name = "again".into();
+    job.setups[0].operations.push(last);
+    job.outputs[0].setups[0].operations = Some(vec!["rough".into(), "finish".into()]);
+    job.validate().unwrap();
+    job
+}
+
+fn of(job: &Job, dir: &Path) -> String {
+    let output = &job.outputs[0];
+    fingerprint(job, output, &output.setups[0], dir).unwrap()
+}
+
+/// A job unchanged has the same fingerprint after it is saved and read
+/// again, and the same on every system and in every session: the one held
+/// here.
+#[test]
+fn an_unchanged_job_keeps_its_fingerprint() {
+    let dir = scratch("unchanged");
+    let job = job_in(&dir);
+    let first = of(&job, &dir);
+    assert_eq!(first.len(), 64);
+    assert_eq!(of(&job, &dir), first);
+    let path = dir.join("again.camcraft");
+    write_job(&path, &job).unwrap();
+    let again = read_job(&path).unwrap();
+    assert_eq!(of(&again, &dir), first);
+    // A model file written again as it was, a newer file of the same
+    // content, and the job's files moved together to another folder: the
+    // same.
+    std::fs::write(dir.join("part.stl"), PART).unwrap();
+    assert_eq!(of(&job, &dir), first);
+    let moved = scratch("unchanged-moved");
+    let moved_job = job_in(&moved);
+    assert_eq!(of(&moved_job, &moved), first);
+    // The model under another name, the job naming it there: the same.
+    std::fs::rename(moved.join("part.stl"), moved.join("renamed.stl")).unwrap();
+    let mut renamed = moved_job.clone();
+    renamed.models[0].path = "renamed.stl".into();
+    assert_eq!(of(&renamed, &moved), first);
+    // What it is, held, so a fingerprint taken another way, or on another
+    // system, is caught.
+    assert_eq!(
+        first, "a1cb25e3fc3bc6c241b782a56c5065ae15ccc89594be8780cdc57a59af86af2b",
+        "the fingerprint of the example job moved: if what goes into it changed on \
+         purpose, change WHAT, so none recorded before reads as current"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&moved);
+}
+
+/// An operation the NC program writes, changed, changes the fingerprint; so
+/// does one before it, which cuts the material it cuts, and its tool. One
+/// after the last it writes, which changes nothing it writes, does not.
+#[test]
+fn what_is_written_decides_the_fingerprint() {
+    let dir = scratch("decides");
+    let job = job_in(&dir);
+    let first = of(&job, &dir);
+
+    let mut changed = job.clone();
+    changed.setups[0].operations[1].passes.stepover = 1.25;
+    assert_ne!(of(&changed, &dir), first, "an operation written");
+
+    let mut changed = job.clone();
+    changed.outputs[0].setups[0].operations = Some(vec!["finish".into()]);
+    let finish_only = of(&changed, &dir);
+    assert_ne!(finish_only, first, "which operations are written");
+    changed.setups[0].operations[0].passes.stepover = 2.5;
+    assert_ne!(
+        of(&changed, &dir),
+        finish_only,
+        "an operation before one written, not written itself"
+    );
+
+    let mut changed = job.clone();
+    let tool = changed.setups[0].operations[0].tool.clone().unwrap();
+    changed.tools.get_mut(&tool).unwrap().rpm += 1000;
+    assert_ne!(of(&changed, &dir), first, "the tool of one written");
+
+    let mut changed = job.clone();
+    changed.setups[0].operations[2].passes.stepover = 0.5;
+    changed.setups[0].operations[2].name = "polish".into();
+    assert_eq!(of(&changed, &dir), first, "one after the last written");
+
+    type Change<'a> = (&'a str, &'a dyn Fn(&mut Job));
+    let changes: [Change<'_>; 7] = [
+        ("the work offset", &|j| j.outputs[0].setups[0].wcs = 55),
+        ("the file name", &|j| {
+            j.outputs[0].setups[0].file = Some("other".into());
+        }),
+        ("the post", &|j| j.outputs[0].post = "grbl".into()),
+        ("one file or several", &|j| {
+            j.outputs[0].files = camcraft_core::job::Files::PerSetup;
+        }),
+        ("the tolerance", &|j| j.tolerance = 0.04),
+        ("the stock", &|j| {
+            j.stocks[0].spec = camcraft_core::job::StockSpec::AroundModels {
+                models: Vec::new(),
+                margin: [3.0; 3],
+                below: 0.0,
+            };
+        }),
+        ("the work zero", &|j| {
+            j.setups[0].origin = camcraft_core::job::Origin::stock_corner();
+        }),
+    ];
+    for (what, change) in changes {
+        let mut changed = job.clone();
+        change(&mut changed);
+        assert_ne!(of(&changed, &dir), first, "{what}");
+    }
+
+    // The machine: named, and what it is.
+    let mut changed = job.clone();
+    changed.machines.insert("router".into(), Default::default());
+    changed.outputs[0].machine = Some("router".into());
+    let on_router = of(&changed, &dir);
+    assert_ne!(on_router, first, "a machine");
+    changed.machines.get_mut("router").unwrap().fastest_feed = Some(5000.0);
+    assert_ne!(of(&changed, &dir), on_router, "what the machine is");
+
+    // Whether it is written of its own accord, or recorded as posted, is not
+    // what is written.
+    let mut changed = job.clone();
+    changed.outputs[0].auto = true;
+    changed.outputs[0].setups[0].posted = Some("anything".into());
+    changed.outputs[0].name = "renamed".into();
+    assert_eq!(of(&changed, &dir), first);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A model's file changed on disk changes the fingerprint, though the job
+/// is the same; one that cannot be read has none.
+#[test]
+fn a_model_file_changed_changes_the_fingerprint() {
+    let dir = scratch("model");
+    let job = job_in(&dir);
+    let first = of(&job, &dir);
+    std::fs::write(dir.join("part.stl"), b"solid part\n\nendsolid part\n").unwrap();
+    assert_ne!(of(&job, &dir), first);
+    std::fs::write(dir.join("part.stl"), PART).unwrap();
+    assert_eq!(of(&job, &dir), first);
+    std::fs::remove_file(dir.join("part.stl")).unwrap();
+    let output = &job.outputs[0];
+    assert!(fingerprint(&job, output, &output.setups[0], &dir).is_err());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// An NC program is not output until it is recorded as posted, current
+/// while what it writes is unchanged, out of date when that changes, naming
+/// the setup, and current again when the change is undone.
+#[test]
+fn an_nc_program_stands_by_its_fingerprints() {
+    let dir = scratch("standing");
+    let mut job = job_in(&dir);
+    let stands = |job: &Job| standing(job, &job.outputs[0], &dir);
+    assert_eq!(stands(&job), Standing::NotOutput);
+    job.outputs[0].setups[0].posted = Some(of(&job, &dir));
+    assert_eq!(stands(&job), Standing::Current);
+    let before = job.clone();
+    job.setups[0].operations[1].passes.feed = 1000.0;
+    assert_eq!(stands(&job), Standing::OutOfDate(vec!["top".into()]));
+    job = before;
+    assert_eq!(stands(&job), Standing::Current);
+    std::fs::write(dir.join("part.stl"), b"solid other\nendsolid other\n").unwrap();
+    assert_eq!(stands(&job), Standing::OutOfDate(vec!["top".into()]));
+    let _ = std::fs::remove_dir_all(&dir);
+}

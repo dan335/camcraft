@@ -51,6 +51,7 @@ use camcraft_session::{Model, SessionError, write_job};
 use crate::worker::DocId;
 
 pub use arrange::{ArrangeKey, SheetNow};
+pub(crate) use edit::write_new_setup;
 pub use edit::{Wanted, is_stl};
 use history::Step;
 
@@ -295,6 +296,7 @@ impl Document {
         let mut setup = edit::fresh_setup("Setup 1");
         setup.stocks = vec!["Stock 1".into()];
         job.setups.push(setup);
+        edit::write_new_setup(&mut job, "Setup 1");
         let mut doc = Self::opened(id, None, job);
         doc.selection = Selection::Setup("Setup 1".into());
         doc
@@ -581,14 +583,18 @@ impl Document {
 }
 
 /// `job`'s paths, found from `from`, written from `to`: its models' files, and
-/// its setups' machine profiles that are files rather than built in.
+/// its NC programs' machine profiles that are files rather than built in, and
+/// their folders.
 fn rebase(job: &mut Job, from: &Path, to: &Path) {
     // A box has no file to find.
     for m in job.models.iter_mut().filter(|m| m.box_size.is_none()) {
         m.path = moved(&m.path, from, to);
     }
-    for s in &mut job.setups {
-        s.post = moved_post(&s.post, from, to);
+    for o in &mut job.outputs {
+        o.post = moved_post(&o.post, from, to);
+        if let Some(folder) = &mut o.folder {
+            *folder = moved(folder, from, to);
+        }
     }
 }
 
@@ -597,7 +603,7 @@ fn moved(path: &str, from: &Path, to: &Path) -> String {
     relative_path(to, &resolve(from, path))
 }
 
-/// A setup's machine profile, `post`, moved as [`moved`] moves a path when it
+/// An NC program's machine profile, `post`, moved as [`moved`] moves a path when it
 /// names a file, and as it is when it names one built in.
 fn moved_post(post: &str, from: &Path, to: &Path) -> String {
     let builtin = camcraft_session::builtin_posts().any(|b| b.eq_ignore_ascii_case(post));

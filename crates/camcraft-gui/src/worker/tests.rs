@@ -108,7 +108,7 @@ fn a_run_through_the_worker_matches_the_session_directly() {
     assert_eq!(a.verify.compared, b.verify.compared);
     assert_eq!(a.is_clean(), b.is_clean());
     // Its toolpaths come laid out for drawing, as the run made them.
-    let drawn = Scene::build(&job, &job.setups[0], a);
+    let drawn = Scene::build(&job, &job.setups[0], job.first_machine(0), a);
     assert_eq!(scene.segments, drawn.segments);
     assert!(!scene.segments.is_empty());
 
@@ -119,9 +119,11 @@ fn a_run_through_the_worker_matches_the_session_directly() {
     worker.start(
         &ctx,
         7,
-        Task::Post,
+        Task::Post { dir: dir.clone() },
         Request::Post {
-            setups: vec![(job.setups[0].clone(), ran.clone())],
+            job: Box::new(job.clone()),
+            outputs: job.outputs.clone(),
+            runs: vec![(0, ran.machine.clone(), ran.clone())],
             job_dir: job_dir(&path),
             dir: dir.clone(),
         },
@@ -130,9 +132,16 @@ fn a_run_through_the_worker_matches_the_session_directly() {
         panic!("expected programs");
     };
     let plan = (*planned).unwrap();
-    let direct =
-        camcraft_session::plan_posting(&[(&job.setups[0], &ran)], &job_dir(&path), &dir, None)
-            .unwrap();
+    let outputs: Vec<_> = job.outputs.iter().collect();
+    let direct = camcraft_session::plan_posting(
+        &job,
+        &outputs,
+        &|_, _| Some(&ran),
+        &job_dir(&path),
+        Some(&dir),
+        None,
+    )
+    .unwrap();
     let files: Vec<(PathBuf, String)> = plan
         .programs
         .iter()

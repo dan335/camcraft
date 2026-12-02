@@ -21,9 +21,8 @@ directories.workspace     = true
 thiserror.workspace       = true
 rayon.workspace           = true
 csv.workspace             = true
-
-[dev-dependencies]
-# The golden tests hold whole programs by their SHA-256 (src/golden.rs).
+# An NC program's fingerprint (src/fingerprint.rs), and the golden tests'
+# hashes (src/golden.rs).
 sha2 = "0.10"
 
 [lints]

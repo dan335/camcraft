@@ -77,9 +77,94 @@ impl Formats<'_> {
     }
 }
 
-/// The steps from each older format to the next, oldest first. Format 1 is
-/// the first, so there are none yet.
-const STEPS: &[Step] = &[];
+/// The steps from each older format to the next, oldest first.
+const STEPS: &[Step] = &[setups_to_nc_programs];
+
+/// Format 1 to 2: what was a particular machine's moved out of the setups
+/// into NC programs ([`super::NcProgram`]).
+///
+/// A format-1 setup said its post (`masso` where left out), its work offset
+/// (54), how its programs were written (`programs`, one per operation where
+/// left out) and the machine it was cut on (none). The setups become NC
+/// programs, one for each different post, machine and `programs` among them,
+/// in the order the first setup of each comes in, each named after its post,
+/// a profile file by its name without the folder or the extension, and a
+/// second of the same name given a number (`masso 2`). Each lists its setups
+/// with their work offsets, their files named after them, as they were, and
+/// writes them all as the old `programs` said, into the job file's folder
+/// (format 1 said no folder: each was asked for when posting). So every
+/// program is written as it was, under the same name.
+fn setups_to_nc_programs(file: &mut toml::Table) -> Result<(), String> {
+    if file.contains_key("output") {
+        return Err("a format-1 job has no `output`".into());
+    }
+    // Each NC program: what it is (post, machine, programs), and its setups.
+    type Key = (String, Option<String>, Option<String>);
+    let mut programs: Vec<(Key, Vec<toml::Table>)> = Vec::new();
+    for setup in setups_mut(file) {
+        let name = setup
+            .get("name")
+            .and_then(toml::Value::as_str)
+            .ok_or("a setup has no name")?
+            .to_string();
+        let text = |setup: &mut toml::Table, key: &str| -> Result<Option<String>, String> {
+            match setup.remove(key) {
+                None => Ok(None),
+                Some(toml::Value::String(v)) => Ok(Some(v)),
+                Some(_) => Err(format!("setup '{name}': `{key}` is not text")),
+            }
+        };
+        let post = text(setup, "post")?.unwrap_or_else(|| super::DEFAULT_POST.into());
+        let machine = text(setup, "machine")?;
+        let how = text(setup, "programs")?;
+        let mut entry = toml::Table::new();
+        entry.insert("name".into(), name.clone().into());
+        if let Some(wcs) = setup.remove("wcs") {
+            entry.insert("wcs".into(), wcs);
+        }
+        let key = (post, machine, how);
+        match programs.iter_mut().find(|(k, _)| *k == key) {
+            Some((_, setups)) => setups.push(entry),
+            None => programs.push((key, vec![entry])),
+        }
+    }
+    let mut names: Vec<String> = Vec::new();
+    let mut outputs = Vec::new();
+    for ((post, machine, how), setups) in programs {
+        let after = std::path::Path::new(&post)
+            .file_stem()
+            .map_or_else(|| post.clone(), |s| s.to_string_lossy().into_owned());
+        let name = (1..)
+            .map(|n| {
+                if n == 1 {
+                    after.clone()
+                } else {
+                    format!("{after} {n}")
+                }
+            })
+            .find(|n| !names.contains(n))
+            .unwrap_or_default();
+        names.push(name.clone());
+        let mut output = toml::Table::new();
+        output.insert("name".into(), name.into());
+        output.insert("post".into(), post.into());
+        if let Some(machine) = machine {
+            output.insert("machine".into(), machine.into());
+        }
+        if let Some(how) = how {
+            output.insert("files".into(), how.into());
+        }
+        output.insert(
+            "setup".into(),
+            toml::Value::Array(setups.into_iter().map(toml::Value::Table).collect()),
+        );
+        outputs.push(toml::Value::Table(output));
+    }
+    if !outputs.is_empty() {
+        file.insert("output".into(), toml::Value::Array(outputs));
+    }
+    Ok(())
+}
 
 /// Every format this build reads, from format 1 to [`JOB_VERSION`].
 pub const FORMATS: Formats<'static> = Formats {
@@ -303,6 +388,86 @@ mod tests {
                 build: JOB_VERSION
             })
         );
+    }
+
+    /// Format 1's setups become NC programs: one for each post, machine and
+    /// `programs` among them, in order, named after the post, a second of the
+    /// same name numbered; each setup listed with its work offset, its files
+    /// named after it.
+    #[test]
+    fn format_one_setups_become_nc_programs() {
+        let mut f = file(
+            "version = 1\n\
+             [[setup]]\nname = \"top\"\nwcs = 55\n\
+             [[setup]]\nname = \"bottom\"\npost = \"masso\"\nprograms = \"per-setup\"\n\
+             [[setup]]\nname = \"side\"\nmachine = \"router\"\n\
+             [[setup]]\nname = \"end\"\npost = \"machines/my-mill.toml\"\n\
+             [[setup]]\nname = \"again\"\nwcs = 56\n",
+        );
+        assert_eq!(migrate(&mut f), Ok(Some(1)));
+        assert_eq!(f["version"].as_integer(), Some(2));
+        // Each NC program's name, and its setups' names and work offsets.
+        type Written = Vec<(String, Vec<(String, Option<i64>)>)>;
+        let outputs: Written = f["output"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|o| {
+                let setups = o["setup"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|s| {
+                        (
+                            s["name"].as_str().unwrap().to_string(),
+                            s.get("wcs").and_then(toml::Value::as_integer),
+                        )
+                    })
+                    .collect();
+                (o["name"].as_str().unwrap().to_string(), setups)
+            })
+            .collect();
+        let s = |n: &str, w: Option<i64>| (n.to_string(), w);
+        assert_eq!(
+            outputs,
+            [
+                (
+                    "masso".into(),
+                    vec![s("top", Some(55)), s("again", Some(56))]
+                ),
+                ("masso 2".into(), vec![s("bottom", None)]),
+                ("masso 3".into(), vec![s("side", None)]),
+                ("my-mill".into(), vec![s("end", None)]),
+            ]
+        );
+        let o = f["output"].as_array().unwrap();
+        assert_eq!(o[1]["files"].as_str(), Some("per-setup"));
+        assert_eq!(o[2]["machine"].as_str(), Some("router"));
+        assert_eq!(o[3]["post"].as_str(), Some("machines/my-mill.toml"));
+        assert!(o[0].get("files").is_none() && o[0].get("machine").is_none());
+        for setup in setups_mut(&mut f) {
+            for key in ["post", "wcs", "programs", "machine"] {
+                assert!(!setup.contains_key(key), "{key} left in {setup:?}");
+            }
+        }
+        // Read as a job, every setting is where format 2 has it.
+        let job: crate::job::Job = toml::Value::Table(f).try_into().unwrap();
+        assert_eq!(job.outputs.len(), 4);
+        assert_eq!(job.outputs[0].setups[0].wcs, 55);
+        assert_eq!(job.outputs[0].setups[0].file_name(), "top");
+        assert_eq!(job.outputs[1].files, crate::job::Files::PerSetup);
+        assert_eq!(job.outputs[1].setups[0].wcs, 54);
+
+        // A job with no setups has no NC programs; one that is not text is
+        // refused.
+        let mut f = file("version = 1\ntolerance = 0.02\n");
+        assert_eq!(migrate(&mut f), Ok(Some(1)));
+        assert!(!f.contains_key("output"));
+        let mut f = file("version = 1\n[[setup]]\nname = \"s\"\npost = 3\n");
+        assert!(matches!(
+            migrate(&mut f),
+            Err(JobError::Migration { from: 1, at: 1, .. })
+        ));
     }
 
     /// An old default is kept only where the file leaves it out, the tables

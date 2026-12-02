@@ -31,7 +31,7 @@ fn keeps_up() {
 
 /// The lego brick, roughed with a quarter-inch flat.
 const LEGO: &str = r#"
-version = 1
+version = 2
 tolerance = 0.05
 [tools.rough-6-flat]
 kind = "flat"
@@ -185,7 +185,7 @@ fn a_cut_is_shaded_as_it_is_cut() {
     let ran = run_setup_zero(&job, &dir);
     let result = &ran.result;
     let setup = &job.setups[0];
-    let scene = Scene::build(&job, setup, result);
+    let scene = Scene::build(&job, setup, job.first_machine(0), result);
     let replay = Replay::new(&job, setup, result).unwrap();
     let mut live = Live::new(&replay, CHECKPOINT_BYTES).unwrap();
     let (part, budget) = (&result.part, result.verify_budget);
@@ -243,7 +243,7 @@ fn keeps_up_on(job: &Job, dir: &std::path::Path) {
     let ran = run_setup_zero(&job, dir);
     let result = &ran.result;
     let setup = &job.setups[0];
-    let scene = Scene::build(&job, setup, result);
+    let scene = Scene::build(&job, setup, job.first_machine(0), result);
     let replay = Replay::new(&job, setup, result).unwrap();
     let mut live = Live::new(&replay, CHECKPOINT_BYTES).unwrap();
     let (part, budget) = (&result.part, result.verify_budget);

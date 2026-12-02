@@ -82,7 +82,7 @@ pub(super) fn ringed(rings: &[(&dyn Fn(f64) -> f64, f64)], faces: &[u32], base: 
 /// Its 4 mm ball, a stepover of 0.8 inside out from the floor's edge, the
 /// floor avoided, down to a millimetre above the base.
 const JOB: &str = r#"
-version = 1
+version = 2
 tolerance = 0.05
 
 [tools.ball]

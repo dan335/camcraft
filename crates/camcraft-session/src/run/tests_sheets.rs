@@ -342,8 +342,7 @@ fn a_pick_on_a_part_of_copies_cuts_every_copy() {
     assert_eq!(bored.holes, 6, "two holes on each of three copies");
 
     let dir = std::env::temp_dir().join("camcraft-sheet-copies");
-    let posting =
-        crate::plan_posting(&[(&job.setups[0], &ran)], Path::new("."), &dir, None).unwrap();
+    let posting = crate::test_support::plan_one(&job, &ran, &dir).unwrap();
     assert!(posting.refused.is_empty(), "{:?}", posting.refused);
     assert_eq!(posting.programs.len(), 2);
     assert!(!dir.exists(), "planning writes nothing");
@@ -443,6 +442,7 @@ fn twenty_copies_timed() {
         let result = run_prepared_planned(
             &job,
             0,
+            None,
             &prepared,
             &bodies,
             &plans,

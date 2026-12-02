@@ -241,7 +241,7 @@ impl App {
     }
 
     /// Post programs although something stands in the way: setups that did not
-    /// pass their checks, or files that would be replaced.
+    /// pass their checks. An NC program replaces its own files without asking.
     fn post_prompt(
         &mut self,
         ui: &mut egui::Ui,
@@ -249,20 +249,16 @@ impl App {
         then: &mut Option<Answer>,
         done: &mut bool,
     ) {
-        let Some((id, plan)) = self.post_plan.as_ref() else {
+        let Some((id, dir, plan)) = self.post_plan.as_ref() else {
             *done = true;
             return;
         };
         let title = format!(
             "Post {} program(s) to {}?",
             plan.programs.len(),
-            plan.dir.display()
+            dir.display()
         );
-        let go = if plan.refused.is_empty() {
-            "Replace and post"
-        } else {
-            "Post anyway"
-        };
+        let go = "Post anyway";
         let id = *id;
         // Ticked in the body, read in the footer.
         let anyway = std::cell::Cell::new(self.post_anyway);
@@ -290,19 +286,6 @@ impl App {
                     ui.checkbox(&mut ticked, "I know why, and want these programs anyway");
                     anyway.set(ticked);
                 }
-                if !plan.overwrites.is_empty() {
-                    ui.label("These files are there already, and will be replaced:");
-                    for p in plan.overwrites.iter().take(8) {
-                        let name = p.file_name().map(|n| n.to_string_lossy().into_owned());
-                        ui.monospace(name.unwrap_or_default());
-                    }
-                    if plan.overwrites.len() > 8 {
-                        ui.label(widgets::hint_text(format!(
-                            "and {} more",
-                            plan.overwrites.len() - 8
-                        )));
-                    }
-                }
             },
             |ui| {
                 let allowed = plan.refused.is_empty() || anyway.get();
@@ -312,8 +295,8 @@ impl App {
                 if go.clicked() {
                     let ctx = ctx.clone();
                     *then = Some(Box::new(move |app: &mut Self| {
-                        if let Some((_, plan)) = app.post_plan.take() {
-                            app.write_post(&ctx, id, plan);
+                        if let Some((_, dir, plan)) = app.post_plan.take() {
+                            app.write_post(&ctx, id, dir, plan);
                         }
                     }));
                 }

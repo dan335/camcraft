@@ -134,12 +134,15 @@ impl Finding {
 ///
 /// `prepared` is the setup as it was laid out, from `bodies`, its models, and
 /// `arrangement` where its sheets laid their parts; `setup` is its index in
-/// `job`; `operations` are what the run made, with what was `worked` out of
-/// each, one for each in order ([`Worked::all`]); `model_warnings` are the
-/// models' own, reported as they are.
+/// `job`, generated for `machine`, by name, where it was for one;
+/// `operations` are what the run made, with what was `worked` out of each, one
+/// for each in order ([`Worked::all`]); `model_warnings` are the models' own,
+/// reported as they are.
+#[allow(clippy::too_many_arguments)]
 pub fn check(
     job: &Job,
     setup: usize,
+    machine: Option<&str>,
     (prepared, bodies, arrangement): (&Prepared, &Bodies<'_>, &Arrangement),
     (operations, worked): (&[OperationResult], &[Worked]),
     verify: &VerifyReport,
@@ -166,11 +169,8 @@ pub fn check(
     let meant = MeantPart::of(job, setup, prepared, bodies, operations);
     // The machine, where the job says how it moves: CC236 and CC237, and the
     // speeds the chips are worked out at.
-    let machine = job
-        .setups
-        .get(setup)
-        .and_then(|s| crate::timing::motion_of(job, s))
-        .map(|(name, _)| name);
+    let resolution = crate::sense::resolution_of(job, setup, machine);
+    let machine = crate::timing::motion_of(job, machine).map(|(name, _)| name);
     // Only what has paths: an operation left out of the run has nothing to check.
     let per_op: Vec<Group> = operations
         .par_iter()
@@ -203,12 +203,7 @@ pub fn check(
             if let Some(spec) = spec
                 && let Some(sense) = crate::sense::sense_of(op, spec, worked.planned.as_ref())
             {
-                findings.extend(crate::sense::findings(
-                    &op.path,
-                    spec,
-                    &sense,
-                    job.setups.get(setup).and_then(crate::sense::resolution_of),
-                ));
+                findings.extend(crate::sense::findings(&op.path, spec, &sense, resolution));
             }
             Group {
                 op: Some(i),

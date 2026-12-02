@@ -55,7 +55,7 @@ fn leftover_deepens_with_what_is_left() {
 fn the_picture_counts_what_the_verdict_counts() {
     let job: Job = toml::from_str(
             r#"
-version = 1
+version = 2
 tolerance = 0.1
 [tools.flat]
 kind = "flat"

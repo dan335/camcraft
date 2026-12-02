@@ -178,9 +178,12 @@ fn run_setup_controlled(
     job.check_common()?;
     job.check_setup(index)?;
     let prepared = threads.install(|| crate::setup::prepare(job, index, bodies))?;
+    // For the machine of the first NC program that writes it, as the app shows it.
+    let machine = job.machine(job.first_machine(index));
     let result = run_prepared_planned(
         job,
         index,
+        machine,
         &prepared,
         bodies,
         &[],
@@ -296,8 +299,14 @@ pub(crate) fn same_on_one_and_eight(job: &Job, bodies: &Bodies<'_>) -> SetupResu
 const PLANNING: f64 = 0.85;
 
 /// Run every operation of setup `index` against its block of material, already
-/// laid out in its frame, telling `progress` what it starts on and each
-/// operation as it is made ([`Progress`]), and `control` how far each has got.
+/// laid out in its frame, on `machine`, where it is cut on one: its spindle
+/// nose holds a tool that has no holder of its own, and how fast it moves
+/// caps feeds worked out from the cut. A setup is generated for a machine,
+/// not with one of its own: what is a machine's is an NC program's
+/// ([`crate::job::NcProgram`]).
+///
+/// It tells `progress` what it starts on and each operation as it is made
+/// ([`Progress`]), and `control` how far each has got.
 /// The job must have been checked. `bodies` are the models it was laid out
 /// from, where picked faces and edges are found.
 ///
@@ -322,6 +331,7 @@ const PLANNING: f64 = 0.85;
 pub fn run_prepared_planned(
     job: &Job,
     index: usize,
+    machine: Option<&Machine>,
     prepared: &Prepared,
     bodies: &Bodies<'_>,
     plans: &[Plan],
@@ -359,7 +369,7 @@ pub fn run_prepared_planned(
         bounds: (lo, hi),
         blocks: &blocks,
         heights: &ctx,
-        machine: job.machine_for(setup),
+        machine,
         // The grain lies in the stock's XY, turned as the setup turns it.
         grain: setup
             .stocks
@@ -473,8 +483,9 @@ struct Shared<'a> {
     bounds: (DVec2, DVec2),
     blocks: &'a [(DVec2, DVec2, f64)],
     heights: &'a HeightContext,
-    /// The setup's machine, where it names one: its spindle nose holds a
-    /// tool that has no holder of its own, or on a tool changer stands above one.
+    /// The machine it is generated for, where there is one: its spindle nose
+    /// holds a tool that has no holder of its own, or on a tool changer
+    /// stands above one.
     machine: Option<&'a Machine>,
     /// A unit vector along its stock's grain in its level, where the stock
     /// gives one and the setup looks down on its top or its bottom.

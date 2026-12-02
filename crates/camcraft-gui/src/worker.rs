@@ -21,7 +21,7 @@ use std::sync::{Arc, OnceLock};
 
 use camcraft_core::arrange::{Arrangement, Outlines, arrange};
 use camcraft_core::control::{Control, Stopped};
-use camcraft_core::job::{Job, ModelDef, Setup, Transform};
+use camcraft_core::job::{Job, ModelDef, NcProgram, Transform};
 use camcraft_core::run::{Plan, RunError, Stage};
 use camcraft_core::setup::Prepared;
 use camcraft_core::threads::Threads;
@@ -70,7 +70,10 @@ pub enum Task {
         seq: u64,
     },
     /// Rendering programs, to write them or ask first.
-    Post,
+    Post {
+        /// Where to.
+        dir: PathBuf,
+    },
     /// Writing programs rendered.
     Write {
         /// Where to.
@@ -142,11 +145,15 @@ pub enum Request {
         /// The setup, as laid out, shared with the window.
         prepared: Arc<Prepared>,
     },
-    /// Render the programs of setups into a folder, writing nothing, as
-    /// [`plan_posting`] does.
+    /// Render the programs NC programs write of setups into a folder,
+    /// writing nothing, as [`plan_posting`] does.
     Post {
-        /// Each setup, as it ran, with what running it made.
-        setups: Vec<(Setup, Ran)>,
+        /// The job.
+        job: Box<Job>,
+        /// The NC programs, each with the setups it is to write.
+        outputs: Vec<NcProgram>,
+        /// Each setup's run, by its place and the machine it ran for.
+        runs: Vec<(usize, Option<String>, Ran)>,
         /// The job's folder, where a machine profile that is a file is found.
         job_dir: PathBuf,
         /// Where the programs go.
@@ -318,13 +325,15 @@ fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
             let scene_of = |ran: &Ran| {
                 job.setups
                     .get(setup)
-                    .map(|s| Scene::build(&job, s, &ran.result))
+                    .map(|s| Scene::build(&job, s, ran.machine.as_deref(), &ran.result))
                     .unwrap_or_default()
             };
             let ran = run_threads().and_then(|threads| {
+                // For the machine of the first NC program that writes it.
                 run_setup_watched(
                     &job,
                     setup,
+                    job.first_machine(setup),
                     &refs,
                     &plans,
                     laid_out,
@@ -353,12 +362,26 @@ fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
             }))
         }
         Request::Post {
-            setups,
+            job,
+            outputs,
+            runs,
             job_dir,
             dir,
         } => {
-            let setups: Vec<(&Setup, &Ran)> = setups.iter().map(|(s, r)| (s, r)).collect();
-            Reply::Planned(Box::new(plan_posting(&setups, &job_dir, &dir, None)))
+            let outputs: Vec<&NcProgram> = outputs.iter().collect();
+            let run_of = |i: usize, m: Option<&str>| {
+                runs.iter()
+                    .find(|(j, n, _)| *j == i && n.as_deref() == m)
+                    .map(|(.., ran)| ran)
+            };
+            Reply::Planned(Box::new(plan_posting(
+                &job,
+                &outputs,
+                &run_of,
+                &job_dir,
+                Some(&dir),
+                None,
+            )))
         }
         Request::Write { posting } => Reply::Written(write_posting(&posting)),
     }

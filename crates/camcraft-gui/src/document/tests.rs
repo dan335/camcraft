@@ -4,7 +4,7 @@
 use super::run::SetupInputs;
 use super::*;
 use camcraft_core::control::Control;
-use camcraft_core::job::{Origin, Preset, Programs, StrategySpec, ToolSpec};
+use camcraft_core::job::{Files, Origin, Preset, StrategySpec, ToolSpec};
 use camcraft_core::run::{Plan, RunError, Stage};
 use camcraft_session::Ran;
 use glam::DVec3;
@@ -22,7 +22,7 @@ fn start(doc: &mut Document, name: &str) -> u64 {
 
 fn ran_zero(job: &Job, dir: &Path) -> Result<(Ran, Scene), SessionError> {
     let ran = crate::test_jobs::run_setup_zero(job, dir);
-    let scene = Scene::build(job, &job.setups[0], &ran.result);
+    let scene = Scene::build(job, &job.setups[0], job.first_machine(0), &ran.result);
     Ok((ran, scene))
 }
 
@@ -249,31 +249,40 @@ fn a_new_job_is_one_setup_from_one_stock() {
     assert!(doc.job.check_common().is_ok());
 }
 
-/// A setup made new in the app is posted as one program, and its file says
-/// so; a setup read from a file that does not say is posted one program per
-/// operation, and saved without saying.
+/// A new job is posted by one NC program, for Masso, as one program for each
+/// setup, and its file says so; a setup added, or a copy of one, is written
+/// by it too, the copy as the original is; a setup renamed or removed is
+/// carried through it, as an operation is. A job read from a file that does
+/// not say is posted one program per operation, and saved without saying.
 #[test]
 fn a_new_setup_is_one_program_and_a_file_keeps_its_own() {
     let mut doc = Document::untitled(1);
-    assert_eq!(doc.job.setups[0].programs, Programs::PerSetup);
+    assert_eq!(doc.job.outputs.len(), 1);
+    assert_eq!(doc.job.outputs[0].files, Files::PerSetup);
+    assert!(doc.job.outputs[0].includes("Setup 1"));
     let added = doc.add_setup();
-    assert_eq!(doc.setup(&added).unwrap().programs, Programs::PerSetup);
+    assert!(doc.job.outputs[0].includes(&added));
+    doc.job.outputs[0].setups[0].wcs = 56;
+    let copy = doc.duplicate_setup("Setup 1").unwrap();
+    assert_eq!(doc.job.outputs[0].setup(&copy).unwrap().wcs, 56);
     let text = camcraft_session::job_text(&doc.job).unwrap();
-    assert_eq!(
-        text.matches("programs = \"per-setup\"").count(),
-        2,
-        "{text}"
-    );
+    assert_eq!(text.matches("files = \"per-setup\"").count(), 1, "{text}");
+    assert_eq!(text.matches("[[output.setup]]").count(), 3, "{text}");
+    doc.rename_setup(&added, "renamed").unwrap();
+    assert!(doc.job.outputs[0].includes("renamed"));
+    doc.remove_setup(&copy);
+    assert!(!doc.job.outputs[0].includes(&copy));
+    doc.job.check_outputs().unwrap();
 
     let read = example();
     assert!(
         read.job
-            .setups
+            .outputs
             .iter()
-            .all(|s| s.programs == Programs::PerOperation)
+            .all(|o| o.files == Files::PerOperation)
     );
     let text = camcraft_session::job_text(&read.job).unwrap();
-    assert!(!text.contains("programs"), "{text}");
+    assert!(!text.contains("files"), "{text}");
 }
 
 #[test]
@@ -340,20 +349,22 @@ fn models_are_added_and_saved_relative() {
     // files.
     std::fs::create_dir_all(dir.join("jobs/machines")).unwrap();
     std::fs::write(dir.join("jobs/machines/mine.toml"), "").unwrap();
-    doc.job.setups[0].post = "../machines/mine.toml".into();
+    doc.job.outputs[0].post = "../machines/mine.toml".into();
+    doc.job.outputs[0].folder = Some("../nc".into());
     doc.checkpoint();
     doc.job.setups[0].name = "renamed".into();
     doc.checkpoint();
     doc.save_to(&dir.join("jobs/third.camcraft")).unwrap();
-    assert_eq!(doc.job.setups[0].post, "machines/mine.toml");
+    assert_eq!(doc.job.outputs[0].post, "machines/mine.toml");
+    assert_eq!(doc.job.outputs[0].folder.as_deref(), Some("nc"));
     doc.undo();
-    assert_eq!(doc.job.setups[0].post, "machines/mine.toml");
+    assert_eq!(doc.job.outputs[0].post, "machines/mine.toml");
     doc.undo();
     assert_eq!(doc.job.models[0].path, "../models/part.step");
-    doc.job.setups[0].post = "masso".into();
+    doc.job.outputs[0].post = "masso".into();
     doc.save_to(&dir.join("jobs/deeper/fourth.camcraft"))
         .unwrap();
-    assert_eq!(doc.job.setups[0].post, "masso");
+    assert_eq!(doc.job.outputs[0].post, "masso");
 }
 
 /// A new job with its model loaded from a folder beside where it is then saved:
@@ -760,10 +771,10 @@ fn a_changed_operation_takes_its_toolpath_with_it() {
     doc.invalidate_changed_operations();
     assert_eq!(ops_of(&doc, "upper"), 2, "a renamed setup cuts the same");
     doc.rename_setup("upper", "top").unwrap();
-    doc.job.setups[0].wcs = 55;
+    doc.job.outputs[0].setups[0].wcs = 55;
     doc.invalidate_changed_operations();
     assert_eq!(ops(&doc), 2, "a work offset changes no path");
-    doc.job.setups[0].wcs = 54;
+    doc.job.outputs[0].setups[0].wcs = 54;
 
     // The finish changed: the roughing stands, the finish is gone, and what
     // the timeline marks goes with it.
@@ -1097,6 +1108,7 @@ fn a_material_changed_reads_the_run_again_keeping_every_path() {
     let ran = run_setup_watched(
         &doc.job,
         0,
+        doc.job.first_machine(0),
         &models_of(&loaded),
         &plans,
         LaidOut::Nothing,
@@ -1106,7 +1118,12 @@ fn a_material_changed_reads_the_run_again_keeping_every_path() {
     )
     .unwrap();
     assert!(ran.result.operations.iter().all(|o| o.made == Made::Kept));
-    let scene = Scene::build(&doc.job, &doc.job.setups[0], &ran.result);
+    let scene = Scene::build(
+        &doc.job,
+        &doc.job.setups[0],
+        doc.job.first_machine(0),
+        &ran.result,
+    );
     doc.finished(seq, Ok((ran, scene)));
     assert_ne!(doc.status("top"), Status::Stale);
     assert_eq!(paths(&doc), before, "no path moves");
@@ -1707,19 +1724,27 @@ fn results_know_when_they_are_out_of_date() {
     // A tool no operation of this setup uses does not matter to it.
     doc.job.tools.insert("spare".into(), ToolSpec::default());
     assert!(same(&doc));
-    // What decides where the part and stock sit matters, and so does a tool
-    // an operation names going missing.
-    doc.job.setups[0].wcs = 55;
+    // The machine it is generated for matters, and what decides where the
+    // part and stock sit, and a tool an operation names going missing.
+    doc.job.machines.insert("router".into(), Default::default());
+    doc.job.outputs[0].machine = Some("router".into());
     assert!(!same(&doc));
-    doc.job.setups[0].wcs = 54;
-    // How its programs are written cuts nothing otherwise.
-    let programs = doc.job.setups[0].programs;
-    doc.job.setups[0].programs = match programs {
-        Programs::PerSetup => Programs::PerOperation,
-        Programs::PerOperation => Programs::PerSetup,
+    doc.job.outputs[0].machine = None;
+    assert!(same(&doc));
+    // Its post changes what its checks note; its work offset and how its
+    // programs are written cut nothing otherwise.
+    doc.job.outputs[0].post = "grbl".into();
+    assert!(!same(&doc));
+    doc.job.outputs[0].post = "masso".into();
+    doc.job.outputs[0].setups[0].wcs = 55;
+    let files = doc.job.outputs[0].files;
+    doc.job.outputs[0].files = match files {
+        Files::PerSetup => Files::PerOperation,
+        Files::PerOperation => Files::PerSetup,
     };
     assert!(same(&doc));
-    doc.job.setups[0].programs = programs;
+    doc.job.outputs[0].setups[0].wcs = 54;
+    doc.job.outputs[0].files = files;
     doc.job.tolerance = 0.1;
     assert!(!same(&doc));
     doc.job.tolerance = 0.05;
@@ -1810,7 +1835,7 @@ fn a_scene_cut_back_is_the_one_built_for_what_is_left() {
         super::setup_state::keep_first(&mut cut, kept);
         let mut result = ran.result.clone();
         result.operations.truncate(kept);
-        let built = Scene::build(job, &job.setups[0], &result);
+        let built = Scene::build(job, &job.setups[0], job.first_machine(0), &result);
         assert_eq!(cut.segments, built.segments, "{kept} kept");
         assert_eq!(cut.steep, built.steep, "{kept} kept");
         assert_eq!(cut.role_counts, built.role_counts, "{kept} kept");
@@ -1964,7 +1989,12 @@ fn what_a_run_has_made_so_far_shows_at_once() {
     first.result.operations.truncate(1);
     first.result.keyframes.truncate(2);
     first.finished = false;
-    let scene = Scene::build(&doc.job, &doc.job.setups[0], &first.result);
+    let scene = Scene::build(
+        &doc.job,
+        &doc.job.setups[0],
+        doc.job.first_machine(0),
+        &first.result,
+    );
     doc.so_far(seq, first, scene);
     assert_eq!(doc.status("top"), Status::Running);
     assert!(matches!(

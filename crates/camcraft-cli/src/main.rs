@@ -11,22 +11,23 @@
 //! therefore come from the same path, move for move.
 //!
 //! Every run is checked ([`camcraft_session::checks`]), and the list is printed.
-//! `job` without `--out` stops there: it runs and checks, and writes nothing.
+//! `job` without `--post` or `--out` stops there: it runs and checks, and writes
+//! nothing.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use camcraft_core::control::Control;
 use camcraft_core::job::{
-    Job as JobSpec, LengthUnit, ModelDef, Passes, Setup, StrategySpec, ToolKind,
+    Job as JobSpec, LengthUnit, ModelDef, NcProgram, Passes, StrategySpec, ToolKind,
 };
 use camcraft_core::threads::Threads;
 use camcraft_session::checks::{Checks, Level};
 use camcraft_session::fs::{job_dir, write_atomically};
 use camcraft_session::{
     FinishSpec, LaidOut, Model, Models, Passed, Program, Ran, SessionError, gate, load_model,
-    load_models, load_profile, models_of, open_job, plan_posting, program, run_setup_watched,
-    setup_profile, single_operation, units_of, write_posting,
+    load_models, load_profile, models_of, open_job, output_profile, plan_posting, program,
+    run_setup_watched, single_operation, units_of, write_job, write_posting,
 };
 use clap::{Parser, Subcommand, ValueEnum};
 
@@ -52,12 +53,17 @@ enum Command {
     /// part among them, because a file that can reach a machine should have been
     /// checked against material and not merely against geometry.
     Post(PostArgs),
-    /// Run a job file: its setups, each with its own models, stock and post.
+    /// Run a job file: its setups, each with its own models and stock, and
+    /// write its NC programs.
     ///
     /// A setup's operations run in order against one block of material, each
-    /// reading what the last one left. Every setup is checked and the findings
-    /// printed. With `--out`, writes one program per operation, named after its
-    /// setup, and refuses to write any unless every setup passed its checks.
+    /// reading what the last one left. A setup is generated once for each
+    /// machine among the NC programs that write it, and once for no machine
+    /// where none does. Every run is checked and the findings printed. With
+    /// `--post`, each NC program writes its files into its own folder, as it
+    /// says: one for each setup or one for each operation, with its post and
+    /// work offsets; with `--out`, all of them into one folder instead. No
+    /// file is written unless every setup written passed its checks.
     Job(JobArgs),
     /// Cut any G-code program from the same stock as one of a job's operations
     /// and compare it with camcraft's own program for it.
@@ -97,18 +103,29 @@ struct JobArgs {
     job: PathBuf,
 
     /// Run only this setup, by name. Give it more than once for several; without
-    /// it, every setup runs.
+    /// it, every setup runs, or every setup `--output` writes.
     #[arg(long = "setup")]
     setups: Vec<String>,
 
-    /// Machine profile for every setup, instead of each setup's own post: a
-    /// builtin name, or a path to a TOML profile.
+    /// Keep to this NC program, by name: only it is run for, and written.
+    /// Without it, every NC program is.
+    #[arg(long)]
+    output: Option<String>,
+
+    /// Machine profile for every NC program, instead of each one's own post:
+    /// a builtin name, or a path to a TOML profile.
     #[arg(long)]
     profile: Option<String>,
 
-    /// Directory to write programs into: one file per operation, or one for
-    /// the whole setup where the setup says `programs = "per-setup"`. Without
-    /// it, the setups are run and checked, and nothing is written.
+    /// Write each NC program's files into its own folder, as it says, and
+    /// record in the job file what was written, so the app can say whether
+    /// they are still what the job makes. Without it or `--out`, the setups
+    /// are run and checked, and nothing is written.
+    #[arg(long, conflicts_with = "out")]
+    post: bool,
+
+    /// Write every NC program's files into this folder instead of each one's
+    /// own. Nothing is recorded in the job file.
     #[arg(short, long)]
     out: Option<PathBuf>,
 
@@ -442,6 +459,7 @@ fn log_notes(name: Option<&str>, model: &Model) {
 fn execute(
     job: &JobSpec,
     setup: usize,
+    machine: Option<&str>,
     models: &Models<'_>,
     threads: &Threads,
     chips: bool,
@@ -453,6 +471,7 @@ fn execute(
     let ran = run_setup_watched(
         job,
         setup,
+        machine,
         models,
         &[],
         LaidOut::Nothing,
@@ -539,12 +558,19 @@ fn read_job_saying(path: &Path) -> Result<JobSpec, SessionError> {
 }
 
 fn job(args: JobArgs, threads: &Threads) -> Fallible<usize> {
-    let job = read_job_saying(&args.job)?;
+    let mut job = read_job_saying(&args.job)?;
     let job_dir = job_dir(&args.job);
+    job.check_outputs()?;
 
-    let chosen: Vec<usize> = if args.setups.is_empty() {
-        (0..job.setups.len()).collect()
-    } else {
+    // The NC programs it keeps to.
+    let outputs: Vec<&NcProgram> = match &args.output {
+        Some(name) => vec![
+            job.output(name)
+                .ok_or_else(|| SessionError::NoOutput(name.clone()))?,
+        ],
+        None => job.outputs.iter().collect(),
+    };
+    let chosen: Vec<usize> = if !args.setups.is_empty() {
         args.setups
             .iter()
             .map(|name| {
@@ -554,16 +580,45 @@ fn job(args: JobArgs, threads: &Threads) -> Fallible<usize> {
                     .ok_or_else(|| format!("the job has no setup called '{name}'"))
             })
             .collect::<Result<_, _>>()?
+    } else if args.output.is_some() {
+        (0..job.setups.len())
+            .filter(|&i| {
+                job.setups
+                    .get(i)
+                    .is_some_and(|s| outputs.iter().any(|o| o.includes(&s.name)))
+            })
+            .collect()
+    } else {
+        (0..job.setups.len()).collect()
     };
     if chosen.is_empty() {
-        return Err("the job has no setups".into());
+        return Err("the job has no setups to run".into());
+    }
+    // What is written: each NC program kept to, of the setups chosen.
+    let writing = args.post || args.out.is_some();
+    let written: Vec<NcProgram> = outputs
+        .iter()
+        .map(|o| {
+            let mut o = (*o).clone();
+            o.setups.retain(|s| {
+                chosen
+                    .iter()
+                    .filter_map(|&i| job.setups.get(i))
+                    .any(|x| x.name == s.name)
+            });
+            o
+        })
+        .filter(|o| !o.setups.is_empty())
+        .collect();
+    if writing && written.is_empty() {
+        return Err("no NC program writes the setups chosen: nothing to write".into());
     }
 
     // The machine profiles first, when writing: a wrong one should not cost a
     // whole run.
-    if args.out.is_some() {
-        for setup in chosen.iter().filter_map(|&i| job.setups.get(i)) {
-            setup_profile(setup, &job_dir, args.profile.as_deref())?;
+    if writing {
+        for o in &written {
+            output_profile(o, &job_dir, args.profile.as_deref())?;
         }
     }
 
@@ -578,38 +633,88 @@ fn job(args: JobArgs, threads: &Threads) -> Fallible<usize> {
     }
     let models = models_of(&loaded);
 
-    let mut runs = Vec::with_capacity(chosen.len());
+    // Each setup once for each machine among the NC programs kept to that
+    // write it, or once for no machine where none does.
+    let mut runs: Vec<((usize, Option<String>), Ran)> = Vec::new();
     for &i in &chosen {
-        runs.push((i, execute(&job, i, &models, threads, args.chips)?));
+        let Some(name) = job.setups.get(i).map(|s| s.name.as_str()) else {
+            continue;
+        };
+        let mut machines: Vec<Option<&str>> = Vec::new();
+        for o in outputs.iter().filter(|o| o.includes(name)) {
+            let m = o.machine.as_deref();
+            if !machines.contains(&m) {
+                machines.push(m);
+            }
+        }
+        if machines.is_empty() {
+            machines.push(None);
+        }
+        for machine in machines {
+            let ran = execute(&job, i, machine, &models, threads, args.chips)?;
+            runs.push(((i, machine.map(str::to_string)), ran));
+        }
     }
 
-    for (i, ran) in &runs {
+    for ((i, machine), ran) in &runs {
         let name = job.setups.get(*i).map_or("setup", |s| s.name.as_str());
-        report_checks(&format!("setup {name}"), &ran.checks);
+        let title = match machine {
+            Some(m) => format!("setup {name} on machine '{m}'"),
+            None => format!("setup {name}"),
+        };
+        report_checks(&title, &ran.checks);
     }
 
-    if let Some(dir) = &args.out {
-        // Every setup passes, or no program is written: half a job's programs are
-        // a trap on the machine.
-        for (_, ran) in &runs {
-            check_gate(
-                ran,
-                args.force,
-                "bash scripts/run.sh JOB, to open it in the app",
-            )?;
+    if writing {
+        // Every setup written passes, or no program is written: half a job's
+        // programs are a trap on the machine.
+        for ((i, machine), ran) in &runs {
+            let Some(name) = job.setups.get(*i).map(|s| s.name.as_str()) else {
+                continue;
+            };
+            if written
+                .iter()
+                .any(|o| o.includes(name) && o.machine == *machine)
+            {
+                check_gate(
+                    ran,
+                    args.force,
+                    "bash scripts/run.sh JOB, to open it in the app",
+                )?;
+            }
         }
         // Everything is rendered before anything is written.
-        let setups: Vec<(&Setup, &Ran)> = runs
-            .iter()
-            .filter_map(|(i, ran)| Some((job.setups.get(*i)?, ran)))
-            .collect();
-        let posting = plan_posting(&setups, &job_dir, dir, args.profile.as_deref())?;
+        let refs: Vec<&NcProgram> = written.iter().collect();
+        let run_of = |i: usize, m: Option<&str>| {
+            runs.iter()
+                .find(|((j, n), _)| *j == i && n.as_deref() == m)
+                .map(|(_, ran)| ran)
+        };
+        let posting = plan_posting(
+            &job,
+            &refs,
+            &run_of,
+            &job_dir,
+            args.out.as_deref(),
+            args.profile.as_deref(),
+        )?;
         write_posting(&posting)?;
         posting.programs.iter().for_each(report_program);
+        // What was written, recorded where it was the NC programs' own.
+        if args.post {
+            if posting.record(&mut job) {
+                write_job(&args.job, &job)?;
+                tracing::info!("recorded what was posted in {}", args.job.display());
+            } else if args.profile.is_some() {
+                tracing::info!(
+                    "written with --profile, not each NC program's own post: nothing recorded"
+                );
+            }
+        }
     }
 
     let failed: usize = runs.iter().map(|(_, r)| r.checks.failures().count()).sum();
-    if args.out.is_none() && failed > 0 {
+    if !writing && failed > 0 {
         return Err(format!("{failed} check(s) failed").into());
     }
     // Written anyway with --force, a failed check is still worth reading.
@@ -645,7 +750,16 @@ fn compare(args: CompareArgs, threads: &Threads) -> Fallible<usize> {
         .install(|| load_models(&job, &job_dir, &[setup]))
         .map_err(explain)?;
     let models = models_of(&loaded);
-    let ran = execute(&job, setup, &models, threads, false)?;
+    // For the machine of the first NC program that writes it, and compared
+    // with its program as that one posts it.
+    let ran = execute(
+        &job,
+        setup,
+        job.first_machine(setup),
+        &models,
+        threads,
+        false,
+    )?;
     let name = job.setups.get(setup).map_or("setup", |s| s.name.as_str());
     report_checks(&format!("setup {name}"), &ran.checks);
 
@@ -768,7 +882,7 @@ fn post(args: PostArgs, threads: &Threads) -> Fallible<usize> {
     let profile = load_profile(&args.profile, None)?;
     let (job, model) = threads.install(|| flag_job(&args).map_err(|e| e.to_string()))?;
     let models: Models<'_> = [("model", &model)].into_iter().collect();
-    let ran = execute(&job, 0, &models, threads, false)?;
+    let ran = execute(&job, 0, job.first_machine(0), &models, threads, false)?;
     report_checks("post", &ran.checks);
     check_gate(
         &ran,
@@ -793,6 +907,8 @@ fn post(args: PostArgs, threads: &Threads) -> Fallible<usize> {
         op: op.name.clone(),
         profile: profile.name.clone(),
         report,
+        output: "post".into(),
+        setup: "finish".into(),
     });
     Ok(ran.warnings.len() + ran.checks.failures().count())
 }

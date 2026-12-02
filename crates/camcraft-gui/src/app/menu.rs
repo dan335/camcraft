@@ -1,7 +1,7 @@
 //! The top of the window and the window with no job: the menu bar, the job tabs,
 //! and the start screen.
 
-use camcraft_core::job::Programs;
+use camcraft_core::job::Files;
 use eframe::egui;
 
 use super::post::post_blocker;
@@ -138,8 +138,8 @@ impl App {
         let mut post = None;
         if let Some(name) = doc.active.clone() {
             let why = post_blocker(doc, std::slice::from_ref(&name));
-            let how = match doc.setup(&name).map(|s| s.programs) {
-                Some(Programs::PerSetup) => {
+            let how = match doc.job.outputs_of(&name).next().map(|o| o.files) {
+                Some(Files::PerSetup) => {
                     "write it into a folder as one program, every operation in it (its Post tab chooses)"
                 }
                 _ => "write its programs into a folder, one per operation (its Post tab chooses)",

@@ -56,7 +56,11 @@ fn a_library_tool_is_a_job_tool() {
     );
     lib.save(&path).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
-    let job: Job = toml::from_str(&format!("version = 1\n{text}")).unwrap();
+    let job: Job = toml::from_str(&format!(
+        "version = {}\n{text}",
+        camcraft_core::job::JOB_VERSION
+    ))
+    .unwrap();
     job.check_common().unwrap();
     assert_eq!(job.tools["fl"], lib.root.tools["fl"]);
 }

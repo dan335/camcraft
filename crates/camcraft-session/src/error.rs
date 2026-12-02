@@ -142,6 +142,14 @@ pub enum SessionError {
         /// Why.
         source: Box<SessionError>,
     },
+    /// Something went wrong posting one NC program.
+    #[error("NC program '{output}': {source}")]
+    InOutput {
+        /// The NC program's name.
+        output: String,
+        /// Why.
+        source: Box<SessionError>,
+    },
     /// A program, or the folder for it, could not be written.
     #[error("cannot write {path}: {source}")]
     ProgramWrite {
@@ -161,6 +169,21 @@ pub enum SessionError {
         /// The one that would replace it.
         second: String,
     },
+    /// An NC program writes a setup that has not been generated for its
+    /// machine.
+    #[error("setup '{setup}' has not been generated {machine} for NC program '{output}'")]
+    NotGenerated {
+        /// The NC program.
+        output: String,
+        /// The setup.
+        setup: String,
+        /// For which machine, as it is said: "for machine 'router'", "for no
+        /// machine".
+        machine: String,
+    },
+    /// There is no NC program of that name.
+    #[error("the job has no NC program called '{0}'")]
+    NoOutput(String),
     /// The job did not verify, and nobody insisted.
     #[error("verification failed")]
     Refused,

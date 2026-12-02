@@ -347,6 +347,7 @@ fn a_watched_run_tells_what_it_has_made_so_far() {
     let ran = run_setup_watched(
         &job,
         0,
+        job.first_machine(0),
         &models,
         &[],
         LaidOut::Nothing,
@@ -388,6 +389,7 @@ fn a_watched_run_stopped_ends_stopped_with_what_it_made_told() {
     let err = run_setup_watched(
         &job,
         0,
+        job.first_machine(0),
         &models,
         &[],
         LaidOut::Nothing,
@@ -503,8 +505,8 @@ fn pocket_edges(z: f64) -> Vec<camcraft_core::job::FeatureRef> {
 /// How many arcs `op`'s program has, written for `setup` of `job`.
 fn arcs_in(job: &Job, setup: usize, op: &camcraft_core::run::OperationResult) -> (usize, String) {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let profile = crate::setup_profile(&job.setups[setup], dir, None).unwrap();
-    let (program, _) = crate::program(op, 54, &profile, &op.name).unwrap();
+    let (profile, wcs) = crate::setup_post(job, setup, job.first_machine(setup), dir).unwrap();
+    let (program, _) = crate::program(op, wcs, &profile, &op.name).unwrap();
     let arcs = program
         .lines()
         .filter(|l| l.contains("G2") || l.contains("G3"))

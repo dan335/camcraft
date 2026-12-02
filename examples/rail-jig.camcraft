@@ -7,7 +7,7 @@
 # against a thicker blank without editing a number, and still reads correctly in six
 # months. Absolute values are available but have to be asked for.
 
-version = 1
+version = 2
 tolerance = 0.05
 
 [tools.rough-6-flat]
@@ -39,8 +39,6 @@ margin = [2.0, 2.0, 3.0]
 name = "top"
 models = ["sled_base"]
 stocks = ["block"]
-wcs = 54
-post = "masso"
 
 [[setup.operation]]
 name = "rough"
@@ -61,3 +59,14 @@ angle = 0.0
 # short of that, and leaves it.
 passes = { stepover = 1.5, feed = 2400.0, holder = { mode = "trim" } }
 heights = { clearance = { ref = "stock-top", offset = 8.0 } }
+
+# What the machine is told: one NC program, posted for Masso. It writes the
+# setup at work offset G54, a program for each operation, into this file's
+# folder.
+[[output]]
+name = "masso"
+post = "masso"
+
+[[output.setup]]
+name = "top"
+wcs = 54

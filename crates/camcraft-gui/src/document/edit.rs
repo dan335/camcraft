@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use camcraft_core::job::{
-    LengthUnit, Machine, ModelDef, Operation, Origin, Programs, Setup, StockDef, StockSpec,
-    StrategySpec, ToolSpec,
+    DEFAULT_POST, Files, Job, LengthUnit, Machine, ModelDef, NcProgram, Operation, Origin,
+    OutputSetup, Setup, StockDef, StockSpec, StrategySpec, ToolSpec,
 };
 use camcraft_geom::bvh::MeshBvh;
 use camcraft_session::fs::relative_path;
@@ -417,6 +417,7 @@ impl Document {
             .map(|s| vec![s.name.clone()])
             .unwrap_or_default();
         self.job.setups.push(setup);
+        write_new_setup(&mut self.job, &name);
         self.show(&name);
         name
     }
@@ -431,6 +432,18 @@ impl Document {
         );
         let new = copy.name.clone();
         self.job.setups.insert(i + 1, copy);
+        // Written wherever the original is, as it is, its files named after it.
+        for o in &mut self.job.outputs {
+            if let Some(entry) = o.setup(name) {
+                let entry = OutputSetup {
+                    name: new.clone(),
+                    file: None,
+                    posted: None,
+                    ..entry.clone()
+                };
+                o.setups.push(entry);
+            }
+        }
         self.show(&new);
         Some(new)
     }
@@ -445,6 +458,7 @@ impl Document {
             return Err(format!("there is no setup '{from}'"));
         };
         s.name.clone_from(&to);
+        self.job.rename_setup_refs(from, &to);
         if let Some(state) = self.setups.remove(from) {
             self.setups.insert(to.clone(), state);
         }
@@ -462,6 +476,7 @@ impl Document {
     /// Remove a setup and what it ran.
     pub fn remove_setup(&mut self, name: &str) {
         self.job.setups.retain(|s| s.name != name);
+        self.job.remove_setup_refs(name);
         self.setups.remove(name);
         if self.active.as_deref() == Some(name) {
             self.active = self.job.setups.first().map(|s| s.name.clone());
@@ -519,9 +534,11 @@ impl Document {
             return Err(format!("setup '{setup}' has no operation {}", index + 1));
         };
         let to = checked_name(to, "operation", s.operations.iter().map(|o| &*o.name), from)?;
+        let from = from.to_string();
         if let Some(op) = s.operations.get_mut(index) {
-            op.name = to;
+            op.name.clone_from(&to);
         }
+        self.job.rename_operation_refs(setup, &from, &to);
         Ok(())
     }
 
@@ -546,7 +563,8 @@ impl Document {
         if let Some(s) = self.setup_mut(setup)
             && index < s.operations.len()
         {
-            s.operations.remove(index);
+            let gone = s.operations.remove(index);
+            self.job.remove_operation_refs(setup, &gone.name);
         }
         self.selection = Selection::Setup(setup.to_string());
     }
@@ -715,14 +733,28 @@ impl Document {
     }
 }
 
-/// A new setup's settings, called `name`: measured from the stock's corner,
-/// and posted as one program for the whole setup. A setup read from a file
-/// that does not say is posted as that file means, one per operation.
+/// A new setup's settings, called `name`: measured from the stock's corner.
 pub(crate) fn fresh_setup(name: &str) -> Setup {
     let mut setup = Setup::new(name);
     setup.origin = Origin::stock_corner();
-    setup.programs = Programs::PerSetup;
     setup
+}
+
+/// Setup `name`, new to `job`, written by its first NC program; where it has
+/// none, by a new one, posted for Masso as one program for each setup, into
+/// the job's folder.
+pub(crate) fn write_new_setup(job: &mut Job, name: &str) {
+    if job.outputs.is_empty() {
+        job.outputs.push(NcProgram {
+            files: Files::PerSetup,
+            ..NcProgram::new(DEFAULT_POST, DEFAULT_POST)
+        });
+    }
+    if let Some(o) = job.outputs.first_mut()
+        && !o.includes(name)
+    {
+        o.setups.push(OutputSetup::new(name));
+    }
 }
 
 /// `names` of things of `kind`, as a sentence says them: `setup 'top'`, or

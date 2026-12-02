@@ -12,7 +12,7 @@ use crate::strategy::grain_finish::{GrainFinishReport, Refused};
 fn job(material: &str) -> Job {
     toml::from_str(&format!(
         r#"
-version = 1
+version = 2
 tolerance = 0.05
 
 [tools.ball]

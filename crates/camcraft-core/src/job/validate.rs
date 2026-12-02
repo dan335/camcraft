@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
     Arranged, Boundary, CutDirection, Depths, FixedBox, Grain, JOB_VERSION, Job, JobError,
-    MOST_COPIES, Material, Operation, Origin, Retraction, Rotation, StockSpec, StockToLeave,
-    StrategySpec, SurfaceAction, ToolSpec,
+    MOST_COPIES, Machine, Material, Operation, Origin, Retraction, Rotation, StockSpec,
+    StockToLeave, StrategySpec, SurfaceAction, ToolSpec,
 };
 use crate::is_positive;
 use crate::must::{AT_LEAST_ZERO, FINITE, POSITIVE};
@@ -21,7 +21,104 @@ impl Job {
         if self.setups.is_empty() {
             return Err(JobError::NoSetups);
         }
-        (0..self.setups.len()).try_for_each(|i| self.check_setup(i))
+        (0..self.setups.len()).try_for_each(|i| self.check_setup(i))?;
+        self.check_outputs()
+    }
+
+    /// Check machine `name` is one of the job's, and one a machine can be:
+    /// what a setup is generated for, and what an NC program names. `owner`
+    /// says who named it.
+    pub fn check_machine(&self, owner: &str, name: &str) -> Result<&Machine, JobError> {
+        let Some(m) = self.machines.get(name) else {
+            return Err(JobError::UnknownMachine {
+                owner: owner.to_string(),
+                machine: name.to_string(),
+            });
+        };
+        match m.fault() {
+            Some(super::MachineFault::Nose(segment)) => Err(JobError::BadNose {
+                machine: name.to_string(),
+                segment,
+            }),
+            Some(super::MachineFault::FastestFeed) => {
+                Err(JobError::BadFastestFeed(name.to_string()))
+            }
+            Some(super::MachineFault::Motion(fault)) => Err(JobError::BadMotion {
+                machine: name.to_string(),
+                fault,
+            }),
+            None => Ok(m),
+        }
+    }
+
+    /// Check its NC programs can be written: each named, and once; each
+    /// naming a machine of the job's, if any, and setups of the job's, each
+    /// once, with their operations and a work offset of `G54` to `G59`; and
+    /// no two of its setups' files named alike in one folder, as a file
+    /// system that ignores case sees them. Whether a setup can be generated
+    /// is the setup's to check.
+    pub fn check_outputs(&self) -> Result<(), JobError> {
+        unique("NC program", self.outputs.iter().map(|o| o.name.as_str()))?;
+        // Each name a setup's files are named after, by folder, and whose.
+        let mut files: BTreeMap<(String, String), String> = BTreeMap::new();
+        for o in &self.outputs {
+            let owner = format!("NC program '{}'", o.name);
+            if let Some(m) = &o.machine {
+                self.check_machine(&owner, m)?;
+            }
+            for (k, s) in o.setups.iter().enumerate() {
+                let Some(setup) = self.setups.iter().find(|x| x.name == s.name) else {
+                    return Err(JobError::UnknownOutputSetup {
+                        output: o.name.clone(),
+                        setup: s.name.clone(),
+                    });
+                };
+                if o.setups.iter().take(k).any(|x| x.name == s.name) {
+                    return Err(JobError::SetupTwice {
+                        output: o.name.clone(),
+                        setup: s.name.clone(),
+                    });
+                }
+                if !(54..=59).contains(&s.wcs) {
+                    return Err(JobError::BadWorkOffset {
+                        owner: format!("{owner}, setup '{}'", s.name),
+                        wcs: s.wcs,
+                    });
+                }
+                if let Some(ops) = &s.operations {
+                    let mut seen = BTreeSet::new();
+                    for op in ops {
+                        if !setup.operations.iter().any(|x| x.name == *op) || !seen.insert(op) {
+                            return Err(JobError::UnknownOutputOperation {
+                                output: o.name.clone(),
+                                setup: s.name.clone(),
+                                operation: op.clone(),
+                            });
+                        }
+                    }
+                }
+                if let Some(file) = &s.file
+                    && !super::is_file_safe(file)
+                {
+                    return Err(JobError::BadFileName {
+                        output: o.name.clone(),
+                        setup: s.name.clone(),
+                        file: file.clone(),
+                    });
+                }
+                let folder = o.folder.clone().unwrap_or_default();
+                let file = super::file_safe(s.file_name()).to_lowercase();
+                let whose = format!("{owner}, setup '{}'", s.name);
+                if let Some(first) = files.insert((folder, file.clone()), whose.clone()) {
+                    return Err(JobError::SameFileName {
+                        file,
+                        first,
+                        second: whose,
+                    });
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Check what every setup depends on: the format, the tolerance, the tools,
@@ -191,38 +288,6 @@ impl Job {
                 setup: name.clone(),
                 source,
             })?;
-        if !(54..=59).contains(&setup.wcs) {
-            return Err(JobError::BadWorkOffset {
-                setup: name.clone(),
-                wcs: setup.wcs,
-            });
-        }
-        if let Some(machine) = &setup.machine {
-            let Some(m) = self.machines.get(machine) else {
-                return Err(JobError::UnknownMachine {
-                    setup: name.clone(),
-                    machine: machine.clone(),
-                });
-            };
-            match m.fault() {
-                Some(super::MachineFault::Nose(segment)) => {
-                    return Err(JobError::BadNose {
-                        machine: machine.clone(),
-                        segment,
-                    });
-                }
-                Some(super::MachineFault::FastestFeed) => {
-                    return Err(JobError::BadFastestFeed(machine.clone()));
-                }
-                Some(super::MachineFault::Motion(fault)) => {
-                    return Err(JobError::BadMotion {
-                        machine: machine.clone(),
-                        fault,
-                    });
-                }
-                None => {}
-            }
-        }
         if setup.models.is_empty() {
             return Err(JobError::NoModels(name.clone()));
         }

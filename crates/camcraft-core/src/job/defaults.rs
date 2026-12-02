@@ -46,7 +46,7 @@ use super::{
     TabShape, Tabs, ThreadHand, ToolKind, ToolMaterial, ToolSpec, Transform,
 };
 use crate::arrange::{Corner, Direction};
-use crate::job::{Along, BoxOf, Origin, Programs};
+use crate::job::{Along, BoxOf, Files, NcProgram, Origin, OutputSetup};
 use crate::setup::frame::Axis;
 
 /// Set, the test records the code's defaults for this build's format instead
@@ -208,7 +208,7 @@ fn every_variant<T: DeserializeOwned + Debug>(
 fn record() -> Record {
     let mut r = Record::default();
 
-    r.text += "# A job's own settings, and its models, stocks, setups, tools and machines\n\n";
+    r.text += "# A job's own settings, and its models, stocks, setups, NC programs, tools and machines\n\n";
     r.probe::<Job>("A job", &format!("version = {JOB_VERSION}"));
     r.probe::<ModelDef>("A model", "name = \"m\"\npath = \"m.step\"");
     r.probe::<Transform>("A model's transform, given empty", "");
@@ -260,6 +260,8 @@ fn record() -> Record {
     r.probe::<ToolSpec>("A tool", "kind = \"flat\"\ndiameter = 6.0");
     r.probe::<Holder>("A tool's holder, given empty", "");
     r.probe::<Preset>("A tool's preset", "name = \"p\"");
+    r.probe::<NcProgram>("An NC program", "name = \"n\"");
+    r.probe::<OutputSetup>("A setup an NC program writes", "name = \"s\"");
     r.probe::<Machine>("A machine, given empty", "");
     // All of it or none: a machine moves as it is said to, or is not said to.
     r.probe::<Motion>(
@@ -358,7 +360,7 @@ fn record() -> Record {
     r.names("Direction", &names_of::<Direction>());
     r.names("BoxOf", &names_of::<BoxOf>());
     r.names("Along", &names_of::<Along>());
-    r.names("Programs", &names_of::<Programs>());
+    r.names("Files", &names_of::<Files>());
     r.names("Snap", &names_of::<Snap>());
     r.names("Axis", &names_of::<Axis>());
 

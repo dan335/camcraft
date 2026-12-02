@@ -6,7 +6,7 @@
 //!
 //! [decision 0074]: ../../../../docs/decisions/0074-one-program-for-a-setup.md
 
-use camcraft_core::job::{Coolant, Setup, SpindleDirection};
+use camcraft_core::job::{Coolant, SpindleDirection};
 use camcraft_core::run::OperationResult;
 use camcraft_post::op::ProgramSpec;
 use camcraft_post::profile::{Profile, ToolChangeStyle};
@@ -134,11 +134,16 @@ fn plane_in<'l>(lines: &[&'l str]) -> &'l str {
         .unwrap_or("G17")
 }
 
-/// Setup `setup`'s operations that were made, as run in `ran`, posted for
-/// `profile` as one program and each alone, compared as the module says. How
-/// many moves were compared; it panics, saying where, at the first
-/// difference.
-pub(crate) fn one_program_is_its_operations(setup: &Setup, ran: &Ran, profile: &Profile) -> usize {
+/// The operations that were made of a setup whose files are named after
+/// `setup`, as run in `ran`, posted for `profile` at work offset `wcs` as one
+/// program and each alone, compared as the module says. How many moves were
+/// compared; it panics, saying where, at the first difference.
+pub(crate) fn one_program_is_its_operations(
+    setup: &str,
+    wcs: u8,
+    ran: &Ran,
+    profile: &Profile,
+) -> usize {
     let made: Vec<(usize, &OperationResult)> = ran
         .result
         .operations
@@ -150,16 +155,16 @@ pub(crate) fn one_program_is_its_operations(setup: &Setup, ran: &Ran, profile: &
         return 0;
     }
     let ops: Vec<&OperationResult> = made.iter().map(|&(_, op)| op).collect();
-    let name = setup_program_name(&setup.name);
-    let (one, _) = setup_program(&ops, setup.wcs, profile, &name)
-        .unwrap_or_else(|e| panic!("setup '{}' for {}: {e}", setup.name, profile.name));
-    let whose = format!("setup '{}' as one program for {}", setup.name, profile.name);
+    let name = setup_program_name(setup);
+    let (one, _) = setup_program(&ops, wcs, profile, &name)
+        .unwrap_or_else(|e| panic!("setup '{setup}' for {}: {e}", profile.name));
+    let whose = format!("setup '{setup}' as one program for {}", profile.name);
     let one_lines = lines(&one);
     let one_steps = readback::read(&one).unwrap();
     let one_moves = moves(&one_steps);
     let specs: Vec<ProgramSpec> = ops
         .iter()
-        .map(|op| program_spec(op, setup.wcs, profile))
+        .map(|op| program_spec(op, wcs, profile))
         .collect();
 
     // Where each operation begins: its comment, from one.
@@ -185,8 +190,8 @@ pub(crate) fn one_program_is_its_operations(setup: &Setup, ran: &Ran, profile: &
     let mut last_line = 0;
     let mut last_alone: Option<String> = None;
     for (n, &(k, op)) in made.iter().enumerate() {
-        let alone_name = program_name(&setup.name, k, &op.name);
-        let (alone, _) = program(op, setup.wcs, profile, &alone_name).unwrap();
+        let alone_name = program_name(setup, k, &op.name);
+        let (alone, _) = program(op, wcs, profile, &alone_name).unwrap();
         let alone_steps = readback::read(&alone).unwrap();
         let alone_end = last_stop(&alone_steps);
         let mine: Vec<(usize, &Motion)> = moves(&alone_steps)

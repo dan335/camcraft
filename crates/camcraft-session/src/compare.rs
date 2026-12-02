@@ -18,7 +18,7 @@ use camcraft_post::readback::{self, Action, Convention, Motion, Problem, Step};
 use camcraft_sim::stock::{MoveClass, SimMove, SimReport, Stock, VerifyReport};
 use glam::{DVec3, dvec3};
 
-use crate::{Ran, SessionError, program, setup_profile};
+use crate::{Ran, SessionError, program, setup_post};
 
 /// Why two programs could not be compared.
 #[derive(Debug, thiserror::Error)]
@@ -402,8 +402,9 @@ pub fn compare(
             .max(r.deepest_rapid_contact_mm);
     }
 
-    let profile = setup_profile(s, job_dir, None)?;
-    let (text, _) = program(made, s.wcs, &profile, op)?;
+    // Posted as the first NC program that writes it on the machine it ran for.
+    let (profile, wcs) = setup_post(job, setup, ran.machine.as_deref(), job_dir)?;
+    let (text, _) = program(made, wcs, &profile, op)?;
     let ours_steps = readback::read(&text).map_err(|problem| SessionError::ReadsBackWrong {
         name: op.to_string(),
         problem,

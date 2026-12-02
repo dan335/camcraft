@@ -41,6 +41,7 @@ pub fn run_setup_zero(job: &Job, dir: &Path) -> Ran {
         run_setup_watched(
             job,
             0,
+            job.first_machine(0),
             &models_of(&loaded),
             &[],
             LaidOut::Nothing,

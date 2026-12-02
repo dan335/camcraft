@@ -4,8 +4,9 @@
 use std::collections::BTreeMap;
 
 use camcraft_core::job::{
-    Height, HeightRef, Heights, Job, Linking, ModelDef, Operation, Passes, Setup, StockDef,
-    StockSpec, StockToLeave, StrategySpec, ToolKind, ToolSpec,
+    DEFAULT_POST, Height, HeightRef, Heights, Job, Linking, ModelDef, NcProgram, Operation,
+    OutputSetup, Passes, Setup, StockDef, StockSpec, StockToLeave, StrategySpec, ToolKind,
+    ToolSpec,
 };
 
 /// A single finishing operation, described by its numbers rather than a file.
@@ -50,7 +51,8 @@ pub struct FinishSpec {
 /// The block is the model's own bounding box. The tool arrives and leaves
 /// `clearance` above the model's top, and between cuts lifts only clear of the
 /// material. Retracts run at the cutting feed and plunges at a quarter of it.
-/// Its one setup is called `finish`.
+/// Its one setup is called `finish`, written by one NC program, `finish`,
+/// posted with [`DEFAULT_POST`] at work offset `wcs`.
 pub fn single_operation(spec: &FinishSpec, model: ModelDef) -> Job {
     const TOOL: &str = "cutter";
     let shape = match spec.tool {
@@ -77,7 +79,6 @@ pub fn single_operation(spec: &FinishSpec, model: ModelDef) -> Job {
     let mut setup = Setup::new("finish");
     setup.models = vec![model.name.clone()];
     setup.stocks = vec!["block".into()];
-    setup.wcs = spec.wcs;
     setup.operations = vec![Operation {
         name: "finish".into(),
         strategy: spec.strategy,
@@ -131,6 +132,13 @@ pub fn single_operation(spec: &FinishSpec, model: ModelDef) -> Job {
             },
         }],
         setups: vec![setup],
+        outputs: vec![NcProgram {
+            setups: vec![OutputSetup {
+                wcs: spec.wcs,
+                ..OutputSetup::new("finish")
+            }],
+            ..NcProgram::new("finish", DEFAULT_POST)
+        }],
         ..Job::default()
     }
 }

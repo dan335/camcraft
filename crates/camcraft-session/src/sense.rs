@@ -27,13 +27,23 @@ pub fn asked(spec: &Operation) -> Asked {
     }
 }
 
-/// The smallest step the program `setup` is posted as states, in
-/// millimetres: a unit of its profile's last place, millimetres or inches.
-/// `None` where its post is not one built in, as a profile file of the
-/// job's own is found from the job's folder, which the checks are not told.
-pub fn resolution_of(setup: &camcraft_core::job::Setup) -> Option<f64> {
+/// The smallest step the programs of setup `index` of `job`, generated for
+/// `machine`, state, in millimetres: a unit of the last place of the profile
+/// of the first NC program that writes it on that machine, millimetres or
+/// inches. `None` where no NC program writes it there, or that one's post is
+/// not one built in, as a profile file of the job's own is found from the
+/// job's folder, which the checks are not told.
+pub fn resolution_of(
+    job: &camcraft_core::job::Job,
+    index: usize,
+    machine: Option<&str>,
+) -> Option<f64> {
     use camcraft_post::profile::{Profile, ProgramUnits};
-    let p = Profile::builtin(&setup.post)?.ok()?;
+    let setup = job.setups.get(index)?;
+    let output = job
+        .outputs_of(&setup.name)
+        .find(|o| o.machine.as_deref() == machine)?;
+    let p = Profile::builtin(&output.post)?.ok()?;
     Some(match p.units {
         ProgramUnits::Mm => 10f64.powi(-i32::from(p.format.axis_decimals)),
         ProgramUnits::Inch => 25.4 * 10f64.powi(-i32::from(p.format.inch_axis_decimals)),

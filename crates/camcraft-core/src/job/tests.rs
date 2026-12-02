@@ -3,7 +3,7 @@ use crate::cutter::tool::{Cutter, ToolProfile};
 use crate::setup::frame::{Axis, Orientation};
 
 const SAMPLE: &str = r#"
-version = 1
+version = 2
 tolerance = 0.02
 
 [tools.rough-6-flat]
@@ -31,7 +31,6 @@ margin = [2.0, 2.0, 1.0]
 name = "top"
 models = ["part"]
 stocks = ["block"]
-wcs = 54
 
 [[setup.operation]]
 name = "rough"
@@ -48,6 +47,14 @@ strategy = "parallel"
 tool = "finish-4-ball"
 angle = 90.0
 passes = { stepover = 0.4, feed = 2400.0 }
+
+[[output]]
+name = "masso"
+post = "masso"
+
+[[output.setup]]
+name = "top"
+wcs = 54
 "#;
 
 fn sample() -> Job {
@@ -67,7 +74,7 @@ fn parses_a_complete_job() {
 #[test]
 fn defaults_fill_in_what_is_omitted() {
     let minimal = r#"
-version = 1
+version = 2
 [tools.t]
 kind = "ball"
 diameter = 6.0
@@ -89,9 +96,8 @@ tool = "t"
     let j: Job = toml::from_str(minimal).unwrap();
     j.validate().unwrap();
     assert_eq!(j.tolerance, 0.01);
+    assert!(j.outputs.is_empty());
     let setup = &j.setups[0];
-    assert_eq!(setup.wcs, 54);
-    assert_eq!(setup.post, "masso");
     assert_eq!(setup.orientation, Orientation::default());
     assert_eq!(setup.origin, Origin::default());
     let op = setup.operations.first().unwrap();
@@ -127,8 +133,6 @@ fn a_job_round_trips() {
     let mut bottom = Setup::new("bottom");
     bottom.models = vec!["part".into(), "stl".into()];
     bottom.stocks = vec!["block".into(), "plate".into()];
-    bottom.wcs = 55;
-    bottom.post = "profiles/mine.toml".into();
     bottom.orientation = Orientation {
         z: Axis::NegZ,
         x: Axis::PosY,
@@ -160,6 +164,20 @@ fn a_job_round_trips() {
     j.setups[0].origin = Origin::ModelOrigin {
         offset: [1.0, 2.0, 3.0],
     };
+    j.outputs.push(NcProgram {
+        machine: Some("router".into()),
+        folder: Some("nc/mine".into()),
+        files: Files::PerSetup,
+        auto: true,
+        setups: vec![OutputSetup {
+            name: "bottom".into(),
+            wcs: 55,
+            file: Some("bottom-side".into()),
+            operations: Some(vec!["finish".into()]),
+            posted: Some("9f2c".into()),
+        }],
+        ..NcProgram::new("mine", "profiles/mine.toml")
+    });
 
     let text = toml::to_string(&j).unwrap();
     let again: Job = toml::from_str(&text).unwrap();
@@ -169,6 +187,141 @@ fn a_job_round_trips() {
     assert!(!plain.contains("orientation"), "{plain}");
     assert!(!plain.contains("below"), "{plain}");
     assert!(!plain.contains("transform"), "{plain}");
+    assert!(
+        !plain.contains("wcs") && !plain.contains("post ="),
+        "{plain}"
+    );
+    assert!(plain.contains("[[output.setup]]"), "{plain}");
+}
+
+/// An NC program that says nothing but its name, and a setup it writes that
+/// says nothing but its name: posted for Masso, on no machine, into the job's
+/// folder, one file for each operation, not of its own accord; the setup at
+/// G54, its files named after it, every operation of it, not posted yet.
+#[test]
+fn an_nc_program_has_defaults() {
+    let o: NcProgram = toml::from_str("name = \"n\"\n[[setup]]\nname = \"top\"\n").unwrap();
+    assert_eq!(o.post, "masso");
+    assert_eq!((&o.machine, &o.folder), (&None, &None));
+    assert_eq!(o.files, Files::PerOperation);
+    assert!(!o.auto);
+    let s = &o.setups[0];
+    assert_eq!(
+        (s.wcs, s.file_name(), s.posted.as_deref()),
+        (54, "top", None)
+    );
+    assert!(s.takes("anything"));
+    assert_eq!(
+        toml::to_string(&o).unwrap(),
+        "name = \"n\"\n\n[[setup]]\nname = \"top\"\n"
+    );
+}
+
+/// What an NC program writes is checked: its setups and their operations
+/// are the job's, each once; its work offsets are G54 to G59; a file name of
+/// its own is one as it is; two setups' files are not named alike in one
+/// folder; and its machine is the job's.
+#[test]
+fn an_nc_program_writes_what_the_job_has() {
+    fn refused(change: impl Fn(&mut Job), what: &str) {
+        let mut bad = sample();
+        change(&mut bad);
+        let err = bad.validate().unwrap_err();
+        assert!(err.to_string().contains(what), "{what}: {err}");
+    }
+    let j = sample();
+    j.validate().unwrap();
+    refused(
+        |j| j.outputs[0].setups[0].name = "side".into(),
+        "writes setup 'side'",
+    );
+    refused(
+        |j| j.outputs[0].setups[0].operations = Some(vec!["polish".into()]),
+        "operation 'polish'",
+    );
+    refused(
+        |j| j.outputs[0].setups[0].operations = Some(vec!["rough".into(), "rough".into()]),
+        "operation 'rough'",
+    );
+    refused(|j| j.outputs[0].setups[0].wcs = 53, "work offset 53");
+    refused(
+        |j| j.outputs[0].setups[0].file = Some("top side".into()),
+        "'top side'",
+    );
+    refused(|j| j.outputs[0].setups[0].file = Some(String::new()), "''");
+    refused(
+        |j| {
+            let again = j.outputs[0].setups[0].clone();
+            j.outputs[0].setups.push(again);
+        },
+        "writes setup 'top' twice",
+    );
+    refused(
+        |j| {
+            let mut other = j.outputs[0].clone();
+            other.name = "other".into();
+            other.setups[0].file = Some("TOP".into());
+            j.outputs.push(other);
+        },
+        "name their files 'top'",
+    );
+    refused(
+        |j| {
+            let other = j.outputs[0].clone();
+            j.outputs.push(other);
+        },
+        "two NC programs called 'masso'",
+    );
+    refused(
+        |j| j.outputs[0].machine = Some("router".into()),
+        "NC program 'masso' is cut on machine 'router'",
+    );
+    // In another folder, the same name is another file.
+    let mut ok = j.clone();
+    let mut other = ok.outputs[0].clone();
+    other.name = "other".into();
+    other.folder = Some("other".into());
+    ok.outputs.push(other);
+    ok.validate().unwrap();
+}
+
+/// What names a setup or an operation is carried through the NC programs
+/// when it is renamed, and taken out when it is removed; the machines a
+/// setup is generated for are those of the NC programs that write it, each
+/// once, or none.
+#[test]
+fn nc_programs_follow_their_setups() {
+    let mut j = sample();
+    j.outputs[0].setups[0].operations = Some(vec!["finish".into()]);
+    j.rename_setup_refs("top", "upper");
+    j.rename_operation_refs("upper", "finish", "smooth");
+    assert_eq!(j.outputs[0].setups[0].name, "upper");
+    assert_eq!(
+        j.outputs[0].setups[0].operations.as_deref(),
+        Some(&["smooth".to_string()][..])
+    );
+    j.remove_operation_refs("upper", "smooth");
+    assert_eq!(j.outputs[0].setups[0].operations.as_deref(), Some(&[][..]));
+    j.remove_setup_refs("upper");
+    assert!(j.outputs[0].setups.is_empty());
+
+    let mut j = sample();
+    assert_eq!(j.machines_of(0), [None]);
+    assert_eq!(j.first_machine(0), None);
+    for (name, machine) in [("a", Some("router")), ("b", None), ("c", Some("router"))] {
+        let mut o = j.outputs[0].clone();
+        o.name = name.into();
+        o.folder = Some(name.into());
+        o.machine = machine.map(str::to_string);
+        j.outputs.push(o);
+    }
+    assert_eq!(j.machines_of(0), [None, Some("router")]);
+    j.outputs.remove(0);
+    assert_eq!(j.machines_of(0), [Some("router"), None]);
+    assert_eq!(j.first_machine(0), Some("router"));
+    j.outputs.clear();
+    assert_eq!(j.machines_of(0), [None]);
+    assert!(j.machines_of(1).is_empty());
 }
 
 /// A fixed box is written with a place on each axis, and read back the same.
@@ -210,7 +363,8 @@ fn unknown_settings_are_refused() {
         "margin = [2.0, 2.0, 1.0]\n",
         "margin = [2.0, 2.0, 1.0]\nsize = 3.0\n",
     );
-    refused("version = 1\n", "version = 1\nunits = \"mm\"\n");
+    refused("version = 2\n", "version = 2\nunits = \"mm\"\n");
+    refused("wcs = 54\n", "wcs = 54\npost = \"masso\"\n");
     refused("number = 2\n", "number = 2\nflute = 2\n");
     refused(
         "wcs = 54\n",
@@ -520,8 +674,11 @@ fn a_chosen_boundary_is_written() {
 #[test]
 fn another_format_is_refused() {
     let mut j = sample();
-    j.version = 2;
-    assert_eq!(j.validate(), Err(JobError::UnsupportedVersion(2)));
+    j.version = JOB_VERSION + 1;
+    assert_eq!(
+        j.validate(),
+        Err(JobError::UnsupportedVersion(JOB_VERSION + 1))
+    );
 }
 
 /// The reason heights are symbolic: the same job survives a different block.
@@ -3666,17 +3823,17 @@ nose = [
 "#
     );
     let mut j: Job = toml::from_str(&text).unwrap();
-    j.setups[0].machine = Some("80 mm ER20 spindle".into());
+    j.outputs[0].machine = Some("80 mm ER20 spindle".into());
     j.setups[0].operations[0].passes.holder.mode = HolderMode::Trim;
     j.validate().unwrap();
-    let m = j.machine_for(&j.setups[0]).unwrap();
+    let m = j.machine(j.first_machine(0)).unwrap();
     assert_eq!(m.nose.len(), 3);
     assert!(!m.nose[2].is_cylinder());
     let back: Job = toml::from_str(&toml::to_string(&j).unwrap()).unwrap();
     assert_eq!(back, j);
 
     let mut unknown = j.clone();
-    unknown.setups[0].machine = Some("router".into());
+    unknown.outputs[0].machine = Some("router".into());
     assert!(matches!(
         unknown.validate(),
         Err(JobError::UnknownMachine { .. })
@@ -3711,9 +3868,9 @@ junction_deviation = 0.01
 "#
     );
     let mut j: Job = toml::from_str(&text).unwrap();
-    j.setups[0].machine = Some("router".into());
+    j.outputs[0].machine = Some("router".into());
     j.validate().unwrap();
-    let motion = j.machine_for(&j.setups[0]).unwrap().motion.unwrap();
+    let motion = j.machine(j.first_machine(0)).unwrap().motion.unwrap();
     assert_eq!(motion.top_speed, [15000.0, 15000.0, 7500.0]);
     assert_eq!(motion.acceleration, [600.0, 600.0, 400.0]);
     assert_eq!(motion.junction_deviation, 0.01);

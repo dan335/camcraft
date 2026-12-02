@@ -17,9 +17,12 @@ use crate::checks::{self, Checks};
 use crate::chips::Worked;
 use crate::{Models, SessionError, chips, scorecard, sheet_notes, timing};
 
-/// A setup, run.
+/// A setup, run: generated for a machine, or for none.
 #[derive(Debug, Clone)]
 pub struct Ran {
+    /// The machine it was generated for, by name: none where it was for no
+    /// machine. Its programs are for the NC programs on this machine only.
+    pub machine: Option<String>,
     /// What the engine produced.
     pub result: SetupResult,
     /// The setup laid out as it ran: its part as the setup machined it, its
@@ -53,7 +56,9 @@ pub enum Underway {
 }
 
 /// The one engine path: setup `index` of `job`, with its models, on every
-/// core ([`Threads::all`]).
+/// core ([`Threads::all`]), generated for the machine of the first NC
+/// program that writes it ([`Job::first_machine`]); [`run_setup_watched`]
+/// is told which.
 pub fn run_setup(job: &Job, index: usize, models: &Models<'_>) -> Result<Ran, SessionError> {
     run_setup_planned(job, index, models, &[], &mut |_| {})
 }
@@ -69,6 +74,7 @@ pub fn run_setup_on(
     run_setup_watched(
         job,
         index,
+        job.first_machine(index),
         models,
         &[],
         LaidOut::Nothing,
@@ -78,7 +84,8 @@ pub fn run_setup_on(
     )
 }
 
-/// Whether setup `index` of `job` can run, and if not, why.
+/// Whether setup `index` of `job` can run for `machine`, by name, where it is
+/// for one, and if not, why.
 ///
 /// Only the operations the run will work out or keep are checked, those for which
 /// `runs` holds by their place: one it skips is left out, and may be unfinished.
@@ -88,10 +95,15 @@ pub fn run_setup_on(
 pub fn check_runnable(
     job: &Job,
     index: usize,
+    machine: Option<&str>,
     runs: &dyn Fn(usize) -> bool,
 ) -> Result<(), JobError> {
     job.check_common()?;
-    job.check_setup_where(index, runs)
+    job.check_setup_where(index, runs)?;
+    if let (Some(name), Some(setup)) = (machine, job.setups.get(index)) {
+        job.check_machine(&format!("setup '{}'", setup.name), name)?;
+    }
+    Ok(())
 }
 
 /// As [`run_setup`], doing with each operation what `plans` says, by its place
@@ -111,6 +123,7 @@ pub fn run_setup_planned(
     run_setup_watched(
         job,
         index,
+        job.first_machine(index),
         models,
         plans,
         LaidOut::Nothing,
@@ -141,9 +154,10 @@ pub enum LaidOut {
     Prepared(Arc<Prepared>),
 }
 
-/// As [`run_setup_planned`], as `control` lets it and telling it how far each
-/// operation has got, and telling `underway` each stage it starts and what it
-/// has made so far, each time an operation is made. Stopped, it ends with
+/// As [`run_setup_planned`], generated for `machine`, by name, or for none,
+/// as `control` lets it and telling it how far each operation has got, and
+/// telling `underway` each stage it starts and what it has made so far, each
+/// time an operation is made. Stopped, it ends with
 /// an error that [`SessionError::is_stopped`]; what it made before was told.
 /// What of the setup is laid out already is `laid_out`. All its work, its
 /// checks' included, is done on `threads`.
@@ -151,6 +165,7 @@ pub enum LaidOut {
 pub fn run_setup_watched(
     job: &Job,
     index: usize,
+    machine: Option<&str>,
     models: &Models<'_>,
     plans: &[Plan],
     laid_out: LaidOut,
@@ -160,13 +175,16 @@ pub fn run_setup_watched(
 ) -> Result<Ran, SessionError> {
     // Validation happens before anything is computed, so a bad job fails on its own
     // terms rather than part-way through an operation.
-    check_runnable(job, index, &|i| !matches!(plans.get(i), Some(Plan::Skip)))?;
+    check_runnable(job, index, machine, &|i| {
+        !matches!(plans.get(i), Some(Plan::Skip))
+    })?;
     let setup = job.setups.get(index).ok_or(JobError::NoSetups)?;
     let mut notes = vec![format!(
-        "setup '{}': {} operation(s), tolerance {} mm",
+        "setup '{}': {} operation(s), tolerance {} mm{}",
         setup.name,
         setup.operations.len(),
-        job.tolerance
+        job.tolerance,
+        machine.map_or_else(String::new, |m| format!(", for machine '{m}'"))
     )];
     // Where each part of its sheets stands, so what was cut is on record.
     for stock in &setup.stocks {
@@ -196,6 +214,7 @@ pub fn run_setup_watched(
     let result = run_prepared_planned(
         job,
         index,
+        job.machine(machine),
         &prepared,
         &bodies,
         plans,
@@ -213,6 +232,7 @@ pub fn run_setup_watched(
                 let mut warnings = result.warnings();
                 warnings.extend(model_warnings.iter().cloned());
                 underway(Underway::SoFar(Box::new(Ran {
+                    machine: machine.map(str::to_string),
                     result: result.clone(),
                     prepared: Arc::clone(&prepared),
                     notes: notes.clone(),
@@ -226,13 +246,13 @@ pub fn run_setup_watched(
     )?;
     // Each operation planned on the machine and its chips worked out once,
     // for the report and the checks alike.
-    let machine = timing::motion_of(job, setup);
+    let motion = timing::motion_of(job, machine);
     let stock = chips::Stock::of(job, setup, &result.frame);
     let worked = threads.install(|| {
         Worked::all(
             &result.operations,
             &result.keyframes,
-            machine.map(|(_, m)| m),
+            motion.map(|(_, m)| m),
             &stock,
         )
     });
@@ -244,7 +264,7 @@ pub fn run_setup_watched(
         &result,
         &worked,
         &cards,
-        machine.map(|(name, _)| name),
+        motion.map(|(name, _)| name),
     ));
 
     underway(Underway::Stage(Stage::Checking));
@@ -252,6 +272,7 @@ pub fn run_setup_watched(
         checks::check(
             job,
             index,
+            machine,
             (&prepared, &bodies, models.arrangement()),
             (&result.operations, &worked),
             &result.verify,
@@ -262,6 +283,7 @@ pub fn run_setup_watched(
     let mut warnings = result.warnings();
     warnings.extend(model_warnings);
     Ok(Ran {
+        machine: machine.map(str::to_string),
         result,
         prepared,
         notes,

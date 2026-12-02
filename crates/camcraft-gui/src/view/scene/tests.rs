@@ -9,7 +9,7 @@ fn repo(path: &str) -> std::path::PathBuf {
 }
 
 const JOB: &str = r#"
-version = 1
+version = 2
 tolerance = 0.1
 [tools.flat]
 kind = "flat"
@@ -49,7 +49,7 @@ fn scene() -> (Job, SetupResult, Scene) {
     RUN.get_or_init(|| {
         let job: Job = toml::from_str(JOB).unwrap();
         let ran = run_setup_zero(&job, &repo(""));
-        let scene = Scene::build(&job, &job.setups[0], &ran.result);
+        let scene = Scene::build(&job, &job.setups[0], job.first_machine(0), &ran.result);
         (job, ran.result, scene)
     })
     .clone()
@@ -198,8 +198,12 @@ fn machining_time_is_the_machines_where_it_says_how_it_moves() {
             ..Machine::default()
         },
     );
-    job.setups[0].machine = Some("router".into());
-    let timed = Scene::build(&job, &job.setups[0], &result);
+    job.outputs.push(camcraft_core::job::NcProgram {
+        machine: Some("router".into()),
+        setups: vec![camcraft_core::job::OutputSetup::new("top")],
+        ..camcraft_core::job::NcProgram::new("router", "masso")
+    });
+    let timed = Scene::build(&job, &job.setups[0], job.first_machine(0), &result);
     assert_eq!(timed.segments.len(), plain.segments.len());
     assert_eq!(timed.machine.as_deref(), Some("router"));
     let planned: Vec<_> = result
@@ -227,7 +231,7 @@ fn machining_time_is_the_machines_where_it_says_how_it_moves() {
 /// [`JOB`], its tools giving their flutes and spindle speeds, on a machine
 /// that says how it moves: the chips are worked out, at the speeds it reaches.
 const JOB_CHIPS: &str = r#"
-version = 1
+version = 2
 tolerance = 0.1
 [machines.router]
 motion = { top_speed = [15000.0, 15000.0, 7500.0], acceleration = [500.0, 500.0, 500.0], junction_deviation = 0.01 }
@@ -253,7 +257,6 @@ margin = [2.0, 2.0, 2.0]
 name = "top"
 models = ["hinge"]
 stocks = ["block"]
-machine = "router"
 [[setup.operation]]
 name = "rough"
 strategy = "pocket-clearing"
@@ -264,6 +267,11 @@ name = "finish"
 strategy = "parallel"
 tool = "ball"
 passes = { stepover = 2.0, feed = 2000.0 }
+[[output]]
+name = "router"
+machine = "router"
+[[output.setup]]
+name = "top"
 "#;
 
 /// The three numbers after `after` in `line`, each as a share: `100%, 0% and
@@ -293,7 +301,7 @@ fn shares_after(line: &str, after: &str) -> [f64; 3] {
 fn each_move_keeps_its_chips_as_the_report_says_them() {
     let job: Job = toml::from_str(JOB_CHIPS).unwrap();
     let ran = run_setup_zero(&job, &repo(""));
-    let scene = Scene::build(&job, &job.setups[0], &ran.result);
+    let scene = Scene::build(&job, &job.setups[0], job.first_machine(0), &ran.result);
     let motion = job.machines["router"].motion.unwrap();
     for (i, op) in ran.result.operations.iter().enumerate() {
         let span = &scene.ops[i];
@@ -378,7 +386,7 @@ fn a_run_not_read_keeps_nothing_of_it() {
     for op in &mut result.operations {
         op.engagement = None;
     }
-    let unread = Scene::build(&job, &job.setups[0], &result);
+    let unread = Scene::build(&job, &job.setups[0], job.first_machine(0), &result);
     assert!(
         unread
             .segments

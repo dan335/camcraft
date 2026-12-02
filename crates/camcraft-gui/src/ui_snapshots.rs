@@ -337,7 +337,6 @@ fn two_setups_in_tabs() {
     job.models[0].path = repo("fixtures/step/sled_base.step").display().to_string();
     let mut bottom = job.setups[0].clone();
     bottom.name = "bottom".into();
-    bottom.wcs = 55;
     bottom.orientation = Orientation::default().flipped();
     bottom.origin = Origin::BoxPoint {
         of: BoxOf::Stock,
@@ -347,6 +346,10 @@ fn two_setups_in_tabs() {
         offset: [0.0; 3],
     };
     bottom.operations.truncate(1);
+    job.outputs[0].setups.push(camcraft_core::job::OutputSetup {
+        wcs: 55,
+        ..camcraft_core::job::OutputSetup::new("bottom")
+    });
     job.setups.push(bottom);
     let path = dir.join("two-sided.camcraft");
     camcraft_session::write_job(&path, &job).unwrap();
@@ -503,7 +506,7 @@ fn setup_panel() {
         doc.job
             .machines
             .insert("router".into(), camcraft_core::job::Machine::default());
-        doc.job.setups[0].machine = Some("router".into());
+        doc.job.outputs[0].machine = Some("router".into());
     }
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 2_usize));
     h.run_steps(3);
@@ -544,7 +547,7 @@ fn setup_panel() {
     h.get_by_label("my router").click();
     h.run_steps(3);
     let doc = h.state_mut().doc_for_snapshot().unwrap();
-    assert_eq!(doc.job.setups[0].machine.as_deref(), Some("my router"));
+    assert_eq!(doc.job.outputs[0].machine.as_deref(), Some("my router"));
     assert!(
         doc.job.machines.contains_key("router"),
         "the job's own is kept"

@@ -2064,6 +2064,7 @@ fn an_operation_left_out_keeps_the_keyframe_before_it() {
     let result = run_prepared_planned(
         &job,
         0,
+        None,
         &prepared,
         &bodies,
         &plans,
@@ -2098,6 +2099,7 @@ fn told(job: &Job, control: &Control) -> (Result<SetupResult, RunError>, Vec<Tol
     let result = run_prepared_planned(
         job,
         0,
+        None,
         &prepared,
         &bodies,
         &[],
@@ -2442,7 +2444,12 @@ fn the_shank_and_the_spindle_nose_are_checked() {
             ..Machine::default()
         },
     );
-    held.setups[0].machine = Some("router".into());
+    let mut output = crate::job::NcProgram::new("router", "masso");
+    output.machine = Some("router".into());
+    output
+        .setups
+        .push(crate::job::OutputSetup::new(held.setups[0].name.clone()));
+    held.outputs.push(output);
     let held = rough(&held);
     assert!(
         held.contacts.iter().any(|c| c.piece == PieceKind::Nose),

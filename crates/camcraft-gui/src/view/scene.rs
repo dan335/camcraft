@@ -226,10 +226,11 @@ pub struct AtMove<'a> {
 }
 
 impl Scene {
-    /// The scene for a finished run of `setup`, in `job`.
-    pub fn build(job: &Job, setup: &Setup, result: &SetupResult) -> Self {
-        let machine = job.machine_for(setup);
-        let timed = camcraft_session::timing::motion_of(job, setup);
+    /// The scene for a finished run of `setup`, in `job`, generated for
+    /// `machine`, by name, where it was for one.
+    pub fn build(job: &Job, setup: &Setup, machine: Option<&str>, result: &SetupResult) -> Self {
+        let timed = camcraft_session::timing::motion_of(job, machine);
+        let machine = job.machine(machine);
         let material = camcraft_session::chips::Stock::of(job, setup, &result.frame).kind();
         let mut scene = Self {
             machine: timed.map(|(name, _)| name.to_string()),

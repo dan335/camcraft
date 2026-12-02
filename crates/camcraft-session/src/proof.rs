@@ -185,7 +185,8 @@ fn as_measured(spec: &mut camcraft_core::job::Job) {
         }
     }
     if let Some(motion) = motion {
-        let name = setup.machine.get_or_insert_with(|| "proof".into()).clone();
+        let name = spec.first_machine(0).unwrap_or("proof").to_string();
+        crate::test_support::cut_on(spec, &name);
         let machine = spec.machines.entry(name).or_default();
         machine.motion = Some(motion);
         machine.fastest_feed = fastest.or(machine.fastest_feed);
@@ -334,6 +335,7 @@ fn rows_of(name: &str, file: &Path) -> Vec<Row> {
     let ran = run_setup_watched(
         &spec,
         0,
+        spec.first_machine(0),
         &models,
         &[],
         LaidOut::Nothing,
@@ -348,7 +350,7 @@ fn rows_of(name: &str, file: &Path) -> Vec<Row> {
     let worked = crate::chips::Worked::all(
         &ran.result.operations,
         &ran.result.keyframes,
-        crate::timing::motion_of(&spec, setup).map(|(_, m)| m),
+        crate::timing::motion_of(&spec, ran.machine.as_deref()).map(|(_, m)| m),
         &crate::chips::Stock::of(&spec, setup, &ran.result.frame),
     );
     let carded = Instant::now();
@@ -406,10 +408,9 @@ fn rows_of(name: &str, file: &Path) -> Vec<Row> {
         let path = &op.path;
         dump_path(name, &op.name, path);
         // Its program as posted, for timing on a machine's own planner.
-        let setup = &spec.setups[0];
         let (mut program_bytes, mut feed_words) = (0, 0);
-        if let Ok(profile) = crate::setup_profile(setup, &dir, None)
-            && let Ok((text, _)) = crate::program(op, setup.wcs, &profile, &op.name)
+        if let Ok((profile, wcs)) = crate::setup_post(&spec, 0, ran.machine.as_deref(), &dir)
+            && let Ok((text, _)) = crate::program(op, wcs, &profile, &op.name)
         {
             program_bytes = text.len();
             feed_words = feed_words_in(&text);
@@ -486,7 +487,7 @@ fn rows_of(name: &str, file: &Path) -> Vec<Row> {
                 })
                 .count()
         });
-        let motion = crate::timing::motion_of(&spec, setup).map(|(_, m)| m);
+        let motion = crate::timing::motion_of(&spec, ran.machine.as_deref()).map(|(_, m)| m);
         let (over_bite, through_air) = match (op.engagement.as_deref(), card) {
             (Some(met), Some(c)) => arithmetic(path, met, &c.score.target, motion),
             _ => Default::default(),

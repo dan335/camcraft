@@ -60,13 +60,66 @@ pub enum JobError {
         /// What is wrong with it.
         why: &'static str,
     },
-    /// A setup names a machine the job does not have.
-    #[error("setup '{setup}' is cut on machine '{machine}', which is not in the job")]
+    /// A machine is named that the job does not have.
+    #[error("{owner} is cut on machine '{machine}', which is not in the job")]
     UnknownMachine {
-        /// Which setup.
-        setup: String,
+        /// Who named it: an NC program, or a run.
+        owner: String,
         /// Which machine.
         machine: String,
+    },
+    /// An NC program writes a setup the job does not have.
+    #[error("NC program '{output}' writes setup '{setup}', which is not in the job")]
+    UnknownOutputSetup {
+        /// Which NC program.
+        output: String,
+        /// Which setup.
+        setup: String,
+    },
+    /// An NC program lists a setup twice.
+    #[error("NC program '{output}' writes setup '{setup}' twice")]
+    SetupTwice {
+        /// Which NC program.
+        output: String,
+        /// Which setup.
+        setup: String,
+    },
+    /// An NC program writes an operation its setup does not have, or names
+    /// one twice.
+    #[error(
+        "NC program '{output}' writes operation '{operation}' of setup '{setup}', which the \
+         setup does not have, or names it twice"
+    )]
+    UnknownOutputOperation {
+        /// Which NC program.
+        output: String,
+        /// Which setup.
+        setup: String,
+        /// Which operation.
+        operation: String,
+    },
+    /// A file name an NC program gives a setup that is not one as it is.
+    #[error(
+        "NC program '{output}' names setup '{setup}''s files '{file}': a file name is letters, \
+         digits and - only"
+    )]
+    BadFileName {
+        /// Which NC program.
+        output: String,
+        /// Which setup.
+        setup: String,
+        /// The name.
+        file: String,
+    },
+    /// Two setups' files named alike in one folder.
+    #[error("{first} and {second} name their files '{file}' in the same folder")]
+    SameFileName {
+        /// The name, as a file system that ignores case sees it.
+        file: String,
+        /// The first that names it.
+        first: String,
+        /// The second.
+        second: String,
     },
     /// A machine's spindle nose has a segment that is not physically meaningful.
     #[error("machine '{machine}': nose segment {segment} needs positive diameters and a length")]
@@ -206,10 +259,10 @@ pub enum JobError {
         strategy: &'static str,
     },
     /// A work offset outside the usual range.
-    #[error("setup '{setup}': work offset {wcs} is not in the range 54..=59")]
+    #[error("{owner}: work offset {wcs} is not in the range 54..=59")]
     BadWorkOffset {
-        /// Which setup.
-        setup: String,
+        /// Whose: an NC program's setup.
+        owner: String,
         /// The offset.
         wcs: u8,
     },

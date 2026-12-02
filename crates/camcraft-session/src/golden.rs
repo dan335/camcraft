@@ -50,7 +50,6 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Once;
 
-use camcraft_core::job::Setup;
 use camcraft_core::threads::Threads;
 use camcraft_post::profile::Profile;
 use camcraft_post::render::build_line;
@@ -61,8 +60,8 @@ use crate::post::frames::one_program_is_its_operations;
 use camcraft_core::control::Control;
 
 use crate::{
-    BUILD_NAME, LaidOut, Ran, gate, load_models, models_of, plan_posting, read_job,
-    run_setup_watched, setup_profile,
+    BUILD_NAME, LaidOut, Ran, gate, load_models, models_of, output_profile, plan_posting, read_job,
+    run_setup_watched,
 };
 
 /// What setting it to `record` does: write the hashes rather than hold the
@@ -139,10 +138,11 @@ struct Posted {
     held: String,
 }
 
-/// Every program `job` posts, by file name, its every setup run on
-/// `threads`, its models loaded and its sheets arranged on them too; and
-/// what each operation's tool met, read as each was cut, so the programs
-/// held are those of a run that reads it ([decision 0054]).
+/// Every program `job`'s NC programs post, by file name, its every setup run
+/// on `threads` for each machine its NC programs cut it on, its models loaded
+/// and its sheets arranged on them too; and what each operation's tool met,
+/// read as each was cut, so the programs held are those of a run that reads
+/// it ([decision 0054]).
 ///
 /// [decision 0054]: ../../../docs/decisions/0054-the-chip-a-tooth-takes.md
 fn posted(job: &Path, threads: &Threads) -> (BTreeMap<String, Posted>, Vec<Met>) {
@@ -151,14 +151,16 @@ fn posted(job: &Path, threads: &Threads) -> (BTreeMap<String, Posted>, Vec<Met>)
     let all: Vec<usize> = (0..spec.setups.len()).collect();
     let loaded = threads.install(|| load_models(&spec, &dir, &all)).unwrap();
     let models = models_of(&loaded);
-    let runs: Vec<Ran> = all
+    let runs: Vec<((usize, Option<&str>), Ran)> = all
         .iter()
-        .map(|&i| {
+        .flat_map(|&i| spec.machines_of(i).into_iter().map(move |m| (i, m)))
+        .map(|(i, machine)| {
             let control = Control::new(spec.setups[i].operations.len());
             control.read_chips();
-            run_setup_watched(
+            let ran = run_setup_watched(
                 &spec,
                 i,
+                machine,
                 &models,
                 &[],
                 LaidOut::Nothing,
@@ -166,14 +168,15 @@ fn posted(job: &Path, threads: &Threads) -> (BTreeMap<String, Posted>, Vec<Met>)
                 threads,
                 &mut |_| {},
             )
-            .unwrap()
+            .unwrap();
+            ((i, machine), ran)
         })
         .collect();
     let met: Vec<Met> = runs
         .iter()
-        .flat_map(|r| r.result.operations.iter().map(|o| o.engagement.clone()))
+        .flat_map(|(_, r)| r.result.operations.iter().map(|o| o.engagement.clone()))
         .collect();
-    for ran in &runs {
+    for (_, ran) in &runs {
         assert_eq!(
             ran.result.threads,
             threads.count(),
@@ -181,14 +184,35 @@ fn posted(job: &Path, threads: &Threads) -> (BTreeMap<String, Posted>, Vec<Met>)
         );
         gate(ran, false).unwrap();
     }
-    let setups: Vec<(&Setup, &Ran)> = spec.setups.iter().zip(&runs).collect();
+    let run_of = |i: usize, m: Option<&str>| {
+        runs.iter()
+            .find(|((j, n), _)| *j == i && *n == m)
+            .map(|(_, ran)| ran)
+    };
     // Each setup as one program is its operations' own programs, between
     // them the frame (decision 0074).
-    for (setup, ran) in &setups {
-        let profile = setup_profile(setup, &dir, None).unwrap();
-        one_program_is_its_operations(setup, ran, &profile);
+    for output in &spec.outputs {
+        let profile = output_profile(output, &dir, None).unwrap();
+        for entry in &output.setups {
+            let i = spec
+                .setups
+                .iter()
+                .position(|s| s.name == entry.name)
+                .unwrap();
+            let ran = run_of(i, output.machine.as_deref()).unwrap();
+            one_program_is_its_operations(entry.file_name(), entry.wcs, ran, &profile);
+        }
     }
-    let posting = plan_posting(&setups, &dir, Path::new("programs"), None).unwrap();
+    let outputs: Vec<_> = spec.outputs.iter().collect();
+    let posting = plan_posting(
+        &spec,
+        &outputs,
+        &run_of,
+        &dir,
+        Some(Path::new("programs")),
+        None,
+    )
+    .unwrap();
     let programs = posting
         .programs
         .into_iter()

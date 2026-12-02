@@ -7,7 +7,7 @@
 //!
 //! [decision 0053]: ../../../docs/decisions/0053-how-a-machine-moves.md
 
-use camcraft_core::job::{Job, Motion, Setup};
+use camcraft_core::job::{Job, Motion};
 use camcraft_core::path::motion::Planned;
 
 use crate::checks::{Finding, Level};
@@ -16,10 +16,10 @@ use crate::checks::{Finding, Level};
 /// go well under it, and the checks note it (CC236).
 pub const WELL_UNDER: f64 = 0.8;
 
-/// The machine `setup` is cut on, by name, and how it moves, where the job
-/// says both.
-pub fn motion_of<'a>(job: &'a Job, setup: &'a Setup) -> Option<(&'a str, &'a Motion)> {
-    let name = setup.machine.as_deref()?;
+/// Machine `machine` of `job`, by name, and how it moves, where there is one
+/// and the job says how it moves.
+pub fn motion_of<'a>(job: &'a Job, machine: Option<&'a str>) -> Option<(&'a str, &'a Motion)> {
+    let name = machine?;
     let motion = job.machines.get(name)?.motion.as_ref()?;
     Some((name, motion))
 }
@@ -119,7 +119,7 @@ mod tests {
                 ..Machine::default()
             },
         );
-        job.setups[0].machine = Some("router".into());
+        crate::test_support::cut_on(&mut job, "router");
         job
     }
 
@@ -158,7 +158,7 @@ mod tests {
         let mut unsaid = on(quick);
         unsaid.machines.get_mut("router").unwrap().motion = None;
         assert!(codes(&unsaid).is_empty());
-        assert_eq!(motion_of(&unsaid, &unsaid.setups[0]), None);
+        assert_eq!(motion_of(&unsaid, Some("router")), None);
         // What CC236 says: the share of the feed reached, and of the length
         // under half of it.
         let checks = recheck_job(&on(slow), &run_small(), |_| {});

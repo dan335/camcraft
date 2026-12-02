@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 use super::*;
 use crate::test_support::run_small;
 use crate::{load_models, parse_job, run_setup};
-use camcraft_core::job::{Coolant, FeedOptimization, SpindleDirection};
+use camcraft_core::job::{Coolant, FeedOptimization, JobError, SpindleDirection};
 
 #[test]
 fn program_names_are_numbered_and_file_safe() {
@@ -17,8 +17,8 @@ fn program_names_are_numbered_and_file_safe() {
 /// The example job on the small fixture, run: once, by whichever test asks
 /// first, and each given its own copy. The run is the same whoever asks, and
 /// what each test does with it, posting or tampering, it does to its copy.
-fn example() -> (camcraft_core::job::Job, PathBuf, Ran) {
-    static EXAMPLE: LazyLock<(camcraft_core::job::Job, PathBuf, Ran)> = LazyLock::new(|| {
+fn example() -> (Job, PathBuf, Ran) {
+    static EXAMPLE: LazyLock<(Job, PathBuf, Ran)> = LazyLock::new(|| {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
         let text = std::fs::read_to_string(dir.join("rail-jig.camcraft")).unwrap();
         // The small fixture, so the test runs quickly.
@@ -37,45 +37,89 @@ fn scratch(name: &str) -> PathBuf {
     dir
 }
 
-/// The same names and programs as the command line writes, into the folder.
+/// The example job with its one NC program writing into `dir`.
+fn into(mut job: Job, dir: &Path) -> Job {
+    job.outputs[0].folder = Some(dir.display().to_string());
+    job
+}
+
+/// What posting every NC program of `job` would write, each setup from `ran`
+/// wherever it is asked for on the machine it ran for, files found from
+/// `job_dir`.
+fn plan(job: &Job, ran: &Ran, job_dir: &Path) -> Result<Posting, SessionError> {
+    let outputs: Vec<&NcProgram> = job.outputs.iter().collect();
+    let machine = ran.machine.as_deref();
+    plan_posting(
+        job,
+        &outputs,
+        &|i, m| (i == 0 && m == machine).then_some(ran),
+        job_dir,
+        None,
+        None,
+    )
+}
+
+/// The file names of what `p` would write.
+fn names(p: &Posting) -> Vec<String> {
+    p.programs
+        .iter()
+        .map(|g| g.path.file_name().unwrap().to_string_lossy().into_owned())
+        .collect()
+}
+
+/// The same names and programs as the command line writes, into the NC
+/// program's folder, one for each operation, each at its work offset; what
+/// was posted is recorded; and posted again, its own files are replaced
+/// without asking.
 #[test]
 fn a_posting_writes_a_program_per_operation() {
     let (job, job_dir, ran) = example();
     let dir = scratch("writes");
-    let p = plan_posting(&[(&job.setups[0], &ran)], &job_dir, &dir, None).unwrap();
+    let mut job = into(job, &dir);
+    job.outputs[0].setups[0].wcs = 55;
+    let p = plan(&job, &ran, &job_dir).unwrap();
     assert!(!p.needs_confirming(), "{:?}", p.refused);
-    let names: Vec<String> = p
-        .programs
-        .iter()
-        .map(|g| g.path.file_name().unwrap().to_string_lossy().into_owned())
-        .collect();
-    assert_eq!(names, ["top-01-rough.nc", "top-02-finish.nc"]);
+    assert_eq!(names(&p), ["top-01-rough.nc", "top-02-finish.nc"]);
+    assert!(
+        p.programs
+            .iter()
+            .all(|g| g.path.parent() == Some(dir.as_path()))
+    );
     assert_eq!(write_posting(&p).unwrap(), 2);
     let text = std::fs::read_to_string(&p.programs[0].path).unwrap();
-    assert!(text.contains("G54"));
+    assert!(text.contains("G55") && !text.contains("G54"), "{text}");
 
-    // Posting again would replace them, and says so first.
-    let again = plan_posting(&[(&job.setups[0], &ran)], &job_dir, &dir, None).unwrap();
-    assert_eq!(again.overwrites.len(), 2);
-    assert!(again.needs_confirming());
+    assert_eq!(p.posted.len(), 1);
+    assert_eq!(
+        (p.posted[0].output.as_str(), p.posted[0].setup.as_str()),
+        ("masso", "top")
+    );
+    let mut recorded = job.clone();
+    assert!(p.record(&mut recorded));
+    assert_eq!(
+        recorded.outputs[0].setups[0].posted.as_deref(),
+        Some(p.posted[0].fingerprint.as_str())
+    );
+    assert!(!p.record(&mut recorded), "recorded once");
+
+    let again = plan(&job, &ran, &job_dir).unwrap();
+    assert!(!again.needs_confirming());
+    assert_eq!(write_posting(&again).unwrap(), 2);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A setup that asks for one program gets one, named for it, holding every
-/// operation in order: one header and one end, a tool change for each tool.
+/// An NC program that writes one file for each setup writes one, named for
+/// it, holding every operation in order: one header and one end, a tool
+/// change for each tool; named as the NC program names the setup's files.
 #[test]
 fn a_posting_writes_one_program_for_a_setup_that_asks() {
-    let (mut job, job_dir, ran) = example();
-    job.setups[0].programs = Programs::PerSetup;
+    let (job, job_dir, ran) = example();
     let dir = scratch("one");
-    let p = plan_posting(&[(&job.setups[0], &ran)], &job_dir, &dir, None).unwrap();
+    let mut job = into(job, &dir);
+    job.outputs[0].files = Files::PerSetup;
+    let p = plan(&job, &ran, &job_dir).unwrap();
     assert!(!p.needs_confirming(), "{:?}", p.refused);
-    let names: Vec<String> = p
-        .programs
-        .iter()
-        .map(|g| g.path.file_name().unwrap().to_string_lossy().into_owned())
-        .collect();
-    assert_eq!(names, ["top.nc"]);
+    assert_eq!(names(&p), ["top.nc"]);
     assert_eq!(p.programs[0].op, "rough, finish");
     let text = &p.programs[0].text;
     assert!(text.starts_with("(top)\n"), "{text}");
@@ -93,7 +137,172 @@ fn a_posting_writes_one_program_for_a_setup_that_asks() {
     assert_eq!(text.matches(" M6").count(), changes, "{text}");
     assert_eq!(write_posting(&p).unwrap(), 1);
     assert_eq!(std::fs::read_to_string(&p.programs[0].path).unwrap(), *text);
+
+    job.outputs[0].setups[0].file = Some("sled-top".into());
+    let p = plan(&job, &ran, &job_dir).unwrap();
+    assert_eq!(names(&p), ["sled-top.nc"]);
+    assert!(p.programs[0].text.starts_with("(sled-top)\n"));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// An NC program that takes some of a setup's operations writes those
+/// only: each numbered by its place in the setup, or, in one file, those
+/// alone in it.
+#[test]
+fn a_posting_writes_only_the_operations_chosen() {
+    let (mut job, job_dir, ran) = example();
+    job.outputs[0].setups[0].operations = Some(vec!["finish".into()]);
+    let p = plan(&job, &ran, &job_dir).unwrap();
+    assert_eq!(names(&p), ["top-02-finish.nc"]);
+    job.outputs[0].files = Files::PerSetup;
+    let p = plan(&job, &ran, &job_dir).unwrap();
+    assert_eq!(names(&p), ["top.nc"]);
+    assert_eq!(p.programs[0].op, "finish");
+    assert!(!p.programs[0].text.contains("(rough - "));
+    // None of them: nothing written of it, and it is still posted.
+    job.outputs[0].setups[0].operations = Some(Vec::new());
+    let p = plan(&job, &ran, &job_dir).unwrap();
+    assert!(p.programs.is_empty());
+    assert_eq!(p.posted.len(), 1);
+    // One the setup does not have is refused.
+    job.outputs[0].setups[0].operations = Some(vec!["polish".into()]);
+    assert!(matches!(
+        plan(&job, &ran, &job_dir),
+        Err(SessionError::Job(JobError::UnknownOutputOperation { .. }))
+    ));
+}
+
+/// Two NC programs of two posts write into one folder, each its own files
+/// in its own post's words; the same setup in both, named apart.
+#[test]
+fn two_nc_programs_of_two_posts_write_into_one_folder() {
+    let (job, job_dir, ran) = example();
+    let dir = scratch("two-posts");
+    let mut job = into(job, &dir);
+    job.outputs[0].files = Files::PerSetup;
+    let mut grbl = job.outputs[0].clone();
+    grbl.name = "grbl".into();
+    grbl.post = "grbl".into();
+    grbl.setups[0].file = Some("top-grbl".into());
+    job.outputs.push(grbl);
+    let p = plan(&job, &ran, &job_dir).unwrap();
+    let grbl_ext = load_profile("grbl", None).unwrap().extension;
+    assert_eq!(
+        names(&p),
+        ["top.nc".to_string(), format!("top-grbl.{grbl_ext}")]
+    );
+    assert_eq!(
+        p.programs
+            .iter()
+            .map(|g| g.output.as_str())
+            .collect::<Vec<_>>(),
+        ["masso", "grbl"]
+    );
+    assert_ne!(p.programs[0].profile, p.programs[1].profile);
+    assert_eq!(write_posting(&p).unwrap(), 2);
+    assert!(
+        p.programs
+            .iter()
+            .all(|g| g.path.parent() == Some(dir.as_path()))
+    );
+    assert_eq!(p.posted.len(), 2);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Two files of one name are refused before anything is written, rather
+/// than the second silently replacing the first: two NC programs naming one
+/// setup's files alike in one folder, and, written together into one folder,
+/// two whose names come to one file there, as "top" and "TOP" do.
+#[test]
+fn two_programs_for_one_file_are_refused() {
+    let (job, job_dir, ran) = example();
+    let dir = scratch("same");
+    let mut job = into(job, &dir);
+    let mut other = job.outputs[0].clone();
+    other.name = "again".into();
+    job.outputs.push(other);
+    let err = plan(&job, &ran, &job_dir).unwrap_err();
+    assert!(
+        matches!(err, SessionError::Job(JobError::SameFileName { .. })),
+        "{err}"
+    );
+
+    // In folders of their own, but all written into one.
+    job.outputs[1].folder = Some(dir.join("again").display().to_string());
+    job.outputs[1].setups[0].file = Some("TOP".into());
+    plan(&job, &ran, &job_dir).unwrap();
+    let outputs: Vec<&NcProgram> = job.outputs.iter().collect();
+    let err = plan_posting(
+        &job,
+        &outputs,
+        &|_, _| Some(&ran),
+        &job_dir,
+        Some(&dir),
+        None,
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(
+        err.contains("NC program 'masso' setup 'top'") && err.contains("NC program 'again'"),
+        "{err}"
+    );
+    assert!(!dir.exists(), "planning writes nothing");
+}
+
+/// A setup that did not pass is named, with what failed, before anything is
+/// written.
+#[test]
+fn a_refused_setup_is_named_with_its_failures() {
+    let (job, job_dir, mut ran) = example();
+    ran.result.operations[0].sim.rapid_contacts = 1;
+    ran.checks.groups[1].findings[0].level = crate::checks::Level::Fail;
+    let dir = scratch("refused");
+    let job = into(job, &dir);
+    let p = plan(&job, &ran, &job_dir).unwrap();
+    assert!(p.needs_confirming());
+    assert_eq!(p.refused.len(), 1);
+    assert_eq!(p.refused[0].0, "top");
+    assert!(!p.refused[0].1.is_empty());
+    assert!(!dir.exists(), "planning writes nothing");
+}
+
+/// A setup is posted only from a run for its NC program's machine: one for
+/// another, or none, is refused, naming both.
+#[test]
+fn a_run_for_another_machine_is_not_posted() {
+    let (mut job, job_dir, ran) = example();
+    job.machines.insert("router".into(), Default::default());
+    job.outputs[0].machine = Some("router".into());
+    let outputs: Vec<&NcProgram> = job.outputs.iter().collect();
+    let err = plan_posting(&job, &outputs, &|_, _| Some(&ran), &job_dir, None, None)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        err.contains("setup 'top'") && err.contains("for machine 'router'"),
+        "{err}"
+    );
+    let err = plan_posting(&job, &outputs, &|_, _| None, &job_dir, None, None).unwrap_err();
+    assert!(matches!(err, SessionError::NotGenerated { .. }), "{err}");
+}
+
+/// A profile that cannot be loaded stops the posting before anything is
+/// rendered or written, and says which NC program.
+#[test]
+fn a_bad_profile_writes_nothing() {
+    let (job, job_dir, ran) = example();
+    let dir = scratch("bad-profile");
+    let outputs: Vec<&NcProgram> = job.outputs.iter().collect();
+    let err = plan_posting(
+        &job,
+        &outputs,
+        &|_, _| Some(&ran),
+        &job_dir,
+        Some(&dir),
+        Some("no-such"),
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("NC program 'masso'"), "{err}");
+    assert!(!dir.exists());
 }
 
 /// The example job's operations as one program, for every built-in post:
@@ -102,8 +311,7 @@ fn a_posting_writes_one_program_for_a_setup_that_asks() {
 /// what is written between them is the frame, line for line.
 #[test]
 fn one_program_is_its_operations_for_every_post() {
-    let (job, _, ran) = example();
-    let setup = &job.setups[0];
+    let (_, _, ran) = example();
     let mut other_tools = ran.clone();
     other_tools.result.operations[1].tool_number = ran.result.operations[0].tool_number + 1;
     let mut one_tool = ran.clone();
@@ -118,7 +326,7 @@ fn one_program_is_its_operations_for_every_post() {
             ("one tool", &one_tool),
             ("one tool at two speeds", &two_speeds),
         ] {
-            let moves = frames::one_program_is_its_operations(setup, ran, &profile);
+            let moves = frames::one_program_is_its_operations("top", 54, ran, &profile);
             assert!(moves > 1000, "{what} for {name}: {moves} moves compared");
         }
     }
@@ -128,61 +336,160 @@ fn one_program_is_its_operations_for_every_post() {
 /// cannot post a setup as one program, and says so.
 #[test]
 fn one_program_needs_a_safe_retract() {
-    let (job, _, ran) = example();
+    let (_, _, ran) = example();
     let mut profile = load_profile("masso", None).unwrap();
     profile.safe_retract.clear();
     let ops: Vec<&OperationResult> = ran.result.operations.iter().collect();
-    let err = setup_program(&ops, job.setups[0].wcs, &profile, "top").unwrap_err();
+    let err = setup_program(&ops, 54, &profile, "top").unwrap_err();
     assert!(err.to_string().contains("no safe retract"), "{err}");
 }
 
-/// Two setups whose names come to the same file name, as "flip 1" and
-/// "Flip_1" do, are refused before either is written, rather than the second
-/// silently replacing the first.
+/// `ops_3d`'s pocket finished in parallel passes with a ball held close,
+/// trimmed where what holds it would meet the part, and NC programs `outputs`
+/// of it: each name, machine, and the name its setup's files are named
+/// after. Its machines: `nose`, a spindle whose nose is a broad cylinder low
+/// over the tool, and `bare`, with nothing said of it.
+fn on_machines(outputs: &[(&str, &str, &str)]) -> (Job, PathBuf) {
+    let text = format!(
+        r#"
+version = 2
+tolerance = 0.05
+
+[tools.ball]
+kind = "ball"
+diameter = 6.0
+number = 1
+flute_length = 3.0
+stickout = 4.0
+
+[machines.nose]
+nose = [{{ length = 30.0, diameter = 30.0 }}]
+
+[machines.bare]
+description = "nothing said of it"
+
+[[model]]
+name = "part"
+path = "{}"
+
+[[stock]]
+name = "block"
+kind = "around-models"
+
+[[setup]]
+name = "top"
+models = ["part"]
+stocks = ["block"]
+
+# Its shank, as wide as its cut: only what holds it can meet the part.
+[[setup.operation]]
+name = "finish"
+strategy = "parallel"
+tool = "ball"
+passes = {{ stepover = 2.0, feed = 2000.0, holder = {{ mode = "trim", shank_clearance = 0.0 }} }}
+"#,
+        crate::test_support::fixture("ops_3d.step")
+            .display()
+            .to_string()
+            .replace('\\', "/")
+    );
+    let mut job = parse_job(&text, "machines").unwrap();
+    job.outputs = outputs
+        .iter()
+        .map(|&(name, machine, file)| {
+            let mut o = NcProgram::new(name, "masso");
+            o.machine = Some(machine.into());
+            let mut entry = OutputSetup::new("top");
+            entry.file = Some(file.into());
+            o.setups.push(entry);
+            o
+        })
+        .collect();
+    job.validate().unwrap();
+    (job, PathBuf::from("."))
+}
+
+/// Each run `job` asks for of its one setup: one for each machine among
+/// its NC programs, each by the machine's name.
+fn runs_of(job: &Job, job_dir: &Path) -> Vec<(Option<String>, Ran)> {
+    let loaded = load_models(job, job_dir, &[0]).unwrap();
+    let models = crate::models_of(&loaded);
+    job.machines_of(0)
+        .into_iter()
+        .map(|m| {
+            let ran = crate::run_setup_watched(
+                job,
+                0,
+                m,
+                &models,
+                &[],
+                crate::LaidOut::Nothing,
+                &camcraft_core::control::Control::new(job.setups[0].operations.len()),
+                &camcraft_core::threads::Threads::all().unwrap(),
+                &mut |_| {},
+            )
+            .unwrap();
+            (m.map(str::to_string), ran)
+        })
+        .collect()
+}
+
+/// A setup two NC programs cut on two machines is generated once for each,
+/// and the machine changes the moves where the holder is kept off the part:
+/// each program is its own run's, read back to its own path and not to the
+/// other's. Two NC programs on one machine share one run.
 #[test]
-fn two_programs_for_one_file_are_refused() {
-    let (job, job_dir, ran) = example();
-    let mut other = job.setups[0].clone();
-    other.name = "TOP".into();
-    let dir = scratch("same");
-    let err = plan_posting(
-        &[(&job.setups[0], &ran), (&other, &ran)],
+fn a_setup_is_generated_for_each_machine_it_is_cut_on() {
+    let (job, job_dir) = on_machines(&[("A", "nose", "top-a"), ("B", "bare", "top-b")]);
+    assert_eq!(job.machines_of(0), [Some("nose"), Some("bare")]);
+    let runs = runs_of(&job, &job_dir);
+    assert_eq!(runs.len(), 2);
+    let path = |m: &str| {
+        let (_, ran) = runs.iter().find(|(n, _)| n.as_deref() == Some(m)).unwrap();
+        assert_eq!(ran.machine.as_deref(), Some(m));
+        &ran.result.operations[0].path
+    };
+    let (nose, bare) = (path("nose"), path("bare"));
+    assert!(
+        nose != bare,
+        "the nose trims the finish: {} moves on it, {} without",
+        nose.len(),
+        bare.len(),
+    );
+    let outputs: Vec<&NcProgram> = job.outputs.iter().collect();
+    let p = plan_posting(
+        &job,
+        &outputs,
+        &|i, m| {
+            runs.iter()
+                .find(|(n, _)| i == 0 && n.as_deref() == m)
+                .map(|(_, r)| r)
+        },
         &job_dir,
-        &dir,
+        Some(&scratch("machines")),
         None,
     )
-    .unwrap_err()
-    .to_string();
-    assert!(
-        err.contains("setup 'top'") && err.contains("setup 'TOP'"),
-        "{err}"
-    );
-}
+    .unwrap();
+    let profile = load_profile("masso", None).unwrap();
+    for (file, own, other) in [
+        ("top-a-01-finish.nc", "nose", "bare"),
+        ("top-b-01-finish.nc", "bare", "nose"),
+    ] {
+        let g = p.programs.iter().find(|g| g.path.ends_with(file)).unwrap();
+        let (_, ran) = runs
+            .iter()
+            .find(|(n, _)| n.as_deref() == Some(own))
+            .unwrap();
+        let spec = program_spec(&ran.result.operations[0], 54, &profile);
+        camcraft_post::readback::check(&g.text, path(own), &spec, &profile).unwrap();
+        assert!(
+            camcraft_post::readback::check(&g.text, path(other), &spec, &profile).is_err(),
+            "{file} reads back to the other machine's path"
+        );
+    }
 
-/// A setup that did not pass is named, with what failed, before anything is
-/// written.
-#[test]
-fn a_refused_setup_is_named_with_its_failures() {
-    let (job, job_dir, mut ran) = example();
-    ran.result.operations[0].sim.rapid_contacts = 1;
-    ran.checks.groups[1].findings[0].level = crate::checks::Level::Fail;
-    let dir = scratch("refused");
-    let p = plan_posting(&[(&job.setups[0], &ran)], &job_dir, &dir, None).unwrap();
-    assert_eq!(p.refused.len(), 1);
-    assert_eq!(p.refused[0].0, "top");
-    assert!(!p.refused[0].1.is_empty());
-    assert!(!dir.exists(), "planning writes nothing");
-}
-
-/// A profile that cannot be loaded stops the posting before anything is
-/// rendered or written, and says which setup.
-#[test]
-fn a_bad_profile_writes_nothing() {
-    let (job, job_dir, ran) = example();
-    let dir = scratch("bad-profile");
-    let err = plan_posting(&[(&job.setups[0], &ran)], &job_dir, &dir, Some("no-such")).unwrap_err();
-    assert!(err.to_string().contains("setup 'top'"), "{err}");
-    assert!(!dir.exists());
+    let (job, _) = on_machines(&[("A", "bare", "top-a"), ("B", "bare", "top-b")]);
+    assert_eq!(job.machines_of(0), [Some("bare")]);
 }
 
 #[test]
@@ -306,7 +613,7 @@ fn a_tools_direction_and_coolant_are_posted() {
 /// built-in machine and read back as a controller would, cuts the path it was
 /// posted from. Says how many moves were read back, so a run with nothing in
 /// it does not pass for one that checked something.
-fn reads_back_for_every_post(job: &camcraft_core::job::Job, index: usize, ran: &Ran) -> usize {
+fn reads_back_for_every_post(job: &Job, index: usize, ran: &Ran) -> usize {
     let setup = &job.setups[index];
     let mut moves = 0;
     for name in builtin_posts() {
@@ -314,12 +621,12 @@ fn reads_back_for_every_post(job: &camcraft_core::job::Job, index: usize, ran: &
         for (i, op) in ran.result.operations.iter().enumerate() {
             let (text, _) = program(
                 op,
-                setup.wcs,
+                DEFAULT_WCS,
                 &profile,
                 &program_name(&setup.name, i, &op.name),
             )
             .unwrap();
-            let spec = program_spec(op, setup.wcs, &profile);
+            let spec = program_spec(op, DEFAULT_WCS, &profile);
             if let Err(p) = camcraft_post::readback::check(&text, &op.path, &spec, &profile) {
                 panic!("{} posted for {name} does not read back: {p}", op.name);
             }

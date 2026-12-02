@@ -10,7 +10,7 @@ use std::time::Instant;
 use camcraft_core::arrange::Stand;
 use camcraft_core::control::{Control, share};
 use camcraft_core::job::{
-    Job, Machine, ModelDef, Operation, Origin, Programs, Setup, StockDef, StockSpec, ToolSpec,
+    Job, Machine, ModelDef, Operation, Origin, Setup, StockDef, StockSpec, ToolSpec,
 };
 use camcraft_core::run::{Kept, Made, OperationResult, Plan, Stage};
 use camcraft_core::setup::frame::{Frame, Orientation};
@@ -47,7 +47,12 @@ pub struct SetupInputs {
     tolerance: u64,
     setup: Setup,
     tools: BTreeMap<String, ToolSpec>,
-    machine: Option<Machine>,
+    /// The machine it is generated for, by name, and what it is: the first
+    /// NC program's that writes it.
+    machine: Option<(String, Machine)>,
+    /// The post of the first NC program that writes it: its checks' notes
+    /// are held to the smallest step it writes (CC242), though no path is.
+    post: Option<String>,
     stocks: Vec<StockDef>,
     models: Vec<ModelSource>,
 }
@@ -55,10 +60,7 @@ pub struct SetupInputs {
 impl SetupInputs {
     /// What setup `index` of `job` is made from now, with `doc`'s models.
     pub(super) fn of(job: &Job, doc: &Document, index: usize) -> Option<Self> {
-        let mut setup = job.setups.get(index)?.clone();
-        // How its programs are written is not what a run is made from: Post
-        // takes it from the setup as it is now.
-        setup.programs = Programs::default();
+        let setup = job.setups.get(index)?.clone();
         let tools = setup
             .operations
             .iter()
@@ -84,12 +86,14 @@ impl SetupInputs {
                 )
             })
             .collect();
-        let machine = job.machine_for(&setup).cloned();
+        let machine = machine_of(job, index).map(|(n, m)| (n.to_string(), m.clone()));
+        let post = post_of(job, index).map(str::to_string);
         Some(Self {
             tolerance: job.tolerance.to_bits(),
             setup,
             tools,
             machine,
+            post,
             stocks,
             models,
         })
@@ -98,7 +102,9 @@ impl SetupInputs {
     /// The paths in these, found from `from`, written from `to`, as a job saved
     /// in another folder has them ([`super::rebase`]).
     pub(super) fn rebase(&mut self, from: &Path, to: &Path) {
-        self.setup.post = super::moved_post(&self.setup.post, from, to);
+        if let Some(post) = &mut self.post {
+            *post = super::moved_post(post, from, to);
+        }
         // A box has no file to find.
         for (m, ..) in self
             .models
@@ -135,6 +141,7 @@ impl SetupInputs {
                 .all(|t| self.tools.get(t) == job.tools.get(t))
             && self.layout_is_now(doc, index)
             && self.material_is_now(doc, index)
+            && self.post.as_deref() == post_of(job, index)
     }
 
     /// Whether what setup `index`'s stocks are made of is as `doc`'s job has
@@ -219,7 +226,7 @@ impl SetupInputs {
                 &self.setup.orientation,
                 &self.setup.origin,
             ),
-            machine: self.machine.as_ref(),
+            machine: self.machine.as_ref().map(|(n, m)| (n.as_str(), m)),
             stocks: self.stocks.iter().map(shape).collect(),
             models: self
                 .models
@@ -251,9 +258,9 @@ impl SetupInputs {
 struct Cut<'a> {
     tolerance: u64,
     setup: (&'a [String], &'a [String], &'a Orientation, &'a Origin),
-    /// The machine, which holds a tool that has no holder of its own: what
-    /// the run checks the rest of the tool with.
-    machine: Option<&'a Machine>,
+    /// The machine it is generated for, by name, which holds a tool that has
+    /// no holder of its own and caps feeds worked out from the cut.
+    machine: Option<(&'a str, &'a Machine)>,
     stocks: Vec<(&'a str, &'a StockSpec)>,
     models: Vec<ModelCut<'a>>,
 }
@@ -276,7 +283,7 @@ impl<'a> Cut<'a> {
                 &setup.orientation,
                 &setup.origin,
             ),
-            machine: job.machine_for(setup),
+            machine: machine_of(job, index),
             stocks: setup
                 .stocks
                 .iter()
@@ -290,6 +297,22 @@ impl<'a> Cut<'a> {
                 .collect(),
         })
     }
+}
+
+/// The machine setup `index` of `job` is generated for in the app, by name,
+/// and what it is: the first NC program's that writes it
+/// ([`Job::first_machine`]).
+fn machine_of(job: &Job, index: usize) -> Option<(&str, &Machine)> {
+    let name = job.first_machine(index)?;
+    job.machines
+        .get_key_value(name)
+        .map(|(n, m)| (n.as_str(), m))
+}
+
+/// The post of the first NC program that writes setup `index` of `job`.
+fn post_of(job: &Job, index: usize) -> Option<&str> {
+    let setup = job.setups.get(index)?;
+    Some(job.outputs_of(&setup.name).next()?.post.as_str())
 }
 
 /// A stock as it shapes the cuts: its name and its shape.
@@ -343,17 +366,12 @@ fn preview_lines(pass: &[DVec3]) -> Vec<Outline> {
 const KEPT_SHADOWS: usize = 8;
 
 /// Whether two setups are the same but for their operations. Every field is named,
-/// so one added to `Setup` has to be decided on here. How its programs are
-/// written cuts nothing otherwise: Post takes it from the setup as it is now.
+/// so one added to `Setup` has to be decided on here.
 fn same_but_operations(a: &Setup, b: &Setup) -> bool {
     let Setup {
         name,
         models,
         stocks,
-        wcs,
-        post,
-        programs: _,
-        machine,
         orientation,
         origin,
         operations: _,
@@ -361,9 +379,6 @@ fn same_but_operations(a: &Setup, b: &Setup) -> bool {
     *name == b.name
         && *models == b.models
         && *stocks == b.stocks
-        && *wcs == b.wcs
-        && *post == b.post
-        && *machine == b.machine
         && *orientation == b.orientation
         && *origin == b.origin
 }
@@ -453,7 +468,7 @@ impl Document {
             Some(k) => i == k || kept.get(i).is_some_and(Option::is_some),
             None => true,
         };
-        if let Err(e) = check_runnable(&self.job, index, &runs) {
+        if let Err(e) = check_runnable(&self.job, index, self.job.first_machine(index), &runs) {
             return Some(e.to_string());
         }
         let dir = self.dir();

@@ -396,3 +396,114 @@ fn a_job_names_its_own_models() {
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(err.contains("elsewhere/dome.stl"), "{err}");
 }
+
+/// [`JOB`] in format 2, with two NC programs: `near`, posted for Masso into
+/// `nc`, a program for each operation; and `far`, posted for GRBL into
+/// `far`, one program of the finish alone, at G55.
+fn two_outputs() -> String {
+    JOB.replace("version = 1\n", "version = 2\n")
+        + r#"
+[[output]]
+name = "near"
+folder = "nc"
+
+[[output.setup]]
+name = "top"
+
+[[output]]
+name = "far"
+post = "grbl"
+folder = "far"
+files = "per-setup"
+
+[[output.setup]]
+name = "top"
+wcs = 55
+operations = ["finish"]
+"#
+}
+
+/// The names of the files in `dir`, sorted.
+fn files_in(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+/// `--post` writes each NC program into its own folder, as it says, and
+/// records in the job file what it wrote; `--output` keeps to one; `--out`
+/// writes them all into one folder and records nothing; and the two are not
+/// given together.
+#[test]
+fn post_writes_each_nc_program_into_its_folder_and_records_it() {
+    let dir = scratch("post_writes_each_nc_program_into_its_folder_and_records_it");
+    dome(&dir);
+    let job = dir.join("job.camcraft");
+    std::fs::write(&job, two_outputs()).unwrap();
+    let path = job.to_str().unwrap();
+
+    camcraft(&["job", path, "--post", "--output", "far"]);
+    assert!(!dir.join("nc").exists(), "--output keeps to one");
+    let grbl = camcraft_session::load_profile("grbl", None)
+        .unwrap()
+        .extension;
+    assert_eq!(files_in(&dir.join("far")), [format!("top.{grbl}")]);
+    let far = std::fs::read_to_string(dir.join("far").join(format!("top.{grbl}"))).unwrap();
+    assert!(far.contains("G55") && far.contains("(finish - ") && !far.contains("(rough - "));
+    let read = read_job(&job).unwrap();
+    assert!(read.output("far").unwrap().setups[0].posted.is_some());
+    assert!(read.output("near").unwrap().setups[0].posted.is_none());
+
+    camcraft(&["job", path, "--post"]);
+    assert_eq!(
+        files_in(&dir.join("nc")),
+        ["top-01-rough.nc", "top-02-finish.nc"]
+    );
+    let ops = run_in_process(&job);
+    for (i, (name, path)) in ops.iter().enumerate() {
+        assert_same(
+            name,
+            &dir.join("nc").join(format!("top-{:02}-{name}.nc", i + 1)),
+            &expected(path),
+        );
+    }
+    // What is recorded is each setup's fingerprint as the job has it now.
+    let read = read_job(&job).unwrap();
+    for o in &read.outputs {
+        let entry = &o.setups[0];
+        assert_eq!(
+            entry.posted.as_deref(),
+            Some(
+                camcraft_session::fingerprint::fingerprint(&read, o, entry, &dir)
+                    .unwrap()
+                    .as_str()
+            ),
+            "{}",
+            o.name
+        );
+    }
+
+    // Into one folder instead: the same files, and nothing recorded.
+    let before = std::fs::read_to_string(&job).unwrap();
+    let out = dir.join("out");
+    camcraft(&["job", path, "--out", out.to_str().unwrap()]);
+    assert_eq!(
+        files_in(&out),
+        [
+            "top-01-rough.nc".to_string(),
+            "top-02-finish.nc".to_string(),
+            format!("top.{grbl}")
+        ]
+    );
+    assert_eq!(std::fs::read_to_string(&job).unwrap(), before);
+
+    let both = common::camcraft(&["job", path, "--post", "--out", out.to_str().unwrap()]);
+    assert_eq!(both.status.code(), Some(2), "clap refuses the two together");
+    let none = common::camcraft(&["job", path, "--post", "--output", "nowhere"]);
+    assert_eq!(none.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&none.stderr).contains("no NC program called 'nowhere'"));
+}

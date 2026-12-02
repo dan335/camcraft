@@ -11,7 +11,7 @@
 # The app writes this file when you save; comments written by hand do not survive
 # a save from the app.
 
-version = 1
+version = 2
 tolerance = 0.05
 
 [tools.flat-6]
@@ -62,8 +62,6 @@ parts = [
 name = "top"
 models = ["plate", "block"]
 stocks = ["sheet"]
-wcs = 54
-post = "masso"
 origin = { kind = "box-point", of = "stock", x = "min", y = "min", z = "max" }
 
 # The plate's pocket with an island, picked by its floor.
@@ -117,3 +115,14 @@ name = "cut out"
 strategy = "profile"
 tool = "flat-6"
 passes = { stepdown = 5.0, feed = 1500.0 }
+
+# What the machine is told: one NC program, posted for Masso. It writes the
+# setup at work offset G54, a program for each operation, into this file's
+# folder.
+[[output]]
+name = "masso"
+post = "masso"
+
+[[output.setup]]
+name = "top"
+wcs = 54

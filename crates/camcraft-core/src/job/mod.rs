@@ -9,8 +9,12 @@
 //! - **Stocks**: blocks of material, in model coordinates. A block is a physical
 //!   thing, so a top and a bottom setup share one and each sees it from its side.
 //! - **Setups**: how the part sits on the machine and where its work zero is, which
-//!   models and stocks it includes (by name), its post and work offset, and its
-//!   operations.
+//!   models and stocks it includes (by name), and its operations.
+//!
+//! And its **NC programs** ([`NcProgram`]): everything of a particular machine,
+//! its post, the machine itself, the work offset each setup is cut at there, and
+//! where the files go, each listing the setups and operations it writes. A setup
+//! can be cut on any machine; what it makes is of the setup and a machine.
 //!
 //! An operation has four parts, **Geometry, Heights, Passes, Linking**, a
 //! factoring that maps one-to-one onto the provisions this project was built
@@ -98,6 +102,7 @@ mod material;
 pub mod migrate;
 mod model;
 mod operation;
+mod output;
 mod passes;
 mod pick;
 pub mod settings;
@@ -154,12 +159,15 @@ pub use model::{
     SheetPart, StockDef, StockSpec, Transform,
 };
 pub use operation::{Operation, chamfer_reach, engrave_depth, engrave_flank, full_width};
+pub use output::{
+    DEFAULT_POST, DEFAULT_WCS, Files, NcProgram, OutputSetup, file_safe, is_file_safe,
+};
 pub use passes::{
     FeedOptimization, FeedOptimizationSizes, Finishing, FinishingSizes, HolderClearance,
     HolderMode, Passes, StockToLeave, TabShape, Tabs,
 };
 pub use pick::{FeatureRef, PointRef, Snap};
-pub use setup::{Along, BoxOf, Origin, Programs, Setup};
+pub use setup::{Along, BoxOf, Origin, Setup};
 pub use strategy_spec::{
     Compensation, ContourOrder, CutDirection, FaceDirection, GRAIN_FINISH, GRAIN_FINISH_SHOWN,
     GRAIN_SPLIT, NOT_REVIEWED, PassOrder, ProfileSide, ProjectDirection, REVIEWED, RadialDirection,
@@ -173,7 +181,7 @@ pub use uses::{Curves, Depths, HelixSize, Holes, Leave, Links, Reach, Uses};
 
 /// The job file format this build writes. It reads every one before it too,
 /// each as this one ([`migrate`]).
-pub const JOB_VERSION: u32 = 1;
+pub const JOB_VERSION: u32 = 2;
 
 /// Which camcraft saved a job file, as the file says: `"camcraft 0.11.0"`.
 ///
@@ -225,7 +233,7 @@ pub struct Job {
     /// still cuts what was verified after the library changes.
     #[serde(default)]
     pub tools: BTreeMap<String, ToolSpec>,
-    /// The machines its setups are cut on, by name: copies, as its tools are.
+    /// The machines its NC programs cut on, by name: copies, as its tools are.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub machines: BTreeMap<String, Machine>,
     /// The design files machined.
@@ -237,6 +245,9 @@ pub struct Job {
     /// Setups, in the order they are machined.
     #[serde(default, rename = "setup")]
     pub setups: Vec<Setup>,
+    /// Its NC programs: what is written for each machine, and how.
+    #[serde(default, rename = "output", skip_serializing_if = "Vec::is_empty")]
+    pub outputs: Vec<NcProgram>,
 }
 
 impl Default for Job {
@@ -251,6 +262,7 @@ impl Default for Job {
             models: Vec::new(),
             stocks: Vec::new(),
             setups: Vec::new(),
+            outputs: Vec::new(),
         }
     }
 }
@@ -399,9 +411,90 @@ impl Job {
         op.tool.as_deref().and_then(|t| self.tools.get(t))
     }
 
-    /// The machine `setup` is cut on, where it names one the job has.
-    pub fn machine_for(&self, setup: &Setup) -> Option<&Machine> {
-        setup.machine.as_deref().and_then(|m| self.machines.get(m))
+    /// The machine called `name`, where a name is given and the job has it.
+    pub fn machine(&self, name: Option<&str>) -> Option<&Machine> {
+        name.and_then(|m| self.machines.get(m))
+    }
+
+    /// The NC program called `name`.
+    pub fn output(&self, name: &str) -> Option<&NcProgram> {
+        self.outputs.iter().find(|o| o.name == name)
+    }
+
+    /// The NC programs that write setup `name`, in the job's order.
+    pub fn outputs_of<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a NcProgram> {
+        self.outputs.iter().filter(move |o| o.includes(name))
+    }
+
+    /// Each machine setup `index` is generated for: one for each machine among
+    /// the NC programs that write it, by name, each once, in the order of the
+    /// first to name it; `None` for one that names none. A setup no NC program
+    /// writes is generated once, for no machine.
+    pub fn machines_of(&self, index: usize) -> Vec<Option<&str>> {
+        let Some(setup) = self.setups.get(index) else {
+            return Vec::new();
+        };
+        let mut out: Vec<Option<&str>> = Vec::new();
+        for o in self.outputs_of(&setup.name) {
+            let m = o.machine.as_deref();
+            if !out.contains(&m) {
+                out.push(m);
+            }
+        }
+        if out.is_empty() {
+            out.push(None);
+        }
+        out
+    }
+
+    /// The machine setup `index` is shown as generated for where only one is:
+    /// that of the first NC program that writes it, if it names one.
+    pub fn first_machine(&self, index: usize) -> Option<&str> {
+        let setup = self.setups.get(index)?;
+        self.outputs_of(&setup.name).next()?.machine.as_deref()
+    }
+
+    /// Everything that names setup `from` names setup `to` instead, for when
+    /// a setup is renamed: each NC program's entry for it.
+    pub fn rename_setup_refs(&mut self, from: &str, to: &str) {
+        for s in self.outputs.iter_mut().flat_map(|o| &mut o.setups) {
+            if s.name == from {
+                s.name = to.to_string();
+            }
+        }
+    }
+
+    /// Take setup `name` out of every NC program, for when it is removed.
+    pub fn remove_setup_refs(&mut self, name: &str) {
+        for o in &mut self.outputs {
+            o.setups.retain(|s| s.name != name);
+        }
+    }
+
+    /// Everything that names operation `from` of setup `setup` names `to`
+    /// instead, for when it is renamed: the NC programs that list it.
+    pub fn rename_operation_refs(&mut self, setup: &str, from: &str, to: &str) {
+        for s in self.outputs.iter_mut().flat_map(|o| &mut o.setups) {
+            if s.name == setup
+                && let Some(ops) = &mut s.operations
+            {
+                for op in ops.iter_mut().filter(|o| *o == from) {
+                    *op = to.to_string();
+                }
+            }
+        }
+    }
+
+    /// Take operation `name` of setup `setup` out of the NC programs that
+    /// list it, for when it is removed.
+    pub fn remove_operation_refs(&mut self, setup: &str, name: &str) {
+        for s in self.outputs.iter_mut().flat_map(|o| &mut o.setups) {
+            if s.name == setup
+                && let Some(ops) = &mut s.operations
+            {
+                ops.retain(|o| o != name);
+            }
+        }
     }
 
     /// The model called `name`.

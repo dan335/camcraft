@@ -25,7 +25,7 @@ fn repo(path: &str) -> std::path::PathBuf {
 /// Two operations on a real part, their tools giving their flutes and
 /// spindle speeds, on a machine that says how it moves.
 const JOB: &str = r#"
-version = 1
+version = 2
 tolerance = 0.1
 [machines.router]
 motion = { top_speed = [15000.0, 15000.0, 7500.0], acceleration = [500.0, 500.0, 500.0], junction_deviation = 0.01 }
@@ -51,7 +51,6 @@ margin = [2.0, 2.0, 2.0]
 name = "top"
 models = ["hinge"]
 stocks = ["block"]
-machine = "router"
 [[setup.operation]]
 name = "rough"
 strategy = "pocket-clearing"
@@ -62,6 +61,11 @@ name = "finish"
 strategy = "parallel"
 tool = "ball"
 passes = { stepover = 2.0, feed = 2000.0 }
+[[output]]
+name = "router"
+machine = "router"
+[[output.setup]]
+name = "top"
 "#;
 
 /// The number after `after` in `line`.
@@ -93,7 +97,7 @@ fn shares_after(line: &str, after: &str) -> [f64; 3] {
 fn the_figures_agree_with_the_runs_report() {
     let job: Job = toml::from_str(JOB).unwrap();
     let ran = run_setup_zero(&job, &repo(""));
-    let scene = Scene::build(&job, &job.setups[0], &ran.result);
+    let scene = Scene::build(&job, &job.setups[0], job.first_machine(0), &ran.result);
     let motion = job.machines["router"].motion.unwrap();
     let ops = &ran.result.operations;
     let planned: Vec<Planned> = ops.iter().map(|o| plan(&o.path, &motion)).collect();
@@ -185,7 +189,7 @@ fn no_flutes_says_why() {
     let mut job: Job = toml::from_str(JOB).unwrap();
     job.tools.get_mut("flat").unwrap().flutes = None;
     let ran = run_setup_zero(&job, &repo(""));
-    let scene = Scene::build(&job, &job.setups[0], &ran.result);
+    let scene = Scene::build(&job, &job.setups[0], job.first_machine(0), &ran.result);
     let s = Summary::of(&scene, &Axis::of(&scene, &[0]));
     assert!(s.chips.is_none());
     assert_eq!(
@@ -546,7 +550,7 @@ fn a_slot_at_two_feeds_differs_by_its_time() {
 fn a_kept_reading_is_what_was_shown() {
     let job: Job = toml::from_str(JOB).unwrap();
     let ran = run_setup_zero(&job, &repo(""));
-    let scene = Scene::build(&job, &job.setups[0], &ran.result);
+    let scene = Scene::build(&job, &job.setups[0], job.first_machine(0), &ran.result);
     let axis = Axis::of(&scene, &[0, 1]);
     let summary = Summary::of(&scene, &axis);
     let kept = super::compare::Kept::new("both".into(), summary.clone(), &axis, &scene);
@@ -619,7 +623,7 @@ fn no_removal_rate_is_more_than_the_cut_allows() {
     use crate::view::scene::{RATE_OVER, stretches};
     let (job, dir) = example_with_chips();
     let ran = run_setup_zero(&job, &dir);
-    let scene = Scene::build(&job, &job.setups[0], &ran.result);
+    let scene = Scene::build(&job, &job.setups[0], job.first_machine(0), &ran.result);
     for span in &scene.ops {
         let moves = &scene.segments[span.first..span.first + span.count];
         let start = scene.time_of(Playhead::at(span.first));
@@ -683,7 +687,7 @@ fn turns_back_traced() {
     use std::collections::BTreeMap;
     let (job, dir) = example_with_chips();
     let ran = run_setup_zero(&job, &dir);
-    let scene = Scene::build(&job, &job.setups[0], &ran.result);
+    let scene = Scene::build(&job, &job.setups[0], job.first_machine(0), &ran.result);
     let fed = |s: &Segment| s.feed.is_some();
     for (oi, span) in scene.ops.iter().enumerate() {
         let moves = &scene.segments[span.first..span.first + span.count];
@@ -884,9 +888,8 @@ fn moves_under_the_resolution() {
         jobs.push((file, (job, camcraft_session::fs::job_dir(&path))));
     }
     for (name, (job, dir)) in &jobs {
-        let setup = &job.setups[0];
-        let Some(r) = camcraft_session::sense::resolution_of(setup) else {
-            println!("{name}: post {} not built in", setup.post);
+        let Some(r) = camcraft_session::sense::resolution_of(job, 0, job.first_machine(0)) else {
+            println!("{name}: its post is not built in");
             continue;
         };
         let ran = run_setup_zero(job, dir);
@@ -934,7 +937,7 @@ fn sense_of_a_job() {
     let path = std::path::PathBuf::from(file);
     let job = camcraft_session::read_job(&path).unwrap();
     let ran = run_setup_zero(&job, &camcraft_session::fs::job_dir(&path));
-    let scene = Scene::build(&job, &job.setups[0], &ran.result);
+    let scene = Scene::build(&job, &job.setups[0], job.first_machine(0), &ran.result);
     for (i, span) in scene.ops.iter().enumerate() {
         println!("== {}. {}", i + 1, span.name);
         let s = Summary::of(&scene, &Axis::of(&scene, &[i]));
