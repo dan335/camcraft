@@ -106,6 +106,17 @@ the same notes at more length.
   ([decision 0066](docs/decisions/0066-adaptive-clearing-without-hacks.md)).
 - **An operation's Tool tab shows its tool's number**, `T3` say, beside the
   tool's name. No program changes.
+- **A model can be a box made in the job.** *Add box*, in the Models
+  group's right-click menu and the Add menu, adds a box with no file: its
+  panel has its size along X, Y and Z, and the transform every model has.
+  It is loaded, picked from and cut as a model read from a file is, so a
+  board to flatten or cut to size needs no drawing made elsewhere. In the
+  job file it is a model with `box = [x, y, z]`, millimetres, in place of
+  `path`; a job that has none reads and posts exactly as before.
+- **A model's right-click menu has *Show in folder***, which shows the
+  model's file in the system's file manager: picked out in its folder on
+  Windows and macOS, its folder opened on Linux. A file that is gone has the
+  folder it was in opened. No program changes.
 
 ## 0.14.0 — 2026-11-30
 

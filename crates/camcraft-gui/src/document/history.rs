@@ -460,6 +460,7 @@ mod tests {
         use camcraft_core::job::{ModelDef, StockDef, StockSpec};
         let mut before = job();
         before.models.push(ModelDef {
+            box_size: None,
             name: "part".into(),
             path: "part.step".into(),
             units: None,

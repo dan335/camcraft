@@ -18,15 +18,22 @@ pub enum LengthUnit {
     Inch,
 }
 
-/// One design file.
+/// One model: a design file, or a box the job itself describes.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ModelDef {
     /// Name, unique in the job; setups and stocks refer to it by this.
     pub name: String,
     /// The file, relative to the job file's folder, with `/` between folders. An
-    /// absolute path is allowed.
+    /// absolute path is allowed. Empty for a box, which has no file: a model
+    /// has a file or is a box, never both and never neither.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub path: String,
+    /// A box this long in X, Y and Z, millimetres, in place of a file: its
+    /// corner of least X, Y and Z at the origin, before the transform. A board
+    /// to be flattened or cut to size needs no drawing made elsewhere.
+    #[serde(default, rename = "box", skip_serializing_if = "Option::is_none")]
+    pub box_size: Option<[f64; 3]>,
     /// What an STL's numbers mean. Required for STL, which does not say; never
     /// guessed. STEP carries its own units.
     #[serde(default, skip_serializing_if = "Option::is_none")]

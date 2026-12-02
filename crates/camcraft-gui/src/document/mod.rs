@@ -89,6 +89,8 @@ pub struct ModelKey {
     /// The file, as the file system names it ([`real`]): a job saved
     /// elsewhere names it another way, and it is still the same file.
     pub path: PathBuf,
+    /// A box's size, as bits, for a model that is one and has no file.
+    pub box_size: Option<[u64; 3]>,
     /// What an STL's numbers mean.
     pub units: Option<LengthUnit>,
     /// The machining tolerance it was tessellated for, as bits.
@@ -109,7 +111,12 @@ impl ModelKey {
             *bits = v.to_bits();
         }
         Self {
-            path: real_once(resolve(dir, &def.path)),
+            // A box has no file to ask the file system about.
+            path: match def.box_size {
+                Some(_) => PathBuf::new(),
+                None => real_once(resolve(dir, &def.path)),
+            },
+            box_size: def.box_size.map(|s| s.map(f64::to_bits)),
             units: def.units,
             tolerance: tolerance.to_bits(),
             transform,
@@ -119,7 +126,10 @@ impl ModelKey {
     /// Whether `other` is loaded from the same file the same way, wherever it is
     /// placed.
     pub fn same_file(&self, other: &ModelKey) -> bool {
-        self.path == other.path && self.units == other.units && self.tolerance == other.tolerance
+        self.path == other.path
+            && self.box_size == other.box_size
+            && self.units == other.units
+            && self.tolerance == other.tolerance
     }
 }
 
@@ -573,7 +583,8 @@ impl Document {
 /// `job`'s paths, found from `from`, written from `to`: its models' files, and
 /// its setups' machine profiles that are files rather than built in.
 fn rebase(job: &mut Job, from: &Path, to: &Path) {
-    for m in &mut job.models {
+    // A box has no file to find.
+    for m in job.models.iter_mut().filter(|m| m.box_size.is_none()) {
         m.path = moved(&m.path, from, to);
     }
     for s in &mut job.setups {

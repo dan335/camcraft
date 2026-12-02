@@ -114,6 +114,7 @@ fn a_job_round_trips() {
         spec: StockSpec::FixedBox(FixedBox::at([-5.0, -5.0, -12.5], [110.0, 60.0, 25.0])),
     });
     j.models.push(ModelDef {
+        box_size: None,
         name: "stl".into(),
         path: "../meshes/other.stl".into(),
         units: Some(LengthUnit::Inch),
@@ -1087,6 +1088,7 @@ fn a_bad_orientation_is_refused() {
 fn a_setup_needs_the_models_its_stock_is_around() {
     let mut j = sample();
     j.models.push(ModelDef {
+        box_size: None,
         name: "fixture".into(),
         path: "fixture.step".into(),
         units: None,
@@ -3745,4 +3747,40 @@ junction_deviation = 0.01
     let plain: Machine = toml::from_str("spindle = \"ER20\"").unwrap();
     assert_eq!(plain.motion, None);
     assert!(!toml::to_string(&plain).unwrap().contains("motion"));
+}
+
+/// A model is a file or a box. A box is read and written as `box`, with no
+/// path; both at once, neither, a side of nothing and units on a box are
+/// refused, each saying which model.
+#[test]
+fn a_model_is_a_file_or_a_box() {
+    let file = "path = \"part.step\"";
+    let boxed = |with: &str| SAMPLE.replace(file, with);
+    let j: Job = toml::from_str(&boxed("box = [300.0, 150.0, 25.0]")).unwrap();
+    j.validate().unwrap();
+    assert_eq!(j.models[0].box_size, Some([300.0, 150.0, 25.0]));
+    assert!(j.models[0].path.is_empty());
+    let written = toml::to_string(&j.models[0]).unwrap();
+    assert!(written.contains("box = [300.0, 150.0, 25.0]"), "{written}");
+    assert!(!written.contains("path"), "{written}");
+    // A file's model is written as it was: no `box`.
+    let written = toml::to_string(&sample().models[0]).unwrap();
+    assert!(!written.contains("box"), "{written}");
+
+    for (model, says) in [
+        (
+            "path = \"part.step\"\nbox = [1.0, 1.0, 1.0]",
+            "one or the other",
+        ),
+        ("", "give it a path or a box"),
+        ("box = [300.0, 0.0, 25.0]", "model 'part'.box"),
+        (
+            "box = [300.0, 150.0, 25.0]\nunits = \"inch\"",
+            "takes no units",
+        ),
+    ] {
+        let j: Job = toml::from_str(&boxed(model)).unwrap();
+        let e = j.validate().unwrap_err().to_string();
+        assert!(e.contains(says), "{model:?}: {e}");
+    }
 }

@@ -26,6 +26,7 @@ fn on_a_sheet(size: [f64; 3]) -> Job {
     job.models = ["a", "b"]
         .into_iter()
         .map(|name| camcraft_core::job::ModelDef {
+            box_size: None,
             name: name.into(),
             ..hinge.clone()
         })

@@ -197,7 +197,7 @@ impl App {
         });
     }
 
-    /// Add to the showing job: models, a stock, a setup, or an operation to the
+    /// Add to the showing job: models, a box, a stock, a setup, or an operation to the
     /// selected setup (or the one showing), from its group: 2D, 3D or drilling.
     fn add_menu(&mut self, ui: &mut egui::Ui) {
         let unreviewed = self.settings.unreviewed;
@@ -210,6 +210,10 @@ impl App {
             self.dialog.open(FileRequest::AddModels(id, None));
             ui.close();
             return;
+        }
+        if ui.button("Box").clicked() {
+            doc.add_box();
+            ui.close();
         }
         if ui.button("Stock").clicked() {
             doc.add_stock();

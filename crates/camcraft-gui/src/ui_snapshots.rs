@@ -420,6 +420,7 @@ fn setup_panel() {
         ("hinge_jig", "hinge_jig.step"),
     ] {
         job.models.push(ModelDef {
+            box_size: None,
             name: name.into(),
             path: repo(&format!("fixtures/step/{file}")).display().to_string(),
             units: None,
@@ -986,6 +987,7 @@ fn model_transform() {
     std::fs::create_dir_all(&dir).unwrap();
     let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
     let hinge = ModelDef {
+        box_size: None,
         path: repo("fixtures/step/hinge_jig.step").display().to_string(),
         ..job.models[0].clone()
     };
@@ -993,6 +995,7 @@ fn model_transform() {
     job.models = names
         .iter()
         .map(|n| ModelDef {
+            box_size: None,
             name: (*n).into(),
             ..hinge.clone()
         })

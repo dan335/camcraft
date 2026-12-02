@@ -49,6 +49,7 @@ fn example() -> Document {
 pub(crate) fn with_plate() -> (Document, String) {
     let mut doc = Document::untitled(1);
     let def = ModelDef {
+        box_size: None,
         name: "p".into(),
         path: "p.stl".into(),
         units: Some(LengthUnit::Mm),
@@ -405,6 +406,7 @@ fn a_file_named_another_way_is_the_same_key() {
     std::fs::write(&file, "").unwrap();
     let key = |dir: &Path, path: String| {
         let def = ModelDef {
+            box_size: None,
             name: "part".into(),
             path,
             units: None,
@@ -2037,4 +2039,31 @@ fn a_job_with_an_operation_not_yet_reviewed_opens_and_runs() {
     );
     doc.finished(seq, ran);
     assert!(doc.setups["top"].ran.is_some());
+}
+
+/// Add box adds a box as a model, selected, with a size to start from, to a
+/// setup that has no models yet; a second gets a name of its own; and a job
+/// saved elsewhere leaves a box, which has no file, as it is.
+#[test]
+fn a_box_is_added_as_a_model_with_no_file() {
+    let mut doc = Document::untitled(1);
+    let first = doc.add_box();
+    let second = doc.add_box();
+    assert_ne!(first, second);
+    let def = doc.job.models.iter().find(|m| m.name == first).unwrap();
+    assert!(def.path.is_empty());
+    assert!(def.box_size.is_some_and(|s| s.iter().all(|v| *v > 0.0)));
+    assert_eq!(doc.selection, Selection::Model(second.clone()));
+    assert_eq!(doc.job.setups[0].models, std::slice::from_ref(&first));
+
+    // Wanted as a model is, keyed by its size: a size changed is loaded again.
+    let wanted = doc.wanted_loads();
+    assert_eq!(wanted.len(), 2);
+    let key = wanted[0].1.clone();
+    assert_eq!(key.path, PathBuf::new());
+    doc.job.models[0].box_size = Some([10.0, 20.0, 30.0]);
+    assert_ne!(doc.wanted_loads()[0].1, key);
+
+    super::rebase(&mut doc.job, Path::new("/a"), Path::new("/b/c"));
+    assert!(doc.job.models.iter().all(|m| m.path.is_empty()));
 }

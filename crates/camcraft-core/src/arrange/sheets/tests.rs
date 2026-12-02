@@ -13,6 +13,7 @@ fn job(size: [f64; 3], corner: [f64; 3], parts: &[&str]) -> Job {
     let mut j = Job::default();
     for p in parts {
         j.models.push(ModelDef {
+            box_size: None,
             name: (*p).to_string(),
             path: format!("{p}.stl"),
             units: None,

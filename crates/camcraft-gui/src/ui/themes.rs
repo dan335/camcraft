@@ -300,15 +300,7 @@ pub fn open_folder() -> std::io::Result<()> {
         return Err(std::io::Error::other("no config folder"));
     };
     std::fs::create_dir_all(&folder)?;
-    let opener = if cfg!(windows) {
-        "explorer"
-    } else if cfg!(target_os = "macos") {
-        "open"
-    } else {
-        "xdg-open"
-    };
-    std::process::Command::new(opener).arg(&folder).spawn()?;
-    Ok(())
+    crate::ui::file_manager::open(&folder)
 }
 
 #[cfg(test)]

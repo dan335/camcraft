@@ -219,6 +219,7 @@ fn laid_out(body: &Body) -> Prepared {
     use crate::job::{Job, ModelDef, Setup, StockDef, StockSpec};
     let mut j = Job::default();
     j.models.push(ModelDef {
+        box_size: None,
         name: "p".into(),
         path: "p.stl".into(),
         units: None,
@@ -485,6 +486,7 @@ fn laid_out_standing(body: &Body, stands: &[Stand]) -> Prepared {
     use crate::job::{Job, ModelDef, Setup, StockDef, StockSpec};
     let mut j = Job::default();
     j.models.push(ModelDef {
+        box_size: None,
         name: "p".into(),
         path: "p.stl".into(),
         units: None,

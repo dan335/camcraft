@@ -12,6 +12,7 @@ use camcraft_core::run::Stage;
 use eframe::egui;
 
 use crate::document::{Document, ModelSlot, OpStatus, OpWork, Selection, Status};
+use crate::ui::file_manager;
 use crate::ui::theme;
 use crate::ui::widgets::{self, hint_text};
 use crate::view::scene::clock;
@@ -23,6 +24,8 @@ pub enum BrowserAction {
     AddModels,
     /// Find model `name`'s file.
     Locate(String),
+    /// Show model `name`'s file in the system's file manager.
+    Show(String),
     /// Generate setup `name` again, as asked: whatever stopped it let go.
     Generate(String),
     /// Stop generating setup `name`.
@@ -33,6 +36,7 @@ pub enum BrowserAction {
 enum Edit {
     Select(Selection),
     AddStock,
+    AddBox,
     AddSetup,
     DuplicateSetup(String),
     RemoveSetup(String),
@@ -330,6 +334,7 @@ fn models(
             let r = row(ui, d, Selection::Models, "Models", edits);
             r.context_menu(|ui| {
                 item(ui, "Add models…", actions, || BrowserAction::AddModels);
+                item(ui, "Add box", edits, || Edit::AddBox);
             });
         },
         |ui| {
@@ -346,15 +351,22 @@ fn models(
                     }
                     let r = match slot {
                         Some(ModelSlot::Failed { why, .. }) => r.on_hover_text(why),
+                        _ if m.box_size.is_some() => r.on_hover_text("a box, made in the job"),
                         _ => r.on_hover_text(&m.path),
                     };
                     r.context_menu(|ui| {
                         item(ui, "Duplicate", edits, || {
                             Edit::DuplicateModel(m.name.clone())
                         });
-                        item(ui, "Find it elsewhere…", actions, || {
-                            BrowserAction::Locate(m.name.clone())
-                        });
+                        // A box has no file to show or to find.
+                        if m.box_size.is_none() {
+                            item(ui, file_manager::SHOW, actions, || {
+                                BrowserAction::Show(m.name.clone())
+                            });
+                            item(ui, "Find it elsewhere…", actions, || {
+                                BrowserAction::Locate(m.name.clone())
+                            });
+                        }
                         item(ui, "Remove", edits, || Edit::RemoveModel(m.name.clone()));
                     });
                 });
@@ -835,6 +847,9 @@ fn apply(doc: &mut Document, edit: Edit) {
         }
         Edit::AddStock => {
             doc.add_stock();
+        }
+        Edit::AddBox => {
+            doc.add_box();
         }
         Edit::DuplicateModel(n) => {
             doc.duplicate_model(&n);

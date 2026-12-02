@@ -194,6 +194,7 @@ fn several_placed_models_are_cut_where_they_are() {
     job.models = places
         .iter()
         .map(|&(name, position, rotation, scale)| ModelDef {
+            box_size: None,
             name: name.into(),
             transform: Transform {
                 position,
@@ -818,4 +819,83 @@ fn the_summary_says_the_times_only_where_the_machine_moves() {
     assert_eq!(timed[1], plain[1]);
     assert_eq!(timed[2], timing::setup_time("router", &[planned]));
     assert_eq!(timed[3..], plain[2..]);
+}
+
+/// A board the job describes, with no file, is faced as one read from a file
+/// is: it stands where its transform puts it with its six sides as faces, and
+/// the material over it comes off down to its top with nothing gouged.
+#[test]
+fn a_box_made_in_the_job_is_faced_like_a_model_from_a_file() {
+    use crate::{load_models, models_of};
+
+    let text = r#"
+version = 1
+tolerance = 0.05
+
+[tools.flat6]
+kind = "flat"
+diameter = 6.0
+number = 1
+rpm = 18000
+flutes = 3
+flute_length = 20.0
+shoulder_length = 20.0
+shank_diameter = 6.0
+overall_length = 63.0
+stickout = 22.5
+
+[[model]]
+name = "board"
+box = [120.0, 80.0, 18.0]
+transform = { position = [10.0, 5.0, 0.0] }
+
+[[stock]]
+name = "blank"
+kind = "around-models"
+margin = [0.0, 0.0, 2.0]
+
+[[setup]]
+name = "top"
+models = ["board"]
+stocks = ["blank"]
+post = "masso"
+"#;
+    let mut job = parse_job(text, "board").unwrap();
+    job.setups[0].operations = vec![fresh(&job, "face", "face", "flat6")];
+    let job = read_back(&job);
+    let loaded = load_models(&job, Path::new("."), &[0]).unwrap();
+    let board = &loaded.models["board"];
+    assert_eq!(board.body.topology().faces().len(), 6);
+    let (lo, hi) = board
+        .mesh()
+        .vertices()
+        .iter()
+        .fold((glam::DVec3::MAX, glam::DVec3::MIN), |(lo, hi), v| {
+            (lo.min(*v), hi.max(*v))
+        });
+    assert_eq!(lo, glam::dvec3(10.0, 5.0, 0.0));
+    assert_eq!(hi, glam::dvec3(130.0, 85.0, 18.0));
+
+    let ran = run_setup(&job, 0, &models_of(&loaded)).unwrap();
+    assert!(ran.checks.failures().count() == 0, "{:?}", ran.checks);
+    assert_eq!(ran.result.verify.gouged, 0);
+    let stock = ran.result.keyframes.last().unwrap().unpack().unwrap();
+    let field = stock.field();
+    let pitch = field.pitch();
+    let mut over = 0;
+    for iy in 0..field.ny() {
+        for ix in 0..field.nx() {
+            let p = field.position(ix, iy).unwrap();
+            let inside = p.x > 10.0 + pitch
+                && p.x < 130.0 - pitch
+                && p.y > 5.0 + pitch
+                && p.y < 85.0 - pitch;
+            if inside {
+                over += 1;
+                let h = field.get(ix, iy).unwrap();
+                assert!((h - 18.0).abs() <= job.tolerance, "{h:.4} left at {p}");
+            }
+        }
+    }
+    assert!(over > 1000, "{over} cells over the board");
 }

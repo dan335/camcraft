@@ -119,7 +119,16 @@ it.
   the original. A model on an arranged sheet has no position to give: its
   panel says *placed by sheet 'sheet'* in its place, and its rotation and scale
   say which way up it stands. Its duplicate is on the sheet too, as a part of
-  its own with the same copies and grain, where the sheet lays it.
+  its own with the same copies and grain, where the sheet lays it. *Show in
+  folder*, in the same menu, shows the model's file in the system's file
+  manager: picked out in its folder on Windows and macOS, its folder opened
+  on Linux, where no one command picks a file out in every file manager. A
+  file that is gone has the folder it was in opened. **Add box**, in the
+  Models group's right-click menu, and *Box* in the Add menu, add a box as a
+  model with no file: its panel has *Size X*, *Size Y* and *Size Z* in place
+  of a file, and the same transform. It is saved in the job (`box`), and is
+  picked from and cut as a model from a file is: a board to flatten is a box
+  the board's size, in a stock a little thicker.
 - **Stock**: laid out as the tool library lays out a tool. Its shape is around
   models, a fixed box or an arranged sheet. For a box, at the top is a
   drawing of the block (amber) around the models, from the top and the front,

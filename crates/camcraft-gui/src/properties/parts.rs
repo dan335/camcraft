@@ -246,6 +246,17 @@ pub(super) fn model(
     let sheet = doc.job.sheet_of(name).map(|(s, _)| s.name.clone());
     if let Some(def) = doc.job.models.get_mut(i) {
         form(ui, "model", |ui| {
+            if let Some(size) = &mut def.box_size {
+                // A box made in the job: its size in place of a file.
+                for (axis, v) in ["Size X", "Size Y", "Size Z"].into_iter().zip(size) {
+                    widgets::key_label(ui, axis);
+                    m.length_field(ui, v, 0.1, 100_000.0, "");
+                    // No side of a box is nothing long.
+                    *v = v.max(0.01);
+                    ui.end_row();
+                }
+                return;
+            }
             widgets::key_label(ui, "File");
             ui.add(egui::Label::new(widgets::mono(&def.path, theme::TEXT_SM)).wrap());
             ui.end_row();

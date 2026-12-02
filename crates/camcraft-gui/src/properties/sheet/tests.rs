@@ -262,6 +262,7 @@ fn add_offers_only_models_no_other_sheet_holds() {
     let mut job = Job::default();
     for name in ["a", "b", "c", "d"] {
         job.models.push(ModelDef {
+            box_size: None,
             name: name.into(),
             path: format!("{name}.stl"),
             units: None,

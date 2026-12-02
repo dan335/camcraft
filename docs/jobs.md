@@ -14,7 +14,12 @@ A job (`.camcraft`, TOML) has three groups.
   example `transform = { position = [60.0, 5.0, 0.0], rotation = [0.0, 0.0, 30.0],
   scale = [1.5, 1.5, 1.5] }`. Everything past loading sees the model where it is
   placed; a pick's point stays where the file has it, so picks move with their
-  model.
+  model. A model may be a box the job describes in place of a file: `box =
+  [300.0, 150.0, 25.0]`, its size along X, Y and Z in millimetres, each above
+  zero, its corner of least X, Y and Z at the origin before the `transform`.
+  It has no `path` and no `units`; a model has a file or is a box, never both
+  and never neither. A box is loaded, picked from and cut as a model read
+  from a file is: a board to flatten or cut to size needs no drawing.
 - **Stocks**: blocks of material in the job's coordinates, either around models (by
   name, or the setup's own when none are named) with margins, a fixed box, or a
   sheet that arranges its parts on itself (below). A

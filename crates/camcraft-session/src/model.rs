@@ -14,6 +14,7 @@ use camcraft_geom::mesh::{Aabb, TriMesh};
 use camcraft_geom::topology::{Body, FaceSource};
 use camcraft_import::step::{FileCheck, StepError, load_step};
 use camcraft_import::stl::{Units, load_stl};
+use glam::DVec3;
 
 use crate::{SessionError, fs};
 
@@ -212,6 +213,28 @@ pub fn load_model(
     })
 }
 
+/// A box `size` long in X, Y and Z, millimetres, its corner of least X, Y and
+/// Z at the origin: a model a job describes instead of naming a file. Its six
+/// sides are its faces, as a file's would be, so it is picked from and cut as
+/// a box read from a file is.
+pub fn box_model(size: [f64; 3]) -> Result<Model, SessionError> {
+    let mesh = camcraft_geom::synthetic::cuboid(DVec3::ZERO, DVec3::from_array(size));
+    // Two triangles a side, side by side: `cuboid` makes them in that order.
+    let labels = (0..6).flat_map(|side| [side, side]).collect();
+    let body = Body::with_faces(mesh, labels, 6).map_err(|_| SessionError::EmptyModel)?;
+    let bounds = body.mesh().bounds().ok_or(SessionError::EmptyModel)?;
+    let [x, y, z] = size;
+    Ok(Model {
+        file: Arc::new(body.clone()),
+        body,
+        bounds,
+        path: String::new(),
+        units: "mm".into(),
+        notes: vec![format!("a box {x} x {y} x {z} mm, made by the job")],
+        warnings: Vec::new(),
+    })
+}
+
 /// What a model's units, as a job states them, mean to the reader.
 pub fn units_of(unit: Option<LengthUnit>) -> Option<Units> {
     unit.map(|u| match u {
@@ -227,14 +250,20 @@ pub fn load_job_model(
     model: &ModelDef,
     tolerance: f64,
 ) -> Result<Model, SessionError> {
-    let path = fs::resolve(job_dir, &model.path);
-    if !path.exists() {
-        return Err(SessionError::ModelMissing {
-            name: model.name.clone(),
-            path: path.display().to_string(),
-        });
-    }
-    load_model(&path, units_of(model.units), tolerance)
+    let loaded = match model.box_size {
+        Some(size) => box_model(size),
+        None => {
+            let path = fs::resolve(job_dir, &model.path);
+            if !path.exists() {
+                return Err(SessionError::ModelMissing {
+                    name: model.name.clone(),
+                    path: path.display().to_string(),
+                });
+            }
+            load_model(&path, units_of(model.units), tolerance)
+        }
+    };
+    loaded
         .and_then(|m| {
             if model.transform == Transform::default() {
                 Ok(m)
@@ -488,6 +517,7 @@ mod tests {
     #[test]
     fn a_model_loads_where_it_is_placed() {
         let mut def = ModelDef {
+            box_size: None,
             name: "hinge".into(),
             path: fixture("hinge_jig.step").display().to_string(),
             units: None,
@@ -521,6 +551,7 @@ mod tests {
     #[test]
     fn a_missing_model_is_named() {
         let m = ModelDef {
+            box_size: None,
             name: "gone".into(),
             path: "nowhere/part.step".into(),
             units: None,

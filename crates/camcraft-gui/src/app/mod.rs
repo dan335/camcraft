@@ -676,6 +676,7 @@ impl App {
             match a {
                 BrowserAction::AddModels => self.dialog.open(FileRequest::AddModels(id, None)),
                 BrowserAction::Locate(name) => self.dialog.open(FileRequest::Locate(id, name)),
+                BrowserAction::Show(name) => self.show_model(id, &name),
                 BrowserAction::Generate(name) => self.generate(&ctx, &name),
                 BrowserAction::Stop(name) => self.stop_generating(&name),
             }
@@ -964,6 +965,24 @@ impl App {
                     }
                 }
             }
+        }
+    }
+
+    /// Show model `name` of job `id` in the system's file manager, and say so
+    /// on the job if that could not be done.
+    fn show_model(&mut self, id: u64, name: &str) {
+        let Some(doc) = self.find(id) else {
+            return;
+        };
+        let Some(model) = doc.job.models.iter().find(|m| m.name == name) else {
+            return;
+        };
+        let file = camcraft_session::fs::resolve(&doc.dir(), &model.path);
+        if let Err(e) = crate::ui::file_manager::show(&file) {
+            doc.note(
+                Level::Error,
+                format!("'{name}' could not be shown in its folder: {e}"),
+            );
         }
     }
 

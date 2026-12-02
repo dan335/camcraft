@@ -52,6 +52,14 @@ pub enum JobError {
         /// Which model.
         model: String,
     },
+    /// A model is neither a file nor a box, or says it is both.
+    #[error("model '{model}' {why}")]
+    ModelSource {
+        /// Which model.
+        model: String,
+        /// What is wrong with it.
+        why: &'static str,
+    },
     /// A setup names a machine the job does not have.
     #[error("setup '{setup}' is cut on machine '{machine}', which is not in the job")]
     UnknownMachine {

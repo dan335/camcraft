@@ -45,6 +45,38 @@ impl Job {
 
         unique("model", self.models.iter().map(|m| m.name.as_str()))?;
         for model in &self.models {
+            match (&model.box_size, model.path.is_empty()) {
+                (Some(size), true) => {
+                    for &v in size {
+                        if !(v.is_finite() && v > 0.0) {
+                            return Err(bad(
+                                format!("model '{}'.box", model.name),
+                                v,
+                                "finite and above zero",
+                            ));
+                        }
+                    }
+                    if model.units.is_some() {
+                        return Err(JobError::ModelSource {
+                            model: model.name.clone(),
+                            why: "is a box, which is in millimetres and takes no units",
+                        });
+                    }
+                }
+                (None, false) => {}
+                (Some(_), false) => {
+                    return Err(JobError::ModelSource {
+                        model: model.name.clone(),
+                        why: "has a file and is a box too: it is one or the other",
+                    });
+                }
+                (None, true) => {
+                    return Err(JobError::ModelSource {
+                        model: model.name.clone(),
+                        why: "has no file and is not a box: give it a path or a box",
+                    });
+                }
+            }
             let t = &model.transform;
             let field = |f: &str| format!("model '{}'.transform.{f}", model.name);
             let values = [

@@ -99,7 +99,12 @@ impl SetupInputs {
     /// in another folder has them ([`super::rebase`]).
     pub(super) fn rebase(&mut self, from: &Path, to: &Path) {
         self.setup.post = super::moved_post(&self.setup.post, from, to);
-        for (m, ..) in &mut self.models {
+        // A box has no file to find.
+        for (m, ..) in self
+            .models
+            .iter_mut()
+            .filter(|(m, ..)| m.box_size.is_none())
+        {
             m.path = super::moved(&m.path, from, to);
         }
     }

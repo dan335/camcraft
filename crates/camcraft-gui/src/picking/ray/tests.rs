@@ -34,6 +34,7 @@ fn laid_out() -> (PickScene, Arc<Model>, Prepared) {
     let bvh = Arc::new(MeshBvh::new(model.mesh()));
     let mut j = Job::default();
     j.models.push(ModelDef {
+        box_size: None,
         name: "p".into(),
         path: "p.stl".into(),
         units: None,
@@ -214,6 +215,7 @@ fn others_are_picked_only_whole() {
     let mut j = Job::default();
     for n in ["p", "q"] {
         j.models.push(ModelDef {
+            box_size: None,
             name: n.into(),
             path: format!("{n}.stl"),
             units: None,
@@ -318,6 +320,7 @@ fn picks_on_placed_models_are_saved_where_their_file_has_them() {
     let mut loaded = Vec::new();
     for (name, transform) in places {
         j.models.push(ModelDef {
+            box_size: None,
             name: name.into(),
             path: format!("{name}.stl"),
             units: None,
@@ -412,6 +415,7 @@ fn a_pick_on_a_copy_is_saved_on_the_body() {
     let stands = vec![Stand::NONE, moved];
     let mut j = Job::default();
     j.models.push(ModelDef {
+        box_size: None,
         name: "p".into(),
         path: "p.stl".into(),
         units: None,
