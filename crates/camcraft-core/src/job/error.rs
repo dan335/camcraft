@@ -101,7 +101,7 @@ pub enum JobError {
     /// A file name an NC program gives a setup that is not one as it is.
     #[error(
         "NC program '{output}' names setup '{setup}''s files '{file}': a file name is letters, \
-         digits and - only"
+         digits, - and _ only"
     )]
     BadFileName {
         /// Which NC program.

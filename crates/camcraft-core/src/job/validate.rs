@@ -98,7 +98,7 @@ impl Job {
                     }
                 }
                 if let Some(file) = &s.file
-                    && !super::is_file_safe(file)
+                    && !super::is_file_name(file)
                 {
                     return Err(JobError::BadFileName {
                         output: o.name.clone(),
@@ -107,7 +107,7 @@ impl Job {
                     });
                 }
                 let folder = o.folder.clone().unwrap_or_default();
-                let file = super::file_safe(s.file_name()).to_lowercase();
+                let file = s.file_name().to_lowercase();
                 let whose = format!("{owner}, setup '{}'", s.name);
                 if let Some(first) = files.insert((folder, file.clone()), whose.clone()) {
                     return Err(JobError::SameFileName {

@@ -60,7 +60,7 @@ pub use model::{
 };
 pub use post::{
     Posted, Posting, Program, builtin_posts, load_profile, output_folder, output_profile,
-    plan_posting, program, program_name, program_spec, setup_post, setup_program,
+    operation_program_name, plan_posting, program, program_name, program_spec, setup_post, setup_program,
     setup_program_name, write_posting,
 };
 pub use run::{

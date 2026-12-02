@@ -79,17 +79,19 @@ pub fn builtin_posts() -> impl Iterator<Item = &'static str> {
     Profile::builtin_names()
 }
 
-/// The program name for the `index`-th operation (from zero) of a setup
-/// whose files are named after `setup`: `top-01-rough`.
+/// The program name for the `index`-th operation (from zero) of setup
+/// `setup`, named after it: `top-01-rough`.
 ///
 /// The name is kept usable as a file name ([`file_safe`]).
 pub fn program_name(setup: &str, index: usize, op_name: &str) -> String {
-    format!(
-        "{}-{:02}-{}",
-        file_safe(setup),
-        index + 1,
-        file_safe(op_name)
-    )
+    operation_program_name(&file_safe(setup), index, op_name)
+}
+
+/// The program name for the `index`-th operation (from zero) of a setup
+/// whose files are named `file`, a name a file can have as it is:
+/// `top-01-rough`, the operation's name kept usable as a file name.
+pub fn operation_program_name(file: &str, index: usize, op_name: &str) -> String {
+    format!("{file}-{:02}-{}", index + 1, file_safe(op_name))
 }
 
 /// Everything one operation's program needs besides its path, for `profile`.
@@ -407,12 +409,12 @@ fn setup_programs<'r>(
             .iter()
             .map(|&(k, op)| {
                 let whose = format!("setup '{}' operation '{}'", setup.name, op.name);
-                (program_name(file, k, &op.name), whose, vec![op])
+                (operation_program_name(&file, k, &op.name), whose, vec![op])
             })
             .collect(),
         Files::PerSetup if made.is_empty() => Vec::new(),
         Files::PerSetup => vec![(
-            setup_program_name(file),
+            file,
             format!("setup '{}'", setup.name),
             made.iter().map(|&(_, op)| op).collect(),
         )],

@@ -130,13 +130,14 @@ pub fn fingerprint(
         .machine
         .as_deref()
         .and_then(|name| job.machines.get(name).map(|it| Named { name, it }));
+    let file = entry.file_name();
     let decides = Decides {
         what: WHAT,
         post,
         machine,
         files: output.files,
         wcs: entry.wcs,
-        file: entry.file_name(),
+        file: &file,
         operations: entry.operations.as_deref(),
         tolerance: job.tolerance,
         setup,

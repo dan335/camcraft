@@ -200,7 +200,7 @@ fn posted(job: &Path, threads: &Threads) -> (BTreeMap<String, Posted>, Vec<Met>)
                 .position(|s| s.name == entry.name)
                 .unwrap();
             let ran = run_of(i, output.machine.as_deref()).unwrap();
-            one_program_is_its_operations(entry.file_name(), entry.wcs, ran, &profile);
+            one_program_is_its_operations(&entry.file_name(), entry.wcs, ran, &profile);
         }
     }
     let outputs: Vec<_> = spec.outputs.iter().collect();

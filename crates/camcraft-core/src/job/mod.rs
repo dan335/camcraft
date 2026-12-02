@@ -160,7 +160,7 @@ pub use model::{
 };
 pub use operation::{Operation, chamfer_reach, engrave_depth, engrave_flank, full_width};
 pub use output::{
-    DEFAULT_POST, DEFAULT_WCS, Files, NcProgram, OutputSetup, file_safe, is_file_safe,
+    DEFAULT_POST, DEFAULT_WCS, Files, NcProgram, OutputSetup, file_safe, is_file_name,
 };
 pub use passes::{
     FeedOptimization, FeedOptimizationSizes, Finishing, FinishingSizes, HolderClearance,

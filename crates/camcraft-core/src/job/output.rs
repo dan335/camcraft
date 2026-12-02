@@ -99,7 +99,8 @@ pub struct OutputSetup {
     #[serde(default = "default_wcs", skip_serializing_if = "is_default_wcs")]
     pub wcs: u8,
     /// What its files are named after: its one file `<file>.<ext>`, or each
-    /// operation's `<file>-NN-<operation>.<ext>`. Left out, the setup's name.
+    /// operation's `<file>-NN-<operation>.<ext>`. Letters, digits, `-` and `_`
+    /// ([`is_file_name`]). Left out, the setup's name, made [`file_safe`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file: Option<String>,
     /// The operations written, by name, in the setup's order whatever the
@@ -124,9 +125,10 @@ impl OutputSetup {
         }
     }
 
-    /// What its files are named after: `file`, or the setup's name.
-    pub fn file_name(&self) -> &str {
-        self.file.as_deref().unwrap_or(&self.name)
+    /// What its files are named after: `file` as it is given, or the setup's
+    /// name made [`file_safe`].
+    pub fn file_name(&self) -> String {
+        self.file.clone().unwrap_or_else(|| file_safe(&self.name))
     }
 
     /// Whether it writes operation `name`.
@@ -204,8 +206,14 @@ pub fn file_safe(name: &str) -> String {
         .collect()
 }
 
-/// Whether `name` names a file as it is ([`file_safe`]), and is not empty:
-/// what a file name an NC program gives a setup must be.
-pub fn is_file_safe(name: &str) -> bool {
-    !name.is_empty() && file_safe(name) == name
+/// Whether `name` can be the name an NC program gives a setup's files: not
+/// empty, and nothing but ASCII letters, digits, `-` and `_`, which every
+/// system's files and every post's comments hold. A name typed may have `_`;
+/// one made from a setup's name ([`file_safe`]) never does, so the programs
+/// named after setups are named as they were.
+pub fn is_file_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }

@@ -138,10 +138,13 @@ fn a_posting_writes_one_program_for_a_setup_that_asks() {
     assert_eq!(write_posting(&p).unwrap(), 1);
     assert_eq!(std::fs::read_to_string(&p.programs[0].path).unwrap(), *text);
 
-    job.outputs[0].setups[0].file = Some("sled-top".into());
+    job.outputs[0].setups[0].file = Some("sled_top".into());
     let p = plan(&job, &ran, &job_dir).unwrap();
-    assert_eq!(names(&p), ["sled-top.nc"]);
-    assert!(p.programs[0].text.starts_with("(sled-top)\n"));
+    assert_eq!(names(&p), ["sled_top.nc"]);
+    assert!(p.programs[0].text.starts_with("(sled_top)\n"));
+    job.outputs[0].files = Files::PerOperation;
+    let p = plan(&job, &ran, &job_dir).unwrap();
+    assert_eq!(names(&p), ["sled_top-01-rough.nc", "sled_top-02-finish.nc"]);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

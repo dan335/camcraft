@@ -208,7 +208,7 @@ fn an_nc_program_has_defaults() {
     let s = &o.setups[0];
     assert_eq!(
         (s.wcs, s.file_name(), s.posted.as_deref()),
-        (54, "top", None)
+        (54, "top".to_string(), None)
     );
     assert!(s.takes("anything"));
     assert_eq!(
@@ -276,6 +276,16 @@ fn an_nc_program_writes_what_the_job_has() {
         |j| j.outputs[0].machine = Some("router".into()),
         "NC program 'masso' is cut on machine 'router'",
     );
+    // A name typed may have `_`, which a setup's name made into one never does.
+    let mut typed = j.clone();
+    typed.outputs[0].setups[0].file = Some("top_side-2".into());
+    typed.validate().unwrap();
+    assert_eq!(typed.outputs[0].setups[0].file_name(), "top_side-2");
+    let mut named = j.clone();
+    named.outputs[0].setups[0].file = None;
+    named.setups[0].name = "top side_1".into();
+    named.outputs[0].setups[0].name = "top side_1".into();
+    assert_eq!(named.outputs[0].setups[0].file_name(), "top-side-1");
     // In another folder, the same name is another file.
     let mut ok = j.clone();
     let mut other = ok.outputs[0].clone();
