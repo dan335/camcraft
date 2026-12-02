@@ -1,4 +1,5 @@
 use super::*;
+use crate::path::toolpath::{Move, MoveKind};
 
 fn params() -> FaceParams {
     FaceParams {
@@ -27,9 +28,26 @@ fn cuts(path: &Toolpath) -> Vec<DVec3> {
         .collect()
 }
 
+/// Each move with where it starts, the first, which has no start, left out.
+fn with_starts(path: &Toolpath) -> Vec<(DVec3, Move)> {
+    path.moves().windows(2).map(|w| (w[0].to, w[1])).collect()
+}
+
+/// Each turn: its start, its end and its arc.
+fn turns(path: &Toolpath) -> Vec<(DVec3, DVec3, Arc)> {
+    with_starts(path)
+        .into_iter()
+        .filter_map(|(from, m)| match m.kind {
+            MoveKind::Arc(a) => Some((from, m.to, a)),
+            MoveKind::Linear => None,
+        })
+        .collect()
+}
+
 /// Passes cover the area edge to edge, evenly no more than the stepover
-/// apart, and each runs off it by the extension, to the tool's centre, at
-/// the bottom alone.
+/// apart, at the bottom alone; the first starts and the last ends the
+/// extension off it, to the tool's centre, and the rest turn into each other
+/// half their spacing short of that.
 #[test]
 fn passes_cover_the_area_and_run_off_it() {
     let (path, report) = face(&params()).unwrap();
@@ -41,19 +59,174 @@ fn passes_cover_the_area_and_run_off_it() {
     let ys: Vec<f64> = moves.iter().map(|m| m.to.y).collect();
     assert_eq!(ys.first(), Some(&0.0));
     assert_eq!(ys.last(), Some(&50.0));
-    for m in moves {
+    let gap = 50.0 / 6.0;
+    let short = 7.0 - gap / 2.0;
+    assert_eq!(moves.first().unwrap().to.x, -7.0);
+    assert_eq!(moves.last().unwrap().to.x, 107.0);
+    for m in &moves[1..moves.len() - 1] {
         assert_eq!(m.to.z, 0.0);
-        assert!(m.to.x == -7.0 || m.to.x == 107.0, "{}", m.to);
+        let off = if m.to.x < 50.0 {
+            -m.to.x
+        } else {
+            m.to.x - 100.0
+        };
+        assert!((off - short).abs() < 1e-9, "{}", m.to);
     }
-    // Both ways: one link in, and every step over is cut without lifting.
+    // Both ways: one link in, and every turn is cut without lifting.
     assert_eq!(moves[0].role, MoveRole::Link);
     assert!(moves[1..].iter().all(|m| m.role == MoveRole::Cut));
-    let gap = 50.0 / 6.0;
+    assert_eq!(turns(&path).len(), 6);
     let mut rows: Vec<f64> = cuts(&path).iter().map(|p| p.y).collect();
     rows.dedup();
     for w in rows.windows(2) {
         assert!(((w[1] - w[0]) - gap).abs() < 1e-9, "{w:?}");
     }
+}
+
+/// Each turn is a half circle at the cutting feed, its diameter the distance
+/// between the two passes, tangent to both, bulging away from the stock: its
+/// farthest point the extension off the area.
+#[test]
+fn a_turn_is_a_half_circle_out_to_the_extension() {
+    let p = params();
+    let (path, _) = face(&p).unwrap();
+    let gap = 50.0 / 6.0;
+    for (from, to, arc) in turns(&path) {
+        assert!((arc.sweep.abs() - PI).abs() < 1e-12, "{arc:?}");
+        assert_eq!(arc.axis, DVec3::Z);
+        assert!((arc.centre - (from + to) / 2.0).length() < 1e-9);
+        assert!((arc.radius(from) - gap / 2.0).abs() < 1e-9);
+        // Both ends level along the passes: tangent to both.
+        assert!((from.x - to.x).abs() < 1e-9 && (to.y - from.y).abs() > 0.0);
+        let far = arc.point_at(from, to, 0.5);
+        let off = if far.x < 50.0 { -far.x } else { far.x - 100.0 };
+        assert!((off - p.extension).abs() < 1e-9, "{far}");
+        assert!((far.y - arc.centre.y).abs() < 1e-9);
+    }
+    let fed = path.moves().iter().skip(1);
+    assert!(fed.clone().all(|m| m.feed == Some(p.feed)));
+}
+
+/// Where the extension is less than half the spacing, the passes turn on the
+/// area's edge and the turn reaches half the spacing off it.
+#[test]
+fn a_short_extension_turns_on_the_edge() {
+    let p = FaceParams {
+        extension: 2.0,
+        ..params()
+    };
+    let (path, _) = face(&p).unwrap();
+    let gap = 50.0 / 6.0;
+    let all = turns(&path);
+    assert_eq!(all.len(), 6);
+    for (from, to, arc) in all {
+        for end in [from, to] {
+            assert!(end.x == 0.0 || end.x == 100.0, "{end}");
+        }
+        let far = arc.point_at(from, to, 0.5);
+        let off = if far.x < 50.0 { -far.x } else { far.x - 100.0 };
+        assert!((off - gap / 2.0).abs() < 1e-9, "{far}");
+    }
+    let moves = path.moves();
+    assert_eq!(moves.first().unwrap().to.x, -2.0);
+    assert_eq!(moves.last().unwrap().to.x, 102.0);
+}
+
+/// The least distance from `q` to the cutting moves of `path`, seen from
+/// above, a half circle's exactly.
+fn nearest(path: &Toolpath, q: DVec2) -> f64 {
+    with_starts(path)
+        .into_iter()
+        .filter(|(_, m)| m.role == MoveRole::Cut)
+        .map(|(from, m)| {
+            let (a, b) = (from.truncate(), m.to.truncate());
+            match m.kind {
+                MoveKind::Linear => {
+                    let d = b - a;
+                    let t = ((q - a).dot(d) / d.length_squared().max(1e-300)).clamp(0.0, 1.0);
+                    q.distance(a + d * t)
+                }
+                MoveKind::Arc(arc) => {
+                    let c = arc.centre.truncate();
+                    let out = arc.point_at(from, m.to, 0.5).truncate() - c;
+                    if (q - c).dot(out) >= 0.0 {
+                        (q.distance(c) - out.length()).abs()
+                    } else {
+                        q.distance(a).min(q.distance(b))
+                    }
+                }
+            }
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// The farthest a point of `area` is from a cut of `path`, sampled every
+/// half millimetre.
+fn farthest_uncut(path: &Toolpath, (lo, hi): (DVec2, DVec2)) -> f64 {
+    let (nx, ny) = (80u32, 50u32);
+    let mut worst = 0.0f64;
+    for i in 0..=nx {
+        for j in 0..=ny {
+            let q =
+                lo + (hi - lo) * dvec2(f64::from(i) / f64::from(nx), f64::from(j) / f64::from(ny));
+            worst = worst.max(nearest(path, q));
+        }
+    }
+    worst
+}
+
+/// Every point of the area is within the tool's radius of a cut, at any
+/// angle and with passes as far apart as the tool is wide, where the
+/// extension clears the tool; with a shorter one, at an angle, the tool
+/// leaves no more than its passes cut one way do, each run the full
+/// extension; and no pass turns before the tool's centre is off the area.
+#[test]
+fn every_point_is_cut_at_any_angle() {
+    let area = (dvec2(0.0, 0.0), dvec2(40.0, 25.0));
+    let mut missed = Vec::new();
+    for angle in [0.0, 20.0, 45.0, 70.0, 90.0, 135.0] {
+        for stepover in [6.0, 9.0, 10.0] {
+            for extension in [0.0, 2.5, 5.05, 10.0] {
+                let p = FaceParams {
+                    area,
+                    angle: f64::to_radians(angle),
+                    stepover,
+                    extension,
+                    ..params()
+                };
+                let (path, _) = face(&p).unwrap();
+                let worst = farthest_uncut(&path, area);
+                let one_way = FaceParams {
+                    direction: FaceDirection::Climb,
+                    ..p
+                };
+                let before = farthest_uncut(&face(&one_way).unwrap().0, area);
+                if worst > p.radius.max(before) + 1e-9 {
+                    missed.push(format!(
+                        "{angle}° stepover {stepover} extension {extension}: {worst:.3} from \
+                         a cut, one way {before:.3}"
+                    ));
+                }
+                if extension >= p.radius || angle % 90.0 == 0.0 {
+                    assert!(before <= p.radius + 1e-9, "{angle}° {stepover} {extension}");
+                }
+                for (from, to, _) in turns(&path) {
+                    for end in [from, to] {
+                        let inside = end.x > 1e-9
+                            && end.x < 40.0 - 1e-9
+                            && end.y > 1e-9
+                            && end.y < 25.0 - 1e-9;
+                        assert!(!inside, "{angle}° {stepover} {extension}: turns at {end}");
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        missed.is_empty(),
+        "points left uncut:\n{}",
+        missed.join("\n")
+    );
 }
 
 /// Multiple depths are evenly spaced down to the bottom, each level starting
@@ -101,16 +274,22 @@ fn one_way_passes_all_go_the_same_way() {
         let (path, _) = face(&p).unwrap();
         let moves = path.moves();
         assert_eq!(moves.iter().filter(|m| m.role == MoveRole::Link).count(), 7);
+        assert!(turns(&path).is_empty());
         for pair in moves.chunks(2) {
             assert_eq!(pair[0].role, MoveRole::Link);
             let dx = pair[1].to.x - pair[0].to.x;
             assert_eq!(dx.signum(), way, "{direction:?} {clockwise}");
+            // Each runs the full extension off the area at both ends.
+            for m in pair {
+                assert!(m.to.x == -7.0 || m.to.x == 107.0, "{}", m.to);
+            }
         }
     }
 }
 
-/// At an angle, every pass still runs the extension off the area at both
-/// ends, so the tool is clear of it, and the passes reach its far corners.
+/// At an angle, the tool comes and goes the extension off the area, clear of
+/// it; two passes turning into each other end level, and the turn takes the
+/// tool's centre off the area; and the passes reach its far corners.
 #[test]
 fn angled_passes_run_off_the_area() {
     let p = FaceParams {
@@ -120,9 +299,18 @@ fn angled_passes_run_off_the_area() {
     let (path, _) = face(&p).unwrap();
     let (lo, hi) = (dvec2(-5.0, -5.0), dvec2(105.0, 55.0));
     let inside = |q: DVec3| q.x > lo.x && q.x < hi.x && q.y > lo.y && q.y < hi.y;
-    for m in path.moves() {
-        // Each end of a pass is at least the extension off the grown area.
+    let moves = path.moves();
+    for m in [moves.first().unwrap(), moves.last().unwrap()] {
         assert!(!inside(m.to), "{} is on the stock", m.to);
+    }
+    let (u, _) = frame(p.angle);
+    let on = |q: DVec3| q.x > 0.0 && q.x < 100.0 && q.y > 0.0 && q.y < 50.0;
+    let all = turns(&path);
+    assert!(!all.is_empty());
+    for (from, to, arc) in all {
+        assert!((from - to).truncate().dot(u).abs() < 1e-9, "{from} {to}");
+        let far = arc.point_at(from, to, 0.5);
+        assert!(!on(far), "{far} turns on the stock");
     }
     let (_, v) = frame(p.angle);
     let across: Vec<f64> = cuts(&path).iter().map(|q| q.truncate().dot(v)).collect();

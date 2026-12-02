@@ -51,6 +51,16 @@ the same notes at more length.
   its empty space shows the job's panel. The setup's Post tab and the Setup
   menu's Post… and Post all… are gone
   ([decision 0075](docs/decisions/0075-nc-programs.md)).
+- **Facing both ways turns along a half circle.** At the end of each pass
+  the tool used to step straight across to the next, two square corners; it
+  now turns into the next pass along a half circle, at the cutting feed,
+  whose farthest point is the pass extension off the area, so the passes end
+  half their spacing short of it. At an angle a pass is never ended before
+  the tool has reached all of the strip it cuts, so nothing is left uncut. The first
+  pass of a level still starts, and its last ends, the full extension off,
+  and climb and conventional facing are as they were. A job with a facing
+  cut both ways posts a new program for it
+  ([decision 0075](docs/decisions/0075-facing-turns-along-a-half-circle.md)).
 - **A 3D spiral over several parts cuts a spiral for each.** Where the ground
   above the Bottom is in separate pieces, as two copies of a part on an
   arranged sheet, two models in one setup or two bosses on one part, the 3D

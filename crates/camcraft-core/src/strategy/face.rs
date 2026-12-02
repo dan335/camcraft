@@ -11,20 +11,38 @@
 //! # Coverage
 //!
 //! The outermost passes put the tool's centre on the faced area's edges, so the
-//! tool reaches a radius past them, and every pass's tool centre runs on until it
-//! is the pass extension off the area: at its default, half the
-//! tool and the tolerance, the tool enters and leaves just clear of the stock, at
-//! any angle. The passes are spaced evenly, no more than the stepover apart.
+//! tool reaches a radius past them, and the passes are spaced evenly, no more
+//! than the stepover apart. Every pass's tool centre reaches the pass extension
+//! off the area: at its default, half the tool and the tolerance, the tool
+//! enters and leaves just clear of the stock, at any angle.
 //!
-//! # Direction
+//! # Direction, and the turns
 //!
-//! Both ways by default: back and forth, stepping over off the stock
-//! at each end without lifting. Climb or conventional cut every pass the same way,
-//! and the linker brings the tool back between them. Each level starts from the
-//! side the one above finished on.
+//! Both ways by default: back and forth without lifting. Climb or conventional
+//! cut every pass the same way, and the linker brings the tool back between
+//! them. Each level starts from the side the one above finished on.
+//!
+//! Both ways, the tool turns from the end of one pass into the next along a
+//! half circle, tangent to both, its diameter the distance between them,
+//! bulging away from the stock, at the cutting feed. The rule for where it
+//! turns: the turn's farthest point is the pass extension off the area, so the
+//! two passes end half their spacing short of it (where the area is grown by
+//! the extension less half the spacing), and never inside the area, so where
+//! the extension is less than half the spacing they end on its edge and the
+//! turn reaches half the spacing off it. Along X or Y a pass on the edge has
+//! cut its strip, the half spacing either side of it. At an angle the strip
+//! runs on past where the pass's own line leaves the area, so no pass ends
+//! before every point of its strip is within the tool's radius of it, and
+//! every point of the area is still cut. Two neighbours reach their places
+//! at different points: the turn starts where the one that reaches farther
+//! does, the other run on along its own line to be level with it. The first
+//! pass of a level starts, and its last ends, the full extension off the
+//! area, where the tool comes and goes, as every pass cut one way does.
+
+use std::f64::consts::PI;
 
 use crate::job::FaceDirection;
-use crate::path::toolpath::{Facts, Hand, Lay, MoveRole, Toolpath};
+use crate::path::toolpath::{Arc, Facts, Hand, Lay, MoveRole, Toolpath};
 use crate::strategy::planar::{PlanarReport, levels};
 use crate::strategy::{StrategyError, check};
 use glam::{DVec2, DVec3, dvec2, dvec3};
@@ -102,44 +120,82 @@ pub fn face(params: &FaceParams) -> Result<(Toolpath, PlanarReport), StrategyErr
     report.rings = lines.len() as u64;
     report.levels = zs.len() as u64;
 
+    let (u, v) = frame(params.angle);
+    let point = |along: f64, line: &Line| u * along + v * line.across;
+    let both_ways = params.direction == FaceDirection::BothWays;
     let mut path = Toolpath::new();
-    // Both ways turns at the end of every pass, from one level into the next
-    // too, so each level starts where the one above finished.
+    // Both ways alternates at the end of every pass, from one level into the
+    // next too, so each level starts where the one above finished.
     let mut turn = 0usize;
     for (k, &z) in zs.iter().enumerate() {
         let ascending = k % 2 == 0;
-        let order: Vec<usize> = if ascending {
-            (0..lines.len()).collect()
+        let order: Vec<&Line> = if ascending {
+            lines.iter().collect()
         } else {
-            (0..lines.len()).rev().collect()
+            lines.iter().rev().collect()
         };
-        for (n, &i) in order.iter().enumerate() {
-            let Some(&(a, b)) = lines.get(i) else {
-                continue;
-            };
-            // Each pass is `a` to `b` along +u. Going +u, the tool's right is -v;
-            // the side not yet cut is the one the next passes are toward, +v
-            // while they ascend. Climbing with a clockwise spindle has it on the
-            // right.
+        // Whether the pass before turned into this one, and so is at its start.
+        let mut turned = false;
+        for (n, &line) in order.iter().enumerate() {
+            // Going +u, the tool's right is -v; the side not yet cut is the
+            // one the next passes are toward, +v while they ascend. Climbing
+            // with a clockwise spindle has it on the right.
             let forward = match params.direction {
                 FaceDirection::BothWays => turn.is_multiple_of(2),
                 FaceDirection::Climb => params.clockwise != ascending,
                 FaceDirection::Conventional => params.clockwise == ascending,
             };
             turn += 1;
-            let (from, to) = if forward { (a, b) } else { (b, a) };
-            // Both ways steps over at the end without lifting, off the stock;
-            // otherwise, and onto each level, the linker brings the tool.
-            if params.direction == FaceDirection::BothWays && n > 0 {
-                path.feed_to(at(from, z), MoveRole::Cut, params.feed)?;
+            let (start, free_end) = if forward {
+                line.reach
             } else {
-                path.link_to(at(from, z), params.feed, pass_facts(params, z))?;
+                (line.reach.1, line.reach.0)
+            };
+            let next = order.get(n + 1).filter(|_| both_ways);
+            // Both ways, a pass ends where it turns into the next, level with
+            // it; the last of a level, and every pass cut one way, runs on the
+            // full extension.
+            let end = next.map_or(free_end, |next| turn_at(line, next, forward));
+            // Unless the pass before turned into this one, the linker brings
+            // the tool: onto each level, and to every pass cut one way.
+            if !turned {
+                path.link_to(
+                    at(point(start, line), z),
+                    params.feed,
+                    pass_facts(params, z),
+                )?;
             }
-            path.feed_to(at(to, z), MoveRole::Cut, params.feed)?;
+            path.feed_to(at(point(end, line), z), MoveRole::Cut, params.feed)?;
             report.passes += 1;
+            turned = next.is_some();
+            if let Some(next) = next {
+                // A half circle from this pass's end to the next one's start,
+                // tangent to both, bulging on the way this pass went.
+                let ahead = if forward { u } else { -u };
+                let over = v * (next.across - line.across);
+                let sweep = if ahead.perp_dot(over) > 0.0 { PI } else { -PI };
+                let centre = u * end + v * (line.across + next.across) / 2.0;
+                let arc = Arc {
+                    centre: at(centre, z),
+                    axis: DVec3::Z,
+                    sweep,
+                };
+                path.arc_to(at(point(end, next), z), arc, MoveRole::Cut, params.feed)?;
+            }
         }
     }
     Ok((path, report))
+}
+
+/// Where a pass going +u when `forward`, else -u, turns into `next`, along
+/// them: where the one of the two that reaches farther that way may end
+/// ([`Line::turn`]).
+fn turn_at(line: &Line, next: &Line, forward: bool) -> f64 {
+    if forward {
+        line.turn.1.max(next.turn.1)
+    } else {
+        line.turn.0.min(next.turn.0)
+    }
 }
 
 /// What a pass faced at level `z` is: open, at that level, and, cut one way,
@@ -174,17 +230,33 @@ fn frame(angle: f64) -> (DVec2, DVec2) {
     (u, u.perp())
 }
 
-/// Each pass's two ends, in the setup's frame, ordered across from -v to +v and
-/// each running +u: spaced evenly from one edge of the area to the other, and
-/// running across the area grown by the extension, so each end is that far off
-/// it whichever side the pass leaves by.
-fn passes(params: &FaceParams) -> Vec<(DVec2, DVec2)> {
+/// One pass's line, in the pass frame: `p·v = across`, run along +u.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Line {
+    /// Where it is across the passes, along v.
+    across: f64,
+    /// Its two ends along u where it runs the full extension off the area: the
+    /// least and the greatest `p·u`.
+    reach: (f64, f64),
+    /// Where along u it may end at a turn: half the spacing less than the
+    /// extension off the area, and never inside it, but never before every
+    /// point of its strip, half the spacing either side of it, is within the
+    /// tool's radius of it.
+    turn: (f64, f64),
+}
+
+/// Each pass's line, ordered across from -v to +v: spaced evenly from one edge
+/// of the area to the other, and running across the area grown by the
+/// extension, so each end is that far off it whichever side the pass leaves
+/// by; and where along it the pass may turn into a neighbour.
+fn passes(params: &FaceParams) -> Vec<Line> {
     let (lo, hi) = params.area;
     if !(hi.x > lo.x && hi.y > lo.y) {
         return Vec::new();
     }
     let (u, v) = frame(params.angle);
-    let corners = |lo: DVec2, hi: DVec2| {
+    let corners = |grow: f64| {
+        let (lo, hi) = (lo - DVec2::splat(grow), hi + DVec2::splat(grow));
         [
             dvec2(lo.x, lo.y),
             dvec2(hi.x, lo.y),
@@ -192,7 +264,7 @@ fn passes(params: &FaceParams) -> Vec<(DVec2, DVec2)> {
             dvec2(lo.x, hi.y),
         ]
     };
-    let across: Vec<f64> = corners(lo, hi).iter().map(|c| c.dot(v)).collect();
+    let across: Vec<f64> = corners(0.0).iter().map(|c| c.dot(v)).collect();
     let (v0, v1) = across
         .iter()
         .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &c| {
@@ -204,16 +276,54 @@ fn passes(params: &FaceParams) -> Vec<(DVec2, DVec2)> {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let steps = steps as u32;
     let e = params.extension;
-    let grown = corners(lo - DVec2::splat(e), hi + DVec2::splat(e));
+    let spacing = if steps == 0 {
+        0.0
+    } else {
+        span / f64::from(steps)
+    };
+    let half = spacing / 2.0;
+    let (area, grown) = (corners(0.0), corners(e));
+    let turning = corners((e - half).max(0.0));
     (0..=steps)
         .filter_map(|i| {
-            let c = if steps == 0 {
-                v0 + span / 2.0
-            } else {
-                v0 + span * f64::from(i) / f64::from(steps)
+            // The outermost exactly on the area's edges.
+            let c = match i {
+                _ if steps == 0 => v0 + span / 2.0,
+                0 => v0,
+                _ if i == steps => v1,
+                _ => v0 + span * f64::from(i) / f64::from(steps),
             };
-            let (a, b) = crossing(&grown, u, v, c)?;
-            Some((u * a + v * c, u * b + v * c))
+            let reach = crossing(&grown, u, v, c)?;
+            // Where it may turn: on the area grown by the extension less half
+            // the spacing, but no nearer than covers its strip. A point of the
+            // strip `d` across from the line is cut while the pass ends no more
+            // than `√(r² − d²)` short of it; along each straight piece of the
+            // area's edge that need is convex in `d`, so its greatest is at the
+            // strip's sides or at a corner of the area inside the strip.
+            let short = |d: f64| (params.radius * params.radius - d * d).max(0.0).sqrt();
+            let sides = [-half, half].into_iter().filter_map(|d| {
+                crossing(&area, u, v, c + d).map(|(a, b)| (a + short(d), b - short(d)))
+            });
+            let corners_in = area
+                .iter()
+                .map(|p| (p.dot(v) - c, p.dot(u)))
+                .filter(|&(d, _)| d.abs() <= half)
+                .map(|(d, along)| (along + short(d), along - short(d)));
+            let (lo, hi) = crossing(&turning, u, v, c)
+                .into_iter()
+                .chain(sides)
+                .chain(corners_in)
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (a, b)| {
+                    (lo.min(a), hi.max(b))
+                });
+            // With nothing found, which cannot be for a line across the area,
+            // the full reach.
+            let turn = if lo <= hi { (lo, hi) } else { reach };
+            Some(Line {
+                across: c,
+                reach,
+                turn,
+            })
         })
         .collect()
 }

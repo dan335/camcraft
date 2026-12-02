@@ -493,6 +493,24 @@ heights = { bottom = { ref = "stock-bottom", offset = -0.3 } }
 passes = { stepdown = 3.0, tabs = { width = 6.0, height = 3.0, spacing = 150.0 } }
 ```
 
+**Facing** (`"face"`) cuts the stock's top flat: straight passes across its
+footprint grown by `stock_offset` (0), at `angle` degrees from X (0), spaced
+evenly no more than the stepover apart, the outermost with the tool's centre
+on the area's edges. The tool comes onto each level, and leaves it, with its
+centre `pass_extension` off the area (left out, the tool's radius; a new one
+starts with half the tool and the tolerance, just clear). `direction =
+"both-ways"` (the default) goes back and forth without lifting, turning from
+the end of each pass into the next along a half circle at the cutting feed,
+its diameter the distance between them, whose farthest point is the pass
+extension off the area: the passes end half their spacing short of that, and
+never inside the area, so where the extension is less than half the spacing
+they end on its edge and the turn goes half the spacing past it; at an angle,
+never before every point of the strip a pass cuts is within the tool's
+radius of it. `"climb"` or `"conventional"` cuts every pass one
+way, each run the full extension off at both ends, the linker bringing the
+tool back between
+([decision 0075](decisions/0075-facing-turns-along-a-half-circle.md)).
+
 **Bore and circular**
 ([decision 0022](decisions/0022-bore-and-circular.md)) cut round holes and bosses,
 picked by their walls (`selection.faces`). A face whose edges

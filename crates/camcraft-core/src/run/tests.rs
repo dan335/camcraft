@@ -1857,16 +1857,24 @@ fn facing_takes_the_stock_down_to_the_part() {
         .collect();
     let deepest = cuts.iter().map(|p| p.z).fold(f64::MAX, f64::min);
     assert!((deepest - top).abs() < 1e-9, "down to {deepest}, not {top}");
-    // Every pass starts and ends off the stock, its centre the extension past
-    // it: the tool's radius and a millimetre.
+    // The tool comes and goes off the stock, its centre the extension past
+    // it: the tool's radius and a millimetre; between passes it turns along a
+    // half circle out to there.
     let reach = diameter / 2.0 + 1.0;
     for p in &cuts {
         assert!(p.y.abs() <= 30.0 + 1e-9, "{p}");
+        assert!(p.x.abs() <= 30.0 + reach + 1e-9, "{p}");
     }
-    assert!(
-        cuts.iter()
-            .all(|p| (p.x.abs() - (30.0 + reach)).abs() < 1e-9)
-    );
+    let moves = op.path.moves();
+    let mut turns = 0;
+    for w in moves.windows(2) {
+        if let crate::path::toolpath::MoveKind::Arc(arc) = w[1].kind {
+            let far = arc.point_at(w[0].to, w[1].to, 0.5);
+            assert!((far.x.abs() - (30.0 + reach)).abs() < 1e-9, "{far}");
+            turns += 1;
+        }
+    }
+    assert!(turns > 0);
     // 60 by 60 by 3, less the grid's edges.
     let taken = op.sim.removed_mm3;
     assert!((taken - 10_800.0).abs() < 400.0, "took {taken}");

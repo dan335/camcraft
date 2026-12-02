@@ -83,7 +83,9 @@ Four defaults above were set again, each for a new operation only:
   the tool was clear, so each pass ran a radius further than it needed at
   each end. Passes now cross the faced area grown by the extension, which
   keeps an extension of at least the radius clear at any angle; a job file
-  that leaves it out runs the tool's radius, just clear, as it did.
+  that leaves it out runs the tool's radius, just clear, as it did. (Both
+  ways, between passes it is how far the turn reaches since 2026-12-02,
+  [decision 0075](0075-facing-turns-along-a-half-circle.md).)
 
 ## Amended 2026-11-19: spirals both ways, flat straight down
 
