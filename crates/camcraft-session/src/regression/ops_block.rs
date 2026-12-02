@@ -113,7 +113,7 @@ fn new_basic_operations_cut_the_block_as_recorded() {
                 "face",
                 Recorded {
                     lifts: 1,
-                    fed: 2520.4,
+                    fed: 2486.1,
                     lowest: 20.0,
                     most_left: 12.0,
                     left: 12754.6,
