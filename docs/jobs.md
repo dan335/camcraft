@@ -509,7 +509,7 @@ never before every point of the strip a pass cuts is within the tool's
 radius of it. `"climb"` or `"conventional"` cuts every pass one
 way, each run the full extension off at both ends, the linker bringing the
 tool back between
-([decision 0075](decisions/0075-facing-turns-along-a-half-circle.md)).
+([decision 0076](decisions/0076-facing-turns-along-a-half-circle.md)).
 
 **Bore and circular**
 ([decision 0022](decisions/0022-bore-and-circular.md)) cut round holes and bosses,

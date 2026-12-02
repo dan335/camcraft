@@ -1,4 +1,4 @@
-# 0075 — Facing turns along a half circle
+# 0076 — Facing turns along a half circle
 
 **Status:** decided, 2026-12-02: the owner asked for the turn. A facing cut
 both ways posts another program; nothing else moves. · **Milestone:** 0.15.0

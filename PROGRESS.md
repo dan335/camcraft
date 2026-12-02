@@ -234,7 +234,7 @@ Roughly in the order they matter:
 
 | Feature              | Status      | Notes |
 |----------------------|-------------|-------|
-| Face                 | done        | Tested on `ops_block`. Direction, pass extension, stock offset, multiple depths. Both ways turns from pass to pass along a half circle ([0075](docs/decisions/0075-facing-turns-along-a-half-circle.md)). |
+| Face                 | done        | Tested on `ops_block`. Direction, pass extension, stock offset, multiple depths. Both ways turns from pass to pass along a half circle ([0076](docs/decisions/0076-facing-turns-along-a-half-circle.md)). |
 | 2D Contour           | partial     | Tested on `ops_block`. Outside, inside or on; tabs; leads; helix, plunge or ramp in; multiple depths; rings follow round edges as arcs ([0005](docs/decisions/0005-2d-profile-and-pocket.md), [0006](docs/decisions/0006-2d-linking-and-arcs.md)). |
 | 2D Pocket            | partial     | Tested on `ops_block`. Finishing passes with leads; helix, ramp or plunge in. |
 | 2D Adaptive Clearing | partial     | Tested on `ops_2d`'s pocket with an island and its notch open to two sides, the stock flush with the part there so the notch is open to air. A 2D pocket's areas, picked or the silhouette, each cleared by 3D adaptive's engine at the pocket's levels: to each floor in one, or multiple depths, whole or even; islands cut round; open pockets found where the outline runs along the part's edge, and entered from outside the stock; optimal load, minimum cutting radius, slot clearing, direction, order by depth or area, helix or plunge in, stay-down level, clearance and lift ([0024](docs/decisions/0024-chamfer-and-2d-adaptive.md)). |

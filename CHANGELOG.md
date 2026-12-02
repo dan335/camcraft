@@ -60,7 +60,7 @@ the same notes at more length.
   pass of a level still starts, and its last ends, the full extension off,
   and climb and conventional facing are as they were. A job with a facing
   cut both ways posts a new program for it
-  ([decision 0075](docs/decisions/0075-facing-turns-along-a-half-circle.md)).
+  ([decision 0076](docs/decisions/0076-facing-turns-along-a-half-circle.md)).
 - **A 3D spiral over several parts cuts a spiral for each.** Where the ground
   above the Bottom is in separate pieces, as two copies of a part on an
   arranged sheet, two models in one setup or two bosses on one part, the 3D

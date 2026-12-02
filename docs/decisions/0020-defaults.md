@@ -85,7 +85,7 @@ Four defaults above were set again, each for a new operation only:
   keeps an extension of at least the radius clear at any angle; a job file
   that leaves it out runs the tool's radius, just clear, as it did. (Both
   ways, between passes it is how far the turn reaches since 2026-12-02,
-  [decision 0075](0075-facing-turns-along-a-half-circle.md).)
+  [decision 0076](0076-facing-turns-along-a-half-circle.md).)
 
 ## Amended 2026-11-19: spirals both ways, flat straight down
 
