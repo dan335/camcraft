@@ -294,7 +294,16 @@ impl Measure {
         decimals: usize,
     ) -> egui::Response {
         let mut shown = self.show(*mm);
+        // A length typed with its unit (`2in`, `50mm`) is millimetres, shown
+        // here in this field's unit. Only a length's field takes one: a feed
+        // or an acceleration is not a length.
+        let length = unit == self.unit();
+        let typed = move |text: &str| match crate::ui::typed::worked_out(text)? {
+            crate::ui::typed::Typed::Plain(v) => Some(v),
+            crate::ui::typed::Typed::Millimetres(mm) => length.then(|| self.show(mm)),
+        };
         let mut drag = widgets::number(&mut shown)
+            .custom_parser(typed)
             .speed(self.show(speed))
             .range(self.show(min)..=self.show(max))
             .prefix(prefix)

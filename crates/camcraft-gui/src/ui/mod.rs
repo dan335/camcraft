@@ -7,4 +7,5 @@ pub mod file_manager;
 pub mod measure;
 pub mod theme;
 pub mod themes;
+pub mod typed;
 pub mod widgets;

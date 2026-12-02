@@ -44,6 +44,8 @@ pub struct ExprError {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Expr {
     node: Node,
+    /// Whether a number in it is followed by a length unit.
+    lengths: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -95,13 +97,23 @@ impl Expr {
         let mut p = Parser {
             chars: text.chars().collect(),
             at: 0,
+            lengths: false,
         };
         let node = p.choose()?;
         p.space();
         if p.at < p.chars.len() {
             return Err(p.error("expected an operator or the end"));
         }
-        Ok(Self { node })
+        Ok(Self {
+            node,
+            lengths: p.lengths,
+        })
+    }
+
+    /// Whether a number in it is followed by a length unit, as `2in` is: what
+    /// it comes to is then millimetres, whatever is asking.
+    pub fn has_lengths(&self) -> bool {
+        self.lengths
     }
 
     /// What it comes to, as a finite number, with each name's value from
@@ -129,6 +141,8 @@ pub fn evaluate(text: &str, value: &dyn Fn(&str) -> Option<Value>) -> Result<f64
 struct Parser {
     chars: Vec<char>,
     at: usize,
+    /// Whether a number read so far was followed by a length unit.
+    lengths: bool,
 }
 
 impl Parser {
@@ -363,6 +377,7 @@ impl Parser {
         match UNITS.iter().find(|(name, _)| *name == word) {
             Some((_, mm)) => {
                 self.at = end;
+                self.lengths = true;
                 *mm
             }
             None => 1.0,

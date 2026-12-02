@@ -106,6 +106,15 @@ the same notes at more length.
   ([decision 0066](docs/decisions/0066-adaptive-clearing-without-hacks.md)).
 - **An operation's Tool tab shows its tool's number**, `T3` say, beside the
   tool's name. No program changes.
+- **Facing is offered.** Face is in the 2D menu without *Show operations
+  not yet reviewed* turned on, with adaptive clearing, the 3D spiral and
+  the grain finish. No program changes.
+- **Every number field works out arithmetic.** `11+15/16` typed into a
+  field becomes 11.9375, as do `(3/8)/2` and a whole number and a fraction,
+  `11 15/16`; before, anything but a plain number was thrown away and the
+  field kept what it had. A field for a length also takes a unit after a
+  number (`2in`, `50mm`) and shows the length in its own unit. No program
+  changes.
 - **A model can be a box made in the job.** *Add box*, in the Models
   group's right-click menu and the Add menu, adds a box with no file: its
   panel has its size along X, Y and Z, and the transform every model has.

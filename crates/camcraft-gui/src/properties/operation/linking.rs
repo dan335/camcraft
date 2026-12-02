@@ -136,6 +136,9 @@ fn adaptive_stay_down(
             egui::Slider::new(stay_down_level, 0.0..=100.0)
                 .step_by(10.0)
                 .suffix("%")
+                // Arithmetic typed into its number is worked out, as in
+                // every number field.
+                .custom_parser(crate::ui::typed::plain)
                 .custom_formatter(|v, _| match v {
                     v if v <= 0.0 => "least".into(),
                     v if v >= 100.0 => "most".into(),

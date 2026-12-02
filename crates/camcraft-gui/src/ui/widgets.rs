@@ -16,9 +16,15 @@ use crate::ui::theme::{self, Tint};
 /// is on the way to "0.07", is never clamped to the field's range, written to
 /// the job, or acted on (a stock to leave of nought unticks its box, and hides
 /// the field being typed into). Every number field is made here.
+///
+/// Arithmetic typed in is worked out, `11+15/16` to 11.9375, and the field
+/// shows what it comes to ([`crate::ui::typed`]); what is no arithmetic is not
+/// taken, and the field keeps what it had.
 #[allow(clippy::disallowed_methods)]
 pub fn number<Num: egui::emath::Numeric>(value: &mut Num) -> egui::DragValue<'_> {
-    egui::DragValue::new(value).update_while_editing(false)
+    egui::DragValue::new(value)
+        .update_while_editing(false)
+        .custom_parser(crate::ui::typed::plain)
 }
 
 /// The text size of controls at their default size, as `Button.jsx`, `Input.jsx`

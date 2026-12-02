@@ -967,8 +967,8 @@ mod tests {
         }
     }
 
-    /// Unless asked, the menus offer only the operations reviewed, in 3D, and
-    /// not the 2D or Drilling groups, which have none; asked, the rest are
+    /// Unless asked, the menus offer only the operations reviewed, in 2D and
+    /// 3D, and not the Drilling group, which has none; asked, the rest are
     /// there, marked, and added as the others are.
     #[test]
     fn the_menus_offer_the_reviewed_operations_unless_asked() {
@@ -980,9 +980,8 @@ mod tests {
                 Vec::new(),
             );
             h.run();
-            for group in ["2D", "Drilling"] {
-                assert_eq!(h.query_by_label(group).is_some(), unreviewed, "{group}");
-            }
+            assert!(h.query_by_label("2D").is_some(), "facing is reviewed");
+            assert_eq!(h.query_by_label("Drilling").is_some(), unreviewed);
             h.get_by_label("3D").click();
             h.run();
             for label in ["Adaptive clearing", "3D spiral"] {
@@ -1100,7 +1099,8 @@ mod menu_tests {
     }
 
     /// Unless asked, the menus offer exactly the strategies reviewed
-    /// ([`StrategySpec::reviewed`]), adaptive clearing and the 3D spiral today;
+    /// ([`StrategySpec::reviewed`]): facing, adaptive clearing, the 3D spiral
+    /// and the grain finish today;
     /// asked, every strategy, each not reviewed marked.
     #[test]
     fn only_reviewed_operations_are_offered_unless_asked() {
@@ -1123,17 +1123,22 @@ mod menu_tests {
             .collect();
         assert_eq!(
             reviewed,
-            ["adaptive", "3d-spiral", camcraft_core::job::GRAIN_FINISH]
+            [
+                "face",
+                "adaptive",
+                "3d-spiral",
+                camcraft_core::job::GRAIN_FINISH
+            ]
         );
         let shown: Vec<&str> = offered(false).iter().map(|(n, _)| *n).collect();
         assert_eq!(shown, reviewed);
         assert!(offered(false).iter().all(|(_, r)| *r));
-        // Only 3D has any, in its roughing and its finishing.
+        // 2D has facing; 3D has its roughing and its finishing.
         let groups: Vec<(&str, usize)> = operation_menu_items(false)
             .into_iter()
             .map(|(g, s)| (g, s.len()))
             .collect();
-        assert_eq!(groups, [("3D", 2)]);
+        assert_eq!(groups, [("2D", 1), ("3D", 2)]);
         let all = offered(true);
         assert_eq!(all.len(), 27);
         for (name, marked_reviewed) in all {

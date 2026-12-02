@@ -16,7 +16,13 @@ prompt before unsaved work is lost, and undo and redo (⌘Z; ⌘⇧Z or ⌘Y) of
 edits ([decision 0019](decisions/0019-undo.md)): a field typed into is one step,
 what its expressions work out from it is part of it, the Edit menu names the
 step (*Undo stepover of rough*), and undoing selects where it was, the tab of
-the setting showing. The tool library has its own undo, with Undo and Redo in
+the setting showing. Every number field takes arithmetic as well as a number:
+`11+15/16`, `(3/8)/2`, or a whole number and a fraction as said, `11 15/16`,
+is worked out when Enter is pressed or the field is left, and the field shows
+what it comes to. A field for a length also takes a unit after a number
+(`2in`, `50mm`, `1in + 5mm`) and shows the length in its own unit; a field
+for anything else does not take one. What is no arithmetic is not taken, and
+the field keeps what it had. The tool library has its own undo, with Undo and Redo in
 its window and the same keys while it is open, so a tool or folder deleted
 there comes back. A job's models load in the background; a model not where the job says is asked
 about, and can be found elsewhere. Save As keeps relative model paths pointing at
