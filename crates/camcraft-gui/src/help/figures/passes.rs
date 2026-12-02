@@ -259,7 +259,7 @@ pub fn peck(painter: &egui::Painter, rect: egui::Rect) {
 }
 
 /// Facing from above: passes run past the stock by the offset, then on by the
-/// extension.
+/// extension, turning from one into the next along a half circle.
 pub fn facing(painter: &egui::Painter, rect: egui::Rect, which: Facing) {
     let s = Sketch::new(painter, rect, [0.0, 0.0], [100.0, 48.0]);
     let (offset, extension) = (5.0_f32, 6.0_f32);
@@ -272,14 +272,25 @@ pub fn facing(painter: &egui::Painter, rect: egui::Rect, which: Facing) {
     let off_hot = which == Facing::StockOffset;
     s.dashed(&faced, if off_hot { hot() } else { faint() }, 1.0);
     let (start, end) = (lo[0] - offset - extension, hi[0] + offset + extension);
-    let mut zigzag = Vec::new();
-    for (i, y) in (0_u8..).zip([8.0_f32, 15.0, 22.0, 29.0, 36.0]) {
-        if i % 2 == 0 {
-            zigzag.extend([[start, y], [end, y]]);
+    // Back and forth, each turn a half circle whose farthest point is the
+    // extension off: the passes end half their spacing short of it.
+    // Five passes 7 apart, from 8 up to 36, turning after each but the last.
+    let (first, gap, last) = (8.0_f32, 7.0_f32, 36.0_f32);
+    let half = gap / 2.0;
+    let mut zigzag = vec![[start, first]];
+    for (i, y) in (0_u8..4).map(|i| (i, first + gap * f32::from(i))) {
+        let (x, out) = if i % 2 == 0 {
+            (end - half, 1.0)
         } else {
-            zigzag.extend([[end, y], [start, y]]);
+            (start + half, -1.0)
+        };
+        zigzag.push([x, y]);
+        for k in 1..=12_u8 {
+            let a = std::f32::consts::PI * f32::from(k) / 12.0;
+            zigzag.push([x + out * half * a.sin(), y + half - half * a.cos()]);
         }
     }
+    zigzag.push([end, last]);
     s.path(&zigzag, Move::Cut, false);
     for (x, from) in [
         (hi[0], hi[1]),

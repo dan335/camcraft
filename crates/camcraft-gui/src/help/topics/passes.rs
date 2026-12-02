@@ -24,7 +24,7 @@ topics! {
         "Climb gives the better finish on most machines. Conventional can suit a flexible machine.",
         Figure::Climb;
     DIRECTION_FACE: "Direction",
-        "Both ways zigzags across. Climb or conventional cut every pass the same way, lifting back between.";
+        "Both ways goes back and forth, turning into the next pass along a half circle off the stock. Climb or conventional cut every pass one way, lifting back between.";
     DIRECTION_SCALLOP: "Direction",
         "Climb gives the better finish. Both ways keeps rings climbing and starts each open pass at its nearer end, for less linking.",
         Figure::Climb;
