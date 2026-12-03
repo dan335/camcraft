@@ -14,7 +14,7 @@ topics! {
     UNREVIEWED: "Show operations not yet reviewed",
         "Offers every operation, those not yet gone over closely marked so. Off, only the reviewed ones are offered; a job's own operations are kept either way.";
     TOOL_LIBRARY: "Tool library",
-        "The folder the tool library is kept in, as tools.toml. Choose one several computers share and each uses the same tools: a library already there is used, and a folder with none gets this one. The arrow puts it back in your own app-data folder.";
+        "The folder tools.toml is kept in. One that several computers share gives each the same tools; a library already there is used. The arrow puts it back.";
     STOP_AT_PROBLEMS: "Stop at problems",
         "Pauses playback on reaching a failed check, a warning or a steep descent.";
     STOP_AT_OPERATION_END: "Stop at each operation's end",

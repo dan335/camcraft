@@ -1,6 +1,6 @@
 # Progress
 
-camcraft 0.14.0, updated 2026-12-01.
+camcraft 0.15.0, updated 2026-12-03.
 
 What camcraft does: each of its 3-axis milling operations, and the settings,
 tools, setups and posts a router job uses; then what comes next, what the

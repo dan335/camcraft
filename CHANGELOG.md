@@ -6,6 +6,8 @@ the same notes at more length.
 
 ## Unreleased
 
+## 0.15.0 — 2026-12-03
+
 - **The work zero is easier to find in the view.** Its three axes are drawn
   three times as wide as a path, with a square where they meet and a line of
   the view's ground either side, so they stand apart from the paths and the
@@ -84,13 +86,13 @@ the same notes at more length.
   tool's diameter, whose ground is one piece round both, are still refused.
   A job whose ground is one piece posts exactly what it did
   ([decision 0051](docs/decisions/0051-one-spiral-that-follows-the-edges.md)).
-- **A setup can be posted as one program.** A setup's Programs, on its Post
-  tab (`programs` in the job file), is *One for the whole setup*: one file
-  named for the setup, every operation in it in order, the tool changed
-  inside it where the next operation's tool is another; or *One per
-  operation*, as before. A setup made new in the app is one for the whole
-  setup; a job file that does not say is one per operation, so every job
-  already saved posts exactly what it did. Between two operations the tool
+- **A setup can be posted as one program.** An NC program's Programs (`files`
+  in the job file) is *One for each setup*: one file named for the setup,
+  every operation in it in order, the tool changed inside it where the next
+  operation's tool is another; or *One for each operation*, as before. A job
+  made new in the app is one for each setup; a job file that does not say is
+  one for each operation, so every job already saved posts exactly what it
+  did. Between two operations the tool
   always goes straight up clear of everything first, even when the tool
   stays the same; then, for another tool, the spindle stops, the tool is
   changed, and the work offset and spindle are set, as at the start of every
