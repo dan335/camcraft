@@ -20,14 +20,20 @@ Windows machine with WSL's Ubuntu (glibc 2.39). macOS builds from source.
    done
    ```
 
-4. **Windows.** With the builder's home folder written out of the paths the
-   compiler keeps in the programs (its panic messages name the source files of
-   the crates under it, and so the account that built them), in PowerShell:
+4. **Windows.** With the builder's home folder and the checkout's root written
+   out of the paths the compiler keeps in the programs (its panic messages name
+   the source files of the crates under them, and so the account that built
+   them and where it keeps its work), in PowerShell, from the checkout's root:
 
    ```powershell
-   $env:RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=~"
+   $env:RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=~ --remap-path-prefix=$((Get-Location).Path)=."
    cargo build --release --locked -p camcraft-cli -p camcraft-gui
    ```
+
+   Both are needed. The home folder's covers the crates cargo downloaded; the
+   checkout's covers source a build script generates into `target`, which
+   the compiler names by its full path and the first leaves alone where the
+   checkout is not under the home folder.
 
    then, from Git Bash:
 
@@ -56,16 +62,26 @@ Windows machine with WSL's Ubuntu (glibc 2.39). macOS builds from source.
    `.dirty` after it, as the `camcraft --version` it printed does.
 
    Unpack each archive somewhere new and search every file in it for the
-   builder's account name and home folder, and for anything else that is not
-   the release's to give out; none may be found. 0.12.0 was the first release
-   made this way: the Windows programs of those before it name the account
-   that built them.
+   builder's account name, home folder, the checkout's path and the names of
+   its worktrees, and for anything else that is not the release's to give
+   out; none may be found. 0.12.0 was the first release made this way: the
+   Windows programs of those before it name the account that built them.
+   Search for each both as plain text and as wide characters (UTF-16), since
+   a Windows program can hold text that way and a plain search passes over
+   it; in WSL, for each `NAME`, in the folder `DIR` it was unpacked into:
+
+   ```sh
+   grep -rlaiF -e "$NAME" DIR                                              # plain
+   LC_ALL=C grep -rlaiF -f <(printf '%s' "$NAME" | iconv -t UTF-16LE) DIR  # wide
+   ```
 
 6. **Checksums,** in `$OUT`: `sha256sum camcraft-X.Y.Z-*.zip camcraft-X.Y.Z-*.tar.gz > SHA256SUMS`.
 7. **Publish.** Push main, tag `vX.Y.Z` on the release commit (annotated,
    "camcraft X.Y.Z"), push the tag, then
    `gh release create vX.Y.Z --title "camcraft X.Y.Z" --notes-file NOTES --verify-tag`
    with the two archives and `SHA256SUMS`. The notes keep the use-at-your-own-risk
-   warning, the downloads table, what each archive holds, and what changed. They
+   warning, worded as the README's is, which says what camcraft's programs
+   are known to have been cut on and no more; the downloads table; what each
+   archive holds; and what changed. They
    say what camcraft does in its own terms and name no other product, as the
    changelog does ([CONTRIBUTING.md](../../CONTRIBUTING.md)).
