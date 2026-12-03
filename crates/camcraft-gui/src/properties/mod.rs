@@ -18,6 +18,7 @@
 
 mod material;
 mod operation;
+mod output;
 mod parts;
 mod setup;
 mod sheet;
@@ -25,6 +26,7 @@ mod stock;
 mod work_zero;
 
 pub use operation::{HeightPlanes, OperationTab, show_tab_of};
+pub use output::output_dot;
 /// Where a sheet's chosen part is kept: the snapshots choose one.
 #[cfg(all(test, feature = "ui-snapshots"))]
 pub(crate) use sheet::chosen_id;
@@ -49,8 +51,16 @@ pub enum PropAction {
     AddModels(Option<String>),
     /// Find model `name`'s file.
     Locate(String),
-    /// Pick a machine profile file for setup `setup`.
+    /// Pick a machine profile file for NC program `name`.
     ProfileFile(String),
+    /// Pick the folder NC program `name` writes its programs into.
+    OutputFolder(String),
+    /// Write NC program `name`'s programs.
+    PostOutput(String),
+    /// Write every NC program's programs.
+    PostAll,
+    /// Show NC program `name`'s folder in the system's file manager.
+    ShowOutputFolder(String),
     /// Pick a tool for operation `index` of setup `setup`.
     PickTool(String, usize),
     /// Fill `slot` by picking in the view.
@@ -82,8 +92,8 @@ pub struct Panel {
     pub lit: Option<String>,
 }
 
-/// The panel for `doc`'s selection; a setup's machine is chosen from the job's own
-/// and `machines`.
+/// The panel for `doc`'s selection; an NC program's machine is chosen from
+/// the job's own and `machines`.
 pub fn show(
     ui: &mut egui::Ui,
     doc: &mut Document,
@@ -155,10 +165,38 @@ pub fn show(
                 doc.add_setup();
             }
         }
-        Selection::Setup(name) => setup::show(ui, doc, m, &name, picks, machines, &mut actions),
+        Selection::Setup(name) => setup::show(ui, doc, m, &name, picks, &mut actions),
         Selection::Operation(setup, index) => {
             operation_tab = operation::show(ui, doc, m, &setup, index, picks, &mut actions);
         }
+        Selection::Outputs => {
+            let mut add = false;
+            group(
+                ui,
+                "Outputs",
+                "The job's NC programs: one for each machine, each with its post, its folder and \
+                 the setups it writes. Right-click Outputs in the tree to add one.",
+                doc.job.outputs.is_empty().then_some((
+                    Icon::Plus,
+                    "No NC programs yet",
+                    "Add NC program",
+                )),
+                || add = true,
+            );
+            if add {
+                doc.add_output();
+            }
+            if !doc.job.outputs.is_empty() {
+                ui.add_space(theme::SPACE_3);
+                if widgets::button(ui, Variant::Secondary, Size::Sm, None, "Post all")
+                    .on_hover_text("writes every NC program's programs, each into its folder")
+                    .clicked()
+                {
+                    actions.push(PropAction::PostAll);
+                }
+            }
+        }
+        Selection::Output(name) => output::show(ui, doc, m, &name, machines, &mut actions),
     }
     Panel {
         actions,
@@ -209,6 +247,7 @@ fn apply_name(doc: &mut Document, what: &Selection, to: &str) {
         Selection::Stock(name) => doc.rename_stock(name, to),
         Selection::Setup(name) => doc.rename_setup(name, to),
         Selection::Operation(setup, index) => doc.rename_operation(setup, *index, to),
+        Selection::Output(name) => doc.rename_output(name, to),
         _ => return,
     };
     renamed(doc, r);
@@ -299,7 +338,14 @@ fn job(ui: &mut egui::Ui, doc: &mut Document, m: Measure) {
     form(ui, "job", |ui| {
         widgets::key_label(ui, "File");
         match &doc.path {
-            Some(p) => ui.label(widgets::mono(p.display().to_string(), theme::TEXT_SM)),
+            // One line, cut where it is longer than the panel: the whole of it
+            // under the pointer.
+            Some(p) => ui
+                .add(
+                    egui::Label::new(widgets::mono(p.display().to_string(), theme::TEXT_SM))
+                        .truncate(),
+                )
+                .on_hover_text(p.display().to_string()),
             None => hint(ui, "not saved yet"),
         };
         ui.end_row();
@@ -556,7 +602,8 @@ mod tests {
                 Some(0_usize),
             ),
             ("setup's position", Selection::Setup(setup.clone()), Some(1)),
-            ("setup's post", Selection::Setup(setup.clone()), Some(2)),
+            ("NC program", Selection::Output("masso".into()), None),
+            ("Outputs", Selection::Outputs, None),
             ("stock", Selection::Stock(stock.clone()), None),
             ("model", Selection::Model("p".into()), None),
             ("job", Selection::Job, None),
@@ -569,6 +616,44 @@ mod tests {
             h.run();
             assert_eq!(resets(&h), 0, "{what}: changed as new");
         }
+        // An NC program writing two setups, one of them some of its
+        // operations ticked one by one, at another work offset under a name
+        // of its own: every row a setting, and those changed shown so.
+        {
+            let doc = h.state_mut();
+            let second = doc.add_setup();
+            let o = doc.output_mut("masso").unwrap();
+            assert!(o.includes(&second), "a new setup, where every setup is");
+            o.setups[0].operations = Some(Vec::new());
+            o.setups[1].wcs = 55;
+            o.setups[1].file = Some("second_side".into());
+            doc.selection = Selection::Output("masso".into());
+        }
+        ASKED.with(|a| a.borrow_mut().clear());
+        h.run();
+        h.run();
+        assert_eq!(resets(&h), 2, "its work offset and file name, changed");
+        let asked: Vec<String> =
+            ASKED.with(|a| a.borrow().iter().map(|(_, p, _)| p.clone()).collect());
+        for path in [
+            "post",
+            "machine",
+            "folder",
+            "files",
+            "auto",
+            "setup.1.wcs",
+            "setup.1.file",
+            "setup.0.operations",
+        ] {
+            assert!(
+                asked.iter().any(|p| p == path),
+                "{path} not drawn: {asked:?}"
+            );
+        }
+        let wrong = no_such_settings();
+        assert!(wrong.is_empty(), "no such setting: {wrong:?}");
+        h.state_mut().selection = Selection::Stock(stock.clone());
+
         // A box of its own size: what a fixed box starts as, for the models.
         h.state_mut().selection = Selection::Stock(stock);
         h.state_mut().job.stocks[0].spec = StockSpec::FixedBox(FixedBox::centred([1.0; 3]));

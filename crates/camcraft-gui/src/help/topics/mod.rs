@@ -40,6 +40,7 @@ pub mod library;
 pub mod linking;
 pub mod machine;
 pub mod model;
+pub mod output;
 pub mod passes;
 pub mod setup;
 pub mod stock;
@@ -58,6 +59,7 @@ mod tests {
             linking::ALL,
             machine::ALL,
             model::ALL,
+            output::ALL,
             passes::ALL,
             setup::ALL,
             stock::ALL,

@@ -1,9 +1,15 @@
-//! The job's tree: Models, Stocks and Setups, each setup
-//! with its operations.
+//! The job's tree: Models, Stocks, Setups, each setup with its operations,
+//! and Outputs, the job's NC programs, each with the setups it writes.
 //!
-//! Clicking selects, and the properties panel edits what is selected. Right-click
-//! adds, copies, moves and removes. Each setup shows where it stands: not run,
-//! running, verified, with warnings, refused, or out of date since it ran.
+//! Clicking selects, and the properties panel edits what is selected; a click
+//! on the tree's empty space selects the job itself, whose panel shows with
+//! nothing else selected. Right-click adds, copies, moves and removes. Each
+//! setup shows where it stands: not run, running, verified, with warnings,
+//! refused, or out of date since it ran, for whichever of its machines asks
+//! most to be looked at. Each NC program shows whether it has been output
+//! and is still what the job makes ([decision 0075]).
+//!
+//! [decision 0075]: ../../../docs/decisions/0075-nc-programs.md
 
 use std::cell::RefCell;
 
@@ -12,6 +18,7 @@ use camcraft_core::run::Stage;
 use eframe::egui;
 
 use crate::document::{Document, ModelSlot, OpStatus, OpWork, Selection, Status};
+use crate::properties::output_dot;
 use crate::ui::file_manager;
 use crate::ui::theme;
 use crate::ui::widgets::{self, hint_text};
@@ -30,6 +37,12 @@ pub enum BrowserAction {
     Generate(String),
     /// Stop generating setup `name`.
     Stop(String),
+    /// Write NC program `name`'s programs.
+    Post(String),
+    /// Write every NC program's programs.
+    PostAll,
+    /// Show NC program `name`'s folder in the system's file manager.
+    ShowFolder(String),
 }
 
 /// A change to the job, applied once the tree is drawn.
@@ -53,6 +66,10 @@ enum Edit {
     DuplicateModel(String),
     DuplicateStock(String),
     RemoveStock(String),
+    AddOutput,
+    DuplicateOutput(String),
+    RemoveOutput(String),
+    MoveOutput(String, isize),
 }
 
 /// How a status reads.
@@ -293,24 +310,22 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, unreviewed: bool) -> Vec<Brow
     let edits = RefCell::new(Vec::new());
     let d: &Document = doc;
 
-    branch(
-        ui,
-        ("job", d.id),
-        |ui| {
-            row(
-                ui,
-                d,
-                Selection::Job,
-                egui::RichText::new(d.title()).strong(),
-                &edits,
-            );
-        },
-        |ui| {
-            models(ui, d, &edits, &actions);
-            stocks(ui, d, &edits);
-            setups(ui, d, (&edits, &actions), unreviewed);
-        },
+    models(ui, d, &edits, &actions);
+    stocks(ui, d, &edits);
+    setups(ui, d, (&edits, &actions), unreviewed);
+    outputs(ui, d, &edits, &actions);
+    // The rest of the tree, empty: clicked, the job itself.
+    let rest = egui::vec2(
+        ui.available_width(),
+        ui.available_height().clamp(24.0, 4000.0),
     );
+    let (_, space) = ui.allocate_exact_size(rest, egui::Sense::click());
+    if space
+        .on_hover_text("the job: its file, tolerance and tools")
+        .clicked()
+    {
+        edits.borrow_mut().push(Edit::Select(Selection::Job));
+    }
 
     drag_label(ui);
     for edit in edits.into_inner() {
@@ -440,7 +455,7 @@ fn setup(
         ui,
         ("setup", d.id, &name),
         |ui| {
-            let status = d.status(&name);
+            let status = d.worst_status(&name);
             status_dot(ui, status);
             let shown = d.active.as_deref() == Some(name.as_str());
             let mut text = egui::RichText::new(&name);
@@ -455,8 +470,16 @@ fn setup(
             }
             if let Some(text) = stage_text(d, &name) {
                 beside(ui, text);
-            } else if let Some((t, hover)) = setup_time(d, &name, status) {
+            } else if let Some((t, hover)) = setup_time(d, &name, d.status(&name)) {
                 beside(ui, clock(t)).on_hover_text(hover);
+            }
+            // Which machine's run shows, where it is generated for more than one.
+            if let Some(i) = d.setup_index(&name)
+                && d.job.machines_of(i).len() > 1
+            {
+                let shown = d.shown_machine(i).unwrap_or("no machine").to_string();
+                beside(ui, format!("on {shown}"))
+                    .on_hover_text("the machine its run shown was generated for");
             }
         },
         |ui| {
@@ -476,6 +499,96 @@ fn setup(
             }
         },
     );
+}
+
+/// The Outputs group: each NC program, where it stands, and the setups it
+/// writes.
+fn outputs(
+    ui: &mut egui::Ui,
+    d: &Document,
+    edits: &RefCell<Vec<Edit>>,
+    actions: &RefCell<Vec<BrowserAction>>,
+) {
+    branch(
+        ui,
+        ("outputs", d.id),
+        |ui| {
+            let r = row(ui, d, Selection::Outputs, "Outputs", edits);
+            r.context_menu(|ui| {
+                item(ui, "Add NC program", edits, || Edit::AddOutput);
+                if !d.job.outputs.is_empty() {
+                    item(ui, "Post all", actions, || BrowserAction::PostAll);
+                }
+            });
+        },
+        |ui| {
+            for o in &d.job.outputs {
+                let name = o.name.clone();
+                branch(
+                    ui,
+                    ("output", d.id, &name),
+                    |ui| {
+                        output_dot(ui, &d.output_state(&name));
+                        let r = row(ui, d, Selection::Output(name.clone()), &name, edits);
+                        r.context_menu(|ui| output_menu(ui, d, &name, edits, actions));
+                        if let Some(m) = &o.machine {
+                            beside(ui, m);
+                        }
+                    },
+                    |ui| {
+                        for s in &o.setups {
+                            leaf(ui, |ui| {
+                                ui.label(hint_text(&s.name));
+                                beside(ui, format!("G{}", s.wcs));
+                            });
+                        }
+                        if o.setups.is_empty() {
+                            leaf(ui, |ui| {
+                                ui.label(hint_text("writes no setup: tick one in its panel"));
+                            });
+                        }
+                    },
+                );
+            }
+        },
+    );
+}
+
+/// An NC program's menu: post it, show its folder, duplicate, move or delete
+/// it.
+fn output_menu(
+    ui: &mut egui::Ui,
+    d: &Document,
+    name: &str,
+    edits: &RefCell<Vec<Edit>>,
+    actions: &RefCell<Vec<BrowserAction>>,
+) {
+    let why_not = d.output_blocker(name);
+    if ui
+        .add_enabled(why_not.is_none(), egui::Button::new("Post"))
+        .on_hover_text("writes its programs into its folder")
+        .on_disabled_hover_text(why_not.unwrap_or_default())
+        .clicked()
+    {
+        actions
+            .borrow_mut()
+            .push(BrowserAction::Post(name.to_string()));
+        ui.close();
+    }
+    item(ui, file_manager::SHOW, actions, || {
+        BrowserAction::ShowFolder(name.to_string())
+    });
+    ui.separator();
+    item(ui, "Duplicate", edits, || {
+        Edit::DuplicateOutput(name.to_string())
+    });
+    item(ui, "Move up", edits, || {
+        Edit::MoveOutput(name.to_string(), -1)
+    });
+    item(ui, "Move down", edits, || {
+        Edit::MoveOutput(name.to_string(), 1)
+    });
+    item(ui, "Delete", edits, || Edit::RemoveOutput(name.to_string()));
 }
 
 /// Setup `name`'s machining time, once its last run is made whole and
@@ -893,6 +1006,18 @@ fn apply(doc: &mut Document, edit: Edit) {
         Edit::RemoveStock(n) => {
             doc.remove_stock(&n);
         }
+        Edit::AddOutput => {
+            doc.add_output();
+        }
+        Edit::DuplicateOutput(n) => {
+            doc.duplicate_output(&n);
+        }
+        Edit::RemoveOutput(n) => {
+            doc.remove_output(&n);
+        }
+        Edit::MoveOutput(n, by) => {
+            doc.move_output(&n, by);
+        }
     }
 }
 
@@ -1054,7 +1179,13 @@ mod tests {
             .unwrap()
             .rect()
             .center();
-        let onto = h.get_by_label("top copy").rect().center();
+        // The setup's row, not its NC program's line for it below.
+        let onto = h
+            .get_all_by_label("top copy")
+            .next()
+            .unwrap()
+            .rect()
+            .center();
         drag(&mut h, from, onto);
         let other: Vec<&str> = h.state().job.setups[1]
             .operations

@@ -486,9 +486,9 @@ impl App {
     }
 
     /// Make one of the showing setup's checks fail, as a rapid through the part
-    /// would, then post every setup into `dir`: the HALT banner, and the prompt
-    /// that asks before posting anyway, once the worker has rendered the
-    /// programs. Only the snapshot harness asks.
+    /// would, then post every NC program, each writing into `dir`: the HALT
+    /// banner, and the prompt that asks before posting anyway, once the
+    /// worker has rendered the programs. Only the snapshot harness asks.
     pub fn fail_a_check_and_post_for_snapshot(&mut self, dir: &Path) {
         use camcraft_session::checks::Level as CheckLevel;
         let id = self.doc().map(|d| d.id);
@@ -516,7 +516,13 @@ impl App {
         if let Some(id) = id {
             // The worker only wakes the window with it; the harness steps it.
             let ctx = egui::Context::default();
-            self.prepare_post(&ctx, id, None, dir);
+            let names: Vec<String> = self.find(id).map_or_else(Vec::new, |d| {
+                for o in &mut d.job.outputs {
+                    o.folder = Some(dir.display().to_string());
+                }
+                d.job.outputs.iter().map(|o| o.name.clone()).collect()
+            });
+            self.post_outputs(&ctx, id, &names, false);
             while !self.worker.idle() {
                 std::thread::sleep(std::time::Duration::from_millis(10));
                 for (id, task, reply) in self.worker.poll() {

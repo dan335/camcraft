@@ -61,10 +61,10 @@ pub enum FileRequest {
     AddModels(DocId, Option<String>),
     /// Where model `name` of job `doc` is now.
     Locate(DocId, String),
-    /// A machine profile file for setup `setup` of job `doc`.
+    /// A machine profile file for NC program `name` of job `doc`.
     Profile(DocId, String),
-    /// The folder to post job `doc`'s programs into: one setup's, or every setup's.
-    PostTo(DocId, Option<String>),
+    /// The folder NC program `name` of job `doc` writes its programs into.
+    OutputFolder(DocId, String),
     /// Tool library CSV files to bring into the tool library.
     ImportTools,
     /// The folder to keep the tool library in.
@@ -79,7 +79,7 @@ impl FileRequest {
             | Self::AddModels(id, _)
             | Self::Locate(id, _)
             | Self::Profile(id, _)
-            | Self::PostTo(id, _) => Some(*id),
+            | Self::OutputFolder(id, _) => Some(*id),
             Self::OpenJobs | Self::ImportTools | Self::ToolLibrary => None,
         }
     }
@@ -89,7 +89,7 @@ impl FileRequest {
             Self::OpenJobs | Self::SaveJob(_) => Kind::Jobs,
             Self::AddModels(..) | Self::Locate(..) => Kind::Models,
             Self::Profile(..) => Kind::Profiles,
-            Self::PostTo(..) => Kind::Post,
+            Self::OutputFolder(..) => Kind::Post,
             Self::ImportTools => Kind::Tools,
             Self::ToolLibrary => Kind::Library,
         }
@@ -100,7 +100,7 @@ impl FileRequest {
             Self::OpenJobs | Self::AddModels(..) | Self::ImportTools => How::Many,
             Self::Locate(..) | Self::Profile(..) => How::One,
             Self::SaveJob(_) => How::Save,
-            Self::PostTo(..) | Self::ToolLibrary => How::Folder,
+            Self::OutputFolder(..) | Self::ToolLibrary => How::Folder,
         }
     }
 
@@ -111,7 +111,7 @@ impl FileRequest {
             Self::AddModels(..) => "Add models",
             Self::Locate(..) => "Find the model",
             Self::Profile(..) => "Choose a machine profile",
-            Self::PostTo(..) => "Post programs into",
+            Self::OutputFolder(..) => "Write programs into",
             Self::ImportTools => "Import tools from CSV files",
             Self::ToolLibrary => "Keep the tool library in",
         }
@@ -127,7 +127,7 @@ impl FileRequest {
             Self::AddModels(..) | Self::Locate(..) => &[MODELS, ALL],
             Self::Profile(..) => &[PROFILES, ALL],
             Self::ImportTools => &[TOOLS, ALL],
-            Self::PostTo(..) | Self::ToolLibrary => &[],
+            Self::OutputFolder(..) | Self::ToolLibrary => &[],
         }
     }
 }
@@ -535,7 +535,7 @@ mod tests {
         FileRequest::AddModels(1, None),
         FileRequest::Locate(1, String::new()),
         FileRequest::Profile(1, String::new()),
-        FileRequest::PostTo(1, None),
+        FileRequest::OutputFolder(1, String::new()),
         FileRequest::ImportTools,
         FileRequest::ToolLibrary,
     ];
@@ -560,7 +560,11 @@ mod tests {
         );
         assert_eq!(names(&FileRequest::ImportTools), [TOOLS.name, ALL.name]);
         assert_eq!(names(&FileRequest::SaveJob(1)), [JOBS.name]);
-        assert!(FileRequest::PostTo(1, None).filters().is_empty());
+        assert!(
+            FileRequest::OutputFolder(1, "masso".into())
+                .filters()
+                .is_empty()
+        );
 
         for filter in [JOBS, MODELS, PROFILES, TOOLS] {
             for ext in filter.extensions {
@@ -600,7 +604,10 @@ mod tests {
             &[downloads.join("jig.STEP"), downloads.join("b.stl")],
         );
         folders.remember(&FileRequest::OpenJobs, &[jobs.join("rail-jig.camcraft")]);
-        folders.remember(&FileRequest::PostTo(1, None), std::slice::from_ref(&out));
+        folders.remember(
+            &FileRequest::OutputFolder(1, "masso".into()),
+            std::slice::from_ref(&out),
+        );
 
         assert_eq!(folders.start(&models, None), Some(downloads.clone()));
         assert_eq!(
@@ -613,7 +620,7 @@ mod tests {
         );
         assert_eq!(folders.start(&FileRequest::SaveJob(1), None), Some(jobs));
         assert_eq!(
-            folders.start(&FileRequest::PostTo(1, None), None),
+            folders.start(&FileRequest::OutputFolder(1, "masso".into()), None),
             Some(out)
         );
         assert_eq!(folders.start(&FileRequest::ImportTools, None), None);
@@ -710,7 +717,7 @@ mod tests {
             &[PathBuf::from("/home/me/Downloads/jig.STEP")],
         );
         folders.remember(
-            &FileRequest::PostTo(1, None),
+            &FileRequest::OutputFolder(1, "masso".into()),
             &[PathBuf::from("/mnt/router/jobs")],
         );
         let mut store = Memory::default();

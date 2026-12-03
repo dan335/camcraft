@@ -1,10 +1,8 @@
 //! The top of the window and the window with no job: the menu bar, the job tabs,
 //! and the start screen.
 
-use camcraft_core::job::Files;
 use eframe::egui;
 
-use super::post::post_blocker;
 use super::{App, log_color};
 use crate::browser;
 use crate::document::{Selection, Status};
@@ -129,42 +127,6 @@ impl App {
             .clicked()
         {
             self.generate_all(&ctx);
-            ui.close();
-        }
-        ui.separator();
-        let Some(doc) = self.docs.get(self.active) else {
-            return;
-        };
-        let mut post = None;
-        if let Some(name) = doc.active.clone() {
-            let why = post_blocker(doc, std::slice::from_ref(&name));
-            let how = match doc.job.outputs_of(&name).next().map(|o| o.files) {
-                Some(Files::PerSetup) => {
-                    "write it into a folder as one program, every operation in it (its Post tab chooses)"
-                }
-                _ => "write its programs into a folder, one per operation (its Post tab chooses)",
-            };
-            if ui
-                .add_enabled(why.is_none(), egui::Button::new("Post…"))
-                .on_hover_text(how)
-                .on_disabled_hover_text(why.unwrap_or_default())
-                .clicked()
-            {
-                post = Some((doc.id, Some(name)));
-            }
-        }
-        let names: Vec<String> = doc.job.setups.iter().map(|s| s.name.clone()).collect();
-        let why = post_blocker(doc, &names);
-        if ui
-            .add_enabled(why.is_none(), egui::Button::new("Post all…"))
-            .on_hover_text("every setup's programs, or none, each as its Post tab chooses")
-            .on_disabled_hover_text(why.unwrap_or_default())
-            .clicked()
-        {
-            post = Some((doc.id, None));
-        }
-        if let Some((id, scope)) = post {
-            self.dialog.open(FileRequest::PostTo(id, scope));
             ui.close();
         }
     }

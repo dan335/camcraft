@@ -69,17 +69,23 @@ pub enum Task {
         /// Which arrangement, to tell it from one since asked for.
         seq: u64,
     },
-    /// Rendering programs, to write them or ask first.
+    /// Rendering NC programs' files, to write them or ask first.
     Post {
-        /// Where to.
-        dir: PathBuf,
+        /// The NC programs, by name.
+        outputs: Vec<String>,
+        /// Whether they post by themselves, never asking.
+        auto: bool,
     },
-    /// Writing programs rendered.
+    /// Writing NC programs' files rendered.
     Write {
-        /// Where to.
-        dir: PathBuf,
+        /// The NC programs, by name.
+        outputs: Vec<String>,
+        /// Whether they post by themselves.
+        auto: bool,
         /// The setups among them that did not pass their checks.
         refused: Vec<String>,
+        /// What to record as posted, once written.
+        posted: Vec<camcraft_session::Posted>,
     },
 }
 
@@ -126,6 +132,8 @@ pub enum Request {
         job: Box<Job>,
         /// Which setup.
         setup: usize,
+        /// The machine it is generated for, by name, or none.
+        machine: Option<String>,
         /// Its models, loaded, by name.
         models: BTreeMap<String, Arc<Model>>,
         /// Where its sheets stand their models.
@@ -145,19 +153,18 @@ pub enum Request {
         /// The setup, as laid out, shared with the window.
         prepared: Arc<Prepared>,
     },
-    /// Render the programs NC programs write of setups into a folder,
+    /// Render the programs NC programs write, each into its own folder,
     /// writing nothing, as [`plan_posting`] does.
     Post {
         /// The job.
         job: Box<Job>,
-        /// The NC programs, each with the setups it is to write.
+        /// The NC programs.
         outputs: Vec<NcProgram>,
         /// Each setup's run, by its place and the machine it ran for.
         runs: Vec<(usize, Option<String>, Ran)>,
-        /// The job's folder, where a machine profile that is a file is found.
+        /// The job's folder: where a machine profile that is a file, and a
+        /// folder that is not absolute, are found from.
         job_dir: PathBuf,
-        /// Where the programs go.
-        dir: PathBuf,
     },
     /// Write programs rendered, all or none.
     Write {
@@ -314,6 +321,7 @@ fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
         Request::Run {
             job,
             setup,
+            machine,
             models,
             arrangement,
             plans,
@@ -329,11 +337,10 @@ fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
                     .unwrap_or_default()
             };
             let ran = run_threads().and_then(|threads| {
-                // For the machine of the first NC program that writes it.
                 run_setup_watched(
                     &job,
                     setup,
-                    job.first_machine(setup),
+                    machine.as_deref(),
                     &refs,
                     &plans,
                     laid_out,
@@ -366,7 +373,6 @@ fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
             outputs,
             runs,
             job_dir,
-            dir,
         } => {
             let outputs: Vec<&NcProgram> = outputs.iter().collect();
             let run_of = |i: usize, m: Option<&str>| {
@@ -375,12 +381,7 @@ fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
                     .map(|(.., ran)| ran)
             };
             Reply::Planned(Box::new(plan_posting(
-                &job,
-                &outputs,
-                &run_of,
-                &job_dir,
-                Some(&dir),
-                None,
+                &job, &outputs, &run_of, &job_dir, None, None,
             )))
         }
         Request::Write { posting } => Reply::Written(write_posting(&posting)),

@@ -73,7 +73,11 @@ impl App {
         } else if done || modal.should_close() {
             self.prompt = None;
             match prompt {
-                Prompt::Post => self.post_plan = None,
+                Prompt::Post => {
+                    if let Some((id, names, _)) = self.post_plan.take() {
+                        self.post_dropped(id, &names);
+                    }
+                }
                 Prompt::Replace => self.replace = None,
                 Prompt::Close(_) | Prompt::Quit | Prompt::Missing(_) => {}
             }
@@ -240,8 +244,8 @@ impl App {
         );
     }
 
-    /// Post programs although something stands in the way: setups that did not
-    /// pass their checks. An NC program replaces its own files without asking.
+    /// Post NC programs although setups among them did not pass their checks.
+    /// An NC program replaces its own files without asking.
     fn post_prompt(
         &mut self,
         ui: &mut egui::Ui,
@@ -249,14 +253,18 @@ impl App {
         then: &mut Option<Answer>,
         done: &mut bool,
     ) {
-        let Some((id, dir, plan)) = self.post_plan.as_ref() else {
+        let Some((id, names, plan)) = self.post_plan.as_ref() else {
             *done = true;
             return;
         };
         let title = format!(
-            "Post {} program(s) to {}?",
+            "Post {} program(s) of NC program {}?",
             plan.programs.len(),
-            dir.display()
+            names
+                .iter()
+                .map(|n| format!("'{n}'"))
+                .collect::<Vec<_>>()
+                .join(", ")
         );
         let go = "Post anyway";
         let id = *id;
@@ -295,8 +303,8 @@ impl App {
                 if go.clicked() {
                     let ctx = ctx.clone();
                     *then = Some(Box::new(move |app: &mut Self| {
-                        if let Some((_, dir, plan)) = app.post_plan.take() {
-                            app.write_post(&ctx, id, dir, plan);
+                        if let Some((_, names, plan)) = app.post_plan.take() {
+                            app.write_post(&ctx, id, (names, false), plan);
                         }
                     }));
                 }

@@ -1,0 +1,351 @@
+//! An NC program's panel ([decision 0075]): what is a machine's, kept apart
+//! from what is cut. Its name; its post, machine, folder and programs, and
+//! whether it posts by itself; and the setups it writes, each ticked or not,
+//! with its work offset, file name and operations. Above them, where it
+//! stands, a Post button, disabled with the reason where it cannot be
+//! written, and Show in folder.
+//!
+//! [decision 0075]: ../../../../docs/decisions/0075-nc-programs.md
+
+use camcraft_core::job::{DEFAULT_POST, Files, NcProgram, OutputSetup, file_safe, is_file_name};
+use eframe::egui;
+
+use super::{PropAction, header, renamed};
+use crate::document::{Document, OutputState, Selection};
+use crate::help::topics::output as topics;
+use crate::machines::choice::{Libraries, MachineChoice, machine_select};
+use crate::machines::editor::motion_card;
+use crate::ui::defaults::Defaults;
+use crate::ui::file_manager;
+use crate::ui::measure::Measure;
+use crate::ui::theme;
+use crate::ui::widgets::{self, Size, Variant, form, hint};
+
+/// What an NC program that says nothing but its name, `name`, writing
+/// `setups`, is, as the app makes one: what each setting shows as changed
+/// from, and goes back to, a file name typed going back to the setup's own.
+/// Which setups it writes, and which of their operations, are chosen, not
+/// set; nor is what was posted.
+fn new_one(name: &str, setups: &[OutputSetup]) -> NcProgram {
+    NcProgram {
+        files: Files::PerSetup,
+        setups: setups
+            .iter()
+            .map(|s| OutputSetup {
+                operations: s.operations.clone(),
+                posted: s.posted.clone(),
+                ..OutputSetup::new(s.name.clone())
+            })
+            .collect(),
+        ..NcProgram::new(name, DEFAULT_POST)
+    }
+}
+
+/// The panel of NC program `name` of `doc`; its machine chosen from the job's
+/// own and `libraries`.
+pub(super) fn show(
+    ui: &mut egui::Ui,
+    doc: &mut Document,
+    m: Measure,
+    name: &str,
+    libraries: Libraries<'_>,
+    actions: &mut Vec<PropAction>,
+) {
+    if doc.output(name).is_none() {
+        doc.selection = Selection::Outputs;
+        return;
+    }
+    let id = ui.id().with(("output", name));
+    if let Some(to) = header(
+        ui,
+        "NC program",
+        id,
+        name,
+        (doc.id, Selection::Output(name.into())),
+    ) {
+        let r = doc.rename_output(name, &to);
+        renamed(doc, r);
+        return;
+    }
+    standing(ui, doc, name, actions);
+    ui.add_space(theme::SPACE_3);
+
+    let job_machines: Vec<String> = doc.job.machines.keys().cloned().collect();
+    let setups: Vec<(String, Vec<String>)> = doc
+        .job
+        .setups
+        .iter()
+        .map(|s| {
+            (
+                s.name.clone(),
+                s.operations.iter().map(|o| o.name.clone()).collect(),
+            )
+        })
+        .collect();
+    let beside = doc.path.is_some();
+    let Some(o) = doc.output_mut(name) else {
+        return;
+    };
+    let def = new_one(name, &o.setups);
+    let mut d = Defaults::of(&*o, &def);
+    let mut chosen = None;
+    form(ui, "output", |ui| {
+        d.row(ui, &topics::POST, "post", |ui| {
+            let builtin: Vec<String> = camcraft_session::builtin_posts()
+                .map(str::to_string)
+                .collect();
+            widgets::select(ui, "post", &mut o.post, &builtin, String::clone);
+            if widgets::button(ui, Variant::Secondary, Size::Sm, None, "File…")
+                .on_hover_text("a machine profile of your own")
+                .clicked()
+            {
+                actions.push(PropAction::ProfileFile(name.to_string()));
+            }
+        });
+        d.row(ui, &topics::MACHINE, "machine", |ui| {
+            chosen = machine_select(ui, o.machine.as_deref(), &job_machines, libraries);
+        });
+        d.row(ui, &topics::FOLDER, "folder", |ui| {
+            if widgets::button(ui, Variant::Secondary, Size::Sm, None, "Choose…").clicked() {
+                actions.push(PropAction::OutputFolder(name.to_string()));
+            }
+            match &o.folder {
+                Some(f) => {
+                    ui.label(widgets::mono(f, theme::TEXT_SM));
+                    if widgets::button(ui, Variant::Ghost, Size::Sm, None, "Beside the job")
+                        .clicked()
+                    {
+                        o.folder = None;
+                    }
+                }
+                None if beside => {
+                    hint(ui, "beside the job file");
+                }
+                None => {
+                    hint(ui, "beside the job file, once it is saved");
+                }
+            }
+        });
+        d.row(ui, &topics::FILES, "files", |ui| {
+            widgets::select(
+                ui,
+                "files",
+                &mut o.files,
+                &[Files::PerSetup, Files::PerOperation],
+                |p| files_label(*p).to_string(),
+            );
+        });
+        d.row(ui, &topics::AUTO, "auto", |ui| {
+            ui.checkbox(&mut o.auto, "When generated and passed");
+        });
+    });
+
+    ui.add_space(theme::SPACE_4);
+    ui.label(widgets::section_label("Setups"));
+    ui.add_space(theme::SPACE_2);
+    let mut ticks: Vec<(String, bool)> = Vec::new();
+    for (setup, operations) in &setups {
+        let k = o.setups.iter().position(|s| s.name == *setup);
+        let mut on = k.is_some();
+        if ui.checkbox(&mut on, setup).changed() {
+            ticks.push((setup.clone(), on));
+        }
+        let Some(k) = k else {
+            continue;
+        };
+        let Some(entry) = o.setups.get_mut(k) else {
+            continue;
+        };
+        ui.indent(("output-setup", setup), |ui| {
+            form(ui, ("output-setup-form", setup), |ui| {
+                d.row(ui, &topics::WCS, &format!("setup.{k}.wcs"), |ui| {
+                    let offsets: Vec<_> = (54..=59).collect();
+                    widgets::select(ui, ("wcs", setup), &mut entry.wcs, &offsets, |w| {
+                        format!("G{w}")
+                    });
+                });
+                d.row(ui, &topics::FILE, &format!("setup.{k}.file"), |ui| {
+                    file_field(ui, setup, entry);
+                });
+                d.row(
+                    ui,
+                    &topics::OPERATIONS,
+                    &format!("setup.{k}.operations"),
+                    |ui| {
+                        operations_field(ui, setup, operations, entry);
+                    },
+                );
+            });
+        });
+        ui.add_space(theme::SPACE_2);
+    }
+    if setups.is_empty() {
+        hint(ui, "The job has no setups yet.");
+    }
+    d.apply(o);
+    for (setup, on) in ticks {
+        doc.write_setup(name, &setup, on);
+    }
+
+    // A machine of the library or the System ones is copied into the job, as
+    // a tool is, so the job checks with what it was verified with.
+    let machine = match chosen {
+        Some(MachineChoice::NotSaid) => Some(None),
+        Some(MachineChoice::Job(own)) => Some(Some(own)),
+        Some(MachineChoice::Copy(hint, machine)) => Some(Some(doc.adopt_machine(&hint, &machine))),
+        None => None,
+    };
+    if let (Some(machine), Some(o)) = (machine, doc.output_mut(name)) {
+        o.machine = machine;
+    }
+    // How the machine moves: the job's machine itself, whichever NC program
+    // it is edited from.
+    let machine = doc.output(name).and_then(|o| o.machine.clone());
+    if let Some(machine) = machine.and_then(|m| doc.job.machines.get_mut(&m)) {
+        ui.add_space(theme::SPACE_4);
+        motion_card(
+            ui,
+            m,
+            &mut machine.motion,
+            "Shared by every NC program cut on this machine.",
+        );
+    }
+}
+
+/// Where NC program `name` stands, and the Post and Show in folder buttons.
+fn standing(ui: &mut egui::Ui, doc: &Document, name: &str, actions: &mut Vec<PropAction>) {
+    let (text, why) = match doc.output_state(name) {
+        OutputState::Writing => ("Writing its programs".to_string(), None),
+        OutputState::NotOutput => ("Not output yet".to_string(), None),
+        OutputState::Current => ("Output, and still what the job makes".to_string(), None),
+        OutputState::OutOfDate(why) => ("Out of date".to_string(), Some(why)),
+    };
+    ui.horizontal(|ui| {
+        output_dot(ui, &doc.output_state(name));
+        ui.label(egui::RichText::new(text).strong());
+    });
+    if let Some(why) = why {
+        hint(ui, &why);
+    }
+    ui.add_space(theme::SPACE_2);
+    let blocker = doc.output_blocker(name);
+    ui.horizontal(|ui| {
+        let post = ui
+            .add_enabled_ui(blocker.is_none(), |ui| {
+                widgets::button(ui, Variant::Primary, Size::Md, None, "Post")
+            })
+            .inner
+            .on_hover_text("writes its programs into its folder")
+            .on_disabled_hover_text(blocker.unwrap_or_default());
+        if post.clicked() {
+            actions.push(PropAction::PostOutput(name.to_string()));
+        }
+        if widgets::button(ui, Variant::Secondary, Size::Md, None, file_manager::SHOW).clicked() {
+            actions.push(PropAction::ShowOutputFolder(name.to_string()));
+        }
+    });
+}
+
+/// NC program state `state` as a dot: filled in the Ok colour where it is
+/// output and current, hollow in the Warn colour where it is out of date,
+/// hollow in the border's where it is not output yet, and a spinner while it
+/// is written. Its hover says which.
+pub fn output_dot(ui: &mut egui::Ui, state: &OutputState) {
+    let (color, filled, text) = match state {
+        OutputState::Writing => {
+            ui.add(egui::Spinner::new().size(10.0))
+                .on_hover_text("writing its programs");
+            return;
+        }
+        OutputState::Current => (
+            widgets::Level::Ok.color(),
+            true,
+            "output, and still what the job makes".to_string(),
+        ),
+        OutputState::OutOfDate(why) => (
+            widgets::Level::Warn.color(),
+            false,
+            format!("out of date: {why}"),
+        ),
+        OutputState::NotOutput => (
+            theme::egui_color(theme::border_strong()),
+            false,
+            "not output yet".to_string(),
+        ),
+    };
+    widgets::status_dot(ui, color, filled).on_hover_text(text);
+}
+
+/// The name a setup's programs are named after, typed: left empty, its own
+/// name made safe as a file name, shown greyed; one that is not a file name
+/// is kept in the field, said so, and not taken.
+fn file_field(ui: &mut egui::Ui, setup: &str, entry: &mut OutputSetup) {
+    let id = egui::Id::new(("output-file", setup));
+    let mut text = ui
+        .data(|d| d.get_temp::<String>(id))
+        .unwrap_or_else(|| entry.file.clone().unwrap_or_default());
+    let r = ui.add(
+        egui::TextEdit::singleline(&mut text)
+            .hint_text(file_safe(setup))
+            .desired_width(160.0),
+    );
+    let typed = text.trim();
+    if typed.is_empty() {
+        entry.file = None;
+        ui.data_mut(|d| d.remove::<String>(id));
+    } else if is_file_name(typed) {
+        entry.file = Some(typed.to_string());
+        ui.data_mut(|d| d.remove::<String>(id));
+    } else {
+        if r.has_focus() || r.lost_focus() {
+            ui.data_mut(|d| d.insert_temp(id, text.clone()));
+        }
+        ui.label(widgets::error_text("letters, digits, - and _"));
+    }
+}
+
+/// Which of a setup's `operations` an NC program's `entry` writes: all of
+/// them, those added later too, or those ticked one by one.
+fn operations_field(
+    ui: &mut egui::Ui,
+    setup: &str,
+    operations: &[String],
+    entry: &mut OutputSetup,
+) {
+    ui.horizontal_wrapped(|ui| {
+        let mut all = entry.operations.is_none();
+        if ui
+            .checkbox(&mut all, "All")
+            .on_hover_text("every operation, those added later too")
+            .changed()
+        {
+            entry.operations = if all { None } else { Some(operations.to_vec()) };
+        }
+        if let Some(chosen) = &mut entry.operations {
+            for op in operations {
+                let mut on = chosen.contains(op);
+                if ui
+                    .checkbox(&mut on, op)
+                    .on_hover_text(format!("operation '{op}' of '{setup}'"))
+                    .changed()
+                {
+                    if on {
+                        chosen.push(op.clone());
+                        // In the setup's order.
+                        chosen.sort_by_key(|o| operations.iter().position(|x| x == o));
+                    } else {
+                        chosen.retain(|o| o != op);
+                    }
+                }
+            }
+        }
+    });
+}
+
+/// How an NC program's files are written, in plain words.
+pub fn files_label(p: Files) -> &'static str {
+    match p {
+        Files::PerSetup => "One for each setup",
+        Files::PerOperation => "One for each operation",
+    }
+}

@@ -15,6 +15,7 @@
 mod arrange;
 mod edit;
 mod history;
+mod outputs;
 mod passes;
 mod run;
 mod setup_state;
@@ -26,6 +27,14 @@ mod setup_state;
     clippy::float_cmp
 )]
 mod tests;
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::float_cmp
+)]
+mod tests_outputs;
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
@@ -51,11 +60,11 @@ use camcraft_session::{Model, SessionError, write_job};
 use crate::worker::DocId;
 
 pub use arrange::{ArrangeKey, SheetNow};
-pub(crate) use edit::write_new_setup;
 pub use edit::{Wanted, is_stl};
 use history::Step;
 
 use crate::undo::History;
+pub use outputs::OutputState;
 pub use run::{OpStatus, Status};
 pub use setup_state::{
     Halt, Layout, Look, OpWork, PanelTab, RanSetup, Running, SetupState, SetupView, Shown,
@@ -206,6 +215,10 @@ pub enum Selection {
     Setup(String),
     /// One operation: its setup's name and its place in it.
     Operation(String, usize),
+    /// The NC programs group.
+    Outputs,
+    /// One NC program, by name.
+    Output(String),
 }
 
 /// How long the job stays as it is before editing counts as settled.
@@ -270,6 +283,8 @@ pub struct Document {
     /// runs and edits, is never saved in the job, and goes when the document
     /// closes or it is dropped.
     pub kept: Option<crate::analyze::Kept>,
+    /// What it keeps of its NC programs that is not in the job.
+    outputs: outputs::Outputs,
 }
 
 impl Document {
@@ -296,7 +311,15 @@ impl Document {
         let mut setup = edit::fresh_setup("Setup 1");
         setup.stocks = vec!["Stock 1".into()];
         job.setups.push(setup);
-        edit::write_new_setup(&mut job, "Setup 1");
+        // One NC program, named after its post, writing it beside the job.
+        job.outputs.push(camcraft_core::job::NcProgram {
+            files: camcraft_core::job::Files::PerSetup,
+            setups: vec![camcraft_core::job::OutputSetup::new("Setup 1")],
+            ..camcraft_core::job::NcProgram::new(
+                camcraft_core::job::DEFAULT_POST,
+                camcraft_core::job::DEFAULT_POST,
+            )
+        });
         let mut doc = Self::opened(id, None, job);
         doc.selection = Selection::Setup("Setup 1".into());
         doc
@@ -330,6 +353,7 @@ impl Document {
             arranging: None,
             outlines: Outlines::default(),
             kept: None,
+            outputs: outputs::Outputs::default(),
         }
     }
 

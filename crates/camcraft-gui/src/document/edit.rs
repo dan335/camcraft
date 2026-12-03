@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use camcraft_core::job::{
-    DEFAULT_POST, Files, Job, LengthUnit, Machine, ModelDef, NcProgram, Operation, Origin,
-    OutputSetup, Setup, StockDef, StockSpec, StrategySpec, ToolSpec,
+    Job, LengthUnit, Machine, ModelDef, Operation, Origin, OutputSetup, Setup, StockDef, StockSpec,
+    StrategySpec, ToolSpec,
 };
 use camcraft_geom::bvh::MeshBvh;
 use camcraft_session::fs::relative_path;
@@ -740,20 +740,20 @@ pub(crate) fn fresh_setup(name: &str) -> Setup {
     setup
 }
 
-/// Setup `name`, new to `job`, written by its first NC program; where it has
-/// none, by a new one, posted for Masso as one program for each setup, into
-/// the job's folder.
-pub(crate) fn write_new_setup(job: &mut Job, name: &str) {
-    if job.outputs.is_empty() {
-        job.outputs.push(NcProgram {
-            files: Files::PerSetup,
-            ..NcProgram::new(DEFAULT_POST, DEFAULT_POST)
-        });
-    }
-    if let Some(o) = job.outputs.first_mut()
-        && !o.includes(name)
-    {
-        o.setups.push(OutputSetup::new(name));
+/// Setup `name`, new to `job`, written by every NC program that writes every
+/// other setup of it, and by no other: one that writes some of them was
+/// chosen for those.
+fn write_new_setup(job: &mut Job, name: &str) {
+    let others: Vec<String> = job
+        .setups
+        .iter()
+        .filter(|s| s.name != name)
+        .map(|s| s.name.clone())
+        .collect();
+    for o in &mut job.outputs {
+        if others.iter().all(|s| o.includes(s)) && !o.includes(name) {
+            o.setups.push(OutputSetup::new(name));
+        }
     }
 }
 

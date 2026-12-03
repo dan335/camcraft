@@ -75,6 +75,7 @@ fn a_run_through_the_worker_matches_the_session_directly() {
         Request::Run {
             job: Box::new(job.clone()),
             setup: 0,
+            machine: None,
             models: models.clone(),
             arrangement: Arc::new(camcraft_core::arrange::Arrangement::default()),
             plans: Vec::new(),
@@ -116,29 +117,34 @@ fn a_run_through_the_worker_matches_the_session_directly() {
     // then written.
     let dir = std::env::temp_dir().join(format!("camcraft-worker-post-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
+    // Its NC program writing into a folder of the test's own.
+    let mut into = job.clone();
+    into.outputs[0].folder = Some(dir.display().to_string());
     worker.start(
         &ctx,
         7,
-        Task::Post { dir: dir.clone() },
+        Task::Post {
+            outputs: vec![job.outputs[0].name.clone()],
+            auto: false,
+        },
         Request::Post {
-            job: Box::new(job.clone()),
-            outputs: job.outputs.clone(),
+            job: Box::new(into.clone()),
+            outputs: into.outputs.clone(),
             runs: vec![(0, ran.machine.clone(), ran.clone())],
             job_dir: job_dir(&path),
-            dir: dir.clone(),
         },
     );
     let (_, _, Reply::Planned(planned)) = wait(&mut worker) else {
         panic!("expected programs");
     };
     let plan = (*planned).unwrap();
-    let outputs: Vec<_> = job.outputs.iter().collect();
+    let outputs: Vec<_> = into.outputs.iter().collect();
     let direct = camcraft_session::plan_posting(
-        &job,
+        &into,
         &outputs,
         &|_, _| Some(&ran),
         &job_dir(&path),
-        Some(&dir),
+        None,
         None,
     )
     .unwrap();
@@ -155,8 +161,10 @@ fn a_run_through_the_worker_matches_the_session_directly() {
             .eq(direct.programs.iter().map(|p| &p.path))
     );
     let task = Task::Write {
-        dir: dir.clone(),
+        outputs: vec![into.outputs[0].name.clone()],
+        auto: false,
         refused: Vec::new(),
+        posted: plan.posted.clone(),
     };
     worker.start(
         &ctx,
@@ -221,6 +229,7 @@ fn generate_times() {
                     Request::Run {
                         job: Box::new(job.clone()),
                         setup,
+                        machine: None,
                         models: models.clone(),
                         arrangement: Arc::clone(&arrangement),
                         plans: Vec::new(),

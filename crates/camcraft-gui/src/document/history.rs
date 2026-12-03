@@ -115,6 +115,29 @@ pub fn change(before: &Job, after: &Job) -> Change {
             });
         }
     }
+    // Its NC programs, where nothing else changed: a setup or an operation
+    // renamed or removed changes them with it, as part of it.
+    if found.is_empty() {
+        found.extend(named_list(
+            "NC program",
+            &names(&before.outputs, |o| &o.name),
+            &names(&after.outputs, |o| &o.name),
+            |name| Some(Selection::Output(name.to_string())),
+        ));
+    }
+    if found.is_empty() {
+        for a in &after.outputs {
+            if let Some(b) = before.outputs.iter().find(|o| o.name == a.name) {
+                found.extend(settings_change(
+                    b,
+                    a,
+                    &format!("NC program {}", a.name),
+                    Some(Selection::Output(a.name.clone())),
+                    |path| path.ends_with(".posted"),
+                ));
+            }
+        }
+    }
     match found.len() {
         0 => Change {
             what: "edit".into(),

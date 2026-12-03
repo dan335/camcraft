@@ -1,4 +1,4 @@
-//! A setup's panel: which way the part sits, its work zero, and how it posts.
+//! A setup's panel: which way the part sits, and its work zero.
 
 topics! {
     UP_Z: "Up (Z)",
@@ -13,12 +13,4 @@ topics! {
         "Where Z0 sits: the box's top, middle or bottom. Touch off at the same height on the machine.";
     WORK_ZERO_OFFSET: "Offset",
         "Moves the work zero from the chosen point by this much along each axis.";
-    WCS: "Work offset",
-        "Which of the machine's work offsets the program uses. Touch off into the same one.";
-    POST: "Post",
-        "The machine the program is written for. File… loads a machine profile of your own.";
-    PROGRAMS: "Programs",
-        "How Post writes the setup: one file holding every operation, the tools changed inside it, or one file for each operation.";
-    MACHINE: "Machine",
-        "The machine the setup is cut on: one the job has, or a copy from your machine library or the System ones. Its nose is checked for a tool with no holder.";
 }

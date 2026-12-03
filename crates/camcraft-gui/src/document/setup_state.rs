@@ -338,9 +338,44 @@ pub enum Halt {
     },
 }
 
+/// What a setup keeps of its runs for one machine: its last run, the one in
+/// flight, why it is left as it is, its material and its passes. A setup is
+/// generated for each machine among the NC programs that write it
+/// ([`camcraft_core::job::Job::machines_of`]); [`SetupState`] keeps the
+/// machine shown's in its own fields and the others' here.
+#[derive(Debug, Default)]
+pub struct MachineRun {
+    ran: Option<RanSetup>,
+    running: Option<Running>,
+    halted: Option<(SetupInputs, Halt)>,
+    live: Option<LiveStock>,
+    outgoing: Option<LiveStock>,
+    passes: PassCache,
+    analysis: Option<crate::analyze::Analysis>,
+}
+
+/// A setup's runs for one machine, to read: those [`SetupState`] keeps in its
+/// own fields, or one of the others'.
+#[derive(Debug, Clone, Copy)]
+pub struct RunOf<'a> {
+    /// Its last run.
+    pub ran: Option<&'a RanSetup>,
+    /// Its run in flight.
+    pub running: Option<&'a Running>,
+    /// Why it is left as it is.
+    pub halted: Option<&'a (SetupInputs, Halt)>,
+    /// Its operations' passes, kept to link again.
+    pub(super) passes: Option<&'a PassCache>,
+}
+
 /// Everything about one setup that is not in the job.
 #[derive(Debug, Default)]
 pub struct SetupState {
+    /// The machine whose runs the fields below keep, by name: the one shown
+    /// ([`super::Document::shown_machine`]).
+    pub machine: Option<String>,
+    /// Its runs for every other machine it has been generated for, by name.
+    pub(super) others: Vec<(Option<String>, MachineRun)>,
     /// Its last run: as far as it has got, while one is in flight.
     pub ran: Option<RanSetup>,
     /// The run in flight, if any.
@@ -369,6 +404,112 @@ pub struct SetupState {
 }
 
 impl SetupState {
+    /// Its runs for the machine its fields keep, taken out of them.
+    fn take_run(&mut self) -> MachineRun {
+        MachineRun {
+            ran: self.ran.take(),
+            running: self.running.take(),
+            halted: self.halted.take(),
+            live: self.live.take(),
+            outgoing: self.outgoing.take(),
+            passes: std::mem::take(&mut self.passes),
+            analysis: self.analysis.take(),
+        }
+    }
+
+    /// `run` put into its fields.
+    fn put_run(&mut self, run: MachineRun) {
+        self.ran = run.ran;
+        self.running = run.running;
+        self.halted = run.halted;
+        self.live = run.live;
+        self.outgoing = run.outgoing;
+        self.passes = run.passes;
+        self.analysis = run.analysis;
+    }
+
+    /// Its fields made to keep machine `machine`'s runs, the ones they kept
+    /// put by: nothing drawn or played moves.
+    fn swap_to(&mut self, machine: Option<&str>) {
+        if self.machine.as_deref() == machine {
+            return;
+        }
+        let was = self.take_run();
+        let next = match self
+            .others
+            .iter()
+            .position(|(m, _)| m.as_deref() == machine)
+        {
+            Some(i) => self.others.swap_remove(i).1,
+            None => MachineRun::default(),
+        };
+        let from = std::mem::replace(&mut self.machine, machine.map(str::to_string));
+        self.others.push((from, was));
+        self.put_run(next);
+    }
+
+    /// Show its runs for machine `machine`: its fields keep them, and the
+    /// playhead stays where it was as far as the run shown goes.
+    pub fn show_machine(&mut self, machine: Option<&str>) {
+        if self.machine.as_deref() == machine {
+            return;
+        }
+        self.swap_to(machine);
+        let end = self.ran.as_ref().map_or(0, |r| r.scene.segments.len());
+        let view = &mut self.view;
+        if view.at.shown > end {
+            view.at = Playhead::at(end);
+        }
+        view.transport.playing = false;
+    }
+
+    /// Do `f` with its fields keeping machine `machine`'s runs, and put them
+    /// back as they were: what is shown does not change.
+    pub(super) fn with_machine<R>(
+        &mut self,
+        machine: Option<&str>,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let shown = self.machine.clone();
+        self.swap_to(machine);
+        let r = f(self);
+        self.swap_to(shown.as_deref());
+        r
+    }
+
+    /// Its runs for machine `machine`, to read.
+    pub fn run_for(&self, machine: Option<&str>) -> RunOf<'_> {
+        if self.machine.as_deref() == machine {
+            return RunOf {
+                ran: self.ran.as_ref(),
+                running: self.running.as_ref(),
+                halted: self.halted.as_ref(),
+                passes: Some(&self.passes),
+            };
+        }
+        match self.others.iter().find(|(m, _)| m.as_deref() == machine) {
+            Some((_, r)) => RunOf {
+                ran: r.ran.as_ref(),
+                running: r.running.as_ref(),
+                halted: r.halted.as_ref(),
+                passes: Some(&r.passes),
+            },
+            None => RunOf {
+                ran: None,
+                running: None,
+                halted: None,
+                passes: None,
+            },
+        }
+    }
+
+    /// Every machine it keeps runs for, by name: the one shown first.
+    pub fn machines(&self) -> Vec<Option<String>> {
+        std::iter::once(self.machine.clone())
+            .chain(self.others.iter().map(|(m, _)| m.clone()))
+            .collect()
+    }
+
     /// Show `ran` as its run: what a run has made so far, or all of it. A
     /// setup shown for the first time plays back from its first move, every
     /// operation visible; one shown again, as each change is generated, keeps
@@ -379,6 +520,18 @@ impl SetupState {
         let end = ran.scene.segments.len();
         // The material stays, drawn until the new run's takes its place.
         self.ran = Some(ran);
+        self.fit_view(first, end);
+    }
+
+    /// Keep `ran` as its run for its fields' machine, not shown: the view
+    /// stays as it is.
+    pub(super) fn keep_run(&mut self, ran: RanSetup) {
+        self.passes.keep(&ran.inputs, &ran.ran.result);
+        self.ran = Some(ran);
+    }
+
+    /// The view made to fit a run `end` segments long, `first` shown.
+    fn fit_view(&mut self, first: bool, end: usize) {
         let view = &mut self.view;
         if first {
             view.at = Playhead::default();
@@ -422,11 +575,33 @@ impl SetupState {
     /// and material. The playhead stops and comes back to their end if
     /// it was past it. None kept is the run forgotten.
     pub fn cut_run_back(&mut self, kept: usize) {
+        if self.ran.is_none() {
+            return;
+        }
+        if kept == 0 {
+            self.forget_run();
+            return;
+        }
+        self.trim_run(kept);
+        let end = self.ran.as_ref().map_or(0, |r| r.scene.segments.len());
+        let view = &mut self.view;
+        if view.at.shown >= end {
+            view.at = Playhead::at(end);
+        }
+        view.transport.playing = false;
+    }
+
+    /// Keep only the first `kept` operations of its last run, as
+    /// [`SetupState::cut_run_back`] does, leaving the view as it is: for a
+    /// run of a machine not shown.
+    pub(super) fn trim_run(&mut self, kept: usize) {
         let Some(ran) = self.ran.as_mut() else {
             return;
         };
         if kept == 0 {
-            self.forget_run();
+            self.ran = None;
+            self.live = None;
+            self.outgoing = None;
             return;
         }
         let result = &mut ran.ran.result;
@@ -435,12 +610,6 @@ impl SetupState {
         keep_first(&mut ran.scene, kept);
         ran.marks = marks(&ran.ran, &ran.scene);
         ran.scene_key = next_key();
-        let view = &mut self.view;
-        let end = ran.scene.segments.len();
-        if view.at.shown >= end {
-            view.at = Playhead::at(end);
-        }
-        view.transport.playing = false;
     }
 }
 

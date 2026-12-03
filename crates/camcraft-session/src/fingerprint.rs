@@ -91,6 +91,23 @@ pub fn fingerprint(
     entry: &OutputSetup,
     job_dir: &Path,
 ) -> Result<String, SessionError> {
+    fingerprint_with(job, output, entry, job_dir, &mut file_content)
+}
+
+/// A file's content, as the fingerprint takes it: its SHA-256, in hex, or why
+/// it could not be read.
+pub type Contents<'a> = dyn FnMut(&Path) -> Result<String, SessionError> + 'a;
+
+/// [`fingerprint`], each file's content taken from `contents`, as
+/// [`file_content`] gives it: a front end that asks again and again keeps
+/// what it has read while the file is unchanged.
+pub fn fingerprint_with(
+    job: &Job,
+    output: &NcProgram,
+    entry: &OutputSetup,
+    job_dir: &Path,
+    contents: &mut Contents<'_>,
+) -> Result<String, SessionError> {
     let Some((index, setup)) = job
         .setups
         .iter()
@@ -119,12 +136,12 @@ pub fn fingerprint(
     let models = job
         .models_for(index)
         .into_iter()
-        .map(|m| model_content(m, job_dir))
+        .map(|m| model_content(m, job_dir, contents))
         .collect::<Result<_, _>>()?;
     let post = if Profile::builtin(&output.post).is_some() {
         Post::Builtin(&output.post)
     } else {
-        Post::File(file_content(&fs::resolve(job_dir, &output.post))?)
+        Post::File(contents(&fs::resolve(job_dir, &output.post))?)
     };
     let machine = output
         .machine
@@ -150,11 +167,15 @@ pub fn fingerprint(
 }
 
 /// Model `m` as it decides a program, its file found from `job_dir`.
-fn model_content(m: &ModelDef, job_dir: &Path) -> Result<ModelContent, SessionError> {
+fn model_content(
+    m: &ModelDef,
+    job_dir: &Path,
+    contents: &mut Contents<'_>,
+) -> Result<ModelContent, SessionError> {
     let content = if m.path.is_empty() {
         None
     } else {
-        Some(file_content(&fs::resolve(job_dir, &m.path))?)
+        Some(contents(&fs::resolve(job_dir, &m.path))?)
     };
     Ok(ModelContent {
         model: ModelDef {
@@ -165,8 +186,9 @@ fn model_content(m: &ModelDef, job_dir: &Path) -> Result<ModelContent, SessionEr
     })
 }
 
-/// The SHA-256 of the file at `path`, in hex.
-fn file_content(path: &Path) -> Result<String, SessionError> {
+/// The SHA-256 of the file at `path`, in hex: a file's content, as the
+/// fingerprint takes it.
+pub fn file_content(path: &Path) -> Result<String, SessionError> {
     let bytes = std::fs::read(path).map_err(|source| SessionError::JobIo {
         path: path.display().to_string(),
         source,
@@ -198,13 +220,29 @@ pub enum Standing {
 /// Where NC program `output` of `job` stands ([`Standing`]), files found from
 /// `job_dir`.
 pub fn standing(job: &Job, output: &NcProgram, job_dir: &Path) -> Standing {
+    standing_with(job, output, job_dir, &mut file_content)
+}
+
+/// [`standing`], each file's content taken from `contents`
+/// ([`fingerprint_with`]).
+pub fn standing_with(
+    job: &Job,
+    output: &NcProgram,
+    job_dir: &Path,
+    contents: &mut Contents<'_>,
+) -> Standing {
     if output.setups.iter().all(|s| s.posted.is_none()) {
         return Standing::NotOutput;
     }
     let stale: Vec<String> = output
         .setups
         .iter()
-        .filter(|s| s.posted.as_deref() != fingerprint(job, output, s, job_dir).ok().as_deref())
+        .filter(|s| {
+            s.posted.as_deref()
+                != fingerprint_with(job, output, s, job_dir, contents)
+                    .ok()
+                    .as_deref()
+        })
         .map(|s| s.name.clone())
         .collect();
     if stale.is_empty() {

@@ -21,8 +21,8 @@ use camcraft_session::{LaidOut, Model, Ran, SessionError, check_runnable};
 use glam::{DVec2, DVec3};
 
 use super::{
-    Document, Halt, Layout, Level, ModelKey, ModelSlot, OpWork, RanSetup, Running, SetupState,
-    next_key,
+    Document, Halt, Layout, Level, ModelKey, ModelSlot, OpWork, RanSetup, Running, Selection,
+    SetupState, next_key,
 };
 use crate::playback::transport::marks;
 use crate::view::scene::{Scene, box_edges};
@@ -47,19 +47,33 @@ pub struct SetupInputs {
     tolerance: u64,
     setup: Setup,
     tools: BTreeMap<String, ToolSpec>,
-    /// The machine it is generated for, by name, and what it is: the first
-    /// NC program's that writes it.
-    machine: Option<(String, Machine)>,
-    /// The post of the first NC program that writes it: its checks' notes
-    /// are held to the smallest step it writes (CC242), though no path is.
+    /// The machine it is generated for, by name: none for no machine.
+    machine: Option<String>,
+    /// That machine as the job has it, where it has it.
+    machine_def: Option<Machine>,
+    /// The post of the first NC program that writes it on that machine: its
+    /// checks' notes are held to the smallest step it writes (CC242), though
+    /// no path is.
     post: Option<String>,
     stocks: Vec<StockDef>,
     models: Vec<ModelSource>,
 }
 
 impl SetupInputs {
-    /// What setup `index` of `job` is made from now, with `doc`'s models.
+    /// What setup `index` of `job` is made from now, with `doc`'s models,
+    /// generated for the machine it is shown for ([`Document::shown_machine`]).
     pub(super) fn of(job: &Job, doc: &Document, index: usize) -> Option<Self> {
+        Self::of_for(job, doc, index, doc.shown_machine(index))
+    }
+
+    /// What setup `index` of `job` is made from now, with `doc`'s models,
+    /// generated for machine `machine`, by name, or for none.
+    pub(super) fn of_for(
+        job: &Job,
+        doc: &Document,
+        index: usize,
+        machine: Option<&str>,
+    ) -> Option<Self> {
         let setup = job.setups.get(index)?.clone();
         let tools = setup
             .operations
@@ -86,13 +100,14 @@ impl SetupInputs {
                 )
             })
             .collect();
-        let machine = machine_of(job, index).map(|(n, m)| (n.to_string(), m.clone()));
-        let post = post_of(job, index).map(str::to_string);
+        let machine_def = job.machine(machine).cloned();
+        let post = post_of(job, index, machine).map(str::to_string);
         Some(Self {
             tolerance: job.tolerance.to_bits(),
             setup,
             tools,
-            machine,
+            machine: machine.map(str::to_string),
+            machine_def,
             post,
             stocks,
             models,
@@ -120,6 +135,10 @@ impl SetupInputs {
     fn into_layout(mut self) -> Self {
         self.setup.operations.clear();
         self.tools.clear();
+        // Laid out the same whatever machine it is cut on.
+        self.machine = None;
+        self.machine_def = None;
+        self.post = None;
         self
     }
 
@@ -141,7 +160,7 @@ impl SetupInputs {
                 .all(|t| self.tools.get(t) == job.tools.get(t))
             && self.layout_is_now(doc, index)
             && self.material_is_now(doc, index)
-            && self.post.as_deref() == post_of(job, index)
+            && self.post.as_deref() == post_of(job, index, self.machine.as_deref())
     }
 
     /// Whether what setup `index`'s stocks are made of is as `doc`'s job has
@@ -208,7 +227,7 @@ impl SetupInputs {
     /// setup `index` of `doc`'s job has it now ([`Cut`]). A setup renamed, or
     /// given another work offset or post, still cuts the same paths.
     fn cut_is_now(&self, doc: &Document, index: usize) -> bool {
-        Cut::now(doc, index).is_some_and(|now| now == self.cut())
+        Cut::now(doc, index, self.machine.as_deref()).is_some_and(|now| now == self.cut())
     }
 
     /// Whether these and `other` shape the cuts alike ([`Cut`]).
@@ -226,7 +245,7 @@ impl SetupInputs {
                 &self.setup.orientation,
                 &self.setup.origin,
             ),
-            machine: self.machine.as_ref().map(|(n, m)| (n.as_str(), m)),
+            machine: (self.machine.as_deref(), self.machine_def.as_ref()),
             stocks: self.stocks.iter().map(shape).collect(),
             models: self
                 .models
@@ -258,9 +277,10 @@ impl SetupInputs {
 struct Cut<'a> {
     tolerance: u64,
     setup: (&'a [String], &'a [String], &'a Orientation, &'a Origin),
-    /// The machine it is generated for, by name, which holds a tool that has
-    /// no holder of its own and caps feeds worked out from the cut.
-    machine: Option<(&'a str, &'a Machine)>,
+    /// The machine it is generated for, by name, and what it is: it holds a
+    /// tool that has no holder of its own and caps feeds worked out from the
+    /// cut.
+    machine: (Option<&'a str>, Option<&'a Machine>),
     stocks: Vec<(&'a str, &'a StockSpec)>,
     models: Vec<ModelCut<'a>>,
 }
@@ -270,9 +290,9 @@ struct Cut<'a> {
 type ModelCut<'a> = (&'a ModelDef, Option<&'a ModelKey>, Option<&'a [Stand]>);
 
 impl<'a> Cut<'a> {
-    /// What shapes setup `index` of `doc`'s job's cuts now: `None` for a setup
-    /// there is not.
-    fn now(doc: &'a Document, index: usize) -> Option<Self> {
+    /// What shapes setup `index` of `doc`'s job's cuts now, generated for
+    /// machine `machine`: `None` for a setup there is not.
+    fn now(doc: &'a Document, index: usize, machine: Option<&'a str>) -> Option<Self> {
         let job = &doc.job;
         let setup = job.setups.get(index)?;
         Some(Self {
@@ -283,7 +303,7 @@ impl<'a> Cut<'a> {
                 &setup.orientation,
                 &setup.origin,
             ),
-            machine: machine_of(job, index),
+            machine: (machine, job.machine(machine)),
             stocks: setup
                 .stocks
                 .iter()
@@ -299,20 +319,13 @@ impl<'a> Cut<'a> {
     }
 }
 
-/// The machine setup `index` of `job` is generated for in the app, by name,
-/// and what it is: the first NC program's that writes it
-/// ([`Job::first_machine`]).
-fn machine_of(job: &Job, index: usize) -> Option<(&str, &Machine)> {
-    let name = job.first_machine(index)?;
-    job.machines
-        .get_key_value(name)
-        .map(|(n, m)| (n.as_str(), m))
-}
-
-/// The post of the first NC program that writes setup `index` of `job`.
-fn post_of(job: &Job, index: usize) -> Option<&str> {
+/// The post of the first NC program that writes setup `index` of `job` on
+/// machine `machine`.
+fn post_of<'a>(job: &'a Job, index: usize, machine: Option<&str>) -> Option<&'a str> {
     let setup = job.setups.get(index)?;
-    Some(job.outputs_of(&setup.name).next()?.post.as_str())
+    job.outputs_of(&setup.name)
+        .find(|o| o.machine.as_deref() == machine)
+        .map(|o| o.post.as_str())
 }
 
 /// A stock as it shapes the cuts: its name and its shape.
@@ -436,7 +449,72 @@ pub enum Status {
     Failed,
 }
 
+impl Status {
+    /// How much it asks to be looked at, the most first: of a setup's runs,
+    /// the one its dot shows ([`Document::worst_status`]).
+    fn rank(self) -> u8 {
+        match self {
+            Status::Running => 0,
+            Status::Failed => 1,
+            Status::Refused => 2,
+            Status::Stopped => 3,
+            Status::Stale => 4,
+            Status::NotRun => 5,
+            Status::Warnings => 6,
+            Status::Verified => 7,
+        }
+    }
+}
+
 impl Document {
+    /// The machine setup `index` is shown as generated for, by name: the
+    /// selected NC program's, where it writes the setup, else the first NC
+    /// program's that writes it ([`Job::first_machine`]).
+    pub fn shown_machine(&self, index: usize) -> Option<&str> {
+        let setup = self.job.setups.get(index)?;
+        if let Selection::Output(name) = &self.selection
+            && let Some(o) = self.job.output(name)
+            && o.includes(&setup.name)
+        {
+            return o.machine.as_deref();
+        }
+        self.job.first_machine(index)
+    }
+
+    /// The machine setup `name` is shown as generated for, by name.
+    pub fn shown_machine_of(&self, name: &str) -> Option<String> {
+        self.setup_index(name)
+            .and_then(|i| self.shown_machine(i))
+            .map(str::to_string)
+    }
+
+    /// Every setup's state made to keep the runs of the machine it is shown
+    /// for in its fields ([`Document::shown_machine`]), as the view, the
+    /// checks, playback and Analyze read them.
+    pub fn follow_shown_machines(&mut self) {
+        let shown: Vec<(String, Option<String>)> = self
+            .job
+            .setups
+            .iter()
+            .enumerate()
+            .map(|(i, s)| (s.name.clone(), self.shown_machine(i).map(str::to_string)))
+            .collect();
+        for (name, machine) in shown {
+            if let Some(state) = self.setups.get_mut(&name) {
+                state.show_machine(machine.as_deref());
+            }
+        }
+    }
+
+    /// Setup `name`'s state, made where it has none, keeping the runs of the
+    /// machine it is shown for in its fields.
+    pub(super) fn state_mut(&mut self, name: &str) -> &mut SetupState {
+        let machine = self.shown_machine_of(name);
+        let state = self.setups.entry(name.to_string()).or_default();
+        state.show_machine(machine.as_deref());
+        state
+    }
+
     /// The models setup `index` needs, if every one is loaded.
     pub fn models_for_run(&self, index: usize) -> Option<BTreeMap<String, Arc<Model>>> {
         self.job
@@ -454,6 +532,17 @@ impl Document {
     /// the run would work out or keep are checked: the rest are left out, and may
     /// be unfinished.
     pub fn cannot_generate(&self, name: &str, only: Option<usize>) -> Option<String> {
+        let machine = self.shown_machine_of(name);
+        self.cannot_generate_for(name, machine.as_deref(), only)
+    }
+
+    /// As [`Document::cannot_generate`], generated for machine `machine`.
+    pub fn cannot_generate_for(
+        &self,
+        name: &str,
+        machine: Option<&str>,
+        only: Option<usize>,
+    ) -> Option<String> {
         let index = self.setup_index(name)?;
         let setup = self.job.setups.get(index)?;
         if let Some(k) = only
@@ -463,12 +552,12 @@ impl Document {
         }
         // Which operations the run works out or keeps, as `plans` has them, asked
         // of each without copying what would be kept: this is asked every frame.
-        let kept = only.map(|_| self.kept(setup)).unwrap_or_default();
+        let kept = only.map(|_| self.kept(setup, machine)).unwrap_or_default();
         let runs = |i: usize| match only {
             Some(k) => i == k || kept.get(i).is_some_and(Option::is_some),
             None => true,
         };
-        if let Err(e) = check_runnable(&self.job, index, self.job.first_machine(index), &runs) {
+        if let Err(e) = check_runnable(&self.job, index, machine, &runs) {
             return Some(e.to_string());
         }
         let dir = self.dir();
@@ -498,17 +587,23 @@ impl Document {
     /// can, and leaves out the rest.
     ///
     /// [`PassCache`]: super::passes::PassCache
+    #[cfg(test)]
     pub fn plans(&self, index: usize, only: Option<usize>) -> Vec<Plan> {
+        self.plans_for(index, self.shown_machine(index), only)
+    }
+
+    /// As [`Document::plans`], for a run for machine `machine`.
+    pub fn plans_for(&self, index: usize, machine: Option<&str>, only: Option<usize>) -> Vec<Plan> {
         let Some(setup) = self.job.setups.get(index) else {
             return Vec::new();
         };
-        let kept = self.kept(setup);
+        let kept = self.kept(setup, machine);
         let standing = (0..setup.operations.len())
             .take_while(|&i| kept.get(i).copied().flatten().is_some())
             .count();
-        let state = self.setups.get(&setup.name);
-        let keyframes = state
-            .and_then(|s| s.ran.as_ref())
+        let run = self.setups.get(&setup.name).map(|s| s.run_for(machine));
+        let keyframes = run
+            .and_then(|r| r.ran)
             .map(|r| r.ran.result.keyframes.as_slice())
             .unwrap_or_default();
         let keep = |i: usize, op: &OperationResult, after: bool| {
@@ -518,8 +613,8 @@ impl Document {
             }))
         };
         // Its passes, linked again where they are kept for it as it is now.
-        let now = SetupInputs::of(&self.job, self, index);
-        let make = |i: usize| Some(Plan::Relink(state?.passes.find(now.as_ref()?, i)?));
+        let now = SetupInputs::of_for(&self.job, self, index, machine);
+        let make = |i: usize| Some(Plan::Relink(run?.passes?.find(now.as_ref()?, i)?));
         (0..setup.operations.len())
             .map(|i| match (only, kept.get(i).copied().flatten()) {
                 (Some(k), _) if i == k => make(i).unwrap_or(Plan::Generate),
@@ -535,11 +630,15 @@ impl Document {
     /// What `setup` last made of each of its operations, where a run of another
     /// operation alone can keep it: it has paths, and nothing it was made from
     /// has changed. Empty when it has not run.
-    fn kept(&self, setup: &Setup) -> Vec<Option<&OperationResult>> {
-        let Some(ran) = self.setups.get(&setup.name).and_then(|s| s.ran.as_ref()) else {
+    fn kept(&self, setup: &Setup, machine: Option<&str>) -> Vec<Option<&OperationResult>> {
+        let Some(ran) = self
+            .setups
+            .get(&setup.name)
+            .and_then(|s| s.run_for(machine).ran)
+        else {
             return Vec::new();
         };
-        let unchanged = self.unchanged(&setup.name);
+        let unchanged = self.unchanged(&setup.name, machine);
         let made = &ran.ran.result.operations;
         unchanged
             .iter()
@@ -551,11 +650,11 @@ impl Document {
     /// Whether each operation of setup `name` is as it was when the setup last
     /// ran: the operation, its tool, and where the part and stock sit, which is
     /// found once for them all. Empty when it has not run.
-    fn unchanged(&self, name: &str) -> Vec<bool> {
+    fn unchanged(&self, name: &str, machine: Option<&str>) -> Vec<bool> {
         let then = self
             .setups
             .get(name)
-            .and_then(|s| s.ran.as_ref())
+            .and_then(|s| s.run_for(machine).ran)
             .map(|r| &r.inputs);
         let index = self.setup_index(name);
         let (Some(then), Some(index)) = (then, index) else {
@@ -579,25 +678,34 @@ impl Document {
     /// drawn and ready to be kept again. With the part, stock or tolerance
     /// changed, nothing stands, and the run is forgotten.
     pub fn invalidate_changed_operations(&mut self) {
-        let cuts: Vec<(String, usize)> = self
-            .job
-            .setups
-            .iter()
-            .enumerate()
-            .filter_map(|(index, setup)| {
-                let ran = self.setups.get(&setup.name)?.ran.as_ref()?;
+        let mut cuts: Vec<(String, Option<String>, usize)> = Vec::new();
+        for (index, setup) in self.job.setups.iter().enumerate() {
+            let Some(state) = self.setups.get(&setup.name) else {
+                continue;
+            };
+            for machine in state.machines() {
+                let Some(ran) = state.run_for(machine.as_deref()).ran else {
+                    continue;
+                };
                 let len = ran.ran.result.operations.len();
                 // What shapes every cut (see [`SetupInputs::cut_is_now`]), then
                 // each operation and its tool.
                 let then = &ran.inputs;
                 let cut = then.cut_is_now(self, index);
-                let first = (0..len).find(|&i| !(cut && then.op_is_now(&self.job, setup, i)))?;
-                Some((setup.name.clone(), first))
-            })
-            .collect();
-        for (name, first) in cuts {
+                if let Some(first) =
+                    (0..len).find(|&i| !(cut && then.op_is_now(&self.job, setup, i)))
+                {
+                    cuts.push((setup.name.clone(), machine, first));
+                }
+            }
+        }
+        for (name, machine, first) in cuts {
             if let Some(state) = self.setups.get_mut(&name) {
-                state.cut_run_back(first);
+                if state.machine == machine {
+                    state.cut_run_back(first);
+                } else {
+                    state.with_machine(machine.as_deref(), |s| s.trim_run(first));
+                }
             }
         }
     }
@@ -612,13 +720,26 @@ impl Document {
     /// Note that setup `name` has started running from the job as it is now,
     /// with `control` to stop it and see how far it has got, keeping each
     /// operation `plans` keeps, and say which run it is.
+    #[cfg(test)]
     pub fn started(&mut self, name: &str, control: Control, plans: &[Plan]) -> u64 {
+        let machine = self.shown_machine_of(name);
+        self.started_for(name, machine.as_deref(), control, plans)
+    }
+
+    /// As [`Document::started`], for a run for machine `machine`.
+    pub fn started_for(
+        &mut self,
+        name: &str,
+        machine: Option<&str>,
+        control: Control,
+        plans: &[Plan],
+    ) -> u64 {
         self.seq += 1;
         let seq = self.seq;
         let job = self.job.clone();
         let Some(inputs) = self
             .setup_index(name)
-            .and_then(|i| SetupInputs::of(&job, self, i))
+            .and_then(|i| SetupInputs::of_for(&job, self, i, machine))
         else {
             return seq;
         };
@@ -626,8 +747,7 @@ impl Document {
         let kept = (0..count)
             .map(|i| matches!(plans.get(i), Some(Plan::Keep(_))))
             .collect();
-        let state = self.setups.entry(name.to_string()).or_default();
-        state.running = Some(Running {
+        let running = Running {
             seq,
             job,
             inputs,
@@ -640,75 +760,77 @@ impl Document {
             preview: Highlight::default(),
             preview_key: next_key(),
             previewed: Instant::now(),
+        };
+        self.state_mut(name).with_machine(machine, |state| {
+            state.running = Some(running);
+            // Asked for, so whatever held it back is let go.
+            state.halted = None;
         });
-        // Asked for, so whatever held it back is let go.
-        state.halted = None;
         seq
     }
 
     /// The setup whose run is `seq`, by its name now: renamed since it was
     /// sent, it is found all the same. `None` for a run since superseded, or a
     /// setup since removed.
-    fn running_as(&self, seq: u64) -> Option<String> {
-        self.setups
-            .iter()
-            .find(|(_, s)| s.running.as_ref().is_some_and(|r| r.seq == seq))
-            .map(|(name, _)| name.clone())
+    /// And the machine it is for.
+    fn running_as(&self, seq: u64) -> Option<(String, Option<String>)> {
+        self.setups.iter().find_map(|(name, s)| {
+            s.machines()
+                .into_iter()
+                .find(|m| {
+                    s.run_for(m.as_deref())
+                        .running
+                        .is_some_and(|r| r.seq == seq)
+                })
+                .map(|m| (name.clone(), m))
+        })
     }
 
-    /// The run in flight that is `seq`: `None` for a run since superseded.
-    fn running_mut(&mut self, seq: u64) -> Option<&mut SetupState> {
-        let name = self.running_as(seq)?;
-        self.setups.get_mut(&name)
+    /// Do `f` with the state of the setup whose run in flight is `seq`, its
+    /// fields keeping that run's machine's runs, and whether that machine is
+    /// the one shown: `None` for a run since superseded.
+    fn on_run<R>(&mut self, seq: u64, f: impl FnOnce(&mut SetupState, bool) -> R) -> Option<R> {
+        let (name, machine) = self.running_as(seq)?;
+        let state = self.setups.get_mut(&name)?;
+        let shown = state.machine == machine;
+        Some(state.with_machine(machine.as_deref(), |s| f(s, shown)))
     }
 
     /// Run `seq` has started on `stage`. Word from a run since superseded is
     /// dropped.
     pub fn progressed(&mut self, seq: u64, stage: Stage) {
-        let Some(running) = self.running_mut(seq).and_then(|s| s.running.as_mut()) else {
-            return;
-        };
-        let now = Instant::now();
-        match stage {
-            Stage::Operation(i) => {
-                if let Some(op) = running.ops.get_mut(i) {
-                    *op = Some((OpWork::Planning, now));
-                }
+        self.on_run(seq, |state, _| {
+            if let Some(running) = state.running.as_mut() {
+                progress(running, stage);
             }
-            Stage::Cutting(i) => {
-                if let Some(op) = running.ops.get_mut(i) {
-                    // Since its work began, not since its turn came.
-                    let since = op.map_or(now, |(_, since)| since);
-                    *op = Some((OpWork::Cutting, since));
-                }
-            }
-            Stage::Preparing | Stage::Verifying | Stage::Checking => {
-                running.stage = (stage, now);
-            }
-        }
+        });
     }
 
     /// Run `seq` has made its first operations, what it has made so far, with
     /// their toolpaths laid out for drawing: shown at once, before the rest are
     /// made. Word from a run since superseded is dropped.
     pub fn so_far(&mut self, seq: u64, ran: Ran, scene: Scene) {
-        let Some(state) = self.running_mut(seq) else {
-            return;
-        };
-        let Some(running) = state.running.as_mut() else {
-            return;
-        };
-        running.made = ran.result.operations.len();
-        // What is made is drawn as made: its preview goes.
-        running.preview_again();
-        let (inputs, job) = (running.inputs.clone(), running.job.clone());
-        state.show_run(RanSetup {
-            inputs,
-            job,
-            marks: marks(&ran, &scene),
-            ran,
-            scene,
-            scene_key: next_key(),
+        self.on_run(seq, |state, shown| {
+            let Some(running) = state.running.as_mut() else {
+                return;
+            };
+            running.made = ran.result.operations.len();
+            // What is made is drawn as made: its preview goes.
+            running.preview_again();
+            let (inputs, job) = (running.inputs.clone(), running.job.clone());
+            let made = RanSetup {
+                inputs,
+                job,
+                marks: marks(&ran, &scene),
+                ran,
+                scene,
+                scene_key: next_key(),
+            };
+            if shown {
+                state.show_run(made);
+            } else {
+                state.keep_run(made);
+            }
         });
     }
 
@@ -717,7 +839,8 @@ impl Document {
     /// made or kept all of its own, one under way as far as it has got.
     /// `None` until it has started on one.
     pub fn generated_share(&self, name: &str) -> Option<f64> {
-        let running = self.setups.get(name)?.running.as_ref()?;
+        let machine = self.shown_machine_of(name);
+        let running = self.setups.get(name)?.run_for(machine.as_deref()).running?;
         let ops = &running.inputs.setup.operations;
         let kept = |i: usize| running.kept.get(i).copied().unwrap_or(false);
         let started = running.made > 0
@@ -787,16 +910,18 @@ impl Document {
         let Some(setup) = self.setup(name) else {
             return Vec::new();
         };
-        let state = self.setups.get(name);
-        let running = state.and_then(|s| s.running.as_ref());
-        let ran = state.and_then(|s| s.ran.as_ref());
+        let machine = self.shown_machine_of(name);
+        let machine = machine.as_deref();
+        let run = self.setups.get(name).map(|s| s.run_for(machine));
+        let running = run.and_then(|r| r.running);
+        let ran = run.and_then(|r| r.ran);
         let unchanged = if ran.is_some() {
-            self.unchanged(name)
+            self.unchanged(name, machine)
         } else {
             Vec::new()
         };
-        let failed_at = state
-            .and_then(|s| s.halted.as_ref())
+        let failed_at = run
+            .and_then(|r| r.halted)
             .zip(self.setup_index(name))
             .and_then(|((inputs, halt), i)| match halt {
                 Halt::Failed { at, .. } if inputs.is_now(self, i) => Some(*at),
@@ -842,97 +967,127 @@ impl Document {
     /// superseded, or for a setup since removed, is dropped; one for a setup
     /// renamed since goes to it by its new name.
     pub fn finished(&mut self, seq: u64, result: Result<(Ran, Scene), SessionError>) {
-        let Some(name) = self.running_as(seq) else {
+        let Some((setup, machine)) = self.running_as(seq) else {
             return;
         };
-        let name = name.as_str();
-        let Some(running) = self.setups.get_mut(name).and_then(|s| s.running.take()) else {
-            return;
-        };
-        let Some(state) = self.setups.get_mut(name) else {
-            return;
-        };
-        match result {
-            Ok((ran, scene)) => {
-                let mut lines: Vec<(Level, String)> =
-                    ran.notes.iter().map(|n| (Level::Info, n.clone())).collect();
-                lines.extend(ran.warnings.iter().map(|w| (Level::Warn, w.clone())));
-                lines.push(if ran.passed() {
-                    (
-                        Level::Info,
-                        format!("'{name}' passed its checks: it may be posted"),
-                    )
-                } else {
-                    (
-                        Level::Error,
-                        format!("'{name}' did NOT pass its checks: it would be refused"),
-                    )
-                });
-                state.show_run(RanSetup {
-                    inputs: running.inputs,
-                    job: running.job,
-                    marks: marks(&ran, &scene),
-                    ran,
-                    scene,
-                    scene_key: next_key(),
-                });
-                self.log.extend(lines);
+        let who = self.who(&setup, machine.as_deref());
+        let mut log: Vec<(Level, String)> = Vec::new();
+        self.on_run(seq, |state, shown| {
+            let Some(running) = state.running.take() else {
+                return;
+            };
+            match result {
+                Ok((ran, scene)) => {
+                    log.extend(ran.notes.iter().map(|n| (Level::Info, n.clone())));
+                    log.extend(ran.warnings.iter().map(|w| (Level::Warn, w.clone())));
+                    log.push(if ran.passed() {
+                        (
+                            Level::Info,
+                            format!("{who} passed its checks: it may be posted"),
+                        )
+                    } else {
+                        (
+                            Level::Error,
+                            format!("{who} did NOT pass its checks: it would be refused"),
+                        )
+                    });
+                    let made = RanSetup {
+                        inputs: running.inputs,
+                        job: running.job,
+                        marks: marks(&ran, &scene),
+                        ran,
+                        scene,
+                        scene_key: next_key(),
+                    };
+                    if shown {
+                        state.show_run(made);
+                    } else {
+                        state.keep_run(made);
+                    }
+                }
+                // What it made before it was stopped stands, as it was told.
+                Err(e) if e.is_stopped() => {}
+                Err(e) => {
+                    let why = crate::app::explain(&e);
+                    state.halted = Some((
+                        running.inputs,
+                        Halt::Failed {
+                            at: running.made,
+                            why: why.clone(),
+                        },
+                    ));
+                    log.push((Level::Error, format!("{who}: {why}")));
+                }
             }
-            // What it made before it was stopped stands, as it was told.
-            Err(e) if e.is_stopped() => {}
-            Err(e) => {
-                let why = crate::app::explain(&e);
-                state.halted = Some((
-                    running.inputs,
-                    Halt::Failed {
-                        at: running.made,
-                        why: why.clone(),
-                    },
-                ));
-                self.note(Level::Error, format!("'{name}': {why}"));
-            }
+        });
+        self.log.extend(log);
+    }
+
+    /// Setup `setup` as the log names a run of it for machine `machine`:
+    /// `'top'`, or, where it is generated for more than one machine, `'top'
+    /// for machine 'router'`.
+    fn who(&self, setup: &str, machine: Option<&str>) -> String {
+        let several = self
+            .setup_index(setup)
+            .is_some_and(|i| self.job.machines_of(i).len() > 1);
+        match (machine, several) {
+            (Some(m), true) => format!("'{setup}' for machine '{m}'"),
+            (None, true) => format!("'{setup}' for no machine"),
+            _ => format!("'{setup}'"),
         }
     }
 
     /// Run `seq` ended without a word, for `why`: the setup is left as it is
     /// until it changes, as for a run that failed.
     pub fn lost(&mut self, seq: u64, why: String) {
-        let Some(state) = self.running_mut(seq) else {
-            return;
-        };
-        if let Some(running) = state.running.take() {
-            state.halted = Some((
-                running.inputs,
-                Halt::Failed {
-                    at: running.made,
-                    why,
-                },
-            ));
-        }
+        self.on_run(seq, |state, _| {
+            if let Some(running) = state.running.take() {
+                state.halted = Some((
+                    running.inputs,
+                    Halt::Failed {
+                        at: running.made,
+                        why,
+                    },
+                ));
+            }
+        });
     }
 
-    /// Stop generating setup `name`: its run in flight, if any, and any run of
-    /// it by itself until something it is made from changes. What it has made
-    /// stands.
+    /// Stop generating setup `name`, for every machine it is generated for:
+    /// each run in flight, if any, and any run of it by itself until
+    /// something it is made from changes. What it has made stands.
     pub fn stop_generating(&mut self, name: &str) {
         let Some(index) = self.setup_index(name) else {
             return;
         };
-        let Some(inputs) = SetupInputs::of(&self.job, self, index) else {
-            return;
-        };
-        let state = self.setups.entry(name.to_string()).or_default();
-        if let Some(running) = &state.running {
-            running.control.stop();
+        let machines: Vec<Option<String>> = self
+            .job
+            .machines_of(index)
+            .into_iter()
+            .map(|m| m.map(str::to_string))
+            .collect();
+        for machine in machines {
+            let Some(inputs) = SetupInputs::of_for(&self.job, self, index, machine.as_deref())
+            else {
+                continue;
+            };
+            self.state_mut(name)
+                .with_machine(machine.as_deref(), |state| {
+                    if let Some(running) = &state.running {
+                        running.control.stop();
+                    }
+                    state.halted = Some((inputs, Halt::Stopped));
+                });
         }
-        state.halted = Some((inputs, Halt::Stopped));
     }
 
-    /// Generate setup `name` by itself again, as it stands: let go of whatever
-    /// stopped it, or the failure it is left at.
+    /// Generate setup `name` by itself again, as it stands, for every machine:
+    /// let go of whatever stopped it, or the failure it is left at.
     pub fn resume_generating(&mut self, name: &str) {
         if let Some(state) = self.setups.get_mut(name) {
-            state.halted = None;
+            for machine in state.machines() {
+                state.with_machine(machine.as_deref(), |s| s.halted = None);
+            }
         }
     }
 
@@ -942,53 +1097,86 @@ impl Document {
     /// With what every cut is made from changed, the whole run stops.
     pub fn stop_changed_runs(&self) {
         for (index, setup) in self.job.setups.iter().enumerate() {
-            let Some(running) = self
-                .setups
-                .get(&setup.name)
-                .and_then(|s| s.running.as_ref())
-            else {
+            let Some(state) = self.setups.get(&setup.name) else {
                 continue;
             };
-            if let Some(first) = running.inputs.first_changed(self, index) {
-                running.control.stop_from(first);
+            for machine in state.machines() {
+                let Some(running) = state.run_for(machine.as_deref()).running else {
+                    continue;
+                };
+                if let Some(first) = running.inputs.first_changed(self, index) {
+                    running.control.stop_from(first);
+                }
             }
         }
     }
 
-    /// The setups that want generating now, by themselves: each that has
+    /// The runs that want generating now, by themselves, each a setup and a
+    /// machine it is generated for ([`Job::machines_of`]): each that has
     /// something to make and is out of date or has never been generated, that
     /// can be, and is neither running nor left as it is where it stands.
-    pub fn wanting_runs(&self) -> Vec<String> {
-        self.job
-            .setups
-            .iter()
-            .enumerate()
-            .filter(|(index, setup)| {
-                let state = self.setups.get(&setup.name);
-                let busy = state.is_some_and(|s| s.running.is_some());
-                let held = state
-                    .and_then(|s| s.halted.as_ref())
-                    .is_some_and(|(inputs, _)| inputs.is_now(self, *index));
-                !busy
+    pub fn wanting_runs(&self) -> Vec<(String, Option<String>)> {
+        let mut out = Vec::new();
+        for (index, setup) in self.job.setups.iter().enumerate() {
+            if !setup.operations.iter().any(|o| o.enabled) {
+                continue;
+            }
+            for machine in self.job.machines_of(index) {
+                let run = self.setups.get(&setup.name).map(|s| s.run_for(machine));
+                let busy = run.is_some_and(|r| r.running.is_some());
+                let held = run
+                    .and_then(|r| r.halted)
+                    .is_some_and(|(inputs, _)| inputs.is_now(self, index));
+                if !busy
                     && !held
-                    && setup.operations.iter().any(|o| o.enabled)
-                    && matches!(self.status(&setup.name), Status::NotRun | Status::Stale)
-                    && self.cannot_generate(&setup.name, None).is_none()
-            })
-            .map(|(_, setup)| setup.name.clone())
-            .collect()
+                    && matches!(
+                        self.status_for(&setup.name, machine),
+                        Status::NotRun | Status::Stale
+                    )
+                    && self
+                        .cannot_generate_for(&setup.name, machine, None)
+                        .is_none()
+                {
+                    out.push((setup.name.clone(), machine.map(str::to_string)));
+                }
+            }
+        }
+        out
     }
 
-    /// Where setup `name` stands.
+    /// Where setup `name` stands, as generated for the machine it is shown
+    /// for ([`Document::shown_machine`]).
     pub fn status(&self, name: &str) -> Status {
+        let machine = self.shown_machine_of(name);
+        self.status_for(name, machine.as_deref())
+    }
+
+    /// Where setup `name` stands for whichever of the machines it is
+    /// generated for asks most to be looked at: what its dot in the tree
+    /// shows. Running while any run of it is.
+    pub fn worst_status(&self, name: &str) -> Status {
+        let Some(index) = self.setup_index(name) else {
+            return Status::NotRun;
+        };
+        self.job
+            .machines_of(index)
+            .into_iter()
+            .map(|m| self.status_for(name, m))
+            .min_by_key(|s| s.rank())
+            .unwrap_or(Status::NotRun)
+    }
+
+    /// Where setup `name` stands, as generated for machine `machine`.
+    pub fn status_for(&self, name: &str, machine: Option<&str>) -> Status {
         let Some(state) = self.setups.get(name) else {
             return Status::NotRun;
         };
-        if state.running.is_some() {
+        let run = state.run_for(machine);
+        if run.running.is_some() {
             return Status::Running;
         }
         let index = self.setup_index(name);
-        if let Some((inputs, halt)) = &state.halted
+        if let Some((inputs, halt)) = run.halted
             && index.is_some_and(|i| inputs.is_now(self, i))
         {
             return match halt {
@@ -996,7 +1184,7 @@ impl Document {
                 Halt::Failed { .. } => Status::Failed,
             };
         }
-        let Some(ran) = &state.ran else {
+        let Some(ran) = run.ran else {
             return Status::NotRun;
         };
         let now = index.is_some_and(|i| ran.inputs.is_now(self, i));
@@ -1262,6 +1450,28 @@ impl Document {
     /// turned frame, if one is: for a run of it to take rather than cast.
     pub fn turned_shadow(&self, index: usize) -> Option<Arc<Shadow>> {
         self.kept_shadow(&self.shadow_key(index)?)
+    }
+}
+
+/// Run `running` has started on `stage`, as of now.
+fn progress(running: &mut Running, stage: Stage) {
+    let now = Instant::now();
+    match stage {
+        Stage::Operation(i) => {
+            if let Some(op) = running.ops.get_mut(i) {
+                *op = Some((OpWork::Planning, now));
+            }
+        }
+        Stage::Cutting(i) => {
+            if let Some(op) = running.ops.get_mut(i) {
+                // Since its work began, not since its turn came.
+                let since = op.map_or(now, |(_, since)| since);
+                *op = Some((OpWork::Cutting, since));
+            }
+        }
+        Stage::Preparing | Stage::Verifying | Stage::Checking => {
+            running.stage = (stage, now);
+        }
     }
 }
 

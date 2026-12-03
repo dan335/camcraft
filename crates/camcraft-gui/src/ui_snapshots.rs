@@ -404,8 +404,127 @@ fn two_setups_in_tabs() {
     shoot(&mut h, "close_unsaved_prompt");
 }
 
-/// The setup's panel on each of its tabs, the list of models to add from, and
-/// models picked in the view with the job's others shown faintly beside the part.
+/// The job's NC programs ([decision 0075]): the tree's four roots, an NC
+/// program in each of the three states its dot shows (output and current, out
+/// of date, not output yet); the Job panel, reached by clicking the tree's
+/// empty space; an NC program's panel writing one setup, and two, one of them
+/// some of its operations ticked one by one; and a setup's panel with the line
+/// that names the NC programs writing it.
+///
+/// [decision 0075]: ../../../docs/decisions/0075-nc-programs.md
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn nc_programs() {
+    use crate::document::Selection;
+    use camcraft_core::job::{Files, NcProgram, OutputSetup};
+
+    let dir = output_dir().join("nc-programs");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
+    job.models[0].path = repo("fixtures/step/hinge_jig.step").display().to_string();
+    // Masso, posted as the job is now; Avid, posted before something changed;
+    // GRBL, not output yet.
+    job.outputs[0].files = Files::PerSetup;
+    job.outputs.push(NcProgram {
+        post: "centroid-avid".into(),
+        folder: Some("avid".into()),
+        setups: vec![OutputSetup {
+            posted: Some("posted before the finish changed".into()),
+            ..OutputSetup::new("top")
+        }],
+        ..NcProgram::new("avid", "centroid-avid")
+    });
+    job.outputs.push(NcProgram {
+        folder: Some("grbl".into()),
+        setups: vec![OutputSetup::new("top")],
+        ..NcProgram::new("grbl", "grbl")
+    });
+    let path = dir.join("nc-programs.camcraft");
+    let fingerprint = {
+        let o = &job.outputs[0];
+        camcraft_session::fingerprint::fingerprint(&job, o, &o.setups[0], &dir).unwrap()
+    };
+    job.outputs[0].setups[0].posted = Some(fingerprint);
+    camcraft_session::write_job(&path, &job).unwrap();
+
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Output("masso".into());
+    }
+    h.run_steps(4);
+    shoot(&mut h, "nc_programs_tree_and_panel");
+
+    // The tree's empty space, clicked: the job's own panel. The tree is
+    // scrolled to its end first, where that space is.
+    let tree = h.get_by_label("Models").rect().center();
+    h.hover_at(tree);
+    h.input_mut().events.push(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -2000.0),
+        phase: egui::TouchPhase::Move,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.run_steps(3);
+    // Past the last NC program's row and the setup it writes: the space left.
+    let grbl = h
+        .get_all_by_label("grbl")
+        .map(|n| n.rect())
+        .find(|r| r.right() < 320.0)
+        .unwrap();
+    let below = egui::pos2(tree.x, grbl.bottom() + 48.0);
+    // The three NC programs in sight: output and current, out of date, not
+    // output yet.
+    shoot(&mut h, "nc_programs_three_states");
+    h.hover_at(below);
+    h.run();
+    for pressed in [true, false] {
+        h.input_mut().events.push(egui::Event::PointerButton {
+            pos: below,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run();
+    }
+    h.run_steps(2);
+    assert_eq!(
+        h.state_mut().doc_for_snapshot().unwrap().selection,
+        Selection::Job,
+        "the tree's empty space selects the job"
+    );
+    shoot(&mut h, "nc_programs_job_panel");
+
+    // Two setups written by Masso, the second some of its operations ticked
+    // one by one, at G55 under a name of its own.
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.duplicate_setup("top");
+        let o = doc.output_mut("masso").unwrap();
+        if let Some(second) = o.setups.get_mut(1) {
+            second.operations = Some(vec!["finish".into()]);
+            second.wcs = 55;
+            second.file = Some("top_copy".into());
+        }
+        doc.selection = Selection::Output("masso".into());
+    }
+    h.run_steps(4);
+    shoot(&mut h, "nc_programs_two_setups");
+
+    // A setup's panel, with the line naming the NC programs that write it.
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Setup("top".into());
+    }
+    h.run_steps(4);
+    shoot(&mut h, "nc_programs_setup_line");
+}
+
+/// The setup's panel on each of its tabs, the list of models to add from,
+/// models picked in the view with the job's others shown faintly beside the
+/// part, and its NC program's panel, where the machine is chosen and how it
+/// moves is said.
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn setup_panel() {
@@ -447,11 +566,7 @@ fn setup_panel() {
         doc.selection = Selection::Setup("top".into());
         doc.active = Some("top".into());
     }
-    for (tab, name) in [
-        (0_usize, "setup_parts"),
-        (1, "setup_position"),
-        (2, "setup_post"),
-    ] {
+    for (tab, name) in [(0_usize, "setup_parts"), (1, "setup_position")] {
         ctx.data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), tab));
         h.run_steps(3);
         shoot(&mut h, name);
@@ -498,38 +613,37 @@ fn setup_panel() {
     shoot(&mut h, "setup_pick_stocks");
     h.state_mut().escape_for_snapshot();
 
-    // The machine's motion, on the Post tab: not said, with the kinds of
-    // machine to start from; then started from one, in millimetres and in
-    // inches.
+    // The machine's motion, on its NC program's panel: not said, with the
+    // kinds of machine to start from; then started from one, in millimetres
+    // and in inches.
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Setup("top".into());
         doc.job
             .machines
             .insert("router".into(), camcraft_core::job::Machine::default());
         doc.job.outputs[0].machine = Some("router".into());
+        doc.selection = Selection::Output(doc.job.outputs[0].name.clone());
     }
-    ctx.data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 2_usize));
     h.run_steps(3);
     // Not said: the kinds of machine laid out to compare, in the panel's width.
-    shoot(&mut h, "setup_post_motion_not_said");
+    shoot(&mut h, "output_motion_not_said");
     h.get_all_by_label("Start from these")
         .nth(1)
         .unwrap()
         .click();
     h.run_steps(3);
-    shoot(&mut h, "setup_post_motion");
+    shoot(&mut h, "output_motion");
     let motion = h.state_mut().doc_for_snapshot().unwrap().job.machines["router"].motion;
     assert_eq!(motion, Some(camcraft_session::motion_kinds()[1].motion));
     h.state_mut()
         .settings_for_snapshot(crate::ui::measure::Measure::Imperial);
     h.run_steps(3);
-    shoot(&mut h, "setup_post_motion_imperial");
+    shoot(&mut h, "output_motion_imperial");
     h.state_mut()
         .settings_for_snapshot(crate::ui::measure::Measure::Metric);
     h.run_steps(2);
 
-    // The machines a setup's is chosen from: the job's own, the person's
-    // library and the System ones, each under its heading.
+    // The machines an NC program's is chosen from: the job's own, the
+    // person's library and the System ones, each under its heading.
     let machines = dir.join("machines.toml");
     let _ = std::fs::remove_file(&machines);
     h.state_mut().machines_for_snapshot(
@@ -543,7 +657,7 @@ fn setup_panel() {
     })
     .click();
     h.run_steps(3);
-    shoot(&mut h, "setup_post_machines");
+    shoot(&mut h, "output_machines");
     h.get_by_label("my router").click();
     h.run_steps(3);
     let doc = h.state_mut().doc_for_snapshot().unwrap();
@@ -552,7 +666,7 @@ fn setup_panel() {
         doc.job.machines.contains_key("router"),
         "the job's own is kept"
     );
-    shoot(&mut h, "setup_post_machine_chosen");
+    shoot(&mut h, "output_machine_chosen");
 
     // An operation's panel, on its tabs.
     if let Some(doc) = h.state_mut().doc_for_snapshot() {

@@ -136,8 +136,9 @@ pub struct App {
     close_after_save: Option<DocId>,
     /// What happened outside any job: a file that would not open.
     log: Vec<(Level, String)>,
-    /// Programs rendered and waiting on [`Prompt::Post`], for job `doc`.
-    post_plan: Option<(DocId, PathBuf, Posting)>,
+    /// NC programs' files rendered and waiting on [`Prompt::Post`], for job
+    /// `doc`: the NC programs, by name, and what would be written.
+    post_plan: Option<(DocId, Vec<String>, Posting)>,
     /// Job `doc`, to be saved at a path the file dialog never asked about,
     /// waiting on [`Prompt::Replace`]: see [`file_dialog::SaveTo::AskFirst`].
     replace: Option<(DocId, PathBuf)>,
@@ -304,17 +305,24 @@ impl App {
 
     // ---- work -----------------------------------------------------------------
 
-    /// Generate setup `setup` of job `at`, by its place among the open jobs:
-    /// every operation not still standing from before, keeping those that are.
-    /// Asked for, it says why it cannot be where it cannot.
-    fn generate_in(&mut self, ctx: &egui::Context, at: usize, setup: &str, asked: bool) {
+    /// Generate setup `setup` of job `at`, by its place among the open jobs,
+    /// for machine `machine`: every operation not still standing from before,
+    /// keeping those that are. Asked for, it says why it cannot be where it
+    /// cannot.
+    fn generate_in(
+        &mut self,
+        ctx: &egui::Context,
+        at: usize,
+        (setup, machine): (&str, Option<&str>),
+        asked: bool,
+    ) {
         let Some(doc) = self.docs.get_mut(at) else {
             return;
         };
         let Some(index) = doc.setup_index(setup) else {
             return;
         };
-        if let Some(why) = doc.cannot_generate(setup, None) {
+        if let Some(why) = doc.cannot_generate_for(setup, machine, None) {
             if asked {
                 doc.note(Level::Warn, format!("'{setup}' cannot run: {why}"));
             }
@@ -325,16 +333,17 @@ impl App {
         else {
             return;
         };
-        let plans = doc.plans(index, None);
+        let plans = doc.plans_for(index, machine, None);
         let operations = doc.setup(setup).map_or(0, |s| s.operations.len());
         let control = Control::new(operations);
         // Every run reads what each tool meets, for what playback shows of
         // it (decision 0056): it changes nothing the run makes.
         control.read_chips();
-        let seq = doc.started(setup, control.clone(), &plans);
+        let seq = doc.started_for(setup, machine, control.clone(), &plans);
         let request = Request::Run {
             job: Box::new(doc.job.clone()),
             setup: index,
+            machine: machine.map(str::to_string),
             models,
             arrangement,
             plans,
@@ -348,15 +357,35 @@ impl App {
         self.worker.start(ctx, doc.id, task, request);
     }
 
-    /// Generate setup `setup` of the showing job again, as asked: let go of
-    /// whatever stopped it, and start it now if it is not running.
+    /// Write every NC program of job `id`, as asked.
+    fn post_all(&mut self, ctx: &egui::Context, id: DocId) {
+        let names: Vec<String> = self
+            .find(id)
+            .map(|d| d.job.outputs.iter().map(|o| o.name.clone()).collect())
+            .unwrap_or_default();
+        self.post_outputs(ctx, id, &names, false);
+    }
+
+    /// Generate setup `setup` of the showing job again, as asked, for every
+    /// machine it is generated for: let go of whatever stopped it, and start
+    /// each run now that is not running.
     fn generate(&mut self, ctx: &egui::Context, setup: &str) {
         let Some(doc) = self.docs.get_mut(self.active) else {
             return;
         };
         doc.resume_generating(setup);
-        if doc.status(setup) != Status::Running {
-            self.generate_in(ctx, self.active, setup, true);
+        let Some(index) = doc.setup_index(setup) else {
+            return;
+        };
+        let idle: Vec<Option<String>> = doc
+            .job
+            .machines_of(index)
+            .into_iter()
+            .filter(|m| doc.status_for(setup, *m) != Status::Running)
+            .map(|m| m.map(str::to_string))
+            .collect();
+        for machine in idle {
+            self.generate_in(ctx, self.active, (setup, machine.as_deref()), true);
         }
     }
 
@@ -390,6 +419,8 @@ impl App {
                 continue;
             };
             doc.stop_changed_runs();
+            // Each setup shows its runs for the machine it is shown for.
+            doc.follow_shown_machines();
             // What is being worked out, drawn as it is found.
             doc.take_previews(now);
             if !self.settings.generate {
@@ -402,8 +433,8 @@ impl App {
                 ctx.request_repaint_after(wait);
                 continue;
             }
-            for name in doc.wanting_runs() {
-                self.generate_in(ctx, at, &name, false);
+            for (name, machine) in doc.wanting_runs() {
+                self.generate_in(ctx, at, (&name, machine.as_deref()), false);
             }
         }
     }
@@ -471,9 +502,19 @@ impl App {
                     doc.arranged(seq, key, result, outlines);
                 }
             }
-            (Task::Post { dir }, Reply::Planned(planned)) => self.planned(ctx, id, dir, *planned),
-            (Task::Write { dir, refused }, Reply::Written(written)) => {
-                self.written(id, (&dir, &refused), written);
+            (Task::Post { outputs, auto }, Reply::Planned(planned)) => {
+                self.planned(ctx, id, (outputs, auto), *planned);
+            }
+            (
+                Task::Write {
+                    outputs,
+                    auto,
+                    refused,
+                    posted,
+                },
+                Reply::Written(written),
+            ) => {
+                self.written(id, (&outputs, auto), (&refused, &posted), written);
             }
             (task, Reply::Died(what)) => {
                 let text = format!(
@@ -491,6 +532,11 @@ impl App {
                         }
                         if let Task::Arrange { seq } = &task {
                             doc.arrangement_lost(*seq, "the engine stopped".into());
+                        }
+                        if let Task::Post { outputs, .. } | Task::Write { outputs, .. } = &task {
+                            for name in outputs {
+                                doc.writing_output(name, false);
+                            }
                         }
                         doc.note(Level::Error, text);
                     }
@@ -679,6 +725,9 @@ impl App {
                 BrowserAction::Show(name) => self.show_model(id, &name),
                 BrowserAction::Generate(name) => self.generate(&ctx, &name),
                 BrowserAction::Stop(name) => self.stop_generating(&name),
+                BrowserAction::Post(name) => self.post_outputs(&ctx, id, &[name], false),
+                BrowserAction::PostAll => self.post_all(&ctx, id),
+                BrowserAction::ShowFolder(name) => self.show_output_folder(id, &name),
             }
         }
     }
@@ -801,7 +850,15 @@ impl App {
                 }
                 PropAction::AddModels(setup) => self.dialog.open(FileRequest::AddModels(id, setup)),
                 PropAction::Locate(name) => self.dialog.open(FileRequest::Locate(id, name)),
-                PropAction::ProfileFile(setup) => self.dialog.open(FileRequest::Profile(id, setup)),
+                PropAction::ProfileFile(output) => {
+                    self.dialog.open(FileRequest::Profile(id, output));
+                }
+                PropAction::OutputFolder(output) => {
+                    self.dialog.open(FileRequest::OutputFolder(id, output));
+                }
+                PropAction::PostOutput(output) => self.post_outputs(&ctx, id, &[output], false),
+                PropAction::PostAll => self.post_all(&ctx, id),
+                PropAction::ShowOutputFolder(output) => self.show_output_folder(id, &output),
                 PropAction::PickTool(setup, op) => {
                     if let Some(doc) = self.find(id) {
                         let picker = ToolPicker::new(id, setup, op, &doc.job);
@@ -947,9 +1004,17 @@ impl App {
                     doc.locate_model(&name, path);
                 }
             }
-            FileRequest::PostTo(id, scope) => {
-                if let Some(dir) = paths.into_iter().next() {
-                    self.prepare_post(ctx, id, scope, &dir);
+            FileRequest::OutputFolder(id, output) => {
+                if let (Some(doc), Some(path)) = (self.find(id), paths.first()) {
+                    // Found from the job's folder where it is saved, so they
+                    // move together.
+                    let folder = match &doc.path {
+                        Some(_) => camcraft_session::fs::relative_path(&doc.dir(), path),
+                        None => path.display().to_string(),
+                    };
+                    if let Some(o) = doc.output_mut(&output) {
+                        o.folder = Some(folder);
+                    }
                 }
             }
             FileRequest::ImportTools => {
@@ -963,14 +1028,13 @@ impl App {
                     self.settings.tool_library = Some(folder);
                 }
             }
-            FileRequest::Profile(id, setup) => {
+            FileRequest::Profile(id, output) => {
                 if let (Some(doc), Some(path)) = (self.find(id), paths.first()) {
                     let post = match &doc.path {
                         Some(_) => camcraft_session::fs::relative_path(&doc.dir(), path),
                         None => path.display().to_string(),
                     };
-                    // The post of the NC program its Post tab shows.
-                    if let Some(o) = doc.job.outputs.iter_mut().find(|o| o.includes(&setup)) {
+                    if let Some(o) = doc.output_mut(&output) {
                         o.post = post;
                     }
                 }
@@ -1241,6 +1305,8 @@ impl eframe::App for App {
             doc.invalidate_changed_operations();
         }
         self.generate_wanted(&ctx, editing);
+        // What each NC program stands at, and those that post by themselves.
+        self.post_wanted(&ctx);
         self.shortcuts(&ctx);
         if self.active >= self.docs.len() {
             self.active = self.docs.len().saturating_sub(1);

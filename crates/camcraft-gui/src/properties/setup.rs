@@ -1,8 +1,10 @@
-//! A setup's panel: what it machines and from what (Parts), how the part sits and
-//! where zero is (Position), and what the machine is told (Post): the first NC
-//! program that writes the setup, shared with every other setup it writes.
+//! A setup's panel: what it machines and from what (Parts), and how the part
+//! sits and where zero is (Position). What the machine is told is its NC
+//! programs' ([decision 0075]): a line says which write it, each a way to it.
+//!
+//! [decision 0075]: ../../../../docs/decisions/0075-nc-programs.md
 
-use camcraft_core::job::{DEFAULT_POST, Files, NcProgram, OutputSetup, Setup};
+use camcraft_core::job::Setup;
 use camcraft_core::setup::frame::{Axis, Orientation};
 use eframe::egui;
 
@@ -10,8 +12,6 @@ use super::parts::{Names, names};
 use super::{PropAction, ViewPicks, cannot_generate, header, renamed, work_zero};
 use crate::document::{Document, Selection};
 use crate::help::topics::setup as topics;
-use crate::machines::choice::{Libraries, MachineChoice, machine_select};
-use crate::machines::editor::motion_card;
 use crate::picking::slots::Slot;
 use crate::ui::defaults::Defaults;
 use crate::ui::measure::Measure;
@@ -22,11 +22,10 @@ use crate::ui::widgets::{self, Size, Tab, Variant, form, hint};
 /// keeps the place.
 const TAB: &str = "setup-tab";
 
-/// The setup's tabs, by their place: what it machines and from what, how the
-/// part sits and where zero is, and what the machine is told.
+/// The setup's tabs, by their place: what it machines and from what, and how
+/// the part sits and where zero is.
 const PARTS: usize = 0;
 const POSITION: usize = 1;
-const POST: usize = 2;
 
 pub(super) fn show(
     ui: &mut egui::Ui,
@@ -34,7 +33,6 @@ pub(super) fn show(
     m: Measure,
     name: &str,
     picks: ViewPicks<'_>,
-    libraries: Libraries<'_>,
     actions: &mut Vec<PropAction>,
 ) {
     if doc.setup(name).is_none() {
@@ -54,6 +52,7 @@ pub(super) fn show(
         return;
     }
     cannot_generate(ui, doc, name);
+    written_by(ui, doc, name);
 
     // Picking in the view needs the setup laid out: a model and a stock to lay out.
     let laid_out = doc
@@ -68,8 +67,6 @@ pub(super) fn show(
         .shown
         .and_then(|s| s.origin.as_ref())
         .is_some_and(Result::is_err);
-    // The machines it can be cut on: the job's own, and those it can copy in.
-    let job_machines: Vec<String> = doc.job.machines.keys().cloned().collect();
     // What each setting shows as changed from, and goes back to.
     let Some(def) = doc.setup_defaults(name) else {
         return;
@@ -84,7 +81,6 @@ pub(super) fn show(
             .count(s.models.len())
             .flagged(s.models.is_empty() || s.stocks.is_empty()),
         Tab::new("Position").flagged(origin_lost),
-        Tab::new("Post"),
     ];
     let picking = match picks.armed {
         Some(Slot::Models { .. } | Slot::Stocks { .. }) => Some(PARTS),
@@ -155,138 +151,58 @@ pub(super) fn show(
                 "Each setup starts from its own stock: what one leaves is not carried to the next.",
             );
         }
-        POSITION => {
+        _ => {
             orientation(ui, &mut d, &mut s.orientation);
             ui.add_space(theme::SPACE_4);
             work_zero::show(ui, &mut d, m, name, &mut s.origin, picks, actions);
         }
-        _ => {}
     }
     d.apply(s);
-    if page != POST {
-        return;
-    }
-    let Some(k) = doc.job.outputs.iter().position(|o| o.includes(name)) else {
-        hint(ui, "No NC program writes this setup, so it is not posted.");
-        if widgets::button(ui, Variant::Secondary, Size::Sm, None, "Post it").clicked() {
-            crate::document::write_new_setup(&mut doc.job, name);
+}
+
+/// Which NC programs write setup `name`, each a link that selects it, and,
+/// where it is generated for more than one machine, which it is shown as
+/// generated for; or that none writes it, with a way to the Outputs group.
+fn written_by(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
+    let writers: Vec<String> = doc.job.outputs_of(name).map(|o| o.name.clone()).collect();
+    let mut go = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        if writers.is_empty() {
+            ui.label(widgets::hint_text(
+                "No NC program writes this setup: tick it in one under ",
+            ));
+            if ui.link("Outputs").clicked() {
+                go = Some(Selection::Outputs);
+            }
+            ui.label(widgets::hint_text("."));
+            return;
         }
-        return;
-    };
-    let Some(output) = doc.job.outputs.get_mut(k) else {
-        return;
-    };
-    let chosen = post(ui, (name, output), (&job_machines, libraries), actions);
-    // A machine of the library or the System ones is copied into the job, as
-    // a tool is, so the job checks with what it was verified with.
-    let machine = match chosen {
-        Some(MachineChoice::NotSaid) => Some(None),
-        Some(MachineChoice::Job(own)) => Some(Some(own)),
-        Some(MachineChoice::Copy(hint, machine)) => Some(Some(doc.adopt_machine(&hint, &machine))),
-        None => None,
-    };
-    if let (Some(machine), Some(o)) = (machine, doc.job.outputs.get_mut(k)) {
-        o.machine = machine;
-    }
-    // How the machine moves: the job's machine itself, whichever setup it is
-    // edited from.
-    let machine = doc.job.outputs.get(k).and_then(|o| o.machine.clone());
-    if let Some(machine) = machine.and_then(|m| doc.job.machines.get_mut(&m)) {
-        ui.add_space(theme::SPACE_4);
-        motion_card(
+        ui.label(widgets::hint_text("Written by "));
+        for (i, w) in writers.iter().enumerate() {
+            if i > 0 {
+                ui.label(widgets::hint_text(", "));
+            }
+            if ui.link(w).on_hover_text("its NC program").clicked() {
+                go = Some(Selection::Output(w.clone()));
+            }
+        }
+    });
+    if let Some(index) = doc.setup_index(name)
+        && doc.job.machines_of(index).len() > 1
+    {
+        let shown = doc
+            .shown_machine(index)
+            .map_or_else(|| "no machine".to_string(), |m| format!("machine '{m}'"));
+        hint(
             ui,
-            m,
-            &mut machine.motion,
-            "Shared by every setup cut on this machine.",
+            &format!("Shown as generated for {shown}: select an NC program to see its machine's."),
         );
     }
-}
-
-/// Setup `name`'s Post tab: NC program `o`, the first that writes it, with
-/// its entry for the setup: the work offset it is cut at, and the NC
-/// program's post, files and the machine it is cut on, one of the job's,
-/// named in `job`, or of `libraries`. Which machine was chosen, if one was.
-fn post(
-    ui: &mut egui::Ui,
-    (name, o): (&str, &mut NcProgram),
-    (job, libraries): (&[String], Libraries<'_>),
-    actions: &mut Vec<PropAction>,
-) -> Option<MachineChoice> {
-    let k = o.setups.iter().position(|s| s.name == name)?;
-    // What each setting shows as changed from, and goes back to: a new NC
-    // program's, and a setup new to it.
-    let new = NcProgram {
-        files: Files::PerSetup,
-        setups: o.setups.clone(),
-        ..NcProgram::new(o.name.clone(), DEFAULT_POST)
-    };
-    let mut d = Defaults::of(&*o, &new);
-    let mut entry = o.setups.get(k)?.clone();
-    let fresh = OutputSetup {
-        file: entry.file.clone(),
-        operations: entry.operations.clone(),
-        posted: entry.posted.clone(),
-        ..OutputSetup::new(name)
-    };
-    let mut de = Defaults::of(&entry, &fresh);
-    let mut chosen = None;
-    let others = o.setups.len() - 1;
-    hint(
-        ui,
-        &if others == 0 {
-            format!("Posted by NC program '{}'.", o.name)
-        } else {
-            format!(
-                "Posted by NC program '{}', with {others} other setup(s): its post, programs and \
-                 machine are theirs too.",
-                o.name
-            )
-        },
-    );
-    form(ui, "setup-post", |ui| {
-        de.row(ui, &topics::WCS, "wcs", |ui| {
-            let offsets: Vec<_> = (54..=59).collect();
-            widgets::select(ui, "wcs", &mut entry.wcs, &offsets, |w| format!("G{w}"));
-        });
-        d.row(ui, &topics::POST, "post", |ui| {
-            let builtin: Vec<String> = camcraft_session::builtin_posts()
-                .map(str::to_string)
-                .collect();
-            widgets::select(ui, "post", &mut o.post, &builtin, String::clone);
-            if widgets::button(ui, Variant::Secondary, Size::Sm, None, "File…")
-                .on_hover_text("a machine profile of your own")
-                .clicked()
-            {
-                actions.push(PropAction::ProfileFile(name.to_string()));
-            }
-        });
-        d.row(ui, &topics::PROGRAMS, "files", |ui| {
-            widgets::select(
-                ui,
-                "programs",
-                &mut o.files,
-                &[Files::PerSetup, Files::PerOperation],
-                |p| files_label(*p).to_string(),
-            );
-        });
-        d.row(ui, &topics::MACHINE, "machine", |ui| {
-            chosen = machine_select(ui, o.machine.as_deref(), job, libraries);
-        });
-    });
-    de.apply(&mut entry);
-    if let Some(e) = o.setups.get_mut(k) {
-        *e = entry;
+    if let Some(selection) = go {
+        doc.selection = selection;
     }
-    d.apply(o);
-    chosen
-}
-
-/// How an NC program's files are written, in plain words.
-fn files_label(p: Files) -> &'static str {
-    match p {
-        Files::PerSetup => "One for the whole setup",
-        Files::PerOperation => "One per operation",
-    }
+    ui.add_space(theme::SPACE_3);
 }
 
 /// Which way the part sits: the model directions that become the machine's Z and X.

@@ -1900,7 +1900,7 @@ fn a_setup_wants_generating_until_it_runs_or_is_left_as_it_is() {
         .add_operation(&setup, StrategySpec::Parallel { angle: 0.0 })
         .unwrap();
     doc.job.setups[0].operations[op].tool = Some("t".into());
-    assert_eq!(doc.wanting_runs(), vec![setup.clone()]);
+    assert_eq!(doc.wanting_runs(), vec![(setup.clone(), None)]);
 
     let seq = start(&mut doc, &setup);
     assert!(doc.wanting_runs().is_empty(), "running");
@@ -1911,14 +1911,18 @@ fn a_setup_wants_generating_until_it_runs_or_is_left_as_it_is() {
     assert_eq!(doc.status(&setup), Status::Stopped);
     assert!(doc.wanting_runs().is_empty(), "stopped where it stands");
     doc.job.setups[0].operations[op].passes.feed += 1.0;
-    assert_eq!(doc.wanting_runs(), vec![setup.clone()], "changed since");
+    assert_eq!(
+        doc.wanting_runs(),
+        vec![(setup.clone(), None)],
+        "changed since"
+    );
 
     let seq = start(&mut doc, &setup);
     doc.finished(seq, Err(SessionError::Refused));
     assert_eq!(doc.status(&setup), Status::Failed);
     assert!(doc.wanting_runs().is_empty(), "failed where it stands");
     doc.resume_generating(&setup);
-    assert_eq!(doc.wanting_runs(), vec![setup], "asked for again");
+    assert_eq!(doc.wanting_runs(), vec![(setup, None)], "asked for again");
 }
 
 /// A run in flight is stopped from the first of its operations changed since
