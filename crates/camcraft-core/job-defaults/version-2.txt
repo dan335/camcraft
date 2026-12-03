@@ -1,6 +1,6 @@
 # The defaults of job format 2
 
-What a job file of format 2 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 297 keys in all may be left out.
+What a job file of format 2 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 301 keys in all may be left out.
 
 Written by `CAMCRAFT_RECORD_DEFAULTS=1 cargo test -p camcraft-core --lib job::defaults`, and held to the code by that test. Never edited by hand: see `crates/camcraft-core/src/job/migrate.rs`.
 
@@ -1286,7 +1286,7 @@ The file:
     name = "o"
     strategy = "face"
 
-Its keys: angle, direction, pass_extension, stock_offset
+Its keys: angle, direction, pass_extension, stock_offset, padding_left, padding_right, padding_front, padding_back
 
 Reads as:
 
@@ -1295,6 +1295,10 @@ Face {
     direction: BothWays,
     pass_extension: None,
     stock_offset: 0.0,
+    padding_left: 0.0,
+    padding_right: 0.0,
+    padding_front: 0.0,
+    padding_back: 0.0,
 }
 
 ## Strategy drill

@@ -157,7 +157,7 @@ only, to what the stock offset grows the footprint by; the stock offset
 stays and still means all round (`strategy::face::faced_area`, which the run
 faces and the app draws). Nought on every side unless given, and left out
 of a job file when nought, so every job already written faces what it faced:
-no held program moved, and the record of format 1's defaults is recorded
+no held program moved, and the record of format 2's defaults is recorded
 anew with the four keys (a setting whose default cuts as files did without
 it: no new format, `job/migrate.rs`). A padding may be negative, to hold a
 side (below); one that leaves nothing across X or Y is refused, naming the
