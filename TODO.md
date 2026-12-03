@@ -1,5 +1,26 @@
 ## todo list by dan for claude
 
+Where a note below says "local main" or names a branch (`cut-analysis`,
+`adaptive-steering`), that work is on `main` now: every decision it names
+went out in a release by 0.15.0, and the history was begun again on
+2026-12-01 as one commit, so commits named before that date name nothing.
+
+## Found 2026-12-01 to 2026-12-03, not yet planned
+
+The three things decision 0075 (NC programs) leaves unsolved.
+
+- **Tool numbers are one per job.** A tool's number is the job's, the same on
+  every machine an NC program posts for. A tool table for each machine, the
+  numbers that machine's changer keeps its tools under, is not designed.
+- **An NC program's folder that differs between computers.** The folder is
+  saved in the job file, relative to it or absolute. Two computers sharing a
+  job whose folders differ need one relative to the job; nothing helps where
+  that cannot be.
+- **After a job is opened again, an out-of-date NC program cannot say which
+  operation changed.** The fingerprint recorded when it was posted says that
+  a setup changed, not what. The app names the operation only for a change
+  made in the session the program was posted in.
+
 ## Foundational changes
 
 From an audit of the whole code on 2026-11-21, asked for after Scallop's
@@ -188,11 +209,29 @@ is reasoned from the code and wants a test or a measurement first.
      the post writes as micron steps about half the time. Taking them out
      moves its programs and its distance from the part, so it is for pocket
      clearing's own review, not done with the planner that found them.
+   - State, 2026-12-03, of the order of work below: 0.12.0 was released
+     with only reviewed operations offered, and releases followed to 0.15.0.
+     Reviewed and offered now: adaptive clearing, the 3D spiral, the grain
+     finish and facing (`camcraft_core::job::REVIEWED`). 3D adaptive is under
+     review as decisions 0066, 0069, 0070, 0072 and 0073 (PROGRESS.md, What is
+     next, item 1). Drilling no longer shows *Largest drop while cutting*: it
+     has none, and a job that sets one cuts with the default. The test carve
+     happened: the owner has cut wood with camcraft's programs on his router
+     since 2026-12-01, and the first cut came out as intended.
    - To do for Scallop, when Dan asks: he thinks it was at a good point a
      while ago and found it "very broken" on 2026-11-24. Its programs for his
      bowl from 0.10.0, 0.11.0 and 0.11.1 are posted and rendered (0.9.0
      refuses the job's newer settings); put them side by side with today's
      and let him say which was right, then revert to it or fix forward.
+   - State, 2026-12-03: the scallop surface (decision 0050) and the 3D
+     spiral (0051) are on main; the 3D spiral now cuts a spiral for each
+     separate piece of ground, so copies of a part on a sheet are finished
+     rather than refused (0051, 2026-12-02). Cut analysis's four stages
+     (0056 to 0059) and the steps longer than the room (0062) are on main.
+     The chips are read on every run in the app; the command line still asks
+     (`--chips`). Load model stage 2b's first half is in (0061); power and
+     force are not. Not established: whether the bowl was measured before and
+     after the helix fix.
    - 2026-11-24, Dan's order of work from here: only operations he has gone
      over are offered (adaptive clearing and the 3D spiral; the list is
      `camcraft_core::job::REVIEWED`), the rest behind a setting until each
@@ -206,7 +245,8 @@ is reasoned from the code and wants a test or a measurement first.
 
 ### Next: safety and the things everything else rests on
 
-2. **A gouge check that does not depend on the stock grid.**
+2. **A gouge check that does not depend on the stock grid.** DONE (decision
+   0045, released in 0.11.1); one point open, below.
    - Today: the only gouge check on cutting moves (CC107) compares the
      simulated stock with the part, and its allowance is tolerance + smoothing
      + the grid's cell size (`run/mod.rs:185`, `run/pitch.rs`). On a full sheet
@@ -264,6 +304,9 @@ is reasoned from the code and wants a test or a measurement first.
      named apart from it, so Flat no longer cuts a ring at a dome's crown
      while roughing keeps its level there. Open: a top is still found from a
      nearly level triangle; the true rule is the part's local highest places.
+     State, 2026-12-03: stages 1, 2 and 3 are done (decision 0044, on main);
+     next is rolling over a sharp edge in the drop, surveyed (PROGRESS.md,
+     What is next, item 14).
 
 4. **A toolpath made of passes that know what they are.**
    - Today: `Toolpath` is a flat list of moves (`path/toolpath.rs`). A pass is
@@ -304,6 +347,9 @@ is reasoned from the code and wants a test or a measurement first.
      in one place is still two pieces: joined into one it
      cut worse (two more lifts on the held Scallop band), since where rings
      begin was chosen before the trim. That belongs to item 8.
+     State, 2026-12-03: stages 0, A1, A2 but for Scallop, B and C are done
+     (decision 0046, on main); next is D, the joins saying what they are, and
+     Scallop saying what its passes are (PROGRESS.md, What is next, item 4).
 
 ### Then: the engine's core questions
 
@@ -337,6 +383,11 @@ is reasoned from the code and wants a test or a measurement first.
      itself wants one more answer first: a level move's first touch with
      what is above its level, apart from what it rests on. Readers after
      that, each measured as these were.
+     State, 2026-12-03: that answer is built. A level move can ask where the
+     part first rises above the tool, what it stands on left out, and the
+     tool surface (decision 0050) reads it for every level vertex, as Scallop's
+     rings and the 3D spiral do round a wall (decision 0049). Next, the fourth
+     reader, Scallop's search for a wall (PROGRESS.md, What is next, item 5).
 
 6. **One general tool, described once.**
    - Today: a cutter is a bullnose or a cone, each with its own exact
@@ -423,6 +474,9 @@ is reasoned from the code and wants a test or a measurement first.
     many settings left out are worked out when the job runs (a ramp feed
     from the cutting feed, lead sizes from the tool, a drill's angle), by
     code the snapshot does not see.
+    State, 2026-12-03: the job file is format 2 (decision 0075, NC
+    programs); a format-1 file is read through one step, and format 2's
+    defaults are recorded beside format 1's.
 11. **One description of each setting.** A setting is written by hand in about
     ten places (the file, defaults, validation twice, the engine's parameters,
     the panel, help, the docs). Change: one declared entry a setting, the rest
@@ -441,9 +495,19 @@ is reasoned from the code and wants a test or a measurement first.
     changer or the table; the rapid rate is a constant in the app; fixtures
     have nowhere to live. Change: one machine a setup, read by the checks, the
     time estimate and the post. Sure: high.
+    State, 2026-12-03, part done: a machine says how it moves (top speeds,
+    accelerations, junction deviation; decision 0053) and the fastest feed a
+    program may ask (0070); a library of machines holds each one's spindle,
+    nose and whether its tools have holders of their own (0055); and the
+    machine is an NC program's, not a setup's, a setup generated once for
+    each machine that cuts it (0075). Not yet: travel, spindle limits, the
+    table, fixtures.
 14. **A program for a setup, and controller differences as data.** One
     operation is one program, each with its own start and end; a controller
     that differs in more than formatting needs code. Sure: medium to high.
+    State, 2026-12-03: a program for a setup is done, the tool changed inside
+    it (decision 0074), and since 0075 it is an NC program's `files`.
+    Controller differences as data: not established.
 15. **Proof of identical output.** DONE on local main 2026-11-21 (decision
     0043): a run works on the threads it is given, each determinism test
     really runs on one thread and on eight, whole programs of three jobs are
@@ -461,6 +525,11 @@ is reasoned from the code and wants a test or a measurement first.
     after meshing; it refuses some parts below 0.04 mm. Evaluate a
     permissively licensed kernel, and keep the kernel's model with the part
     (item 3 needs it). Sure: medium.
+    State, 2026-12-03: STEP import is ogeom 0.11.5, pure Rust, its last
+    release under MIT or Apache-2.0 (decision 0001); each face keeps its
+    surface and each edge its curves (decision 0044). Fine tolerances hold to
+    0.01 mm since ogeom 0.11; a user's part is still refused at 0.005 mm and
+    finer (PROGRESS.md, Open questions).
 
 ### Sound: leave alone
 
@@ -477,3 +546,9 @@ units only on display.
 is about safety and is small, 15 because every later change is proved by it.
 Then 3 and 4, which most of the rest build on. 5 and 6 before 7. 8 and 9 after 4 and 5.
 The items round the engine can go in between, 10 and 15 first.
+
+State, 2026-12-03: 2, 10 and 15 are done; 3 and 4 are done but for the
+points their notes leave open; 1 is done another way for Scallop (decision
+0050); 5 has its answers built and readers to come; 13 and 14 are part
+done. 6, 7, 8, 9, 11 and 16 have no decision record yet, and engine
+warnings are still free text; how far 12 has gone is not established here.
