@@ -1,10 +1,10 @@
 # 0075 — NC programs: what is a machine's is kept apart from what is cut
 
-**Status:** decided, 2026-12-02: the owner settled the model and the job
-format. Underneath (the job format, the run, posting, the fingerprint and the
-command line) is done; the app's Output group and its panel are the next part
-and are not done yet. No program a job already posts moves. · **Milestone:**
-0.15.0
+**Status:** decided, 2026-12-02: the owner settled the model, the job format
+and the app's part of it. Done: the job format, the run, posting, the
+fingerprint and the command line, and the app's Outputs group, its panel,
+posting by itself and results for each machine. No program a job already posts
+moves. · **Milestone:** 0.15.0
 
 ## Question
 
@@ -107,6 +107,67 @@ writes each NC program into its own folder and records what it wrote;
 are as before (a program written with `--profile` is not its NC program's,
 and nothing is recorded).
 
+**A file name typed** for a setup may hold letters, digits, `-` and `_`,
+which every system's files and every post's comments hold; one left out is
+the setup's name with anything else made `-`, as programs were always named,
+so no program named after a setup moves.
+
+## In the app
+
+**The tree has no row for the job.** Its roots are Models, Stocks, Setups and
+Outputs. The job's row was the only way to the job's panel (its file,
+tolerance and tools), so a click on the tree's empty space selects the job,
+and with nothing selected the panel is the job's.
+
+**Outputs** holds the NC programs: added, removed, copied, renamed and moved
+up and down, each an edit to undo named as the others are (*add NC program
+masso 2*, *post of NC program router*); a setup or an operation renamed or
+removed is carried through them as part of that edit. Each has a dot by the
+fingerprint's rule: filled in the Ok colour when every setup it writes has
+`posted` equal to its fingerprint now, hollow in the Warn colour when one
+differs, hollow in the border's colour when none has one, a spinner while its
+files are written. Under the pointer it says which, and, out of date, what
+changed where it can be told: from the job as it was written in this session,
+the first operation that changed, or the NC program's settings, the
+tolerance, the setup, or what it is made from; across sessions only which
+setup. The fingerprint is worked out again when the job changes and every two
+seconds besides, each model file read again only where its size or date has
+changed, so a file changed on disk is seen without reading every file every
+frame.
+
+**Its panel** has its name; where it stands, with Post (greyed with the
+reason where it cannot be written) and Show in folder; its post, machine
+(with how it moves, as a setup's Post tab had), folder, programs and *Post
+automatically*; and every setup of the job, ticked where it writes it, with
+its work offset, file name and operations, all or ticked one by one. A new
+job has one NC program, named after its post, beside the job; a setup added
+is ticked in every NC program that wrote every other setup, and in none else,
+and the setup's panel says in a line which NC programs write it, each a link,
+or that none does, with a link to Outputs. The setup's Post tab, the Setup
+menu's Post… and Post all…, and the folder asked for each time are gone: what
+they edited and did is the NC program's.
+
+**Posting from the app** writes an NC program's files into its own folder
+and records `posted` in the job, as `camcraft job --post` does. That changes
+the job, which then wants saving, but it is no edit to undo: it is recorded in
+the jobs kept to undo and redo to as well, so undoing an edit made after it
+comes back to green, and no result goes out of date (what a run is made from
+does not include it). An NC program with *Post automatically* writes itself
+once every setup it writes has been generated for its machine and passed its
+checks, and it is out of date or not output: noted in the log, never where a
+check failed, never with a question; one whose writing failed waits until the
+job changes.
+
+**Results for each setup and machine.** A setup is generated once for each
+machine among the NC programs that write it, each run kept apart, so an NC
+program on a second machine is posted from its own machine's run. The view,
+the checks, playback and Analyze show the selected NC program's machine's run
+where it writes the setup, else the first NC program's; the tree says which
+beside the setup where there is more than one, and the setup's dot is the
+worst of its runs. A run is out of date by what it was made from for its own
+machine, so changing one NC program's machine leaves another machine's
+results as they were.
+
 ## What was considered
 
 - **An Output inside each setup.** It keeps one machine per setup, which is
@@ -131,12 +192,9 @@ and nothing is recorded).
 - **A folder that differs between computers.** An NC program's folder is
   relative to the job or absolute; a job shared between computers whose
   folders differ needs one relative to it.
-- **The app** (handover B): the Output group in the tree with each NC
-  program's indicator, its panel, its edits and undo, posting automatically,
-  and results kept for each machine. Until then the app shows a setup as
-  generated for the machine of the first NC program that writes it, its Post
-  tab edits that NC program, and Post… and Post all… write each setup through
-  it into the folder asked for, recording nothing.
+- **What changed, across sessions.** The fingerprint says that a setup
+  changed, not what: the app names the operation only for what was written in
+  the same session.
 
 Amends [0074](0074-one-program-for-a-setup.md) (one file or one for each
 operation is an NC program's `files`, not a setup's `programs`) and

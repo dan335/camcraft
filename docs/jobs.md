@@ -1902,9 +1902,8 @@ A part of one copy is named alone; a copy left out says why (*there is no room
 left for it*, or *it does not fit inside the border at any turn it may take*).
 A sheet that cannot be arranged stops the run, saying why.
 The app's Post goes through the same code (`camcraft_session::plan_posting`), so
-the two write the same files under the same names. For now the app posts each
-setup through the first NC program that writes it, into a folder it asks for,
-and records nothing.
+the two write the same files under the same names, each NC program into its own
+folder, and record what was written as `--post` does.
 
 `post` writes a single finishing operation described with flags (`camcraft post --help`):
 any 3D finishing strategy that needs no picks, `--strategy parallel` unless another
@@ -1978,18 +1977,20 @@ posted = "9f2c…"
   that was made, or `"per-setup"`, one for the whole setup
   ([One program per setup or per operation](#one-program-per-setup-or-per-operation)).
 - `auto` (off): whether the app posts it as soon as every setup it writes has
-  been generated and passed its checks. The app does not do this yet.
+  been generated for its machine and passed its checks, and the job has
+  changed since it was written, or it never was. Never where a check failed.
 - `[[output.setup]]`, each setup it writes, in order:
   - `name`, a setup of the job, listed once;
   - `wcs` (54), the work offset it is cut at on this machine, 54 to 59;
-  - `file`, what its files are named after (letters, digits and `-`); the
-    setup's name where left out, each character but a letter, a digit or `-`
-    made `-`. Two setups' files may not be named alike in one folder;
+  - `file`, what its files are named after (letters, digits, `-` and `_`);
+    the setup's name where left out, each character but a letter, a digit or
+    `-` made `-`, so a program named after a setup is named as it always was.
+    Two setups' files may not be named alike in one folder;
   - `operations`, the operations it writes, by name, in the setup's order
     whatever the order here; every operation where left out, those added later
     too;
-  - `posted`, written by `camcraft job --post`: the fingerprint of what decided
-    its files when they were written.
+  - `posted`, written by `camcraft job --post` and the app's Post: the
+    fingerprint of what decided its files when they were written.
 
 **What decides a setup's files** is fingerprinted, a SHA-256 over it written
 out canonically: the NC program's post (a profile file by its content), its

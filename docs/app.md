@@ -48,7 +48,8 @@ Cancel: rfd, which shows the dialog, answers both alike.
 The window is the job's tree on the left, the properties panel beside it, the view,
 and the transport under the view. The Add menu adds models, stocks, setups and
 operations; View opens the log and the checks in their own windows; the Setup menu
-posts. Operations are in three groups, in the Add menu and
+generates. Programs are written from the tree's Outputs group
+([Posting](#posting)). Operations are in three groups, in the Add menu and
 a setup's right-click menu alike: 2D (face, 2D adaptive clearing, pocket,
 profile, slot, trace, thread, bore, circular, engrave, 2D chamfer), 3D
 (adaptive clearing, pocket clearing, then parallel, scallop, 3D spiral,
@@ -69,13 +70,39 @@ implemented yet* under the pointer; nothing is there now.
 
 ## The tree
 
-Models, Stocks and Setups, each setup with its operations.
+Four groups: Models, Stocks, Setups, each setup with its operations, and
+Outputs, the job's NC programs, each with the setups it writes and the work
+offset of each ([decision 0075](decisions/0075-nc-programs.md)). There is no
+row for the job itself: a click on the tree's empty space, below its last
+row, selects the job, and with nothing else selected the panel is the job's
+(its file, tolerance and tools).
 Each setup and each operation has its own status dot (not run, running with
-progress, verified, warnings, refused, out of date, turned off). Right-click adds,
+progress, verified, warnings, refused, out of date, turned off). A setup cut on
+more than one machine (its NC programs name more than one) is generated once for
+each; its dot is whichever of its runs asks most to be looked at, and beside it
+the tree says which machine's run the view shows (*on router*). Right-click adds,
 duplicates, moves up or down, removes, and turns an operation off or on; a model
 not found can be found elsewhere. Operations drag to a new place, in their setup
 or another. Selecting a setup shows all its toolpaths, an operation only its
 own.
+
+Each NC program has a dot of its own: filled in the Ok colour when it has
+been output and the job still makes what was written, hollow in the Warn
+colour when the job has changed since, hollow in the border's colour when it
+has not been output yet, and a spinner while its files are written. Under the
+pointer it says which, and, out of date, what changed where that can be told
+(*operation 'finish' of 'top' has changed since it was output*). It is about
+the job, not the files on disk, and is kept in the job file, so it is still
+green when the job is opened again if nothing changed. Right-click an NC
+program to post it, show its folder, duplicate it, move it up or down, or
+delete it; right-click Outputs to add one or post them all. Renaming or
+deleting a setup or an operation carries through the NC programs that write
+it, as part of the same edit.
+
+Which machine's run of a setup the view, the checks, playback and Analyze show:
+the selected NC program's, where it writes the setup, else the first NC
+program's that writes it. Changing one NC program's machine leaves another
+machine's results as they were.
 
 Removing a model removes it however it is used: it is taken out of every setup
 that machines it, with every pick on it (faces, edges and surface groups'
@@ -98,8 +125,8 @@ another post for the NC program that writes it, changes no path, so the paths
 stay; the setup is out of date until it is generated again, since its checks
 depend on those. Another machine for that NC program is generated again, since
 the machine can change the moves. Its work offset and how its programs are
-written (on the Post tab, its NC program's) change nothing it cut and leave it
-up to date: Post writes them as the NC program says now.
+written (its NC program's) change nothing it cut and leave it up to date: Post
+writes them as the NC program says now.
 
 An arranged sheet is laid out again, off the window's thread, whenever one of
 its settings or parts changes, or a part's model loads or is turned or scaled;
@@ -115,7 +142,8 @@ finds its layout at once.
 ## Properties
 
 The properties panel only edits; what the tree and its menus do is not repeated in
-it.
+it. With nothing selected it is the job's: its file, its tolerance and the tools
+in it.
 
 - **Model**: its file, units for an STL, and its transform: position, rotation
   and scale, uniform unless unticked, with a reset back to where the file puts
@@ -197,33 +225,43 @@ it.
   - *Position*: orientation (the 24 square ways, with Turn over) and work zero,
     chosen from a small top view of the box with a height, or picked on the part,
     with its offset folded away.
-  - *Post*: the first NC program that writes the setup
-    ([decision 0075](decisions/0075-nc-programs.md)), named above its rows:
-    the setup's work offset there, and the NC program's machine profile,
-    Programs (*One for the whole setup*, every operation in one file with the
-    tool changed inside it, or *One per operation*) and machine, which are
-    every setup's it writes. A job made new in the app has one NC program,
-    for Masso, one for the whole setup, and a setup added is written by the
-    job's first; a setup no NC program writes has *Post it*. The setup is
-    generated for that NC program's machine, whose spindle nose
-    holds a tool without a holder of its own. Its list has *Not said*, then
-    under a heading each the job's own machines, the person's machine library
-    and the System machines; one from the library or the System ones is
-    copied into the job when chosen, as a tool is (see
-    [Machine library](#machine-library)).
-    Under it, the machine's *Motion*, how it moves, which every setup cut on
-    that machine shares: until it is given, times are length over feed, and it
-    is given by starting from a kind of machine. The kinds are laid out to
-    compare, lightest built first: a light router driven by belts, a router
-    driven by lead screws, a fast gantry router with ball screws, and a heavy
-    cast-iron router with ball screws, each with machines of the kind as
-    examples, its top speed and acceleration across and in Z in the app's
-    units, where its figures come from, and **Start from these**. Its
-    figures fill the fields: each axis's *Top speed* and *Acceleration* and
-    the *Junction deviation*, to be replaced with the machine's own, from its
-    controller's axis settings ([jobs.md](jobs.md#how-a-machine-moves));
-    while they are still the kind's, the card says which kind they started
-    from. The cross takes it away again.
+  Above the tabs, a line names the NC programs that write it, each a link to
+  its panel, or says that none does, with a link to Outputs; and, where it is
+  cut on more than one machine, which machine's run the view shows.
+- **NC program**: everything of one machine
+  ([decision 0075](decisions/0075-nc-programs.md)). Its name; where it stands,
+  with **Post**, which writes its programs into its folder and is greyed
+  with the reason under the pointer where it cannot (a setup not generated
+  for its machine, or out of date; a job not saved, whose folder is found
+  from it), and **Show in folder**. Then its *Post*, a built-in profile or
+  **File…** for a profile of your own; its *Machine*, whose spindle nose
+  holds a tool without a holder of its own: its list has *Not said*, then
+  under a heading each the job's own machines, the person's machine library
+  and the System machines; one from the library or the System ones is copied
+  into the job when chosen, as a tool is (see
+  [Machine library](#machine-library)); its *Folder*, beside the job file
+  unless **Choose…** puts it elsewhere; its *Programs*, one for each setup
+  (every operation in one file with the tool changed inside it) or one for
+  each operation; and *Post automatically*. Under them, each setup of the job,
+  ticked where it writes it, with the *Work offset* it is cut at on this
+  machine, its *File name* (letters, digits, `-` and `_`; left empty, the
+  setup's own name) and its *Operations*: *All*, those added later too, or
+  ticked one by one. A job made new in the app has one NC program, `masso`,
+  one program for each setup, beside the job; a setup added is ticked in
+  every NC program that writes every other setup, and in none else.
+  Under the rows, the machine's *Motion*, how it moves, which every NC
+  program cut on that machine shares: until it is given, times are length
+  over feed, and it is given by starting from a kind of machine. The kinds
+  are laid out to compare, lightest built first: a light router driven by
+  belts, a router driven by lead screws, a fast gantry router with ball
+  screws, and a heavy cast-iron router with ball screws, each with machines
+  of the kind as examples, its top speed and acceleration across and in Z in
+  the app's units, where its figures come from, and **Start from these**. Its
+  figures fill the fields: each axis's *Top speed* and *Acceleration* and the
+  *Junction deviation*, to be replaced with the machine's own, from its
+  controller's axis settings ([jobs.md](jobs.md#how-a-machine-moves)); while
+  they are still the kind's, the card says which kind they started from. The
+  cross takes it away again.
 - **Operation**, on tabs: *Tool* (the tool and its feeds and speeds), *Geometry*
   (the machining boundary: the stock, the part's bounding box or silhouette,
   or picked faces and edges; *Tool position* against it; an additional
@@ -530,15 +568,22 @@ in the Show panel, and work the same way.
 
 ## Posting
 
-**Post {setup}…** and **Post all…** write the same programs, names and folder
-layout as `camcraft job --out`, all setups or none, from results that are up to
-date, into a folder chosen in the system's folder dialog, which starts in the
-folder last posted into. They replace files of the same names without asking,
-and a setup that failed a check is posted only after ticking "I know why" and
-pressing Post anyway. Each setup is written through the first NC program that
-writes it, as its Post tab shows, one file for the whole setup or one per
-operation, and the menu item's hover says which. Nothing is recorded as
-posted yet.
+Programs are written by NC program, from the Outputs group: an NC program's
+**Post** (on its panel or its right-click menu), or **Post all** on Outputs.
+Each writes the same programs, under the same names, into its own folder, as
+`camcraft job --post` does, from each setup's run for its machine, which must be
+generated and up to date: all of an NC program's setups or none. An NC program
+replaces its own files without asking; a setup that failed a check is posted
+only after ticking "I know why" and pressing Post anyway. What was written is
+recorded in the job (each setup's `posted`), which turns its dot green: the job
+then wants saving, but recording is no edit to undo, and no result goes out of
+date. An edit undone back to what was posted is green again.
+
+An NC program with *Post automatically* ticked writes itself as soon as every
+setup it writes has been generated for its machine and passed its checks, and
+the job has changed since it was last written, or it never was; the log says
+so. It never writes where a check failed, and never asks: one that would need
+asking, or whose writing failed, waits until the job changes.
 
 ## The view
 
@@ -842,12 +887,12 @@ edited on the right, on tabs:
   and where its figures are from. Beside them it is drawn holding a bit (6 mm,
   25 mm out; 1/4 in, 1 in out in inches), on a tool changer in a built-in
   holder of its taper, for scale.
-- *Motion*: how it moves, started from a kind of machine as on a setup's
-  Post tab.
+- *Motion*: how it moves, started from a kind of machine as on an NC
+  program's panel.
 
-A setup takes a copy of the machine it is cut on into its job: a change in the
-library reaches a job only when the machine is chosen for it again, and the
-job's copy is what its Post tab edits. Machines are few, so they are in no
+An NC program takes a copy of the machine it is cut on into its job: a change
+in the library reaches a job only when the machine is chosen for it again, and
+the job's copy is what its panel edits. Machines are few, so they are in no
 folders.
 
 ## Themes

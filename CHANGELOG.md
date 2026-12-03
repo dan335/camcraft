@@ -39,9 +39,17 @@ the same notes at more length.
   folder and records in the job file what it wrote, so whether its programs
   are still what the job makes is known whenever the job is opened; `--out
   DIR` writes them all into one folder and records nothing; `--output NAME`
-  keeps to one NC program. In the app, a setup's Post tab edits the first NC
-  program that writes it, and Post… and Post all… write each setup through it;
-  the app's own place for NC programs comes next
+  keeps to one NC program. In the app, the tree's Outputs group holds them:
+  each with a dot, green once output and still what the job makes, amber once
+  the job has changed since, grey before it is output, saying under the
+  pointer what changed; a panel for its post, machine, folder, programs,
+  posting by itself, and the setups it writes, each with its work offset,
+  file name (`_` allowed) and operations; and Post, which writes its programs
+  into its folder and records them, so the dot is still green tomorrow. A
+  setup cut on two machines is generated for each, and the view shows the
+  selected NC program's. The tree has no row for the job any more: a click on
+  its empty space shows the job's panel. The setup's Post tab and the Setup
+  menu's Post… and Post all… are gone
   ([decision 0075](docs/decisions/0075-nc-programs.md)).
 - **A 3D spiral over several parts cuts a spiral for each.** Where the ground
   above the Bottom is in separate pieces, as two copies of a part on an

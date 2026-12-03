@@ -43,14 +43,7 @@ of work are [not planned](#not-planned).
 
 Roughly in the order they matter:
 
-1. **NC programs in the app**
-   ([decision 0075](docs/decisions/0075-nc-programs.md)): underneath is done,
-   job format 2, a setup generated for each machine, posting by NC program,
-   the fingerprint and `camcraft job --post`. Next, the app's Output group:
-   each NC program with its indicator (current, out of date, not output),
-   its panel, its edits and undo, posting automatically, and results kept
-   for each machine.
-2. **Adaptive clearing without hacks**
+1. **Adaptive clearing without hacks**
    ([decision 0066](docs/decisions/0066-adaptive-clearing-without-hacks.md)):
    every guard, cap and fallback replaced by what it stands for, measured
    on made-up parts built to provoke each. Stage 1 is done: each is counted
@@ -85,7 +78,7 @@ Roughly in the order they matter:
    steers where the load cannot be had, beside material thinner than the
    load, where steered by the width passes go round on the spot and leave
    crumbs, accepted or rejected by the scorecard.
-3. **Scallop on a view of the part along the surface**
+2. **Scallop on a view of the part along the surface**
    ([decision 0042](docs/decisions/0042-a-view-of-the-part-along-the-surface.md)):
    a triangle mesh of where the tool rests, its edges about a pitch long
    along the surface, in four stages. Stages A and B are done: a line of the
@@ -107,7 +100,7 @@ Roughly in the order they matter:
    time the surface takes to build; a zone measured from every edge of it
    (stage D1); and, on evidence only, vertices on the surface's creases, a
    slot the tool barely fits and the heat method.
-4. **The 3D spiral**
+3. **The 3D spiral**
    ([decision 0051](docs/decisions/0051-one-spiral-that-follows-the-edges.md)):
    one continuous spiral over the part, its turns following the edges and
    ovals round the middle of a floor, the stepover a maximum. It is in the
@@ -121,7 +114,7 @@ Roughly in the order they matter:
    floor whose deep places a channel narrower than the tool joins refused
    rather than cut in pieces, floors with two peaks, and parts nearer than
    the tool's diameter, whose ground is one piece round both.
-5. **A toolpath made of passes that know what they are**
+4. **A toolpath made of passes that know what they are**
    ([decision 0046](docs/decisions/0046-passes-that-know-what-they-are.md)):
    each pass saying whether it is closed, how it lies, which side its
    material is on and which area it is in, so ordering, linking, tabs, trims
@@ -141,7 +134,7 @@ Roughly in the order they matter:
    its pass starts clear of the part, and is come down to at rapid onto its R
    plane, every hole called from the same R as the first. Next, D, the joins
    saying what they are, and Scallop saying what its passes are.
-6. **Readers of where and how the tool touches**
+5. **Readers of where and how the tool touches**
    ([decision 0049](docs/decisions/0049-where-and-how-the-tool-touches.md)):
    the drop now says the point it touches, which of a face, edge or corner,
    the normal there and where the tool is held twice, and a straight move
@@ -160,7 +153,7 @@ Roughly in the order they matter:
    the 3D spiral reads round a wall, as the ground's classes read what holds
    the tool at a drop.
    Next, the fourth, Scallop's search for a wall, with the work there.
-7. **Slot clearing tried on the machine**
+6. **Slot clearing tried on the machine**
    ([decision 0052](docs/decisions/0052-open-an-area-along-its-middle.md)):
    adaptive clearing goes into a closed area along a slot down its middle,
    round it in a channel, and clears out from it: on a user's bowl the
@@ -169,7 +162,7 @@ Roughly in the order they matter:
    has been cut with it. Next, on evidence from cutting: the depth a lap;
    then a pocket spiral of the pocket's own shape, so its ends need no
    passes across and moves back.
-8. **The tool's load at the speed the machine reaches**: a model of the chip
+7. **The tool's load at the speed the machine reaches**: a model of the chip
    each tooth takes, in stages. Stage 1 is done: a machine may say how it moves,
    and each move's speed and time on it are planned
    ([decision 0053](docs/decisions/0053-how-a-machine-moves.md)). Stage 2a is done: the
@@ -194,10 +187,10 @@ Roughly in the order they matter:
    a user's own window, from test cuts where a user makes them; and
    pocket clearing's micron-long steps, which the planner takes for corners
    and the chips for stops.
-9. **Cut on a machine.** See [Before the first cut](#before-the-first-cut).
-10. **Fixtures on the setup**: clamps and jigs as a setup's own, planned on
+8. **Cut on a machine.** See [Before the first cut](#before-the-first-cut).
+9. **Fixtures on the setup**: clamps and jigs as a setup's own, planned on
    their own, rather than as surfaces each operation avoids.
-11. **3D finishing's links past a face avoided**: the pieces a face avoided
+10. **3D finishing's links past a face avoided**: the pieces a face avoided
    cuts are now plunged onto, and taken the nearest next by Parallel and
    Spiral
    ([decision 0034](docs/decisions/0034-entries-and-order-of-the-finishes-over-the-part.md)),
@@ -208,33 +201,33 @@ Roughly in the order they matter:
    the rings climbing an off-centre pocket's rim, as before zones, where
    the zones round it cannot all close their rings, until a zone is measured
    from every edge of it ([decision 0039](docs/decisions/0039-scallop-zones-at-a-sharp-rim.md)):
-   what item 3's stage D1 is for. The blended rings nearest where the tool
+   what item 2's stage D1 is for. The blended rings nearest where the tool
    leaves the part no longer bob
    ([decision 0050](docs/decisions/0050-the-tool-surface-from-exact-crossings.md)).
-12. **Surface groups for roughing**: deciding what adaptive and pocket clearing
+11. **Surface groups for roughing**: deciding what adaptive and pocket clearing
    should do with a face machined or avoided, then doing it.
-13. **A volumetric stock**, so what a top setup leaves carries to a flipped
+12. **A volumetric stock**, so what a top setup leaves carries to a flipped
    bottom one.
-14. **Exact slicing of the offset surface** for Z-level work
+13. **Exact slicing of the offset surface** for Z-level work
    ([decision 0003](docs/decisions/0003-grids-only-for-stock.md)).
-15. **Exact shapes from the B-rep**, rather than fitted to the tessellation's
+14. **Exact shapes from the B-rep**, rather than fitted to the tessellation's
    points: a STEP model carries them, and snapping, describing, holes,
    bores, threads, level circles and arcs, picked edges and the part's
    flats read them; rolling over a sharp edge in the drop is next, surveyed
    ([decision 0044](docs/decisions/0044-exact-shapes-from-the-kernel.md),
    stage 3).
-16. **The grid check as material only**: once CC112 has run on real jobs, CC107
+15. **The grid check as material only**: once CC112 has run on real jobs, CC107
     could stop failing a program and only show the material; and a declared
     cut's own faces added to the part as meant, so a cut below the middle of a
     wide chamfer is found too
     ([decision 0045](docs/decisions/0045-a-gouge-check-on-the-part-itself.md)).
-17. **The defaults worked out as a job runs, recorded**
+16. **The defaults worked out as a job runs, recorded**
    ([decision 0047](docs/decisions/0047-a-saved-job-keeps-its-meaning.md)):
    what a setting left out stands for when it is worked out from the tool,
    the strategy or another setting (the ramp feed, leads a tenth of the
    tool), gathered into one place and held as format 1's other defaults are,
    with one description of each setting.
-18. The work offset manager in the toolbar; tool libraries that carry holders;
+17. The work offset manager in the toolbar; tool libraries that carry holders;
    tapered ball mills.
 
 ## 2D operations
@@ -380,7 +373,7 @@ operations.
 | Arcs and helices in the program          | done        | `G2`/`G3` in `G17`, `G18` and `G19`. |
 | Every program read back before writing   | done        | Read as a controller would, and held to its path. |
 | Several operations in one program        | done        | An NC program's `files`: one per operation (what a file that does not say gets), or one for the whole setup with the tool changes inside it (what a job made new in the app gets). Between two operations the tool always goes straight up clear; the one program is read back as each operation's own is, and each operation's motion in it is held to its own program's ([0074](docs/decisions/0074-one-program-for-a-setup.md)). |
-| NC programs                              | partial     | One for each machine a job is cut on (`[[output]]`, job format 2): its post, machine, each setup's work offset, folder and file names, the setups and operations it writes; a setup generated once for each machine among them; `camcraft job --post` writes each into its folder and records a fingerprint of what decided its files, `--out` all into one folder, `--output` one; a format-1 file read as NC programs, posting what it posted ([0075](docs/decisions/0075-nc-programs.md)). Not yet: the app's Output group, each NC program's indicator, posting automatically; the app shows a setup for the first NC program's machine. |
+| NC programs                              | partial     | One for each machine a job is cut on (`[[output]]`, job format 2): its post, machine, each setup's work offset, folder and file names, the setups and operations it writes; a setup generated once for each machine among them; `camcraft job --post` writes each into its folder and records a fingerprint of what decided its files, `--out` all into one folder, `--output` one; a format-1 file read as NC programs, posting what it posted. In the app, an Outputs group: each NC program's dot (current, out of date, not output), its panel, posting that records what it wrote, posting by itself, and a setup generated for each machine ([0075](docs/decisions/0075-nc-programs.md)). Not yet: tool numbers for each machine; passes shared between machines. |
 
 ## App
 
