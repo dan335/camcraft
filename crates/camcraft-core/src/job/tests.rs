@@ -115,11 +115,13 @@ tool = "t"
 fn a_job_round_trips() {
     let mut j = sample();
     j.stocks.push(StockDef {
+        expressions: Default::default(),
         name: "plate".into(),
         material: None,
         spec: StockSpec::FixedBox(FixedBox::at([-5.0, -5.0, -12.5], [110.0, 60.0, 25.0])),
     });
     j.models.push(ModelDef {
+        expressions: Default::default(),
         box_size: None,
         name: "stl".into(),
         path: "../meshes/other.stl".into(),
@@ -145,6 +147,7 @@ fn a_job_round_trips() {
         offset: [0.0, 0.0, -1.5],
     };
     j.stocks.push(StockDef {
+        expressions: Default::default(),
         name: "board".into(),
         material: None,
         spec: StockSpec::FixedBox(FixedBox {
@@ -339,6 +342,7 @@ fn nc_programs_follow_their_setups() {
 fn a_fixed_box_is_written_with_a_place_on_each_axis() {
     let mut j = sample();
     j.stocks.push(StockDef {
+        expressions: Default::default(),
         name: "board".into(),
         material: None,
         spec: StockSpec::FixedBox(FixedBox::centred([10.0, 10.0, 10.0])),
@@ -552,6 +556,7 @@ fn a_fixed_box_without_a_place_on_each_axis_is_refused() {
 fn a_fixed_box_is_checked() {
     let mut j = sample();
     j.stocks.push(StockDef {
+        expressions: Default::default(),
         name: "board".into(),
         material: None,
         spec: StockSpec::FixedBox(FixedBox {
@@ -654,6 +659,7 @@ fn a_stocks_material_is_checked() {
     assert!(matches!(with(askew), Err(JobError::BadValue { .. })));
     j.stocks[0].material = Some(maple);
     j.stocks.push(StockDef {
+        expressions: Default::default(),
         name: "board".into(),
         material: None,
         spec: StockSpec::FixedBox(FixedBox::centred([10.0, 10.0, 10.0])),
@@ -1255,6 +1261,7 @@ fn a_bad_orientation_is_refused() {
 fn a_setup_needs_the_models_its_stock_is_around() {
     let mut j = sample();
     j.models.push(ModelDef {
+        expressions: Default::default(),
         box_size: None,
         name: "fixture".into(),
         path: "fixture.step".into(),
@@ -1657,6 +1664,7 @@ fn renaming_a_model_carries_its_picks() {
 fn renaming_a_model_carries_its_setups_and_stocks() {
     let mut j = picked();
     j.stocks.push(StockDef {
+        expressions: Default::default(),
         name: "board".into(),
         material: None,
         spec: StockSpec::FixedBox(FixedBox {
@@ -1665,6 +1673,7 @@ fn renaming_a_model_carries_its_setups_and_stocks() {
         }),
     });
     j.stocks.push(StockDef {
+        expressions: Default::default(),
         name: "around".into(),
         material: None,
         spec: StockSpec::AroundModels {
@@ -2292,7 +2301,7 @@ fn a_thread_mill_is_a_tooth_on_a_neck() {
     let v = |name: &str, tool: &ToolSpec| op.expression_value(name, Some(tool), 0.01);
     assert_eq!(
         v("tool_threadPitch", &t),
-        Some(crate::job::expr::Value::Number(1.75))
+        Some(crate::job::expr::Value::length(1.75))
     );
     assert_eq!(
         v("tool_type", &t),

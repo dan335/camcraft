@@ -34,6 +34,7 @@ fn on_a_sheet(size: [f64; 3]) -> Job {
     let mut sheet = Arranged::new(size);
     sheet.parts = vec![SheetPart::of("a"), SheetPart::of("b")];
     job.stocks = vec![StockDef {
+        expressions: Default::default(),
         name: "sheet".into(),
         material: None,
         spec: StockSpec::Arranged(sheet),

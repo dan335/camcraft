@@ -228,11 +228,11 @@ pub enum JobError {
         /// Which tool it asked for.
         tool: String,
     },
-    /// A setting's expression could not be worked out.
-    #[error("operation '{operation}': {setting}'s expression cannot be worked out: {message}")]
+    /// A setting's formula could not be worked out.
+    #[error("{of}: {setting}'s expression cannot be worked out: {message}")]
     BadExpression {
-        /// Which operation, as `setup/operation`.
-        operation: String,
+        /// Whose formula: "operation 'setup/operation'", "stock 'block'".
+        of: String,
         /// The setting, by its place (`passes.stepover`).
         setting: String,
         /// Why.

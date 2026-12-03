@@ -2,6 +2,8 @@
 //! it machines. What is a particular machine's, its post, work offset and
 //! the machine itself, is an NC program's ([`super::NcProgram`]).
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use super::{Operation, PointRef, is_default};
@@ -25,6 +27,11 @@ pub struct Setup {
     /// Where the work zero is.
     #[serde(default, skip_serializing_if = "is_default")]
     pub origin: Origin,
+    /// Settings of its work zero worked out from formulas, each by its place
+    /// (`"origin.offset.2" = "-target_height"`), as an operation's are
+    /// ([`Operation::expressions`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub expressions: BTreeMap<String, String>,
     /// Operations, in the order they run.
     #[serde(default, rename = "operation")]
     pub operations: Vec<Operation>,
@@ -39,6 +46,7 @@ impl Setup {
             stocks: Vec::new(),
             orientation: Orientation::default(),
             origin: Origin::default(),
+            expressions: BTreeMap::new(),
             operations: Vec::new(),
         }
     }

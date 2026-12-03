@@ -3,8 +3,14 @@
 //! `tool_type == 'ball end mill' ? tolerance * 4 : 1mm`.
 //!
 //! - Numbers, with a length unit after one if wanted (`2mm`, `0.1in`, `1cm`,
-//!   `1m`, `1ft`): lengths are worked out in millimetres, so a number without
-//!   one is millimetres, or whatever the setting itself is in (degrees, mm/min).
+//!   `1m`, `1ft`). What a value is follows it through the arithmetic
+//!   ([`Amount`]): a number with a unit written, or a length a name reads, is
+//!   a length, worked out in millimetres; a number without one is bare. A
+//!   bare number added to, taken from or compared with a length is taken in
+//!   the job's unit ([`Expr::amount`]), and one put into a setting that is a
+//!   length or a feed is in the job's unit too ([`Amount::for_setting`]). In
+//!   a job in millimetres, so a number without a unit is millimetres, or
+//!   whatever the setting itself is in (degrees, mm/min).
 //! - Text in single or double quotes, compared with `==` and `!=`.
 //! - `+ - * /`, `^` for a power, `( )`; `== != < <= > >=`; `&& || !`; and
 //!   `condition ? then : else`.
@@ -22,12 +28,67 @@ use std::fmt;
 /// What part of an expression comes to.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
-    /// A number: a length in millimetres, or the setting's own unit.
-    Number(f64),
+    /// A number, and how much of a length it is.
+    Number(Amount),
     /// Text, as a tool's type.
     Text(String),
     /// Whether a comparison holds.
     Bool(bool),
+}
+
+impl Value {
+    /// A bare number: a count, an angle, a ratio.
+    pub const fn plain(value: f64) -> Self {
+        Self::Number(Amount::plain(value))
+    }
+
+    /// A length in millimetres, or a feed in mm/min.
+    pub const fn length(mm: f64) -> Self {
+        Self::Number(Amount::length(mm))
+    }
+}
+
+/// A number and the power of length it is: 0 for a bare number (a count, an
+/// angle, a ratio, or a length in the job's unit where it meets one), 1 for
+/// a length in millimetres (or a feed in mm/min, the minutes being the same in
+/// every unit), 2 for an area in square millimetres, -1 for one per
+/// millimetre. A length times a length is an area and an area over a length
+/// a length again, so `tool_diameter * tool_diameter / maximumStepdown` is a
+/// length, as it reads.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Amount {
+    /// The number: in millimetres to its power, or bare.
+    pub value: f64,
+    /// The power of length it is.
+    pub power: i32,
+}
+
+impl Amount {
+    /// A bare number.
+    pub const fn plain(value: f64) -> Self {
+        Self { value, power: 0 }
+    }
+
+    /// A length in millimetres.
+    pub const fn length(mm: f64) -> Self {
+        Self {
+            value: mm,
+            power: 1,
+        }
+    }
+
+    /// What it puts into a setting, `measured` where the setting is a length
+    /// or a feed, `unit` millimetres in the job's unit: a bare number in a
+    /// length or a feed is in the job's unit (a feed, the job's unit a
+    /// minute); anything else is what it is, a length in millimetres, or a
+    /// bare number in a setting that is not a length (degrees, a count).
+    pub fn for_setting(self, measured: bool, unit: f64) -> f64 {
+        if measured && self.power == 0 {
+            self.value * unit
+        } else {
+            self.value
+        }
+    }
 }
 
 /// Why an expression cannot be worked out, and where in it.
@@ -50,7 +111,9 @@ pub struct Expr {
 
 #[derive(Debug, Clone, PartialEq)]
 enum Node {
-    Number(f64),
+    /// A number, and whether a length unit was written after it, which it
+    /// is then in millimetres.
+    Number(f64, bool),
     Text(String),
     Name(String, usize),
     Unary(Unary, Box<Node>),
@@ -117,10 +180,28 @@ impl Expr {
     }
 
     /// What it comes to, as a finite number, with each name's value from
-    /// `value`: `None` for a name it does not know.
+    /// `value`: `None` for a name it does not know. A bare number is taken as
+    /// millimetres where it meets a length, as in a job in millimetres.
     pub fn number(&self, value: &dyn Fn(&str) -> Option<Value>) -> Result<f64, ExprError> {
-        match eval(&self.node, value)? {
-            Value::Number(n) if n.is_finite() => Ok(n),
+        self.amount(value, 1.0).map(|a| a.value)
+    }
+
+    /// What it comes to, as a finite number and the power of length it is,
+    /// with each name's value from `value` (`None` for a name it does not
+    /// know), and `unit` the millimetres in the job's unit: a bare number
+    /// added to, taken from or compared with a length, or rounded with one
+    /// to a step, is taken in that unit, and a length rounded to a whole
+    /// number is rounded in it. In millimetres, `unit` 1, every number is
+    /// what it was before any of this was known: what the job's unit changes
+    /// is multiplied by one.
+    pub fn amount(
+        &self,
+        value: &dyn Fn(&str) -> Option<Value>,
+        unit: f64,
+    ) -> Result<Amount, ExprError> {
+        let cx = Cx { value, unit };
+        match cx.eval(&self.node)? {
+            Value::Number(n) if n.value.is_finite() => Ok(n),
             Value::Number(_) => Err(ExprError {
                 message: "it comes to no finite number".into(),
                 at: 1,
@@ -131,11 +212,80 @@ impl Expr {
             }),
         }
     }
+
+    /// Each name it reads, where it is (counting characters from one), in
+    /// the order written: not the words of the language (`true`, `false`,
+    /// `Math.PI`), nor a function's name.
+    pub fn names(&self) -> Vec<(&str, usize)> {
+        let mut out = Vec::new();
+        names_in(&self.node, &mut out);
+        out
+    }
+}
+
+/// Every name `node` reads, into `out`.
+fn names_in<'n>(node: &'n Node, out: &mut Vec<(&'n str, usize)>) {
+    match node {
+        Node::Name(name, at) => {
+            if !is_word(name) {
+                out.push((name, *at));
+            }
+        }
+        Node::Number(..) | Node::Text(_) => {}
+        Node::Unary(_, n) => names_in(n, out),
+        Node::Binary(_, a, b) => {
+            names_in(a, out);
+            names_in(b, out);
+        }
+        Node::Choose(a, b, c) => {
+            names_in(a, out);
+            names_in(b, out);
+            names_in(c, out);
+        }
+        Node::Call(_, args, _) => args.iter().for_each(|a| names_in(a, out)),
+    }
+}
+
+/// The names the language itself gives a value.
+const WORDS: [&str; 4] = ["true", "false", "Math.PI", "PI"];
+
+/// Whether `name` is one the language gives a value itself.
+fn is_word(name: &str) -> bool {
+    WORDS.contains(&name)
+}
+
+/// Whether `name` is a word of the language or a unit, which no name a
+/// person gives may be: `true`, `false`, `PI`, `Math` (whose functions are
+/// `Math.` something), `mm`, `cm`, `m`, `in`, `ft`.
+pub fn is_reserved(name: &str) -> bool {
+    is_word(name) || name == "Math" || UNITS.iter().any(|(unit, _)| *unit == name)
 }
 
 /// Read `text` and work it out, as [`Expr::parse`] and [`Expr::number`].
 pub fn evaluate(text: &str, value: &dyn Fn(&str) -> Option<Value>) -> Result<f64, ExprError> {
     Expr::parse(text)?.number(value)
+}
+
+/// `text` with every place it reads the name `from` reading `to` instead,
+/// and nothing else in it changed: not text in quotes, not a function, not a
+/// longer name `from` begins. `None` where `text` cannot be read, so where
+/// it reads `from` cannot be told.
+pub fn rename(text: &str, from: &str, to: &str) -> Option<String> {
+    let expr = Expr::parse(text).ok()?;
+    let mut chars: Vec<char> = text.chars().collect();
+    let len = from.chars().count();
+    let mut places: Vec<usize> = expr
+        .names()
+        .into_iter()
+        .filter(|(name, _)| *name == from)
+        .map(|(_, at)| at - 1)
+        .collect();
+    // From the last, so each place before it is where it was.
+    places.sort_unstable();
+    for start in places.into_iter().rev() {
+        chars.splice(start..start + len, to.chars());
+    }
+    Some(chars.into_iter().collect())
 }
 
 struct Parser {
@@ -345,12 +495,14 @@ impl Parser {
             message: format!("`{text}` is not a number"),
             at: start + 1,
         })?;
-        Ok(Node::Number(n * self.unit()))
+        Ok(match self.unit() {
+            Some(mm) => Node::Number(n * mm, true),
+            None => Node::Number(n, false),
+        })
     }
 
-    /// The length unit after a number, as millimetres per one, or 1 for
-    /// none.
-    fn unit(&mut self) -> f64 {
+    /// The length unit after a number, as millimetres per one, if one is.
+    fn unit(&mut self) -> Option<f64> {
         let word_end = |p: &Self, from: usize| {
             let mut k = from;
             while p
@@ -378,9 +530,9 @@ impl Parser {
             Some((_, mm)) => {
                 self.at = end;
                 self.lengths = true;
-                *mm
+                Some(*mm)
             }
-            None => 1.0,
+            None => None,
         }
     }
 
@@ -425,10 +577,10 @@ fn fault(message: impl Into<String>, at: usize) -> ExprError {
     }
 }
 
-fn number_of(v: &Value, at: usize) -> Result<f64, ExprError> {
+fn number_of(v: &Value, at: usize) -> Result<Amount, ExprError> {
     match v {
         Value::Number(n) => Ok(*n),
-        Value::Bool(b) => Ok(f64::from(u8::from(*b))),
+        Value::Bool(b) => Ok(Amount::plain(f64::from(u8::from(*b)))),
         Value::Text(t) => Err(fault(format!("'{t}' is text, not a number"), at)),
     }
 }
@@ -436,7 +588,7 @@ fn number_of(v: &Value, at: usize) -> Result<f64, ExprError> {
 fn truth(v: &Value) -> bool {
     match v {
         Value::Bool(b) => *b,
-        Value::Number(n) => *n != 0.0,
+        Value::Number(n) => n.value != 0.0,
         Value::Text(t) => !t.is_empty(),
     }
 }
@@ -446,142 +598,251 @@ fn start(node: &Node) -> usize {
     match node {
         Node::Name(_, at) | Node::Call(_, _, at) => *at,
         Node::Unary(_, n) | Node::Binary(_, n, _) | Node::Choose(n, _, _) => start(n),
-        Node::Number(_) | Node::Text(_) => 1,
+        Node::Number(..) | Node::Text(_) => 1,
     }
 }
 
-fn eval(node: &Node, value: &dyn Fn(&str) -> Option<Value>) -> Result<Value, ExprError> {
-    let num = |n: &Node| eval(n, value).and_then(|v| number_of(&v, start(n)));
-    Ok(match node {
-        Node::Number(n) => Value::Number(*n),
-        Node::Text(t) => Value::Text(t.clone()),
-        Node::Name(name, at) => match name.as_str() {
-            "true" => Value::Bool(true),
-            "false" => Value::Bool(false),
-            "Math.PI" | "PI" => Value::Number(std::f64::consts::PI),
-            _ => value(name).ok_or_else(|| fault(format!("there is no value `{name}`"), *at))?,
-        },
-        Node::Unary(Unary::Minus, n) => Value::Number(-num(n)?),
-        Node::Unary(Unary::Not, n) => Value::Bool(!truth(&eval(n, value)?)),
-        Node::Choose(test, then, otherwise) => {
-            if truth(&eval(test, value)?) {
-                eval(then, value)?
-            } else {
-                eval(otherwise, value)?
-            }
-        }
-        Node::Binary(op, a, b) => match op {
-            Binary::And => Value::Bool(truth(&eval(a, value)?) && truth(&eval(b, value)?)),
-            Binary::Or => Value::Bool(truth(&eval(a, value)?) || truth(&eval(b, value)?)),
-            Binary::Eq | Binary::Ne => {
-                // Exactly: numbers are equal only when they are the same.
-                #[allow(clippy::float_cmp)]
-                let same = match (eval(a, value)?, eval(b, value)?) {
-                    (Value::Text(x), Value::Text(y)) => x == y,
-                    (Value::Text(_), _) | (_, Value::Text(_)) => false,
-                    (x, y) => number_of(&x, 1)? == number_of(&y, 1)?,
-                };
-                Value::Bool(same == (*op == Binary::Eq))
-            }
-            Binary::Div => {
-                let (x, y) = (num(a)?, num(b)?);
-                if y == 0.0 {
-                    return Err(fault("division by zero", start(b)));
-                }
-                Value::Number(x / y)
-            }
-            Binary::Add => Value::Number(num(a)? + num(b)?),
-            Binary::Sub => Value::Number(num(a)? - num(b)?),
-            Binary::Mul => Value::Number(num(a)? * num(b)?),
-            Binary::Pow => Value::Number(num(a)?.powf(num(b)?)),
-            Binary::Lt => Value::Bool(num(a)? < num(b)?),
-            Binary::Le => Value::Bool(num(a)? <= num(b)?),
-            Binary::Gt => Value::Bool(num(a)? > num(b)?),
-            Binary::Ge => Value::Bool(num(a)? >= num(b)?),
-        },
-        Node::Call(name, args, at) => call(name, args, *at, value)?,
-    })
+/// What an expression is worked out with: each name's value, and the
+/// millimetres in the job's unit.
+struct Cx<'a> {
+    value: &'a dyn Fn(&str) -> Option<Value>,
+    unit: f64,
 }
 
-fn call(
-    name: &str,
-    args: &[Node],
-    at: usize,
-    value: &dyn Fn(&str) -> Option<Value>,
-) -> Result<Value, ExprError> {
-    let nums = args
-        .iter()
-        .map(|a| eval(a, value).and_then(|v| number_of(&v, start(a))))
-        .collect::<Result<Vec<f64>, ExprError>>()?;
-    let short = name.strip_prefix("Math.").unwrap_or(name);
-    let want = |n: usize| -> Result<(), ExprError> {
-        if nums.len() == n {
-            Ok(())
-        } else {
-            Err(fault(
-                format!("{name} takes {n} value(s), not {}", nums.len()),
-                at,
-            ))
+impl Cx<'_> {
+    /// The job's unit to the power `power`, in millimetres to it.
+    fn per(&self, power: i32) -> f64 {
+        self.unit.powi(power)
+    }
+
+    /// `a` and `b` as numbers of one kind, and the power of length that is,
+    /// to be added, compared or rounded one to the other: a bare number
+    /// beside a length is in the job's unit. Two lengths of different powers
+    /// are taken as they are, the first's power kept: nonsense, but worked
+    /// out as it always was.
+    fn common(&self, a: Amount, b: Amount) -> (f64, f64, i32) {
+        match (a.power, b.power) {
+            (p, q) if p == q => (a.value, b.value, p),
+            (0, q) => (a.value * self.per(q), b.value, q),
+            (p, 0) => (a.value, b.value * self.per(p), p),
+            (p, _) => (a.value, b.value, p),
         }
-    };
-    let one = |f: fn(f64) -> f64| -> Result<f64, ExprError> {
-        want(1)?;
-        Ok(f(nums.first().copied().unwrap_or_default()))
-    };
-    let to_step = |f: fn(f64) -> f64| -> Result<f64, ExprError> {
-        want(2)?;
-        let (x, step) = (
-            nums.first().copied().unwrap_or_default(),
-            nums.get(1).copied().unwrap_or_default(),
-        );
-        if step <= 0.0 {
-            return Err(fault(format!("{name}'s step must be more than zero"), at));
+    }
+
+    /// `f` of `a`, which rounds: a length in the job's unit.
+    fn in_unit(&self, a: Amount, f: fn(f64) -> f64) -> Amount {
+        let k = self.per(a.power);
+        Amount {
+            value: f(a.value / k) * k,
+            power: a.power,
         }
-        // By its reciprocal, a whole number for a decimal step: so 1.5875 is
-        // 1587.5 thousandths, where dividing by 0.001 falls a hair short.
-        let per = 1.0 / step;
-        Ok(f(x * per) / per)
-    };
-    let n = match short {
-        "min" | "minimum" | "max" | "maximum" => {
-            if nums.is_empty() {
-                return Err(fault(format!("{name} takes at least one value"), at));
+    }
+
+    fn eval(&self, node: &Node) -> Result<Value, ExprError> {
+        let num = |n: &Node| self.eval(n).and_then(|v| number_of(&v, start(n)));
+        let both = |a: &Node, b: &Node| -> Result<(f64, f64, i32), ExprError> {
+            let (x, y) = (num(a)?, num(b)?);
+            Ok(self.common(x, y))
+        };
+        let number = |value: f64, power: i32| Value::Number(Amount { value, power });
+        Ok(match node {
+            Node::Number(n, false) => Value::plain(*n),
+            Node::Number(mm, true) => Value::length(*mm),
+            Node::Text(t) => Value::Text(t.clone()),
+            Node::Name(name, at) => match name.as_str() {
+                "true" => Value::Bool(true),
+                "false" => Value::Bool(false),
+                "Math.PI" | "PI" => Value::plain(std::f64::consts::PI),
+                _ => (self.value)(name)
+                    .ok_or_else(|| fault(format!("there is no value `{name}`"), *at))?,
+            },
+            Node::Unary(Unary::Minus, n) => {
+                let a = num(n)?;
+                number(-a.value, a.power)
             }
-            let low = short.starts_with("min");
-            nums.iter()
-                .copied()
-                .reduce(|a, b| if low { a.min(b) } else { a.max(b) })
-                .unwrap_or_default()
-        }
-        "abs" => one(f64::abs)?,
-        "sqrt" => {
-            if nums.first().is_some_and(|x| *x < 0.0) {
-                return Err(fault("the square root of a negative number", at));
+            Node::Unary(Unary::Not, n) => Value::Bool(!truth(&self.eval(n)?)),
+            Node::Choose(test, then, otherwise) => {
+                if truth(&self.eval(test)?) {
+                    self.eval(then)?
+                } else {
+                    self.eval(otherwise)?
+                }
             }
-            one(f64::sqrt)?
-        }
-        "floor" => one(f64::floor)?,
-        "ceil" => one(f64::ceil)?,
-        "round" => one(f64::round)?,
-        "floorto" => to_step(f64::floor)?,
-        "ceilto" => to_step(f64::ceil)?,
-        "roundto" => to_step(f64::round)?,
-        "sin" => one(f64::sin)?,
-        "cos" => one(f64::cos)?,
-        "tan" => one(f64::tan)?,
-        "asin" => one(f64::asin)?,
-        "acos" => one(f64::acos)?,
-        "atan" => one(f64::atan)?,
-        "pow" => {
+            Node::Binary(op, a, b) => match op {
+                Binary::And => Value::Bool(truth(&self.eval(a)?) && truth(&self.eval(b)?)),
+                Binary::Or => Value::Bool(truth(&self.eval(a)?) || truth(&self.eval(b)?)),
+                Binary::Eq | Binary::Ne => {
+                    // Exactly: numbers are equal only when they are the same.
+                    #[allow(clippy::float_cmp)]
+                    let same = match (self.eval(a)?, self.eval(b)?) {
+                        (Value::Text(x), Value::Text(y)) => x == y,
+                        (Value::Text(_), _) | (_, Value::Text(_)) => false,
+                        (x, y) => {
+                            let (x, y, _) = self.common(number_of(&x, 1)?, number_of(&y, 1)?);
+                            x == y
+                        }
+                    };
+                    Value::Bool(same == (*op == Binary::Eq))
+                }
+                Binary::Div => {
+                    let (x, y) = (num(a)?, num(b)?);
+                    if y.value == 0.0 {
+                        return Err(fault("division by zero", start(b)));
+                    }
+                    number(x.value / y.value, x.power - y.power)
+                }
+                Binary::Add => {
+                    let (x, y, power) = both(a, b)?;
+                    number(x + y, power)
+                }
+                Binary::Sub => {
+                    let (x, y, power) = both(a, b)?;
+                    number(x - y, power)
+                }
+                Binary::Mul => {
+                    let (x, y) = (num(a)?, num(b)?);
+                    number(x.value * y.value, x.power + y.power)
+                }
+                Binary::Pow => Value::Number(raised(num(a)?, num(b)?)),
+                Binary::Lt => {
+                    let (x, y, _) = both(a, b)?;
+                    Value::Bool(x < y)
+                }
+                Binary::Le => {
+                    let (x, y, _) = both(a, b)?;
+                    Value::Bool(x <= y)
+                }
+                Binary::Gt => {
+                    let (x, y, _) = both(a, b)?;
+                    Value::Bool(x > y)
+                }
+                Binary::Ge => {
+                    let (x, y, _) = both(a, b)?;
+                    Value::Bool(x >= y)
+                }
+            },
+            Node::Call(name, args, at) => self.call(name, args, *at)?,
+        })
+    }
+
+    fn call(&self, name: &str, args: &[Node], at: usize) -> Result<Value, ExprError> {
+        let nums = args
+            .iter()
+            .map(|a| self.eval(a).and_then(|v| number_of(&v, start(a))))
+            .collect::<Result<Vec<Amount>, ExprError>>()?;
+        let short = name.strip_prefix("Math.").unwrap_or(name);
+        let want = |n: usize| -> Result<(), ExprError> {
+            if nums.len() == n {
+                Ok(())
+            } else {
+                Err(fault(
+                    format!("{name} takes {n} value(s), not {}", nums.len()),
+                    at,
+                ))
+            }
+        };
+        let first = nums.first().copied().unwrap_or(Amount::plain(0.0));
+        let second = nums.get(1).copied().unwrap_or(Amount::plain(0.0));
+        // A bare number from a number, whatever it was given.
+        let one = |f: fn(f64) -> f64| -> Result<Amount, ExprError> {
+            want(1)?;
+            Ok(Amount::plain(f(first.value)))
+        };
+        // A number of the same kind, rounded: a length in the job's unit.
+        let rounded = |f: fn(f64) -> f64| -> Result<Amount, ExprError> {
+            want(1)?;
+            Ok(self.in_unit(first, f))
+        };
+        let to_step = |f: fn(f64) -> f64| -> Result<Amount, ExprError> {
             want(2)?;
-            nums.first()
-                .copied()
-                .unwrap_or_default()
-                .powf(nums.get(1).copied().unwrap_or_default())
-        }
-        _ => return Err(fault(format!("there is no function `{name}`"), at)),
-    };
-    Ok(Value::Number(n))
+            let (x, step, power) = self.common(first, second);
+            if step <= 0.0 {
+                return Err(fault(format!("{name}'s step must be more than zero"), at));
+            }
+            // By its reciprocal, a whole number for a decimal step: so 1.5875 is
+            // 1587.5 thousandths, where dividing by 0.001 falls a hair short.
+            let per = 1.0 / step;
+            Ok(Amount {
+                value: f(x * per) / per,
+                power,
+            })
+        };
+        let n = match short {
+            "min" | "minimum" | "max" | "maximum" => {
+                if nums.is_empty() {
+                    return Err(fault(format!("{name} takes at least one value"), at));
+                }
+                let low = short.starts_with("min");
+                nums.iter()
+                    .copied()
+                    .reduce(|a, b| {
+                        let (x, y, power) = self.common(a, b);
+                        Amount {
+                            value: if low { x.min(y) } else { x.max(y) },
+                            power,
+                        }
+                    })
+                    .unwrap_or(Amount::plain(0.0))
+            }
+            "abs" => {
+                want(1)?;
+                Amount {
+                    value: first.value.abs(),
+                    power: first.power,
+                }
+            }
+            "sqrt" => {
+                if nums.first().is_some_and(|x| x.value < 0.0) {
+                    return Err(fault("the square root of a negative number", at));
+                }
+                want(1)?;
+                Amount {
+                    value: first.value.sqrt(),
+                    // The root of an area is a length; of a length, nothing
+                    // a setting is, so bare.
+                    power: if first.power % 2 == 0 {
+                        first.power / 2
+                    } else {
+                        0
+                    },
+                }
+            }
+            "floor" => rounded(f64::floor)?,
+            "ceil" => rounded(f64::ceil)?,
+            "round" => rounded(f64::round)?,
+            "floorto" => to_step(f64::floor)?,
+            "ceilto" => to_step(f64::ceil)?,
+            "roundto" => to_step(f64::round)?,
+            "sin" => one(f64::sin)?,
+            "cos" => one(f64::cos)?,
+            "tan" => one(f64::tan)?,
+            "asin" => one(f64::asin)?,
+            "acos" => one(f64::acos)?,
+            "atan" => one(f64::atan)?,
+            "pow" => {
+                want(2)?;
+                raised(first, second)
+            }
+            _ => return Err(fault(format!("there is no function `{name}`"), at)),
+        };
+        Ok(Value::Number(n))
+    }
+}
+
+/// `base` to the power `exponent`, the exponent taken as the number it is: a
+/// length to a power is a length to that power times its own where that is a
+/// whole one (an area's square root is a length), and bare where it is not.
+fn raised(base: Amount, exponent: Amount) -> Amount {
+    let power = f64::from(base.power) * exponent.value;
+    Amount {
+        value: base.value.powf(exponent.value),
+        #[allow(clippy::cast_possible_truncation)]
+        power: if base.power != 0 && power.fract() == 0.0 && power.abs() <= 64.0 {
+            power as i32
+        } else {
+            0
+        },
+    }
 }
 
 impl fmt::Display for Value {
@@ -594,6 +855,19 @@ impl fmt::Display for Value {
     }
 }
 
+impl fmt::Display for Amount {
+    /// The number, with `mm` after a length, `mm^2` after an area.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.power {
+            0 => write!(f, "{}", self.value),
+            1 => write!(f, "{} mm", self.value),
+            p => write!(f, "{} mm^{p}", self.value),
+        }
+    }
+}
+
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::float_cmp)]
+pub(crate) mod reference;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp, clippy::indexing_slicing)]
 mod tests;

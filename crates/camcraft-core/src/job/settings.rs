@@ -117,6 +117,20 @@ pub fn number_kind<T: Serialize + DeserializeOwned>(
     if let Some(known) = known {
         return known;
     }
+    let kind = number_kind_uncached::<T>(table, path);
+    FOUND
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(key, kind);
+    kind
+}
+
+/// [`number_kind`], found afresh: for a thing whose settings follow more than
+/// one part of it, as a stock's follow how each of its sides is placed.
+pub fn number_kind_uncached<T: Serialize + DeserializeOwned>(
+    table: &Table,
+    path: &str,
+) -> Option<Number> {
     let holds = |probe: Value| {
         let mut t = table.clone();
         put(&mut t, path, Some(probe.clone()));
@@ -126,16 +140,11 @@ pub fn number_kind<T: Serialize + DeserializeOwned>(
             .and_then(|back| Table::try_from(&back).ok())
             .is_some_and(|back| at(&back, path) == Some(&probe))
     };
-    let kind = if holds(Value::Float(1234.5)) {
+    if holds(Value::Float(1234.5)) {
         Some(Number::Real)
     } else if holds(Value::Integer(1234)) {
         Some(Number::Whole)
     } else {
         None
-    };
-    FOUND
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .insert(key, kind);
-    kind
+    }
 }

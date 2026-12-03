@@ -556,6 +556,7 @@ mod tests {
     #[test]
     fn a_model_loads_where_it_is_placed() {
         let mut def = ModelDef {
+            expressions: Default::default(),
             box_size: None,
             name: "hinge".into(),
             path: fixture("hinge_jig.step").display().to_string(),
@@ -616,6 +617,7 @@ mod tests {
     #[test]
     fn a_missing_model_is_named() {
         let m = ModelDef {
+            expressions: Default::default(),
             box_size: None,
             name: "gone".into(),
             path: "nowhere/part.step".into(),

@@ -219,6 +219,7 @@ fn laid_out(body: &Body) -> Prepared {
     use crate::job::{Job, ModelDef, Setup, StockDef, StockSpec};
     let mut j = Job::default();
     j.models.push(ModelDef {
+        expressions: Default::default(),
         box_size: None,
         name: "p".into(),
         path: "p.stl".into(),
@@ -226,6 +227,7 @@ fn laid_out(body: &Body) -> Prepared {
         transform: Default::default(),
     });
     j.stocks.push(StockDef {
+        expressions: Default::default(),
         name: "s".into(),
         material: None,
         spec: StockSpec::default(),
@@ -486,6 +488,7 @@ fn laid_out_standing(body: &Body, stands: &[Stand]) -> Prepared {
     use crate::job::{Job, ModelDef, Setup, StockDef, StockSpec};
     let mut j = Job::default();
     j.models.push(ModelDef {
+        expressions: Default::default(),
         box_size: None,
         name: "p".into(),
         path: "p.stl".into(),
@@ -493,6 +496,7 @@ fn laid_out_standing(body: &Body, stands: &[Stand]) -> Prepared {
         transform: Default::default(),
     });
     j.stocks.push(StockDef {
+        expressions: Default::default(),
         name: "s".into(),
         material: None,
         spec: StockSpec::default(),

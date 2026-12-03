@@ -6,6 +6,7 @@ use glam::dvec3;
 fn job(stock: StockSpec) -> Job {
     let mut j = Job::default();
     j.models.push(ModelDef {
+        expressions: Default::default(),
         box_size: None,
         name: "m".into(),
         path: "m.stl".into(),
@@ -13,6 +14,7 @@ fn job(stock: StockSpec) -> Job {
         transform: Default::default(),
     });
     j.stocks.push(StockDef {
+        expressions: Default::default(),
         name: "s".into(),
         material: None,
         spec: stock,
@@ -105,6 +107,7 @@ fn a_fixed_box_can_be_placed_against_named_models() {
         ..FixedBox::centred([10.0, 20.0, 6.0])
     }));
     j.models.push(ModelDef {
+        expressions: Default::default(),
         box_size: None,
         name: "n".into(),
         path: "n.stl".into(),
@@ -284,6 +287,7 @@ fn pieces_name_the_models_merged_in_order() {
     let bodies: Bodies<'_> = [("m", &a), ("n", &b)].into_iter().collect();
     let mut j = job(StockSpec::default());
     j.models.push(ModelDef {
+        expressions: Default::default(),
         box_size: None,
         name: "n".into(),
         path: "n.stl".into(),
@@ -435,6 +439,7 @@ fn a_model_with_no_copy_adds_nothing() {
     let bodies = Bodies::standing([("m", &body, &one[..]), ("n", &far, &[][..])]);
     let mut j = job(StockSpec::default());
     j.models.push(ModelDef {
+        expressions: Default::default(),
         box_size: None,
         name: "n".into(),
         path: "n.stl".into(),
@@ -501,6 +506,7 @@ fn a_work_zero_is_picked_on_a_model_that_stands_once() {
     // With no copy of it, another model is what the setup machines.
     let other = Body::derived(brick());
     j.models.push(ModelDef {
+        expressions: Default::default(),
         box_size: None,
         name: "n".into(),
         path: "n.stl".into(),
@@ -550,6 +556,7 @@ fn a_setup_on_a_sheet_machines_its_parts_where_they_stand() {
     let mut j = job(StockSpec::Arranged(sheet));
     for name in ["big", "loose"] {
         j.models.push(ModelDef {
+            expressions: Default::default(),
             box_size: None,
             name: name.into(),
             path: format!("{name}.stl"),

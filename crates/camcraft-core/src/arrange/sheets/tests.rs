@@ -13,6 +13,7 @@ fn job(size: [f64; 3], corner: [f64; 3], parts: &[&str]) -> Job {
     let mut j = Job::default();
     for p in parts {
         j.models.push(ModelDef {
+            expressions: Default::default(),
             box_size: None,
             name: (*p).to_string(),
             path: format!("{p}.stl"),
@@ -24,6 +25,7 @@ fn job(size: [f64; 3], corner: [f64; 3], parts: &[&str]) -> Job {
     sheet.corner = corner;
     sheet.parts = parts.iter().map(|p| SheetPart::of(p)).collect();
     j.stocks.push(StockDef {
+        expressions: Default::default(),
         name: "sheet".into(),
         material: None,
         spec: StockSpec::Arranged(sheet),
@@ -205,6 +207,7 @@ fn a_sheet_waits_for_its_bodies() {
     let mut other = Arranged::new([100.0, 100.0, 10.0]);
     other.parts = vec![SheetPart::of("c")];
     j.stocks.push(StockDef {
+        expressions: Default::default(),
         name: "other".into(),
         material: None,
         spec: StockSpec::Arranged(other),

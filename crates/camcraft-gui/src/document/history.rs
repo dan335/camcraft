@@ -483,6 +483,7 @@ mod tests {
         use camcraft_core::job::{ModelDef, StockDef, StockSpec};
         let mut before = job();
         before.models.push(ModelDef {
+            expressions: Default::default(),
             box_size: None,
             name: "part".into(),
             path: "part.step".into(),
@@ -490,6 +491,7 @@ mod tests {
             transform: Default::default(),
         });
         before.stocks.push(StockDef {
+            expressions: Default::default(),
             name: "block".into(),
             material: None,
             spec: StockSpec::AroundModels {

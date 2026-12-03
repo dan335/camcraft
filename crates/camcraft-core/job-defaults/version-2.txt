@@ -1,6 +1,6 @@
 # The defaults of job format 2
 
-What a job file of format 2 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 303 keys in all may be left out.
+What a job file of format 2 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 307 keys in all may be left out.
 
 Written by `CAMCRAFT_RECORD_DEFAULTS=1 cargo test -p camcraft-core --lib job::defaults`, and held to the code by that test. Never edited by hand: see `crates/camcraft-core/src/job/migrate.rs`.
 
@@ -12,7 +12,7 @@ The file:
 
     version = 2
 
-Its keys: version, written_by, tolerance, tools, machines, model, stock, setup, output
+Its keys: version, written_by, tolerance, unit, variables, tools, machines, model, stock, setup, output
 
 Reads as:
 
@@ -22,6 +22,8 @@ Job {
         None,
     ),
     tolerance: 0.01,
+    unit: Mm,
+    variables: {},
     tools: {},
     machines: {},
     models: [],
@@ -37,7 +39,7 @@ The file:
     name = "m"
     path = "m.step"
 
-Its keys: name, path, box, units, transform
+Its keys: name, path, box, units, transform, expressions
 
 Reads as:
 
@@ -63,6 +65,7 @@ ModelDef {
             1.0,
         ],
     },
+    expressions: {},
 }
 
 ## A model's transform, given empty
@@ -107,6 +110,7 @@ Reads as:
 StockDef {
     name: "s",
     material: None,
+    expressions: {},
     spec: AroundModels {
         models: [],
         margin: [
@@ -297,7 +301,7 @@ The file:
 
     name = "s"
 
-Its keys: name, models, stocks, orientation, origin, operation
+Its keys: name, models, stocks, orientation, origin, expressions, operation
 
 Reads as:
 
@@ -316,6 +320,7 @@ Setup {
             0.0,
         ],
     },
+    expressions: {},
     operations: [],
 }
 

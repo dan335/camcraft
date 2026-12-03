@@ -35,6 +35,7 @@ fn laid_out() -> (PickScene, Arc<Model>, Prepared) {
     let bvh = Arc::new(MeshBvh::new(model.mesh()));
     let mut j = Job::default();
     j.models.push(ModelDef {
+        expressions: Default::default(),
         box_size: None,
         name: "p".into(),
         path: "p.stl".into(),
@@ -42,6 +43,7 @@ fn laid_out() -> (PickScene, Arc<Model>, Prepared) {
         transform: Default::default(),
     });
     j.stocks.push(StockDef {
+        expressions: Default::default(),
         name: "s".into(),
         material: None,
         spec: StockSpec::default(),
@@ -217,6 +219,7 @@ fn others_are_picked_only_whole() {
     let mut j = Job::default();
     for n in ["p", "q"] {
         j.models.push(ModelDef {
+            expressions: Default::default(),
             box_size: None,
             name: n.into(),
             path: format!("{n}.stl"),
@@ -225,6 +228,7 @@ fn others_are_picked_only_whole() {
         });
     }
     j.stocks.push(StockDef {
+        expressions: Default::default(),
         name: "s".into(),
         material: None,
         spec: StockSpec::default(),
@@ -323,6 +327,7 @@ fn picks_on_placed_models_are_saved_where_their_file_has_them() {
     let mut loaded = Vec::new();
     for (name, transform) in places {
         j.models.push(ModelDef {
+            expressions: Default::default(),
             box_size: None,
             name: name.into(),
             path: format!("{name}.stl"),
@@ -334,6 +339,7 @@ fn picks_on_placed_models_are_saved_where_their_file_has_them() {
         loaded.push((name.to_string(), m, bvh, WHERE_IT_IS.to_vec()));
     }
     j.stocks.push(StockDef {
+        expressions: Default::default(),
         name: "s".into(),
         material: None,
         spec: StockSpec::default(),
@@ -418,6 +424,7 @@ fn a_pick_on_a_copy_is_saved_on_the_body() {
     let stands = vec![Stand::NONE, moved];
     let mut j = Job::default();
     j.models.push(ModelDef {
+        expressions: Default::default(),
         box_size: None,
         name: "p".into(),
         path: "p.stl".into(),
@@ -425,6 +432,7 @@ fn a_pick_on_a_copy_is_saved_on_the_body() {
         transform: Default::default(),
     });
     j.stocks.push(StockDef {
+        expressions: Default::default(),
         name: "s".into(),
         material: None,
         spec: StockSpec::default(),

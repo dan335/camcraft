@@ -53,7 +53,9 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use camcraft_core::arrange::{Arrangement, Outlines};
 use camcraft_core::control::Control;
-use camcraft_core::job::{ExpressionFault, Job, LengthUnit, ModelDef, StockDef, StockSpec};
+use camcraft_core::job::{
+    ExpressionFault, ExpressionOf, Job, LengthUnit, ModelDef, StockDef, StockSpec,
+};
 use camcraft_core::setup::Bodies;
 use camcraft_geom::bvh::MeshBvh;
 use camcraft_session::fs::{job_dir, real, relative_path, resolve};
@@ -308,6 +310,7 @@ impl Document {
     pub fn untitled(id: DocId) -> Self {
         let mut job = Job::default();
         job.stocks.push(StockDef {
+            expressions: Default::default(),
             name: "Stock 1".into(),
             material: None,
             spec: StockSpec::default(),
@@ -385,7 +388,9 @@ impl Document {
     pub fn expression_faults(&self, setup: &str, index: usize) -> Vec<(String, String)> {
         self.expression_faults
             .iter()
-            .filter(|f| f.setup == setup && f.operation == index)
+            .filter(|f| {
+                matches!(&f.of, ExpressionOf::Operation { setup: s, index: i } if s == setup && *i == index)
+            })
             .map(|f| (f.setting.clone(), f.message.clone()))
             .collect()
     }

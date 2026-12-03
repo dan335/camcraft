@@ -151,6 +151,7 @@ impl Document {
                 .map_or_else(|| "model".into(), |s| s.to_string_lossy().into_owned());
             let name = free(&base, self.job.models.iter().map(|m| m.name.as_str()));
             self.job.models.push(ModelDef {
+                expressions: Default::default(),
                 box_size: None,
                 name: name.clone(),
                 path: self.job_path_for(file),
@@ -179,6 +180,7 @@ impl Document {
         const SIZE: [f64; 3] = [300.0, 150.0, 25.0];
         let name = free("Box", self.job.models.iter().map(|m| m.name.as_str()));
         self.job.models.push(ModelDef {
+            expressions: Default::default(),
             name: name.clone(),
             path: String::new(),
             box_size: Some(SIZE),
@@ -310,6 +312,7 @@ impl Document {
     pub fn add_stock(&mut self) -> String {
         let name = free("Stock", self.job.stocks.iter().map(|s| s.name.as_str()));
         self.job.stocks.push(StockDef {
+            expressions: Default::default(),
             name: name.clone(),
             material: None,
             spec: StockSpec::default(),

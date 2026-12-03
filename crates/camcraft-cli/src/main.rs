@@ -870,6 +870,7 @@ fn compared_report(c: &camcraft_session::compare::Compared, tolerance: f64) -> S
 fn flag_job(args: &PostArgs) -> Fallible<(JobSpec, Model)> {
     let model = load(&args.model, args.units, args.tolerance)?;
     let def = ModelDef {
+        expressions: Default::default(),
         box_size: None,
         name: "model".into(),
         path: args.model.display().to_string(),

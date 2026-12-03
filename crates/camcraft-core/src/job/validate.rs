@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
-    Arranged, Boundary, CutDirection, Depths, FixedBox, Grain, JOB_VERSION, Job, JobError,
-    MOST_COPIES, Machine, Material, Operation, Origin, Retraction, Rotation, StockSpec,
+    Arranged, Boundary, CutDirection, Depths, ExpressionOf, FixedBox, Grain, JOB_VERSION, Job,
+    JobError, MOST_COPIES, Machine, Material, Operation, Origin, Retraction, Rotation, StockSpec,
     StockToLeave, StrategySpec, SurfaceAction, ToolSpec,
 };
 use crate::is_positive;
@@ -389,23 +389,22 @@ impl Job {
         }
 
         running().try_for_each(|op| op.check(name, &self.tools))?;
-        // Each setting as its expression has it: one that cannot be worked
-        // out holds what it last came to, which may be stale.
-        for op in running().filter(|op| !op.expressions.is_empty()) {
-            let tool = op.tool.as_ref().and_then(|t| self.tools.get(t));
-            if let Some((setting, message)) = op
-                .clone()
-                .work_out_expressions(tool, self.tolerance)
-                .faults
-                .into_iter()
-                .next()
-            {
-                return Err(JobError::BadExpression {
-                    operation: format!("{name}/{}", op.name),
-                    setting,
-                    message,
-                });
-            }
+        // Each setting as its formula has it, the setup's models', stocks'
+        // and own among them: one that cannot be worked out holds what it
+        // last came to, which may be stale.
+        if let Some(f) = self.setup_expression_faults(index, runs).into_iter().next() {
+            let of = match &f.of {
+                ExpressionOf::Operation { index: i, .. } => format!(
+                    "operation '{name}/{}'",
+                    setup.operations.get(*i).map_or("", |o| o.name.as_str())
+                ),
+                other => other.to_string(),
+            };
+            return Err(JobError::BadExpression {
+                of,
+                setting: f.setting,
+                message: f.message,
+            });
         }
         Ok(())
     }

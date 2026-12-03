@@ -105,6 +105,7 @@ mod operation;
 mod output;
 mod passes;
 mod pick;
+pub mod quantity;
 pub mod settings;
 mod setup;
 mod strategy_spec;
@@ -145,7 +146,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 pub use error::JobError;
-pub use expressions::{ExpressionFault, NAMES as EXPRESSION_NAMES, Worked};
+pub use expressions::{
+    ExpressionFault, ExpressionOf, NAMES as EXPRESSION_NAMES, Variable, VariableValues, Worked,
+    variable_name_fault,
+};
 pub use geometry::{
     Boundary, Containment, MachiningBoundary, ModelSurfaces, Outline, Selection, SurfaceAction,
     SurfaceGroup, Surfaces,
@@ -229,6 +233,17 @@ pub struct Job {
     /// and how finely STEP models are tessellated.
     #[serde(default = "default_tolerance")]
     pub tolerance: f64,
+    /// The unit a formula's bare numbers are in: where one is added to, taken
+    /// from or compared with a length, and what one comes to put into a
+    /// length or a feed (the unit a minute). Millimetres where the file does
+    /// not say. Only formulas read it: every number the file holds is in
+    /// millimetres (mm/min, degrees) whatever it says.
+    #[serde(default = "LengthUnit::mm", skip_serializing_if = "LengthUnit::is_mm")]
+    pub unit: LengthUnit,
+    /// Its variables, by name: a number or a formula each, read by name in any
+    /// formula of the job's ([`Variable`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub variables: BTreeMap<String, Variable>,
     /// The job's own cutters, by name: copies, never links to a library, so the job
     /// still cuts what was verified after the library changes.
     #[serde(default)]
@@ -257,6 +272,8 @@ impl Default for Job {
             version: JOB_VERSION,
             written_by: WrittenBy::default(),
             tolerance: NEW_JOB_TOLERANCE,
+            unit: LengthUnit::Mm,
+            variables: BTreeMap::new(),
             tools: BTreeMap::new(),
             machines: BTreeMap::new(),
             models: Vec::new(),

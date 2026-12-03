@@ -123,6 +123,7 @@ pub fn single_operation(spec: &FinishSpec, model: ModelDef) -> Job {
         tools: BTreeMap::from([(TOOL.to_string(), tool)]),
         models: vec![model],
         stocks: vec![StockDef {
+            expressions: Default::default(),
             name: "block".into(),
             material: None,
             spec: StockSpec::AroundModels {

@@ -4,6 +4,8 @@ use camcraft_geom::turn::Turn;
 use glam::{DAffine3, DQuat, DVec3};
 use serde::{Deserialize, Serialize};
 
+use std::collections::BTreeMap;
+
 use super::Material;
 use super::is_default;
 use crate::arrange::{Corner, Direction};
@@ -16,6 +18,27 @@ pub enum LengthUnit {
     Mm,
     /// Inches.
     Inch,
+}
+
+impl LengthUnit {
+    /// How many millimetres one is.
+    pub fn millimetres(self) -> f64 {
+        match self {
+            Self::Mm => 1.0,
+            Self::Inch => camcraft_geom::MM_PER_INCH,
+        }
+    }
+
+    /// Millimetres: what a job that does not say is in.
+    pub(super) fn mm() -> Self {
+        Self::Mm
+    }
+
+    // Serde's `skip_serializing_if` hands the field by reference.
+    #[allow(clippy::trivially_copy_pass_by_ref)]
+    pub(super) fn is_mm(&self) -> bool {
+        *self == Self::Mm
+    }
 }
 
 /// One model: a design file, or a box the job itself describes.
@@ -41,6 +64,11 @@ pub struct ModelDef {
     /// Where it sits in the job, from where its file put it.
     #[serde(default, skip_serializing_if = "is_default")]
     pub transform: Transform,
+    /// Settings worked out from formulas, each by its place
+    /// (`"transform.position.2" = "stock_height"`), as an operation's are
+    /// ([`Operation::expressions`](super::Operation::expressions)).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub expressions: BTreeMap<String, String>,
 }
 
 /// Where a model sits in the job: its file's points scaled, then turned, then
@@ -94,6 +122,12 @@ pub struct StockDef {
     /// does not to be hardwood, and says so.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub material: Option<Material>,
+    /// Settings of its shape worked out from formulas, each by its place
+    /// (`"size.2" = "stock_height"`), as an operation's are
+    /// ([`Operation::expressions`](super::Operation::expressions)). Not its
+    /// material's: a material's format is its library's too.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub expressions: BTreeMap<String, String>,
     /// Its shape.
     #[serde(flatten)]
     pub spec: StockSpec,

@@ -262,6 +262,7 @@ fn add_offers_only_models_no_other_sheet_holds() {
     let mut job = Job::default();
     for name in ["a", "b", "c", "d"] {
         job.models.push(ModelDef {
+            expressions: Default::default(),
             box_size: None,
             name: name.into(),
             path: format!("{name}.stl"),
@@ -276,16 +277,19 @@ fn add_offers_only_models_no_other_sheet_holds() {
     };
     job.stocks = vec![
         StockDef {
+            expressions: Default::default(),
             name: "first".into(),
             material: None,
             spec: sheet_of(&["a"]),
         },
         StockDef {
+            expressions: Default::default(),
             name: "second".into(),
             material: None,
             spec: sheet_of(&["b"]),
         },
         StockDef {
+            expressions: Default::default(),
             name: "block".into(),
             material: None,
             spec: StockSpec::default(),

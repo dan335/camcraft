@@ -49,6 +49,7 @@ fn example() -> Document {
 pub(crate) fn with_plate() -> (Document, String) {
     let mut doc = Document::untitled(1);
     let def = ModelDef {
+        expressions: Default::default(),
         box_size: None,
         name: "p".into(),
         path: "p.stl".into(),
@@ -418,6 +419,7 @@ fn a_file_named_another_way_is_the_same_key() {
     std::fs::write(&file, "").unwrap();
     let key = |dir: &Path, path: String| {
         let def = ModelDef {
+            expressions: Default::default(),
             box_size: None,
             name: "part".into(),
             path,

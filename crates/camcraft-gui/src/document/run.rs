@@ -413,6 +413,8 @@ fn same_but_operations(a: &Setup, b: &Setup) -> bool {
         stocks,
         orientation,
         origin,
+        // What they come to is in the origin, compared.
+        expressions: _,
         operations: _,
     } = a;
     *name == b.name

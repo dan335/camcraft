@@ -433,6 +433,7 @@ fn a_sheet_that_cannot_be_arranged_is_refused() {
 
     let e = refused(&|j| {
         j.stocks.push(StockDef {
+            expressions: Default::default(),
             name: "block".into(),
             material: None,
             spec: StockSpec::default(),
@@ -521,6 +522,7 @@ fn a_model_removed_leaves_nothing_naming_it() {
     let mut j = picked_job();
     sheet(&mut j).parts[1].copies = 3;
     j.stocks.push(StockDef {
+        expressions: Default::default(),
         name: "box".into(),
         material: None,
         spec: StockSpec::AroundModels {

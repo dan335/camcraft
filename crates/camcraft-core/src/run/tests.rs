@@ -260,6 +260,7 @@ fn two_blocks_are_one_stock() {
     let mut job: Job = toml::from_str(JOB).unwrap();
     job.stocks = vec![
         crate::job::StockDef {
+            expressions: Default::default(),
             name: "left".into(),
             material: None,
             spec: crate::job::StockSpec::FixedBox(crate::job::FixedBox::at(
@@ -268,6 +269,7 @@ fn two_blocks_are_one_stock() {
             )),
         },
         crate::job::StockDef {
+            expressions: Default::default(),
             name: "right".into(),
             material: None,
             spec: crate::job::StockSpec::FixedBox(crate::job::FixedBox::at(
