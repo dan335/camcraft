@@ -41,6 +41,11 @@ A job (`.camcraft`, TOML) has three groups, and its NC programs.
   each setup is cut at there, its folder and how its files are named, and the
   setups and operations it writes.
 
+A job may also have **variables** (`[variables]`, [Variables](#variables)),
+names given numbers or formulas that any of its settings' formulas read, and a
+**unit** (`unit = "inch"`; millimetres when left out) in which a formula's
+numbers without a unit are read ([Expressions](#expressions)).
+
 **An arranged sheet** (`kind = "arranged"`,
 [decision 0031](decisions/0031-arranged-sheets.md)) is a sheet of a fixed size
 where it is, which lays its parts out on itself: where each copy of each part
@@ -1300,35 +1305,102 @@ starts at 0.05 mm; a file that leaves it out gets 0.01 mm.
 
 ### Expressions
 
-An operation's setting can be worked out from an expression,
-under `expressions` with the setting's place in the
-file as its key:
+A setting can be worked out from an expression, a formula, kept under
+`expressions` with the setting's place in the file as its key. An operation
+keeps them, and so do a stock (a sheet too), a model and a setup:
 
 ```toml
+[[stock]]
+name = "blank"
+kind = "fixed-box"
+size = [114.3, 88.9, 38.1]
+x = { from = "center" }
+y = { from = "center" }
+z = { from = "max", offset = 19.05 }
+expressions = { "size.2" = "stock_height", "z.offset" = "stock_height - target_height" }
+
 [setup.operation.expressions]
 "passes.stepover" = "tool_diameter * 0.4"
 "passes.stepdown" = "Math.min(tool_fluteLength * 0.75; tool_diameter * 2.5)"
+"heights.bottom.offset" = "-target_height"
 ```
 
+A stock's are of its shape (its size, margins, placing, a sheet's corner,
+spacing, border and its parts' copies), not of its material; a model's are its
+box and its `transform`; a setup's its work zero (`origin.offset.2`). A tool,
+a machine and a material keep none, nor does the job's tolerance.
+
 The setting still holds the number, so the file reads the same without them;
-it is worked out again when the job is read and whenever what it reads
-changes, a new tool above all. The names it knows are `tool_diameter`,
+every one is worked out again when the job is read and whenever what it reads
+changes, a new tool above all. Every formula reads the job's
+[variables](#variables) by name, and `tolerance`. An operation's reads its
+tool and its own settings too: `tool_diameter`,
 `tool_cornerRadius`, `tool_fluteLength` (two diameters where the tool gives
 none), `tool_shoulderLength`, `tool_shaftDiameter`, `tool_overallLength`,
 `tool_taperAngle`, `tool_numberOfFlutes`, a thread mill's `tool_threadPitch`
 and `tool_threadProfileAngle`, `tool_type` (`'flat end mill'`,
 `'ball end mill'`, `'bull nose end mill'`, `'chamfer mill'`, `'drill'`,
-`'thread mill'`), `tool_spindleSpeed`, `tool_feedCutting`, `tool_feedPlunge`, `tolerance`,
+`'thread mill'`), `tool_spindleSpeed`, `tool_feedCutting`, `tool_feedPlunge`,
 `stepover`, `optimalLoad`, `maximumStepdown`, `stockToLeave`,
-`axialStockToLeave` and `safeDistance`. Numbers take a length unit (`2mm`,
-`0.1in`, `1cm`); one without is millimetres, or the setting's own unit. There
-are `+ - * / ^`, comparisons, `&& || !`, `a ? b : c`, and `Math.min`,
-`Math.max`, `Math.abs`, `Math.sqrt`, `Math.floor`, `Math.ceil`, `Math.round`,
-`Math.floorto`, `Math.ceilto`, `Math.roundto` and the trigonometric functions,
-their arguments split by `;` or `,`. Expressions read the settings as they
-stand, and are worked out in turns until none changes, so one may read what
-another sets. An expression that cannot be worked out stops its setup from
-running, and says why.
+`axialStockToLeave` and `safeDistance`. An operation's formulas that read
+nothing of the tool are worked out with no tool chosen; those that do wait
+for one. There are `+ - * / ^`, comparisons, `&& || !`, `a ? b : c`, and
+`Math.min`, `Math.max`, `Math.abs`, `Math.sqrt`, `Math.floor`, `Math.ceil`,
+`Math.round`, `Math.floorto`, `Math.ceilto`, `Math.roundto` and the
+trigonometric functions, their arguments split by `;` or `,`. Expressions read
+the settings as they stand, and are worked out in turns until none changes, so
+one may read what another sets. An expression that cannot be worked out, or
+that reads a variable that cannot be, stops the setup it belongs to (that of
+a model it machines, a stock it starts from, the setup's own, or an
+operation of it that runs) from running, and says whose it is and why.
+
+**Units.** A number may take a length unit (`2mm`, `0.1in`, `1cm`, `1m`,
+`1ft`), and is then a length. A number without one is bare, and is read in
+the **job's unit**, `unit = "mm"` or `unit = "inch"` at the top of the file,
+millimetres where it says none: a bare number added to, taken from or compared
+with a length is that many of the job's unit, and a bare number put into a
+setting that is a length is in the job's unit, into a feed the job's unit a
+minute. A length is what it is. Into anything else, an angle in degrees, a
+count, a speed, a number is what it is. A tool's sizes, the tolerance, an
+operation's lengths and its feeds are lengths when read; a speed, a count or
+an angle is bare. A length times or over a bare number is a length, a length
+over a length is bare, a length times a length is an area, and an area over a
+length a length again. So in a job in inches, with `stock_height = 1.5` and
+`target_height = 0.75`, `(stock_height - 1.2) / 2` put into a stepdown is
+0.15 in, `stock_height - 6mm` an inch and a half less 6 mm, and
+`stock_height / target_height` put into a count 2. The unit is only how a
+formula's numbers are read: every number the file holds is in millimetres,
+mm/min and degrees, whatever it says. In a job in millimetres a bare number is
+millimetres, as it always was
+([decision 0078](decisions/0078-variables-and-the-jobs-unit.md)).
+
+### Variables
+
+A job's variables are names given a number or a formula, read by name in any
+of its formulas:
+
+```toml
+unit = "inch"
+
+[variables]
+x = 4
+y = 3
+stock_height = 1.5
+target_height = 0.75
+depth = "(stock_height - 1.2) / 2"
+```
+
+A name starts with a letter or `_` and has only letters, digits and `_`; it
+may not be a name an operation's formula reads (`tool_diameter`, `stepover`
+and the rest above), `true`, `false`, `PI`, `Math`, or a unit (`mm`, `cm`,
+`m`, `in`, `ft`). A number given alone is bare, so in the job's unit where it
+meets a length or goes into one; one written `1.5in` is a length. A variable's
+formula reads other variables and `tolerance`, never a tool or an operation,
+to which it does not belong. The variables are worked out first, each after
+those it reads. A loop of them reading each other cannot be worked out, and
+each in it says which variables are in it; a formula that reads a variable
+that cannot be worked out is a fault too, saying so, and its setting keeps the
+number it last came to. A variable that nothing reads stops nothing.
 
 ### Format
 

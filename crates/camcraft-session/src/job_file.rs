@@ -433,4 +433,28 @@ mod tests {
             other => panic!("{other:?}"),
         }
     }
+
+    /// A job read works every formula out, so a variable changed by hand in
+    /// the file takes effect where it is read: in a job in inches, a stock's
+    /// height comes from the variable, whatever the file holds for it.
+    #[test]
+    fn a_variable_changed_in_the_file_takes_effect() {
+        let text = |height: &str| {
+            format!(
+                "version = {JOB_VERSION}\nunit = \"inch\"\n\
+                 [variables]\nstock_height = {height}\n\
+                 [[stock]]\nname = \"blank\"\nkind = \"fixed-box\"\n\
+                 size = [100.0, 100.0, 25.4]\n\
+                 x = {{ from = \"center\" }}\ny = {{ from = \"center\" }}\n\
+                 z = {{ from = \"max\", offset = 0.0 }}\n\
+                 expressions = {{ \"size.2\" = \"stock_height\" }}\n"
+            )
+        };
+        let height = |job: &Job| match &job.stocks[0].spec {
+            camcraft_core::job::StockSpec::FixedBox(b) => b.size[2],
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(height(&parse_job(&text("1"), "a").unwrap()), 25.4);
+        assert_eq!(height(&parse_job(&text("1.5"), "b").unwrap()), 38.1);
+    }
 }

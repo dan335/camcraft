@@ -36,6 +36,19 @@ the same notes at more length.
   shows the fillet in each corner of the part, each at its corner. No
   program changes.
 
+- **A job has variables, and its own unit for a formula's numbers.** Under
+  `[variables]` a job names numbers or formulas, `stock_height = 1.5`,
+  `depth = "(stock_height - 1.2) / 2"`, and every formula of the job reads
+  them by name. A stock's size and placing, a sheet's settings, a model's box
+  and where it is put, and a setup's work zero can now be worked out from a
+  formula too, as an operation's settings could. A number in a formula without
+  a unit is in the job's unit, `unit = "inch"` or millimetres where the job
+  does not say, so every formula already written means what it meant. A loop
+  of variables, or one read that cannot be worked out, is said, and stops the
+  setups that use it. An operation's formulas that need nothing of the tool
+  are worked out before one is chosen. The command line works them all out
+  when it reads a job, so a variable changed in the file takes effect. The
+  app shows none of it yet. No program changes.
 - **The documents are up to date, and say that programs have been cut on a
   machine.** Since 2026-12-01 the owner has cut wood with camcraft's programs
   on his own hobby router, which has a Masso controller; the README, the

@@ -32,7 +32,7 @@ of work are [not planned](#not-planned).
 | [3D roughing](#3d-roughing)                   |    0 |       2 |
 | [3D finishing](#3d-finishing)                 |    0 |      13 |
 | [Drilling](#drilling)                         |    4 |       1 |
-| [Shared settings](#shared-settings)           |   10 |       3 |
+| [Shared settings](#shared-settings)           |   10 |       4 |
 | [Linking and entries](#linking-and-entries)   |    4 |       1 |
 | [Models](#models)                             |    4 |       2 |
 | [Setups and stock](#setups-and-stock)         |    5 |       2 |
@@ -41,7 +41,7 @@ of work are [not planned](#not-planned).
 | [Posts and programs](#posts-and-programs)     |    7 |       1 |
 | [App](#app)                                   |    7 |       1 |
 | [Project](#project)                           |    3 |       1 |
-| **All**                                       |   61 |      39 |
+| **All**                                       |   61 |      40 |
 
 ## What is next
 
@@ -236,6 +236,11 @@ Roughly in the order they matter:
    with one description of each setting.
 17. The work offset manager in the toolbar; tool libraries that carry holders;
    tapered ball mills.
+18. **Variables in the app**: the Variables root in the tree, a formula typed
+   straight into any number field and kept where it reads a name, a new job
+   taking the unit the app shows
+   ([decision 0078](docs/decisions/0078-variables-and-the-jobs-unit.md)). The
+   job file, the run and the command line have them.
 
 ## 2D operations
 
@@ -303,7 +308,8 @@ operations.
 | Smoothing                              | done        | Every strategy but drilling, bore, circular and thread ([0015](docs/decisions/0015-smoothing.md)). |
 | Feed optimisation                      | done        | Every strategy but drilling, bore, circular, thread, engrave, adaptive clearing, 3D and 2D, and the 3D spiral ([0016](docs/decisions/0016-feed-optimisation.md)). |
 | Shaft and holder                       | done        | Off, pull away, trim or fail ([0021](docs/decisions/0021-shank-and-holder.md)). |
-| Expressions                            | done        | `tool_diameter * 0.4`: the tool's and the operation's values by name, and functions such as `Math.min` ([jobs](docs/jobs.md#expressions)). In the app every number field works out arithmetic typed into it (`11+15/16`). |
+| Expressions                            | done        | `tool_diameter * 0.4`: the tool's and the operation's values and the job's variables by name, and functions such as `Math.min`; on operations, stocks, models and setups, a bare number in the job's unit ([jobs](docs/jobs.md#expressions), [0078](docs/decisions/0078-variables-and-the-jobs-unit.md)). In the app every number field works out arithmetic typed into it (`11+15/16`). |
+| Variables                              | partial     | `[variables]`, numbers and formulas read by name in any formula, worked out in the order they need, loops refused; the job's `unit` for bare numbers. In the job file, the run and the command line; not yet in the app ([jobs](docs/jobs.md#variables), [0078](docs/decisions/0078-variables-and-the-jobs-unit.md)). |
 | Defaults for new operations            | done        | As expressions where they follow the tool ([0020](docs/decisions/0020-defaults.md)). |
 | Tabs                                   | partial     | On profiles. |
 | Rest machining                         | partial     | Adaptive and pocket clearing, from earlier operations. |
