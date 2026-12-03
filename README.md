@@ -5,9 +5,11 @@ model into G-code, and simulates every program against the material before it
 will write it.
 
 > [!WARNING]
-> **Use at your own risk.** camcraft is pre-alpha and has not been proven on a real
-> machine. Its G-code can be wrong in ways that crash the machine, break tools, ruin
-> the part or hurt someone. Check every program yourself before it cuts: in a
+> **Use at your own risk.** camcraft is pre-alpha. Its programs are known to
+> have been cut on one machine only, a hobby router with a Masso controller,
+> and that says nothing about how they will run on yours. Its G-code can be
+> wrong in ways that crash the machine, break tools, ruin the part or hurt
+> someone. Check every program yourself before it cuts: in a
 > simulator you trust, then as an air cut above the stock, with a hand near the
 > e-stop. The software comes with no warranty (see the licences and
 > [DISCLAIMER.md](DISCLAIMER.md)), and its authors
@@ -23,14 +25,16 @@ material.*
 
 You give it a model and describe the job: the stock, the tools, how the part is
 held, and the operations to run. camcraft works out the toolpaths, simulates them
-cutting the stock, and writes a G-code program for each operation. There is a
+cutting the stock, and writes the G-code: one program for each setup, the
+tool changed inside it, or one for each operation. There is a
 desktop app for doing this by hand and a command line for scripting it. Both run
 the same engine, so they always produce the same program.
 
-- **Models:** STEP and STL. STEP files are read in the units they declare, and
-  every import is checked against the file it came from.
+- **Models:** STEP and STL, or a plain box made in the job. STEP files are
+  read in the units they declare, and every import is checked against the
+  file it came from.
 - **Roughing:** adaptive clearing and pocket clearing.
-- **Finishing:** parallel, scallop, 3D spiral, contour, ramp, flat, pencil,
+- **Finishing:** parallel, scallop, 3D spiral, grain finish, contour, ramp, flat, pencil,
   project, morph, spiral, radial and morphed spiral.
 - **Faces:** a 3D finish machines the faces picked for it and keeps clear of
   others, each group with its own offsets.
@@ -46,8 +50,12 @@ the same engine, so they always produce the same program.
   single-profile thread mills, with speed and feed
   presets. There is a built-in library of twenty-three common bits, and tool
   libraries exported as CSV, as tool makers publish them, import into it.
-- **Setups:** several per job, each with its own orientation, work zero and work
-  offset.
+- **Setups:** several per job, each with its own orientation and work zero.
+  A setup can be cut on any machine.
+- **NC programs:** one for each machine a job is cut on, each with its post,
+  its machine, the work offset each setup is cut at there and the folder its
+  programs go into. Each says whether its programs are still what the job
+  makes.
 - **Stock:** a box around the models, a box of a fixed size, or a sheet that
   lays its parts out on itself, copies of a part too, by their true shape.
 - **Checking:** every program is simulated against the stock. camcraft refuses
@@ -58,8 +66,12 @@ the same engine, so they always produce the same program.
 
 ## Status
 
-Version 0.15, pre-alpha. The app runs, checks, plays back and posts jobs. File
-formats change without notice. [Releases](https://github.com/dan335/camcraft/releases)
+Version 0.15, pre-alpha. The app runs, checks, plays back and posts jobs.
+Since 2026-12-01 the owner has cut wood with its programs on his own hobby
+router, which has a Masso controller; no other machine or controller is
+known to have run one. The job file's format still changes: a newer
+camcraft reads a job saved by an older one, and an older one refuses a job
+saved in a newer format. [Releases](https://github.com/dan335/camcraft/releases)
 carry builds for Windows and Linux, with no installer; on macOS, build it from
 source. [PROGRESS.md](PROGRESS.md) lists, feature by feature, what is done and
 how it is tested, what is left, and what the simulator cannot check for you.
@@ -85,15 +97,19 @@ cargo run --release -- examples/rail-jig.camcraft
 ```
 
 It generates the toolpaths by itself as soon as the models load, showing each
-operation as it is made; read the checks, play the program back, then Post. A
+operation as it is made; read the checks, play the program back, then post it
+from its NC program in the tree's Outputs group. A
 plain `cargo run` opens the app too, but a debug build is slower.
 
 Or use the command line:
 
 ```sh
 cargo run --release -p camcraft-cli -- job examples/rail-jig.camcraft            # run and check, write nothing
-cargo run --release -p camcraft-cli -- job examples/rail-jig.camcraft --out out  # also write the G-code
+cargo run --release -p camcraft-cli -- job examples/rail-jig.camcraft --out out  # also write the G-code into out
 ```
+
+On a job of your own, `--post` writes each NC program into its own folder and
+records in the job file what it wrote, as the app's Post does.
 
 ## Documentation
 
@@ -120,7 +136,7 @@ camcraft-sim      material removal: stock updater + gouge oracle   -> geom
 camcraft-core     tools, jobs, strategies, toolpaths, linking, run -> geom, sim
 camcraft-post     Op IR, TOML-driven dialect renderers             -> core, geom
 camcraft-session  load, run, check, gate, post: both front ends    -> all libraries
-camcraft-cli      post / job (.camcraft) -> .nc                     -> session
+camcraft-cli      post / job / compare: (.camcraft) -> .nc          -> session
 camcraft-gui      desktop app (egui, wgpu)                         -> session
 ```
 

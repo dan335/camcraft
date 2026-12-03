@@ -65,17 +65,17 @@ The gates are:
   `.\scripts\golden-linux.ps1` runs the golden test in WSL's Linux against
   Linux's hashes (`-Record` records them), and says which programs the two
   platforms post alike.
-
-A run not told how many threads to work on (`camcraft --threads N`) works on as
-many as `RAYON_NUM_THREADS` says, where it is set, and otherwise on one for every
-core; on Windows the count of cores does not see a process's affinity mask. The
-programs are the same either way.
 - **names**: no tracked file carries a product name the rules below keep out.
 - **bench**: the benchmarks, with `--full` only.
 
 Each gate is reported on its own exit status in a summary at the end, with the
 seconds it took. Run the script unpiped: piping it through `tail` hides
 progress on a suite that takes minutes.
+
+A run not told how many threads to work on (`camcraft --threads N`) works on as
+many as `RAYON_NUM_THREADS` says, where it is set, and otherwise on one for every
+core; on Windows the count of cores does not see a process's affinity mask. The
+programs are the same either way.
 
 ## Rules that are not negotiable
 

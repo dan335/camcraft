@@ -8,9 +8,13 @@ simulator cannot check, and the open questions.
 [CHANGELOG.md](CHANGELOG.md) says what each release brought.
 
 > [!WARNING]
-> **Nothing has been cut on a machine yet.** Every row here is done in the
-> software and checked against a simulated part, nothing more. See
-> [Before the first cut](#before-the-first-cut).
+> **Programs from camcraft are known to have been cut on one machine only.**
+> Since 2026-12-01 the owner has cut wood with them on his own hobby router,
+> which has a Masso controller, and the first cut came out as intended. No
+> other machine or controller is known to have run one. Every row here is
+> done in the software and checked against a simulated part; a row says
+> nothing of how it cuts on a machine. See
+> [What the simulator cannot check](#what-the-simulator-cannot-check).
 
 - **done**: does what it is for, with the settings a 3-axis router job uses.
 - **partial**: works, with what is listed beside it.
@@ -30,14 +34,14 @@ of work are [not planned](#not-planned).
 | [Drilling](#drilling)                         |    4 |       1 |
 | [Shared settings](#shared-settings)           |   10 |       3 |
 | [Linking and entries](#linking-and-entries)   |    4 |       1 |
-| [Models](#models)                             |    3 |       2 |
+| [Models](#models)                             |    4 |       2 |
 | [Setups and stock](#setups-and-stock)         |    5 |       2 |
 | [Tools](#tools)                               |    9 |       1 |
 | [Simulation and checks](#simulation-and-checks) |  7 |     1 |
 | [Posts and programs](#posts-and-programs)     |    7 |       1 |
 | [App](#app)                                   |    7 |       1 |
 | [Project](#project)                           |    3 |       1 |
-| **All**                                       |   60 |      39 |
+| **All**                                       |   61 |      39 |
 
 ## What is next
 
@@ -187,7 +191,10 @@ Roughly in the order they matter:
    a user's own window, from test cuts where a user makes them; and
    pocket clearing's micron-long steps, which the planner takes for corners
    and the chips for stops.
-8. **Cut on a machine.** See [Before the first cut](#before-the-first-cut).
+8. **Cut on more machines.** Programs have been cut on one router, with a
+   Masso controller, since 2026-12-01; none yet on a machine with another
+   controller, and no canned drilling cycle on any. See
+   [What the simulator cannot check](#what-the-simulator-cannot-check).
 9. **Fixtures on the setup**: clamps and jigs as a setup's own, planned on
    their own, rather than as surfaces each operation avoids.
 10. **3D finishing's links past a face avoided**: the pieces a face avoided
@@ -296,7 +303,7 @@ operations.
 | Smoothing                              | done        | Every strategy but drilling, bore, circular and thread ([0015](docs/decisions/0015-smoothing.md)). |
 | Feed optimisation                      | done        | Every strategy but drilling, bore, circular, thread, engrave, adaptive clearing, 3D and 2D, and the 3D spiral ([0016](docs/decisions/0016-feed-optimisation.md)). |
 | Shaft and holder                       | done        | Off, pull away, trim or fail ([0021](docs/decisions/0021-shank-and-holder.md)). |
-| Expressions                            | done        | `tool_diameter * 0.4`: the tool's and the operation's values by name, and functions such as `Math.min` ([jobs](docs/jobs.md#expressions)). |
+| Expressions                            | done        | `tool_diameter * 0.4`: the tool's and the operation's values by name, and functions such as `Math.min` ([jobs](docs/jobs.md#expressions)). In the app every number field works out arithmetic typed into it (`11+15/16`). |
 | Defaults for new operations            | done        | As expressions where they follow the tool ([0020](docs/decisions/0020-defaults.md)). |
 | Tabs                                   | partial     | On profiles. |
 | Rest machining                         | partial     | Adaptive and pocket clearing, from earlier operations. |
@@ -318,6 +325,7 @@ operations.
 |---------------------------------------|-------------|-------|
 | STEP                                  | done        | Pure Rust (ogeom 0.11.5, its last release under MIT or Apache-2.0), in the file's units, each import checked against the file ([0001](docs/decisions/0001-step-backend.md)). Each face keeps the surface the file puts it on and each edge the curves it runs along, beside the shapes fitted to the triangles, and read by nothing yet ([0044](docs/decisions/0044-exact-shapes-from-the-kernel.md), stage 1 of 3). |
 | STL                                   | done        | |
+| A box made in the job                 | done        | *Add box* in the app, `box = [x, y, z]` in the job file, with no file to read. |
 | Position, rotation and scale          | done        | |
 | Arcs from the model's round edges     | partial     | A STEP model's own circles and arcs, however few points they are drawn in, and an ellipse followed as itself within half the tolerance; an STL model's fitted to its points ([0044](docs/decisions/0044-exact-shapes-from-the-kernel.md)). |
 | Fine tolerances on large curved parts | partial     | Held to 0.01 mm since ogeom 0.11 ([ogeom-rs#216](https://github.com/gilbertorconde/ogeom-rs/issues/216)), and a round whose edge stands a file's slop off it since 0.11.2 ([ogeom-rs#261](https://github.com/gilbertorconde/ogeom-rs/issues/261)). |
@@ -328,7 +336,7 @@ operations.
 |----------------------------------------|-------------|-------|
 | Several setups a job                   | done        | |
 | Work zero                              | done        | The model's, a point on the stock or model box, or picked; with an offset. |
-| Work offset                            | done        | |
+| Work offset                            | done        | Each NC program says the work offset each setup is cut at on its machine ([0075](docs/decisions/0075-nc-programs.md)). |
 | Box stock                              | done        | Around models with margins, or a fixed box placed against them. |
 | Sheets that arrange their parts        | partial     | A sheet of a given size that lays its parts out on itself by their true shape seen from above, holes and all, laid again whenever a part, the sheet or a setting changes, never stored; every layout checked exactly. Spacing, border, rotation (none, half turn, quarter turns or a step), the corner packing starts from, the axis it is used up along, the face parts stand on; up to 1000 copies of a part and a grain of its own; parts in other parts' holes; a pick cuts every copy; CC109, CC110 and CC225 ([0031](docs/decisions/0031-arranged-sheets.md)). Parts may stand up to a quarter of the spacing further apart than asked. |
 | Stock material and grain               | done        | A stock's kind of material, its wood from a list of species or its density, and which way its grain runs, in the job (`material`) and on its panel's Material card; the grain drawn on the stock's underside in the view. Every run in the app, and the command line with `--chips`, holds the chips to that kind's chart and notes walls cut against the grain (CC240) ([0061](docs/decisions/0061-what-the-stock-is-made-of.md)). |
@@ -344,7 +352,7 @@ operations.
 | Shank, neck and holder                  | done        | Built-in ER, BT30 and ISO30 holders; five built-in spindles, a tool changer's body checked above each holder. |
 | Speed and feed presets                  | done        | Surface speed and chip load shown beside them. |
 | System library                          | done        | Twenty-three common inch router bits, 1/32" to 2", with presets per material. |
-| Tool library, in folders, with undo     | done        | |
+| Tool library, in folders, with undo     | done        | Kept in a folder chosen in Settings, which several computers can share; never written over a file changed since it was read. |
 | Tool libraries imported from CSV        | done        | As tool makers publish them. |
 | Thread mills                            | partial     | Single-profile: a tooth of its profile angle one pitch tall on a neck as narrow as its root; imported from a library's CSV with its pitch and profile. |
 | Machines of one's own                   | done        | A machine library beside the tool library, the built-in spindles as its read-only System machines, each machine its nose and motion; an NC program copies the one it is cut on into the job ([0055](docs/decisions/0055-a-library-of-machines.md), [0075](docs/decisions/0075-nc-programs.md)). A machine may give the fastest feed a program asks of it, in the job file only so far ([0070](docs/decisions/0070-feed-from-the-cut.md)). |
@@ -359,7 +367,7 @@ operations.
 | Shank, holder and spindle nose check     | done        | CC108. |
 | Playback                                 | done        | Move by move, with the cut stock and the whole tool; what the tool does under the playhead, on the panel's Info tab beside the selection's Properties, the path coloured by its chip, the speed reached or the depth of cut, and what the checks found marked on it ([0056](docs/decisions/0056-what-the-tool-did-in-the-app.md)). |
 | Cut stock while setting up               | done        | |
-| Machining time                           | done        | On the setup's machine, as its planner would move it, where the job says how it moves; otherwise length over feed, rapids at an assumed 5000 mm/min ([0053](docs/decisions/0053-how-a-machine-moves.md)). The app edits it under the setup's machine. |
+| Machining time                           | done        | On the machine the setup is generated for, an NC program's, as its planner would move it, where the job says how it moves; otherwise length over feed, rapids at an assumed 5000 mm/min ([0053](docs/decisions/0053-how-a-machine-moves.md), [0075](docs/decisions/0075-nc-programs.md)). The app edits how a machine moves on an NC program's panel, under its machine. |
 | Chip thickness                           | partial     | The chip each tooth takes on every move, at the speed the machine reaches, from what of the tool the simulated material holds, against a maker's window for the bit's diameter in what the stock is made of (hardwood assumed where it does not say); the run says the shares below, inside and above it and the largest, and notes rubbing where an operation clears material (CC238), deep full-width cuts (CC239) and, where the stock gives its grain, walls cut conventional against it (CC240) ([0054](docs/decisions/0054-the-chip-a-tooth-takes.md), [0061](docs/decisions/0061-what-the-stock-is-made-of.md)). The app reads it on every run, shows it under the playhead, colours the path by it ([0056](docs/decisions/0056-what-the-tool-did-in-the-app.md)) and graphs it over time on its *Analyze* tab ([0057](docs/decisions/0057-the-analyze-tab.md)), and measures from it whether each path makes sense, noting CC241 to CC246 ([0058](docs/decisions/0058-does-the-path-make-sense.md)); the command line when asked (`camcraft job --chips`). Not yet: a user's own window; power and force from the stock's density. |
 
 ## Posts and programs
@@ -380,7 +388,7 @@ operations.
 | Feature                                  | Status      | Notes |
 |------------------------------------------|-------------|-------|
 | Jobs as documents, in tabs, with undo    | done        | ([0019](docs/decisions/0019-undo.md)) |
-| Tree of models, stocks and setups        | done        | Status dot and machining time on each operation. |
+| Tree of models, stocks, setups and outputs | done      | Status dot and machining time on each operation; the Outputs group's NC programs, each with a dot saying whether its programs are still what the job makes ([0075](docs/decisions/0075-nc-programs.md)). No row for the job: a click on the tree's empty space shows its panel. |
 | Properties on tabs                       | done        | Help with a sketch on hover. |
 | Picking in the view                      | done        | |
 | Generating by itself                     | done        | As editing settles, keeping what still stands ([0013](docs/decisions/0013-generating-by-itself.md), [0017](docs/decisions/0017-what-a-run-keeps.md)). |
@@ -401,21 +409,27 @@ operations.
 
 Turning, multi-axis (3+2, 4- and 5-axis), probing and additive.
 
-## Before the first cut
+## What the simulator cannot check
 
 The simulator verifies against a *simulated* part. It cannot check the things that
 actually break cutters on the day:
 
-- **No built-in post has run on a machine.** The Masso profiles were built from
-  the controller's documented G-code reference, the Centroid ones for an Avid
-  router from the CNC12 post processor Avid publishes. Dry-run them well above the work
-  first. The tests read every program back as a controller would and hold it to
-  its path (`camcraft_post::readback`), but nothing there knows what a machine's
-  own macros do, such as Avid's tool change at `M6`. Canned drilling cycles are
-  off in every built-in profile until they have been dry-run.
+- **Only one machine is known to have run camcraft's programs.** The owner's
+  hobby router, with a Masso controller, has cut wood with them since
+  2026-12-01. No machine with another controller is known to have run one,
+  so the Centroid and GRBL posts are untried. The Masso profiles were built from the controller's documented
+  G-code reference, the Centroid ones for an Avid router from the CNC12 post
+  processor Avid publishes. Dry-run a post well above the work before it
+  cuts on your machine. The tests read every program back as a controller
+  would and hold it to its path (`camcraft_post::readback`), but nothing
+  there knows what a machine's own macros do, such as Avid's tool change at
+  `M6`. Canned drilling cycles are off in every built-in profile until they
+  have been dry-run.
 - Nothing knows whether the WCS is where the job assumes, whether the tool in the
   spindle matches its `diameter`, or whether the stock is the size the job was told.
-- Roughing has never cut anything.
+- Cutting wood on one router says nothing about another
+  machine, another controller, another material or an operation it has not
+  cut.
 
 ## Open questions
 

@@ -34,7 +34,8 @@ the desktop's file chooser on Linux, the open and save panels on macOS
 lists recent files, and is modal to the window, which keeps drawing behind it.
 Each kind of file starts in the folder that kind was last picked from,
 remembered between runs: jobs, models, machine profiles, imported tool
-libraries, and the folder programs were last posted into. Save As starts at the
+libraries, the folder last chosen for an NC program's programs, and the tool
+library's folder. Save As starts at the
 job's own file, and finding a missing model starts where it was. Models,
 profiles and tool libraries can be picked from *All files* too, and `.STEP` is
 a model as `.step` is. A job saved under a name without `.camcraft` is given
@@ -45,18 +46,19 @@ back to that file. On Linux the dialog needs a file chooser portal
 `zenity`. With neither, no dialog appears, and the app cannot tell that from
 Cancel: rfd, which shows the dialog, answers both alike.
 
-The window is the job's tree on the left, the properties panel beside it, the view,
-and the transport under the view. The Add menu adds models, stocks, setups and
-operations; View opens the log and the checks in their own windows; the Setup menu
-generates. Programs are written from the tree's Outputs group
+The window is the job's tree on the left with the Show panel under it, the
+view in the middle with the transport under it, and the properties panel on
+the right. The Add menu adds models, stocks, setups and operations; View opens
+the tool library, the machine library, the checks, the log and Settings in
+their own windows, and picks the theme; the Setup menu generates. Programs are written from the tree's Outputs group
 ([Posting](#posting)). Operations are in three groups, in the Add menu and
 a setup's right-click menu alike: 2D (face, 2D adaptive clearing, pocket,
 profile, slot, trace, thread, bore, circular, engrave, 2D chamfer), 3D
 (adaptive clearing, pocket clearing, then parallel, scallop, 3D spiral,
-contour, ramp, flat, pencil, project, morph, spiral, radial and morphed
+grain finish, contour, ramp, flat, pencil, project, morph, spiral, radial and morphed
 spiral) and drilling.
-Only the operations reviewed so far, adaptive clearing and the 3D spiral, are
-offered unless *Show operations not yet reviewed* is ticked in Settings
+Only the operations reviewed so far, facing, adaptive clearing, the 3D spiral
+and the grain finish, are offered unless *Show operations not yet reviewed* is ticked in Settings
 (remembered, as the other settings are): the operations are being gone over
 closely one at a time, and until one has been, the menus list it only then,
 in its usual place, *(not yet reviewed)* after its name. A job that already
@@ -283,8 +285,9 @@ in it.
   further; the view draws what is faced, or says which padding leaves nothing. Choosing picked faces and edges with none picked
   starts picking in the view at once: click faces, then **Done** or Esc; their
   cards' **Select in view…** picks more later. New operations start on the
-  part's silhouette: parallel with the tool's centre on the boundary, adaptive and
-  pocket clearing with the tool outside the boundary and a channel a tool wide. Under it, a 3D
+  part's silhouette: the finishes laid over the part with the tool's centre
+  on the boundary; adaptive, pocket clearing, contour, ramp and flat with the
+  tool outside it, offset by the tool's diameter, a channel two tools wide. Under it, a 3D
   finish has its *Surfaces*: *Model*, machine or
   avoid, for every face in no group, then a card for each group of faces
   picked in the view, machined or avoided, with its offsets: *Extra on walls*
@@ -342,7 +345,11 @@ in it.
   and a counter-clockwise spindle swaps them; each choice says which on
   hover), since it goes round one way only, and middle out or outside in; no slopes,
   its *Geometry* the boundary with no surfaces, and its *Linking* no
-  reordering, since it is one pass. Contour's has the same directions, by depth or by area, and
+  reordering, since each spiral is one pass, cut in a fixed order. The grain
+  finish's *Passes* has the 3D spiral's direction, a *Maximum stepover*, and
+  its *Split*, the slope below which it cuts lines along the grain and above
+  which spiral turns; it has no surfaces, and is refused where the stock
+  gives no grain (CC113). Contour's has the same directions, by depth or by area, and
   the slopes, and it has *Multiple depths*, Top and Bottom but no stepover;
   ramp's climb or conventional, *Flat areas* and the slopes, with *Multiple
   depths* (how far down each time round) and the ramp angle on *Linking*;
@@ -426,11 +433,12 @@ in it.
   boundary only a floor. Every strategy but drilling, bore, circular and thread,
   whose moves are arcs already, has *Smoothing* at the
   foot of *Passes*, ticked to fit arcs and longer lines, then its tolerance,
-  the job's unless given; and below it, all but adaptive and the 3D spiral, *Feed optimization*,
+  the job's unless given; and below it, all but adaptive clearing (3D and 2D),
+  the 3D spiral, the grain finish and engraving, *Feed optimization*,
   ticked to slow down in corners, then the most a cut may turn, the reduced
   feed's radius, distance and feed, each saying its default, and whether only
-  inner corners are slowed. Above *Smoothing*, every 3D strategy and drilling
-  has *Shaft and holder*: off, pull away (finishes over the part only), trim
+  inner corners are slowed. Above *Smoothing*, every 3D strategy, the 2D
+  chamfer and drilling have *Shaft and holder*: off, pull away (finishes over the part only), trim
   (*skip holes* for drilling) or fail, then the shaft and holder clearances.
   Profiles can leave tabs, from *Passes*: shape,
   width, height and spacing. A setting that only counts while another is on
@@ -546,8 +554,9 @@ finds them too ([decision 0017](decisions/0017-what-a-run-keeps.md)). Every
 open job's setups are generated at once.
 
 Within a setup, every operation's passes that are worked out from the part alone
-are worked out at once, each on a thread of its own; pocket clearing, which
-clears what the operations before it left, waits for them. Each is then linked
+are worked out at once, each on a thread of its own; pocket clearing, and
+adaptive clearing with rest machining, which clear what the operations before
+them left, wait for them. Each is then linked
 over the material and cut into it in order, so the result is the same as one
 after another. Generating takes every core but one, which keeps the window
 drawing.
@@ -603,8 +612,8 @@ failed, waits until the job changes.
 
 ## The view
 
-The view has two modes for each setup, switched by the **Setup** and **Playback**
-tabs on the bar under it. Each setup keeps its own mode, camera and playhead.
+The view has three modes for each setup, switched by the **Setup**,
+**Playback** and **Analyze** tabs on the bar under it. Each setup keeps its own mode, camera and playhead.
 
 **The view cube**, in its top right corner, turns the view. Click
 the middle of a face to look straight at it (Top, Bottom, Front, Back, Left,
@@ -673,7 +682,7 @@ move (Shift: a hundred); Up and Down go to the previous and next operation; Home
 and End; `[` and `]` change the speed.
 
 Machining time is length over feed, rapids at an assumed 5000 mm/min, unless
-the setup's machine says how it moves
+the machine its run is generated for, its NC program's, says how it moves
 ([jobs.md](jobs.md#how-a-machine-moves)): then every time shown, in the
 tree and on the clock, is the machine's, speeding up and slowing down as it
 does, and its hover gives the time at the feeds asked beside it. How the
@@ -807,7 +816,7 @@ is seen with what is round it.
 
 ## Tool library
 
-**Tools** opens the per-user library, which saves itself as you edit. It is
+**View → Tool library** opens the per-user library, which saves itself as you edit. It is
 one file, `tools.toml`, in the person's app-data folder
 (`%APPDATA%\camcraft\data` on Windows, `~/.local/share/camcraft` on Linux,
 `~/Library/Application Support/camcraft` on macOS), or in the folder chosen
@@ -882,8 +891,8 @@ the work offset manager.
 ## Machine library
 
 **View → Machine library** opens the person's machines
-(`machines.toml` beside the tool library's `tools.toml`, or
-`CAMCRAFT_MACHINE_LIBRARY`), which saves itself as you edit, by the tool
+(`machines.toml` in the app-data folder, where `tools.toml` is unless another
+folder is chosen for it, or wherever `CAMCRAFT_MACHINE_LIBRARY` points), which saves itself as you edit, by the tool
 library's rule: once an edit is finished and every machine checks clean, with
 undo and redo ([decision 0055](decisions/0055-a-library-of-machines.md)).
 The machines are listed on the left, the person's own under *My machines* and

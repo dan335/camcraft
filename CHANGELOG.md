@@ -6,6 +6,13 @@ the same notes at more length.
 
 ## Unreleased
 
+- **The documents are up to date, and say that programs have been cut on a
+  machine.** Since 2026-12-01 the owner has cut wood with camcraft's programs
+  on his own hobby router, which has a Masso controller; the README, the
+  disclaimer and the progress page now say so, and no more, and keep the
+  use-at-your-own-risk warning in full. Statements the NC programs, facing's
+  padding and the 3D spiral for each part had made stale are corrected. No
+  program changes.
 - **The NC program dots no longer read files, so a slow network drive no
   longer freezes the window.** Whether an NC program is current was worked out
   again every two seconds, each model file asked about, and read again where it

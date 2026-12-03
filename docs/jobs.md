@@ -146,10 +146,10 @@ cannot yet morph across copies).
 
 An operation has a strategy (parallel, scallop, 3D spiral, contour, ramp, pencil, project, morph, flat, spiral,
 radial or morphed spiral finishing, adaptive clearing, pocket clearing, a 2D profile, a 2D
-pocket, 2D adaptive clearing, facing, slot, trace, a 2D chamfer, bore, circular,
-thread or drilling), a tool, heights, passes and linking. Every one of them
-is read, run and posted alike, but only adaptive clearing and the 3D spiral
-have been reviewed so far; the others are being gone over one at a time, and
+pocket, 2D adaptive clearing, facing, slot, trace, a 2D chamfer, engrave, bore,
+circular, thread or drilling, or the grain finish), a tool, heights, passes and
+linking. Every one of them is read, run and posted alike, but only adaptive
+clearing, the 3D spiral, the grain finish and facing have been reviewed so far; the others are being gone over one at a time, and
 until then the app offers them only behind a setting
 ([the app](app.md)), and `camcraft post --strategy` marks them in its help. Scallop (`"scallop"`) cuts passes a stepover apart
 along the surface, offset in from the boundary, so the cusp is the same on a
@@ -991,8 +991,9 @@ settings:
   half tolerance, meeting no material along it) goes at the machine's
   fastest feed. Neither goes faster than the machine's `fastest_feed` (below,
   [How a machine moves](#how-a-machine-moves)) nor any axis past its top
-  speed. **It needs a machine:** where the setup's machine does not say how
-  it moves, every feed is as set and the run says so. Moves at the load or
+  speed. **It needs a machine:** where the machine the setup is generated
+  for, its NC program's, does not say how it moves, or there is none, every
+  feed is as set and the run says so. Moves at the load or
   wider, shallower cuts (depth does not thin the chip), entries, slots, the
   linker's links and moves the record cannot vouch for are at the feed as
   set. It needs no flute count or spindle speed: it is a ratio of chips. A
@@ -1336,9 +1337,10 @@ record holds only that it was left out: the decision lists them.
 A file of an older format is read as this build's one format at a time, each
 step reading a file of one format as the next: where a default changed, it
 writes the old one wherever the file leaves it out, so the file cuts as it
-did; where a key was renamed or moved, it moves it. The file is not changed:
-the app and `camcraft job` say it was read from its format, and it is written
-in this build's when it is saved. A file of a format newer than this build is
+did; where a key was renamed or moved, it moves it. Reading it does not change
+the file: the app and `camcraft job` say it was read from its format, and it
+is written in this build's when it is saved, or when `camcraft job --post`
+records in it what it wrote. A file of a format newer than this build is
 refused, naming both: open it with a newer camcraft.
 `crates/camcraft-core/src/job/migrate.rs` says how a step is written.
 
@@ -1362,8 +1364,9 @@ written_by = "camcraft 0.15.0"
 ```
 
 It is for the person reading the file. Nothing reads it for meaning, and no
-file is refused over it. The app writes it each time it saves, a file only
-read keeps the one it has, and a file written by hand leaves it out, as the
+file is refused over it. The app writes it each time it saves, and
+`camcraft job --post` when it records what it wrote; a file only read keeps
+the one it has, and a file written by hand leaves it out, as the
 examples do.
 
 A setting the format does not have is refused, never ignored: a misspelt key, or
@@ -1438,7 +1441,7 @@ The person's own machines are kept in a machine library beside the tool
 library (`machines.toml` in the same app-data folder, or wherever
 `CAMCRAFT_MACHINE_LIBRARY` points), the same `[machines.<name>]` tables a job
 has, the built-in machines shown beside them as the System machines. The app
-copies the machine a setup chooses into the job, from the library or the
+copies the machine an NC program chooses into the job, from the library or the
 built-in ones, never linking it, as it copies tools: an identical copy the job
 has is used again, and one that differs from the job's of the same name goes
 in under a free name (`router-2`), so editing the library later changes no job
@@ -1564,8 +1567,8 @@ half of it (CC236), and one with feeds faster than the machine's axes go
 along them, which are timed at the top speed and posted as written (CC237).
 The app's machining times are the machine's then too, with the time at the
 feeds asked in their hover. The app edits the job's copy of a machine's
-motion under *Machine* on a setup's *Post* tab, and a machine of the person's
-own on its *Motion* tab in the machine library, which a job takes a copy of
+motion under its machine on an NC program's panel, shared by every NC program
+cut on that machine, and a machine of the person's own on its *Motion* tab in the machine library, which a job takes a copy of
 when it is chosen ([app.md](app.md)).
 
 ### The chip each tooth takes
@@ -1870,7 +1873,9 @@ so it is not shown and not read, and its links and the check use the default,
 # Run and check every setup; nothing is written
 cargo run --release -p camcraft-cli -- job examples/rail-jig.camcraft
 
-# Then write its NC programs, each into its own folder
+# Then write its NC programs, each into its own folder, and record them in
+# the job file (the example's NC program names no folder, so its programs go
+# beside it, and the file is written anew, without its comments)
 cargo run --release -p camcraft-cli -- job examples/rail-jig.camcraft --post
 
 # Or all of them into one folder
@@ -1901,6 +1906,9 @@ it, and once for no machine where none does, and checks each run. Options:
   and whether each path makes sense, CC241 to CC246
   ([Does the path make sense](#does-the-path-make-sense)); it changes no
   program and makes the run longer.
+- `--threads N`, given to any command, works on `N` threads; left out, on as
+  many as `RAYON_NUM_THREADS` says where it is set, else one for every core.
+  The programs are the same, byte for byte, however many.
 
 With `--post` or `--out`, every setup written passes or nothing is written,
 and every program is rendered before any is written: half a job's programs are
@@ -1910,7 +1918,7 @@ apart (`file`).
 
 `job` says first which camcraft saved the file, where it says, and, for a file
 of an older format, which it was read from; the file itself is left as it is
-([Format](#format)).
+unless `--post` records in it what it wrote ([Format](#format)).
 
 A setup that uses an arranged sheet logs how it was laid before its operations,
 so what was cut is on record: how many copies it placed of how many and how
@@ -2023,14 +2031,16 @@ posted = "9f2c…"
 
 **What decides a setup's files** is fingerprinted, a SHA-256 over it written
 out canonically: the NC program's post (a profile file by its content), its
-machine (by name and as it is) and `files`; the setup's `wcs`, `file` and
-`operations`; the job's tolerance; the setup with its operations up to the last
+machine (by name and as it is) and `files`; its entry for the setup, `wcs`,
+`file` and `operations`; the job's tolerance; the setup with its operations up to the last
 one written (each one before it cuts the material it cuts), the tools they
-name, the stocks it starts from, and each model by its file's content, not its
-path or date. Not the camcraft that posted it. An NC program is current when
-every setup it writes has the fingerprint `posted` says, out of date when any
-has another, and not output when none says one; it needs no run, so it is known
-as soon as the job is read (`camcraft_session::fingerprint`).
+name, the stocks it starts from, and each model by its file's content as it
+was loaded, not its path or date, a box by its size. Not the camcraft that
+posted it. An NC program is current when every setup it writes has the
+fingerprint `posted` says, out of date when any has another, and not output
+when none says one. It needs no run: it is known once the job is read and its
+models loaded, and while a model is not loaded, or failed to load, it is not
+known (`camcraft_session::fingerprint`).
 
 **A setup is generated for a machine.** The machine changes the moves where an
 operation keeps its shank and holder off the part (its holder mode is not
