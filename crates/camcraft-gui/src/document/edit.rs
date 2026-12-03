@@ -634,10 +634,15 @@ impl Document {
     // ---- tools ----------------------------------------------------------------
 
     /// Use `spec`, from the library as `hint`, for an operation: the job's own copy
-    /// if it already has an identical one, otherwise a new copy under a free name.
-    /// Returns the name in the job.
+    /// of it, by its id, where it has one, or one identical to it; otherwise a
+    /// new copy under a free name, which follows the library's tool from then
+    /// on ([`Document::follow_libraries`]). Returns the name in the job.
     pub fn adopt_tool(&mut self, hint: &str, spec: &ToolSpec) -> String {
-        if let Some((name, _)) = self.job.tools.iter().find(|(_, t)| *t == spec) {
+        let same = |t: &ToolSpec| match &spec.id {
+            Some(id) => t.id.as_ref() == Some(id),
+            None => t == spec,
+        };
+        if let Some((name, _)) = self.job.tools.iter().find(|(_, t)| same(t)) {
             return name.clone();
         }
         let name = camcraft_session::library::free_name(hint, &self.job.tools);
@@ -648,12 +653,16 @@ impl Document {
     // ---- machines -------------------------------------------------------------
 
     /// Use `machine`, from the machine library or the System machines as
-    /// `hint`, for a setup, as [`Document::adopt_tool`] uses a tool: the job's
-    /// own copy if it already has an identical one, otherwise a new copy under a
-    /// free name, so a machine of the job's that differs is never written over.
-    /// Returns the name in the job.
+    /// `hint`, for an NC program, as [`Document::adopt_tool`] uses a tool: the
+    /// job's own copy of it, by its id, where it has one, or one identical to
+    /// it; otherwise a new copy under a free name, so a machine of the job's
+    /// of that name is never written over. Returns the name in the job.
     pub fn adopt_machine(&mut self, hint: &str, machine: &Machine) -> String {
-        if let Some((name, _)) = self.job.machines.iter().find(|(_, m)| *m == machine) {
+        let same = |m: &Machine| match &machine.id {
+            Some(id) => m.id.as_ref() == Some(id),
+            None => m == machine,
+        };
+        if let Some((name, _)) = self.job.machines.iter().find(|(_, m)| same(m)) {
             return name.clone();
         }
         let name = camcraft_session::library::free_name(hint, &self.job.machines);

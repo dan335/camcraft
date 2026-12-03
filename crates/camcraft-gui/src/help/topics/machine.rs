@@ -1,9 +1,9 @@
-//! A machine, as the machine library edits it and a setup's Post tab shows
-//! how it moves: what it is, what holds its tools, and how it moves.
+//! A machine, as the machine library edits it: what it is, what holds its
+//! tools, and how it moves.
 
 topics! {
     NAME: "Name",
-        "What the machine is called. A job it is chosen for keeps a copy under this name.";
+        "What the machine is called. Every job it is chosen for follows it, whatever it is called here later.";
     DESCRIPTION: "Description",
         "What the machine is, for you: its make, its size, its spindle.";
     SPINDLE: "Spindle",

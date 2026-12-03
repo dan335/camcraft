@@ -357,6 +357,95 @@ fn a_system_bit_is_copied_to_the_folder_last_shown() {
     assert!(saved.root.at(&[SYSTEM.into()]).is_none());
 }
 
+/// A tool made in the app has an id of its own: a new one, a duplicate, and a
+/// System bit copied out, which is the person's own then, not the bit; a
+/// tool moved or renamed keeps its id.
+#[test]
+fn a_tool_made_here_has_an_id_of_its_own() {
+    let mut m = manager("ids");
+    m.new_tool();
+    let id = |m: &ToolManager, folder: &[String], name: &str| {
+        m.library.edited.at(folder).unwrap().tools[name].id.clone()
+    };
+    let first = id(&m, &[], "tool").unwrap();
+    m.duplicate(&[], "tool");
+    let copy = id(&m, &[], "tool-copy").unwrap();
+    assert_ne!(copy, first, "a duplicate is another tool");
+    let balls = system("Ball");
+    m.duplicate(&balls, "1/8 ball");
+    let out = id(&m, &[], "1/8 ball").unwrap();
+    assert_ne!(
+        Some(out),
+        id(&m, &balls, "1/8 ball"),
+        "a bit copied out is the person's own"
+    );
+    let folder = m.library.edit().create(&[], "machine_01").unwrap();
+    m.move_tool(&[], "tool", &folder);
+    m.library.rename(&folder, "tool", "six").unwrap();
+    assert_eq!(id(&m, &folder, "six"), Some(first.clone()));
+    let (at, name, _) = m.library.edited.find_id(&first).unwrap();
+    assert_eq!((at, name), (folder, "six"));
+}
+
+/// An id given for a job to follow a tool is no edit to undo: undoing the
+/// library's edits before it leaves it, and it is saved with the library.
+#[test]
+fn an_id_given_is_not_undone() {
+    let dir = fresh_dir("give-id");
+    let path = dir.join("tools.toml");
+    let mut lib = Library::default();
+    lib.root.tools.insert("old".into(), ToolSpec::default());
+    lib.save(&path).unwrap();
+    let mut m = ToolManager::with_library(path.clone());
+    m.library.edit().tools.get_mut("old").unwrap().rpm = 12000;
+    m.library.checkpoint();
+    let id = m.give_id(&[], "old").unwrap();
+    assert_eq!(m.give_id(&[], "old").as_deref(), Some(id.as_str()), "once");
+    m.save_library();
+    assert_eq!(
+        Library::load(&path).unwrap().root.tools["old"]
+            .id
+            .as_deref(),
+        Some(id.as_str()),
+        "saved"
+    );
+    m.undo();
+    assert_eq!(m.library.edited.tools["old"].rpm, 18000, "the edit undone");
+    assert_eq!(
+        m.library.edited.tools["old"].id.as_deref(),
+        Some(id.as_str()),
+        "the id kept"
+    );
+    // A System bit has its own already.
+    let balls = system("Ball");
+    assert_eq!(
+        m.give_id(&balls, "1/8 ball"),
+        Some(camcraft_session::library::system_id("1/8 ball"))
+    );
+}
+
+/// Two tools of a file edited by hand with one id: the later is read as
+/// having none, and the status bar says which.
+#[test]
+fn a_repeated_id_is_said() {
+    let dir = fresh_dir("repeated");
+    let path = dir.join("tools.toml");
+    let with = ToolSpec {
+        id: Some("same".into()),
+        ..ToolSpec::default()
+    };
+    let mut lib = Library::default();
+    lib.root.tools.insert("a".into(), with.clone());
+    lib.root.tools.insert("b".into(), with);
+    lib.save(&path).unwrap();
+    let m = ToolManager::with_library(path);
+    assert_eq!(m.library.edited.tools["a"].id.as_deref(), Some("same"));
+    assert_eq!(m.library.edited.tools["b"].id, None);
+    let said = m.message.clone().unwrap();
+    assert_eq!(said.level, Level::Warn);
+    assert_eq!(said.detail, ["b"]);
+}
+
 /// Only an edit that lands is saved: the library is not looked through for
 /// changes every frame, and reverted, nothing is left to save.
 #[test]

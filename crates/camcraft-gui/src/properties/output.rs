@@ -5,19 +5,24 @@
 //! stands, a Post button, disabled with the reason where it cannot be
 //! written, and Show in folder.
 //!
+//! The machine is chosen here, not edited: it is edited in the machine
+//! library, which the job's copy follows ([decision 0077]). Under the
+//! Machine row, where it stands against the library, with a way there, or,
+//! for one not in it, a way to add it.
+//!
 //! [decision 0075]: ../../../../docs/decisions/0075-nc-programs.md
+//! [decision 0077]: ../../../../docs/decisions/0077-jobs-follow-their-libraries.md
 
 use camcraft_core::job::{DEFAULT_POST, Files, NcProgram, OutputSetup, file_safe, is_file_name};
+use camcraft_session::library::follow::{Libraries, Standing};
 use eframe::egui;
 
 use super::{PropAction, header, renamed};
 use crate::document::{Document, OutputState, Selection};
 use crate::help::topics::output as topics;
-use crate::machines::choice::{Libraries, MachineChoice, machine_select};
-use crate::machines::editor::motion_card;
+use crate::machines::choice::{MachineChoice, machine_select};
 use crate::ui::defaults::Defaults;
 use crate::ui::file_manager;
-use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Size, Variant, form, hint};
 
@@ -42,13 +47,12 @@ fn new_one(name: &str, setups: &[OutputSetup]) -> NcProgram {
 }
 
 /// The panel of NC program `name` of `doc`; its machine chosen from the job's
-/// own and `libraries`.
+/// own and `libraries`, and following them.
 pub(super) fn show(
     ui: &mut egui::Ui,
     doc: &mut Document,
-    m: Measure,
     name: &str,
-    libraries: Libraries<'_>,
+    libraries: &Libraries<'_>,
     actions: &mut Vec<PropAction>,
 ) {
     if doc.output(name).is_none() {
@@ -83,6 +87,14 @@ pub(super) fn show(
         })
         .collect();
     let beside = doc.path.is_some();
+    // Where its machine stands against the machine library.
+    let standing = doc
+        .output(name)
+        .and_then(|o| o.machine.clone())
+        .and_then(|n| {
+            let m = doc.job.machines.get(&n)?;
+            Some((n, libraries.machine_standing(m)))
+        });
     let Some(o) = doc.output_mut(name) else {
         return;
     };
@@ -140,6 +152,10 @@ pub(super) fn show(
         });
     });
 
+    if let Some((machine, standing)) = &standing {
+        ui.add_space(theme::SPACE_2);
+        machine_line(ui, machine, standing, actions);
+    }
     ui.add_space(theme::SPACE_4);
     ui.label(widgets::section_label("Setups"));
     ui.add_space(theme::SPACE_2);
@@ -187,29 +203,88 @@ pub(super) fn show(
         doc.write_setup(name, &setup, on);
     }
 
-    // A machine of the library or the System ones is copied into the job, as
-    // a tool is, so the job checks with what it was verified with.
+    // A machine of the library or the System ones is put into the job by
+    // the app, which gives it an id to follow where it has none.
     let machine = match chosen {
         Some(MachineChoice::NotSaid) => Some(None),
         Some(MachineChoice::Job(own)) => Some(Some(own)),
-        Some(MachineChoice::Copy(hint, machine)) => Some(Some(doc.adopt_machine(&hint, &machine))),
+        Some(MachineChoice::Library(which)) => {
+            actions.push(PropAction::UseMachine(name.to_string(), which));
+            None
+        }
         None => None,
     };
     if let (Some(machine), Some(o)) = (machine, doc.output_mut(name)) {
         o.machine = machine;
     }
-    // How the machine moves: the job's machine itself, whichever NC program
-    // it is edited from.
-    let machine = doc.output(name).and_then(|o| o.machine.clone());
-    if let Some(machine) = machine.and_then(|m| doc.job.machines.get_mut(&m)) {
-        ui.add_space(theme::SPACE_4);
-        motion_card(
-            ui,
-            m,
-            &mut machine.motion,
-            "Shared by every NC program cut on this machine.",
-        );
-    }
+}
+
+/// Where the job's machine `machine`, `standing`, stands against the machine
+/// library, in a line, with a way there, or a way to add it where it is not
+/// there.
+fn machine_line(
+    ui: &mut egui::Ui,
+    machine: &str,
+    standing: &Standing,
+    actions: &mut Vec<PropAction>,
+) {
+    ui.horizontal_wrapped(|ui| match standing {
+        Standing::Follows(place) => {
+            let whose = if place.is_system() {
+                "the System machine"
+            } else {
+                "the machine library's"
+            };
+            hint(
+                ui,
+                &format!("Its machine follows {whose} '{}'.", place.name()),
+            );
+            if widgets::button(
+                ui,
+                Variant::Ghost,
+                Size::Sm,
+                None,
+                "Show in machine library",
+            )
+            .on_hover_text("edit it there, how it moves too: every job that has it follows")
+            .clicked()
+            {
+                actions.push(PropAction::ShowMachine(machine.to_string()));
+            }
+        }
+        Standing::NotInLibrary | Standing::NotLinked => {
+            let why = if *standing == Standing::NotLinked {
+                format!(
+                    "Its machine, '{machine}', is the job's own, not from the machine library: \
+                     nothing there changes it."
+                )
+            } else {
+                format!(
+                    "Its machine, '{machine}', is no longer in the machine library: the job \
+                     keeps its copy as it is."
+                )
+            };
+            hint(ui, &why);
+            if widgets::button(
+                ui,
+                Variant::Secondary,
+                Size::Sm,
+                None,
+                "Add to machine library",
+            )
+            .on_hover_text("a machine of your own made of it, which the job then follows")
+            .clicked()
+            {
+                actions.push(PropAction::AddMachine(machine.to_string()));
+            }
+        }
+        Standing::NotRead => {
+            hint(
+                ui,
+                "The machine library could not be read, so its machine does not follow it now.",
+            );
+        }
+    });
 }
 
 /// Where NC program `name` stands, and the Post and Show in folder buttons.

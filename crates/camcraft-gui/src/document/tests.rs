@@ -1557,10 +1557,11 @@ fn tools_are_adopted_as_copies() {
     );
 }
 
-/// A machine from the library or the System ones is copied in as a tool is:
-/// chosen again, the job's identical copy is used; one that differs from the
-/// job's of the same name, as when the job's was given its motion, gets a free
-/// name, and the job's own is left as it was.
+/// A machine from the library or the System ones is put in as a tool is:
+/// chosen again, the job's copy of it, by its id, is used, as it follows the
+/// library's; one with no id is used where the job's is identical, and one
+/// that differs from the job's of the same name gets a free name, the job's
+/// own left as it was.
 #[test]
 fn machines_are_adopted_as_copies() {
     let mut doc = example();
@@ -1571,11 +1572,21 @@ fn machines_are_adopted_as_copies() {
         motion: Some(camcraft_session::motion_kinds()[0].motion),
         ..system.clone()
     };
-    doc.job.machines.insert(name.into(), timed.clone());
-    let again = doc.adopt_machine(name, &system);
+    assert_eq!(doc.adopt_machine("anything", &timed), name, "by its id");
+    let own = camcraft_core::job::Machine {
+        id: None,
+        ..timed.clone()
+    };
+    doc.job.machines.insert(name.into(), own.clone());
+    let unlinked = camcraft_core::job::Machine {
+        id: None,
+        ..system.clone()
+    };
+    let again = doc.adopt_machine(name, &unlinked);
     assert_eq!(again, format!("{name}-2"));
-    assert_eq!(doc.job.machines[name], timed);
-    assert_eq!(doc.job.machines[&again], system);
+    assert_eq!(doc.job.machines[name], own);
+    assert_eq!(doc.job.machines[&again], unlinked);
+    assert_eq!(doc.adopt_machine("anything", &own), name, "identical");
 }
 
 /// Choosing a tool with a preset fills in the operation from it; choosing one

@@ -1,10 +1,11 @@
 //! Choosing an operation's tool: from the tools the job already has,
 //! or from a folder of the library.
 //!
-//! A library tool is copied into the job when chosen, never linked, and a copy the
-//! job already holds unchanged is used again rather than copied twice. One of the
-//! tool's presets is chosen with it, its default to begin with, and its values are
-//! copied into the operation.
+//! A library tool is put into the job when chosen, and the job's copy follows
+//! the library's tool from then on; a copy of it the job already holds is used
+//! again rather than put in twice. One of the tool's presets is chosen with it,
+//! its default to begin with, and its values are copied into the operation,
+//! where they stay the operation's.
 
 use camcraft_core::job::{Job, ToolSpec};
 use camcraft_session::library::{Folder, FolderPath, folder_label, tool_matches};
@@ -31,8 +32,8 @@ enum Source {
 pub enum Picked {
     /// One of the job's own tools, by name.
     Job(String),
-    /// A library tool: its name there, and what it is.
-    Library(String, Box<ToolSpec>),
+    /// A library tool: its folder and name there, and what it is.
+    Library(FolderPath, String, Box<ToolSpec>),
 }
 
 /// What the picker has come to.
@@ -166,7 +167,7 @@ impl ToolPicker {
                     }
                     if from_library {
                         ui.label(hint_text(
-                            "A copy goes into the job; the library is not linked.",
+                            "The job follows the library's tool: change it there.",
                         ));
                     }
                 },
@@ -364,11 +365,15 @@ impl ToolPicker {
     }
 
     fn picked(&self, job: &Job, library: &Folder) -> Option<Picked> {
-        let (source, _, name) = self.chosen.as_ref()?;
+        let (source, sub, name) = self.chosen.as_ref()?;
         let tool = self.chosen_tool(job, library)?;
         Some(match source {
             Source::Job => Picked::Job(name.clone()),
-            Source::Library(_) => Picked::Library(name.clone(), Box::new(tool.clone())),
+            Source::Library(path) => {
+                let mut folder = path.clone();
+                folder.extend(sub.iter().cloned());
+                Picked::Library(folder, name.clone(), Box::new(tool.clone()))
+            }
         })
     }
 }

@@ -1,45 +1,36 @@
-//! Choosing a setup's machine: one the job already has, or one of the
-//! person's machine library or the System machines, copied into the job when
-//! chosen, never linked, as a tool is.
+//! Choosing an NC program's machine: one the job already has, or one of the
+//! person's machine library or the System machines, put into the job when
+//! chosen, whose copy then follows it, as a tool's does ([decision 0077]).
+//!
+//! [decision 0077]: ../../../../docs/decisions/0077-jobs-follow-their-libraries.md
 
-use std::collections::BTreeMap;
-
-use camcraft_core::job::Machine;
+use camcraft_session::library::follow::Libraries;
 use eframe::egui;
 
+use super::Which;
 use crate::ui::theme;
 use crate::ui::widgets;
 
-/// What was chosen for a setup's machine.
-#[derive(Debug, Clone, PartialEq)]
+/// What was chosen for an NC program's machine.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MachineChoice {
-    /// None: the setup says nothing of its machine.
+    /// None: the NC program says nothing of its machine.
     NotSaid,
     /// One of the job's own machines, by name.
     Job(String),
-    /// A machine of the library or the System ones, to copy into the job: its
-    /// name there, and what it is.
-    Copy(String, Box<Machine>),
+    /// A machine of the library or the System ones, to put into the job.
+    Library(Which),
 }
 
-/// The machines a job's are chosen from besides its own: the person's library,
-/// and the System machines, in their order.
-#[derive(Clone, Copy)]
-pub struct Libraries<'a> {
-    /// The person's machine library.
-    pub library: &'a BTreeMap<String, Machine>,
-    /// The System machines.
-    pub system: &'a [(&'static str, Machine)],
-}
-
-/// The setup's machine, `current`, in a list that drops to offer every other,
-/// under a heading for where it comes from: the job's own, named in `job`,
-/// then those of `offered`. What was chosen, if anything.
+/// The NC program's machine, `current`, in a list that drops to offer every
+/// other, under a heading for where it comes from: the job's own, named in
+/// `job`, then the person's machines and the System ones of `offered`. What
+/// was chosen, if anything.
 pub fn machine_select(
     ui: &mut egui::Ui,
     current: Option<&str>,
     job: &[String],
-    offered: Libraries<'_>,
+    offered: &Libraries<'_>,
 ) -> Option<MachineChoice> {
     let mut chosen = None;
     egui::ComboBox::from_id_salt("machine")
@@ -64,23 +55,27 @@ pub fn machine_select(
                 }
             }
             heading(ui, "My machines");
-            if offered.library.is_empty() {
-                ui.label(widgets::hint_text(
-                    "None yet: add them in the machine library.",
-                ));
-            }
-            for (name, machine) in offered.library {
-                if ui.selectable_label(false, name).clicked() {
-                    chosen = Some(MachineChoice::Copy(name.clone(), Box::new(machine.clone())));
+            match offered.machines {
+                None => {
+                    ui.label(widgets::hint_text("The machine library could not be read."));
+                }
+                Some(mine) if mine.is_empty() => {
+                    ui.label(widgets::hint_text(
+                        "None yet: add them in the machine library.",
+                    ));
+                }
+                Some(mine) => {
+                    for name in mine.keys() {
+                        if ui.selectable_label(false, name).clicked() {
+                            chosen = Some(MachineChoice::Library(Which::Mine(name.clone())));
+                        }
+                    }
                 }
             }
             heading(ui, "System");
-            for (name, machine) in offered.system {
+            for (name, _) in offered.system_machines {
                 if ui.selectable_label(false, *name).clicked() {
-                    chosen = Some(MachineChoice::Copy(
-                        (*name).to_string(),
-                        Box::new(machine.clone()),
-                    ));
+                    chosen = Some(MachineChoice::Library(Which::System((*name).to_string())));
                 }
             }
         });

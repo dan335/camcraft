@@ -32,6 +32,7 @@ use crate::document::{
     Document, Level, ModelSlot, PanelTab, Selection, Status, ViewMode, Wanted, next_key,
 };
 use crate::file_dialog::{self, AppFileDialog, FileRequest, Finished, SaveTo};
+use crate::libraries;
 use crate::machines::MachineManager;
 use crate::picking::Picking;
 use crate::playback;
@@ -464,6 +465,9 @@ impl App {
                     if let Err(e) = doc.job.check_common() {
                         doc.note(Level::Warn, e.to_string());
                     }
+                    // A job made before ids: its tools and machines linked to
+                    // the library items of their names, to follow them.
+                    libraries::link_opened(&mut doc, &mut self.tools, &mut self.machines);
                     self.remember(&path);
                     self.docs.push(doc);
                     self.active = self.docs.len() - 1;
@@ -833,7 +837,7 @@ impl App {
             armed: self.picking.armed(id),
             shown: self.picking.shown(id),
         };
-        let machines = self.machines.libraries();
+        let libs = libraries::libraries(&self.tools, &self.machines);
         // An operation's panel ends with where generating it stands, kept in
         // sight below its fields however far they scroll.
         let mut asked = None;
@@ -849,7 +853,7 @@ impl App {
         }
         let panel = egui::ScrollArea::vertical()
             .auto_shrink([false, false])
-            .show(ui, |ui| properties::show(ui, doc, m, picks, machines))
+            .show(ui, |ui| properties::show(ui, doc, m, picks, &libs))
             .inner;
         self.operation_tab = panel.operation_tab;
         if self.picking.light_model(id, panel.lit) {
@@ -887,6 +891,35 @@ impl App {
                         // Picked from the library as it is now, another
                         // computer's changes to a shared one included.
                         self.tools.refresh();
+                    }
+                }
+                PropAction::UseMachine(output, which) => {
+                    if let Some(doc) = self.docs.iter_mut().find(|d| d.id == id)
+                        && let Some(name) =
+                            libraries::adopt_machine(doc, &mut self.machines, &which)
+                        && let Some(o) = doc.output_mut(&output)
+                    {
+                        o.machine = Some(name);
+                    }
+                }
+                PropAction::AddMachine(name) => {
+                    if let Some(doc) = self.docs.iter_mut().find(|d| d.id == id) {
+                        libraries::add_machine(doc, &mut self.machines, &name);
+                    }
+                }
+                PropAction::ShowMachine(name) => {
+                    if let Some(doc) = self.docs.iter().find(|d| d.id == id) {
+                        libraries::show_machine(doc, &mut self.machines, &name);
+                    }
+                }
+                PropAction::ShowTool(name) => {
+                    if let Some(doc) = self.docs.iter().find(|d| d.id == id) {
+                        libraries::show_tool(doc, &mut self.tools, &name);
+                    }
+                }
+                PropAction::Renumber(name) => {
+                    if let Some(doc) = self.docs.iter_mut().find(|d| d.id == id) {
+                        libraries::renumber(doc, &mut self.tools, &name);
                     }
                 }
             }
@@ -1134,7 +1167,9 @@ impl App {
         };
         let name = match picked {
             Picked::Job(name) => name,
-            Picked::Library(hint, spec) => doc.adopt_tool(&hint, &spec),
+            Picked::Library(folder, name, spec) => {
+                libraries::adopt_tool(doc, &mut self.tools, (&folder, &name), &spec)
+            }
         };
         doc.use_tool(&setup, op, name, preset.as_deref());
     }
@@ -1281,6 +1316,9 @@ impl App {
             for d in &mut self.docs {
                 d.checkpoint();
             }
+            // The libraries' too: what the jobs follow.
+            self.tools.settle();
+            self.machines.settle();
         }
         self.focus = focus;
 
@@ -1319,7 +1357,12 @@ impl eframe::App for App {
         if !editing {
             self.load_models(&ctx);
         }
+        // Each job's tools and machines made what their libraries say, before
+        // anything reads them: an edit in a library window, a library read
+        // again, or a job's undo, followed at once.
+        let libs = libraries::libraries(&self.tools, &self.machines);
         for doc in &mut self.docs {
+            doc.follow_libraries(&libs);
             doc.work_out_expressions();
             doc.invalidate_changed_operations();
         }

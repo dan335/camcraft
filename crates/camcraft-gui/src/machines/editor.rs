@@ -1,6 +1,6 @@
 //! The fields of one machine, drawn and edited, as the machine library edits
-//! its machines; and the card of how a machine moves, which a setup's Post tab
-//! shows for the job's copy too.
+//! its machines, and the card of how a machine moves among them: the only
+//! place a machine is edited, which every job that has it follows.
 //!
 //! The fields are on tabs, as a tool's are: what it is, its nose with a
 //! drawing of it holding a bit, and how it moves. A tab with something wrong on
@@ -55,7 +55,7 @@ pub fn machine_fields(
             ui,
             m,
             &mut machine.motion,
-            "A job it is chosen for keeps a copy of these.",
+            "Every job it is chosen for follows these.",
         ),
         _ => general(ui, machine),
     });

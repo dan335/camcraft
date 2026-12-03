@@ -109,6 +109,10 @@ fn harness() -> Harness<'static, App> {
         .wgpu()
         .build_eframe(|cc| App::new(cc));
     h.state_mut().generate_by_itself_for_snapshot(false);
+    // Libraries of the harness's own: a job opened links to them, and would
+    // write the person's.
+    h.state_mut()
+        .own_libraries_for_snapshot(&output_dir().join("libraries"));
     h
 }
 
@@ -523,8 +527,8 @@ fn nc_programs() {
 
 /// The setup's panel on each of its tabs, the list of models to add from,
 /// models picked in the view with the job's others shown faintly beside the
-/// part, and its NC program's panel, where the machine is chosen and how it
-/// moves is said.
+/// part, and its NC program's panel, where the machine is chosen, and says
+/// whether it follows the machine library, which is where it is edited.
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn setup_panel() {
@@ -613,9 +617,9 @@ fn setup_panel() {
     shoot(&mut h, "setup_pick_stocks");
     h.state_mut().escape_for_snapshot();
 
-    // The machine's motion, on its NC program's panel: not said, with the
-    // kinds of machine to start from; then started from one, in millimetres
-    // and in inches.
+    // A machine of the job's own on its NC program's panel: no Motion card,
+    // which is the machine library's; it says it is not from the library,
+    // with the way to add it there.
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
         doc.job
             .machines
@@ -624,23 +628,12 @@ fn setup_panel() {
         doc.selection = Selection::Output(doc.job.outputs[0].name.clone());
     }
     h.run_steps(3);
-    // Not said: the kinds of machine laid out to compare, in the panel's width.
-    shoot(&mut h, "output_motion_not_said");
-    h.get_all_by_label("Start from these")
-        .nth(1)
-        .unwrap()
-        .click();
-    h.run_steps(3);
-    shoot(&mut h, "output_motion");
-    let motion = h.state_mut().doc_for_snapshot().unwrap().job.machines["router"].motion;
-    assert_eq!(motion, Some(camcraft_session::motion_kinds()[1].motion));
-    h.state_mut()
-        .settings_for_snapshot(crate::ui::measure::Measure::Imperial);
-    h.run_steps(3);
-    shoot(&mut h, "output_motion_imperial");
-    h.state_mut()
-        .settings_for_snapshot(crate::ui::measure::Measure::Metric);
-    h.run_steps(2);
+    assert!(
+        h.query_by_label("Start from these").is_none(),
+        "no Motion card on an NC program's panel"
+    );
+    h.get_by_label("Add to machine library");
+    shoot(&mut h, "output_machine_not_in_library");
 
     // The machines an NC program's is chosen from: the job's own, the
     // person's library and the System ones, each under its heading.
@@ -649,7 +642,10 @@ fn setup_panel() {
     h.state_mut().machines_for_snapshot(
         machines,
         "my router",
-        camcraft_session::builtin_machine("80 mm ER20 spindle").unwrap(),
+        camcraft_core::job::Machine {
+            id: None,
+            ..camcraft_session::builtin_machine("80 mm ER20 spindle").unwrap()
+        },
     );
     h.run_steps(2);
     h.get_by(|n| {
@@ -666,6 +662,11 @@ fn setup_panel() {
         doc.job.machines.contains_key("router"),
         "the job's own is kept"
     );
+    assert!(
+        doc.job.machines["my router"].id.is_some(),
+        "the library's, given an id to follow"
+    );
+    h.get_by_label("Show in machine library");
     shoot(&mut h, "output_machine_chosen");
 
     // An operation's panel, on its tabs.

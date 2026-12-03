@@ -5,8 +5,8 @@
 use std::collections::BTreeMap;
 
 use camcraft_core::job::Machine;
-use camcraft_session::library::free_name;
 use camcraft_session::library::machines::MachineLibrary;
+use camcraft_session::library::{free_name, new_id};
 
 use super::{LOCKED, MachineManager, Said, Which};
 use crate::undo::Edited;
@@ -73,10 +73,92 @@ impl MachineManager {
         self.library.dirty()
     }
 
+    /// Give the person's machine `name` an id where it has none, for a job
+    /// to follow it: as no edit to undo, so no undo takes it away and leaves
+    /// the job's copy of nothing. Saved as an edit is, by the next
+    /// [`MachineManager::save_library`]. Its id; none where there is no such
+    /// machine, or the library could not be read.
+    pub fn give_id(&mut self, name: &str) -> Option<String> {
+        if self.library_error.is_some() {
+            return None;
+        }
+        if let Some(id) = &self.library.edited.get(name)?.id {
+            return Some(id.clone());
+        }
+        let id = new_id();
+        self.library.amend(|lib| {
+            if let Some(m) = lib.get_mut(name)
+                && m.id.is_none()
+            {
+                m.id = Some(id.clone());
+            }
+        });
+        Some(id)
+    }
+
+    /// Add `machine`, a job's, to the person's machines, as an edit of the
+    /// library, under its name `hint` or a free one, and save it: with its
+    /// own id where it has one no machine of the library has, so the job's
+    /// copy follows it as it is, or else a new one. Its name and id there;
+    /// none where the library could not be read.
+    pub fn add(&mut self, hint: &str, machine: &Machine) -> Option<(String, String)> {
+        if self.library_error.is_some() {
+            return None;
+        }
+        let taken = |id: &String| {
+            self.library
+                .edited
+                .values()
+                .chain(self.system.iter().map(|(_, m)| m))
+                .any(|m| m.id.as_ref() == Some(id))
+        };
+        let id = machine
+            .id
+            .clone()
+            .filter(|id| !taken(id))
+            .unwrap_or_else(new_id);
+        let name = free_name(hint, &self.library.edited);
+        let machine = Machine {
+            id: Some(id.clone()),
+            ..machine.clone()
+        };
+        self.library.edit().insert(name.clone(), machine);
+        self.library.checkpoint();
+        self.save_library();
+        self.message = Some(Said::ok(format!("added '{name}' from a job")));
+        Some((name, id))
+    }
+
+    /// Open the window on the machine whose id is `id`. Whether there is one.
+    pub fn show_id(&mut self, id: &str) -> bool {
+        let mine = self
+            .library
+            .edited
+            .iter()
+            .find(|(_, m)| m.id.as_deref() == Some(id))
+            .map(|(n, _)| Which::Mine(n.clone()));
+        let which = mine.or_else(|| {
+            self.system
+                .iter()
+                .find(|(_, m)| m.id.as_deref() == Some(id))
+                .map(|(n, _)| Which::System((*n).to_string()))
+        });
+        let Some(which) = which else {
+            return false;
+        };
+        self.select(Some(which));
+        self.open = true;
+        true
+    }
+
     /// A new machine, with nothing said of it yet, to fill in.
     pub(super) fn new_machine(&mut self) {
         let name = free_name("machine", &self.library.edited);
-        self.library.edit().insert(name.clone(), Machine::default());
+        let machine = Machine {
+            id: Some(new_id()),
+            ..Machine::default()
+        };
+        self.library.edit().insert(name.clone(), machine);
         self.select(Some(Which::Mine(name)));
         self.focus_name = true;
     }
@@ -95,6 +177,11 @@ impl MachineManager {
             },
         };
         let as_name = free_name(&base, &self.library.edited);
+        // Another machine: an id of its own.
+        let machine = Machine {
+            id: Some(new_id()),
+            ..machine
+        };
         self.library.edit().insert(as_name.clone(), machine);
         if let Which::System(name) = which {
             self.message = Some(Said::ok(if as_name == *name {

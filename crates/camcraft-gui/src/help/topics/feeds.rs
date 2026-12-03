@@ -4,7 +4,7 @@ use crate::help::Figure;
 
 topics! {
     TOOL: "Tool",
-        "The cutter this operation uses. Choose one from the tool library, where its shape is set.";
+        "The cutter this operation uses. Choose one from the tool library, where it is edited: the job follows it there.";
     PRESET: "Preset",
         "A set of speeds and feeds saved with the tool. Choosing one copies its values into this operation.";
     SPINDLE: "Spindle",

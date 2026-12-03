@@ -1,10 +1,10 @@
 //! The machine library: the person's own machines, as the tool library holds
 //! their tools ([decision 0055]).
 //!
-//! It opens in a window inside the app and manages only the library. A setup
-//! chooses its machine on its Post tab, which copies it into the job, never
-//! links it ([`choice`]), so a job still checks and times what it was verified
-//! with after the library changes.
+//! It opens in a window inside the app and is where a machine is edited. An
+//! NC program chooses its machine ([`choice`]), which puts it into the job,
+//! and the job's copy follows the library's machine from then on, every field,
+//! in every open job and in a job opened later ([decision 0077]).
 //!
 //! The machines are listed on the left, the person's own and under them the
 //! System machines, built in, which cannot be changed and are copied out of.
@@ -16,6 +16,7 @@
 //! apart from how it is drawn, is in [`library`].
 //!
 //! [decision 0055]: ../../../../docs/decisions/0055-a-library-of-machines.md
+//! [decision 0077]: ../../../../docs/decisions/0077-jobs-follow-their-libraries.md
 
 pub mod choice;
 pub mod editor;
@@ -28,7 +29,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use camcraft_core::job::Machine;
-use camcraft_session::library::machines::{MachineLibrary, machine_library_path};
+use camcraft_session::library::machines::{
+    MachineLibrary, clear_repeated_ids, machine_library_path,
+};
 use eframe::egui;
 
 use crate::help::Help;
@@ -136,10 +139,20 @@ impl MachineManager {
 
     /// A manager for the library at `path`.
     pub fn with_library(path: PathBuf) -> Self {
-        let (library, library_error) = match MachineLibrary::load(&path) {
+        let (mut library, library_error) = match MachineLibrary::load(&path) {
             Ok(lib) => (lib, None),
             Err(e) => (MachineLibrary::default(), Some(e.to_string())),
         };
+        // Two machines of a file edited by hand with one id: the later read
+        // as having none, never guessed at, and said.
+        let repeated = clear_repeated_ids(&mut library.machines);
+        let message = (!repeated.is_empty()).then(|| Said {
+            level: Level::Warn,
+            text: format!(
+                "given an id another machine has, so read as having none: {}",
+                repeated.join(", ")
+            ),
+        });
         Self {
             open: false,
             measure: Measure::default(),
@@ -151,18 +164,37 @@ impl MachineManager {
             selected: None,
             name_buffer: String::new(),
             focus_name: false,
-            message: None,
+            message,
             closing: false,
         }
     }
 
-    /// What a setup's machine is chosen from besides the job's own: the
-    /// person's machines as they stand, and the System ones.
-    pub fn libraries(&self) -> choice::Libraries<'_> {
-        choice::Libraries {
-            library: &self.library.edited,
-            system: &self.system,
-        }
+    /// The person's machines jobs' machines follow, as the last finished
+    /// edit left them: `None` where the library could not be read, when none
+    /// follows it.
+    pub fn followed(&self) -> Option<&BTreeMap<String, Machine>> {
+        self.library_error
+            .is_none()
+            .then_some(self.library.settled())
+    }
+
+    /// An edit finished, as the app sees it, the window open or not: one
+    /// step to undo, and what jobs follow.
+    pub fn settle(&mut self) {
+        self.library.checkpoint();
+    }
+
+    /// The person's machines as edited, to change as the window would, and
+    /// a step to undo once the change is done. Only tests ask.
+    #[cfg(test)]
+    pub(crate) fn edit_for_test(&mut self, f: impl FnOnce(&mut BTreeMap<String, Machine>)) {
+        f(self.library.edit());
+        self.library.checkpoint();
+    }
+
+    /// The System machines, in their order.
+    pub fn system(&self) -> &[(&'static str, Machine)] {
+        &self.system
     }
 
     fn system_machine(&self, name: &str) -> Option<&Machine> {

@@ -5,7 +5,7 @@ topics! {
     POST: "Post",
         "The controller the programs are written for. File… loads a machine profile of your own.";
     MACHINE: "Machine",
-        "The machine its setups are cut on: one the job has, or a copy from your library or the System ones. Its nose is checked for a tool with no holder.";
+        "The machine its setups are cut on, from the job, your machine library or the System ones; the job follows the library's. Edit it there.";
     FOLDER: "Folder",
         "Where its programs are written: beside the job file unless Choose… puts them elsewhere.";
     FILES: "Programs",

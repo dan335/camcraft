@@ -14,6 +14,7 @@ mod tool;
 pub use heights::HeightPlanes;
 
 use camcraft_core::job::{Finishing, Leads, Operation, StockToLeave, Tabs};
+use camcraft_session::library::follow::Libraries;
 use eframe::egui;
 
 use super::{PropAction, ViewPicks, cannot_generate, header, renamed};
@@ -138,9 +139,8 @@ pub(super) fn show(
     ui: &mut egui::Ui,
     doc: &mut Document,
     m: Measure,
-    setup: &str,
-    index: usize,
-    picks: ViewPicks<'_>,
+    (setup, index): (&str, usize),
+    (picks, libraries): (ViewPicks<'_>, &Libraries<'_>),
     actions: &mut Vec<PropAction>,
 ) -> Option<OperationTab> {
     if doc.setup(setup).is_none() {
@@ -233,7 +233,8 @@ pub(super) fn show(
     let form = |op: &Operation| Defaults::of(op, &def).started(&started).expressive(faults);
     match page {
         OperationTab::Tool => {
-            tool::tool(ui, doc, m, (setup, index), tool_name.as_deref(), actions);
+            let tool_name = tool_name.as_deref();
+            tool::tool(ui, doc, (m, libraries), (setup, index), tool_name, actions);
         }
         OperationTab::Geometry => {
             let op = doc.operation_mut(setup, index)?;

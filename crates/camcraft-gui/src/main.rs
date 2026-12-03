@@ -13,6 +13,7 @@ mod analyze;
 mod app;
 mod browser;
 mod file_dialog;
+mod libraries;
 mod machines;
 mod playback;
 mod properties;

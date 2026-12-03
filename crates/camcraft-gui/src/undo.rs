@@ -117,6 +117,12 @@ impl<T: Clone + PartialEq> Edited<T> {
         }
     }
 
+    /// The library as its last finished edit left it: what jobs follow, so
+    /// a value half typed is not followed, nor said, keystroke by keystroke.
+    pub fn settled(&self) -> &T {
+        &self.checkpoint
+    }
+
     /// Whether there is an edit to undo, finished or not.
     pub fn can_undo(&self) -> bool {
         self.history.can_undo() || self.edited != self.checkpoint
@@ -143,6 +149,19 @@ impl<T: Clone + PartialEq> Edited<T> {
             let was = std::mem::replace(self.edit(), after);
             self.history.redone(was);
             self.checkpoint = self.edited.clone();
+        }
+    }
+
+    /// Change the library by `f` as no edit of the person's does: in every
+    /// step kept to undo and redo to as well, so no undo or redo takes the
+    /// change back, and none is one to undo. It is saved as an edit is. An id
+    /// given to an item a job is to follow is given so: undone, the job's
+    /// copy would find its item gone.
+    pub fn amend(&mut self, mut f: impl FnMut(&mut T)) {
+        f(self.edit());
+        f(&mut self.checkpoint);
+        for step in self.history.steps_mut() {
+            f(step);
         }
     }
 

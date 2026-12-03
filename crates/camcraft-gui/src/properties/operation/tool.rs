@@ -1,7 +1,8 @@
-//! An operation's Tool tab: the tool it cuts with and its preset, then the
-//! speeds and feeds it cuts at.
+//! An operation's Tool tab: the tool it cuts with and its preset, where the
+//! tool follows the tool library, then the speeds and feeds it cuts at.
 
 use camcraft_core::job::Operation;
+use camcraft_session::library::follow::{Libraries, Standing};
 use eframe::egui;
 
 use crate::document::Document;
@@ -12,15 +13,16 @@ use crate::tools::editor::{chip_load_row, surface_speed_row};
 use crate::ui::defaults::Defaults;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
-use crate::ui::widgets::{self, Size, Variant, error, form};
+use crate::ui::widgets::{self, Size, Variant, error, form, hint};
 
-/// The tool of operation `index` of `setup`, `tool_name`, and its preset, then
-/// the speeds and feeds it cuts at. The tool itself is edited in the tool
-/// library.
+/// The tool of operation `index` of `setup`, `tool_name`, and its preset,
+/// where it stands against `libraries`, then the speeds and feeds it cuts at.
+/// The tool itself is edited in the tool library, which the job's copy
+/// follows.
 pub(super) fn tool(
     ui: &mut egui::Ui,
     doc: &mut Document,
-    m: Measure,
+    (m, libraries): (Measure, &Libraries<'_>),
     (setup, index): (&str, usize),
     tool_name: Option<&str>,
     actions: &mut Vec<PropAction>,
@@ -46,24 +48,37 @@ pub(super) fn tool(
         widgets::diagnostic(ui, widgets::Level::Warn, "no tool yet", |_| {});
         return;
     };
+    let standing = doc
+        .job
+        .tools
+        .get(t)
+        .map(|spec| libraries.tool_standing(spec));
+    if let Some(standing) = &standing {
+        library_line(ui, t, standing, actions);
+    }
     if let Some(clash) = doc.number_clash(t) {
         let number = doc.job.tools.get(t).map_or(0, |x| x.number);
-        let mut renumber = false;
+        // A System library bit's number is the System library's.
+        let system = matches!(&standing, Some(Standing::Follows(p)) if p.is_system());
         widgets::diagnostic(
             ui,
             widgets::Level::Err,
             &format!("'{clash}' is also T{number}"),
             |ui| {
-                renumber =
-                    widgets::button(ui, Variant::Secondary, Size::Sm, None, "Renumber").clicked();
+                let r = ui
+                    .add_enabled_ui(!system, |ui| {
+                        widgets::button(ui, Variant::Secondary, Size::Sm, None, "Renumber")
+                    })
+                    .inner
+                    .on_disabled_hover_text(
+                        "A System library bit's number can't be changed: copy it to your \
+                         library, or renumber the other tool",
+                    );
+                if r.clicked() {
+                    actions.push(PropAction::Renumber(t.to_string()));
+                }
             },
         );
-        if renumber {
-            let free = doc.free_number();
-            if let Some(spec) = doc.job.tools.get_mut(t) {
-                spec.number = free;
-            }
-        }
     }
     ui.add_space(theme::SPACE_3);
     let Some(spec) = doc.job.tools.get(t) else {
@@ -84,6 +99,46 @@ pub(super) fn tool(
         form(ui, "feed-speed", |ui| feed_speed(ui, &mut d, m, op, cutter));
         d.apply(op);
     }
+}
+
+/// Where tool `tool`, `standing`, stands against the tool library, in a
+/// line, with a way to it where it follows a tool there.
+fn library_line(ui: &mut egui::Ui, tool: &str, standing: &Standing, actions: &mut Vec<PropAction>) {
+    ui.add_space(theme::SPACE_2);
+    ui.horizontal_wrapped(|ui| match standing {
+        Standing::Follows(place) => {
+            let whose = if place.is_system() {
+                "the System library's"
+            } else {
+                "the tool library's"
+            };
+            hint(ui, &format!("Follows {whose} '{}'.", place.name())).on_hover_text(place.label());
+            if widgets::button(ui, Variant::Ghost, Size::Sm, None, "Show in tool library")
+                .on_hover_text("edit it there: every job that has it follows")
+                .clicked()
+            {
+                actions.push(PropAction::ShowTool(tool.to_string()));
+            }
+        }
+        Standing::NotInLibrary => {
+            hint(
+                ui,
+                "Not in the tool library any more: the job keeps its copy as it is.",
+            );
+        }
+        Standing::NotLinked => {
+            hint(
+                ui,
+                "Not from the tool library: the job's own, which nothing there changes.",
+            );
+        }
+        Standing::NotRead => {
+            hint(
+                ui,
+                "The tool library could not be read, so this tool does not follow it now.",
+            );
+        }
+    });
 }
 
 /// The spindle speed and the feeds the operation cuts at, with the surface speed

@@ -8,12 +8,14 @@
 //! Setups are kept by name, not position, so reordering, undo and redo never hand
 //! one setup's result to another. A result is out of date when anything it was run
 //! from has changed since: the setup, the tools it uses, its stock or its models.
+//! Its tools and machines that came from a library follow it ([`follow`]).
 //!
 //! The types a setup keeps that are not in the job are in [`setup_state`]; editing
 //! the job is in [`edit`]; running it, and what came of a run, in [`run`].
 
 mod arrange;
 mod edit;
+mod follow;
 mod history;
 mod outputs;
 mod passes;
@@ -285,6 +287,8 @@ pub struct Document {
     pub kept: Option<crate::analyze::Kept>,
     /// What it keeps of its NC programs that is not in the job.
     outputs: outputs::Outputs,
+    /// Whether its libraries' not being read has been said.
+    unread: follow::Unread,
 }
 
 impl Document {
@@ -354,6 +358,7 @@ impl Document {
             outlines: Outlines::default(),
             kept: None,
             outputs: outputs::Outputs::default(),
+            unread: follow::Unread::default(),
         }
     }
 

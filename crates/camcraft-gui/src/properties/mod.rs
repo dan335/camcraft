@@ -35,7 +35,7 @@ use eframe::egui;
 
 use crate::document::{Document, Level, Selection};
 use crate::help::topics::app;
-use crate::machines::choice::Libraries;
+use crate::machines::Which;
 use crate::picking::slots::{PickList, Shown, Slot};
 use crate::tools::drawing::kind_name;
 use crate::ui::defaults::Defaults;
@@ -43,6 +43,7 @@ use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, Size, Variant, form, hint};
 use crate::worker::DocId;
+use camcraft_session::library::follow::Libraries;
 
 /// Something the panel asks the app to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,6 +64,19 @@ pub enum PropAction {
     ShowOutputFolder(String),
     /// Pick a tool for operation `index` of setup `setup`.
     PickTool(String, usize),
+    /// Use machine `which` of the machine library or the System ones for NC
+    /// program `name`: `(name, which)`.
+    UseMachine(String, Which),
+    /// Add the job's machine `name`, which is not in the machine library, to
+    /// it, for the job's copy to follow it.
+    AddMachine(String),
+    /// Open the machine library on the job's machine `name`.
+    ShowMachine(String),
+    /// Open the tool library on the job's tool `name`.
+    ShowTool(String),
+    /// Give the job's tool `name` a number no other tool of the job has:
+    /// in the tool library, where it follows a tool there.
+    Renumber(String),
     /// Fill `slot` by picking in the view.
     Arm(Slot),
     /// Stop picking.
@@ -92,14 +106,14 @@ pub struct Panel {
     pub lit: Option<String>,
 }
 
-/// The panel for `doc`'s selection; an NC program's machine is chosen from
-/// the job's own and `machines`.
+/// The panel for `doc`'s selection; its tools and machines follow
+/// `libraries`, from which an NC program's machine is chosen too.
 pub fn show(
     ui: &mut egui::Ui,
     doc: &mut Document,
     m: Measure,
     picks: ViewPicks<'_>,
-    machines: Libraries<'_>,
+    libraries: &Libraries<'_>,
 ) -> Panel {
     let mut actions = Vec::new();
     let mut operation_tab = None;
@@ -167,7 +181,14 @@ pub fn show(
         }
         Selection::Setup(name) => setup::show(ui, doc, m, &name, picks, &mut actions),
         Selection::Operation(setup, index) => {
-            operation_tab = operation::show(ui, doc, m, &setup, index, picks, &mut actions);
+            operation_tab = operation::show(
+                ui,
+                doc,
+                m,
+                (&setup, index),
+                (picks, libraries),
+                &mut actions,
+            );
         }
         Selection::Outputs => {
             let mut add = false;
@@ -196,7 +217,7 @@ pub fn show(
                 }
             }
         }
-        Selection::Output(name) => output::show(ui, doc, m, &name, machines, &mut actions),
+        Selection::Output(name) => output::show(ui, doc, &name, libraries, &mut actions),
     }
     Panel {
         actions,
@@ -412,14 +433,15 @@ mod tests {
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable as _;
 
-    /// No machines of the person's nor System ones to choose from: these tests
-    /// are not about them.
+    /// No tools nor machines of the person's nor System ones to follow or
+    /// choose from: these tests are not about them.
     fn no_machines() -> Libraries<'static> {
         static NONE: std::collections::BTreeMap<String, camcraft_core::job::Machine> =
             std::collections::BTreeMap::new();
         Libraries {
-            library: &NONE,
-            system: &[],
+            tools: None,
+            machines: Some(&NONE),
+            system_machines: &[],
         }
     }
 
@@ -447,7 +469,7 @@ mod tests {
                     doc,
                     Measure::Metric,
                     ViewPicks::default(),
-                    no_machines(),
+                    &no_machines(),
                 );
             },
             doc,
@@ -504,7 +526,7 @@ mod tests {
                     doc,
                     Measure::Metric,
                     ViewPicks::default(),
-                    no_machines(),
+                    &no_machines(),
                 );
             },
             doc,
@@ -583,7 +605,7 @@ mod tests {
                     doc,
                     Measure::Metric,
                     ViewPicks::default(),
-                    no_machines(),
+                    &no_machines(),
                 );
             },
             doc,
@@ -782,7 +804,7 @@ mod tests {
                     doc,
                     Measure::Metric,
                     ViewPicks::default(),
-                    no_machines(),
+                    &no_machines(),
                 );
                 said.borrow_mut().extend(panel.actions);
             },
@@ -845,7 +867,7 @@ mod tests {
                         armed: armed.as_ref(),
                         shown: None,
                     };
-                    let panel = show(ui, doc, Measure::Metric, picks, no_machines());
+                    let panel = show(ui, doc, Measure::Metric, picks, &no_machines());
                     for a in panel.actions {
                         match &a {
                             PropAction::Arm(slot) => *armed = Some(slot.clone()),

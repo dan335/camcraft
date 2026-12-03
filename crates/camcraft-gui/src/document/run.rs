@@ -41,7 +41,8 @@ impl Document {
 }
 
 /// Everything a setup's run was made from. When this differs from what the job
-/// holds now, the result is out of date.
+/// holds now, the result is out of date. Its tools and machine are kept
+/// without their ids: which library item each is decides nothing cut.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SetupInputs {
     tolerance: u64,
@@ -80,7 +81,7 @@ impl SetupInputs {
             .iter()
             .filter_map(|op| {
                 let name = op.tool.as_ref()?;
-                Some((name.clone(), job.tools.get(name)?.clone()))
+                Some((name.clone(), job.tools.get(name)?.without_id()))
             })
             .collect();
         let stocks = setup
@@ -100,7 +101,7 @@ impl SetupInputs {
                 )
             })
             .collect();
-        let machine_def = job.machine(machine).cloned();
+        let machine_def = job.machine(machine).map(Machine::without_id);
         let post = post_of(job, index, machine).map(str::to_string);
         Some(Self {
             tolerance: job.tolerance.to_bits(),
@@ -157,7 +158,7 @@ impl SetupInputs {
                 .operations
                 .iter()
                 .filter_map(|op| op.tool.as_ref())
-                .all(|t| self.tools.get(t) == job.tools.get(t))
+                .all(|t| tools_alike(self.tools.get(t), job.tools.get(t)))
             && self.layout_is_now(doc, index)
             && self.material_is_now(doc, index)
             && self.post.as_deref() == post_of(job, index, self.machine.as_deref())
@@ -205,7 +206,11 @@ impl SetupInputs {
         };
         let tool_then = then.tool.as_ref().map(|t| self.tools.get(t));
         let tool_now = now.tool.as_ref().map(|t| job.tools.get(t));
-        then == now && tool_then == tool_now
+        then == now
+            && match (tool_then, tool_now) {
+                (Some(a), Some(b)) => tools_alike(a, b),
+                (a, b) => a.is_none() && b.is_none(),
+            }
     }
 
     /// The first operation of setup `index` of `doc`'s job that would cut
@@ -245,7 +250,7 @@ impl SetupInputs {
                 &self.setup.orientation,
                 &self.setup.origin,
             ),
-            machine: (self.machine.as_deref(), self.machine_def.as_ref()),
+            machine: (self.machine.as_deref(), self.machine_def.as_ref().map(ById)),
             stocks: self.stocks.iter().map(shape).collect(),
             models: self
                 .models
@@ -280,7 +285,7 @@ struct Cut<'a> {
     /// The machine it is generated for, by name, and what it is: it holds a
     /// tool that has no holder of its own and caps feeds worked out from the
     /// cut.
-    machine: (Option<&'a str>, Option<&'a Machine>),
+    machine: (Option<&'a str>, Option<ById<'a>>),
     stocks: Vec<(&'a str, &'a StockSpec)>,
     models: Vec<ModelCut<'a>>,
 }
@@ -303,7 +308,7 @@ impl<'a> Cut<'a> {
                 &setup.orientation,
                 &setup.origin,
             ),
-            machine: (machine, job.machine(machine)),
+            machine: (machine, job.machine(machine).map(ById)),
             stocks: setup
                 .stocks
                 .iter()
@@ -316,6 +321,27 @@ impl<'a> Cut<'a> {
                 .map(|m| (m, doc.model_key(&m.name), doc.stands_now(&m.name)))
                 .collect(),
         })
+    }
+}
+
+/// A machine as it shapes the cuts: but for which library machine it is,
+/// which decides nothing cut, so a job linked to its library is as it was
+/// generated ([`Machine::same_but_id`]).
+struct ById<'a>(&'a Machine);
+
+impl PartialEq for ById<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.same_but_id(other.0)
+    }
+}
+
+/// Whether tools `a` and `b` cut alike, both there or both not: the same but
+/// for which library tool each is ([`ToolSpec::same_but_id`]), which decides
+/// nothing cut, so a job linked to its library is as it was generated.
+pub(super) fn tools_alike(a: Option<&ToolSpec>, b: Option<&ToolSpec>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => a.same_but_id(b),
+        (a, b) => a.is_none() && b.is_none(),
     }
 }
 

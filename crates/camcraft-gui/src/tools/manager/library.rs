@@ -7,7 +7,7 @@ use std::path::Path;
 use camcraft_core::job::ToolSpec;
 use camcraft_session::library::system::{add_system, is_system};
 use camcraft_session::library::{
-    Folder, FolderPath, Library, folder_label, free_name, library_path_in, tool_csv,
+    Folder, FolderPath, Library, folder_label, free_name, library_path_in, new_id, tool_csv,
 };
 
 use super::{LOCKED, Message, ToolManager};
@@ -125,8 +125,7 @@ impl ToolManager {
     /// Show `library`, read from text `on_disk`, in place of the one showing:
     /// nothing of the old one is selected, shown or to be undone.
     fn take(&mut self, library: Library, on_disk: Option<String>) {
-        let mut root = library.root;
-        add_system(&mut root);
+        let (root, repeated) = as_read(library);
         self.library = Edited::new(root);
         self.on_disk = on_disk;
         self.library_error = None;
@@ -137,6 +136,96 @@ impl ToolManager {
         self.renaming = None;
         self.confirm_delete = None;
         self.closing = false;
+        self.say_repeated(&repeated);
+    }
+
+    /// Say which tools were read as having no id, `repeated`,
+    /// where any were: two tools of a file edited by hand had one.
+    pub(super) fn say_repeated(&mut self, repeated: &[String]) {
+        if !repeated.is_empty() {
+            self.message = Some(Message {
+                level: Level::Warn,
+                text: format!(
+                    "{} given an id another tool has: read as having none · hover for which",
+                    count(repeated.len(), "tool")
+                ),
+                detail: repeated.to_vec(),
+            });
+        }
+    }
+
+    /// The library jobs' tools follow, as its last finished edit left it:
+    /// `None` where it could not be read, when none follows it.
+    pub fn followed(&self) -> Option<&Folder> {
+        self.library_error
+            .is_none()
+            .then_some(self.library.settled())
+    }
+
+    /// An edit finished, as the app sees it, the window open or not: one
+    /// step to undo, and what jobs follow.
+    pub fn settle(&mut self) {
+        self.library.checkpoint();
+    }
+
+    /// Give tool `name` of the folder at `folder` an id where it has none,
+    /// for a job to follow it: as no edit to undo, so no undo takes it away
+    /// and leaves the job's copy of nothing. Saved as an edit is, by the next
+    /// [`ToolManager::save_library`], so several given at once are written
+    /// once. Its id; none where there is no such tool, or the library could
+    /// not be read, when nothing given could be kept.
+    pub fn give_id(&mut self, folder: &[String], name: &str) -> Option<String> {
+        if self.library_error.is_some() {
+            return None;
+        }
+        let tool = self.library.edited.at(folder)?.tools.get(name)?;
+        if let Some(id) = &tool.id {
+            return Some(id.clone());
+        }
+        let id = new_id();
+        self.library.amend(|lib| {
+            if let Some(t) = lib.tool_mut(folder, name)
+                && t.id.is_none()
+            {
+                t.id = Some(id.clone());
+            }
+        });
+        Some(id)
+    }
+
+    /// Give the tool whose id is `id` tool number `number`, as an edit of the
+    /// library, and save it: the jobs that follow it follow. Whether it could
+    /// be: a System library bit cannot be changed.
+    pub fn renumber(&mut self, id: &str, number: u32) -> bool {
+        let Some((folder, name, _)) = self.library.edited.find_id(id) else {
+            return false;
+        };
+        if is_system(&folder) {
+            return false;
+        }
+        let name = name.to_string();
+        if let Some(t) = self.library.edit().tool_mut(&folder, &name) {
+            t.number = number;
+        }
+        self.library.checkpoint();
+        self.save_library();
+        true
+    }
+
+    /// Open the window on the tool whose id is `id`, selected in its folder.
+    /// Whether there is one.
+    pub fn show_id(&mut self, id: &str) -> bool {
+        let Some((folder, name, _)) = self.library.edited.find_id(id) else {
+            return false;
+        };
+        let name = name.to_string();
+        self.folder.clone_from(&folder);
+        if !is_system(&folder) {
+            self.own_folder.clone_from(&folder);
+        }
+        self.select(Some((folder, name)));
+        self.open = true;
+        true
     }
 
     /// Read the library from its file again, whatever has been edited since:
@@ -391,6 +480,7 @@ impl ToolManager {
         here.tools.insert(
             name.clone(),
             ToolSpec {
+                id: Some(new_id()),
                 number,
                 ..ToolSpec::default()
             },
@@ -414,7 +504,13 @@ impl ToolManager {
             return;
         };
         let copy = free_name(&format!("{name}-copy"), &here.tools);
-        here.tools.insert(copy.clone(), ToolSpec { number, ..tool });
+        // Another tool: an id of its own.
+        let tool = ToolSpec {
+            id: Some(new_id()),
+            number,
+            ..tool
+        };
+        here.tools.insert(copy.clone(), tool);
         self.select(Some((folder.to_vec(), copy)));
     }
 
@@ -445,9 +541,13 @@ impl ToolManager {
             return;
         };
         let as_name = free_name(name, &there.tools);
-        there
-            .tools
-            .insert(as_name.clone(), ToolSpec { number, ..tool });
+        // The person's own now, another tool than the bit: an id of its own.
+        let tool = ToolSpec {
+            id: Some(new_id()),
+            number,
+            ..tool
+        };
+        there.tools.insert(as_name.clone(), tool);
         let said = if as_name == name {
             format!("copied '{name}' to {} as T{number}", folder_label(to))
         } else {
@@ -472,6 +572,16 @@ impl ToolManager {
         }
         self.select(None);
     }
+}
+
+/// The person's tools of `library` with the System library beside them, as
+/// the manager keeps them, and those read as having no id, with their
+/// folders, as two had one ([`Folder::clear_repeated_ids`]).
+pub(super) fn as_read(library: Library) -> (Folder, Vec<String>) {
+    let mut root = library.root;
+    let repeated = root.clear_repeated_ids();
+    add_system(&mut root);
+    (root, repeated)
 }
 
 /// Two machines' folders of tools, for pictures and tests.

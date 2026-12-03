@@ -439,8 +439,9 @@ impl Document {
                 let op = (0..ops).find(|&i| {
                     let (a, b) = (was.operations.get(i), now.operations.get(i));
                     a != b
-                        || a.and_then(|o| o.tool.as_ref())
-                            .is_some_and(|t| then.tools.get(t) != self.job.tools.get(t))
+                        || a.and_then(|o| o.tool.as_ref()).is_some_and(|t| {
+                            !super::run::tools_alike(then.tools.get(t), self.job.tools.get(t))
+                        })
                 });
                 let program = |j: &Job| {
                     j.output(output).map(|o| {

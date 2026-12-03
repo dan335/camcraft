@@ -1,8 +1,10 @@
 //! The tool manager: the user's tool library.
 //!
-//! It opens in a window inside the app and manages only the library. A job's
-//! tools are chosen inside its operations, which copy them into the job, never
-//! link them, so a job still cuts what was verified after the library changes.
+//! It opens in a window inside the app, and is where a tool is edited. A
+//! job's tools are chosen inside its operations, which put them into the job,
+//! and the job's copy follows the library's tool from then on, every field,
+//! in every open job and in a job opened later ([decision 0077]): a tool
+//! renamed or moved here is still the same tool, by its id.
 //!
 //! Tools are grouped in folders that nest: one per machine, say. The folders are
 //! on the left ([`tree`]); a tool moves between them by dragging it onto one, or
@@ -19,6 +21,8 @@
 //! The System library, a folder of common bits built in, shows among them. Nothing
 //! in it can be changed; a bit is copied out of it into the person's own folders,
 //! with a button or by dragging it onto one.
+//!
+//! [decision 0077]: ../../../../../docs/decisions/0077-jobs-follow-their-libraries.md
 
 mod library;
 mod rows;
@@ -32,7 +36,6 @@ use std::path::{Path, PathBuf};
 use camcraft_core::job::ToolSpec;
 #[cfg(all(test, feature = "ui-snapshots"))]
 use camcraft_session::library::system::SYSTEM;
-use camcraft_session::library::system::add_system;
 use camcraft_session::library::system::is_system;
 use camcraft_session::library::{Folder, FolderPath, Library, folder_label, library_path_in};
 use eframe::egui;
@@ -157,9 +160,8 @@ impl ToolManager {
             Ok((lib, text)) => (lib, text, None),
             Err(e) => (Library::default(), None, Some(e.to_string())),
         };
-        let mut root = library.root;
-        add_system(&mut root);
-        Self {
+        let (root, repeated) = library::as_read(library);
+        let mut manager = Self {
             open: false,
             measure: Measure::default(),
             library_path: Some(path),
@@ -181,12 +183,22 @@ impl ToolManager {
             message: None,
             closing: false,
             import_requested: false,
-        }
+        };
+        manager.say_repeated(&repeated);
+        manager
     }
 
     /// The library as it stands, edits included: what a tool is picked from.
     pub fn library(&self) -> &Folder {
         &self.library.edited
+    }
+
+    /// The library as edited, to change as the window would, and a step to
+    /// undo once the change is done. Only tests ask.
+    #[cfg(test)]
+    pub(crate) fn edit_for_test(&mut self, f: impl FnOnce(&mut Folder)) {
+        f(self.library.edit());
+        self.library.checkpoint();
     }
 
     /// Say `text` as an error on the status bar, as a failed import is said.

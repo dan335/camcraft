@@ -94,7 +94,8 @@ fn an_unreadable_library_is_not_written_over() {
 }
 
 /// A System machine cannot be deleted, renamed or changed; copied out, it is
-/// the person's to change, under its own name, and selected.
+/// the person's to change, under its own name, and selected, another machine
+/// with an id of its own.
 #[test]
 fn a_system_machine_is_copied_out_not_changed() {
     let mut m = MachineManager::with_library(fresh("system"));
@@ -108,9 +109,12 @@ fn a_system_machine_is_copied_out_not_changed() {
     );
     m.duplicate(&which);
     assert_eq!(m.selected, Some(mine(name)));
-    assert_eq!(m.library.edited[name], machine);
+    let copy = &m.library.edited[name];
+    assert!(copy.same_but_id(&machine));
+    assert!(copy.id.is_some() && copy.id != machine.id, "{:?}", copy.id);
     m.duplicate(&which);
-    assert!(m.library.edited.contains_key(&format!("{name}-2")));
+    let again = &m.library.edited[&format!("{name}-2")];
+    assert!(again.id.is_some() && again.id != m.library.edited[name].id);
     assert_eq!(m.system[0].1, machine, "the System machine is as it was");
 }
 

@@ -532,6 +532,16 @@ impl App {
         }
     }
 
+    /// Use a tool library and a machine library of their own, empty, kept in
+    /// `dir`, never the person's: a job opened links its tools and machines
+    /// to the library items of their names, and gives them ids, which would
+    /// write the person's libraries. The snapshot harness asks first.
+    pub fn own_libraries_for_snapshot(&mut self, dir: &std::path::Path) {
+        let _ = std::fs::remove_dir_all(dir);
+        self.tools = ToolManager::with_library(dir.join("tools.toml"));
+        self.machines = MachineManager::with_library(dir.join("machines.toml"));
+    }
+
     /// Use a library of two machines' folders, kept at `path`. Only the snapshot
     /// harness asks.
     pub fn library_for_snapshot(&mut self, path: PathBuf) {
