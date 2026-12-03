@@ -26,6 +26,13 @@ pub enum OutlineKind {
     AxisY,
     /// Its Z axis.
     AxisZ,
+    /// The work zero itself: a line of no length there, drawn as a square.
+    Zero,
+    /// Under one of its axes, a wider line the colour of the view's ground:
+    /// the axis stands apart from the paths and edges it crosses.
+    AxisUnder,
+    /// Under the square at the zero, likewise.
+    ZeroUnder,
     /// A picked edge.
     Selected,
     /// The edge under the pointer.

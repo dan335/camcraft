@@ -1322,14 +1322,25 @@ fn outline(p: &Prepared, found: bool, grain: Option<DVec2>) -> Vec<Outline> {
     }
     let size = p.stock_bounds().extent().length();
     let arm = (size * 0.12).clamp(5.0, 60.0);
-    for (axis, kind) in [
+    let arms = [
         (DVec3::X, OutlineKind::AxisX),
         (DVec3::Y, OutlineKind::AxisY),
         (DVec3::Z, OutlineKind::AxisZ),
-    ] {
+    ];
+    // Under every axis first, then the axes, then the zero itself over their
+    // near ends: each is drawn over what came before it.
+    let under = arms.map(|(axis, _)| (axis, OutlineKind::AxisUnder));
+    for (axis, kind) in under.into_iter().chain(arms) {
         out.push(Outline {
             a: DVec3::ZERO,
             b: axis * arm,
+            kind,
+        });
+    }
+    for kind in [OutlineKind::ZeroUnder, OutlineKind::Zero] {
+        out.push(Outline {
+            a: DVec3::ZERO,
+            b: DVec3::ZERO,
             kind,
         });
     }

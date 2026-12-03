@@ -709,13 +709,21 @@ impl Gpu {
                 pass.draw(0..6, 0..*n);
             }
         }
+        // The work zero's mark likewise: at a corner of the stock, the
+        // material and the part are often in front of it.
+        if let Some((_, buffer, _, zero)) = &self.up.outline
+            && !zero.is_empty()
+        {
+            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.draw(0..6, zero.clone());
+        }
 
         pass.set_pipeline(&self.line_pipeline);
         if let Some((buffer, n)) = self.up.scene.as_ref().and_then(|s| s.moves.as_ref()) {
             pass.set_vertex_buffer(0, buffer.slice(..));
             pass.draw(0..6, 0..(*n).min(shown));
         }
-        if let Some((_, buffer, n)) = &self.up.outline {
+        if let Some((_, buffer, n, _)) = &self.up.outline {
             pass.set_vertex_buffer(0, buffer.slice(..));
             pass.draw(0..6, 0..*n);
         }

@@ -280,14 +280,11 @@ pub(super) fn model(
     ui.add_space(theme::SPACE_3);
     match doc.models.get(name) {
         Some(ModelSlot::Ready(_, model, _)) => {
-            let e = model.bounds.extent();
             ui.label(
                 widgets::mono(
                     format!(
-                        "{} × {} × {} · {} triangles · {}",
-                        m.number(e.x, 1),
-                        m.number(e.y, 1),
-                        m.length(e.z, 1),
+                        "{} · {} triangles · {}",
+                        size_text(m, model.bounds.extent(), 1),
                         model.mesh().len(),
                         model.units
                     ),
@@ -431,6 +428,31 @@ pub(super) fn used_by(
     } else {
         hint(ui, &format!("{some} {}.", users.join(", ")));
     }
+}
+
+/// A box's size as it is read, X by Y by Z with the unit said once, to
+/// `decimals` in millimetres: `171.83 × 118.62 × 44.45 mm`.
+pub(super) fn size_text(m: Measure, size: glam::DVec3, decimals: usize) -> String {
+    format!(
+        "{} × {} × {}",
+        m.number(size.x, decimals),
+        m.number(size.y, decimals),
+        m.length(size.z, decimals)
+    )
+}
+
+/// Each loaded model's own size, as its rotation and scale place it: one
+/// copy's, however many a sheet lays.
+pub(super) fn model_sizes(doc: &Document) -> Vec<(String, glam::DVec3)> {
+    let bodies = doc.bodies();
+    doc.job
+        .models
+        .iter()
+        .filter_map(|d| {
+            let size = bodies.body(&d.name)?.mesh().bounds()?.extent();
+            Some((d.name.clone(), size))
+        })
+        .collect()
 }
 
 /// The box around every copy of every loaded model, in model coordinates.

@@ -78,7 +78,7 @@ fn line_instances_keep_machine_order_and_roles() {
     let got: Vec<(f32, u32, u32)> = moves.iter().map(|m| (m.a[0], m.kind, m.op)).collect();
     assert_eq!(got, vec![(0.0, 1, 0), (1.0, 0, 0), (2.0, 2, 1)]);
     assert_eq!(ends, [1, 2, 3]);
-    let outline = outline_instances(&[
+    let lines = [
         Outline {
             a: DVec3::ZERO,
             b: DVec3::X,
@@ -89,12 +89,26 @@ fn line_instances_keep_machine_order_and_roles() {
             b: DVec3::Z,
             kind: OutlineKind::AxisZ,
         },
-    ]);
+        Outline {
+            a: DVec3::ZERO,
+            b: DVec3::ZERO,
+            kind: OutlineKind::Zero,
+        },
+    ];
+    let outline = outline_instances(&lines);
     let kinds: Vec<u32> = outline.iter().map(|o| o.kind).collect();
     assert_eq!(
         kinds,
-        [kind_of(OutlineKind::Stock), kind_of(OutlineKind::AxisZ)]
+        [
+            kind_of(OutlineKind::Stock),
+            kind_of(OutlineKind::AxisZ),
+            kind_of(OutlineKind::Zero)
+        ]
     );
+    // The zero's mark is its axes and its square, and nothing else; a stock
+    // with no work zero found has none.
+    assert_eq!(zero_mark_of(&lines), 1..3);
+    assert_eq!(zero_mark_of(&lines[..1]), 0..0);
 }
 
 /// Every kind of line that is not a move has a kind of its own after the
@@ -107,6 +121,9 @@ fn every_line_has_a_kind_and_a_colour_of_its_own() {
         OutlineKind::AxisX,
         OutlineKind::AxisY,
         OutlineKind::AxisZ,
+        OutlineKind::Zero,
+        OutlineKind::AxisUnder,
+        OutlineKind::ZeroUnder,
         OutlineKind::Selected,
         OutlineKind::Hover,
         OutlineKind::Boundary,
@@ -162,9 +179,42 @@ fn what_shows_is_what_is_ticked() {
     assert_ne!(all & bit(OutlineKind::Stock), 0);
 
     let constants = wgsl_constants();
-    let wide = bit(OutlineKind::Selected) | bit(OutlineKind::Hover) | bit(OutlineKind::Boundary);
+    // A move's width once; the stock's outline and its grain the same; the
+    // zero's axes three times and its square eight, what lies under each
+    // twice more; picks and the boundary twice; the rest once.
+    let mut widths = [1.0_f32; KINDS];
+    for (o, w) in [
+        (OutlineKind::AxisX, 3.0),
+        (OutlineKind::AxisY, 3.0),
+        (OutlineKind::AxisZ, 3.0),
+        (OutlineKind::Zero, 8.0),
+        (OutlineKind::AxisUnder, 5.0),
+        (OutlineKind::ZeroUnder, 10.0),
+        (OutlineKind::Selected, 2.0),
+        (OutlineKind::Hover, 2.0),
+        (OutlineKind::Boundary, 2.0),
+    ] {
+        widths[kind_of(o) as usize] = w;
+    }
+    let list: Vec<String> = widths.iter().map(|w| format!("{w:?}")).collect();
     assert!(
-        constants.contains(&format!("WIDE_KINDS: u32 = {wide}u;")),
+        constants.contains(&format!("array<f32, {KINDS}>({});", list.join(", "))),
+        "{constants}"
+    );
+    // The grain alone lies on a face of the block.
+    assert!(
+        constants.contains(&format!(
+            "ON_FACE_KINDS: u32 = {}u;",
+            bit(OutlineKind::Grain)
+        )),
+        "{constants}"
+    );
+    // What lies under the zero's mark is drawn behind it.
+    assert!(
+        constants.contains(&format!(
+            "UNDER_KINDS: u32 = {}u;",
+            bit(OutlineKind::AxisUnder) | bit(OutlineKind::ZeroUnder)
+        )),
         "{constants}"
     );
     assert!(constants.contains(&format!("LINE_KINDS: u32 = {KINDS}u;")));

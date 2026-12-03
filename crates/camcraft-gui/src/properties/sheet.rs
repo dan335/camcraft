@@ -1,7 +1,7 @@
 //! An arranged sheet's panel: a drawing of how it lays its parts out, seen
 //! from above and to scale, with what it places and leaves out under it; its
 //! settings, a row each; and its parts, a card with a row for each that says
-//! how many of the part's copies it places.
+//! how many of the part's copies it places and how large the part is.
 //!
 //! Pointing at a copy in the drawing lights its part's row; pointing at a
 //! row, or choosing it, lights the part's copies in the drawing and in the
@@ -18,10 +18,10 @@ use camcraft_core::job::{
 use camcraft_geom::contour::Contour;
 use camcraft_geom::mesh::distance_to_segment;
 use eframe::egui;
-use glam::{DVec2, dvec2};
+use glam::{DVec2, DVec3, dvec2};
 
 use super::ViewPicks;
-use super::parts::{Names, names_with};
+use super::parts::{Names, names_with, size_text};
 use crate::document::{Document, SheetNow};
 use crate::help::Help;
 use crate::help::topics::stock as topics;
@@ -424,6 +424,10 @@ pub(super) struct Context<'a> {
     pub elsewhere: Option<&'a (Vec<String>, String)>,
     /// How it is laid out now.
     pub shown: Option<Shown>,
+    /// Each loaded model's own size, one copy's
+    /// ([`model_sizes`](super::parts::model_sizes)): what the sheet's size is
+    /// chosen against.
+    pub sizes: &'a [(String, DVec3)],
 }
 
 /// Sheet `a`'s panel, its settings against `d`: the drawing of it with what
@@ -489,11 +493,12 @@ pub(super) fn panel(
             let row = PartRow {
                 k,
                 laid: shown.and_then(|s| s.laid(name)),
+                size: cx.sizes.iter().find(|(n, _)| n == name).map(|(_, s)| *s),
                 missing: !cx.models.iter().any(|x| x == name),
                 lit: pointed.as_deref() == Some(name),
                 chosen: chosen.as_deref() == Some(name),
             };
-            let out = part_row(ui, d, p, sheet_turns, &row);
+            let out = part_row(ui, d, m, p, sheet_turns, &row);
             if out.hovered {
                 row_hovered = Some(name.to_string());
             }
@@ -903,6 +908,8 @@ struct PartRow<'a> {
     k: usize,
     /// How it is laid now, if it is.
     laid: Option<&'a PartLaid>,
+    /// Its model's own size, one copy's, where the model is loaded.
+    size: Option<DVec3>,
     /// Whether its model is gone from the job.
     missing: bool,
     /// Whether one of its copies is under the pointer in the drawing.
@@ -918,18 +925,21 @@ struct RowDone {
     clicked: bool,
 }
 
-/// How tall a part's row is: two lines of controls.
-const ROW: f32 = 2.0 * theme::CONTROL_SM + theme::SPACE_2;
+/// How tall a part's row is: three lines, its name, its size and its controls.
+const ROW: f32 = 3.0 * theme::CONTROL_SM + 2.0 * theme::SPACE_2;
 
 /// Part `p`'s row of the parts card, its settings against `d`: a swatch of
 /// its colour in the drawing, its model, how many of its copies are placed
-/// and a way to take it out; under them, how many copies it asks for and the
-/// turns they may take, the sheet's, `sheet`, or its own. On `--hover-overlay`
-/// while it or one of its copies is under the pointer, and marked as chosen
-/// while it is; a click on it chooses it, or no part if it was.
+/// and a way to take it out; under them, its model's size, one copy's, which
+/// is what the sheet's size is chosen against; under that, how many copies it
+/// asks for and the turns they may take, the sheet's, `sheet`, or its own. On
+/// `--hover-overlay` while it or one of its copies is under the pointer, and
+/// marked as chosen while it is; a click on it chooses it, or no part if it
+/// was.
 fn part_row(
     ui: &mut egui::Ui,
     d: &mut Defaults<StockSpec>,
+    m: Measure,
     p: &mut SheetPart,
     sheet: Rotation,
     row: &PartRow<'_>,
@@ -982,6 +992,22 @@ fn part_row(
                         .on_hover_text("of its copies, how many the sheet places");
                 }
             });
+        },
+    );
+    child.allocate_ui_with_layout(
+        line,
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.add_space(10.0 + ui.spacing().item_spacing.x);
+            match row.size {
+                Some(size) => ui
+                    .label(
+                        widgets::mono(size_text(m, size, 2), theme::TEXT_SM)
+                            .color(theme::egui_color(theme::text_2())),
+                    )
+                    .on_hover_text("The model's size, X by Y by Z: one copy, before it is turned"),
+                None => hint(ui, "size shows once the model is loaded"),
+            };
         },
     );
     child.allocate_ui_with_layout(

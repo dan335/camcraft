@@ -138,7 +138,8 @@ it.
 - **Stock**: laid out as the tool library lays out a tool. Its shape is around
   models, a fixed box or an arranged sheet. For a box, at the top is a
   drawing of the block (amber) around the models, from the top and the front,
-  with its size under each view and its corners in model coordinates below.
+  with its size under each view; below, the block's size, the size of the
+  models it is around or placed against, and its corners in model coordinates.
   Then its fields: for a fixed box, one row per axis with the size, where it
   sits against the models and the offset; around models, one row per margin.
 
@@ -158,8 +159,10 @@ it.
   why, in red. Then the sheet's settings, a row each: size, corner, spacing,
   border, rotation (with its step), pack from, along and seat. Then its parts,
   a card with a row for each: its colour, its model, how many of its copies are
-  placed (red when not all are), a way to take it out, and under them its
-  copies and its grain, the turns it may take (as the sheet, or its own).
+  placed (red when not all are), a way to take it out; under them its model's
+  size, X by Y by Z, one copy's, which is what the sheet's size is chosen
+  against; and under that its copies and its grain, the turns it may take (as
+  the sheet, or its own).
   Pointing at a copy in the drawing lights its part's row; pointing at a row,
   or choosing it, lights the part's copies in the drawing and in the view. Add
   offers no model another sheet holds, and says why when that leaves none to
@@ -177,7 +180,8 @@ it.
   them says what a run makes of it, and an ✕ in its header says nothing of
   the material again. A grain given is drawn on the stock's underside in the
   view, faint lines along it, with the stock's outline, under the part and
-  the paths where it is in nothing's way. No path depends on any of
+  the paths where it is in nothing's way: a part's floor over it hides it,
+  however thin. No path depends on any of
   it, so a change works nothing out again: the setup is out of date, and made
   again it keeps every operation's path and reads it anew, so playback's
   Info tab, *Colour by chip*, the Analyze tab and the checks, CC238 and the

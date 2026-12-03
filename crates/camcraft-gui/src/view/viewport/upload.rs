@@ -9,7 +9,7 @@ use wgpu::util::DeviceExt;
 
 use super::content::{Content, Outline, OutlineKind, Plane, PlaneKind};
 use super::gpu::Gpu;
-use super::lines::{line_instances, outline_instances};
+use super::lines::{line_instances, outline_instances, zero_mark_of};
 use super::v3;
 
 #[repr(C)]
@@ -64,7 +64,9 @@ pub(super) struct Uploaded {
     pub(super) ghost: Option<HighlightGpu>,
     pub(super) preview: Option<HighlightGpu>,
     pub(super) scene: Option<SceneGpu>,
-    pub(super) outline: Option<(u64, wgpu::Buffer, u32)>,
+    /// The stock's edges and the work zero's mark: the key they were made
+    /// under, the lines, how many, and which of them are the zero's mark.
+    pub(super) outline: Option<(u64, wgpu::Buffer, u32, std::ops::Range<u32>)>,
     /// The height planes as uploaded: each one's fill, and all their edges.
     pub(super) planes: Option<PlanesGpu>,
 }
@@ -245,7 +247,9 @@ impl Gpu {
             content.outline,
             |key, outline| {
                 let lines = outline_instances(outline);
-                vertex_buffer_of(rs, "camcraft outline", &lines).map(|(buffer, n)| (key, buffer, n))
+                let zero = zero_mark_of(outline);
+                vertex_buffer_of(rs, "camcraft outline", &lines)
+                    .map(|(buffer, n)| (key, buffer, n, zero))
             },
         );
 

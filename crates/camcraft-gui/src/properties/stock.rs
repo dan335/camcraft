@@ -10,7 +10,7 @@ use eframe::egui;
 use glam::DVec3;
 
 use super::material;
-use super::parts::{Names, all_model_bounds, names, used_by};
+use super::parts::{Names, all_model_bounds, model_sizes, names, size_text, used_by};
 use super::sheet::{self, on_other_sheets};
 use super::{ViewPicks, header, renamed};
 use crate::document::{Document, Selection};
@@ -56,6 +56,12 @@ pub(super) fn stock(
         StockSpec::Arranged(a) => sheet::Shown::of(doc, name, a),
         StockSpec::AroundModels { .. } | StockSpec::FixedBox(_) => None,
     });
+    // Each part's own size, for a sheet's rows: a sheet is sized against them.
+    let sizes = if shown.is_some() {
+        model_sizes(doc)
+    } else {
+        Vec::new()
+    };
     let elsewhere = on_other_sheets(&doc.job, name);
     let fit = all_model_bounds(doc);
     let seatable = seatable(doc, name);
@@ -108,6 +114,7 @@ pub(super) fn stock(
                 models: &model_names,
                 elsewhere: elsewhere.as_ref(),
                 shown,
+                sizes: &sizes,
             };
             lit = sheet::panel(ui, &mut d, m, a, &cx);
         }
@@ -504,8 +511,9 @@ fn placements(doc: &Document, name: &str, spec: &StockSpec) -> Vec<Placement> {
     out
 }
 
-/// The block's corners in model coordinates, a pair for each distinct
-/// placement, named by setup when there is more than one.
+/// The block's size, the size of the models it is around or placed against,
+/// and its corners in model coordinates, for each distinct placement, named
+/// by setup when there is more than one.
 fn corners(ui: &mut egui::Ui, placed: &[Placement], m: Measure) {
     if placed.is_empty() {
         hint(ui, "Its size shows once a setup uses it.");
@@ -525,6 +533,15 @@ fn corners(ui: &mut egui::Ui, placed: &[Placement], m: Measure) {
             if placed.len() > 1 {
                 widgets::key_label(ui, "In");
                 ui.label(&p.setup);
+                ui.end_row();
+            }
+            widgets::key_label(ui, "Stock");
+            ui.label(value(size_text(m, p.stock.extent(), 2)));
+            ui.end_row();
+            if let Some(part) = &p.part {
+                widgets::key_label(ui, "Models");
+                ui.label(value(size_text(m, part.extent(), 2)))
+                    .on_hover_text("The box round the models it is sized or placed against");
                 ui.end_row();
             }
             widgets::key_label(ui, "From");

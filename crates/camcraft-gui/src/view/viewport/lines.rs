@@ -36,21 +36,43 @@ enum ShownWith {
     Always,
 }
 
-/// A kind of line that is not a move: what it shows, its colour, whether it is
-/// drawn twice as wide, to read over the part, whether it is only a hint and
-/// drawn faint ([`theme::faint`]), and when it is shown.
+/// How many times a path's width picks and the boundary are drawn, to read
+/// over the part.
+const WIDE: f32 = 2.0;
+/// How many times a path's width the work zero's axes are drawn: a line as
+/// thin as a path's is lost among the paths and the stock's edges.
+const AXIS: f32 = 3.0;
+/// How many times a path's width the square at the work zero is across.
+const ZERO: f32 = 8.0;
+/// How many times a path's width wider than a part of the zero's mark the
+/// line under it is: a path's width of the view's ground either side of it.
+const UNDER: f32 = 2.0;
+
+/// A kind of line that is not a move: what it shows, its colour, how many
+/// times a path's width it is drawn, whether it is only a hint and drawn
+/// faint ([`theme::faint`]), whether it lies on a face of the block, and when
+/// it is shown.
 struct LineKind {
     outline: OutlineKind,
     color: [u8; 3],
-    wide: bool,
+    width: f32,
     faint: bool,
+    /// On a face of the block, as the grain is on its underside: pulled
+    /// towards the eye only far enough to win over that face, so that what
+    /// stands a little above it, as a part's floor, hides it.
+    on_face: bool,
+    /// Drawn the colour of the view's ground in the palette now, whatever its
+    /// colour: what lies under a part of the work zero's mark.
+    ground: bool,
     shown: ShownWith,
 }
 
 impl LineKind {
     /// Its colour as drawn in the palette now.
     fn drawn(&self) -> [u8; 3] {
-        if self.faint {
+        if self.ground {
+            theme::bg()
+        } else if self.faint {
             theme::faint(self.color)
         } else {
             self.color
@@ -63,8 +85,10 @@ const fn thin(outline: OutlineKind, color: [u8; 3]) -> LineKind {
     LineKind {
         outline,
         color,
-        wide: false,
+        width: 1.0,
         faint: false,
+        on_face: false,
+        ground: false,
         shown: ShownWith::Always,
     }
 }
@@ -72,8 +96,26 @@ const fn thin(outline: OutlineKind, color: [u8; 3]) -> LineKind {
 /// A kind of line drawn wide, shown always: picks and the boundary as chosen.
 const fn wide(outline: OutlineKind, color: [u8; 3]) -> LineKind {
     LineKind {
-        wide: true,
+        width: WIDE,
         ..thin(outline, color)
+    }
+}
+
+/// A part of the work zero's mark, `width` times a path's width, shown as
+/// ticked under Show.
+const fn zero_mark(outline: OutlineKind, color: [u8; 3], width: f32) -> LineKind {
+    LineKind {
+        width,
+        ..ticked(outline, color, ShownWith::Origin)
+    }
+}
+
+/// What lies under a part of the work zero's mark `width` times a path's
+/// width: the view's ground, a path's width wider either side.
+const fn zero_under(outline: OutlineKind, width: f32) -> LineKind {
+    LineKind {
+        ground: true,
+        ..zero_mark(outline, theme::MATERIAL, width + UNDER)
     }
 }
 
@@ -87,14 +129,21 @@ const fn ticked(outline: OutlineKind, color: [u8; 3], shown: ShownWith) -> LineK
 
 /// Every kind of line that is not a move. The kind the shader knows one by is
 /// its place here, after the move roles ([`theme::ROLES`]).
-const LINE_KINDS: [LineKind; 16] = [
+const LINE_KINDS: [LineKind; 19] = [
     ticked(OutlineKind::Stock, theme::MATERIAL, ShownWith::Stock),
     // The grain on the stock's underside: the outline's colour, faint, a hint
-    // about the block rather than its geometry.
-    hint(OutlineKind::Grain, theme::MATERIAL, ShownWith::Stock),
-    ticked(OutlineKind::AxisX, theme::AXIS_X, ShownWith::Origin),
-    ticked(OutlineKind::AxisY, theme::AXIS_Y, ShownWith::Origin),
-    ticked(OutlineKind::AxisZ, theme::AXIS_Z, ShownWith::Origin),
+    // about the block rather than its geometry, and on that face.
+    LineKind {
+        on_face: true,
+        ..hint(OutlineKind::Grain, theme::MATERIAL, ShownWith::Stock)
+    },
+    zero_mark(OutlineKind::AxisX, theme::AXIS_X, AXIS),
+    zero_mark(OutlineKind::AxisY, theme::AXIS_Y, AXIS),
+    zero_mark(OutlineKind::AxisZ, theme::AXIS_Z, AXIS),
+    // The work zero itself, a square where the three axes meet.
+    zero_mark(OutlineKind::Zero, theme::GRAY_8, ZERO),
+    zero_under(OutlineKind::AxisUnder, AXIS),
+    zero_under(OutlineKind::ZeroUnder, ZERO),
     wide(OutlineKind::Selected, theme::SELECTED),
     wide(OutlineKind::Hover, theme::HOVER),
     wide(OutlineKind::Boundary, theme::BOUNDARY),
@@ -220,20 +269,42 @@ pub(super) fn only_op(view: &View) -> u32 {
     })
 }
 
+/// How many times a path's width each kind of line is drawn, as the shader
+/// writes them: a move once, then the rest's.
+fn kind_widths() -> String {
+    std::iter::repeat_n(1.0_f32, MOVE_KINDS)
+        .chain(LINE_KINDS.iter().map(|k| k.width))
+        .map(|w| format!("{w:?}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// The shaders' constants for the kinds of line: how many there are, how many of
-/// them are moves, and which are drawn wide, a bit each.
+/// them are moves, how wide each is drawn, which lie on a face of the block
+/// and which under a part of the work zero's mark, a bit each, and how wide a
+/// move of a class to look at first is drawn.
 pub(super) fn wgsl_constants() -> String {
-    let wide = numbered()
-        .filter(|(_, k)| k.wide)
+    let on_face = numbered()
+        .filter(|(_, k)| k.on_face)
+        .fold(0u32, |mask, (i, _)| mask | (1 << i));
+    let under = numbered()
+        .filter(|(_, k)| k.ground)
         .fold(0u32, |mask, (i, _)| mask | (1 << i));
     format!(
         "const LINE_KINDS: u32 = {KINDS}u;\n\
          const MOVE_KINDS: u32 = {MOVE_KINDS}u;\n\
-         const WIDE_KINDS: u32 = {wide}u;\n\
+         const ON_FACE_KINDS: u32 = {on_face}u;\n\
+         const UNDER_KINDS: u32 = {under}u;\n\
          const SHADES: u32 = {SHADES}u;\n\
          const SHADE_SLOTS: u32 = {SHADE_SLOTS}u;\n\
-         const WIDE_SHADES: u32 = {}u;\n",
-        wide_shades()
+         const WIDE_SHADES: u32 = {}u;\n\
+         const WIDE: f32 = {WIDE:?};\n\
+         fn kind_width(kind: u32) -> f32 {{\n\
+         \x20   var widths = array<f32, {KINDS}>({});\n\
+         \x20   return widths[min(kind, LINE_KINDS - 1u)];\n\
+         }}\n",
+        wide_shades(),
+        kind_widths()
     )
 }
 
@@ -267,6 +338,31 @@ pub(super) fn lines_shown(ends: &[u32], shown: usize) -> u32 {
         .and_then(|i| ends.get(i).or(ends.last()))
         .copied()
         .unwrap_or(0)
+}
+
+/// Which of `outline`'s lines are the work zero's mark, its axes and the
+/// square where they meet: from the first of them to the last. They are drawn
+/// faintly where something hides them too, so the zero is found wherever it is.
+pub(super) fn zero_mark_of(outline: &[Outline]) -> std::ops::Range<u32> {
+    let marks = |o: &Outline| {
+        matches!(
+            o.kind,
+            OutlineKind::AxisX
+                | OutlineKind::AxisY
+                | OutlineKind::AxisZ
+                | OutlineKind::Zero
+                | OutlineKind::AxisUnder
+                | OutlineKind::ZeroUnder
+        )
+    };
+    let index = |i: usize| u32::try_from(i).unwrap_or(u32::MAX);
+    match (
+        outline.iter().position(marks),
+        outline.iter().rposition(marks),
+    ) {
+        (Some(first), Some(last)) => index(first)..index(last + 1),
+        _ => 0..0,
+    }
 }
 
 pub(super) fn outline_instances(outline: &[Outline]) -> Vec<LineInstance> {

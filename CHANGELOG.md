@@ -6,6 +6,22 @@ the same notes at more length.
 
 ## Unreleased
 
+- **The work zero is easier to find in the view.** Its three axes are drawn
+  three times as wide as a path, with a square where they meet and a line of
+  the view's ground either side, so they stand apart from the paths and the
+  stock's edges they cross; and faintly where the part or the material is in
+  front of them, as picks are, so a zero at a corner of the stock is seen from
+  any side. No program changes.
+- **The grain's lines stay under the part.** Drawn on the stock's underside,
+  they showed through a part's floor where it was a few millimetres over
+  them: every line in the view is drawn a little towards the eye so the
+  surface it lies on cannot hide it, and seen from an eye that little is about
+  a fiftieth of the way. The grain is now drawn a thousandth of the way,
+  enough to win over the underside it lies on. No program changes.
+- **A stock's panel says how large the models are.** A sheet's parts each
+  have their model's size under their name, X by Y by Z, one copy's; a box
+  has its own size and the size of the models it is around or placed against
+  above its corners. No program changes.
 - **A 3D spiral over several parts cuts a spiral for each.** Where the ground
   above the Bottom is in separate pieces, as two copies of a part on an
   arranged sheet, two models in one setup or two bosses on one part, the 3D
