@@ -219,6 +219,7 @@ fn standing(ui: &mut egui::Ui, doc: &Document, name: &str, actions: &mut Vec<Pro
         OutputState::NotOutput => ("Not output yet".to_string(), None),
         OutputState::Current => ("Output, and still what the job makes".to_string(), None),
         OutputState::OutOfDate(why) => ("Out of date".to_string(), Some(why)),
+        OutputState::NotKnown(why) => ("Not known yet".to_string(), Some(why)),
     };
     ui.horizontal(|ui| {
         output_dot(ui, &doc.output_state(name));
@@ -248,8 +249,9 @@ fn standing(ui: &mut egui::Ui, doc: &Document, name: &str, actions: &mut Vec<Pro
 
 /// NC program state `state` as a dot: filled in the Ok colour where it is
 /// output and current, hollow in the Warn colour where it is out of date,
-/// hollow in the border's where it is not output yet, and a spinner while it
-/// is written. Its hover says which.
+/// hollow in the border's where it is not output yet, hollow in the faint
+/// text's where whether it is current is not known yet, as a model's is that
+/// waits, and a spinner while it is written. Its hover says which.
 pub fn output_dot(ui: &mut egui::Ui, state: &OutputState) {
     let (color, filled, text) = match state {
         OutputState::Writing => {
@@ -271,6 +273,11 @@ pub fn output_dot(ui: &mut egui::Ui, state: &OutputState) {
             theme::egui_color(theme::border_strong()),
             false,
             "not output yet".to_string(),
+        ),
+        OutputState::NotKnown(why) => (
+            theme::egui_color(theme::text_3()),
+            false,
+            format!("output, but whether it is current is not known yet: {why}"),
         ),
     };
     widgets::status_dot(ui, color, filled).on_hover_text(text);

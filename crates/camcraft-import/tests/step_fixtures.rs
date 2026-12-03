@@ -285,8 +285,8 @@ fn a_cone_to_a_point() {
 /// box the file gives, so only measuring it against the file's own surface sees it.
 #[test]
 fn a_face_wrong_inside_the_part_is_refused() {
-    let result = load_step_with(fixture("lego_4x2_01.step"), TOLERANCE, "test", |path, _| {
-        let mut k = ogeom(path, TOLERANCE)?;
+    let result = load_step_with(fixture("lego_4x2_01.step"), TOLERANCE, "test", |text, _| {
+        let mut k = ogeom(text, TOLERANCE)?;
         // ogeom gives every face its own vertices, so a face moves alone.
         let (lo, hi) = step_check::part21::bounds(&k.vertices).unwrap();
         let mut first = 0;

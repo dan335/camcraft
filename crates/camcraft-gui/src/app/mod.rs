@@ -505,6 +505,11 @@ impl App {
             (Task::Post { outputs, auto }, Reply::Planned(planned)) => {
                 self.planned(ctx, id, (outputs, auto), *planned);
             }
+            (Task::ReadProfile { path }, Reply::ProfileRead(read)) => {
+                if let Some(doc) = self.find(id) {
+                    doc.profile_read(&path, read);
+                }
+            }
             (
                 Task::Write {
                     outputs,
@@ -537,6 +542,14 @@ impl App {
                             for name in outputs {
                                 doc.writing_output(name, false);
                             }
+                        }
+                        if let Task::ReadProfile { path } = &task {
+                            doc.profile_read(
+                                path,
+                                Err(SessionError::NotRead {
+                                    path: path.display().to_string(),
+                                }),
+                            );
                         }
                         doc.note(Level::Error, text);
                     }
@@ -575,6 +588,14 @@ impl App {
                     key,
                 };
                 self.worker.start(ctx, doc.id, task, request);
+            }
+            // Each machine profile file its NC programs post with, read once,
+            // off the window's thread: what it says decides whether they are
+            // current.
+            for path in doc.wanted_profile_reads() {
+                let task = Task::ReadProfile { path: path.clone() };
+                self.worker
+                    .start(ctx, doc.id, task, Request::ReadProfile { path });
             }
             // Its sheets, arranged again as soon as what they are laid from
             // has changed.
@@ -1034,9 +1055,7 @@ impl App {
                         Some(_) => camcraft_session::fs::relative_path(&doc.dir(), path),
                         None => path.display().to_string(),
                     };
-                    if let Some(o) = doc.output_mut(&output) {
-                        o.post = post;
-                    }
+                    doc.post_with_file(&output, post);
                 }
             }
         }

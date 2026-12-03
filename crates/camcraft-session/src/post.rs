@@ -18,10 +18,11 @@ use camcraft_core::job::{
 };
 use camcraft_core::run::{OperationResult, StrategyDetail};
 use camcraft_post::op::{DrillCycles, ProgramSpec, lower, lower_all};
-use camcraft_post::profile::Profile;
+use camcraft_post::profile::{Profile, ProfileError};
 use camcraft_post::readback;
 use camcraft_post::render::{RenderReport, render};
 
+use crate::fingerprint::{Contents, content_of, file_content, fingerprint_with};
 use crate::{Ran, SessionError, fs};
 
 /// A builtin machine profile by name, or a TOML profile by path. A relative path
@@ -43,11 +44,45 @@ pub fn output_profile(
     job_dir: &Path,
     profile: Option<&str>,
 ) -> Result<Profile, SessionError> {
-    load_profile(profile.unwrap_or(&output.post), Some(job_dir)).map_err(|source| {
-        SessionError::InOutput {
-            output: output.name.clone(),
-            source: Box::new(source),
+    read_output_profile(output, job_dir, profile).map(|(p, _)| p)
+}
+
+/// A machine profile file read: where from, and its content as the
+/// fingerprint takes it ([`content_of`]).
+pub type ProfileRead = (PathBuf, String);
+
+/// [`output_profile`], and, where it is a file, where it was read from and its
+/// content, taken from the bytes it was read from: so what is recorded as
+/// posted is of the profile the programs were rendered with, read once.
+fn read_output_profile(
+    output: &NcProgram,
+    job_dir: &Path,
+    profile: Option<&str>,
+) -> Result<(Profile, Option<ProfileRead>), SessionError> {
+    let name = profile.unwrap_or(&output.post);
+    let read = match Profile::builtin(name) {
+        Some(p) => p.map(|p| (p, None)).map_err(SessionError::from),
+        None => {
+            let path = fs::resolve(job_dir, name);
+            let failed = |source| ProfileError::Io {
+                path: path.display().to_string(),
+                source,
+            };
+            std::fs::read(&path)
+                .map_err(failed)
+                .and_then(|bytes| {
+                    let text = std::str::from_utf8(&bytes).map_err(|e| {
+                        failed(std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+                    })?;
+                    Ok((Profile::from_toml(text)?, content_of(&bytes)))
+                })
+                .map(|(p, content)| (p, Some((path.clone(), content))))
+                .map_err(SessionError::from)
         }
+    };
+    read.map_err(|source| SessionError::InOutput {
+        output: output.name.clone(),
+        source: Box::new(source),
     })
 }
 
@@ -215,6 +250,10 @@ pub struct Posting {
     /// written. Empty where the programs are not the NC programs' own: written
     /// with another profile, or into another folder.
     pub posted: Vec<Posted>,
+    /// Each machine profile file the programs were rendered with, where it
+    /// was read from and its content: what a front end that does not read
+    /// files to say where an NC program stands knows it as from then on.
+    pub profiles: Vec<ProfileRead>,
 }
 
 /// A setup of an NC program, as posted.
@@ -279,6 +318,10 @@ pub fn output_folder(output: &NcProgram, job_dir: &Path, into: Option<&Path>) ->
 /// when given, is the folder every one is written into instead of its own.
 /// With either, what is written is not the NC programs' own, and nothing is
 /// to be recorded as posted.
+///
+/// What is recorded as posted takes each model's content as its file is now
+/// ([`crate::fingerprint::file_content`]); [`plan_posting_with`] takes it as
+/// the models were loaded.
 pub fn plan_posting<'r>(
     job: &Job,
     outputs: &[&NcProgram],
@@ -287,11 +330,37 @@ pub fn plan_posting<'r>(
     into: Option<&Path>,
     profile: Option<&str>,
 ) -> Result<Posting, SessionError> {
+    plan_posting_with(
+        job,
+        outputs,
+        runs,
+        job_dir,
+        (into, profile),
+        &mut file_content,
+    )
+}
+
+/// [`plan_posting`], what is recorded as posted taking each model's content
+/// from `models` ([`crate::fingerprint::fingerprint_with`]): as the models the
+/// runs were made from were loaded ([`crate::Loaded::contents`],
+/// [`crate::fingerprint::known`]), so it is of what the
+/// programs were made from. A machine profile file is read once, to render
+/// with, and taken as it was read. `into` and `profile` are as
+/// [`plan_posting`] takes them.
+pub fn plan_posting_with<'r>(
+    job: &Job,
+    outputs: &[&NcProgram],
+    runs: &dyn Fn(usize, Option<&str>) -> Option<&'r Ran>,
+    job_dir: &Path,
+    (into, profile): (Option<&Path>, Option<&str>),
+    models: &mut Contents<'_>,
+) -> Result<Posting, SessionError> {
     job.check_outputs()?;
     let mut out = Posting {
         programs: Vec::new(),
         refused: Vec::new(),
         posted: Vec::new(),
+        profiles: Vec::new(),
     };
     // Each program's file, by what a file system that ignores case sees, and
     // whose it is: two names can come to one file.
@@ -301,7 +370,18 @@ pub fn plan_posting<'r>(
             output: output.name.clone(),
             source: Box::new(source),
         };
-        let loaded = output_profile(output, job_dir, profile)?;
+        let (loaded, read) = read_output_profile(output, job_dir, profile)?;
+        if let Some(read) = &read
+            && !out.profiles.contains(read)
+        {
+            out.profiles.push(read.clone());
+        }
+        // Each file's content as read for this posting: the profile as it
+        // was read to render with, each model as `models` has it.
+        let mut contents = |path: &Path| match &read {
+            Some((at, content)) if at == path => Ok(content.clone()),
+            _ => models(path),
+        };
         let dir = output_folder(output, job_dir, into);
         let machine = output.machine.as_deref();
         for entry in &output.setups {
@@ -375,7 +455,7 @@ pub fn plan_posting<'r>(
                 out.posted.push(Posted {
                     output: output.name.clone(),
                     setup: setup.name.clone(),
-                    fingerprint: crate::fingerprint::fingerprint(job, output, entry, job_dir)
+                    fingerprint: fingerprint_with(job, output, entry, job_dir, &mut contents)
                         .map_err(in_setup)?,
                 });
             }

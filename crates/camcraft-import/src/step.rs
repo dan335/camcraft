@@ -195,19 +195,62 @@ pub struct StepReport {
 /// more than `tolerance` but within the accuracy the file states, is refused as
 /// [`StepError::FinerThanFile`]: no mesher can do better than the file.
 pub fn load_step(path: impl AsRef<Path>, tolerance: f64) -> Result<(Body, StepReport), StepError> {
-    load_step_matched(path, tolerance).map(|(body, report, _)| (body, report))
+    let (name, bytes) = read(path.as_ref(), tolerance)?;
+    read_step(&name, &bytes, tolerance)
+}
+
+/// [`load_step`] of a file already read: `bytes` are what it holds, `name`
+/// what it is called in a message. So a caller that wants the bytes too, as
+/// the fingerprint of what was loaded does, reads the file once.
+pub fn read_step(
+    name: &str,
+    bytes: &[u8],
+    tolerance: f64,
+) -> Result<(Body, StepReport), StepError> {
+    read_step_matched(name, bytes, tolerance).map(|(body, report, _)| (body, report))
+}
+
+/// The file at `path`, read whole, with its name for a message; a tolerance
+/// that cannot be used is refused before it is read.
+fn read(path: &Path, tolerance: f64) -> Result<(String, Vec<u8>), StepError> {
+    usable(tolerance)?;
+    let name = path.display().to_string();
+    let bytes = std::fs::read(path).map_err(|source| StepError::Io {
+        path: name.clone(),
+        source,
+    })?;
+    Ok((name, bytes))
+}
+
+/// `tolerance`, refused unless it is finite and above nought.
+fn usable(tolerance: f64) -> Result<(), StepError> {
+    if tolerance.is_finite() && tolerance > 0.0 {
+        Ok(())
+    } else {
+        Err(StepError::BadTolerance(tolerance))
+    }
 }
 
 /// [`load_step`], saying how the topology's edges were matched to the file's.
+#[cfg(test)]
 pub(crate) fn load_step_matched(
     path: impl AsRef<Path>,
     tolerance: f64,
 ) -> Result<(Body, StepReport, Matching), StepError> {
-    let name = path.as_ref().display().to_string();
+    let (name, bytes) = read(path.as_ref(), tolerance)?;
+    read_step_matched(&name, &bytes, tolerance)
+}
+
+/// [`read_step`], saying how the topology's edges were matched to the file's.
+fn read_step_matched(
+    name: &str,
+    bytes: &[u8],
+    tolerance: f64,
+) -> Result<(Body, StepReport, Matching), StepError> {
     let mut finer = None;
     let mut brep = None;
-    let result = load_step_with(path, tolerance, "ogeom", |path, facts| {
-        mesh(path, tolerance)
+    let result = read_step_with(name, bytes, tolerance, "ogeom", |text, facts| {
+        mesh(text, tolerance)
             .map(|(soup, shapes)| {
                 brep = Some(shapes);
                 soup
@@ -235,13 +278,13 @@ pub(crate) fn load_step_matched(
         }
         (Ok((body, report)), _, Some(brep)) => {
             let (body, matching) = attach(body, &brep).map_err(|e| StepError::Faces {
-                path: name,
+                path: name.to_string(),
                 detail: e.to_string(),
             })?;
             Ok((body, report, matching))
         }
         (Ok(_), _, None) => Err(StepError::Faces {
-            path: name,
+            path: name.to_string(),
             detail: "ogeom gave triangles but no faces".into(),
         }),
         (Err(e), _, _) => Err(e),
@@ -299,7 +342,7 @@ impl std::fmt::Display for Refusal {
     }
 }
 
-/// Read the STEP file at `path` with ogeom and tessellate it to within `tolerance`
+/// Read a STEP file's `text` with ogeom and tessellate it to within `tolerance`
 /// millimetres, face by face in ogeom's order of faces, for [`load_step_with`].
 ///
 /// ogeom converts the file to millimetres as it reads it, and places every part of
@@ -309,17 +352,15 @@ impl std::fmt::Display for Refusal {
 /// is a hole. A curved face is measured against its surface (see [`stand_off`])
 /// and refused if any of it lies further than `tolerance` off, since that is error
 /// the simulator cannot see.
-pub fn ogeom(path: &Path, tolerance: f64) -> Result<KernelMesh, String> {
-    mesh(path, tolerance)
+pub fn ogeom(text: &str, tolerance: f64) -> Result<KernelMesh, String> {
+    mesh(text, tolerance)
         .map(|(soup, _)| soup)
         .map_err(|refusal| refusal.to_string())
 }
 
 /// [`ogeom()`], saying why it refused, with the exact shapes of the faces.
-fn mesh(path: &Path, tolerance: f64) -> Result<(KernelMesh, Brep), Refusal> {
-    let text = std::fs::read(path).map_err(|e| e.to_string())?;
-    let import = ogeom_io::read_step(&String::from_utf8_lossy(&text), MILLIMETRES)
-        .map_err(|e| e.to_string())?;
+fn mesh(text: &str, tolerance: f64) -> Result<(KernelMesh, Brep), Refusal> {
+    let import = ogeom_io::read_step(text, MILLIMETRES).map_err(|e| e.to_string())?;
     let document = &import.document;
     let model = document.model();
 
@@ -580,35 +621,39 @@ fn faces_of(model: &Model, shape: &Shape) -> Result<Vec<Shape>, String> {
     explore(model, shape, Filter::OfType(ShapeType::Face)).map_err(|e| e.to_string())
 }
 
-/// [`load_step`] with the kernel's half supplied: `kernel` reads the file at
-/// `path` and tessellates it to within `tolerance` millimetres, given what the
+/// [`load_step`] with the kernel's half supplied: `kernel` reads the file's
+/// text and tessellates it to within `tolerance` millimetres, given what the
 /// file says independently (its unit, for a kernel that ignores units). The result
 /// faces the same checks ogeom's does, and comes back as camcraft uses it.
 pub fn load_step_with(
     path: impl AsRef<Path>,
     tolerance: f64,
     kernel_name: &'static str,
-    kernel: impl FnOnce(&Path, &part21::StepFacts) -> Result<KernelMesh, String>,
+    kernel: impl FnOnce(&str, &part21::StepFacts) -> Result<KernelMesh, String>,
 ) -> Result<(Body, StepReport), StepError> {
-    if !(tolerance.is_finite() && tolerance > 0.0) {
-        return Err(StepError::BadTolerance(tolerance));
-    }
-    let path = path.as_ref();
-    let name = path.display().to_string();
+    let (name, bytes) = read(path.as_ref(), tolerance)?;
+    read_step_with(&name, &bytes, tolerance, kernel_name, kernel)
+}
 
-    let text = std::fs::read(path).map_err(|source| StepError::Io {
-        path: name.clone(),
-        source,
-    })?;
+/// [`load_step_with`] of a file already read, as [`read_step`] is.
+fn read_step_with(
+    name: &str,
+    bytes: &[u8],
+    tolerance: f64,
+    kernel_name: &'static str,
+    kernel: impl FnOnce(&str, &part21::StepFacts) -> Result<KernelMesh, String>,
+) -> Result<(Body, StepReport), StepError> {
+    usable(tolerance)?;
+    let name = name.to_string();
     // STEP is ASCII by the standard; anything else is in strings, which are only
     // ever skipped here.
-    let text = String::from_utf8_lossy(&text);
+    let text = String::from_utf8_lossy(bytes);
     let facts = part21::facts(&text).map_err(|source| StepError::Text {
         path: name.clone(),
         source,
     })?;
 
-    let soup = kernel(path, &facts).map_err(|detail| StepError::Kernel {
+    let soup = kernel(&text, &facts).map_err(|detail| StepError::Kernel {
         path: name.clone(),
         kernel: kernel_name,
         detail,

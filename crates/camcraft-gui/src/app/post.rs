@@ -67,6 +67,7 @@ impl App {
             outputs,
             runs,
             job_dir: doc.dir(),
+            models: doc.model_contents(),
         };
         let task = Task::Post {
             outputs: names,
@@ -86,6 +87,10 @@ impl App {
         (names, auto): (Vec<String>, bool),
         planned: Result<Posting, SessionError>,
     ) {
+        // The machine profile files it was rendered with, as read for it.
+        if let (Ok(plan), Some(doc)) = (&planned, self.find(id)) {
+            doc.profiles_posted_with(&plan.profiles);
+        }
         match planned {
             Err(e) => {
                 if let Some(doc) = self.find(id) {
@@ -233,12 +238,12 @@ impl App {
 
     /// Write, by themselves, the NC programs of every open job that say so
     /// and want it ([`crate::document::Document::outputs_to_post`]), each
-    /// job's NC programs' standing worked out again first.
+    /// job's NC programs' standing worked out again first where the job or
+    /// what is loaded has changed, from what is in memory.
     pub(super) fn post_wanted(&mut self, ctx: &egui::Context) {
-        let now = std::time::Instant::now();
         let mut wanted = Vec::new();
         for doc in &mut self.docs {
-            doc.refresh_standings(now);
+            doc.refresh_standings();
             let names = doc.outputs_to_post();
             if !names.is_empty() {
                 wanted.push((doc.id, names));

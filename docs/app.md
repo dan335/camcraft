@@ -89,11 +89,20 @@ own.
 Each NC program has a dot of its own: filled in the Ok colour when it has
 been output and the job still makes what was written, hollow in the Warn
 colour when the job has changed since, hollow in the border's colour when it
-has not been output yet, and a spinner while its files are written. Under the
-pointer it says which, and, out of date, what changed where that can be told
+has not been output yet, hollow in a faint grey while whether it is current is
+not known yet, and a spinner while its files are written. Under the pointer it
+says which, and, out of date, what changed where that can be told
 (*operation 'finish' of 'top' has changed since it was output*). It is about
-the job, not the files on disk, and is kept in the job file, so it is still
-green when the job is opened again if nothing changed. Right-click an NC
+the job as it is loaded, not the files on disk, and is kept in the job file,
+so it is still green when the job is opened again if nothing changed. Each
+model counts as its file was when it was loaded, and a machine profile file
+as it was read when it was first named or last posted with: the app reads no
+file to work the dot out, and does not watch them, so a slow or sleeping
+network drive never holds the window up. A model file replaced on disk while
+its job is open changes no dot until the job is opened again, when the model
+is loaded again and its toolpaths follow it. Until a model it is made from
+has loaded, or where one failed to load, the dot is grey: not known.
+Right-click an NC
 program to post it, show its folder, duplicate it, move it up or down, or
 delete it; right-click Outputs to add one or post them all. Renaming or
 deleting a setup or an operation carries through the NC programs that write
@@ -581,13 +590,16 @@ replaces its own files without asking; a setup that failed a check is posted
 only after ticking "I know why" and pressing Post anyway. What was written is
 recorded in the job (each setup's `posted`), which turns its dot green: the job
 then wants saving, but recording is no edit to undo, and no result goes out of
-date. An edit undone back to what was posted is green again.
+date. An edit undone back to what was posted is green again. What is recorded
+is of what the programs were made from: each model as it was loaded, not its
+file read again, and the machine profile as it was read to write them.
 
 An NC program with *Post automatically* ticked writes itself as soon as every
 setup it writes has been generated for its machine and passed its checks, and
 the job has changed since it was last written, or it never was; the log says
-so. It never writes where a check failed, and never asks: one that would need
-asking, or whose writing failed, waits until the job changes.
+so. It never writes where a check failed, nor while whether it is current is
+not known, and never asks: one that would need asking, or whose writing
+failed, waits until the job changes.
 
 ## The view
 

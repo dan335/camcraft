@@ -52,6 +52,13 @@ pub enum SessionError {
     /// The model could not be placed where the job says.
     #[error("the model cannot be placed there: {0}")]
     Placement(#[from] camcraft_geom::mesh::MeshError),
+    /// What a file says is not known where it was asked: it has not been
+    /// read, as a model not loaded yet, or could not be.
+    #[error("what {path} says is not known: it has not been read")]
+    NotRead {
+        /// Which file.
+        path: String,
+    },
     /// The job file could not be read.
     #[error("cannot read job {path}: {source}")]
     JobIo {

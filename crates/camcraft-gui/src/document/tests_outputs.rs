@@ -65,10 +65,122 @@ fn posted(doc: &Document, output: &str) -> Vec<Posted> {
         .collect()
 }
 
-/// Where NC program `output` of `doc` stands, worked out afresh.
+/// Where NC program `output` of `doc` stands, worked out again where the job
+/// or what is loaded has changed.
 fn state(doc: &mut Document, output: &str) -> OutputState {
-    doc.refresh_standings(std::time::Instant::now() + std::time::Duration::from_secs(60));
+    doc.refresh_standings();
     doc.output_state(output)
+}
+
+/// `doc`'s models loaded as the app loads them, each file read once by
+/// itself, and the machine profile files its NC programs post with read.
+fn load(doc: &mut Document) {
+    let dir = doc.dir();
+    for (def, key, _) in doc.wanted_loads() {
+        doc.loading(&def.name, key.clone());
+        let loaded = camcraft_session::load_job_model(&dir, &def, doc.job.tolerance).map(|m| {
+            let bvh = Arc::new(MeshBvh::new(m.mesh()));
+            (Arc::new(m), bvh)
+        });
+        doc.loaded(&def.name, &key, loaded);
+    }
+    for path in doc.wanted_profile_reads() {
+        let read = camcraft_session::fingerprint::file_content(&path);
+        doc.profile_read(&path, read);
+    }
+}
+
+/// A folder of the test's own, emptied, holding the example job with its
+/// model an STL, `part.stl`, of `model`'s bytes: so the file can be changed
+/// and taken away.
+fn job_beside(name: &str, model: &str) -> (Job, PathBuf) {
+    let dir = std::env::temp_dir().join(format!("camcraft-doc-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/stl");
+    std::fs::copy(fixtures.join(model), dir.join("part.stl")).unwrap();
+    let text = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/rail-jig.camcraft"),
+    )
+    .unwrap()
+    .replace("../fixtures/step/sled_base.step", "part.stl")
+    .replace("path = \"part.stl\"", "path = \"part.stl\"\nunits = \"mm\"");
+    let job = camcraft_session::parse_job(&text, "rail-jig").unwrap();
+    (job, dir)
+}
+
+/// `job`, opened from `dir`, its models loaded.
+fn opened(job: &Job, dir: &Path) -> Document {
+    let mut doc = Document::opened(1, Some(dir.join("job.camcraft")), job.clone());
+    load(&mut doc);
+    doc
+}
+
+/// Where an NC program stands is worked out from the job as it is loaded,
+/// reading nothing: what the command line records, from the file, is current
+/// once the model is loaded, and not known before; the model file changed on
+/// disk, and then taken away, while the job is open, changes nothing and
+/// says nothing, though it is worked out again; opened again with the file
+/// changed, it is out of date, and with the file gone, not known.
+#[test]
+fn where_an_nc_program_stands_reads_nothing() {
+    let (job, dir) = job_beside("standing", "dish.stl");
+    let mut doc = Document::opened(1, Some(dir.join("job.camcraft")), job);
+    // Recorded as the command line records it, from the file read now.
+    let p = posted(&doc, "masso");
+    doc.record_posted(&p);
+    let posted_job = doc.job.clone();
+    match state(&mut doc, "masso") {
+        OutputState::NotKnown(why) => assert!(why.contains("is still loading"), "{why}"),
+        other => panic!("not loaded yet: {other:?}"),
+    }
+    load(&mut doc);
+    assert_eq!(state(&mut doc, "masso"), OutputState::Current, "loaded");
+
+    // The file changed on disk, then gone: worked out again each time the job
+    // changes, it is as it was, and nothing is said.
+    let errors = |doc: &Document| doc.log.iter().filter(|(l, _)| *l == Level::Error).count();
+    let before = errors(&doc);
+    let other = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/stl/boss-pocket.stl");
+    std::fs::copy(&other, dir.join("part.stl")).unwrap();
+    let stepover = doc.operation_mut("top", 1).unwrap().passes.stepover;
+    for gone in [false, true] {
+        if gone {
+            std::fs::remove_file(dir.join("part.stl")).unwrap();
+        }
+        assert_eq!(
+            state(&mut doc, "masso"),
+            OutputState::Current,
+            "gone: {gone}"
+        );
+        doc.operation_mut("top", 1).unwrap().passes.stepover = stepover + 0.25;
+        assert!(matches!(
+            state(&mut doc, "masso"),
+            OutputState::OutOfDate(_)
+        ));
+        doc.operation_mut("top", 1).unwrap().passes.stepover = stepover;
+        assert_eq!(
+            state(&mut doc, "masso"),
+            OutputState::Current,
+            "gone: {gone}"
+        );
+    }
+    assert_eq!(errors(&doc), before, "nothing said");
+
+    // Opened again: the model is loaded again, from the file as it is now.
+    std::fs::copy(&other, dir.join("part.stl")).unwrap();
+    let mut again = opened(&posted_job, &dir);
+    assert!(matches!(
+        state(&mut again, "masso"),
+        OutputState::OutOfDate(_)
+    ));
+    std::fs::remove_file(dir.join("part.stl")).unwrap();
+    let mut gone = opened(&posted_job, &dir);
+    match state(&mut gone, "masso") {
+        OutputState::NotKnown(why) => assert!(why.contains("could not be loaded"), "{why}"),
+        other => panic!("failed to load: {other:?}"),
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// NC programs are added, copied, renamed, moved and removed, each one undo
@@ -199,6 +311,7 @@ fn a_new_setup_is_written_where_every_setup_is() {
 #[test]
 fn an_nc_program_stands_by_what_it_wrote() {
     let (mut doc, _) = quick_example();
+    load(&mut doc);
     assert_eq!(state(&mut doc, "masso"), OutputState::NotOutput);
     let undo = doc.undo_name();
     let p = posted(&doc, "masso");
@@ -223,14 +336,16 @@ fn an_nc_program_stands_by_what_it_wrote() {
     doc.writing_output("masso", false);
 }
 
-/// Posting from the app records what was posted without making the result
-/// out of date; an NC program that posts by itself wants writing once its
-/// every setup is generated and passed, and no longer once written; never
+/// Posting from the app records what was posted, of the models as they were
+/// loaded, without making the result out of date; an NC program that posts by
+/// itself wants writing once its every setup is generated and passed, and no
+/// longer once written; never where whether it is current is not known, nor
 /// where a check failed.
 #[test]
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn posting_records_and_posts_by_itself_once() {
     let (mut doc, dir) = quick_example();
+    load(&mut doc);
     doc.job.outputs[0].auto = true;
     assert!(doc.outputs_to_post().is_empty(), "not generated");
     generate(&mut doc, &dir, "top", None);
@@ -239,7 +354,7 @@ fn posting_records_and_posts_by_itself_once() {
         matches!(status, Status::Verified | Status::Warnings),
         "{status:?}"
     );
-    doc.refresh_standings(std::time::Instant::now());
+    doc.refresh_standings();
     assert_eq!(doc.outputs_to_post(), ["masso"]);
 
     // Written as the app writes it, into a folder of the test's own.
@@ -249,7 +364,8 @@ fn posting_records_and_posts_by_itself_once() {
     doc.checkpoint();
     let runs = doc.runs_for_output("masso");
     let outputs: Vec<&NcProgram> = doc.job.outputs.iter().collect();
-    let plan = camcraft_session::plan_posting(
+    let models = doc.model_contents();
+    let plan = camcraft_session::plan_posting_with(
         &doc.job,
         &outputs,
         &|i, m| {
@@ -258,8 +374,8 @@ fn posting_records_and_posts_by_itself_once() {
                 .map(|(.., r)| r)
         },
         &doc.dir(),
-        None,
-        None,
+        (None, None),
+        &mut camcraft_session::fingerprint::known(&models),
     )
     .unwrap();
     camcraft_session::write_posting(&plan).unwrap();
@@ -271,6 +387,27 @@ fn posting_records_and_posts_by_itself_once() {
     assert!(doc.outputs_to_post().is_empty(), "written once");
     let _ = std::fs::remove_dir_all(&out);
 
+    // Its model loading again: not known, and not posted by itself, though
+    // its setup is generated and passed and what was recorded is not what is
+    // worked out now.
+    let model = doc.job.models[0].name.clone();
+    let key = ModelKey::of(&doc.dir(), &doc.job.models[0], doc.job.tolerance);
+    let kept = doc
+        .models
+        .insert(model.clone(), ModelSlot::Loading(key))
+        .unwrap();
+    doc.job.outputs[0].setups[0].posted = Some("another".into());
+    assert!(matches!(state(&mut doc, "masso"), OutputState::NotKnown(_)));
+    assert_eq!(doc.status("top"), status, "the result stands");
+    assert!(doc.outputs_to_post().is_empty(), "not known");
+    doc.models.insert(model, kept);
+    assert!(matches!(
+        state(&mut doc, "masso"),
+        OutputState::OutOfDate(_)
+    ));
+    assert_eq!(doc.outputs_to_post(), ["masso"], "known, and out of date");
+    doc.job.outputs[0].setups[0].posted = Some(plan.posted[0].fingerprint.clone());
+
     // Changed and generated again, but a check failed: not posted by itself.
     doc.operation_mut("top", 1).unwrap().passes.stepover = 1.25;
     doc.invalidate_changed_operations();
@@ -279,7 +416,7 @@ fn posting_records_and_posts_by_itself_once() {
     let ran = &mut state_of.ran.as_mut().unwrap().ran;
     ran.checks.groups[1].findings[0].level = camcraft_session::checks::Level::Fail;
     assert_eq!(doc.status("top"), Status::Refused);
-    doc.refresh_standings(std::time::Instant::now() + std::time::Duration::from_secs(60));
+    doc.refresh_standings();
     assert!(doc.outputs_to_post().is_empty(), "a check failed");
 }
 

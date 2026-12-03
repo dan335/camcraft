@@ -13,19 +13,25 @@
 //!   last one written, since each cuts the material the next one cuts and
 //!   none after it changes it; the tools those operations name; the stocks
 //!   the setup starts from; and each model it is made from, by its file's
-//!   content, not its path or the file's date, a box by its size.
+//!   content, not its path or the file's date, a box by its size. A file's
+//!   content is the SHA-256 of its bytes ([`content_of`]); a model's is taken
+//!   from the bytes read when it was loaded ([`crate::Model::content`]), so
+//!   what is recorded is of what the programs were made from, and a front end
+//!   that has loaded the job need read nothing to say where it stands.
 //!
 //! Not the camcraft that wrote it: a program posted again by another build is
 //! the same program but for the line naming the build. When a setup's files
 //! are written, its fingerprint is recorded in the NC program's entry for it
 //! (`posted`); the NC program is current when every setup it writes has the
 //! fingerprint recorded, out of date when any has another, and not output when
-//! none is recorded. It needs no run: it is known as soon as the job is read.
+//! none is recorded; where a fingerprint cannot be worked out, a model not
+//! loaded, it is not known. It needs no run: it is known as soon as the job
+//! is read and its models loaded.
 //! It is the same on every system, and from one session to the next, for the
 //! same job and files.
 
-use std::collections::BTreeMap;
-use std::path::Path;
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
 
 use camcraft_core::job::{
     Files, Job, Machine, ModelDef, NcProgram, OutputSetup, Setup, StockDef, ToolSpec,
@@ -95,12 +101,13 @@ pub fn fingerprint(
 }
 
 /// A file's content, as the fingerprint takes it: its SHA-256, in hex, or why
-/// it could not be read.
+/// it is not known.
 pub type Contents<'a> = dyn FnMut(&Path) -> Result<String, SessionError> + 'a;
 
 /// [`fingerprint`], each file's content taken from `contents`, as
-/// [`file_content`] gives it: a front end that asks again and again keeps
-/// what it has read while the file is unchanged.
+/// [`file_content`] gives it: a front end gives what it loaded, each model's
+/// content as its file was read when it was loaded ([`crate::Model::content`]),
+/// and reads nothing to answer.
 pub fn fingerprint_with(
     job: &Job,
     output: &NcProgram,
@@ -187,13 +194,36 @@ fn model_content(
 }
 
 /// The SHA-256 of the file at `path`, in hex: a file's content, as the
-/// fingerprint takes it.
+/// fingerprint takes it ([`content_of`] its bytes).
 pub fn file_content(path: &Path) -> Result<String, SessionError> {
     let bytes = std::fs::read(path).map_err(|source| SessionError::JobIo {
         path: path.display().to_string(),
         source,
     })?;
-    Ok(hex(&Sha256::digest(&bytes)))
+    Ok(content_of(&bytes))
+}
+
+/// Files' contents known already, by where they are, as [`Contents`]: a file
+/// not among them is not known ([`SessionError::NotRead`]), and none is read.
+pub fn known(
+    contents: &HashMap<PathBuf, String>,
+) -> impl FnMut(&Path) -> Result<String, SessionError> + '_ {
+    |path| {
+        contents
+            .get(path)
+            .cloned()
+            .ok_or_else(|| SessionError::NotRead {
+                path: path.display().to_string(),
+            })
+    }
+}
+
+/// The SHA-256 of `bytes`, in hex: what a file holding them says, as the
+/// fingerprint takes it. A model is taken so as it is loaded, from the bytes
+/// its reader read ([`crate::Model::content`]), so a front end has it without
+/// reading the file again.
+pub fn content_of(bytes: &[u8]) -> String {
+    hex(&Sha256::digest(bytes))
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -213,8 +243,12 @@ pub enum Standing {
     /// Every setup it writes was written as the job has it now.
     Current,
     /// These setups it writes were written otherwise than the job has them
-    /// now, or not written, or cannot be fingerprinted, by name.
+    /// now, or not written, by name.
     OutOfDate(Vec<String>),
+    /// None it writes is known to be out of date, but these, by name, cannot
+    /// be fingerprinted now: what a file of theirs says is not known, a model
+    /// not loaded yet or that failed to load, or a file that cannot be read.
+    NotKnown(Vec<String>),
 }
 
 /// Where NC program `output` of `job` stands ([`Standing`]), files found from
@@ -234,21 +268,25 @@ pub fn standing_with(
     if output.setups.iter().all(|s| s.posted.is_none()) {
         return Standing::NotOutput;
     }
-    let stale: Vec<String> = output
-        .setups
-        .iter()
-        .filter(|s| {
-            s.posted.as_deref()
-                != fingerprint_with(job, output, s, job_dir, contents)
-                    .ok()
-                    .as_deref()
-        })
-        .map(|s| s.name.clone())
-        .collect();
-    if stale.is_empty() {
-        Standing::Current
-    } else {
+    let mut stale = Vec::new();
+    let mut unknown = Vec::new();
+    for s in &output.setups {
+        let Some(posted) = s.posted.as_deref() else {
+            stale.push(s.name.clone());
+            continue;
+        };
+        match fingerprint_with(job, output, s, job_dir, contents) {
+            Ok(now) if now == posted => {}
+            Ok(_) => stale.push(s.name.clone()),
+            Err(_) => unknown.push(s.name.clone()),
+        }
+    }
+    if !stale.is_empty() {
         Standing::OutOfDate(stale)
+    } else if !unknown.is_empty() {
+        Standing::NotKnown(unknown)
+    } else {
+        Standing::Current
     }
 }
 

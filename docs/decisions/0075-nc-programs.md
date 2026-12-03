@@ -130,10 +130,32 @@ files are written. Under the pointer it says which, and, out of date, what
 changed where it can be told: from the job as it was written in this session,
 the first operation that changed, or the NC program's settings, the
 tolerance, the setup, or what it is made from; across sessions only which
-setup. The fingerprint is worked out again when the job changes and every two
-seconds besides, each model file read again only where its size or date has
-changed, so a file changed on disk is seen without reading every file every
-frame.
+setup. The fingerprint is worked out again when the job changes or what is
+loaded does, from what is in memory, reading nothing (amended 2026-12-03, see
+below).
+
+**The dot is of the job as it is loaded, not of the files on disk** (amended
+2026-12-03). It was first worked out again every two seconds as well, each
+model file's size and date asked and its content read again where they had
+changed, all on the window's thread: on a slow network share that froze the
+window, and on one asleep or gone it hung it until the system gave up, every
+two seconds. Yet the app never loads a model again while its job is open, so
+a file changed on disk could only turn a dot amber for a change the toolpaths
+on screen had not taken up. Now a model's content is the SHA-256 of the bytes
+its reader read when it was loaded, taken there, so each file is read once,
+by the worker that loads it; it is the same hash the command line takes of
+the file, so a program posted by either is green in the other. A machine
+profile file is read by the worker when an NC program first names it (as the
+job opens, or the post is set to a file, which reads it again), and as part
+of posting; never polled. What is recorded when an NC program is posted is
+of what its programs were made from: each model as it was loaded, the profile
+as it was read to render them; `camcraft job --post` records the models as it
+loaded them too. A model not loaded yet, or that failed to load, leaves its
+NC programs' standing not known: a hollow dot in the faint text colour,
+saying which model, never green, and never posted by itself. So a model file
+replaced on disk while its job is open changes no dot until the job is opened
+again, when the model is loaded again and its toolpaths follow it: the dot
+says whether the programs are what this job, as loaded, makes.
 
 **Its panel** has its name; where it stands, with Post (greyed with the
 reason where it cannot be written) and Show in folder; its post, machine
@@ -176,6 +198,11 @@ results as they were.
 - **Comparing with the file on disk.** Whether a program is current is about
   the job, not about a file someone may have moved, edited or deleted; and a
   file written by another build differs in its build line alone.
+- **Watching the model files** (tried first, and taken out 2026-12-03): every
+  two seconds, on the window's thread. It froze the window on a slow network
+  share, and could only see a change the toolpaths on screen had not taken up.
+  Reading on a worker instead, still polled, would keep a dot saying something
+  about a file the job as loaded is not made from.
 - **The indicator kept for a session only.** Tomorrow it would say nothing;
   recorded in the job, it is still green if nothing changed.
 - **The machine left on the setup.** Then an NC program on another machine

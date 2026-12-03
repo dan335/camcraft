@@ -1,8 +1,8 @@
 //! Models: which reader a file gets, what its numbers mean, and where a job's
 //! model files are.
 
-use std::collections::BTreeMap;
-use std::path::Path;
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use camcraft_core::arrange::{Arrangement, Laid, Outcome, Outlines, SheetLayout, arrange};
@@ -12,10 +12,11 @@ use camcraft_core::run::RunError;
 use camcraft_core::setup::Bodies;
 use camcraft_geom::mesh::{Aabb, TriMesh};
 use camcraft_geom::topology::{Body, FaceSource};
-use camcraft_import::step::{FileCheck, StepError, load_step};
-use camcraft_import::stl::{Units, load_stl};
+use camcraft_import::step::{FileCheck, StepError, read_step};
+use camcraft_import::stl::{ImportError, Units, read_stl};
 use glam::DVec3;
 
+use crate::fingerprint::content_of;
 use crate::{SessionError, fs};
 
 /// A model, loaded, placed and measured.
@@ -34,6 +35,11 @@ pub struct Model {
     pub file: Arc<Body>,
     /// Where it came from.
     pub path: String,
+    /// What its file said when it was loaded, as the fingerprint takes a
+    /// file's content ([`crate::fingerprint::content_of`]): the SHA-256 of
+    /// the bytes its reader read, so the file is read once. None for a box,
+    /// which has no file.
+    pub content: Option<String>,
     /// What the model's numbers meant, as a person would say it.
     pub units: String,
     /// What loading did, in order, for a log.
@@ -59,6 +65,7 @@ impl Model {
             bounds,
             file: Arc::clone(&self.file),
             path: self.path.clone(),
+            content: self.content.clone(),
             units: self.units.clone(),
             notes: self.notes.clone(),
             warnings: self.warnings.clone(),
@@ -119,10 +126,19 @@ pub fn load_model(
         .unwrap_or_default();
     let mut notes = Vec::new();
     let mut warnings = Vec::new();
+    let name = path.display().to_string();
+    // The file is read once, here: what it holds is both loaded and, as its
+    // content, kept for the fingerprint.
+    let content;
     let (body, label) = match ext.as_str() {
         "stl" => {
             let units = units.ok_or(SessionError::StlNeedsUnits)?;
-            let (mesh, import) = load_stl(path, units)?;
+            let bytes = std::fs::read(path).map_err(|source| ImportError::Io {
+                path: name.clone(),
+                source,
+            })?;
+            content = Some(content_of(&bytes));
+            let (mesh, import) = read_stl(&name, bytes, units)?;
             if import.degenerate > 0 {
                 warnings.push(format!(
                     "{} degenerate triangle(s) in the model",
@@ -138,8 +154,13 @@ pub fn load_model(
         }
         "step" | "stp" => {
             let started = std::time::Instant::now();
-            let (body, report) =
-                load_step(path, tessellation_tolerance(tolerance)).map_err(|e| match e {
+            let bytes = std::fs::read(path).map_err(|source| StepError::Io {
+                path: name.clone(),
+                source,
+            })?;
+            content = Some(content_of(&bytes));
+            let (body, report) = read_step(&name, &bytes, tessellation_tolerance(tolerance))
+                .map_err(|e| match e {
                     StepError::FinerThanFile { edges, .. } => SessionError::FinerThanFile {
                         least: round_up(machining_tolerance(edges)),
                         source: e,
@@ -206,7 +227,8 @@ pub fn load_model(
         file: Arc::new(body.clone()),
         body,
         bounds,
-        path: path.display().to_string(),
+        path: name,
+        content,
         units: label,
         notes,
         warnings,
@@ -229,6 +251,7 @@ pub fn box_model(size: [f64; 3]) -> Result<Model, SessionError> {
         body,
         bounds,
         path: String::new(),
+        content: None,
         units: "mm".into(),
         notes: vec![format!("a box {x} x {y} x {z} mm, made by the job")],
         warnings: Vec::new(),
@@ -371,6 +394,22 @@ pub fn load_models(job: &Job, job_dir: &Path, setups: &[usize]) -> Result<Loaded
         models,
         arrangement,
     })
+}
+
+impl Loaded {
+    /// Each model file's content as it was loaded, by where `job`, in
+    /// `job_dir`, finds it: what the programs made from these models are
+    /// recorded as posted from ([`crate::plan_posting_with`],
+    /// [`crate::fingerprint::known`]).
+    pub fn contents(&self, job: &Job, job_dir: &Path) -> HashMap<PathBuf, String> {
+        job.models
+            .iter()
+            .filter_map(|def| {
+                let content = self.models.get(&def.name)?.content.clone()?;
+                Some((fs::resolve(job_dir, &def.path), content))
+            })
+            .collect()
+    }
 }
 
 /// Loaded models as a run takes them.
@@ -544,6 +583,32 @@ mod tests {
         let back = placed.placed(&Transform::default()).unwrap();
         assert!(back.bounds.min.distance(at_file.bounds.min) < 1e-9);
         assert!(back.bounds.max.distance(at_file.bounds.max) < 1e-9);
+    }
+
+    /// A model loaded, STEP or STL, has as its content what the fingerprint
+    /// takes its file's to be, read from the bytes it was loaded from: so a
+    /// front end that has loaded it and the command line, which reads the
+    /// file, record the same, and one sees the other's as current. Placed
+    /// again, it is the same file; a box has none.
+    #[test]
+    fn a_loaded_model_keeps_its_files_content() {
+        let stl = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/stl/dish.stl");
+        for (path, units) in [
+            (fixture("hinge_jig.step"), None),
+            (stl, Some(Units::Millimetres)),
+        ] {
+            let m = load_model(&path, units, 0.05).unwrap();
+            let read = crate::fingerprint::file_content(&path).unwrap();
+            assert_eq!(m.content.as_deref(), Some(read.as_str()), "{path:?}");
+            let moved = m
+                .placed(&Transform {
+                    position: [5.0, 0.0, 0.0],
+                    ..Transform::default()
+                })
+                .unwrap();
+            assert_eq!(moved.content, m.content);
+        }
+        assert_eq!(box_model([1.0; 3]).unwrap().content, None);
     }
 
     /// A model that is not where the job says is named, with where it was looked

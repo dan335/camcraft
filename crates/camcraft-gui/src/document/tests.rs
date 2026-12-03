@@ -64,6 +64,7 @@ pub(crate) fn with_plate() -> (Document, String) {
         file: Arc::new(body.clone()),
         body,
         path: "p.stl".into(),
+        content: None,
         units: "mm".into(),
         notes: Vec::new(),
         warnings: Vec::new(),

@@ -108,6 +108,62 @@ fn a_posting_writes_a_program_per_operation() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// What is recorded as posted is of what the programs were made from: each
+/// model as it was loaded, as it is given, not its file read again; and the
+/// machine profile file as it was read to render with, which the posting
+/// names. With every file as it was, that is what reading them now gives, so
+/// the command line and the app record the same.
+#[test]
+fn what_is_recorded_is_what_the_programs_were_made_from() {
+    let (job, job_dir, ran) = example();
+    let dir = scratch("made-from");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mine = dir.join("mine.toml");
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../camcraft-post/profiles/masso.toml"),
+        &mine,
+    )
+    .unwrap();
+    let mut job = into(job, &dir);
+    job.outputs[0].post = mine.display().to_string();
+    let outputs: Vec<&NcProgram> = job.outputs.iter().collect();
+    let machine = ran.machine.as_deref();
+    let runs = |i: usize, m: Option<&str>| (i == 0 && m == machine).then_some(&ran);
+    let with = |models: &std::collections::HashMap<PathBuf, String>| {
+        plan_posting_with(
+            &job,
+            &outputs,
+            &runs,
+            &job_dir,
+            (None, None),
+            &mut crate::fingerprint::known(models),
+        )
+    };
+
+    let loaded = load_models(&job, &job_dir, &[0]).unwrap();
+    let as_loaded = with(&loaded.contents(&job, &job_dir)).unwrap();
+    let read_now = plan_posting(&job, &outputs, &runs, &job_dir, None, None).unwrap();
+    assert_eq!(as_loaded.posted.len(), 1);
+    assert_eq!(as_loaded.posted, read_now.posted);
+    assert_eq!(
+        as_loaded.profiles,
+        [(mine.clone(), file_content(&mine).unwrap())]
+    );
+
+    // The model as if its file had changed since it was loaded: recorded as
+    // it was loaded, not as the file is.
+    let changed = loaded
+        .contents(&job, &job_dir)
+        .into_keys()
+        .map(|p| (p, "loaded before the file changed".to_string()))
+        .collect();
+    assert_ne!(with(&changed).unwrap().posted, read_now.posted);
+    // A model not loaded: not posted, and said why.
+    let err = with(&Default::default()).unwrap_err().to_string();
+    assert!(err.contains("has not been read"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// An NC program that writes one file for each setup writes one, named for
 /// it, holding every operation in order: one header and one end, a tool
 /// change for each tool; named as the NC program names the setup's files.

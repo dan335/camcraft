@@ -4,26 +4,28 @@
 //! themselves ([decision 0075]).
 //!
 //! Whether an NC program is current is the fingerprint's
-//! ([`camcraft_session::fingerprint`]): about the job, not the files on disk.
-//! It is worked out again when the job changes, and now and then besides, so
-//! a model file changed on disk is seen; each file's content is read again
-//! only when its size or date has changed.
+//! ([`camcraft_session::fingerprint`]): about the job as it is loaded, not
+//! the files on disk. It is worked out again when the job changes or what is
+//! loaded does, from what is in memory: each model's content as its file was
+//! read when it was loaded, and a machine profile file's as the worker read it
+//! when it was first named, or when it was last posted with. Nothing is read
+//! from disk to work it out, on the window's thread or anywhere, and nothing
+//! is polled: a model file replaced on disk while the job is open changes no
+//! dot until the job is opened again, when the model is loaded again and its
+//! toolpaths follow it. Until a model the NC program's setups are made from
+//! is loaded, or where it failed to load, where it stands is not known.
 //!
 //! [decision 0075]: ../../../../docs/decisions/0075-nc-programs.md
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime};
 
 use camcraft_core::job::{DEFAULT_POST, Files, Job, NcProgram, OutputSetup};
-use camcraft_session::fingerprint::{Standing, file_content, standing_with};
-use camcraft_session::{Posted, Ran, SessionError};
+use camcraft_session::fingerprint::{Standing, known, standing_with};
+use camcraft_session::fs::resolve;
+use camcraft_session::{Posted, ProfileRead, Ran, SessionError};
 
-use super::{Document, Selection, Status, checked_name, free, shift};
-
-/// How often whether each NC program is current is worked out again when the
-/// job has not changed: to see a model file changed on disk.
-const STANDINGS_EVERY: Duration = Duration::from_secs(2);
+use super::{Document, ModelKey, ModelSlot, Selection, Status, checked_name, free, shift};
 
 /// Where an NC program stands, as its dot in the tree shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,43 +38,32 @@ pub enum OutputState {
     Current,
     /// It has been output, and the job has changed since: why, in words.
     OutOfDate(String),
+    /// It has been output, but whether the job still makes what was written
+    /// is not known yet: why, in words, as a model still loading.
+    NotKnown(String),
 }
 
-/// Each file's content as the fingerprint takes it, kept while its size and
-/// date are the same.
-#[derive(Debug, Default)]
-pub struct Contents(HashMap<PathBuf, (u64, Option<SystemTime>, String)>);
-
-impl Contents {
-    /// The content of the file at `path`, read again only where it has
-    /// changed since it was last read.
-    fn of(&mut self, path: &Path) -> Result<String, SessionError> {
-        let meta = std::fs::metadata(path).map_err(|source| SessionError::JobIo {
-            path: path.display().to_string(),
-            source,
-        })?;
-        let (len, date) = (meta.len(), meta.modified().ok());
-        if let Some((l, d, content)) = self.0.get(path)
-            && *l == len
-            && *d == date
-        {
-            return Ok(content.clone());
-        }
-        let content = file_content(path)?;
-        self.0
-            .insert(path.to_path_buf(), (len, date, content.clone()));
-        Ok(content)
-    }
+/// A machine profile file an NC program posts with, as far as reading it
+/// has got: read off the window's thread, once, when it is first named.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProfileFile {
+    /// On its way.
+    Reading,
+    /// Read: its content, as the fingerprint takes it.
+    Read(String),
+    /// Not read, and why.
+    Failed(String),
 }
 
 /// What the app keeps of its NC programs that is not in the job.
 #[derive(Debug, Default)]
 pub struct Outputs {
-    /// Where each stands, by name, and the job and time it was worked out
-    /// for.
+    /// Where each stands, by name, and the job and the files' contents it
+    /// was worked out from.
     standings: Vec<(String, Standing)>,
-    worked_out: Option<(Job, Instant)>,
-    contents: Contents,
+    worked_out: Option<(Job, HashMap<PathBuf, String>)>,
+    /// Each machine profile file named by an NC program, by where it is.
+    profiles: HashMap<PathBuf, ProfileFile>,
     /// Those being written now.
     writing: Vec<String>,
     /// The job as each was last written from, by name: to say what changed.
@@ -237,28 +228,130 @@ impl Document {
             .insert(name.to_string(), self.job.clone());
     }
 
-    /// Work out again where each NC program stands, as of `now`, where the
-    /// job has changed since it last was or a while has gone by.
-    pub fn refresh_standings(&mut self, now: Instant) {
-        let fresh = self.outputs.worked_out.as_ref().is_some_and(|(job, at)| {
-            *job == self.job && now.saturating_duration_since(*at) < STANDINGS_EVERY
-        });
+    /// Work out again where each NC program stands, where the job, or what
+    /// is loaded, has changed since it last was: from what is in memory,
+    /// reading nothing.
+    pub fn refresh_standings(&mut self) {
+        let contents = self.known_contents();
+        let fresh = self
+            .outputs
+            .worked_out
+            .as_ref()
+            .is_some_and(|(job, then)| *job == self.job && *then == contents);
         if fresh {
             return;
         }
         let dir = self.dir();
-        let contents = &mut self.outputs.contents;
         let standings = self
             .job
             .outputs
             .iter()
             .map(|o| {
-                let standing = standing_with(&self.job, o, &dir, &mut |p| contents.of(p));
+                let standing = standing_with(&self.job, o, &dir, &mut known(&contents));
                 (o.name.clone(), standing)
             })
             .collect();
         self.outputs.standings = standings;
-        self.outputs.worked_out = Some((self.job.clone(), now));
+        self.outputs.worked_out = Some((self.job.clone(), contents));
+    }
+
+    /// Each model file's content as it was loaded, by where the job finds
+    /// it: of each model loaded from the file the job names now, none still
+    /// loading, failed or loaded from another. What is recorded as posted is
+    /// taken from these ([`camcraft_session::plan_posting_with`]).
+    pub fn model_contents(&self) -> HashMap<PathBuf, String> {
+        let dir = self.dir();
+        self.job
+            .models
+            .iter()
+            .filter_map(|def| {
+                let Some(ModelSlot::Ready(key, model, _)) = self.models.get(&def.name) else {
+                    return None;
+                };
+                let content = model.content.clone()?;
+                // Loaded from the file the job names now, wherever it stands.
+                let now = ModelKey::of(&dir, def, self.job.tolerance);
+                (key.path == now.path).then(|| (resolve(&dir, &def.path), content))
+            })
+            .collect()
+    }
+
+    /// Every file's content known now, by where it is: each model's as it
+    /// was loaded, and each machine profile file's as it was read.
+    fn known_contents(&self) -> HashMap<PathBuf, String> {
+        let mut contents = self.model_contents();
+        for (path, file) in &self.outputs.profiles {
+            if let ProfileFile::Read(content) = file {
+                contents.insert(path.clone(), content.clone());
+            }
+        }
+        contents
+    }
+
+    /// Where NC program `output`'s post is a file, the file, found from the
+    /// job's folder.
+    fn profile_path(&self, output: &NcProgram) -> Option<PathBuf> {
+        let builtin =
+            camcraft_session::builtin_posts().any(|b| b.eq_ignore_ascii_case(&output.post));
+        (!builtin).then(|| resolve(&self.dir(), &output.post))
+    }
+
+    /// The machine profile files the NC programs post with that have not
+    /// been read, each noted as being read now: for the worker to read, once.
+    pub fn wanted_profile_reads(&mut self) -> Vec<PathBuf> {
+        let named: Vec<PathBuf> = self
+            .job
+            .outputs
+            .iter()
+            .filter_map(|o| self.profile_path(o))
+            .collect();
+        let mut wanted = Vec::new();
+        for path in named {
+            if !self.outputs.profiles.contains_key(&path) {
+                self.outputs
+                    .profiles
+                    .insert(path.clone(), ProfileFile::Reading);
+                wanted.push(path);
+            }
+        }
+        wanted
+    }
+
+    /// Machine profile file `path` has been read, or could not be: its
+    /// content, or why not, said in the log.
+    pub fn profile_read(&mut self, path: &Path, read: Result<String, SessionError>) {
+        let file = match read {
+            Ok(content) => ProfileFile::Read(content),
+            Err(e) => {
+                let why = crate::app::explain(&e);
+                self.note(
+                    super::Level::Error,
+                    format!("machine profile {}: {why}", path.display()),
+                );
+                ProfileFile::Failed(why)
+            }
+        };
+        self.outputs.profiles.insert(path.to_path_buf(), file);
+    }
+
+    /// The machine profile files a posting was rendered with, as it read
+    /// them: what they are known as from now on.
+    pub fn profiles_posted_with(&mut self, read: &[ProfileRead]) {
+        for (path, content) in read {
+            self.outputs
+                .profiles
+                .insert(path.clone(), ProfileFile::Read(content.clone()));
+        }
+    }
+
+    /// Have NC program `output` post with the machine profile file `post`,
+    /// as the job names it: chosen, it is read again, as it is now.
+    pub fn post_with_file(&mut self, output: &str, post: String) {
+        let path = resolve(&self.dir(), &post);
+        self.outputs.profiles.remove(&path);
+        if let Some(o) = self.output_mut(output) {
+            o.post = post;
+        }
     }
 
     /// Where NC program `name` stands, as last worked out
@@ -273,6 +366,49 @@ impl Document {
             Some((_, Standing::OutOfDate(setups))) => {
                 OutputState::OutOfDate(self.what_changed(name, setups))
             }
+            Some((_, Standing::NotKnown(setups))) => {
+                OutputState::NotKnown(self.why_not_known(name, setups))
+            }
+        }
+    }
+
+    /// Why where NC program `output` stands is not known, its `setups` not
+    /// fingerprinted: its machine profile file not read, or a model one of
+    /// them is made from not loaded.
+    fn why_not_known(&self, output: &str, setups: &[String]) -> String {
+        let post = self
+            .output(output)
+            .and_then(|o| self.profile_path(o))
+            .map(|p| (self.outputs.profiles.get(&p), p));
+        match post {
+            Some((None | Some(ProfileFile::Reading), p)) => {
+                return format!("its machine profile, {}, is still being read", p.display());
+            }
+            Some((Some(ProfileFile::Failed(why)), _)) => {
+                return format!("its machine profile could not be read: {why}");
+            }
+            _ => {}
+        }
+        let known = self.model_contents();
+        let dir = self.dir();
+        let index = setups.iter().find_map(|s| self.setup_index(s));
+        let model = index.and_then(|i| {
+            self.job
+                .models_for(i)
+                .into_iter()
+                .find(|m| m.box_size.is_none() && !known.contains_key(&resolve(&dir, &m.path)))
+        });
+        match model {
+            Some(m) => match self.models.get(&m.name) {
+                Some(ModelSlot::Failed { .. }) => {
+                    format!("model '{}' could not be loaded", m.name)
+                }
+                None if super::edit::is_stl(&m.path) && m.units.is_none() => {
+                    format!("model '{}' waits for its units", m.name)
+                }
+                _ => format!("model '{}' is still loading", m.name),
+            },
+            None => "what it is made from is not known yet".into(),
         }
     }
 
@@ -407,7 +543,7 @@ impl Document {
     /// so, is not being written, has been changed since it was output or has
     /// not been, and whose every setup has been generated for its machine and
     /// passed its checks; not one whose writing by itself failed while the
-    /// job is as it was then.
+    /// job is as it was then, nor one where it stands is not known.
     pub fn outputs_to_post(&self) -> Vec<String> {
         self.job
             .outputs
@@ -415,9 +551,9 @@ impl Document {
             .filter(|o| o.auto && !o.setups.is_empty())
             .filter(|o| !self.outputs.writing.contains(&o.name))
             .filter(|o| {
-                !matches!(
+                matches!(
                     self.outputs.standings.iter().find(|(n, _)| *n == o.name),
-                    Some((_, Standing::Current))
+                    Some((_, Standing::NotOutput | Standing::OutOfDate(_)))
                 )
             })
             .filter(|o| self.outputs.failed_from.get(&o.name) != Some(&self.job))

@@ -59,9 +59,9 @@ pub use model::{
     units_of,
 };
 pub use post::{
-    Posted, Posting, Program, builtin_posts, load_profile, operation_program_name, output_folder,
-    output_profile, plan_posting, program, program_name, program_spec, setup_post, setup_program,
-    setup_program_name, write_posting,
+    Posted, Posting, ProfileRead, Program, builtin_posts, load_profile, operation_program_name,
+    output_folder, output_profile, plan_posting, plan_posting_with, program, program_name,
+    program_spec, setup_post, setup_program, setup_program_name, write_posting,
 };
 pub use run::{
     LaidOut, Passed, Ran, Underway, check_runnable, gate, run_setup, run_setup_on,

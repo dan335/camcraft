@@ -97,6 +97,18 @@ pub fn load_stl(
         path: name.clone(),
         source,
     })?;
+    read_stl(&name, bytes, units)
+}
+
+/// [`load_stl`] of a file already read: `bytes` are what it holds, `name`
+/// what it is called in a message. So a caller that wants the bytes too, as
+/// the fingerprint of what was loaded does, reads the file once.
+pub fn read_stl(
+    name: &str,
+    bytes: Vec<u8>,
+    units: Units,
+) -> Result<(TriMesh, ImportReport), ImportError> {
+    let name = name.to_string();
     let io = |source| ImportError::Io {
         path: name.clone(),
         source,

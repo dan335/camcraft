@@ -23,10 +23,11 @@ use camcraft_core::job::{
 };
 use camcraft_core::threads::Threads;
 use camcraft_session::checks::{Checks, Level};
+use camcraft_session::fingerprint::known;
 use camcraft_session::fs::{job_dir, write_atomically};
 use camcraft_session::{
     FinishSpec, LaidOut, Model, Models, Passed, Program, Ran, SessionError, gate, load_model,
-    load_models, load_profile, models_of, open_job, output_profile, plan_posting, program,
+    load_models, load_profile, models_of, open_job, output_profile, plan_posting_with, program,
     run_setup_watched, single_operation, units_of, write_job, write_posting,
 };
 use clap::{Parser, Subcommand, ValueEnum};
@@ -690,13 +691,15 @@ fn job(args: JobArgs, threads: &Threads) -> Fallible<usize> {
                 .find(|((j, n), _)| *j == i && n.as_deref() == m)
                 .map(|(_, ran)| ran)
         };
-        let posting = plan_posting(
+        // What is recorded is of the models as they were loaded to run.
+        let contents = loaded.contents(&job, &job_dir);
+        let posting = plan_posting_with(
             &job,
             &refs,
             &run_of,
             &job_dir,
-            args.out.as_deref(),
-            args.profile.as_deref(),
+            (args.out.as_deref(), args.profile.as_deref()),
+            &mut known(&contents),
         )?;
         write_posting(&posting)?;
         posting.programs.iter().for_each(report_program);

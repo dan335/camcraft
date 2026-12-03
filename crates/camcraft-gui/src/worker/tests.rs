@@ -58,7 +58,13 @@ fn a_run_through_the_worker_matches_the_session_directly() {
     let (_, _, Reply::Loaded(model)) = wait(&mut worker) else {
         panic!("expected a model");
     };
-    let models = BTreeMap::from([(def.name.clone(), model.unwrap().0)]);
+    let model = model.unwrap().0;
+    // The model's content as it was loaded, by where the job finds it.
+    let contents = HashMap::from([(
+        camcraft_session::fs::resolve(&job_dir(&path), &def.path),
+        model.content.clone().unwrap(),
+    )]);
+    let models = BTreeMap::from([(def.name.clone(), model)]);
 
     // Something quicker than the example's roughing: its finish alone.
     let mut job = job;
@@ -132,6 +138,7 @@ fn a_run_through_the_worker_matches_the_session_directly() {
             outputs: into.outputs.clone(),
             runs: vec![(0, ran.machine.clone(), ran.clone())],
             job_dir: job_dir(&path),
+            models: contents,
         },
     );
     let (_, _, Reply::Planned(planned)) = wait(&mut worker) else {
@@ -160,6 +167,10 @@ fn a_run_through_the_worker_matches_the_session_directly() {
             .map(|(p, _)| p)
             .eq(direct.programs.iter().map(|p| &p.path))
     );
+    // Recorded from the model as it was loaded, as the command line records
+    // it from its file read now: the same.
+    assert!(!plan.posted.is_empty());
+    assert_eq!(plan.posted, direct.posted);
     let task = Task::Write {
         outputs: vec![into.outputs[0].name.clone()],
         auto: false,

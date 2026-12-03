@@ -14,7 +14,7 @@
 //! too, and a program is rendered and written here, so a long one never holds
 //! the window up.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, OnceLock};
@@ -28,9 +28,10 @@ use camcraft_core::threads::Threads;
 use camcraft_geom::bvh::MeshBvh;
 use camcraft_geom::shadow::Shadow;
 use camcraft_geom::topology::Body;
+use camcraft_session::fingerprint::{file_content, known};
 use camcraft_session::{
     JobFile, LaidOut, Model, Models, Posting, Ran, SessionError, Underway, load_job_model,
-    open_job, plan_posting, run_setup_watched, write_posting,
+    open_job, plan_posting_with, run_setup_watched, write_posting,
 };
 use eframe::egui;
 
@@ -68,6 +69,12 @@ pub enum Task {
     Arrange {
         /// Which arrangement, to tell it from one since asked for.
         seq: u64,
+    },
+    /// Reading a machine profile file an NC program posts with, by where it
+    /// is: for what it says, to tell whether the NC program is current.
+    ReadProfile {
+        /// The file.
+        path: PathBuf,
     },
     /// Rendering NC programs' files, to write them or ask first.
     Post {
@@ -165,6 +172,16 @@ pub enum Request {
         /// The job's folder: where a machine profile that is a file, and a
         /// folder that is not absolute, are found from.
         job_dir: PathBuf,
+        /// Each model file's content as it was loaded, by where the job finds
+        /// it: what is recorded as posted is of the models the runs were made
+        /// from, and no model file is read again.
+        models: HashMap<PathBuf, String>,
+    },
+    /// Read a machine profile file, for what it says as the fingerprint
+    /// takes it ([`file_content`]).
+    ReadProfile {
+        /// The file.
+        path: PathBuf,
     },
     /// Write programs rendered, all or none.
     Write {
@@ -194,6 +211,9 @@ pub enum Reply {
     Planned(Box<Result<Posting, SessionError>>),
     /// Programs written: how many.
     Written(Result<usize, SessionError>),
+    /// A machine profile file read: what it says, as the fingerprint takes
+    /// it.
+    ProfileRead(Result<String, SessionError>),
     /// What a run has started on: sent as it goes, before [`Reply::Ran`].
     Progress(Stage),
     /// What a run has made so far, with its toolpaths laid out for drawing:
@@ -233,6 +253,7 @@ impl Worker {
             Request::Run { .. } => "running setup",
             Request::Shadow { .. } => "working out the part's silhouette",
             Request::Post { .. } => "rendering programs",
+            Request::ReadProfile { .. } => "reading a machine profile",
             Request::Write { .. } => "writing programs",
         };
         let (tx, rx) = channel();
@@ -373,6 +394,7 @@ fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
             outputs,
             runs,
             job_dir,
+            models,
         } => {
             let outputs: Vec<&NcProgram> = outputs.iter().collect();
             let run_of = |i: usize, m: Option<&str>| {
@@ -380,10 +402,16 @@ fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
                     .find(|(j, n, _)| *j == i && n.as_deref() == m)
                     .map(|(.., ran)| ran)
             };
-            Reply::Planned(Box::new(plan_posting(
-                &job, &outputs, &run_of, &job_dir, None, None,
+            Reply::Planned(Box::new(plan_posting_with(
+                &job,
+                &outputs,
+                &run_of,
+                &job_dir,
+                (None, None),
+                &mut known(&models),
             )))
         }
+        Request::ReadProfile { path } => Reply::ProfileRead(file_content(&path)),
         Request::Write { posting } => Reply::Written(write_posting(&posting)),
     }
 }

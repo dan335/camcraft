@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use super::*;
@@ -196,5 +197,20 @@ fn an_nc_program_stands_by_its_fingerprints() {
     assert_eq!(stands(&job), Standing::Current);
     std::fs::write(dir.join("part.stl"), b"solid other\nendsolid other\n").unwrap();
     assert_eq!(stands(&job), Standing::OutOfDate(vec!["top".into()]));
+    // What its model file says not known, it cannot be read or it is given
+    // by nothing: not known, which is not out of date.
+    std::fs::remove_file(dir.join("part.stl")).unwrap();
+    assert_eq!(stands(&job), Standing::NotKnown(vec!["top".into()]));
+    let none = HashMap::new();
+    assert_eq!(
+        standing_with(&job, &job.outputs[0], &dir, &mut known(&none)),
+        Standing::NotKnown(vec!["top".into()])
+    );
+    // Given as it was, without the file: current.
+    let given = HashMap::from([(dir.join("part.stl"), content_of(PART))]);
+    assert_eq!(
+        standing_with(&job, &job.outputs[0], &dir, &mut known(&given)),
+        Standing::Current
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

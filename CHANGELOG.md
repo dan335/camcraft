@@ -6,6 +6,23 @@ the same notes at more length.
 
 ## Unreleased
 
+- **The NC program dots no longer read files, so a slow network drive no
+  longer freezes the window.** Whether an NC program is current was worked out
+  again every two seconds, each model file asked about, and read again where it
+  had changed, on the window's own thread: on a slow network share the window
+  froze, and on one asleep or gone it hung. Now each model counts as its file
+  was when it was loaded, read once, by the worker that loads it, and a
+  machine profile file as the worker read it when it was first named or last
+  posted with; nothing is read to work the dot out, and nothing is watched.
+  A model file replaced on disk while its job is open changes no dot until the
+  job is opened again, when the model is loaded again and its toolpaths follow
+  it. Until a model has loaded, or where it failed to load, the dot is a faint
+  hollow one, *not known yet*, saying which model, and an NC program that posts
+  by itself waits. What posting records is of the models as they were loaded
+  and the profile as it was read to write the programs, in the app and from
+  `camcraft job --post`; it is the same as before for files unchanged, so a
+  job posted and unchanged stays green. No program changes.
+
 ## 0.15.0 — 2026-12-03
 
 - **The work zero is easier to find in the view.** Its three axes are drawn
