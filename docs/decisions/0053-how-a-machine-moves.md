@@ -111,6 +111,9 @@ operation, and longer by its tool changes.
 
 **The app edits the job's machine itself**, under *Machine* on a setup's
 *Post* tab, as a *Motion* group that every setup cut on that machine shares.
+(Since [decision 0077](0077-jobs-follow-their-libraries.md) a machine, how it
+moves too, is edited in the machine library only, whose *Motion* tab is this
+card, and the job's copy follows it.)
 Until it is given the group says times are length over feed; it is given by
 picking a kind of machine to *Start from*, whose figures fill its fields, in
 the app's units (in/min and in/s² in inches), to be replaced with the

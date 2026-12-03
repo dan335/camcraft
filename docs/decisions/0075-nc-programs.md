@@ -159,8 +159,8 @@ says whether the programs are what this job, as loaded, makes.
 
 **Its panel** has its name; where it stands, with Post (greyed with the
 reason where it cannot be written) and Show in folder; its post, machine
-(with how it moves, as a setup's Post tab had), folder, programs and *Post
-automatically*; and every setup of the job, ticked where it writes it, with
+(with how it moves, as a setup's Post tab had, until decision 0077 moved that
+to the machine library), folder, programs and *Post automatically*; and every setup of the job, ticked where it writes it, with
 its work offset, file name and operations, all or ticked one by one. A new
 job has one NC program, named after its post, beside the job; a setup added
 is ticked in every NC program that wrote every other setup, and in none else,
@@ -227,3 +227,10 @@ Amends [0074](0074-one-program-for-a-setup.md) (one file or one for each
 operation is an NC program's `files`, not a setup's `programs`) and
 [0055](0055-a-library-of-machines.md) (a machine is chosen for an NC program,
 not a setup).
+
+**Amended by [decision 0077](0077-jobs-follow-their-libraries.md),
+2026-12-03.** The NC program's panel has no Motion card: the job's copy of its
+machine follows the machine library's, where a machine is edited, and the
+panel says under its form whether it does, with a way there or to add it. The
+fingerprint leaves out which library tool or machine each is (`id`), so a job
+merely linked to its libraries stays current; `WHAT` is unchanged.

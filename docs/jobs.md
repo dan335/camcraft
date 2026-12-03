@@ -1267,9 +1267,24 @@ cutting feed. After the last cut the tool goes up to
 the clearance height before the spindle stops. The settings are written only when
 changed.
 
-A job's **tools** are its own copies, by name, never links to a library, so the
-job still cuts what was verified after the library changes. A job whose used tools
-share a T number is refused.
+A job's **tools** are its own copies, by name, so a job file is complete in
+itself and `camcraft job` cuts what it says with no library. A tool or machine
+taken from a library may carry `id`, which library item it is a copy of: the
+app makes the job's copy follow that item
+([decision 0077](decisions/0077-jobs-follow-their-libraries.md),
+[app.md](app.md#what-a-job-follows)). It decides nothing cut or posted, and
+is left out of the NC programs' fingerprints; leaving it out means the copy is
+of no library item. The System library's bits and the built-in machines have
+`system:` and their name.
+
+```toml
+[tools.flat-6]
+id = "3f9a1c0e7b2d4a58"
+kind = "flat"
+diameter = 6.0
+```
+
+A job whose used tools share a T number is refused.
 
 Each setup simulates from its own stock: the material is a height field seen from
 above, so what a top setup leaves cannot be carried to a flipped bottom one. That
@@ -1402,7 +1417,8 @@ segments = [
 
 A tool without a holder is held by the spindle nose of the machine its setup is
 generated for: an NC program's machine ([NC programs](#nc-programs)). The job
-keeps its machines as it keeps its tools, a copy of what it was set up with:
+keeps its machines as it keeps its tools, a copy, which may carry the `id` of
+the library machine it follows:
 
 ```toml
 [machines."80 mm ER20 spindle"]
@@ -1441,12 +1457,13 @@ The person's own machines are kept in a machine library beside the tool
 library (`machines.toml` in the same app-data folder, or wherever
 `CAMCRAFT_MACHINE_LIBRARY` points), the same `[machines.<name>]` tables a job
 has, the built-in machines shown beside them as the System machines. The app
-copies the machine an NC program chooses into the job, from the library or the
-built-in ones, never linking it, as it copies tools: an identical copy the job
-has is used again, and one that differs from the job's of the same name goes
-in under a free name (`router-2`), so editing the library later changes no job
-([decision 0055](decisions/0055-a-library-of-machines.md)). The job file is as
-it was, and reads the same whatever the library holds.
+puts the machine an NC program chooses into the job, from the library or the
+built-in ones, as it puts tools: the job's copy of the same machine, by its
+`id`, is used again; one of the same name that is another machine leaves the
+new one to go in under a free name (`router-2`). The job's copy follows the
+library's from then on, in the app
+([decision 0077](decisions/0077-jobs-follow-their-libraries.md)); the command
+line reads the job file as it is, whatever the library holds.
 
 **Checking** sweeps everything above the flutes through the material, part and
 stock as they stand, alongside every move, cutting nothing: where it would meet
@@ -1566,10 +1583,9 @@ the feed they ask for, saying what share of their length is cut at under
 half of it (CC236), and one with feeds faster than the machine's axes go
 along them, which are timed at the top speed and posted as written (CC237).
 The app's machining times are the machine's then too, with the time at the
-feeds asked in their hover. The app edits the job's copy of a machine's
-motion under its machine on an NC program's panel, shared by every NC program
-cut on that machine, and a machine of the person's own on its *Motion* tab in the machine library, which a job takes a copy of
-when it is chosen ([app.md](app.md)).
+feeds asked in their hover. The app edits a machine's motion on its *Motion*
+tab in the machine library, which the job's copy follows
+([app.md](app.md#machine-library)).
 
 ### The chip each tooth takes
 

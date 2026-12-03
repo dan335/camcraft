@@ -352,10 +352,10 @@ operations.
 | Shank, neck and holder                  | done        | Built-in ER, BT30 and ISO30 holders; five built-in spindles, a tool changer's body checked above each holder. |
 | Speed and feed presets                  | done        | Surface speed and chip load shown beside them. |
 | System library                          | done        | Twenty-three common inch router bits, 1/32" to 2", with presets per material. |
-| Tool library, in folders, with undo     | done        | Kept in a folder chosen in Settings, which several computers can share; never written over a file changed since it was read. |
+| Tool library, in folders, with undo     | done        | Kept in a folder chosen in Settings, which several computers can share; never written over a file changed since it was read. A job's copy of a library tool follows it in the app, every field, by an id the two share; a job made before ids is linked by name as it opens ([0077](docs/decisions/0077-jobs-follow-their-libraries.md)). |
 | Tool libraries imported from CSV        | done        | As tool makers publish them. |
 | Thread mills                            | partial     | Single-profile: a tooth of its profile angle one pitch tall on a neck as narrow as its root; imported from a library's CSV with its pitch and profile. |
-| Machines of one's own                   | done        | A machine library beside the tool library, the built-in spindles as its read-only System machines, each machine its nose and motion; an NC program copies the one it is cut on into the job ([0055](docs/decisions/0055-a-library-of-machines.md), [0075](docs/decisions/0075-nc-programs.md)). A machine may give the fastest feed a program asks of it, in the job file only so far ([0070](docs/decisions/0070-feed-from-the-cut.md)). |
+| Machines of one's own                   | done        | A machine library beside the tool library, the built-in spindles as its read-only System machines, each machine its nose and motion, edited there only; an NC program puts the one it is cut on into the job, whose copy follows it ([0055](docs/decisions/0055-a-library-of-machines.md), [0075](docs/decisions/0075-nc-programs.md), [0077](docs/decisions/0077-jobs-follow-their-libraries.md)). A machine may give the fastest feed a program asks of it, in the job file only so far ([0070](docs/decisions/0070-feed-from-the-cut.md)). |
 
 ## Simulation and checks
 

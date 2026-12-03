@@ -248,9 +248,9 @@ in it.
   **File…** for a profile of your own; its *Machine*, whose spindle nose
   holds a tool without a holder of its own: its list has *Not said*, then
   under a heading each the job's own machines, the person's machine library
-  and the System machines; one from the library or the System ones is copied
-  into the job when chosen, as a tool is (see
-  [Machine library](#machine-library)); its *Folder*, beside the job file
+  and the System machines; one from the library or the System ones is put
+  into the job when chosen, and the job's copy follows it from then on, as a
+  tool's does (see [Machine library](#machine-library)); its *Folder*, beside the job file
   unless **Choose…** puts it elsewhere; its *Programs*, one for each setup
   (every operation in one file with the tool changed inside it) or one for
   each operation; and *Post automatically*. Under them, each setup of the job,
@@ -260,19 +260,11 @@ in it.
   ticked one by one. A job made new in the app has one NC program, `masso`,
   one program for each setup, beside the job; a setup added is ticked in
   every NC program that writes every other setup, and in none else.
-  Under the rows, the machine's *Motion*, how it moves, which every NC
-  program cut on that machine shares: until it is given, times are length
-  over feed, and it is given by starting from a kind of machine. The kinds
-  are laid out to compare, lightest built first: a light router driven by
-  belts, a router driven by lead screws, a fast gantry router with ball
-  screws, and a heavy cast-iron router with ball screws, each with machines
-  of the kind as examples, its top speed and acceleration across and in Z in
-  the app's units, where its figures come from, and **Start from these**. Its
-  figures fill the fields: each axis's *Top speed* and *Acceleration* and the
-  *Junction deviation*, to be replaced with the machine's own, from its
-  controller's axis settings ([jobs.md](jobs.md#how-a-machine-moves)); while
-  they are still the kind's, the card says which kind they started from. The
-  cross takes it away again.
+  The machine is chosen here, not edited: under the rows, a line says whether
+  it follows the machine library's, with **Show in machine library**, where
+  it is edited, how it moves too; or, for a machine of the job's own or one no
+  longer in the library, **Add to machine library**, after which the job's
+  copy follows it ([decision 0077](decisions/0077-jobs-follow-their-libraries.md)).
 - **Operation**, on tabs: *Tool* (the tool and its feeds and speeds), *Geometry*
   (the machining boundary: the stock, the part's bounding box or silhouette,
   or picked faces and edges; *Tool position* against it; an additional
@@ -839,6 +831,13 @@ cylinder or a taper (*Ø* to *to Ø*); **Standard…** puts one of the built-in
 holders on the tool, to change there. The drawing is the whole tool as it is
 held, and so is playback's.
 
+A tool picked from the library for an operation is put into the job, and
+the job's copy follows the library's tool from then on
+([What a job follows](#what-a-job-follows)); a tool made here, new,
+duplicated, imported or copied out of the System library, is a tool of its
+own with an id of its own. Two tools of a `tools.toml` edited by hand with
+one id: the later is read as having none, and the status line says which.
+
 The **System library** is always there, above the person's own folders:
 twenty-three common inch router bits (up-cut, down-cut and compression spirals,
 O-flutes, ball noses, V-bits and surfacing bits, T1 to T23; the 3/8" up-cut,
@@ -865,9 +864,9 @@ only mill threads. A thread mill's *Cutter* page has its *Thread pitch* and
 whatever the person calls them), each with any of spindle speed, cutting, plunge
 and ramp feed, stepdown, stepover and stock to leave. Choosing a tool for an
 operation chooses one of its presets too and copies its values in; the operation
-then says what has changed since, can be reset to the preset, and can save its
-values as a new preset of the job's copy. The operation's Tool tab names its
-tool with its tool number beside it. Beside each speed and feed the editor
+then says what has changed since, and can be reset to the preset. The
+operation's Tool tab names its tool with its tool number beside it, and says
+whether it follows the library ([What a job follows](#what-a-job-follows)). Beside each speed and feed the editor
 shows surface speed and chip load, and typing either sets the spindle speed or
 feed. Helixes and ramps go down at the ramp feed.
 
@@ -912,13 +911,55 @@ edited on the right, on tabs:
   and where its figures are from. Beside them it is drawn holding a bit (6 mm,
   25 mm out; 1/4 in, 1 in out in inches), on a tool changer in a built-in
   holder of its taper, for scale.
-- *Motion*: how it moves, started from a kind of machine as on an NC
-  program's panel.
+- *Motion*: how it moves. Until it is given, times are length over feed,
+  and it is given by starting from a kind of machine. The kinds are laid out
+  to compare, lightest built first: a light router driven by belts, a router
+  driven by lead screws, a fast gantry router with ball screws, and a heavy
+  cast-iron router with ball screws, each with machines of the kind as
+  examples, its top speed and acceleration across and in Z in the app's
+  units, where its figures come from, and **Start from these**. Its figures
+  fill the fields: each axis's *Top speed* and *Acceleration* and the
+  *Junction deviation*, to be replaced with the machine's own, from its
+  controller's axis settings ([jobs.md](jobs.md#how-a-machine-moves)); while
+  they are still the kind's, the card says which kind they started from. The
+  cross takes it away again.
 
-An NC program takes a copy of the machine it is cut on into its job: a change
-in the library reaches a job only when the machine is chosen for it again, and
-the job's copy is what its panel edits. Machines are few, so they are in no
-folders.
+An NC program puts the machine it is cut on into its job, and the job's copy
+follows the library's from then on, every field, as a tool's does (see
+[What a job follows](#what-a-job-follows)): this window is the one place a
+machine is edited. Machines are few, so they are in no folders.
+
+## What a job follows
+
+A job keeps its own copy of each tool and machine, so its file is complete in
+itself and `camcraft job` runs it with no library. In the app, the copy
+follows the library item it came from
+([decision 0077](decisions/0077-jobs-follow-their-libraries.md)): whenever
+the item changes in the tool or machine library, once the edit is finished,
+or a library is read again or kept in another folder, every open job's copy is
+made the same, every field, its tool number and presets too, and a job opened
+later takes the item as it is then. The operations that use a tool changed so
+are out of date and generated again as any change makes them, and the NC
+programs that write them go amber. Following is no edit to undo, and no undo
+brings back an older copy; the job wants saving, and its log says, item by
+item, what changed. Each library item has an `id` the copy keeps, so a tool
+renamed or moved to another folder is still followed; the job keeps its own
+name for it. A copy whose item is no longer in the library stays as it is, and
+its panel says so; while a library cannot be read, nothing follows it, and the
+log says so once.
+
+A job made before ids has each tool and machine linked as it is opened to the
+library item of its name, the person's library before the System one; of
+several of the person's tools of that name, to the one with the same cutting
+geometry where exactly one has it, and otherwise to none, the log saying why.
+Linking changes nothing cut or posted: no operation goes out of date, and an
+NC program posted before stays green.
+
+An operation's Tool tab and an NC program's panel say what their tool or
+machine follows, with **Show in tool library** or **Show in machine library**.
+The Tool tab's **Renumber**, for a tool that follows the library, gives the
+library's tool the new number, which every job that has it follows. What an
+operation copied from a tool's preset stays the operation's.
 
 ## Themes
 

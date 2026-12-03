@@ -13,6 +13,31 @@ the same notes at more length.
   use-at-your-own-risk warning in full. Statements the NC programs, facing's
   padding and the 3D spiral for each part had made stale are corrected. No
   program changes.
+- **A job follows its tool and machine libraries.** A tool picked for an
+  operation, or a machine for an NC program, used to be copied into the job,
+  and nothing changed in the library ever reached it: a tool's stickout made
+  longer in the tool library left the job's holder check where it was. Now
+  the job's copy follows the library's tool or machine, every field, its tool
+  number too: an edit there, once finished, reaches every open job at once,
+  and a job opened later takes the library's as it is then. The operations
+  using a tool changed so are generated and checked again, and their NC
+  programs go amber; the job's log says what changed, and the job wants
+  saving. It is no edit to undo, and no undo brings the old copy back. A tool
+  renamed or moved to another folder is still followed, by an id the library
+  and the job keep (`id` in the file); a job from before is linked by name as
+  it is opened, which changes nothing cut: no operation goes out of date and a
+  program posted before stays green. A copy whose tool is gone from the
+  library keeps what it had, and its panel says so. The command line reads no
+  library and runs a job file as it is. Renumber, for a tool from the library,
+  renumbers the library's tool. A file with `id` cannot be read by 0.15.0.
+  ([decision 0077](docs/decisions/0077-jobs-follow-their-libraries.md))
+- **A machine is edited in the machine library only.** The NC program's
+  panel no longer has a *Motion* card: how a machine moves is set on its
+  *Motion* tab in the machine library, which the job follows. The panel says
+  whether its machine follows the library, with *Show in machine library*, or
+  *Add to machine library* for a machine of the job's own. An operation's Tool
+  tab says the same of its tool, with *Show in tool library*. No program
+  changes.
 - **The NC program dots no longer read files, so a slow network drive no
   longer freezes the window.** Whether an NC program is current was worked out
   again every two seconds, each model file asked about, and read again where it

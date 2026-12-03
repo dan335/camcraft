@@ -4,8 +4,14 @@
 
 > **Amended by [decision 0075](0075-nc-programs.md).** A machine is chosen for
 > an NC program, not a setup: a setup is generated for each machine among the
-> NC programs that write it. It is still copied into the job as described
-> here.
+> NC programs that write it.
+>
+> **Amended by [decision 0077](0077-jobs-follow-their-libraries.md).** The
+> job's copy of a machine follows the library's, every field, whenever either
+> changes, by an `id` the two share; nothing edits the job's copy, and a
+> machine is edited in the machine library only. What follows of a job keeping
+> copies the library does not change, and of a library change reaching a job
+> only when the machine is chosen again, no longer holds.
 
 ## Question
 
