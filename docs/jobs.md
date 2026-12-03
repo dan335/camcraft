@@ -494,7 +494,14 @@ passes = { stepdown = 3.0, tabs = { width = 6.0, height = 3.0, spacing = 150.0 }
 ```
 
 **Facing** (`"face"`) cuts the stock's top flat: straight passes across its
-footprint grown by `stock_offset` (0), at `angle` degrees from X (0), spaced
+footprint grown by `stock_offset` (0) all round and, on each side, by its
+padding, `padding_left` (−X), `padding_right` (+X), `padding_front` (−Y) and
+`padding_back` (+Y), each 0 and written only where set, negative to face less
+of that side; padding that leaves nothing across X or Y is refused, naming the
+sides. The passes still run off the faced area by the pass extension on every
+side, so a negative padding does not keep the tool off a fence or a clamp
+standing there. The passes run at `angle` degrees
+from X (0), spaced
 evenly no more than the stepover apart, the outermost with the tool's centre
 on the area's edges. The tool comes onto each level, and leaves it, with its
 centre `pass_extension` off the area (left out, the tool's radius; a new one

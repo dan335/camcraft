@@ -79,8 +79,9 @@ enum Silhouette {
 /// stepover, a 3D operation's heights) does not work the picks out again.
 #[derive(Debug, Clone, PartialEq)]
 enum Drawn<'a> {
-    /// Facing: the stock's footprint, grown by this offset (its bits).
-    Face(u64),
+    /// Facing: the stock's footprint, grown by its offset and each side's
+    /// padding (their bits: offset, left, right, front, back).
+    Face([u64; 5]),
     /// A 2D operation's outline, drawn at the heights measured from the picks
     /// when they are, with what its tool cuts beside it, which its strategy (a
     /// profile's side) and the stock it leaves decide.
@@ -106,8 +107,25 @@ impl<'a> Drawn<'a> {
     /// What `op`, of `job`, draws its boundary or outline with.
     fn of(job: &'a job::Job, op: &'a Operation) -> Self {
         let tool = || job.tool_for(op).map(Cow::Borrowed);
-        if let StrategySpec::Face { stock_offset, .. } = op.strategy {
-            return Drawn::Face(stock_offset.to_bits());
+        if let StrategySpec::Face {
+            stock_offset,
+            padding_left,
+            padding_right,
+            padding_front,
+            padding_back,
+            ..
+        } = op.strategy
+        {
+            return Drawn::Face(
+                [
+                    stock_offset,
+                    padding_left,
+                    padding_right,
+                    padding_front,
+                    padding_back,
+                ]
+                .map(f64::to_bits),
+            );
         }
         let uses = op.strategy.uses();
         if uses.outline {
@@ -133,7 +151,7 @@ impl<'a> Drawn<'a> {
     fn into_owned(self) -> Drawn<'static> {
         let owned = |t: Option<Cow<'_, ToolSpec>>| t.map(|t| Cow::Owned(t.into_owned()));
         match self {
-            Drawn::Face(offset) => Drawn::Face(offset),
+            Drawn::Face(grown) => Drawn::Face(grown),
             Drawn::Outline {
                 outline,
                 from_picks,

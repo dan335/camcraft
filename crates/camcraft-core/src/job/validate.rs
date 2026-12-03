@@ -853,6 +853,10 @@ impl Operation {
             angle,
             pass_extension,
             stock_offset,
+            padding_left,
+            padding_right,
+            padding_front,
+            padding_back,
             ..
         } = self.strategy
         {
@@ -860,7 +864,15 @@ impl Operation {
             if let Some(e) = pass_extension {
                 at_least_zero(&field("pass_extension"), e)?;
             }
-            finite(&field("stock_offset"), stock_offset)?;
+            for (name, value) in [
+                ("stock_offset", stock_offset),
+                ("padding_left", padding_left),
+                ("padding_right", padding_right),
+                ("padding_front", padding_front),
+                ("padding_back", padding_back),
+            ] {
+                finite(&field(name), value)?;
+            }
         }
         if let Some((slope_from, slope_to)) = self.strategy.slopes() {
             if !(slope_from.is_finite() && (0.0..90.0).contains(&slope_from)) {

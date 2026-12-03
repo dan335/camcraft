@@ -410,6 +410,20 @@ pub enum StrategySpec {
         /// stock offset.
         #[serde(default, skip_serializing_if = "is_default")]
         stock_offset: f64,
+        /// How much further past the stock's left side (−X) is faced, on top
+        /// of the stock offset, in millimetres: negative faces less of that
+        /// side. Nought unless set.
+        #[serde(default, skip_serializing_if = "is_default")]
+        padding_left: f64,
+        /// The same past its right side (+X).
+        #[serde(default, skip_serializing_if = "is_default")]
+        padding_right: f64,
+        /// The same past its front (−Y).
+        #[serde(default, skip_serializing_if = "is_default")]
+        padding_front: f64,
+        /// The same past its back (+Y).
+        #[serde(default, skip_serializing_if = "is_default")]
+        padding_back: f64,
     },
     /// Holes, picked by their rims, each drilled straight down.
     Drill {

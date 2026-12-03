@@ -404,23 +404,23 @@ pub(super) fn planar_paths(
     Ok((path, report.passes, detail(report)))
 }
 
-/// The stock's top faced: its footprint and the stock offset, from the top down
-/// to the bottom, the model's top unless another is asked for, raised by the
-/// stock to leave down; the passes at `angle`, cut the way `direction` says, and
-/// their tool centre run on `pass_extension` past the faced area, or the tool's
-/// radius, just clear, without one.
+/// The stock's top faced: its footprint grown by the stock offset and each
+/// side's padding ([`faced_area`]), from the top down to the bottom, the
+/// model's top unless another is asked for, raised by the stock to leave down;
+/// the passes at `angle`, cut the way `direction` says, and their tool centre
+/// run on `pass_extension` past the faced area, or the tool's radius, just
+/// clear, without one.
 pub(super) fn face_paths(
     work: &Work<'_>,
     (angle, direction): (f64, FaceDirection),
-    (pass_extension, stock_offset): (Option<f64>, f64),
+    (pass_extension, stock_offset, padding): (Option<f64>, f64, Padding),
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
     let op = work.op;
-    let (lo, hi) = work.bounds;
-    let grow = DVec2::splat(stock_offset);
+    let area = faced_area(work.bounds, stock_offset, &padding).map_err(in_op(op))?;
     let (top, bottom) = op.levels_3d(work.heights);
     let params = FaceParams {
-        area: (lo - grow, hi + grow),
+        area,
         angle: angle.to_radians(),
         stepover: op.passes.stepover,
         extension: pass_extension.unwrap_or_else(|| work.tool.cutter_radius()),

@@ -18,6 +18,7 @@ use camcraft_core::job::{
 use camcraft_core::run::cutting_tool;
 use camcraft_core::setup::features::{self, FeatureError};
 use camcraft_core::setup::{Bodies, PrepareError, Prepared};
+use camcraft_core::strategy::face::{Padding, faced_area};
 use camcraft_core::strategy::planar::{centre_offset, picked_pieces};
 use camcraft_geom::contour::Region;
 use camcraft_geom::mesh::TriMesh;
@@ -327,21 +328,34 @@ fn boundary(
     let uses = operation.strategy.uses();
     let found = out.faces.iter().chain(&out.edges).all(Result::is_ok);
     let z = prepared.stock_bounds().max.z;
-    // Facing works from the stock alone: what it faces is its footprint and the
-    // stock offset.
-    if let StrategySpec::Face { stock_offset, .. } = operation.strategy {
+    // Facing works from the stock alone: what it faces is its footprint, the
+    // stock offset and each side's padding, as the run faces it.
+    if let StrategySpec::Face {
+        stock_offset,
+        padding_left,
+        padding_right,
+        padding_front,
+        padding_back,
+        ..
+    } = operation.strategy
+    {
         let b = prepared.stock_bounds();
-        let grow = DVec2::splat(stock_offset);
-        let lo = b.min.truncate() - grow;
-        let hi = b.max.truncate() + grow;
-        out.boundary = Some(if hi.x > lo.x && hi.y > lo.y {
-            let area = Region::rectangle(lo, hi);
-            out.highlight
-                .lines
-                .extend(rings_at(&area, z, OutlineKind::Boundary));
-            Ok(())
-        } else {
-            Err("the stock offset leaves nothing to face".into())
+        let padding = Padding {
+            left: padding_left,
+            right: padding_right,
+            front: padding_front,
+            back: padding_back,
+        };
+        let footprint = (b.min.truncate(), b.max.truncate());
+        out.boundary = Some(match faced_area(footprint, stock_offset, &padding) {
+            Ok((lo, hi)) => {
+                let area = Region::rectangle(lo, hi);
+                out.highlight
+                    .lines
+                    .extend(rings_at(&area, z, OutlineKind::Boundary));
+                Ok(())
+            }
+            Err(why) => Err(why.to_string()),
         });
         return;
     }

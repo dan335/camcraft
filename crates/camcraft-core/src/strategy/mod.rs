@@ -101,6 +101,10 @@ pub enum StrategyError {
     /// The surface is not one a 3D spiral can cut ([`spiral_3d`]).
     #[error(transparent)]
     Spiral3d(#[from] spiral_3d::Refusal),
+    /// A facing's padding leaves nothing of the stock to face across one of
+    /// its axes ([`face::faced_area`]).
+    #[error(transparent)]
+    NothingToFace(#[from] Box<face::NothingToFace>),
     /// Something its own work holds to be impossible happened: a fault in
     /// camcraft, said rather than guessed past.
     #[error("a fault in camcraft's own work, which should not happen: {0}")]

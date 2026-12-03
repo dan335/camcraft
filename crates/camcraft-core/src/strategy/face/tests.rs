@@ -180,43 +180,67 @@ fn farthest_uncut(path: &Toolpath, (lo, hi): (DVec2, DVec2)) -> f64 {
 /// extension clears the tool; with a shorter one, at an angle, the tool
 /// leaves no more than its passes cut one way do, each run the full
 /// extension; and no pass turns before the tool's centre is off the area.
+/// The same on areas padded unequally, held back on one side.
 #[test]
 fn every_point_is_cut_at_any_angle() {
-    let area = (dvec2(0.0, 0.0), dvec2(40.0, 25.0));
+    let footprint = (dvec2(0.0, 0.0), dvec2(40.0, 25.0));
+    let padded = |offset: f64, padding: Padding| faced_area(footprint, offset, &padding).unwrap();
+    let areas = [
+        footprint,
+        padded(
+            0.0,
+            Padding {
+                right: 10.0,
+                front: -5.0,
+                ..Padding::default()
+            },
+        ),
+        padded(
+            2.0,
+            Padding {
+                left: -8.0,
+                back: 6.0,
+                ..Padding::default()
+            },
+        ),
+    ];
     let mut missed = Vec::new();
-    for angle in [0.0, 20.0, 45.0, 70.0, 90.0, 135.0] {
-        for stepover in [6.0, 9.0, 10.0] {
-            for extension in [0.0, 2.5, 5.05, 10.0] {
-                let p = FaceParams {
-                    area,
-                    angle: f64::to_radians(angle),
-                    stepover,
-                    extension,
-                    ..params()
-                };
-                let (path, _) = face(&p).unwrap();
-                let worst = farthest_uncut(&path, area);
-                let one_way = FaceParams {
-                    direction: FaceDirection::Climb,
-                    ..p
-                };
-                let before = farthest_uncut(&face(&one_way).unwrap().0, area);
-                if worst > p.radius.max(before) + 1e-9 {
-                    missed.push(format!(
-                        "{angle}° stepover {stepover} extension {extension}: {worst:.3} from \
-                         a cut, one way {before:.3}"
-                    ));
-                }
-                if extension >= p.radius || angle % 90.0 == 0.0 {
-                    assert!(before <= p.radius + 1e-9, "{angle}° {stepover} {extension}");
-                }
-                for (from, to, _) in turns(&path) {
-                    for end in [from, to] {
-                        let inside = end.x > 1e-9
-                            && end.x < 40.0 - 1e-9
-                            && end.y > 1e-9
-                            && end.y < 25.0 - 1e-9;
-                        assert!(!inside, "{angle}° {stepover} {extension}: turns at {end}");
+    for area in areas {
+        let (lo, hi) = area;
+        for angle in [0.0, 20.0, 45.0, 70.0, 90.0, 135.0] {
+            for stepover in [6.0, 9.0, 10.0] {
+                for extension in [0.0, 2.5, 5.05, 10.0] {
+                    let p = FaceParams {
+                        area,
+                        angle: f64::to_radians(angle),
+                        stepover,
+                        extension,
+                        ..params()
+                    };
+                    let (path, _) = face(&p).unwrap();
+                    let worst = farthest_uncut(&path, area);
+                    let one_way = FaceParams {
+                        direction: FaceDirection::Climb,
+                        ..p
+                    };
+                    let before = farthest_uncut(&face(&one_way).unwrap().0, area);
+                    if worst > p.radius.max(before) + 1e-9 {
+                        missed.push(format!(
+                            "{area:?} {angle}° stepover {stepover} extension {extension}: \
+                         {worst:.3} from a cut, one way {before:.3}"
+                        ));
+                    }
+                    if extension >= p.radius || angle % 90.0 == 0.0 {
+                        assert!(before <= p.radius + 1e-9, "{angle}° {stepover} {extension}");
+                    }
+                    for (from, to, _) in turns(&path) {
+                        for end in [from, to] {
+                            let inside = end.x > lo.x + 1e-9
+                                && end.x < hi.x - 1e-9
+                                && end.y > lo.y + 1e-9
+                                && end.y < hi.y - 1e-9;
+                            assert!(!inside, "{angle}° {stepover} {extension}: turns at {end}");
+                        }
                     }
                 }
             }
@@ -226,6 +250,50 @@ fn every_point_is_cut_at_any_angle() {
         missed.is_empty(),
         "points left uncut:\n{}",
         missed.join("\n")
+    );
+}
+
+/// The area faced is the footprint grown by the stock offset all round and by
+/// each side's padding on that side, held back where it is negative; padding
+/// that leaves nothing across X or Y is refused, naming the axis and its sides.
+#[test]
+fn padding_grows_each_side_on_its_own() {
+    let footprint = (dvec2(0.0, 0.0), dvec2(100.0, 50.0));
+    let padding = Padding {
+        left: 0.0,
+        right: 10.0,
+        front: -5.0,
+        back: 2.5,
+    };
+    let (lo, hi) = faced_area(footprint, 1.0, &padding).unwrap();
+    assert_eq!(lo, dvec2(-1.0, 4.0));
+    assert_eq!(hi, dvec2(111.0, 53.5));
+    assert_eq!(
+        faced_area(footprint, 0.0, &Padding::default()).unwrap(),
+        footprint
+    );
+    let held_back = Padding {
+        front: -30.0,
+        back: -20.0,
+        ..Padding::default()
+    };
+    let refused = faced_area(footprint, 0.0, &held_back)
+        .unwrap_err()
+        .to_string();
+    for word in ["front", "back", "-30", "-20", "across Y"] {
+        assert!(refused.contains(word), "{refused}");
+    }
+    let held_back = Padding {
+        left: -60.0,
+        right: -41.0,
+        ..Padding::default()
+    };
+    let refused = faced_area(footprint, 0.5, &held_back)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        refused.contains("left") && refused.contains("across X"),
+        "{refused}"
     );
 }
 

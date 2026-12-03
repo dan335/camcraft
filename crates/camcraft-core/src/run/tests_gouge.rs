@@ -479,6 +479,10 @@ fn faced_through_a_rib(budgets: f64) -> Checked {
         direction: FaceDirection::BothWays,
         pass_extension: None,
         stock_offset: 0.0,
+        padding_left: 0.0,
+        padding_right: 0.0,
+        padding_front: 0.0,
+        padding_back: 0.0,
     };
     op.passes.stepdown = Some(5.0);
     op.passes.stock_to_leave = Default::default();

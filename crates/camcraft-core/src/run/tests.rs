@@ -1834,6 +1834,10 @@ fn facing_takes_the_stock_down_to_the_part() {
         direction: FaceDirection::BothWays,
         pass_extension: Some(diameter / 2.0 + 1.0),
         stock_offset: 0.0,
+        padding_left: 0.0,
+        padding_right: 0.0,
+        padding_front: 0.0,
+        padding_back: 0.0,
     };
     op.passes.stepdown = Some(2.0);
     op.passes.stock_to_leave = Default::default();
@@ -1880,6 +1884,85 @@ fn facing_takes_the_stock_down_to_the_part() {
     assert!((taken - 10_800.0).abs() < 400.0, "took {taken}");
     assert!(result.is_clean(), "{:?}", result.warnings());
     assert_eq!(result.verify.gouged, 0);
+}
+
+/// Facing padded 10 mm past the stock's right side and held back 5 mm from its
+/// front: the passes reach the extension past the right padding and the left
+/// side, the outermost runs 5 mm in from the front, and the tool takes the
+/// stock behind it; padding that meets across Y is refused, naming the sides.
+#[test]
+fn facing_is_padded_side_by_side() {
+    use crate::job::{FaceDirection, StockSpec};
+    let plate = Body::derived(synthetic::plate_with_hole(20.0, 5.0, 4.0, 48));
+    let mut job: Job = toml::from_str(JOB).unwrap();
+    job.setups[0].operations.retain(|op| op.name == "rough");
+    job.stocks[0].spec = StockSpec::AroundModels {
+        models: vec![],
+        margin: [10.0, 10.0, 3.0],
+        below: 0.0,
+    };
+    let op = &mut job.setups[0].operations[0];
+    let diameter = job.tools[op.tool.as_ref().unwrap()].diameter;
+    let reach = diameter / 2.0 + 1.0;
+    op.strategy = StrategySpec::Face {
+        angle: 0.0,
+        direction: FaceDirection::BothWays,
+        pass_extension: Some(reach),
+        stock_offset: 0.0,
+        padding_left: 0.0,
+        padding_right: 10.0,
+        padding_front: -5.0,
+        padding_back: 0.0,
+    };
+    op.passes.stock_to_leave = Default::default();
+    op.passes.stepover = 0.9 * diameter;
+    job.validate().unwrap();
+    let bodies: Bodies<'_> = [("dome", &plate)].into_iter().collect();
+    let result = run_setup(&job, 0, &bodies).unwrap();
+    let op = &result.operations[0];
+    let moves = op.path.moves();
+    let (mut most_x, mut least_x) = (f64::MIN, f64::MAX);
+    let (mut most_y, mut least_y) = (f64::MIN, f64::MAX);
+    for w in moves.windows(2) {
+        if w[1].role != crate::path::toolpath::MoveRole::Cut {
+            continue;
+        }
+        let far = match w[1].kind {
+            crate::path::toolpath::MoveKind::Arc(arc) => arc.point_at(w[0].to, w[1].to, 0.5),
+            crate::path::toolpath::MoveKind::Linear => w[1].to,
+        };
+        for p in [w[0].to, w[1].to, far] {
+            most_x = most_x.max(p.x);
+            least_x = least_x.min(p.x);
+            most_y = most_y.max(p.y);
+            least_y = least_y.min(p.y);
+        }
+    }
+    assert!((most_x - (40.0 + reach)).abs() < 1e-9, "{most_x}");
+    assert!((least_x - (-30.0 - reach)).abs() < 1e-9, "{least_x}");
+    assert!((least_y - -25.0).abs() < 1e-9, "{least_y}");
+    assert!((most_y - 30.0).abs() < 1e-9, "{most_y}");
+    // 60 across X, from 5 mm in from the front, less the tool's radius past the
+    // outermost pass, to the back, 3 deep, less the grid's edges.
+    let taken = op.sim.removed_mm3;
+    let want = 60.0 * (55.0 + diameter / 2.0) * 3.0;
+    assert!((taken - want).abs() < 400.0, "took {taken}, not {want}");
+    assert!(result.is_clean(), "{:?}", result.warnings());
+
+    let op = &mut job.setups[0].operations[0];
+    if let StrategySpec::Face {
+        padding_front,
+        padding_back,
+        ..
+    } = &mut op.strategy
+    {
+        *padding_front = -40.0;
+        *padding_back = -25.0;
+    }
+    let refused = run_setup(&job, 0, &bodies).unwrap_err().to_string();
+    for word in ["front", "back", "-40", "-25", "across Y"] {
+        assert!(refused.contains(word), "{refused}");
+    }
 }
 
 /// The shared job with its roughing made adaptive: a tenth of the 6 mm flat's

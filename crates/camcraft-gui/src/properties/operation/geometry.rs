@@ -352,11 +352,29 @@ fn face_form(
     op: &mut Operation,
     picks: ViewPicks<'_>,
 ) {
-    if let StrategySpec::Face { stock_offset, .. } = &mut op.strategy {
+    if let StrategySpec::Face {
+        stock_offset,
+        padding_left,
+        padding_right,
+        padding_front,
+        padding_back,
+        ..
+    } = &mut op.strategy
+    {
         form(ui, "face", |ui| {
             d.row(ui, &geo::STOCK_OFFSET, "stock_offset", |ui| {
                 m.signed_length_field(ui, stock_offset, 0.1, 1000.0, "");
             });
+            for (topic, path, value) in [
+                (&geo::PADDING_LEFT, "padding_left", padding_left),
+                (&geo::PADDING_RIGHT, "padding_right", padding_right),
+                (&geo::PADDING_FRONT, "padding_front", padding_front),
+                (&geo::PADDING_BACK, "padding_back", padding_back),
+            ] {
+                d.row(ui, topic, path, |ui| {
+                    m.signed_length_field(ui, value, 0.1, 1000.0, "");
+                });
+            }
         });
     }
     ui.add_space(theme::SPACE_3);
@@ -370,7 +388,7 @@ fn face_form(
     hint(
         ui,
         "Faces the stock's top flat, down to the Bottom height. The tool reaches a \
-         radius past what is faced, and every pass runs off the stock.",
+         radius past what is faced, and every pass runs off it.",
     );
 }
 

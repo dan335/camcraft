@@ -2376,6 +2376,32 @@ passes = {{ stepdown = 3.0, feed = 1500.0 }}
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 1_usize));
     h.run_steps(4);
     shoot(&mut h, "lego_2d_face_geometry");
+    // Padded 10 mm past the right side and held back 5 mm from the front: the
+    // rows show it, and the view draws what is faced.
+    if let Some(doc) = h.state_mut().doc_for_snapshot()
+        && let Some(o) = doc.operation_mut("top", 0)
+        && let StrategySpec::Face {
+            padding_right,
+            padding_front,
+            ..
+        } = &mut o.strategy
+    {
+        *padding_right = 10.0;
+        *padding_front = -5.0;
+    }
+    h.run_steps(4);
+    shoot(&mut h, "lego_2d_face_padded");
+    if let Some(doc) = h.state_mut().doc_for_snapshot()
+        && let Some(o) = doc.operation_mut("top", 0)
+        && let StrategySpec::Face {
+            padding_right,
+            padding_front,
+            ..
+        } = &mut o.strategy
+    {
+        *padding_right = 0.0;
+        *padding_front = 0.0;
+    }
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 3_usize));
     h.run_steps(4);
     shoot(&mut h, "lego_2d_face_passes");

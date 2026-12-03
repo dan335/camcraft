@@ -51,6 +51,16 @@ the same notes at more length.
   its empty space shows the job's panel. The setup's Post tab and the Setup
   menu's Post… and Post all… are gone
   ([decision 0075](docs/decisions/0075-nc-programs.md)).
+- **Facing can be padded on each side.** A Face operation's Geometry tab has
+  *Left*, *Right*, *Front* and *Back padding* under the stock offset: how
+  much more past that side of the stock is faced, or, negative, how much
+  less. The passes still run the pass extension past the faced area on
+  every side, so a negative padding does not keep the tool off a fence or a
+  clamp. Each can be a formula, as the stock offset can. Padding that leaves nothing to face is
+  refused, saying which sides. In a job file they are `padding_left`,
+  `padding_right`, `padding_front` and `padding_back`, nought unless given,
+  so every job already saved faces what it did
+  ([decision 0076](docs/decisions/0076-facing-turns-along-a-half-circle.md)).
 - **Facing both ways turns along a half circle.** At the end of each pass
   the tool used to step straight across to the next, two square corners; it
   now turns into the next pass along a half circle, at the cutting feed,

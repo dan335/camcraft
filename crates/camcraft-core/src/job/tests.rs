@@ -1798,6 +1798,10 @@ fn a_2d_operation_has_an_outline_and_a_3d_one_a_boundary() {
             direction: FaceDirection::BothWays,
             pass_extension: None,
             stock_offset: 0.0,
+            padding_left: 0.0,
+            padding_right: 0.0,
+            padding_front: 0.0,
+            padding_back: 0.0,
         },
         StrategySpec::Drill {
             peck: None,
@@ -1864,6 +1868,10 @@ fn multiple_depths_are_shared_and_used_as_the_strategy_says() {
                 direction: FaceDirection::BothWays,
                 pass_extension: None,
                 stock_offset: 0.0,
+                padding_left: 0.0,
+                padding_right: 0.0,
+                padding_front: 0.0,
+                padding_back: 0.0,
             },
             None,
         ),
@@ -1940,6 +1948,10 @@ fn facing_reads_with_its_defaults() {
         direction: FaceDirection::BothWays,
         pass_extension: None,
         stock_offset: 0.0,
+        padding_left: 0.0,
+        padding_right: 0.0,
+        padding_front: 0.0,
+        padding_back: 0.0,
     };
     assert_eq!(j.setups[0].operations[0].strategy, face);
     let written = toml::to_string(&j).unwrap();
@@ -1955,6 +1967,10 @@ fn facing_reads_with_its_defaults() {
         direction: FaceDirection::Climb,
         pass_extension: None,
         stock_offset: 0.0,
+        padding_left: 0.0,
+        padding_right: 0.0,
+        padding_front: 0.0,
+        padding_back: 0.0,
     };
     op.passes.stepdown = Some(1.0);
     assert_eq!(op.stepdown(), Some(1.0));
@@ -1975,8 +1991,47 @@ fn facing_reads_with_its_defaults() {
         direction: FaceDirection::BothWays,
         pass_extension: Some(-1.0),
         stock_offset: 0.0,
+        padding_left: 0.0,
+        padding_right: 0.0,
+        padding_front: 0.0,
+        padding_back: 0.0,
     };
     assert!(j.validate().is_err());
+}
+
+/// A facing's padding is written side by side only where it is not nought,
+/// read back the same, negative too, and refused where it is not a number.
+#[test]
+fn facing_padding_is_written_only_where_set() {
+    let text = SAMPLE.replace(
+        "strategy = \"pocket-clearing\"\ntool = \"rough-6-flat\"",
+        "strategy = \"face\"\ntool = \"rough-6-flat\"",
+    );
+    let mut j: Job = toml::from_str(&text).unwrap();
+    let written = toml::to_string(&j).unwrap();
+    assert!(!written.contains("padding"), "{written}");
+    let StrategySpec::Face {
+        padding_right,
+        padding_front,
+        ..
+    } = &mut j.setups[0].operations[0].strategy
+    else {
+        panic!("not a facing");
+    };
+    *padding_right = 10.0;
+    *padding_front = -5.0;
+    j.validate().unwrap();
+    let written = toml::to_string(&j).unwrap();
+    assert!(written.contains("padding_right = 10.0"), "{written}");
+    assert!(written.contains("padding_front = -5.0"), "{written}");
+    assert!(!written.contains("padding_left"), "{written}");
+    assert!(!written.contains("padding_back"), "{written}");
+    assert_eq!(toml::from_str::<Job>(&written).unwrap(), j);
+    if let StrategySpec::Face { padding_back, .. } = &mut j.setups[0].operations[0].strategy {
+        *padding_back = f64::NAN;
+    }
+    let refused = j.validate().unwrap_err().to_string();
+    assert!(refused.contains("padding_back"), "{refused}");
 }
 
 /// Pocket clearing reads with its defaults, and is written back with them left

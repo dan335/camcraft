@@ -42,7 +42,7 @@ use crate::strategy::adaptive::{
 };
 use crate::strategy::curve::Curve as Picked;
 use crate::strategy::drilling::{DrillParams, DrillReport, Hole, drill, holes, nearest_first};
-use crate::strategy::face::{FaceParams, LevelsAsked, face};
+use crate::strategy::face::{FaceParams, LevelsAsked, Padding, face, faced_area};
 use crate::strategy::flat::{FlatParams, flat_finish};
 use crate::strategy::grain_finish::{GrainFinishParams, Refused, grain_finish};
 use crate::strategy::lay::{LayParams, LayReport, follow};
@@ -595,10 +595,23 @@ pub(super) fn plan_operation(
             direction,
             pass_extension,
             stock_offset,
+            padding_left,
+            padding_right,
+            padding_front,
+            padding_back,
         } => face_paths(
             work,
             (angle, direction),
-            (pass_extension, stock_offset),
+            (
+                pass_extension,
+                stock_offset,
+                Padding {
+                    left: padding_left,
+                    right: padding_right,
+                    front: padding_front,
+                    back: padding_back,
+                },
+            ),
             &mut warnings,
         )?,
         StrategySpec::Drill { peck, dwell } => {

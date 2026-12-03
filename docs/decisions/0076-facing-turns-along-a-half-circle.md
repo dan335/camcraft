@@ -139,6 +139,50 @@ and at each edge the passes run into at a slant; ending each turn where the
 pass beside it has swept its whole width to the edge would remove it, at
 the cost of turns standing further off the stock still, and is not done.
 
+## Padding on each side, 2026-12-02
+
+The owner, the same day: the face operation also needs a padding, with the
+option of padding on each of the four sides. What is faced was the stock's
+footprint grown by the one stock offset, the same all round.
+
+**The rule.** Four lengths on a Face operation, `padding_left` (−X),
+`padding_right` (+X), `padding_front` (−Y) and `padding_back` (+Y), the
+sides named as the stock's panel names them. Each is added, on its side
+only, to what the stock offset grows the footprint by; the stock offset
+stays and still means all round (`strategy::face::faced_area`, which the run
+faces and the app draws). Nought on every side unless given, and left out
+of a job file when nought, so every job already written faces what it faced:
+no held program moved, and the record of format 1's defaults is recorded
+anew with the four keys (a setting whose default cuts as files did without
+it: no new format, `job/migrate.rs`). A padding may be negative, to face
+less of a side; one that leaves nothing across X or Y is refused, naming the
+axis, its two sides, their paddings, the stock offset and the stock's size.
+Each is a row on the Geometry tab under the stock offset, and can be a
+formula as the stock offset can. The pass extension, the turns and the
+coverage rule work on the padded area as on any other: the coverage test
+runs every angle, stepover and extension on two unequally padded areas too,
+one held back on one side.
+
+**Measured.** The same board as above (stock −5 to 105 in X, −5 to 65 in
+Y), padded 10 mm on the right and −5 mm at the front, nought elsewhere;
+posted with `camcraft job --out`, all checks passing; the tool's centre at
+the faced level read back from the programs. Along X it runs from −8.05 to
+118.05 and from 0 to 65: the extension, 3.05, past the left side and past
+the right padding (115), and the outermost passes at y 0, 5 mm in from the
+stock's front, and at its back. At 30° it reaches 4.17 mm past the padded area in X and
+5.11 mm in Y, as unpadded passes at 30° do (above).
+
+**A negative padding is not a keep-out.** The passes still run the pass
+extension off the faced area on every side, and at an angle the turns
+further. Held back 5 mm at the front, at 30° the turns that leave by the
+front take the tool's centre to y −5.11, past the stock's front edge: the
+cutter sweeps all of the strip held back. Along X a negative left or right
+padding does the same through that side. So a negative padding faces less
+of a side; it does not keep the tool off a fence or a clamp standing there,
+and the help, the app's page and the job file's page say so. Keeping the tool
+off a side would need the passes not to run off it, the turns all on the
+other sides, and is not done.
+
 ## What is not solved
 
 - **At an angle the turns stand further off.** Level ends mean the shorter

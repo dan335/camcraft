@@ -3,9 +3,13 @@
 //!
 //! # From the stock, not the model
 //!
-//! What is faced is the stock's footprint, grown by the stock offset, and nothing
-//! of the model: every pass is a straight line across it, so nothing here needs
-//! the part's geometry. Its bottom is the model's top unless another is asked
+//! What is faced is the stock's footprint, grown by the stock offset all round
+//! and by each side's padding on that side ([`faced_area`]), and nothing of the
+//! model: every pass is a straight line across it, so nothing here needs the
+//! part's geometry. A padding below nought faces less of its side, the passes
+//! still running the pass extension past it, so it keeps the tool off nothing
+//! standing there; one that leaves nothing across X or Y is refused, saying
+//! which. Its bottom is the model's top unless another is asked
 //! for; one asked for lower cuts into the part, and the verifier says so.
 //!
 //! # Coverage
@@ -47,11 +51,95 @@ use crate::strategy::planar::{PlanarReport, levels};
 use crate::strategy::{StrategyError, check};
 use glam::{DVec2, DVec3, dvec2, dvec3};
 
+/// How much further than the stock offset is faced past each side of the
+/// stock's footprint, in the setup's X and Y, in millimetres: below nought,
+/// that much less.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Padding {
+    /// Past its left side, −X.
+    pub left: f64,
+    /// Past its right side, +X.
+    pub right: f64,
+    /// Past its front, −Y.
+    pub front: f64,
+    /// Past its back, +Y.
+    pub back: f64,
+}
+
+/// Padding that leaves nothing of the stock to face across one of its axes.
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+#[error(
+    "the padding on the {low} and {high}, {low_padding} and {high_padding} mm, with the stock \
+     offset of {stock_offset} mm, leave nothing of the stock's {size:.3} mm across {axis} to face"
+)]
+pub struct NothingToFace {
+    /// The axis, `X` or `Y`.
+    pub axis: &'static str,
+    /// Its low side's name, `left` or `front`.
+    pub low: &'static str,
+    /// Its high side's name, `right` or `back`.
+    pub high: &'static str,
+    /// The padding asked on the low side.
+    pub low_padding: f64,
+    /// The padding asked on the high side.
+    pub high_padding: f64,
+    /// The stock offset, all round.
+    pub stock_offset: f64,
+    /// The stock's footprint across that axis.
+    pub size: f64,
+}
+
+/// The area faced, lower and upper corner: the stock's `footprint` grown by
+/// `stock_offset` all round and by each side's `padding` on that side; refused
+/// where that leaves nothing across X or Y.
+pub fn faced_area(
+    (lo, hi): (DVec2, DVec2),
+    stock_offset: f64,
+    padding: &Padding,
+) -> Result<(DVec2, DVec2), StrategyError> {
+    let low = lo - DVec2::splat(stock_offset) - dvec2(padding.left, padding.front);
+    let high = hi + DVec2::splat(stock_offset) + dvec2(padding.right, padding.back);
+    for (axis, low_side, high_side, a, b, size, left) in [
+        (
+            "X",
+            "left",
+            "right",
+            padding.left,
+            padding.right,
+            hi.x - lo.x,
+            high.x - low.x,
+        ),
+        (
+            "Y",
+            "front",
+            "back",
+            padding.front,
+            padding.back,
+            hi.y - lo.y,
+            high.y - low.y,
+        ),
+    ] {
+        if left.is_nan() || left <= 0.0 {
+            return Err(Box::new(NothingToFace {
+                axis,
+                low: low_side,
+                high: high_side,
+                low_padding: a,
+                high_padding: b,
+                stock_offset,
+                size,
+            })
+            .into());
+        }
+    }
+    Ok((low, high))
+}
+
 /// How to face.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FaceParams {
-    /// The area faced, lower and upper corner: the stock's footprint and its
-    /// offset.
+    /// The area faced, lower and upper corner: the stock's footprint, its
+    /// offset and its padding ([`faced_area`]).
     pub area: (DVec2, DVec2),
     /// Pass direction in radians; zero runs along +X.
     pub angle: f64,

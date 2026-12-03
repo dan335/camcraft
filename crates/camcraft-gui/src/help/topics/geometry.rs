@@ -23,6 +23,14 @@ topics! {
     STOCK_OFFSET: "Stock offset",
         "How far past the stock's edges facing reaches, so the edges are faced clean.",
         Figure::Facing(Facing::StockOffset);
+    PADDING_LEFT: "Left padding",
+        "How much more past the stock's left side (−X) is faced, on top of the stock offset; negative faces less. Passes still run the pass extension past it.";
+    PADDING_RIGHT: "Right padding",
+        "How much more past the stock's right side (+X) is faced, on top of the stock offset; negative faces less. Passes still run the pass extension past it.";
+    PADDING_FRONT: "Front padding",
+        "How much more past the stock's front (−Y) is faced, on top of the stock offset; negative faces less. Passes still run the pass extension past it.";
+    PADDING_BACK: "Back padding",
+        "How much more past the stock's back (+Y) is faced, on top of the stock offset; negative faces less. Passes still run the pass extension past it.";
     REST_MACHINING: "Rest machining",
         "Clears only what the operations before it in the setup left: rough with a big tool, then follow with a smaller one.";
     IGNORE_LESS_THAN: "Ignore stock less than",
