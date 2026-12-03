@@ -53,10 +53,11 @@ the same notes at more length.
   ([decision 0075](docs/decisions/0075-nc-programs.md)).
 - **Facing can be padded on each side.** A Face operation's Geometry tab has
   *Left*, *Right*, *Front* and *Back padding* under the stock offset: how
-  much more past that side of the stock is faced, or, negative, how much
-  less. The passes still run the pass extension past the faced area on
-  every side, so a negative padding does not keep the tool off a fence or a
-  clamp. Each can be a formula, as the stock offset can. Padding that leaves nothing to face is
+  much more past that side of the stock is faced, or, negative, how much of
+  that side is left standing, as beside a fence or a clamp: the cutter goes
+  to it and no further, the passes stopping a radius short of it and the
+  edge cut clean along it, a corner between two such sides keeping a fillet
+  of the tool's radius. Each can be a formula, as the stock offset can. Padding that leaves nothing to face is
   refused, saying which sides. In a job file they are `padding_left`,
   `padding_right`, `padding_front` and `padding_back`, nought unless given,
   so every job already saved faces what it did

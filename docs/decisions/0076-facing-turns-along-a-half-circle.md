@@ -117,7 +117,12 @@ The stepover's own engagement is 120° (4.5 of 6 mm). Along X no turn is
 engaged more than a straight pass. At 45° the most a turn is engaged is
 1.2° past the most of any straight pass. Nothing comes near a slot's
 180°, and a turn takes at most a third of the material a millimetre that a
-straight pass does.
+straight pass does. A run test holds it, on a plate faced both ways along X
+and at 30° and 45°, as the simulated material reads it
+(`run::tests::a_facing_turn_loads_the_tool_no_more_than_a_pass`): no turn
+takes more material a millimetre than the most any straight pass does, and
+no move is engaged more than 15° past the most of the same facing cut one
+way.
 
 **Where a straight pass is engaged more.** At 30° a straight pass meets
 132.8°, 14° more than the most before (118.8°). It is each pass that runs
@@ -154,8 +159,8 @@ faces and the app draws). Nought on every side unless given, and left out
 of a job file when nought, so every job already written faces what it faced:
 no held program moved, and the record of format 1's defaults is recorded
 anew with the four keys (a setting whose default cuts as files did without
-it: no new format, `job/migrate.rs`). A padding may be negative, to face
-less of a side; one that leaves nothing across X or Y is refused, naming the
+it: no new format, `job/migrate.rs`). A padding may be negative, to hold a
+side (below); one that leaves nothing across X or Y is refused, naming the
 axis, its two sides, their paddings, the stock offset and the stock's size.
 Each is a row on the Geometry tab under the stock offset, and can be a
 formula as the stock offset can. The pass extension, the turns and the
@@ -163,8 +168,8 @@ coverage rule work on the padded area as on any other: the coverage test
 runs every angle, stepover and extension on two unequally padded areas too,
 one held back on one side.
 
-**Measured.** The same board as above (stock −5 to 105 in X, −5 to 65 in
-Y), padded 10 mm on the right and −5 mm at the front, nought elsewhere;
+**Measured, as first built, before held sides.** The same board as above
+(stock −5 to 105 in X, −5 to 65 in Y), padded 10 mm on the right and −5 mm at the front, nought elsewhere;
 posted with `camcraft job --out`, all checks passing; the tool's centre at
 the faced level read back from the programs. Along X it runs from −8.05 to
 118.05 and from 0 to 65: the extension, 3.05, past the left side and past
@@ -172,16 +177,86 @@ the right padding (115), and the outermost passes at y 0, 5 mm in from the
 stock's front, and at its back. At 30° it reaches 4.17 mm past the padded area in X and
 5.11 mm in Y, as unpadded passes at 30° do (above).
 
-**A negative padding is not a keep-out.** The passes still run the pass
-extension off the faced area on every side, and at an angle the turns
-further. Held back 5 mm at the front, at 30° the turns that leave by the
-front take the tool's centre to y −5.11, past the stock's front edge: the
-cutter sweeps all of the strip held back. Along X a negative left or right
-padding does the same through that side. So a negative padding faces less
-of a side; it does not keep the tool off a fence or a clamp standing there,
-and the help, the app's page and the job file's page say so. Keeping the tool
-off a side would need the passes not to run off it, the turns all on the
-other sides, and is not done.
+**First built, a negative padding was not a keep-out.** The passes still
+ran the pass extension off the faced area on every side, and at an angle the
+turns further: held back 5 mm at the front, at 30° the turns that left by
+the front took the tool's centre to y −5.11, past the stock's front edge, so
+the cutter swept all of the strip held back.
+
+## Held sides, 2026-12-02
+
+The owner decided it the same day: on a side with negative padding the
+cutter never goes past the faced area's edge on that side; what is held back
+stays standing, whatever the passes' angle.
+
+**The rule** (`strategy/face.rs`'s module doc, *Held sides*). A side padded
+below nought is held, the others free, and on the free sides nothing
+changes. The tool's centre keeps a radius in from each held side. The passes
+span the area a radius in from each held side, so one running along a held
+side is a radius in from it, and each is cut off where it comes a radius
+from a held side it crosses. Two neighbours that end on a held side, or
+whose half circle or level ends would cross one, are joined straight across
+at the cutting feed, role Cut: where both end on the held side that runs
+along it, a radius in, cutting its edge; where one ends on a held side and
+the other on a free one, at a corner, the straight line between their ends,
+which stays where the centre may go because that region is convex. A corner
+between two held sides keeps a fillet of the tool's radius. Two held sides
+nearer than the tool is wide are refused, saying which to free.
+
+**A cut along each held side the passes cross.** Joined two by two, the
+passes meet a held side they cross in pairs, so the straight joins along it
+cover only every other gap; between two passes not joined there the cutter
+falls short of the edge. With these cuts taken out, the coverage test below
+fails in 216 of its 240 cases, a point up to 9.49 mm from any cut against a
+5 mm radius (30°, front held, stepover 10). So each level ends with a cut
+along each such side, a radius in from it, from end to end, run the
+extension past each free side it meets and to the corner's fillet at a held
+one, cut one way on the hand climbing or conventional asks, both ways from
+the end off the stock. They come last: first, each would be a full-width
+slot, 180° engaged, the whole length of the side; last, each takes only what
+the passes left at the edge. A side the passes run along needs none: the
+outermost pass is that cut.
+
+**Entering.** A level starts where a pass ends on a free side, the tool
+coming down off the stock: the start the alternation of levels asks if it is
+free, else its other end, else either end of the other outermost pass. Where
+no pass ends on a free side, as with left and right held and the passes
+along X, or all four held, it starts in material, and the linker's own rule
+for a pass starting in material ramps into it along the pass, back and
+forth at the ramp angle and the ramp feed; it plunges only where a pass is
+shorter than twice the tolerance or would take more than 1000 legs of ramp,
+which a facing pass across a stock is not. The cuts along held sides could
+start a level off the stock even there, but first they are full-width slots,
+as above, so the ramp is taken.
+
+**Held to it.** The coverage test (`a_held_side_is_cut_to_its_edge_and_no_further`)
+runs front held, left and right held, left and front held, and all four, at
+0°, 30°, 45°, 90° and 120°, stepovers 6, 9 and 10 of a 10 mm tool,
+extensions 2.5 and 5.05, both ways and climbing: every point of the area is
+within the radius of a cut but those in a held corner's fillet, and no point
+of the stock beyond a held edge, three radii out and three radii past each
+end, is. Another holds that each level starts off the stock where it can,
+and that held sides nearer than the tool are refused.
+
+**Measured.** The same board, a 6 mm flat, stepover 4.5, extension 3.05,
+posted with `camcraft job --out`; from the programs, the nearest the
+cutter's edge comes to each held edge of the faced area, and whether the
+cutter's centre comes within its radius of the stock beyond it:
+
+| Held | Passes | Enters | Nearest to each held edge | Stock beyond |
+|---|---|---|---|---|
+| front −5 | along X | off the stock past the free left side | 0.0000 mm | untouched, 1100 mm³ |
+| front −5 | 30° | off the stock past the free right side | 0.0000 mm | untouched, 1100 mm³ |
+| left and right −5 | along X | in material, ramped in along the first pass, Z24 to Z20 over 114 mm at the ramp feed | 0.0000 mm each | untouched, 700 mm³ each |
+| all four −5 | along X | in material, ramped in likewise | 0.0000 mm each | untouched, 700 and 1100 mm³ |
+
+The posted program's coordinates are to a thousandth, so the cutter may
+stand up to half a micron either side of an edge. All four setups pass every
+check. The stock left past a held edge is outside the part, so the check of
+stock left over the part says nothing of it; with all four held, the faced
+area is the part's own footprint, and the four corner fillets over the part
+are a note (CC206, 2,033 columns left more than 1 mm above the part, "where
+the cutter could not reach"), which fails nothing.
 
 ## What is not solved
 

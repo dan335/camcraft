@@ -6,11 +6,38 @@
 //! What is faced is the stock's footprint, grown by the stock offset all round
 //! and by each side's padding on that side ([`faced_area`]), and nothing of the
 //! model: every pass is a straight line across it, so nothing here needs the
-//! part's geometry. A padding below nought faces less of its side, the passes
-//! still running the pass extension past it, so it keeps the tool off nothing
-//! standing there; one that leaves nothing across X or Y is refused, saying
-//! which. Its bottom is the model's top unless another is asked
-//! for; one asked for lower cuts into the part, and the verifier says so.
+//! part's geometry. Padding that leaves nothing across X or Y is refused,
+//! saying which. Its bottom is the model's top unless another is asked for;
+//! one asked for lower cuts into the part, and the verifier says so.
+//!
+//! # Held sides
+//!
+//! A side padded below nought is held: the cutter goes to the area's edge
+//! there and no further, so what the padding holds back stays standing, as
+//! beside a fence or a clamp, whatever the passes' angle. The tool's centre
+//! keeps a radius in from each held side ([`Keep`]); the other sides are free,
+//! and everything below holds on them as it does without padding.
+//!
+//! - The passes span the area a radius in from each held side, so one running
+//!   along a held side is a radius in from it, and each is cut off where it
+//!   comes a radius from a held side it crosses.
+//! - Two neighbours that end on a held side, or whose half circle or level
+//!   ends would cross one, are joined straight across, which stays where the
+//!   centre may go as that is convex: along a held side, that cuts its edge.
+//!   Joined so only every other gap between passes, a held side the passes
+//!   cross is then cut along, a radius in from it, end to end, past each free
+//!   side it meets by the extension: without it a cusp is left between passes
+//!   that are not joined there.
+//! - A corner between two held sides keeps a fillet of the tool's radius,
+//!   which no cutter of it can reach.
+//! - A level starts where a pass ends on a free side, the tool coming down
+//!   off the stock, the first of: the start the levels' alternation asks,
+//!   its other end, the other outermost pass's either end. Where no pass ends
+//!   on a free side, as along X with left and right held, it starts as asked,
+//!   in material, and the linker ramps into it along the pass. The cuts along
+//!   held sides come last, so each takes what the passes left at its edge
+//!   rather than a full slot.
+//! - Two held sides nearer than the tool is wide are refused.
 //!
 //! # Coverage
 //!
@@ -53,7 +80,7 @@ use glam::{DVec2, DVec3, dvec2, dvec3};
 
 /// How much further than the stock offset is faced past each side of the
 /// stock's footprint, in the setup's X and Y, in millimetres: below nought,
-/// that much less.
+/// that much less, the side held ([`Held`]).
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Padding {
     /// Past its left side, −X.
@@ -160,6 +187,124 @@ pub struct FaceParams {
     pub clockwise: bool,
     /// Cutting feed, in mm/min.
     pub feed: f64,
+    /// The sides of the area the cutter goes no further than.
+    pub held: Held,
+}
+
+/// The sides of the faced area held: those padded below nought, which the
+/// cutter goes no further than, so what is held back stays standing.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Held {
+    /// Its left side, −X.
+    pub left: bool,
+    /// Its right side, +X.
+    pub right: bool,
+    /// Its front, −Y.
+    pub front: bool,
+    /// Its back, +Y.
+    pub back: bool,
+}
+
+impl Held {
+    /// The sides `padding` puts below nought.
+    pub fn of(padding: &Padding) -> Self {
+        Held {
+            left: padding.left < 0.0,
+            right: padding.right < 0.0,
+            front: padding.front < 0.0,
+            back: padding.back < 0.0,
+        }
+    }
+
+    /// Whether any side is held.
+    pub fn any(&self) -> bool {
+        self.left || self.right || self.front || self.back
+    }
+}
+
+/// An area too narrow between two held sides for the tool to face it while
+/// going past neither.
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+#[error(
+    "the faced area is {width:.3} mm across {axis}, less than the tool's {diameter:.3} mm, and \
+     both its {low} and {high} are held by negative padding: the tool cannot face between them \
+     without cutting past one; free one of them"
+)]
+pub struct HeldTooNarrow {
+    /// The axis, `X` or `Y`.
+    pub axis: &'static str,
+    /// Its low side's name, `left` or `front`.
+    pub low: &'static str,
+    /// Its high side's name, `right` or `back`.
+    pub high: &'static str,
+    /// The faced area across that axis.
+    pub width: f64,
+    /// The tool's diameter.
+    pub diameter: f64,
+}
+
+/// Where the tool's centre may go, seen from above: a radius in from each held
+/// side of the area, anywhere past a free one.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Keep {
+    lo: DVec2,
+    hi: DVec2,
+}
+
+impl Keep {
+    fn of(params: &FaceParams) -> Self {
+        let (lo, hi) = params.area;
+        let (r, h) = (params.radius, params.held);
+        let side = |held: bool, at: f64, free: f64| if held { at } else { free };
+        Keep {
+            lo: dvec2(
+                side(h.left, lo.x + r, f64::NEG_INFINITY),
+                side(h.front, lo.y + r, f64::NEG_INFINITY),
+            ),
+            hi: dvec2(
+                side(h.right, hi.x - r, f64::INFINITY),
+                side(h.back, hi.y - r, f64::INFINITY),
+            ),
+        }
+    }
+
+    /// The stretch of the line `p·v = c`, as `p·u`, where the centre may go:
+    /// `None` where it may go nowhere on it.
+    fn along(&self, u: DVec2, v: DVec2, c: f64) -> Option<(f64, f64)> {
+        let (mut a, mut b) = (f64::NEG_INFINITY, f64::INFINITY);
+        for (du, dv, low, high) in [
+            (u.x, v.x, self.lo.x, self.hi.x),
+            (u.y, v.y, self.lo.y, self.hi.y),
+        ] {
+            let at = dv * c;
+            if du.abs() < 1e-12 {
+                if at < low - 1e-9 || at > high + 1e-9 {
+                    return None;
+                }
+                continue;
+            }
+            let (t0, t1) = ((low - at) / du, (high - at) / du);
+            let (t0, t1) = if du > 0.0 { (t0, t1) } else { (t1, t0) };
+            a = a.max(t0);
+            b = b.min(t1);
+        }
+        (a <= b + 1e-9).then_some((a, b.max(a)))
+    }
+
+    /// Whether the half circle about `centre` of `radius`, bulging towards the
+    /// unit `ahead`, stays where the centre may go.
+    fn holds_half_circle(&self, centre: DVec2, radius: f64, ahead: DVec2) -> bool {
+        // The farthest the half disc's directions reach along each axis: all
+        // the way where the axis is on the bulging side, else only as far as
+        // its two ends, square to `ahead`.
+        let reach = |towards: f64, square: f64| if towards >= 0.0 { 1.0 } else { square.abs() };
+        let (most_x, least_x) = (reach(ahead.x, ahead.y), reach(-ahead.x, ahead.y));
+        let (most_y, least_y) = (reach(ahead.y, ahead.x), reach(-ahead.y, ahead.x));
+        centre.x - radius * least_x >= self.lo.x - 1e-9
+            && centre.x + radius * most_x <= self.hi.x + 1e-9
+            && centre.y - radius * least_y >= self.lo.y - 1e-9
+            && centre.y + radius * most_y <= self.hi.y + 1e-9
+    }
 }
 
 /// The levels facing cuts at.
@@ -196,7 +341,7 @@ pub fn face(params: &FaceParams) -> Result<(Toolpath, PlanarReport), StrategyErr
     let mut report = PlanarReport::default();
     let asked = params.levels;
     let zs = levels(asked.top, asked.bottom, asked.stepdown);
-    let lines = passes(params);
+    let lines = passes(params)?;
     if zs.is_empty() {
         report.too_shallow = 1;
         return Ok((Toolpath::new(), report));
@@ -209,27 +354,34 @@ pub fn face(params: &FaceParams) -> Result<(Toolpath, PlanarReport), StrategyErr
     report.levels = zs.len() as u64;
 
     let (u, v) = frame(params.angle);
+    let keep = Keep::of(params);
     let point = |along: f64, line: &Line| u * along + v * line.across;
     let both_ways = params.direction == FaceDirection::BothWays;
+    let edges = edges(params, &keep, u);
     let mut path = Toolpath::new();
     // Both ways alternates at the end of every pass, from one level into the
-    // next too, so each level starts where the one above finished.
+    // next too, so each level starts where the one above finished, unless
+    // that is on a held side and another start is not.
     let mut turn = 0usize;
     for (k, &z) in zs.iter().enumerate() {
-        let ascending = k % 2 == 0;
+        let (ascending, first_forward) = if both_ways {
+            level_start(&lines, k % 2 == 0, turn.is_multiple_of(2))
+        } else {
+            (k % 2 == 0, true)
+        };
         let order: Vec<&Line> = if ascending {
             lines.iter().collect()
         } else {
             lines.iter().rev().collect()
         };
-        // Whether the pass before turned into this one, and so is at its start.
-        let mut turned = false;
+        // Whether the pass before joined this one, and so is at its start.
+        let mut joined = false;
         for (n, &line) in order.iter().enumerate() {
             // Going +u, the tool's right is -v; the side not yet cut is the
             // one the next passes are toward, +v while they ascend. Climbing
             // with a clockwise spindle has it on the right.
             let forward = match params.direction {
-                FaceDirection::BothWays => turn.is_multiple_of(2),
+                FaceDirection::BothWays => first_forward != (n % 2 == 1),
                 FaceDirection::Climb => params.clockwise != ascending,
                 FaceDirection::Conventional => params.clockwise == ascending,
             };
@@ -240,13 +392,14 @@ pub fn face(params: &FaceParams) -> Result<(Toolpath, PlanarReport), StrategyErr
                 (line.reach.1, line.reach.0)
             };
             let next = order.get(n + 1).filter(|_| both_ways);
-            // Both ways, a pass ends where it turns into the next, level with
-            // it; the last of a level, and every pass cut one way, runs on the
-            // full extension.
-            let end = next.map_or(free_end, |next| turn_at(line, next, forward));
-            // Unless the pass before turned into this one, the linker brings
-            // the tool: onto each level, and to every pass cut one way.
-            if !turned {
+            // Both ways, a pass ends where it joins the next; the last of a
+            // level, and every pass cut one way, runs on the full extension,
+            // or as far as a held side lets it.
+            let join = next.map(|next| join(line, next, forward, &keep, (u, v)));
+            let end = join.map_or(free_end, |j| j.end);
+            // Unless the pass before joined this one, the linker brings the
+            // tool: onto each level, and to every pass cut one way.
+            if !joined {
                 path.link_to(
                     at(point(start, line), z),
                     params.feed,
@@ -255,8 +408,12 @@ pub fn face(params: &FaceParams) -> Result<(Toolpath, PlanarReport), StrategyErr
             }
             path.feed_to(at(point(end, line), z), MoveRole::Cut, params.feed)?;
             report.passes += 1;
-            turned = next.is_some();
-            if let Some(next) = next {
+            joined = next.is_some();
+            let (Some(next), Some(join)) = (next, join) else {
+                continue;
+            };
+            let onto = at(point(join.next_start, next), z);
+            if join.round {
                 // A half circle from this pass's end to the next one's start,
                 // tangent to both, bulging on the way this pass went.
                 let ahead = if forward { u } else { -u };
@@ -268,22 +425,191 @@ pub fn face(params: &FaceParams) -> Result<(Toolpath, PlanarReport), StrategyErr
                     axis: DVec3::Z,
                     sweep,
                 };
-                path.arc_to(at(point(end, next), z), arc, MoveRole::Cut, params.feed)?;
+                path.arc_to(onto, arc, MoveRole::Cut, params.feed)?;
+            } else {
+                // Straight across, where the centre may go: along a held side
+                // a radius in from it, cutting its edge clean.
+                path.feed_to(onto, MoveRole::Cut, params.feed)?;
             }
+        }
+        // Each held side the passes cross, cut along a radius in from it, so
+        // its edge is cut clean between every two passes, not only those
+        // joined along it.
+        let mut left: Vec<&Edge> = edges.iter().collect();
+        while let Some((i, (from, to))) = next_edge(&left, path.end(), params) {
+            left.swap_remove(i);
+            path.link_to(at(from, z), params.feed, pass_facts(params, z))?;
+            path.feed_to(at(to, z), MoveRole::Cut, params.feed)?;
+            report.passes += 1;
         }
     }
     Ok((path, report))
 }
 
-/// Where a pass going +u when `forward`, else -u, turns into `next`, along
-/// them: where the one of the two that reaches farther that way may end
-/// ([`Line::turn`]).
-fn turn_at(line: &Line, next: &Line, forward: bool) -> f64 {
-    if forward {
-        line.turn.1.max(next.turn.1)
+/// How a level cut both ways starts: ascending or not, its first pass forward
+/// or not. The `ascending` and `forward` asked for, unless its first pass
+/// would start on a held side, the tool coming down in material, and another
+/// start would not; then the first of those.
+fn level_start(lines: &[Line], ascending: bool, forward: bool) -> (bool, bool) {
+    let free_start = |asc: bool, fwd: bool| {
+        let first = if asc { lines.first() } else { lines.last() };
+        first.is_some_and(|l| !if fwd { l.reach_held.0 } else { l.reach_held.1 })
+    };
+    [
+        (ascending, forward),
+        (ascending, !forward),
+        (!ascending, forward),
+        (!ascending, !forward),
+    ]
+    .into_iter()
+    .find(|&(a, f)| free_start(a, f))
+    .unwrap_or((ascending, forward))
+}
+
+/// How a pass joins the next: where along it the pass ends, where along the
+/// next it starts, and whether along a half circle.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Join {
+    end: f64,
+    next_start: f64,
+    round: bool,
+}
+
+/// How a pass going +u when `forward`, else −u, joins `next`. Where neither
+/// ends on a held side, along a half circle where both are level with the one
+/// of the two that reaches farther that way ([`Line::turn`]), where that and
+/// the half circle stay where the centre may go; otherwise each ends where it
+/// may and the tool goes straight across, which stays there too, as it is
+/// convex.
+fn join(line: &Line, next: &Line, forward: bool, keep: &Keep, (u, v): (DVec2, DVec2)) -> Join {
+    let (own, theirs, held) = if forward {
+        (
+            line.turn.1,
+            next.turn.1,
+            line.turn_held.1 || next.turn_held.1,
+        )
     } else {
-        line.turn.0.min(next.turn.0)
+        (
+            line.turn.0,
+            next.turn.0,
+            line.turn_held.0 || next.turn_held.0,
+        )
+    };
+    if !held {
+        let level = if forward {
+            own.max(theirs)
+        } else {
+            own.min(theirs)
+        };
+        let on = |l: &Line| level >= l.keep.0 - 1e-9 && level <= l.keep.1 + 1e-9;
+        let centre = u * level + v * (line.across + next.across) / 2.0;
+        let radius = (next.across - line.across).abs() / 2.0;
+        let ahead = if forward { u } else { -u };
+        if on(line) && on(next) && keep.holds_half_circle(centre, radius, ahead) {
+            return Join {
+                end: level,
+                next_start: level,
+                round: true,
+            };
+        }
     }
+    Join {
+        end: own,
+        next_start: theirs,
+        round: false,
+    }
+}
+
+/// A held side the passes cross, cut along a radius in from it: its two ends,
+/// whether the tool comes and goes off the stock at each (past a free side),
+/// and the way out of the area across it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Edge {
+    ends: (DVec2, DVec2),
+    free: (bool, bool),
+    out: DVec2,
+}
+
+/// The held sides the passes cross, each cut along where the centre may go a
+/// radius in from it, run the extension past each free side it meets and to
+/// where the centre may go at each held one. A held side the passes run along
+/// is cut by the outermost of them.
+fn edges(params: &FaceParams, keep: &Keep, u: DVec2) -> Vec<Edge> {
+    let (lo, hi) = params.area;
+    let (h, e) = (params.held, params.extension);
+    // Along X, across from front to back, and along Y, from left to right.
+    let span =
+        |held_lo: bool, keep_lo: f64, free_lo: f64, held_hi: bool, keep_hi: f64, free_hi: f64| {
+            let a = if held_lo { keep_lo } else { free_lo };
+            let b = if held_hi { keep_hi } else { free_hi };
+            (a < b - 1e-9).then_some((a, b, !held_lo, !held_hi))
+        };
+    let along_y = span(h.front, keep.lo.y, lo.y - e, h.back, keep.hi.y, hi.y + e);
+    let along_x = span(h.left, keep.lo.x, lo.x - e, h.right, keep.hi.x, hi.x + e);
+    let mut out = Vec::new();
+    // A side along Y is crossed unless the passes run along Y.
+    if u.x.abs() > 1e-9
+        && let Some((a, b, fa, fb)) = along_y
+    {
+        for (held, x, way) in [(h.left, keep.lo.x, -1.0), (h.right, keep.hi.x, 1.0)] {
+            if held {
+                out.push(Edge {
+                    ends: (dvec2(x, a), dvec2(x, b)),
+                    free: (fa, fb),
+                    out: dvec2(way, 0.0),
+                });
+            }
+        }
+    }
+    if u.y.abs() > 1e-9
+        && let Some((a, b, fa, fb)) = along_x
+    {
+        for (held, y, way) in [(h.front, keep.lo.y, -1.0), (h.back, keep.hi.y, 1.0)] {
+            if held {
+                out.push(Edge {
+                    ends: (dvec2(a, y), dvec2(b, y)),
+                    free: (fa, fb),
+                    out: dvec2(0.0, way),
+                });
+            }
+        }
+    }
+    out
+}
+
+/// The next of `left` to cut after the tool's `here`, and which way: cut one
+/// way, with the side not yet cut, the held side's, on the hand climbing or
+/// conventional asks; both ways, from whichever end is off the stock, if
+/// either is, and is nearer. The one starting nearest, off the stock first.
+fn next_edge(
+    left: &[&Edge],
+    here: Option<DVec3>,
+    params: &FaceParams,
+) -> Option<(usize, (DVec2, DVec2))> {
+    let here = here.map_or(DVec2::ZERO, DVec3::truncate);
+    let ways = left.iter().enumerate().flat_map(|(i, e)| {
+        let forward = (e.ends.0, e.ends.1, e.free.0);
+        let back = (e.ends.1, e.ends.0, e.free.1);
+        let hand = |(a, b, _): &(DVec2, DVec2, bool)| {
+            // The side not yet cut, the edge's, on the tool's right?
+            let d = *b - *a;
+            dvec2(d.y, -d.x).dot(e.out) > 0.0
+        };
+        let wanted = match params.direction {
+            FaceDirection::BothWays => None,
+            d => Some((d == FaceDirection::Climb) == params.clockwise),
+        };
+        [forward, back]
+            .into_iter()
+            .filter(move |w| wanted.is_none_or(|right| hand(w) == right))
+            .map(move |w| (i, w))
+    });
+    ways.min_by(|(_, a), (_, b)| {
+        (!a.2)
+            .cmp(&!b.2)
+            .then(a.0.distance(here).total_cmp(&b.0.distance(here)))
+    })
+    .map(|(i, (a, b, _))| (i, (a, b)))
 }
 
 /// What a pass faced at level `z` is: open, at that level, and, cut one way,
@@ -331,16 +657,25 @@ struct Line {
     /// point of its strip, half the spacing either side of it, is within the
     /// tool's radius of it.
     turn: (f64, f64),
+    /// Where along it the centre may go ([`Keep`]): `reach` and `turn` are
+    /// kept to it.
+    keep: (f64, f64),
+    /// Whether each end of `reach` was cut off at a held side.
+    reach_held: (bool, bool),
+    /// Whether each end of `turn` was.
+    turn_held: (bool, bool),
 }
 
 /// Each pass's line, ordered across from -v to +v: spaced evenly from one edge
-/// of the area to the other, and running across the area grown by the
-/// extension, so each end is that far off it whichever side the pass leaves
-/// by; and where along it the pass may turn into a neighbour.
-fn passes(params: &FaceParams) -> Vec<Line> {
+/// of the area to the other, a radius in from a held one, and running across
+/// the area grown by the extension, so each end is that far off it whichever
+/// side the pass leaves by, or cut off a radius in from a held side; and where
+/// along it the pass may turn into a neighbour. Refused where two held sides
+/// are nearer than the tool is wide.
+fn passes(params: &FaceParams) -> Result<Vec<Line>, StrategyError> {
     let (lo, hi) = params.area;
     if !(hi.x > lo.x && hi.y > lo.y) {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     let (u, v) = frame(params.angle);
     let corners = |grow: f64| {
@@ -352,7 +687,21 @@ fn passes(params: &FaceParams) -> Vec<Line> {
             dvec2(lo.x, hi.y),
         ]
     };
-    let across: Vec<f64> = corners(0.0).iter().map(|c| c.dot(v)).collect();
+    let keep = Keep::of(params);
+    // The passes span what the centre must cover: the area, a radius in from
+    // each held side.
+    let spanned = if params.held.any() {
+        let (qlo, qhi) = inner(params)?;
+        [
+            dvec2(qlo.x, qlo.y),
+            dvec2(qhi.x, qlo.y),
+            dvec2(qhi.x, qhi.y),
+            dvec2(qlo.x, qhi.y),
+        ]
+    } else {
+        corners(0.0)
+    };
+    let across: Vec<f64> = spanned.iter().map(|c| c.dot(v)).collect();
     let (v0, v1) = across
         .iter()
         .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &c| {
@@ -372,7 +721,7 @@ fn passes(params: &FaceParams) -> Vec<Line> {
     let half = spacing / 2.0;
     let (area, grown) = (corners(0.0), corners(e));
     let turning = corners((e - half).max(0.0));
-    (0..=steps)
+    Ok((0..=steps)
         .filter_map(|i| {
             // The outermost exactly on the area's edges.
             let c = match i {
@@ -407,13 +756,52 @@ fn passes(params: &FaceParams) -> Vec<Line> {
             // With nothing found, which cannot be for a line across the area,
             // the full reach.
             let turn = if lo <= hi { (lo, hi) } else { reach };
-            Some(Line {
+            // Each kept to where the centre may go: cut off at a held side.
+            let (a, b) = keep.along(u, v, c)?;
+            let kept = |(p, q): (f64, f64)| ((p.max(a), q.min(b)), (p < a, q > b));
+            let ((reach, reach_held), (turn, turn_held)) = (kept(reach), kept(turn));
+            // A line a held side leaves no length of, as one through a corner
+            // between two may, is left out: the sides' own cuts reach there.
+            (!params.held.any() || reach.1 - reach.0 > 1e-9).then_some(Line {
                 across: c,
                 reach,
                 turn,
+                keep: (a, b),
+                reach_held,
+                turn_held,
             })
         })
-        .collect()
+        .collect())
+}
+
+/// What the passes must span: the area, a radius in from each held side.
+/// Where one held side is less than a radius from the free side across from
+/// it, a pass a radius in from the held side alone covers all between; two
+/// held sides nearer than the tool is wide are refused.
+fn inner(params: &FaceParams) -> Result<(DVec2, DVec2), StrategyError> {
+    let (lo, hi) = params.area;
+    let (r, h) = (params.radius, params.held);
+    let axis = |name, low, high, (held_lo, held_hi): (bool, bool), a: f64, b: f64| {
+        let (p, q) = (
+            if held_lo { a + r } else { a },
+            if held_hi { b - r } else { b },
+        );
+        match (p <= q, held_lo, held_hi) {
+            (true, ..) => Ok((p, q)),
+            (false, true, true) => Err(StrategyError::from(Box::new(HeldTooNarrow {
+                axis: name,
+                low,
+                high,
+                width: b - a,
+                diameter: 2.0 * r,
+            }))),
+            (false, true, false) => Ok((p, p)),
+            (false, ..) => Ok((q, q)),
+        }
+    };
+    let (x0, x1) = axis("X", "left", "right", (h.left, h.right), lo.x, hi.x)?;
+    let (y0, y1) = axis("Y", "front", "back", (h.front, h.back), lo.y, hi.y)?;
+    Ok((dvec2(x0, y0), dvec2(x1, y1)))
 }
 
 /// Where the line `p·v = c` crosses the convex polygon `ring`, as the least and

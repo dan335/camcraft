@@ -433,6 +433,7 @@ pub(super) fn face_paths(
         direction,
         clockwise: work.clockwise(),
         feed: op.passes.feed,
+        held: Held::of(&padding),
     };
     let (path, report) = face(&params).map_err(in_op(op))?;
     if report.too_shallow > 0 {

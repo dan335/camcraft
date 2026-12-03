@@ -269,9 +269,9 @@ in it.
   part's silhouette or picked faces and edges) and whether a profile cuts
   outside, inside or on it. A facing's is the *Stock offset*, how far past the
   stock it faces all round, and under it *Left*, *Right*, *Front* and *Back
-  padding*, each how much more past that side (−X, +X, −Y, +Y), negative to
-  face less of it, the passes still running the pass extension past it; the
-  view draws what is faced, or says which padding leaves nothing. Choosing picked faces and edges with none picked
+  padding*, each how much more past that side (−X, +X, −Y, +Y); negative
+  leaves that much of the side standing, the cutter going to it and no
+  further; the view draws what is faced, or says which padding leaves nothing. Choosing picked faces and edges with none picked
   starts picking in the view at once: click faces, then **Done** or Esc; their
   cards' **Select in view…** picks more later. New operations start on the
   part's silhouette: parallel with the tool's centre on the boundary, adaptive and

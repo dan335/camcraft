@@ -1886,10 +1886,94 @@ fn facing_takes_the_stock_down_to_the_part() {
     assert_eq!(result.verify.gouged, 0);
 }
 
+/// Facing both ways, along X and at 30° and 45°, as the simulated material
+/// reads it: no turn takes more material a millimetre than the most any
+/// straight pass does, and no move is engaged more than 15° past the most the
+/// same facing cut one way is (decision 0076).
+#[test]
+fn a_facing_turn_loads_the_tool_no_more_than_a_pass() {
+    use crate::job::{FaceDirection, StockSpec};
+    use crate::path::toolpath::{MoveKind, MoveRole};
+    let plate = Body::derived(synthetic::plate_with_hole(20.0, 5.0, 4.0, 48));
+    let bodies: Bodies<'_> = [("dome", &plate)].into_iter().collect();
+    let threads = Threads::all().unwrap();
+    let mut job: Job = toml::from_str(JOB).unwrap();
+    job.setups[0].operations.retain(|op| op.name == "rough");
+    job.stocks[0].spec = StockSpec::AroundModels {
+        models: vec![],
+        margin: [10.0, 10.0, 2.0],
+        below: 0.0,
+    };
+    let tool = job.setups[0].operations[0].tool.clone().unwrap();
+    let spec = job.tools.get_mut(&tool).unwrap();
+    spec.flutes = Some(2);
+    spec.rpm = 18000;
+    let diameter = spec.diameter;
+    // The most an operation's tool is engaged on any cutting move, in degrees,
+    // and the most material a millimetre its straight moves and its arcs take.
+    let read = |angle: f64, direction: FaceDirection| {
+        let mut job = job.clone();
+        let op = &mut job.setups[0].operations[0];
+        op.strategy = StrategySpec::Face {
+            angle,
+            direction,
+            pass_extension: Some(diameter / 2.0 + 0.05),
+            stock_offset: 0.0,
+            padding_left: 0.0,
+            padding_right: 0.0,
+            padding_front: 0.0,
+            padding_back: 0.0,
+        };
+        op.passes.stock_to_leave = Default::default();
+        op.passes.stepover = 0.75 * diameter;
+        let result = run_setup_reading_chips(&job, 0, &bodies, &threads).unwrap();
+        assert!(
+            result.is_clean(),
+            "{angle}° {direction:?}: {:?}",
+            result.warnings()
+        );
+        let op = &result.operations[0];
+        let met = op.engagement.as_deref().unwrap();
+        let moves = op.path.moves();
+        let (mut arc, mut straight, mut turns) = (0.0f64, 0.0f64, 0.0f64);
+        for (k, w) in moves.windows(2).enumerate() {
+            let m = &w[1];
+            if m.role != MoveRole::Cut {
+                continue;
+            }
+            let got = met.met(k + 1);
+            arc = arc.max(f64::from(got.arc).to_degrees());
+            let (length, rate) = match m.kind {
+                MoveKind::Linear => (w[0].to.distance(m.to), &mut straight),
+                MoveKind::Arc(a) => (a.radius(w[0].to) * a.sweep.abs(), &mut turns),
+            };
+            if length > 1e-6 {
+                *rate = rate.max(f64::from(got.removed) / length);
+            }
+        }
+        (arc, straight, turns)
+    };
+    for angle in [0.0, 30.0, 45.0] {
+        let (arc, straight, turns) = read(angle, FaceDirection::BothWays);
+        let (one_way, ..) = read(angle, FaceDirection::Climb);
+        assert!(turns > 0.0, "{angle}°: no turn took anything");
+        assert!(
+            turns <= straight,
+            "{angle}°: a turn takes {turns:.3} mm³ a mm, a straight pass at most {straight:.3}"
+        );
+        assert!(
+            arc <= one_way + 15.0,
+            "{angle}°: engaged {arc:.1}°, one way at most {one_way:.1}°"
+        );
+    }
+}
+
 /// Facing padded 10 mm past the stock's right side and held back 5 mm from its
 /// front: the passes reach the extension past the right padding and the left
-/// side, the outermost runs 5 mm in from the front, and the tool takes the
-/// stock behind it; padding that meets across Y is refused, naming the sides.
+/// side, the outermost runs a radius in from where the facing is held, so the
+/// cutter goes to it and no further, the strip in front of it left standing
+/// without the run objecting; padding that meets across Y is refused, naming
+/// the sides.
 #[test]
 fn facing_is_padded_side_by_side() {
     use crate::job::{FaceDirection, StockSpec};
@@ -1940,12 +2024,15 @@ fn facing_is_padded_side_by_side() {
     }
     assert!((most_x - (40.0 + reach)).abs() < 1e-9, "{most_x}");
     assert!((least_x - (-30.0 - reach)).abs() < 1e-9, "{least_x}");
-    assert!((least_y - -25.0).abs() < 1e-9, "{least_y}");
+    assert!(
+        (least_y - (-25.0 + diameter / 2.0)).abs() < 1e-9,
+        "{least_y}"
+    );
     assert!((most_y - 30.0).abs() < 1e-9, "{most_y}");
-    // 60 across X, from 5 mm in from the front, less the tool's radius past the
-    // outermost pass, to the back, 3 deep, less the grid's edges.
+    // 60 across X, from 5 mm in from the front to the back, 3 deep, less the
+    // grid's edges: the strip in front left whole.
     let taken = op.sim.removed_mm3;
-    let want = 60.0 * (55.0 + diameter / 2.0) * 3.0;
+    let want = 60.0 * 55.0 * 3.0;
     assert!((taken - want).abs() < 400.0, "took {taken}, not {want}");
     assert!(result.is_clean(), "{:?}", result.warnings());
 

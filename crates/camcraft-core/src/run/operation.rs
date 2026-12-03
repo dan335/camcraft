@@ -42,7 +42,7 @@ use crate::strategy::adaptive::{
 };
 use crate::strategy::curve::Curve as Picked;
 use crate::strategy::drilling::{DrillParams, DrillReport, Hole, drill, holes, nearest_first};
-use crate::strategy::face::{FaceParams, LevelsAsked, Padding, face, faced_area};
+use crate::strategy::face::{FaceParams, Held, LevelsAsked, Padding, face, faced_area};
 use crate::strategy::flat::{FlatParams, flat_finish};
 use crate::strategy::grain_finish::{GrainFinishParams, Refused, grain_finish};
 use crate::strategy::lay::{LayParams, LayReport, follow};

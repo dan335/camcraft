@@ -105,6 +105,10 @@ pub enum StrategyError {
     /// its axes ([`face::faced_area`]).
     #[error(transparent)]
     NothingToFace(#[from] Box<face::NothingToFace>),
+    /// A facing held on two sides nearer than its tool is wide
+    /// ([`face::Held`]).
+    #[error(transparent)]
+    HeldTooNarrow(#[from] Box<face::HeldTooNarrow>),
     /// Something its own work holds to be impossible happened: a fault in
     /// camcraft, said rather than guessed past.
     #[error("a fault in camcraft's own work, which should not happen: {0}")]

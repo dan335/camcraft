@@ -17,6 +17,7 @@ fn params() -> FaceParams {
         direction: FaceDirection::BothWays,
         clockwise: true,
         feed: 1000.0,
+        held: Held::default(),
     }
 }
 
@@ -251,6 +252,247 @@ fn every_point_is_cut_at_any_angle() {
         "points left uncut:\n{}",
         missed.join("\n")
     );
+}
+
+/// The held sides of `area` as segments of its edge, with the way out of it.
+fn held_edges(held: Held, (lo, hi): (DVec2, DVec2)) -> Vec<(DVec2, DVec2, DVec2)> {
+    [
+        (
+            held.left,
+            dvec2(lo.x, lo.y),
+            dvec2(lo.x, hi.y),
+            dvec2(-1.0, 0.0),
+        ),
+        (
+            held.right,
+            dvec2(hi.x, lo.y),
+            dvec2(hi.x, hi.y),
+            dvec2(1.0, 0.0),
+        ),
+        (
+            held.front,
+            dvec2(lo.x, lo.y),
+            dvec2(hi.x, lo.y),
+            dvec2(0.0, -1.0),
+        ),
+        (
+            held.back,
+            dvec2(lo.x, hi.y),
+            dvec2(hi.x, hi.y),
+            dvec2(0.0, 1.0),
+        ),
+    ]
+    .into_iter()
+    .filter(|e| e.0)
+    .map(|(_, a, b, out)| (a, b, out))
+    .collect()
+}
+
+/// Whether `q`, in `area`, is in the fillet of the tool's radius `r` left in a
+/// corner between two held sides.
+fn in_a_held_corner(q: DVec2, held: Held, (lo, hi): (DVec2, DVec2), r: f64) -> bool {
+    [
+        (
+            held.left && held.front,
+            dvec2(lo.x + r, lo.y + r),
+            -1.0,
+            -1.0,
+        ),
+        (
+            held.right && held.front,
+            dvec2(hi.x - r, lo.y + r),
+            1.0,
+            -1.0,
+        ),
+        (held.right && held.back, dvec2(hi.x - r, hi.y - r), 1.0, 1.0),
+        (held.left && held.back, dvec2(lo.x + r, hi.y - r), -1.0, 1.0),
+    ]
+    .into_iter()
+    .any(|(both, c, sx, sy)| {
+        both && (q.x - c.x) * sx > 0.0 && (q.y - c.y) * sy > 0.0 && q.distance(c) > r - 1e-9
+    })
+}
+
+/// With sides held, every point of the area is within the tool's radius of a
+/// cut but those in the fillet a corner between two held sides keeps, and no
+/// point past a held side is: the cutter goes to its edge and no further, at
+/// any angle, with any stepover up to the tool's width and either extension.
+#[test]
+fn a_held_side_is_cut_to_its_edge_and_no_further() {
+    let area = (dvec2(0.0, 0.0), dvec2(40.0, 25.0));
+    let r = 5.0;
+    let none = Held::default();
+    let cases = [
+        Held {
+            front: true,
+            ..none
+        },
+        Held {
+            left: true,
+            right: true,
+            ..none
+        },
+        Held {
+            left: true,
+            front: true,
+            ..none
+        },
+        Held {
+            left: true,
+            right: true,
+            front: true,
+            back: true,
+        },
+    ];
+    let mut wrong = Vec::new();
+    for held in cases {
+        for angle in [0.0, 30.0, 45.0, 90.0, 120.0] {
+            for stepover in [6.0, 9.0, 10.0] {
+                for extension in [2.5, 5.05] {
+                    for direction in [FaceDirection::BothWays, FaceDirection::Climb] {
+                        let p = FaceParams {
+                            area,
+                            angle: f64::to_radians(angle),
+                            stepover,
+                            extension,
+                            held,
+                            direction,
+                            ..params()
+                        };
+                        let (path, _) = face(&p).unwrap();
+                        let say = format!("{held:?} {angle}° {stepover} {extension} {direction:?}");
+                        // Every point of the area cut, but a held corner's fillet.
+                        let (lo, hi) = area;
+                        let mut uncut = 0.0f64;
+                        for i in 0..=80 {
+                            for j in 0..=50 {
+                                let q = lo
+                                    + (hi - lo) * dvec2(f64::from(i) / 80.0, f64::from(j) / 50.0);
+                                if !in_a_held_corner(q, held, area, r) {
+                                    uncut = uncut.max(nearest(&path, q));
+                                }
+                            }
+                        }
+                        if uncut > r + 1e-9 {
+                            wrong.push(format!("{say}: a point {uncut:.3} from a cut"));
+                        }
+                        // Nothing past a held side: the stock there, from its
+                        // edge out three radii, all along it and three radii
+                        // past each end.
+                        for (a, b, out) in held_edges(held, area) {
+                            let along = (b - a).normalize();
+                            let mut closest = f64::INFINITY;
+                            for i in 0..=100 {
+                                for j in 1..=15 {
+                                    let s =
+                                        -3.0 * r + (a.distance(b) + 6.0 * r) * f64::from(i) / 100.0;
+                                    let q = a + along * s + out * (0.2 * f64::from(j));
+                                    closest = closest.min(nearest(&path, q));
+                                }
+                            }
+                            if closest < r - 1e-9 {
+                                wrong.push(format!(
+                                    "{say}: cuts {:.3} past a held side",
+                                    r - closest
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Held on one side, a level starts off the stock past a free side, whichever
+/// way it would otherwise have started; held all round, it starts where it
+/// must, on a held side, for the linker to ramp into.
+#[test]
+fn a_level_starts_off_the_stock_where_it_can() {
+    let none = Held::default();
+    for (angle, held) in [
+        (0.0, Held { left: true, ..none }),
+        (
+            0.0,
+            Held {
+                right: true,
+                ..none
+            },
+        ),
+        (
+            30.0,
+            Held {
+                front: true,
+                ..none
+            },
+        ),
+        (30.0, Held { back: true, ..none }),
+    ] {
+        let mut p = FaceParams {
+            angle: f64::to_radians(angle),
+            held,
+            ..params()
+        };
+        p.levels.stepdown = Some(1.0);
+        let (path, _) = face(&p).unwrap();
+        let (lo, hi) = p.area;
+        let starts: Vec<DVec3> = path
+            .pass_list()
+            .map(|pass| pass.join_moves.last().unwrap().to)
+            .collect();
+        // Each level's first pass, and every side's own cut, starts off the
+        // area past a free side.
+        for s in starts {
+            let off = s.x < lo.x || s.x > hi.x || s.y < lo.y || s.y > hi.y;
+            assert!(off, "{angle}° {held:?}: starts at {s}, on the stock");
+        }
+    }
+    let all = Held {
+        left: true,
+        right: true,
+        front: true,
+        back: true,
+    };
+    let p = FaceParams {
+        held: all,
+        ..params()
+    };
+    let (path, _) = face(&p).unwrap();
+    let first = path.moves().first().unwrap().to;
+    assert!(first.x >= 5.0 - 1e-9 && first.y >= 5.0 - 1e-9, "{first}");
+}
+
+/// Two held sides nearer than the tool is wide are refused, saying which.
+#[test]
+fn held_sides_nearer_than_the_tool_are_refused() {
+    let p = FaceParams {
+        area: (dvec2(0.0, 0.0), dvec2(100.0, 9.0)),
+        held: Held {
+            front: true,
+            back: true,
+            ..Held::default()
+        },
+        ..params()
+    };
+    let refused = face(&p).unwrap_err().to_string();
+    assert!(
+        refused.contains("front") && refused.contains("back"),
+        "{refused}"
+    );
+    // One held side less than a radius from the free side across from it:
+    // one pass, a radius in from the held side, covers all between.
+    let p = FaceParams {
+        area: (dvec2(0.0, 0.0), dvec2(100.0, 4.0)),
+        held: Held {
+            back: true,
+            ..Held::default()
+        },
+        ..p
+    };
+    let (path, report) = face(&p).unwrap();
+    assert_eq!(report.rings, 1);
+    assert!(path.moves().iter().all(|m| (m.to.y - -1.0).abs() < 1e-9));
 }
 
 /// The area faced is the footprint grown by the stock offset all round and by

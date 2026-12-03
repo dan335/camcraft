@@ -411,8 +411,9 @@ pub enum StrategySpec {
         #[serde(default, skip_serializing_if = "is_default")]
         stock_offset: f64,
         /// How much further past the stock's left side (−X) is faced, on top
-        /// of the stock offset, in millimetres: negative faces less of that
-        /// side. Nought unless set.
+        /// of the stock offset, in millimetres: negative leaves that much of
+        /// that side standing, the cutter going to it and no further. Nought
+        /// unless set.
         #[serde(default, skip_serializing_if = "is_default")]
         padding_left: f64,
         /// The same past its right side (+X).
