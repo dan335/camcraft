@@ -15,12 +15,24 @@ use camcraft_core::job::{Holder, HolderSegment, Machine, Motion};
 /// The built-in machines, by name: spindles that hold the bit in their own
 /// collet, by diameter, then tool changers, by taper. Each is named for what
 /// it is, and its description gives the spindle its figures are from as an
-/// example.
+/// example. Each has a fixed id made from its name
+/// ([`crate::library::system_id`]), so a job that took one follows it.
 pub fn builtin_machines() -> Vec<(&'static str, Machine)> {
+    let mut machines = spindles();
+    for (name, machine) in &mut machines {
+        machine.id = Some(crate::library::system_id(name));
+    }
+    machines
+}
+
+/// The built-in machines, as [`builtin_machines`] has them, but for their
+/// ids.
+fn spindles() -> Vec<(&'static str, Machine)> {
     vec![
         (
             "80 mm ER20 spindle",
             Machine {
+                id: None,
                 description: "an 80 mm water-cooled ER20 spindle, its nut and body, such as \
                               the GDK80, from whose drawing these are"
                     .into(),
@@ -80,6 +92,7 @@ fn iso30_4hp() -> Machine {
         upper_diameter: upper,
     };
     Machine {
+        id: None,
         description: "a 4 HP fan-cooled tool changer taking ISO30 holders, its body drawn \
                       above the holder, such as Avid CNC's AV40S, from whose published \
                       model these are"
@@ -108,6 +121,7 @@ fn iso30_4hp() -> Machine {
 /// A spindle whose tools sit in holders of their own.
 fn atc(spindle: &str) -> Machine {
     Machine {
+        id: None,
         description: format!("an automatic tool changer taking {spindle} holders"),
         spindle: spindle.into(),
         holders: true,

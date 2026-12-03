@@ -19,6 +19,13 @@ use crate::is_positive;
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ToolSpec {
+    /// Which tool of a tool library this is, where it is one: the same in the
+    /// library and in every job that took it from there, however it is renamed
+    /// or moved between folders, so the job's copy follows the library's tool
+    /// in the app. It decides nothing that is cut or posted, and the engine and
+    /// `camcraft job` never read it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     /// Shape.
     pub kind: ToolKind,
     /// Diameter in millimetres.
@@ -140,6 +147,7 @@ impl Default for ToolSpec {
     /// A 6 mm flat end mill: the commonest router cutter, and a sensible start.
     fn default() -> Self {
         Self {
+            id: None,
             kind: ToolKind::Flat,
             diameter: 6.0,
             corner: 0.0,
@@ -389,6 +397,26 @@ pub const DRILL_POINT: f64 = 118.0;
 pub const THREAD_PROFILE: f64 = 60.0;
 
 impl ToolSpec {
+    /// Whether it is `other` in everything but which library tool it is
+    /// ([`ToolSpec::id`]): what is cut and posted with it is the same.
+    pub fn same_but_id(&self, other: &Self) -> bool {
+        if self.id == other.id {
+            return self == other;
+        }
+        let mut mine = self.clone();
+        mine.id.clone_from(&other.id);
+        mine == *other
+    }
+
+    /// It, saying nothing of which library tool it is: as what is cut and
+    /// posted with it reads it.
+    pub fn without_id(&self) -> Self {
+        Self {
+            id: None,
+            ..self.clone()
+        }
+    }
+
     /// The radius of its corner, an expression's `tool_cornerRadius`: a ball's is
     /// half its diameter, a bullnose's its corner, any other's none.
     pub fn corner_radius(&self) -> f64 {

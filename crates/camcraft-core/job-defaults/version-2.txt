@@ -1,6 +1,6 @@
 # The defaults of job format 2
 
-What a job file of format 2 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 301 keys in all may be left out.
+What a job file of format 2 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 303 keys in all may be left out.
 
 Written by `CAMCRAFT_RECORD_DEFAULTS=1 cargo test -p camcraft-core --lib job::defaults`, and held to the code by that test. Never edited by hand: see `crates/camcraft-core/src/job/migrate.rs`.
 
@@ -399,11 +399,12 @@ The file:
     kind = "flat"
     diameter = 6.0
 
-Its keys: kind, diameter, corner, angle, tip_diameter, pitch, number, rpm, comment, flutes, flute_length, shoulder_length, shank_diameter, overall_length, stickout, material, vendor, product, holder, spindle, coolant, presets
+Its keys: id, kind, diameter, corner, angle, tip_diameter, pitch, number, rpm, comment, flutes, flute_length, shoulder_length, shank_diameter, overall_length, stickout, material, vendor, product, holder, spindle, coolant, presets
 
 Reads as:
 
 ToolSpec {
+    id: None,
     kind: Flat,
     diameter: 6.0,
     corner: 0.0,
@@ -509,11 +510,12 @@ The file:
 
     (nothing)
 
-Its keys: description, spindle, holders, nose, motion, fastest_feed
+Its keys: id, description, spindle, holders, nose, motion, fastest_feed
 
 Reads as:
 
 Machine {
+    id: None,
     description: "",
     spindle: "",
     holders: false,

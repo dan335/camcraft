@@ -150,7 +150,15 @@ fn what_is_written_decides_the_fingerprint() {
     let on_router = of(&changed, &dir);
     assert_ne!(on_router, first, "a machine");
     changed.machines.get_mut("router").unwrap().fastest_feed = Some(5000.0);
-    assert_ne!(of(&changed, &dir), on_router, "what the machine is");
+    let fast = of(&changed, &dir);
+    assert_ne!(fast, on_router, "what the machine is");
+
+    // Which library tool and machine each is: linked, a job is as it was
+    // posted.
+    changed.machines.get_mut("router").unwrap().id = Some("m-1".into());
+    let tool = changed.setups[0].operations[0].tool.clone().unwrap();
+    changed.tools.get_mut(&tool).unwrap().id = Some("t-1".into());
+    assert_eq!(of(&changed, &dir), fast, "linked to a library");
 
     // Whether it is written of its own accord, or recorded as posted, is not
     // what is written.

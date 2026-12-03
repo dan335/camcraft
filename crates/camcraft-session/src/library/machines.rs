@@ -1,10 +1,12 @@
 //! The per-user machine library: the person's own machines, as the tool
 //! library holds their tools.
 //!
-//! A machine is the same [`Machine`] a job keeps, so choosing one for a setup
-//! copies it into the job literally. A job keeps copies rather than links, as
-//! it does tools, so it still checks and times what it was verified with after
-//! the library changes ([decision 0055]).
+//! A machine is the same [`Machine`] a job keeps, so choosing one for an NC
+//! program puts it into the job literally, and the job's copy follows it in
+//! the app from then on, as a tool's does ([decision 0077]): each machine has
+//! an `id`, given when it is made in the app or when a job first uses it, and
+//! the built-in ones a fixed one. Two machines with one id in a file edited
+//! by hand: the later ones are read as having none ([`clear_repeated_ids`]).
 //!
 //! The file is `[machines.<name>]`, a table for each machine, the same table a
 //! job has. It lives beside the tool library, in the user's app-data folder
@@ -16,7 +18,7 @@
 //! ([`crate::builtin_machines`]) as the System machines, which cannot be
 //! changed, are copied out of to be changed, and are never saved here.
 //!
-//! [decision 0055]: ../../../../docs/decisions/0055-a-library-of-machines.md
+//! [decision 0077]: ../../../../docs/decisions/0077-jobs-follow-their-libraries.md
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -87,6 +89,24 @@ pub fn machine_library_path() -> Result<PathBuf, MachineLibraryError> {
         .ok_or(MachineLibraryError::NoHome)
 }
 
+/// Take the id off every machine of `machines` that has one an earlier one
+/// has, by name: a file edited by hand may give two machines one id, and
+/// which a job's copy is of is then not known, so the later ones are read as
+/// having none, never guessed at. Their names.
+pub fn clear_repeated_ids(machines: &mut BTreeMap<String, Machine>) -> Vec<String> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut cleared = Vec::new();
+    for (name, machine) in machines {
+        if let Some(id) = &machine.id
+            && !seen.insert(id.clone())
+        {
+            machine.id = None;
+            cleared.push(name.clone());
+        }
+    }
+    cleared
+}
+
 impl MachineLibrary {
     /// Read the library at `path`. A library that does not exist yet is empty.
     pub fn load(path: &Path) -> Result<Self, MachineLibraryError> {
@@ -144,6 +164,7 @@ mod tests {
 
     fn router() -> Machine {
         Machine {
+            id: Some("a1b2".into()),
             description: "a router".into(),
             spindle: "ER20".into(),
             holders: false,
@@ -193,6 +214,20 @@ mod tests {
         .unwrap();
         job.check_common().unwrap();
         assert_eq!(job.machines["my router"], lib.machines["my router"]);
+    }
+
+    /// Two machines with one id, as a file edited by hand may have: the later
+    /// one by name is read as having none, and said; the first keeps it.
+    #[test]
+    fn a_repeated_id_is_taken_off_the_later_machine() {
+        let mut machines = BTreeMap::new();
+        machines.insert("b router".to_string(), router());
+        machines.insert("a router".to_string(), router());
+        machines.insert("bare".to_string(), Machine::default());
+        assert_eq!(clear_repeated_ids(&mut machines), ["b router"]);
+        assert_eq!(machines["a router"].id.as_deref(), Some("a1b2"));
+        assert_eq!(machines["b router"].id, None);
+        assert!(clear_repeated_ids(&mut machines).is_empty());
     }
 
     /// A machine a job would refuse is not saved, and the library says which

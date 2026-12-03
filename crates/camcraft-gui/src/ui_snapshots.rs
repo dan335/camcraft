@@ -1255,6 +1255,7 @@ fn tool_manager() {
     };
     let shoot_manager = |manager: ToolManager, name: &str| shoot_tabs(manager, &[(name, None)]);
     let described = ToolSpec {
+        id: None,
         kind: ToolKind::Bullnose,
         diameter: 8.0,
         corner: 1.0,
@@ -1423,6 +1424,7 @@ fn machine_library() {
     // A router of the person's: its nose a trim router's, roughly, measured
     // with a ruler, and its motion started from a kind of machine.
     let router = Machine {
+        id: None,
         description: "4 by 4 ft hobby router, 1.25 hp trim router".into(),
         spindle: "1/4 in collet".into(),
         holders: false,

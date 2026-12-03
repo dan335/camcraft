@@ -4,7 +4,9 @@
 //! It is built here, not read from a file, and is never saved: the manager puts it
 //! into the library as the folder [`SYSTEM`] when it loads the user's tools, and
 //! [`super::Library::save`] takes it out again. It cannot be changed; a bit is
-//! copied into the person's own folders to be changed.
+//! copied into the person's own folders to be changed, as a tool of their own
+//! with an id of its own. Each bit's id is fixed, made from its name
+//! ([`super::system_id`]), so a job that took one follows it.
 //!
 //! The bits are inch bits, as sold for hobby routers. Up-cut, down-cut and
 //! compression bits are flat end mills, as tool makers' libraries have them;
@@ -15,7 +17,7 @@
 use camcraft_core::cutter::cutting::feed_for;
 use camcraft_core::job::{Preset, ToolKind, ToolMaterial, ToolSpec};
 
-use super::{Folder, MM_PER_INCH};
+use super::{Folder, MM_PER_INCH, system_id};
 use crate::checks::thousands;
 
 /// The System library's folder, at the top of the library.
@@ -342,6 +344,7 @@ fn tool(bit: &Bit, number: u32) -> ToolSpec {
         None => bit.flute_length,
     };
     ToolSpec {
+        id: Some(system_id(bit.name)),
         kind: bit.kind,
         diameter: d,
         angle: bit.angle,
@@ -588,6 +591,19 @@ mod tests {
         }
         assert_eq!(bit(&lib, BALL, "3/8 ball").kind, ToolKind::Ball);
         assert_eq!(bit(&lib, BALL, "1/4 ball").rpm, 18000);
+    }
+
+    /// Every bit has a name none other has, and so an id none other has,
+    /// made from it.
+    #[test]
+    fn every_bit_has_an_id_of_its_own() {
+        let lib = system_library();
+        let mut ids = std::collections::BTreeSet::new();
+        for (_, name, tool) in lib.walk() {
+            assert_eq!(tool.id.as_deref(), Some(system_id(name).as_str()));
+            assert!(ids.insert(name.to_string()), "two bits called {name}");
+        }
+        assert_eq!(ids.len(), BITS.len());
     }
 
     #[test]

@@ -2,9 +2,15 @@
 //!
 //! One file of tools, grouped in folders that nest (one per machine, say, and
 //! within it one per shank size). A tool is the same `ToolSpec` a job keeps, so
-//! choosing one for an operation copies it into the job literally. Jobs keep
-//! copies rather than links, so a job still cuts exactly what was
-//! verified after the library changes.
+//! choosing one for an operation puts it into the job literally. The job's
+//! copy follows the library's tool in the app from then on ([`follow`],
+//! [decision 0077]): each library tool has an `id`, given when it is made in
+//! the app ([`new_id`]) or when a job first uses it, kept in the file and in
+//! every job's copy, so a tool renamed or moved to another folder is still
+//! the same tool. The System library's have fixed ones ([`system_id`]). A file
+//! edited by hand that gives two tools one id has the later ones read as
+//! having none ([`Folder::clear_repeated_ids`]). `camcraft job` reads no
+//! library: a job file is complete in itself.
 //!
 //! The file is `[tools.<name>]` for tools at the top and
 //! `[folders.<folder>.tools.<name>]` below, folder within folder. A library from
@@ -26,8 +32,11 @@
 //!
 //! Beside the tool library is the person's [`machines`] library, kept and saved
 //! by the same rules.
+//!
+//! [decision 0077]: ../../../docs/decisions/0077-jobs-follow-their-libraries.md
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::hash::{BuildHasher, Hasher};
 use std::path::{Path, PathBuf};
 
 use camcraft_core::job::{ToolFieldError, ToolSpec};
@@ -35,6 +44,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::fs::write_atomically;
 
+pub mod follow;
 pub mod machines;
 pub mod system;
 pub mod tool_csv;
@@ -268,6 +278,85 @@ impl Folder {
     pub fn count(&self) -> usize {
         self.tools.len() + self.folders.values().map(Folder::count).sum::<usize>()
     }
+
+    /// The tool here or below whose id is `id`, with its folder and name: the
+    /// first in the order of [`Folder::walk`]. Looked for without copying a
+    /// folder path but for the one found, as it is asked every frame.
+    pub fn find_id(&self, id: &str) -> Option<(FolderPath, &str, &ToolSpec)> {
+        if let Some((name, tool)) = self.tools.iter().find(|(_, t)| t.id.as_deref() == Some(id)) {
+            return Some((Vec::new(), name, tool));
+        }
+        self.folders.iter().find_map(|(folder, f)| {
+            f.find_id(id).map(|(mut path, name, tool)| {
+                path.insert(0, folder.clone());
+                (path, name, tool)
+            })
+        })
+    }
+
+    /// Tool `name` of the folder at `path`, to change.
+    pub fn tool_mut(&mut self, path: &[String], name: &str) -> Option<&mut ToolSpec> {
+        self.at_mut(path)?.tools.get_mut(name)
+    }
+
+    /// Take the id off every tool that has one an earlier tool has, in the
+    /// order of [`Folder::walk`]: a file edited by hand may give two tools one
+    /// id, and which a job's copy is of is then not known, so the later ones
+    /// are read as having none, never guessed at. Each, with its folders, as
+    /// `machine_01/flat-6`.
+    pub fn clear_repeated_ids(&mut self) -> Vec<String> {
+        let mut seen = BTreeSet::new();
+        let mut cleared = Vec::new();
+        self.clear_repeated_into(&mut Vec::new(), &mut seen, &mut cleared);
+        cleared
+    }
+
+    fn clear_repeated_into(
+        &mut self,
+        path: &mut FolderPath,
+        seen: &mut BTreeSet<String>,
+        cleared: &mut Vec<String>,
+    ) {
+        for (name, tool) in &mut self.tools {
+            if let Some(id) = &tool.id
+                && !seen.insert(id.clone())
+            {
+                tool.id = None;
+                let mut at = path.clone();
+                at.push(name.clone());
+                cleared.push(at.join("/"));
+            }
+        }
+        for (name, folder) in &mut self.folders {
+            path.push(name.clone());
+            folder.clear_repeated_into(path, seen, cleared);
+            path.pop();
+        }
+    }
+}
+
+/// A new id for a tool or machine of a library ([`ToolSpec::id`]), none like
+/// it anywhere: sixteen hex digits, from what the system gives each program
+/// at random to key its hash tables with, the time and a count.
+pub fn new_id() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNT: AtomicU64 = AtomicU64::new(0);
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u64(COUNT.fetch_add(1, Ordering::Relaxed));
+    h.write_u128(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos()),
+    );
+    h.write_u32(std::process::id());
+    format!("{:016x}", h.finish())
+}
+
+/// The fixed id of the System library's tool, or the built-in machine,
+/// called `name`: never written to a library file, the same in every build
+/// that has it.
+pub fn system_id(name: &str) -> String {
+    format!("system:{name}")
 }
 
 /// Whether a tool called `name` is one a person filtering by `filter` wants: the

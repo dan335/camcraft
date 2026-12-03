@@ -22,6 +22,12 @@ use crate::is_positive;
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Machine {
+    /// Which machine of the machine library, or of the built-in ones, this
+    /// is, where it is one: the same there and in every job that took it, so
+    /// the job's copy follows it in the app, as a tool's does
+    /// ([`super::ToolSpec::id`]). It decides nothing that is cut or posted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     /// What it is, for the person: "Avid PRO4848, 80 mm ER20 spindle".
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
@@ -51,6 +57,25 @@ pub struct Machine {
 }
 
 impl Machine {
+    /// Whether it is `other` in everything but which library machine it is
+    /// ([`Machine::id`]).
+    pub fn same_but_id(&self, other: &Self) -> bool {
+        if self.id == other.id {
+            return self == other;
+        }
+        let mut mine = self.clone();
+        mine.id.clone_from(&other.id);
+        mine == *other
+    }
+
+    /// It, saying nothing of which library machine it is.
+    pub fn without_id(&self) -> Self {
+        Self {
+            id: None,
+            ..self.clone()
+        }
+    }
+
     /// What holds a tool without a holder of its own, where the machine says.
     pub fn nose(&self) -> Option<&[HolderSegment]> {
         (!self.nose.is_empty()).then_some(self.nose.as_slice())

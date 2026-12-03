@@ -195,3 +195,44 @@ fn tools_are_found_by_name_or_description() {
     assert_eq!(names(root.find(true, "finish")), ["a/b"]);
     assert!(root.find(false, "finish").is_empty());
 }
+
+/// Each id made is one none other is; a tool is found by its id wherever it
+/// is; and of two tools given one id, as by a file edited by hand, the later
+/// is read as having none, and said, the first keeping it.
+#[test]
+fn ids_are_new_found_and_never_shared() {
+    let ids: std::collections::BTreeSet<String> = (0..1000).map(|_| new_id()).collect();
+    assert_eq!(ids.len(), 1000);
+    assert!(ids.iter().all(|id| id.len() == 16));
+
+    let with = |id: &str| ToolSpec {
+        id: Some(id.into()),
+        ..ToolSpec::default()
+    };
+    let mut root = Folder::default();
+    let a = root.create(&[], "a").unwrap();
+    let b = root.create(&a, "b").unwrap();
+    root.tools.insert("top".into(), with("one"));
+    root.at_mut(&b)
+        .unwrap()
+        .tools
+        .insert("deep".into(), with("two"));
+    root.at_mut(&a)
+        .unwrap()
+        .tools
+        .insert("twin".into(), with("one"));
+    let (path, name, _) = root.find_id("two").unwrap();
+    assert_eq!((path, name), (b.clone(), "deep"));
+    assert!(root.find_id("three").is_none());
+
+    assert_eq!(root.clear_repeated_ids(), ["a/twin"]);
+    assert_eq!(root.tools["top"].id.as_deref(), Some("one"));
+    assert_eq!(root.at(&a).unwrap().tools["twin"].id, None);
+    assert!(root.clear_repeated_ids().is_empty());
+
+    // Written and read back, a tool keeps its id.
+    let path = temp("ids");
+    let lib = Library { root };
+    lib.save(&path).unwrap();
+    assert_eq!(Library::load(&path).unwrap(), lib);
+}

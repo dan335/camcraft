@@ -124,7 +124,7 @@ pub struct Merged {
 
 /// Put `tools` into `folder`. A tool the folder already has, the same product at
 /// the same diameter, gets the new presets beside its own rather than a twin; any
-/// other gets a free name.
+/// other gets a free name and an id of its own.
 pub fn merge(folder: &mut Folder, tools: Vec<(String, ToolSpec)>) -> Merged {
     let mut out = Merged::default();
     for (name, tool) in tools {
@@ -149,6 +149,11 @@ pub fn merge(folder: &mut Folder, tools: Vec<(String, ToolSpec)>) -> Merged {
             }
             None => {
                 let name = free_name(&name, &folder.tools);
+                // A tool new to the library, made here: an id of its own.
+                let tool = ToolSpec {
+                    id: Some(super::new_id()),
+                    ..tool
+                };
                 folder.tools.insert(name.clone(), tool);
                 out.added.push(name);
             }
@@ -239,6 +244,8 @@ impl Row<'_> {
         let diameter = self.scaled("tool_diameter").ok_or("no diameter")?;
         let rpm = self.whole("tool_spindleSpeed").unwrap_or(18000);
         Ok(ToolSpec {
+            // Given one as it is put into a folder ([`merge`]).
+            id: None,
             kind,
             diameter,
             corner: match kind {

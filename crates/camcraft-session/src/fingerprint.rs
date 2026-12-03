@@ -13,7 +13,10 @@
 //!   last one written, since each cuts the material the next one cuts and
 //!   none after it changes it; the tools those operations name; the stocks
 //!   the setup starts from; and each model it is made from, by its file's
-//!   content, not its path or the file's date, a box by its size. A file's
+//!   content, not its path or the file's date, a box by its size. Which
+//!   library tool or machine each is (its `id`) decides nothing written and
+//!   is left out, so a job merely linked to its libraries is as it was
+//!   posted. A file's
 //!   content is the SHA-256 of its bytes ([`content_of`]); a model's is taken
 //!   from the bytes read when it was loaded ([`crate::Model::content`]), so
 //!   what is recorded is of what the programs were made from, and a front end
@@ -55,7 +58,7 @@ struct Decides<'a> {
     operations: Option<&'a [String]>,
     tolerance: f64,
     setup: Setup,
-    tools: BTreeMap<&'a str, &'a ToolSpec>,
+    tools: BTreeMap<&'a str, ToolSpec>,
     stocks: Vec<&'a StockDef>,
     models: Vec<ModelContent>,
 }
@@ -72,7 +75,7 @@ enum Post<'a> {
 #[derive(Serialize)]
 struct Named<'a, T> {
     name: &'a str,
-    it: &'a T,
+    it: T,
 }
 
 /// A model as it decides a program: as the job defines it, but for where
@@ -137,7 +140,7 @@ pub fn fingerprint_with(
         .iter()
         .filter_map(|op| op.tool.as_deref())
         .filter_map(|t| job.tools.get_key_value(t))
-        .map(|(name, spec)| (name.as_str(), spec))
+        .map(|(name, spec)| (name.as_str(), spec.without_id()))
         .collect();
     let stocks = setup.stocks.iter().filter_map(|s| job.stock(s)).collect();
     let models = job
@@ -150,10 +153,12 @@ pub fn fingerprint_with(
     } else {
         Post::File(contents(&fs::resolve(job_dir, &output.post))?)
     };
-    let machine = output
-        .machine
-        .as_deref()
-        .and_then(|name| job.machines.get(name).map(|it| Named { name, it }));
+    let machine = output.machine.as_deref().and_then(|name| {
+        job.machines.get(name).map(|it| Named {
+            name,
+            it: it.without_id(),
+        })
+    });
     let file = entry.file_name();
     let decides = Decides {
         what: WHAT,
