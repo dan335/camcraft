@@ -456,6 +456,15 @@ fn a_file_named_another_way_is_the_same_key() {
         assert_eq!(*k, plain);
     }
     let _ = std::fs::remove_dir_all(&dir);
+
+    // Found from the names alone, the file system never asked: a file in a
+    // folder that is not there, as on a network share asleep, is one key
+    // however it is named, though nothing could say where it really is.
+    let away = dir.join("asleep");
+    assert_eq!(
+        key(&away.join("jobs"), "../models/part.step".into()),
+        key(&away, away.join("models/part.step").display().to_string())
+    );
 }
 
 /// A setup's rename undone, or redone, keeps what the setup ran, and the

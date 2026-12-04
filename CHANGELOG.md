@@ -76,6 +76,14 @@ the same notes at more length.
   are worked out before one is chosen. The command line works them all out
   when it reads a job, so a variable changed in the file takes effect. The
   app shows none of it yet. No program changes.
+- **Opening a job or adding a model no longer asks the disk from the
+  window.** Each model's file was looked up on disk from the window's own
+  thread, once per path, to tell two names of one file apart; a network share
+  that was asleep could hold the window up while it woke. The name alone now
+  says which file it is, as Windows itself reads it (a folder named in
+  another case, `..`, `\\?\` before it), and so does the check that a job is
+  open already; on Windows a model added to a saved job is named from the
+  job's folder the same way. No program changes.
 - **The documents are up to date, and say that programs have been cut on a
   machine.** Since 2026-12-01 the owner has cut wood with camcraft's programs
   on his own hobby router, which has a Masso controller; the README, the

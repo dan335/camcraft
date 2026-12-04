@@ -236,10 +236,14 @@ impl App {
         self.active = self.docs.len() - 1;
     }
 
-    /// Open a job file in its own tab, or show its tab if it is open already.
+    /// Open a job file in its own tab, or show its tab if it is open already:
+    /// one open under another name of the same file is found by its name
+    /// alone ([`camcraft_session::fs::named`]), since the file system may be
+    /// a network share that is asleep, and is not asked on the window's
+    /// thread.
     pub fn open_job(&mut self, ctx: &egui::Context, path: PathBuf) {
-        let wanted = path.canonicalize().ok();
-        let same = |p: &Path| p == path || (wanted.is_some() && p.canonicalize().ok() == wanted);
+        let wanted = camcraft_session::fs::named(&path);
+        let same = |p: &Path| camcraft_session::fs::named(p) == wanted;
         if let Some(i) = self
             .docs
             .iter()

@@ -46,10 +46,10 @@ mod tests_outputs;
 )]
 mod tests_sheets;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use camcraft_core::arrange::{Arrangement, Outlines};
 use camcraft_core::control::Control;
@@ -58,7 +58,7 @@ use camcraft_core::job::{
 };
 use camcraft_core::setup::Bodies;
 use camcraft_geom::bvh::MeshBvh;
-use camcraft_session::fs::{job_dir, real, relative_path, resolve};
+use camcraft_session::fs::{job_dir, named, relative_path, resolve};
 use camcraft_session::{Model, SessionError, write_job};
 
 use crate::worker::DocId;
@@ -100,8 +100,11 @@ pub enum Level {
 /// never places the body again ([`arrange`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModelKey {
-    /// The file, as the file system names it ([`real`]): a job saved
-    /// elsewhere names it another way, and it is still the same file.
+    /// The file, by the name that tells it from any other ([`named`]): a job
+    /// saved elsewhere names it another way, and it is still the same file.
+    /// Found from the job's path alone, since keys are made on the window's
+    /// thread, every frame, and the file system may be a network share that
+    /// is asleep and takes long to answer.
     pub path: PathBuf,
     /// A box's size, as bits, for a model that is one and has no file.
     pub box_size: Option<[u64; 3]>,
@@ -125,10 +128,10 @@ impl ModelKey {
             *bits = v.to_bits();
         }
         Self {
-            // A box has no file to ask the file system about.
+            // A box has no file.
             path: match def.box_size {
                 Some(_) => PathBuf::new(),
-                None => real_once(resolve(dir, &def.path)),
+                None => named(&resolve(dir, &def.path)),
             },
             box_size: def.box_size.map(|s| s.map(f64::to_bits)),
             units: def.units,
@@ -145,17 +148,6 @@ impl ModelKey {
             && self.units == other.units
             && self.tolerance == other.tolerance
     }
-}
-
-/// `path` as the file system names it ([`real`]), asked of it once per path:
-/// the keys are made every frame, and a file system can be slow to answer, as a
-/// network drive gone away is.
-fn real_once(path: PathBuf) -> PathBuf {
-    static SEEN: LazyLock<Mutex<HashMap<PathBuf, PathBuf>>> = LazyLock::new(Mutex::default);
-    let mut seen = SEEN.lock().unwrap_or_else(PoisonError::into_inner);
-    seen.entry(path)
-        .or_insert_with_key(|path| real(path))
-        .clone()
 }
 
 /// A model, as far as loading it has got.
