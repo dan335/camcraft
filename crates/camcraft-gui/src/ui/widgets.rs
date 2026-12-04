@@ -401,6 +401,48 @@ pub fn optional_positive(
     *value = given.unwrap_or(0.0);
 }
 
+/// The least a formula's field is wide, where its row has less room: a short
+/// formula in view.
+pub const FORMULA_LEAST: f32 = 150.0;
+
+/// How wide a formula's field may be where it is drawn: the room left in
+/// its row after its × and a ↺, and never less than [`FORMULA_LEAST`].
+pub fn formula_room(ui: &egui::Ui) -> f32 {
+    let after = 2.0 * (ui.spacing().interact_size.y + ui.spacing().item_spacing.x);
+    // Short of the edge: a field that fills a resizable panel to its edge
+    // widens the panel, and with it the field, a frame at a time.
+    (ui.available_width() - after - theme::SPACE_3).max(FORMULA_LEAST)
+}
+
+/// Give a formula on a line of its own the room to the panel's edge: in a
+/// form's grid, a cell has only its column's width from the frame before,
+/// where the line has the rest of the panel beside it.
+pub fn to_the_edge(ui: &mut egui::Ui) {
+    // Short of the edge as [`formula_room`] leaves it, so the line never
+    // widens the panel it is in.
+    let room = ui.clip_rect().right() - ui.cursor().min.x;
+    if room > ui.available_width() {
+        ui.set_max_width(room);
+    }
+}
+
+/// Whether formula `text` reads whole in a field as wide as the room left
+/// where it is drawn ([`formula_room`]).
+pub fn formula_fits(ui: &egui::Ui, text: &str) -> bool {
+    let font = egui::TextStyle::Monospace.resolve(ui.style());
+    let wide = ui.ctx().fonts_mut(|f| {
+        f.layout_no_wrap(text.to_string(), font, egui::Color32::WHITE)
+            .size()
+            .x
+    });
+    // The field's own margins either side of its text.
+    wide + 2.0 * ui.spacing().button_padding.x + SPACE_FOR_CURSOR <= formula_room(ui)
+}
+
+/// Room at the end of a formula's field for the cursor after its last
+/// character.
+const SPACE_FOR_CURSOR: f32 = 8.0;
+
 /// What was done to a setting's expression ([`expression`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExpressionEdit {
@@ -446,13 +488,16 @@ pub fn expression(
         Some(_) => Level::Err.color(),
         None => theme::egui_color(theme::accent()),
     };
+    // As wide as the row has room for, its × and a ↺ after it, and never
+    // narrower than a short formula: a formula is read, not a number.
+    let width = formula_room(ui);
     let field = ui
         .add(
             egui::TextEdit::singleline(&mut buffer)
                 .id(id)
                 .font(egui::TextStyle::Monospace)
                 .text_color(color)
-                .desired_width(170.0),
+                .desired_width(width),
         )
         .on_hover_ui(|ui| {
             ui.label(mono(text, theme::TEXT_SM));

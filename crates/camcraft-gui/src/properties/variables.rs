@@ -21,12 +21,22 @@ use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, Size, Variant, hint};
 
-/// How wide a name's field is: as long a name as a person gives one, in
-/// view.
-const NAME_WIDTH: f32 = 112.0;
+/// The least and most a name's field is wide: as wide as the longest name,
+/// between these.
+const NAME_WIDTH: std::ops::RangeInclusive<f32> = 64.0..=160.0;
 
-/// How wide a number or formula's field is.
-const FORMULA_WIDTH: f32 = 150.0;
+/// How wide `text` is drawn in `ui`, on one line.
+fn wide(ui: &egui::Ui, text: impl Into<egui::WidgetText>) -> f32 {
+    text.into()
+        .into_galley(
+            ui,
+            Some(egui::TextWrapMode::Extend),
+            f32::INFINITY,
+            egui::TextStyle::Body,
+        )
+        .size()
+        .x
+}
 
 /// Where the name of the variable to rename next is kept: asked for from the
 /// tree's menu, its field takes the focus when the panel is next drawn.
@@ -54,60 +64,86 @@ pub(super) fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure, selected: 
     let values = doc.job.variable_values();
     let rename = ui.data(|d| d.get_temp::<String>(rename_id()));
     let mut actions: Vec<Action> = Vec::new();
+    // The name as wide as the widest, the remove button at the end, and the
+    // formula all the row has left between them, growing with the panel: a
+    // formula is read, not a number. What it comes to is under it, or why it
+    // cannot be worked out. Each row is laid from its two ends, so the formula
+    // takes what is left of it as it is drawn, and never more.
+    let pad = 2.0 * ui.spacing().button_padding.x + theme::SPACE_3;
+    let name_width = doc
+        .job
+        .variables
+        .keys()
+        .map(|n| wide(ui, n.as_str()) + pad)
+        .fold(*NAME_WIDTH.start(), f32::max)
+        .min(*NAME_WIDTH.end());
+    let height = ui.spacing().interact_size.y;
+    // Lined up under the formula: past the name and the gap after it.
+    let indent = name_width + ui.spacing().item_spacing.x;
     if !doc.job.variables.is_empty() {
-        egui::Grid::new("variables")
-            .num_columns(4)
-            .spacing([theme::SPACE_3, theme::ROW_GAP])
-            .show(ui, |ui| {
-                ui.label(widgets::section_label(topics::NAME.title))
-                    .help(&topics::NAME);
-                ui.label(widgets::section_label(topics::FORMULA.title))
-                    .help(&topics::FORMULA);
-                ui.label(widgets::section_label(topics::VALUE.title))
-                    .help(&topics::VALUE);
-                ui.label("");
-                ui.end_row();
-                let rows: Vec<(String, String)> = doc
-                    .job
-                    .variables
-                    .iter()
-                    .map(|(n, v)| (n.clone(), variable_text(v)))
-                    .collect();
-                for (name, text) in rows {
-                    let on = selected == Some(name.as_str());
-                    let id = ui.id().with(("variable", &name));
-                    let what = Selection::Variable(name.clone());
-                    // Its name: the focus in it selects it; asked from the
-                    // tree, it takes the focus.
-                    let name_id = id.with("name");
-                    if rename.as_deref() == Some(name.as_str()) {
-                        ui.memory_mut(|mem| mem.request_focus(name_id));
-                        ui.data_mut(|d| d.remove::<String>(rename_id()));
+        ui.horizontal(|ui| {
+            ui.allocate_ui_with_layout(
+                egui::vec2(name_width, height),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.set_min_width(name_width);
+                    ui.label(widgets::section_label(topics::NAME.title))
+                        .help(&topics::NAME);
+                },
+            );
+            ui.label(widgets::section_label(topics::FORMULA.title))
+                .help(&topics::FORMULA);
+        });
+        ui.add_space(theme::ROW_GAP);
+        let rows: Vec<(String, String)> = doc
+            .job
+            .variables
+            .iter()
+            .map(|(n, v)| (n.clone(), variable_text(v)))
+            .collect();
+        for (name, text) in rows {
+            let on = selected == Some(name.as_str());
+            let id = ui.id().with(("variable", &name));
+            let what = Selection::Variable(name.clone());
+            let name_id = id.with("name");
+            let fault = values.get(&name).and_then(|v| v.as_ref().err());
+            let mut typed = None;
+            ui.horizontal(|ui| {
+                // Its name: the focus in it selects it; asked from the tree,
+                // it takes the focus.
+                if rename.as_deref() == Some(name.as_str()) {
+                    ui.memory_mut(|mem| mem.request_focus(name_id));
+                    ui.data_mut(|d| d.remove::<String>(rename_id()));
+                }
+                let to = name_field(ui, name_id, &name, (doc.id, what.clone()), name_width);
+                typed = ui.data(|d| d.get_temp::<String>(name_id));
+                if ui.memory(|mem| mem.has_focus(name_id)) && !on {
+                    actions.push(Action::Select(name.clone()));
+                }
+                if let Some(to) = to {
+                    actions.push(Action::Rename(name.clone(), to));
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if widgets::icon_button(ui, Icon::X, "delete the variable").clicked() {
+                        actions.push(Action::Delete(name.clone()));
                     }
-                    let to = name_field(ui, name_id, &name, (doc.id, what.clone()), NAME_WIDTH);
-                    let typed = ui.data(|d| d.get_temp::<String>(name_id));
-                    if ui.memory(|mem| mem.has_focus(name_id)) && !on {
-                        actions.push(Action::Select(name.clone()));
-                    }
-                    if let Some(to) = to {
-                        actions.push(Action::Rename(name.clone(), to));
-                    }
-                    // Its number or formula, applied as typed.
-                    let mut buffer = text;
-                    let fault = values.get(&name).and_then(|v| v.as_ref().err());
+                    // Its number or formula, applied as typed, in all the
+                    // room left between its name and the remove button.
+                    let mut buffer = text.clone();
                     let color = match fault {
                         Some(_) => widgets::Level::Err.color(),
                         None if on => theme::egui_color(theme::accent()),
                         None => theme::egui_color(theme::text_1()),
                     };
+                    let width = ui.available_width().max(widgets::FORMULA_LEAST);
                     let field = ui
                         .add_sized(
-                            egui::vec2(FORMULA_WIDTH, ui.spacing().interact_size.y),
+                            egui::vec2(width, height),
                             egui::TextEdit::singleline(&mut buffer)
                                 .id(id.with("formula"))
                                 .font(egui::TextStyle::Monospace)
                                 .text_color(color)
-                                .desired_width(FORMULA_WIDTH),
+                                .desired_width(width),
                         )
                         .help(&topics::FORMULA);
                     if field.gained_focus() && !on {
@@ -116,30 +152,30 @@ pub(super) fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure, selected: 
                     if field.changed() {
                         actions.push(Action::Set(name.clone(), buffer));
                     }
-                    match values.get(&name) {
-                        Some(Ok(a)) => {
-                            ui.label(widgets::mono(amount_text(*a, m), theme::TEXT_SM));
-                        }
-                        _ => {
-                            ui.label(widgets::error_text("cannot be worked out"));
-                        }
-                    }
-                    if widgets::icon_button(ui, Icon::X, "delete the variable").clicked() {
-                        actions.push(Action::Delete(name.clone()));
-                    }
-                    ui.end_row();
-                    // What is wrong with it, in red, beside its row: its name
-                    // as typed, then its formula.
-                    let name_fault = typed
-                        .as_deref()
-                        .and_then(|t| doc.variable_name_fault(&name, t));
-                    for why in name_fault.iter().chain(fault) {
-                        ui.label("");
-                        ui.add(egui::Label::new(widgets::error_text(why)).wrap());
-                        ui.end_row();
-                    }
-                }
+                });
             });
+            // Under its formula: what it comes to, or what is wrong with it,
+            // in red: its name as typed, then its formula.
+            let name_fault = typed
+                .as_deref()
+                .and_then(|t| doc.variable_name_fault(&name, t));
+            ui.horizontal(|ui| {
+                ui.add_space(indent);
+                ui.vertical(|ui| {
+                    if let Some(Ok(a)) = values.get(&name) {
+                        ui.label(
+                            widgets::hint_text(format!("comes to {}", amount_text(*a, m)))
+                                .size(theme::TEXT_SM),
+                        )
+                        .help(&topics::VALUE);
+                    }
+                    for why in name_fault.iter().chain(fault) {
+                        ui.add(egui::Label::new(widgets::error_text(why)).wrap());
+                    }
+                });
+            });
+            ui.add_space(theme::ROW_GAP);
+        }
         ui.add_space(theme::SPACE_3);
     }
     if widgets::button(

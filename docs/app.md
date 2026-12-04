@@ -477,8 +477,9 @@ A job's variables ([jobs](jobs.md#variables)) are names given a number or a
 formula, `stock_height` 1.5, `depth` `(stock_height - 1.2) / 2`, that any
 number field of the job can read. Selecting the Variables root, or one
 variable, shows them all as a table to edit in place: each one's name, its
-number or formula, what it comes to (a length in the units the app shows, a
-plain number plainly) and × to delete it. The one selected is lit; clicking
+number or formula in all the room the panel has beside it, × to delete it,
+and under the formula what it comes to (a length in the units the app shows, a
+plain number plainly). The one selected is lit; clicking
 into a row selects it. A name is checked as it is typed, and taken when its
 field is left: renamed, every formula that reads it reads the new name.
 A number or formula is taken as it is typed, and what it and everything
@@ -502,9 +503,11 @@ of the tool's or the operation's (`stock_height - 6mm`,
 `tool_diameter * 0.4`), is kept as that setting's formula, and the field
 follows it; plain arithmetic (`11+15/16`) is worked out to a number, as it
 always was, in the unit the field shows. A row of one number has *ƒx* beside
-it too, to start one at its value. A formula kept is beside its field, or, in
-a row of several numbers (a position's X, Y and Z), on a line of its own
-under the row, named for its place; the field shows what it comes to in the
+it too, to start one at its value. A formula kept is beside its field where
+it reads whole there, and otherwise, as in a row of several numbers (a
+position's X, Y and Z), on a line of its own under the row, named for its
+setting and as wide as the panel has room for; the field shows what it comes
+to in the
 units the app shows. One that cannot be worked out is red, with why on
 hovering, and the thing it belongs to is red in the tree; a setup that
 starts from it says why it cannot be generated. Hovering a formula lists what

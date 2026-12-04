@@ -389,6 +389,7 @@ fn axes(ui: &mut egui::Ui, d: &mut Defaults<StockSpec>, m: Measure, b: &mut Fixe
                     d.reset(ui, &path);
                 });
                 ui.end_row();
+                d.formula_rows(ui, 2);
             }
         });
 }
@@ -465,6 +466,7 @@ fn margins(
                     d.reset(ui, path);
                 });
                 ui.end_row();
+                d.formula_rows(ui, 1);
             }
         });
 }

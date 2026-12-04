@@ -574,40 +574,64 @@ fn variables() {
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
         doc.selection = Selection::Variable("stock_height".into());
     }
-    h.run_steps(4);
+    h.run_steps(12);
     shoot(&mut h, "variables_panel");
 
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
         doc.selection = Selection::Stock("block".into());
     }
-    h.run_steps(4);
+    h.run_steps(12);
     shoot(&mut h, "variables_stock");
 
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
         doc.selection = Selection::Operation("top".into(), 0);
     }
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 3_usize));
-    h.run_steps(4);
+    h.run_steps(12);
     shoot(&mut h, "variables_operation_passes");
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
         doc.selection = Selection::Operation("top".into(), 1);
     }
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 2_usize));
-    h.run_steps(4);
+    h.run_steps(12);
     shoot(&mut h, "variables_operation_heights");
 
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
         doc.selection = Selection::Job;
     }
-    h.run_steps(4);
+    h.run_steps(12);
     shoot(&mut h, "variables_job_unit");
 
     // Deleting one formulas read asks first, naming them.
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
         doc.ask_delete_variable("stock_height");
     }
-    h.run_steps(4);
+    h.run_steps(12);
     shoot(&mut h, "variables_delete_asks");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+
+    // The same three panels in a small window: the formulas as wide as the
+    // room they have, the stock's margins scrolled into view.
+    h.set_size(egui::vec2(820.0, 520.0));
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Variables;
+    }
+    h.run_steps(12);
+    shoot(&mut h, "variables_panel_small");
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Operation("top".into(), 1);
+    }
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 2_usize));
+    h.run_steps(12);
+    shoot(&mut h, "variables_operation_heights_small");
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Stock("block".into());
+    }
+    h.run_steps(12);
+    h.get_by_label("underneath").scroll_to_me();
+    h.run_steps(12);
+    shoot(&mut h, "variables_stock_small");
 }
 
 /// The setup's panel on each of its tabs, the list of models to add from,

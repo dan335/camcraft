@@ -44,6 +44,9 @@ pub struct Defaults<T> {
     /// Its settings' formulas, for a thing that keeps them
     /// ([`Defaults::formulas`]).
     expressions: Option<Expressions>,
+    /// The settings drawn with [`Defaults::cell`] whose formulas go on a row
+    /// of their own ([`Defaults::formula_rows`]).
+    under: Vec<String>,
     of: PhantomData<T>,
     /// Every setting the form asked about, for the tests to check each names
     /// one ([`ASKED`]).
@@ -76,6 +79,7 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
             started: None,
             resets: Vec::new(),
             expressions: None,
+            under: Vec::new(),
             of: PhantomData,
             #[cfg(test)]
             asked: std::cell::RefCell::default(),
@@ -356,6 +360,9 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
             None => (None, None),
         };
         let mut edit = None;
+        // A formula too long to read beside its field goes on a line of its
+        // own under the row, as wide as the form.
+        let mut under = false;
         let ((out, reset), drawn) = typed::row(|| {
             widgets::setting_row(ui, text, topic, changed, |ui| {
                 // The field shows what its formula comes to; a number typed
@@ -364,7 +371,12 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
                 // Not beside a setting left out, which shows no field: an
                 // optional height that says what it is without one.
                 let drew = typed::fields_so_far() > 0;
-                if let (true, Some(start), Some(help), Some(p)) = (drew, &start, &help, &single) {
+                under = one
+                    .as_deref()
+                    .is_some_and(|text| !widgets::formula_fits(ui, text));
+                if let (true, false, Some(start), Some(help), Some(p)) =
+                    (drew, under, &start, &help, &single)
+                {
                     let id = ui.id().with(("expression", p.as_str()));
                     edit = widgets::expression(
                         ui,
@@ -411,8 +423,8 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
         }
         if let Some(help) = &help {
             for t in targets.iter().flatten() {
-                // Beside its field already.
-                if single.as_deref() == Some(t.as_str()) {
+                // Beside its field already, where it reads whole there.
+                if single.as_deref() == Some(t.as_str()) && !under {
                     continue;
                 }
                 let now = edits
@@ -431,6 +443,7 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
                 let id = ui.id().with(("expression", t.as_str()));
                 let r = ui
                     .horizontal(|ui| {
+                        widgets::to_the_edge(ui);
                         widgets::expression(ui, id, Some(&text), fault(t).as_deref(), None, help)
                     })
                     .inner;
@@ -448,8 +461,10 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
 
     /// The field for the one number setting at `path`, drawn by `add`, for a
     /// form laid out its own way, which draws its labels itself: what is
-    /// typed into it that reads a name kept as the setting's formula, its ƒx
-    /// beside it, and a formula it keeps under it.
+    /// typed into it that reads a name kept as the setting's formula, and its
+    /// ƒx beside it, or the formula it keeps where that reads whole there. One
+    /// that does not is drawn on a row of its own under the form's row, by
+    /// [`Defaults::formula_rows`] once the form has ended the row.
     pub fn cell<R>(
         &mut self,
         ui: &mut egui::Ui,
@@ -469,31 +484,37 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
         };
         let id = ui.id().with(("expression", path));
         let mut edit = None;
+        let mut under = false;
         let (out, drawn) = typed::row(|| {
-            ui.vertical(|ui| {
-                let out = ui
-                    .horizontal(|ui| {
-                        let out = add(ui);
-                        if let (Some(start), Some(help), None) = (&start, &help, &given) {
-                            edit = widgets::expression(ui, id, None, None, Some(start), help);
+            ui.horizontal(|ui| {
+                let out = add(ui);
+                if let Some(help) = &help {
+                    match &given {
+                        Some(text) if widgets::formula_fits(ui, text) => {
+                            edit = widgets::expression(
+                                ui,
+                                id,
+                                Some(text),
+                                fault.as_deref(),
+                                None,
+                                help,
+                            );
                         }
-                        out
-                    })
-                    .inner;
-                if let (Some(text), Some(help)) = (&given, &help) {
-                    edit = edit.take().or_else(|| {
-                        ui.horizontal(|ui| {
-                            widgets::expression(ui, id, Some(text), fault.as_deref(), None, help)
-                        })
-                        .inner
-                    });
-                    // Clear of the row under it.
-                    ui.add_space(crate::ui::theme::SPACE_2);
+                        Some(_) => under = true,
+                        None => {
+                            if let Some(start) = &start {
+                                edit = widgets::expression(ui, id, None, None, Some(start), help);
+                            }
+                        }
+                    }
                 }
                 out
             })
             .inner
         });
+        if under {
+            self.under.push(path.to_string());
+        }
         let can = start.is_some();
         #[cfg(test)]
         FORMULA_FIELDS.with(|f| {
@@ -522,6 +543,44 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
             e.edits.extend(edits);
         }
         out
+    }
+
+    /// The formulas of the fields drawn with [`Defaults::cell`] since the last
+    /// call that do not read whole beside their fields, each on a row of its
+    /// own of a form's grid: `leading` empty cells, a cell naming the setting,
+    /// then the formula as wide as the row has room for. Called once the form
+    /// has ended the row they are of.
+    pub fn formula_rows(&mut self, ui: &mut egui::Ui, leading: usize) {
+        let under = std::mem::take(&mut self.under);
+        let Some(e) = &self.expressions else {
+            return;
+        };
+        let help = e.help.clone();
+        let mut edits = Vec::new();
+        for path in under {
+            let Some(text) = e.given.get(&path) else {
+                continue;
+            };
+            for _ in 0..leading {
+                ui.label("");
+            }
+            ui.label(widgets::hint_text(setting_name(&path)));
+            let id = ui.id().with(("expression", path.as_str()));
+            let fault = e.faults.get(&path).cloned();
+            let r = ui
+                .horizontal(|ui| {
+                    widgets::to_the_edge(ui);
+                    widgets::expression(ui, id, Some(text), fault.as_deref(), None, &help)
+                })
+                .inner;
+            ui.end_row();
+            if let Some(edit) = r {
+                edits.push((path, edit));
+            }
+        }
+        if let Some(e) = self.expressions.as_mut() {
+            e.edits.extend(edits);
+        }
     }
 
     /// Ask for the settings at `path` to go back, from `layer`.
@@ -750,6 +809,18 @@ fn put_inside<T: Serialize + DeserializeOwned>(value: &mut T, edits: &[(String, 
     if let Ok(back) = Value::Table(now).try_into::<T>() {
         *value = back;
     }
+}
+
+/// A setting as a person reads it, on a formula's row of its own: its
+/// name, the list's where it is a place in a list (`size` for `size.2`).
+fn setting_name(path: &str) -> String {
+    let mut parts = path.rsplit('.');
+    let last = parts.next().unwrap_or(path);
+    let name = match last.parse::<usize>() {
+        Ok(_) => parts.next().unwrap_or(last),
+        Err(_) => last,
+    };
+    name.replace('_', " ")
 }
 
 /// A setting's last part as a person reads it, for its formula's line under
