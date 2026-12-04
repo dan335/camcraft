@@ -551,11 +551,13 @@ fn setup_panel() {
             path: repo(&format!("fixtures/step/{file}")).display().to_string(),
             units: None,
             transform: Default::default(),
+            expressions: Default::default(),
         });
     }
     job.stocks.push(StockDef {
         name: "offcut".into(),
         material: None,
+        expressions: Default::default(),
         spec: StockSpec::FixedBox(FixedBox::at([120.0, 0.0, 0.0], [80.0, 60.0, 20.0])),
     });
     let path = dir.join("setup-panel.camcraft");
