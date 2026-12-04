@@ -439,11 +439,17 @@ pub fn run_prepared_planned(
     // across as well as down, or every vertical wall is a gouge beside it.
     progress(Progress::Stage(Stage::Verifying));
     let meant = declared(job, index, prepared, bodies, &operations)?;
-    let (part, verify) = threads.install(|| {
+    let (part, verify, leftover) = threads.install(|| {
         let part = cut_past(setup, &meant, base, &keyframes)?;
         let part = Arc::new(part.reaching(budget));
         let verify = stock.verify(&part, budget, LEFTOVER_LIMIT);
-        Ok::<_, RunError>((part, verify))
+        // Where, only where there is any.
+        let leftover = if verify.leftover > 0 {
+            stock.leftover_places(&part, budget, LEFTOVER_LIMIT)
+        } else {
+            Vec::new()
+        };
+        Ok::<_, RunError>((part, verify, leftover))
     })?;
 
     Ok(SetupResult {
@@ -452,6 +458,7 @@ pub fn run_prepared_planned(
         operations,
         part,
         verify,
+        leftover,
         verify_budget: budget,
         stocks: prepared.stocks.clone(),
         stock_min: lo,
@@ -724,6 +731,7 @@ impl<'a> Shared<'a> {
             operations: Vec::new(),
             part: Arc::new(base.clone().reaching(budget)),
             verify: Default::default(),
+            leftover: Vec::new(),
             verify_budget: budget,
             stocks: self.prepared.stocks.clone(),
             stock_min: lo,

@@ -285,6 +285,19 @@ pub struct VerifyReport {
     pub tallest_leftover_mm: f64,
 }
 
+/// One place where material is left well above the part ([`Stock::leftover_places`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LeftoverPlace {
+    /// How much of the part it covers, seen from above, in square millimetres.
+    pub area_mm2: f64,
+    /// The least X and Y of the columns in it.
+    pub lo: DVec2,
+    /// The greatest.
+    pub hi: DVec2,
+    /// The most material left on it above the part, in millimetres.
+    pub tallest_mm: f64,
+}
+
 impl VerifyReport {
     /// Whether the result is within tolerance of the part.
     ///
@@ -515,6 +528,86 @@ impl Stock {
                 leftover: a.leftover + b.leftover,
                 tallest_leftover_mm: a.tallest_leftover_mm.max(b.tallest_leftover_mm),
             })
+    }
+
+    /// Where [`Stock::verify`] finds leftover, place by place: the columns it
+    /// counts that touch, side or corner, are one place. The largest first,
+    /// then from the front left.
+    pub fn leftover_places(
+        &self,
+        part: &PartSurface,
+        tolerance: f64,
+        leftover_limit: f64,
+    ) -> Vec<LeftoverPlace> {
+        let part_at = part.lookup(&self.field);
+        let (nx, ny) = (self.field.nx(), self.field.ny());
+        // How much is left on each cell counted as leftover; NaN elsewhere.
+        let row = |iy: u32| -> Vec<f64> {
+            (0..nx)
+                .map(|ix| {
+                    let (Some(p), Some(stock)) =
+                        (self.field.position(ix, iy), self.field.get(ix, iy))
+                    else {
+                        return f64::NAN;
+                    };
+                    let near = part_at(ix, iy, p, stock, tolerance);
+                    match (classify(stock, near, tolerance, leftover_limit), near) {
+                        (Class::Leftover, Some((target, _))) => stock - target,
+                        _ => f64::NAN,
+                    }
+                })
+                .collect()
+        };
+        let mut left: Vec<f64> = (0..ny).into_par_iter().flat_map_iter(row).collect();
+        let (w, h) = (nx as usize, ny as usize);
+        let cell = self.field.pitch() * self.field.pitch();
+        let mut places = Vec::new();
+        let mut stack = Vec::new();
+        for start in 0..left.len() {
+            let mut place = LeftoverPlace {
+                area_mm2: 0.0,
+                lo: DVec2::splat(f64::INFINITY),
+                hi: DVec2::splat(f64::NEG_INFINITY),
+                tallest_mm: 0.0,
+            };
+            // Each cell is taken into the place as it is first reached, and
+            // taken off the grid, so none is reached twice.
+            let mut take = |i: usize, stack: &mut Vec<usize>| {
+                let Some(v) = left.get_mut(i).filter(|v| !v.is_nan()) else {
+                    return;
+                };
+                place.tallest_mm = place.tallest_mm.max(*v);
+                place.area_mm2 += cell;
+                *v = f64::NAN;
+                if let (Ok(x), Ok(y)) = (u32::try_from(i % w), u32::try_from(i / w))
+                    && let Some(p) = self.field.position(x, y)
+                {
+                    place.lo = place.lo.min(p);
+                    place.hi = place.hi.max(p);
+                }
+                stack.push(i);
+            };
+            take(start, &mut stack);
+            while let Some(i) = stack.pop() {
+                let (ix, iy) = (i % w, i / w);
+                // The eight round it, those on the grid.
+                for y in iy.saturating_sub(1)..=(iy + 1).min(h - 1) {
+                    for x in ix.saturating_sub(1)..=(ix + 1).min(w - 1) {
+                        take(y * w + x, &mut stack);
+                    }
+                }
+            }
+            if place.area_mm2 > 0.0 {
+                places.push(place);
+            }
+        }
+        places.sort_by(|a, b| {
+            b.area_mm2
+                .total_cmp(&a.area_mm2)
+                .then(a.lo.y.total_cmp(&b.lo.y))
+                .then(a.lo.x.total_cmp(&b.lo.x))
+        });
+        places
     }
 
     /// Write the field as a 16-bit grayscale PGM, for eyeballing.

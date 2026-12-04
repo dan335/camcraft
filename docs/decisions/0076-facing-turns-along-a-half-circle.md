@@ -3,7 +3,8 @@
 **Status:** decided, 2026-12-02: the owner asked for the turn. A facing cut
 both ways posts another program; nothing else moves. Amended 2026-12-03
 ([below](#every-end-done-and-turns-that-keep-to-the-extension-2026-12-03)):
-no pass end leaves its strip uncut and turns at an angle keep to the extension. · **Milestone:** 0.15.0
+no pass end leaves its strip uncut, turns at an angle keep to the extension,
+and CC206 says where. · **Milestone:** 0.15.0
 
 ## Question
 
@@ -265,7 +266,8 @@ the cutter could not reach"), which fails nothing.
 
 The owner now faces boards with this operation and asked for the three
 things the first version left unsolved, two of them said in this record
-when it was first written, to be put right, judged by pictures of the path over the stock.
+when it was first written and the note of material left with all four
+sides held, to be put right, judged by pictures of the path over the stock.
 
 **Material left at the ends of passes.** The rule that no pass ends before
 the tool has reached all of the strip it cuts (*Never before the strip is
@@ -373,6 +375,37 @@ quarter less at 45°; at 45° the most engaged move is now an arc, 2.4° past
 the most of any straight pass; and at 30° the pass entered from a turn is
 engaged 2.4° more than before. The test holds every move to 16° past the
 same facing cut one way, where it held 15°: the 30° pass is 15.2° past.
+
+## Held sides and the note of material left, 2026-12-03
+
+Faced with all four sides held, the fillet each corner keeps over the part
+was the note CC206, "2,033 column(s) left more than 1 mm above the part
+(tallest 2.00 mm: where the cutter could not reach)". Whether it is right:
+CC206 is the setup's, not the facing's. It is what the simulator finds
+standing more than 1 mm over the part when the setup's operations are
+done, whoever left it and why: it does not know what any operation was
+told to leave, and counts stock to leave thicker than that as it counts a
+corner no cutter reached. Tabs it never sees, as they stand beside the part
+and not over it; the one place material an operation was told to leave is
+told apart is adaptive clearing's own note, CC248, which is the
+operation's. A held corner's fillet is not what the facing was told to
+leave, which is the strip past the held side, but what a round cutter
+cannot reach in a square corner, and it stands over the part: the corners
+of the faced top are 2 mm proud. So the note is right, and stays; the held
+strip, which stands off the part unless the padding holds back more than
+the stock round it, is not counted unless it stands over the part, where
+it too is material on the part.
+
+What was wrong was that it told a person nothing to act on: a count of
+columns of the simulator's grid, and nowhere. It now says how much in all,
+in square millimetres of the part, and, for the four largest places, each
+one's area, the X and Y it lies between and how tall: the columns of
+leftover that touch, side or corner, are one place
+(`camcraft_sim::stock::Stock::leftover_places`). The board with all four
+sides held: "material left more than 1 mm above the part in 4 place(s),
+7.8 mm² in all, up to 2.00 mm (2.0 mm² from X97.442 Y0.026 to X99.986
+Y2.694, up to 2.00 mm; …)", one at each corner of the part. No program
+changes.
 
 ## What is not solved
 

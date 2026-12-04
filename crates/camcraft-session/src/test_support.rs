@@ -201,7 +201,7 @@ pub(crate) fn recheck_job(
             camcraft_core::arrange::Arrangement::none(),
         ),
         (&ops, &worked),
-        &ran.result.verify,
+        (&ran.result.verify, &ran.result.leftover),
         ran.result.verify_budget,
         &[],
     )
@@ -237,7 +237,7 @@ pub(crate) fn recheck_as(ran: &Ran, detail: camcraft_core::run::StrategyDetail) 
             camcraft_core::arrange::Arrangement::none(),
         ),
         (&ops, &worked),
-        &ran.result.verify,
+        (&ran.result.verify, &ran.result.leftover),
         ran.result.verify_budget,
         &[],
     )

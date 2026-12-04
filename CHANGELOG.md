@@ -29,6 +29,13 @@ the same notes at more length.
   same. The turns at an angle are tighter, and the tool is engaged up to
   3° more at their ends ([decision 0076](docs/decisions/0076-facing-turns-along-a-half-circle.md)).
   Facings at an angle cut both ways post another program.
+- **The note of material left above the part says where.** CC206 counted
+  columns of the simulator's grid and said nowhere; it now says how much in
+  square millimetres and, for the four largest places, each one's area,
+  the X and Y it lies between and how tall. A facing held on all four sides
+  shows the fillet in each corner of the part, each at its corner. No
+  program changes.
+
 - **The documents are up to date, and say that programs have been cut on a
   machine.** Since 2026-12-01 the owner has cut wood with camcraft's programs
   on his own hobby router, which has a Masso controller; the README, the

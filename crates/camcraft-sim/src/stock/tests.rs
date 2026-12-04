@@ -344,6 +344,40 @@ fn untouched_stock_is_leftover_not_a_gouge() {
     assert!((r.tallest_leftover_mm - 5.0).abs() < 1e-6);
 }
 
+/// Leftover is told place by place: columns that touch are one place, the
+/// largest first, each with how much of the part it covers, where and how
+/// tall; together they are every column counted.
+#[test]
+fn leftover_is_told_place_by_place() {
+    let mesh = synthetic::plane(0.0, 12.0);
+    let part = PartSurface::from_mesh(&mesh, dvec2(-6.0, -6.0), dvec2(6.0, 6.0), 0.5).unwrap();
+    let s = Stock::from_boxes(
+        &[
+            (dvec2(-6.0, -6.0), dvec2(-1.0, 6.0), 5.0),
+            (dvec2(2.0, -6.0), dvec2(6.0, -2.0), 3.0),
+        ],
+        -5.0,
+        0.5,
+    )
+    .unwrap();
+    let r = s.verify(&part, 0.01, 0.5);
+    let places = s.leftover_places(&part, 0.01, 0.5);
+    assert_eq!(places.len(), 2, "{places:?}");
+    let (big, small) = (places.first().unwrap(), places.get(1).unwrap());
+    assert!((big.tallest_mm - 5.0).abs() < 1e-6 && (small.tallest_mm - 3.0).abs() < 1e-6);
+    assert!(big.area_mm2 > small.area_mm2);
+    assert!(
+        big.hi.x < 0.0 && small.lo.x > 1.0 && small.hi.y < -1.0,
+        "{places:?}"
+    );
+    let cells: f64 = places.iter().map(|p| p.area_mm2 / 0.25).sum();
+    assert!(
+        (cells - f64::from(u32::try_from(r.leftover).unwrap())).abs() < 1e-6,
+        "{cells} {}",
+        r.leftover
+    );
+}
+
 #[test]
 fn writes_a_readable_pgm() {
     let s = block();

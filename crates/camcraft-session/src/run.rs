@@ -275,7 +275,7 @@ pub fn run_setup_watched(
             machine,
             (&prepared, &bodies, models.arrangement()),
             (&result.operations, &worked),
-            &result.verify,
+            (&result.verify, &result.leftover),
             result.verify_budget,
             &model_warnings,
         )

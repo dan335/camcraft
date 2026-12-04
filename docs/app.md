@@ -274,7 +274,9 @@ in it.
   stock it faces all round, and under it *Left*, *Right*, *Front* and *Back
   padding*, each how much more past that side (−X, +X, −Y, +Y); negative
   leaves that much of the side standing, the cutter going to it and no
-  further; the view draws what is faced, or says which padding leaves nothing. Choosing picked faces and edges with none picked
+  further, and a corner between two such sides keeps a fillet of the tool's
+  radius, which the checks' CC206 shows where it is if it stands over the
+  part; the view draws what is faced, or says which padding leaves nothing. Choosing picked faces and edges with none picked
   starts picking in the view at once: click faces, then **Done** or Esc; their
   cards' **Select in view…** picks more later. New operations start on the
   part's silhouette: the finishes laid over the part with the tool's centre
@@ -654,7 +656,9 @@ GTAO, the material with horizon ambient occlusion on its own heights, shaded as 
 is cut. *Compare* colours the material
 by the verifier's own rule: red below the part, amber left above it (deeper amber
 for more), grey finished, dark where there is no part. The legend's counts are the
-verifier's counts, and a test holds them equal.
+verifier's counts, and a test holds them equal. The checks' CC206 says how much is
+left above it, and where the largest places are, each by the X and Y it lies
+between, to find them by.
 
 ## Playback
 

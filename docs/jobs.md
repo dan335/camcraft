@@ -1770,7 +1770,7 @@ with.
 | CC203 | note    | spans stopped at a surface discontinuity                         |
 | CC204 | note    | passes broken at a wall or steep face                            |
 | CC205 | warn    | roughing found nothing to clear                                  |
-| CC206 | note    | material left more than 1 mm above the part                      |
+| CC206 | note    | material left more than 1 mm above the part: how much, and the largest places, each where and how tall |
 | CC207 | warn    | a profile's or pocket's area not cut: its floor is not below the top |
 | CC208 | warn    | adaptive clearing left an area it had no room to go down into    |
 | CC209 | warn    | a finishing strategy found nothing to finish                     |
@@ -1814,6 +1814,15 @@ with.
 | CC247 | note    | adaptive clearing fell back on a guard, cap or fallback that changed its path |
 | CC248 | note    | adaptive clearing left material the tool could reach, level by level, with where and why |
 | CC299 | warn    | a warning from reading the model                                 |
+
+**CC206** is the setup's: what material stands more than 1 mm over the part
+when its operations are done, whoever left it and why, as the simulator finds
+it. It counts stock an operation was to leave thicker than that, and the
+fillet a facing keeps in a corner between two held sides, as it counts a
+corner no cutter reached. It says how much in all, in square millimetres of
+the part seen from above, and, for the four largest places, each one's area,
+where it is (the least and the greatest X and Y of it) and how tall, so it
+can be found on the part.
 
 **CC227** to **CC231**, **CC234** and **CC235** are each of one spiral. Where
 a 3D spiral cuts more than one, one for each separate piece of ground, each

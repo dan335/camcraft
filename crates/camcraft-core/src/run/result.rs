@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use camcraft_geom::mesh::Aabb;
-use camcraft_sim::stock::{PackedStock, PartSurface, SimReport, VerifyReport};
+use camcraft_sim::stock::{LeftoverPlace, PackedStock, PartSurface, SimReport, VerifyReport};
 
 use crate::cutter::assembly::{Assembly, PieceKind};
 use glam::DVec2;
@@ -279,6 +279,9 @@ pub struct SetupResult {
     pub part: Arc<PartSurface>,
     /// How the finished stock compares with the part.
     pub verify: VerifyReport,
+    /// Where it leaves material well above the part, place by place, the
+    /// largest first ([`camcraft_sim::stock::Stock::leftover_places`]).
+    pub leftover: Vec<LeftoverPlace>,
     /// Tolerance the comparison allowed.
     pub verify_budget: f64,
     /// Each block of stock.

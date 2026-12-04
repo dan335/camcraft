@@ -36,7 +36,7 @@ use camcraft_core::strategy::GroundFaults;
 use camcraft_core::strategy::grain_finish::{GrainFinishReport, Refused};
 use camcraft_core::strategy::lay::LayReport;
 use camcraft_core::strategy::spiral_3d::{Saying, Spiral3dReport};
-use camcraft_sim::stock::VerifyReport;
+use camcraft_sim::stock::{LeftoverPlace, VerifyReport};
 use glam::DVec3;
 use rayon::prelude::*;
 
@@ -136,8 +136,9 @@ impl Finding {
 /// `arrangement` where its sheets laid their parts; `setup` is its index in
 /// `job`, generated for `machine`, by name, where it was for one;
 /// `operations` are what the run made, with what was `worked` out of each, one
-/// for each in order ([`Worked::all`]); `model_warnings` are the models' own,
-/// reported as they are.
+/// for each in order ([`Worked::all`]); `verify` is the simulator's verdict on
+/// the material, with the places it found left over the part; `model_warnings`
+/// are the models' own, reported as they are.
 #[allow(clippy::too_many_arguments)]
 pub fn check(
     job: &Job,
@@ -145,7 +146,7 @@ pub fn check(
     machine: Option<&str>,
     (prepared, bodies, arrangement): (&Prepared, &Bodies<'_>, &Arrangement),
     (operations, worked): (&[OperationResult], &[Worked]),
-    verify: &VerifyReport,
+    verify: (&VerifyReport, &[LeftoverPlace]),
     verify_budget: f64,
     model_warnings: &[String],
 ) -> Checks {
@@ -360,7 +361,55 @@ fn finding(level: Level, code: &'static str, message: String, detail: String) ->
     }
 }
 
-fn setup_findings(verify: &VerifyReport, budget: f64, model_warnings: &[String]) -> Vec<Finding> {
+/// How many places CC206 says where they are, the largest.
+const PLACES_SAID: usize = 4;
+
+/// CC206: material the setup leaves more than 1 mm above the part, whoever
+/// left it and why, as the simulator finds it: how much and how tall, and,
+/// place by place, the largest, each with how much, where and how tall, so a
+/// person can find it on the part. A note: a cutter cannot reach everywhere,
+/// a round one into a square corner among them, and an operation may be told
+/// to leave material, as a facing held back from a side.
+fn leftover(verify: &VerifyReport, places: &[LeftoverPlace]) -> Option<Finding> {
+    if verify.leftover == 0 {
+        return None;
+    }
+    let area: f64 = places.iter().map(|p| p.area_mm2).sum();
+    let mut said: Vec<String> = places
+        .iter()
+        .take(PLACES_SAID)
+        .map(|p| {
+            format!(
+                "{:.1} mm² from X{:.3} Y{:.3} to X{:.3} Y{:.3}, up to {:.2} mm",
+                p.area_mm2, p.lo.x, p.lo.y, p.hi.x, p.hi.y, p.tallest_mm
+            )
+        })
+        .collect();
+    if places.len() > PLACES_SAID {
+        said.push(format!("and {} smaller", places.len() - PLACES_SAID));
+    }
+    Some(finding(
+        Level::Note,
+        "CC206",
+        format!(
+            "material left more than 1 mm above the part in {} place(s), {area:.1} mm² in all, \
+             up to {:.2} mm",
+            places.len(),
+            verify.tallest_leftover_mm
+        ),
+        format!(
+            "{}: where no cutter reached, as a round one cannot into a square corner, or an \
+             operation was told to leave it",
+            said.join("; ")
+        ),
+    ))
+}
+
+fn setup_findings(
+    (verify, places): (&VerifyReport, &[LeftoverPlace]),
+    budget: f64,
+    model_warnings: &[String],
+) -> Vec<Finding> {
     let mut out = Vec::new();
     out.push(if verify.gouged == 0 {
         finding(
@@ -383,20 +432,7 @@ fn setup_findings(verify: &VerifyReport, budget: f64, model_warnings: &[String])
             format!("deepest {:.3} mm", verify.deepest_gouge_mm),
         )
     });
-    if verify.leftover > 0 {
-        out.push(finding(
-            Level::Note,
-            "CC206",
-            format!(
-                "{} column(s) left more than 1 mm above the part",
-                thousands(verify.leftover)
-            ),
-            format!(
-                "tallest {:.2} mm: where the cutter could not reach",
-                verify.tallest_leftover_mm
-            ),
-        ));
-    }
+    out.extend(leftover(verify, places));
     for w in model_warnings {
         out.push(finding(Level::Warn, "CC299", w.clone(), String::new()));
     }
