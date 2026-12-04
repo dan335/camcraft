@@ -6,6 +6,8 @@ the same notes at more length.
 
 ## Unreleased
 
+## 0.16.0 — 2026-12-04
+
 - **From one part to another the tool crosses at the retract height.** With
   the default, minimum retraction, a link went across 2 mm over the material
   whatever it joined, so on a sheet, or with two parts side by side, the tool

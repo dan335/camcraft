@@ -1,6 +1,6 @@
 # Progress
 
-camcraft 0.15.0, updated 2026-12-03.
+camcraft 0.16.0, updated 2026-12-04.
 
 What camcraft does: each of its 3-axis milling operations, and the settings,
 tools, setups and posts a router job uses; then what comes next, what the
@@ -368,7 +368,7 @@ operations.
 | Shank, holder and spindle nose check     | done        | CC108. |
 | Playback                                 | done        | Move by move, with the cut stock and the whole tool; what the tool does under the playhead, on the panel's Info tab beside the selection's Properties, the path coloured by its chip, the speed reached or the depth of cut, and what the checks found marked on it ([0056](docs/decisions/0056-what-the-tool-did-in-the-app.md)). |
 | Cut stock while setting up               | done        | |
-| Machining time                           | done        | On the machine the setup is generated for, an NC program's, as its planner would move it, where the job says how it moves; otherwise length over feed, rapids at an assumed 5000 mm/min ([0053](docs/decisions/0053-how-a-machine-moves.md), [0075](docs/decisions/0075-nc-programs.md)). The app edits how a machine moves on an NC program's panel, under its machine. |
+| Machining time                           | done        | On the machine the setup is generated for, an NC program's, as its planner would move it, where the job says how it moves; otherwise length over feed, rapids at an assumed 5000 mm/min ([0053](docs/decisions/0053-how-a-machine-moves.md), [0075](docs/decisions/0075-nc-programs.md)). The app edits how a machine moves in the machine library ([0077](docs/decisions/0077-jobs-follow-their-libraries.md)). |
 | Chip thickness                           | partial     | The chip each tooth takes on every move, at the speed the machine reaches, from what of the tool the simulated material holds, against a maker's window for the bit's diameter in what the stock is made of (hardwood assumed where it does not say); the run says the shares below, inside and above it and the largest, and notes rubbing where an operation clears material (CC238), deep full-width cuts (CC239) and, where the stock gives its grain, walls cut conventional against it (CC240) ([0054](docs/decisions/0054-the-chip-a-tooth-takes.md), [0061](docs/decisions/0061-what-the-stock-is-made-of.md)). The app reads it on every run, shows it under the playhead, colours the path by it ([0056](docs/decisions/0056-what-the-tool-did-in-the-app.md)) and graphs it over time on its *Analyze* tab ([0057](docs/decisions/0057-the-analyze-tab.md)), and measures from it whether each path makes sense, noting CC241 to CC246 ([0058](docs/decisions/0058-does-the-path-make-sense.md)); the command line when asked (`camcraft job --chips`). Not yet: a user's own window; power and force from the stock's density. |
 
 ## Posts and programs
