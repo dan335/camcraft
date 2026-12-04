@@ -78,6 +78,13 @@ offset of each ([decision 0075](decisions/0075-nc-programs.md)). There is no
 row for the job itself: a click on the tree's empty space, below its last
 row, selects the job, and with nothing else selected the panel is the job's
 (its file, tolerance and tools).
+The tree is as tall as its rows need, with a little empty space below
+them, so a small job leaves the rest of the left column to what is under it;
+it grows as rows are added, up to six tenths of the column, and scrolls past
+that. The divider under it drags up or down to set how far it may reach,
+leaving what is below room for the run's banner and the playback controls;
+where it was dragged to is remembered between sessions, as the panels'
+widths are.
 Each setup and each operation has its own status dot (not run, running with
 progress, verified, warnings, refused, out of date, turned off). A setup cut on
 more than one machine (its NC programs name more than one) is generated once for

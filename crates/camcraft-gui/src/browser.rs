@@ -304,7 +304,7 @@ fn drag_label(ui: &egui::Ui) {
 
 /// The tree for `doc`, its setups' menus offering the operations not yet
 /// reviewed too where `unreviewed` says so.
-pub fn show(ui: &mut egui::Ui, doc: &mut Document, unreviewed: bool) -> Vec<BrowserAction> {
+pub fn show(ui: &mut egui::Ui, doc: &mut Document, unreviewed: bool) -> Tree {
     // Both halves of each branch add to these, so they are shared, not borrowed.
     let actions = RefCell::new(Vec::new());
     let edits = RefCell::new(Vec::new());
@@ -314,10 +314,13 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, unreviewed: bool) -> Vec<Brow
     stocks(ui, d, &edits);
     setups(ui, d, (&edits, &actions), unreviewed);
     outputs(ui, d, &edits, &actions);
+    // The rows, the space before the next thing laid out, and the least of
+    // the empty space.
+    let height = ui.min_rect().height() + ui.spacing().item_spacing.y + BLANK;
     // The rest of the tree, empty: clicked, the job itself.
     let rest = egui::vec2(
         ui.available_width(),
-        ui.available_height().clamp(24.0, 4000.0),
+        ui.available_height().clamp(BLANK, 4000.0),
     );
     let (_, space) = ui.allocate_exact_size(rest, egui::Sense::click());
     if space
@@ -331,7 +334,23 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, unreviewed: bool) -> Vec<Brow
     for edit in edits.into_inner() {
         apply(doc, edit);
     }
-    actions.into_inner()
+    Tree {
+        actions: actions.into_inner(),
+        height,
+    }
+}
+
+/// The least of the tree's empty space below its rows, where a click shows
+/// the job: a row and a half.
+const BLANK: f32 = 36.0;
+
+/// The tree, drawn.
+pub struct Tree {
+    /// What it asks the app to do.
+    pub actions: Vec<BrowserAction>,
+    /// How tall it is, its rows and the least of the empty space below them
+    /// ([`BLANK`]): the height that shows it all.
+    pub height: f32,
 }
 
 /// The Models group: each model, a spinner while it loads, and why not when it

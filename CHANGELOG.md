@@ -76,6 +76,12 @@ the same notes at more length.
   are worked out before one is chosen. The command line works them all out
   when it reads a job, so a variable changed in the file takes effect. The
   app shows none of it yet. No program changes.
+- **The tree fits its rows.** The left column's tree was about 300 points
+  tall whatever was in it: a job with a few setups had its NC programs below
+  the fold, while a small job left a tall empty tree. Now it is as tall as its
+  rows need, up to six tenths of the column, and scrolls past that; the
+  divider under it drags to set how far it may reach, and where it was
+  dragged to is remembered between sessions, as the panels' widths are.
 - **Opening a job or adding a model no longer asks the disk from the
   window.** Each model's file was looked up on disk from the window's own
   thread, once per path, to tell two names of one file apart; a network share

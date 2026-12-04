@@ -3012,3 +3012,101 @@ fn generating_as_it_goes() {
     h.run_steps(3);
     shoot(&mut h, "regenerated_the_finish");
 }
+
+/// The left column's tree as tall as its rows need, up to its share of the
+/// column: a job of one setup, and one of five with three NC programs, in a
+/// window as small as the app lets it be and in one the size it opens at;
+/// then, in the larger, the divider dragged up, and the tree kept there.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn tree_panel() {
+    use camcraft_core::job::{NcProgram, OutputSetup};
+
+    let dir = output_dir().join("tree-panel");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
+    job.models[0].path = repo("fixtures/step/sled_base.step").display().to_string();
+    let small = dir.join("small.camcraft");
+    camcraft_session::write_job(&small, &job).unwrap();
+    let top = job.setups[0].clone();
+    for n in 2..=5 {
+        let mut s = top.clone();
+        s.name = format!("side {n}");
+        job.setups.push(s);
+    }
+    for (name, post) in [("avid", "centroid-avid"), ("grbl", "grbl")] {
+        job.outputs.push(NcProgram {
+            folder: Some(name.into()),
+            setups: vec![OutputSetup::new("top"), OutputSetup::new("side 2")],
+            ..NcProgram::new(name, post)
+        });
+    }
+    let large = dir.join("large.camcraft");
+    camcraft_session::write_job(&large, &job).unwrap();
+
+    for (size, window) in [
+        (egui::vec2(820.0, 520.0), "least"),
+        (egui::vec2(1280.0, 820.0), "opening"),
+    ] {
+        for (path, which) in [(&small, "small"), (&large, "large")] {
+            crate::leave_a_core_for_the_window();
+            let mut h = Harness::builder()
+                .with_size(size)
+                .wgpu()
+                .build_eframe(|cc| App::new(cc));
+            h.state_mut().generate_by_itself_for_snapshot(false);
+            h.state_mut()
+                .own_libraries_for_snapshot(&output_dir().join("libraries"));
+            h.run_steps(2);
+            let ctx = h.ctx.clone();
+            h.state_mut().open_job(&ctx, path.clone());
+            settle(&mut h);
+            h.run_steps(4);
+            shoot(&mut h, &format!("tree_{which}_job_{window}_window"));
+            if which != "large" || window != "opening" {
+                continue;
+            }
+            // The divider dragged up by 120 points.
+            let divider = ctx
+                .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("tree-divider")))
+                .unwrap();
+            let from = divider.center();
+            let to = from - egui::vec2(0.0, 120.0);
+            h.hover_at(from);
+            h.run();
+            h.input_mut().events.push(egui::Event::PointerButton {
+                pos: from,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            });
+            h.run();
+            for k in 1..=6_u8 {
+                let at = from + (to - from) * (f32::from(k) / 6.0);
+                h.input_mut().events.push(egui::Event::PointerMoved(at));
+                h.run();
+            }
+            h.input_mut().events.push(egui::Event::PointerButton {
+                pos: to,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            });
+            h.run_steps(4);
+            let now = ctx
+                .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("tree-divider")))
+                .unwrap();
+            assert!(
+                // The tree reaches to the pointer; the divider is below it.
+                (now.top() - to.y).abs() < 2.0,
+                "the divider stayed where it was dragged: {now:?}, not {to:?}"
+            );
+            assert!(
+                ctx.data_mut(|d| d.get_persisted::<f32>(egui::Id::new("tree-share")))
+                    .is_some(),
+                "where it was dragged to is kept with the window's layout"
+            );
+            shoot(&mut h, "tree_large_job_divider_dragged_up");
+        }
+    }
+}

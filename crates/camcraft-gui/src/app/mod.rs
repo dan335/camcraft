@@ -17,6 +17,7 @@ mod generating;
 mod menu;
 mod post;
 mod prompts;
+mod side;
 #[cfg(all(test, feature = "ui-snapshots"))]
 mod snapshot;
 
@@ -716,15 +717,7 @@ impl App {
             return;
         };
         let id = doc.id;
-        let mut actions = Vec::new();
-        egui::Panel::top("browser")
-            .resizable(true)
-            .default_size(300.0)
-            .show(ui, |ui| {
-                egui::ScrollArea::vertical()
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| actions = browser::show(ui, doc, unreviewed));
-            });
+        let actions = side::tree_above(ui, |ui| browser::show(ui, doc, unreviewed));
         let mut focus = None;
         egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
