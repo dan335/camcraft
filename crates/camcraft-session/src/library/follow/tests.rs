@@ -268,3 +268,49 @@ fn a_machine_made_before_ids_is_linked_by_name() {
     );
     assert!(links["other"].is_err());
 }
+
+/// A tool followed from its library leaves the job's formulas and variables
+/// as they are: what reads the tool is worked out again from the tool as it
+/// now is, and what reads a variable as before.
+#[test]
+fn a_tool_followed_leaves_formulas_alone() {
+    use camcraft_core::job::{LengthUnit, Operation, Setup, StrategySpec, Variable};
+    let root = library();
+    let none = BTreeMap::new();
+    let mut job = Job {
+        unit: LengthUnit::Inch,
+        ..Job::default()
+    };
+    job.variables
+        .insert("depth".into(), Variable::Formula("0.25 / 2".into()));
+    job.tools.insert("mine".into(), flat(Some("t6"), 4.0, 30.0));
+    let mut op = Operation::new("rough", StrategySpec::named("adaptive").unwrap());
+    op.tool = Some("mine".into());
+    op.expressions
+        .insert("passes.stepover".into(), "tool_diameter * 0.4".into());
+    op.expressions
+        .insert("passes.stepdown".into(), "depth".into());
+    job.setups.push(Setup {
+        operations: vec![op],
+        ..Setup::new("s")
+    });
+    assert!(job.work_out_expressions().is_empty());
+    let before = job.clone();
+
+    let followed = follow(&mut job, &libs(Some(&root), Some(&none), &[]));
+    assert_eq!(followed.len(), 1);
+    assert_eq!(job.variables, before.variables);
+    let (now, was) = (
+        &job.setups[0].operations[0],
+        &before.setups[0].operations[0],
+    );
+    assert_eq!(now.expressions, was.expressions);
+    assert!(job.work_out_expressions().is_empty());
+    let op = &job.setups[0].operations[0];
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+    assert!(near(op.passes.stepover, 6.0 * 0.4), "the tool as it now is");
+    assert!(
+        op.passes.stepdown.is_some_and(|d| near(d, 0.125 * 25.4)),
+        "the variable, in inches"
+    );
+}
