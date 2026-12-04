@@ -233,7 +233,8 @@ impl App {
 
     /// A new, empty job in its own tab.
     pub fn new_job(&mut self) {
-        self.docs.push(Document::untitled(next_key()));
+        self.docs
+            .push(Document::untitled(next_key(), self.measure().length_unit()));
         self.active = self.docs.len() - 1;
     }
 
@@ -733,7 +734,7 @@ impl App {
             return;
         };
         let id = doc.id;
-        let actions = side::tree_above(ui, |ui| browser::show(ui, doc, unreviewed));
+        let actions = side::tree_above(ui, |ui| browser::show(ui, doc, unreviewed, m));
         let mut focus = None;
         egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
@@ -1472,7 +1473,8 @@ mod tests {
                 &Scene::default(),
             )
         };
-        let mut docs = vec![Document::untitled(1), Document::untitled(2)];
+        let mm = camcraft_core::job::LengthUnit::Mm;
+        let mut docs = vec![Document::untitled(1, mm), Document::untitled(2, mm)];
         for d in &mut docs {
             d.kept = Some(kept());
         }

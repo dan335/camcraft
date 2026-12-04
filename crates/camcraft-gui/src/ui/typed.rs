@@ -10,6 +10,14 @@
 //! typed is a length, in millimetres whatever the field shows: a field for a
 //! length shows it in its own unit, and a field for anything else (a speed, an
 //! angle, a count) does not take it.
+//!
+//! What reads a name (`stock_height - 6mm`, `tool_diameter * 0.4`) is a
+//! formula, not arithmetic: the field keeps what it had, and the formula is
+//! handed to the row the field is drawn in ([`row`]), which keeps it as its
+//! setting's where that setting may have one
+//! ([`crate::ui::defaults::Defaults`]).
+
+use std::cell::RefCell;
 
 use camcraft_core::job::expr::Expr;
 
@@ -50,6 +58,105 @@ pub fn plain(text: &str) -> Option<f64> {
     match worked_out(text)? {
         Typed::Plain(v) => Some(v),
         Typed::Millimetres(_) => None,
+    }
+}
+
+/// Whether `text` is a formula: it reads a name, as no arithmetic does.
+pub fn is_formula(text: &str) -> bool {
+    let text = text.replace('\u{2212}', "-");
+    Expr::parse(&text).is_ok_and(|e| !e.names().is_empty())
+}
+
+/// The number fields drawn in the row being drawn, and the formulas typed
+/// into them: see [`row`].
+#[derive(Default)]
+struct Row {
+    /// Whether a row is being drawn.
+    open: bool,
+    /// How many number fields it has drawn so far.
+    fields: usize,
+    /// Each formula typed, by the place of its field in the row.
+    typed: Vec<(usize, String)>,
+}
+
+thread_local! {
+    /// The row being drawn: the app draws on one thread.
+    static ROW: RefCell<Row> = RefCell::new(Row::default());
+}
+
+/// What a row's number fields did while it was drawn ([`row`]).
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Drawn {
+    /// How many number fields it drew.
+    pub fields: usize,
+    /// Each formula typed into one, by the field's place in the row.
+    pub typed: Vec<(usize, String)>,
+}
+
+/// Draw a row's fields with `add`, and say how many number fields it drew and
+/// what formulas were typed into them: each field made by
+/// [`crate::ui::widgets::number`] counts itself ([`field_made`]), and hands
+/// what it cannot take as a number but reads a name here ([`or_formula`]).
+pub fn row<R>(add: impl FnOnce() -> R) -> (R, Drawn) {
+    let open = Row {
+        open: true,
+        ..Row::default()
+    };
+    let outer = ROW.with(|r| std::mem::replace(&mut *r.borrow_mut(), open));
+    let out = add();
+    let inner = ROW.with(|r| std::mem::replace(&mut *r.borrow_mut(), outer));
+    (
+        out,
+        Drawn {
+            fields: inner.fields,
+            typed: inner.typed,
+        },
+    )
+}
+
+/// How many number fields the row being drawn has drawn so far.
+pub fn fields_so_far() -> usize {
+    ROW.with(|r| r.borrow().fields)
+}
+
+/// A number field is being made: its place in the row being drawn.
+pub fn field_made() -> usize {
+    ROW.with(|r| {
+        let mut r = r.borrow_mut();
+        let k = r.fields;
+        r.fields += 1;
+        #[cfg(test)]
+        if !r.open {
+            OUTSIDE.with(|o| *o.borrow_mut() += 1);
+        }
+        k
+    })
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many number fields were made outside any row of a form that
+    /// says what setting they edit: a test's record that no field of a
+    /// panel whose settings may keep formulas is left unable to keep one.
+    pub static OUTSIDE: RefCell<usize> = const { RefCell::new(0) };
+}
+
+/// `parse`, for the field at place `k` of its row, handing what it cannot
+/// take but is a formula to the row ([`row`]): the field then keeps what it
+/// had.
+pub fn or_formula(k: usize, parse: impl Fn(&str) -> Option<f64>) -> impl Fn(&str) -> Option<f64> {
+    move |text: &str| {
+        let parsed = parse(text);
+        if parsed.is_none() && is_formula(text) {
+            let text = text.trim().replace('\u{2212}', "-");
+            ROW.with(|r| {
+                let mut r = r.borrow_mut();
+                if r.open && !r.typed.iter().any(|(at, t)| *at == k && *t == text) {
+                    r.typed.push((k, text));
+                }
+            });
+        }
+        parsed
     }
 }
 

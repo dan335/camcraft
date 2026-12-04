@@ -179,6 +179,22 @@ impl Expr {
         self.lengths
     }
 
+    /// Whether a number in it has no unit after it, so is read in the job's
+    /// unit where it meets a length or goes into one.
+    pub fn has_bare_numbers(&self) -> bool {
+        fn bare(node: &Node) -> bool {
+            match node {
+                Node::Number(_, unit) => !unit,
+                Node::Text(_) | Node::Name(..) => false,
+                Node::Unary(_, n) => bare(n),
+                Node::Binary(_, a, b) => bare(a) || bare(b),
+                Node::Choose(a, b, c) => bare(a) || bare(b) || bare(c),
+                Node::Call(_, args, _) => args.iter().any(bare),
+            }
+        }
+        bare(&self.node)
+    }
+
     /// What it comes to, as a finite number, with each name's value from
     /// `value`: `None` for a name it does not know. A bare number is taken as
     /// millimetres where it meets a length, as in a job in millimetres.

@@ -3,9 +3,8 @@
 **Status:** decided, 2026-12-02: the owner asked for variables and settled
 that a bare number is in the job's own unit, chosen for each job, and that a
 formula is typed straight into a number field. Done: the job format, how
-formulas are worked out and checked, and the command line. The app's part
-(the Variables root in the tree, typing formulas into fields, a new job's
-unit) is to come. No program a job already posts moves. · **Milestone:**
+formulas are worked out and checked, the command line, and the app (amended
+2026-12-03, below). No program a job already posts moves. · **Milestone:**
 after 0.15.0
 
 ## Question
@@ -183,13 +182,58 @@ cannot be worked out is not run.
 - **Refusing a sum of a length and an area.** No formula in a job in
   millimetres was ever refused for it, and none should start to be.
 
+## Amended 2026-12-03: the app
+
+**The tree's first root is Variables**: each variable with what it comes to
+beside it, red with why on hovering where it cannot be worked out; add from
+the root's menu, rename or delete from a variable's. **Their panel** is one
+table of all of them, edited in place: name, number or formula, what it
+comes to (a length in the units the app shows, a bare number plainly) and a
+way to delete it. A name is checked as it is typed and applied when its
+field is left, through `Job::rename_variable`, so every formula reading it
+follows; deleting one that formulas read asks first, naming each reader and
+its setting. Each is one undo step, named for the variable.
+
+**Every number field of a stock, a sheet, a model, a setup and an operation
+can keep a formula**, one way for all of them: the operation's way, extended.
+What is typed into a field and reads a name is kept as the setting's formula
+(the field's parser hands it to the row it is drawn in, which knows the
+setting: `ui/typed.rs`, `ui/defaults.rs`); plain arithmetic is still worked
+out to a number in the field's unit; a number typed over a formula ends it. A
+row of one number keeps its ƒx. A formula of a row of several numbers (X, Y,
+Z) shows on a line of its own under the row. A formula's hover lists the
+variables first, with what each comes to, and says which unit its bare numbers
+are in: the job's, which may differ from the one the app shows. Formula text
+is never converted. A test draws every panel of a stock, a model, a setup and
+every strategy's operation and holds that no number field is drawn outside a
+row that names its setting, and none in one that cannot keep a formula for
+it, but the places in a list of things below.
+
+**Faults are shown wherever they arise**: on the variable's row, on the model,
+stock, setup or operation in the tree, on the field, and as the reason a setup
+will not generate (`Job::setup_expression_faults`).
+
+**The job's unit** is a row of the job's panel. A new job takes the unit the
+app shows; a job opened keeps its own; a change is an edit like any other, the
+log saying how many bare numbers now mean the new unit.
+
+**What the app compares with** works out as one of the job's: a fresh
+operation's defaults through `Job::work_out_operation`, and the undo history
+leaves out every setting a formula worked out, a stock's, a model's and a
+setup's as an operation's.
+
 ## What is not solved
 
-- **The app** shows none of this yet: the Variables root, a formula typed
-  into a field, a variable's value beside it, a new job taking the unit the
-  app shows. A fresh operation the app compares settings with is worked out
-  in millimetres with no variables (`Operation::work_out_expressions`), where
-  `Job::work_out_operation` works it out as one of the job's.
+- **A part of a sheet and a surface group** are places in a list, which move
+  when one before them goes: their numbers keep no formulas, since the formula
+  would follow the place, not the part.
+- **In a row of several numbers** a formula is started by typing it into the
+  field; only a row of one number has an ƒx.
+- **Renaming a variable** changes formula text, which a setup's run and an NC
+  program's fingerprint are both made from, so the setups whose formulas read
+  it go out of date and their NC programs amber, though every number is as it
+  was. Leaving formulas out of both would need the fingerprint's `WHAT`
+  changed, which the owner has not been asked.
 - **The cusp's rounding** to a thousandth of an inch in a job in inches, above.
 - **Variables are listed by name** in the file, not in the order they were
   made.

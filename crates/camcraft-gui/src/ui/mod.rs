@@ -4,6 +4,7 @@
 pub mod defaults;
 pub mod desktop;
 pub mod file_manager;
+pub mod formulas;
 pub mod measure;
 pub mod theme;
 pub mod themes;

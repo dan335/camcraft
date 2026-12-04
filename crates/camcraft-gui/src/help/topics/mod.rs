@@ -44,6 +44,7 @@ pub mod output;
 pub mod passes;
 pub mod setup;
 pub mod stock;
+pub mod variables;
 
 #[cfg(test)]
 mod tests {
@@ -63,6 +64,7 @@ mod tests {
             passes::ALL,
             setup::ALL,
             stock::ALL,
+            variables::ALL,
         ]
         .into_iter()
         .flatten()

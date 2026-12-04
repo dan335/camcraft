@@ -1,6 +1,8 @@
 //! A model's panel: its units and where it sits in the job.
 
 topics! {
+    BOX_SIZE: "Size",
+        "A box's length along X, Y and Z, its corner of least X, Y and Z at the job's origin before it is moved.";
     UNITS: "Units",
         "What an STL's numbers are in. An STL does not say, so check before cutting.";
     POSITION: "Position",

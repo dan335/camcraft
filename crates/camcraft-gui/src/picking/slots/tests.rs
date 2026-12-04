@@ -2,7 +2,7 @@ use super::*;
 use camcraft_core::job::{Along, PointRef, Snap};
 
 fn doc_with_op() -> Document {
-    let mut doc = Document::untitled(1);
+    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
     doc.job.models.push(camcraft_core::job::ModelDef {
         expressions: Default::default(),
         box_size: None,

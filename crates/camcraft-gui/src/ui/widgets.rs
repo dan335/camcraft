@@ -19,12 +19,24 @@ use crate::ui::theme::{self, Tint};
 ///
 /// Arithmetic typed in is worked out, `11+15/16` to 11.9375, and the field
 /// shows what it comes to ([`crate::ui::typed`]); what is no arithmetic is not
-/// taken, and the field keeps what it had.
-#[allow(clippy::disallowed_methods)]
+/// taken, and the field keeps what it had. A formula that reads a name is
+/// handed to the row the field is in, to keep as its setting's
+/// ([`crate::ui::typed::row`]).
 pub fn number<Num: egui::emath::Numeric>(value: &mut Num) -> egui::DragValue<'_> {
+    number_parsed(value, crate::ui::typed::plain)
+}
+
+/// As [`number`], what is typed read by `parse`: a field for a length, say,
+/// which takes a unit after a number.
+#[allow(clippy::disallowed_methods)]
+pub fn number_parsed<'a, Num: egui::emath::Numeric>(
+    value: &'a mut Num,
+    parse: impl Fn(&str) -> Option<f64> + 'a,
+) -> egui::DragValue<'a> {
+    let k = crate::ui::typed::field_made();
     egui::DragValue::new(value)
         .update_while_editing(false)
-        .custom_parser(crate::ui::typed::plain)
+        .custom_parser(crate::ui::typed::or_formula(k, parse))
 }
 
 /// The text size of controls at their default size, as `Button.jsx`, `Input.jsx`
@@ -401,22 +413,31 @@ pub enum ExpressionEdit {
 /// A setting's expression, `text`, after
 /// the setting's own field, which then only shows what it comes to: edited
 /// in place, in red with why where it cannot be worked out (`fault`), and a
-/// button to drop it. With none, an ƒx to start one, at `start`. What was
-/// done, if anything.
+/// button to drop it; its hover lists what it may read, `help`, and what a
+/// bare number in it is. With none, an ƒx to start one, at `start`, where
+/// `start` is given. What was done, if anything.
 pub fn expression(
     ui: &mut egui::Ui,
     id: egui::Id,
     text: Option<&str>,
     fault: Option<&str>,
-    start: &str,
+    start: Option<&str>,
+    help: &crate::ui::formulas::FormulaHelp,
 ) -> Option<ExpressionEdit> {
     let Some(text) = text else {
+        let start = start?;
         let fx = egui::RichText::new("ƒx")
             .size(SMALL_TEXT)
             .color(theme::egui_color(theme::text_4()));
+        let example = help
+            .names
+            .first()
+            .map_or("tolerance", |(name, _)| name.as_str());
         let clicked = ui
             .add(egui::Button::new(fx).frame(false))
-            .on_hover_text("Use an expression, such as tool_diameter * 0.4")
+            .on_hover_text(format!(
+                "Work it out from a formula, such as {example} * 2: or type one into the field"
+            ))
             .clicked();
         return clicked.then(|| ExpressionEdit::To(start.to_string()));
     };
@@ -434,12 +455,15 @@ pub fn expression(
                 .desired_width(170.0),
         )
         .on_hover_ui(|ui| {
+            ui.label(mono(text, theme::TEXT_SM));
             if let Some(why) = fault {
                 ui.colored_label(Level::Err.color(), why);
-                ui.separator();
             }
-            ui.label("Variables:");
-            for (name, what) in camcraft_core::job::EXPRESSION_NAMES {
+            ui.separator();
+            ui.label(format!("A number without a unit is in {}.", help.unit));
+            ui.separator();
+            ui.label("It may read:");
+            for (name, what) in &help.names {
                 ui.label(egui::RichText::new(format!("{name}: {what}")).size(SMALL_TEXT));
             }
             ui.label(hint_text(

@@ -101,9 +101,16 @@ pub(super) fn stock(
     }
 
     let doc_id = doc.id;
-    let spec = doc.job.stocks.get_mut(i).map(|s| &mut s.spec)?;
+    let of = camcraft_core::job::ExpressionOf::Stock(name.to_string());
+    let formulas = doc
+        .job
+        .stocks
+        .get(i)
+        .map(|s| crate::ui::formulas::of(doc, &of, s, m))?;
+    let stock = doc.job.stocks.get_mut(i)?;
+    let (spec, kept) = (&mut stock.spec, &mut stock.expressions);
     let def = default_of(spec, fit);
-    let mut d = Defaults::of(&*spec, &def);
+    let mut d = Defaults::of(&*spec, &def).formulas_kept(formulas, kept, "");
     let mut lit = None;
     match spec {
         StockSpec::Arranged(a) => {
@@ -153,7 +160,7 @@ pub(super) fn stock(
             );
         }
     }
-    d.apply(spec);
+    d.apply_kept(spec, kept);
     let added: Vec<String> = owned(spec)
         .into_iter()
         .filter(|m| !before.contains(m))
@@ -355,19 +362,28 @@ fn axes(ui: &mut egui::Ui, d: &mut Defaults<StockSpec>, m: Measure, b: &mut Fixe
             for (k, ((axis, size), place)) in
                 AXES.iter().zip(&mut b.size).zip(&mut b.place).enumerate()
             {
-                let path = format!("size.{k},{}", axis.letter.to_lowercase());
+                let letter = axis.letter.to_lowercase();
+                let path = format!("size.{k},{letter}");
                 ui.label(d.tint(widgets::mono(axis.letter, theme::TEXT_SM), &path));
-                m.length_field(ui, size, 0.1, 10_000.0, "")
-                    .help(&topics::SIZE);
+                d.cell(ui, &format!("size.{k}"), |ui| {
+                    m.length_field(ui, size, 0.1, 10_000.0, "")
+                        .help(&topics::SIZE);
+                });
                 place_choice(ui, axis, place);
                 ui.horizontal(|ui| {
                     match place {
                         Place::Center {} => {}
-                        Place::Min { offset: v }
-                        | Place::Max { offset: v }
-                        | Place::At { coordinate: v } => {
-                            m.signed_length_field(ui, v, 0.1, 10_000.0, "")
-                                .help(&topics::OFFSET);
+                        Place::Min { offset: v } | Place::Max { offset: v } => {
+                            d.cell(ui, &format!("{letter}.offset"), |ui| {
+                                m.signed_length_field(ui, v, 0.1, 10_000.0, "")
+                                    .help(&topics::OFFSET);
+                            });
+                        }
+                        Place::At { coordinate: v } => {
+                            d.cell(ui, &format!("{letter}.coordinate"), |ui| {
+                                m.signed_length_field(ui, v, 0.1, 10_000.0, "")
+                                    .help(&topics::OFFSET);
+                            });
                         }
                     }
                     d.reset(ui, &path);
@@ -443,7 +459,9 @@ fn margins(
                 let label = widgets::hint_text(side);
                 ui.label(d.tint(label, path)).help(topic);
                 ui.horizontal(|ui| {
-                    m.length_field(ui, v, 0.1, 1000.0, "").help(topic);
+                    d.cell(ui, path, |ui| {
+                        m.length_field(ui, v, 0.1, 1000.0, "").help(topic);
+                    });
                     d.reset(ui, path);
                 });
                 ui.end_row();

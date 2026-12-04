@@ -27,6 +27,15 @@ impl Measure {
     /// Both, in the order a chooser lists them.
     pub const ALL: [Self; 2] = [Self::Metric, Self::Imperial];
 
+    /// The length unit it shows: what a new job's formulas read a bare number
+    /// in.
+    pub fn length_unit(self) -> camcraft_core::job::LengthUnit {
+        match self {
+            Self::Metric => camcraft_core::job::LengthUnit::Mm,
+            Self::Imperial => camcraft_core::job::LengthUnit::Inch,
+        }
+    }
+
     /// What a person calls it.
     pub fn name(self) -> &'static str {
         match self {
@@ -302,8 +311,7 @@ impl Measure {
             crate::ui::typed::Typed::Plain(v) => Some(v),
             crate::ui::typed::Typed::Millimetres(mm) => length.then(|| self.show(mm)),
         };
-        let mut drag = widgets::number(&mut shown)
-            .custom_parser(typed)
+        let mut drag = widgets::number_parsed(&mut shown, typed)
             .speed(self.show(speed))
             .range(self.show(min)..=self.show(max))
             .prefix(prefix)

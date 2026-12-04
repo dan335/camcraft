@@ -188,7 +188,7 @@ fn where_an_nc_program_stands_reads_nothing() {
 /// named as the other edits are, and a setting of one named for it.
 #[test]
 fn nc_programs_are_edited_and_undone() {
-    let mut doc = Document::untitled(1);
+    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
     doc.checkpoint();
     let added = doc.add_output();
     assert_eq!(added, "masso 2");
@@ -284,7 +284,7 @@ fn renames_are_carried_through_nc_programs() {
 /// and in no other.
 #[test]
 fn a_new_setup_is_written_where_every_setup_is() {
-    let mut doc = Document::untitled(1);
+    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
     assert_eq!(doc.job.outputs.len(), 1);
     let o = &doc.job.outputs[0];
     assert_eq!(

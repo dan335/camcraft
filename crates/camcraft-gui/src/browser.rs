@@ -13,13 +13,14 @@
 
 use std::cell::RefCell;
 
-use camcraft_core::job::{Operation, Setup, StrategySpec};
+use camcraft_core::job::{ExpressionOf, Operation, Setup, StrategySpec};
 use camcraft_core::run::Stage;
 use eframe::egui;
 
 use crate::document::{Document, ModelSlot, OpStatus, OpWork, Selection, Status};
 use crate::properties::output_dot;
 use crate::ui::file_manager;
+use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, hint_text};
 use crate::view::scene::clock;
@@ -48,6 +49,11 @@ pub enum BrowserAction {
 /// A change to the job, applied once the tree is drawn.
 enum Edit {
     Select(Selection),
+    AddVariable,
+    /// Select a variable, its name ready to type over in its panel.
+    RenameVariable(String),
+    /// Delete a variable, asking first where formulas read it.
+    DeleteVariable(String),
     AddStock,
     AddBox,
     AddSetup,
@@ -303,13 +309,16 @@ fn drag_label(ui: &egui::Ui) {
 }
 
 /// The tree for `doc`, its setups' menus offering the operations not yet
-/// reviewed too where `unreviewed` says so.
-pub fn show(ui: &mut egui::Ui, doc: &mut Document, unreviewed: bool) -> Tree {
+/// reviewed too where `unreviewed` says so, its variables' values shown in
+/// `m`.
+pub fn show(ui: &mut egui::Ui, doc: &mut Document, unreviewed: bool, m: Measure) -> Tree {
     // Both halves of each branch add to these, so they are shared, not borrowed.
     let actions = RefCell::new(Vec::new());
     let edits = RefCell::new(Vec::new());
     let d: &Document = doc;
 
+    // First: everything below can read them.
+    variables(ui, d, &edits, m);
     models(ui, d, &edits, &actions);
     stocks(ui, d, &edits);
     setups(ui, d, (&edits, &actions), unreviewed);
@@ -332,7 +341,7 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, unreviewed: bool) -> Tree {
 
     drag_label(ui);
     for edit in edits.into_inner() {
-        apply(doc, edit);
+        apply(ui.ctx(), doc, edit);
     }
     Tree {
         actions: actions.into_inner(),
@@ -351,6 +360,57 @@ pub struct Tree {
     /// How tall it is, its rows and the least of the empty space below them
     /// ([`BLANK`]): the height that shows it all.
     pub height: f32,
+}
+
+/// The Variables group: each variable, what it comes to beside it in `m`, and
+/// in red, with why on hovering, where it cannot be worked out.
+fn variables(ui: &mut egui::Ui, d: &Document, edits: &RefCell<Vec<Edit>>, m: Measure) {
+    let values = d.job.variable_values();
+    branch(
+        ui,
+        ("variables", d.id),
+        |ui| {
+            let r = row(ui, d, Selection::Variables, "Variables", edits);
+            r.on_hover_text("names any number field can read in a formula")
+                .context_menu(|ui| {
+                    item(ui, "Add variable", edits, || Edit::AddVariable);
+                });
+        },
+        |ui| {
+            for (name, value) in &values {
+                leaf(ui, |ui| {
+                    let text = match value {
+                        Err(_) => widgets::error_text(name),
+                        Ok(_) => egui::RichText::new(name),
+                    };
+                    let r = row(ui, d, Selection::Variable(name.clone()), text, edits);
+                    let r = match value {
+                        Err(why) => {
+                            beside(ui, "cannot be worked out");
+                            r.on_hover_text(why)
+                        }
+                        Ok(a) => {
+                            beside(ui, crate::ui::formulas::amount_text(*a, m));
+                            r
+                        }
+                    };
+                    r.context_menu(|ui| {
+                        item(ui, "Rename", edits, || Edit::RenameVariable(name.clone()));
+                        item(ui, "Delete", edits, || Edit::DeleteVariable(name.clone()));
+                    });
+                });
+            }
+        },
+    );
+}
+
+/// `text` for the row of `of`, in red where a formula of its cannot be worked
+/// out; and that reason, to hover over.
+fn marked(d: &Document, of: &ExpressionOf, text: &str) -> (egui::RichText, Option<String>) {
+    match d.first_fault(of) {
+        Some(why) => (widgets::error_text(text), Some(why)),
+        None => (egui::RichText::new(text), None),
+    }
 }
 
 /// The Models group: each model, a spinner while it loads, and why not when it
@@ -375,9 +435,10 @@ fn models(
             for m in &d.job.models {
                 leaf(ui, |ui| {
                     let slot = d.models.get(&m.name);
+                    let (text, fault) = marked(d, &ExpressionOf::Model(m.name.clone()), &m.name);
                     let text = match slot {
                         Some(ModelSlot::Failed { .. }) => widgets::error_text(&m.name),
-                        _ => egui::RichText::new(&m.name),
+                        _ => text,
                     };
                     let r = row(ui, d, Selection::Model(m.name.clone()), text, edits);
                     if let Some(ModelSlot::Loading(_)) = slot {
@@ -385,6 +446,7 @@ fn models(
                     }
                     let r = match slot {
                         Some(ModelSlot::Failed { why, .. }) => r.on_hover_text(why),
+                        _ if fault.is_some() => r.on_hover_text(fault.unwrap_or_default()),
                         _ if m.box_size.is_some() => r.on_hover_text("a box, made in the job"),
                         _ => r.on_hover_text(&m.path),
                     };
@@ -423,7 +485,11 @@ fn stocks(ui: &mut egui::Ui, d: &Document, edits: &RefCell<Vec<Edit>>) {
         |ui| {
             for s in &d.job.stocks {
                 leaf(ui, |ui| {
-                    let r = row(ui, d, Selection::Stock(s.name.clone()), &s.name, edits);
+                    let (text, fault) = marked(d, &ExpressionOf::Stock(s.name.clone()), &s.name);
+                    let mut r = row(ui, d, Selection::Stock(s.name.clone()), text, edits);
+                    if let Some(why) = fault {
+                        r = r.on_hover_text(why);
+                    }
                     r.context_menu(|ui| {
                         item(ui, "Duplicate", edits, || {
                             Edit::DuplicateStock(s.name.clone())
@@ -477,11 +543,14 @@ fn setup(
             let status = d.worst_status(&name);
             status_dot(ui, status);
             let shown = d.active.as_deref() == Some(name.as_str());
-            let mut text = egui::RichText::new(&name);
+            let (mut text, fault) = marked(d, &ExpressionOf::Setup(name.clone()), &name);
             if shown {
                 text = text.strong();
             }
-            let r = row(ui, d, Selection::Setup(name.clone()), text, edits);
+            let mut r = row(ui, d, Selection::Setup(name.clone()), text, edits);
+            if let Some(why) = fault {
+                r = r.on_hover_text(why);
+            }
             r.context_menu(|ui| setup_menu(ui, d, &name, (edits, actions), unreviewed));
             let line = egui::Rect::from_x_y_ranges(ui.max_rect().x_range(), r.rect.y_range());
             if let Some(edit) = setup_drop(ui, &name, s.operations.len(), line) {
@@ -646,11 +715,21 @@ fn operation_row(
         op_marker(ui, status);
         let tool = op.tool.as_deref().unwrap_or("no tool");
         let text = format!("{}. {}", i + 1, op.name);
-        // Turned off: dim and struck through.
+        // Turned off: dim and struck through. A formula of its that cannot be
+        // worked out: red, and why on hovering.
+        let of = ExpressionOf::Operation {
+            setup: name.to_string(),
+            index: i,
+        };
+        let (marked, fault) = marked(d, &of, &text);
         let shown = if op.enabled {
-            egui::RichText::new(&text)
+            marked
         } else {
             hint_text(&text).strikethrough()
+        };
+        let hover = match fault {
+            Some(why) => format!("{tool} · {why}"),
+            None => format!("{tool} · drag to reorder"),
         };
         let r = row(
             ui,
@@ -660,7 +739,7 @@ fn operation_row(
             edits,
         )
         .interact(egui::Sense::drag())
-        .on_hover_text(format!("{tool} · drag to reorder"));
+        .on_hover_text(hover);
         r.dnd_set_drag_payload(DraggedOp {
             setup: name.to_string(),
             index: i,
@@ -968,7 +1047,7 @@ fn setup_menu(
     item(ui, "Delete", edits, || Edit::RemoveSetup(name.to_string()));
 }
 
-fn apply(doc: &mut Document, edit: Edit) {
+fn apply(ctx: &egui::Context, doc: &mut Document, edit: Edit) {
     match edit {
         Edit::Select(s) => {
             match &s {
@@ -976,6 +1055,16 @@ fn apply(doc: &mut Document, edit: Edit) {
                 _ => {}
             }
             doc.selection = s;
+        }
+        Edit::AddVariable => {
+            doc.add_variable();
+        }
+        Edit::RenameVariable(n) => {
+            doc.selection = Selection::Variable(n.clone());
+            crate::properties::rename_variable_next(ctx, &n);
+        }
+        Edit::DeleteVariable(n) => {
+            doc.ask_delete_variable(&n);
         }
         Edit::AddStock => {
             doc.add_stock();
@@ -1154,7 +1243,7 @@ mod tests {
         assert_eq!(names(&doc), ["rough", "finish", "finish copy"]);
         let mut h = Harness::new_ui_state(
             |ui, doc: &mut Document| {
-                show(ui, doc, false);
+                show(ui, doc, false, Measure::Metric);
             },
             doc,
         );

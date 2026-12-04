@@ -60,6 +60,23 @@ pub fn change(before: &Job, after: &Job) -> Change {
     if let Some(c) = models.or(stocks) {
         return c;
     }
+    // A variable added, removed, renamed or given another number or formula
+    // is the edit: the formulas renamed with it, and the settings worked out
+    // from what it comes to, change with it, as part of it.
+    if let Some(c) = variable_change(before, after) {
+        return c;
+    }
+    // The job's unit: what the formulas' bare numbers then come to changes
+    // with it.
+    if before.unit != after.unit {
+        return Change {
+            what: "unit".into(),
+            at: Some(Place {
+                selection: Selection::Job,
+                setting: None,
+            }),
+        };
+    }
     let mut found: Vec<Change> = Vec::new();
     found.extend(named_list(
         "setup",
@@ -95,24 +112,30 @@ pub fn change(before: &Job, after: &Job) -> Change {
             }),
         });
     }
-    // Models and stocks edited in place: named as such, without the detail.
-    for (what, b, a) in [
-        (
-            "models",
-            leaves_of(&before.models),
-            leaves_of(&after.models),
-        ),
-        (
-            "stocks",
-            leaves_of(&before.stocks),
-            leaves_of(&after.stocks),
-        ),
-    ] {
-        if found.is_empty() && b != a && !b.is_empty() && b.len() == a.len() {
-            found.push(Change {
-                what: format!("edit {what}"),
-                at: None,
-            });
+    // Models and stocks edited in place, each by its setting: one worked out
+    // from a formula is not what was edited.
+    if found.is_empty() {
+        for a in &after.models {
+            if let Some(b) = before.models.iter().find(|m| m.name == a.name) {
+                found.extend(settings_change(
+                    b,
+                    a,
+                    &format!("model {}", a.name),
+                    Some(Selection::Model(a.name.clone())),
+                    |p| a.expressions.contains_key(p),
+                ));
+            }
+        }
+        for a in &after.stocks {
+            if let Some(b) = before.stocks.iter().find(|s| s.name == a.name) {
+                found.extend(settings_change(
+                    b,
+                    a,
+                    &format!("stock {}", a.name),
+                    Some(Selection::Stock(a.name.clone())),
+                    |p| a.expressions.contains_key(p),
+                ));
+            }
         }
     }
     // Its NC programs, where nothing else changed: a setup or an operation
@@ -231,9 +254,46 @@ fn setup_change(b: &Setup, a: &Setup) -> Vec<Change> {
         &own(a),
         &format!("setup {setup}"),
         Some(Selection::Setup(setup.clone())),
-        |_| false,
+        |p| a.expressions.contains_key(p),
     ));
     found
+}
+
+/// What changed in the job's variables: one added, removed or renamed, or
+/// one given another number or formula. `None` where they are as they were.
+fn variable_change(before: &Job, after: &Job) -> Option<Change> {
+    if before.variables == after.variables {
+        return None;
+    }
+    let was: Vec<&str> = before.variables.keys().map(String::as_str).collect();
+    let now: Vec<&str> = after.variables.keys().map(String::as_str).collect();
+    if let Some(c) = named_list("variable", &was, &now, |name| {
+        Some(Selection::Variable(name.to_string()))
+    }) {
+        return Some(c);
+    }
+    let changed: Vec<&String> = after
+        .variables
+        .iter()
+        .filter(|(name, v)| before.variables.get(*name) != Some(*v))
+        .map(|(name, _)| name)
+        .collect();
+    Some(match changed.as_slice() {
+        [one] => Change {
+            what: format!("variable {one}"),
+            at: Some(Place {
+                selection: Selection::Variable((*one).clone()),
+                setting: None,
+            }),
+        },
+        _ => Change {
+            what: "edit variables".into(),
+            at: Some(Place {
+                selection: Selection::Variables,
+                setting: None,
+            }),
+        },
+    })
 }
 
 /// What changed in operation `b`, now `a`, the `i`th of `setup`. A setting

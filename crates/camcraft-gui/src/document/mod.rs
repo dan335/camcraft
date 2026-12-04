@@ -45,6 +45,7 @@ mod tests_outputs;
     clippy::float_cmp
 )]
 mod tests_sheets;
+mod variables;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -76,6 +77,7 @@ pub use setup_state::{
 };
 #[cfg(test)]
 pub(crate) use tests::with_plate;
+pub use variables::{Asking, variable_text};
 
 /// A number never handed out before, for telling uploads apart.
 pub fn next_key() -> u64 {
@@ -197,6 +199,10 @@ impl ModelSlot {
 pub enum Selection {
     /// The job itself.
     Job,
+    /// The job's variables.
+    Variables,
+    /// One variable, by name.
+    Variable(String),
     /// The models group.
     Models,
     /// One model, by name.
@@ -287,6 +293,9 @@ pub struct Document {
     outputs: outputs::Outputs,
     /// Whether its libraries' not being read has been said.
     unread: follow::Unread,
+    /// A question waiting on an answer before an edit is made: deleting a
+    /// variable formulas read.
+    pub asking: Option<Asking>,
 }
 
 impl Document {
@@ -302,9 +311,12 @@ impl Document {
     }
 
     /// A new, empty job: one stock around whatever models are added, and one setup
-    /// using it.
-    pub fn untitled(id: DocId) -> Self {
-        let mut job = Job::default();
+    /// using it, its formulas' bare numbers in `unit`, the one the app shows.
+    pub fn untitled(id: DocId, unit: LengthUnit) -> Self {
+        let mut job = Job {
+            unit,
+            ..Job::default()
+        };
         job.stocks.push(StockDef {
             expressions: Default::default(),
             name: "Stock 1".into(),
@@ -359,6 +371,7 @@ impl Document {
             kept: None,
             outputs: outputs::Outputs::default(),
             unread: follow::Unread::default(),
+            asking: None,
         }
     }
 
@@ -380,16 +393,26 @@ impl Document {
         }
     }
 
-    /// Why each expression of operation `index` of setup `setup` that cannot
-    /// be worked out cannot, by setting.
-    pub fn expression_faults(&self, setup: &str, index: usize) -> Vec<(String, String)> {
+    /// Why each formula of `of` (a variable, a model, a stock, a setup or an
+    /// operation) that cannot be worked out cannot, by setting: one setting,
+    /// empty, for a variable, whose formula it is.
+    pub fn faults_of(&self, of: &ExpressionOf) -> Vec<(String, String)> {
         self.expression_faults
             .iter()
-            .filter(|f| {
-                matches!(&f.of, ExpressionOf::Operation { setup: s, index: i } if s == setup && *i == index)
-            })
+            .filter(|f| f.of == *of)
             .map(|f| (f.setting.clone(), f.message.clone()))
             .collect()
+    }
+
+    /// Why the first of `of`'s formulas that cannot be worked out cannot, as
+    /// a line: for the tree to say beside what it marks.
+    pub fn first_fault(&self, of: &ExpressionOf) -> Option<String> {
+        let f = self.expression_faults.iter().find(|f| f.of == *of)?;
+        Some(if f.setting.is_empty() {
+            f.message.clone()
+        } else {
+            format!("{}: {}", f.setting, f.message)
+        })
     }
 
     /// The name on its tab.

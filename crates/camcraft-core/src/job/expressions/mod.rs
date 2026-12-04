@@ -24,7 +24,7 @@ use toml::{Table, Value as Toml};
 
 pub use variables::{Variable, VariableValues, variable_name_fault};
 
-use super::quantity::{self, Scope};
+use super::quantity::{self, Quantity, Scope};
 use super::settings::{Number, at, number_kind, number_kind_uncached, put};
 use super::{Job, ModelDef, Operation, Setup, StockDef, StockSpec, ToolKind, ToolSpec};
 use crate::job::expr::{Amount, Expr, Value};
@@ -271,8 +271,24 @@ fn scope_name(scope: Scope) -> &'static str {
     }
 }
 
-/// A kind of thing that keeps formulas for its settings.
-trait Keeps: Serialize + DeserializeOwned + PartialEq {
+/// What the setting at `path` of `thing` measures, where it is a number
+/// setting `thing` may keep a formula for as it is now: `None` where it may
+/// not, as a material's, a sheet's turn by a step where it turns by quarter
+/// turns, or no setting at all. What a form asks of a field before it keeps
+/// a formula typed into it.
+pub fn formula_setting<T: Keeps>(thing: &T, path: &str) -> Option<Quantity> {
+    let q = quantity::of(T::SCOPE, path)?;
+    let table = thing.table()?;
+    match thing.variant() {
+        Some(variant) => number_kind::<T>(&table, path, variant),
+        None => number_kind_uncached::<T>(&table, path),
+    }?;
+    Some(q)
+}
+
+/// A kind of thing that keeps formulas for its settings: a model, a stock,
+/// a setup and an operation.
+pub trait Keeps: Serialize + DeserializeOwned + PartialEq {
     /// Which kind of thing it is.
     const SCOPE: Scope;
 

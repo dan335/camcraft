@@ -74,8 +74,8 @@ the same notes at more length.
   of variables, or one read that cannot be worked out, is said, and stops the
   setups that use it. An operation's formulas that need nothing of the tool
   are worked out before one is chosen. The command line works them all out
-  when it reads a job, so a variable changed in the file takes effect. The
-  app shows none of it yet. No program changes.
+  when it reads a job, so a variable changed in the file takes effect. No
+  program changes.
 - **The tree fits its rows.** The left column's tree was about 300 points
   tall whatever was in it: a job with a few setups had its NC programs below
   the fold, while a small job left a tall empty tree. Now it is as tall as its
@@ -112,6 +112,18 @@ the same notes at more length.
   the grain finish, and every operation after it, is worked out again when
   the grain changes; every other operation is kept and read anew, as before.
   ([decision 0061](docs/decisions/0061-what-the-stock-is-made-of.md), amended)
+- **Variables in the app, and a formula typed into any number field.** The
+  tree's first root is Variables: each one with what it comes to, red where
+  it cannot be worked out. Selected, they are a table to edit in place, name,
+  number or formula, what it comes to and a way to delete it; a rename
+  carries into every formula that reads it, and deleting one that formulas
+  read asks first, naming them. Typing `stock_height - 6mm` into any number
+  field of a stock, a sheet, a model, a setup or an operation keeps it as
+  that setting's formula; plain arithmetic is still a number, and a number
+  typed over a formula ends it. A formula that cannot be worked out is red on
+  its field and on its thing in the tree, and its setup says why it will not
+  generate. The job's panel has the job's unit; a new job takes the unit the
+  app shows. No program changes.
 - **The documents are up to date, and say that programs have been cut on a
   machine.** Since 2026-12-01 the owner has cut wood with camcraft's programs
   on his own hobby router, which has a Masso controller; the README, the

@@ -1016,18 +1016,24 @@ fn part_row(
         |ui| {
             ui.add_space(10.0 + ui.spacing().item_spacing.x);
             let unit = if p.copies == 1 { " copy" } else { " copies" };
-            ui.add(
-                widgets::number(&mut p.copies)
-                    .speed(0.1)
-                    .range(1..=MOST_COPIES)
-                    .suffix(unit),
-            )
-            .help(&topics::COPIES);
+            // A part's place in the list moves as parts before it go, so its
+            // numbers keep no formulas: their cells say so.
+            d.cell(ui, &format!("parts.{k}.copies"), |ui| {
+                ui.add(
+                    widgets::number(&mut p.copies)
+                        .speed(0.1)
+                        .range(1..=MOST_COPIES)
+                        .suffix(unit),
+                )
+                .help(&topics::COPIES);
+            });
             d.reset(ui, &format!("parts.{k}.copies"));
             turns_choice(ui, ("part-grain", k), &mut p.rotation, Some(sheet)).help(&topics::GRAIN);
             d.reset(ui, &format!("parts.{k}.rotation"));
             if let Some(Rotation::Step(step)) = &mut p.rotation {
-                ui.add(step_field(step)).help(&topics::GRAIN_STEP);
+                d.cell(ui, &format!("parts.{k}.rotation.step"), |ui| {
+                    ui.add(step_field(step)).help(&topics::GRAIN_STEP);
+                });
                 d.reset(ui, &format!("parts.{k}.rotation.step"));
             }
         },

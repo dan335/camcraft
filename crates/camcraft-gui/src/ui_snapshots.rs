@@ -525,6 +525,91 @@ fn nc_programs() {
     shoot(&mut h, "nc_programs_setup_line");
 }
 
+/// Variables: the tree with its Variables root, first; their panel, one of
+/// them reading itself in red; a stock's panel and an operation's with a
+/// field keeping a formula; the job's panel with its unit. The job is in
+/// inches, the app shows millimetres.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn variables() {
+    use crate::document::Selection;
+    use camcraft_core::job::{LengthUnit, Variable};
+
+    let dir = output_dir().join("variables");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
+    job.models[0].path = repo("fixtures/step/sled_base.step").display().to_string();
+    job.unit = LengthUnit::Inch;
+    for (name, v) in [
+        ("x", Variable::Number(4.0)),
+        ("y", Variable::Number(3.0)),
+        ("stock_height", Variable::Number(0.25)),
+        ("target_height", Variable::Number(0.125)),
+        (
+            "depth",
+            Variable::Formula("(stock_height - 0.2) / 2".into()),
+        ),
+        ("lip", Variable::Formula("lip * 2".into())),
+    ] {
+        job.variables.insert(name.into(), v);
+    }
+    job.stocks[0]
+        .expressions
+        .insert("margin.2".into(), "stock_height - 3mm".into());
+    job.setups[0].operations[0]
+        .expressions
+        .insert("passes.stepdown".into(), "depth".into());
+    job.setups[0].operations[1].expressions.insert(
+        "heights.clearance.offset".into(),
+        "target_height * 2 + 6mm".into(),
+    );
+    let path = dir.join("variables.camcraft");
+    camcraft_session::write_job(&path, &job).unwrap();
+
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Variable("stock_height".into());
+    }
+    h.run_steps(4);
+    shoot(&mut h, "variables_panel");
+
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Stock("block".into());
+    }
+    h.run_steps(4);
+    shoot(&mut h, "variables_stock");
+
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Operation("top".into(), 0);
+    }
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 3_usize));
+    h.run_steps(4);
+    shoot(&mut h, "variables_operation_passes");
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Operation("top".into(), 1);
+    }
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 2_usize));
+    h.run_steps(4);
+    shoot(&mut h, "variables_operation_heights");
+
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Job;
+    }
+    h.run_steps(4);
+    shoot(&mut h, "variables_job_unit");
+
+    // Deleting one formulas read asks first, naming them.
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.ask_delete_variable("stock_height");
+    }
+    h.run_steps(4);
+    shoot(&mut h, "variables_delete_asks");
+}
+
 /// The setup's panel on each of its tabs, the list of models to add from,
 /// models picked in the view with the job's others shown faintly beside the
 /// part, and its NC program's panel, where the machine is chosen, and says

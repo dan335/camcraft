@@ -229,8 +229,18 @@ pub(super) fn show(
     let def = doc.operation_defaults(setup, index)?;
     let started = doc.operation(setup, index).map(|op| started(op, &def))?;
     // Each tab's form: its settings against those, and an ƒx on each number.
-    let faults = doc.expression_faults(setup, index);
-    let form = |op: &Operation| Defaults::of(op, &def).started(&started).expressive(faults);
+    let of = camcraft_core::job::ExpressionOf::Operation {
+        setup: setup.to_string(),
+        index,
+    };
+    let formulas = doc
+        .operation(setup, index)
+        .map(|op| crate::ui::formulas::of(doc, &of, op, m))?;
+    let form = |op: &Operation| {
+        Defaults::of(op, &def)
+            .started(&started)
+            .formulas(formulas.clone())
+    };
     match page {
         OperationTab::Tool => {
             let tool_name = tool_name.as_deref();

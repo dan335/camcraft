@@ -71,10 +71,17 @@ pub(super) fn show(
     let Some(def) = doc.setup_defaults(name) else {
         return;
     };
+    let of = camcraft_core::job::ExpressionOf::Setup(name.to_string());
+    let Some(formulas) = doc
+        .setup(name)
+        .map(|s| crate::ui::formulas::of(doc, &of, s, m))
+    else {
+        return;
+    };
     let Some(s) = doc.setup_mut(name) else {
         return;
     };
-    let mut d = Defaults::of(&*s, &def);
+    let mut d = Defaults::of(&*s, &def).formulas(formulas);
 
     let tabs = [
         Tab::new("Parts")

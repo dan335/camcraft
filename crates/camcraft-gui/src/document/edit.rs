@@ -685,7 +685,8 @@ impl Document {
         let preset = spec.and_then(|t| op.preset.as_deref().and_then(|p| t.preset(p)));
         let mut fresh =
             Operation::fresh(op.name.clone(), strategy, (op.tool.clone(), spec, preset));
-        fresh.work_out_expressions(spec, self.job.tolerance);
+        // As one of the job's: its variables, its unit, the tool it names.
+        self.job.work_out_operation(&mut fresh);
         Some(fresh)
     }
 

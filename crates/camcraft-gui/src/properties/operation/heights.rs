@@ -52,16 +52,28 @@ pub(super) fn heights(
         uses.bottom
     };
     form(ui, "heights", |ui| {
-        d.row(ui, &ht::CLEARANCE, "heights.clearance", |ui| {
-            height_field(ui, m, "clearance", &mut op.heights.clearance, false);
-        });
+        d.row_of(
+            ui,
+            &ht::CLEARANCE,
+            "heights.clearance",
+            &["heights.clearance.offset"],
+            |ui| {
+                height_field(ui, m, "clearance", &mut op.heights.clearance, false);
+            },
+        );
         if shows_retract(op) {
-            d.row(ui, &ht::RETRACT, "heights.retract", |ui| {
-                height_field(ui, m, "retract", &mut op.heights.retract, false);
-            });
+            d.row_of(
+                ui,
+                &ht::RETRACT,
+                "heights.retract",
+                &["heights.retract.offset"],
+                |ui| {
+                    height_field(ui, m, "retract", &mut op.heights.retract, false);
+                },
+            );
         }
         if let Some(unset) = uses.top {
-            d.row(ui, &ht::TOP, "heights.top", |ui| {
+            d.row_of(ui, &ht::TOP, "heights.top", &["heights.top.offset"], |ui| {
                 let absent = if uses.holes.is_some() {
                     "each hole's own top"
                 } else {
@@ -79,17 +91,23 @@ pub(super) fn heights(
             } else {
                 absent(unset)
             };
-            d.row(ui, &ht::BOTTOM, "heights.bottom", |ui| {
-                optional_height(
-                    ui,
-                    m,
-                    "geo-bottom",
-                    &mut op.heights.bottom,
-                    unset,
-                    absent,
-                    picks,
-                );
-            });
+            d.row_of(
+                ui,
+                &ht::BOTTOM,
+                "heights.bottom",
+                &["heights.bottom.offset"],
+                |ui| {
+                    optional_height(
+                        ui,
+                        m,
+                        "geo-bottom",
+                        &mut op.heights.bottom,
+                        unset,
+                        absent,
+                        picks,
+                    );
+                },
+            );
         }
     });
     if let Some(why) = op.cannot_measure_from_picks() {

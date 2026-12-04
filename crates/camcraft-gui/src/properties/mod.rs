@@ -23,6 +23,7 @@ mod parts;
 mod setup;
 mod sheet;
 mod stock;
+mod variables;
 mod work_zero;
 
 pub use operation::{HeightPlanes, OperationTab, show_tab_of};
@@ -30,7 +31,9 @@ pub use output::output_dot;
 /// Where a sheet's chosen part is kept: the snapshots choose one.
 #[cfg(all(test, feature = "ui-snapshots"))]
 pub(crate) use sheet::chosen_id;
+pub use variables::rename_next as rename_variable_next;
 
+use camcraft_core::job::LengthUnit;
 use eframe::egui;
 
 use crate::document::{Document, Level, Selection};
@@ -118,6 +121,8 @@ pub fn show(
     let mut actions = Vec::new();
     let mut operation_tab = None;
     let mut lit = None;
+    // Deleting a variable formulas read waits on an answer.
+    variables::asking(ui.ctx(), doc);
     // A name being typed when something else was chosen: its field will not be
     // drawn to say it was left, so it is applied here.
     if let Some(p) = ui.data(|d| d.get_temp::<PendingName>(pending_id()))
@@ -132,6 +137,8 @@ pub fn show(
     }
     match doc.selection.clone() {
         Selection::Job => job(ui, doc, m),
+        Selection::Variables => variables::show(ui, doc, m, None),
+        Selection::Variable(name) => variables::show(ui, doc, m, Some(&name)),
         Selection::Models => group(
             ui,
             "Models",
@@ -264,6 +271,7 @@ fn pending_id() -> egui::Id {
 /// Rename `what` of `doc` to `to`, saying why not if it cannot be.
 fn apply_name(doc: &mut Document, what: &Selection, to: &str) {
     let r = match what {
+        Selection::Variable(name) => doc.rename_variable(name, to),
         Selection::Model(name) => doc.rename_model(name, to),
         Selection::Stock(name) => doc.rename_stock(name, to),
         Selection::Setup(name) => doc.rename_setup(name, to),
@@ -288,7 +296,7 @@ fn header(
     let mut rename = None;
     form(ui, id.with("header"), |ui| {
         rename = widgets::row(ui, &app::NAME, |ui| {
-            name_field(ui, id.with("name"), current, (doc, what))
+            name_field(ui, id.with("name"), current, (doc, what), 200.0)
         });
     });
     rename
@@ -298,20 +306,23 @@ fn header(
 /// finishes when the field is left, however it is left: while it is typed in,
 /// it is noted as pending ([`PendingName`]), so choosing something else in the
 /// tree, which takes this field away before it can say it was left, applies it
-/// all the same.
+/// all the same. The field is `width` wide.
 fn name_field(
     ui: &mut egui::Ui,
     id: egui::Id,
     current: &str,
     (doc, what): (DocId, Selection),
+    width: f32,
 ) -> Option<String> {
     let mut buffer = ui
         .data(|d| d.get_temp::<String>(id))
         .unwrap_or_else(|| current.to_string());
-    let r = ui.add(
+    // Sized, so a form's grid gives it the room it asks for.
+    let r = ui.add_sized(
+        egui::vec2(width, ui.spacing().interact_size.y),
         egui::TextEdit::singleline(&mut buffer)
             .id(id)
-            .desired_width(200.0),
+            .desired_width(width),
     );
     let pending = ui
         .data(|d| d.get_temp::<PendingName>(pending_id()))
@@ -355,6 +366,7 @@ fn job(ui: &mut egui::Ui, doc: &mut Document, m: Measure) {
     ui.label(widgets::section_label("Job"));
     ui.add_space(theme::SPACE_2);
     let new = camcraft_core::job::Job::default();
+    let unit_before = doc.job.unit;
     let mut d = Defaults::of(&doc.job, &new);
     form(ui, "job", |ui| {
         widgets::key_label(ui, "File");
@@ -373,8 +385,24 @@ fn job(ui: &mut egui::Ui, doc: &mut Document, m: Measure) {
         d.row(ui, &app::TOLERANCE, "tolerance", |ui| {
             m.length_field(ui, &mut doc.job.tolerance, 0.001, 10.0, "");
         });
+        d.row(
+            ui,
+            &crate::help::topics::variables::JOB_UNIT,
+            "unit",
+            |ui| {
+                widgets::segmented(
+                    ui,
+                    &mut doc.job.unit,
+                    &[(LengthUnit::Mm, "mm"), (LengthUnit::Inch, "inch")],
+                );
+            },
+        );
     });
     d.apply(&mut doc.job);
+    // The log says what the formulas' bare numbers now mean.
+    if doc.job.unit != unit_before {
+        doc.say_unit_changed();
+    }
     if doc.job.tolerance < 0.001 {
         doc.job.tolerance = 0.001;
     }
@@ -425,6 +453,15 @@ fn renamed(doc: &mut Document, result: Result<(), String>) -> bool {
         }
     }
 }
+
+#[cfg(all(test, feature = "ui-snapshots"))]
+#[allow(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::float_cmp
+)]
+mod tests_formulas;
 
 #[cfg(all(test, feature = "ui-snapshots"))]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]

@@ -47,7 +47,7 @@ fn example() -> Document {
 
 /// A new job whose setup machines a plate with a hole, loaded as if from disk.
 pub(crate) fn with_plate() -> (Document, String) {
-    let mut doc = Document::untitled(1);
+    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
     let def = ModelDef {
         expressions: Default::default(),
         box_size: None,
@@ -243,7 +243,7 @@ fn a_stocks_grain_is_drawn_on_its_underside() {
 
 #[test]
 fn a_new_job_is_one_setup_from_one_stock() {
-    let doc = Document::untitled(1);
+    let doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
     assert_eq!(doc.title(), "Untitled");
     assert!(!doc.dirty());
     assert_eq!(doc.job.setups.len(), 1);
@@ -258,7 +258,7 @@ fn a_new_job_is_one_setup_from_one_stock() {
 /// not say is posted one program per operation, and saved without saying.
 #[test]
 fn a_new_setup_is_one_program_and_a_file_keeps_its_own() {
-    let mut doc = Document::untitled(1);
+    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
     assert_eq!(doc.job.outputs.len(), 1);
     assert_eq!(doc.job.outputs[0].files, Files::PerSetup);
     assert!(doc.job.outputs[0].includes("Setup 1"));
@@ -305,7 +305,7 @@ fn a_job_is_saved_where_it_is_told() {
     let dir = std::env::temp_dir().join(format!("camcraft-doc-told-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let mut doc = Document::untitled(1);
+    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
     let path = dir.join("rail.job");
     doc.save_to(&path).unwrap();
     assert_eq!(doc.path.as_deref(), Some(path.as_path()));
@@ -324,7 +324,7 @@ fn models_are_added_and_saved_relative() {
     let model = dir.join("models/part.step");
     std::fs::write(&model, "").unwrap();
 
-    let mut doc = Document::untitled(1);
+    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
     let names = doc.add_models(std::slice::from_ref(&model));
     assert_eq!(names, ["part"]);
     assert_eq!(doc.job.setups[0].models, ["part"]);
@@ -2182,7 +2182,7 @@ fn a_job_with_an_operation_not_yet_reviewed_opens_and_runs() {
 /// saved elsewhere leaves a box, which has no file, as it is.
 #[test]
 fn a_box_is_added_as_a_model_with_no_file() {
-    let mut doc = Document::untitled(1);
+    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
     let first = doc.add_box();
     let second = doc.add_box();
     assert_ne!(first, second);

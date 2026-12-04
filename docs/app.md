@@ -72,9 +72,15 @@ implemented yet* under the pointer; nothing is there now.
 
 ## The tree
 
-Four groups: Models, Stocks, Setups, each setup with its operations, and
+Five groups: Variables, first, since everything below can read them;
+Models, Stocks, Setups, each setup with its operations, and
 Outputs, the job's NC programs, each with the setups it writes and the work
-offset of each ([decision 0075](decisions/0075-nc-programs.md)). There is no
+offset of each ([decision 0075](decisions/0075-nc-programs.md)). Each variable
+shows what it comes to beside its name, and is red, with why on hovering,
+where it cannot be worked out; right-click Variables to add one, a variable
+to rename or delete it. A model, stock, setup or operation with a formula
+that cannot be worked out is red too, with which setting and why on
+hovering. There is no
 row for the job itself: a click on the tree's empty space, below its last
 row, selects the job, and with nothing else selected the panel is the job's
 (its file, tolerance and tools).
@@ -168,8 +174,9 @@ finds its layout at once.
 ## Properties
 
 The properties panel only edits; what the tree and its menus do is not repeated in
-it. With nothing selected it is the job's: its file, its tolerance and the tools
-in it.
+it. With nothing selected it is the job's: its file, its tolerance, its unit
+(what a number without a unit means in a formula, millimetres or inches) and
+the tools in it.
 
 - **Model**: its file, units for an STL, and its transform: position, rotation
   and scale, uniform unless unticked, with a reset back to where the file puts
@@ -456,15 +463,56 @@ in it.
   Profiles can leave tabs, from *Passes*: shape,
   width, height and spacing. A setting that only counts while another is on
   hangs under it, indented with a guide down its left. Any number of an
-  operation's can be worked out from an expression instead:
-  *ƒx* beside it starts one at its value, typed in place as
-  `tool_diameter * 0.4` ([jobs](jobs.md#expressions)); the field then shows
-  what it comes to, an expression that cannot be worked out is red with why on
-  hover, and × drops it, keeping the number. Which rows a
+  operation's can be worked out from a formula instead, as any number of a
+  stock's, a model's or a setup's can ([Formulas in fields](#formulas-in-fields)).
+  Which rows a
   strategy shows is the core's to say (`StrategySpec::uses`), as is which
   settings it reads. The panel's foot says where generating the operation
   stands, with Stop while it is generated and Generate again where it was
   stopped or failed. The strategy is fixed once the operation is made.
+
+## Variables
+
+A job's variables ([jobs](jobs.md#variables)) are names given a number or a
+formula, `stock_height` 1.5, `depth` `(stock_height - 1.2) / 2`, that any
+number field of the job can read. Selecting the Variables root, or one
+variable, shows them all as a table to edit in place: each one's name, its
+number or formula, what it comes to (a length in the units the app shows, a
+plain number plainly) and × to delete it. The one selected is lit; clicking
+into a row selects it. A name is checked as it is typed, and taken when its
+field is left: renamed, every formula that reads it reads the new name.
+A number or formula is taken as it is typed, and what it and everything
+reading it come to follow. One that cannot be worked out says why in red
+beside its row: a loop of variables reading each other names those in it.
+Deleting a variable that formulas read asks first, listing each (*stock
+'block', margin.2*); they then cannot be worked out, and keep the numbers
+they last came to. Each of these is one step to undo, named for the variable.
+
+The job's unit, on the job's panel, is what a number without a unit means in
+a formula: `stock_height - 1.2` is in inches in a job in inches, whatever the
+app shows. A new job starts with the unit the app shows; a job opened keeps
+its own. Changing it is an edit like any other, and the log says how many
+numbers without a unit in the formulas and variables now mean the new unit.
+
+## Formulas in fields
+
+Every number field of a stock, a sheet, a model, a setup and an operation can
+keep a formula. Typed into the field, what reads a name, a variable or a value
+of the tool's or the operation's (`stock_height - 6mm`,
+`tool_diameter * 0.4`), is kept as that setting's formula, and the field
+follows it; plain arithmetic (`11+15/16`) is worked out to a number, as it
+always was, in the unit the field shows. A row of one number has *ƒx* beside
+it too, to start one at its value. A formula kept is beside its field, or, in
+a row of several numbers (a position's X, Y and Z), on a line of its own
+under the row, named for its place; the field shows what it comes to in the
+units the app shows. One that cannot be worked out is red, with why on
+hovering, and the thing it belongs to is red in the tree; a setup that
+starts from it says why it cannot be generated. Hovering a formula lists what
+it may read, the job's variables first with what each comes to, and which
+unit a number without one is in: the job's, which may not be the one the app
+shows. A number typed over a formula ends it, keeping the number; × does the
+same. A part of a sheet and a surface group are places in a list, which move
+as one before them goes: their numbers keep no formulas.
 
 ## Help on hover
 

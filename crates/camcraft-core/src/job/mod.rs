@@ -147,8 +147,8 @@ use serde::{Deserialize, Serialize};
 
 pub use error::JobError;
 pub use expressions::{
-    ExpressionFault, ExpressionOf, NAMES as EXPRESSION_NAMES, Variable, VariableValues, Worked,
-    variable_name_fault,
+    ExpressionFault, ExpressionOf, Keeps, NAMES as EXPRESSION_NAMES, Variable, VariableValues,
+    Worked, formula_setting, variable_name_fault,
 };
 pub use geometry::{
     Boundary, Containment, MachiningBoundary, ModelSurfaces, Outline, Selection, SurfaceAction,

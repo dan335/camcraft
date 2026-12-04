@@ -2,7 +2,9 @@
 //! stock) includes, with a way to add more from a filtered list or by clicking
 //! them in the view. The stock panel is in `stock`.
 
-use camcraft_core::job::{LengthUnit, Setup, Transform};
+use std::collections::BTreeMap;
+
+use camcraft_core::job::{ExpressionOf, LengthUnit, Setup, Transform};
 use eframe::egui;
 
 use super::{PropAction, ViewPicks, header, renamed};
@@ -244,16 +246,29 @@ pub(super) fn model(
     }
     let failed = matches!(doc.models.get(name), Some(ModelSlot::Failed { .. }));
     let sheet = doc.job.sheet_of(name).map(|(s, _)| s.name.clone());
-    if let Some(def) = doc.job.models.get_mut(i) {
+    let of = ExpressionOf::Model(name.to_string());
+    let formulas = doc
+        .job
+        .models
+        .get(i)
+        .map(|def| crate::ui::formulas::of(doc, &of, def, m));
+    if let (Some(def), Some(formulas)) = (doc.job.models.get_mut(i), formulas) {
+        // Its own as it is: a box's size has no default to differ from.
+        let same = def.clone();
+        let mut d = Defaults::of(&*def, &same).formulas(formulas.clone());
         form(ui, "model", |ui| {
             if let Some(size) = &mut def.box_size {
                 // A box made in the job: its size in place of a file.
-                for (axis, v) in ["Size X", "Size Y", "Size Z"].into_iter().zip(size) {
-                    widgets::key_label(ui, axis);
-                    m.length_field(ui, v, 0.1, 100_000.0, "");
+                for (k, (axis, v)) in ["Size X", "Size Y", "Size Z"]
+                    .into_iter()
+                    .zip(size)
+                    .enumerate()
+                {
+                    d.row_as(ui, axis, &topics::BOX_SIZE, &format!("box.{k}"), |ui| {
+                        m.length_field(ui, v, 0.1, 100_000.0, "");
+                    });
                     // No side of a box is nothing long.
                     *v = v.max(0.01);
-                    ui.end_row();
                 }
                 return;
             }
@@ -273,8 +288,10 @@ pub(super) fn model(
                 });
             }
         });
+        d.apply(def);
         ui.add_space(theme::SPACE_3);
-        transform(ui, m, (name, sheet.as_deref()), &mut def.transform);
+        let (t, kept) = (&mut def.transform, &mut def.expressions);
+        transform(ui, m, (name, sheet.as_deref()), (t, kept), formulas);
     }
 
     ui.add_space(theme::SPACE_3);
@@ -324,23 +341,27 @@ pub(super) fn model(
 /// Where model `name` sits in the job: its position, its rotation about the
 /// job's X, then Y, then Z, and its scale, uniform unless unlocked. On a
 /// sheet, `sheet`, the sheet places it: its rotation and scale say which face
-/// is up, and it has no position to give.
+/// is up, and it has no position to give. Its numbers may keep formulas, the
+/// model's, `kept`, each at `transform.` and its place.
 fn transform(
     ui: &mut egui::Ui,
     m: Measure,
     (name, sheet): (&str, Option<&str>),
-    t: &mut Transform,
+    (t, kept): (&mut Transform, &mut BTreeMap<String, String>),
+    formulas: crate::ui::formulas::Formulas,
 ) {
     ui.horizontal(|ui| {
         ui.label(widgets::section_label("Transform"));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let moved = *t != Transform::default();
+            let moved =
+                *t != Transform::default() || kept.keys().any(|k| k.starts_with("transform."));
             let reset = ui.add_enabled(
                 moved,
                 egui::Button::new(widgets::hint_text("reset")).frame(false),
             );
             if reset.on_hover_text("back where its file puts it").clicked() {
                 *t = Transform::default();
+                kept.retain(|k, _| !k.starts_with("transform."));
             }
         });
     });
@@ -348,7 +369,8 @@ fn transform(
     let even = t.scale.iter().all(|&s| s.to_bits() == t.scale[0].to_bits());
     let mut uniform = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(even);
     // Where its file puts it is where it is unless moved.
-    let mut d = Defaults::of(&*t, &Transform::default());
+    let mut d =
+        Defaults::of(&*t, &Transform::default()).formulas_kept(formulas, kept, "transform.");
     form(ui, "transform", |ui| {
         d.row(ui, &topics::POSITION, "position", |ui| match sheet {
             Some(sheet) => {
@@ -403,7 +425,7 @@ fn transform(
             }
         });
     });
-    d.apply(t);
+    d.apply_kept(t, kept);
     ui.data_mut(|d| d.insert_temp(id, uniform));
 }
 

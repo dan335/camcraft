@@ -1407,6 +1407,11 @@ each in it says which variables are in it; a formula that reads a variable
 that cannot be worked out is a fault too, saying so, and its setting keeps the
 number it last came to. A variable that nothing reads stops nothing.
 
+In the app the variables are the first root of the tree, edited in a table of
+their own, and a formula is typed straight into any number field of a stock,
+a model, a setup or an operation ([the app](app.md#variables)). A job made new
+in the app takes the unit the app shows; one opened keeps its own.
+
 ### Format
 
 A job file says which format it is written in, `version = 2`. What a file of a

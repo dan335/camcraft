@@ -9,18 +9,26 @@
 //! field. A setting that differs has its label in amber and a ↺ that puts the
 //! default's back: copied in where the setting is, and the thing read again, as
 //! a job file is read.
+//!
+//! A form whose thing keeps formulas ([`Defaults::formulas`]) lets every number
+//! field of it keep one: typed into the field, a formula that reads a name is
+//! kept as its setting's ([`crate::ui::typed`]); a row of one number has an ƒx
+//! to start one too. A formula kept shows beside its field, or, in a row of
+//! several numbers, on a line of its own under the row.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::marker::PhantomData;
 use std::sync::{LazyLock, Mutex, PoisonError};
 
-use camcraft_core::job::settings::{at, number_kind, put};
+use camcraft_core::job::settings::{at, put};
 use eframe::egui;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use toml::{Table, Value};
 
 use crate::help::{Help, Topic};
+use crate::ui::formulas::{FormulaHelp, Formulas};
+use crate::ui::typed;
 use crate::ui::widgets::{self, ExpressionEdit};
 
 /// A form's thing and its default, as a job file has them, and the settings
@@ -33,8 +41,8 @@ pub struct Defaults<T> {
     /// against. The group's being given at all is against `default`.
     started: Option<Table>,
     resets: Vec<(String, Layer)>,
-    /// Its settings' expressions, for a thing that has them
-    /// ([`Defaults::expressive`]).
+    /// Its settings' formulas, for a thing that keeps them
+    /// ([`Defaults::formulas`]).
     expressions: Option<Expressions>,
     of: PhantomData<T>,
     /// Every setting the form asked about, for the tests to check each names
@@ -49,6 +57,11 @@ thread_local! {
     /// is of, and whether it names a setting there: a path mistyped would show
     /// nothing as changed, and say nothing of it.
     pub static ASKED: std::cell::RefCell<Vec<(&'static str, String, bool)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+    /// Every number field a form's rows drew, as the row's setting and the
+    /// field's place in it, and the settings it may keep a formula for: none
+    /// for a field that may keep none.
+    pub static FORMULA_FIELDS: std::cell::RefCell<Vec<(String, usize, Vec<String>)>> =
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
@@ -79,10 +92,11 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
         self
     }
 
-    /// With an ƒx on each row of a number, to work it out from an expression
-    /// ([`camcraft_core::job::expr`]), for a thing whose settings may be, as an
-    /// operation's: `faults` say, by setting, why any cannot be worked out.
-    pub fn expressive(mut self, faults: Vec<(String, String)>) -> Self {
+    /// With every number field able to keep a formula, for a thing that keeps
+    /// its formulas under its own `expressions`, as an operation and a setup
+    /// do: `f` says why any cannot be worked out, what they may read, and which
+    /// settings may keep one.
+    pub fn formulas(mut self, f: Formulas) -> Self {
         let given = self
             .now
             .get("expressions")
@@ -93,31 +107,53 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
                     .collect()
             })
             .unwrap_or_default();
-        self.expressions = Some(Expressions {
-            given,
-            faults: faults.into_iter().collect(),
-            edits: Vec::new(),
-        });
+        self.expressions = Some(Expressions::new(f, given, String::new(), true));
         self
     }
 
-    /// What a new expression for the setting at `path` starts as, the number
-    /// it holds, where the row offers one: a thing that has expressions, one
-    /// setting, not in a list, and that a number. Empty where it holds none
-    /// yet. A setting in a list, a surface group's, has none: its place, which
-    /// names its expression, moves when one before it is taken out.
+    /// As [`Defaults::formulas`], for a form of a part of a thing, at
+    /// `prefix` in it (`transform.`), whose formulas, `kept`, are the thing's
+    /// and not the part's: a stock's shape, a model's transform. They are put
+    /// back with [`Defaults::apply_kept`].
+    pub fn formulas_kept(
+        mut self,
+        f: Formulas,
+        kept: &BTreeMap<String, String>,
+        prefix: &str,
+    ) -> Self {
+        let given = kept
+            .iter()
+            .filter_map(|(k, v)| Some((k.strip_prefix(prefix)?.to_string(), v.clone())))
+            .collect();
+        self.expressions = Some(Expressions::new(f, given, prefix.to_string(), false));
+        self
+    }
+
+    /// Whether the setting at `path` may keep a formula here: one number, a
+    /// place in a list of numbers among them, of a thing that keeps formulas,
+    /// that its kind of thing may have one for. Not a place in a list of
+    /// things (a surface group's, a sheet's part's): its place, which names
+    /// its formula, moves when one before it is taken out.
+    fn keeps(&self, path: &str) -> bool {
+        let Some(e) = &self.expressions else {
+            return false;
+        };
+        let mut keys = path.split('.').peekable();
+        while let Some(k) = keys.next() {
+            if k.parse::<usize>().is_ok() && keys.peek().is_some() {
+                return false;
+            }
+        }
+        !path.contains(',') && (e.keeps)(&format!("{}{path}", e.prefix))
+    }
+
+    /// What a new formula for the setting at `path` starts as, the number it
+    /// holds, where the setting may keep one ([`Defaults::keeps`]). Empty
+    /// where it holds none yet.
     fn expression_start(&self, path: &str) -> Option<String> {
-        self.expressions.as_ref()?;
-        if path.contains(',') || path.split('.').any(|k| k.parse::<usize>().is_ok()) {
+        if !self.keeps(path) {
             return None;
         }
-        // An operation's strategy decides which settings it has.
-        let variant = self
-            .now
-            .get("strategy")
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        number_kind::<T>(&self.now, path, variant)?;
         Some(
             match at(&self.now, path).or_else(|| at(&self.default, path)) {
                 Some(Value::Float(v)) => v.to_string(),
@@ -125,6 +161,42 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
                 _ => String::new(),
             },
         )
+    }
+
+    /// The settings the `k`th of `fields` number fields drawn in the row for
+    /// `path` edits, that may keep a formula: the `k`th of several named with
+    /// commas; the `k`th place of a list of as many numbers; every place of a
+    /// list drawn as one field (a scale kept even); the setting itself, for
+    /// one number.
+    fn targets(&self, path: &str, k: usize, fields: usize) -> Vec<String> {
+        let one = |p: &str| {
+            if self.keeps(p) {
+                vec![p.to_string()]
+            } else {
+                Vec::new()
+            }
+        };
+        if path.contains(',') {
+            return path
+                .split(',')
+                .nth(k)
+                .map(|p| one(p.trim()))
+                .unwrap_or_default();
+        }
+        let list = at(&self.now, path)
+            .or_else(|| at(&self.default, path))
+            .and_then(Value::as_array)
+            .map(Vec::len);
+        match list {
+            Some(n) if fields == n => one(&format!("{path}.{k}")),
+            Some(n) if fields == 1 => (0..n).flat_map(|i| one(&format!("{path}.{i}"))).collect(),
+            Some(_) => Vec::new(),
+            // A list left out at its default (a sheet's corner at the
+            // origin): a place in it, where there is more than one field.
+            None if fields > 1 => one(&format!("{path}.{k}")),
+            None if k == 0 => one(path),
+            None => Vec::new(),
+        }
     }
 
     /// What a setting is against: what its group started as, where it is in
@@ -236,36 +308,218 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
         path: &str,
         add: impl FnOnce(&mut egui::Ui) -> R,
     ) -> R {
+        self.row_inner(ui, (text, topic), path, None, add)
+    }
+
+    /// As [`Defaults::row`], for a row whose number fields edit `fields`, in
+    /// the order they are drawn, as a height's row edits its offset beside the
+    /// height it is measured from (`heights.top.offset`): each may keep a
+    /// formula of its own.
+    pub fn row_of<R>(
+        &mut self,
+        ui: &mut egui::Ui,
+        topic: &Topic,
+        path: &str,
+        fields: &[&str],
+        add: impl FnOnce(&mut egui::Ui) -> R,
+    ) -> R {
+        self.row_inner(ui, (topic.title, topic), path, Some(fields), add)
+    }
+
+    /// A row for the setting at `path`, its number fields editing `fields`
+    /// where given, or as [`Defaults::targets`] tells from the path.
+    fn row_inner<R>(
+        &mut self,
+        ui: &mut egui::Ui,
+        (text, topic): (&str, &Topic),
+        path: &str,
+        fields: Option<&[&str]>,
+        add: impl FnOnce(&mut egui::Ui) -> R,
+    ) -> R {
         let changed = self.changed(path);
-        let Some(start) = self.expression_start(path) else {
-            let (out, reset) = widgets::setting_row(ui, text, topic, changed, add);
-            if reset {
-                self.push(path, Layer::Started);
-            }
-            return out;
+        // The one setting whose formula is beside its field, for a row of one.
+        let single: Option<String> = match fields {
+            Some([one]) => Some((*one).to_string()),
+            Some(_) => None,
+            None => Some(path.to_string()),
         };
-        let given = self
-            .expressions
-            .as_ref()
-            .and_then(|e| e.given.get(path).cloned());
-        let fault = self
-            .expressions
-            .as_ref()
-            .and_then(|e| e.faults.get(path).cloned());
+        let start = single.as_deref().and_then(|p| self.expression_start(p));
+        let single = single.filter(|_| start.is_some());
+        let (givens, faults, help) = match &self.expressions {
+            Some(e) => (e.given.clone(), e.faults.clone(), Some(e.help.clone())),
+            None => (BTreeMap::new(), HashMap::new(), None),
+        };
+        let given = |p: &str| givens.get(p).cloned();
+        let fault = |p: &str| faults.get(p).cloned();
+        let (one, one_fault) = match &single {
+            Some(p) => (given(p), fault(p)),
+            None => (None, None),
+        };
         let mut edit = None;
-        let (out, reset) = widgets::setting_row(ui, text, topic, changed, |ui| {
-            // Worked out, the field shows what it comes to; a number typed
-            // over it takes the expression's place ([`Defaults::apply`]).
-            let out = add(ui);
-            let id = ui.id().with(("expression", path));
-            edit = widgets::expression(ui, id, given.as_deref(), fault.as_deref(), &start);
-            out
+        let ((out, reset), drawn) = typed::row(|| {
+            widgets::setting_row(ui, text, topic, changed, |ui| {
+                // The field shows what its formula comes to; a number typed
+                // over it takes the formula's place ([`Defaults::apply`]).
+                let out = add(ui);
+                // Not beside a setting left out, which shows no field: an
+                // optional height that says what it is without one.
+                let drew = typed::fields_so_far() > 0;
+                if let (true, Some(start), Some(help), Some(p)) = (drew, &start, &help, &single) {
+                    let id = ui.id().with(("expression", p.as_str()));
+                    edit = widgets::expression(
+                        ui,
+                        id,
+                        one.as_deref(),
+                        one_fault.as_deref(),
+                        Some(start),
+                        help,
+                    );
+                }
+                out
+            })
         });
         if reset {
             self.push(path, Layer::Started);
         }
-        if let (Some(edit), Some(e)) = (edit, self.expressions.as_mut()) {
-            e.edits.push((path.to_string(), edit));
+        // What each field typed into keeps, and the formulas of a row of
+        // several numbers, each on a line under it.
+        let targets: Vec<Vec<String>> = (0..drawn.fields)
+            .map(|k| match fields {
+                Some(fields) => fields
+                    .get(k)
+                    .filter(|p| self.keeps(p))
+                    .map(|p| vec![(*p).to_string()])
+                    .unwrap_or_default(),
+                None => self.targets(path, k, drawn.fields),
+            })
+            .collect();
+        #[cfg(test)]
+        FORMULA_FIELDS.with(|f| {
+            let mut f = f.borrow_mut();
+            for (k, t) in targets.iter().enumerate() {
+                f.push((path.to_string(), k, t.clone()));
+            }
+        });
+        let mut edits: Vec<(String, ExpressionEdit)> = match (&single, edit) {
+            (Some(p), Some(e)) => vec![(p.clone(), e)],
+            _ => Vec::new(),
+        };
+        for (k, text) in drawn.typed {
+            for t in targets.get(k).into_iter().flatten() {
+                edits.push((t.clone(), ExpressionEdit::To(text.clone())));
+            }
+        }
+        if let Some(help) = &help {
+            for t in targets.iter().flatten() {
+                // Beside its field already.
+                if single.as_deref() == Some(t.as_str()) {
+                    continue;
+                }
+                let now = edits
+                    .iter()
+                    .rev()
+                    .find(|(p, _)| p == t)
+                    .and_then(|(_, e)| match e {
+                        ExpressionEdit::To(text) => Some(text.clone()),
+                        ExpressionEdit::Dropped => None,
+                    })
+                    .or_else(|| given(t));
+                let Some(text) = now else {
+                    continue;
+                };
+                ui.label(widgets::hint_text(part_name(t)));
+                let id = ui.id().with(("expression", t.as_str()));
+                let r = ui
+                    .horizontal(|ui| {
+                        widgets::expression(ui, id, Some(&text), fault(t).as_deref(), None, help)
+                    })
+                    .inner;
+                ui.end_row();
+                if let Some(e) = r {
+                    edits.push((t.clone(), e));
+                }
+            }
+        }
+        if let Some(e) = self.expressions.as_mut() {
+            e.edits.extend(edits);
+        }
+        out
+    }
+
+    /// The field for the one number setting at `path`, drawn by `add`, for a
+    /// form laid out its own way, which draws its labels itself: what is
+    /// typed into it that reads a name kept as the setting's formula, its ƒx
+    /// beside it, and a formula it keeps under it.
+    pub fn cell<R>(
+        &mut self,
+        ui: &mut egui::Ui,
+        path: &str,
+        add: impl FnOnce(&mut egui::Ui) -> R,
+    ) -> R {
+        #[cfg(test)]
+        self.asked.borrow_mut().push(path.to_string());
+        let start = self.expression_start(path);
+        let (given, fault, help) = match &self.expressions {
+            Some(e) => (
+                e.given.get(path).cloned(),
+                e.faults.get(path).cloned(),
+                Some(e.help.clone()),
+            ),
+            None => (None, None, None),
+        };
+        let id = ui.id().with(("expression", path));
+        let mut edit = None;
+        let (out, drawn) = typed::row(|| {
+            ui.vertical(|ui| {
+                let out = ui
+                    .horizontal(|ui| {
+                        let out = add(ui);
+                        if let (Some(start), Some(help), None) = (&start, &help, &given) {
+                            edit = widgets::expression(ui, id, None, None, Some(start), help);
+                        }
+                        out
+                    })
+                    .inner;
+                if let (Some(text), Some(help)) = (&given, &help) {
+                    edit = edit.take().or_else(|| {
+                        ui.horizontal(|ui| {
+                            widgets::expression(ui, id, Some(text), fault.as_deref(), None, help)
+                        })
+                        .inner
+                    });
+                    // Clear of the row under it.
+                    ui.add_space(crate::ui::theme::SPACE_2);
+                }
+                out
+            })
+            .inner
+        });
+        let can = start.is_some();
+        #[cfg(test)]
+        FORMULA_FIELDS.with(|f| {
+            let mut f = f.borrow_mut();
+            for k in 0..drawn.fields {
+                let t = if can && k == 0 {
+                    vec![path.to_string()]
+                } else {
+                    Vec::new()
+                };
+                f.push((path.to_string(), k, t));
+            }
+        });
+        let mut edits: Vec<(String, ExpressionEdit)> =
+            edit.map(|e| (path.to_string(), e)).into_iter().collect();
+        if can {
+            edits.extend(
+                drawn
+                    .typed
+                    .into_iter()
+                    .filter(|(k, _)| *k == 0)
+                    .map(|(_, text)| (path.to_string(), ExpressionEdit::To(text))),
+            );
+        }
+        if let Some(e) = self.expressions.as_mut() {
+            e.edits.extend(edits);
         }
         out
     }
@@ -356,7 +610,7 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
 
     /// Put back into `value` the default's settings ↺ was clicked for. Called
     /// once the form is drawn.
-    pub fn apply(self, value: &mut T) {
+    pub fn apply(mut self, value: &mut T) {
         #[cfg(test)]
         {
             let asked: Vec<String> = self.asked.borrow().clone();
@@ -369,7 +623,34 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
                 .collect();
             ASKED.with(|a| a.borrow_mut().extend(found));
         }
-        self.apply_expressions(value);
+        let edits = self.expression_edits(value);
+        if self.expressions.as_ref().is_some_and(|e| e.inside) {
+            put_inside(value, &edits);
+        }
+        self.apply_resets(value);
+    }
+
+    /// As [`Defaults::apply`], for a form whose formulas are kept elsewhere
+    /// ([`Defaults::formulas_kept`]): put into `kept`.
+    pub fn apply_kept(mut self, value: &mut T, kept: &mut BTreeMap<String, String>) {
+        let edits = self.expression_edits(value);
+        let prefix = self
+            .expressions
+            .as_ref()
+            .map(|e| e.prefix.clone())
+            .unwrap_or_default();
+        for (path, edit) in edits {
+            let path = format!("{prefix}{path}");
+            match edit {
+                ExpressionEdit::To(text) => kept.insert(path, text),
+                ExpressionEdit::Dropped => kept.remove(&path),
+            };
+        }
+        self.apply(value);
+    }
+
+    /// Put back into `value` the default's settings ↺ was clicked for.
+    fn apply_resets(self, value: &mut T) {
         if self.resets.is_empty() {
             return;
         }
@@ -403,16 +684,17 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
 }
 
 impl<T: Serialize + DeserializeOwned> Defaults<T> {
-    /// Put the expressions edited into `value`. A setting put back to its
-    /// default goes back to the default's expression, or has none if the
-    /// default has none; one typed over loses its expression, rather
-    /// than have it worked out again over what was typed.
-    fn apply_expressions(&self, value: &mut T) {
-        let Some(e) = &self.expressions else {
-            return;
+    /// What the form did to the formulas, now `value` is edited. A setting
+    /// put back to its default goes back to the default's formula, or has
+    /// none if the default has none; one typed over loses its formula, rather
+    /// than have it worked out again over what was typed. Each once: the
+    /// form's formulas are left with none to do again.
+    fn expression_edits(&mut self, value: &T) -> Vec<(String, ExpressionEdit)> {
+        let Some(e) = &mut self.expressions else {
+            return Vec::new();
         };
-        let Ok(mut now) = Table::try_from(&*value) else {
-            return;
+        let Ok(now) = Table::try_from(value) else {
+            return Vec::new();
         };
         let default_of = |path: &str| {
             self.default
@@ -438,36 +720,87 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
             .chain(reset)
             .chain(typed_over)
             .collect();
-        if edits.is_empty() {
-            return;
-        }
-        let mut given: Table = now
-            .remove("expressions")
-            .and_then(|v| v.as_table().cloned())
-            .unwrap_or_default();
-        for (path, edit) in edits {
-            match edit {
-                ExpressionEdit::To(text) => given.insert(path, Value::String(text)),
-                ExpressionEdit::Dropped => given.remove(&path),
-            };
-        }
-        if !given.is_empty() {
-            now.insert("expressions".into(), Value::Table(given));
-        }
-        if let Ok(back) = Value::Table(now).try_into::<T>() {
-            *value = back;
-        }
+        e.edits.clear();
+        e.given.clear();
+        edits
     }
 }
 
-/// A form's thing's expressions ([`Defaults::expressive`]).
+/// Put `edits` into the formulas `value` keeps under its own `expressions`.
+fn put_inside<T: Serialize + DeserializeOwned>(value: &mut T, edits: &[(String, ExpressionEdit)]) {
+    if edits.is_empty() {
+        return;
+    }
+    let Ok(mut now) = Table::try_from(&*value) else {
+        return;
+    };
+    let mut given: Table = now
+        .remove("expressions")
+        .and_then(|v| v.as_table().cloned())
+        .unwrap_or_default();
+    for (path, edit) in edits {
+        match edit {
+            ExpressionEdit::To(text) => given.insert(path.clone(), Value::String(text.clone())),
+            ExpressionEdit::Dropped => given.remove(path),
+        };
+    }
+    if !given.is_empty() {
+        now.insert("expressions".into(), Value::Table(given));
+    }
+    if let Ok(back) = Value::Table(now).try_into::<T>() {
+        *value = back;
+    }
+}
+
+/// A setting's last part as a person reads it, for its formula's line under
+/// a row of several: X, Y or Z for a place in a list of three or two, its
+/// name otherwise (`slope to`).
+fn part_name(path: &str) -> String {
+    let last = path.rsplit('.').next().unwrap_or(path);
+    match last {
+        "0" => "X".into(),
+        "1" => "Y".into(),
+        "2" => "Z".into(),
+        other => other.replace('_', " "),
+    }
+}
+
+/// A form's thing's formulas ([`Defaults::formulas`]), each by its setting's
+/// place in the form's thing.
 struct Expressions {
     /// Each setting's, as the form was drawn.
-    given: std::collections::BTreeMap<String, String>,
+    given: BTreeMap<String, String>,
     /// Why any cannot be worked out, by setting.
     faults: HashMap<String, String>,
     /// What the form did to them, to put in once it is drawn.
     edits: Vec<(String, ExpressionEdit)>,
+    /// What they may read, for their hover.
+    help: FormulaHelp,
+    /// Whether the setting at a place in the whole thing may keep one.
+    keeps: std::rc::Rc<dyn Fn(&str) -> bool>,
+    /// Where the form's thing is in the thing whose formulas they are.
+    prefix: String,
+    /// Whether they are kept under the form's thing's own `expressions`.
+    inside: bool,
+}
+
+impl Expressions {
+    fn new(f: Formulas, given: BTreeMap<String, String>, prefix: String, inside: bool) -> Self {
+        let faults = f
+            .faults
+            .into_iter()
+            .filter_map(|(k, v)| Some((k.strip_prefix(&prefix)?.to_string(), v)))
+            .collect();
+        Self {
+            given,
+            faults,
+            edits: Vec::new(),
+            help: f.help,
+            keeps: f.keeps,
+            prefix,
+            inside,
+        }
+    }
 }
 
 /// Which of a form's defaults a setting goes back to.
@@ -499,6 +832,20 @@ mod tests {
         Operation::new("rough", StrategySpec::named("adaptive").unwrap())
     }
 
+    /// An adaptive operation's formulas, none faulting.
+    fn formulas() -> Formulas {
+        Formulas {
+            faults: Vec::new(),
+            help: FormulaHelp {
+                names: Vec::new(),
+                unit: "millimetres".into(),
+            },
+            keeps: std::rc::Rc::new(|p| {
+                camcraft_core::job::formula_setting(&adaptive(), p).is_some()
+            }),
+        }
+    }
+
     /// A number setting offers an expression, starting at what it holds,
     /// even at its default and so not written; others do not. One given is
     /// put in; a number typed over it takes its place; put back to the
@@ -508,7 +855,7 @@ mod tests {
         let def = adaptive();
         let mut op = adaptive();
         op.passes.stepover = 2.5;
-        let d = Defaults::of(&op, &def).expressive(Vec::new());
+        let d = Defaults::of(&op, &def).formulas(formulas());
         assert_eq!(
             d.expression_start("passes.stepover").as_deref(),
             Some("2.5")
@@ -539,7 +886,7 @@ mod tests {
                 .map(String::as_str)
                 .map(str::to_string)
         };
-        let mut d = Defaults::of(&op, &def).expressive(Vec::new());
+        let mut d = Defaults::of(&op, &def).formulas(formulas());
         if let Some(e) = d.expressions.as_mut() {
             e.edits.push((
                 "passes.stepover".into(),
@@ -550,14 +897,14 @@ mod tests {
         assert_eq!(stepover(&op).as_deref(), Some("tool_diameter * 0.2"));
 
         // A number typed over it takes its place.
-        let d = Defaults::of(&op, &def).expressive(Vec::new());
+        let d = Defaults::of(&op, &def).formulas(formulas());
         op.passes.stepover = 1.25;
         d.apply(&mut op);
         assert_eq!(stepover(&op), None);
         assert_eq!(op.passes.stepover, 1.25);
 
         // Put back, it is the default's again, expression and all.
-        let mut d = Defaults::of(&op, &def).expressive(Vec::new());
+        let mut d = Defaults::of(&op, &def).formulas(formulas());
         d.push("passes.stepover", Layer::Started);
         d.apply(&mut op);
         assert!(stepover(&op).is_some());
