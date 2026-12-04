@@ -48,6 +48,16 @@ lowest the part comes within the budget across (none beside no part, or past the
 grid), looked for only where the material is already that far below its own
 column. So walls are judged across as well as down.
 
+Leftover (CC206) is judged across within the same reach, the other way up. A
+cell straddling the sharp top of a steep wall holds the top's height, though the
+material in it is less than a cell wide, while its own part height is a point
+down the face, millimetres lower. Where the part within the reach stands more
+than the leftover limit above a column, material there is measured from the
+highest the part comes within the reach; elsewhere, on a flat or a slope that
+rises less than the limit within the reach, from the column's own height, as
+before. Material above the wall's top, or wider than the reach beside it, is
+still counted. The app colours leftover by the same lookup, cell for cell.
+
 ### What each check can see
 
 **The material on its grid (CC107)** is judged column by column against the

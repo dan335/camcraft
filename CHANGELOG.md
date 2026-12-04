@@ -35,6 +35,19 @@ the same notes at more length.
   the X and Y it lies between and how tall. A facing held on all four sides
   shows the fillet in each corner of the part, each at its corner. No
   program changes.
+- **The note of material left over no longer counts the top of a steep wall
+  as material left on its face.** The check of the simulated material (CC206,
+  and the app's colour for material left above the part) read each column
+  straight down, so a column straddling the sharp top of a steep wall, holding
+  the wall's height, counted as millimetres of material left above the face
+  below it, which the cutter had in fact reached: on a user's two bowls 51
+  columns, up to 6.3 mm, every one such a column. Beside a steep wall it now
+  measures from the highest the part comes within the check's reach across, as
+  the gouge check already did the other way; on flat and gentle ground, and
+  for anything wider than that reach, it counts as before. What it no longer
+  counts is material within that reach of a steep face, as at the top of a
+  wall or in a fillet at its foot. Every held job's note finds less (the
+  rail jig's a fifth less); the user's job has none. No program changes.
 
 - **A job has variables, and its own unit for a formula's numbers.** Under
   `[variables]` a job names numbers or formulas, `stock_height = 1.5`,

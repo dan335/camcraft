@@ -81,6 +81,10 @@ Traced as above, before and after. Material left is the run's own figure
 | taken off | 22,321 mm³ | 22,323 mm³ |
 | columns left more than 1 mm above the part (CC206) | 22,031 | 22,031 |
 
+CC206 has read leftover across beside a steep wall since 2026-12-03
+([decision 0045](0045-a-gouge-check-on-the-part-itself.md#leftover-read-across-too-2026-12-03));
+its counts here are as measured then, by the rule before.
+
 The dish, the 3D test part and the bowl post the same programs. Of the held
 programs only the slotted job's roughing moved, on Windows and on Linux.
 

@@ -150,7 +150,7 @@ fn a_new_engrave() {
                 fed: 262.6,
                 lowest: 7.15,
                 most_left: 3.0,
-                left: 1312.1,
+                left: 1280.8,
             },
         ),
         (
@@ -161,7 +161,7 @@ fn a_new_engrave() {
                 fed: 83.5,
                 lowest: 7.15,
                 most_left: 3.0,
-                left: 1903.6,
+                left: 1872.1,
             },
         ),
         (
@@ -172,7 +172,7 @@ fn a_new_engrave() {
                 fed: 84.5,
                 lowest: 7.657,
                 most_left: 3.0,
-                left: 2091.6,
+                left: 2060.1,
             },
         ),
         (
@@ -183,7 +183,7 @@ fn a_new_engrave() {
                 fed: 94.6,
                 lowest: 7.15,
                 most_left: 3.0,
-                left: 1818.8,
+                left: 1787.3,
             },
         ),
     ] {

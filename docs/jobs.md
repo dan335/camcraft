@@ -1842,7 +1842,7 @@ with.
 | CC203 | note    | spans stopped at a surface discontinuity                         |
 | CC204 | note    | passes broken at a wall or steep face                            |
 | CC205 | warn    | roughing found nothing to clear                                  |
-| CC206 | note    | material left more than 1 mm above the part: how much, and the largest places, each where and how tall |
+| CC206 | note    | material left more than 1 mm above the part: how much, and the largest places, each where and how tall; beside a steep wall, above the highest the part comes within the check's reach |
 | CC207 | warn    | a profile's or pocket's area not cut: its floor is not below the top |
 | CC208 | warn    | adaptive clearing left an area it had no room to go down into    |
 | CC209 | warn    | a finishing strategy found nothing to finish                     |
@@ -1894,7 +1894,14 @@ fillet a facing keeps in a corner between two held sides, as it counts a
 corner no cutter reached. It says how much in all, in square millimetres of
 the part seen from above, and, for the four largest places, each one's area,
 where it is (the least and the greatest X and Y of it) and how tall, so it
-can be found on the part.
+can be found on the part. It is judged as CC107 is,
+across as well as down, within the same reach: beside a steep wall, where the
+part within the reach stands more than 1 mm above a column, the column is
+measured from the highest the part comes there, since a cell straddling the
+top of the wall holds the wall's height while its own is a point down the
+face; elsewhere from the column's own height. Material above the wall's top,
+or wider than the reach, is still counted; material within the reach of a
+steep face, at its top or in a fillet at its foot, is not.
 
 **CC227** to **CC231**, **CC234** and **CC235** are each of one spiral. Where
 a 3D spiral cuts more than one, one for each separate piece of ground, each

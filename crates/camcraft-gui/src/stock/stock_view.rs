@@ -43,9 +43,10 @@ pub enum ColorMode {
 const LEFTOVER_SATURATES: f64 = 5.0;
 
 /// Classify one column: `stock` height against the part's, if it has one, as
-/// `(its height, how far the material is below the part)`, as the part's lookup
-/// gives them ([`PartSurface::lookup`]): the second is measured from the lowest
-/// the part comes nearby, so a wall's height is not a gouge beside it.
+/// `(the height leftover is measured above, how far the material is below the
+/// part)`, as the part's lookup gives them ([`PartSurface::lookup`]): each looks
+/// across as well as down, so a wall's height is not a gouge beside it, nor the
+/// top of a steep wall material left above its face.
 /// By the verifier's own rule ([`camcraft_sim::stock::classify`]).
 pub fn classify(stock: f64, part: Option<(f64, f64)>, budget: f64) -> Class {
     camcraft_sim::stock::classify(stock, part, budget, LEFTOVER_LIMIT)
@@ -159,7 +160,7 @@ impl Block {
     ) -> [isize; 4] {
         let field = stock.field();
         // The verifier's own lookup, so the counts are its counts.
-        let part_at = part.lookup(field);
+        let part_at = part.lookup(field, LEFTOVER_LIMIT);
         let (w, at) = (self.w as usize, self.at);
         let rows = u32::try_from(held.len() / w.max(1)).unwrap_or(0);
         let mut gained = [0isize; 4];

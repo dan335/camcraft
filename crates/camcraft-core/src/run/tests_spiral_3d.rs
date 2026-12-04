@@ -259,6 +259,61 @@ fn a_bowl_is_cut_in_one_spiral() {
     }
 }
 
+/// The bowl's inside wall rises from its floor up to 87° steep, and the
+/// ball leaves a fillet in the corner between them. A column of the material
+/// on the wall's face at its foot holds the fillet's height, while its own
+/// part height is a point down the face, which falls some 16 mm in a
+/// millimetre: by the column alone it is left over, though what stands there
+/// is less than the check's reach from the face. Read across, as the check
+/// reads it, such a column is not counted, and only such columns: the fillet
+/// on the floor beside the wall is still counted, no column is counted that
+/// the column alone does not count, and away from the wall's foot every
+/// counted column is measured from its own height.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn the_foot_of_the_inside_wall_is_read_across() {
+    let result = plain();
+    let part = &result.part;
+    let stock = result.keyframes.last().unwrap().unpack().unwrap();
+    let field = stock.field();
+    let judged = part.lookup(field, LEFTOVER_LIMIT);
+    let (mut dropped, mut kept, mut wrong) = (0, 0, Vec::new());
+    for iy in 0..field.ny() {
+        for ix in 0..field.nx() {
+            let (Some(p), Some(h)) = (field.position(ix, iy), field.get(ix, iy)) else {
+                continue;
+            };
+            let (Some(own), Some((top, _))) = (
+                part.top_at(ix, iy),
+                judged(ix, iy, p, h, result.verify_budget),
+            ) else {
+                continue;
+            };
+            let [floor, ..] = radii(p.y.atan2(p.x));
+            let at_foot = (p.length() - floor).abs() < 0.1;
+            let by_column = h - own > LEFTOVER_LIMIT;
+            let counted = h - top > LEFTOVER_LIMIT;
+            match (by_column, counted) {
+                (true, false) if at_foot => dropped += 1,
+                (true, true) if at_foot || (top - own).abs() < 1e-12 => kept += 1,
+                (false, false) => {}
+                _ => wrong.push((p, h, own, top)),
+            }
+        }
+    }
+    assert!(
+        dropped > 0 && kept > 0,
+        "{dropped} not counted, {kept} counted"
+    );
+    assert!(
+        wrong.is_empty(),
+        "{} read otherwise: {:?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(8)]
+    );
+    assert_eq!(u64::try_from(kept).unwrap(), result.verify.leftover);
+}
+
 /// From the outside in, it is the same path the other way round: climbing,
 /// the path that from the middle out cuts conventionally, so that it goes
 /// round the inside wall the way it is asked.

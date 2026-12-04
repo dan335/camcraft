@@ -135,6 +135,10 @@ camcraft:
 | stock left, every cell | | the same |
 | left by the run, more than 1 mm above the part (CC206) | 4 columns | the same 4 |
 
+CC206 has read leftover across beside a steep wall since 2026-12-03
+([decision 0045](0045-a-gouge-check-on-the-part-itself.md#leftover-read-across-too-2026-12-03));
+its counts here are as measured then, by the rule before.
+
 The material taken off is the same to a thousandth; every cell of the
 simulated stock after the roughing is the same height, as what the helixes
 went down into was narrower than a cell.

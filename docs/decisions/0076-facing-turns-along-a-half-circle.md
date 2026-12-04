@@ -262,6 +262,10 @@ area is the part's own footprint, and the four corner fillets over the part
 are a note (CC206, 2,033 columns left more than 1 mm above the part, "where
 the cutter could not reach"), which fails nothing.
 
+CC206 has read leftover across beside a steep wall since 2026-12-03
+([decision 0045](0045-a-gouge-check-on-the-part-itself.md#leftover-read-across-too-2026-12-03));
+its counts here are as measured then, by the rule before.
+
 ## Every end done, and turns that keep to the extension, 2026-12-03
 
 The owner now faces boards with this operation and asked for the three

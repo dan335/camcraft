@@ -249,7 +249,7 @@ fn a_new_ramp() {
             fed: 6105.8,
             lowest: 0.0,
             most_left: 8.1907,
-            left: 244.8,
+            left: 241.8,
         },
     );
 }
@@ -269,7 +269,7 @@ fn a_ramp_two_millimetres_a_lap() {
             fed: 3377.0,
             lowest: 0.0,
             most_left: 8.4134,
-            left: 383.2,
+            left: 378.7,
         },
     );
 }
@@ -285,7 +285,7 @@ fn a_ramp_at_half_a_degree() {
             fed: 6572.7,
             lowest: 0.0,
             most_left: 8.1907,
-            left: 233.6,
+            left: 230.7,
         },
     );
 }
@@ -321,7 +321,7 @@ fn a_new_pencil() {
             fed: 223.2,
             lowest: 10.0,
             most_left: 8.699,
-            left: 1606.6,
+            left: 1590.3,
         },
     );
 }
@@ -338,7 +338,7 @@ fn a_pencil_with_a_ball_that_fits_the_fillets() {
             fed: 136.2,
             lowest: 10.0,
             most_left: 8.1764,
-            left: 2422.8,
+            left: 2398.0,
         },
     );
 }
@@ -364,7 +364,7 @@ fn a_pencil_at_forty_degrees() {
             fed: 215.4,
             lowest: 10.0,
             most_left: 8.699,
-            left: 1607.0,
+            left: 1590.8,
         },
     );
 }
@@ -388,7 +388,7 @@ fn a_pencil_with_two_stepovers() {
             fed: 723.7,
             lowest: 10.0,
             most_left: 8.1764,
-            left: 1032.8,
+            left: 1011.7,
         },
     );
 }
@@ -426,7 +426,7 @@ fn a_new_project() {
             fed: 209.9,
             lowest: 10.0,
             most_left: 9.1441,
-            left: 1478.4,
+            left: 1452.5,
         },
     );
 }
@@ -445,7 +445,7 @@ fn a_project_the_other_way() {
             fed: 209.9,
             lowest: 10.0,
             most_left: 9.1441,
-            left: 1478.4,
+            left: 1452.5,
         },
     );
 }
@@ -464,7 +464,7 @@ fn a_project_a_millimetre_up() {
             fed: 205.7,
             lowest: 11.0,
             most_left: 9.1441,
-            left: 2201.2,
+            left: 2175.3,
         },
     );
 }
@@ -480,7 +480,7 @@ fn a_project_with_the_larger_ball() {
             fed: 211.7,
             lowest: 13.026,
             most_left: 8.8204,
-            left: 3378.8,
+            left: 3353.1,
         },
     );
 }
@@ -522,7 +522,7 @@ fn a_new_morph() {
             fed: 2315.1,
             lowest: 10.0,
             most_left: 9.1441,
-            left: 1482.2,
+            left: 1456.3,
         },
     );
 }
@@ -543,7 +543,7 @@ fn a_morph_one_way() {
             fed: 2312.7,
             lowest: 10.0,
             most_left: 9.1441,
-            left: 1482.2,
+            left: 1456.3,
         },
     );
 }
@@ -557,7 +557,7 @@ fn a_morph_between_open_curves() {
             fed: 1017.1,
             lowest: 16.549,
             most_left: 9.1441,
-            left: 3985.4,
+            left: 3959.6,
         },
     );
 }
@@ -578,7 +578,7 @@ fn a_new_parallel() {
             fed: 10984.7,
             lowest: 10.0,
             most_left: 8.1792,
-            left: 161.5,
+            left: 158.6,
         },
     );
 }
@@ -624,7 +624,7 @@ fn a_parallel_avoiding_the_dome_without_clearance() {
             fed: 10090.8,
             lowest: 10.0,
             most_left: 8.1792,
-            left: 353.6,
+            left: 350.7,
         },
     );
 }
@@ -642,7 +642,7 @@ fn a_parallel_machining_the_floor_alone() {
             fed: 980.6,
             lowest: 10.0,
             most_left: 9.1441,
-            left: 1601.1,
+            left: 1575.2,
         },
     );
 }
@@ -667,7 +667,7 @@ fn a_parallel_leaving_stock_on_the_floor() {
             fed: 10815.0,
             lowest: 10.38,
             most_left: 8.1792,
-            left: 407.0,
+            left: 404.1,
         },
     );
 }
@@ -688,7 +688,7 @@ fn a_parallel_avoiding_the_top() {
             fed: 5790.2,
             lowest: 10.0,
             most_left: 8.4754,
-            left: 166.0,
+            left: 163.1,
         },
     );
 }
@@ -708,7 +708,7 @@ fn a_new_scallop() {
             fed: 9819.1,
             lowest: 10.0,
             most_left: 8.1845,
-            left: 163.7,
+            left: 160.8,
         },
     );
 }
@@ -750,7 +750,7 @@ fn a_scallop_machining_the_floor_alone() {
             fed: 889.1,
             lowest: 10.0,
             most_left: 9.1441,
-            left: 1633.2,
+            left: 1607.3,
         },
     );
 }
@@ -779,8 +779,8 @@ fn a_new_3d_spiral() {
             lifts: 1,
             fed: 16549.7,
             lowest: 10.0,
-            most_left: 8.1805,
-            left: 160.9,
+            most_left: 8.1794,
+            left: 158.0,
         },
     );
     let sharp = ran
@@ -811,7 +811,7 @@ fn a_new_spiral() {
             fed: 10712.6,
             lowest: 10.0,
             most_left: 8.1792,
-            left: 164.7,
+            left: 161.8,
         },
     );
 }
@@ -850,7 +850,7 @@ fn a_new_contour() {
             fed: 6254.9,
             lowest: 0.0,
             most_left: 8.1911,
-            left: 273.3,
+            left: 270.3,
         },
     );
 }
@@ -888,7 +888,7 @@ fn a_new_flat() {
             fed: 1359.4,
             lowest: 10.0,
             most_left: 9.1441,
-            left: 3718.4,
+            left: 3692.5,
         },
     );
 }
@@ -903,7 +903,7 @@ fn a_flat_avoiding_the_dome() {
             fed: 1332.3,
             lowest: 10.0,
             most_left: 9.1441,
-            left: 4000.7,
+            left: 3974.9,
         },
     );
 }

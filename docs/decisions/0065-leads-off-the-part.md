@@ -108,6 +108,10 @@ every check's and note's line is the same but one: on the rail jig, CC206
 counts 12,954 columns left more than 1 mm above the part where it counted
 12,952, of the same tallest, where the cutter could not reach.
 
+CC206 has read leftover across beside a steep wall since 2026-12-03
+([decision 0045](0045-a-gouge-check-on-the-part-itself.md#leftover-read-across-too-2026-12-03));
+its counts here are as measured then, by the rule before.
+
 For each program that moves: the time at the feeds asked, the rapid travel,
 the lifts (rapids straight up), and the room beside each retract after a cut
 (each move straight up after a feed move, at the retract feed into a rapid,

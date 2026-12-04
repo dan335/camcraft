@@ -85,7 +85,7 @@ pub(crate) fn passed(ran: &Ran) {
 fn left_on(ran: &Ran, material: &Stock) -> f64 {
     let field = material.field();
     let area = field.pitch() * field.pitch();
-    let part = ran.result.part.lookup(field);
+    let part = ran.result.part.lookup(field, LEFTOVER_LIMIT);
     let mut left = 0.0;
     for iy in 0..field.ny() {
         for ix in 0..field.nx() {

@@ -246,3 +246,79 @@ rising from beside a wall onto the part; that stand-in is kept only where the
 surface the linker is given cannot answer the question, as a stand-in for the
 part in its own tests can not
 ([decision 0050](0050-the-tool-surface-from-exact-crossings.md)).
+
+## Leftover read across too (2026-12-03)
+
+The note of material left more than 1 mm above the part (CC206) read each
+column straight down. A cell straddling the sharp top of a steep wall holds
+the height of the wall's top, though what stands in it is less than a cell
+wide, while its own part height is a point down the face. On a user's job,
+two copies of a bowl whose inside wall falls under a sharp rim edge, the note
+counted 51 columns, the most 6.30 mm above the part, every one the last cell
+on the wall before the rim's edge: the cell one row out was the rim, cut to
+it, and one row in was cut to within 0.2 mm. A fine sweep of the posted
+program reached each of them with the ball's very edge, its axis 4.71 to
+4.76 mm away for a 4.76 mm radius. The note said these were "where the cutter
+could not reach", which was not so.
+
+**Leftover is now read across, within the reach gouges are**
+(`PartSurface::reaching`, the check's budget). Where the part within the
+reach stands more than the leftover limit above a column, the column is
+beside a wall, and material there is measured above the highest the part
+comes within the reach; elsewhere above the column's own height, exactly as
+before. So material on a flat, or on a slope that rises less than the limit
+within the reach, is measured as it was; material standing above the wall's
+top, or wider than the reach beside it, is still counted, from the top
+beside it within the reach. What is no longer counted is material within the
+reach of a wall standing no higher than the limit above its top: the cell
+straddling the wall's edge, and, at the foot of a wall, the strip within the
+reach of it, as a gouge that near a wall is not counted either. The app
+colours leftover by the same lookup, cell for cell.
+
+The note itself, how much is left and where, is as
+[decision 0076](0076-facing-turns-along-a-half-circle.md) left it; only what
+it counts as left is read across.
+
+Measured on every held job and the user's, by the build before and after,
+in the columns of the simulator's grid CC206 counted before it said where;
+no program changes, and every check passes as before:
+
+| job | columns left, and the most, before | after |
+|---|---:|---:|
+| `fixtures/jobs/dish.camcraft` | 3,531, the most 1.76 mm | 3,113, 1.71 mm |
+| `fixtures/jobs/grain.camcraft` | 4,566, 1.57 mm | 4,158, 1.51 mm |
+| `fixtures/jobs/ops-3d.camcraft` | 7,283, 8.18 mm | 6,660, 8.18 mm |
+| `fixtures/jobs/passes.camcraft`, block | 184,115, 12.00 mm | 182,914, 12.00 mm |
+| `fixtures/jobs/passes.camcraft`, plate | 477,604, 10.00 mm | 470,513, 10.00 mm |
+| `fixtures/jobs/passes.camcraft`, pocket | 7,570, 8.18 mm | 6,660, 8.18 mm |
+| `fixtures/jobs/slotted.camcraft` | 22,054, 8.00 mm | 18,642, 8.00 mm |
+| `examples/rail-jig.camcraft` | 12,954, 46.87 mm | 10,242, 46.62 mm |
+| `examples/sheet.camcraft` | 93,882, 8.00 mm | 90,180, 8.00 mm |
+| a user's bowl, one copy | 23, 4.04 mm | none |
+| a user's bowl, two copies | 51, 6.30 mm | none |
+
+The regression figures (`camcraft-session`'s `regression`), which judge the
+material after each operation by the check's own lookup, are recorded anew:
+of their records 48, in 37 tests, moved, each only in the material left above
+the part, which falls by 0.6% to 5.7%, and one also in the most left anywhere
+(a new 3D spiral on `ops_3d`, 8.1805 mm to 8.1794); their lifts, lengths fed
+and lowest points are as they were.
+
+Tests: in `camcraft_sim::stock`, a column straddling the sharp top of an 88°
+wall is leftover by the column alone and not across, and material 2 mm above
+that rim there is counted as 2 mm; an island on a flat, a band over a 30°
+slope and a ridge beside the steep wall wider than the reach are counted as by
+the column alone, but for the ridge's one column the wall's face is within
+reach of. In `run::tests_spiral_3d`, on the made-up bowl of
+`fixtures/stl/dish.stl`, whose inside wall rises up to 87° steep from its
+floor to the rim's sharp inner edge: its 3D spiral leaves nothing over 1 mm at
+the rim's edge by either reading, but leaves the ball's fillet in the corner
+at the wall's foot. Of the columns there by the column alone more than the
+limit above the part, the 418 on the wall's face, within 0.1 mm of the
+floor's edge, where the face falls some 16 mm in a millimetre, are not
+counted read across, and the 3,113 of the fillet beside them, out to 0.45 mm
+over the floor, still are; no other column is read otherwise, and no column is counted that the
+column alone does not count. (These are the held dish job's figures too.)
+
+Counts quoted in other decisions (0060, 0062, 0063, 0065, 0076) are as they
+were measured then, by the rule then.

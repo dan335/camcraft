@@ -116,7 +116,7 @@ fn new_basic_operations_cut_the_block_as_recorded() {
                     fed: 2486.1,
                     lowest: 20.0,
                     most_left: 12.0,
-                    left: 12754.6,
+                    left: 12637.0,
                 },
             ),
             (
@@ -126,7 +126,7 @@ fn new_basic_operations_cut_the_block_as_recorded() {
                     fed: 387.2,
                     lowest: 0.0,
                     most_left: 12.0,
-                    left: 12754.6,
+                    left: 12637.0,
                 },
             ),
             (
@@ -136,7 +136,7 @@ fn new_basic_operations_cut_the_block_as_recorded() {
                     fed: 981.2,
                     lowest: 12.5,
                     most_left: 12.0,
-                    left: 2282.4,
+                    left: 2164.7,
                 },
             ),
             (
@@ -149,7 +149,7 @@ fn new_basic_operations_cut_the_block_as_recorded() {
                     fed: 60.0,
                     lowest: 8.0,
                     most_left: 8.0,
-                    left: 1671.9,
+                    left: 1577.1,
                 },
             ),
         ],

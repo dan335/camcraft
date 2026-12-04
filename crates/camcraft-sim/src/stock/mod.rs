@@ -279,9 +279,11 @@ pub struct VerifyReport {
     pub gouged: u64,
     /// Deepest such excursion, in millimetres.
     pub deepest_gouge_mm: f64,
-    /// Columns where material remains well above the part.
+    /// Columns where material remains well above the part: beside a wall,
+    /// above the highest the part comes within the reach across
+    /// ([`PartSurface::lookup`]).
     pub leftover: u64,
-    /// Most material left anywhere, in millimetres.
+    /// Most material left anywhere, in millimetres, measured as `leftover` is.
     pub tallest_leftover_mm: f64,
 }
 
@@ -315,7 +317,7 @@ pub enum Class {
     Gouge,
     /// On the part, within the budget and the leftover limit.
     OnPart,
-    /// Further above the part than the leftover limit: where the cutter could not
+    /// Further above the part than the leftover limit: where the cutter did not
     /// reach, or has not yet.
     Leftover,
     /// Material the part does not cover.
@@ -323,9 +325,10 @@ pub enum Class {
 }
 
 /// Classify a column of material `stock` high against the part there, as
-/// [`PartSurface::lookup`] gives it: `(its height, how far the material is below
-/// it)`, or `None` where there is no part. Below by more than `budget` is a
-/// gouge; otherwise more than `leftover_limit` above is leftover.
+/// [`PartSurface::lookup`] gives it: `(the height leftover is measured above,
+/// how far the material is below it)`, or `None` where there is no part. Below
+/// by more than `budget` is a gouge; otherwise more than `leftover_limit` above
+/// is leftover.
 ///
 /// The rule [`Stock::verify`] counts by, so whatever shows material by it agrees
 /// with the verdict cell for cell.
@@ -491,7 +494,7 @@ impl Stock {
     /// Rows are judged in parallel. Their counts add and their extremes are
     /// maxima, so the report does not depend on the order they are combined in.
     pub fn verify(&self, part: &PartSurface, tolerance: f64, leftover_limit: f64) -> VerifyReport {
-        let part_at = part.lookup(&self.field);
+        let part_at = part.lookup(&self.field, leftover_limit);
         let row = |iy: u32| {
             let mut r = VerifyReport::default();
             for ix in 0..self.field.nx() {
@@ -539,7 +542,7 @@ impl Stock {
         tolerance: f64,
         leftover_limit: f64,
     ) -> Vec<LeftoverPlace> {
-        let part_at = part.lookup(&self.field);
+        let part_at = part.lookup(&self.field, leftover_limit);
         let (nx, ny) = (self.field.nx(), self.field.ny());
         // How much is left on each cell counted as leftover; NaN elsewhere.
         let row = |iy: u32| -> Vec<f64> {

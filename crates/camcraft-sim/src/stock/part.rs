@@ -26,6 +26,15 @@ use super::{CellRect, StockError};
 /// below the wall's foot and still found. The lowest nearby is looked for only
 /// where material is already that far below the column's own height, which is
 /// rare, so it is not kept for every column.
+///
+/// Leftover is judged across too, within the same reach, the other way up: a
+/// cell straddling the top of a steep wall holds the height of the wall's top,
+/// though the material in it is less than a cell wide, while its own height is
+/// a point down the wall's face. Beside a wall, where the part within the reach
+/// stands more than the leftover limit above the column, material is measured
+/// above the highest the part comes there; elsewhere above the column itself.
+/// Material standing above the wall's top, or wider than the reach beside it,
+/// is still found.
 #[derive(Debug, Clone)]
 pub struct PartSurface {
     /// The part's window of the grid: its heights, unset where there is none.
@@ -201,6 +210,35 @@ impl PartSurface {
         low
     }
 
+    /// The highest the part comes within the reach of cell `(ix, iy)`, no
+    /// lower than `own`. A cell with no part, or past the grid's edge, has
+    /// nothing to stand material against, and is passed over.
+    fn ceiling_at(&self, ix: i64, iy: i64, own: f64) -> f64 {
+        self.disc
+            .iter()
+            .filter_map(|&(dx, dy)| self.at_cell(ix + dx, iy + dy))
+            .fold(own, f64::max)
+    }
+
+    /// The height material over cell `(ix, iy)`, whose own part height is
+    /// `own`, is measured above for leftover, `stock` high, by a `limit`:
+    /// its own height, but beside a wall, where the part within the reach
+    /// stands more than the limit above it, the highest the part comes there.
+    /// A column's height cannot tell material a cell's width beside a wall
+    /// from material standing that high above the column, as it cannot tell a
+    /// hair past a wall from a gouge; elsewhere, on a flat or a slope that
+    /// rises less than the limit within the reach, the column's own height
+    /// judges it, as it always did. Looked for only where the material is
+    /// more than the limit above its own column, which is all leftover could
+    /// be.
+    fn leftover_from(&self, cell: Option<(i64, i64)>, own: f64, stock: f64, limit: f64) -> f64 {
+        if stock - own <= limit {
+            return own;
+        }
+        let ceiling = cell.map_or(own, |(x, y)| self.ceiling_at(x, y, own));
+        if ceiling - own > limit { ceiling } else { own }
+    }
+
     /// The grid's cell nearest `(x, y)`.
     fn nearest(&self, x: f64, y: f64) -> Option<(i64, i64)> {
         let (o, pitch, _, _) = self.grid;
@@ -243,15 +281,20 @@ impl PartSurface {
             && o == field.origin()
     }
 
-    /// How to judge material standing on a cell of `field` against the part: a
-    /// function of the cell, its position and the material's height there, and
-    /// the budget, giving the part's height and how far the material is below the
-    /// part (from the lowest the part comes nearby, where that could matter), or
-    /// `None` where there is no part. Everything that judges material finds the
-    /// part this way, so they agree cell for cell.
+    /// How to judge material standing on a cell of `field` against the part,
+    /// leftover being what stands more than `limit` above it: a function of the
+    /// cell, its position and the material's height there, and the budget,
+    /// giving the height the material is measured above for leftover and how
+    /// far it is below the part, or `None` where there is no part. Both look
+    /// across as well as down, within the same reach: below, from the lowest
+    /// the part comes nearby, where that could matter; above, from the highest
+    /// it comes nearby beside a wall ([`PartSurface::leftover_from`]).
+    /// Everything that judges material finds the part this way, so they agree
+    /// cell for cell.
     pub fn lookup<'a>(
         &'a self,
         field: &HeightMap,
+        limit: f64,
     ) -> impl Fn(u32, u32, DVec2, f64, f64) -> Option<(f64, f64)> + 'a {
         let same = self.on_grid_of(field);
         move |ix, iy, p, stock, budget| {
@@ -261,14 +304,15 @@ impl PartSurface {
             } else {
                 (self.height_at(p.x, p.y)?, self.nearest(p.x, p.y))
             };
+            let top = self.leftover_from(cell, own, stock, limit);
             let under = own - stock;
             // The lowest nearby is no higher than the column itself, so it only
             // matters where the material is already too deep below the column.
             if under <= budget {
-                return Some((own, under));
+                return Some((top, under));
             }
             let floor = cell.map_or(own, |(x, y)| self.floor_at(x, y, own));
-            Some((own, floor - stock))
+            Some((top, floor - stock))
         }
     }
 }

@@ -332,6 +332,132 @@ fn a_wall_is_judged_across_as_well_as_down() {
     assert_eq!(across.floor_near(-5.0, 0.0), Some(f64::NEG_INFINITY));
 }
 
+/// A flat rim at `h` over `x <= 0`, its edge sharp, a wall falling from it to
+/// a floor at 0 over `run` across, and the floor beyond, spanning `[-half,
+/// half]` in both axes.
+fn rim_over_wall(h: f64, run: f64, half: f64) -> camcraft_geom::mesh::TriMesh {
+    let v = vec![
+        dvec3(-half, -half, h),
+        dvec3(0.0, -half, h),
+        dvec3(0.0, half, h),
+        dvec3(-half, half, h),
+        dvec3(run, -half, 0.0),
+        dvec3(half, -half, 0.0),
+        dvec3(half, half, 0.0),
+        dvec3(run, half, 0.0),
+    ];
+    let t = vec![
+        [0, 1, 2],
+        [0, 2, 3],
+        [4, 5, 6],
+        [4, 6, 7],
+        [1, 4, 7],
+        [1, 7, 2],
+    ];
+    camcraft_geom::mesh::TriMesh::new(v, t).unwrap()
+}
+
+/// The finished part on `part`'s grid, from `lo` to `hi` at `pitch`, with
+/// each column `at` gives a height for raised to it.
+fn finished(
+    part: &PartSurface,
+    (lo, hi, pitch): (glam::DVec2, glam::DVec2, f64),
+    at: impl Fn(f64, f64, f64) -> Option<f64>,
+) -> Stock {
+    let mut s = Stock::block(lo, hi, 20.0, -5.0, pitch).unwrap();
+    let all = CellRect::all(s.field().nx(), s.field().ny());
+    let mut cells = s.read_cells(all);
+    let nx = s.field().nx();
+    for (i, c) in cells.iter_mut().enumerate() {
+        let i = u32::try_from(i).unwrap();
+        let (ix, iy) = (i % nx, i / nx);
+        let own = part.top_at(ix, iy).unwrap();
+        let p = s.field().position(ix, iy).unwrap();
+        *c = narrow(at(p.x, p.y, own).unwrap_or(own));
+    }
+    s.write_cells(all, &cells);
+    s
+}
+
+/// A column straddling the sharp top of a steep wall holds the rim's height,
+/// though what stands in it is less than a cell wide: judged across, as a gouge
+/// beside a wall is, it is not left over. Material standing above the rim
+/// there is, by what it stands above the rim.
+#[test]
+fn the_top_of_a_steep_wall_is_not_leftover_on_its_face() {
+    // An 88° wall, 4 tall, under a sharp rim; the grid's columns at x = 0
+    // (the rim's edge), 0.1 (down the face, at 1.14) and 0.2 (the floor).
+    let mesh = rim_over_wall(4.0, 0.14, 10.0);
+    let grid = (dvec2(-5.0, -5.0), dvec2(5.0, 5.0), 0.1);
+    let column = PartSurface::from_mesh(&mesh, grid.0, grid.1, grid.2).unwrap();
+    let across = column.clone().reaching(0.25);
+    let on_face = |x: f64| (x - 0.1).abs() < 0.01;
+    // The cut part, but the column on the face left at the rim's height.
+    let sliver = finished(&across, grid, |x, _, _| on_face(x).then_some(4.0));
+    let v = sliver.verify(&column, 0.25, 1.0);
+    assert!(
+        v.leftover > 0 && v.tallest_leftover_mm > 2.8,
+        "by columns alone: {v:?}"
+    );
+    let v = sliver.verify(&across, 0.25, 1.0);
+    assert_eq!((v.leftover, v.gouged), (0, 0), "{v:?}");
+    // Two millimetres above the rim, there: counted, from the rim.
+    let above = finished(&across, grid, |x, _, _| on_face(x).then_some(6.0));
+    let v = above.verify(&across, 0.25, 1.0);
+    let rows = above.field().ny();
+    assert_eq!(v.leftover, u64::from(rows), "{v:?}");
+    assert!((v.tallest_leftover_mm - 2.0).abs() < 1e-5, "{v:?}");
+}
+
+/// Judging across hides nothing wider than its reach, and on flat or gentle
+/// ground, or away from a wall, leftover is measured as by the column alone.
+#[test]
+fn leftover_wider_than_the_reach_is_measured_as_before() {
+    let grid = (dvec2(-5.0, -5.0), dvec2(5.0, 5.0), 0.1);
+    let judged = |mesh: &camcraft_geom::mesh::TriMesh,
+                  left: &dyn Fn(f64, f64, f64) -> Option<f64>| {
+        let column = PartSurface::from_mesh(mesh, grid.0, grid.1, grid.2).unwrap();
+        let across = column.clone().reaching(0.25);
+        let s = finished(&column, grid, left);
+        (s.verify(&column, 0.25, 1.0), s.verify(&across, 0.25, 1.0))
+    };
+    // An island 3 tall on a flat, and a band 1.5 thick over a 30° slope.
+    let island = |x: f64, y: f64, own: f64| (x.abs() < 1.0 && y.abs() < 1.0).then_some(own + 3.0);
+    let (alone, across) = judged(&synthetic::plane(0.0, 10.0), &island);
+    assert_eq!(across, alone);
+    assert!(
+        across.leftover > 300 && (across.tallest_leftover_mm - 3.0).abs() < 1e-5,
+        "{across:?}"
+    );
+    let band = |x: f64, _: f64, own: f64| (x.abs() < 2.0).then_some(own + 1.5);
+    let slope = 30f64.to_radians().tan();
+    let (alone, across) = judged(&synthetic::inclined_plane(slope, 0.0, 5.0, 10.0), &band);
+    assert_eq!(across, alone);
+    assert!(
+        across.leftover > 3000 && (across.tallest_leftover_mm - 1.5).abs() < 1e-5,
+        "{across:?}"
+    );
+    // A ridge 3 tall on the floor beside a steep wall, 0.2 to 1.2 from its
+    // rim: only the columns within the reach of the wall's face are judged
+    // across, and the ridge is still found, as tall as it is.
+    let ridge = |x: f64, _: f64, own: f64| (0.15..1.25).contains(&x).then_some(own + 3.0);
+    let (alone, across) = judged(&rim_over_wall(4.0, 0.14, 10.0), &ridge);
+    let rows = u64::from(grid_rows(grid));
+    assert_eq!(alone.leftover, 11 * rows, "{alone:?}");
+    // The column at 0.2, a cell from the face, is the wall's; at 0.3, two
+    // cells out, the face at 1.14 is within the reach; from 0.4 the floor.
+    assert_eq!(across.leftover, 10 * rows, "{across:?}");
+    assert!(
+        (across.tallest_leftover_mm - 3.0).abs() < 1e-5,
+        "{across:?}"
+    );
+}
+
+/// Rows of a grid from `lo` to `hi` at `pitch`.
+fn grid_rows((lo, hi, pitch): (glam::DVec2, glam::DVec2, f64)) -> u32 {
+    Stock::block(lo, hi, 1.0, 0.0, pitch).unwrap().field().ny()
+}
+
 /// Uncut material is reported as leftover, not as an error.
 #[test]
 fn untouched_stock_is_leftover_not_a_gouge() {

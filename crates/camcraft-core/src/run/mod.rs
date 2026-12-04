@@ -123,7 +123,8 @@ use pitch::sim_pitch;
 
 /// Material further above the part than this, in millimetres, counts as left over.
 ///
-/// Leftover is not a failure; it is where the cutter could not reach. It is named
+/// Leftover is not a failure: it is material the run did not take, whether no
+/// operation was asked to or the cutter could not get there. It is named
 /// here so that anything drawing the material classifies it by the same rule the
 /// verifier counts it by.
 pub const LEFTOVER_LIMIT: f64 = 1.0;

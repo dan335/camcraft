@@ -10,7 +10,7 @@
 
 use camcraft_core::job::{FeatureRef, Job, Operation, Outline, StockToLeave, StrategySpec};
 use camcraft_core::path::toolpath::{MoveKind, MoveRole};
-use camcraft_core::run::{OperationResult, StrategyDetail};
+use camcraft_core::run::{LEFTOVER_LIMIT, OperationResult, StrategyDetail};
 use camcraft_post::readback::{self, Action, Motion, Step};
 use camcraft_sim::stock::Stock;
 
@@ -246,7 +246,7 @@ fn new_bore_and_circular() {
                     fed: 1711.0,
                     lowest: 0.0,
                     most_left: 10.0,
-                    left: 26499.4,
+                    left: 26248.3,
                 },
             ),
             (
@@ -256,7 +256,7 @@ fn new_bore_and_circular() {
                     fed: 677.5,
                     lowest: 12.0,
                     most_left: 10.0,
-                    left: 22831.3,
+                    left: 22631.6,
                 },
             ),
         ],
@@ -342,7 +342,7 @@ fn bore_and_circular_in_several_passes() {
                     fed: 2690.1,
                     lowest: 0.0,
                     most_left: 8.0,
-                    left: 26491.1,
+                    left: 26240.0,
                 },
             ),
             (
@@ -352,7 +352,7 @@ fn bore_and_circular_in_several_passes() {
                     fed: 1788.6,
                     lowest: 12.0,
                     most_left: 8.0,
-                    left: 20841.7,
+                    left: 20642.0,
                 },
             ),
         ],
@@ -461,7 +461,7 @@ fn posted(job: &Job, ran: &Ran, op: &str) -> Vec<Step> {
 fn gouged_outside(ran: &Ran, material: &Stock, (at, radius): ([f64; 2], f64)) -> usize {
     let field = material.field();
     let budget = ran.result.verify_budget;
-    let part = ran.result.part.lookup(field);
+    let part = ran.result.part.lookup(field, LEFTOVER_LIMIT);
     let mut out = 0;
     for iy in 0..field.ny() {
         for ix in 0..field.nx() {
@@ -568,7 +568,7 @@ fn new_thread() {
         fed: 357.9,
         lowest: -0.117,
         most_left: 8.0,
-        left: 26491.1,
+        left: 26240.0,
     });
     let op = made(&ran, "thread");
     let StrategyDetail::Thread(report) = &op.detail else {
@@ -601,7 +601,7 @@ fn a_thread_cut_into_the_wall_is_meant() {
         fed: 413.3,
         lowest: -0.102,
         most_left: 8.0,
-        left: 26563.7,
+        left: 26301.3,
     });
     assert_eq!(declares(&job, &ran, "thread_cut"), 2);
     moves_as_recorded(
@@ -641,7 +641,7 @@ fn new_slot() {
                 fed: 1594.1,
                 lowest: 14.0,
                 most_left: 10.0,
-                left: 25947.4,
+                left: 25664.9,
             },
         ),
         (
@@ -653,7 +653,7 @@ fn new_slot() {
                 fed: 1244.1,
                 lowest: 14.0,
                 most_left: 10.0,
-                left: 25142.8,
+                left: 24923.6,
             },
         ),
     ] {
@@ -710,7 +710,7 @@ fn new_trace() {
                 fed: 88.7,
                 lowest: 18.0,
                 most_left: 10.0,
-                left: 27722.9,
+                left: 27440.4,
             },
         )],
     );
@@ -738,7 +738,7 @@ fn new_2d_adaptive() {
                 fed: 1545.1,
                 lowest: 12.5,
                 most_left: 10.0,
-                left: 15995.5,
+                left: 15713.0,
             },
         )],
     );
@@ -762,7 +762,7 @@ fn new_2d_adaptive_on_an_open_pocket() {
                 fed: 362.4,
                 lowest: 14.5,
                 most_left: 10.0,
-                left: 24532.1,
+                left: 24250.1,
             },
         )],
     );
@@ -835,7 +835,7 @@ fn new_2d_chamfer() {
                     fed: 166.3,
                     lowest: 18.0,
                     most_left: 10.0,
-                    left: 14364.9,
+                    left: 14187.0,
                 },
             ),
             (
@@ -845,7 +845,7 @@ fn new_2d_chamfer() {
                     fed: 46.9,
                     lowest: 18.0,
                     most_left: 10.0,
-                    left: 14350.1,
+                    left: 14172.2,
                 },
             ),
         ],
@@ -860,7 +860,7 @@ fn new_2d_chamfer() {
                 fed: 170.6,
                 lowest: 19.0,
                 most_left: 10.0,
-                left: 14350.3,
+                left: 14172.3,
             },
         )],
     );

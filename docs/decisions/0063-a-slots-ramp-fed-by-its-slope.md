@@ -132,6 +132,10 @@ Programs read back and timed at their feeds; each run's chip reading
 | removed | 22,323 mm³ | 22,323 mm³ | the same |
 | CC206, columns left over 1 mm | 22,031 | 22,031 | the same |
 
+CC206 has read leftover across beside a steep wall since 2026-12-03
+([decision 0045](0045-a-gouge-check-on-the-part-itself.md#leftover-read-across-too-2026-12-03));
+its counts here are as measured then, by the rule before.
+
 The bowl's simulated stock after the roughing is the same height in every
 cell, before and after, with no gouge and no rapid into material. The air the
 program still feeds through is the linker's straight 2 mm down to where the
