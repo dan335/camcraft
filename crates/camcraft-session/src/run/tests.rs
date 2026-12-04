@@ -901,3 +901,107 @@ post = "masso"
     }
     assert!(over > 1000, "{over} cells over the board");
 }
+
+/// The rail jig cut on two machines, one with a wide spindle nose and one
+/// that says nothing of its nose, its roughing tool held short so the nose
+/// meets the block: how long generating the setup for both takes, every
+/// operation worked out for each machine, as before, and the second taking
+/// from the first what the machine cannot change; first with no trimming,
+/// then with the finish trimmed, as the example has it. Each machine's
+/// checks are its own: the nose fails CC108 and the bare machine does not.
+/// `cargo test --release -p camcraft-session --lib run::tests::two_machines_timed -- --ignored --nocapture`
+#[test]
+#[ignore = "times the rail jig on two machines: a minute or more, in a release build"]
+fn two_machines_timed() {
+    use std::time::Instant;
+
+    use camcraft_core::job::{HolderMode, HolderSegment, Machine};
+    use camcraft_core::run::plans_sharing;
+    use camcraft_core::threads::Threads;
+
+    use crate::fs::job_dir;
+    use crate::{load_models, models_of, read_job};
+
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/rail-jig.camcraft");
+    let mut job = read_job(&path).unwrap();
+    job.machines.insert("bare".into(), Machine::default());
+    job.machines.insert(
+        "nose".into(),
+        Machine {
+            spindle: "ER20".into(),
+            nose: vec![HolderSegment::cylinder(40.0, 30.0)],
+            ..Machine::default()
+        },
+    );
+    let rough = job.tools.get_mut("rough-6-flat").unwrap();
+    rough.flute_length = Some(8.0);
+    rough.stickout = Some(10.0);
+    job.outputs[0].machine = Some("bare".into());
+    let mut other = job.outputs[0].clone();
+    other.name = "other".into();
+    other.machine = Some("nose".into());
+    job.outputs.push(other);
+    let loaded = load_models(&job, &job_dir(&path), &[0]).unwrap();
+    let models = models_of(&loaded);
+    let threads = Threads::all().unwrap();
+    let run = |job: &camcraft_core::job::Job, machine: &str, plans: &[Plan]| {
+        let control = Control::new(job.setups[0].operations.len());
+        control.read_chips();
+        let start = Instant::now();
+        let ran = run_setup_watched(
+            job,
+            0,
+            Some(machine),
+            &models,
+            plans,
+            LaidOut::Nothing,
+            &control,
+            &threads,
+            &mut |_| {},
+        )
+        .unwrap();
+        (ran, start.elapsed().as_secs_f64())
+    };
+    // The roughing's: the finish's shank meets the walls on either machine,
+    // untrimmed.
+    let cc108 = |ran: &Ran| {
+        ran.checks
+            .failures()
+            .any(|(g, f)| g.op == Some(0) && f.code == "CC108")
+    };
+    for trimmed in [false, true] {
+        let mut job = job.clone();
+        if !trimmed {
+            job.setups[0].operations[1].passes.holder.mode = HolderMode::Off;
+        }
+        let (bare, first) = run(&job, "bare", &[]);
+        let (fresh, afresh) = run(&job, "nose", &[]);
+        let plans = plans_sharing(&job.setups[0], &bare.result);
+        let (shared, sharing) = run(&job, "nose", &plans);
+        let made: Vec<_> = shared.result.operations.iter().map(|o| o.made).collect();
+        // What any run costs that makes nothing: the bare machine's again,
+        // every operation kept, laid out, verified, checked and read.
+        let (_, rest) = run(&job, "bare", &plans_sharing(&job.setups[0], &bare.result));
+        println!(
+            "finish trimmed: {trimmed}; bare {first:.2} s; nose afresh {afresh:.2} s; \
+             nose taking from bare {sharing:.2} s ({made:?}); bare again, all kept, \
+             {rest:.2} s; both before {:.2} s, now {:.2} s",
+            first + afresh,
+            first + sharing
+        );
+        for (s, f) in shared
+            .result
+            .operations
+            .iter()
+            .zip(&fresh.result.operations)
+        {
+            assert_eq!(s.path, f.path, "{}", f.name);
+            assert_eq!(s.contacts, f.contacts, "{}", f.name);
+        }
+        assert!(
+            !cc108(&bare),
+            "the bare machine has no nose to meet the block"
+        );
+        assert!(cc108(&shared) && cc108(&fresh), "the wide nose meets it");
+    }
+}

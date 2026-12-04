@@ -64,6 +64,9 @@ mod tests_gouge;
 mod tests_grain_finish;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+mod tests_machines;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 mod tests_slotted;
 #[cfg(test)]
 #[allow(
@@ -91,6 +94,7 @@ use glam::DVec2;
 
 use crate::control::{Control, Watch};
 use crate::cutter::allowance::{Allowance, EffectiveTool};
+use crate::cutter::assembly::Assembly;
 use crate::cutter::surfaces::{Group, PartSurfaces};
 use crate::job::{
     Curves, HeightContext, Holes, Job, JobError, Machine, Operation, Setup, StrategySpec,
@@ -109,7 +113,7 @@ pub use error::RunError;
 pub use fine::{FINE_CELLS, read_finely};
 pub use gouge::{Gouges, Incursion, gouges};
 pub use meant::{Declared, MeantPart, declared};
-pub use operation::Planned;
+pub use operation::{Planned, machine_shapes, reaches_passes, reaches_paths};
 pub use result::{
     Contact, Kept, Made, OperationResult, Plan, Progress, SetupResult, Stage, StrategyDetail,
 };
@@ -530,7 +534,7 @@ impl<'a> Shared<'a> {
             bounds: self.bounds,
             blocks: self.blocks,
             watch,
-            machine: self.machine,
+            generated_for: self.machine,
             grain: self.grain,
         }
     }
@@ -772,9 +776,15 @@ impl<'a> Shared<'a> {
                 }
                 Plan::Keep(kept) => {
                     progress(Progress::Stage(Stage::Cutting(i)));
-                    let (made, after) = self
-                        .threads
-                        .install(|| keep(job, op, kept, (as_before, watch.reads_chips()), stock))?;
+                    let (made, after) = self.threads.install(|| {
+                        keep(
+                            job,
+                            (op, self.machine),
+                            kept,
+                            (as_before, watch.reads_chips()),
+                            stock,
+                        )
+                    })?;
                     keyframes.push(after);
                     operations.push(made);
                 }
@@ -839,29 +849,39 @@ impl<'a> Shared<'a> {
     }
 }
 
-/// Operation `op` as `kept` from an earlier run, and the material after it.
-/// The material it left is put back where the material before it is what it
-/// cut (`as_before`), on the same grid; else it is cut again, into `stock`,
-/// what the tool meets read again where the run reads it (`chips`).
+/// Operation `op` as `kept` from an earlier run, and the material after it,
+/// cut on `machine`. The material it left is put back where the material
+/// before it is what it cut (`as_before`), on the same grid, and the tool is
+/// held as it was; else it is cut again, into `stock`, what the tool meets
+/// read again where the run reads it (`chips`). Kept from a run for another
+/// machine that holds the tool otherwise, its moves are as they were, since
+/// it is kept only where the machine cannot change them
+/// ([`machine_shapes`]), and what the rest of the tool meets is read anew as
+/// this one holds it ([`held_anew`](operation::held_anew)).
 fn keep(
     job: &Job,
-    op: &Operation,
+    (op, machine): (&Operation, Option<&Machine>),
     kept: &Kept,
     (as_before, chips): (bool, bool),
     stock: &mut Stock,
 ) -> Result<(OperationResult, Arc<PackedStock>), RunError> {
     let mut made = kept.result.clone();
     made.made = Made::Kept;
+    let (spec, tool) = tool_of(job, op)?;
+    let held_alike = made.assembly.as_ref() == Some(&Assembly::of(spec, machine));
     let put_back = kept
         .after
         .as_ref()
-        .filter(|after| as_before && after.restore(stock).is_some());
+        .filter(|after| as_before && held_alike && after.restore(stock).is_some());
     let after = match put_back {
         Some(after) => Arc::clone(after),
+        None if !held_alike => {
+            operation::held_anew((job, op), (spec, &tool), machine, &mut made, (stock, chips));
+            Arc::new(PackedStock::pack(stock))
+        }
         None => {
             // Cut again into other material, it meets other material: what
             // it meets is read again as it cuts.
-            let (spec, tool) = tool_of(job, op)?;
             let mut recorder = Recorder::if_read(chips, tool.base(), spec.flutes, stock);
             let sim = sim_moves(&made.path);
             let mut reading = Reading::new(recorder.as_mut(), made.path.moves(), 0);
@@ -871,6 +891,38 @@ fn keep(
         }
     };
     Ok((made, after))
+}
+
+/// What a run of `setup` for one machine can take from `other`, a run of
+/// the same setup of the same job for another machine, each operation by
+/// its place: up to the first operation the machine can change
+/// ([`reaches_paths`] of [`machine_shapes`]), each kept as it was made
+/// ([`Plan::Keep`]), what the rest of the tool meets read anew where this
+/// machine holds it otherwise; after it, each whose passes the machine
+/// cannot change linked again from them over the material as this run
+/// leaves it ([`Plan::Relink`]); and the rest worked out afresh. The same
+/// as working every one out afresh, for less.
+pub fn plans_sharing(setup: &Setup, other: &SetupResult) -> Vec<Plan> {
+    let ops = &setup.operations;
+    (0..ops.len())
+        .map(|i| {
+            let made = other.operations.get(i).filter(|o| o.made.has_paths());
+            if !reaches_paths(ops, i, machine_shapes)
+                && let Some(made) = made
+            {
+                return Plan::Keep(Box::new(Kept {
+                    result: made.clone(),
+                    after: other.keyframes.get(i + 1).cloned(),
+                }));
+            }
+            match made.and_then(|o| o.planned.as_ref()) {
+                Some(planned) if !reaches_passes(ops, i, machine_shapes) => {
+                    Plan::Relink(Arc::clone(planned))
+                }
+                _ => Plan::Generate,
+            }
+        })
+        .collect()
 }
 
 /// The part as the setup's operations mean to leave it, on the grid: cut

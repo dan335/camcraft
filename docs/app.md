@@ -87,8 +87,13 @@ where it was dragged to is remembered between sessions, as the panels'
 widths are.
 Each setup and each operation has its own status dot (not run, running with
 progress, verified, warnings, refused, out of date, turned off). A setup cut on
-more than one machine (its NC programs name more than one) is generated once for
-each; its dot is whichever of its runs asks most to be looked at, and beside it
+more than one machine (its NC programs name more than one) is generated for
+each, one machine at a time, the one shown first: what a machine cannot change
+is worked out once, and each other machine's run keeps it and reads it anew,
+the rest of the tool against the material, the times and the chips on that
+machine. Only an operation that keeps the shank and holder clear (its Shaft
+and Holder not off) or feeds from the cut, and those after it, is worked out
+for each. Its dot is whichever of its runs asks most to be looked at, and beside it
 the tree says which machine's run the view shows (*on router*). Right-click adds,
 duplicates, moves up or down, removes, and turns an operation off or on; a model
 not found can be found elsewhere. Operations drag to a new place, in their setup
@@ -141,8 +146,11 @@ drawn and ready to be kept, and the playhead comes back to their end. A change
 to the part, stock or tolerance takes the whole run. A new setup name, or
 another post for the NC program that writes it, changes no path, so the paths
 stay; the setup is out of date until it is generated again, since its checks
-depend on those. Another machine for that NC program is generated again, since
-the machine can change the moves. Its work offset and how its programs are
+depend on those. Another machine for that NC program, or its machine changed,
+is generated again, since the checks and times depend on it: what the machine
+cannot change is kept and read anew, and an operation it can change (one that
+keeps the shank and holder clear, or feeds from the cut), and every one after
+it, is worked out again. Its work offset and how its programs are
 written (its NC program's) change nothing it cut and leave it up to date: Post
 writes them as the NC program says now.
 

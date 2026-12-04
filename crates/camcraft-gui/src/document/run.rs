@@ -12,12 +12,15 @@ use camcraft_core::control::{Control, share};
 use camcraft_core::job::{
     Job, Machine, ModelDef, Operation, Origin, Setup, StockDef, StockSpec, ToolSpec,
 };
-use camcraft_core::run::{Kept, Made, OperationResult, Plan, Stage};
+use camcraft_core::run::{
+    Kept, Made, OperationResult, Plan, Stage, machine_shapes, reaches_passes, reaches_paths,
+};
 use camcraft_core::setup::frame::{Frame, Orientation};
 use camcraft_core::setup::{PrepareError, Prepared, prepare};
 use camcraft_geom::mesh::Aabb;
 use camcraft_geom::shadow::Shadow;
 use camcraft_session::{LaidOut, Model, Ran, SessionError, check_runnable};
+use camcraft_sim::stock::PackedStock;
 use glam::{DVec2, DVec3};
 
 use super::{
@@ -161,7 +164,29 @@ impl SetupInputs {
                 .all(|t| tools_alike(self.tools.get(t), job.tools.get(t)))
             && self.layout_is_now(doc, index)
             && self.material_is_now(doc, index)
+            && self.machine_is_now(job)
             && self.post.as_deref() == post_of(job, index, self.machine.as_deref())
+    }
+
+    /// Whether the machine these were generated for is as `job` has it now.
+    /// Only an operation it can change the moves of
+    /// ([`machine_shapes`](camcraft_core::run::machine_shapes)) depends on
+    /// it, and those after it ([`SetupInputs::op_is_now`]), so a change keeps
+    /// the rest; but the checks are held to it, and the times on it, so a run
+    /// made before is out of date, and the run made again keeps every path
+    /// the machine cannot change and reads them anew, as for another machine
+    /// ([decision 0075]).
+    ///
+    /// [decision 0075]: ../../../../docs/decisions/0075-nc-programs.md
+    fn machine_is_now(&self, job: &Job) -> bool {
+        self.for_machine(job, self.machine.as_deref())
+    }
+
+    /// Whether these were generated for machine `machine`, by name, as `job`
+    /// has it now.
+    fn for_machine(&self, job: &Job, machine: Option<&str>) -> bool {
+        self.machine.as_deref() == machine
+            && machines_alike(self.machine_def.as_ref(), job.machine(machine))
     }
 
     /// Whether what setup `index`'s stocks are made of is as `doc`'s job has
@@ -196,10 +221,14 @@ impl SetupInputs {
             && self.cut_is_now(doc, index)
     }
 
-    /// Whether operation `i` of `setup`, as `job` has it now, is as these took
-    /// it: the operation, and its tool as it was taken then. Where the part and
-    /// stock sit is the setup's to ask, once for all its operations.
-    fn op_is_now(&self, job: &Job, setup: &Setup, i: usize) -> bool {
+    /// Whether operation `i` of `setup`, as `job` has it now and generated for
+    /// machine `machine`, by name, is as these took it: the operation, its
+    /// tool as it was taken then, and, where the machine can change its paths
+    /// ([`reaches_paths`] of [`machine_shapes`]), the machine, as `job` has
+    /// it now. Where the part and stock sit is the setup's to ask, once for
+    /// all its operations. Generated for another machine, an operation the
+    /// machine cannot change is as these took it all the same.
+    fn op_is_now(&self, job: &Job, setup: &Setup, i: usize, machine: Option<&str>) -> bool {
         let (Some(then), Some(now)) = (self.setup.operations.get(i), setup.operations.get(i))
         else {
             return false;
@@ -211,13 +240,15 @@ impl SetupInputs {
                 (Some(a), Some(b)) => tools_alike(a, b),
                 (a, b) => a.is_none() && b.is_none(),
             }
+            && (!reaches_paths(&setup.operations, i, machine_shapes)
+                || self.for_machine(job, machine))
     }
 
     /// The first operation of setup `index` of `doc`'s job that would cut
-    /// otherwise now than these took it: changed, retooled or removed; the
-    /// first of all with what shapes every cut changed, or the setup gone.
-    /// `None` where every one would cut the same, one added after them all
-    /// included.
+    /// otherwise now than these took it: changed, retooled or removed, or the
+    /// machine changed where it can change it; the first of all with what
+    /// shapes every cut changed, or the setup gone. `None` where every one
+    /// would cut the same, one added after them all included.
     pub(super) fn first_changed(&self, doc: &Document, index: usize) -> Option<usize> {
         let Some(setup) = doc.job.setups.get(index) else {
             return Some(0);
@@ -225,19 +256,30 @@ impl SetupInputs {
         if !self.cut_is_now(doc, index) {
             return Some(0);
         }
-        (0..self.setup.operations.len()).find(|&i| !self.op_is_now(&doc.job, setup, i))
+        let machine = self.machine.as_deref();
+        (0..self.setup.operations.len()).find(|&i| !self.op_is_now(&doc.job, setup, i, machine))
     }
 
     /// Whether what shapes the cuts, not what is only posted with them, is as
     /// setup `index` of `doc`'s job has it now ([`Cut`]). A setup renamed, or
     /// given another work offset or post, still cuts the same paths.
     fn cut_is_now(&self, doc: &Document, index: usize) -> bool {
-        Cut::now(doc, index, self.machine.as_deref()).is_some_and(|now| now == self.cut())
+        Cut::now(doc, index).is_some_and(|now| now == self.cut())
     }
 
     /// Whether these and `other` shape the cuts alike ([`Cut`]).
     pub(super) fn cuts_alike(&self, other: &Self) -> bool {
         self.cut() == other.cut()
+    }
+
+    /// Whether operation `i`'s passes, worked out from these, are as they
+    /// would be worked out from `other` for what of the machine can change
+    /// them: either the machine cannot ([`reaches_passes`] of
+    /// [`machine_shapes`]), or both are for the same machine, alike.
+    pub(super) fn passes_alike_on_machines(&self, other: &Self, i: usize) -> bool {
+        !reaches_passes(&other.setup.operations, i, machine_shapes)
+            || (self.machine == other.machine
+                && machines_alike(self.machine_def.as_ref(), other.machine_def.as_ref()))
     }
 
     /// What of these shapes the cuts.
@@ -250,7 +292,6 @@ impl SetupInputs {
                 &self.setup.orientation,
                 &self.setup.origin,
             ),
-            machine: (self.machine.as_deref(), self.machine_def.as_ref().map(ById)),
             stocks: self.stocks.iter().map(shape).collect(),
             models: self
                 .models
@@ -277,15 +318,13 @@ impl SetupInputs {
 /// work zero is; and the stocks' names and shapes and the models themselves,
 /// each model as loaded and where its copies stand. Every operation's passes
 /// are worked out from these. What a stock is made of shapes none of them,
-/// only what is read of them ([`SetupInputs::material_is_now`]).
+/// only what is read of them ([`SetupInputs::material_is_now`]); the machine
+/// shapes only the operations it can change, and those after them
+/// ([`SetupInputs::op_is_now`]).
 #[derive(PartialEq)]
 struct Cut<'a> {
     tolerance: u64,
     setup: (&'a [String], &'a [String], &'a Orientation, &'a Origin),
-    /// The machine it is generated for, by name, and what it is: it holds a
-    /// tool that has no holder of its own and caps feeds worked out from the
-    /// cut.
-    machine: (Option<&'a str>, Option<ById<'a>>),
     stocks: Vec<(&'a str, &'a StockSpec)>,
     models: Vec<ModelCut<'a>>,
 }
@@ -295,9 +334,9 @@ struct Cut<'a> {
 type ModelCut<'a> = (&'a ModelDef, Option<&'a ModelKey>, Option<&'a [Stand]>);
 
 impl<'a> Cut<'a> {
-    /// What shapes setup `index` of `doc`'s job's cuts now, generated for
-    /// machine `machine`: `None` for a setup there is not.
-    fn now(doc: &'a Document, index: usize, machine: Option<&'a str>) -> Option<Self> {
+    /// What shapes setup `index` of `doc`'s job's cuts now: `None` for a
+    /// setup there is not.
+    fn now(doc: &'a Document, index: usize) -> Option<Self> {
         let job = &doc.job;
         let setup = job.setups.get(index)?;
         Some(Self {
@@ -308,7 +347,6 @@ impl<'a> Cut<'a> {
                 &setup.orientation,
                 &setup.origin,
             ),
-            machine: (machine, job.machine(machine).map(ById)),
             stocks: setup
                 .stocks
                 .iter()
@@ -324,14 +362,25 @@ impl<'a> Cut<'a> {
     }
 }
 
-/// A machine as it shapes the cuts: but for which library machine it is,
-/// which decides nothing cut, so a job linked to its library is as it was
-/// generated ([`Machine::same_but_id`]).
-struct ById<'a>(&'a Machine);
+/// An operation as a run made it, and the material after it in that run.
+type KeptOp<'a> = (&'a OperationResult, Option<&'a Arc<PackedStock>>);
 
-impl PartialEq for ById<'_> {
-    fn eq(&self, other: &Self) -> bool {
-        self.0.same_but_id(other.0)
+/// Operation `i` as `ran` made it, where a run can keep it: it has paths;
+/// with the material after it.
+fn made_of(ran: &RanSetup, i: usize) -> Option<KeptOp<'_>> {
+    let result = &ran.ran.result;
+    let op = result.operations.get(i).filter(|op| op.made.has_paths())?;
+    Some((op, result.keyframes.get(i + 1)))
+}
+
+/// Whether machines `a` and `b` cut alike, both there or both not: the same
+/// but for which library machine each is ([`Machine::same_but_id`]), which
+/// decides nothing cut, so a job linked to its library is as it was
+/// generated.
+fn machines_alike(a: Option<&Machine>, b: Option<&Machine>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => a.same_but_id(b),
+        (a, b) => a.is_none() && b.is_none(),
     }
 }
 
@@ -620,45 +669,59 @@ impl Document {
         self.plans_for(index, self.shown_machine(index), only)
     }
 
-    /// As [`Document::plans`], for a run for machine `machine`.
+    /// As [`Document::plans`], for a run for machine `machine`. A setup
+    /// generated for more than one machine keeps, and links again, what its
+    /// runs for the others made of the operations that machine cannot change
+    /// ([`Document::standing`]): each is worked out once for them all, and
+    /// only what is read of it is read for each.
     pub fn plans_for(&self, index: usize, machine: Option<&str>, only: Option<usize>) -> Vec<Plan> {
         let Some(setup) = self.job.setups.get(index) else {
             return Vec::new();
         };
         let kept = self.kept(setup, machine);
-        let standing = (0..setup.operations.len())
-            .take_while(|&i| kept.get(i).copied().flatten().is_some())
-            .count();
-        let run = self.setups.get(&setup.name).map(|s| s.run_for(machine));
-        let keyframes = run
-            .and_then(|r| r.ran)
-            .map(|r| r.ran.result.keyframes.as_slice())
-            .unwrap_or_default();
-        let keep = |i: usize, op: &OperationResult, after: bool| {
+        let standing = self.standing(setup, machine);
+        let keep = |(op, after): KeptOp<'_>, use_after: bool| {
             Plan::Keep(Box::new(Kept {
                 result: op.clone(),
-                after: keyframes.get(i + 1).filter(|_| after).cloned(),
+                after: after.filter(|_| use_after).cloned(),
             }))
         };
-        // Its passes, linked again where they are kept for it as it is now.
+        // Its passes, linked again where they are kept for it as it is now:
+        // from its runs for this machine, or for another where the machine
+        // cannot change them ([`SetupInputs::passes_alike_on_machines`]).
         let now = SetupInputs::of_for(&self.job, self, index, machine);
-        let make = |i: usize| Some(Plan::Relink(run?.passes?.find(now.as_ref()?, i)?));
+        let state = self.setups.get(&setup.name);
+        let make = |i: usize| {
+            let (now, state) = (now.as_ref()?, state?);
+            let found = std::iter::once(machine.map(str::to_string))
+                .chain(
+                    state
+                        .machines()
+                        .into_iter()
+                        .filter(|m| m.as_deref() != machine),
+                )
+                .find_map(|m| state.run_for(m.as_deref()).passes?.find(now, i))?;
+            Some(Plan::Relink(found))
+        };
         (0..setup.operations.len())
             .map(|i| match (only, kept.get(i).copied().flatten()) {
                 (Some(k), _) if i == k => make(i).unwrap_or(Plan::Generate),
                 // Kept where what is before it is not: cut again, into it.
-                (Some(_), Some(op)) => keep(i, op, false),
+                (Some(_), Some(op)) => keep(op, false),
                 (Some(_), None) => Plan::Skip,
-                (None, Some(op)) if i < standing => keep(i, op, true),
+                (None, _) if i < standing.len() => {
+                    standing.get(i).map_or(Plan::Generate, |&op| keep(op, true))
+                }
                 (None, _) => make(i).unwrap_or(Plan::Generate),
             })
             .collect()
     }
 
-    /// What `setup` last made of each of its operations, where a run of another
-    /// operation alone can keep it: it has paths, and nothing it was made from
-    /// has changed. Empty when it has not run.
-    fn kept(&self, setup: &Setup, machine: Option<&str>) -> Vec<Option<&OperationResult>> {
+    /// What `setup` last made of each of its operations for machine
+    /// `machine`, where a run of another operation alone can keep it: it has
+    /// paths, and nothing it was made from has changed; with the material
+    /// after it. Empty when it has not run.
+    fn kept(&self, setup: &Setup, machine: Option<&str>) -> Vec<Option<KeptOp<'_>>> {
         let Some(ran) = self
             .setups
             .get(&setup.name)
@@ -667,33 +730,78 @@ impl Document {
             return Vec::new();
         };
         let unchanged = self.unchanged(&setup.name, machine);
-        let made = &ran.ran.result.operations;
         unchanged
             .iter()
             .enumerate()
-            .map(|(i, &same)| made.get(i).filter(|op| same && op.made.has_paths()))
+            .map(|(i, &same)| made_of(ran, i).filter(|_| same))
+            .collect()
+    }
+
+    /// The operations a whole run of `setup` for machine `machine` keeps,
+    /// from the first, each with the material after it: of each of its runs,
+    /// its own first and then those for its other machines, the operations
+    /// unchanged since, from the first up to one that is not; of a run for
+    /// another machine only those the machine cannot change
+    /// ([`SetupInputs::op_is_now`]). Each cuts what the ones before it left,
+    /// and those are the same in every run that keeps them, so an operation
+    /// may be kept from one run and the next from another.
+    fn standing(&self, setup: &Setup, machine: Option<&str>) -> Vec<KeptOp<'_>> {
+        let (Some(state), Some(index)) =
+            (self.setups.get(&setup.name), self.setup_index(&setup.name))
+        else {
+            return Vec::new();
+        };
+        let runs: Vec<(&RanSetup, usize)> = std::iter::once(machine.map(str::to_string))
+            .chain(
+                state
+                    .machines()
+                    .into_iter()
+                    .filter(|m| m.as_deref() != machine),
+            )
+            .filter_map(|m| {
+                let ran = state.run_for(m.as_deref()).ran?;
+                let unchanged = self.unchanged_from(&ran.inputs, index, machine);
+                let standing = (0..setup.operations.len())
+                    .take_while(|&i| unchanged.get(i) == Some(&true) && made_of(ran, i).is_some())
+                    .count();
+                Some((ran, standing))
+            })
+            .collect();
+        (0..setup.operations.len())
+            .map_while(|i| {
+                runs.iter()
+                    .filter(|(_, standing)| i < *standing)
+                    .find_map(|(ran, _)| made_of(ran, i))
+            })
             .collect()
     }
 
     /// Whether each operation of setup `name` is as it was when the setup last
-    /// ran: the operation, its tool, and where the part and stock sit, which is
-    /// found once for them all. Empty when it has not run.
+    /// ran for machine `machine` ([`Document::unchanged_from`]). Empty when it
+    /// has not run.
     fn unchanged(&self, name: &str, machine: Option<&str>) -> Vec<bool> {
         let then = self
             .setups
             .get(name)
             .and_then(|s| s.run_for(machine).ran)
             .map(|r| &r.inputs);
-        let index = self.setup_index(name);
-        let (Some(then), Some(index)) = (then, index) else {
-            return Vec::new();
-        };
+        match (then, self.setup_index(name)) {
+            (Some(then), Some(index)) => self.unchanged_from(then, index, machine),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Whether each operation of setup `index` is as `then` took it,
+    /// generated for machine `machine`: the operation, its tool, the machine
+    /// where it can change it, and where the part and stock sit, which is
+    /// found once for them all.
+    fn unchanged_from(&self, then: &SetupInputs, index: usize, machine: Option<&str>) -> Vec<bool> {
         let Some(setup) = self.job.setups.get(index) else {
             return Vec::new();
         };
         let laid_out = then.layout_is_now(self, index);
         (0..setup.operations.len())
-            .map(|i| laid_out && then.op_is_now(&self.job, setup, i))
+            .map(|i| laid_out && then.op_is_now(&self.job, setup, i, machine))
             .collect()
     }
 
@@ -720,8 +828,9 @@ impl Document {
                 // each operation and its tool.
                 let then = &ran.inputs;
                 let cut = then.cut_is_now(self, index);
+                let m = machine.as_deref();
                 if let Some(first) =
-                    (0..len).find(|&i| !(cut && then.op_is_now(&self.job, setup, i)))
+                    (0..len).find(|&i| !(cut && then.op_is_now(&self.job, setup, i, m)))
                 {
                     cuts.push((setup.name.clone(), machine, first));
                 }
@@ -1085,6 +1194,7 @@ impl Document {
     /// each run in flight, if any, and any run of it by itself until
     /// something it is made from changes. What it has made stands.
     pub fn stop_generating(&mut self, name: &str) {
+        self.waiting.retain(|(n, _)| n != name);
         let Some(index) = self.setup_index(name) else {
             return;
         };
@@ -1143,13 +1253,20 @@ impl Document {
     /// machine it is generated for ([`Job::machines_of`]): each that has
     /// something to make and is out of date or has never been generated, that
     /// can be, and is neither running nor left as it is where it stands.
+    ///
+    /// Where a run of the setup for one machine takes from a run for another
+    /// what the machine cannot change ([`Document::shares_runs`]), one is
+    /// made at a time, for the machine it is shown for first: the others wait
+    /// for it, and take from it.
     pub fn wanting_runs(&self) -> Vec<(String, Option<String>)> {
         let mut out = Vec::new();
         for (index, setup) in self.job.setups.iter().enumerate() {
             if !setup.operations.iter().any(|o| o.enabled) {
                 continue;
             }
-            for machine in self.job.machines_of(index) {
+            let shares = self.shares_runs(index);
+            let mut one = false;
+            for machine in self.machines_in_turn(index) {
                 let run = self.setups.get(&setup.name).map(|s| s.run_for(machine));
                 let busy = run.is_some_and(|r| r.running.is_some());
                 let held = run
@@ -1161,15 +1278,81 @@ impl Document {
                         self.status_for(&setup.name, machine),
                         Status::NotRun | Status::Stale
                     )
+                    && !(shares && one)
+                    && !self.waits_for_another(&setup.name, machine)
                     && self
                         .cannot_generate_for(&setup.name, machine, None)
                         .is_none()
                 {
                     out.push((setup.name.clone(), machine.map(str::to_string)));
+                    one = true;
                 }
             }
         }
         out
+    }
+
+    /// The machines setup `index` is generated for, the one it is shown for
+    /// first: the order its runs are made in where each takes from the ones
+    /// before ([`Document::shares_runs`]).
+    pub fn machines_in_turn(&self, index: usize) -> Vec<Option<&str>> {
+        let shown = self.shown_machine(index);
+        let mut machines = self.job.machines_of(index);
+        machines.sort_by_key(|m| *m != shown);
+        machines
+    }
+
+    /// Whether a run of setup `index` for one of its machines takes anything
+    /// from a run for another: it is generated for more than one, and some
+    /// operation it makes has passes no machine changes ([`reaches_passes`]
+    /// of [`machine_shapes`]).
+    fn shares_runs(&self, index: usize) -> bool {
+        let Some(setup) = self.job.setups.get(index) else {
+            return false;
+        };
+        let ops = &setup.operations;
+        self.job.machines_of(index).len() > 1
+            && (0..ops.len()).any(|i| {
+                ops.get(i).is_some_and(|o| o.enabled) && !reaches_passes(ops, i, machine_shapes)
+            })
+    }
+
+    /// Whether a run of setup `name` for machine `machine` waits for one for
+    /// another machine, in flight now, to take from it what the machine
+    /// cannot change ([`Document::shares_runs`]).
+    pub fn waits_for_another(&self, name: &str, machine: Option<&str>) -> bool {
+        let (Some(index), Some(state)) = (self.setup_index(name), self.setups.get(name)) else {
+            return false;
+        };
+        self.shares_runs(index)
+            && self
+                .job
+                .machines_of(index)
+                .into_iter()
+                .any(|m| m != machine && state.run_for(m).running.is_some())
+    }
+
+    /// Note that setup `name` has been asked to be generated for machine
+    /// `machine` once the run for another machine in flight has finished
+    /// ([`Document::waits_for_another`]).
+    pub fn generate_after(&mut self, name: &str, machine: Option<&str>) {
+        let run = (name.to_string(), machine.map(str::to_string));
+        if !self.waiting.contains(&run) {
+            self.waiting.push(run);
+        }
+    }
+
+    /// The runs asked for that waited for another machine's and need wait no
+    /// longer, taken out of those waiting: each a setup and a machine. One
+    /// whose setup has since gone is dropped.
+    pub fn waited_runs(&mut self) -> Vec<(String, Option<String>)> {
+        let waiting = std::mem::take(&mut self.waiting);
+        let (now, still): (Vec<_>, Vec<_>) = waiting
+            .into_iter()
+            .filter(|(name, _)| self.setup_index(name).is_some())
+            .partition(|(name, machine)| !self.waits_for_another(name, machine.as_deref()));
+        self.waiting = still;
+        now
     }
 
     /// Where setup `name` stands, as generated for the machine it is shown

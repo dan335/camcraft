@@ -151,10 +151,15 @@ fn posted(job: &Path, threads: &Threads) -> (BTreeMap<String, Posted>, Vec<Met>)
     let all: Vec<usize> = (0..spec.setups.len()).collect();
     let loaded = threads.install(|| load_models(&spec, &dir, &all)).unwrap();
     let models = models_of(&loaded);
-    let runs: Vec<((usize, Option<&str>), Ran)> = all
-        .iter()
-        .flat_map(|&i| spec.machines_of(i).into_iter().map(move |m| (i, m)))
-        .map(|(i, machine)| {
+    // As the command line does: each machine after a setup's first takes
+    // from the first's run every operation the machine cannot change.
+    let mut runs: Vec<((usize, Option<&str>), Ran)> = Vec::new();
+    for &i in &all {
+        let mut first: Option<camcraft_core::run::SetupResult> = None;
+        for machine in spec.machines_of(i) {
+            let plans = first.as_ref().map_or_else(Vec::new, |first| {
+                camcraft_core::run::plans_sharing(&spec.setups[i], first)
+            });
             let control = Control::new(spec.setups[i].operations.len());
             control.read_chips();
             let ran = run_setup_watched(
@@ -162,16 +167,17 @@ fn posted(job: &Path, threads: &Threads) -> (BTreeMap<String, Posted>, Vec<Met>)
                 i,
                 machine,
                 &models,
-                &[],
+                &plans,
                 LaidOut::Nothing,
                 &control,
                 threads,
                 &mut |_| {},
             )
             .unwrap();
-            ((i, machine), ran)
-        })
-        .collect();
+            first.get_or_insert_with(|| ran.result.clone());
+            runs.push(((i, machine), ran));
+        }
+    }
     let met: Vec<Met> = runs
         .iter()
         .flat_map(|(_, r)| r.result.operations.iter().map(|o| o.engagement.clone()))

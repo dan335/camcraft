@@ -209,8 +209,9 @@ results as they were.
   would post a run made for the wrong one: the nose and the machine's speeds
   change the moves.
 - **Sharing passes between machines** where no operation depends on the
-  machine (holder mode Off, no feed from the cut). Left until it is measured:
-  a setup cut on two machines is generated twice.
+  machine (holder mode Off, no feed from the cut). Left at first, a setup cut
+  on two machines being generated twice; done since (amended below,
+  2026-12-03).
 
 ## Not solved
 
@@ -234,3 +235,42 @@ machine follows the machine library's, where a machine is edited, and the
 panel says under its form whether it does, with a way there or to add it. The
 fingerprint leaves out which library tool or machine each is (`id`), so a job
 merely linked to its libraries stays current; `WHAT` is unchanged.
+
+**Amended 2026-12-03: what a machine cannot change is worked out once.** A
+machine changes an operation's moves only where its Shaft and Holder keeps
+the rest of the tool clear of the material (a machine's spindle nose is the
+rest of a tool with no holder of its own) or adaptive clearing feeds from the
+cut; anywhere else only what is read of the moves differs: what the shank,
+holder and nose meet (CC108, CC216, CC217), the times on the machine, the
+chips. The engine says which (`camcraft_core::run::machine_shapes`, beside
+the code that reads the machine, which reads it for the moves only through
+it; a test fails where the machine is read anywhere else in the run). A
+setup's run for a second machine takes from a run for the first every
+operation up to the first the machine can change, kept as it was made
+(`Plan::Keep`, the route a stock's material changed takes, decision 0061),
+and reads it anew: where the second machine holds the tool otherwise, what
+the rest of the tool meets is swept again along the kept path through the
+material before it (`held_anew`). After that operation, each whose passes
+work from the part alone has them linked again (`Plan::Relink`), and the rest
+are worked out for it (`plans_sharing`; the app's passes kept for each
+machine are found from either where the machine cannot change them). A
+machine edited is followed the same way: a run made before is out of date,
+and made again keeps what the machine cannot change. The app makes one
+machine's run of a setup at a time where they share, the machine shown
+first, and an asked-for run waits for the other to finish; the command line
+and the golden tests take the same plans. The second machine's run is held,
+by tests, to be the run worked out afresh for it: the same moves, contacts,
+warnings and checks.
+
+Measured on the rail jig (`run::tests::two_machines_timed`, release build,
+this PC shared with other work, so each figure is good to a few seconds):
+two machines, one with a 40 mm nose that meets the block, one without, the
+roughing tool held 10 mm out. With no trimming, both machines took 57 s
+before (25 s and 32 s) and 48 s now: the second keeps both operations, but
+sweeping the wide nose along their paths again to read what it meets takes
+23 s of its own, most of what working them out took. A machine that holds
+the tool as the first does (the same nose, or a tool with a holder of its
+own on two machines without tool changers) has nothing to sweep again: the
+run keeping every operation took under a second. With the finish trimmed,
+the finish is worked out for each machine and the roughing kept: 60 s
+before, 51 s now.

@@ -1,9 +1,11 @@
 //! Each operation's passes as a run worked them out, kept by what they were
-//! worked out from: the operation, its tool, and what shapes the setup's cuts.
-//! A run of the setup after something before an operation has changed, or
-//! after an edit to it is undone, or with it moved, links them again over the
-//! material as it then stands ([`Plan::Relink`]) rather than working them out
-//! afresh.
+//! worked out from: the operation, its tool, what shapes the setup's cuts,
+//! and the machine where it can change them
+//! ([`machine_shapes`](camcraft_core::run::machine_shapes)). A run of the
+//! setup after something before an operation has changed, or after an edit
+//! to it is undone, or with it moved, links them again over the material as
+//! it then stands ([`Plan::Relink`]) rather than working them out afresh; so
+//! does a run for another machine, of the passes no machine changes.
 //!
 //! Passes are found from the part alone for every strategy but one that
 //! clears what the operations before it left
@@ -41,9 +43,9 @@ impl KeptPasses {
     }
 
     /// Whether these are the passes of operation `index` as `inputs` has it:
-    /// the same operation and tool, the cuts shaped alike, and, for one that
-    /// clears what the operations before it left, the same operations before
-    /// it.
+    /// the same operation and tool, the cuts shaped alike, the same machine
+    /// where the machine can change them, and, for one that clears what the
+    /// operations before it left, the same operations before it.
     fn stand_for(&self, inputs: &SetupInputs, index: usize) -> bool {
         let Some((op, tool)) = inputs.operation(index) else {
             return false;
@@ -54,6 +56,7 @@ impl KeptPasses {
         };
         self.operation() == Some((op, tool))
             && self.inputs.cuts_alike(inputs)
+            && self.inputs.passes_alike_on_machines(inputs, index)
             && (!op.strategy.uses().rest || after_the_same())
     }
 }

@@ -19,7 +19,7 @@ use crate::job::{
     HolderMode, Job, Links, Machine, Operation, PassOrder, Picks, ProjectDirection,
     RadialDirection, Retraction, SpindleDirection, StrategySpec, ToolSpec,
 };
-use crate::load::Recorder;
+use crate::load::{Reading, Recorder};
 use crate::path::avoid::machined_only;
 use crate::path::corners::{CornerParams, CornerReport, slow_corners};
 use crate::path::fit::{FitReport, fit_arcs};
@@ -29,7 +29,7 @@ use crate::path::linker::{
     StayDown, Surface, cells_under, highest_under, link_watched,
 };
 use crate::path::ordering::{nearer_ends, order_passes};
-use crate::path::simadapt::sim_moves_of;
+use crate::path::simadapt::{sim_moves, sim_moves_of};
 use crate::path::tabs::{TabParams, add_tabs};
 use crate::path::tangent::fit_tangent_arcs;
 use crate::path::toolpath::{Move, Toolpath};
@@ -125,16 +125,81 @@ pub(super) struct Work<'a> {
     pub(super) before: &'a [Earlier],
     /// What its work tells how far it has got, and asks whether to stop.
     pub(super) watch: Watch,
-    /// The setup's machine, if it names one, whose nose holds a tool that has
-    /// no holder of its own, or on a tool changer stands above its holder.
-    pub(super) machine: Option<&'a Machine>,
+    /// The machine it is generated for, where there is one, whose nose holds
+    /// a tool that has no holder of its own, or on a tool changer stands
+    /// above its holder: read only through [`Work::machine`], for its moves,
+    /// and [`Work::held_on`], for what is read of them.
+    pub(super) generated_for: Option<&'a Machine>,
     /// A unit vector along the setup's stock's grain in the setup's level,
     /// where the stock gives one and the setup looks down on its top or its
     /// bottom: what a grain finish cuts along.
     pub(super) grain: Option<DVec2>,
 }
 
+/// Whether the machine an operation is generated for can change its moves,
+/// and not only what is read of them: where its Shaft and Holder settings
+/// keep the rest of the tool clear of the material ([`Work::held_body`]), a
+/// machine's spindle nose being the rest of a tool with no holder of its own;
+/// or where adaptive clearing feeds from the cut, as far as the machine's top
+/// speeds let it (decision 0070). Anywhere else its passes and paths are the
+/// same whatever machine it is cut on, and a run for another machine takes
+/// them as they are and reads them anew: the rest of the tool against the
+/// material, the times on it, the chips.
+///
+/// The moves read the machine only through [`Work::machine`], which gives it
+/// only where this holds: a new use of the machine in making them is said
+/// here, or does nothing.
+pub fn machine_shapes(op: &Operation) -> bool {
+    op.passes.holder.mode != HolderMode::Off
+        || matches!(
+            op.strategy,
+            StrategySpec::Adaptive {
+                feed_from_cut: true,
+                ..
+            } | StrategySpec::Adaptive2d {
+                feed_from_cut: true,
+                ..
+            }
+        )
+}
+
+/// Whether what `shapes` says can change an operation's moves (as
+/// [`machine_shapes`] says of the machine) can change the paths of operation
+/// `i` of `ops`: it can change that one's moves, or those of one before it,
+/// which leaves the material that one's links are laid over. The operations
+/// before the first it can change are the same however it is.
+pub fn reaches_paths(ops: &[Operation], i: usize, shapes: fn(&Operation) -> bool) -> bool {
+    ops.iter().take(i + 1).any(|op| op.enabled && shapes(op))
+}
+
+/// Whether what `shapes` says can change an operation's moves can change
+/// the passes of operation `i` of `ops`, before they are linked: that one's
+/// moves, or, for one that clears what the operations before it left
+/// ([`Uses::rest`](crate::job::Uses::rest)), the paths of any of them. Passes
+/// it cannot change are linked again as they are ([`Plan::Relink`]).
+///
+/// [`Plan::Relink`]: super::Plan::Relink
+pub fn reaches_passes(ops: &[Operation], i: usize, shapes: fn(&Operation) -> bool) -> bool {
+    ops.get(i).is_some_and(|op| {
+        shapes(op)
+            || (op.strategy.uses().rest && ops.iter().take(i).any(|o| o.enabled && shapes(o)))
+    })
+}
+
 impl<'a> Work<'a> {
+    /// The machine as the operation's moves may read it: the one it is
+    /// generated for, where it can change them ([`machine_shapes`]); else
+    /// none, so nothing of the machine reaches them.
+    fn machine(&self) -> Option<&'a Machine> {
+        self.generated_for.filter(|_| machine_shapes(self.op))
+    }
+
+    /// The machine the tool is held on, as what is read of its moves takes
+    /// it: the rest of the tool, watched for meeting the material.
+    fn held_on(&self) -> Option<&'a Machine> {
+        self.generated_for
+    }
+
     /// Its tool held over the part as it meets it, to drop onto it.
     fn seat(&self) -> Result<Seat<'a>, RunError> {
         Ok(self.surfaces.under(self.tool)?)
@@ -170,7 +235,7 @@ impl<'a> Work<'a> {
         let asked = &self.op.passes.holder;
         (asked.mode != HolderMode::Off)
             .then(|| {
-                Assembly::of(self.spec, self.machine)
+                Assembly::of(self.spec, self.machine())
                     .body(asked.shank_clearance, asked.holder_clearance)
             })
             .filter(|b| !b.is_empty())
@@ -1003,19 +1068,8 @@ pub(super) fn cut_operation(
     // Linked over the material as each pass leaves it, and cut into it as linked.
     let before = stock.volume();
     let surface = OnPart::new(work.surfaces, work.tool, work.job.tolerance)?;
-    // The whole tool, as it is held: the rest of it, above the flutes, is
-    // watched for meeting the material as it cuts.
-    let assembly = Assembly::of(work.spec, work.machine);
-    // Narrower by twice its tolerance, the job's and smoothing's together:
-    // the wall one pass left and the tool on another are each where they
-    // should be to within it, so two passes along one wall at different
-    // levels may be that far apart, and a shank as wide as its cutter rides
-    // against what the other left without, past what the job allows,
-    // meeting it.
     let tolerance = work.job.tolerance;
-    let total = tolerance + op.smoothing(tolerance).unwrap_or(0.0);
-    let shrink = -2.0 * total;
-    let body = Some(assembly.body(shrink, shrink)).filter(|b| !b.is_empty());
+    let (assembly, body) = watched(work.job, op, work.spec, work.held_on());
     let assembly = Some(assembly);
     // Links lift over the material by the rest of the tool too, where the
     // operation keeps it clear: the material as it stood before it, as the
@@ -1061,24 +1115,10 @@ pub(super) fn cut_operation(
         deepest_rapid_contact_mm: cutting.deepest,
     };
     let engagement = cutting.recorder.take().map(|r| Arc::new(r.finish()));
-    let contacts: Vec<Contact> = body.as_ref().map_or_else(Vec::new, |b| {
-        cutting
-            .contacts
-            .iter()
-            .filter_map(|&(at, depth, distance)| {
-                let (piece, _) = b.piece_at(distance)?;
-                Some(Contact { at, piece, depth })
-            })
-            .collect()
-    });
-    if let Some(c) = contacts.iter().max_by(|a, b| a.depth.total_cmp(&b.depth)) {
-        warnings.push(format!(
-            "the tool's {} meets the material on {} move(s), {:.2} mm deep",
-            c.piece.name(),
-            contacts.len(),
-            c.depth
-        ));
-    }
+    let contacts = body
+        .as_ref()
+        .map_or_else(Vec::new, |b| contacts_of(b, &cutting.contacts));
+    warnings.extend(contact_warning(&contacts));
     if links.suspicious_plunges > 0 {
         warnings.push(format!(
             "{} plunge(s) do not start above the surface",
@@ -1124,6 +1164,109 @@ pub(super) fn cut_operation(
         engagement,
         ..not_made(op, Some(work.spec), Made::Generated)
     })
+}
+
+/// The whole tool `spec` as it is held on `machine`, and the rest of it,
+/// above the flutes, as it is watched for meeting the material as operation
+/// `op` cuts: `None` where there is nothing above the flutes.
+///
+/// Narrower by twice its tolerance, the job's and smoothing's together: the
+/// wall one pass left and the tool on another are each where they should be
+/// to within it, so two passes along one wall at different levels may be
+/// that far apart, and a shank as wide as its cutter rides against what the
+/// other left without, past what the job allows, meeting it.
+fn watched(
+    job: &Job,
+    op: &Operation,
+    spec: &ToolSpec,
+    machine: Option<&Machine>,
+) -> (Assembly, Option<Body>) {
+    let assembly = Assembly::of(spec, machine);
+    let tolerance = job.tolerance;
+    let total = tolerance + op.smoothing(tolerance).unwrap_or(0.0);
+    let shrink = -2.0 * total;
+    let body = Some(assembly.body(shrink, shrink)).filter(|b| !b.is_empty());
+    (assembly, body)
+}
+
+/// Where `body`, the rest of the tool, met the material, from what the
+/// simulator found (`met`: the move, how far in, how far from the axis).
+fn contacts_of(body: &Body, met: &[(usize, f64, f64)]) -> Vec<Contact> {
+    met.iter()
+        .filter_map(|&(at, depth, distance)| {
+            let (piece, _) = body.piece_at(distance)?;
+            Some(Contact { at, piece, depth })
+        })
+        .collect()
+}
+
+/// What an operation's result says of `contacts`, where the rest of the tool
+/// met the material: the deepest, and how many, where it met any.
+fn contact_warning(contacts: &[Contact]) -> Option<String> {
+    let c = contacts.iter().max_by(|a, b| a.depth.total_cmp(&b.depth))?;
+    Some(format!(
+        "the tool's {} meets the material on {} move(s), {:.2} mm deep",
+        c.piece.name(),
+        contacts.len(),
+        c.depth
+    ))
+}
+
+/// `made`, operation `op`'s result kept from a run for another machine, its
+/// tool `spec` cutting as `tool`, with what is read of the rest of the tool
+/// read anew as it is held on `machine`: its path cut again into `stock`,
+/// the material before it, the rest of the tool watched as it goes, what the
+/// tool meets read again where the run reads it (`chips`). Its path is as it
+/// was: a result is kept from a run for another machine only where the
+/// machine cannot change its moves ([`machine_shapes`]), and so it holds no
+/// warning of its Shaft and Holder settings, and the one of what the rest of
+/// the tool met is the first after those of its passes.
+pub(super) fn held_anew(
+    (job, op): (&Job, &Operation),
+    (spec, tool): (&ToolSpec, &EffectiveTool),
+    machine: Option<&Machine>,
+    made: &mut OperationResult,
+    (stock, chips): (&mut Stock, bool),
+) {
+    debug_assert!(
+        !machine_shapes(op),
+        "'{}' is kept from a run for another machine, which shapes its moves",
+        op.name
+    );
+    let (assembly, body) = watched(job, op, spec, machine);
+    let mut recorder = Recorder::if_read(chips, tool.base(), spec.flutes, stock);
+    let sim = sim_moves(&made.path);
+    let mut reading = Reading::new(recorder.as_mut(), made.path.moves(), 0);
+    let before = stock.volume();
+    let (swept, met) = match &body {
+        Some(b) => {
+            let mut guard = Guard::new(stock, b, job.tolerance);
+            let (swept, met) = stock.sweep_guarded(&sim, tool, &mut guard, &mut reading);
+            let met: Vec<(usize, f64, f64)> =
+                met.iter().map(|c| (c.at, c.depth, c.distance)).collect();
+            (swept, met)
+        }
+        None => (stock.sweep_watched(&sim, tool, &mut reading), Vec::new()),
+    };
+    made.sim = SimReport {
+        removed_mm3: (before - stock.volume()).max(0.0),
+        rapid_contacts: swept.rapid_contacts,
+        deepest_rapid_contact_mm: swept.deepest_rapid_contact_mm,
+    };
+    made.engagement = recorder.map(|r| Arc::new(r.finish()));
+    let contacts = body
+        .as_ref()
+        .map_or_else(Vec::new, |b| contacts_of(b, &met));
+    // The warning of what the rest of the tool met, in its place.
+    let at = made.planned.as_ref().map_or(0, |p| p.warnings.len());
+    if contact_warning(&made.contacts).is_some() && at < made.warnings.len() {
+        made.warnings.remove(at);
+    }
+    if let Some(w) = contact_warning(&contacts) {
+        made.warnings.insert(at.min(made.warnings.len()), w);
+    }
+    made.contacts = contacts;
+    made.assembly = Some(assembly);
 }
 
 /// What stands for an operation left out of a run: no paths, nothing cut. `spec`

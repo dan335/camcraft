@@ -173,7 +173,7 @@ fn adaptive_params(work: &Work<'_>, shared: &AdaptiveShared) -> AdaptiveParams {
     // How fast the machine it is generated for may be asked to go, where it says how it
     // moves: each axis's top speed, and its fastest feed, or the slower of
     // its X and Y top speeds where it gives none.
-    let machine = work.machine.and_then(|m| {
+    let machine = work.machine().and_then(|m| {
         let top = m.motion.as_ref()?.top_speed;
         let [x, y, _] = top;
         Some(Speeds {

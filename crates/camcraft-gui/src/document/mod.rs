@@ -253,6 +253,10 @@ pub struct Document {
     pub asked_missing: bool,
     /// Runs asked for so far, to tell the latest.
     seq: u64,
+    /// Runs asked for, each a setup and a machine, that wait for a run of
+    /// the same setup for another machine to finish, to take from it what
+    /// the machine cannot change ([`Document::waits_for_another`]).
+    waiting: Vec<(String, Option<String>)>,
     /// Parts' shadows from above, each in its setup's turned frame, by what
     /// they were cast from, the latest last: a layout or a run of the same
     /// models turned the same way takes one rather than casting it again,
@@ -345,6 +349,7 @@ impl Document {
             log: Vec::new(),
             asked_missing: false,
             seq: 0,
+            waiting: Vec::new(),
             turned_shadows: Vec::new(),
             worked_out: Job::default(),
             expression_faults: Vec::new(),

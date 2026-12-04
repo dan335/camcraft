@@ -374,7 +374,9 @@ impl App {
 
     /// Generate setup `setup` of the showing job again, as asked, for every
     /// machine it is generated for: let go of whatever stopped it, and start
-    /// each run now that is not running.
+    /// each run that is not running, now, or, where it takes from a run for
+    /// another machine in flight, once that has finished
+    /// ([`Document::waits_for_another`]).
     fn generate(&mut self, ctx: &egui::Context, setup: &str) {
         let Some(doc) = self.docs.get_mut(self.active) else {
             return;
@@ -384,14 +386,20 @@ impl App {
             return;
         };
         let idle: Vec<Option<String>> = doc
-            .job
-            .machines_of(index)
+            .machines_in_turn(index)
             .into_iter()
             .filter(|m| doc.status_for(setup, *m) != Status::Running)
             .map(|m| m.map(str::to_string))
             .collect();
         for machine in idle {
-            self.generate_in(ctx, self.active, (setup, machine.as_deref()), true);
+            let at = self.active;
+            match self.docs.get_mut(at) {
+                Some(doc) if doc.waits_for_another(setup, machine.as_deref()) => {
+                    doc.generate_after(setup, machine.as_deref());
+                }
+                Some(_) => self.generate_in(ctx, at, (setup, machine.as_deref()), true),
+                None => {}
+            }
         }
     }
 
@@ -429,6 +437,14 @@ impl App {
             doc.follow_shown_machines();
             // What is being worked out, drawn as it is found.
             doc.take_previews(now);
+            // Runs asked for that waited for another machine's run of their
+            // setup, to take from it, once it has finished.
+            for (name, machine) in doc.waited_runs() {
+                self.generate_in(ctx, at, (&name, machine.as_deref()), true);
+            }
+            let Some(doc) = self.docs.get_mut(at) else {
+                continue;
+            };
             if !self.settings.generate {
                 continue;
             }

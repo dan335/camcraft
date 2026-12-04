@@ -21,6 +21,7 @@ use camcraft_core::control::Control;
 use camcraft_core::job::{
     Job as JobSpec, LengthUnit, ModelDef, NcProgram, Passes, StrategySpec, ToolKind,
 };
+use camcraft_core::run::{Plan, SetupResult, plans_sharing};
 use camcraft_core::threads::Threads;
 use camcraft_session::checks::{Checks, Level};
 use camcraft_session::fingerprint::known;
@@ -457,10 +458,12 @@ fn log_notes(name: Option<&str>, model: &Model) {
     }
 }
 
+/// Setup `setup` of `job` generated for `machine`, doing with each operation
+/// what `plans` says ([`run_setup_watched`]), its notes and warnings logged.
 fn execute(
     job: &JobSpec,
-    setup: usize,
-    machine: Option<&str>,
+    (setup, machine): (usize, Option<&str>),
+    plans: &[Plan],
     models: &Models<'_>,
     threads: &Threads,
     chips: bool,
@@ -474,7 +477,7 @@ fn execute(
         setup,
         machine,
         models,
-        &[],
+        plans,
         LaidOut::Nothing,
         &control,
         threads,
@@ -651,8 +654,16 @@ fn job(args: JobArgs, threads: &Threads) -> Fallible<usize> {
         if machines.is_empty() {
             machines.push(None);
         }
+        // Each machine after the first takes from the first's run every
+        // operation the machine cannot change, and reads it anew.
+        let mut first: Option<SetupResult> = None;
         for machine in machines {
-            let ran = execute(&job, i, machine, &models, threads, args.chips)?;
+            let plans = match (&first, job.setups.get(i)) {
+                (Some(first), Some(setup)) => plans_sharing(setup, first),
+                _ => Vec::new(),
+            };
+            let ran = execute(&job, (i, machine), &plans, &models, threads, args.chips)?;
+            first.get_or_insert_with(|| ran.result.clone());
             runs.push(((i, machine.map(str::to_string)), ran));
         }
     }
@@ -757,8 +768,8 @@ fn compare(args: CompareArgs, threads: &Threads) -> Fallible<usize> {
     // with its program as that one posts it.
     let ran = execute(
         &job,
-        setup,
-        job.first_machine(setup),
+        (setup, job.first_machine(setup)),
+        &[],
         &models,
         threads,
         false,
@@ -886,7 +897,14 @@ fn post(args: PostArgs, threads: &Threads) -> Fallible<usize> {
     let profile = load_profile(&args.profile, None)?;
     let (job, model) = threads.install(|| flag_job(&args).map_err(|e| e.to_string()))?;
     let models: Models<'_> = [("model", &model)].into_iter().collect();
-    let ran = execute(&job, 0, job.first_machine(0), &models, threads, false)?;
+    let ran = execute(
+        &job,
+        (0, job.first_machine(0)),
+        &[],
+        &models,
+        threads,
+        false,
+    )?;
     report_checks("post", &ran.checks);
     check_gate(
         &ran,

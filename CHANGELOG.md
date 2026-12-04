@@ -90,6 +90,22 @@ the same notes at more length.
   another case, `..`, `\\?\` before it), and so does the check that a job is
   open already; on Windows a model added to a saved job is named from the
   job's folder the same way. No program changes.
+- **A setup cut on two machines is worked out once.** Since NC programs, a
+  setup written for two machines was generated twice over, every operation
+  worked out again for the second, though a machine changes an operation's
+  moves only where its Shaft and Holder keeps the shank and holder clear or
+  adaptive feeds from the cut. Now the second machine's run keeps every
+  operation the machine cannot change from the first's, and reads it anew:
+  what the shank, holder and spindle nose meet, the times and the chips on
+  that machine, and its own checks. Only an operation the machine can change,
+  and those after it, are worked out for each. A machine edited is followed
+  the same way. The app makes one machine's run at a time where they share,
+  the one shown first; the command line does the same. On the rail jig the
+  second machine's run took under a second where it holds the tool as the
+  first does, and about two thirds of its time where its spindle nose is
+  another, whose sweep along the paths is most of the work. No program
+  changes.
+  ([decision 0075](docs/decisions/0075-nc-programs.md), amended)
 - **The documents are up to date, and say that programs have been cut on a
   machine.** Since 2026-12-01 the owner has cut wood with camcraft's programs
   on his own hobby router, which has a Masso controller; the README, the

@@ -6,7 +6,8 @@ use std::path::Path;
 
 use super::*;
 use camcraft_core::control::Control;
-use camcraft_core::job::{HolderSegment, Machine, NcProgram, OutputSetup};
+use camcraft_core::job::{HolderMode, HolderSegment, Machine, NcProgram, OutputSetup};
+use camcraft_core::run::{Made, Plan};
 use camcraft_core::threads::Threads;
 use camcraft_session::{LaidOut, Posted, Ran, load_models, models_of, run_setup_watched};
 
@@ -496,4 +497,166 @@ fn a_setup_is_generated_for_each_machine() {
     doc.invalidate_changed_operations();
     assert_eq!(doc.status_for("top", Some("bare")), before);
     assert_eq!(doc.status_for("top", Some("third")), Status::NotRun);
+}
+
+/// What the checks of `ran` found, each as a line, with its group.
+fn findings(ran: &Ran) -> Vec<String> {
+    ran.checks
+        .groups
+        .iter()
+        .flat_map(|g| g.findings.iter().map(move |f| f.line(g)))
+        .collect()
+}
+
+/// `doc`'s example on two machines: one that says nothing of its spindle's
+/// nose, and one whose nose is wide; the roughing tool held short, so the
+/// wide nose comes down onto the block; and the finish trimmed as
+/// `trimmed` says. An NC program on each.
+fn on_two_machines(doc: &mut Document, trimmed: bool) {
+    doc.job.machines.insert("bare".into(), Machine::default());
+    doc.job.machines.insert(
+        "nose".into(),
+        Machine {
+            spindle: "ER20".into(),
+            nose: vec![HolderSegment::cylinder(40.0, 30.0)],
+            ..Machine::default()
+        },
+    );
+    let rough = doc.job.tools.get_mut("rough-6-flat").unwrap();
+    rough.flute_length = Some(8.0);
+    rough.stickout = Some(10.0);
+    if !trimmed {
+        doc.job.setups[0].operations[1].passes.holder.mode = HolderMode::Off;
+    }
+    doc.job.outputs[0].machine = Some("bare".into());
+    let mut b = doc.job.outputs[0].clone();
+    b.name = "other".into();
+    b.machine = Some("nose".into());
+    b.setups[0].file = Some("top_nose".into());
+    doc.job.outputs.push(b);
+}
+
+/// The run of setup `top` of `doc`'s job for `machine`, every operation
+/// worked out afresh, as before a run for one machine took anything from a
+/// run for another.
+fn afresh(doc: &Document, dir: &Path, machine: &str) -> Ran {
+    let job = doc.job.clone();
+    let loaded = load_models(&job, dir, &[0]).unwrap();
+    let control = Control::new(job.setups[0].operations.len());
+    run_setup_watched(
+        &job,
+        0,
+        Some(machine),
+        &models_of(&loaded),
+        &[],
+        LaidOut::Nothing,
+        &control,
+        &Threads::all().unwrap(),
+        &mut |_| {},
+    )
+    .unwrap()
+}
+
+/// That `kept`, a run that took from another machine's, is `fresh`, the run
+/// worked out afresh: the same moves, what the rest of the tool met, what
+/// was said, and what its checks found.
+fn same_run(kept: &Ran, fresh: &Ran) {
+    assert_eq!(kept.result.operations.len(), fresh.result.operations.len());
+    for (k, f) in kept.result.operations.iter().zip(&fresh.result.operations) {
+        assert_eq!(k.path, f.path, "{}: the moves", f.name);
+        assert_eq!(k.contacts, f.contacts, "{}: what the holder met", f.name);
+        assert_eq!(k.warnings, f.warnings, "{}: what is said", f.name);
+    }
+    assert_eq!(findings(kept), findings(fresh), "the checks");
+}
+
+/// A setup cut on two machines is worked out once for what neither changes
+/// ([decision 0075]): with no trimming the second machine's run keeps both
+/// operations of the first's, reads what the rest of the tool meets as it
+/// holds it, and is the run worked out afresh for it, its own checks
+/// included: the wide nose meets the block (CC108) and the bare machine has
+/// no nose to meet it. A change to the machine keeps what it cannot change.
+/// With the finish trimmed, the finish is worked out for each.
+///
+/// [decision 0075]: ../../../../docs/decisions/0075-nc-programs.md
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn a_setup_on_two_machines_is_worked_out_once() {
+    let (mut doc, dir) = quick_example();
+    on_two_machines(&mut doc, false);
+    generate(&mut doc, &dir, "top", Some("bare"));
+    let plans = doc.plans_for(0, Some("nose"), None);
+    assert!(
+        plans.iter().all(|p| matches!(p, Plan::Keep(_))),
+        "{plans:?}"
+    );
+    generate(&mut doc, &dir, "top", Some("nose"));
+    let runs: Vec<Ran> = ["masso", "other"]
+        .iter()
+        .map(|o| doc.runs_for_output(o).remove(0).2)
+        .collect();
+    assert!(
+        runs[1]
+            .result
+            .operations
+            .iter()
+            .all(|o| o.made == Made::Kept)
+    );
+    same_run(&runs[1], &afresh(&doc, &dir, "nose"));
+    let cc108 = |ran: &Ran| ran.checks.failures().any(|(_, f)| f.code == "CC108");
+    assert!(!cc108(&runs[0]), "{:?}", findings(&runs[0]));
+    assert!(cc108(&runs[1]), "{:?}", findings(&runs[1]));
+
+    // The wide nose made narrower: out of date, and its run made again
+    // keeps every path, to read them anew; the other machine's stands.
+    doc.job.machines.get_mut("nose").unwrap().nose = vec![HolderSegment::cylinder(20.0, 30.0)];
+    doc.invalidate_changed_operations();
+    assert_eq!(doc.status_for("top", Some("nose")), Status::Stale);
+    assert!(matches!(
+        doc.status_for("top", Some("bare")),
+        Status::Verified | Status::Warnings
+    ));
+    let plans = doc.plans_for(0, Some("nose"), None);
+    assert!(
+        plans.iter().all(|p| matches!(p, Plan::Keep(_))),
+        "{plans:?}"
+    );
+
+    // Trimmed, the finish is the machine's to change: worked out for each,
+    // the roughing kept.
+    let (mut doc, dir) = quick_example();
+    on_two_machines(&mut doc, true);
+    generate(&mut doc, &dir, "top", Some("bare"));
+    let plans = doc.plans_for(0, Some("nose"), None);
+    assert!(
+        matches!(plans.as_slice(), [Plan::Keep(_), Plan::Generate]),
+        "{plans:?}"
+    );
+    generate(&mut doc, &dir, "top", Some("nose"));
+    let nose = doc.runs_for_output("other").remove(0).2;
+    assert_eq!(nose.result.operations[0].made, Made::Kept);
+    assert_eq!(nose.result.operations[1].made, Made::Generated);
+    same_run(&nose, &afresh(&doc, &dir, "nose"));
+}
+
+/// While the run for one machine is in flight, the other machine's waits
+/// for it, to take from it, and is let go once it is not; with every
+/// operation the machine's to change, neither waits.
+#[test]
+fn a_second_machine_waits_for_the_first_to_take_from_it() {
+    let (mut doc, _) = quick_example();
+    on_two_machines(&mut doc, false);
+    doc.started_for("top", Some("bare"), Control::new(2), &[]);
+    assert!(doc.waits_for_another("top", Some("nose")));
+    assert!(!doc.waits_for_another("top", Some("bare")));
+    doc.generate_after("top", Some("nose"));
+    assert!(doc.waited_runs().is_empty(), "still waiting");
+    doc.stop_generating("top");
+    assert!(doc.waited_runs().is_empty(), "stopped, it is not asked for");
+
+    let (mut doc, _) = quick_example();
+    on_two_machines(&mut doc, true);
+    doc.job.setups[0].operations[0].passes.holder.mode = HolderMode::Trim;
+    doc.started_for("top", Some("bare"), Control::new(2), &[]);
+    assert!(!doc.waits_for_another("top", Some("nose")));
 }

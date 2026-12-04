@@ -15,3 +15,4 @@ camcraft-gui stock::live::tests::keeps_up
 camcraft-gui worker::tests::generate_times
 camcraft-session run::tests_sheets::twenty_copies_timed
 camcraft-session proof::baseline
+camcraft-session run::tests::two_machines_timed
