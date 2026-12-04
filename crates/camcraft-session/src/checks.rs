@@ -827,7 +827,7 @@ fn operation_findings(
             Level::Note,
             "CC217",
             "no holder or spindle nose to check: only the shank was".into(),
-            "give the tool a holder, or the setup a machine".into(),
+            "give the tool a holder, or the NC program a machine".into(),
         ));
     }
 

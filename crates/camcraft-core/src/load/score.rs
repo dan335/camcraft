@@ -297,9 +297,9 @@ pub struct Inputs<'a> {
     pub pitch: f64,
     /// How long each move takes at the feeds asked, in seconds.
     pub asked: &'a [f64],
-    /// How long each takes on the setup's machine, where it has one.
+    /// How long each takes on the machine it is generated for, where it has one.
     pub machine: Option<&'a [f64]>,
-    /// Its path as the setup's machine makes it, where it has one.
+    /// Its path as the machine it is generated for makes it, where it has one.
     pub planned: Option<&'a Planned>,
     /// Its chips, where they were worked out.
     pub chips: Option<&'a Chips>,
@@ -344,7 +344,7 @@ pub struct Scorecard {
     pub removed: f64,
     /// How long it takes at the feeds asked, in seconds.
     pub seconds: f64,
-    /// How long on the setup's machine, where it has one.
+    /// How long on the machine it is generated for, where it has one.
     pub machine: Option<f64>,
     /// Its time and material by how hard the bit works, as [`WORKS`], over a
     /// stretch of a tool's diameter of travel at least; on the machine where
@@ -701,7 +701,8 @@ impl Scorecard {
     }
 
     /// The material removed, over the target removal rate, over the time
-    /// taken: at the feeds asked, or, `on_machine`, on the setup's machine.
+    /// taken: at the feeds asked, or, `on_machine`, on the machine it is
+    /// generated for.
     /// Nothing where it took no time or the target is nothing.
     pub fn efficiency(&self, on_machine: bool) -> Option<f64> {
         let seconds = if on_machine {

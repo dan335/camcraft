@@ -3,10 +3,10 @@
   Every gate that guards this repository, run locally.
 
 .DESCRIPTION
-  There is no CI while the repository is private, so this script is the only thing
-  standing between a mistake and main. Each gate is checked on its own exit status
-  and reported in a summary, rather than chained in a way that can report success
-  without having checked anything.
+  The repository has no CI: nothing runs these gates on a push or a pull
+  request, so this script is the only thing standing between a mistake and main.
+  Each gate is checked on its own exit status and reported in a summary, rather
+  than chained in a way that can report success without having checked anything.
 
   Unlike scripts/check.sh, this is always the full run: every crate, and every
   test, the slow ones the everyday run leaves out among them (they are

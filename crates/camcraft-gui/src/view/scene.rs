@@ -94,8 +94,8 @@ impl Segment {
     }
 }
 
-/// Rapid rate assumed for machining time where the setup's machine does not say
-/// how it moves, in mm/min. Times are labelled as estimates for this reason.
+/// Rapid rate assumed for machining time where the machine it is generated for
+/// does not say how it moves, in mm/min. Times are labelled as estimates for this reason.
 pub const ASSUMED_RAPID: f64 = 5000.0;
 
 /// A cutting move that drops further than its operation allows while barely
@@ -157,7 +157,7 @@ pub(crate) struct Made<'a> {
     pub machine: Option<&'a Machine>,
     /// How far a continuous descent may go before it is steep.
     pub allowance: f64,
-    /// How the machine moves, where the setup's machine says.
+    /// How the machine moves, where the machine it is generated for says.
     pub motion: Option<&'a Motion>,
     /// What the operation asks that the sense measures hold it to.
     pub asked: Option<Asked>,

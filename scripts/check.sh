@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Every gate that guards this repository, run locally.
 #
-# There is no CI while the repository is private, so this script is the only thing
-# standing between a mistake and main. It therefore checks each gate on its own exit
-# status and reports a summary at the end, rather than chaining commands in a way
-# that can report success without having checked anything.
+# The repository has no CI: nothing runs these gates on a push or a pull
+# request, so this script is the only thing standing between a mistake and main.
+# It therefore checks each gate on its own exit status and reports a summary at
+# the end, rather than chaining commands in a way that can report success
+# without having checked anything.
 #
 #   bash scripts/check.sh               the crates your changes can affect
 #   bash scripts/check.sh --since main  the same, for everything since `main`

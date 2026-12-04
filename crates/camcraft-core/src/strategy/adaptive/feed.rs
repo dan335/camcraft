@@ -18,7 +18,7 @@
 //! A move the steering's books vouch is in air, the tool's whole circle,
 //! grown by what the books may be out, meeting no material along it, goes at
 //! the machine's fastest feed ([`Speeds`]). It is all done only where the
-//! setup's machine says how it moves: nothing is raised past a speed the job
+//! machine it is generated for says how it moves: nothing is raised past a speed the job
 //! does not give.
 //!
 //! [decision 0070]: ../../../../../docs/decisions/0070-feed-from-the-cut.md
@@ -27,7 +27,8 @@
 
 use glam::DVec3;
 
-/// How fast the setup's machine may be asked to go, as its job says: each
+/// How fast the machine it is generated for may be asked to go, as its job
+/// says: each
 /// axis's top speed, X, Y and Z, in mm/min, and the fastest feed a program
 /// may ask for outside rapids, the machine's own where it gives one, else
 /// the slower of its X and Y top speeds.

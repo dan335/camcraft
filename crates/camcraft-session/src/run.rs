@@ -297,7 +297,7 @@ pub fn run_setup_watched(
 /// A line per operation, with a line for its chips after it where it was
 /// cut, and one for the verdict, from what was `worked` out of each, one for
 /// each operation in order, and an adaptive one's two lines of its
-/// scorecard where it has one among `cards`; where the setup's machine says
+/// scorecard where it has one among `cards`; where the machine it is generated for says
 /// how it moves, `machine`, each operation's time on it beside its time at
 /// the feeds asked, its chips at the speeds it reaches, and a line for the
 /// whole setup.

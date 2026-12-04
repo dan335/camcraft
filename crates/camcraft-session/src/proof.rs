@@ -680,7 +680,7 @@ fn card_cells(r: &Row) -> Vec<String> {
 /// What the reading found of the moves operation `i` of `result`, job
 /// `spec`'s first setup, fed as air (`report`'s), its tool having met what
 /// `met` says on the run's raster, against `target`, on `motion` where the
-/// setup's machine says how it moves: read again on a raster three times
+/// machine it is generated for says how it moves: read again on a raster three times
 /// finer than the run's too.
 fn air_check(
     spec: &camcraft_core::job::Job,

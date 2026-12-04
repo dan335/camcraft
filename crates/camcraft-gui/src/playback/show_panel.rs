@@ -240,9 +240,9 @@ fn color_by(ui: &mut egui::Ui, view: &mut SetupView, scene: &Scene) -> ColorBy {
         return by;
     }
     let why = match by {
-        ColorBy::Speed if scene.machine.is_none() => {
-            Some("The setup's machine does not say how it moves, so no speed reached is known.")
-        }
+        ColorBy::Speed if scene.machine.is_none() => Some(
+            "No machine, or the NC program's machine does not say how it moves, so no speed reached is known.",
+        ),
         ColorBy::Chip if scene.ops.iter().all(|o| !matches!(o.chips, Some(Ok(_)))) => Some(
             "No operation's chips are worked out: its tool must say its flutes, and it needs a spindle speed.",
         ),

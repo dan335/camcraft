@@ -181,8 +181,9 @@ fn machining_time_is_length_over_feed() {
     assert_eq!(scene.time_hover(None), "machining time, estimated");
 }
 
-/// Where the setup's machine says how it moves, every move takes as long as
-/// it does on it, and the hover gives the time at the feeds asked beside it.
+/// Where the machine it is generated for says how it moves, every move takes
+/// as long as it does on it, and the hover gives the time at the feeds asked
+/// beside it.
 #[test]
 fn machining_time_is_the_machines_where_it_says_how_it_moves() {
     let (mut job, result, plain) = scene();

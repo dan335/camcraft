@@ -40,7 +40,7 @@ topics! {
     READ_MOVE: "Move",
         "The kind of move under the playhead, in the colour its kind is drawn in.";
     READ_SPEED: "Speed",
-        "The fastest the machine gets to on this move, of the feed asked, where the setup's machine says how it moves; otherwise the feed asked.";
+        "The fastest the machine gets to on this move, of the feed asked, where the NC program's machine says how it moves; otherwise the feed asked.";
     READ_CHIP: "Chip",
         "The thickest chip a tooth takes on this move, against the window its bit wants. The gauge shows where most of its time in material falls.";
     READ_CUT: "Depth and width",
@@ -58,13 +58,13 @@ topics! {
     READ_FOUND: "Found",
         "What the checks found at this move, if anything; the same as the marks on the path and the flags.";
     READ_TIME: "Time",
-        "Where the playhead is in the program, of how long it all takes: on the setup's machine where it says how it moves, else at the feeds asked.";
+        "Where the playhead is in the program, of how long it all takes: on the NC program's machine where it says how it moves, else at the feeds asked.";
     ANALYZE: "Analyze",
         "What the tool does over the operations read: figures, graphs on one time line, the time cutting by chip thickness, and what the checks found.";
     AN_OPERATIONS: "Operations",
         "Which operations are read, end to end in machine order. An operation selected in the tree is read alone; anything else, the whole setup.";
     AN_TIME: "Time",
-        "How long the operations read take: on the setup's machine where it says how it moves, with the time at the feeds asked; else at the feeds asked.";
+        "How long the operations read take: on the NC program's machine where it says how it moves, with the time at the feeds asked; else at the feeds asked.";
     AN_FED: "Fed",
         "How far the tool goes at a feed, in material and in air. Rapids are left out.";
     AN_MATERIAL: "In material",

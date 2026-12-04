@@ -140,7 +140,7 @@ pub struct AdaptiveParams {
     /// move its books vouch is in air at the machine's fastest. Off, or with
     /// no `machine`, every move is at its feed as set.
     pub feed_from_cut: bool,
-    /// How fast the setup's machine may be asked to go, where its job says
+    /// How fast the machine it is generated for may be asked to go, where its job says
     /// how it moves: nothing is fed from the cut without it.
     pub machine: Option<Speeds>,
     /// Highest level to cut at. Usually the top of the stock.
@@ -425,7 +425,7 @@ pub struct AdaptiveReport {
     /// levels.
     pub slab: Option<f64>,
     /// What the feed from the cut made of its moves, where it was asked for
-    /// and the setup's machine says how it moves (decision 0070).
+    /// and the machine it is generated for says how it moves (decision 0070).
     pub fed: Option<Fed>,
     /// The moves it fed as air, each from where it starts to where it ends.
     pub air_moves: Vec<[DVec3; 2]>,

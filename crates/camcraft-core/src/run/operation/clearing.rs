@@ -170,7 +170,7 @@ fn adaptive_params(work: &Work<'_>, shared: &AdaptiveShared) -> AdaptiveParams {
         feed_from_cut,
     } = shared;
     let op = work.op;
-    // How fast the setup's machine may be asked to go, where it says how it
+    // How fast the machine it is generated for may be asked to go, where it says how it
     // moves: each axis's top speed, and its fastest feed, or the slower of
     // its X and Y top speeds where it gives none.
     let machine = work.machine.and_then(|m| {
@@ -225,9 +225,9 @@ fn adaptive_params(work: &Work<'_>, shared: &AdaptiveShared) -> AdaptiveParams {
 fn tell_adaptive(params: &AdaptiveParams, report: &AdaptiveReport, warnings: &mut Vec<String>) {
     if params.feed_from_cut && params.machine.is_none() {
         warnings.push(
-            "feed from the cut is on, but the setup's machine does not say how it moves, so \
-             every feed is as set: give the setup a machine with its top speeds to feed from \
-             the cut"
+            "feed from the cut is on, but there is no machine or it does not say how it moves, \
+             so every feed is as set: give the NC program a machine with its top speeds to \
+             feed from the cut"
                 .into(),
         );
     }
