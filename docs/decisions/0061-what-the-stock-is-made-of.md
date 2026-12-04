@@ -159,8 +159,9 @@ The kind alone is enough. Left out, nothing is said, and the chip reading
 takes the stock to be hardwood, as it did before, and now says so on the
 chips line and in CC238. So a job that says nothing reads and runs exactly as
 before, and no path or program depends on any of it: the material is read
-by the chip reading, after the paths are made. How the app follows a change
-of material is under *In the app*, below.
+by the chip reading, after the paths are made. (Since the grain finish, one
+operation's paths follow the grain: see the amendment at the end.) How the
+app follows a change of material is under *In the app*, below.
 
 A setup's stocks must all say the same material (`MixedMaterials`): its
 chips are read against one. A species must be of the stock's kind; a
@@ -270,7 +271,8 @@ out from a run's result as the job stood when it ran: the window is applied
 when the scene is built from the result, and the checks when the run is
 checked. So a run made before the material changed is out of date
 (`SetupInputs::material_is_now`), and the app makes it again. No path
-depends on the material, so what shapes the cuts is unchanged and the run
+depends on the material (but a grain finish's on the grain: see the
+amendment at the end), so what shapes the cuts is unchanged and the run
 keeps every operation, its path and the material it left
 (`Plan::Keep`): nothing is worked out again, the simulator does not cut
 again, and no program moves; what the run says of them is read anew against
@@ -323,3 +325,17 @@ recorded on Windows and Linux.
   cut by its profile, not its side, and is not read as a wall.
 - **The second family of charts** is not offered; a user's own window
   (stage 3) is where a user's bits and woods are measured.
+
+**Amended 2026-12-03: one operation's paths follow the grain.** "No path
+or program depends on any of it" stopped being true when the grain finish
+came ([decision 0067](0067-grain-finish.md)): it lays its lines along the
+stock's grain. The app still took a change of material, the grain included,
+to move no path, and kept every operation: with the grain turned, a grain
+finish made again kept its lines along the old grain (found by reading the
+code, and confirmed by a test, `the_grain_turned_lays_a_grain_finish_again`).
+Now the engine says which operations' moves the grain can change
+(`camcraft_core::run::grain_shapes`: the grain finish, and no other), and
+reads the grain for the moves only through it; the app works such an
+operation out again when the grain changes, and every operation after it,
+which cuts what it left, and keeps the rest as above, read anew. The kind, the
+species and the density still change no path.

@@ -44,8 +44,9 @@ impl KeptPasses {
 
     /// Whether these are the passes of operation `index` as `inputs` has it:
     /// the same operation and tool, the cuts shaped alike, the same machine
-    /// where the machine can change them, and, for one that clears what the
-    /// operations before it left, the same operations before it.
+    /// where the machine can change them, the same grain where it can, and,
+    /// for one that clears what the operations before it left, the same
+    /// operations before it.
     fn stand_for(&self, inputs: &SetupInputs, index: usize) -> bool {
         let Some((op, tool)) = inputs.operation(index) else {
             return false;
@@ -57,6 +58,7 @@ impl KeptPasses {
         self.operation() == Some((op, tool))
             && self.inputs.cuts_alike(inputs)
             && self.inputs.passes_alike_on_machines(inputs, index)
+            && self.inputs.passes_alike_on_grain(inputs, index)
             && (!op.strategy.uses().rest || after_the_same())
     }
 }

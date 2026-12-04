@@ -181,6 +181,32 @@ fn the_moves_read_the_machine_only_where_it_can_change_them() {
     );
 }
 
+/// The moves read the stock's grain only through [`Work::grain`], which
+/// gives it only where [`grain_shapes`] says it can change them, a grain
+/// finish's: the field holding it is named nowhere else in the run. And
+/// the paths after a grain finish follow the grain too, through the
+/// material it leaves.
+///
+/// [`Work::grain`]: super::operation::Work
+#[test]
+fn the_moves_read_the_grain_only_where_it_can_change_them() {
+    let named = named_in_run("stock_grain");
+    // Where it is held, where it is given, and where it is read.
+    assert_eq!(
+        named.len(),
+        3,
+        "the grain is named outside Work::grain:\n{}",
+        named.join("\n")
+    );
+    let job: Job = toml::from_str(JOB).unwrap();
+    let mut ops = job.setups[0].operations.clone();
+    assert!(ops.iter().all(|op| !grain_shapes(op)));
+    ops[0].strategy = StrategySpec::named(crate::job::GRAIN_FINISH).unwrap();
+    assert!(grain_shapes(&ops[0]));
+    assert!(reaches_paths(&ops, 1, grain_shapes));
+    assert!(!reaches_passes(&ops, 1, grain_shapes), "a parallel finish");
+}
+
 /// Each line of the run's code, its tests left out, that names `field`
 /// outside a comment: where it is, and the line.
 fn named_in_run(field: &str) -> Vec<String> {

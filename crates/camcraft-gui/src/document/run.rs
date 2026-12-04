@@ -10,10 +10,11 @@ use std::time::Instant;
 use camcraft_core::arrange::Stand;
 use camcraft_core::control::{Control, share};
 use camcraft_core::job::{
-    Job, Machine, ModelDef, Operation, Origin, Setup, StockDef, StockSpec, ToolSpec,
+    Grain, Job, Machine, ModelDef, Operation, Origin, Setup, StockDef, StockSpec, ToolSpec,
 };
 use camcraft_core::run::{
-    Kept, Made, OperationResult, Plan, Stage, machine_shapes, reaches_passes, reaches_paths,
+    Kept, Made, OperationResult, Plan, Stage, grain_shapes, machine_shapes, reaches_passes,
+    reaches_paths,
 };
 use camcraft_core::setup::frame::{Frame, Orientation};
 use camcraft_core::setup::{PrepareError, Prepared, prepare};
@@ -60,6 +61,9 @@ pub struct SetupInputs {
     /// no path is.
     post: Option<String>,
     stocks: Vec<StockDef>,
+    /// Which way its stock's grain runs, where it says: a grain finish lays
+    /// its lines along it ([`Job::grain_of`]).
+    grain: Option<Grain>,
     models: Vec<ModelSource>,
 }
 
@@ -106,6 +110,7 @@ impl SetupInputs {
             .collect();
         let machine_def = job.machine(machine).map(Machine::without_id);
         let post = post_of(job, index, machine).map(str::to_string);
+        let grain = job.grain_of(&setup);
         Some(Self {
             tolerance: job.tolerance.to_bits(),
             setup,
@@ -114,6 +119,7 @@ impl SetupInputs {
             machine_def,
             post,
             stocks,
+            grain,
             models,
         })
     }
@@ -190,12 +196,13 @@ impl SetupInputs {
     }
 
     /// Whether what setup `index`'s stocks are made of is as `doc`'s job has
-    /// it now. No path depends on it, so a change keeps every operation
-    /// ([`SetupInputs::cut_is_now`]); but the chips are held to its window,
-    /// and the walls to its grain, so a run made before is out of date, and
-    /// the run made again keeps every path and the material each left and
-    /// reads them anew: the playback block, the colours, the Analyze tab and
-    /// the checks all follow ([decision 0061]).
+    /// it now. No path depends on it but a grain finish's, and those after
+    /// it, on the grain ([`SetupInputs::op_is_now`]), so a change keeps every
+    /// other operation; but the chips are held to its window, and the walls
+    /// to its grain, so a run made before is out of date, and the run made
+    /// again keeps every path it can and the material each left and reads
+    /// them anew: the playback block, the colours, the Analyze tab and the
+    /// checks all follow ([decision 0061]).
     ///
     /// [decision 0061]: ../../../../docs/decisions/0061-what-the-stock-is-made-of.md
     fn material_is_now(&self, doc: &Document, index: usize) -> bool {
@@ -225,9 +232,11 @@ impl SetupInputs {
     /// machine `machine`, by name, is as these took it: the operation, its
     /// tool as it was taken then, and, where the machine can change its paths
     /// ([`reaches_paths`] of [`machine_shapes`]), the machine, as `job` has
-    /// it now. Where the part and stock sit is the setup's to ask, once for
-    /// all its operations. Generated for another machine, an operation the
-    /// machine cannot change is as these took it all the same.
+    /// it now; and where the stock's grain can change them ([`grain_shapes`]:
+    /// a grain finish, and those after it), the grain. Where the part and
+    /// stock sit is the setup's to ask, once for all its operations.
+    /// Generated for another machine, an operation the machine cannot change
+    /// is as these took it all the same.
     fn op_is_now(&self, job: &Job, setup: &Setup, i: usize, machine: Option<&str>) -> bool {
         let (Some(then), Some(now)) = (self.setup.operations.get(i), setup.operations.get(i))
         else {
@@ -242,6 +251,8 @@ impl SetupInputs {
             }
             && (!reaches_paths(&setup.operations, i, machine_shapes)
                 || self.for_machine(job, machine))
+            && (!reaches_paths(&setup.operations, i, grain_shapes)
+                || self.grain == job.grain_of(setup))
     }
 
     /// The first operation of setup `index` of `doc`'s job that would cut
@@ -280,6 +291,14 @@ impl SetupInputs {
         !reaches_passes(&other.setup.operations, i, machine_shapes)
             || (self.machine == other.machine
                 && machines_alike(self.machine_def.as_ref(), other.machine_def.as_ref()))
+    }
+
+    /// Whether operation `i`'s passes, worked out from these, are as they
+    /// would be worked out from `other` for the stock's grain: either the
+    /// grain cannot change them ([`reaches_passes`] of [`grain_shapes`]), or
+    /// both have it running the same way.
+    pub(super) fn passes_alike_on_grain(&self, other: &Self, i: usize) -> bool {
+        !reaches_passes(&other.setup.operations, i, grain_shapes) || self.grain == other.grain
     }
 
     /// What of these shapes the cuts.
@@ -1611,12 +1630,11 @@ impl Document {
     /// stock says and the setup looks down on it, as a run reads it.
     fn grain_of(&self, index: usize) -> Option<DVec2> {
         let setup = self.job.setups.get(index)?;
-        let stock = setup.stocks.first().and_then(|s| self.job.stock(s))?;
         let frame = Frame {
             orientation: setup.orientation,
             origin: DVec3::ZERO,
         };
-        frame.level(stock.material?.grain?.direction())
+        frame.level(self.job.grain_of(setup)?.direction())
     }
 
     /// Setup `name`'s layout drawn again with its grain along `grain`, all

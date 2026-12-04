@@ -237,11 +237,13 @@ in it.
   the material again. A grain given is drawn on the stock's underside in the
   view, faint lines along it, with the stock's outline, under the part and
   the paths where it is in nothing's way: a part's floor over it hides it,
-  however thin. No path depends on any of
-  it, so a change works nothing out again: the setup is out of date, and made
-  again it keeps every operation's path and reads it anew, so playback's
-  Info tab, *Colour by chip*, the Analyze tab and the checks, CC238 and the
-  walls against the grain, CC240, follow the new material.
+  however thin. Only a grain finish's path depends on any of it, on the
+  grain, which it lays its lines along: a change works out again a grain
+  finish where the grain turned, and every operation after it, and nothing
+  else. The setup is out of date, and made again it keeps every other
+  operation's path and reads it anew, so playback's Info tab, *Colour by
+  chip*, the Analyze tab and the checks, CC238 and the walls against the
+  grain, CC240, follow the new material.
 - **Setup**, on tabs:
   - *Parts*: cards for the models and stocks it includes, each with a remove
     button; a model taken out takes its picks in the setup with it, as

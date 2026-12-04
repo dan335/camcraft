@@ -1154,6 +1154,85 @@ fn a_material_changed_reads_the_run_again_keeping_every_path() {
     }
 }
 
+/// A grain finish lays its lines along the stock's grain, so its passes
+/// depend on the grain, where no other operation's do. The grain turned on a
+/// generated job, the run made again as the app makes it keeps the roughing,
+/// which does not read it, and works the grain finish out again along the new
+/// grain: it is the run worked out afresh, and not the old one.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn the_grain_turned_lays_a_grain_finish_again() {
+    use camcraft_core::job::{GRAIN_FINISH, Grain, GrainAxis, HolderMode, Material, MaterialKind};
+    use camcraft_core::run::Made;
+    use camcraft_core::threads::Threads;
+    use camcraft_session::{LaidOut, load_models, models_of, run_setup_watched};
+    let (mut doc, dir) = quick_example();
+    let finish = &mut doc.job.setups[0].operations[1];
+    finish.strategy = StrategySpec::named(GRAIN_FINISH).unwrap();
+    finish.passes.holder.mode = HolderMode::Off;
+    doc.job.stocks[0].material = Some(Material {
+        grain: Some(Grain::Along(GrainAxis::X)),
+        ..Material::of(MaterialKind::Hardwood)
+    });
+    let seq = start(&mut doc, "top");
+    doc.finished(seq, ran_zero(&doc.job, &dir));
+    let paths = |ran: &Ran| -> Vec<_> {
+        ran.result
+            .operations
+            .iter()
+            .map(|o| o.path.as_ref().clone())
+            .collect()
+    };
+    let along_x = paths(&doc.setups["top"].ran.as_ref().unwrap().ran);
+    assert!(!along_x[1].moves().is_empty(), "the grain finish cut");
+
+    if let Some(m) = doc.job.stocks[0].material.as_mut() {
+        m.grain = Some(Grain::Along(GrainAxis::Y));
+    }
+    doc.invalidate_changed_operations();
+    assert_eq!(doc.status("top"), Status::Stale);
+    let plans = doc.plans(0, None);
+    assert!(matches!(plans[0], Plan::Keep(_)), "the roughing kept");
+    assert!(
+        !matches!(plans[1], Plan::Keep(_) | Plan::Relink(_)),
+        "the grain finish laid again: {:?}",
+        plans[1]
+    );
+    let loaded = load_models(&doc.job, &dir, &[0]).unwrap();
+    let control = Control::new(plans.len());
+    let seq = doc.started("top", control.clone(), &plans);
+    let ran = run_setup_watched(
+        &doc.job,
+        0,
+        doc.job.first_machine(0),
+        &models_of(&loaded),
+        &plans,
+        LaidOut::Nothing,
+        &control,
+        &Threads::all().unwrap(),
+        &mut |_| {},
+    )
+    .unwrap();
+    assert_eq!(ran.result.operations[0].made, Made::Kept);
+    assert_eq!(ran.result.operations[1].made, Made::Generated);
+    let scene = Scene::build(
+        &doc.job,
+        &doc.job.setups[0],
+        doc.job.first_machine(0),
+        &ran.result,
+    );
+    doc.finished(seq, Ok((ran, scene)));
+    assert_ne!(doc.status("top"), Status::Stale);
+    let along_y = paths(&doc.setups["top"].ran.as_ref().unwrap().ran);
+    let afresh = paths(&crate::test_jobs::run_setup_zero(&doc.job, &dir));
+    assert_eq!(along_y, afresh, "the run worked out afresh");
+    assert_eq!(along_y[0], along_x[0], "the roughing as it was");
+    assert_ne!(
+        along_y[1], along_x[1],
+        "the grain finish along the new grain"
+    );
+}
+
 fn ops_of(doc: &Document, setup: &str) -> usize {
     doc.setups[setup]
         .ran

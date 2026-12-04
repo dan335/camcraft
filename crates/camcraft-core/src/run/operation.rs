@@ -132,8 +132,8 @@ pub(super) struct Work<'a> {
     pub(super) generated_for: Option<&'a Machine>,
     /// A unit vector along the setup's stock's grain in the setup's level,
     /// where the stock gives one and the setup looks down on its top or its
-    /// bottom: what a grain finish cuts along.
-    pub(super) grain: Option<DVec2>,
+    /// bottom: read only through [`Work::grain`].
+    pub(super) stock_grain: Option<DVec2>,
 }
 
 /// Whether the machine an operation is generated for can change its moves,
@@ -161,6 +161,22 @@ pub fn machine_shapes(op: &Operation) -> bool {
                 ..
             }
         )
+}
+
+/// Whether the grain of the stock an operation cuts can change its moves:
+/// a grain finish lays its lines along it ([decision 0067]), and no other
+/// operation's moves read it. What is read of every operation's moves does,
+/// the walls cut against it (CC240), so a run made again after the grain
+/// turned keeps every other operation's paths, before the first this holds
+/// of, and reads them anew ([decision 0061]).
+///
+/// The moves read the grain only through [`Work::grain`], which gives it
+/// only where this holds.
+///
+/// [decision 0067]: ../../../../docs/decisions/0067-grain-finish.md
+/// [decision 0061]: ../../../../docs/decisions/0061-what-the-stock-is-made-of.md
+pub fn grain_shapes(op: &Operation) -> bool {
+    matches!(op.strategy, StrategySpec::GrainFinish { .. })
 }
 
 /// Whether what `shapes` says can change an operation's moves (as
@@ -198,6 +214,12 @@ impl<'a> Work<'a> {
     /// it: the rest of the tool, watched for meeting the material.
     fn held_on(&self) -> Option<&'a Machine> {
         self.generated_for
+    }
+
+    /// The grain as the operation's moves may read it: along the stock's,
+    /// where they follow it ([`grain_shapes`]); else none.
+    fn grain(&self) -> Option<DVec2> {
+        self.stock_grain.filter(|_| grain_shapes(self.op))
     }
 
     /// Its tool held over the part as it meets it, to drop onto it.

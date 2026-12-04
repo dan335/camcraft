@@ -106,6 +106,12 @@ the same notes at more length.
   another, whose sweep along the paths is most of the work. No program
   changes.
   ([decision 0075](docs/decisions/0075-nc-programs.md), amended)
+- **Turning a stock's grain lays a grain finish again.** A change to what a
+  stock is made of was taken to move no path, so a grain finish made again
+  after its stock's grain was turned kept its lines along the old grain. Now
+  the grain finish, and every operation after it, is worked out again when
+  the grain changes; every other operation is kept and read anew, as before.
+  ([decision 0061](docs/decisions/0061-what-the-stock-is-made-of.md), amended)
 - **The documents are up to date, and say that programs have been cut on a
   machine.** Since 2026-12-01 the owner has cut wood with camcraft's programs
   on his own hobby router, which has a Masso controller; the README, the

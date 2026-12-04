@@ -524,6 +524,14 @@ impl Job {
         self.stocks.iter().find(|s| s.name == name)
     }
 
+    /// Which way the grain of `setup`'s stock runs, in the stock's XY, where
+    /// its first stock says (a setup's stocks all say the same material):
+    /// what a grain finish lays its lines along, and walls are read against.
+    pub fn grain_of(&self, setup: &Setup) -> Option<Grain> {
+        let stock = self.stock(setup.stocks.first()?)?;
+        stock.material?.grain
+    }
+
     /// Every model setup `index` needs loaded: its own, and those its stocks are
     /// built around. Each once, in the job's order.
     pub fn models_for(&self, index: usize) -> Vec<&ModelDef> {

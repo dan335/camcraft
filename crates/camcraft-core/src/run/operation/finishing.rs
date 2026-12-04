@@ -255,7 +255,7 @@ pub(super) fn grain_paths(
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
     let (job, op) = (work.job, work.op);
-    let Some(grain) = work.grain else {
+    let Some(grain) = work.grain() else {
         let report = crate::strategy::grain_finish::GrainFinishReport {
             refused: Some(Refused::NoGrain),
             ..Default::default()

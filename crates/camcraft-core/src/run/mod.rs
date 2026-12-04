@@ -113,7 +113,7 @@ pub use error::RunError;
 pub use fine::{FINE_CELLS, read_finely};
 pub use gouge::{Gouges, Incursion, gouges};
 pub use meant::{Declared, MeantPart, declared};
-pub use operation::{Planned, machine_shapes, reaches_passes, reaches_paths};
+pub use operation::{Planned, grain_shapes, machine_shapes, reaches_passes, reaches_paths};
 pub use result::{
     Contact, Kept, Made, OperationResult, Plan, Progress, SetupResult, Stage, StrategyDetail,
 };
@@ -376,12 +376,8 @@ pub fn run_prepared_planned(
         heights: &ctx,
         machine,
         // The grain lies in the stock's XY, turned as the setup turns it.
-        grain: setup
-            .stocks
-            .first()
-            .and_then(|name| job.stock(name))
-            .and_then(|stock| stock.material)
-            .and_then(|m| m.grain)
+        grain: job
+            .grain_of(setup)
             .and_then(|g| prepared.frame.level(g.direction())),
         threads,
     };
@@ -535,7 +531,7 @@ impl<'a> Shared<'a> {
             blocks: self.blocks,
             watch,
             generated_for: self.machine,
-            grain: self.grain,
+            stock_grain: self.grain,
         }
     }
 
