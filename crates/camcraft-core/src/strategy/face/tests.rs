@@ -177,11 +177,11 @@ fn farthest_uncut(path: &Toolpath, (lo, hi): (DVec2, DVec2)) -> f64 {
 }
 
 /// Every point of the area is within the tool's radius of a cut, at any
-/// angle and with passes as far apart as the tool is wide, where the
-/// extension clears the tool; with a shorter one, at an angle, the tool
-/// leaves no more than its passes cut one way do, each run the full
-/// extension; and no pass turns before the tool's centre is off the area.
-/// The same on areas padded unequally, held back on one side.
+/// angle, with any extension, nought among them, and with passes as far
+/// apart as the tool is wide, cut both ways and one way; no pass turns before
+/// the tool's centre is off the area; and nothing goes further off it than
+/// the extension, or half the spacing where that is more, a turn needing that
+/// much room. The same on areas padded unequally, held back on one side.
 #[test]
 fn every_point_is_cut_at_any_angle() {
     let footprint = (dvec2(0.0, 0.0), dvec2(40.0, 25.0));
@@ -218,21 +218,33 @@ fn every_point_is_cut_at_any_angle() {
                         extension,
                         ..params()
                     };
-                    let (path, _) = face(&p).unwrap();
-                    let worst = farthest_uncut(&path, area);
+                    let (path, report) = face(&p).unwrap();
                     let one_way = FaceParams {
                         direction: FaceDirection::Climb,
                         ..p
                     };
-                    let before = farthest_uncut(&face(&one_way).unwrap().0, area);
-                    if worst > p.radius.max(before) + 1e-9 {
-                        missed.push(format!(
-                            "{area:?} {angle}° stepover {stepover} extension {extension}: \
-                         {worst:.3} from a cut, one way {before:.3}"
-                        ));
-                    }
-                    if extension >= p.radius || angle % 90.0 == 0.0 {
-                        assert!(before <= p.radius + 1e-9, "{angle}° {stepover} {extension}");
+                    let say =
+                        format!("{area:?} {angle}° stepover {stepover} extension {extension}");
+                    let spacing = {
+                        let (_, v) = frame(p.angle);
+                        let across =
+                            [lo, hi, dvec2(lo.x, hi.y), dvec2(hi.x, lo.y)].map(|c| c.dot(v));
+                        let most = across.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+                        let least = across.iter().copied().fold(f64::INFINITY, f64::min);
+                        let gaps = u32::try_from(report.rings - 1).unwrap();
+                        (most - least) / f64::from(gaps)
+                    };
+                    let room = extension.max(spacing / 2.0);
+                    for (how, path) in [
+                        ("both ways", &path),
+                        ("one way", &face(&one_way).unwrap().0),
+                    ] {
+                        let worst = farthest_uncut(path, area);
+                        if worst > p.radius + 1e-9 {
+                            missed.push(format!("{say} {how}: {worst:.3} from a cut"));
+                        }
+                        let farthest = farthest_off(path, area);
+                        assert!(farthest <= room + 1e-6, "{say} {how}: {farthest:.3} off");
                     }
                     for (from, to, _) in turns(&path) {
                         for end in [from, to] {
@@ -252,6 +264,112 @@ fn every_point_is_cut_at_any_angle() {
         "points left uncut:\n{}",
         missed.join("\n")
     );
+}
+
+/// The stock left by `path`, a block 3 mm over the faced level standing well
+/// past `area` all round, cut by a flat of radius `r`: each pass the linker
+/// would bring the tool to is come down onto from above, so only the cutting
+/// moves cut.
+fn cut_stock(path: &Toolpath, (lo, hi): (DVec2, DVec2), r: f64) -> camcraft_sim::stock::Stock {
+    use crate::cutter::allowance::{Allowance, EffectiveTool};
+    use crate::cutter::tool::Flat;
+    use crate::path::simadapt::sim_move;
+    use camcraft_sim::stock::{MoveClass, SimMove, Stock};
+    let margin = DVec2::splat(3.0 * r + 12.0);
+    let mut stock = Stock::block(lo - margin, hi + margin, 3.0, -5.0, 0.2).unwrap();
+    let above = |p: DVec3| SimMove {
+        to: dvec3(p.x, p.y, 20.0),
+        class: MoveClass::Rapid,
+        arc: None,
+    };
+    let mut moves = Vec::new();
+    let mut here: Option<DVec3> = None;
+    for m in path.moves() {
+        if m.role == MoveRole::Link {
+            moves.extend(here.map(above));
+            moves.push(above(m.to));
+            moves.push(SimMove {
+                to: m.to,
+                class: MoveClass::MayCut,
+                arc: None,
+            });
+        } else {
+            moves.push(sim_move(m));
+        }
+        here = Some(m.to);
+    }
+    let tool = EffectiveTool::new(&Flat::new(r).unwrap(), Allowance::none()).unwrap();
+    stock.apply(&moves, &tool);
+    stock
+}
+
+/// Cut from simulated stock, nothing of the faced area is left standing above
+/// the faced level, at any angle, with no extension, a short one or one that
+/// clears the tool, cut both ways and one way, on areas padded unequally too:
+/// every column of the stock more than a cell inside the area is down to the
+/// level.
+#[test]
+fn nothing_of_the_area_is_left_standing() {
+    let footprint = (dvec2(0.0, 0.0), dvec2(40.0, 25.0));
+    let padded = faced_area(
+        footprint,
+        2.0,
+        &Padding {
+            left: -8.0,
+            back: 6.0,
+            ..Padding::default()
+        },
+    )
+    .unwrap();
+    let mut left = Vec::new();
+    for area in [footprint, padded] {
+        let (lo, hi) = area;
+        for angle in [0.0, 20.0, 30.0, 45.0, 70.0, 90.0, 135.0] {
+            // Passes the whole tool's width apart leave a line of no width
+            // between them, which a column standing on it reads either way:
+            // the widest here is a little less.
+            for stepover in [6.0, 9.0, 9.9] {
+                for extension in [0.0, 1.0, 2.5, 5.05] {
+                    for direction in [FaceDirection::BothWays, FaceDirection::Climb] {
+                        let p = FaceParams {
+                            area,
+                            angle: f64::to_radians(angle),
+                            stepover,
+                            extension,
+                            direction,
+                            ..params()
+                        };
+                        let stock = cut_stock(&face(&p).unwrap().0, area, p.radius);
+                        let field = stock.field();
+                        let inside = DVec2::splat(field.pitch());
+                        let (mut columns, mut tallest) = (0u32, 0.0f64);
+                        for iy in 0..field.ny() {
+                            for ix in 0..field.nx() {
+                                let (Some(q), Some(h)) =
+                                    (field.position(ix, iy), field.get(ix, iy))
+                                else {
+                                    continue;
+                                };
+                                let within =
+                                    q.cmpgt(lo + inside).all() && q.cmplt(hi - inside).all();
+                                if within && h > 1e-3 {
+                                    columns += 1;
+                                    tallest = tallest.max(h);
+                                }
+                            }
+                        }
+                        if columns > 0 {
+                            left.push(format!(
+                                "{area:?} {angle}° stepover {stepover} extension {extension} \
+                                 {direction:?}: {columns} column(s) left, up to {tallest:.3} mm"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(left.is_empty(), "left standing:\n{}", left.join("\n"));
 }
 
 /// The held sides of `area` as segments of its edge, with the way out of it.
@@ -597,9 +715,33 @@ fn one_way_passes_all_go_the_same_way() {
     }
 }
 
+/// How far `q` is off `area`, along X or Y, whichever is more: nought or less
+/// on it.
+fn off((lo, hi): (DVec2, DVec2), q: DVec2) -> f64 {
+    (lo.x - q.x).max(q.x - hi.x).max(lo.y - q.y).max(q.y - hi.y)
+}
+
+/// The farthest the cutting moves of `path` take the tool's centre off
+/// `area`, arcs sampled finely.
+fn farthest_off(path: &Toolpath, area: (DVec2, DVec2)) -> f64 {
+    with_starts(path)
+        .into_iter()
+        .filter(|(_, m)| m.role == MoveRole::Cut)
+        .flat_map(|(from, m)| {
+            (0..=64).map(move |k| match m.kind {
+                MoveKind::Linear => from.lerp(m.to, f64::from(k) / 64.0),
+                MoveKind::Arc(arc) => arc.point_at(from, m.to, f64::from(k) / 64.0),
+            })
+        })
+        .map(|q| off(area, q.truncate()))
+        .fold(f64::NEG_INFINITY, f64::max)
+}
+
 /// At an angle, the tool comes and goes the extension off the area, clear of
-/// it; two passes turning into each other end level, and the turn takes the
-/// tool's centre off the area; and the passes reach its far corners.
+/// it; the turns take the tool's centre off the area and no further off it
+/// than the extension, the passes ending where each is done and the turn
+/// running along the extension between them; and the passes reach its far
+/// corners.
 #[test]
 fn angled_passes_run_off_the_area() {
     let p = FaceParams {
@@ -613,15 +755,15 @@ fn angled_passes_run_off_the_area() {
     for m in [moves.first().unwrap(), moves.last().unwrap()] {
         assert!(!inside(m.to), "{} is on the stock", m.to);
     }
-    let (u, _) = frame(p.angle);
     let on = |q: DVec3| q.x > 0.0 && q.x < 100.0 && q.y > 0.0 && q.y < 50.0;
     let all = turns(&path);
     assert!(!all.is_empty());
     for (from, to, arc) in all {
-        assert!((from - to).truncate().dot(u).abs() < 1e-9, "{from} {to}");
         let far = arc.point_at(from, to, 0.5);
         assert!(!on(far), "{far} turns on the stock");
     }
+    let farthest = farthest_off(&path, p.area);
+    assert!((farthest - p.extension).abs() < 1e-6, "{farthest}");
     let (_, v) = frame(p.angle);
     let across: Vec<f64> = cuts(&path).iter().map(|q| q.truncate().dot(v)).collect();
     let most = across.iter().copied().fold(f64::NEG_INFINITY, f64::max);

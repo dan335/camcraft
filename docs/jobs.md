@@ -509,17 +509,21 @@ from X (0), spaced
 evenly no more than the stepover apart, the outermost with the tool's centre
 on the area's edges. The tool comes onto each level, and leaves it, with its
 centre `pass_extension` off the area (left out, the tool's radius; a new one
-starts with half the tool and the tolerance, just clear). `direction =
-"both-ways"` (the default) goes back and forth without lifting, turning from
-the end of each pass into the next along a half circle at the cutting feed,
-its diameter the distance between them, whose farthest point is the pass
-extension off the area: the passes end half their spacing short of that, and
-never inside the area, so where the extension is less than half the spacing
-they end on its edge and the turn goes half the spacing past it; at an angle,
-never before every point of the strip a pass cuts is within the tool's
-radius of it. `"climb"` or `"conventional"` cuts every pass one
-way, each run the full extension off at both ends, the linker bringing the
-tool back between
+starts with half the tool and the tolerance, just clear). No end of any pass
+comes before every point of the strip it cuts, half the spacing either side
+of it, is within the tool's radius of it: at an angle, with an extension
+shorter than the radius, a pass runs on past the extension as far as that
+needs. `direction = "both-ways"` (the default) goes back and forth without
+lifting, turning from the end of each pass into the next at the cutting
+feed, no further off the area than the pass extension, or half the spacing
+where that is more; the passes end no nearer than half their spacing short
+of that, and never inside the area. Along X or Y the turn is a half circle,
+its diameter the distance between the passes; at an angle, where the two
+passes reach their places at different points, it is two arcs of one radius
+and a straight along the extension between them, the radius the most that
+lets each pass end at its place. `"climb"` or `"conventional"` cuts every
+pass one way, each run the full extension off at both ends, the linker
+bringing the tool back between
 ([decision 0076](decisions/0076-facing-turns-along-a-half-circle.md)).
 
 **Bore and circular**

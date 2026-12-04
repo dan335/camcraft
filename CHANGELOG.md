@@ -6,6 +6,29 @@ the same notes at more length.
 
 ## Unreleased
 
+- **Facing at an angle with a short pass extension leaves nothing uncut.**
+  A pass at an angle cuts a strip whose far side runs on past where the
+  pass's own line leaves the faced area; with an extension shorter than the
+  tool's radius, the first and last pass of each level, and every pass cut
+  one way, ended before the tool had reached all of it, and left small
+  patches at the edges (on a 110 × 70 mm area, a 6 mm flat at 20° cut one
+  way with no extension left 4.4 mm², a point 3.3 mm from any cut). Every
+  end of every pass now runs on at least as far as its strip needs. Facings
+  at an angle with an extension under the radius post another program;
+  with the extension of a new facing, half the tool and the tolerance,
+  nothing changes.
+- **Facing both ways at an angle turns no further off the stock than the
+  pass extension.** At an angle the half circle between passes made the
+  shorter of two passes run on to be level with the longer, and stood up to
+  2 mm further off the stock than asked, in air at the cutting feed (5.1 mm
+  at 30° against 3.05). Where the two passes end at different places the
+  turn is now an arc out of the one, a straight along the extension and an
+  arc into the other: on the same area it is 3.05 mm off on every side at
+  20°, 30° and 45°, the path 2 to 3% shorter and the predicted time 2 s
+  less. Along X or Y the turn is the half circle it was, and the program the
+  same. The turns at an angle are tighter, and the tool is engaged up to
+  3° more at their ends ([decision 0076](docs/decisions/0076-facing-turns-along-a-half-circle.md)).
+  Facings at an angle cut both ways post another program.
 - **The documents are up to date, and say that programs have been cut on a
   machine.** Since 2026-12-01 the owner has cut wood with camcraft's programs
   on his own hobby router, which has a Masso controller; the README, the

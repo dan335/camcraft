@@ -21,9 +21,10 @@
 //! - The passes span the area a radius in from each held side, so one running
 //!   along a held side is a radius in from it, and each is cut off where it
 //!   comes a radius from a held side it crosses.
-//! - Two neighbours that end on a held side, or whose half circle or level
-//!   ends would cross one, are joined straight across, which stays where the
-//!   centre may go as that is convex: along a held side, that cuts its edge.
+//! - Two neighbours that end on a held side, or whose turn would cross one,
+//!   each run on as far as they may and are joined straight across, which
+//!   stays where the centre may go as that is convex: along a held side, that
+//!   cuts its edge.
 //!   Joined so only every other gap between passes, a held side the passes
 //!   cross is then cut along, a radius in from it, end to end, past each free
 //!   side it meets by the extension: without it a cusp is left between passes
@@ -47,28 +48,41 @@
 //! off the area: at its default, half the tool and the tolerance, the tool
 //! enters and leaves just clear of the stock, at any angle.
 //!
+//! One rule holds for every end of every pass, at a turn or not: no pass ends
+//! before it is done, off the area and every point of its strip, the half
+//! spacing either side of it, within the tool's radius of it. Along X or Y a
+//! pass on the edge has cut its strip. At an angle the strip runs on past
+//! where the pass's own line leaves the area, so a pass ended there, as one
+//! with no extension would be, leaves the far side of its strip; it runs on
+//! as far as that needs, whatever the extension.
+//!
 //! # Direction, and the turns
 //!
 //! Both ways by default: back and forth without lifting. Climb or conventional
 //! cut every pass the same way, and the linker brings the tool back between
 //! them. Each level starts from the side the one above finished on.
 //!
-//! Both ways, the tool turns from the end of one pass into the next along a
-//! half circle, tangent to both, its diameter the distance between them,
-//! bulging away from the stock, at the cutting feed. The rule for where it
-//! turns: the turn's farthest point is the pass extension off the area, so the
-//! two passes end half their spacing short of it (where the area is grown by
-//! the extension less half the spacing), and never inside the area, so where
-//! the extension is less than half the spacing they end on its edge and the
-//! turn reaches half the spacing off it. Along X or Y a pass on the edge has
-//! cut its strip, the half spacing either side of it. At an angle the strip
-//! runs on past where the pass's own line leaves the area, so no pass ends
-//! before every point of its strip is within the tool's radius of it, and
-//! every point of the area is still cut. Two neighbours reach their places
-//! at different points: the turn starts where the one that reaches farther
-//! does, the other run on along its own line to be level with it. The first
-//! pass of a level starts, and its last ends, the full extension off the
-//! area, where the tool comes and goes, as every pass cut one way does.
+//! Both ways, the tool turns from the end of one pass into the next at the
+//! cutting feed, tangent to both, bulging away from the stock, and no further
+//! off the area than the pass extension, or half the passes' spacing where
+//! that is more, a turn needing that much room. Each pass ends no nearer the
+//! area than half the spacing short of that reach, nor before it is done.
+//! Along X or Y the turn is a half circle, its diameter the distance between
+//! the passes, its farthest point the reach off the area, the two passes
+//! ending level, half their spacing short of it. At an angle two neighbours
+//! reach those places at different points along their lines, and a half
+//! circle, which needs its ends level, would carry the shorter on past its
+//! place and stand off the area by up to half the spacing more than asked. So
+//! the turn is two arcs of one radius, out of the one pass and into the
+//! other, and the straight between them: each arc's centre is kept to the
+//! area grown by the reach less the radius, so the straight runs along the
+//! reach, square to the side the passes leave by, and each pass ends where
+//! its arc needs it to. The radius is the most, up to half the spacing, that
+//! leaves neither pass ending nearer than its place; at half the spacing the
+//! two arcs are the half circle.
+//! The first pass of a level starts, and its last ends, the full extension
+//! off the area, where the tool comes and goes, as every pass cut one way
+//! does.
 
 use std::f64::consts::PI;
 
@@ -291,19 +305,12 @@ impl Keep {
         (a <= b + 1e-9).then_some((a, b.max(a)))
     }
 
-    /// Whether the half circle about `centre` of `radius`, bulging towards the
-    /// unit `ahead`, stays where the centre may go.
-    fn holds_half_circle(&self, centre: DVec2, radius: f64, ahead: DVec2) -> bool {
-        // The farthest the half disc's directions reach along each axis: all
-        // the way where the axis is on the bulging side, else only as far as
-        // its two ends, square to `ahead`.
-        let reach = |towards: f64, square: f64| if towards >= 0.0 { 1.0 } else { square.abs() };
-        let (most_x, least_x) = (reach(ahead.x, ahead.y), reach(-ahead.x, ahead.y));
-        let (most_y, least_y) = (reach(ahead.y, ahead.x), reach(-ahead.y, ahead.x));
-        centre.x - radius * least_x >= self.lo.x - 1e-9
-            && centre.x + radius * most_x <= self.hi.x + 1e-9
-            && centre.y - radius * least_y >= self.lo.y - 1e-9
-            && centre.y + radius * most_y <= self.hi.y + 1e-9
+    /// Whether the box `(lo, hi)` lies where the centre may go.
+    fn holds(&self, (lo, hi): (DVec2, DVec2)) -> bool {
+        lo.x >= self.lo.x - 1e-9
+            && hi.x <= self.hi.x + 1e-9
+            && lo.y >= self.lo.y - 1e-9
+            && hi.y <= self.hi.y + 1e-9
     }
 }
 
@@ -355,6 +362,11 @@ pub fn face(params: &FaceParams) -> Result<(Toolpath, PlanarReport), StrategyErr
 
     let (u, v) = frame(params.angle);
     let keep = Keep::of(params);
+    let turning = Turning {
+        area: params.area,
+        extension: params.extension,
+        frame: (u, v),
+    };
     let point = |along: f64, line: &Line| u * along + v * line.across;
     let both_ways = params.direction == FaceDirection::BothWays;
     let edges = edges(params, &keep, u);
@@ -395,7 +407,7 @@ pub fn face(params: &FaceParams) -> Result<(Toolpath, PlanarReport), StrategyErr
             // Both ways, a pass ends where it joins the next; the last of a
             // level, and every pass cut one way, runs on the full extension,
             // or as far as a held side lets it.
-            let join = next.map(|next| join(line, next, forward, &keep, (u, v)));
+            let join = next.map(|next| join(line, next, forward, &keep, &turning));
             let end = join.map_or(free_end, |j| j.end);
             // Unless the pass before joined this one, the linker brings the
             // tool: onto each level, and to every pass cut one way.
@@ -413,23 +425,46 @@ pub fn face(params: &FaceParams) -> Result<(Toolpath, PlanarReport), StrategyErr
                 continue;
             };
             let onto = at(point(join.next_start, next), z);
-            if join.round {
-                // A half circle from this pass's end to the next one's start,
-                // tangent to both, bulging on the way this pass went.
-                let ahead = if forward { u } else { -u };
-                let over = v * (next.across - line.across);
-                let sweep = if ahead.perp_dot(over) > 0.0 { PI } else { -PI };
-                let centre = u * end + v * (line.across + next.across) / 2.0;
-                let arc = Arc {
-                    centre: at(centre, z),
-                    axis: DVec3::Z,
-                    sweep,
-                };
-                path.arc_to(onto, arc, MoveRole::Cut, params.feed)?;
-            } else {
-                // Straight across, where the centre may go: along a held side
-                // a radius in from it, cutting its edge clean.
-                path.feed_to(onto, MoveRole::Cut, params.feed)?;
+            match join.round {
+                Some(Round::Half) => {
+                    // A half circle from this pass's end to the next one's
+                    // start, level with it, tangent to both, bulging on the
+                    // way this pass went.
+                    let ahead = if forward { u } else { -u };
+                    let over = v * (next.across - line.across);
+                    let sweep = if ahead.perp_dot(over) > 0.0 { PI } else { -PI };
+                    let centre = u * end + v * (line.across + next.across) / 2.0;
+                    let arc = Arc {
+                        centre: at(centre, z),
+                        axis: DVec3::Z,
+                        sweep,
+                    };
+                    path.arc_to(onto, arc, MoveRole::Cut, params.feed)?;
+                }
+                Some(Round::Along(turn)) => {
+                    // Out of this pass along an arc, straight along the
+                    // extension, and into the next along another.
+                    let (centre, sweep) = turn.out;
+                    let out = Arc {
+                        centre: at(centre, z),
+                        axis: DVec3::Z,
+                        sweep,
+                    };
+                    path.arc_to(at(turn.along.0, z), out, MoveRole::Cut, params.feed)?;
+                    path.feed_to(at(turn.along.1, z), MoveRole::Cut, params.feed)?;
+                    let (centre, sweep) = turn.into;
+                    let into = Arc {
+                        centre: at(centre, z),
+                        axis: DVec3::Z,
+                        sweep,
+                    };
+                    path.arc_to(onto, into, MoveRole::Cut, params.feed)?;
+                }
+                None => {
+                    // Straight across, where the centre may go: along a held
+                    // side a radius in from it, cutting its edge clean.
+                    path.feed_to(onto, MoveRole::Cut, params.feed)?;
+                }
             }
         }
         // Each held side the passes cross, cut along a radius in from it, so
@@ -467,57 +502,224 @@ fn level_start(lines: &[Line], ascending: bool, forward: bool) -> (bool, bool) {
 }
 
 /// How a pass joins the next: where along it the pass ends, where along the
-/// next it starts, and whether along a half circle.
+/// next it starts, and the turn between, `None` straight across.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Join {
     end: f64,
     next_start: f64,
-    round: bool,
+    round: Option<Round>,
+}
+
+/// A round turn from one pass into the next.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Round {
+    /// One half circle, the two ends level, its diameter their spacing.
+    Half,
+    /// Two arcs and the straight between them.
+    Along(Along),
+}
+
+/// A turn out of a pass along an arc, straight on, and into the next along
+/// another arc of the same radius and the same hand.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Along {
+    /// The first arc's centre and sweep, from the pass's end.
+    out: (DVec2, f64),
+    /// Where the straight starts and ends.
+    along: (DVec2, DVec2),
+    /// The second arc's centre and sweep, to the next pass's start.
+    into: (DVec2, f64),
+}
+
+/// What a turn is fitted to: the faced area, the pass extension and the
+/// passes' frame.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Turning {
+    area: (DVec2, DVec2),
+    extension: f64,
+    frame: (DVec2, DVec2),
+}
+
+/// The four corners of `area` grown by `grow` all round, anticlockwise.
+fn ring((lo, hi): (DVec2, DVec2), grow: f64) -> [DVec2; 4] {
+    let (lo, hi) = (lo - DVec2::splat(grow), hi + DVec2::splat(grow));
+    [
+        dvec2(lo.x, lo.y),
+        dvec2(hi.x, lo.y),
+        dvec2(hi.x, hi.y),
+        dvec2(lo.x, hi.y),
+    ]
 }
 
 /// How a pass going +u when `forward`, else −u, joins `next`. Where neither
-/// ends on a held side, along a half circle where both are level with the one
-/// of the two that reaches farther that way ([`Line::turn`]), where that and
-/// the half circle stay where the centre may go; otherwise each ends where it
-/// may and the tool goes straight across, which stays there too, as it is
-/// convex.
-fn join(line: &Line, next: &Line, forward: bool, keep: &Keep, (u, v): (DVec2, DVec2)) -> Join {
-    let (own, theirs, held) = if forward {
-        (
-            line.turn.1,
-            next.turn.1,
-            line.turn_held.1 || next.turn_held.1,
-        )
+/// ends on a held side, round ([`round`]), where the turn stays where the
+/// centre may go; otherwise each runs on as far as it may, the full extension
+/// or to a held side, and the tool goes straight across, which stays there
+/// too, as it is convex.
+fn join(line: &Line, next: &Line, forward: bool, keep: &Keep, turning: &Turning) -> Join {
+    let end = |l: &Line| if forward { l.reach.1 } else { l.reach.0 };
+    let held = if forward {
+        line.turn_held.1 || next.turn_held.1
     } else {
-        (
-            line.turn.0,
-            next.turn.0,
-            line.turn_held.0 || next.turn_held.0,
-        )
+        line.turn_held.0 || next.turn_held.0
     };
-    if !held {
-        let level = if forward {
-            own.max(theirs)
-        } else {
-            own.min(theirs)
-        };
-        let on = |l: &Line| level >= l.keep.0 - 1e-9 && level <= l.keep.1 + 1e-9;
-        let centre = u * level + v * (line.across + next.across) / 2.0;
-        let radius = (next.across - line.across).abs() / 2.0;
-        let ahead = if forward { u } else { -u };
-        if on(line) && on(next) && keep.holds_half_circle(centre, radius, ahead) {
+    if !held && let Some(turn) = round(line, next, forward, turning) {
+        let on = |l: &Line, at: f64| at >= l.keep.0 - 1e-9 && at <= l.keep.1 + 1e-9;
+        if on(line, turn.end) && on(next, turn.next_start) && keep.holds(turn.bounds) {
             return Join {
-                end: level,
-                next_start: level,
-                round: true,
+                end: turn.end,
+                next_start: turn.next_start,
+                round: Some(turn.round),
             };
         }
     }
     Join {
-        end: own,
-        next_start: theirs,
-        round: false,
+        end: end(line),
+        next_start: end(next),
+        round: None,
     }
+}
+
+/// A round turn worked out: where it leaves the one pass and meets the next,
+/// along u, its shape, and the box it lies in.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Turn {
+    end: f64,
+    next_start: f64,
+    round: Round,
+    bounds: (DVec2, DVec2),
+}
+
+/// The round turn from `line`, going +u when `forward`, else −u, into `next`:
+/// tangent to both, all of it within the reach of the turns off the area, and
+/// each pass ended no nearer than its [`Line::turn`].
+///
+/// The reach is the pass extension, or half the passes' spacing where that is
+/// more, a turn needing that much room. The turn is two arcs of one radius,
+/// one out of each pass, and the straight between them; each arc's centre is
+/// kept to the area grown by the reach less the radius, so the whole turn
+/// stays within the reach, and each pass ends where its arc's centre comes to
+/// that: the straight then runs along the reach, square to the side of the
+/// area the passes leave by, at any angle. The radius is the most, up to half
+/// the spacing, that leaves each pass ended no nearer than its turn place. At
+/// half the spacing both centres are the one point, on the line midway
+/// between, and the turn is one half circle with its ends level, as along X
+/// or Y; at an angle two neighbours' places are not level and ask for a
+/// smaller one. `None` where none will do, which the area's shape does not
+/// allow.
+fn round(line: &Line, next: &Line, forward: bool, turning: &Turning) -> Option<Turn> {
+    let (u, v) = turning.frame;
+    let spacing = next.across - line.across;
+    let half = spacing.abs() / 2.0;
+    // Across, the way from this pass to the next.
+    let side = spacing.signum();
+    let reach = turning.extension.max(half);
+    let (done, done_next) = if forward {
+        (line.turn.1, next.turn.1)
+    } else {
+        (line.turn.0, next.turn.0)
+    };
+    let beyond = |at: f64, done: f64| {
+        if forward {
+            at >= done - 1e-9
+        } else {
+            at <= done + 1e-9
+        }
+    };
+    // Where along u each arc's centre, `across` from the line, meets the area
+    // grown by the reach less the radius, `radius` or, `None`, half the
+    // spacing, both centres then on the line midway; `None` where that is
+    // short of where either pass may end.
+    let places = |radius: Option<f64>| {
+        let grown = ring(turning.area, reach - radius.unwrap_or(half));
+        let at = |across: f64| {
+            crossing(&grown, u, v, across).map(|(lo, hi)| if forward { hi } else { lo })
+        };
+        let (a, b) = match radius {
+            None => {
+                let middle = at((line.across + next.across) / 2.0)?;
+                (middle, middle)
+            }
+            Some(radius) => (
+                at(line.across + side * radius)?,
+                at(next.across - side * radius)?,
+            ),
+        };
+        (beyond(a, done) && beyond(b, done_next)).then_some((a, b))
+    };
+    let ahead = if forward { u } else { -u };
+    let w = v * side;
+    // Turning to the side of `w`: anticlockwise where that is on the left.
+    let hand = if ahead.perp_dot(w) > 0.0 { 1.0 } else { -1.0 };
+    if let Some((level, _)) = places(None) {
+        let centre = u * level + v * (line.across + next.across) / 2.0;
+        let bounds = arc_bounds(centre, half, -w, hand * PI);
+        return Some(Turn {
+            end: level,
+            next_start: level,
+            round: Round::Half,
+            bounds,
+        });
+    }
+    // The largest radius that will do, found to well under a micron.
+    let (mut fits, mut not) = (0.0, half);
+    for _ in 0..48 {
+        let mid = (fits + not) / 2.0;
+        if places(Some(mid)).is_some() {
+            fits = mid;
+        } else {
+            not = mid;
+        }
+    }
+    let radius = fits;
+    let (a, b) = places(Some(radius)).filter(|_| radius > 1e-6)?;
+    let (end, start) = (u * a + v * line.across, u * b + v * next.across);
+    let (c1, c2) = (end + w * radius, start - w * radius);
+    let straight = (c2 - c1).try_normalize()?;
+    // On a circle turning by `hand`, the point where the tool goes `d`.
+    let on = |c: DVec2, d: DVec2| c - d.perp() * hand * radius;
+    let along = (on(c1, straight), on(c2, straight));
+    let sweep = |from: DVec2, to: DVec2| {
+        let turn = from.perp_dot(to).atan2(from.dot(to));
+        if turn * hand < 0.0 {
+            turn + hand * 2.0 * PI
+        } else {
+            turn
+        }
+    };
+    let (out, into) = (sweep(ahead, straight), sweep(straight, -ahead));
+    let (lo1, hi1) = arc_bounds(c1, radius, end - c1, out);
+    let (lo2, hi2) = arc_bounds(c2, radius, along.1 - c2, into);
+    Some(Turn {
+        end: a,
+        next_start: b,
+        round: Round::Along(Along {
+            out: (c1, out),
+            along,
+            into: (c2, into),
+        }),
+        bounds: (lo1.min(lo2), hi1.max(hi2)),
+    })
+}
+
+/// The box the arc about `centre` of `radius` lies in, from the point `from`
+/// the centre turning `sweep` radians, anticlockwise where positive.
+fn arc_bounds(centre: DVec2, radius: f64, from: DVec2, sweep: f64) -> (DVec2, DVec2) {
+    let start = from.y.atan2(from.x);
+    let point = |t: f64| centre + dvec2(t.cos(), t.sin()) * radius;
+    let (a, b) = (point(start), point(start + sweep));
+    let (mut lo, mut hi) = (a.min(b), a.max(b));
+    // Each way along X and Y the arc passes through.
+    for k in 0..4 {
+        let t = f64::from(k) * PI / 2.0;
+        let gone = ((t - start) * sweep.signum()).rem_euclid(2.0 * PI);
+        if gone <= sweep.abs() {
+            let p = point(t);
+            lo = lo.min(p);
+            hi = hi.max(p);
+        }
+    }
+    (lo, hi)
 }
 
 /// A held side the passes cross, cut along a radius in from it: its two ends,
@@ -649,13 +851,15 @@ fn frame(angle: f64) -> (DVec2, DVec2) {
 struct Line {
     /// Where it is across the passes, along v.
     across: f64,
-    /// Its two ends along u where it runs the full extension off the area: the
-    /// least and the greatest `p·u`.
+    /// Its two ends along u where it runs the full extension off the area, or
+    /// on to where it is done if that is further: the least and the greatest
+    /// `p·u`.
     reach: (f64, f64),
-    /// Where along u it may end at a turn: half the spacing less than the
-    /// extension off the area, and never inside it, but never before every
-    /// point of its strip, half the spacing either side of it, is within the
-    /// tool's radius of it.
+    /// The nearest each end may be at a turn: half the spacing short of the
+    /// reach of the turns, the extension or half the spacing if that is more,
+    /// and no nearer than where it is done, off the area and every point of
+    /// its strip, half the spacing either side of it, within the tool's radius
+    /// of the pass.
     turn: (f64, f64),
     /// Where along it the centre may go ([`Keep`]): `reach` and `turn` are
     /// kept to it.
@@ -678,15 +882,7 @@ fn passes(params: &FaceParams) -> Result<Vec<Line>, StrategyError> {
         return Ok(Vec::new());
     }
     let (u, v) = frame(params.angle);
-    let corners = |grow: f64| {
-        let (lo, hi) = (lo - DVec2::splat(grow), hi + DVec2::splat(grow));
-        [
-            dvec2(lo.x, lo.y),
-            dvec2(hi.x, lo.y),
-            dvec2(hi.x, hi.y),
-            dvec2(lo.x, hi.y),
-        ]
-    };
+    let corners = |grow: f64| ring((lo, hi), grow);
     let keep = Keep::of(params);
     // The passes span what the centre must cover: the area, a radius in from
     // each held side.
@@ -720,7 +916,8 @@ fn passes(params: &FaceParams) -> Result<Vec<Line>, StrategyError> {
     };
     let half = spacing / 2.0;
     let (area, grown) = (corners(0.0), corners(e));
-    let turning = corners((e - half).max(0.0));
+    // Half the spacing short of the turns' reach ([`round`]).
+    let turning = corners(e.max(half) - half);
     Ok((0..=steps)
         .filter_map(|i| {
             // The outermost exactly on the area's edges.
@@ -730,13 +927,13 @@ fn passes(params: &FaceParams) -> Result<Vec<Line>, StrategyError> {
                 _ if i == steps => v1,
                 _ => v0 + span * f64::from(i) / f64::from(steps),
             };
-            let reach = crossing(&grown, u, v, c)?;
-            // Where it may turn: on the area grown by the extension less half
-            // the spacing, but no nearer than covers its strip. A point of the
-            // strip `d` across from the line is cut while the pass ends no more
-            // than `√(r² − d²)` short of it; along each straight piece of the
-            // area's edge that need is convex in `d`, so its greatest is at the
-            // strip's sides or at a corner of the area inside the strip.
+            let full = crossing(&grown, u, v, c)?;
+            // Where it is done: off the area, and no nearer than covers its
+            // strip. A point of the strip `d` across from the line is cut
+            // while the pass ends no more than `√(r² − d²)` short of it; along
+            // each straight piece of the area's edge that need is convex in
+            // `d`, so its greatest is at the strip's sides or at a corner of
+            // the area inside the strip.
             let short = |d: f64| (params.radius * params.radius - d * d).max(0.0).sqrt();
             let sides = [-half, half].into_iter().filter_map(|d| {
                 crossing(&area, u, v, c + d).map(|(a, b)| (a + short(d), b - short(d)))
@@ -746,7 +943,7 @@ fn passes(params: &FaceParams) -> Result<Vec<Line>, StrategyError> {
                 .map(|p| (p.dot(v) - c, p.dot(u)))
                 .filter(|&(d, _)| d.abs() <= half)
                 .map(|(d, along)| (along + short(d), along - short(d)));
-            let (lo, hi) = crossing(&turning, u, v, c)
+            let (lo, hi) = crossing(&area, u, v, c)
                 .into_iter()
                 .chain(sides)
                 .chain(corners_in)
@@ -755,7 +952,12 @@ fn passes(params: &FaceParams) -> Result<Vec<Line>, StrategyError> {
                 });
             // With nothing found, which cannot be for a line across the area,
             // the full reach.
-            let turn = if lo <= hi { (lo, hi) } else { reach };
+            let done = if lo <= hi { (lo, hi) } else { full };
+            // Never short of where it is done, one rule for every end: run the
+            // full extension, or end at a turn, or further where that is.
+            let beyond = |(p, q): (f64, f64)| (p.min(done.0), q.max(done.1));
+            let reach = beyond(full);
+            let turn = crossing(&turning, u, v, c).map_or(done, beyond);
             // Each kept to where the centre may go: cut off at a held side.
             let (a, b) = keep.along(u, v, c)?;
             let kept = |(p, q): (f64, f64)| ((p.max(a), q.min(b)), (p < a, q > b));

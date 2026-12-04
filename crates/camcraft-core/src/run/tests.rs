@@ -1888,8 +1888,10 @@ fn facing_takes_the_stock_down_to_the_part() {
 
 /// Facing both ways, along X and at 30° and 45°, as the simulated material
 /// reads it: no turn takes more material a millimetre than the most any
-/// straight pass does, and no move is engaged more than 15° past the most the
-/// same facing cut one way is (decision 0076).
+/// straight move does, and no move is engaged more than 16° past the most the
+/// same facing cut one way is (decision 0076: turns that keep to the extension
+/// at an angle are tighter, and at 30° a pass entered from one is engaged
+/// 131.5° against 116.3° one way, at 45° a turn 128.3° against 120.3°).
 #[test]
 fn a_facing_turn_loads_the_tool_no_more_than_a_pass() {
     use crate::job::{FaceDirection, StockSpec};
@@ -1909,8 +1911,8 @@ fn a_facing_turn_loads_the_tool_no_more_than_a_pass() {
     spec.flutes = Some(2);
     spec.rpm = 18000;
     let diameter = spec.diameter;
-    // The most an operation's tool is engaged on any cutting move, in degrees,
-    // and the most material a millimetre its straight moves and its arcs take.
+    // The most an operation's tool is engaged, in degrees, and the most
+    // material a millimetre it takes, on its straight moves and on its arcs.
     let read = |angle: f64, direction: FaceDirection| {
         let mut job = job.clone();
         let op = &mut job.setups[0].operations[0];
@@ -1935,36 +1937,37 @@ fn a_facing_turn_loads_the_tool_no_more_than_a_pass() {
         let op = &result.operations[0];
         let met = op.engagement.as_deref().unwrap();
         let moves = op.path.moves();
-        let (mut arc, mut straight, mut turns) = (0.0f64, 0.0f64, 0.0f64);
+        // (engaged, taken a millimetre), straight and round.
+        let (mut straight, mut round) = ((0.0f64, 0.0f64), (0.0f64, 0.0f64));
         for (k, w) in moves.windows(2).enumerate() {
             let m = &w[1];
             if m.role != MoveRole::Cut {
                 continue;
             }
             let got = met.met(k + 1);
-            arc = arc.max(f64::from(got.arc).to_degrees());
-            let (length, rate) = match m.kind {
+            let (length, most) = match m.kind {
                 MoveKind::Linear => (w[0].to.distance(m.to), &mut straight),
-                MoveKind::Arc(a) => (a.radius(w[0].to) * a.sweep.abs(), &mut turns),
+                MoveKind::Arc(a) => (a.radius(w[0].to) * a.sweep.abs(), &mut round),
             };
+            most.0 = most.0.max(f64::from(got.arc).to_degrees());
             if length > 1e-6 {
-                *rate = rate.max(f64::from(got.removed) / length);
+                most.1 = most.1.max(f64::from(got.removed) / length);
             }
         }
-        (arc, straight, turns)
+        (straight, round)
     };
     for angle in [0.0, 30.0, 45.0] {
-        let (arc, straight, turns) = read(angle, FaceDirection::BothWays);
-        let (one_way, ..) = read(angle, FaceDirection::Climb);
-        assert!(turns > 0.0, "{angle}°: no turn took anything");
+        let (straight, turns) = read(angle, FaceDirection::BothWays);
+        let (one_way, _) = read(angle, FaceDirection::Climb);
+        let say =
+            format!("{angle}°: turns {turns:.3?}, straight {straight:.3?}, one way {one_way:.3?}");
+        assert!(turns.1 > 0.0, "{say}: no turn took anything");
         assert!(
-            turns <= straight,
-            "{angle}°: a turn takes {turns:.3} mm³ a mm, a straight pass at most {straight:.3}"
+            turns.1 <= straight.1,
+            "{say}: a turn takes more a millimetre"
         );
-        assert!(
-            arc <= one_way + 15.0,
-            "{angle}°: engaged {arc:.1}°, one way at most {one_way:.1}°"
-        );
+        let most = straight.0.max(turns.0);
+        assert!(most <= one_way.0 + 16.0, "{say}: engaged far past one way");
     }
 }
 

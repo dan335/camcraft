@@ -1,7 +1,9 @@
 # 0076 — Facing turns along a half circle
 
 **Status:** decided, 2026-12-02: the owner asked for the turn. A facing cut
-both ways posts another program; nothing else moves. · **Milestone:** 0.15.0
+both ways posts another program; nothing else moves. Amended 2026-12-03
+([below](#every-end-done-and-turns-that-keep-to-the-extension-2026-12-03)):
+no pass end leaves its strip uncut and turns at an angle keep to the extension. · **Milestone:** 0.15.0
 
 ## Question
 
@@ -53,7 +55,8 @@ The rule is stated once, in `strategy/face.rs`'s module doc, and held by its
 tests: a turn is a half circle out to the extension (`a_turn_is_a_half_circle_out_to_the_extension`),
 a short extension turns on the edge (`a_short_extension_turns_on_the_edge`),
 neighbours at an angle end level and turn off the area
-(`angled_passes_run_off_the_area`), and every point is cut
+(`angled_passes_run_off_the_area`; at an angle, since 2026-12-03, ended
+where each needs and turned within the extension, below), and every point is cut
 (`every_point_is_cut_at_any_angle`, below).
 
 ## Why the strip, and not the edge alone
@@ -258,22 +261,126 @@ area is the part's own footprint, and the four corner fillets over the part
 are a note (CC206, 2,033 columns left more than 1 mm above the part, "where
 the cutter could not reach"), which fails nothing.
 
+## Every end done, and turns that keep to the extension, 2026-12-03
+
+The owner now faces boards with this operation and asked for the three
+things the first version left unsolved, two of them said in this record
+when it was first written, to be put right, judged by pictures of the path over the stock.
+
+**Material left at the ends of passes.** The rule that no pass ends before
+the tool has reached all of the strip it cuts (*Never before the strip is
+cut*, above) was applied to the ends where a pass turns into the next, and
+nowhere else: a pass's free ends, the first and last of a level both ways
+and both ends of every pass cut one way, ran the extension off the area and
+no further. Along X or Y that is enough; at an angle, with an extension
+shorter than the radius, the far side of the strip runs on past where the
+pass ended. Posted on the board below with no extension, 20° cut one way
+left 4.4 mm² of the faced area uncut, a point 3.28 mm from any cut against
+the 3 mm radius; 45°, 3.4 mm²; 30°, 0.1 mm²; both ways at 20°, 0.25 mm².
+Now there is one rule for every end: each pass has where it is done, off
+the area and every point of its strip within the tool's radius of it, and
+no end of it, free or at a turn, is nearer than that. A free end runs the
+extension or to where it is done, whichever is further; on the board that
+is 1.43 mm past the extension of nought at 20°, 0.92 at 30°, 0.11 at 45°.
+Where the extension is the radius or more, where it is done is never past
+it, so nothing changes there.
+
+**Turns at an angle stood further off than the extension.** A half circle
+needs its two ends level, and at an angle two neighbours reach their places
+at different points along their lines, so the shorter ran on past its own
+place and the turn stood off the area by up to half the spacing times the
+cosine of the angle between the passes and the side more than asked:
+5.07 mm against 3.05 at 30°. The decision's first thought, two quarter
+circles joined by a straight square to the passes, does not mend it: a
+straight square to the passes with a quarter circle of one radius at each
+end needs the ends level too, and at an angle a straight square to the
+passes is slanted to the side, so one end of it stands further off than the
+other. The turn is now two arcs of one radius, one out of each pass and
+turning the same way, and the straight tangent to both: each arc's centre
+is kept to the area grown by the reach less the radius, so all of the turn
+is within the reach, and the straight runs along the reach, square to the
+side the passes leave by. The reach is the extension, or half the spacing
+where that is more, as before. Each pass ends where its arc's centre meets
+that, and no nearer than its place as before, half the spacing short of
+the reach and no nearer than it is done; the radius is the most, up to half
+the spacing, that allows that, found by halving to well under a micron. At
+half the spacing the two centres are one point, on the line midway between
+the passes, and the turn is the half circle of the first rule: along X or
+Y nothing moves. A turn that would cross a held side is joined straight
+across, each pass run on as far as it may, as before.
+
+The other way to it, each pass ending where its own strip is done and the
+ends joined however they lie, is this rule with the turn's ends at the
+nearest they may be; ending them where the arcs' centres meet the grown
+area instead is what puts the straight along the reach.
+
+**Measured.** The board of the first rule (100 × 60 mm, stock 5 mm round,
+faced area 110 × 70), a 6 mm flat, stepover 4.5, 1500 mm/min; every case
+posted with `camcraft job --out` from main and from this change, at 0°,
+20°, 30°, 45° and 90°, both ways and climbing, extensions 3.05, 1.5 and 0,
+and at 3.05 with the right padded 10 mm and the front held 5 mm, the front
+held alone, and all four sides held. Read back from the programs: how far
+the tool's centre goes past each side of the faced area at the faced level
+(left, right, front, back), the length fed, the part of the faced area no
+cut comes within the radius of (0.1 mm cells, the fillets of held corners
+apart), and the time the simulator fitted to the owner's router gives.
+Every case at 0° and 90°, every one with all four sides held and every one
+cut one way with an extension of 1.5 or more posts the same program as
+before, to the byte but for the header's version; the 18 below changed.
+
+| Case | Reach L/R/F/B, before | after | Fed, mm | Uncut, mm² | Time, s |
+|---|---|---|---|---|---|
+| 20°, both ways, 3.05 | 3.82/3.82/5.79/5.79 | 3.05 all | 2102.3 → 2059.3 | 0 → 0 | 105.9 → 104.2 |
+| 30°, both ways, 3.05 | 4.16/4.16/5.07/5.07 | 3.05 all | 2125.4 → 2071.2 | 0 → 0 | 106.8 → 104.7 |
+| 45°, both ways, 3.05 | 4.60 all | 3.05 all | 2160.3 → 2101.8 | 0 → 0 | 108.2 → 105.9 |
+| 30°, both ways, 3.05, front held | 4.14/4.14/held/4.93 | 3.05/3.05/held/3.05 | 2003.5 → 1974.9 | 0 → 0 | 103.6 → 102.4 |
+| 30°, both ways, 3.05, padded | 4.14/4.14/held/4.94 | 3.05/3.05/held/3.05 | 2163.7 → 2127.8 | 0 → 0 | 110.0 → 108.6 |
+| 20°, both ways, 0 | 3.02/3.02/5.79/5.79 | 2.25 all | 2177.1 → 2129.1 | 0.25 → 0 | 111.6 → 109.8 |
+| 30°, both ways, 0 | 3.34/3.33/5.07/5.07 | 2.22 all | 2194.4 → 2131.7 | 0 → 0 | 112.2 → 109.8 |
+| 45°, both ways, 0 | 3.85 all | 2.19 all | 2202.1 → 2140.1 | 0 → 0 | 112.6 → 110.1 |
+| 20°, climb, 0 | 0 all | 0/0/1.43/1.43 | 4174.0 → 4580.0 | 4.42 → 0 | 267.0 → 293.7 |
+| 30°, climb, 0 | 0 all | 0/0/0.92/0.92 | 4544.2 → 4922.8 | 0.12 → 0 | 293.3 → 320.2 |
+| 45°, climb, 0 | 0 all | 0.11 all | 5029.9 → 5259.0 | 3.42 → 0 | 329.2 → 354.2 |
+
+With no extension, both ways, the turns reach half the spacing off (2.25,
+2.22 and 2.19 mm, the spacing at each angle), as along X; the cases at 1.5
+are the same within 0.02 mm. Cut one way with no extension, every pass now
+runs on past the area where its strip needs it to, and the linker's moves
+between them with it: a tenth longer, and nothing left.
+
+**Engagement.** Measured as the first rule was
+(`run::tests::a_facing_turn_loads_the_tool_no_more_than_a_pass`, a 60 mm
+plate, a 6 mm flat, stepover 4.5, extension 3.05, the most any move's
+leading half is engaged and the most material a millimetre each takes, read
+from the simulated material), from main and from this change:
+
+| Passes | Most engaged, main | this change | one way | Most mm³ a mm, turns, main / now | straight |
+|---|---|---|---|---|---|
+| along X | 115.5° | 115.5° | 115.5° | 2.14 / 2.14 | 8.10 |
+| 30° | 129.1° (a pass) | 131.5° (a pass) | 116.3° | 2.74 / 6.06 | 8.14 |
+| 45° | 125.1° (a pass) | 128.3° (a turn) | 120.3° | 2.77 / 6.29 | 8.39 |
+
+Keeping to the extension costs this. A pass at an angle ends half the
+spacing short of the reach, its tool still in the stock, and the turn must
+come round within what is left: at 30° on the board 2.1 mm of room, so an
+arc of 1.1 mm where the half circle had 2.25. A tighter arc out of a pass,
+still in the stock, takes what is left there over a shorter length, and a
+tighter arc into one leaves more of the corner behind the pass's start for
+the next pass to meet at the side. No curve does better: a pass that must
+end where it is done and turn within the extension can turn no wider. The
+turns still take less material a millimetre than any straight pass, a
+quarter less at 45°; at 45° the most engaged move is now an arc, 2.4° past
+the most of any straight pass; and at 30° the pass entered from a turn is
+engaged 2.4° more than before. The test holds every move to 16° past the
+same facing cut one way, where it held 15°: the 30° pass is 15.2° past.
+
 ## What is not solved
 
-- **At an angle the turns stand further off.** Level ends mean the shorter
-  of two neighbours runs on past its own place, by up to the spacing times
-  the cosine of the angle the passes make with the edge, so at 30° the turns
-  reach 5.07 mm off the area against an extension of 3.05, and 4.6 mm at
-  45°: in air, at the cutting feed. The path is still shorter and the
-  predicted time less than before. A turn that is not a half circle (two
-  quarter circles joined by a straight, square to the passes) would keep the
-  reach at an angle; it was not asked for and is not done.
-- **A short extension at an angle, cut one way, or at the ends of a level.**
-  With an extension less than the tool's radius, passes at an angle that
-  end their full extension off, as every pass cut one way does and the first
-  and last of a level both ways, leave points uncut past the radius (20°,
-  stepover 9 of a 10 mm tool, extension 0: 5.5 mm from any cut). This was
-  so before this change and is unchanged by it; it is said here so it is
-  not lost.
-- The engagement figures are from one board and one tool; the owner has not
-  yet cut it.
+- **Engagement at an angle.** Turns that keep to the extension are
+  tighter, and at 30° and 45° the most engaged move is 2.4° to 3.2° past
+  what it was (above). The owner has not cut it.
+- **Short extensions both ways reach half the spacing.** Where the
+  extension is less than half the spacing, the turns reach half the
+  spacing off the area, as along X they did from the first: a turn needs
+  that much room.
+- The engagement figures are from one plate and one tool.
