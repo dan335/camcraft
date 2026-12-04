@@ -28,6 +28,13 @@
 //! Keeping the tool down between cuts is not a clearance at all: it is
 //! [`StayDown`].
 //!
+//! # From one part to another
+//!
+//! A clearance may know the setup's separate parts ([`Parts`], [`BetweenParts`]):
+//! a link from a cut over one to a cut over another ([`Clearance::apart`]) is
+//! never made staying down, nor across at the last cut's height, but always
+//! lifted, across at the height the clearance gives for it.
+//!
 //! # Measured against the material, as it is cut
 //!
 //! Where the tool may rapid and where it must feed is decided by the material under
@@ -54,6 +61,7 @@ mod clearance;
 mod entry;
 mod lead;
 mod params;
+mod parts;
 mod stay;
 mod world;
 
@@ -64,6 +72,7 @@ pub(crate) use clearance::{cells_under, highest_under};
 use entry::{Way, lead_out};
 use lead::OffThePart;
 pub use params::{EntryKind, LinkError, LinkParams, LinkReport, Ramp, StayDown};
+pub use parts::{BetweenParts, Parts};
 pub use world::{Air, Material, NoPart, Surface, Unchanging};
 
 use crate::control::{Watch, share};
@@ -184,7 +193,10 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
             .first()
             .and_then(|m| m.feed)
             .unwrap_or(self.p.plunge_feed);
+        // From one part of the setup to another, it lifts first.
+        let apart = at.is_some_and(|from| self.clearance.apart(from.truncate(), to.truncate()));
         if let Some(from) = at
+            && !apart
             && let Some(kind) = self.stay_down(from, to, pass, feed)?
         {
             self.report.stayed_down += 1;
@@ -194,7 +206,7 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
         let top = match at {
             Some(from) => {
                 let off = self.lead_off(from, last_feed(self.out.moves()).unwrap_or(feed))?;
-                if self.across_and_down((from, off), &way, to, pass, feed)? {
+                if !apart && self.across_and_down((from, off), &way, to, pass, feed)? {
                     self.report.stayed_down += 1;
                     return Ok((way.skip(), Linked::AcrossAndDown));
                 }

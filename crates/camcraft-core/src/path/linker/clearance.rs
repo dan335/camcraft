@@ -25,6 +25,14 @@ pub trait Clearance {
         let _ = (from, way);
         true
     }
+
+    /// Whether a crossing from `from` to `to` goes from one part of the setup
+    /// to another ([`super::Parts`]): one the linker never makes staying down,
+    /// lifting first. None is, unless the clearance knows the parts.
+    fn apart(&self, from: DVec2, to: DVec2) -> bool {
+        let _ = (from, to);
+        false
+    }
 }
 
 /// A single horizontal plane, high enough to clear everything.

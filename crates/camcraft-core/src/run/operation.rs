@@ -25,8 +25,8 @@ use crate::path::corners::{CornerParams, CornerReport, slow_corners};
 use crate::path::fit::{FitReport, fit_arcs};
 use crate::path::held::{Clear, HeldClearance, HeldDrop, keep_clear, skip_unreached};
 use crate::path::linker::{
-    ClearanceField, EntryKind, LinkParams, LinkReport, Material, Ramp, StayDown, Surface,
-    cells_under, highest_under, link_watched,
+    BetweenParts, ClearanceField, EntryKind, LinkParams, LinkReport, Material, Parts, Ramp,
+    StayDown, Surface, cells_under, highest_under, link_watched,
 };
 use crate::path::ordering::{nearer_ends, order_passes};
 use crate::path::simadapt::sim_moves_of;
@@ -984,9 +984,20 @@ pub(super) fn cut_operation(
     let clearance =
         ClearanceField::new(stock.field().clone(), op.linking.safe_distance, clearance_z)
             .map_err(in_op(op))?;
-    let clearance = match op.linking.retraction {
-        Retraction::Minimum => clearance,
-        Retraction::Full => clearance.at_least(retract_z),
+    // With a minimum retraction, from one part of the setup to another at
+    // the retract height or higher, lifting first; a full one is at it
+    // everywhere already.
+    let (clearance, parts) = match op.linking.retraction {
+        Retraction::Minimum => (
+            clearance,
+            Parts::of(work.prepared.shadow().map_err(in_op(op))?.area()),
+        ),
+        Retraction::Full => (clearance.at_least(retract_z), Parts::default()),
+    };
+    let clearance = BetweenParts {
+        inner: &clearance,
+        parts: &parts,
+        retract: retract_z,
     };
 
     // Linked over the material as each pass leaves it, and cut into it as linked.

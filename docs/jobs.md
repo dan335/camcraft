@@ -1209,7 +1209,12 @@ out of a cut only that far before rapiding. It arrives at the clearance height
 above the first cut, and between cuts it goes across as its *retraction*
 says: `"minimum"` (the default), the safe distance over the material under the
 way across as the operation found it; `"full"`, the retract height, or higher
-where the material is. A link no longer than the *stay-down*
+where the material is. With the minimum, a link from a cut over one part of the
+setup to a cut over another (copies on a sheet, two models side by side, one
+model of several solids apart: the separate pieces of the part's shadow from
+above, each place belonging to the one nearest it) lifts, never staying down,
+and goes across at the retract height or higher, as the full one does; within
+one part, pockets, holes and bosses and all, as before. A link no longer than the *stay-down*
 distance is made without lifting, at the cutting feed; the distance
 depends on the strategy: 50 mm for parallel and contour
 (ramp lifts between its walls, which each start above where the last ended);

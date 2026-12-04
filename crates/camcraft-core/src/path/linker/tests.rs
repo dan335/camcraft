@@ -589,3 +589,56 @@ fn a_pass_that_starts_clear_is_come_down_to_at_rapid() {
     assert!(told.same_moves(&untold));
     assert_eq!(fed_down(&told), [(7.0, 2.0), (7.0, 2.0)]);
 }
+
+/// Two cuts at one level 3 apart, the second over another part of the setup:
+/// within one part the link stays down; from one part to the other it lifts,
+/// and crosses at the retract height, however low the clearance within a part.
+#[test]
+fn from_one_part_to_another_it_lifts_to_the_retract_height() {
+    use camcraft_geom::contour::Region;
+    let mut t = Toolpath::new();
+    for (from, to) in [(0.0, 5.0), (8.0, 13.0)] {
+        t.feed_to(dvec3(from, 0.0, -2.0), MoveRole::Link, 1000.0)
+            .unwrap();
+        t.feed_to(dvec3(to, 0.0, -2.0), MoveRole::Cut, 1000.0)
+            .unwrap();
+    }
+    let params = LinkParams {
+        stay_down: StayDown::Level { max: 50.0 },
+        ..params()
+    };
+    let low = ClearancePlane::new(2.0).unwrap();
+    let square = |c: f64| Region::rectangle(dvec2(c - 2.0, -2.0), dvec2(c + 2.0, 2.0));
+    let link = |parts: &Parts| {
+        let c = BetweenParts {
+            inner: &low,
+            parts,
+            retract: 20.0,
+        };
+        let (out, _) = plain(&t, &c, &params).unwrap();
+        let between: Vec<Move> = out
+            .moves()
+            .iter()
+            .skip_while(|m| m.to.x < 5.0 - 1e-9)
+            .take_while(|m| m.to.x < 8.0 - 1e-9 || m.role != MoveRole::Cut)
+            .copied()
+            .collect();
+        between
+            .iter()
+            .map(|m| m.to.z)
+            .fold(f64::NEG_INFINITY, f64::max)
+    };
+    let one = Parts::of(&Region::rectangle(dvec2(-2.0, -2.0), dvec2(15.0, 2.0)));
+    assert!(link(&one) <= -2.0 + 1e-9, "within one part it stays down");
+    let rings = [square(2.5), square(10.5)]
+        .iter()
+        .flat_map(|r| r.rings().to_vec())
+        .collect();
+    let two = Parts::of(&Region::new(rings));
+    assert_eq!(two.len(), 2);
+    assert_eq!(
+        link(&two),
+        20.0,
+        "from one part to the other at the retract height"
+    );
+}

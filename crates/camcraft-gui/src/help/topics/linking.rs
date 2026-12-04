@@ -7,7 +7,7 @@ topics! {
     RETRACT_FEED: "Retract feed",
         "How fast the tool feeds up out of a cut before it rapids away.";
     RETRACTION: "Retraction",
-        "How high the tool lifts between cuts: just clear of the material, or all the way to the Retract height.",
+        "How high the tool lifts between cuts: just clear of the material, or to the Retract height. From one part to another, always the Retract height.",
         Figure::Retraction;
     SAFE_DISTANCE: "Safe distance",
         "How far above the material the tool changes from rapid to feed on the way down, and back on the way out.",

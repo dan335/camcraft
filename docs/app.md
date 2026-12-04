@@ -296,7 +296,9 @@ in it.
   passes at all; and an operation that avoids anything cannot use a V-bit or
   chamfer mill), *Heights* (clearance, top and bottom,
   drawn in the view as planes), *Passes* and *Linking* (retract feed, safe
-  distance, stay-down distance, and the lead radius or the ramp angle and feed;
+  distance, *Retraction*, minimum or full, a minimum one going from one part
+  to another at the retract height all the same, stay-down distance, and the
+  lead radius or the ramp angle and feed;
   how a pass is entered, where the strategy offers a choice (flat's ramp along
   the ring or plunge, a new one plunging); a
   profile's level lead arcs on and off each ring, their radius, sweep and

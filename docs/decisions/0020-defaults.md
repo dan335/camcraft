@@ -58,7 +58,9 @@ is a new default, and feed optimisation arrived in 0.5.
 - **Tabs**: camcraft's (6 mm wide, 3 mm tall, every 150 mm) suit sheet goods
   on a router.
 - **Fine stepdown**: off.
-- **Safe distance and retraction**: 2 mm and minimum retraction.
+- **Safe distance and retraction**: 2 mm and minimum retraction (which,
+  since 2026-12-03, goes from one part to another at the retract height:
+  [decision 0006](0006-2d-linking-and-arcs.md#from-one-part-to-another-at-the-retract-height-2026-12-03)).
 - **Spiral and morphed spiral** climb (amended below).
 - **The cutting feed** a new operation gets with no preset, 1200 mm/min.
 

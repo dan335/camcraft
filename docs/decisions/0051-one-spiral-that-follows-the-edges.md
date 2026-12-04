@@ -429,6 +429,7 @@ anticlockwise round, climbing the inside wall with the clockwise spindle,
 as the one copy does. Between them is the one link: the tool lifted at the
 retract feed, across half a millimetre above the stock's top, down again
 and in at the plunge feed onto the second floor's peak, as the first was
-entered. By the fitted model of the user's controller the two spirals take
+entered. (Since 2026-12-03 that link, from one part to another, goes across at
+the retract height: [decision 0006](0006-2d-linking-and-arcs.md#from-one-part-to-another-at-the-retract-height-2026-12-03).) By the fitted model of the user's controller the two spirals take
 14.4 minutes, the one copy's 7.4. Working them out took 2.3 times as long
 as one copy's, measured beside other work on the same computer.

@@ -141,6 +141,10 @@ impl<C: Clearance> Clearance for HeldClearance<'_, C> {
             clear
         })
     }
+
+    fn apart(&self, from: DVec2, to: DVec2) -> bool {
+        self.inner.apart(from, to)
+    }
 }
 
 /// What to do where the rest of the tool would meet the part.

@@ -6,6 +6,20 @@ the same notes at more length.
 
 ## Unreleased
 
+- **From one part to another the tool crosses at the retract height.** With
+  the default, minimum retraction, a link went across 2 mm over the material
+  whatever it joined, so on a sheet, or with two parts side by side, the tool
+  crossed from one part to the next just over the stock, where a clamp may
+  stand that the job knows nothing of: on a user's two bowls the roughing
+  crossed between them 24 times 2 mm over the stock, and the 3D spiral once
+  half a millimetre over the stock's top. Now, in every operation, a link
+  from a cut over one part to a cut over another lifts and crosses at the
+  retract height; the parts are the separate pieces of the setup seen from
+  above, each place belonging to the nearest. Links within one part, and a
+  full retraction, are as they were, and a job of one part posts the same
+  program. Jobs of several parts post another: the sheet example's five
+  programs, 1.7 s longer in all by a model of a hobby router, and the user's
+  bowls 1.7 s in 72 minutes.
 - **Facing at an angle with a short pass extension leaves nothing uncut.**
   A pass at an angle cuts a strip whose far side runs on past where the
   pass's own line leaves the faced area; with an extension shorter than the

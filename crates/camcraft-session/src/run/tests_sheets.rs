@@ -516,8 +516,9 @@ heights = {{ clearance = {{ ref = "stock-top", offset = 6.0 }}, bottom = {{ ref 
 /// Two copies of the dish on an arranged sheet, 12 mm apart: its ground is
 /// two pieces, and each is cut as its own spiral, as the dish alone is: its
 /// bands and flat, one pass, as many revolutions to within one, within the
-/// stepover of itself; nothing gouged; each pass over its own dish, and the
-/// one link between them up above the rims.
+/// stepover of itself; nothing gouged; each pass over its own dish; the one
+/// link between them, from one part to the other, across at the retract
+/// height, and the second spiral come down onto as the first is.
 #[test]
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn two_dishes_are_two_spirals() {
@@ -600,8 +601,29 @@ fn two_dishes_are_two_spirals() {
         .iter()
         .map(|m| m.to.z)
         .fold(f64::NEG_INFINITY, f64::max);
+    // The job's clearance is the stock's top and 6, its retract height the
+    // top and 5, as a new operation's.
+    let retract = ran.result.operations[0].clearance_z - 1.0;
     assert!(
-        top > rims + 1.0,
-        "the link between the dishes rises to {top}, the rims at {rims}: {between:?}"
+        rims < retract && (top - retract).abs() < 1e-9,
+        "the link between the dishes rises to {top}, the retract height {retract},          the rims at {rims}: {between:?}"
     );
+    // Each spiral come down onto alike: the last rapid stops as far above
+    // where it starts, and the same moves bring the tool onto it.
+    let starts: Vec<usize> = (0..moves.len())
+        .filter(|&i| cut(&&moves[i]) && (i == 0 || !cut(&&moves[i - 1])))
+        .collect();
+    let onto = |k: usize| {
+        let before = &moves[..starts[k]];
+        let last_rapid = before.iter().rposition(|m| m.feed.is_none()).unwrap();
+        let start = before.last().unwrap().to.z;
+        let roles: Vec<MoveRole> = before[last_rapid..].iter().map(|m| m.role).collect();
+        (before[last_rapid].to.z - start, roles)
+    };
+    let (first, second) = (onto(0), onto(1));
+    assert!(
+        (first.0 - second.0).abs() < 0.01,
+        "{first:?} and {second:?}"
+    );
+    assert_eq!(first.1, second.1);
 }

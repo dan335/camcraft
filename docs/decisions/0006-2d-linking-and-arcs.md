@@ -81,3 +81,65 @@ arc, a straight and a level arc onto it, four straight sides and four `G2`
 corners of the model's own radius, the lead off mirrored, and home. With the
 default helix and a 6.35 mm stepdown it posts 7 depths in 272 lines, staying
 down between all of them, with no gouges and no rapid contacts; it was 1,600.
+
+## From one part to another at the retract height (2026-12-03)
+
+With a minimum retraction a link went across at the safe distance over the
+material under it whatever it joined, so on a sheet, or two parts side by
+side, the tool crossed from one part to the next 2 mm over the stock, over
+ground the operation was not working, where a clamp or a screw may stand
+that nothing in the job knows of. On a user's job, two copies of a bowl on
+one board roughed and then finished with a 3D spiral, the roughing crossed
+from one bowl to the other 24 times 2 mm over the stock, and the spiral's
+one link from the first bowl to the second went 2 mm over the roughed top.
+The owner chose that a crossing from one part to another go at the retract
+height, in every operation, and a crossing within one part stay as it was.
+
+**What a part is.** The setup's part, seen from above, in separate pieces:
+the connected pieces of its shadow (`Parts`). Copies on a sheet, two models
+side by side, and one model of several solids apart are each separate
+parts; one part with pockets, holes, bosses or a floor in several grounds is
+one. Every place belongs to the part nearest it seen from above, the first
+of two as near, so the ground round a part and half the gap to the next is
+that part's. A link is from one part to another where the cut it leaves is
+over one part's ground and the cut it goes to over another's: it leaves the
+ground being worked and goes to another's. No distance or setting decides
+it, and no strategy is asked: what the parts are comes from the part alone,
+and which part a cut is over from where it is. So a job with one part is
+linked exactly as it was.
+
+Weighed and not taken: separate areas of one part, a strategy's separate
+pockets or grounds (they need each strategy to say which of its passes
+belong together, and the crossing between them is over the part itself,
+whose material the linker knows, where no clamp stands; the owner asked that
+moves within one part stay low); and the connected pieces of what the
+operation cuts (on the user's job the roughing cuts the gap between the
+bowls, so it is one piece and its crossings between them would stay low).
+
+**The rule.** With a minimum retraction, a link from one part to another is
+never made staying down, nor across at the height it came off its cut, but
+lifted, and across at the retract height or higher where the material is,
+as a full retraction crosses; then down to the safe distance over the next
+and in, as any lifted link. A link within one part is as it was. A full
+retraction is as it was.
+
+**Measured.** By the build before and after, the same checks passing and
+nothing gouged:
+
+| job | crossings between parts, before | after | within one part | predicted time |
+|---|---|---|---|---|
+| a user's two bowls: roughing | 24, 2 mm over the stock | 22 at the retract height, 5.1 mm over the stock; 2 short hops in the gap, each end nearest one bowl, as before | 36, unchanged | 72.40 min, 1.7 s more, with the spiral |
+| a user's two bowls: 3D spiral | 1, 0.5 mm over the stock's top, 2 mm over the roughed top | 1, at the retract height, 6.6 mm over the roughed top | | |
+| two made-up dishes on a sheet: roughing | 5, 2 mm over the stock | 5, at the retract height, 5 mm over it | 28, unchanged | |
+| two made-up dishes on a sheet: 3D spiral | 1, 2 mm over the stock | 1, at the retract height | | |
+| `examples/sheet.camcraft`, five programs | 11 links between its five parts, 2 mm over the sheet | each at the retract height, 5 mm over it | unchanged | 1,640.1 s, 1.7 s more in all |
+
+The predicted times are a model of the user's router, fitted to its real
+runs. Every other held job (`fixtures/jobs/*.camcraft`, `examples/rail-jig.camcraft`)
+is of one part and posts the same programs, byte for byte; of the held
+programs, only the sheet's five move, recorded anew on Windows and Linux.
+
+Not done: a full retraction may still stay down from one part to another
+where the stay-down distance reaches; and a crossing whose two ends are
+over one part's ground but which passes over another's on the way (a part
+wrapped round another) is a crossing within one part.
