@@ -387,7 +387,8 @@ fn spaced(text: &str) -> String {
 /// Whitespace between tokens means nothing, and strings keep theirs.
 #[test]
 fn entities_lose_the_whitespace_between_tokens_but_not_in_strings() {
-    let read = entities("DATA;\n#1 = CARTESIAN_POINT ( 'a  b', ( 1., 2.,\n\t3. ) ) ;\nENDSEC;").unwrap();
+    let read =
+        entities("DATA;\n#1 = CARTESIAN_POINT ( 'a  b', ( 1., 2.,\n\t3. ) ) ;\nENDSEC;").unwrap();
     assert_eq!(read[&1], "CARTESIAN_POINT('a  b',(1.,2.,3.))");
 }
 
@@ -409,7 +410,10 @@ fn spacing_between_tokens_changes_nothing() {
         "#33=( REPRESENTATION_RELATIONSHIP('','',#30,#34) SHAPE_REPRESENTATION_RELATIONSHIP() );",
     );
     assert!(
-        near(facts(&complex).unwrap().vertices[0], DVec3::new(100.0, 10.0, 0.0)),
+        near(
+            facts(&complex).unwrap().vertices[0],
+            DVec3::new(100.0, 10.0, 0.0)
+        ),
         "the complex relationship places the part"
     );
     for file in [stated.as_str(), ASSEMBLY, complex.as_str()] {
