@@ -620,8 +620,14 @@ pub(crate) fn reach(entities: &BTreeMap<u64, String>, id: u64) -> (Vec<DVec3>, f
     (points, r)
 }
 
-/// Every entity in the DATA section, by id, with comments removed and whitespace
-/// collapsed. Semicolons and comment markers inside strings are respected.
+/// Every entity in the DATA section, by id, with comments and the whitespace
+/// between tokens removed. Semicolons and comment markers inside strings are
+/// respected, and strings are kept as written.
+///
+/// The standard lets whitespace stand between any two tokens and gives it no
+/// meaning, and writers differ: one writes `SI_UNIT(.MILLI.,.METRE.)`, another
+/// `SI_UNIT ( .MILLI., .METRE. )`. With it gone, every body reads the first way,
+/// so a keyword can be found by its name and its opening bracket together.
 fn entities(text: &str) -> Result<BTreeMap<u64, String>, Part21Error> {
     let start = text.find("DATA;").ok_or(Part21Error::NoData)? + "DATA;".len();
     let data = &text[start..];
@@ -660,18 +666,18 @@ fn entities(text: &str) -> Result<BTreeMap<u64, String>, Part21Error> {
                 }
             }
             ';' => {
-                let stmt = current.split_whitespace().collect::<Vec<_>>().join(" ");
-                current.clear();
+                let stmt = std::mem::take(&mut current);
                 if stmt.starts_with("ENDSEC") {
                     break;
                 }
                 if let Some((id, body)) = stmt.split_once('=')
-                    && let Some(n) = id.trim().strip_prefix('#')
-                    && let Ok(n) = n.trim().parse::<u64>()
+                    && let Some(n) = id.strip_prefix('#')
+                    && let Ok(n) = n.parse::<u64>()
                 {
-                    out.insert(n, body.trim().to_string());
+                    out.insert(n, body.to_string());
                 }
             }
+            c if c.is_whitespace() => {}
             _ => current.push(c),
         }
     }

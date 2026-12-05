@@ -361,3 +361,60 @@ fn reads_the_stated_accuracy_in_millimetres() {
     let accuracy = facts(&stated).unwrap().accuracy.unwrap();
     assert!((accuracy - 0.01).abs() < 1e-12, "{accuracy}");
 }
+
+/// `text` as some writers space it: a space either side of every bracket and
+/// every `=`, and after every comma, outside strings.
+fn spaced(text: &str) -> String {
+    let mut out = String::new();
+    let mut in_string = false;
+    for c in text.chars() {
+        if c == '\'' {
+            in_string = !in_string;
+        }
+        match c {
+            '(' | ')' | '=' if !in_string => {
+                out.push(' ');
+                out.push(c);
+                out.push(' ');
+            }
+            ',' if !in_string => out.push_str(", "),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// Whitespace between tokens means nothing, and strings keep theirs.
+#[test]
+fn entities_lose_the_whitespace_between_tokens_but_not_in_strings() {
+    let read = entities("DATA;\n#1 = CARTESIAN_POINT ( 'a  b', ( 1., 2.,\n\t3. ) ) ;\nENDSEC;").unwrap();
+    assert_eq!(read[&1], "CARTESIAN_POINT('a  b',(1.,2.,3.))");
+}
+
+/// A file spaced the way a commercial modeller writes one, as in
+/// `SI_UNIT ( .MILLI., .METRE. )`, says what the same file says unspaced: its
+/// unit through a conversion, its stated accuracy, and its assembly's
+/// placements, plain and transformed. Spaced so, a user's part was refused for
+/// a length unit not recognised.
+#[test]
+fn spacing_between_tokens_changes_nothing() {
+    let stated = INCH.replace(
+        "ENDSEC;\nEND",
+        "#954=UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(0.000393700787401575),#959,\
+         'distance_accuracy_value','Maximum Tolerance applied to model');\nENDSEC;\nEND",
+    );
+    // The part's geometry hung off its representation by a complex instance.
+    let complex = ASSEMBLY.replace(
+        "#33=SHAPE_REPRESENTATION_RELATIONSHIP('','',#30,#34);",
+        "#33=( REPRESENTATION_RELATIONSHIP('','',#30,#34) SHAPE_REPRESENTATION_RELATIONSHIP() );",
+    );
+    assert!(
+        near(facts(&complex).unwrap().vertices[0], DVec3::new(100.0, 10.0, 0.0)),
+        "the complex relationship places the part"
+    );
+    for file in [stated.as_str(), ASSEMBLY, complex.as_str()] {
+        let tight = facts(file).unwrap();
+        let spaced = facts(&spaced(file)).unwrap();
+        assert_eq!(format!("{spaced:?}"), format!("{tight:?}"));
+    }
+}

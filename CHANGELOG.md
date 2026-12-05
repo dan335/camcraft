@@ -6,6 +6,18 @@ the same notes at more length.
 
 ## Unreleased
 
+- **A STEP file written with spaces inside its entities imports.** The
+  standard lets a file put spaces between any two words or brackets, and
+  some modellers write every entity so, as `SI_UNIT ( .MILLI., .METRE. )`.
+  camcraft reads each STEP file's text itself, apart from the kernel, to
+  check the mesh against it, and that reading looked for a name and its
+  bracket side by side: it refused such a file for a length unit it did not
+  recognise, and would have missed the accuracy the file states and an
+  assembly's placements written as a complex entity. It now drops the
+  spaces between words before it reads, keeping those inside strings; a
+  user's part it refused imports, all 12 of its faces meshed and checked.
+  No program changes.
+
 ## 0.16.0 — 2026-12-04
 
 - **From one part to another the tool crosses at the retract height.** With
