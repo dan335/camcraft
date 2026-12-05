@@ -6,6 +6,8 @@ the same notes at more length.
 
 ## Unreleased
 
+## 0.16.1 — 2026-12-05
+
 - **A STEP file written with spaces inside its entities imports.** The
   standard lets a file put spaces between any two words or brackets, and
   some modellers write every entity so, as `SI_UNIT ( .MILLI., .METRE. )`.
