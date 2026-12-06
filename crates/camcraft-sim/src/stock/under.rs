@@ -316,18 +316,7 @@ impl Under {
     /// `z` is in, `None` where there is none at or under `z`.
     pub fn top_at_or_below(&self, ix: u32, iy: u32, z: f32) -> Option<f32> {
         let (bottom, ends) = self.column(ix, iy)?;
-        if z < bottom {
-            return None;
-        }
-        for &[lo, hi] in ends.as_chunks::<2>().0 {
-            if z <= lo {
-                return Some(z);
-            }
-            if z < hi {
-                return Some(lo);
-            }
-        }
-        Some(z)
+        at_or_below(bottom, ends, z)
     }
 
     /// The material of column `(ix, iy)` under `top`, each piece as
@@ -355,6 +344,23 @@ impl Under {
         size_of::<f32>() * (self.bottom.len() + self.ends.len())
             + size_of::<u32>() * self.start.as_ref().map_or(0, Vec::len)
     }
+}
+
+/// The highest material at or under `z` of a column whose bottom is `bottom`
+/// and whose voids' ends are `ends`, rising, as [`Under::top_at_or_below`].
+fn at_or_below(bottom: f32, ends: &[f32], z: f32) -> Option<f32> {
+    if z < bottom {
+        return None;
+    }
+    for &[lo, hi] in ends.as_chunks::<2>().0 {
+        if z <= lo {
+            return Some(z);
+        }
+        if z < hi {
+            return Some(lo);
+        }
+    }
+    Some(z)
 }
 
 /// What a cut does to a column, for the loop that lowers rows: chosen once
@@ -385,17 +391,33 @@ impl Beneath for Solid {
 impl Beneath for Under {
     #[inline]
     fn cut(&self, ix: u32, iy: u32, cur: f64, depth: f64, floor: f64) -> (f32, f64, f64) {
-        let top = self
-            .top_at_or_below(ix, iy, narrow(depth))
-            .unwrap_or_else(|| narrow(floor));
-        // The material over `lo`, under the top the cut found: `cur` is a
-        // cell's height, so it is the `f32` it was read from.
-        let over = |lo: f64| -> f64 {
-            self.material(ix, iy, narrow(cur))
-                .map(|(a, b)| (f64::from(b) - f64::from(a).max(lo)).max(0.0))
-                .sum()
+        // The loop asks only of columns on the grid.
+        let Some((bottom, ends)) = self.column(ix, iy) else {
+            return (narrow(floor), 0.0, 0.0);
         };
-        (top, over(depth), over(f64::from(top)))
+        let top = at_or_below(bottom, ends, narrow(depth)).unwrap_or_else(|| narrow(floor));
+        let new = f64::from(top);
+        if ends.is_empty() {
+            // One piece, from the bottom up to `cur`: what the loop meets
+            // most, worked out directly.
+            let b = f64::from(bottom);
+            return (
+                top,
+                (cur - depth.max(b)).max(0.0),
+                (cur - new.max(b)).max(0.0),
+            );
+        }
+        // Each piece of material under `cur`, which is a cell's height and
+        // so the `f32` it was read from: how much of it is over the depth,
+        // and over the new top.
+        let pairs = ends.as_chunks::<2>().0.iter().map(|&[lo, hi]| (lo, hi));
+        let (mut deepest, mut lowered) = (0.0, 0.0);
+        for (a, b) in material(bottom, pairs, narrow(cur)) {
+            let (a, b) = (f64::from(a), f64::from(b));
+            deepest += (b - a.max(depth)).max(0.0);
+            lowered += (b - a.max(new)).max(0.0);
+        }
+        (top, deepest, lowered)
     }
 }
 
