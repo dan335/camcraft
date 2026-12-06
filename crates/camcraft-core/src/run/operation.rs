@@ -60,7 +60,7 @@ use crate::strategy::pocket_clearing::{ClearingParams, pocket_clearing};
 use crate::strategy::project::{ProjectCurvesParams, project_curves};
 use crate::strategy::projected::{Curve, ProjectParams, ProjectReport, project};
 use crate::strategy::ramp::{RampParams, ramp};
-use crate::strategy::reach::LevelReach;
+use crate::strategy::reach::{LevelReach, PieceReach};
 use crate::strategy::round::{Round, RoundReport};
 use crate::strategy::scallop::{ScallopParams, scallop_finish};
 use crate::strategy::slope::steep_ground;
@@ -289,6 +289,32 @@ impl<'a> Work<'a> {
             Some(body) => reach.with_body(&body.cylinders(self.job.tolerance), slack),
             None => reach,
         }
+    }
+
+    /// The rest of its tool as it keeps every fixture's clearance: its shank
+    /// and what holds it, as the operation's moves may read the machine
+    /// ([`Work::machine`]), grown by nothing, the clearance being the
+    /// fixture's.
+    fn fixture_body(&self) -> Body {
+        Assembly::of(self.spec, self.machine()).body(0.0, 0.0)
+    }
+
+    /// Where at a level its tool may not be for the setup's fixtures, the
+    /// whole tool kept all of each clearance from it ([decision 0080]); none
+    /// where it has none.
+    ///
+    /// [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
+    fn fixtures_reach(&self) -> Result<Option<PieceReach<'a>>, RunError> {
+        self.fixtures
+            .reach(self.tool.base(), &self.fixture_body(), self.job.tolerance)
+            .map_err(in_op(self.op))
+    }
+
+    /// `reach`, kept out of the setup's fixtures too, which a strategy that
+    /// clears by levels plans round as it plans round the part, while what
+    /// it reads of the part sees nothing of them.
+    fn round_fixtures(&self, reach: LevelReach<'a>) -> Result<LevelReach<'a>, RunError> {
+        Ok(reach.with_fixtures(self.fixtures_reach()?))
     }
 
     /// Whether its tool's spindle turns clockwise, seen from above: a pass
@@ -1130,10 +1156,9 @@ pub(super) fn cut_operation(
     let fixtures_held = if work.fixtures.is_empty() {
         None
     } else {
-        let body = Assembly::of(work.spec, work.machine()).body(0.0, 0.0);
         Some(
             work.fixtures
-                .held(work.tool.base(), &body, 0.0, tolerance)?,
+                .held(work.tool.base(), &work.fixture_body(), 0.0, tolerance)?,
         )
     };
     let clearance = ClearOfFixtures {

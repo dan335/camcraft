@@ -27,6 +27,8 @@ pub mod compare;
 mod error;
 pub mod fingerprint;
 mod finish;
+#[cfg(test)]
+mod fixtures_round;
 pub mod fs;
 #[cfg(test)]
 mod golden;

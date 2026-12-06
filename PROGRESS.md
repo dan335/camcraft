@@ -198,7 +198,7 @@ Roughly in the order they matter:
 9. **Fixtures on the setup**: clamps, screws, vises and jigs as a setup's
    own, which every move keeps clear of, rather than as surfaces each
    operation avoids
-   ([decision 0080](docs/decisions/0080-fixtures.md)). Stages 0 to 3 and 6
+   ([decision 0080](docs/decisions/0080-fixtures.md)). Stages 0 to 4 and 6
    are done: a setup lists its fixtures in the job file, a box, a cylinder or
    a model, each with a clearance; the job checks them, the setup places
    them in its frame apart from the part, and a changed fixture puts the
@@ -208,14 +208,17 @@ Roughly in the order they matter:
    exactly. The moves between cuts keep clear of them: a link goes over a
    fixture in its way, even above the clearance height, a stay-down link,
    lead, helix or ramp within a clearance is not made, and each program
-   comes and goes no lower than every fixture's top and clearance. The app
-   lists them on the setup's Parts tab, adds, edits, copies and removes
-   them, places a box or a cylinder by a click on the stock, and draws each
-   solid with its clearance, in the setup and in playback. The cutting
-   passes are not planned round them yet: a job without fixtures posts as
-   before, and one with a clamp where it cuts fails CC117 and is not
-   posted. Next, clearing round them, then every other path cut short of
-   them with what was left said.
+   comes and goes no lower than every fixture's top and clearance. Adaptive
+   clearing, pocket clearing, contour, ramp, flat, 2D pocket and 2D
+   adaptive plan their passes round them, the tool's shank, holder and nose
+   included, and lay no finishing pass along one. The app lists them on the
+   setup's Parts tab, adds, edits, copies and removes them, places a box or
+   a cylinder by a click on the stock, and draws each solid with its
+   clearance, in the setup and in playback. The other operations are not
+   planned round them yet: a job without fixtures posts as before, and one
+   with a clamp where a profile or a finish cuts fails CC117 and is not
+   posted. Next, every other path cut short of them with what was left
+   said.
 10. **3D finishing's links past a face avoided**: the pieces a face avoided
    cuts are now plunged onto, and taken the nearest next by Parallel and
    Spiral

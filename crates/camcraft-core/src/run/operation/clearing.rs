@@ -17,7 +17,7 @@ pub(super) fn pocket_clearing_paths(
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
     let (job, op) = (work.job, work.op);
-    let mut reach = work.held(work.reach(job.tolerance)?);
+    let mut reach = work.round_fixtures(work.held(work.reach(job.tolerance)?))?;
     let (top, bottom) = op.levels_3d(work.heights);
     let params = ClearingParams {
         watch: work.watch.clone(),
@@ -100,7 +100,7 @@ pub(super) fn adaptive_paths(
         min_shallow_stepdown,
         max_shallow_stepover,
     } = asked;
-    let mut reach = work.held(work.reach(job.tolerance)?);
+    let mut reach = work.round_fixtures(work.held(work.reach(job.tolerance)?))?;
     let (top, bottom) = op.levels_3d(work.heights);
     // Flat area detection finds peaks too, each a level as a flat face is: one
     // a hair from a flat is made one level with it by the strategy.
@@ -310,9 +310,20 @@ pub(super) fn adaptive_2d_paths(
     let mut path = Toolpath::new();
     let mut report = AdaptiveReport::default();
     let cutter = *work.tool.base();
+    // Where the setup's fixtures keep its tool out, at each level: an island
+    // it goes round as it goes round the pocket's own.
+    let mut fixtures = work.fixtures_reach()?;
     for (top, zs, regions) in &groups {
         let room = Region::union_all(regions).map_err(in_op(op))?;
-        let levels: Vec<(f64, Region)> = zs.iter().map(|&z| (z, room.clone())).collect();
+        let levels: Vec<(f64, Region)> = match fixtures.as_mut() {
+            None => zs.iter().map(|&z| (z, room.clone())).collect(),
+            Some(reach) => zs
+                .iter()
+                .zip(reach.forbidden_all(zs).map_err(in_op(op))?)
+                .map(|(&z, kept)| Ok((z, crate::strategy::reach::outside(&room, &kept)?)))
+                .collect::<Result<_, camcraft_geom::contour::RegionError>>()
+                .map_err(in_op(op))?,
+        };
         let params = AdaptiveParams {
             top: *top,
             bottom: zs.last().copied().unwrap_or(*top),
@@ -385,7 +396,8 @@ pub(super) fn planar_paths(
                 (path, report, StrategyDetail::Profile)
             }
             _ => {
-                let (path, report) = pocket(areas, &params).map_err(in_op(op))?;
+                let kept = fixtures_at_floors(work, areas)?;
+                let (path, report) = pocket(areas, &kept, &params).map_err(in_op(op))?;
                 (path, report, StrategyDetail::Pocket)
             }
         };
@@ -403,6 +415,18 @@ pub(super) fn planar_paths(
         ));
     }
     Ok((path, report.passes, detail(report)))
+}
+
+/// Where the setup's fixtures keep a 2D pocket's tool's centre out of each of
+/// its `areas`, at the area's floor: a pocket cuts the same rings at every
+/// level, and a fixture, met from above, keeps the tool out of the most at
+/// the lowest. None where the setup has none.
+fn fixtures_at_floors(work: &Work<'_>, areas: &[Area]) -> Result<Vec<Region>, RunError> {
+    let Some(mut reach) = work.fixtures_reach()? else {
+        return Ok(Vec::new());
+    };
+    let floors: Vec<f64> = areas.iter().map(|a| a.bottom).collect();
+    reach.forbidden_all(&floors).map_err(in_op(work.op))
 }
 
 /// The stock's top faced: its footprint grown by the stock offset and each

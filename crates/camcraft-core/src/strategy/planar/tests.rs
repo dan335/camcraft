@@ -323,7 +323,7 @@ fn a_part_inside_a_hole_is_cut_first() {
 fn a_pocket_clears_from_the_middle_out() {
     let shape = Region::new(vec![square(0.0, 21.0)]);
     let areas = areas(&shape, &[], -1.5, 0.01, &[], &floor(-2.0)).unwrap();
-    let (path, report) = pocket(&areas, &params()).unwrap();
+    let (path, report) = pocket(&areas, &[], &params()).unwrap();
     assert_eq!(report.areas, 1);
     let passes = passes(&path);
     let widths: Vec<f64> = passes
@@ -373,7 +373,7 @@ fn a_pocket_finishes_its_walls_after_each_level() {
         }),
         ..params()
     };
-    let (path, _) = pocket(&areas, &finished).unwrap();
+    let (path, _) = pocket(&areas, &[], &finished).unwrap();
     let width = |p: &[DVec3]| {
         let xs = p.iter().map(|q| q.x);
         xs.clone().fold(f64::MIN, f64::max) - xs.fold(f64::MAX, f64::min)
@@ -409,6 +409,71 @@ fn a_pocket_finishes_its_walls_after_each_level() {
     for m in path.moves().iter().filter(|m| m.role == MoveRole::Lead) {
         assert!(areas[0].region.contains(m.to.truncate()), "{m:?}");
     }
+}
+
+/// Where a setup's fixture keeps the tool out of some of a pocket, across a
+/// wall, the clearing goes round it, up to its edge, and the finishing passes
+/// are the stretches of the walls outside it, open, none along its edge;
+/// leads stay out of it. A fixture that takes none of the pocket changes
+/// nothing.
+#[test]
+fn a_pocket_goes_round_a_fixture_and_finishes_only_its_walls() {
+    let shape = Region::new(vec![square(0.0, 21.0)]);
+    let areas = areas(&shape, &[], -1.5, 0.01, &[], &floor(-4.0)).unwrap();
+    let finished = PlanarParams {
+        finishing: Some(WallFinish {
+            passes: 2,
+            stepover: 0.3,
+            feed: 500.0,
+            repeat: true,
+        }),
+        leads: Some(LeadArc {
+            radius: 0.6,
+            sweep: std::f64::consts::FRAC_PI_2,
+            straight: 0.6,
+        }),
+        ..params()
+    };
+    let kept = Region::rectangle(dvec2(15.0, 8.0), dvec2(30.0, 13.0));
+    let (path, _) = pocket(&areas, std::slice::from_ref(&kept), &finished).unwrap();
+    let inside = kept.offset(-1e-3, 1e-4);
+    let mut at_edge = false;
+    for (from, m) in path.steps() {
+        let Some(from) = from else { continue };
+        if m.feed.is_none() || m.role == MoveRole::Link {
+            continue;
+        }
+        for k in 0..=10 {
+            let p = from.lerp(m.to, f64::from(k) / 10.0).truncate();
+            assert!(!inside.contains(p), "{m:?} goes into the fixture at {p}");
+        }
+        let on_edge = |p: DVec3| (p.x - 15.0).abs() < 0.05 && p.y > 7.95 && p.y < 13.05;
+        if m.feed == Some(500.0) {
+            // The last finishing pass is along the walls, 1.5 in from the
+            // shape, and nowhere along the fixture.
+            let wall = |p: DVec3| {
+                [p.x - 1.5, p.x - 19.5, p.y - 1.5, p.y - 19.5]
+                    .iter()
+                    .any(|d| d.abs() < 0.03)
+            };
+            assert!(wall(from) && wall(m.to), "{m:?} is not along a wall");
+            assert!(
+                !(on_edge(from) && on_edge(m.to)),
+                "{m:?} is along the fixture"
+            );
+        } else if m.role == MoveRole::Cut && on_edge(from) && on_edge(m.to) {
+            at_edge = true;
+        }
+    }
+    assert!(at_edge, "the clearing did not go up to the fixture's edge");
+    // The walls the fixture breaks are cut open; those it does not, closed.
+    assert!(path.pass_list().any(|p| p.facts.closed == Some(false)));
+    assert!(path.pass_list().any(|p| p.facts.closed == Some(true)));
+    // Far off, a fixture changes nothing.
+    let far = Region::rectangle(dvec2(100.0, 100.0), dvec2(110.0, 110.0));
+    let (plain, _) = pocket(&areas, &[], &finished).unwrap();
+    let (beside, _) = pocket(&areas, &[far], &finished).unwrap();
+    assert_eq!(plain.moves(), beside.moves());
 }
 
 /// Pockets picked at different depths are each cut to their own floor.

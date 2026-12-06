@@ -37,10 +37,19 @@ the same notes at more length.
   clearance, and a drilling cycle crosses between holes there too. Nothing
   knows yet how high the machine can lift. A lift a fixture forced is not
   noted as one that could have stayed down, by CC243 or by the Analyze
-  tab. The cutting passes themselves do not yet go round a fixture: a clamp
-  standing where a toolpath cuts fails CC117, and the program is not
-  posted; move the clamp, or the cut. Jobs without fixtures post exactly as
-  before.
+  tab. Jobs without fixtures post exactly as before.
+- **The clearings go round a setup's fixtures.** Adaptive clearing, pocket
+  clearing, contour, ramp and flat finishing, a 2D pocket and 2D adaptive
+  clearing plan their passes round each fixture: at each level the tool, its
+  shank, holder and the spindle's nose keep the fixture's clearance, so a
+  clamp reaching over the stock, a screw in a pocket, a tall clamp only the
+  holder would meet and a vise's jaws are each cut round rather than failing
+  CC117. What is left beside a fixture is only what the tool cannot reach.
+  No finishing pass is laid along a fixture: contour and ramp leave out
+  what is within a clearance, and a 2D pocket's finishing passes follow only
+  its walls. The other operations are not yet planned round a fixture, and
+  one standing where their toolpath cuts still fails CC117. Jobs without
+  fixtures post exactly as before.
 - **Fixtures in the app.** A setup's Parts tab lists its fixtures under its
   models and stock, a card each: add a box clamp, a round post or one of
   the job's models, then set its size, where its middle stands against the
