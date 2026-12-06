@@ -98,8 +98,10 @@ Invoke-Gate 'doc'    { cargo doc --workspace --no-deps }
 # crate alone and so built every crate again.)
 $determinism = @(Read-TestList 'determinism.txt')
 Invoke-Gate 'determinism' {
-    # How each test of a crate's library went, by crate and test. Matched with
-    # case, as cargo's "Running" heads a binary's tests and libtest's "running 9
+    # How each test of a crate's library went, by crate and test, and each test
+    # of a crate's test file, by the file and the test (`tests/picture.rs::a`):
+    # cargo's line for a test file does not name its crate. Matched with case,
+    # as cargo's "Running" heads a binary's tests and libtest's "running 9
     # tests" does not.
     $seen = @{}
     $lib = $null
@@ -108,16 +110,19 @@ Invoke-Gate 'determinism' {
             $lib = $null
             if ($line -cmatch 'Running unittests src.lib\.rs \((.*)\)') {
                 $file = [IO.Path]::GetFileNameWithoutExtension(($Matches[1] -replace '\\', '/'))
-                $lib = ($file -replace '-[0-9a-f]+$', '') -replace '_', '-'
+                $lib = (($file -replace '-[0-9a-f]+$', '') -replace '_', '-') + ' '
+            } elseif ($line -cmatch 'Running (tests.[^ ]+\.rs) \(') {
+                $lib = ($Matches[1] -replace '\\', '/') + '::'
             }
         } elseif ($lib -and $line -cmatch '^test (\S+) \.\.\. (\w+)') {
-            $seen["$lib $($Matches[1])"] = $Matches[2]
+            $seen["$lib$($Matches[1])"] = $Matches[2]
         }
     }
     $code = if ($determinism.Count -gt 0) { 0 } else { 1 }
     if ($code) { Write-Host 'scripts/determinism.txt names no test' -ForegroundColor Red }
     foreach ($d in $determinism) {
-        $status = $seen["$($d.Crate) $($d.Test)"]
+        $key = if ($d.Test.StartsWith('tests/')) { $d.Test } else { "$($d.Crate) $($d.Test)" }
+        $status = $seen[$key]
         if ($status -eq 'ok') {
             Write-Host "  ran  $($d.Crate) $($d.Test)"
         } elseif (-not $status) {

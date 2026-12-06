@@ -1,0 +1,292 @@
+//! `--json`: what a command found as one document on standard output, and
+//! the text it logs for people on standard error as before
+//! (docs/command-line.md).
+
+#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+
+mod common;
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::process::Output;
+
+use common::{camcraft, fixture, scratch};
+use serde_json::Value;
+
+/// A file of the repository, from the root.
+fn repo(path: &str) -> String {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(path)
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// The document `out` wrote, which must be all its standard output.
+fn document(out: &Output) -> Value {
+    let text = String::from_utf8(out.stdout.clone()).unwrap();
+    serde_json::from_str(&text).unwrap_or_else(|e| {
+        panic!(
+            "standard output is not one JSON document ({e}):\n{text}\nstderr:\n{}",
+            String::from_utf8_lossy(&out.stderr)
+        )
+    })
+}
+
+/// `text` without the escapes that colour a terminal's text.
+fn plain(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' {
+            // `ESC [ ... m`
+            for k in chars.by_ref() {
+                if k.is_ascii_alphabetic() {
+                    break;
+                }
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Each check code the text logged for a finding, failures, warnings and
+/// notes, and how many times.
+fn logged_codes(stderr: &str) -> BTreeMap<String, usize> {
+    let mut codes = BTreeMap::new();
+    for line in plain(stderr).lines() {
+        // A finding's line: its level, then its code and its group.
+        let Some(at) = line.find(" CC") else { continue };
+        let code: String = line[at + 1..].chars().take(5).collect();
+        let level = &line[..at];
+        if code.len() == 5
+            && code[2..].chars().all(|c| c.is_ascii_digit())
+            && (level.ends_with("ERROR") || level.ends_with("WARN") || level.ends_with("INFO"))
+        {
+            *codes.entry(code).or_default() += 1;
+        }
+    }
+    codes
+}
+
+/// Each check code in the document other than those that passed, and how
+/// many times; and how many passed.
+fn document_codes(doc: &Value) -> (BTreeMap<String, usize>, usize) {
+    let mut codes = BTreeMap::new();
+    let mut passed = 0;
+    for setup in doc["setups"].as_array().unwrap() {
+        let mut counted = 0;
+        for check in setup["checks"].as_array().unwrap() {
+            counted += 1;
+            if check["level"] == "pass" {
+                passed += 1;
+            } else {
+                *codes
+                    .entry(check["code"].as_str().unwrap().to_string())
+                    .or_default() += 1;
+            }
+        }
+        let counts = &setup["counts"];
+        let sum: u64 = ["fail", "warning", "note", "pass"]
+            .iter()
+            .map(|k| counts[*k].as_u64().unwrap())
+            .sum();
+        assert_eq!(sum, counted, "{counts}");
+    }
+    (codes, passed)
+}
+
+/// Run `job FILE --json`, and hold its document to the text it logged: the
+/// same findings, code for code, and as many passed as the text says.
+fn holds_the_text(file: &str, extra: &[&str]) -> (Value, Output) {
+    let mut args = vec!["job", file, "--json"];
+    args.extend_from_slice(extra);
+    let out = camcraft(&args);
+    let doc = document(&out);
+    let err = plain(&String::from_utf8_lossy(&out.stderr));
+    assert_eq!(doc["format"], 1);
+    assert_eq!(doc["command"], "job");
+    let (codes, passed) = document_codes(&doc);
+    assert_eq!(codes, logged_codes(&err), "{err}");
+    // "setup NAME: all N checks passed", for each setup that passed.
+    let said: usize = err
+        .lines()
+        .filter_map(|l| {
+            let rest = &l[l.find(": all ")? + 6..];
+            rest.strip_suffix(" checks passed")?.parse::<usize>().ok()
+        })
+        .sum();
+    let failed = doc["setups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|s| s["counts"]["fail"].as_u64() > Some(0));
+    if !failed {
+        assert_eq!(passed, said, "{err}");
+    }
+    (doc, out)
+}
+
+/// The rail jig's document holds every check the text logs, its two
+/// operations with their figures, and its one NC program, not written; and
+/// with `--chips`, what each tool met.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn the_rail_jigs_document_holds_what_the_text_says() {
+    let (doc, out) = holds_the_text(&repo("examples/rail-jig.camcraft"), &["--chips"]);
+    assert!(matches!(out.status.code(), Some(0 | 2)));
+    let setup = &doc["setups"][0];
+    assert_eq!(setup["setup"], "top");
+    let ops = setup["operations"].as_array().unwrap();
+    assert_eq!(ops.len(), 2);
+    for op in ops {
+        assert!(op["fed_mm"].as_f64().unwrap() > 0.0, "{op}");
+        assert!(op["time"]["asked_s"].as_f64().unwrap() > 0.0, "{op}");
+        assert!(op["load"]["in_material_s"].as_f64().unwrap() > 0.0, "{op}");
+    }
+    let program = &doc["programs"][0];
+    assert_eq!(program["name"], "masso");
+    assert_eq!(program["post"], "masso");
+    assert_eq!(program["written"], false);
+    assert!(program["reason"].as_str().unwrap().contains("--post"));
+}
+
+/// Both setups of the two-sided job, the top run first for the bottom to
+/// start from, each with every check the text logs; written into a folder,
+/// each program's file is named as the command was given the folder.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn the_two_sided_jobs_document_holds_both_setups() {
+    let dir = scratch("json_two_sides");
+    let out_dir = dir.join("out");
+    let (doc, out) = holds_the_text(
+        &repo("fixtures/jobs/two-sides.camcraft"),
+        &["--out", out_dir.to_str().unwrap()],
+    );
+    assert!(matches!(out.status.code(), Some(0 | 2)));
+    let names: Vec<&str> = doc["setups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["setup"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["top", "bottom"]);
+    assert_eq!(doc["setups"][1]["started_from"][0], "top");
+    let program = &doc["programs"][0];
+    assert_eq!(program["written"], true, "{program}");
+    let files = program["files"].as_array().unwrap();
+    // A file for each operation, the job's NC program saying nothing
+    // otherwise: three on top, four on the bottom.
+    let of = |name: &str| files.iter().filter(|f| f["setup"] == name).count();
+    assert_eq!((of("top"), of("bottom")), (3, 4), "{program}");
+    for f in files {
+        assert!(f["lines"].as_u64().unwrap() > 0, "{f}");
+        let path = f["path"].as_str().unwrap();
+        assert!(Path::new(path).is_file(), "{path}");
+        assert!(!path.contains('\\'), "{path}");
+    }
+}
+
+/// A job whose tool's holder runs into the material fails its checks: the
+/// document says which, and that nothing passed, and the command ends 1.
+#[test]
+fn a_failing_job_gives_its_failures() {
+    let dir = scratch("json_failing");
+    let file = dir.join("failing.camcraft");
+    std::fs::write(
+        &file,
+        format!(
+            r#"
+version = 2
+tolerance = 0.05
+
+[tools.ball]
+kind = "ball"
+diameter = 6.0
+number = 1
+rpm = 18000
+flute_length = 2.0
+shank_diameter = 6.0
+stickout = 4.0
+
+[[model]]
+name = "hinge"
+path = "{}"
+
+[[stock]]
+name = "block"
+kind = "around-models"
+
+[[setup]]
+name = "top"
+models = ["hinge"]
+stocks = ["block"]
+
+[[setup.operation]]
+name = "finish"
+strategy = "parallel"
+tool = "ball"
+passes = {{ stepover = 2.0, feed = 1200.0 }}
+heights = {{ clearance = {{ ref = "model-top", offset = 5.0 }} }}
+"#,
+            fixture("hinge_jig.step").replace('\\', "/")
+        ),
+    )
+    .unwrap();
+    let (doc, out) = holds_the_text(file.to_str().unwrap(), &[]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(doc["passed"], false);
+    assert!(
+        doc["error"].as_str().unwrap().ends_with("check(s) failed"),
+        "{}",
+        doc["error"]
+    );
+    let setup = &doc["setups"][0];
+    assert_eq!(setup["passed"], false);
+    assert!(setup["counts"]["fail"].as_u64().unwrap() > 0);
+    assert!(
+        setup["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["level"] == "fail")
+    );
+}
+
+/// A job that does not read is a document too: its error, in the sentence
+/// the text logs, and nothing run; the command ends 1.
+#[test]
+fn a_job_that_does_not_read_is_an_error_document() {
+    let dir = scratch("json_unreadable");
+    let file = dir.join("broken.camcraft");
+    std::fs::write(&file, "this is not = a job [").unwrap();
+    let out = camcraft(&["job", file.to_str().unwrap(), "--json"]);
+    assert_eq!(out.status.code(), Some(1));
+    let doc = document(&out);
+    let error = doc["error"].as_str().unwrap();
+    assert!(!error.is_empty());
+    assert!(
+        plain(&String::from_utf8_lossy(&out.stderr)).contains(error),
+        "{error}"
+    );
+    assert_eq!(doc["passed"], false);
+    assert_eq!(doc["setups"].as_array().unwrap().len(), 0);
+    // A model that is not there, the same.
+    let missing = dir.join("missing.camcraft");
+    std::fs::write(
+        &missing,
+        "version = 2\n[[model]]\nname = \"m\"\npath = \"nowhere.step\"\n\
+         [[stock]]\nname = \"s\"\nkind = \"around-models\"\n\
+         [[setup]]\nname = \"top\"\nmodels = [\"m\"]\nstocks = [\"s\"]\n",
+    )
+    .unwrap();
+    let out = camcraft(&["job", missing.to_str().unwrap(), "--json"]);
+    assert_eq!(out.status.code(), Some(1));
+    let doc = document(&out);
+    assert!(
+        doc["error"].as_str().unwrap().contains("nowhere.step"),
+        "{doc}"
+    );
+}

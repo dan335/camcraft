@@ -1,0 +1,758 @@
+//! A picture of a setup, drawn by camcraft's own code with no window and no
+//! graphics card (`camcraft picture`, docs/command-line.md): the material as
+//! a run left it, the part, the paths and the stock's box, seen square-on
+//! from one side or from above the front right, with a legend and a scale
+//! bar under it.
+//!
+//! An orthographic picture needs only a depth for each pixel: everything is
+//! drawn as triangles and lines into a [`Canvas`], nearest first. The
+//! material is drawn column by column of the simulator's grid: the top of
+//! each piece of material in a column, its bottom, and its sides where the
+//! column beside it holds no material at that height, so a hollow cut from
+//! the other side of the block shows from below. The top of each column is
+//! coloured by the verifier's own judgement of it
+//! ([`camcraft_sim::stock::classify`], with the part's lookup the verdict
+//! counts by): left over above the part, below it, or cut as it should be.
+
+mod font;
+pub mod raster;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+mod tests;
+
+use camcraft_core::path::toolpath::{MoveRole, Toolpath};
+use camcraft_core::run::LEFTOVER_LIMIT;
+use camcraft_geom::mesh::{Aabb, TriMesh};
+use camcraft_sim::stock::{Class, PartSurface, Stock, classify};
+use glam::{DVec2, DVec3, dvec3};
+
+use raster::{Canvas, Pen, Rgb, Screen};
+
+/// Which way the picture looks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum View {
+    /// Down from above: +X to the right, +Y up.
+    Top,
+    /// From the front, looking along +Y: +X to the right, +Z up.
+    Front,
+    /// From the back, looking along -Y: -X to the right.
+    Back,
+    /// From the left, looking along +X: -Y to the right.
+    Left,
+    /// From the right, looking along -X: +Y to the right.
+    Right,
+    /// From above the front right corner, square to neither: +X and +Y to
+    /// the right, +Z up.
+    Iso,
+}
+
+impl View {
+    /// What the legend calls it.
+    fn name(self, below: bool) -> &'static str {
+        match (self, below) {
+            (View::Top, false) => "from above",
+            (View::Top, true) => "from below",
+            (View::Front, _) => "from the front",
+            (View::Back, _) => "from the back",
+            (View::Left, _) => "from the left",
+            (View::Right, _) => "from the right",
+            (View::Iso, false) => "from above the front right",
+            (View::Iso, true) => "from below the front right",
+        }
+    }
+}
+
+/// What the picture fits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum Fit {
+    /// Everything it shows: the stock's box, the part and the paths.
+    All,
+    /// The part alone; what reaches past it is cut off at the edges.
+    Part,
+}
+
+/// What a picture shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[allow(clippy::struct_excessive_bools)]
+pub struct Shown {
+    /// The part, as its models are laid out in the setup.
+    pub part: bool,
+    /// The material as the run left it.
+    pub stock: bool,
+    /// The paths, coloured by what each move does.
+    pub paths: bool,
+    /// The stock's box, its edges.
+    pub outline: bool,
+}
+
+/// One thing `--show` takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum Show {
+    /// The part.
+    Part,
+    /// The material as cut.
+    Stock,
+    /// The paths.
+    Paths,
+    /// The stock's box.
+    Outline,
+}
+
+impl Shown {
+    /// What `shows` ask for.
+    pub fn of(shows: &[Show]) -> Self {
+        let mut s = Self::default();
+        for show in shows {
+            match show {
+                Show::Part => s.part = true,
+                Show::Stock => s.stock = true,
+                Show::Paths => s.paths = true,
+                Show::Outline => s.outline = true,
+            }
+        }
+        s
+    }
+}
+
+/// How a picture is drawn.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Options {
+    /// Which way it looks.
+    pub view: View,
+    /// From underneath: [`View::Top`] and [`View::Iso`] only.
+    pub below: bool,
+    /// What it shows.
+    pub shown: Shown,
+    /// How wide it is, in pixels.
+    pub width: u32,
+    /// How high, in pixels, the legend included: as the scene's shape asks
+    /// where not given.
+    pub height: Option<u32>,
+    /// What it fits.
+    pub fit: Fit,
+}
+
+/// What a picture is of, in a setup's frame.
+#[derive(Debug, Clone, Copy)]
+pub struct Scene<'a> {
+    /// The material, as the run left it.
+    pub material: Option<&'a Stock>,
+    /// The part, as its models are laid out in the setup.
+    pub part: &'a TriMesh,
+    /// The part as the verifier judges material against it.
+    pub surface: &'a PartSurface,
+    /// How far below the part material may be before it is cut into it, in
+    /// millimetres.
+    pub budget: f64,
+    /// The paths, in the order they are cut.
+    pub paths: &'a [&'a Toolpath],
+    /// The box round the stock.
+    pub stock_box: Option<Aabb>,
+    /// The legend's first line: what the picture is of.
+    pub caption: &'a str,
+}
+
+/// The background.
+const BACKGROUND: Rgb = [0xF4, 0xF5, 0xF7];
+/// The legend's strip.
+const STRIP: Rgb = [0xE4, 0xE6, 0xEA];
+/// The legend's words.
+const INK: Rgb = [0x22, 0x26, 0x2E];
+/// Material cut as it should be, or off the part.
+const MATERIAL: Rgb = [0xB4, 0xB8, 0xC2];
+/// The part.
+const PART: Rgb = [0x7E, 0x9C, 0xC8];
+/// Material left above the part by just over the limit...
+const LEFTOVER_LOW: Rgb = [0xC8, 0xA8, 0x00];
+/// ...and by [`LEFTOVER_SATURATES`] or more.
+const LEFTOVER_HIGH: Rgb = [0xFF, 0xE0, 0x40];
+/// Where the leftover's colour is strongest, in millimetres above the part.
+const LEFTOVER_SATURATES: f64 = 5.0;
+/// Material cut below the part: magenta, so neither is taken for a rapid's
+/// red or a plunge's orange.
+const GOUGE: Rgb = [0xD0, 0x20, 0xB0];
+/// The stock's box.
+const OUTLINE: Rgb = [0x50, 0x56, 0x62];
+/// How far behind what is drawn a line may be and still be seen, in
+/// millimetres: a path along a surface it cuts, or the box's edge along an
+/// uncut face, is not hidden by that surface.
+const HIDDEN_BY: f64 = 0.5;
+
+/// Each kind of move's colour and name, in the order the legend lists them.
+const ROLES: [(Rgb, &str); 6] = [
+    ([0x16, 0x9C, 0x3A], "cut"),
+    ([0x14, 0x86, 0xD0], "lead, ramp, link"),
+    ([0xD8, 0x7A, 0x00], "plunge"),
+    ([0x86, 0x5C, 0xC8], "retract"),
+    ([0xE0, 0x30, 0x30], "rapid, dashed"),
+    ([0x10, 0x10, 0x10], "unlinked"),
+];
+
+/// The colour a move of `role` is drawn in.
+fn role_color(role: MoveRole) -> Rgb {
+    let i = match role {
+        MoveRole::Cut => 0,
+        MoveRole::Lead | MoveRole::Ramp | MoveRole::Transition => 1,
+        MoveRole::Plunge => 2,
+        MoveRole::Retract => 3,
+        MoveRole::Rapid => 4,
+        MoveRole::Link => 5,
+    };
+    ROLES.get(i).map_or([0, 0, 0], |(c, _)| *c)
+}
+
+/// How a picture looks at the setup: the way it looks, `d`, and the picture's
+/// right, `r`, and up, `u`, all of length one, square to each other.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Camera {
+    /// The way it looks.
+    pub d: DVec3,
+    /// The picture's right.
+    pub r: DVec3,
+    /// The picture's up.
+    pub u: DVec3,
+}
+
+impl Camera {
+    /// The camera `view` looks with, from underneath where `below`.
+    pub fn of(view: View, below: bool) -> Self {
+        let z = if below { 1.0 } else { -1.0 };
+        let (d, up) = match view {
+            View::Top => (dvec3(0.0, 0.0, z), DVec3::Y),
+            View::Front => (DVec3::Y, DVec3::Z),
+            View::Back => (DVec3::NEG_Y, DVec3::Z),
+            View::Left => (DVec3::X, DVec3::Z),
+            View::Right => (DVec3::NEG_X, DVec3::Z),
+            View::Iso => (dvec3(-1.0, 1.0, z).normalize(), DVec3::Z),
+        };
+        let r = d.cross(up).normalize();
+        let u = r.cross(d).normalize();
+        Self { d, r, u }
+    }
+
+    /// Where `p` is seen: across, up and how far along the way it looks.
+    fn see(&self, p: DVec3) -> DVec3 {
+        dvec3(p.dot(self.r), p.dot(self.u), p.dot(self.d))
+    }
+}
+
+/// How the setup is laid on the picture: the camera, and the scale and
+/// place that put what it fits in the drawing's area.
+#[derive(Debug, Clone, Copy)]
+struct Frame {
+    camera: Camera,
+    /// Pixels to the millimetre.
+    scale: f64,
+    /// The seen point at the drawing's top left.
+    left: f64,
+    top: f64,
+    /// The margin, in pixels.
+    margin: f64,
+}
+
+impl Frame {
+    fn screen(&self, p: DVec3) -> Screen {
+        let s = self.camera.see(p);
+        Screen {
+            x: self.margin + (s.x - self.left) * self.scale,
+            y: self.margin + (self.top - s.y) * self.scale,
+            z: s.z,
+        }
+    }
+}
+
+/// The eight corners of `b`.
+fn corners(b: &Aabb) -> [DVec3; 8] {
+    let (lo, hi) = (b.min, b.max);
+    [
+        dvec3(lo.x, lo.y, lo.z),
+        dvec3(hi.x, lo.y, lo.z),
+        dvec3(lo.x, hi.y, lo.z),
+        dvec3(hi.x, hi.y, lo.z),
+        dvec3(lo.x, lo.y, hi.z),
+        dvec3(hi.x, lo.y, hi.z),
+        dvec3(lo.x, hi.y, hi.z),
+        dvec3(hi.x, hi.y, hi.z),
+    ]
+}
+
+/// The legend's scale: each of its pixels this many of the picture's.
+fn text_scale(width: u32) -> i64 {
+    i64::from((width / 800).max(1))
+}
+
+/// The legend's height, in pixels, for a picture `width` wide.
+fn legend_height(width: u32) -> u32 {
+    let s = u32::try_from(text_scale(width)).unwrap_or(1);
+    s * (3 * 13 + 8)
+}
+
+/// What `options` fit of `scene`, as `camera` sees it: the least and
+/// greatest across, up and away, in millimetres.
+fn extent(scene: &Scene<'_>, options: &Options, camera: &Camera) -> Option<(DVec3, DVec3)> {
+    let mut points: Vec<DVec3> = Vec::new();
+    if let Some(b) = scene.part.bounds() {
+        points.extend(corners(&b));
+    }
+    if options.fit == Fit::All {
+        if let Some(b) = scene.stock_box {
+            points.extend(corners(&b));
+        }
+        if options.shown.paths {
+            // Each move's end, and an arc's chords a millimetre from it, so
+            // a lead that bulges past the stock is in the picture.
+            for path in scene.paths {
+                for (from, m) in path.steps() {
+                    match from {
+                        Some(from) => points.extend(m.chords(from, 1.0)),
+                        None => points.push(m.to),
+                    }
+                }
+            }
+        }
+    }
+    let mut seen = points.iter().map(|p| camera.see(*p));
+    let first = seen.next()?;
+    Some(seen.fold((first, first), |(lo, hi), s| (lo.min(s), hi.max(s))))
+}
+
+/// `scene` drawn as `options` ask.
+pub fn draw(scene: &Scene<'_>, options: &Options) -> Canvas {
+    let camera = Camera::of(options.view, options.below);
+    let width = options.width.max(64);
+    let legend = legend_height(width);
+    let (lo, hi) = extent(scene, options, &camera).unwrap_or((DVec3::ZERO, DVec3::ONE));
+    let size = (hi - lo).truncate().max(DVec2::splat(1.0e-3));
+    let margin = f64::from(width) * 0.03;
+    let across = f64::from(width) - 2.0 * margin;
+    // As high as the scene's shape asks where not given: no less than a
+    // quarter of its width, nor more than twice.
+    let height = options.height.unwrap_or_else(|| {
+        let drawing = (across * size.y / size.x + 2.0 * margin).ceil();
+        let drawing = drawing.clamp(f64::from(width) / 4.0, f64::from(width) * 2.0);
+        // A whole number of pixels, no more than twice the width.
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let drawing = drawing as u32;
+        drawing + legend
+    });
+    let height = height.max(legend + 64);
+    let down = f64::from(height - legend) - 2.0 * margin;
+    let scale = (across / size.x).min(down / size.y);
+    // Centred in the drawing's area.
+    let left = lo.x - (across / scale - size.x) / 2.0;
+    let top = hi.y + (down / scale - size.y) / 2.0;
+    let frame = Frame {
+        camera,
+        scale,
+        left,
+        top,
+        margin,
+    };
+    let mut canvas = Canvas::new(width, height, BACKGROUND);
+    let light = (camera.d * -0.6 + camera.u * 0.7 + camera.r * 0.3).normalize();
+    // Lit from above the eye's left, and darker the further away, so a
+    // floor reads below the top round it even seen square from above.
+    let (near, far) = (lo.z, hi.z.max(lo.z + 1.0e-3));
+    let shade = |color: Rgb, n: DVec3, at: DVec3| {
+        let away = ((at.dot(camera.d) - near) / (far - near)).clamp(0.0, 1.0);
+        let lit = (0.55 + 0.45 * n.dot(light).max(0.0)) * (1.0 - 0.3 * away);
+        color.map(|c| {
+            // Between none and the colour itself.
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let v = (f64::from(c) * lit).round().clamp(0.0, 255.0) as u8;
+            v
+        })
+    };
+    if options.shown.stock
+        && let Some(stock) = scene.material
+    {
+        draw_material(&mut canvas, &frame, stock, scene, &shade);
+    }
+    if options.shown.part {
+        // Pushed back a little where the material is drawn too, so material
+        // cut to the part is seen as material, and the part only where the
+        // material is under it.
+        let behind = if options.shown.stock { 0.05 } else { 0.0 };
+        draw_part(&mut canvas, &frame, scene.part, behind, &shade);
+    }
+    // Every edge where what is seen steps away by more than a few pixels'
+    // worth, the outline round it included, drawn darker.
+    canvas.edges((4.0 / scale).max(0.3), 0.55);
+    let thin = (width / 1000).max(1);
+    if options.shown.outline
+        && let Some(b) = scene.stock_box
+    {
+        draw_outline(&mut canvas, &frame, &b, thin);
+    }
+    if options.shown.paths {
+        // From above every path is seen; from anywhere else what is behind
+        // the material is hidden, but for a hair: a path lies on what it
+        // cuts.
+        let hidden = (!matches!(options.view, View::Top) || options.below).then_some(HIDDEN_BY);
+        for path in scene.paths {
+            draw_path(&mut canvas, &frame, path, thin, hidden);
+        }
+    }
+    draw_legend(&mut canvas, &frame, scene, options);
+    canvas
+}
+
+/// The material, column by column.
+fn draw_material(
+    canvas: &mut Canvas,
+    frame: &Frame,
+    stock: &Stock,
+    scene: &Scene<'_>,
+    shade: &dyn Fn(Rgb, DVec3, DVec3) -> Rgb,
+) {
+    let field = stock.top();
+    let (nx, ny, pitch, origin) = (field.nx(), field.ny(), field.pitch(), field.origin());
+    let half = pitch / 2.0;
+    let d = frame.camera.d;
+    let judge = scene.surface.lookup(field, LEFTOVER_LIMIT);
+    let column = |ix: i64, iy: i64| -> Vec<(f64, f64)> {
+        match (u32::try_from(ix), u32::try_from(iy)) {
+            (Ok(x), Ok(y)) => stock.intervals(x, y).collect(),
+            _ => Vec::new(),
+        }
+    };
+    let top = |ix: i64, iy: i64| match (u32::try_from(ix), u32::try_from(iy)) {
+        (Ok(x), Ok(y)) => field.get(x, y),
+        _ => None,
+    };
+    // A quad, its corners in order round it, facing `n`: drawn only where
+    // it faces the eye.
+    let quad = |canvas: &mut Canvas, q: [DVec3; 4], n: DVec3, color: Rgb| {
+        if n.dot(d) >= 0.0 {
+            return;
+        }
+        let [a, b, c, e] = q.map(|p| frame.screen(p));
+        canvas.triangle([a, b, c], color);
+        canvas.triangle([a, c, e], color);
+    };
+    for iy in 0..i64::from(ny) {
+        for ix in 0..i64::from(nx) {
+            let here = column(ix, iy);
+            let Some(&(_, highest)) = here.last() else {
+                continue;
+            };
+            // Cell centres: whole numbers of cells from the grid's origin.
+            #[allow(clippy::cast_precision_loss)]
+            let (x, y) = (origin.x + ix as f64 * pitch, origin.y + iy as f64 * pitch);
+            let (x0, x1, y0, y1) = (x - half, x + half, y - half, y + half);
+            // The top of the column, coloured as the verifier judges it,
+            // and shaded by the slope its neighbours give it.
+            let judged = {
+                let near = judge(
+                    u32::try_from(ix).unwrap_or(0),
+                    u32::try_from(iy).unwrap_or(0),
+                    DVec2::new(x, y),
+                    highest,
+                    scene.budget,
+                );
+                let class = classify(highest, near, scene.budget, LEFTOVER_LIMIT);
+                class_color(class, near.map_or(0.0, |(t, _)| highest - t))
+            };
+            let slope = |a: Option<f64>, b: Option<f64>| {
+                let steep = 3.0 * pitch;
+                let a = a.filter(|h| (h - highest).abs() <= steep);
+                let b = b.filter(|h| (h - highest).abs() <= steep);
+                match (a, b) {
+                    (Some(a), Some(b)) => (b - a) / (2.0 * pitch),
+                    (Some(a), None) => (highest - a) / pitch,
+                    (None, Some(b)) => (b - highest) / pitch,
+                    (None, None) => 0.0,
+                }
+            };
+            let gx = slope(top(ix - 1, iy), top(ix + 1, iy));
+            let gy = slope(top(ix, iy - 1), top(ix, iy + 1));
+            let smooth = dvec3(-gx, -gy, 1.0).normalize();
+            for (k, &(lo, hi)) in here.iter().enumerate() {
+                let last = k + 1 == here.len();
+                if n_faces(DVec3::Z, d) {
+                    let (color, n) = if last {
+                        (judged, smooth)
+                    } else {
+                        (MATERIAL, DVec3::Z)
+                    };
+                    quad(
+                        canvas,
+                        [
+                            dvec3(x0, y0, hi),
+                            dvec3(x1, y0, hi),
+                            dvec3(x1, y1, hi),
+                            dvec3(x0, y1, hi),
+                        ],
+                        DVec3::Z,
+                        shade(color, n, dvec3(x, y, hi)),
+                    );
+                }
+                quad(
+                    canvas,
+                    [
+                        dvec3(x0, y0, lo),
+                        dvec3(x0, y1, lo),
+                        dvec3(x1, y1, lo),
+                        dvec3(x1, y0, lo),
+                    ],
+                    DVec3::NEG_Z,
+                    shade(MATERIAL, DVec3::NEG_Z, dvec3(x, y, lo)),
+                );
+            }
+            // Each side, where the column beside it holds no material at the
+            // height this one does.
+            let sides = [
+                (1, 0, DVec3::X, [(x1, y0), (x1, y1)]),
+                (-1, 0, DVec3::NEG_X, [(x0, y1), (x0, y0)]),
+                (0, 1, DVec3::Y, [(x1, y1), (x0, y1)]),
+                (0, -1, DVec3::NEG_Y, [(x0, y0), (x1, y0)]),
+            ];
+            for (dx, dy, n, [(ax, ay), (bx, by)]) in sides {
+                if !n_faces(n, d) {
+                    continue;
+                }
+                let beside = column(ix + dx, iy + dy);
+                for (lo, hi) in uncovered(&here, &beside) {
+                    quad(
+                        canvas,
+                        [
+                            dvec3(ax, ay, lo),
+                            dvec3(bx, by, lo),
+                            dvec3(bx, by, hi),
+                            dvec3(ax, ay, hi),
+                        ],
+                        n,
+                        shade(MATERIAL, n, dvec3(ax, ay, hi)),
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Whether a face whose outside is `n` is seen looking along `d`.
+fn n_faces(n: DVec3, d: DVec3) -> bool {
+    n.dot(d) < 0.0
+}
+
+/// The pieces of `here`, each `(bottom, top)` rising, that `beside` does not
+/// cover.
+fn uncovered(here: &[(f64, f64)], beside: &[(f64, f64)]) -> Vec<(f64, f64)> {
+    let mut out = Vec::new();
+    for &(lo, hi) in here {
+        let mut from = lo;
+        for &(a, b) in beside {
+            if b <= from || a >= hi {
+                continue;
+            }
+            if a > from {
+                out.push((from, a));
+            }
+            from = from.max(b);
+            if from >= hi {
+                break;
+            }
+        }
+        if from < hi {
+            out.push((from, hi));
+        }
+    }
+    out
+}
+
+/// A column's top's colour, as the verifier judges it: `class`, left over
+/// by `above` millimetres where it is.
+fn class_color(class: Class, above: f64) -> Rgb {
+    match class {
+        Class::Gouge => GOUGE,
+        Class::Leftover => {
+            let t =
+                ((above - LEFTOVER_LIMIT) / (LEFTOVER_SATURATES - LEFTOVER_LIMIT)).clamp(0.0, 1.0);
+            let mix = |a: u8, b: u8| {
+                // Between two bytes.
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let v = (f64::from(a) + (f64::from(b) - f64::from(a)) * t).round() as u8;
+                v
+            };
+            let ([r0, g0, b0], [r1, g1, b1]) = (LEFTOVER_LOW, LEFTOVER_HIGH);
+            [mix(r0, r1), mix(g0, g1), mix(b0, b1)]
+        }
+        Class::OnPart | Class::OffPart => MATERIAL,
+    }
+}
+
+/// The part's triangles, each shaded by its own normal, `behind` millimetres
+/// further from the eye than it is.
+fn draw_part(
+    canvas: &mut Canvas,
+    frame: &Frame,
+    part: &TriMesh,
+    behind: f64,
+    shade: &dyn Fn(Rgb, DVec3, DVec3) -> Rgb,
+) {
+    let d = frame.camera.d;
+    for i in 0..part.len() {
+        let Some([a, b, c]) = part.triangle(i) else {
+            continue;
+        };
+        let n = (b - a).cross(c - a);
+        if n.length_squared() <= 0.0 {
+            continue;
+        }
+        let n = n.normalize();
+        // Seen from either side: a mesh's winding is not relied on.
+        let n = if n.dot(d) > 0.0 { -n } else { n };
+        let [mut sa, mut sb, mut sc] = [a, b, c].map(|p| frame.screen(p));
+        for s in [&mut sa, &mut sb, &mut sc] {
+            s.z += behind;
+        }
+        canvas.triangle([sa, sb, sc], shade(PART, n, a));
+    }
+}
+
+/// The stock's box, its twelve edges, hidden where the material or the part
+/// stands in front of them.
+fn draw_outline(canvas: &mut Canvas, frame: &Frame, b: &Aabb, width: u32) {
+    let c = corners(b);
+    let edges = [
+        (0, 1),
+        (2, 3),
+        (4, 5),
+        (6, 7),
+        (0, 2),
+        (1, 3),
+        (4, 6),
+        (5, 7),
+        (0, 4),
+        (1, 5),
+        (2, 6),
+        (3, 7),
+    ];
+    // Hidden behind the material and the part as a path is, so no edge is
+    // drawn across what stands in front of it.
+    let pen = Pen {
+        color: OUTLINE,
+        width,
+        hidden: Some(HIDDEN_BY),
+        dash: None,
+    };
+    for (i, j) in edges {
+        if let (Some(a), Some(b)) = (c.get(i), c.get(j)) {
+            canvas.line(frame.screen(*a), frame.screen(*b), pen, 0.0);
+        }
+    }
+}
+
+/// `path`, each move in its role's colour, rapids dashed, arcs as chords a
+/// pixel from them; what is behind something drawn by more than `hidden`
+/// millimetres left out, where it is given.
+fn draw_path(canvas: &mut Canvas, frame: &Frame, path: &Toolpath, width: u32, hidden: Option<f64>) {
+    let tolerance = 1.0 / frame.scale;
+    let dash = 4.0 * f64::from(width);
+    let mut along = 0.0;
+    for (from, m) in path.steps() {
+        let Some(mut at) = from else { continue };
+        let pen = Pen {
+            color: role_color(m.role),
+            width,
+            hidden,
+            dash: (m.role == MoveRole::Rapid).then_some(dash),
+        };
+        for p in m.chords(at, tolerance) {
+            along = canvas.line(frame.screen(at), frame.screen(p), pen, along);
+            at = p;
+        }
+    }
+}
+
+/// The legend under the drawing: what it is of, a scale bar, and what each
+/// colour shown means.
+fn draw_legend(canvas: &mut Canvas, frame: &Frame, scene: &Scene<'_>, options: &Options) {
+    let width = canvas.width();
+    let s = text_scale(width);
+    let top = i64::from(canvas.height() - legend_height(width));
+    canvas.rect(
+        0,
+        top,
+        i64::from(width),
+        i64::from(legend_height(width)),
+        STRIP,
+    );
+    let row = 13 * s;
+    let left = 6 * s;
+    let caption = format!("{} - {}", scene.caption, options.view.name(options.below));
+    font::draw(canvas, &caption, (left, top + 3 * s), s, INK);
+    draw_scale_bar(canvas, frame, (top + 3 * s, s));
+
+    let swatch = |canvas: &mut Canvas, x: i64, y: i64, color: Rgb, name: &str| {
+        canvas.rect(x, y + s, 7 * s, 5 * s, color);
+        font::draw(canvas, name, (x + 10 * s, y), s, INK) + 6 * s
+    };
+    let mut y = top + 3 * s + row;
+    if options.shown.paths {
+        let mut x = left;
+        for (color, name) in ROLES {
+            x = swatch(canvas, x, y, color, name);
+        }
+        y += row;
+    }
+    let mut x = left;
+    if options.shown.stock {
+        x = swatch(canvas, x, y, MATERIAL, "material as cut");
+        x = swatch(canvas, x, y, LEFTOVER_HIGH, "left over the part");
+        x = swatch(canvas, x, y, GOUGE, "cut into the part");
+    }
+    if options.shown.part {
+        x = swatch(canvas, x, y, PART, "part");
+    }
+    if options.shown.outline {
+        swatch(canvas, x, y, OUTLINE, "stock box");
+    }
+}
+
+/// A bar of a round number of millimetres, about a sixth of the picture
+/// wide, at its right of row `y`, its words at legend scale `s`.
+fn draw_scale_bar(canvas: &mut Canvas, frame: &Frame, (y, s): (i64, i64)) {
+    let want = f64::from(canvas.width()) / 6.0 / frame.scale;
+    // The largest of 1, 2 and 5 times a power of ten no longer than wanted,
+    // found by multiplying, so it is the same on every computer.
+    let mut unit = 1.0e-3;
+    while unit * 10.0 <= want {
+        unit *= 10.0;
+    }
+    let length = [5.0, 2.0, 1.0]
+        .into_iter()
+        .map(|k| k * unit)
+        .find(|l| *l <= want)
+        .unwrap_or(unit);
+    // A bar of pixels, within the picture.
+    #[allow(clippy::cast_possible_truncation)]
+    let pixels = (length * frame.scale).round() as i64;
+    let label = if length >= 1.0 {
+        format!("{length:.0} mm")
+    } else {
+        format!("{length} mm")
+    };
+    let right = i64::from(canvas.width()) - 6 * s;
+    let words = font::width(&label, s);
+    let bar_right = right - words - 6 * s;
+    let bar_left = bar_right - pixels;
+    canvas.rect(bar_left, y + 3 * s, pixels, 2 * s, INK);
+    canvas.rect(bar_left, y, s, 7 * s, INK);
+    canvas.rect(bar_right - s, y, s, 7 * s, INK);
+    font::draw(canvas, &label, (right - words, y), s, INK);
+}
+
+/// `canvas` as a PNG file's bytes.
+pub fn png(canvas: &Canvas) -> Result<Vec<u8>, png::EncodingError> {
+    let mut out = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut out, canvas.width(), canvas.height());
+        encoder.set_color(png::ColorType::Rgb);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder.write_header()?;
+        writer.write_image_data(&canvas.bytes())?;
+        writer.finish()?;
+    }
+    Ok(out)
+}

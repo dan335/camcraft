@@ -14,11 +14,11 @@ pub(crate) fn beside(path: &Path, doing: &str) -> PathBuf {
     PathBuf::from(temp)
 }
 
-/// Write `text` beside `path` and move it into place; on failure, nothing is
-/// left beside it.
-pub fn write_atomically(path: &Path, text: &str) -> std::io::Result<()> {
+/// Write `contents`, text or a picture's bytes, beside `path` and move it into
+/// place; on failure, nothing is left beside it.
+pub fn write_atomically(path: &Path, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
     let temp = beside(path, "saving");
-    let written = std::fs::write(&temp, text).and_then(|()| std::fs::rename(&temp, path));
+    let written = std::fs::write(&temp, contents).and_then(|()| std::fs::rename(&temp, path));
     if written.is_err() {
         let _ = std::fs::remove_file(&temp);
     }

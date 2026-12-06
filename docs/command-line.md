@@ -1,0 +1,894 @@
+# The command line for programs: results as JSON, and pictures
+
+[docs/jobs.md](jobs.md#the-command-line) says what each command does and
+prints for people. This page is for a program, a script or an agent that
+drives camcraft: what `--json` writes, key by key, and how `camcraft picture`
+draws a setup with no window and no graphics card
+([decision 0082](decisions/0082-results-as-data-and-pictures-without-a-window.md)).
+
+## Results as JSON
+
+```sh
+camcraft job examples/rail-jig.camcraft --json > rail-jig.json
+camcraft job examples/rail-jig.camcraft --json --chips   # with what each tool met
+camcraft job job.camcraft --json --out nc                # and what was written
+camcraft post part.step --units mm -o part.nc --json
+camcraft compare job.camcraft face=face.nc --json
+```
+
+With `--json`, standard output holds one JSON document and nothing else.
+What the command logs for people goes to standard error as without it, and
+the exit status is the same: `0` clean, `2` warnings worth reading (or
+programs written with `--force`), `1` a check failed or something stopped
+the command. An error that stops it (a job that does not read, a model not
+found, a refusal to write) is a document too, with the sentence the log says,
+`passed` false and whatever ran before it.
+
+Every length is in millimetres, every time in seconds and every volume in
+cubic millimetres, whatever unit the job is written in, and a key's name says
+its unit where it has one (`_mm`, `_s`, `_mm3`). Figures are not rounded:
+each is as the run worked it out, to the last digit a 64-bit float holds, so
+`238.99999999999991` stands where a person would write 239. Points are
+`{"x", "y", "z"}` in the setup's frame, from its work zero, as its programs
+are. No key is ever left out: a figure a run does not have is `null`, and a list with nothing in
+it is empty. Two computers give the same document for the same job but
+for the paths, `threads` and the run's `notes`, which are for people, and,
+between Windows and Linux, a figure's last digits where the run itself
+differs, as its programs can.
+
+A file of the job's own is named from the job file's folder, with `/` between
+folders on every system; one outside it (`--out` elsewhere), as the command
+was given it. No other path of the computer it ran on is in it.
+
+### The document
+
+| Key | What it is |
+|-----|------------|
+| `format` | The document's own format: `1`. Raised when a key changes meaning or is taken away; a key added is said in the changelog. |
+| `camcraft` | The build of camcraft that wrote it, as its programs' headers name it: its version and the commit it was built from (`0.17.0+a1b2c3d`), with `.dirty` after where tracked files differed from that commit, or the version alone where it was built with no git repository. |
+| `command` | `job`, `post` or `compare`. |
+| `file` | The job file, or for `post` the model, as it was given. |
+| `passed` | Whether nothing stopped the command and every setup asked for passed its checks. A program written with `--force` that failed one did not. |
+| `error` | What stopped the command, in the sentence the log says; `null` where nothing did. |
+| `setups` | Each setup run, once for each machine it was generated for, in the order they ran (below). |
+| `programs` | Each NC program the command kept to (below). `post` gives one, named `post`. |
+| `compared` | Each comparison `compare` made (below); empty for the others. |
+
+### A setup's run: `setups[]`
+
+| Key | What it is |
+|-----|------------|
+| `setup` | Its name. |
+| `machine` | The machine it was generated for, by name; `null` for none. |
+| `asked` | Whether it was asked for, rather than run only because a setup asked for starts from what it leaves. Only those asked for are written. |
+| `passed` | Whether it may be posted: it ran to the end, its material verified and no check failed. |
+| `started_from` | The setups whose material it started from, in the order they ran. |
+| `stock` | The box round all its stock, `{"min", "max"}`, in its frame. |
+| `verified` | How its finished material compares with the part: `columns` compared, `gouged` (below the part by more than `budget_mm`), `deepest_gouge_mm`, `budget_mm`, `leftover` (columns with material well above the part, CC206), `tallest_leftover_mm`. |
+| `time` | Its operations' times added up: `asked_s`, `machine_s` (see `operations[].time`). |
+| `counts` | How many findings of each level: `fail`, `warning`, `note`, `pass`. |
+| `checks` | Every finding (below), the setup's own first, then each operation's in order, each group's failures first. |
+| `warnings` | What the run said is worth a person's attention, as the log says it. |
+| `notes` | What the run said happened, line by line, as the log says it: for people, not for a program to read. |
+| `threads` | How many threads the run worked on: the one figure of the computer, not the job. |
+| `operations` | Each operation, in order (below). |
+
+### A check's finding: `setups[].checks[]`
+
+| Key | What it is |
+|-----|------------|
+| `code` | Its code, `CC101` and so on ([the checks](jobs.md#checks)). |
+| `level` | `fail` (the program must not be run), `warning` (look before deciding), `note` (for information) or `pass` (a failure checked for and not found). |
+| `message` | What was found, in a sentence. |
+| `detail` | Its supporting numbers, in words; `null` where there are none. |
+| `line` | The line the log prints for it. |
+| `operation` | The operation it is about, by name; `null` for the setup as a whole. |
+| `operation_index` | That operation's place in the setup, from 0. |
+| `at_move` | The move it is at, by its place in the operation's path, from 0; `null` where it is at none. |
+| `at` | Where that move ends. |
+
+### An operation: `setups[].operations[]`
+
+| Key | What it is |
+|-----|------------|
+| `index` | Its place in the setup, from 0. |
+| `name` | Its name. |
+| `strategy` | Its strategy, as the job file names it. |
+| `made` | How its paths came to be: `generated`, `relinked`, `kept`, `skipped` or `disabled` (turned off). |
+| `tool` | `name` in the job's tools, `kind`, `diameter_mm`, `number`, `rpm`, `comment`. |
+| `passes` | Cutting passes. |
+| `moves` | Moves in its path. |
+| `fed_mm`, `rapid_mm` | How far it feeds, and goes at rapid. |
+| `lifts` | How many times it lifts out: each run of retracts. |
+| `entries` | How it goes down: `helix`, `ramp` and `straight`, each run of ramps and plunges; where the run read what its tool met, only those that meet material. |
+| `lowest_z_mm` | The lowest its tool's tip goes. |
+| `clearance_z_mm` | Where it arrives and leaves. |
+| `time` | `asked_s`: at the feeds the program asks for, each rapid at the most the machine's axes go where the job says how its machine moves, else at 5000 mm/min. `machine_s`: on the machine, getting going and slowing down, from where its path starts ([decision 0053](decisions/0053-how-a-machine-moves.md)); `null` where the job does not say how the machine moves. |
+| `removed_mm3` | How much material it removed. |
+| `rapid_contacts`, `deepest_rapid_contact_mm` | Rapid moves through material (CC106), and the deepest. |
+| `steep_cut_descents`, `deepest_cut_descent_mm` | Descents at cutting feed steeper than a plunge, and the deepest. |
+| `links` | What linking did: `stayed_down`, `ramps`, `helixes`, `leads_off_the_part`, `leads_without_room`. |
+| `warnings` | What the run said of it worth a person's attention. |
+| `load` | What its tool met along its path (below); `null` where the run did not read it: give `--chips`. |
+
+### What the tool met: `operations[].load`
+
+What the app's Analyze tab and the checks CC238 to CC246 read
+([decision 0057](decisions/0057-the-analyze-tab.md),
+[0058](decisions/0058-does-the-path-make-sense.md)).
+
+| Key | What it is |
+|-----|------------|
+| `in_material_s`, `in_air_s` | How long it is in material, and out of it, by the same clock as `time` (the machine's where it says how it moves). |
+| `deepest_mm` | How far above the tip the material it met reached, at most; `null` where it met none. |
+| `full_width_mm`, `full_width_deepest_mm` | How far it cut across its whole width, and how deep the material stood there at most. |
+| `chips` | The chip each tooth takes ([decision 0054](decisions/0054-the-chip-a-tooth-takes.md)): `material` and whether it was `assumed`, the window `diameter_mm`, `least_mm` and `most_mm`, `at_machine_speeds`, `seconds` and `length_mm` each `{below, inside, above}` the window, `largest_mm` and `largest_at`. `null` where it could not be worked out. |
+| `no_chips` | Why there are no chips, in words; `null` where there are. |
+| `sense` | Whether its path makes sense, measure by measure: `entries` into material down a helix or ramp, of them `starved` (CC241); `air`, for each kind of fed move (`cut`, `lead`, `link`, `ramp`, `helix`, `plunge`, `retract`) `{seconds, mm}` through air; `above_s` and `highest_above_mm` fed down before meeting material (CC242); `lifts`, of them `needless_lifts` that could have stayed down, taking `needless_s` (CC243); `sides_s` `{climb, conventional, both}`; `passes` cut with material on one side, of them `against` the way asked (CC244); `turns` back in material by the kind of the move after, and the `sharpest_turn_deg`; `slowing_s` in material on the machine; a finish's `deeper_than_half` and `deeper_than_bit` `{seconds, mm}` and `deepest_finish_mm` (CC245); `in_material_s`, of it `entry_feed_s` at the ramp or plunge feed (CC246). |
+
+### An NC program: `programs[]`
+
+| Key | What it is |
+|-----|------------|
+| `name` | Its name. |
+| `post` | The post it is written with: a built-in profile's name or a profile file's path, as the job gives it. |
+| `machine` | The machine it is for; `null` for none. |
+| `setups` | The setups it writes, of those run. |
+| `written` | Whether its files were written. |
+| `reason` | Why not, in words; `null` where they were. |
+| `files` | Each file written: `path`, `setup`, `operations`, the `profile` rendered with, its `lines` and `motion_blocks`. |
+
+### A comparison: `compared[]`
+
+`setup`, `operation`, `tolerance_mm`; `camcraft` and `other`, each a
+program's figures as read back (`moves`, `arcs`, `fed_mm`, `rapid_mm`,
+`feeding_s`, `plunges`, `lifts`, `lowest_z_mm`) and what it leaves
+(`removed_mm3`, `left_on_part_mm3`, `gouged`, `deepest_gouge_mm`,
+`rapid_contacts`); and how the material differs: `pitch_mm`, `columns_cut`,
+of them `alike`, `camcraft_lower` and `other_lower` with the most of each
+(`camcraft_lower_most_mm`, `other_lower_most_mm`), `difference_mm` at the
+50th, 95th and 99th percentiles and the most, and the `map` the table prints.
+
+### An example
+
+`camcraft job examples/rail-jig.camcraft --json --chips` wrote this, on
+Windows, on twelve threads. `camcraft` names the build that made it:
+`0.17.0+6ae0624`, version 0.17.0 built from that commit, with no changes
+beside it; a build of yours names your own. Its tools do not say how many
+flutes they have, so each `chips` is `null` and `no_chips` says why; its NC
+program names no machine, so the machine's times are `null` too; and nothing
+was written for want of `--post` or `--out`. Its figures are not rounded.
+
+<details>
+<summary>The whole document, 652 lines</summary>
+
+```json
+{
+  "format": 1,
+  "camcraft": "0.17.0+6ae0624",
+  "command": "job",
+  "file": "examples/rail-jig.camcraft",
+  "passed": true,
+  "error": null,
+  "setups": [
+    {
+      "setup": "top",
+      "machine": null,
+      "asked": true,
+      "passed": true,
+      "started_from": [],
+      "stock": {
+        "min": {
+          "x": -2.0,
+          "y": -2.0,
+          "z": 0.0
+        },
+        "max": {
+          "x": 238.99999999999991,
+          "y": 229.00000000000003,
+          "z": 79.19999999999999
+        }
+      },
+      "verified": {
+        "columns": 920788,
+        "gouged": 0,
+        "deepest_gouge_mm": 0.0,
+        "budget_mm": 0.2168397434665973,
+        "leftover": 10242,
+        "tallest_leftover_mm": 46.61954307556152
+      },
+      "time": {
+        "asked_s": 16990.147241059607,
+        "machine_s": null
+      },
+      "counts": {
+        "fail": 0,
+        "warning": 0,
+        "note": 11,
+        "pass": 17
+      },
+      "checks": [
+        {
+          "code": "CC206",
+          "level": "note",
+          "message": "material left more than 1 mm above the part in 6 place(s), 285.1 mm² in all, up to 46.62 mm",
+          "detail": "77.6 mm² from X159.167 Y0.002 to X161.503 Y226.904, up to 24.17 mm; 73.0 mm² from X0.002 Y200.043 to X39.543 Y226.904, up to 24.35 mm; 61.0 mm² from X209.052 Y10.179 to X226.737 Y27.864, up to 23.76 mm; 60.8 mm² from X2.505 Y113.286 to X20.357 Y130.971, up to 46.62 mm; and 2 smaller: where no cutter reached, as a round one cannot into a square corner, or an operation was told to leave it",
+          "line": "CC206 setup top: material left more than 1 mm above the part in 6 place(s), 285.1 mm² in all, up to 46.62 mm (77.6 mm² from X159.167 Y0.002 to X161.503 Y226.904, up to 24.17 mm; 73.0 mm² from X0.002 Y200.043 to X39.543 Y226.904, up to 24.35 mm; 61.0 mm² from X209.052 Y10.179 to X226.737 Y27.864, up to 23.76 mm; 60.8 mm² from X2.505 Y113.286 to X20.357 Y130.971, up to 46.62 mm; and 2 smaller: where no cutter reached, as a round one cannot into a square corner, or an operation was told to leave it)",
+          "operation": null,
+          "operation_index": null,
+          "at_move": null,
+          "at": null
+        },
+        {
+          "code": "CC107",
+          "level": "pass",
+          "message": "simulator: finished stock is nowhere below the part",
+          "detail": "920,788 column(s) compared, budget 0.217 mm",
+          "line": "CC107 setup top: simulator: finished stock is nowhere below the part (920,788 column(s) compared, budget 0.217 mm)",
+          "operation": null,
+          "operation_index": null,
+          "at_move": null,
+          "at": null
+        },
+        {
+          "code": "CC216",
+          "level": "note",
+          "message": "the shank was checked with an assumed flute length, stickout, shank diameter",
+          "detail": "give them in the tool, measured",
+          "line": "CC216 1. rough: the shank was checked with an assumed flute length, stickout, shank diameter (give them in the tool, measured)",
+          "operation": "rough",
+          "operation_index": 0,
+          "at_move": null,
+          "at": null
+        },
+        {
+          "code": "CC217",
+          "level": "note",
+          "message": "no holder or spindle nose to check: only the shank was",
+          "detail": "give the tool a holder, or the NC program a machine",
+          "line": "CC217 1. rough: no holder or spindle nose to check: only the shank was (give the tool a holder, or the NC program a machine)",
+          "operation": "rough",
+          "operation_index": 0,
+          "at_move": null,
+          "at": null
+        },
+        {
+          "code": "CC241",
+          "level": "note",
+          "message": "150 of 307 helix or ramp entries took less material than the tool's own body sunk as deep: the least took 0 mm³ of the 22 mm³ its body would, 0.8 mm down, at X168.053 Y65.835 Z44.642",
+          "detail": "an entry opens room for the tool; one that finds less material than the tool itself went down where the material was already cut away",
+          "line": "CC241 1. rough: 150 of 307 helix or ramp entries took less material than the tool's own body sunk as deep: the least took 0 mm³ of the 22 mm³ its body would, 0.8 mm down, at X168.053 Y65.835 Z44.642 (an entry opens room for the tool; one that finds less material than the tool itself went down where the material was already cut away)",
+          "operation": "rough",
+          "operation_index": 0,
+          "at_move": 235932,
+          "at": {
+            "x": 168.053157983055,
+            "y": 65.83543385525516,
+            "z": 44.64200061035156
+          }
+        },
+        {
+          "code": "CC242",
+          "level": "note",
+          "message": "109 of 307 helix or ramp entries are fed down more than the 2.00 mm safe distance before they meet material, 5:42 in all; the highest 2.38 mm, at X240.506 Y220.584 Z20.575",
+          "detail": "the safe distance is how far above the material the job asks the tool to stop rapiding and feed",
+          "line": "CC242 1. rough: 109 of 307 helix or ramp entries are fed down more than the 2.00 mm safe distance before they meet material, 5:42 in all; the highest 2.38 mm, at X240.506 Y220.584 Z20.575 (the safe distance is how far above the material the job asks the tool to stop rapiding and feed)",
+          "operation": "rough",
+          "operation_index": 0,
+          "at_move": 306270,
+          "at": {
+            "x": 240.50576231690593,
+            "y": 220.58408622877707,
+            "z": 20.57500066757202
+          }
+        },
+        {
+          "code": "CC243",
+          "level": "note",
+          "message": "107 of 320 lifts could have stayed down: straight across at the higher of where each left and came back to the material, nothing in the stock as it stood was in the way; up, across and down to there they take 8:45; the first leaves at X230.552 Y16.332 Z76.200",
+          "detail": "asked of the simulated stock as it stood when the tool left; each rose more than the 2.00 mm safe distance above that line",
+          "line": "CC243 1. rough: 107 of 320 lifts could have stayed down: straight across at the higher of where each left and came back to the material, nothing in the stock as it stood was in the way; up, across and down to there they take 8:45; the first leaves at X230.552 Y16.332 Z76.200 (asked of the simulated stock as it stood when the tool left; each rose more than the 2.00 mm safe distance above that line)",
+          "operation": "rough",
+          "operation_index": 0,
+          "at_move": 15702,
+          "at": {
+            "x": 230.5522,
+            "y": 16.3317,
+            "z": 76.19999999999999
+          }
+        },
+        {
+          "code": "CC244",
+          "level": "note",
+          "message": "2 of 1471 passes spend more than half their one-sided cutting conventional, though climb was asked; the most, 100%, from X239.475 Y229.475 Z73.200",
+          "detail": "with the spindle turning clockwise, climbing has the material on the tool's right as it goes",
+          "line": "CC244 1. rough: 2 of 1471 passes spend more than half their one-sided cutting conventional, though climb was asked; the most, 100%, from X239.475 Y229.475 Z73.200 (with the spindle turning clockwise, climbing has the material on the tool's right as it goes)",
+          "operation": "rough",
+          "operation_index": 0,
+          "at_move": 45315,
+          "at": {
+            "x": 239.475,
+            "y": 229.475,
+            "z": 73.19999999999999
+          }
+        },
+        {
+          "code": "CC101",
+          "level": "pass",
+          "message": "no unresolved links",
+          "detail": null,
+          "line": "CC101 1. rough: no unresolved links",
+          "operation": "rough",
+          "operation_index": 0,
+          "at_move": null,
+          "at": null
+        },
+        {
+          "code": "CC102",
+          "level": "pass",
+          "message": "no rapid passes through the part",
+          "detail": "cutter ⌀6.00 mm lowered every 1.10 mm along each rapid",
+          "line": "CC102 1. rough: no rapid passes through the part (cutter ⌀6.00 mm lowered every 1.10 mm along each rapid)",
+          "operation": "rough",
+          "operation_index": 0,
+          "at_move": null,
+          "at": null
+        },
+        {
+          "code": "CC103",
+          "level": "pass",
+          "message": "plunges and retracts are vertical",
+          "detail": null,
+          "line": "CC103 1. rough: plunges and retracts are vertical",
+          "operation": "rough",
+          "operation_index": 0,
+          "at_move": null,
+          "at": null
+        },
+        {
+          "code": "CC104",
+          "level": "pass",
+          "message": "feed rates are consistent with move roles",
+          "detail": null,
+          "line": "CC104 1. rough: feed rates are consistent with move roles",
+          "operation": "rough",
+          "operation_index": 0,
+          "at_move": null,
+          "at": null
+        },
+        {
+          "code": "CC105",
+          "level": "pass",
+          "message": "no cutting descent plunges past the allowance",
+          "detail": "0.50 mm allowed",
+          "line": "CC105 1. rough: no cutting descent plunges past the allowance (0.50 mm allowed)",
+          "operation": "rough",
+          "operation_index": 0,
+          "at_move": null,
+          "at": null
+        },
+        {
+          "code": "CC106",
+          "level": "pass",
+          "message": "simulator: no rapid touched material",
+          "detail": null,
+          "line": "CC106 1. rough: simulator: no rapid touched material",
+          "operation": "rough",
+          "operation_index": 0,
+          "at_move": null,
+          "at": null
+        },
+        {
+          "code": "CC108",
+          "level": "pass",
+          "message": "simulator: the shank met no material",
+          "detail": null,
+          "line": "CC108 1. rough: simulator: the shank met no material",
+          "operation": "rough",
+          "operation_index": 0,
+          "at_move": null,
+          "at": null
+        },
+        {
+          "code": "CC112",
+          "level": "pass",
+          "message": "the tool keeps out of the part",
+          "detail": "cutter ⌀6.00 mm shown clear along each move to 0.050 mm, 0 triangle tests",
+          "line": "CC112 1. rough: the tool keeps out of the part (cutter ⌀6.00 mm shown clear along each move to 0.050 mm, 0 triangle tests)",
+          "operation": "rough",
+          "operation_index": 0,
+          "at_move": null,
+          "at": null
+        },
+        {
+          "code": "CC216",
+          "level": "note",
+          "message": "the shank was checked with an assumed flute length, stickout, shank diameter",
+          "detail": "give them in the tool, measured",
+          "line": "CC216 2. finish: the shank was checked with an assumed flute length, stickout, shank diameter (give them in the tool, measured)",
+          "operation": "finish",
+          "operation_index": 1,
+          "at_move": null,
+          "at": null
+        },
+        {
+          "code": "CC217",
+          "level": "note",
+          "message": "no holder or spindle nose to check: only the shank was",
+          "detail": "give the tool a holder, or the NC program a machine",
+          "line": "CC217 2. finish: no holder or spindle nose to check: only the shank was (give the tool a holder, or the NC program a machine)",
+          "operation": "finish",
+          "operation_index": 1,
+          "at_move": null,
+          "at": null
+        },
+        {
+          "code": "CC243",
+          "level": "note",
+          "message": "16 of 75 lifts could have stayed down: straight across at the higher of where each left and came back to the material, nothing in the stock as it stood was in the way; up, across and down to there they take 0:23; the first leaves at X210.466 Y28.000 Z42.510",
+          "detail": "asked of the simulated stock as it stood when the tool left; each rose more than the 2.00 mm safe distance above that line",
+          "line": "CC243 2. finish: 16 of 75 lifts could have stayed down: straight across at the higher of where each left and came back to the material, nothing in the stock as it stood was in the way; up, across and down to there they take 0:23; the first leaves at X210.466 Y28.000 Z42.510 (asked of the simulated stock as it stood when the tool left; each rose more than the 2.00 mm safe distance above that line)",
+          "operation": "finish",
+          "operation_index": 1,
+          "at_move": 3814,
+          "at": {
+            "x": 210.4656714890917,
+            "y": 28.0,
+            "z": 42.51
+          }
+        },
+        {
+          "code": "CC245",
+          "level": "note",
+          "message": "a finishing operation cuts deeper than its whole bit for 2060 mm, 1:02, and deeper than half of it for 13969 mm; deepest 11.66 mm at X15.742 Y107.985 Z7.542",
+          "detail": "a finish is meant to take what a roughing left; this is roughing work",
+          "line": "CC245 2. finish: a finishing operation cuts deeper than its whole bit for 2060 mm, 1:02, and deeper than half of it for 13969 mm; deepest 11.66 mm at X15.742 Y107.985 Z7.542 (a finish is meant to take what a roughing left; this is roughing work)",
+          "operation": "finish",
+          "operation_index": 1,
+          "at_move": 13229,
+          "at": {
+            "x": 15.741812305199195,
+            "y": 107.98541892152885,
+            "z": 7.5424338755107385
+          }
+        },
+        {
+          "code": "CC101",
+          "level": "pass",
+          "message": "no unresolved links",
+          "detail": null,
+          "line": "CC101 2. finish: no unresolved links",
+          "operation": "finish",
+          "operation_index": 1,
+          "at_move": null,
+          "at": null
+        },
+        {
+          "code": "CC102",
+          "level": "pass",
+          "message": "no rapid passes through the part",
+          "detail": "cutter ⌀6.00 mm lowered every 1.10 mm along each rapid",
+          "line": "CC102 2. finish: no rapid passes through the part (cutter ⌀6.00 mm lowered every 1.10 mm along each rapid)",
+          "operation": "finish",
+          "operation_index": 1,
+          "at_move": null,
+          "at": null
+        },
+        {
+          "code": "CC103",
+          "level": "pass",
+          "message": "plunges and retracts are vertical",
+          "detail": null,
+          "line": "CC103 2. finish: plunges and retracts are vertical",
+          "operation": "finish",
+          "operation_index": 1,
+          "at_move": null,
+          "at": null
+        },
+        {
+          "code": "CC104",
+          "level": "pass",
+          "message": "feed rates are consistent with move roles",
+          "detail": null,
+          "line": "CC104 2. finish: feed rates are consistent with move roles",
+          "operation": "finish",
+          "operation_index": 1,
+          "at_move": null,
+          "at": null
+        },
+        {
+          "code": "CC105",
+          "level": "pass",
+          "message": "no cutting descent plunges past the allowance",
+          "detail": "0.50 mm allowed",
+          "line": "CC105 2. finish: no cutting descent plunges past the allowance (0.50 mm allowed)",
+          "operation": "finish",
+          "operation_index": 1,
+          "at_move": null,
+          "at": null
+        },
+        {
+          "code": "CC106",
+          "level": "pass",
+          "message": "simulator: no rapid touched material",
+          "detail": null,
+          "line": "CC106 2. finish: simulator: no rapid touched material",
+          "operation": "finish",
+          "operation_index": 1,
+          "at_move": null,
+          "at": null
+        },
+        {
+          "code": "CC108",
+          "level": "pass",
+          "message": "simulator: the shank met no material",
+          "detail": null,
+          "line": "CC108 2. finish: simulator: the shank met no material",
+          "operation": "finish",
+          "operation_index": 1,
+          "at_move": null,
+          "at": null
+        },
+        {
+          "code": "CC112",
+          "level": "pass",
+          "message": "the tool keeps out of the part",
+          "detail": "cutter ⌀6.00 mm shown clear along each move to 0.050 mm, 1,027,113 triangle tests",
+          "line": "CC112 2. finish: the tool keeps out of the part (cutter ⌀6.00 mm shown clear along each move to 0.050 mm, 1,027,113 triangle tests)",
+          "operation": "finish",
+          "operation_index": 1,
+          "at_move": null,
+          "at": null
+        }
+      ],
+      "warnings": [
+        "finish: the shank or holder would meet the material: 408 stretch(es) trimmed, leaving material there"
+      ],
+      "notes": [
+        "setup 'top': 2 operation(s), tolerance 0.05 mm",
+        "rough: 1484 passes, 1163 links stayed down, 17 ramped, 290 down a helix, removed 3546792 mm3, travel saved 0%, rapid contacts 0",
+        "rough: no chips worked out: its tool does not say how many flutes it has",
+        "finish: 617 passes, 548 links stayed down, 0 ramped, 0 down a helix, removed 40565 mm3, travel saved 92%, rapid contacts 0, 87 lead(s) off the part, 93 upright for want of room",
+        "finish: no chips worked out: its tool does not say how many flutes it has",
+        "verified: 920788 column(s) compared, gouges 0, deepest 0.000 mm, budget 0.217 mm",
+        "worked on 12 thread(s)"
+      ],
+      "threads": 12,
+      "operations": [
+        {
+          "index": 0,
+          "name": "rough",
+          "strategy": "pocket-clearing",
+          "made": "generated",
+          "tool": {
+            "name": "rough-6-flat",
+            "kind": "flat",
+            "diameter_mm": 6.0,
+            "number": 1,
+            "rpm": 16000,
+            "comment": "6mm flat"
+          },
+          "passes": 1484,
+          "moves": 310082,
+          "fed_mm": 459659.0863126103,
+          "rapid_mm": 57366.28982204959,
+          "lifts": 321,
+          "entries": {
+            "helix": 290,
+            "ramp": 17,
+            "straight": 0
+          },
+          "lowest_z_mm": 0.0,
+          "clearance_z_mm": 87.19999999999999,
+          "time": {
+            "asked_s": 15396.54086014158,
+            "machine_s": null
+          },
+          "removed_mm3": 3546792.1776849376,
+          "rapid_contacts": 0,
+          "deepest_rapid_contact_mm": 0.0,
+          "steep_cut_descents": 0,
+          "deepest_cut_descent_mm": 0.0,
+          "links": {
+            "stayed_down": 1163,
+            "ramps": 17,
+            "helixes": 290,
+            "leads_off_the_part": 0,
+            "leads_without_room": 0
+          },
+          "warnings": [],
+          "load": {
+            "in_material_s": 12652.574276482754,
+            "in_air_s": 2743.9665836588265,
+            "deepest_mm": 3.0000007152557373,
+            "full_width_mm": 75905.31097660206,
+            "full_width_deepest_mm": 3.0000007152557373,
+            "chips": null,
+            "no_chips": "its tool does not say how many flutes it has",
+            "sense": {
+              "entries": 307,
+              "starved": 150,
+              "air": {
+                "cut": {
+                  "seconds": 603.4528216533549,
+                  "mm": 20115.0940551125
+                },
+                "lead": {
+                  "seconds": 0.0,
+                  "mm": 0.0
+                },
+                "link": {
+                  "seconds": 121.2268165355558,
+                  "mm": 4040.8938845185307
+                },
+                "ramp": {
+                  "seconds": 81.95361743519409,
+                  "mm": 1639.072348703884
+                },
+                "helix": {
+                  "seconds": 1225.4778475461335,
+                  "mm": 24509.55695092262
+                },
+                "plunge": {
+                  "seconds": 4.199999999999999,
+                  "mm": 28.0
+                },
+                "retract": {
+                  "seconds": 19.260002624988598,
+                  "mm": 642.0000874996194
+                }
+              },
+              "above_s": 942.2430416452687,
+              "highest_above_mm": 2.37936082817788,
+              "lifts": 320,
+              "needless_lifts": 107,
+              "needless_s": 524.502460110206,
+              "sides_s": {
+                "climb": 11037.974303668107,
+                "conventional": 22.717544037463576,
+                "both": 1545.7891552026126
+              },
+              "passes": 1471,
+              "against": 2,
+              "turns": {
+                "cut": 1751,
+                "lead": 0,
+                "link": 6,
+                "ramp": 0,
+                "helix": 0,
+                "plunge": 0,
+                "retract": 0
+              },
+              "sharpest_turn_deg": 167.20124950838857,
+              "slowing_s": null,
+              "deeper_than_half": {
+                "seconds": 0.0,
+                "mm": 0.0
+              },
+              "deeper_than_bit": {
+                "seconds": 0.0,
+                "mm": 0.0
+              },
+              "deepest_finish_mm": null,
+              "in_material_s": 12652.574276482754,
+              "entry_feed_s": 980.1005172665128
+            }
+          }
+        },
+        {
+          "index": 1,
+          "name": "finish",
+          "strategy": "parallel",
+          "made": "generated",
+          "tool": {
+            "name": "finish-6-ball",
+            "kind": "ball",
+            "diameter_mm": 6.0,
+            "number": 2,
+            "rpm": 18000,
+            "comment": "6mm ball"
+          },
+          "passes": 617,
+          "moves": 26984,
+          "fed_mm": 56775.51941540533,
+          "rapid_mm": 9344.111744814103,
+          "lifts": 76,
+          "entries": {
+            "helix": 0,
+            "ramp": 0,
+            "straight": 55
+          },
+          "lowest_z_mm": 7.542433875510738,
+          "clearance_z_mm": 87.19999999999999,
+          "time": {
+            "asked_s": 1593.6063809180264,
+            "machine_s": null
+          },
+          "removed_mm3": 40565.45115286892,
+          "rapid_contacts": 0,
+          "deepest_rapid_contact_mm": 0.0,
+          "steep_cut_descents": 0,
+          "deepest_cut_descent_mm": 0.0,
+          "links": {
+            "stayed_down": 548,
+            "ramps": 0,
+            "helixes": 0,
+            "leads_off_the_part": 87,
+            "leads_without_room": 93
+          },
+          "warnings": [
+            "the shank or holder would meet the material: 408 stretch(es) trimmed, leaving material there"
+          ],
+          "load": {
+            "in_material_s": 1101.731269306556,
+            "in_air_s": 491.8751116114704,
+            "deepest_mm": 11.657567024230957,
+            "full_width_mm": 0.0,
+            "full_width_deepest_mm": 0.0,
+            "chips": null,
+            "no_chips": "its tool does not say how many flutes it has",
+            "sense": {
+              "entries": 0,
+              "starved": 0,
+              "air": {
+                "cut": {
+                  "seconds": 294.73219692548827,
+                  "mm": 11789.287877019235
+                },
+                "lead": {
+                  "seconds": 1.4633613621276151,
+                  "mm": 58.53445448510465
+                },
+                "link": {
+                  "seconds": 27.364148255245787,
+                  "mm": 1094.5659302098295
+                },
+                "ramp": {
+                  "seconds": 0.0,
+                  "mm": 0.0
+                },
+                "helix": {
+                  "seconds": 0.0,
+                  "mm": 0.0
+                },
+                "plunge": {
+                  "seconds": 47.17486537597982,
+                  "mm": 235.8743268798992
+                },
+                "retract": {
+                  "seconds": 9.01119875506786,
+                  "mm": 225.2799688766964
+                }
+              },
+              "above_s": -0.0,
+              "highest_above_mm": null,
+              "lifts": 75,
+              "needless_lifts": 16,
+              "needless_s": 22.542817964445554,
+              "sides_s": {
+                "climb": 298.8486138535536,
+                "conventional": 3.415490909368096,
+                "both": 6.470534709272415
+              },
+              "passes": 69,
+              "against": 0,
+              "turns": {
+                "cut": 42,
+                "lead": 0,
+                "link": 51,
+                "ramp": 0,
+                "helix": 0,
+                "plunge": 0,
+                "retract": 0
+              },
+              "sharpest_turn_deg": 176.4989172215091,
+              "slowing_s": null,
+              "deeper_than_half": {
+                "seconds": 370.0199531523127,
+                "mm": 13969.487537269264
+              },
+              "deeper_than_bit": {
+                "seconds": 62.05182966089237,
+                "mm": 2060.4747429719105
+              },
+              "deepest_finish_mm": 11.657567024230957,
+              "in_material_s": 1101.731269306556,
+              "entry_feed_s": 19.922111837790524
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "programs": [
+    {
+      "name": "masso",
+      "post": "masso",
+      "machine": null,
+      "setups": [
+        "top"
+      ],
+      "written": false,
+      "reason": "neither --post nor --out was given: nothing is written",
+      "files": []
+    }
+  ],
+  "compared": []
+}
+```
+
+</details>
+
+## A picture of a setup
+
+```sh
+camcraft picture examples/rail-jig.camcraft -o rail-jig.png
+camcraft picture fixtures/jobs/two-sides.camcraft --setup bottom --view top --below -o under.png
+camcraft picture job.camcraft --setup top --operation rough --view top --show stock,paths,outline -o rough.png
+```
+
+`picture` runs a setup as `job` does, the setups it starts from first, and
+draws it as a PNG file, in software, with no window and no graphics card. It
+writes nothing else.
+
+- `--setup NAME`: the job's first when not given. A name the job does not
+  have is refused, naming those it has.
+- `--operation NAME`: the material as that operation leaves it, and the paths
+  up to it and its own; the whole setup when not given.
+- `--machine NAME`: the machine the setup is generated for, where the job has
+  more than one; the first NC program's that writes it when not given.
+- `--view top|front|back|left|right|iso`: from above, +X right and +Y up; from
+  the front, back, left or right, square-on, Z up; or `iso` (the default),
+  from above the front right corner, square to neither.
+- `--below`: from underneath, with `--view top` (+X then runs to the left) or
+  `iso`. A setup that starts from another has an underside worth seeing.
+- `--show part,stock,paths,outline`: any of the part, the material as cut,
+  the paths, and the stock's box; `stock,paths` when not given.
+- `--size W` or `WxH`: in pixels, 64 to 8192 a side; 1600 wide when not
+  given, and as high as the setup's shape asks when no height is.
+- `--fit all|part`: fit everything shown (the default), or the part alone.
+
+What it draws:
+
+- **The material** as the run left it, each column of the simulator's grid
+  with every piece of material in it, so a hollow cut from the other side of
+  the block shows from below. Its top is coloured as the checks judge it,
+  by the verifier's own rule: **grey** as it should be (on the part, or off
+  it), **yellow** where material is left more than 1 mm above the part
+  (CC206), the brighter the more, up to 5 mm, and **magenta** where it is cut
+  into the part (CC107). Shapes read by light from above the eye's left, a
+  darkening with distance, and a darker line wherever what is seen steps
+  away.
+- **The part**, in blue-grey, behind the material where both are shown, so
+  it shows where the material is under it.
+- **The paths**, each move in its own colour: **green** cuts, **blue** leads,
+  ramps and links that stay down, **orange** plunges, **purple** retracts,
+  **red dashed** rapids, and **black** a link the linker left unresolved,
+  which no program may hold. From above every path is seen; from anywhere
+  else a path behind the material, by more than half a millimetre, is hidden.
+- **The stock's box**, its twelve edges in dark grey, hidden where the
+  material or the part stands in front of them, as a path is.
+- **A legend** under it: the job file's name, the setup, the machine, what is
+  drawn and from where, each colour shown with its name, and a scale bar of a
+  round number of millimetres, true across the picture in every view. Its
+  words are in a small bitmap font of camcraft's own: lower case, digits and
+  a few marks; a capital is drawn as its small letter, anything else as `?`.
+
+A job with many operations, or one long one, is mostly paths in the default
+picture. `--show stock` alone shows the shape the run left, and
+`--operation` narrows the paths to those up to that operation, drawn over
+the material as it left it:
+
+```sh
+camcraft picture examples/rail-jig.camcraft --show stock -o rail-jig-shape.png
+camcraft picture examples/rail-jig.camcraft --operation rough --view top -o rail-jig-rough.png
+```
+
+The same run gives the same bytes on one thread as on eight: the picture is
+drawn on one thread, in a fixed order. Between Windows and Linux two
+pictures can differ where the run's own figures do, as its programs can (the
+golden tests say which jobs post alike), and where an arc's chords, worked
+out with the system's sine and cosine, round differently in the last bit.
+
+For people working on camcraft, this is how to look at a toolpath
+([CONTRIBUTING.md](../CONTRIBUTING.md#looking-at-a-toolpath)).

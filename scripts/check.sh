@@ -240,23 +240,28 @@ if [ ${#SELECT[@]} -gt 0 ]; then
     fi
   done
   # Each test of a crate's library in what the test gate printed: the crate,
-  # the test, and how it went (ok, FAILED, ignored).
+  # the test, and how it went (ok, FAILED, ignored); and each test of a
+  # crate's test file as `-`, the file and the test (`tests/picture.rs::a`),
+  # and how it went: cargo's line for a test file does not name its crate.
   lib_tests() {
     awk '
       { sub(/\r$/, "") }
       /^ *Running / {
-        lib = ""
+        lib = ""; file = ""
         if ($0 ~ /Running unittests src.lib\.rs \(/) {
           p = $0; sub(/.*\(/, "", p); sub(/\).*/, "", p); gsub(/\\/, "/", p)
           n = split(p, parts, "/"); f = parts[n]
           sub(/\.exe$/, "", f); sub(/-[0-9a-f]+$/, "", f); gsub(/_/, "-", f)
           lib = f
+        } else if ($0 ~ /Running tests.[^ ]+\.rs \(/) {
+          file = $0; sub(/.*Running /, "", file); sub(/ \(.*/, "", file); gsub(/\\/, "/", file)
         }
         next
       }
-      lib != "" && /^test .* \.\.\. / {
+      (lib != "" || file != "") && /^test .* \.\.\. / {
         st = $0; sub(/.* \.\.\. /, "", st); split(st, w, /[ ,]/)
-        print lib, $2, w[1]
+        if (lib != "") print lib, $2, w[1]
+        else print "-", file "::" $2, w[1]
       }
     ' "$TEST_LOG"
   }
@@ -265,7 +270,7 @@ if [ ${#SELECT[@]} -gt 0 ]; then
     seen="$(lib_tests)"
     while read -r crate name; do
       case "$DETERMINISM_HERE" in *" $crate "*) ;; *) continue ;; esac
-      status="$(printf '%s\n' "$seen" | awk -v c="$crate" -v n="$name" '$1 == c && $2 == n { print $3; exit }')"
+      status="$(printf '%s\n' "$seen" | awk -v c="$crate" -v n="$name" '($1 == c || ($1 == "-" && n ~ /^tests\//)) && $2 == n { print $3; exit }')"
       case "$status" in
         ok) printf '  ran  %s %s\n' "$crate" "$name" ;;
         ignored)

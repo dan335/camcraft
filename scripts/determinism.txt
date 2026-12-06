@@ -4,7 +4,10 @@
 # same, asserting it was given as many as it asked for; the golden ones also
 # hold whole programs to the SHA-256 recorded for each (decision 0043). The
 # drop-cutter's, the morph's and pass ordering's do no parallel work: theirs
-# is the same answer however often and wherever it is asked.
+# is the same answer however often and wherever it is asked. A test of one of
+# a crate's test files is named by the file and the test after its crate,
+# `tests/picture.rs::the_test`: the test gate's log does not name a test
+# file's crate, so the file's name and the test's must be enough.
 camcraft-core run::tests::bounded_runs_are_deterministic
 camcraft-core run::tests::adaptive_runs_are_deterministic
 camcraft-core run::tests_carry::carried_runs_are_deterministic
@@ -32,3 +35,5 @@ camcraft-session golden::dish_programs
 camcraft-session golden::grain_programs
 camcraft-session golden::slotted_programs
 camcraft-session golden::two_sides_programs
+camcraft-cli tests/picture.rs::the_rail_jig_is_drawn_the_same_on_one_thread_and_eight
+camcraft-cli tests/picture.rs::both_sides_of_the_two_sided_job_are_drawn

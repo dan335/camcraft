@@ -12,7 +12,12 @@
 //!
 //! Every run is checked ([`camcraft_session::checks`]), and the list is printed.
 //! `job` without `--post` or `--out` stops there: it runs and checks, and writes
-//! nothing.
+//! nothing. With `--json`, what was found is also written to standard output
+//! as one document ([`camcraft_session::report`]), and nothing else is.
+//!
+//! `picture` runs a setup the same way and draws it, in software ([`mod@picture`]).
+
+mod picture;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -26,6 +31,7 @@ use camcraft_core::threads::Threads;
 use camcraft_session::checks::{Checks, Level};
 use camcraft_session::fingerprint::known;
 use camcraft_session::fs::{job_dir, write_atomically};
+use camcraft_session::report::{self, Document};
 use camcraft_session::{
     FinishSpec, LaidOut, Model, Models, Passed, Program, Ran, SessionError, SetupRun, gate,
     load_model, load_models, load_profile, models_of, open_job, output_profile, plan_posting_with,
@@ -77,6 +83,65 @@ enum Command {
     /// A program is read as a Fanuc-style control (Masso, Haas, Centroid) reads
     /// it, with work zero where the setup has it. Writes nothing.
     Compare(CompareArgs),
+    /// Draw a picture of a setup as a run leaves it, as a PNG file: the
+    /// material, the part, the paths and the stock's box, drawn in software
+    /// with no window and no graphics card.
+    ///
+    /// Runs the setup (and every setup it starts from) as `job` does, then
+    /// draws the material after the operation asked for, or after the last,
+    /// with the paths up to it, seen square-on from one side or from above
+    /// the front right. The top of the material is coloured as the checks
+    /// judge it: left over the part, cut into it, or as it should be. Writes
+    /// nothing else.
+    Picture(PictureArgs),
+}
+
+#[derive(Parser, Debug)]
+struct PictureArgs {
+    /// The job file (`.camcraft`).
+    job: PathBuf,
+
+    /// The setup, by name: the job's first when not given.
+    #[arg(long)]
+    setup: Option<String>,
+
+    /// Draw the material as this operation leaves it, by name, and the paths
+    /// up to it and its own: the whole setup when not given.
+    #[arg(long)]
+    operation: Option<String>,
+
+    /// The machine the setup is generated for, by name, where the job has
+    /// more than one: the first NC program's that writes it when not given.
+    #[arg(long)]
+    machine: Option<String>,
+
+    /// Which way it looks: from above (top), from a side, or from above the
+    /// front right corner (iso).
+    #[arg(long, value_enum, default_value_t = picture::View::Iso)]
+    view: picture::View,
+
+    /// Look from underneath instead of from above, with `--view top` or
+    /// `iso`: a setup that starts from another has an underside worth seeing.
+    #[arg(long)]
+    below: bool,
+
+    /// What to draw, any of part, stock (the material as cut), paths and
+    /// outline (the stock's box), joined by commas.
+    #[arg(long, value_enum, value_delimiter = ',', default_value = "stock,paths")]
+    show: Vec<picture::Show>,
+
+    /// How large, in pixels: a width, or a width and height as `WxH`. As
+    /// high as the setup's shape asks when no height is given.
+    #[arg(long, default_value = "1600")]
+    size: String,
+
+    /// What the picture fits: everything it shows, or the part alone.
+    #[arg(long, value_enum, default_value_t = picture::Fit::All)]
+    fit: picture::Fit,
+
+    /// Where to write the picture (`.png`).
+    #[arg(short, long)]
+    out: PathBuf,
 }
 
 #[derive(Parser, Debug)]
@@ -97,6 +162,11 @@ struct CompareArgs {
     /// the job's tolerance when not given.
     #[arg(long)]
     tolerance: Option<f64>,
+
+    /// Write what was found to standard output as one JSON document, and
+    /// nothing else there, in place of the table (docs/command-line.md).
+    #[arg(long)]
+    json: bool,
 }
 
 #[derive(Parser, Debug)]
@@ -142,6 +212,12 @@ struct JobArgs {
     /// time.
     #[arg(long)]
     chips: bool,
+
+    /// Write what was found to standard output as one JSON document, and
+    /// nothing else there (docs/command-line.md). What the tool met along
+    /// each path is in it only with `--chips`.
+    #[arg(long)]
+    json: bool,
 }
 
 /// A single finishing operation, described with flags.
@@ -235,6 +311,11 @@ struct PostArgs {
     /// checks object and have decided they are wrong.
     #[arg(long)]
     force: bool,
+
+    /// Write what was found to standard output as one JSON document, and
+    /// nothing else there (docs/command-line.md).
+    #[arg(long)]
+    json: bool,
 }
 
 #[derive(ValueEnum, Clone, Copy, Debug)]
@@ -388,11 +469,25 @@ fn main() -> ExitCode {
         .with_writer(std::io::stderr)
         .init();
     let cli = Cli::parse();
+    // The document `--json` asks for, filled in as the command goes.
+    let mut doc = match &cli.command {
+        Command::Job(a) => a.json.then(|| Document::new("job", &a.job)),
+        Command::Post(a) => a.json.then(|| Document::new("post", &a.model)),
+        Command::Compare(a) => a.json.then(|| Document::new("compare", &a.job)),
+        Command::Picture(_) => None,
+    };
     let outcome = threads_of(cli.threads).and_then(|threads| match cli.command {
-        Command::Job(args) => job(args, &threads),
-        Command::Post(args) => post(args, &threads),
-        Command::Compare(args) => compare(args, &threads),
+        Command::Job(args) => job(args, &threads, &mut doc),
+        Command::Post(args) => post(args, &threads, &mut doc),
+        Command::Compare(args) => compare(args, &threads, &mut doc),
+        Command::Picture(args) => picture(args, &threads),
     });
+    // Standard output holds the document and nothing else; what went
+    // wrong is in it too, in the sentence logged.
+    if let Some(mut doc) = doc {
+        doc.close(outcome.as_ref().err().map(ToString::to_string));
+        print!("{}", doc.to_json());
+    }
     match outcome {
         Ok(0) => ExitCode::SUCCESS,
         Ok(n) => {
@@ -566,7 +661,7 @@ fn read_job_saying(path: &Path) -> Result<JobSpec, SessionError> {
     Ok(file.job)
 }
 
-fn job(args: JobArgs, threads: &Threads) -> Fallible<usize> {
+fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fallible<usize> {
     let mut job = read_job_saying(&args.job)?;
     let job_dir = job_dir(&args.job);
     job.check_outputs()?;
@@ -679,57 +774,65 @@ fn job(args: JobArgs, threads: &Threads) -> Fallible<usize> {
             None => format!("setup {name}"),
         };
         report_checks(&title, &ran.checks);
+        if let Some(doc) = doc.as_mut() {
+            doc.setups
+                .push(report::setup_report(&job, *i, ran, chosen.contains(i)));
+        }
     }
 
-    if writing {
-        // Every setup written passes, or no program is written: half a job's
-        // programs are a trap on the machine.
-        for ((i, machine), ran) in &runs {
-            let Some(name) = job.setups.get(*i).map(|s| s.name.as_str()) else {
-                continue;
-            };
-            if written
+    // Each NC program kept to, with the setups chosen it writes, for the
+    // document.
+    let kept: Vec<(NcProgram, Vec<String>)> = outputs
+        .iter()
+        .map(|o| {
+            let names = o
+                .setups
                 .iter()
-                .any(|o| o.includes(name) && o.machine == *machine)
-            {
-                check_gate(
-                    ran,
-                    args.force,
-                    "bash scripts/run.sh JOB, to open it in the app",
-                )?;
+                .filter(|s| {
+                    chosen
+                        .iter()
+                        .filter_map(|&i| job.setups.get(i))
+                        .any(|x| x.name == s.name)
+                })
+                .map(|s| s.name.clone())
+                .collect();
+            ((*o).clone(), names)
+        })
+        .collect();
+    let mut programs: Vec<Program> = Vec::new();
+    let posted = if writing {
+        write_programs(
+            &args,
+            (&mut job, &job_dir),
+            (&written, &runs),
+            &loaded,
+            &mut programs,
+        )
+    } else {
+        Ok(())
+    };
+    if let Some(doc) = doc.as_mut() {
+        let reason = |names: &[String]| match &posted {
+            _ if names.is_empty() => Some("it writes none of the setups run".to_string()),
+            Err(e) => Some(e.to_string()),
+            Ok(()) if !writing => {
+                Some("neither --post nor --out was given: nothing is written".to_string())
             }
-        }
-        // Everything is rendered before anything is written.
-        let refs: Vec<&NcProgram> = written.iter().collect();
-        let run_of = |i: usize, m: Option<&str>| {
-            runs.iter()
-                .find(|((j, n), _)| *j == i && n.as_deref() == m)
-                .map(|(_, ran)| ran)
+            Ok(()) => None,
         };
-        // What is recorded is of the models as they were loaded to run.
-        let contents = loaded.contents(&job, &job_dir);
-        let posting = plan_posting_with(
-            &job,
-            &refs,
-            &run_of,
-            &job_dir,
-            (args.out.as_deref(), args.profile.as_deref()),
-            &mut known(&contents),
-        )?;
-        write_posting(&posting)?;
-        posting.programs.iter().for_each(report_program);
-        // What was written, recorded where it was the NC programs' own.
-        if args.post {
-            if posting.record(&mut job) {
-                write_job(&args.job, &job)?;
-                tracing::info!("recorded what was posted in {}", args.job.display());
-            } else if args.profile.is_some() {
-                tracing::info!(
-                    "written with --profile, not each NC program's own post: nothing recorded"
-                );
-            }
+        for (o, names) in &kept {
+            let why = reason(names);
+            doc.programs.push(report::program_report(
+                &job,
+                o,
+                names.clone(),
+                &programs,
+                &job_dir,
+                why,
+            ));
         }
     }
+    posted?;
 
     let failed: usize = runs.iter().map(|(_, r)| r.checks.failures().count()).sum();
     if !writing && failed > 0 {
@@ -739,7 +842,70 @@ fn job(args: JobArgs, threads: &Threads) -> Fallible<usize> {
     Ok(runs.iter().map(|(_, r)| r.warnings.len()).sum::<usize>() + failed)
 }
 
-fn compare(args: CompareArgs, threads: &Threads) -> Fallible<usize> {
+/// Write the NC programs `written` of `job`, read from `job_dir`, from the
+/// setups' `runs`, with the models as `loaded` to run them, as `args` say:
+/// every setup written passes, or nothing is; each program written is added
+/// to `programs`; and with `--post` what was written is recorded in the job
+/// file.
+fn write_programs(
+    args: &JobArgs,
+    (job, job_dir): (&mut JobSpec, &Path),
+    (written, runs): (&[NcProgram], &[SetupRun]),
+    loaded: &camcraft_session::Loaded,
+    programs: &mut Vec<Program>,
+) -> Fallible<()> {
+    // Every setup written passes, or no program is written: half a job's
+    // programs are a trap on the machine.
+    for ((i, machine), ran) in runs {
+        let Some(name) = job.setups.get(*i).map(|s| s.name.as_str()) else {
+            continue;
+        };
+        if written
+            .iter()
+            .any(|o| o.includes(name) && o.machine == *machine)
+        {
+            check_gate(
+                ran,
+                args.force,
+                "bash scripts/run.sh JOB, to open it in the app",
+            )?;
+        }
+    }
+    // Everything is rendered before anything is written.
+    let refs: Vec<&NcProgram> = written.iter().collect();
+    let run_of = |i: usize, m: Option<&str>| {
+        runs.iter()
+            .find(|((j, n), _)| *j == i && n.as_deref() == m)
+            .map(|(_, ran)| ran)
+    };
+    // What is recorded is of the models as they were loaded to run.
+    let contents = loaded.contents(job, job_dir);
+    let posting = plan_posting_with(
+        job,
+        &refs,
+        &run_of,
+        job_dir,
+        (args.out.as_deref(), args.profile.as_deref()),
+        &mut known(&contents),
+    )?;
+    write_posting(&posting)?;
+    posting.programs.iter().for_each(report_program);
+    programs.extend(posting.programs.iter().cloned());
+    // What was written, recorded where it was the NC programs' own.
+    if args.post {
+        if posting.record(job) {
+            write_job(&args.job, job)?;
+            tracing::info!("recorded what was posted in {}", args.job.display());
+        } else if args.profile.is_some() {
+            tracing::info!(
+                "written with --profile, not each NC program's own post: nothing recorded"
+            );
+        }
+    }
+    Ok(())
+}
+
+fn compare(args: CompareArgs, threads: &Threads, doc: &mut Option<Document>) -> Fallible<usize> {
     let job = read_job_saying(&args.job)?;
     let job_dir = job_dir(&args.job);
     let setup = match &args.setup {
@@ -782,6 +948,12 @@ fn compare(args: CompareArgs, threads: &Threads) -> Fallible<usize> {
         (threads, false),
         &mut log_run,
     )?;
+    if let Some(doc) = doc.as_mut() {
+        for ((i, _), ran) in &runs {
+            doc.setups
+                .push(report::setup_report(&job, *i, ran, *i == setup));
+        }
+    }
     let ran = runs
         .into_iter()
         .find(|((i, _), _)| *i == setup)
@@ -795,9 +967,171 @@ fn compare(args: CompareArgs, threads: &Threads) -> Fallible<usize> {
     for (op, text) in &pairs {
         let c =
             camcraft_session::compare::compare(&job, setup, &job_dir, &ran, op, text, tolerance)?;
-        out.push_str(&compared_report(&c, tolerance));
+        match doc.as_mut() {
+            Some(doc) => doc
+                .compared
+                .push(report::compared_report(name, &c, tolerance)),
+            None => out.push_str(&compared_report(&c, tolerance)),
+        }
     }
     print!("{out}");
+    Ok(0)
+}
+
+/// `names`, each quoted, joined by commas: `none` where there are none.
+fn listed<'a>(names: impl IntoIterator<Item = &'a str>) -> String {
+    let names: Vec<String> = names.into_iter().map(|n| format!("'{n}'")).collect();
+    if names.is_empty() {
+        "none".into()
+    } else {
+        names.join(", ")
+    }
+}
+
+/// A picture's size, `W` or `WxH`, in pixels.
+fn size_of(text: &str) -> Fallible<(u32, Option<u32>)> {
+    let bad =
+        || format!("--size {text}: give a width in pixels, or a width and height as 1600x900");
+    let number = |t: &str| -> Fallible<u32> {
+        let n: u32 = t.trim().parse().map_err(|_| bad())?;
+        if (64..=8192).contains(&n) {
+            Ok(n)
+        } else {
+            Err(format!("--size {text}: each side from 64 to 8192 pixels").into())
+        }
+    };
+    match text.split_once(['x', 'X']) {
+        Some((w, h)) => Ok((number(w)?, Some(number(h)?))),
+        None => Ok((number(text)?, None)),
+    }
+}
+
+fn picture(args: PictureArgs, threads: &Threads) -> Fallible<usize> {
+    let (width, height) = size_of(&args.size)?;
+    if args.below && !matches!(args.view, picture::View::Top | picture::View::Iso) {
+        return Err(
+            "--below goes with --view top or --view iso; a side is seen from the side".into(),
+        );
+    }
+    let job = read_job_saying(&args.job)?;
+    let job_dir = job_dir(&args.job);
+    let setup = match &args.setup {
+        Some(name) => job
+            .setups
+            .iter()
+            .position(|s| s.name == *name)
+            .ok_or_else(|| {
+                format!(
+                    "the job has no setup called '{name}': its setups are {}",
+                    listed(job.setups.iter().map(|s| s.name.as_str()))
+                )
+            })?,
+        None if job.setups.is_empty() => return Err("the job has no setups".into()),
+        None => 0,
+    };
+    let spec = job.setups.get(setup).ok_or("the job has no setups")?;
+    let upto = match &args.operation {
+        Some(name) => Some(
+            spec.operations
+                .iter()
+                .position(|o| o.name == *name)
+                .ok_or_else(|| {
+                    format!(
+                        "setup '{}' has no operation called '{name}': its operations are {}",
+                        spec.name,
+                        listed(spec.operations.iter().map(|o| o.name.as_str()))
+                    )
+                })?,
+        ),
+        None => None,
+    };
+    let machine = match &args.machine {
+        Some(name) if job.machines.contains_key(name) => Some(name.clone()),
+        Some(name) => {
+            return Err(format!(
+                "the job has no machine called '{name}': its machines are {}",
+                listed(job.machines.keys().map(String::as_str))
+            )
+            .into());
+        }
+        None => job.first_machine(setup).map(str::to_string),
+    };
+
+    // Its models and those of every setup it starts from, which run first.
+    let needed = job.run_order(&[setup])?;
+    let loaded = threads
+        .install(|| load_models(&job, &job_dir, &needed))
+        .map_err(explain)?;
+    let models = models_of(&loaded);
+    let runs = run_setups(
+        &job,
+        &[setup],
+        &|_| vec![machine.clone()],
+        &models,
+        (threads, false),
+        &mut log_run,
+    )?;
+    let ran = runs
+        .iter()
+        .find(|((i, _), _)| *i == setup)
+        .map(|(_, ran)| ran)
+        .ok_or("the setup did not run")?;
+    report_checks(&format!("setup {}", spec.name), &ran.checks);
+
+    // The material after the operation asked for, or the last, and the
+    // paths up to it.
+    let operations = &ran.result.operations;
+    let last = upto.unwrap_or(operations.len().saturating_sub(1));
+    let material = ran
+        .result
+        .keyframes
+        .get(last + 1)
+        .or_else(|| ran.result.keyframes.last())
+        .ok_or("the run left no material")?
+        .unpack()?;
+    let paths: Vec<&camcraft_core::path::toolpath::Toolpath> = operations
+        .iter()
+        .take(last + 1)
+        .filter(|o| o.made.has_paths())
+        .map(|o| o.path.as_ref())
+        .collect();
+    let after = match (upto, operations.get(last)) {
+        (Some(_), Some(op)) => format!("after {}. {}", last + 1, op.name),
+        _ => "the whole setup".to_string(),
+    };
+    let file = args
+        .job
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    let caption = match &machine {
+        Some(m) => format!("{file} - setup {} on {m} - {after}", spec.name),
+        None => format!("{file} - setup {} - {after}", spec.name),
+    };
+    let scene = picture::Scene {
+        material: Some(&material),
+        part: &ran.prepared.part,
+        surface: &ran.result.part,
+        budget: ran.result.verify_budget,
+        paths: &paths,
+        stock_box: camcraft_geom::mesh::Aabb::union_all(&ran.result.stocks),
+        caption: &caption,
+    };
+    let options = picture::Options {
+        view: args.view,
+        below: args.below,
+        shown: picture::Shown::of(&args.show),
+        width,
+        height,
+        fit: args.fit,
+    };
+    let canvas = picture::draw(&scene, &options);
+    write_atomically(&args.out, picture::png(&canvas)?)?;
+    tracing::info!(
+        "drew {caption}, {} by {} pixels -> {}",
+        canvas.width(),
+        canvas.height(),
+        args.out.display()
+    );
     Ok(0)
 }
 
@@ -905,7 +1239,7 @@ fn flag_job(args: &PostArgs) -> Fallible<(JobSpec, Model)> {
     Ok((job, model))
 }
 
-fn post(args: PostArgs, threads: &Threads) -> Fallible<usize> {
+fn post(args: PostArgs, threads: &Threads, doc: &mut Option<Document>) -> Fallible<usize> {
     // The profile first: a wrong name should not cost a whole run.
     let profile = load_profile(&args.profile, None)?;
     let (job, model) = threads.install(|| flag_job(&args).map_err(|e| e.to_string()))?;
@@ -919,32 +1253,55 @@ fn post(args: PostArgs, threads: &Threads) -> Fallible<usize> {
         false,
     )?;
     report_checks("post", &ran.checks);
-    check_gate(
-        &ran,
-        args.force,
-        "camcraft job with a job file and no --out, or open it in the app",
-    )?;
-
-    let op = ran
-        .result
-        .operations
-        .first()
-        .ok_or("the job produced no operation")?;
-    let out = &args.out;
-    let name = out
-        .file_stem()
-        .map_or_else(|| "camcraft".into(), |s| s.to_string_lossy().to_string());
-    let (text, report) = program(op, args.wcs, &profile, &name)?;
-    write_atomically(out, &text)?;
-    report_program(&Program {
-        path: out.clone(),
-        text,
-        op: op.name.clone(),
-        profile: profile.name.clone(),
-        report,
-        output: "post".into(),
-        setup: "finish".into(),
-    });
+    if let Some(doc) = doc.as_mut() {
+        doc.setups.push(report::setup_report(&job, 0, &ran, true));
+    }
+    // Written, or why not.
+    let written = (|| -> Fallible<Program> {
+        check_gate(
+            &ran,
+            args.force,
+            "camcraft job with a job file and no --out, or open it in the app",
+        )?;
+        let op = ran
+            .result
+            .operations
+            .first()
+            .ok_or("the job produced no operation")?;
+        let out = &args.out;
+        let name = out
+            .file_stem()
+            .map_or_else(|| "camcraft".into(), |s| s.to_string_lossy().to_string());
+        let (text, report) = program(op, args.wcs, &profile, &name)?;
+        write_atomically(out, &text)?;
+        let written = Program {
+            path: out.clone(),
+            text,
+            op: op.name.clone(),
+            profile: profile.name.clone(),
+            report,
+            output: "post".into(),
+            setup: ran.result.setup.clone(),
+        };
+        report_program(&written);
+        Ok(written)
+    })();
+    if let Some(doc) = doc.as_mut() {
+        let setup = ran.result.setup.clone();
+        doc.programs.push(report::ProgramReport {
+            name: "post".into(),
+            post: args.profile.clone(),
+            machine: None,
+            setups: vec![setup],
+            written: written.is_ok(),
+            reason: written.as_ref().err().map(ToString::to_string),
+            files: written
+                .as_ref()
+                .map(|p| vec![report::file_report(p, Path::new("."))])
+                .unwrap_or_default(),
+        });
+    }
+    written?;
     Ok(ran.warnings.len() + ran.checks.failures().count())
 }
 

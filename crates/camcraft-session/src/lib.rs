@@ -39,6 +39,7 @@ mod post;
 mod proof;
 #[cfg(test)]
 mod regression;
+pub mod report;
 mod run;
 #[cfg(test)]
 mod saved_picks;

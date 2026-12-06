@@ -77,6 +77,27 @@ many as `RAYON_NUM_THREADS` says, where it is set, and otherwise on one for ever
 core; on Windows the count of cores does not see a process's affinity mask. The
 programs are the same either way.
 
+## Looking at a toolpath
+
+Judge a toolpath by a picture of it on a real part, not by counts alone.
+`camcraft picture` draws one, with no window and no graphics card: the
+material as the run left it, coloured where it is left over or cut into the
+part, and the paths over it, each kind of move in its own colour, from above,
+a side, the front right corner or underneath. Use it rather than a script of
+your own; [docs/command-line.md](docs/command-line.md#a-picture-of-a-setup)
+says what it draws. A dense job's picture is mostly paths: `--show stock`
+alone shows the shape the run left, and `--operation` narrows the paths to
+those up to that operation.
+
+```sh
+cargo run --release -p camcraft-cli -- picture examples/rail-jig.camcraft -o rail-jig.png
+cargo run --release -p camcraft-cli -- picture examples/rail-jig.camcraft --show stock -o rail-jig-shape.png
+cargo run --release -p camcraft-cli -- picture examples/rail-jig.camcraft --operation rough --view top -o rail-jig-rough.png
+```
+
+`camcraft job --json` gives what a run found as data, for a script to read
+rather than the log ([docs/command-line.md](docs/command-line.md#results-as-json)).
+
 ## Rules that are not negotiable
 
 **camcraft is its own work.** Do not copy another product's code, help text,

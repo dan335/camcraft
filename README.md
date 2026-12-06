@@ -106,6 +106,8 @@ Or use the command line:
 ```sh
 cargo run --release -p camcraft-cli -- job examples/rail-jig.camcraft            # run and check, write nothing
 cargo run --release -p camcraft-cli -- job examples/rail-jig.camcraft --out out  # also write the G-code into out
+cargo run --release -p camcraft-cli -- job examples/rail-jig.camcraft --json     # what it found, as JSON
+cargo run --release -p camcraft-cli -- picture examples/rail-jig.camcraft -o rail-jig.png  # a picture of it
 ```
 
 On a job of your own, `--post` writes each NC program into its own folder and
@@ -117,6 +119,7 @@ records in the job file what it wrote, as the app's Post does.
 |--------------------------------------------------------|----------------------------------------------|
 | The desktop app                                        | [docs/app.md](docs/app.md)                   |
 | Job files, the checks, the command line and the posts  | [docs/jobs.md](docs/jobs.md)                 |
+| The command line's JSON and pictures, for programs     | [docs/command-line.md](docs/command-line.md) |
 | How simulation and verification work                   | [docs/simulation.md](docs/simulation.md)     |
 | Why things are the way they are                        | [docs/decisions/](docs/decisions/)           |
 | What is done, what is left, and open questions         | [PROGRESS.md](PROGRESS.md)                   |
@@ -136,7 +139,7 @@ camcraft-sim      material removal: stock updater + gouge oracle   -> geom
 camcraft-core     tools, jobs, strategies, toolpaths, linking, run -> geom, sim
 camcraft-post     Op IR, TOML-driven dialect renderers             -> core, geom
 camcraft-session  load, run, check, gate, post: both front ends    -> all libraries
-camcraft-cli      post / job / compare: (.camcraft) -> .nc          -> session
+camcraft-cli      post, job, compare, picture: the command line     -> session, core, sim, geom
 camcraft-gui      desktop app (egui, wgpu)                         -> session
 ```
 
