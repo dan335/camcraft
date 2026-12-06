@@ -61,9 +61,9 @@ fn generate(doc: &mut Document, name: &str) {
     // Laid out first, as the window lays it out every frame: a run takes
     // the layout, and with it the start kept on it.
     doc.refresh_layout(name);
-    let (seq, request) = doc
-        .start_run(name, machine.as_deref())
-        .expect("it can start");
+    let Some((seq, request)) = doc.start_run(name, machine.as_deref()) else {
+        panic!("{name} cannot start");
+    };
     let Reply::Ran(ran) = execute(request, &mut |_| {}) else {
         panic!("no run");
     };
@@ -105,7 +105,7 @@ fn the_choice_offers_only_what_the_job_takes() {
 
     assert_eq!(
         doc.starts_offered(&top),
-        [side.clone()],
+        std::slice::from_ref(&side),
         "not the bottom: a loop"
     );
     assert_eq!(doc.starts_offered(&bottom), [top.clone(), side.clone()]);
@@ -218,7 +218,7 @@ fn editing_the_top_remakes_the_bottom_and_not_the_other_way() {
     generate(&mut doc, &bottom);
     assert!(doc.wanting_runs().is_empty());
     let first = ran(&doc, &bottom);
-    assert_eq!(first.result.started_from, [top.clone()]);
+    assert_eq!(first.result.started_from, std::slice::from_ref(&top));
     let volume = |ran: &camcraft_session::Ran| ran.result.keyframes[0].unpack().unwrap().volume();
     assert!(
         volume(&first) < volume(&ran(&doc, &top)),
@@ -249,7 +249,7 @@ fn editing_the_top_remakes_the_bottom_and_not_the_other_way() {
     );
     generate(&mut doc, &bottom);
     let again = ran(&doc, &bottom);
-    assert_eq!(again.result.started_from, [top.clone()]);
+    assert_eq!(again.result.started_from, std::slice::from_ref(&top));
 
     // The bottom's second operation edited: the bottom alone.
     doc.job.setups[1].operations[1].passes.stepover = 1.0;
