@@ -60,6 +60,40 @@ pub struct Area {
     pub bottom: f64,
 }
 
+impl Area {
+    /// What of it lies outside `kept`, where the tool's centre may not go, in
+    /// its pieces, each cut between the same levels, every ring still one of
+    /// its own followed exactly as before, the rest drawn to `arc`: what a
+    /// pocket clears round the setup's fixtures. Itself where `kept` takes
+    /// none of it.
+    pub fn outside(&self, kept: &Region, arc: f64) -> Result<Vec<Area>, StrategyError> {
+        if !meets(&self.region, kept)? {
+            return Ok(vec![self.clone()]);
+        }
+        let close = beside_ring(arc);
+        Ok(self
+            .region
+            .difference(kept)?
+            .pieces()
+            .into_iter()
+            .map(|region| {
+                let rings = exact_rings(&region, &self.rings, close);
+                Area {
+                    region,
+                    rings,
+                    top: self.top,
+                    bottom: self.bottom,
+                }
+            })
+            .collect())
+    }
+}
+
+/// Whether `kept` takes any of `region`.
+fn meets(region: &Region, kept: &Region) -> Result<bool, StrategyError> {
+    Ok(overlapping(region.bounds(), kept.bounds()) && !region.intersection(kept)?.is_empty())
+}
+
 /// A region's lower and upper corners.
 type Bounds = (DVec2, DVec2);
 
@@ -575,8 +609,15 @@ fn arc_steps(sweep: f64) -> u32 {
 
 /// Each area cleared from its middle out to its walls, level by level down to its
 /// floor, area after area.
+///
+/// `kept`, where it has an area's index, is where the setup's fixtures keep the
+/// tool's centre out of that area at its floor. The clearing goes round it, up
+/// to its edge; the finishing passes are the area's own along its walls, those
+/// it breaks cut as the stretches of them outside it, so none is laid along a
+/// fixture. An area it takes none of is cut as though it were not there.
 pub fn pocket(
     areas: &[Area],
+    kept: &[Region],
     params: &PlanarParams,
 ) -> Result<(Toolpath, PlanarReport), StrategyError> {
     check_params(params, areas)?;
@@ -592,35 +633,56 @@ pub fn pocket(
             report.too_shallow += 1;
             continue;
         }
+        // What the fixtures take of it, if anything, and where the tool may be
+        // beside its walls: outside that.
+        let kept = match kept.get(index) {
+            Some(k) if meets(&area.region, k)? => Some(k),
+            _ => None,
+        };
         // What the clearing leaves the finishing passes: their stepovers.
         let close = beside_ring(params.arc);
+        let room = kept
+            .map(|k| area.region.offset(close, params.arc).difference(k))
+            .transpose()?;
         let inset = |d: f64| {
             let region = area.region.offset(-d, params.arc);
             let rings = exact_rings(&region, &moved(&area.rings, -d), close);
             (region, rings)
         };
-        let finish: Vec<(Vec<Ring>, f64)> = params.finishing.map_or_else(Vec::new, |f| {
-            (0..f.passes)
-                .rev()
-                .map(|j| {
+        let finish: Vec<(Vec<WallPass>, f64)> = match params.finishing {
+            None => Vec::new(),
+            Some(f) => {
+                let mut finish = Vec::new();
+                for j in (0..f.passes).rev() {
                     let (_, rings) = inset(f64::from(j) * f.stepover);
                     let feed = if j == 0 { f.feed } else { params.feed };
-                    (rings.iter().map(|r| wound(r, reverse)).collect(), feed)
-                })
-                .filter(|(rings, _): &(Vec<Ring>, f64)| !rings.is_empty())
-                .collect()
-        });
-        let rings = match params.finishing {
+                    let rings: Vec<Ring> = rings.iter().map(|r| wound(r, reverse)).collect();
+                    let passes = wall_passes(rings, room.as_ref(), params.arc)?;
+                    if !passes.is_empty() {
+                        finish.push((passes, feed));
+                    }
+                }
+                finish
+            }
+        };
+        let rough = match params.finishing {
             Some(f) => {
                 let (region, rings) = inset(f64::from(f.passes) * f.stepover);
-                let rough = Area {
+                Area {
                     region,
                     rings,
                     ..area.clone()
-                };
-                middle_out(&rough, params, reverse)
+                }
             }
-            None => middle_out(area, params, reverse),
+            None => area.clone(),
+        };
+        let rings: Vec<RingSet> = match kept {
+            Some(k) => rough
+                .outside(k, params.arc)?
+                .iter()
+                .flat_map(|piece| middle_out(piece, params, reverse))
+                .collect(),
+            None => middle_out(&rough, params, reverse),
         };
         if rings.is_empty() && finish.is_empty() {
             continue;
@@ -645,7 +707,7 @@ pub fn pocket(
             .or_else(|| {
                 finish
                     .first()
-                    .map(|(rings, _)| rings.iter().flat_map(|r| r.points(params.arc)).collect())
+                    .map(|(passes, _)| passes.iter().flat_map(|p| p.points(params.arc)).collect())
             })
             .unwrap_or_default();
         report.rings += finish.iter().map(|(r, _)| r.len() as u64).sum::<u64>();
@@ -655,6 +717,7 @@ pub fn pocket(
             levels,
             finish,
             index,
+            kept: kept.cloned(),
         });
     }
 
@@ -711,21 +774,41 @@ fn finish_walls(
         return Ok(at);
     };
     let count = area.finish.len();
-    for (k, (rings, feed)) in area.finish.iter().enumerate() {
+    for (k, (passes, feed)) in area.finish.iter().enumerate() {
         let (first, last) = (k == 0, k + 1 == count);
-        let mut todo: Vec<usize> = (0..rings.len()).collect();
-        let points: Vec<Vec<DVec2>> = rings.iter().map(|r| r.points(params.arc)).collect();
-        while let Some(j) = take_nearest(&mut todo, |&j| {
-            ring_distance(points.get(j).map(Vec::as_slice), at)
+        let mut todo: Vec<usize> = (0..passes.len()).collect();
+        let points: Vec<Vec<DVec2>> = passes.iter().map(|p| p.points(params.arc)).collect();
+        while let Some(j) = take_nearest(&mut todo, |&j| match passes.get(j) {
+            Some(WallPass::Stretch(s)) => distance(s.first().copied(), at),
+            _ => ring_distance(points.get(j).map(Vec::as_slice), at),
         }) {
-            let Some(ring) = rings.get(j) else {
-                continue;
+            let ring = match passes.get(j) {
+                Some(WallPass::Ring(ring)) => ring,
+                Some(WallPass::Stretch(stretch)) => {
+                    // A wall a fixture breaks: along it, from where it comes
+                    // out from the fixture's clearance to where it goes back.
+                    let times = if last && f.repeat { 2 } else { 1 };
+                    for _ in 0..times {
+                        let facts = Facts {
+                            closed: Some(false),
+                            ..ring_facts(z, Some(pocket_hand(params)), area.index)
+                        };
+                        emit_stretch(stretch, z, *feed, facts, path)?;
+                        report.passes += 1;
+                    }
+                    at = stretch.last().copied().or(at);
+                    continue;
+                }
+                None => continue,
             };
             let ring = at.map_or_else(|| ring.clone(), |p| ring.starting_near(p));
             // On along a lead to the first pass and off along one from the
-            // last, in the area cleared, as the profile's.
+            // last, in the area cleared, as the profile's, and never where a
+            // fixture keeps the tool out.
             let asked = params.leads.filter(|_| first || last);
-            let fit = lead_fit(asked, params, |p| own.region.contains(p));
+            let fit = lead_fit(asked, params, |p| {
+                own.region.contains(p) && area.kept.as_ref().is_none_or(|k| !k.contains(p))
+            });
             let (ring, leads) = fitted_leads(ring, asked.is_some(), &fit, report);
             let leads = leads.map(|l| RingLeads {
                 start: if first { l.start } else { ring.start() },
@@ -768,11 +851,80 @@ struct PocketArea {
     sets: Vec<Vec<(Ring, Vec<DVec2>)>>,
     middle: Vec<DVec2>,
     levels: Vec<f64>,
-    /// Its finishing passes' rings, the innermost pass first, each with its
-    /// feed.
-    finish: Vec<(Vec<Ring>, f64)>,
+    /// Its finishing passes, the innermost first, each with its feed.
+    finish: Vec<(Vec<WallPass>, f64)>,
     /// Which of the areas it is.
     index: usize,
+    /// Where the setup's fixtures keep the tool's centre out of it, if they
+    /// take any of it.
+    kept: Option<Region>,
+}
+
+/// A finishing pass along a pocket's wall: the whole ring, or, where a
+/// setup's fixture keeps the tool from some of it, a stretch of it outside
+/// that, open, running the way the ring runs.
+#[derive(Debug, Clone)]
+enum WallPass {
+    Ring(Ring),
+    Stretch(Vec<DVec2>),
+}
+
+impl WallPass {
+    /// Its points, a ring's drawn to `arc`.
+    fn points(&self, arc: f64) -> Vec<DVec2> {
+        match self {
+            Self::Ring(r) => r.points(arc),
+            Self::Stretch(s) => s.clone(),
+        }
+    }
+}
+
+/// `rings`, a pocket's walls, as finishing passes: each whole where `room`,
+/// where the tool may be beside them, has all of it or there is no `room`,
+/// else the stretches of it in `room`.
+fn wall_passes(
+    rings: Vec<Ring>,
+    room: Option<&Region>,
+    arc: f64,
+) -> Result<Vec<WallPass>, StrategyError> {
+    let Some(room) = room else {
+        return Ok(rings.into_iter().map(WallPass::Ring).collect());
+    };
+    let mut out = Vec::new();
+    for ring in rings {
+        let lines = [(ring.points(arc), true)];
+        let stretches = room.clip_lines(&lines)?;
+        if let [(_, true)] = stretches.as_slice() {
+            out.push(WallPass::Ring(ring));
+            continue;
+        }
+        out.extend(
+            stretches
+                .into_iter()
+                .filter(|(s, _)| s.len() >= 2)
+                .map(|(s, _)| WallPass::Stretch(s)),
+        );
+    }
+    Ok(out)
+}
+
+/// An open stretch of a wall cut at height `z`, a pass that `facts` says what
+/// it is: a link to its start, then along it.
+fn emit_stretch(
+    stretch: &[DVec2],
+    z: f64,
+    feed: f64,
+    facts: Facts,
+    path: &mut Toolpath,
+) -> Result<(), StrategyError> {
+    let Some((start, rest)) = stretch.split_first() else {
+        return Ok(());
+    };
+    path.link_to(dvec3(start.x, start.y, z), feed, facts)?;
+    for p in rest {
+        path.feed_to(dvec3(p.x, p.y, z), MoveRole::Cut, feed)?;
+    }
+    Ok(())
 }
 
 fn check_params(params: &PlanarParams, areas: &[Area]) -> Result<(), StrategyError> {

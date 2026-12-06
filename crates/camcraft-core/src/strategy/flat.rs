@@ -127,6 +127,9 @@ pub fn flat_finish(
     // shadows are built once.
     let heights: Vec<f64> = flats.iter().flat_map(|&z| [z, z - under]).collect();
     let regions = reach.forbidden_all(&heights)?;
+    // Where the setup's fixtures keep it out at each flat's height: never a
+    // flat or a wall of the part, only where it may not go.
+    let fixtures = reach.fixtures_all(&flats)?;
     // Shrunk by what it may overstate, so a ring along an edge of the flat with
     // nothing beyond it still rests on it.
     let (overstated, arc) = (reach.overstates(), reach.arc_tolerance());
@@ -135,16 +138,20 @@ pub fn flat_finish(
     let worked: Vec<Result<Cleared, StrategyError>> = flats
         .par_iter()
         .zip(regions.par_chunks(2))
-        .map(|(&z, pair)| {
+        .enumerate()
+        .map(|(i, (&z, pair))| {
             params.watch.check()?;
             params.watch.add(share);
             let [clear, on] = pair else {
                 return Ok((Vec::new(), 0));
             };
-            let rest = on
+            let mut rest = on
                 .offset(-overstated, arc)
                 .difference(clear)?
                 .intersection(area)?;
+            if let Some(kept) = fixtures.as_ref().and_then(|f| f.get(i)) {
+                rest = crate::strategy::reach::outside(&rest, kept)?;
+            }
             let mut too_short = 0;
             let mut trees = Vec::new();
             for piece in rest.pieces() {

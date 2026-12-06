@@ -487,6 +487,124 @@ fn the_answer_is_held_to_one_worked_out_apart() {
     assert!(deep > 100 && clear > 100, "{deep} in, {clear} clear");
 }
 
+/// Two jaws of a vise, a model fixture, each a low lip 8 high reaching in to
+/// 10 from the middle and a block 30 high to 18 from it: met from above, the
+/// tool may go lower between the blocks than between the lips.
+fn stepped_jaws(clearance: f64) -> PlacedFixture {
+    let jaw = |s: f64| {
+        let lip = cuboid(dvec3(-40.0, -30.0, -20.0), dvec3(-10.0, 30.0, 8.0));
+        let block = cuboid(dvec3(-40.0, -30.0, -20.0), dvec3(-18.0, 30.0, 30.0));
+        let flip = |m: TriMesh| m.mapped(|p| dvec3(s * p.x, p.y, p.z)).unwrap();
+        (flip(lip), flip(block))
+    };
+    let ((a, b), (c, d)) = (jaw(1.0), jaw(-1.0));
+    PlacedFixture {
+        name: "vise".into(),
+        clearance,
+        mesh: TriMesh::merged(&[&a, &b, &c, &d]).unwrap(),
+    }
+}
+
+/// Where at a level the tool may not be for a fixture
+/// ([`Fixtures::reach`]) is where the check finds it in: at random places
+/// round a box, a turned box, a screw and a vise's stepped jaws, at levels
+/// over their tops, beside them and below, with a flat, a ball and two
+/// V-bits held in a holder and a flat alone, every place outside the region
+/// is clear of the clearance, all of it, and every place inside it by more
+/// than it may overstate is in. So a path planned to its edge passes CC117,
+/// which grows each clearance less the tolerance.
+#[test]
+fn the_region_at_a_level_is_where_the_check_finds_the_tool_in() {
+    let turned_box = cuboid(dvec3(-8.0, -4.0, -20.0), dvec3(8.0, 4.0, 25.0))
+        .mapped(|p| {
+            let (s, k) = 30f64.to_radians().sin_cos();
+            dvec3(p.x * k - p.y * s, p.x * s + p.y * k, p.z)
+        })
+        .unwrap();
+    let fixtures = [
+        column("box", (dvec2(-10.0, -6.0), dvec2(10.0, 6.0)), 18.0, 3.0),
+        PlacedFixture {
+            name: "turned".into(),
+            clearance: 3.0,
+            mesh: turned_box,
+        },
+        PlacedFixture {
+            name: "screw".into(),
+            clearance: 5.0,
+            mesh: camcraft_geom::synthetic::prism_round_circle(DVec2::ZERO, 6.0, -20.0, 12.0, 0.01),
+        },
+        stepped_jaws(2.0),
+    ];
+    let mut tools = vec![
+        held_in_holder(ToolKind::Flat, None),
+        held_in_holder(ToolKind::Ball, None),
+        held_in_holder(ToolKind::Cone, Some(90.0)),
+        held_in_holder(ToolKind::Cone, Some(60.0)),
+    ];
+    tools.push((flat(), bare()));
+    let levels = [-15.0, -2.0, 0.0, 6.0, 7.5, 12.0, 17.0, 20.0, 29.0, 33.0];
+    let mut random = Seeded(11);
+    let (mut inside, mut outside) = (0, 0);
+    for fixture in &fixtures {
+        let fixtures = Fixtures::of(std::slice::from_ref(fixture));
+        for (cutter, body) in &tools {
+            let mut reach = fixtures.reach(cutter, body, SLACK).unwrap().unwrap();
+            let over = reach.overstates() + 1e-6;
+            let held = fixtures.held(cutter, body, 0.0, SLACK).unwrap();
+            let regions = reach.forbidden_all(&levels).unwrap();
+            for (&z, region) in levels.iter().zip(&regions) {
+                let deep = region.offset(-over, 0.1 * SLACK);
+                for _ in 0..60 {
+                    let p = dvec2(random.next() * 120.0 - 60.0, random.next() * 120.0 - 60.0);
+                    let found = held.inside_at(p.extend(z));
+                    if !region.contains(p) {
+                        outside += 1;
+                        assert!(
+                            found.is_none(),
+                            "{} {cutter:?} at {p} z {z}: outside the region, in by {found:?}",
+                            fixture.name
+                        );
+                    } else if deep.contains(p) {
+                        inside += 1;
+                        assert!(
+                            found.is_some(),
+                            "{} {cutter:?} at {p} z {z}: inside the region, clear",
+                            fixture.name
+                        );
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        inside > 1000 && outside > 1000,
+        "{inside} in, {outside} out"
+    );
+}
+
+/// The region at a level is planned to the edge of the clearance: beside a
+/// clamp's long side, low down, a flat 6 mm across keeps its centre out of
+/// the side grown by its radius and the clearance, and no further than the
+/// region may overstate; over the clamp, past its top and clearance, there is
+/// nothing.
+#[test]
+fn the_region_beside_a_clamp_is_its_side_grown_by_the_tool_and_clearance() {
+    let clamp = column("clamp", (dvec2(-10.0, -6.0), dvec2(10.0, 6.0)), 18.0, 5.0);
+    let fixtures = Fixtures::of(&[clamp]);
+    let mut reach = fixtures.reach(&flat(), &bare(), 0.01).unwrap().unwrap();
+    let regions = reach.forbidden_all(&[0.0, 23.5]).unwrap();
+    let edge = |x: f64| regions[0].contains(dvec2(x, 0.0));
+    assert!(edge(10.0 + 8.0 - 1e-6));
+    assert!(!edge(10.0 + 8.0 + reach.overstates() + 1e-6));
+    assert!(regions[1].is_empty(), "{:?}", regions[1]);
+    assert!(
+        Fixtures::of(&[])
+            .reach(&flat(), &bare(), 0.01)
+            .unwrap()
+            .is_none()
+    );
+}
+
 mod linking {
     use super::*;
     use crate::path::linker::{

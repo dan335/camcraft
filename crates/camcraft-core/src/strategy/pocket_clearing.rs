@@ -211,11 +211,19 @@ pub fn pocket_clearing(
     for &z in &all {
         forbidden.push((z, reach.forbidden(z)?));
     }
+    // Where the setup's fixtures keep it out too: an island its rings go
+    // round as they go round the part, but none of the part, nothing kept on
+    // it.
+    let fixtures = reach.fixtures_all(&all)?;
     let radius = reach.cutter_radius();
     let regions: Vec<(f64, Region, Option<Region>)> = forbidden
         .into_par_iter()
-        .map(|(z, forbidden)| {
-            let reachable = area.difference(&forbidden)?;
+        .enumerate()
+        .map(|(i, (z, forbidden))| {
+            let mut reachable = area.difference(&forbidden)?;
+            if let Some(kept) = fixtures.as_ref().and_then(|f| f.get(i)) {
+                reachable = crate::strategy::reach::outside(&reachable, kept)?;
+            }
             // The part and the stock left on it, and the tolerance a wall is
             // left to: where the tool's centre may not go, less the real
             // tool's reach.

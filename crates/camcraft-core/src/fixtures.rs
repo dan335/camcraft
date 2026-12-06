@@ -64,6 +64,7 @@ use crate::cutter::tool::{Bullnose, Cone, Cutter, Flat, ToolError, ToolProfile};
 use crate::path::linker::Clearance;
 use crate::path::toolpath::Move;
 use crate::setup::PlacedFixture;
+use crate::strategy::reach::{PieceReach, ReachError};
 
 /// A setup's fixtures, as moves are asked to keep clear of them: none where
 /// it has none.
@@ -182,6 +183,30 @@ impl Fixtures {
             fixtures: self,
             each,
         })
+    }
+
+    /// Where at a level the tool, `cutter` with `body` above it, may not be
+    /// for any fixture, grown by all of its clearance: the same pieces
+    /// [`Fixtures::held`] asks, its tapers in steps of `tolerance`, cut into
+    /// bands as the part's region at a level is ([`PieceReach`]), to
+    /// `tolerance`. A path planned to its edge keeps every clearance, and the
+    /// check of it (CC117) passes. `None` where there are no fixtures.
+    pub fn reach(
+        &self,
+        cutter: &Cutter,
+        body: &Body,
+        tolerance: f64,
+    ) -> Result<Option<PieceReach<'_>>, ReachError> {
+        if self.each.is_empty() {
+            return Ok(None);
+        }
+        let cylinders = body.cylinders(tolerance);
+        let meshes = self
+            .each
+            .iter()
+            .map(|f| Ok((&f.mesh, grown_pieces(cutter, &cylinders, f.clearance)?)))
+            .collect::<Result<Vec<_>, ToolError>>()?;
+        PieceReach::new(meshes, tolerance).map(Some)
     }
 }
 
@@ -324,11 +349,7 @@ fn pieces_over<'f>(
     cylinders: &[(f64, f64)],
     by: f64,
 ) -> Result<Vec<Piece<'f>>, ToolError> {
-    let mut out = grown(cutter, by)?;
-    for &(radius, bottom) in cylinders {
-        out.push(grown_cylinder(radius, bottom, by)?);
-    }
-    Ok(out
+    Ok(grown_pieces(cutter, cylinders, by)?
         .into_iter()
         .map(|(tool, above)| Piece {
             cutter: DropCutter::sharing(&f.mesh, Arc::clone(&f.bvh)),
@@ -336,6 +357,23 @@ fn pieces_over<'f>(
             above,
         })
         .collect())
+}
+
+/// The tool, `cutter` with the flat-ended `cylinders` above it, grown by
+/// `by`, as convex pieces, each a tool and how far its tip is above the
+/// cutter's: what the check drops onto a fixture ([`pieces_over`]) and what
+/// the region at a level is cut into bands from ([`Fixtures::reach`]), so the
+/// two hold the same tool.
+fn grown_pieces(
+    cutter: &Cutter,
+    cylinders: &[(f64, f64)],
+    by: f64,
+) -> Result<Vec<(EffectiveTool, f64)>, ToolError> {
+    let mut out = grown(cutter, by)?;
+    for &(radius, bottom) in cylinders {
+        out.push(grown_cylinder(radius, bottom, by)?);
+    }
+    Ok(out)
 }
 
 /// `cutter` grown by a ball of `by` all round, or shrunk where `by` is less
