@@ -26,7 +26,7 @@ mod library;
 mod tests;
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use camcraft_core::job::Machine;
 use camcraft_session::library::machines::{
@@ -121,6 +121,9 @@ pub struct MachineManager {
     message: Option<Said>,
     /// Closing was asked for with unsaved changes.
     closing: bool,
+    /// The machine of the person's, by name, a profile file was asked for,
+    /// for its post: the app opens the file dialog.
+    pub profile_requested: Option<String>,
 }
 
 impl MachineManager {
@@ -166,7 +169,18 @@ impl MachineManager {
             focus_name: false,
             message,
             closing: false,
+            profile_requested: None,
         }
+    }
+
+    /// Have the person's machine `name` post with the machine profile file
+    /// at `path`, kept by where it is: the library writes it from its own
+    /// folder where it is in it.
+    pub fn post_with_file(&mut self, name: &str, path: &Path) {
+        if let Some(m) = self.library.edit().get_mut(name) {
+            m.post = path.display().to_string();
+        }
+        self.library.checkpoint();
     }
 
     /// The person's machines jobs' machines follow, as the last finished
@@ -578,7 +592,11 @@ impl MachineManager {
         });
         ui.add_space(theme::SPACE_5);
         let mut machine = original.clone();
-        machine_fields(ui, &mut machine, &self.system, self.measure, !locked);
+        if machine_fields(ui, &mut machine, &self.system, self.measure, !locked)
+            && let Which::Mine(name) = &which
+        {
+            self.profile_requested = Some(name.clone());
+        }
         // The edit lands under whatever name the machine has now.
         if machine != original
             && !locked

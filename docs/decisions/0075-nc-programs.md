@@ -6,6 +6,11 @@ fingerprint and the command line, and the app's Outputs group, its panel,
 posting by itself and results for each machine. No program a job already posts
 moves. · **Milestone:** 0.15.0
 
+*Superseded in part 2026-12-06* by
+[decision 0081](0081-the-post-is-the-machines.md): the post is the machine's,
+not the NC program's, and an NC program names its machine, always (format 3).
+What follows says how it was decided then.
+
 ## Question
 
 A setup carried its own post processor, work offset, machine and whether its

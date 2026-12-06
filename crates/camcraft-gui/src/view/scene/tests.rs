@@ -9,7 +9,7 @@ fn repo(path: &str) -> std::path::PathBuf {
 }
 
 const JOB: &str = r#"
-version = 2
+version = 3
 tolerance = 0.1
 [tools.flat]
 kind = "flat"
@@ -205,9 +205,8 @@ fn machining_time_is_the_machines_where_it_says_how_it_moves() {
         },
     );
     job.outputs.push(camcraft_core::job::NcProgram {
-        machine: Some("router".into()),
         setups: vec![camcraft_core::job::OutputSetup::new("top")],
-        ..camcraft_core::job::NcProgram::new("router", "masso")
+        ..camcraft_core::job::NcProgram::new("router", "router")
     });
     let timed = Scene::build(&job, &job.setups[0], job.first_machine(0), (&result, &[]));
     assert_eq!(timed.segments.len(), plain.segments.len());
@@ -237,7 +236,7 @@ fn machining_time_is_the_machines_where_it_says_how_it_moves() {
 /// [`JOB`], its tools giving their flutes and spindle speeds, on a machine
 /// that says how it moves: the chips are worked out, at the speeds it reaches.
 const JOB_CHIPS: &str = r#"
-version = 2
+version = 3
 tolerance = 0.1
 [machines.router]
 motion = { top_speed = [15000.0, 15000.0, 7500.0], acceleration = [500.0, 500.0, 500.0], junction_deviation = 0.01 }

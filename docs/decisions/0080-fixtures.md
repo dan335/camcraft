@@ -77,9 +77,11 @@ Said plainly, from what router users ask for and are caught out by:
 
 ### In the job file
 
-On the setup, an optional key, so format 2 is kept
+On the setup, an optional key, which changes no format
 ([decision 0047](0047-a-saved-job-keeps-its-meaning.md)): a setup without it
 reads as every setup did before, and no default of the format changes.
+Fixtures were first released in format 3, which
+[decision 0081](0081-the-post-is-the-machines.md) made for another reason.
 
 ```toml
 [[setup.fixture]]
@@ -272,9 +274,12 @@ has a fixture no program moves.
   caller is told which (`TakenOutOf::fixtures`; the app's log says so); a
   model renamed is renamed in its fixtures; `Job::model_users` names them;
   `Job::models_for` loads a fixture's model with the setup's.
-- `job-defaults/version-2.txt` recorded again under format 2, with probes of
-  a fixture, its three shapes and its four places: a setup without the key
-  is read as before and cuts exactly as before.
+- The record of the format's defaults holds probes of a fixture, its three
+  shapes and its four places: a setup without the key is read as before and
+  cuts exactly as before. It was `job-defaults/version-2.txt` recorded
+  again while this was built; since the job file became format 3 before
+  any release had fixtures, format 2's record is as 0.17.0 had it and the
+  probes are in `version-3.txt`.
 - `setup::prepare` places each fixture in the setup's frame,
   `Prepared::fixtures`, a `PlacedFixture` each: its name, its clearance and
   its mesh. A box is a block from the table to its top, turned about its

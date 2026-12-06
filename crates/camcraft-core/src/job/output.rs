@@ -1,16 +1,16 @@
 //! NC programs: what is a machine's, kept apart from what is cut.
 //!
 //! A setup says how the part sits and what is cut; it can be cut on any
-//! machine. An NC program says everything of one machine: its post
-//! processor, the machine itself (what holds a tool, how it moves), the work
-//! offset each setup is cut at there, and where its files go and how they are
-//! named. It is the job's, not a setup's, and lists the setups it writes, each
-//! with the operations it takes of it.
+//! machine. An NC program says everything of one machine: the machine itself
+//! (its post processor, what holds a tool, how it moves), the work offset
+//! each setup is cut at there, and where its files go and how they are named.
+//! It is the job's, not a setup's, and lists the setups it writes, each with
+//! the operations it takes of it. Its post is its machine's
+//! ([decision 0081]).
 //!
 //! ```toml
 //! [[output]]
 //! name = "Masso"
-//! post = "masso"
 //! machine = "ISO20 ATC spindle"
 //! folder = "nc"
 //! files = "per-setup"
@@ -22,6 +22,8 @@
 //! operations = ["adaptive", "3d-spiral"]
 //! posted = "9f2c…"
 //! ```
+//!
+//! [decision 0081]: ../../../../docs/decisions/0081-the-post-is-the-machines.md
 
 use serde::{Deserialize, Serialize};
 
@@ -34,15 +36,10 @@ use super::{Setup, is_default};
 pub struct NcProgram {
     /// Name, unique among the job's NC programs: "Masso".
     pub name: String,
-    /// The post processor: a built-in name, or a profile file relative to the
-    /// job.
-    #[serde(default = "default_post", skip_serializing_if = "is_default_post")]
-    pub post: String,
-    /// The machine its setups are cut on, one of the job's, by name: what
-    /// holds a tool that has no holder of its own, and how it moves. None
-    /// where it is not said.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub machine: Option<String>,
+    /// The machine its setups are cut on, one of the job's, by name: the post
+    /// processor its programs are written with, what holds a tool that has no
+    /// holder of its own, and how it moves.
+    pub machine: String,
     /// The folder its files are written into, relative to the job's or
     /// absolute. Left out, the job file's own folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -60,12 +57,12 @@ pub struct NcProgram {
 }
 
 impl NcProgram {
-    /// An NC program called `name`, posted with `post`, writing no setup yet.
-    pub fn new(name: impl Into<String>, post: impl Into<String>) -> Self {
+    /// An NC program called `name`, cut on the job's machine `machine`,
+    /// writing no setup yet.
+    pub fn new(name: impl Into<String>, machine: impl Into<String>) -> Self {
         Self {
             name: name.into(),
-            post: post.into(),
-            machine: None,
+            machine: machine.into(),
             folder: None,
             files: Files::default(),
             auto: false,
@@ -165,17 +162,6 @@ pub enum Files {
     ///
     /// [decision 0074]: ../../../../docs/decisions/0074-one-program-for-a-setup.md
     PerSetup,
-}
-
-/// The post processor an NC program that does not say is posted with.
-pub const DEFAULT_POST: &str = "masso";
-
-fn default_post() -> String {
-    DEFAULT_POST.into()
-}
-
-fn is_default_post(post: &String) -> bool {
-    post == DEFAULT_POST
 }
 
 /// The work offset a setup that does not say is cut at.

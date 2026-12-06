@@ -227,8 +227,8 @@ fn tell_adaptive(params: &AdaptiveParams, report: &AdaptiveReport, warnings: &mu
     if params.feed_from_cut && params.machine.is_none() {
         warnings.push(
             "feed from the cut is on, but there is no machine or it does not say how it moves, \
-             so every feed is as set: give the NC program a machine with its top speeds to \
-             feed from the cut"
+             so every feed is as set: say how its NC program's machine moves, its top speeds, \
+             to feed from the cut"
                 .into(),
         );
     }

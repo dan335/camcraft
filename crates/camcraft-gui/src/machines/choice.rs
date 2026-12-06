@@ -11,11 +11,12 @@ use super::Which;
 use crate::ui::theme;
 use crate::ui::widgets;
 
-/// What was chosen for an NC program's machine.
+/// What was chosen for an NC program's machine: it has one, always
+/// ([decision 0081]).
+///
+/// [decision 0081]: ../../../../docs/decisions/0081-the-post-is-the-machines.md
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MachineChoice {
-    /// None: the NC program says nothing of its machine.
-    NotSaid,
     /// One of the job's own machines, by name.
     Job(String),
     /// A machine of the library or the System ones, to put into the job.
@@ -28,28 +29,22 @@ pub enum MachineChoice {
 /// was chosen, if anything.
 pub fn machine_select(
     ui: &mut egui::Ui,
-    current: Option<&str>,
+    current: &str,
     job: &[String],
     offered: &Libraries<'_>,
 ) -> Option<MachineChoice> {
     let mut chosen = None;
     egui::ComboBox::from_id_salt("machine")
-        .selected_text(current.unwrap_or("Not said"))
+        .selected_text(current)
         .width(220.0)
         // Tall enough for every heading and machine: a person has few.
         .height(480.0)
         .show_ui(ui, |ui| {
             ui.set_min_width(240.0);
-            if ui.selectable_label(current.is_none(), "Not said").clicked() {
-                chosen = Some(MachineChoice::NotSaid);
-            }
             if !job.is_empty() {
                 heading(ui, "In this job");
                 for name in job {
-                    if ui
-                        .selectable_label(current == Some(name.as_str()), name)
-                        .clicked()
-                    {
+                    if ui.selectable_label(current == name, name).clicked() {
                         chosen = Some(MachineChoice::Job(name.clone()));
                     }
                 }

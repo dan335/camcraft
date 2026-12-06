@@ -901,9 +901,6 @@ impl App {
                 }
                 PropAction::AddModels(setup) => self.dialog.open(FileRequest::AddModels(id, setup)),
                 PropAction::Locate(name) => self.dialog.open(FileRequest::Locate(id, name)),
-                PropAction::ProfileFile(output) => {
-                    self.dialog.open(FileRequest::Profile(id, output));
-                }
                 PropAction::OutputFolder(output) => {
                     self.dialog.open(FileRequest::OutputFolder(id, output));
                 }
@@ -925,7 +922,7 @@ impl App {
                             libraries::adopt_machine(doc, &mut self.machines, &which)
                         && let Some(o) = doc.output_mut(&output)
                     {
-                        o.machine = Some(name);
+                        o.machine = name;
                     }
                 }
                 PropAction::AddMachine(name) => {
@@ -1108,13 +1105,14 @@ impl App {
                     self.settings.tool_library = Some(folder);
                 }
             }
-            FileRequest::Profile(id, output) => {
-                if let (Some(doc), Some(path)) = (self.find(id), paths.first()) {
-                    let post = match &doc.path {
-                        Some(_) => camcraft_session::fs::relative_path(&doc.dir(), path),
-                        None => path.display().to_string(),
-                    };
-                    doc.post_with_file(&output, post);
+            // Kept in the library by where it is: the library writes it from
+            // its own folder where it is in it.
+            FileRequest::Profile(machine) => {
+                if let Some(path) = paths.first() {
+                    self.machines.post_with_file(&machine, path);
+                    for doc in &mut self.docs {
+                        doc.read_profile_again(path);
+                    }
                 }
             }
         }
@@ -1409,6 +1407,9 @@ impl eframe::App for App {
         self.machines.show(&ctx);
         if std::mem::take(&mut self.tools.import_requested) {
             self.dialog.open(FileRequest::ImportTools);
+        }
+        if let Some(machine) = self.machines.profile_requested.take() {
+            self.dialog.open(FileRequest::Profile(machine));
         }
 
         egui::Panel::top("menu").show(ui, |ui| self.menu(ui));

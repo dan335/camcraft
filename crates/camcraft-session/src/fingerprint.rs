@@ -4,9 +4,12 @@
 //! A setup's fingerprint in an NC program is a SHA-256 over everything that
 //! decides the files the NC program writes of it, written out canonically:
 //!
-//! - of the NC program: its post (a built-in by name, a profile file by its
-//!   content, not its path), its machine (by name, and the machine itself),
-//!   and whether it writes a file for each setup or for each operation;
+//! - of the NC program: its machine's post (a built-in by name, a profile
+//!   file by its content, not its path), its machine (by name, and the
+//!   machine itself but for its post, which is taken as the post; a machine
+//!   that says nothing but its post as no machine, as an NC program that
+//!   named none was before every NC program named one, decision 0081), and
+//!   whether it writes a file for each setup or for each operation;
 //! - of its entry for the setup: the work offset, the name its files are
 //!   named after, and the operations it takes;
 //! - of the job: the tolerance; the setup itself, its fixtures among it
@@ -171,7 +174,7 @@ pub fn fingerprint_with(
         .filter_map(|e| Some((e, job.setups.get(e)?)))
         .map(|(e, earlier)| {
             let (tools, stocks, models) = what_it_uses(job, e, earlier, job_dir, contents)?;
-            let machine = crate::start_machine(job, e, output.machine.as_deref());
+            let machine = crate::start_machine(job, e, Some(&output.machine));
             Ok(Earlier {
                 machine: named_machine(job, machine),
                 setup: earlier.clone(),
@@ -181,12 +184,13 @@ pub fn fingerprint_with(
             })
         })
         .collect::<Result<_, SessionError>>()?;
-    let post = if Profile::builtin(&output.post).is_some() {
-        Post::Builtin(&output.post)
+    let post = job.post_of(output)?;
+    let post = if Profile::builtin(post).is_some() {
+        Post::Builtin(post)
     } else {
-        Post::File(contents(&fs::resolve(job_dir, &output.post))?)
+        Post::File(contents(&fs::resolve(job_dir, post))?)
     };
-    let machine = named_machine(job, output.machine.as_deref());
+    let machine = named_machine(job, Some(&output.machine));
     let file = entry.file_name();
     let decides = Decides {
         what: WHAT,
@@ -207,13 +211,18 @@ pub fn fingerprint_with(
     Ok(hex(&Sha256::digest(text.as_bytes())))
 }
 
-/// Machine `name` of `job`, with its name, as it decides a program: none
-/// where there is no machine, or the job has none of that name.
+/// Machine `name` of `job`, with its name, as it decides a program: but for
+/// which library machine it is and its post, which is taken as the NC
+/// program's post. None where there is no machine, the job has none of that
+/// name, or it says nothing but its post: a run, its checks and its programs
+/// are with it what they are with none, as an NC program's were before every
+/// NC program named a machine, and its fingerprint is what it was then.
 fn named_machine<'a>(job: &'a Job, name: Option<&'a str>) -> Option<Named<'a, Machine>> {
     let name = name?;
-    job.machines.get(name).map(|it| Named {
+    let it = job.machines.get(name)?;
+    (!it.says_only_its_post()).then(|| Named {
         name,
-        it: it.without_id(),
+        it: it.as_cut(),
     })
 }
 

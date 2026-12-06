@@ -28,14 +28,16 @@ const PICTURE: f32 = 280.0;
 /// Every field of `machine`, on tabs, edited in place, lengths shown in `m`
 /// and kept in millimetres. `system` are the machines whose noses a nose can
 /// start from. A machine that is not `editable` shows its fields greyed, its
-/// tabs still to look through.
+/// tabs still to look through. Whether a profile file was asked for, for its
+/// post.
 pub fn machine_fields(
     ui: &mut egui::Ui,
     machine: &mut Machine,
     system: &[(&str, Machine)],
     m: Measure,
     editable: bool,
-) {
+) -> bool {
+    let mut profile = false;
     let fault = machine.fault();
     let tabs = [
         Tab::new("General"),
@@ -57,12 +59,33 @@ pub fn machine_fields(
             &mut machine.motion,
             "Every job it is chosen for follows these.",
         ),
-        _ => general(ui, machine),
+        _ => profile = general(ui, machine),
     });
+    profile
 }
 
-fn general(ui: &mut egui::Ui, machine: &mut Machine) {
+/// What the machine is, and its post. Whether a profile file was asked for.
+fn general(ui: &mut egui::Ui, machine: &mut Machine) -> bool {
+    let mut profile = false;
     form(ui, "machine-general", |ui| {
+        widgets::row(ui, &topics::POST, |ui| {
+            let builtin: Vec<String> = camcraft_session::builtin_posts()
+                .map(str::to_string)
+                .collect();
+            let file = !builtin
+                .iter()
+                .any(|b| b.eq_ignore_ascii_case(&machine.post));
+            widgets::select(ui, "post", &mut machine.post, &builtin, String::clone);
+            if widgets::button(ui, Variant::Secondary, Size::Sm, None, "File…")
+                .on_hover_text("a machine profile of your own")
+                .clicked()
+            {
+                profile = true;
+            }
+            if file {
+                ui.label(widgets::mono(&machine.post, theme::TEXT_SM));
+            }
+        });
         widgets::row(ui, &topics::DESCRIPTION, |ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut machine.description)
@@ -90,6 +113,7 @@ fn general(ui: &mut egui::Ui, machine: &mut Machine) {
         "A setup cut on this machine takes a copy of it into its job: a change here \
          reaches a job when the machine is chosen for it again.",
     );
+    profile
 }
 
 /// The nose: a drawing of it holding a bit, beside its segments.
