@@ -220,8 +220,12 @@ Roughly in the order they matter:
    (stage 1); the simulator builds a later setup's start from the setups
    before it, on a grid laid on the earlier one's (stage 2); a setup's
    `starts_from` setting is read and checked, and the order setups must run
-   in worked out from it (stage 3a), though a run still refuses a setup that
-   sets it; next, the run that gives such a setup its carried start.
+   in worked out from it (stage 3a); a run, the command line and the held
+   programs start such a setup from what the setups before it left, after
+   them, and CC116 fails it where one of them did not pass (stage 3b, with
+   `fixtures/jobs/two-sides.camcraft`); next, the app's panel and a picture
+   of the underside (stage 4), then the toolpaths reading what is beneath,
+   so they do not cut air another setup cleared.
 13. **Exact slicing of the offset surface** for Z-level work
    ([decision 0003](docs/decisions/0003-grids-only-for-stock.md)).
 14. **Exact shapes from the B-rep**, rather than fitted to the tessellation's
@@ -409,7 +413,7 @@ operations.
 | Feature                                  | Status      | Notes |
 |------------------------------------------|-------------|-------|
 | Windows and Linux builds                 | done        | On [Releases](https://github.com/dan335/camcraft/releases), no installer. |
-| The same programs on any core count      | done        | A run works on the threads it is given; the determinism gate's tests each work on one thread and on eight and hold that they did, and golden tests hold the rail jig's, the sheet's, an `ops_3d` job's, `fixtures/jobs/passes.camcraft`'s and a made-up dish's 3D spiral's (`fixtures/jobs/dish.camcraft`) whole programs to their SHA-256 both ways. Windows and Linux are recorded each on their own, their maths libraries rounding differently in the last bit; `scripts/golden-linux.ps1` runs Linux's in WSL ([0043](docs/decisions/0043-same-programs-on-any-core-count.md); the passes job, for tabs, corner feeds, the trims and ordering, [0046](docs/decisions/0046-passes-that-know-what-they-are.md)). |
+| The same programs on any core count      | done        | A run works on the threads it is given; the determinism gate's tests each work on one thread and on eight and hold that they did, and golden tests hold the rail jig's, the sheet's, an `ops_3d` job's, `fixtures/jobs/passes.camcraft`'s, a made-up dish's 3D spiral's (`fixtures/jobs/dish.camcraft`) and the lego brick cut from both sides (`fixtures/jobs/two-sides.camcraft`) whole programs to their SHA-256 both ways. Windows and Linux are recorded each on their own, their maths libraries rounding differently in the last bit; `scripts/golden-linux.ps1` runs Linux's in WSL ([0043](docs/decisions/0043-same-programs-on-any-core-count.md); the passes job, for tabs, corner feeds, the trims and ordering, [0046](docs/decisions/0046-passes-that-know-what-they-are.md)). |
 | A saved job keeps its meaning            | partial     | A file means its format's defaults where it leaves a setting out: format 1's are recorded, every setting of every strategy, and a test holds the code to them; an older format is read a step at a time, a newer one refused naming both; a saved job says which camcraft wrote it. |
 | An everyday run and a full run           | done        | `scripts/check.sh` leaves to the full run (`--all`, `scripts/check.ps1`) the tests that take ten seconds or more on their own, ignored as slow, the golden ones among them; the full run runs every ignored test but `scripts/by-hand.txt`'s measurements, and its determinism gate reads the test gate's results rather than building every crate again to run its tests a second time. The full run also runs the examples in the API documentation. For a change to camcraft-core the everyday run took 375 to 477 s, from 1,205 to 1,221 s ([0068](docs/decisions/0068-an-everyday-run-and-a-full-run.md)). |
 

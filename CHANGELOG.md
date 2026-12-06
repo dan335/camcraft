@@ -6,6 +6,22 @@ the same notes at more length.
 
 ## Unreleased
 
+- **A setup can start from what another setup left.** In the job file, a
+  setup that sets `starts_from` to another setup's name, a bottom turned
+  over after the top, now runs from the block as that setup left it: its
+  simulation, its playback and its checks see the pockets and the outside
+  cut the top made, rather than a fresh block. The setups it starts from run
+  first, from the command line too, even when only the later one is asked
+  for, and only what was asked for is written. If a setup it starts from
+  did not pass its checks, the later one fails a new check, CC116, and is
+  not posted. Before, a run refused such a setup. The panel to set it in the
+  app, and a picture of the material's underside, come next. The toolpaths
+  do not yet avoid the air the other side already cut: on the new two-sided
+  fixture, the lego brick, the two sides meet only where the bottom's
+  cut-out goes half a millimetre into the top's cut, 842 mm³ the simulation
+  now counts as air, and that pass is planned as before. Jobs that do not set the key post the same
+  programs as before.
+
 ## 0.16.1 — 2026-12-05
 
 - **A STEP file written with spaces inside its entities imports.** The

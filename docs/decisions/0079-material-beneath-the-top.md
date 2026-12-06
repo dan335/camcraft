@@ -1,9 +1,13 @@
 # 0079 — Material beneath the top: a stock that carries from one setup to the next
 
-**Status:** stage 2 built, 2026-12-05: the simulator builds a carried start,
-on a grid laid on the earlier setup's, and core gives the turn between two
-setups' frames (below, "Stage 2"); no run calls it yet, and no posted program
-moves. Stage 1, the material holding what lies beneath its tops and the sweep
+**Status:** stage 3b built, 2026-12-05: a run starts a setup that sets
+`starts_from` from what the setups before it left, and the session, the
+command line and the held programs run setups in the order that needs, with
+CC116 failing one whose earlier setups did not pass (below, "Stage 3b");
+programs of jobs without the key do not move. Stage 3a, the setting read and
+checked, the same day. Stage 2, the simulator building a carried start on a
+grid laid on the earlier setup's, and core giving the turn between two
+setups' frames. Stage 1, the material holding what lies beneath its tops and the sweep
 cutting through it, and stage 0, the measured trial, the same day. The owner
 approved (2026-12-05) a stock able to hold what an earlier setup removed from
 underneath or from a side, turned on for each setup by a `starts_from`
@@ -550,6 +554,110 @@ lined up, 49 of 64.0 million columns differ, every one on a cutter's rim
 million (−0.29 mm³); shifted, 38314 columns, +619 mm³ of 140137 (+0.44 %);
 at 0.13 mm, 22177, +546 mm³ (+0.39 %). The same as the trial to the figure.
 
+## Stage 3a
+
+The setting, read, checked and kept; no run honoured it yet, and no posted
+program moved.
+
+- **`starts_from`** on a setup (`Setup::starts_from`), the name of another
+  setup of the job; left out, the setup starts from fresh blocks, as every
+  file without the key did, so format 2's defaults were recorded again with
+  it absent (decision 0047).
+- **Refused**, each with its own error: a name the job has no setup of
+  (`JobError::UnknownStart`), a setup that starts from itself or a chain that
+  comes back round, naming the setups round it (`StartLoop`), and two setups,
+  one starting from the other, that do not use the same stocks
+  (`StartOtherStocks`): a setup can start only from what was cut out of its
+  own blocks.
+- **The order setups run in** (`job/starts.rs`): `Job::starts(index)` gives
+  the chain a setup starts from, the first to run first and the setup it
+  names last; `Job::run_order(wanted)` gives the setups asked for and every
+  setup they start from, each after those it starts from, otherwise in the
+  file's order.
+- **Kept when the job changes**: renaming a setup renames it wherever a setup
+  starts from it; removing it (`Job::remove_setup`) starts those setups from
+  fresh blocks and says which. The app counts a change of the key as a change
+  of the setup's layout, not only of its operations.
+- **A run refused such a setup** (`RunError::StartNotMade`), rather than cut
+  it from fresh blocks.
+
+## Stage 3b
+
+The run that honours the setting, headless: core, the session, the command
+line and the held programs. The app is stage 4.
+
+- **What a run is given.** A finished run says what it left
+  (`SetupResult::left`, a `Left`): the setup's name, its frame, its blocks and
+  its last keyframe. `run_prepared_from` takes, beside the layout, what the
+  setups before it left; `run_prepared_planned` keeps its meaning and gives
+  none. A setup without the key runs the code it always ran, bit for bit: the
+  held programs say so on Windows and Linux. One with the key is given every
+  setup of `Job::starts`, found by name, or it is `StartNotMade`, naming the
+  nearest missing.
+- **The carried start** is the setup's own fresh blocks less what every one
+  of those setups removed, each from its own last keyframe, blocks and frame
+  (stage 2's `Stock::carried`), on a grid `lined_up` on that of the setup it
+  names, with the pitch it would have on its own; where none lines up, on its
+  own grid. It is built once for the same material left and kept on the
+  layout (`Prepared`, a `Memo` keyed by the very material each earlier run
+  left), so a run again from that layout starts from the same stock, shares
+  what lies beneath it, and an operation it keeps (`Plan::Keep`) is put back,
+  not cut again. It is the first keyframe, so playback starts from it; the
+  part's surface the verifier holds the material to is laid on its grid.
+  `SetupResult::started_from` names the setups it started from, in the order
+  they ran.
+- **The blocks must be the same.** Each stock a setup shares with a setup it
+  starts from must be the same block in model coordinates, to the bit, or the
+  run is refused (`RunError::StartOtherBlocks`), naming the stock and saying
+  what to do: a block around no models named is around each setup's own
+  models, so two setups that machine other models get other blocks; name the
+  models it is around in the stock. A block's margins are in the model's
+  heights, so turning a setup over never makes another block.
+- **Which run.** A setup's earlier setups are run for the same machine where
+  they are cut on it, else for their own first machine
+  (`camcraft_session::start_machine`).
+- **The session's runs** (`run_setups`) run the setups asked for, each for
+  every machine it is asked for, after every setup they start from, each
+  once; a setup only started from runs but is not among those asked for, and
+  the command line writes only what was asked for. A setup run for a second
+  machine shares the first machine's layout, and with it the carried start,
+  so what it keeps is put back. The app's and a test's one-setup runs
+  (`run_setup_on`, `run_setup_planned`) run the setups it starts from first.
+- **CC116** fails a setup whose earlier setups did not all pass their checks.
+  It still runs and plays back, but is not posted. Its other checks keep their
+  own rules, on the material it really starts from.
+- **The fingerprint** of a setup that starts from others takes in each of
+  them whole, with their tools, stocks, models and machine; none is added for
+  one that starts from fresh blocks, so every fingerprint recorded before is
+  as it was.
+- **The toolpaths are not changed.** Strategies plan over the tops; where
+  an earlier setup cut part way in from the other side, what lies beneath
+  the later setup's tops, its operations go through as through material, and
+  the simulator counts it air.
+- **Measured** on `fixtures/jobs/two-sides.camcraft`, the lego brick: from
+  above, faced, roughed and its walls finished in a band down to 15 mm over
+  its bottom; turned over, faced, its hollow roughed and finished, and cut
+  out to 0.5 mm into the top's band, leaving tabs. Release build, 12
+  threads, by `run::tests::two_sides_measured` (by hand), each move of the
+  bottom's operations swept alone into the material it meets and counted in
+  material where it lowered any cell. With the setting on, against off: the
+  carried start on the top's own grid (0.0649 mm, lined up, the grid shifted
+  0.010 mm in Y from the bottom's own); removed 74,097 mm³ against 74,939,
+  the 842 mm³ less all in the cut-out's last half millimetre, which the top
+  had taken; fed moves 18,753 mm in material and 8,641 in air against
+  18,829 and 8,678, no whole move of the cut-out in air (its last level
+  still cuts 2.5 mm of material under the half millimetre of air); 70
+  rapids both ways (855 mm against 853, the facing's first) and 51 lifts; every check passed both ways,
+  34 against 33, the one more CC116; CC206's note 70 places and 2.0 mm²
+  against 76 and 0.3 mm², the difference one row of cells along a step of
+  the underside, 1.00 mm high, where the shifted grid samples the step on
+  its other side. The bottom's run took 5.4 s against 4.9 s in the test;
+  on the command line, asked for the bottom alone, the top and the bottom
+  ran in 16.3 s, peak working set 181 MB, against 11.0 s and 104 MB for the
+  top alone and 5.1 s and 91 MB for the bottom from a fresh block. Each
+  tab is 1.5 mm thick, not the 2 mm asked: the top took the half
+  millimetre of it above its band's floor.
+
 ## What is still open
 
 - **A side carry's size at the cap**: 1.72 GB beneath, as in the trial; the
@@ -558,7 +666,8 @@ at 0.13 mm, 22177, +546 mm³ (+0.39 %). The same as the trial to the figure.
   now be cut at a block's own side rather than at a node, a chain mixes ends
   from several grids, and the sweep's hottest loop would have to turn each
   index back into a height.
-- **What reads the material must learn what is beneath when it is wired.**
+- **What reads the material must learn what is beneath, now that it is
+  wired.**
   Stage 1 made the sweep's own answers (`MoveCut`'s `deepest` and `removed`,
   the volume, the rapid-contact depth) count material, not air, and packed
   snapshots and playback keep the same `Under` beside the top. What still
@@ -572,8 +681,9 @@ at 0.13 mm, 22177, +546 mm³ (+0.39 %). The same as the trial to the figure.
   tried.
 - **Thin walls.** Walls thinner than an earlier cell, lying across the later
   column, are invisible to the earlier grid itself and are not carried.
-- **Wiring**: the `starts_from` setting and the job format, which earlier
-  setups a chain names, and when the carried start is built and kept (once,
-  with the layout, so that `Plan::Keep` finds the same `Under`, as stage 1
-  says). The simulator's half and the turn between two frames are built
-  (stage 2).
+- **The app** (stage 4): the panel to set `starts_from`, running the setups
+  a setup starts from before it, holding their runs and the layout that
+  keeps the carried start, and throwing it away when one of them runs again.
+- **Toolpaths that read what is beneath** (stage 6): a strategy plans over
+  the tops, so where an earlier setup cut part way in from the other side
+  the later one still cuts that air.
