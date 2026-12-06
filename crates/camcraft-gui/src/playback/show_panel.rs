@@ -416,8 +416,7 @@ mod tests {
         );
         assert!(
             super::filled_note(12_345)
-                .unwrap()
-                .starts_with("12,345 columns of the stock have more")
+                .is_some_and(|n| n.starts_with("12,345 columns of the stock have more"))
         );
     }
 
