@@ -112,7 +112,7 @@ mod tests {
     use glam::{dvec2, dvec3};
 
     use super::*;
-    use crate::stock::under::{RowBuilder, Solid, UnderBuilder};
+    use crate::stock::under::{Solid, UnderBuilder};
 
     struct Flat(f64);
     impl SweptTool for Flat {
@@ -175,18 +175,13 @@ mod tests {
     fn a_cut_into_a_void_leaves_the_material_under_it() {
         let mut s = Stock::block(dvec2(0.0, 0.0), dvec2(10.0, 10.0), 10.0, 0.0, 0.5).unwrap();
         let (nx, ny) = (s.field.nx(), s.field.ny());
-        let tops = vec![10.0_f32; nx as usize];
-        let mut b = UnderBuilder {
-            nx,
-            floor: 0.0,
-            rows: (0..ny).map(|_| RowBuilder::solid(&tops, 0.0)).collect(),
-        };
+        let mut b = UnderBuilder::new(s.clone());
         for iy in 0..ny {
             for ix in 0..nx {
                 b.remove(ix, iy, 4.0, 7.0);
             }
         }
-        let d = b.dense();
+        let d = b.under().unwrap();
         s.stamp_level_beneath(dvec3(-5.0, 5.0, 5.0), dvec3(15.0, 5.0, 5.0), &Flat(1.0), &d);
         assert_eq!(s.field.get(3, 10), Some(4.0));
         assert_eq!(s.field.get(3, 0), Some(10.0));
@@ -236,54 +231,32 @@ mod tests {
         );
         // Each column of the grid with what `void` takes out of it, or with
         // its bottom raised to 1 when it takes nothing.
-        let tops = vec![narrow(top); nx as usize];
         let beneath = |void: Option<(f32, f32)>| {
-            let mut b = UnderBuilder {
-                nx,
-                floor: 0.0,
-                rows: (0..ny).map(|_| RowBuilder::solid(&tops, 0.0)).collect(),
-            };
-            for r in &mut b.rows {
+            let mut b = UnderBuilder::new(base.clone());
+            for iy in 0..ny {
                 for ix in 0..nx {
                     match void {
-                        Some((lo, hi)) => r.remove(ix, lo, hi),
-                        None => r.remove(ix, -1.0, 1.0),
+                        Some((lo, hi)) => b.remove(ix, iy, lo, hi),
+                        None => b.remove(ix, iy, -1.0, 1.0),
                     }
                 }
             }
-            b
+            b.under().unwrap()
         };
         // A bottom only; a void under every cut (the same work as with none,
         // every lookup walking a void); a void from 13 to 17 that the second
         // pass cuts into, so that the top falls to 13 and the ball after it
         // finds less to cut.
-        let (flat_b, under_b, into_b) = (
+        let under = [
             beneath(None),
             beneath(Some((5.0, 8.0))),
             beneath(Some((13.0, 17.0))),
-        );
-        let dense = [flat_b.dense(), under_b.dense(), into_b.dense()];
-        let offsets = [
-            flat_b.offsets().unwrap(),
-            under_b.offsets().unwrap(),
-            into_b.offsets().unwrap(),
         ];
-        let hybrid = [
-            flat_b.hybrid().unwrap(),
-            under_b.hybrid().unwrap(),
-            into_b.hybrid().unwrap(),
-        ];
-        drop((flat_b, under_b, into_b));
         for (i, case) in ["a bottom only", "a void in every column"]
             .into_iter()
             .enumerate()
         {
-            eprintln!(
-                "beneath, {case}: Dense {} MB, Offsets {} MB, Hybrid {} MB",
-                dense[i].bytes() / 1_000_000,
-                offsets[i].bytes() / 1_000_000,
-                hybrid[i].bytes() / 1_000_000,
-            );
+            eprintln!("beneath, {case}: {} MB", under[i].bytes() / 1_000_000);
         }
         let today = || {
             let mut s = base.clone();
@@ -332,17 +305,9 @@ mod tests {
                 .into_iter()
                 .enumerate()
             {
-                let (d, o, h) = (&dense[i], &offsets[i], &hybrid[i]);
+                let h = &under[i];
                 runs.push((
-                    format!("Dense, {case}"),
-                    Box::new(move || trial(b0, f0, b1, d)),
-                ));
-                runs.push((
-                    format!("Offsets, {case}"),
-                    Box::new(move || trial(b0, f0, b1, o)),
-                ));
-                runs.push((
-                    format!("Hybrid, {case}"),
+                    format!("Under, {case}"),
                     Box::new(move || trial(b0, f0, b1, h)),
                 ));
             }

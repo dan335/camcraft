@@ -36,26 +36,26 @@ mod guard;
 mod packed;
 mod part;
 mod sweep;
+mod under;
 
-// A trial of material carried from one setup to the next (decision 0079):
-// built and measured by its tests, wired into nothing.
+// The carry of material from one setup to the next (decision 0079): built
+// and measured by its tests, wired into nothing yet.
 #[cfg(test)]
 mod carry;
-#[cfg(test)]
-mod under;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp, clippy::panic)]
 mod tests;
 
 use camcraft_geom::arc::Arc;
-use camcraft_geom::heightmap::{HeightMap, HeightMapError, cell_index};
+use camcraft_geom::heightmap::{HeightMap, HeightMapError, cell_index, narrow};
 use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
 pub use guard::{Collision, Guard};
 pub use packed::PackedStock;
 pub use part::PartSurface;
+pub use under::{Under, UnderBuilder};
 
 /// The minimum a simulator needs to know about a cutter.
 pub trait SweptTool: Sync {
@@ -150,11 +150,18 @@ impl SimMove {
     }
 }
 
-/// A block of material, as a height field.
+/// A block of material: the top of each column, as a height field, and what
+/// lies beneath it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Stock {
+    /// The top of each column: always the highest material in it, or the
+    /// floor where it holds none.
     field: HeightMap,
     floor: f64,
+    /// What lies beneath the tops, shared by every copy and never changed by
+    /// a cut; `None` is solid from each top down to the floor, as every stock
+    /// not carried from an earlier setup is.
+    under: Option<std::sync::Arc<Under>>,
 }
 
 /// Stock that could not be created.
@@ -371,6 +378,7 @@ impl Stock {
         Ok(Self {
             field: HeightMap::covering(min, max, pitch, top)?,
             floor,
+            under: None,
         })
     }
 
@@ -417,7 +425,11 @@ impl Stock {
                 }
             }
         }
-        Ok(Self { field, floor })
+        Ok(Self {
+            field,
+            floor,
+            under: None,
+        })
     }
 
     /// The top of the material, one height a column.
@@ -428,6 +440,57 @@ impl Stock {
     /// The bottom of the block.
     pub fn floor(&self) -> f64 {
         self.floor
+    }
+
+    /// What lies beneath the tops, or `None` when every column is solid from
+    /// its top down to the floor.
+    pub fn under(&self) -> Option<&Under> {
+        self.under.as_deref()
+    }
+
+    /// The material of column `(ix, iy)`, each piece as `(bottom, top)`,
+    /// rising: none off the grid, or where the column holds none.
+    pub fn intervals(&self, ix: u32, iy: u32) -> impl Iterator<Item = (f64, f64)> {
+        let top = self.field.get(ix, iy);
+        let (solid, beneath) = match (&self.under, top) {
+            (_, None) => (None, None),
+            (None, Some(t)) => ((t > self.floor).then_some((self.floor, t)), None),
+            (Some(under), Some(t)) => (None, Some(under.material(ix, iy, narrow(t)))),
+        };
+        solid.into_iter().chain(
+            beneath
+                .into_iter()
+                .flatten()
+                .map(|(a, b)| (f64::from(a), f64::from(b))),
+        )
+    }
+
+    /// How much material stands in column `(ix, iy)` between the heights
+    /// `lo` and `hi`, in millimetres.
+    pub fn standing(&self, ix: u32, iy: u32, lo: f64, hi: f64) -> f64 {
+        self.intervals(ix, iy)
+            .map(|(a, b)| (b.min(hi) - a.max(lo)).max(0.0))
+            .sum()
+    }
+
+    /// Whether there is material in column `(ix, iy)` at height `z`, its
+    /// bottom and top included.
+    pub fn stands_at(&self, ix: u32, iy: u32, z: f64) -> bool {
+        self.intervals(ix, iy).any(|(a, b)| a <= z && z <= b)
+    }
+
+    /// Whether there is material at `p`, in the column nearest it: none off
+    /// the grid, more than half a cell past its last column.
+    pub fn has_material(&self, p: DVec3) -> bool {
+        let f = &self.field;
+        let at = |v: f64, o: f64, n: u32| {
+            let i = ((v - o) / f.pitch()).round();
+            (i >= 0.0 && i < f64::from(n)).then(|| cell_index(i, n))
+        };
+        match (at(p.x, f.origin().x, f.nx()), at(p.y, f.origin().y, f.ny())) {
+            (Some(ix), Some(iy)) => self.stands_at(ix, iy, p.z),
+            _ => false,
+        }
     }
 
     /// Height of material at a column, or `None` outside the block.
@@ -462,31 +525,49 @@ impl Stock {
         }
     }
 
-    /// Volume of material remaining, in cubic millimetres.
+    /// Volume of material remaining, in cubic millimetres: each column's
+    /// material ([`Stock::intervals`]), from its top down to the floor where
+    /// nothing lies beneath.
     ///
     /// Added up in parts of a fixed size in parallel, then the parts in order, so
     /// it comes out the same to the bit on any number of threads.
     pub fn volume(&self) -> f64 {
         let cell = self.field.pitch() * self.field.pitch();
         let floor = self.floor;
-        let parts: Vec<f64> = self
-            .field
-            .data()
-            .par_chunks(VOLUME_CELLS)
-            .map(|cells| {
-                cells
-                    .iter()
-                    .map(|v| {
-                        let h = f64::from(*v);
-                        if h.is_finite() {
-                            (h - floor).max(0.0)
-                        } else {
-                            0.0
-                        }
-                    })
-                    .sum::<f64>()
-            })
-            .collect();
+        let chunks = self.field.data().par_chunks(VOLUME_CELLS);
+        let parts: Vec<f64> = match &self.under {
+            None => chunks
+                .map(|cells| {
+                    cells
+                        .iter()
+                        .map(|v| {
+                            let h = f64::from(*v);
+                            if h.is_finite() {
+                                (h - floor).max(0.0)
+                            } else {
+                                0.0
+                            }
+                        })
+                        .sum::<f64>()
+                })
+                .collect(),
+            // Each column's pieces of material, in the same parts.
+            Some(under) => chunks
+                .enumerate()
+                .map(|(k, cells)| {
+                    cells
+                        .iter()
+                        .zip(k * VOLUME_CELLS..)
+                        .map(|(v, i)| {
+                            under
+                                .material_at(i, *v)
+                                .map(|(a, b)| f64::from(b) - f64::from(a))
+                                .sum::<f64>()
+                        })
+                        .sum::<f64>()
+                })
+                .collect(),
+        };
         parts.iter().sum::<f64>() * cell
     }
 

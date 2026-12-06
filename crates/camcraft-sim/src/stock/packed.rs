@@ -96,6 +96,7 @@ impl PackedStock {
         Ok(Stock {
             field,
             floor: self.floor,
+            under: None,
         })
     }
 

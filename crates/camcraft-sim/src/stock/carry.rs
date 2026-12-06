@@ -481,11 +481,7 @@ pub(crate) fn carry(fresh: &Stock, removed: &[Removed<'_>]) -> Option<UnderBuild
         b
     };
     let rows = f.data().par_chunks(nx).enumerate().map(row).collect();
-    Some(UnderBuilder {
-        nx: later.n[0],
-        floor,
-        rows,
-    })
+    Some(UnderBuilder::from_rows(fresh.clone(), rows))
 }
 
 /// The carried start's top as a stock on `fresh`'s grid.

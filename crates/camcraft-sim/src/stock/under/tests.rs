@@ -1,17 +1,25 @@
+use glam::{dvec2, dvec3};
+
 use super::*;
 
-/// One row of three columns, solid from 10 down to 0: the middle one with
-/// voids at 2 to 4 and 6 to 8, the last one with its bottom at 5.
+/// One row of three columns a millimetre apart, solid from 10 down to 0.
+fn block() -> Stock {
+    Stock::block(dvec2(0.0, 0.0), dvec2(2.0, 0.0), 10.0, 0.0, 1.0).unwrap()
+}
+
+/// [`block`] taken out of: the middle column with voids at 2 to 4 and 6 to 8,
+/// the last one with its bottom at 5.
 fn row() -> UnderBuilder {
-    let mut b = UnderBuilder {
-        nx: 3,
-        floor: 0.0,
-        rows: vec![RowBuilder::solid(&[10.0, 10.0, 10.0], 0.0)],
-    };
+    let mut b = UnderBuilder::new(block());
     b.remove(1, 0, 6.0, 8.0);
     b.remove(1, 0, 2.0, 4.0);
     b.remove(2, 0, -1.0, 5.0);
     b
+}
+
+/// [`row`], built.
+fn carried() -> Stock {
+    row().build().unwrap()
 }
 
 #[test]
@@ -35,25 +43,22 @@ fn removing_makes_voids_and_bottoms() {
             }
         ]
     );
-    let d = b.dense();
-    let o = b.offsets().unwrap();
-    let h = b.hybrid().unwrap();
-    for ix in 0..3 {
-        for top in [10.0, 7.0, 5.0, 3.0, 0.0] {
-            let a: Vec<_> = d.material(ix, 0, top).collect();
-            assert_eq!(a, o.material(ix, 0, top).collect::<Vec<_>>());
-            assert_eq!(a, h.material(ix, 0, top).collect::<Vec<_>>());
-        }
-    }
+    let u = b.under().unwrap();
     assert_eq!(
-        d.material(1, 0, 10.0).collect::<Vec<_>>(),
+        u.material(1, 0, 10.0).collect::<Vec<_>>(),
         [(0.0, 2.0), (4.0, 6.0), (8.0, 10.0)]
     );
     // Cut to 7, the top is 6 and the material under it is what was there.
     assert_eq!(
-        d.material(1, 0, 6.0).collect::<Vec<_>>(),
+        u.material(1, 0, 6.0).collect::<Vec<_>>(),
         [(0.0, 2.0), (4.0, 6.0)]
     );
+    assert_eq!(u.material(2, 0, 10.0).collect::<Vec<_>>(), [(5.0, 10.0)]);
+    assert_eq!(u.material(0, 0, 10.0).collect::<Vec<_>>(), [(0.0, 10.0)]);
+    // Off the grid, or under a top that is not a height, nothing.
+    assert_eq!(u.material(3, 0, 10.0).count(), 0);
+    assert_eq!(u.material(0, 1, 10.0).count(), 0);
+    assert_eq!(u.material(0, 0, f32::NAN).count(), 0);
 }
 
 #[test]
@@ -76,14 +81,11 @@ fn removing_through_the_top_lowers_it_and_merges_nothing_twice() {
     assert!(b.rows[0].voids.is_empty());
 }
 
-/// A cut into a void leaves the top at the material under it, in both
-/// layouts; under the bottom, nothing.
+/// A cut into a void leaves the top at the material under it; under the
+/// bottom, nothing.
 #[test]
 fn the_top_snaps_through_a_void() {
-    let b = row();
-    let d = b.dense();
-    let o = b.offsets().unwrap();
-    let h = b.hybrid().unwrap();
+    let u = row().under().unwrap();
     for (z, want) in [
         (9.0, Some(9.0)),
         (8.0, Some(8.0)),
@@ -94,43 +96,115 @@ fn the_top_snaps_through_a_void() {
         (1.0, Some(1.0)),
         (0.0, Some(0.0)),
     ] {
-        assert_eq!(d.top_at_or_below(1, 0, z), want, "{z}");
-        assert_eq!(o.top_at_or_below(1, 0, z), want, "{z}");
-        assert_eq!(h.top_at_or_below(1, 0, z), want, "{z}");
+        assert_eq!(u.top_at_or_below(1, 0, z), want, "{z}");
     }
-    assert_eq!(h.top_at_or_below(2, 0, 4.0), None);
-    assert_eq!(d.top_at_or_below(2, 0, 4.0), None);
-    assert_eq!(o.top_at_or_below(2, 0, 4.0), None);
-    assert_eq!(d.snap(2, 0, 4.0, 0.0), 0.0);
-    assert_eq!(o.snap(2, 0, 4.9, 0.0), 0.0);
-    assert_eq!(d.snap(2, 0, 5.0, 0.0), 5.0);
-    assert_eq!(Solid.snap(2, 0, 4.0, 0.0), 4.0);
+    assert_eq!(u.top_at_or_below(2, 0, 4.0), None);
+    assert_eq!(u.top_at_or_below(2, 0, 5.0), Some(5.0));
+    assert_eq!(u.top_at_or_below(3, 0, 5.0), None, "off the grid");
 }
 
-/// A column cut under its bottom empties to the floor and holds nothing.
+/// A column cut through to under its bottom holds nothing.
 #[test]
 fn a_column_empties_to_the_floor() {
-    let b = row();
-    let d = b.dense();
-    assert_eq!(d.snap(2, 0, 3.0, 0.0), 0.0);
-    assert_eq!(d.material(2, 0, 0.0).count(), 0);
     let mut b = row();
     b.remove(2, 0, 4.0, 10.0);
     assert_eq!((b.rows[0].top[2], b.rows[0].bottom[2]), (0.0, 0.0));
+    let s = b.build().unwrap();
+    assert_eq!(s.intervals(2, 0).count(), 0);
+    assert_eq!(s.top().get(2, 0), Some(0.0));
 }
 
 #[test]
-fn the_layouts_say_what_they_hold() {
+fn it_says_what_it_holds() {
     let b = row();
-    // Three bottoms, one word of bits, two row starts, two voids.
-    assert_eq!(b.dense().bytes(), 3 * 4 + 8 + 2 * 8 + 2 * 12);
-    // Four offsets; the middle column's bottom and four ends, the last
-    // column's bottom.
-    assert_eq!(b.offsets().unwrap().bytes(), 4 * 4 + 6 * 4);
     // Three bottoms, four offsets, four ends.
-    assert_eq!(b.hybrid().unwrap().bytes(), 3 * 4 + 4 * 4 + 4 * 4);
+    assert_eq!(b.under().unwrap().bytes(), 3 * 4 + 4 * 4 + 4 * 4);
     // With no voids, the bottoms alone.
     let mut flat = b.clone();
     flat.rows[0].voids.clear();
-    assert_eq!(flat.hybrid().unwrap().bytes(), 3 * 4);
+    assert_eq!(flat.under().unwrap().bytes(), 3 * 4);
+}
+
+/// Built with nothing taken from beneath, a stock holds nothing beneath: it
+/// is the stock it was begun from, as every stock not carried.
+#[test]
+fn nothing_taken_from_beneath_is_nothing_beneath() {
+    assert_eq!(UnderBuilder::new(block()).build().unwrap(), block());
+    // Taken from the top only, the tops fall and still nothing is beneath.
+    let mut b = UnderBuilder::new(block());
+    b.remove(0, 0, 7.0, 11.0);
+    let s = b.build().unwrap();
+    assert!(s.under().is_none());
+    assert_eq!(s.top().get(0, 0), Some(7.0));
+    // Begun from a stock with something beneath, it keeps it.
+    let again = UnderBuilder::new(carried()).build().unwrap();
+    assert_eq!(again, carried());
+}
+
+/// The stock's own questions, against the columns worked by hand.
+#[test]
+fn a_stock_says_what_stands_in_each_column() {
+    let s = carried();
+    assert!(s.under().is_some());
+    let pieces = |ix| s.intervals(ix, 0).collect::<Vec<_>>();
+    assert_eq!(pieces(0), [(0.0, 10.0)]);
+    assert_eq!(pieces(1), [(0.0, 2.0), (4.0, 6.0), (8.0, 10.0)]);
+    assert_eq!(pieces(2), [(5.0, 10.0)]);
+    assert_eq!(s.intervals(3, 0).count(), 0, "off the grid");
+
+    // Standing between two heights: the material, not the air.
+    assert_eq!(s.standing(0, 0, 1.0, 9.0), 8.0);
+    assert_eq!(s.standing(1, 0, 1.0, 9.0), 1.0 + 2.0 + 1.0);
+    assert_eq!(s.standing(1, 0, 2.5, 3.5), 0.0, "inside a void");
+    assert_eq!(s.standing(2, 0, -3.0, 20.0), 5.0);
+    assert_eq!(s.standing(2, 0, 0.0, 5.0), 0.0, "under the bottom");
+
+    // At a height: the ends of material are material.
+    for (z, want) in [
+        (-0.5, false),
+        (0.0, true),
+        (2.0, true),
+        (3.0, false),
+        (4.0, true),
+        (7.0, false),
+        (10.0, true),
+        (10.5, false),
+    ] {
+        assert_eq!(s.stands_at(1, 0, z), want, "{z}");
+    }
+    assert!(!s.stands_at(2, 0, 4.0));
+    assert!(s.stands_at(2, 0, 5.0));
+
+    // At a point: the nearest column, nothing off the grid.
+    assert!(s.has_material(dvec3(1.2, 0.3, 5.0)));
+    assert!(!s.has_material(dvec3(0.8, -0.2, 7.0)));
+    assert!(s.has_material(dvec3(-0.4, 0.0, 7.0)));
+    assert!(
+        !s.has_material(dvec3(-0.6, 0.0, 7.0)),
+        "past the first column"
+    );
+    assert!(
+        !s.has_material(dvec3(2.6, 0.0, 7.0)),
+        "past the last column"
+    );
+    assert!(
+        !s.has_material(dvec3(1.6, 0.0, 4.0)),
+        "under the last bottom"
+    );
+
+    // The volume is the material: 10, 6 and 5 millimetres of a 1 mm cell.
+    assert_eq!(s.volume(), 21.0);
+}
+
+/// Nothing beneath: a column is solid from its top down to the floor, and
+/// the questions say so.
+#[test]
+fn a_stock_with_nothing_beneath_is_solid_to_its_floor() {
+    let s = block();
+    assert!(s.under().is_none());
+    assert_eq!(s.intervals(1, 0).collect::<Vec<_>>(), [(0.0, 10.0)]);
+    assert_eq!(s.standing(1, 0, 2.0, 3.5), 1.5);
+    assert!(s.stands_at(1, 0, 0.0) && !s.stands_at(1, 0, -0.1));
+    assert!(s.has_material(dvec3(1.0, 0.0, 9.9)));
+    assert_eq!(s.volume(), 30.0);
 }

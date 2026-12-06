@@ -3,7 +3,7 @@ use std::time::Instant;
 use glam::{DVec2, DVec3, dvec2, dvec3};
 
 use super::*;
-use crate::stock::under::{Beneath, Dense};
+use crate::stock::under::Under;
 use crate::stock::{MoveClass, SimMove, SweptTool};
 
 struct Flat(f64);
@@ -254,14 +254,14 @@ fn later_block(size: [f64; 3], t: &Turn) -> ((DVec2, DVec2, f64), f64) {
     ((lo.truncate(), hi.truncate(), hi.z), lo.z)
 }
 
-/// Carried `fresh`, as its top and what is beneath laid out [`Dense`].
-fn carried(fresh: &Stock, removed: &[Removed<'_>]) -> (Stock, Dense) {
+/// Carried `fresh`, as its top and what is beneath laid out ([`Under`]).
+fn carried(fresh: &Stock, removed: &[Removed<'_>]) -> (Stock, Under) {
     let b = carry(fresh, removed).unwrap();
-    (top_stock(fresh, &b), b.dense())
+    (top_stock(fresh, &b), b.under().unwrap())
 }
 
 /// The material of the carried column `(ix, iy)`.
-fn column(top: &Stock, d: &Dense, ix: u32, iy: u32) -> Set {
+fn column(top: &Stock, d: &Under, ix: u32, iy: u32) -> Set {
     let t = top.field.get(ix, iy).unwrap();
     d.material(ix, iy, narrow(t))
         .map(|(a, b)| (f64::from(a), f64::from(b)))
@@ -533,7 +533,7 @@ fn a_chain_of_three() {
     )
     .unwrap();
     let mut b = top_stock(&b_fresh, &built);
-    let under = built.dense();
+    let under = built.under().unwrap();
     // What A left shows from underneath: a bottom 3 up under the pocket.
     let (ix, iy) = (12, 31 - 16);
     assert!(in_pocket(3.0, 8.0 - 3.75));
@@ -544,7 +544,9 @@ fn a_chain_of_three() {
             let p = b.field.position(ix, iy).unwrap();
             if in_slot(p.x) {
                 let top = b.field.get(ix, iy).unwrap();
-                let z = under.snap(ix, iy, narrow(top.min(4.0)), 0.0);
+                let z = under
+                    .top_at_or_below(ix, iy, narrow(top.min(4.0)))
+                    .unwrap_or(0.0);
                 b.field.set(ix, iy, f64::from(z));
             }
         }
@@ -837,24 +839,19 @@ fn mb(bytes: usize) -> f64 {
     bytes as f64 / 1.0e6
 }
 
-/// Carry `r` onto `fresh`, timed, and say what each layout holds.
-fn carry_timed(name: &str, fresh: &Stock, r: &[Removed<'_>]) -> (UnderBuilder, Dense) {
+/// Carry `r` onto `fresh`, timed, and say what it holds beneath.
+fn carry_timed(name: &str, fresh: &Stock, r: &[Removed<'_>]) -> (UnderBuilder, Under) {
     let cells = fresh.field.data().len();
     let at = Instant::now();
     let built = carry(fresh, r).unwrap();
     let t_carry = at.elapsed().as_secs_f64();
     let at = Instant::now();
-    let dense = built.dense();
-    let t_dense = at.elapsed().as_secs_f64();
-    let at = Instant::now();
-    let offsets = built.offsets();
-    let t_offsets = at.elapsed().as_secs_f64();
-    let at = Instant::now();
-    let hybrid = built.hybrid();
-    let t_hybrid = at.elapsed().as_secs_f64();
+    let under = built.under().unwrap();
+    let t_under = at.elapsed().as_secs_f64();
     let at = Instant::now();
     let top = top_stock(fresh, &built);
     let t_top = at.elapsed().as_secs_f64();
+    let voids: usize = built.rows.iter().map(|r| r.voids.len()).sum();
     let voided: usize = built
         .rows
         .iter()
@@ -881,41 +878,23 @@ fn carry_timed(name: &str, fresh: &Stock, r: &[Removed<'_>]) -> (UnderBuilder, D
     );
     eprintln!(
         "  {} voids in {} columns ({:.2} %); {} columns with a bottom above the floor ({:.1} %)",
-        dense.voids(),
+        voids,
         voided,
         100.0 * voided as f64 / cells as f64,
         raised,
         100.0 * raised as f64 / cells as f64
     );
     eprintln!(
-        "  carry (rows built): {t_carry:.2} s; to Dense {t_dense:.2} s; to Offsets {t_offsets:.2} s; to Hybrid {t_hybrid:.2} s; tops into a stock {t_top:.2} s"
+        "  carry (rows built): {t_carry:.2} s; laid out {t_under:.2} s; tops into a stock {t_top:.2} s"
     );
     eprintln!(
-        "  Dense: {:.0} MB, {:.2} bytes a cell; Offsets: {}; the top field itself {:.0} MB",
-        mb(dense.bytes()),
-        dense.bytes() as f64 / cells as f64,
-        offsets
-            .as_ref()
-            .map_or("too many bounds for u32 offsets".to_owned(), |o| format!(
-                "{:.0} MB, {:.2} bytes a cell",
-                mb(o.bytes()),
-                o.bytes() as f64 / cells as f64
-            )),
+        "  beneath: {:.0} MB, {:.2} bytes a cell; the top field itself {:.0} MB",
+        mb(under.bytes()),
+        under.bytes() as f64 / cells as f64,
         mb(4 * cells),
     );
-    eprintln!(
-        "  Hybrid: {}",
-        hybrid
-            .as_ref()
-            .map_or("too many ends for u32 offsets".to_owned(), |o| format!(
-                "{:.0} MB, {:.2} bytes a cell",
-                mb(o.bytes()),
-                o.bytes() as f64 / cells as f64
-            ))
-    );
-    drop((offsets, hybrid));
     drop(top);
-    (built, dense)
+    (built, under)
 }
 
 /// The yardstick of measurement 4: the earlier setup's moves, turned into the
@@ -1005,7 +984,7 @@ fn yardsticks(fresh: &Stock, l: f64, t: f64, turn: &Turn) -> [Vec<f64>; 3] {
 fn against_yardstick(
     name: &str,
     top: &Stock,
-    d: &Dense,
+    d: &Under,
     [yard, strict, generous]: &[Vec<f64>; 3],
     ceiling: f64,
 ) {
@@ -1081,7 +1060,7 @@ fn at_the_cap() {
         blocks: &blocks,
         turn: flip,
     }];
-    let (built, dense) = carry_timed("flip", &fresh, &r);
+    let (built, under) = carry_timed("flip", &fresh, &r);
     let top = top_stock(&fresh, &built);
     drop(built);
     let at = Instant::now();
@@ -1090,8 +1069,8 @@ fn at_the_cap() {
         "yardstick cut three ways in {:.1} s",
         at.elapsed().as_secs_f64()
     );
-    against_yardstick("flip at 0.05 mm, aligned", &top, &dense, &yard, t);
-    drop((top, dense, yard, fresh));
+    against_yardstick("flip at 0.05 mm, aligned", &top, &under, &yard, t);
+    drop((top, under, yard, fresh));
     // Stood on its end: the later X along the earlier −Y, the later Y up
     // the earlier Z, the later Z along the earlier −X.
     let end = Turn {
@@ -1106,14 +1085,14 @@ fn at_the_cap() {
         blocks: &blocks,
         turn: end,
     }];
-    let (built, dense) = carry_timed("side", &fresh, &r);
+    let (built, under) = carry_timed("side", &fresh, &r);
     let top = top_stock(&fresh, &built);
     // The material the carry holds against what the earlier stock holds.
     let cell = 0.02 * 0.02;
     let mut v = 0.0;
     for iy in 0..fresh.field.ny() {
         for ix in 0..fresh.field.nx() {
-            v += measure(&column(&top, &dense, ix, iy)) * cell;
+            v += measure(&column(&top, &under, ix, iy)) * cell;
         }
     }
     eprintln!(
