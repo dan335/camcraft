@@ -206,16 +206,32 @@ impl TileView<'_> {
         span: f32,
         n0: Vec3,
     ) -> (Option<(f32, IVec2, Vec3, Face)>, u32) {
-        let lean = Vec2::new(sign(rd.x), sign(rd.y)) * 1e-3;
         let top = self.levels();
         let mut level = top;
         let mut t = 0.0_f32;
         let mut n = n0;
+        // Where along it the ray last crossed a side across x, and across y.
+        let mut crossed = Vec2::new(
+            if n0.x != 0.0 { 0.0 } else { -1e30 },
+            if n0.y != 0.0 { 0.0 } else { -1e30 },
+        );
         for step in 0..STEPS {
             if t > span {
                 return (None, step);
             }
             let p = o2 + rd * t;
+            // Within a hair past a side it crossed, it is taken to be past it:
+            // a hair the way it goes across that side. Not across a side it
+            // has not crossed, which would put a ray that crossed near a
+            // corner into the cell across both, past the one beside it, which
+            // it went through. Kept from the crossing, not from the face it
+            // last came onto: going down onto a top just past a side, it must
+            // not fall back behind it.
+            let near = |k: usize| (t - crossed[k]) * rd[k].abs() < 1e-3;
+            let lean = Vec2::new(
+                if near(0) { sign(rd.x) * 1e-3 } else { 0.0 },
+                if near(1) { sign(rd.y) * 1e-3 } else { 0.0 },
+            );
             let s = (1u32 << level as u32) as f32;
             let c = ((p.truncate() + lean) / s).floor().as_ivec2();
             let lo = c.as_vec2() * s;
@@ -268,13 +284,39 @@ impl TileView<'_> {
             if tx < ty {
                 t = tx;
                 n = Vec3::new(-sign(rd.x), 0.0, 0.0);
+                crossed.x = t;
             } else {
                 t = ty;
                 n = Vec3::new(0.0, -sign(rd.y), 0.0);
+                crossed.y = t;
             }
             level = (level + 1).min(top);
         }
         (None, STEPS)
+    }
+
+    /// The shader's `solid_at`: whether cell `c` holds material at `z`.
+    pub fn solid_at(&self, c: IVec2, z: f32) -> bool {
+        let (a, b) = self.column(c);
+        (0..3).any(|k| a[k] < b[k] && a[k] <= z && z <= b[k])
+    }
+
+    /// The shader's `side_in`: the side of cell `c` a ray along `rd` came in
+    /// by at height `z`, having crossed the side `n` last. Through a corner
+    /// it leans into the cell across both sides at once, and came in by the
+    /// one with no material beside it: the cell beside `n` may hold some.
+    fn side_in(&self, c: IVec2, z: f32, rd: Vec3, n: Vec3) -> Vec3 {
+        let other = if n.x == 0.0 {
+            Vec3::new(-sign(rd.x), 0.0, 0.0)
+        } else {
+            Vec3::new(0.0, -sign(rd.y), 0.0)
+        };
+        let beside = |m: Vec3| c + IVec2::new(m.x as i32, m.y as i32);
+        if other != Vec3::ZERO && self.solid_at(beside(n), z) && !self.solid_at(beside(other), z) {
+            other
+        } else {
+            n
+        }
     }
 
     /// The shader's `meet`: the first of column `c`'s material the ray meets
@@ -312,7 +354,7 @@ impl TileView<'_> {
                         Face::VoidCeiling
                     }
                 } else {
-                    Face::Wall
+                    return Some((t, c, self.side_in(c, p.z, rd, n), Face::Wall));
                 };
                 return Some((t, c, n, face));
             }

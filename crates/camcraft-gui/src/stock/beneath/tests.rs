@@ -221,6 +221,40 @@ fn a_stock_turned_over_shows_its_pocket_and_its_hole_from_below() {
     );
 }
 
+/// A ray through a corner comes in by the side with no material beside it,
+/// and one a hair short of a corner meets the column beside it, not the one
+/// past it. Level inside the hole through, 5 up, from the middle of column (14, 13)
+/// along the diagonal: it crosses the corner at (14.5, 13.5), which column
+/// (15, 13) beside it and column (14, 14) of the hole share, and leans into
+/// column (15, 14), the hole's side. It crossed the line along X last (the
+/// two are crossed at once, and the trace takes Y's then), but column
+/// (15, 13) across that side is material: it came in from the hole, across
+/// the side that faces -X.
+#[test]
+fn a_ray_through_a_corner_comes_in_by_the_open_side() {
+    let d = Drawn::of(&flipped());
+    let (hit, _) = d.trace([14.0, 13.0, 5.0], [1.0, 1.0, 0.0]);
+    let hit = hit.unwrap();
+    assert!(near(hit.at.to_array(), [14.5, 13.5, 5.0]), "{hit:?}");
+    assert_eq!((hit.face, d.column(hit.cell)), (Face::Wall, (15, 14)));
+    assert_eq!(hit.n, Vec3::NEG_X, "the side facing the hole");
+    let beside = |x: i32, y: i32| IVec2::new(x, y) + APRON as i32;
+    assert!(d.view().solid_at(beside(15, 13), 5.0));
+    assert!(!d.view().solid_at(beside(14, 14), 5.0));
+    // A hair short of the corner, 0.0004 under it: into column (15, 13),
+    // the hole's side beside it, not past it into column (15, 14).
+    let (hit, _) = d.trace([14.0, 12.9996, 5.0], [1.0, 1.0, 0.0]);
+    let hit = hit.unwrap();
+    assert!(near(hit.at.to_array(), [14.5, 13.4996, 5.0]), "{hit:?}");
+    assert_eq!((d.column(hit.cell), hit.n), ((15, 13), Vec3::NEG_X));
+    // Off the corner, by the side it crosses.
+    let (hit, _) = d.trace([14.0, 13.2, 5.0], [1.0, 1.0, 0.0]);
+    assert_eq!(hit.unwrap().n, Vec3::NEG_X);
+    let (hit, _) = d.trace([14.0, 12.8, 5.0], [1.0, 1.0, 0.0]);
+    let hit = hit.unwrap();
+    assert_eq!((d.column(hit.cell), hit.n), ((15, 13), Vec3::NEG_X));
+}
+
 /// On its side: a ray along the slot passes through it; one over or under it
 /// meets the end; one sloping down inside it meets its floor; one turning
 /// inside it meets its side; from above and below, the top and the bottom.
@@ -670,4 +704,65 @@ fn at_the_cap() {
             image.filled,
         );
     }
+}
+
+/// No ray meets a column's side from within material: the column across the
+/// side it comes in by never holds material where it meets it. Rays up
+/// through a round hole, 16 cells across its radius, from beneath at three
+/// slants and from above at one, 160,000 each, none through a corner
+/// exactly. Before a ray leaned past only the side it had crossed, 21 of
+/// some 74,000 that met a side came in by one with material across it, each
+/// drawn as a speck: a ray that crossed a side within a thousandth of a cell
+/// of a corner was taken to be past the corner, in the column across both
+/// sides.
+#[test]
+fn no_ray_meets_a_side_from_within_material() {
+    let mut b = UnderBuilder::new(block(80, 80));
+    for iy in 0..80u32 {
+        for ix in 0..80u32 {
+            if (f64::from(ix) - 40.0).hypot(f64::from(iy) - 40.0) <= 16.0 {
+                b.remove(ix, iy, -1.0, 11.0);
+            }
+            // Something beneath the tops, so the stock has an `Under`.
+            if ix < 5 && iy < 5 {
+                b.remove(ix, iy, -1.0, 3.0);
+            }
+        }
+    }
+    let d = Drawn::of(&b.build().unwrap());
+    let v = d.view();
+    let (mut walls, mut odd) = (0, Vec::new());
+    for dir in [
+        [0.31_f32, 0.47, 1.0],
+        [-0.2, 0.6, 1.0],
+        [0.5, -0.13, 1.0],
+        [0.31, 0.47, -1.0],
+    ] {
+        for j in 0..400 {
+            for i in 0..400 {
+                // Through 5 up, at spacings that meet no corner exactly.
+                let at = [20.013 + i as f32 * 0.10037, 20.029 + j as f32 * 0.09973];
+                let from = [
+                    at[0] - dir[0] * 30.0,
+                    at[1] - dir[1] * 30.0,
+                    5.0 - dir[2] * 30.0,
+                ];
+                let Some(h) = d.trace(from, dir).0.filter(|h| h.face == Face::Wall) else {
+                    continue;
+                };
+                walls += 1;
+                let behind = h.cell + IVec2::new(h.n.x as i32, h.n.y as i32);
+                if v.solid_at(behind, h.at.z) {
+                    odd.push((from, dir, h));
+                }
+            }
+        }
+    }
+    assert!(walls > 50_000, "{walls} met a side");
+    assert!(
+        odd.is_empty(),
+        "{} of {walls}: {:?}",
+        odd.len(),
+        odd.first()
+    );
 }

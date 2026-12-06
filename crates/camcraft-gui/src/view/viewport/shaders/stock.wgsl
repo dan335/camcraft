@@ -288,6 +288,23 @@ struct Trace {
     kind: u32,
 };
 
+// The side of cell `c` a ray along `rd` came in by at height `z`, having
+// crossed the side `n` last. Through a corner it leans into the cell across
+// both sides at once, and came in by the one with no material beside it: the
+// cell beside `n` may hold some.
+fn side_in(c: vec2<i32>, z: f32, rd: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
+    var other = vec3<f32>(0.0, -sign(rd.y), 0.0);
+    if (n.x == 0.0) {
+        other = vec3<f32>(-sign(rd.x), 0.0, 0.0);
+    }
+    let beside_n = c + vec2<i32>(i32(n.x), i32(n.y));
+    let beside_other = c + vec2<i32>(i32(other.x), i32(other.y));
+    if (any(other != vec3<f32>(0.0)) && solid_at(beside_n, z) && !solid_at(beside_other, z)) {
+        return other;
+    }
+    return n;
+}
+
 // The first of cell `c`'s material the ray meets between `p`, at `t`, where it
 // came in by the face `n`, and the height `z_end` where it leaves the cell.
 fn meet(c: vec2<i32>, p: vec3<f32>, z_end: f32, t: f32, rd: vec3<f32>, n: vec3<f32>) -> Trace {
@@ -300,13 +317,12 @@ fn meet(c: vec2<i32>, p: vec3<f32>, z_end: f32, t: f32, rd: vec3<f32>, n: vec3<f
         if (!(a < b)) { continue; }
         if (a <= p.z && p.z <= b) {
             // In it as it comes in: by the face it came through.
-            var kind = WALL;
             if (n.z > 0.5) {
-                kind = select(VOID_FLOOR, TOP, b == top);
+                return Trace(true, t, c, n, select(VOID_FLOOR, TOP, b == top));
             } else if (n.z < -0.5) {
-                kind = select(VOID_CEILING, BOTTOM, k == 0);
+                return Trace(true, t, c, n, select(VOID_CEILING, BOTTOM, k == 0));
             }
-            return Trace(true, t, c, n, kind);
+            return Trace(true, t, c, side_in(c, p.z, rd, n), WALL);
         }
         if (rd.z < 0.0 && p.z > b && z_end <= b) {
             let tb = t + (b - p.z) / rd.z;
@@ -331,14 +347,25 @@ fn meet(c: vec2<i32>, p: vec3<f32>, z_end: f32, t: f32, rd: vec3<f32>, n: vec3<f
 // highest top, under its lowest bottom, or inside a void every column of it
 // holds. `stock/beneath/trace.rs` is this, in Rust, and its tests are these.
 fn trace_beneath(o2: vec3<f32>, rd: vec3<f32>, span: f32, n0: vec3<f32>) -> Trace {
-    let lean = sign(rd.xy) * 1e-3;
     let top = i32(g.size.z) - 1;
     var level = top;
     var t = 0.0;
     var n = n0;
+    // Where along it the ray last crossed a side across x, and across y.
+    var crossed = vec2<f32>(-1e30);
+    if (n0.x != 0.0) { crossed.x = 0.0; }
+    if (n0.y != 0.0) { crossed.y = 0.0; }
     for (var step = 0; step < STEPS; step++) {
         if (t > span) { break; }
         let p = o2 + rd * t;
+        // Within a hair past a side it crossed, it is taken to be past it: a
+        // hair the way it goes across that side. Not across a side it has not
+        // crossed, which would put a ray that crossed near a corner into the
+        // cell across both, past the one beside it, which it went through.
+        // Kept from the crossing, not from the face it last came onto: going
+        // down onto a top just past a side, it must not fall back behind it.
+        let near = (t - crossed) * abs(rd.xy) < vec2<f32>(1e-3);
+        let lean = select(vec2<f32>(0.0), sign(rd.xy) * 1e-3, near);
         let s = f32(1 << u32(level));
         let c = vec2<i32>(floor((p.xy + lean) / s));
         let lo = vec2<f32>(c) * s;
@@ -385,9 +412,11 @@ fn trace_beneath(o2: vec3<f32>, rd: vec3<f32>, span: f32, n0: vec3<f32>) -> Trac
         if (tx < ty) {
             t = tx;
             n = vec3<f32>(-sign(rd.x), 0.0, 0.0);
+            crossed.x = t;
         } else {
             t = ty;
             n = vec3<f32>(0.0, -sign(rd.y), 0.0);
+            crossed.y = t;
         }
         level = min(level + 1, top);
     }
