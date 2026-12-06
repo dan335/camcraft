@@ -15,6 +15,7 @@
 
 use std::path::Path;
 
+use camcraft_core::fixtures::Fixtures;
 use camcraft_core::job::{Job, NcProgram, ToolKind};
 use camcraft_core::load::sense::{KINDS, Sense, seconds_of};
 use camcraft_core::load::{Chips, State, Unknown};
@@ -671,12 +672,15 @@ pub fn post_of<'a>(_job: &'a Job, output: &'a NcProgram) -> &'a str {
 /// to start from.
 pub fn setup_report(job: &Job, index: usize, ran: &Ran, asked: bool) -> SetupReport {
     let machine = ran.machine.as_deref();
+    let fixtures = Fixtures::of(&ran.prepared.fixtures);
     let operations: Vec<OperationReport> = ran
         .result
         .operations
         .iter()
         .enumerate()
-        .map(|(i, op)| operation_report(job, (index, machine), i, op, &ran.result.frame))
+        .map(|(i, op)| {
+            operation_report(job, (index, machine), i, op, (&ran.result.frame, &fixtures))
+        })
         .collect();
     let time = Time {
         asked_s: operations.iter().map(|o| o.time.asked_s).sum(),
@@ -761,13 +765,13 @@ fn checks_of(checks: &checks::Checks, ran: &Ran) -> (Vec<Check>, Counts) {
 }
 
 /// Operation `i` of setup `setup` of `job`, generated for `machine`, as
-/// `op` made it, in the setup's `frame`.
+/// `op` made it, in the setup's `frame` among its `fixtures`.
 fn operation_report(
     job: &Job,
     (setup, machine): (usize, Option<&str>),
     i: usize,
     op: &OperationResult,
-    frame: &camcraft_core::setup::frame::Frame,
+    (frame, fixtures): (&camcraft_core::setup::frame::Frame, &Fixtures),
 ) -> OperationReport {
     let spec = job.setups.get(setup).and_then(|s| s.operations.get(i));
     let tool = spec.and_then(|s| job.tool_for(s));
@@ -789,8 +793,13 @@ fn operation_report(
     let met = op.engagement.as_deref();
     let (fed, rapid, lowest) = lengths(path);
     let load = met.map(|met| {
+        // A lift a fixture forced is not one that could have stayed down,
+        // as CC243, the app and the proof count them.
         let sense = spec
-            .and_then(|s| crate::sense::sense_of(op, s, worked.planned.as_ref()))
+            .and_then(|s| {
+                let held = crate::sense::held_over(job, s, op, fixtures);
+                crate::sense::sense_of(op, s, worked.planned.as_ref(), held.as_ref())
+            })
             .unwrap_or_default();
         let total = time.machine_s.unwrap_or(time.asked_s);
         let (mut deepest, mut full_width, mut full_width_deepest) = (None::<f64>, 0.0, 0.0_f64);
