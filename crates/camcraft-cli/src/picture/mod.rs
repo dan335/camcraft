@@ -173,6 +173,10 @@ const LEFTOVER_SATURATES: f64 = 5.0;
 const GOUGE: Rgb = [0xD0, 0x20, 0xB0];
 /// The stock's box.
 const OUTLINE: Rgb = [0x50, 0x56, 0x62];
+/// How far behind what is drawn a line may be and still be seen, in
+/// millimetres: a path along a surface it cuts, or the box's edge along an
+/// uncut face, is not hidden by that surface.
+const HIDDEN_BY: f64 = 0.5;
 
 /// Each kind of move's colour and name, in the order the legend lists them.
 const ROLES: [(Rgb, &str); 6] = [
@@ -384,7 +388,7 @@ pub fn draw(scene: &Scene<'_>, options: &Options) -> Canvas {
         // From above every path is seen; from anywhere else what is behind
         // the material is hidden, but for a hair: a path lies on what it
         // cuts.
-        let hidden = (!matches!(options.view, View::Top) || options.below).then_some(0.5);
+        let hidden = (!matches!(options.view, View::Top) || options.below).then_some(HIDDEN_BY);
         for path in scene.paths {
             draw_path(&mut canvas, &frame, path, thin, hidden);
         }
@@ -606,7 +610,8 @@ fn draw_part(
     }
 }
 
-/// The stock's box, its twelve edges, over everything.
+/// The stock's box, its twelve edges, hidden where the material or the part
+/// stands in front of them.
 fn draw_outline(canvas: &mut Canvas, frame: &Frame, b: &Aabb, width: u32) {
     let c = corners(b);
     let edges = [
@@ -623,10 +628,12 @@ fn draw_outline(canvas: &mut Canvas, frame: &Frame, b: &Aabb, width: u32) {
         (2, 6),
         (3, 7),
     ];
+    // Hidden behind the material and the part as a path is, so no edge is
+    // drawn across what stands in front of it.
     let pen = Pen {
         color: OUTLINE,
         width,
-        hidden: None,
+        hidden: Some(HIDDEN_BY),
         dash: None,
     };
     for (i, j) in edges {

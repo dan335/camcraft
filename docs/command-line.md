@@ -4,7 +4,7 @@
 prints for people. This page is for a program, a script or an agent that
 drives camcraft: what `--json` writes, key by key, and how `camcraft picture`
 draws a setup with no window and no graphics card
-([decision 0080](decisions/0080-results-as-data-and-pictures-without-a-window.md)).
+([decision 0082](decisions/0082-results-as-data-and-pictures-without-a-window.md)).
 
 ## Results as JSON
 
@@ -26,9 +26,11 @@ found, a refusal to write) is a document too, with the sentence the log says,
 
 Every length is in millimetres, every time in seconds and every volume in
 cubic millimetres, whatever unit the job is written in, and a key's name says
-its unit where it has one (`_mm`, `_s`, `_mm3`). Points are `{"x", "y", "z"}`
-in the setup's frame, from its work zero, as its programs are. No key is ever
-left out: a figure a run does not have is `null`, and a list with nothing in
+its unit where it has one (`_mm`, `_s`, `_mm3`). Figures are not rounded:
+each is as the run worked it out, to the last digit a 64-bit float holds, so
+`238.99999999999991` stands where a person would write 239. Points are
+`{"x", "y", "z"}` in the setup's frame, from its work zero, as its programs
+are. No key is ever left out: a figure a run does not have is `null`, and a list with nothing in
 it is empty. Two computers give the same document for the same job but
 for the paths, `threads` and the run's `notes`, which are for people, and,
 between Windows and Linux, a figure's last digits where the run itself
@@ -43,7 +45,7 @@ was given it. No other path of the computer it ran on is in it.
 | Key | What it is |
 |-----|------------|
 | `format` | The document's own format: `1`. Raised when a key changes meaning or is taken away; a key added is said in the changelog. |
-| `camcraft` | The camcraft that wrote it: version and commit, as its programs' headers name it. |
+| `camcraft` | The build of camcraft that wrote it, as its programs' headers name it: its version and the commit it was built from (`0.17.0+a1b2c3d`), with `.dirty` after where tracked files differed from that commit, or the version alone where it was built with no git repository. |
 | `command` | `job`, `post` or `compare`. |
 | `file` | The job file, or for `post` the model, as it was given. |
 | `passed` | Whether nothing stopped the command and every setup asked for passed its checks. A program written with `--force` that failed one did not. |
@@ -863,12 +865,23 @@ What it draws:
   **red dashed** rapids, and **black** a link the linker left unresolved,
   which no program may hold. From above every path is seen; from anywhere
   else a path behind the material, by more than half a millimetre, is hidden.
-- **The stock's box**, its twelve edges in dark grey, over everything.
+- **The stock's box**, its twelve edges in dark grey, hidden where the
+  material or the part stands in front of them, as a path is.
 - **A legend** under it: the job file's name, the setup, the machine, what is
   drawn and from where, each colour shown with its name, and a scale bar of a
   round number of millimetres, true across the picture in every view. Its
   words are in a small bitmap font of camcraft's own: lower case, digits and
   a few marks; a capital is drawn as its small letter, anything else as `?`.
+
+A job with many operations, or one long one, is mostly paths in the default
+picture. `--show stock` alone shows the shape the run left, and
+`--operation` narrows the paths to those up to that operation, drawn over
+the material as it left it:
+
+```sh
+camcraft picture examples/rail-jig.camcraft --show stock -o rail-jig-shape.png
+camcraft picture examples/rail-jig.camcraft --operation rough --view top -o rail-jig-rough.png
+```
 
 The same run gives the same bytes on one thread as on eight: the picture is
 drawn on one thread, in a fixed order. Between Windows and Linux two

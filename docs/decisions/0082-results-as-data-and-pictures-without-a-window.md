@@ -1,4 +1,4 @@
-# 0080 — Results as data, and pictures without a window
+# 0082 — Results as data, and pictures without a window
 
 **Status:** built, 2026-12-06, as the owner asked that day: a program or an
 agent can read what a run found without reading prose, and see a setup
@@ -39,6 +39,9 @@ Rules the document keeps:
   `_s`, `_mm3`). Points in the setup's frame, from its work zero, as its
   programs are.
 - No key is ever left out: a figure a run does not have is `null`.
+- Figures are not rounded: each is as the run worked it out, to the last
+  digit a 64-bit float holds, so a program reading them gets what the checks
+  judged, and rounding is the reader's to choose.
 - No path of the computer it ran on that the user did not give: a file of the
   job's own is named from the job's folder, with `/` between folders on every
   system; the job file as it was given.
@@ -77,17 +80,25 @@ Each column's top is coloured by the verifier's own judgement of it, through
 the part's lookup the verdict counts by and `classify`: left over above the
 part in yellow, cut into it in magenta, and as it should be in grey. No second
 rule is written. Shapes read by light from above the eye's left, a darkening
-with distance, and a darker line wherever what is seen steps away.
+with distance, and a darker line wherever what is seen steps away. Paths,
+and the stock's box, are hidden where the material or the part stands in
+front of them by more than half a millimetre, so a line along a face it lies
+on still shows; from straight above, every path is seen. The box was first
+drawn over everything, and its far edges then crossed the part.
 
 The legend names the job file (its name alone), the setup, the machine, what
 is drawn and from where, each colour shown, and a scale bar of a round number
 of millimetres. Its words are drawn with a small bitmap font of camcraft's
-own, five pixels wide and up to nine high, lower case, digits and a few marks; a capital is
-drawn as its small letter. The PNG is written with the `png` crate, already in
+own, five pixels wide and up to nine high, lower case, digits and a few
+marks; a capital is drawn as its small letter. The PNG is written with the `png` crate, already in
 the tree for the app, under MIT or Apache-2.0.
 
 The picture is drawn on one thread, in a fixed order, so the same run gives
-the same bytes on one thread as on eight (a test holds it). Between Windows
+the same bytes on one thread as on eight. Two tests hold it, each checking
+the run says it worked on the threads it was given, and
+`scripts/determinism.txt` names them; the determinism gate reads a test of a
+crate's test file by the file and the test, as the test gate's log names no
+test file's crate. Between Windows
 and Linux it can differ in two ways: where the run's own figures differ, as
 the programs can, and where an arc is drawn, its chords being worked out with
 the system's sine and cosine as the simulator's are, which may round

@@ -21,7 +21,7 @@ fn repo(path: &str) -> String {
 }
 
 /// The picture drawn of `job` with `args` into `dir/name`, on `threads`
-/// threads: its bytes.
+/// threads, which the run says it worked on: its bytes.
 fn picture(job: &str, args: &[&str], dir: &Path, name: &str, threads: &str) -> Vec<u8> {
     let out: PathBuf = dir.join(name);
     let mut all = vec![
@@ -41,6 +41,11 @@ fn picture(job: &str, args: &[&str], dir: &Path, name: &str, threads: &str) -> V
         String::from_utf8_lossy(&run.stderr)
     );
     assert!(run.stdout.is_empty());
+    // Given as many threads as it asked for: one rather than eight proves
+    // nothing where a run was held to fewer.
+    let log = String::from_utf8_lossy(&run.stderr);
+    let worked = format!("worked on {threads} thread(s)");
+    assert!(log.contains(&worked), "{worked} not in {log}");
     std::fs::read(&out).unwrap()
 }
 
