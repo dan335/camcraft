@@ -166,16 +166,14 @@ pub use geometry::{
 };
 pub use heights::{Height, HeightContext, HeightRef, Heights, Picks};
 pub use linking::{Entry, LeadSizes, Leads, Linking, Retraction};
-pub use machine::{Machine, MachineFault, Motion, MotionFault};
+pub use machine::{DEFAULT_POST, Machine, MachineFault, Motion, MotionFault};
 pub use material::{Grain, GrainAxis, Material, MaterialKind, Species};
 pub use model::{
     Arranged, FixedBox, LengthUnit, MOST_COPIES, ModelDef, Place, Rotation, STEP_DEGREES, Seat,
     SheetPart, StockDef, StockSpec, Transform,
 };
 pub use operation::{Operation, chamfer_reach, engrave_depth, engrave_flank, full_width};
-pub use output::{
-    DEFAULT_POST, DEFAULT_WCS, Files, NcProgram, OutputSetup, file_safe, is_file_name,
-};
+pub use output::{DEFAULT_WCS, Files, NcProgram, OutputSetup, file_safe, is_file_name};
 pub use passes::{
     FeedOptimization, FeedOptimizationSizes, Finishing, FinishingSizes, HolderClearance,
     HolderMode, Passes, StockToLeave, TabShape, Tabs,
@@ -195,7 +193,7 @@ pub use uses::{Curves, Depths, HelixSize, Holes, Leave, Links, Reach, Uses};
 
 /// The job file format this build writes. It reads every one before it too,
 /// each as this one ([`migrate`]).
-pub const JOB_VERSION: u32 = 2;
+pub const JOB_VERSION: u32 = 3;
 
 /// Which camcraft saved a job file, as the file says: `"camcraft 0.11.0"`.
 ///
@@ -443,6 +441,18 @@ impl Job {
         name.and_then(|m| self.machines.get(m))
     }
 
+    /// The post processor NC program `output` is written with: its
+    /// machine's. An error where the job has no such machine.
+    pub fn post_of(&self, output: &NcProgram) -> Result<&str, JobError> {
+        self.machines
+            .get(&output.machine)
+            .map(|m| m.post.as_str())
+            .ok_or_else(|| JobError::UnknownMachine {
+                owner: format!("NC program '{}'", output.name),
+                machine: output.machine.clone(),
+            })
+    }
+
     /// The NC program called `name`.
     pub fn output(&self, name: &str) -> Option<&NcProgram> {
         self.outputs.iter().find(|o| o.name == name)
@@ -455,15 +465,15 @@ impl Job {
 
     /// Each machine setup `index` is generated for: one for each machine among
     /// the NC programs that write it, by name, each once, in the order of the
-    /// first to name it; `None` for one that names none. A setup no NC program
-    /// writes is generated once, for no machine.
+    /// first to name it. A setup no NC program writes is generated once, for
+    /// no machine (`None`).
     pub fn machines_of(&self, index: usize) -> Vec<Option<&str>> {
         let Some(setup) = self.setups.get(index) else {
             return Vec::new();
         };
         let mut out: Vec<Option<&str>> = Vec::new();
         for o in self.outputs_of(&setup.name) {
-            let m = o.machine.as_deref();
+            let m = Some(o.machine.as_str());
             if !out.contains(&m) {
                 out.push(m);
             }
@@ -475,10 +485,10 @@ impl Job {
     }
 
     /// The machine setup `index` is shown as generated for where only one is:
-    /// that of the first NC program that writes it, if it names one.
+    /// that of the first NC program that writes it, if one does.
     pub fn first_machine(&self, index: usize) -> Option<&str> {
         let setup = self.setups.get(index)?;
-        self.outputs_of(&setup.name).next()?.machine.as_deref()
+        Some(self.outputs_of(&setup.name).next()?.machine.as_str())
     }
 
     /// Everything that names setup `from` names setup `to` instead, for when

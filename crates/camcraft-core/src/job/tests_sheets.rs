@@ -7,7 +7,7 @@ use crate::arrange::{Corner, Direction};
 /// A job of a sheet holding `bracket` and `side`, and a setup machining both
 /// on it.
 const SHEET: &str = r#"
-version = 2
+version = 3
 tolerance = 0.05
 
 [tools.flat6]

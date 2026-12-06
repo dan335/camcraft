@@ -260,7 +260,7 @@ fn record() -> Record {
     r.probe::<ToolSpec>("A tool", "kind = \"flat\"\ndiameter = 6.0");
     r.probe::<Holder>("A tool's holder, given empty", "");
     r.probe::<Preset>("A tool's preset", "name = \"p\"");
-    r.probe::<NcProgram>("An NC program", "name = \"n\"");
+    r.probe::<NcProgram>("An NC program", "name = \"n\"\nmachine = \"m\"");
     r.probe::<OutputSetup>("A setup an NC program writes", "name = \"s\"");
     r.probe::<Machine>("A machine, given empty", "");
     // All of it or none: a machine moves as it is said to, or is not said to.

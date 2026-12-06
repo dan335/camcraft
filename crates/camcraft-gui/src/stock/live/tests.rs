@@ -31,7 +31,7 @@ fn keeps_up() {
 
 /// The lego brick, roughed with a quarter-inch flat.
 const LEGO: &str = r#"
-version = 2
+version = 3
 tolerance = 0.05
 [tools.rough-6-flat]
 kind = "flat"

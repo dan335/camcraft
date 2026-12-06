@@ -210,11 +210,11 @@ fn nc_programs_are_edited_and_undone() {
         Some("rename NC program masso 2 copy to router")
     );
     assert!(doc.rename_output("router", "masso").is_err(), "taken");
-    doc.output_mut("router").unwrap().post = "grbl".into();
+    doc.output_mut("router").unwrap().auto = true;
     doc.checkpoint();
     assert_eq!(
         doc.undo_name().as_deref(),
-        Some("post of NC program router")
+        Some("auto of NC program router")
     );
     doc.move_output("router", -1);
     doc.checkpoint();
@@ -279,24 +279,30 @@ fn renames_are_carried_through_nc_programs() {
     doc.job.check_outputs().unwrap();
 }
 
-/// A new job is written by one NC program, named after its post, beside the
-/// job; a setup added is ticked in every NC program that writes every setup,
-/// and in no other.
+/// A new job is written by one NC program, named after its machine's post,
+/// beside the job, on the job's one machine, which says nothing but its post
+/// (decision 0081); a setup added is ticked in every NC program that writes
+/// every setup, and in no other.
 #[test]
 fn a_new_setup_is_written_where_every_setup_is() {
     let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
     assert_eq!(doc.job.outputs.len(), 1);
     let o = &doc.job.outputs[0];
     assert_eq!(
-        (o.name.as_str(), o.post.as_str(), &o.folder),
-        ("masso", "masso", &None)
+        (o.name.as_str(), o.machine.as_str(), &o.folder),
+        ("masso", super::NEW_MACHINE, &None)
     );
+    assert_eq!(doc.job.machines.len(), 1);
+    let machine = &doc.job.machines[super::NEW_MACHINE];
+    assert!(machine.says_only_its_post());
+    assert_eq!(machine.post, camcraft_core::job::DEFAULT_POST);
+    doc.job.check_outputs().unwrap();
     let second = doc.add_setup();
     assert!(doc.job.outputs[0].includes(&second));
     // One that writes only the first.
     doc.job.outputs.push(NcProgram {
         setups: vec![OutputSetup::new("Setup 1")],
-        ..NcProgram::new("first only", "grbl")
+        ..NcProgram::new("first only", super::NEW_MACHINE)
     });
     let third = doc.add_setup();
     assert!(doc.job.outputs[0].includes(&third));
@@ -304,6 +310,61 @@ fn a_new_setup_is_written_where_every_setup_is() {
     // A copy is written wherever the original is.
     let copy = doc.duplicate_setup("Setup 1").unwrap();
     assert!(doc.output("first only").unwrap().includes(&copy));
+}
+
+/// An NC program added is cut on the machine of the job's first, and named
+/// after its post; added to a job with no NC program and no machine, it is
+/// given a machine that says nothing but its post, for another to be chosen,
+/// so the job it leaves is one the job file takes.
+#[test]
+fn an_nc_program_added_has_a_machine() {
+    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    doc.job.machines.insert("router".into(), Machine::posting("grbl"));
+    doc.job.outputs[0].machine = "router".into();
+    let added = doc.add_output();
+    assert_eq!(added, "grbl");
+    assert_eq!(doc.output(&added).unwrap().machine, "router");
+    // Into the job's folder too: its files named apart to be taken.
+    doc.output_mut(&added).unwrap().folder = Some("grbl".into());
+    doc.job.check_outputs().unwrap();
+
+    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    doc.job.outputs.clear();
+    doc.job.machines.clear();
+    let added = doc.add_output();
+    assert_eq!(doc.output(&added).unwrap().machine, super::NEW_MACHINE);
+    assert!(doc.job.machines[super::NEW_MACHINE].says_only_its_post());
+    doc.job.check_outputs().unwrap();
+}
+
+/// A post changed on a machine puts out of date the NC programs on that
+/// machine, and no other: the post is the machine's (decision 0081), and two
+/// NC programs on two machines of one post are each their own.
+#[test]
+fn a_machines_post_changed_puts_only_its_programs_out_of_date() {
+    let (mut doc, _) = quick_example();
+    load(&mut doc);
+    let mut other = doc.job.outputs[0].clone();
+    other.name = "other".into();
+    other.machine = "other machine".into();
+    other.folder = Some("other".into());
+    doc.job.machines.insert("other machine".into(), Machine::default());
+    doc.job.outputs.push(other);
+    for o in ["masso", "other"] {
+        let p = posted(&doc, o);
+        doc.record_posted(&p);
+    }
+    assert_eq!(state(&mut doc, "masso"), OutputState::Current);
+    assert_eq!(state(&mut doc, "other"), OutputState::Current);
+    let first = doc.job.outputs[0].machine.clone();
+    doc.job.machines.get_mut(&first).unwrap().post = "grbl".into();
+    assert!(matches!(
+        state(&mut doc, "masso"),
+        OutputState::OutOfDate(_)
+    ));
+    assert_eq!(state(&mut doc, "other"), OutputState::Current, "another machine's");
+    doc.job.machines.get_mut(&first).unwrap().post = "masso".into();
+    assert_eq!(state(&mut doc, "masso"), OutputState::Current, "back");
 }
 
 /// Not output; output and current once recorded; out of date, saying what
@@ -349,7 +410,8 @@ fn posting_records_and_posts_by_itself_once() {
     load(&mut doc);
     doc.job.outputs[0].auto = true;
     assert!(doc.outputs_to_post().is_empty(), "not generated");
-    generate(&mut doc, &dir, "top", None);
+    let machine = doc.job.outputs[0].machine.clone();
+    generate(&mut doc, &dir, "top", Some(&machine));
     let status = doc.status("top");
     assert!(
         matches!(status, Status::Verified | Status::Warnings),
@@ -412,7 +474,7 @@ fn posting_records_and_posts_by_itself_once() {
     // Changed and generated again, but a check failed: not posted by itself.
     doc.operation_mut("top", 1).unwrap().passes.stepover = 1.25;
     doc.invalidate_changed_operations();
-    generate(&mut doc, &dir, "top", None);
+    generate(&mut doc, &dir, "top", Some(&machine));
     let state_of = doc.setups.get_mut("top").unwrap();
     let ran = &mut state_of.ran.as_mut().unwrap().ran;
     ran.checks.groups[1].findings[0].level = camcraft_session::checks::Level::Fail;
@@ -437,10 +499,10 @@ fn a_setup_is_generated_for_each_machine() {
             ..Machine::default()
         },
     );
-    doc.job.outputs[0].machine = Some("bare".into());
+    doc.job.outputs[0].machine = "bare".into();
     let mut b = doc.job.outputs[0].clone();
     b.name = "other".into();
-    b.machine = Some("nose".into());
+    b.machine = "nose".into();
     b.setups[0].file = Some("top_nose".into());
     doc.job.outputs.push(b);
     assert_eq!(doc.job.machines_of(0), [Some("bare"), Some("nose")]);
@@ -493,7 +555,7 @@ fn a_setup_is_generated_for_each_machine() {
     // The other NC program put on another machine: the first's result stands.
     let before = doc.status_for("top", Some("bare"));
     doc.job.machines.insert("third".into(), Machine::default());
-    doc.output_mut("other").unwrap().machine = Some("third".into());
+    doc.output_mut("other").unwrap().machine = "third".into();
     doc.invalidate_changed_operations();
     assert_eq!(doc.status_for("top", Some("bare")), before);
     assert_eq!(doc.status_for("top", Some("third")), Status::NotRun);
@@ -528,10 +590,10 @@ fn on_two_machines(doc: &mut Document, trimmed: bool) {
     if !trimmed {
         doc.job.setups[0].operations[1].passes.holder.mode = HolderMode::Off;
     }
-    doc.job.outputs[0].machine = Some("bare".into());
+    doc.job.outputs[0].machine = "bare".into();
     let mut b = doc.job.outputs[0].clone();
     b.name = "other".into();
-    b.machine = Some("nose".into());
+    b.machine = "nose".into();
     b.setups[0].file = Some("top_nose".into());
     doc.job.outputs.push(b);
 }

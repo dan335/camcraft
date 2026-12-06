@@ -58,7 +58,7 @@ pub struct SetupInputs {
     machine: Option<String>,
     /// That machine as the job has it, where it has it.
     machine_def: Option<Machine>,
-    /// The post of the first NC program that writes it on that machine: its
+    /// That machine's post, where an NC program writes the setup on it: its
     /// checks' notes are held to the smallest step it writes (CC242), though
     /// no path is.
     post: Option<String>,
@@ -441,12 +441,13 @@ fn made_of(ran: &RanSetup, i: usize) -> Option<KeptOp<'_>> {
 }
 
 /// Whether machines `a` and `b` cut alike, both there or both not: the same
-/// but for which library machine each is ([`Machine::same_but_id`]), which
-/// decides nothing cut, so a job linked to its library is as it was
-/// generated.
+/// but for which library machine each is and its post ([`Machine::as_cut`]),
+/// which decide nothing cut, so a job linked to its library is as it was
+/// generated, and a machine given another post keeps every path. The post
+/// is held apart ([`SetupInputs::post`]).
 fn machines_alike(a: Option<&Machine>, b: Option<&Machine>) -> bool {
     match (a, b) {
-        (Some(a), Some(b)) => a.same_but_id(b),
+        (Some(a), Some(b)) => a.as_cut() == b.as_cut(),
         (a, b) => a.is_none() && b.is_none(),
     }
 }
@@ -461,13 +462,14 @@ pub(super) fn tools_alike(a: Option<&ToolSpec>, b: Option<&ToolSpec>) -> bool {
     }
 }
 
-/// The post of the first NC program that writes setup `index` of `job` on
-/// machine `machine`.
+/// The post of machine `machine`, where an NC program writes setup `index` of
+/// `job` on it.
 fn post_of<'a>(job: &'a Job, index: usize, machine: Option<&str>) -> Option<&'a str> {
     let setup = job.setups.get(index)?;
-    job.outputs_of(&setup.name)
-        .find(|o| o.machine.as_deref() == machine)
-        .map(|o| o.post.as_str())
+    let output = job
+        .outputs_of(&setup.name)
+        .find(|o| Some(o.machine.as_str()) == machine)?;
+    job.post_of(output).ok()
 }
 
 /// A stock as it shapes the cuts: its name and its shape.
@@ -622,7 +624,7 @@ impl Document {
             && let Some(o) = self.job.output(name)
             && o.includes(&setup.name)
         {
-            return o.machine.as_deref();
+            return Some(&o.machine);
         }
         self.job.first_machine(index)
     }

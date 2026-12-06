@@ -936,10 +936,10 @@ fn two_machines_timed() {
     let rough = job.tools.get_mut("rough-6-flat").unwrap();
     rough.flute_length = Some(8.0);
     rough.stickout = Some(10.0);
-    job.outputs[0].machine = Some("bare".into());
+    job.outputs[0].machine = "bare".into();
     let mut other = job.outputs[0].clone();
     other.name = "other".into();
-    other.machine = Some("nose".into());
+    other.machine = "nose".into();
     job.outputs.push(other);
     let loaded = load_models(&job, &job_dir(&path), &[0]).unwrap();
     let models = models_of(&loaded);
@@ -1030,8 +1030,10 @@ fn two_sided() -> Job {
     job
 }
 
-/// `job`'s setups `wanted` run in the order they must run, for no machine,
-/// with the names of the setups as they ran.
+/// `job`'s setups `wanted` run in the order they must run, each for the
+/// machines its NC programs name, or for none, with the names of the setups
+/// as they ran. [`small_job`]'s one NC program is on `masso`, a machine that
+/// says nothing but its post, made of a file that named none.
 fn run_in_order(job: &Job, wanted: &[usize]) -> (Vec<SetupRun>, Vec<String>) {
     let model = load_job_model(Path::new("."), &job.models[0], job.tolerance).unwrap();
     let models: Models<'_> = [("hinge", &model)].into_iter().collect();
@@ -1040,7 +1042,12 @@ fn run_in_order(job: &Job, wanted: &[usize]) -> (Vec<SetupRun>, Vec<String>) {
     let runs = run_setups(
         job,
         wanted,
-        &|_| vec![None],
+        &|i| {
+            job.machines_of(i)
+                .into_iter()
+                .map(|m| m.map(str::to_string))
+                .collect()
+        },
         &models,
         (&threads, false),
         &mut |ran| told.push(ran.result.setup.clone()),
@@ -1068,13 +1075,16 @@ fn asking_for_the_bottom_runs_the_top_first() {
     let (runs, told) = run_in_order(&job, &[1]);
     assert_eq!(told, ["finish", "bottom"]);
     let keys: Vec<_> = runs.iter().map(|(k, _)| k.clone()).collect();
-    assert_eq!(keys, [(0, None), (1, None)]);
+    let masso = Some("masso".to_string());
+    assert_eq!(keys, [(0, masso), (1, None)]);
     let (top, bottom) = (&runs[0].1, &runs[1].1);
     assert!(top.result.started_from.is_empty());
     assert!(cc116(top).is_empty());
     assert_eq!(bottom.result.started_from, ["finish"]);
     assert!(
-        bottom.notes[1].starts_with("starts from what 'finish' left, carried onto a grid of "),
+        bottom.notes[1].starts_with(
+            "starts from what 'finish' (its run for machine 'masso') left, carried onto a grid of "
+        ),
         "{:?}",
         bottom.notes
     );
@@ -1111,7 +1121,7 @@ fn a_whole_job_runs_each_setup_once_in_order() {
     let (runs, told) = run_in_order(&turned, &[0, 1]);
     assert_eq!(told, ["finish", "bottom"]);
     let keys: Vec<_> = runs.iter().map(|(k, _)| k.clone()).collect();
-    assert_eq!(keys, [(1, None), (0, None)]);
+    assert_eq!(keys, [(1, Some("masso".to_string())), (0, None)]);
 }
 
 /// A bottom whose top did not pass its checks still runs, and plays back,

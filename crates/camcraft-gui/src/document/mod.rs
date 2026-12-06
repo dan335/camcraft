@@ -320,7 +320,10 @@ impl Document {
     }
 
     /// A new, empty job: one stock around whatever models are added, and one setup
-    /// using it, its formulas' bare numbers in `unit`, the one the app shows.
+    /// using it, its formulas' bare numbers in `unit`, the one the app shows;
+    /// and one NC program writing the setup, on the job's one machine,
+    /// [`NEW_MACHINE`], which says nothing but that it posts with
+    /// [`DEFAULT_POST`](camcraft_core::job::DEFAULT_POST).
     pub fn untitled(id: DocId, unit: LengthUnit) -> Self {
         let mut job = Job {
             unit,
@@ -335,14 +338,14 @@ impl Document {
         let mut setup = edit::fresh_setup("Setup 1");
         setup.stocks = vec!["Stock 1".into()];
         job.setups.push(setup);
-        // One NC program, named after its post, writing it beside the job.
+        // One NC program, named after its machine's post, writing it beside
+        // the job, on a machine that says nothing but its post.
+        job.machines
+            .insert(NEW_MACHINE.into(), camcraft_core::job::Machine::default());
         job.outputs.push(camcraft_core::job::NcProgram {
             files: camcraft_core::job::Files::PerSetup,
             setups: vec![camcraft_core::job::OutputSetup::new("Setup 1")],
-            ..camcraft_core::job::NcProgram::new(
-                camcraft_core::job::DEFAULT_POST,
-                camcraft_core::job::DEFAULT_POST,
-            )
+            ..camcraft_core::job::NcProgram::new(camcraft_core::job::DEFAULT_POST, NEW_MACHINE)
         });
         let mut doc = Self::opened(id, None, job);
         doc.selection = Selection::Setup("Setup 1".into());
@@ -645,16 +648,23 @@ impl Document {
     }
 }
 
-/// `job`'s paths, found from `from`, written from `to`: its models' files, and
-/// its NC programs' machine profiles that are files rather than built in, and
-/// their folders.
+/// The machine a new job's NC program is cut on, and one added with an NC
+/// program to a job that has none: it says nothing but its post, which a run
+/// reads as it reads no machine, until another is chosen.
+pub const NEW_MACHINE: &str = "My machine";
+
+/// `job`'s paths, found from `from`, written from `to`: its models' files, its
+/// machines' profiles that are files rather than built in, found from the
+/// job's folder, and its NC programs' folders.
 fn rebase(job: &mut Job, from: &Path, to: &Path) {
     // A box has no file to find.
     for m in job.models.iter_mut().filter(|m| m.box_size.is_none()) {
         m.path = moved(&m.path, from, to);
     }
+    for m in job.machines.values_mut() {
+        m.post = moved_post(&m.post, from, to);
+    }
     for o in &mut job.outputs {
-        o.post = moved_post(&o.post, from, to);
         if let Some(folder) = &mut o.folder {
             *folder = moved(folder, from, to);
         }
@@ -666,11 +676,13 @@ fn moved(path: &str, from: &Path, to: &Path) -> String {
     relative_path(to, &resolve(from, path))
 }
 
-/// An NC program's machine profile, `post`, moved as [`moved`] moves a path when it
-/// names a file, and as it is when it names one built in.
+/// A machine's profile, `post`, moved as [`moved`] moves a path when it names
+/// a file found from the job's folder, and as it is when it names one built
+/// in or a file by where it is on the computer, as a machine of the machine
+/// library does, which the job's copy keeps as the library has it.
 fn moved_post(post: &str, from: &Path, to: &Path) -> String {
     let builtin = camcraft_session::builtin_posts().any(|b| b.eq_ignore_ascii_case(post));
-    if builtin || post.is_empty() {
+    if builtin || post.is_empty() || Path::new(post).is_absolute() {
         post.to_string()
     } else {
         moved(post, from, to)

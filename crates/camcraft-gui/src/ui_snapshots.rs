@@ -462,14 +462,19 @@ fn nc_programs() {
     // Masso, posted as the job is now; Avid, posted before something changed;
     // GRBL, not output yet.
     job.outputs[0].files = Files::PerSetup;
+    for (machine, post) in [("avid", "centroid-avid"), ("grbl", "grbl")] {
+        job.machines.insert(
+            machine.into(),
+            camcraft_core::job::Machine::posting(post),
+        );
+    }
     job.outputs.push(NcProgram {
-        post: "centroid-avid".into(),
         folder: Some("avid".into()),
         setups: vec![OutputSetup {
             posted: Some("posted before the finish changed".into()),
             ..OutputSetup::new("top")
         }],
-        ..NcProgram::new("avid", "centroid-avid")
+        ..NcProgram::new("avid", "avid")
     });
     job.outputs.push(NcProgram {
         folder: Some("grbl".into()),
@@ -848,7 +853,7 @@ fn setup_panel() {
         doc.job
             .machines
             .insert("router".into(), camcraft_core::job::Machine::default());
-        doc.job.outputs[0].machine = Some("router".into());
+        doc.job.outputs[0].machine = "router".into();
         doc.selection = Selection::Output(doc.job.outputs[0].name.clone());
     }
     h.run_steps(3);
@@ -881,7 +886,7 @@ fn setup_panel() {
     h.get_by_label("my router").click();
     h.run_steps(3);
     let doc = h.state_mut().doc_for_snapshot().unwrap();
-    assert_eq!(doc.job.outputs[0].machine.as_deref(), Some("my router"));
+    assert_eq!(doc.job.outputs[0].machine, "my router");
     assert!(
         doc.job.machines.contains_key("router"),
         "the job's own is kept"
@@ -1651,6 +1656,7 @@ fn machine_library() {
     let router = Machine {
         id: None,
         description: "4 by 4 ft hobby router, 1.25 hp trim router".into(),
+        post: "grbl".into(),
         spindle: "1/4 in collet".into(),
         holders: false,
         nose: vec![
@@ -1709,7 +1715,7 @@ fn rail_jig_chips(dir: &Path) -> PathBuf {
     std::fs::create_dir_all(dir).unwrap();
     let example = std::fs::read_to_string(repo("examples/rail-jig.camcraft")).unwrap();
     let model = repo("fixtures/step/sled_base.step");
-    let mut job = example
+    let job = example
         .replace("\r\n", "\n")
         .replace(
             "path = \"../fixtures/step/sled_base.step\"",
@@ -1719,15 +1725,12 @@ fn rail_jig_chips(dir: &Path) -> PathBuf {
         // window, and thinner where the machine slows.
         .replace("rpm = 16000\n", "rpm = 16000\nflutes = 1\n")
         .replace("rpm = 18000\n", "rpm = 18000\nflutes = 2\n")
+        // Its machine, the router, said to move so.
         .replace(
             "post = \"masso\"\n",
-            "post = \"masso\"\nmachine = \"router\"\n",
+            "post = \"masso\"\nmotion = { top_speed = [15000.0, 15000.0, 5000.0], \
+             acceleration = [700.0, 700.0, 700.0], junction_deviation = 0.006 }\n",
         );
-    // A table of its own, after everything else, so it takes none of theirs.
-    job.push_str(
-        "\n[machines.router]\nmotion = { top_speed = [15000.0, 15000.0, 5000.0], \
-         acceleration = [700.0, 700.0, 700.0], junction_deviation = 0.006 }\n",
-    );
     assert!(
         job.contains("flutes = 1") && job.contains("machine = \"router\""),
         "{job}"
@@ -3262,10 +3265,12 @@ fn tree_panel() {
         job.setups.push(s);
     }
     for (name, post) in [("avid", "centroid-avid"), ("grbl", "grbl")] {
+        job.machines
+            .insert(name.into(), camcraft_core::job::Machine::posting(post));
         job.outputs.push(NcProgram {
             folder: Some(name.into()),
             setups: vec![OutputSetup::new("top"), OutputSetup::new("side 2")],
-            ..NcProgram::new(name, post)
+            ..NcProgram::new(name, name)
         });
     }
     let large = dir.join("large.camcraft");

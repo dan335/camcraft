@@ -1,8 +1,9 @@
 //! Posting: NC programs' files named, rendered and written.
 //!
-//! An NC program ([`NcProgram`]) says everything of one machine: its post, the
-//! work offset each setup is cut at, its folder and how its files are named.
-//! Each setup it writes is posted from the setup's run for its machine.
+//! An NC program ([`NcProgram`]) says everything of one machine: the machine,
+//! whose post it is written with, the work offset each setup is cut at, its
+//! folder and how its files are named. Each setup it writes is posted from the
+//! setup's run for its machine.
 //!
 //! A [`Posting`] is made first, with every program rendered, then written in one
 //! go. It says what stands in the way, setups that did not pass their checks,
@@ -37,14 +38,15 @@ pub fn load_profile(name: &str, job_dir: Option<&Path>) -> Result<Profile, Sessi
     })
 }
 
-/// The machine profile NC program `output` posts with: `profile` when given,
-/// or its own, named from `job_dir`.
+/// The machine profile NC program `output` of `job` posts with: `profile`
+/// when given, or its machine's post, named from `job_dir`.
 pub fn output_profile(
+    job: &Job,
     output: &NcProgram,
     job_dir: &Path,
     profile: Option<&str>,
 ) -> Result<Profile, SessionError> {
-    read_output_profile(output, job_dir, profile).map(|(p, _)| p)
+    read_output_profile(job, output, job_dir, profile).map(|(p, _)| p)
 }
 
 /// A machine profile file read: where from, and its content as the
@@ -55,11 +57,15 @@ pub type ProfileRead = (PathBuf, String);
 /// content, taken from the bytes it was read from: so what is recorded as
 /// posted is of the profile the programs were rendered with, read once.
 fn read_output_profile(
+    job: &Job,
     output: &NcProgram,
     job_dir: &Path,
     profile: Option<&str>,
 ) -> Result<(Profile, Option<ProfileRead>), SessionError> {
-    let name = profile.unwrap_or(&output.post);
+    let name = match profile {
+        Some(p) => p,
+        None => job.post_of(output)?,
+    };
     let read = match Profile::builtin(name) {
         Some(p) => p.map(|p| (p, None)).map_err(SessionError::from),
         None => {
@@ -87,10 +93,10 @@ fn read_output_profile(
 }
 
 /// How setup `index` of `job`, generated for `machine`, is posted where only
-/// one way is wanted: the post and work offset of the first NC program that
-/// writes it on that machine, or the defaults, [`DEFAULT_POST`] at
-/// [`DEFAULT_WCS`], where none does. Its post's profile is loaded, found from
-/// `job_dir`.
+/// one way is wanted: the machine's post and the work offset of the first NC
+/// program that writes it on that machine, or the defaults, [`DEFAULT_POST`]
+/// at [`DEFAULT_WCS`], where none does. Its post's profile is loaded, found
+/// from `job_dir`.
 pub fn setup_post(
     job: &Job,
     index: usize,
@@ -100,11 +106,11 @@ pub fn setup_post(
     let setup = job.setups.get(index);
     let first = setup.and_then(|s| {
         job.outputs_of(&s.name)
-            .filter(|o| o.machine.as_deref() == machine)
+            .filter(|o| Some(o.machine.as_str()) == machine)
             .find_map(|o| Some((o, o.setup(&s.name)?)))
     });
     match first {
-        Some((output, entry)) => Ok((output_profile(output, job_dir, None)?, entry.wcs)),
+        Some((output, entry)) => Ok((output_profile(job, output, job_dir, None)?, entry.wcs)),
         None => Ok((load_profile(DEFAULT_POST, Some(job_dir))?, DEFAULT_WCS)),
     }
 }
@@ -313,8 +319,8 @@ pub fn output_folder(output: &NcProgram, job_dir: &Path, into: Option<&Path>) ->
 /// post and each setup's work offset; named after the setup's file name, in
 /// its folder.
 ///
-/// An NC program's post names a builtin profile or a file, found from
-/// `job_dir`; `profile`, when given, is used for every one instead. `into`,
+/// An NC program's machine's post names a builtin profile or a file, found
+/// from `job_dir`; `profile`, when given, is used for every one instead. `into`,
 /// when given, is the folder every one is written into instead of its own.
 /// With either, what is written is not the NC programs' own, and nothing is
 /// to be recorded as posted.
@@ -370,7 +376,7 @@ pub fn plan_posting_with<'r>(
             output: output.name.clone(),
             source: Box::new(source),
         };
-        let (loaded, read) = read_output_profile(output, job_dir, profile)?;
+        let (loaded, read) = read_output_profile(job, output, job_dir, profile)?;
         if let Some(read) = &read
             && !out.profiles.contains(read)
         {
@@ -383,7 +389,7 @@ pub fn plan_posting_with<'r>(
             _ => models(path),
         };
         let dir = output_folder(output, job_dir, into);
-        let machine = output.machine.as_deref();
+        let machine = Some(output.machine.as_str());
         for entry in &output.setups {
             let in_setup = |source| {
                 in_output(SessionError::InSetup {
@@ -402,10 +408,7 @@ pub fn plan_posting_with<'r>(
             let not_generated = || SessionError::NotGenerated {
                 output: output.name.clone(),
                 setup: setup.name.clone(),
-                machine: machine.map_or_else(
-                    || "for no machine".to_string(),
-                    |m| format!("for machine '{m}'"),
-                ),
+                machine: format!("for machine '{}'", output.machine),
             };
             let ran = runs(index, machine).ok_or_else(not_generated)?;
             if ran.machine.as_deref() != machine {

@@ -55,8 +55,6 @@ pub enum PropAction {
     AddModels(Option<String>),
     /// Find model `name`'s file.
     Locate(String),
-    /// Pick a machine profile file for NC program `name`.
-    ProfileFile(String),
     /// Pick the folder NC program `name` writes its programs into.
     OutputFolder(String),
     /// Write NC program `name`'s programs.

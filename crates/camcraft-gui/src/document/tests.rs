@@ -346,27 +346,38 @@ fn models_are_added_and_saved_relative() {
     let again = camcraft_session::read_job(&dir.join("jobs/deeper/second.camcraft")).unwrap();
     assert_eq!(again, doc.job);
 
-    // A machine profile that is a file moves with it, a built-in one does not,
-    // and so do the edits there are to undo: undone, they still find their
-    // files.
+    // A machine's profile that is a file found from the job moves with it,
+    // a built-in one does not, nor one named by where it is on the computer,
+    // as a machine of the library's is; and so do the edits there are to
+    // undo: undone, they still find their files.
     std::fs::create_dir_all(dir.join("jobs/machines")).unwrap();
     std::fs::write(dir.join("jobs/machines/mine.toml"), "").unwrap();
-    doc.job.outputs[0].post = "../machines/mine.toml".into();
+    let machine = doc.job.outputs[0].machine.clone();
+    let post = |doc: &Document| doc.job.machines[&machine].post.clone();
+    let set = |doc: &mut Document, post: &str| {
+        let m = doc.job.outputs[0].machine.clone();
+        doc.job.machines.get_mut(&m).unwrap().post = post.into();
+    };
+    set(&mut doc, "../machines/mine.toml");
     doc.job.outputs[0].folder = Some("../nc".into());
     doc.checkpoint();
     doc.job.setups[0].name = "renamed".into();
     doc.checkpoint();
     doc.save_to(&dir.join("jobs/third.camcraft")).unwrap();
-    assert_eq!(doc.job.outputs[0].post, "machines/mine.toml");
+    assert_eq!(post(&doc), "machines/mine.toml");
     assert_eq!(doc.job.outputs[0].folder.as_deref(), Some("nc"));
     doc.undo();
-    assert_eq!(doc.job.outputs[0].post, "machines/mine.toml");
+    assert_eq!(post(&doc), "machines/mine.toml");
     doc.undo();
     assert_eq!(doc.job.models[0].path, "../models/part.step");
-    doc.job.outputs[0].post = "masso".into();
+    set(&mut doc, "masso");
     doc.save_to(&dir.join("jobs/deeper/fourth.camcraft"))
         .unwrap();
-    assert_eq!(doc.job.outputs[0].post, "masso");
+    assert_eq!(post(&doc), "masso");
+    let kept = dir.join("library/mine.toml").display().to_string();
+    set(&mut doc, &kept);
+    doc.save_to(&dir.join("jobs/fifth.camcraft")).unwrap();
+    assert_eq!(post(&doc), kept);
 }
 
 /// A new job with its model loaded from a folder beside where it is then saved:
@@ -1856,16 +1867,17 @@ fn results_know_when_they_are_out_of_date() {
     assert!(same(&doc));
     // The machine it is generated for matters, and what decides where the
     // part and stock sit, and a tool an operation names going missing.
-    doc.job.machines.insert("router".into(), Default::default());
-    doc.job.outputs[0].machine = Some("router".into());
+    let machine = doc.job.outputs[0].machine.clone();
+    doc.job.machines.insert("other".into(), Default::default());
+    doc.job.outputs[0].machine = "other".into();
     assert!(!same(&doc));
-    doc.job.outputs[0].machine = None;
+    doc.job.outputs[0].machine.clone_from(&machine);
     assert!(same(&doc));
-    // Its post changes what its checks note; its work offset and how its
-    // programs are written cut nothing otherwise.
-    doc.job.outputs[0].post = "grbl".into();
+    // Its machine's post changes what its checks note; its work offset and
+    // how its programs are written cut nothing otherwise.
+    doc.job.machines.get_mut(&machine).unwrap().post = "grbl".into();
     assert!(!same(&doc));
-    doc.job.outputs[0].post = "masso".into();
+    doc.job.machines.get_mut(&machine).unwrap().post = "masso".into();
     doc.job.outputs[0].setups[0].wcs = 55;
     let files = doc.job.outputs[0].files;
     doc.job.outputs[0].files = match files {
@@ -2030,7 +2042,10 @@ fn a_setup_wants_generating_until_it_runs_or_is_left_as_it_is() {
         .add_operation(&setup, StrategySpec::Parallel { angle: 0.0 })
         .unwrap();
     doc.job.setups[0].operations[op].tool = Some("t".into());
-    assert_eq!(doc.wanting_runs(), vec![(setup.clone(), None)]);
+    assert_eq!(
+        doc.wanting_runs(),
+        vec![(setup.clone(), Some(super::NEW_MACHINE.to_string()))]
+    );
 
     let seq = start(&mut doc, &setup);
     assert!(doc.wanting_runs().is_empty(), "running");
@@ -2043,7 +2058,7 @@ fn a_setup_wants_generating_until_it_runs_or_is_left_as_it_is() {
     doc.job.setups[0].operations[op].passes.feed += 1.0;
     assert_eq!(
         doc.wanting_runs(),
-        vec![(setup.clone(), None)],
+        vec![(setup.clone(), Some(super::NEW_MACHINE.to_string()))],
         "changed since"
     );
 
@@ -2052,7 +2067,11 @@ fn a_setup_wants_generating_until_it_runs_or_is_left_as_it_is() {
     assert_eq!(doc.status(&setup), Status::Failed);
     assert!(doc.wanting_runs().is_empty(), "failed where it stands");
     doc.resume_generating(&setup);
-    assert_eq!(doc.wanting_runs(), vec![(setup, None)], "asked for again");
+    assert_eq!(
+        doc.wanting_runs(),
+        vec![(setup, Some(super::NEW_MACHINE.to_string()))],
+        "asked for again"
+    );
 }
 
 /// A run in flight is stopped from the first of its operations changed since

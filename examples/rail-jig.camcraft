@@ -7,7 +7,7 @@
 # against a thicker blank without editing a number, and still reads correctly in six
 # months. Absolute values are available but have to be asked for.
 
-version = 2
+version = 3
 tolerance = 0.05
 
 [tools.rough-6-flat]
@@ -60,13 +60,20 @@ angle = 0.0
 passes = { stepover = 1.5, feed = 2400.0, holder = { mode = "trim" } }
 heights = { clearance = { ref = "stock-top", offset = 8.0 } }
 
-# What the machine is told: one NC program, posted for Masso. It writes the
-# setup at work offset G54, a program for each operation, into this file's
+# What the machine is told: one NC program, for the router below. It writes
+# the setup at work offset G54, a program for each operation, into this file's
 # folder.
 [[output]]
 name = "masso"
-post = "masso"
+machine = "router"
 
 [[output.setup]]
 name = "top"
 wcs = 54
+
+# The machine it is cut on, which says the post processor its programs are
+# written with: Masso's. It says nothing of a spindle nose or how it moves, so
+# only the shank is checked against the material, and no time on the machine
+# is worked out.
+[machines.router]
+post = "masso"

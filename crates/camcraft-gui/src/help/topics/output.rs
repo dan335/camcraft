@@ -2,10 +2,10 @@
 //! its programs go and how they are named, and the setups it writes.
 
 topics! {
-    POST: "Post",
-        "The controller the programs are written for. File… loads a machine profile of your own.";
     MACHINE: "Machine",
         "The machine its setups are cut on, from the job, your machine library or the System ones; the job follows the library's. Edit it there.";
+    POST: "Post",
+        "The controller its programs are written for: its machine's. Change it on the machine, in the machine library.";
     FOLDER: "Folder",
         "Where its programs are written: beside the job file unless Choose… puts them elsewhere.";
     FILES: "Programs",

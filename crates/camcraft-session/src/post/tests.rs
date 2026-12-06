@@ -59,6 +59,188 @@ fn plan(job: &Job, ran: &Ran, job_dir: &Path) -> Result<Posting, SessionError> {
     )
 }
 
+/// A job saved by camcraft 0.16.1 in format 2 and posted with it, `camcraft
+/// job --post`, which recorded what it posted: three NC programs, one on no
+/// machine posting for Masso, one on a router posting for GRBL, and one on
+/// the same router posting with a profile file of the job's own, a copy of
+/// GRBL's.
+const FORMAT_TWO_POSTED: &str = r#"version = 2
+written_by = "camcraft 0.16.1+928ad16"
+tolerance = 0.05
+
+[tools.flat-6]
+kind = "flat"
+diameter = 6.0
+number = 1
+rpm = 18000
+
+[machines.router]
+spindle = "ER20"
+fastest_feed = 6000.0
+
+[[model]]
+name = "board"
+box = [40.0, 30.0, 10.0]
+
+[[stock]]
+name = "block"
+kind = "around-models"
+margin = [0.0, 0.0, 1.0]
+
+[[setup]]
+name = "top"
+models = ["board"]
+stocks = ["block"]
+
+[[setup.operation]]
+name = "face"
+strategy = "face"
+tool = "flat-6"
+
+[setup.operation.passes]
+stepover = 1.0
+feed = 1500.0
+max_cut_step = 0.5
+
+[[output]]
+name = "masso"
+
+[[output.setup]]
+name = "top"
+posted = "e410c4ebee8838d6d49edd3ecd0ec6175a4bee68b4beae2d20bde52464dcbd48"
+
+[[output]]
+name = "router"
+post = "grbl"
+machine = "router"
+folder = "router"
+
+[[output.setup]]
+name = "top"
+posted = "e4740d4192bec236e2273a3ff6ecce23c2b3a407cf779432d7c928d685aebd4c"
+
+[[output]]
+name = "mine"
+post = "mine.toml"
+machine = "router"
+folder = "mine"
+
+[[output.setup]]
+name = "top"
+posted = "fd722ecc3426137200dcdc849925c46663d056d856efc9dd05f1163bf5d0e978"
+"#;
+
+/// The SHA-256 of each program camcraft 0.16.1 posted of
+/// [`FORMAT_TWO_POSTED`], by where it wrote it, its line naming the build
+/// left out.
+const FORMAT_TWO_PROGRAMS: [(&str, &str); 3] = [
+    (
+        "top-01-face.nc",
+        "c50117fe7a779d866ce5fe74a771126f865e2cde88531d9b0878227e8abdda55",
+    ),
+    (
+        "router/top-01-face.nc",
+        "191c231b451b51e1460be1acd7f8688f44472d99549f92bba1099754128f2c7c",
+    ),
+    (
+        "mine/top-01-face.nc",
+        "191c231b451b51e1460be1acd7f8688f44472d99549f92bba1099754128f2c7c",
+    ),
+];
+
+/// A format-2 job read as format 3 (decision 0081) posts the very programs
+/// it posted, and reads as posted: the NC program that named no machine on a
+/// machine that says nothing but its post, the one on the router with the
+/// router given its post, both still current; the one on the router with
+/// another post, on a copy of the router, which is another machine by name
+/// and so reads out of date, though it posts the same bytes. Saved in format
+/// 3 and read again, it is the same job, and posts the same.
+#[test]
+fn a_format_two_job_posts_as_it_did() {
+    use sha2::{Digest, Sha256};
+    let dir = scratch("format-two");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../camcraft-post/profiles/grbl.toml"),
+        dir.join("mine.toml"),
+    )
+    .unwrap();
+    let path = dir.join("board.camcraft");
+    std::fs::write(&path, FORMAT_TWO_POSTED).unwrap();
+    let job = crate::read_job(&path).unwrap();
+    let on: Vec<&str> = job.outputs.iter().map(|o| o.machine.as_str()).collect();
+    assert_eq!(on, ["masso", "router", "router (mine)"]);
+    let stands: Vec<crate::fingerprint::Standing> = job
+        .outputs
+        .iter()
+        .map(|o| crate::fingerprint::standing(&job, o, &dir))
+        .collect();
+    use crate::fingerprint::Standing::{Current, OutOfDate};
+    assert_eq!(
+        stands,
+        [Current, Current, OutOfDate(vec!["top".into()])],
+        "a format-2 job posted reads as posted, but for the copy"
+    );
+
+    let posted = |job: &Job| -> Vec<(String, String)> {
+        let machines = |i: usize| -> Vec<Option<String>> {
+            job.machines_of(i)
+                .into_iter()
+                .map(|m| m.map(str::to_string))
+                .collect()
+        };
+        let loaded = load_models(job, &dir, &[0]).unwrap();
+        let threads = camcraft_core::threads::Threads::new(2).unwrap();
+        let runs = crate::run_setups(
+            job,
+            &[0],
+            &machines,
+            &crate::models_of(&loaded),
+            (&threads, false),
+            &mut |_| {},
+        )
+        .unwrap();
+        let run_of = |i: usize, m: Option<&str>| {
+            runs.iter()
+                .find(|((j, n), _)| *j == i && n.as_deref() == m)
+                .map(|(_, ran)| ran)
+        };
+        let outputs: Vec<&NcProgram> = job.outputs.iter().collect();
+        let p = plan_posting(job, &outputs, &run_of, &dir, None, None).unwrap();
+        p.programs
+            .iter()
+            .map(|g| {
+                let at = g.path.strip_prefix(&dir).unwrap();
+                let at = at.to_string_lossy().replace('\\', "/");
+                let held: String = g
+                    .text
+                    .split_inclusive('\n')
+                    .filter(|l| !l.contains(crate::BUILD_NAME))
+                    .collect();
+                let hash = Sha256::digest(held.as_bytes())
+                    .iter()
+                    .map(|b| format!("{b:02x}"))
+                    .collect();
+                (at, hash)
+            })
+            .collect()
+    };
+    let held: Vec<(String, String)> = FORMAT_TWO_PROGRAMS
+        .iter()
+        .map(|(at, hash)| ((*at).to_string(), (*hash).to_string()))
+        .collect();
+    assert_eq!(posted(&job), held, "read from format 2");
+
+    let saved = dir.join("saved.camcraft");
+    crate::write_job(&saved, &job).unwrap();
+    let text = std::fs::read_to_string(&saved).unwrap();
+    assert!(text.contains(&format!("version = {}", camcraft_core::job::JOB_VERSION)));
+    let again = crate::read_job(&saved).unwrap();
+    assert_eq!(again, job, "{text}");
+    assert_eq!(posted(&again), held, "saved in format 3");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The file names of what `p` would write.
 fn names(p: &Posting) -> Vec<String> {
     p.programs
@@ -125,7 +307,8 @@ fn what_is_recorded_is_what_the_programs_were_made_from() {
     )
     .unwrap();
     let mut job = into(job, &dir);
-    job.outputs[0].post = mine.display().to_string();
+    let m = job.outputs[0].machine.clone();
+    job.machines.get_mut(&m).unwrap().post = mine.display().to_string();
     let outputs: Vec<&NcProgram> = job.outputs.iter().collect();
     let machine = ran.machine.as_deref();
     let runs = |i: usize, m: Option<&str>| (i == 0 && m == machine).then_some(&ran);
@@ -231,20 +414,32 @@ fn a_posting_writes_only_the_operations_chosen() {
     ));
 }
 
-/// Two NC programs of two posts write into one folder, each its own files
-/// in its own post's words; the same setup in both, named apart.
+/// Two NC programs on machines of two posts write into one folder, each its
+/// own files in its own post's words; the same setup in both, named apart.
+/// The machines say nothing but their posts, so the setup's run for one is
+/// its run for the other.
 #[test]
 fn two_nc_programs_of_two_posts_write_into_one_folder() {
     let (job, job_dir, ran) = example();
     let dir = scratch("two-posts");
     let mut job = into(job, &dir);
     job.outputs[0].files = Files::PerSetup;
+    job.machines
+        .insert("grbl router".into(), camcraft_core::job::Machine::posting("grbl"));
     let mut grbl = job.outputs[0].clone();
     grbl.name = "grbl".into();
-    grbl.post = "grbl".into();
+    grbl.machine = "grbl router".into();
     grbl.setups[0].file = Some("top-grbl".into());
     job.outputs.push(grbl);
-    let p = plan(&job, &ran, &job_dir).unwrap();
+    let mut on_grbl = ran.clone();
+    on_grbl.machine = Some("grbl router".into());
+    let outputs: Vec<&NcProgram> = job.outputs.iter().collect();
+    let runs = |i: usize, m: Option<&str>| {
+        [&ran, &on_grbl]
+            .into_iter()
+            .find(|r| i == 0 && r.machine.as_deref() == m)
+    };
+    let p = plan_posting(&job, &outputs, &runs, &job_dir, None, None).unwrap();
     let grbl_ext = load_profile("grbl", None).unwrap().extension;
     assert_eq!(
         names(&p),
@@ -330,14 +525,14 @@ fn a_refused_setup_is_named_with_its_failures() {
 #[test]
 fn a_run_for_another_machine_is_not_posted() {
     let (mut job, job_dir, ran) = example();
-    job.machines.insert("router".into(), Default::default());
-    job.outputs[0].machine = Some("router".into());
+    job.machines.insert("other".into(), Default::default());
+    job.outputs[0].machine = "other".into();
     let outputs: Vec<&NcProgram> = job.outputs.iter().collect();
     let err = plan_posting(&job, &outputs, &|_, _| Some(&ran), &job_dir, None, None)
         .unwrap_err()
         .to_string();
     assert!(
-        err.contains("setup 'top'") && err.contains("for machine 'router'"),
+        err.contains("setup 'top'") && err.contains("for machine 'other'"),
         "{err}"
     );
     let err = plan_posting(&job, &outputs, &|_, _| None, &job_dir, None, None).unwrap_err();
@@ -411,7 +606,7 @@ fn one_program_needs_a_safe_retract() {
 fn on_machines(outputs: &[(&str, &str, &str)]) -> (Job, PathBuf) {
     let text = format!(
         r#"
-version = 2
+version = 3
 tolerance = 0.05
 
 [tools.ball]
@@ -456,8 +651,7 @@ passes = {{ stepover = 2.0, feed = 2000.0, holder = {{ mode = "trim", shank_clea
     job.outputs = outputs
         .iter()
         .map(|&(name, machine, file)| {
-            let mut o = NcProgram::new(name, "masso");
-            o.machine = Some(machine.into());
+            let mut o = NcProgram::new(name, machine);
             let mut entry = OutputSetup::new("top");
             entry.file = Some(file.into());
             o.setups.push(entry);

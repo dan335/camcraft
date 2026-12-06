@@ -120,11 +120,14 @@ fn asking_for_the_bottom_runs_the_top_first() {
     let err = stderr(&out);
     assert!(matches!(out.status.code(), Some(0 | 2)), "{err}");
     let top = at(&err, "setup 'top':");
-    let from = at(&err, "starts from what 'top' left");
+    // The top's NC program named no machine: read as format 3, it is on
+    // `masso`, which says nothing but its post (decision 0081).
+    let from = at(&err, "starts from what 'top' (its run for machine 'masso') left");
     let bottom = at(&err, "setup 'bottom':");
     assert!(top < bottom && bottom < from, "{err}");
     assert!(
-        at(&err, "setup top: all") < at(&err, "setup bottom: all"),
+        at(&err, "setup top on machine 'masso': all")
+            < at(&err, "setup bottom on machine 'masso': all"),
         "{err}"
     );
     let names = written(&out_dir);

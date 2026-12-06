@@ -132,7 +132,7 @@ What the app's Analyze tab and the checks CC238 to CC246 read
 |-----|------------|
 | `name` | Its name. |
 | `post` | The post it is written with: a built-in profile's name or a profile file's path, as the job gives it. |
-| `machine` | The machine it is for; `null` for none. |
+| `machine` | The machine it is for, which an NC program always names ([decision 0081](decisions/0081-the-post-is-the-machines.md)); `null` for `post`'s. |
 | `setups` | The setups it writes, of those run. |
 | `written` | Whether its files were written. |
 | `reason` | Why not, in words; `null` where they were. |
@@ -173,7 +173,7 @@ was written for want of `--post` or `--out`. Its figures are not rounded.
   "setups": [
     {
       "setup": "top",
-      "machine": null,
+      "machine": "router",
       "asked": true,
       "passed": true,
       "started_from": [],
@@ -804,7 +804,7 @@ was written for want of `--post` or `--out`. Its figures are not rounded.
     {
       "name": "masso",
       "post": "masso",
-      "machine": null,
+      "machine": "router",
       "setups": [
         "top"
       ],

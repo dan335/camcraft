@@ -61,8 +61,8 @@ pub enum FileRequest {
     AddModels(DocId, Option<String>),
     /// Where model `name` of job `doc` is now.
     Locate(DocId, String),
-    /// A machine profile file for NC program `name` of job `doc`.
-    Profile(DocId, String),
+    /// A machine profile file for machine `name` of the machine library.
+    Profile(String),
     /// The folder NC program `name` of job `doc` writes its programs into.
     OutputFolder(DocId, String),
     /// Tool library CSV files to bring into the tool library.
@@ -78,9 +78,8 @@ impl FileRequest {
             Self::SaveJob(id)
             | Self::AddModels(id, _)
             | Self::Locate(id, _)
-            | Self::Profile(id, _)
             | Self::OutputFolder(id, _) => Some(*id),
-            Self::OpenJobs | Self::ImportTools | Self::ToolLibrary => None,
+            Self::OpenJobs | Self::Profile(_) | Self::ImportTools | Self::ToolLibrary => None,
         }
     }
 
@@ -534,7 +533,7 @@ mod tests {
         FileRequest::SaveJob(1),
         FileRequest::AddModels(1, None),
         FileRequest::Locate(1, String::new()),
-        FileRequest::Profile(1, String::new()),
+        FileRequest::Profile(String::new()),
         FileRequest::OutputFolder(1, String::new()),
         FileRequest::ImportTools,
         FileRequest::ToolLibrary,
@@ -555,7 +554,7 @@ mod tests {
             [MODELS.name, ALL.name]
         );
         assert_eq!(
-            names(&FileRequest::Profile(1, "s".into())),
+            names(&FileRequest::Profile("s".into())),
             [PROFILES.name, ALL.name]
         );
         assert_eq!(names(&FileRequest::ImportTools), [TOOLS.name, ALL.name]);
@@ -625,7 +624,7 @@ mod tests {
         );
         assert_eq!(folders.start(&FileRequest::ImportTools, None), None);
         assert_eq!(
-            folders.start(&FileRequest::Profile(1, "s".into()), None),
+            folders.start(&FileRequest::Profile("s".into()), None),
             None
         );
 
@@ -875,8 +874,8 @@ mod tests {
     }
 
     /// Every request names a kind, a title and a way to ask; and every one is
-    /// for a job but opening jobs, importing tools and choosing where the tool
-    /// library is kept. The two that ask for a folder are where programs are
+    /// for a job but opening jobs, importing tools, choosing where the tool
+    /// library is kept and a machine's profile file. The two that ask for a folder are where programs are
     /// posted and where the library is kept.
     #[test]
     fn every_request_is_described() {
@@ -886,7 +885,10 @@ mod tests {
                 r.doc().is_none(),
                 matches!(
                     r,
-                    FileRequest::OpenJobs | FileRequest::ImportTools | FileRequest::ToolLibrary
+                    FileRequest::OpenJobs
+                        | FileRequest::ImportTools
+                        | FileRequest::ToolLibrary
+                        | FileRequest::Profile(_)
                 )
             );
             assert_eq!(

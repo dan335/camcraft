@@ -24,7 +24,7 @@ use crate::setup::prepare;
 /// bottom, and the hole cut right through. From the bottom, turned over: the
 /// block faced to the plate, and the band cleared to 5 mm under its top.
 const TWO_SIDES: &str = r#"
-version = 2
+version = 3
 tolerance = 0.05
 
 [tools.flat-6]

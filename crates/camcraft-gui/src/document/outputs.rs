@@ -20,7 +20,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use camcraft_core::job::{DEFAULT_POST, Files, Job, NcProgram, OutputSetup};
+use camcraft_core::job::{DEFAULT_POST, Files, Job, Machine, NcProgram, OutputSetup};
 use camcraft_session::fingerprint::{Standing, known, standing_with};
 use camcraft_session::fs::resolve;
 use camcraft_session::{Posted, ProfileRead, Ran, SessionError};
@@ -84,13 +84,36 @@ impl Document {
         self.job.outputs.iter_mut().find(|o| o.name == name)
     }
 
-    /// Add an NC program writing every setup, posted for Masso as one program
-    /// for each setup into the job's folder, and select it.
+    /// Add an NC program writing every setup, as one program for each setup
+    /// into the job's folder, and select it. It is cut on the machine of the
+    /// job's first NC program, or where it has none, the first of its
+    /// machines; a job with no machine is given one with it, [`NEW_MACHINE`],
+    /// which says nothing but its post, for another to be chosen. It is named
+    /// after its machine's post.
+    ///
+    /// [`NEW_MACHINE`]: super::NEW_MACHINE
     pub fn add_output(&mut self) -> String {
-        let name = free(
-            DEFAULT_POST,
-            self.job.outputs.iter().map(|o| o.name.as_str()),
-        );
+        let machine = match self.job.outputs.first() {
+            Some(o) => o.machine.clone(),
+            None => match self.job.machines.keys().next() {
+                Some(m) => m.clone(),
+                None => {
+                    self.job
+                        .machines
+                        .insert(super::NEW_MACHINE.into(), Machine::default());
+                    super::NEW_MACHINE.into()
+                }
+            },
+        };
+        let post = self
+            .job
+            .machines
+            .get(&machine)
+            .map_or(DEFAULT_POST, |m| m.post.as_str());
+        let after = std::path::Path::new(post)
+            .file_stem()
+            .map_or_else(|| post.to_string(), |s| s.to_string_lossy().into_owned());
+        let name = free(&after, self.job.outputs.iter().map(|o| o.name.as_str()));
         self.job.outputs.push(NcProgram {
             files: Files::PerSetup,
             setups: self
@@ -99,7 +122,7 @@ impl Document {
                 .iter()
                 .map(|s| OutputSetup::new(s.name.clone()))
                 .collect(),
-            ..NcProgram::new(name.clone(), DEFAULT_POST)
+            ..NcProgram::new(name.clone(), machine)
         });
         self.selection = Selection::Output(name.clone());
         name
@@ -288,12 +311,12 @@ impl Document {
         contents
     }
 
-    /// Where NC program `output`'s post is a file, the file, found from the
-    /// job's folder.
+    /// Where NC program `output`'s machine's post is a file, the file, found
+    /// from the job's folder.
     fn profile_path(&self, output: &NcProgram) -> Option<PathBuf> {
-        let builtin =
-            camcraft_session::builtin_posts().any(|b| b.eq_ignore_ascii_case(&output.post));
-        (!builtin).then(|| resolve(&self.dir(), &output.post))
+        let post = self.job.post_of(output).ok()?;
+        let builtin = camcraft_session::builtin_posts().any(|b| b.eq_ignore_ascii_case(post));
+        (!builtin).then(|| resolve(&self.dir(), post))
     }
 
     /// The machine profile files the NC programs post with that have not
@@ -344,14 +367,11 @@ impl Document {
         }
     }
 
-    /// Have NC program `output` post with the machine profile file `post`,
-    /// as the job names it: chosen, it is read again, as it is now.
-    pub fn post_with_file(&mut self, output: &str, post: String) {
-        let path = resolve(&self.dir(), &post);
-        self.outputs.profiles.remove(&path);
-        if let Some(o) = self.output_mut(output) {
-            o.post = post;
-        }
+    /// Read machine profile file `path` again, as it is now, where an NC
+    /// program posts with it: a machine of the library given it, which the
+    /// job's copy follows, reads it anew.
+    pub fn read_profile_again(&mut self, path: &Path) {
+        self.outputs.profiles.remove(path);
     }
 
     /// Where NC program `name` stands, as last worked out
@@ -503,8 +523,8 @@ impl Document {
         if self.path.is_none() && beside {
             return Some("save the job first: its programs are written beside it".into());
         }
-        let machine = o.machine.as_deref();
-        let on = machine.map_or_else(String::new, |m| format!(" for machine '{m}'"));
+        let machine = Some(o.machine.as_str());
+        let on = format!(" for machine '{}'", o.machine);
         o.setups.iter().find_map(|s| {
             let n = &s.name;
             match self.status_for(n, machine) {
@@ -529,7 +549,7 @@ impl Document {
         let Some(o) = self.output(name) else {
             return Vec::new();
         };
-        let machine = o.machine.as_deref();
+        let machine = Some(o.machine.as_str());
         o.setups
             .iter()
             .filter_map(|s| {
@@ -561,7 +581,7 @@ impl Document {
             .filter(|o| {
                 o.setups.iter().all(|s| {
                     matches!(
-                        self.status_for(&s.name, o.machine.as_deref()),
+                        self.status_for(&s.name, Some(&o.machine)),
                         Status::Verified | Status::Warnings
                     )
                 })

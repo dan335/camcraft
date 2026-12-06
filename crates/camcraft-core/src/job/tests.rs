@@ -3,7 +3,7 @@ use crate::cutter::tool::{Cutter, ToolProfile};
 use crate::setup::frame::{Axis, Orientation};
 
 const SAMPLE: &str = r#"
-version = 2
+version = 3
 tolerance = 0.02
 
 [tools.rough-6-flat]
@@ -50,11 +50,13 @@ passes = { stepover = 0.4, feed = 2400.0 }
 
 [[output]]
 name = "masso"
-post = "masso"
+machine = "masso"
 
 [[output.setup]]
 name = "top"
 wcs = 54
+
+[machines.masso]
 "#;
 
 fn sample() -> Job {
@@ -74,7 +76,7 @@ fn parses_a_complete_job() {
 #[test]
 fn defaults_fill_in_what_is_omitted() {
     let minimal = r#"
-version = 2
+version = 3
 [tools.t]
 kind = "ball"
 diameter = 6.0
@@ -168,8 +170,9 @@ fn a_job_round_trips() {
     j.setups[0].origin = Origin::ModelOrigin {
         offset: [1.0, 2.0, 3.0],
     };
+    j.machines
+        .insert("router".into(), Machine::posting("profiles/mine.toml"));
     j.outputs.push(NcProgram {
-        machine: Some("router".into()),
         folder: Some("nc/mine".into()),
         files: Files::PerSetup,
         auto: true,
@@ -180,13 +183,14 @@ fn a_job_round_trips() {
             operations: Some(vec!["finish".into()]),
             posted: Some("9f2c".into()),
         }],
-        ..NcProgram::new("mine", "profiles/mine.toml")
+        ..NcProgram::new("mine", "router")
     });
 
     let text = toml::to_string(&j).unwrap();
     let again: Job = toml::from_str(&text).unwrap();
     assert_eq!(again, j, "{text}");
     assert!(text.contains("starts_from = \"top\""), "{text}");
+    assert!(text.contains("post = \"profiles/mine.toml\""), "{text}");
     // Defaults are not written out.
     let plain = toml::to_string(&sample()).unwrap();
     assert!(!plain.contains("starts_from"), "{plain}");
@@ -200,15 +204,18 @@ fn a_job_round_trips() {
     assert!(plain.contains("[[output.setup]]"), "{plain}");
 }
 
-/// An NC program that says nothing but its name, and a setup it writes that
-/// says nothing but its name: posted for Masso, on no machine, into the job's
-/// folder, one file for each operation, not of its own accord; the setup at
-/// G54, its files named after it, every operation of it, not posted yet.
+/// An NC program that says nothing but its name and its machine, and a setup
+/// it writes that says nothing but its name: into the job's folder, one file
+/// for each operation, not of its own accord; the setup at G54, its files
+/// named after it, every operation of it, not posted yet. One that names no
+/// machine is refused: its post is its machine's. A machine that says nothing
+/// posts for Masso.
 #[test]
 fn an_nc_program_has_defaults() {
-    let o: NcProgram = toml::from_str("name = \"n\"\n[[setup]]\nname = \"top\"\n").unwrap();
-    assert_eq!(o.post, "masso");
-    assert_eq!((&o.machine, &o.folder), (&None, &None));
+    let o: NcProgram =
+        toml::from_str("name = \"n\"\nmachine = \"m\"\n[[setup]]\nname = \"top\"\n")
+            .unwrap();
+    assert_eq!((o.machine.as_str(), &o.folder), ("m", &None));
     assert_eq!(o.files, Files::PerOperation);
     assert!(!o.auto);
     let s = &o.setups[0];
@@ -219,8 +226,14 @@ fn an_nc_program_has_defaults() {
     assert!(s.takes("anything"));
     assert_eq!(
         toml::to_string(&o).unwrap(),
-        "name = \"n\"\n\n[[setup]]\nname = \"top\"\n"
+        "name = \"n\"\nmachine = \"m\"\n\n[[setup]]\nname = \"top\"\n"
     );
+    let none = toml::from_str::<NcProgram>("name = \"n\"\n").unwrap_err();
+    assert!(none.to_string().contains("machine"), "{none}");
+    let m: Machine = toml::from_str("").unwrap();
+    assert_eq!(m.post, "masso");
+    assert!(m.says_only_its_post());
+    assert_eq!(toml::to_string(&m).unwrap(), "");
 }
 
 /// What an NC program writes is checked: its setups and their operations
@@ -279,7 +292,7 @@ fn an_nc_program_writes_what_the_job_has() {
         "two NC programs called 'masso'",
     );
     refused(
-        |j| j.outputs[0].machine = Some("router".into()),
+        |j| j.outputs[0].machine = "router".into(),
         "NC program 'masso' is cut on machine 'router'",
     );
     // A name typed may have `_`, which a setup's name made into one never does.
@@ -325,18 +338,18 @@ fn nc_programs_follow_their_setups() {
     assert_eq!(j.remove_setup("upper"), None);
 
     let mut j = sample();
-    assert_eq!(j.machines_of(0), [None]);
-    assert_eq!(j.first_machine(0), None);
-    for (name, machine) in [("a", Some("router")), ("b", None), ("c", Some("router"))] {
+    assert_eq!(j.machines_of(0), [Some("masso")]);
+    assert_eq!(j.first_machine(0), Some("masso"));
+    for (name, machine) in [("a", "router"), ("b", "masso"), ("c", "router")] {
         let mut o = j.outputs[0].clone();
         o.name = name.into();
         o.folder = Some(name.into());
-        o.machine = machine.map(str::to_string);
+        o.machine = machine.into();
         j.outputs.push(o);
     }
-    assert_eq!(j.machines_of(0), [None, Some("router")]);
+    assert_eq!(j.machines_of(0), [Some("masso"), Some("router")]);
     j.outputs.remove(0);
-    assert_eq!(j.machines_of(0), [Some("router"), None]);
+    assert_eq!(j.machines_of(0), [Some("router"), Some("masso")]);
     assert_eq!(j.first_machine(0), Some("router"));
     j.outputs.clear();
     assert_eq!(j.machines_of(0), [None]);
@@ -383,8 +396,13 @@ fn unknown_settings_are_refused() {
         "margin = [2.0, 2.0, 1.0]\n",
         "margin = [2.0, 2.0, 1.0]\nsize = 3.0\n",
     );
-    refused("version = 2\n", "version = 2\nunits = \"mm\"\n");
+    refused("version = 3\n", "version = 3\nunits = \"mm\"\n");
     refused("wcs = 54\n", "wcs = 54\npost = \"masso\"\n");
+    // An NC program's post is its machine's.
+    refused(
+        "machine = \"masso\"\n",
+        "machine = \"masso\"\npost = \"masso\"\n",
+    );
     refused("number = 2\n", "number = 2\nflute = 2\n");
     refused(
         "wcs = 54\n",
@@ -3903,7 +3921,7 @@ nose = [
 "#
     );
     let mut j: Job = toml::from_str(&text).unwrap();
-    j.outputs[0].machine = Some("80 mm ER20 spindle".into());
+    j.outputs[0].machine = "80 mm ER20 spindle".into();
     j.setups[0].operations[0].passes.holder.mode = HolderMode::Trim;
     j.validate().unwrap();
     let m = j.machine(j.first_machine(0)).unwrap();
@@ -3913,7 +3931,7 @@ nose = [
     assert_eq!(back, j);
 
     let mut unknown = j.clone();
-    unknown.outputs[0].machine = Some("router".into());
+    unknown.outputs[0].machine = "router".into();
     assert!(matches!(
         unknown.validate(),
         Err(JobError::UnknownMachine { .. })
@@ -3948,7 +3966,7 @@ junction_deviation = 0.01
 "#
     );
     let mut j: Job = toml::from_str(&text).unwrap();
-    j.outputs[0].machine = Some("router".into());
+    j.outputs[0].machine = "router".into();
     j.validate().unwrap();
     let motion = j.machine(j.first_machine(0)).unwrap().motion.unwrap();
     assert_eq!(motion.top_speed, [15000.0, 15000.0, 7500.0]);

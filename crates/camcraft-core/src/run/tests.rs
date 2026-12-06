@@ -2654,8 +2654,7 @@ fn the_shank_and_the_spindle_nose_are_checked() {
             ..Machine::default()
         },
     );
-    let mut output = crate::job::NcProgram::new("router", "masso");
-    output.machine = Some("router".into());
+    let mut output = crate::job::NcProgram::new("router", "router");
     output
         .setups
         .push(crate::job::OutputSetup::new(held.setups[0].name.clone()));

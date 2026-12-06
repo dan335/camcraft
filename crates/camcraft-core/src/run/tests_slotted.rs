@@ -48,7 +48,7 @@ pub(super) fn boss() -> Body {
 fn job(slot: bool) -> Job {
     toml::from_str(&format!(
         r#"
-version = 2
+version = 3
 tolerance = 0.05
 
 [tools.flat]

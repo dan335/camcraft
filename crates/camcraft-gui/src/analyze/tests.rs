@@ -25,7 +25,7 @@ fn repo(path: &str) -> std::path::PathBuf {
 /// Two operations on a real part, their tools giving their flutes and
 /// spindle speeds, on a machine that says how it moves.
 const JOB: &str = r#"
-version = 2
+version = 3
 tolerance = 0.1
 [machines.router]
 motion = { top_speed = [15000.0, 15000.0, 7500.0], acceleration = [500.0, 500.0, 500.0], junction_deviation = 0.01 }
@@ -604,12 +604,12 @@ pub(crate) fn example_with_chips() -> (Job, std::path::PathBuf) {
         .replace("\r\n", "\n")
         .replace("rpm = 16000\n", "rpm = 16000\nflutes = 1\n")
         .replace("rpm = 18000\n", "rpm = 18000\nflutes = 2\n")
+        // Its machine, the router, said to move so.
         .replace(
             "post = \"masso\"\n",
-            "post = \"masso\"\nmachine = \"router\"\n",
-        )
-        + "\n[machines.router]\nmotion = { top_speed = [15000.0, 15000.0, 5000.0], \
-           acceleration = [700.0, 700.0, 700.0], junction_deviation = 0.006 }\n";
+            "post = \"masso\"\nmotion = { top_speed = [15000.0, 15000.0, 5000.0], \
+             acceleration = [700.0, 700.0, 700.0], junction_deviation = 0.006 }\n",
+        );
     (camcraft_session::parse_job(&text, "rail-jig").unwrap(), dir)
 }
 

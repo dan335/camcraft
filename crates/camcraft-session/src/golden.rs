@@ -189,14 +189,14 @@ fn posted(job: &Path, threads: &Threads) -> (BTreeMap<String, Posted>, Vec<Met>)
     // Each setup as one program is its operations' own programs, between
     // them the frame (decision 0074).
     for output in &spec.outputs {
-        let profile = output_profile(output, &dir, None).unwrap();
+        let profile = output_profile(&spec, output, &dir, None).unwrap();
         for entry in &output.setups {
             let i = spec
                 .setups
                 .iter()
                 .position(|s| s.name == entry.name)
                 .unwrap();
-            let ran = run_of(i, output.machine.as_deref()).unwrap();
+            let ran = run_of(i, Some(&output.machine)).unwrap();
             one_program_is_its_operations(&entry.file_name(), entry.wcs, ran, &profile);
         }
     }

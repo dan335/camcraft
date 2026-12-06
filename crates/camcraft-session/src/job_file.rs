@@ -382,7 +382,11 @@ mod tests {
     /// The made-up format 0, then this build's own formats.
     const WITH_FORMAT_ZERO: Formats<'static> = Formats {
         oldest: 0,
-        steps: &[zero_to_one, migrate::FORMATS.steps[0]],
+        steps: &[
+            zero_to_one,
+            migrate::FORMATS.steps[0],
+            migrate::FORMATS.steps[1],
+        ],
     };
 
     /// A file of an older format is read through its steps as this build's

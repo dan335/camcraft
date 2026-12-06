@@ -121,7 +121,10 @@ fn what_is_written_decides_the_fingerprint() {
         ("the file name", &|j| {
             j.outputs[0].setups[0].file = Some("other".into());
         }),
-        ("the post", &|j| j.outputs[0].post = "grbl".into()),
+        ("the post", &|j| {
+            let m = j.outputs[0].machine.clone();
+            j.machines.get_mut(&m).unwrap().post = "grbl".into();
+        }),
         ("one file or several", &|j| {
             j.outputs[0].files = camcraft_core::job::Files::PerSetup;
         }),
@@ -143,19 +146,33 @@ fn what_is_written_decides_the_fingerprint() {
         assert_ne!(of(&changed, &dir), first, "{what}");
     }
 
-    // The machine: named, and what it is.
+    // The machine: one that says nothing but its post is no machine, under
+    // whatever name, as an NC program that named none was (decision 0081);
+    // one that says more is taken by its name and what it is, but for its
+    // post, which is taken as the post.
     let mut changed = job.clone();
-    changed.machines.insert("router".into(), Default::default());
-    changed.outputs[0].machine = Some("router".into());
-    let on_router = of(&changed, &dir);
-    assert_ne!(on_router, first, "a machine");
-    changed.machines.get_mut("router").unwrap().fastest_feed = Some(5000.0);
+    changed.machines.insert("bare".into(), Default::default());
+    changed.outputs[0].machine = "bare".into();
+    assert_eq!(
+        of(&changed, &dir),
+        first,
+        "a machine that says only its post"
+    );
+    changed.machines.get_mut("bare").unwrap().fastest_feed = Some(5000.0);
     let fast = of(&changed, &dir);
-    assert_ne!(fast, on_router, "what the machine is");
+    assert_ne!(fast, first, "what the machine is");
+    let mut renamed = changed.clone();
+    let it = renamed.machines.remove("bare").unwrap();
+    renamed.machines.insert("router 2".into(), it);
+    renamed.outputs[0].machine = "router 2".into();
+    assert_ne!(of(&renamed, &dir), fast, "the machine's name");
+    let mut posted_otherwise = changed.clone();
+    posted_otherwise.machines.get_mut("bare").unwrap().post = "grbl".into();
+    assert_ne!(of(&posted_otherwise, &dir), fast, "the post of a machine");
 
     // Which library tool and machine each is: linked, a job is as it was
     // posted.
-    changed.machines.get_mut("router").unwrap().id = Some("m-1".into());
+    changed.machines.get_mut("bare").unwrap().id = Some("m-1".into());
     let tool = changed.setups[0].operations[0].tool.clone().unwrap();
     changed.tools.get_mut(&tool).unwrap().id = Some("t-1".into());
     assert_eq!(of(&changed, &dir), fast, "linked to a library");
