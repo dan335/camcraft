@@ -7,6 +7,7 @@
 # is the same answer however often and wherever it is asked.
 camcraft-core run::tests::bounded_runs_are_deterministic
 camcraft-core run::tests::adaptive_runs_are_deterministic
+camcraft-core run::tests_carry::carried_runs_are_deterministic
 camcraft-core run::tests_surfaces::grouped_runs_are_deterministic
 camcraft-core run::tests_surfaces::grouped_scallops_are_deterministic
 camcraft-core run::tests_surfaces::grouped_contours_are_deterministic
@@ -30,3 +31,4 @@ camcraft-session golden::passes_programs
 camcraft-session golden::dish_programs
 camcraft-session golden::grain_programs
 camcraft-session golden::slotted_programs
+camcraft-session golden::two_sides_programs

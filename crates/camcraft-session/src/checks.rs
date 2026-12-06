@@ -107,6 +107,50 @@ impl Checks {
     pub fn failure_lines(&self) -> Vec<String> {
         self.failures().map(|(g, f)| f.line(g)).collect()
     }
+
+    /// `finding` among the setup's own, failures first.
+    pub(crate) fn add_to_setup(&mut self, finding: Finding) {
+        if let Some(group) = self.groups.iter_mut().find(|g| g.op.is_none()) {
+            group.findings.push(finding);
+            group.findings = sorted(std::mem::take(&mut group.findings));
+        }
+    }
+}
+
+/// CC116: a setup that starts from what the setups `from` left, by name,
+/// fails where any of them, `failed`, did not pass its own checks: it was
+/// planned and checked against material a program not to be run would
+/// leave, and is not to be run either. It still runs, so it can be looked
+/// at and played back.
+pub(crate) fn started_from(from: &[String], failed: &[&str]) -> Finding {
+    let all = quoted(from.iter().map(String::as_str));
+    if failed.is_empty() {
+        finding(
+            Level::Pass,
+            "CC116",
+            format!(
+                "starts from what {all} left, {} passed its checks",
+                if from.len() > 1 { "each of which" } else { "which" }
+            ),
+            String::new(),
+        )
+    } else {
+        finding(
+            Level::Fail,
+            "CC116",
+            format!(
+                "starts from what {} left, which did not pass {} checks: do not run this \
+                 program",
+                quoted(failed.iter().copied()),
+                if failed.len() > 1 { "their" } else { "its" }
+            ),
+            format!(
+                "this setup is planned and checked against the material {all} left; make \
+                 {} pass first",
+                quoted(failed.iter().copied())
+            ),
+        )
+    }
 }
 
 impl Finding {

@@ -16,6 +16,7 @@ camcraft-gui worker::tests::generate_times
 camcraft-session run::tests_sheets::twenty_copies_timed
 camcraft-session proof::baseline
 camcraft-session run::tests::two_machines_timed
+camcraft-session run::tests::two_sides_measured
 camcraft-sim stock::carry::tests::at_the_cap
 camcraft-sim stock::carry::tests::precision_on_analytic_shapes
 camcraft-sim stock::carry::tests::flip_against_the_mirrored_cut

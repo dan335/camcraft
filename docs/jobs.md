@@ -1335,9 +1335,40 @@ orientation = { z = "-z", x = "+x" }
 - Renaming a setup in the app renames it wherever a setup starts from it;
   removing it starts those setups from fresh blocks, and the log says which.
 
-The run that carries the material from one setup to the next is not built yet:
-until it is, a run refuses a setup that sets `starts_from`, saying which
-setup's material it was not given, and never runs it from fresh blocks.
+How the material is carried:
+
+- The setup starts from its own fresh blocks with everything taken away that
+  each setup it starts from removed, the one it names and every one that one
+  starts from, each as it ran, turned into this setup's frame. Its first
+  picture in playback is that material, and every operation is planned,
+  simulated and checked against it.
+- Each setup a run starts from is run for the same machine, where it is cut
+  on that machine too; else for its own first machine.
+- The material is laid on a grid that lines up with the grid of the setup it
+  names: the same columns, turned, at that setup's spacing or a whole
+  fraction of it, so a floor that setup cut is carried exactly, not smeared
+  between columns. Where no such grid is as fine as this setup needs, or the
+  grid would grow past the most cells a stock is given, the setup keeps its
+  own grid, and what was cut is read between the earlier columns, the
+  material kept wherever any of them still had it: never less than was
+  really there.
+- What a setup removed is carried only within its own blocks and down to its
+  own floor: nothing outside them is taken away.
+- The stocks must be the same blocks in the model's place in both setups.
+  A block around models is around the models of each setup, so two setups
+  that machine other models get other blocks from it, and the run is
+  refused, naming the stock: name the models the stock is around, so it is
+  one block for both. A block's margins are in the model's heights, so a
+  setup turned over has the same block.
+- A run of a setup that sets `starts_from` without the material it starts
+  from is refused, saying which setup's it was not given; it never runs from
+  fresh blocks.
+- The setup passes CC116 only if every setup it starts from passed its own
+  checks.
+- The toolpaths do not yet know about the material taken from the other
+  side: an operation may still cut through air where an earlier setup
+  already cut, though the simulation and the checks know it is air (a rapid
+  through it is not CC106).
 
 ### Expressions
 
@@ -1878,6 +1909,7 @@ with.
 | CC113 | fail    | a grain finish cut nothing: the stock does not say which way its grain runs |
 | CC114 | fail    | a grain finish cut nothing: its steeper ground is no ring round gentler ground, saying where |
 | CC115 | fail    | adaptive clearing ended a level on a bound on its work: not to be run |
+| CC116 | fail    | the setup starts from a setup that did not pass                  |
 | CC201 | warn    | spans hit the refinement limit                                   |
 | CC202 | warn    | plunges that do not start above the surface                      |
 | CC203 | note    | spans stopped at a surface discontinuity                         |
@@ -1972,6 +2004,13 @@ work: 50,000 passes, 20,000,000 steps, or 64 passes in a row that cut
 nothing. Such a level stopped short of what it is for, and its program is
 not to be run; the check says how much the tool could reach it left, and
 where.
+
+**CC116** fails a setup that starts from what another left (`starts_from`)
+when that setup, or any setup it starts from in turn, did not pass its own
+checks. The setup still runs and can be played back, but it is planned and
+checked against material that is not to be cut as it stands, so its program
+is not to be run and is not posted; the check names the setups to make pass
+first. A setup that starts from fresh blocks has no CC116.
 
 **CC112** is the check that refuses a program that cuts into the part. Along
 every move the program feeds on, as it is posted, the job's cutter shrunk all
