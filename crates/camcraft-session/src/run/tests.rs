@@ -1160,27 +1160,12 @@ fn a_bottom_from_a_top_that_failed_fails_cc116() {
     assert!(matches!(gate(&bottom, false), Err(SessionError::Refused)));
 }
 
-/// The two-sided fixture's bottom setup measured, starting from what its top
-/// left and from a fresh block: what each operation removes, how far its fed
-/// moves go through material and through air, its rapids and lifts, its time
-/// at the feeds asked, every check that is not a pass, and how long the run
-/// took. Where `CAMCRAFT_MEASURE_OUT` names a folder, each operation's moves,
-/// each marked in material or not, and each setup's material before and
-/// after, are written there, for a picture. By hand, in a release build:
-/// `cargo test --release -p camcraft-session --lib
-/// run::tests::two_sides_measured -- --ignored --nocapture`.
-#[test]
-#[ignore = "by hand: a measurement (scripts/by-hand.txt)"]
-fn two_sides_measured() {
-    use std::fmt::Write as _;
+/// The two-sided fixture, its top setup run, its bottom run from what the
+/// top left, and the bottom run again from a fresh block, as the fixture
+/// with `starts_from` taken out has it; each with how long its run took, in
+/// seconds. The job, and the job without the key.
+fn two_sides_runs() -> (Job, Job, [(Ran, f64); 3]) {
     use std::time::Instant;
-
-    use camcraft_core::load::sense::seconds_of;
-    use camcraft_core::path::simadapt::sim_move;
-    use camcraft_core::path::toolpath::MoveRole;
-    use camcraft_core::run::replay::Replay;
-    use camcraft_sim::stock::Stock;
-    use glam::DVec3;
 
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/jobs/two-sides.camcraft");
     let job = crate::read_job(&file).unwrap();
@@ -1190,9 +1175,10 @@ fn two_sides_measured() {
         .install(|| crate::load_models(&job, &dir, &[0, 1]))
         .unwrap();
     let models = crate::models_of(&loaded);
-    let out = std::env::var_os("CAMCRAFT_MEASURE_OUT").map(std::path::PathBuf::from);
     let run = |job: &Job, index: usize, from: &[&Ran]| {
         let control = Control::new(job.setups[index].operations.len());
+        // Read what each tool meets, as the app and `--chips` do.
+        control.read_chips();
         let t = Instant::now();
         let ran = run_setup_from(
             job,
@@ -1207,11 +1193,38 @@ fn two_sides_measured() {
         .unwrap();
         (ran, t.elapsed().as_secs_f64())
     };
-    let (top, top_s) = run(&job, 0, &[]);
-    let (carried, carried_s) = run(&job, 1, &[&top]);
+    let top = run(&job, 0, &[]);
+    let carried = run(&job, 1, &[&top.0]);
     let mut off = job.clone();
     off.setups[1].starts_from = None;
-    let (fresh, fresh_s) = run(&off, 1, &[]);
+    let fresh = run(&off, 1, &[]);
+    (job, off, [top, carried, fresh])
+}
+
+/// The two-sided fixture's top setup and its bottom setup measured, the
+/// bottom starting from what the top left and from a fresh block, by the
+/// measures the checks and the app read from what each tool met
+/// (`crate::sense::sense_of`, decision 0058): what each operation removes,
+/// how far its fed moves go through material and through air, its entries
+/// and those that took less than the tool's own body, its lifts and those
+/// that could have stayed down; with its rapids, its moves up at rapid, its
+/// time at the feeds asked, every check that is not a pass, and how long the
+/// run took. Where `CAMCRAFT_MEASURE_OUT` names a folder, each operation's
+/// moves, each marked in material where its tool met any, and each setup's
+/// material before and after, are written there, for a picture. By hand, in
+/// a release build: `cargo test --release -p camcraft-session --lib
+/// run::tests::two_sides_measured -- --ignored --nocapture`.
+#[test]
+#[ignore = "by hand: a measurement (scripts/by-hand.txt)"]
+fn two_sides_measured() {
+    use std::fmt::Write as _;
+
+    use camcraft_core::load::sense::{Kind, seconds_of};
+    use camcraft_core::path::toolpath::MoveRole;
+    use camcraft_sim::stock::Stock;
+
+    let (job, off, [(top, top_s), (carried, carried_s), (fresh, fresh_s)]) = two_sides_runs();
+    let out = std::env::var_os("CAMCRAFT_MEASURE_OUT").map(std::path::PathBuf::from);
 
     // A stock's tops and how much material each column holds, every
     // `stride`th column, as text: `nx ny x0 y0 step`, then a line a row.
@@ -1251,37 +1264,22 @@ fn two_sides_measured() {
             ran.result.keyframes[0].pitch(),
             ran.result.started_from
         );
-        let replay = Replay::new(job, &job.setups[index], &ran.result).unwrap();
         let (mut all_in, mut all_air, mut all_removed) = (0.0, 0.0, 0.0);
         for (k, op) in ran.result.operations.iter().enumerate() {
-            let mut stock = ran.result.keyframes[k].unpack().unwrap();
-            let (mut fed_in, mut fed_air, mut rapid_mm) = (0.0, 0.0, 0.0);
-            let (mut rapids, mut lifts, mut air_runs) = (0_usize, 0_usize, 0_usize);
-            let mut was_air = false;
+            let spec = &job.setups[index].operations[k];
+            let sense = crate::sense::sense_of(op, spec, None)
+                .expect("the run reads what each tool meets");
+            let met = op.engagement.as_deref().unwrap();
+            let air: f64 = sense.air.iter().map(|&(_, mm)| mm).sum();
+            let (mut fed, mut rapids, mut rapid_mm, mut ups) = (0.0, 0_usize, 0.0, 0_usize);
             let mut rows = String::from("x0,y0,z0,x1,y1,z1,role,in\n");
-            let mut from: Option<DVec3> = None;
-            for (i, m) in op.path.moves().iter().enumerate() {
-                let met = replay.advance(&mut stock, k, i, i + 1).is_some();
+            for (i, (from, m)) in op.path.steps().enumerate() {
                 let Some(f) = from else {
-                    from = Some(m.to);
                     continue;
                 };
-                let mut len = 0.0;
-                let mut at = f;
-                for p in sim_move(m).chords(f, 0.01) {
-                    len += at.distance(p);
-                    at = p;
-                }
-                let fed = !matches!(m.role, MoveRole::Rapid | MoveRole::Link);
-                if fed && met {
-                    fed_in += len;
-                    was_air = false;
-                } else if fed {
-                    fed_air += len;
-                    if !was_air {
-                        air_runs += 1;
-                    }
-                    was_air = true;
+                let len = m.length(f);
+                if Kind::of(m).is_some() {
+                    fed += len;
                 } else {
                     rapids += 1;
                     rapid_mm += len;
@@ -1289,7 +1287,7 @@ fn two_sides_measured() {
                 if matches!(m.role, MoveRole::Rapid | MoveRole::Link | MoveRole::Retract)
                     && m.to.z > f.z + 1e-9
                 {
-                    lifts += 1;
+                    ups += 1;
                 }
                 let _ = writeln!(
                     rows,
@@ -1301,24 +1299,27 @@ fn two_sides_measured() {
                     m.to.y,
                     m.to.z,
                     m.role,
-                    u8::from(met)
+                    u8::from(met.met(i).engaged())
                 );
-                from = Some(m.to);
             }
             let seconds: f64 = seconds_of(&op.path, None).iter().sum();
             println!(
-                "  {}: removed {:.0} mm3; fed {:.0} mm in material, {:.0} mm in air \
-                 ({:.1} %) in {air_runs} runs; {rapids} rapids, {rapid_mm:.0} mm; \
-                 {lifts} lifts; {:.0} s at the feeds asked",
+                "  {}: removed {:.0} mm3; fed {:.0} mm in material, {air:.0} mm in air \
+                 ({:.1} %); {} entries, {} took less than the tool; {} lifts, {} could \
+                 have stayed down; {rapids} rapids, {rapid_mm:.0} mm; {ups} moves up at \
+                 rapid; {:.0} s at the feeds asked",
                 op.name,
                 op.sim.removed_mm3,
-                fed_in,
-                fed_air,
-                100.0 * fed_air / (fed_in + fed_air).max(1e-9),
+                fed - air,
+                100.0 * air / fed.max(1e-9),
+                sense.entries.len(),
+                sense.starved().count(),
+                sense.lifts.len(),
+                sense.needless().count(),
                 seconds
             );
-            all_in += fed_in;
-            all_air += fed_air;
+            all_in += fed - air;
+            all_air += air;
             all_removed += op.sim.removed_mm3;
             if let Some(out) = &out {
                 let path = out.join(format!("{name}-{k}-{}.csv", op.name.replace(' ', "_")));
@@ -1346,6 +1347,61 @@ fn two_sides_measured() {
             let last = ran.result.keyframes.last().unwrap().unpack().unwrap();
             std::fs::write(out.join(format!("{name}-start.txt")), field(&first)).unwrap();
             std::fs::write(out.join(format!("{name}-end.txt")), field(&last)).unwrap();
+        }
+    }
+}
+
+/// How long reading what each tool meets takes, on the two-sided fixture's
+/// top setup, which starts from a fresh block, and on its bottom, carried
+/// from what the top left: each operation's path swept from the material
+/// before it, alone and with the reading, in turn, seven rounds; the best,
+/// the median and the worst of each, in seconds. By hand, in a release
+/// build: `cargo test --release -p camcraft-session --lib
+/// run::tests::two_sides_reading_timed -- --ignored --nocapture`.
+#[test]
+#[ignore = "by hand: a timing (scripts/by-hand.txt)"]
+fn two_sides_reading_timed() {
+    use std::time::Instant;
+
+    use camcraft_core::load::{Reading, Recorder};
+    use camcraft_core::path::simadapt::sim_moves;
+    use camcraft_core::run::cutting_tool;
+
+    let (job, _, [(top, _), (carried, _), _]) = two_sides_runs();
+    let spread = |mut t: Vec<f64>| {
+        t.sort_by(f64::total_cmp);
+        let at = |k: usize| t.get(k).copied().unwrap_or(f64::NAN);
+        format!("{:.4} {:.4} {:.4}", at(0), at(t.len() / 2), at(t.len() - 1))
+    };
+    for (name, index, ran) in [("top", 0, &top), ("bottom-carried", 1, &carried)] {
+        for (k, op) in ran.result.operations.iter().enumerate() {
+            let spec = &job.setups[index].operations[k];
+            let tool = cutting_tool(&job, spec).unwrap();
+            let flutes = job.tool_for(spec).and_then(|t| t.flutes);
+            let start = ran.result.keyframes[k].unpack().unwrap();
+            let moves = sim_moves(&op.path);
+            let (mut alone, mut read) = (Vec::new(), Vec::new());
+            for _ in 0..7 {
+                let mut stock = start.clone();
+                let t = Instant::now();
+                stock.apply(&moves, &tool);
+                alone.push(t.elapsed().as_secs_f64());
+                let mut stock = start.clone();
+                let t = Instant::now();
+                let mut recorder = Recorder::new(tool.base(), flutes, &stock).unwrap();
+                {
+                    let mut reading = Reading::new(Some(&mut recorder), op.path.moves(), 0);
+                    stock.apply_watched(&moves, &tool, &mut reading);
+                }
+                std::hint::black_box(recorder.finish());
+                read.push(t.elapsed().as_secs_f64());
+            }
+            println!(
+                "{name} {}: swept alone {}; with the reading {} (best, median, worst, s)",
+                op.name,
+                spread(alone),
+                spread(read)
+            );
         }
     }
 }
