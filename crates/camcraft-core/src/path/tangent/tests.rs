@@ -1,7 +1,7 @@
 use super::*;
-use crate::fixture::cut_through;
 use crate::path::fit::fit_arcs;
 use crate::path::toolpath::{Move, MoveKind};
+use crate::testing::cut_through;
 use glam::dvec3;
 
 const TOLERANCE: f64 = 0.01;
@@ -307,7 +307,7 @@ fn the_same_path_is_fitted_the_same() {
 /// nothing make.
 #[test]
 fn a_pass_fitted_keeps_what_it_is() {
-    use crate::fixture::{all_told, facts_of, linked_through, told_each};
+    use crate::testing::{all_told, facts_of, linked_through, told_each};
     let ring = |r: f64, z: f64| {
         along(
             |u| DVec2::from_angle(u) * r,

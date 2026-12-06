@@ -3,8 +3,8 @@
 
 use super::*;
 use crate::cutter::assembly::PieceKind;
-use crate::fixture::JOB;
 use crate::job::{HolderMode, HolderSegment, NcProgram, OutputSetup};
+use crate::testing::JOB;
 use camcraft_geom::synthetic;
 use camcraft_geom::topology::Body;
 

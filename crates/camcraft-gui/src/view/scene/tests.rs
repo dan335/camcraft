@@ -49,7 +49,12 @@ fn scene() -> (Job, SetupResult, Scene) {
     RUN.get_or_init(|| {
         let job: Job = toml::from_str(JOB).unwrap();
         let ran = run_setup_zero(&job, &repo(""));
-        let scene = Scene::build(&job, &job.setups[0], job.first_machine(0), &ran.result);
+        let scene = Scene::build(
+            &job,
+            &job.setups[0],
+            job.first_machine(0),
+            (&ran.result, &ran.prepared.fixtures),
+        );
         (job, ran.result, scene)
     })
     .clone()
@@ -204,7 +209,7 @@ fn machining_time_is_the_machines_where_it_says_how_it_moves() {
         setups: vec![camcraft_core::job::OutputSetup::new("top")],
         ..camcraft_core::job::NcProgram::new("router", "masso")
     });
-    let timed = Scene::build(&job, &job.setups[0], job.first_machine(0), &result);
+    let timed = Scene::build(&job, &job.setups[0], job.first_machine(0), (&result, &[]));
     assert_eq!(timed.segments.len(), plain.segments.len());
     assert_eq!(timed.machine.as_deref(), Some("router"));
     let planned: Vec<_> = result
@@ -302,7 +307,12 @@ fn shares_after(line: &str, after: &str) -> [f64; 3] {
 fn each_move_keeps_its_chips_as_the_report_says_them() {
     let job: Job = toml::from_str(JOB_CHIPS).unwrap();
     let ran = run_setup_zero(&job, &repo(""));
-    let scene = Scene::build(&job, &job.setups[0], job.first_machine(0), &ran.result);
+    let scene = Scene::build(
+        &job,
+        &job.setups[0],
+        job.first_machine(0),
+        (&ran.result, &ran.prepared.fixtures),
+    );
     let motion = job.machines["router"].motion.unwrap();
     for (i, op) in ran.result.operations.iter().enumerate() {
         let span = &scene.ops[i];
@@ -387,7 +397,7 @@ fn a_run_not_read_keeps_nothing_of_it() {
     for op in &mut result.operations {
         op.engagement = None;
     }
-    let unread = Scene::build(&job, &job.setups[0], job.first_machine(0), &result);
+    let unread = Scene::build(&job, &job.setups[0], job.first_machine(0), (&result, &[]));
     assert!(
         unread
             .segments

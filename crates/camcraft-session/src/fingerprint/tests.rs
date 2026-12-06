@@ -239,6 +239,74 @@ fn a_setup_is_fingerprinted_with_the_setups_it_starts_from() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A setup's fixtures decide its fingerprint, the file of a model one is
+/// among them: each added, moved or its file changed changes it. A setup
+/// without any has the fingerprint it had before fixtures, held in
+/// [`an_unchanged_job_keeps_its_fingerprint`].
+#[test]
+fn a_setup_is_fingerprinted_with_its_fixtures() {
+    use camcraft_core::job::{
+        FIXTURE_CLEARANCE, FixtureDef, FixturePlace, FixtureShape, Height, HeightRef,
+    };
+    let dir = scratch("fixtures");
+    let job = job_in(&dir);
+    let first = of(&job, &dir);
+
+    let mut clamped = job.clone();
+    clamped.setups[0].fixtures.push(FixtureDef {
+        name: "clamp".into(),
+        shape: FixtureShape::Box {
+            size: [40.0, 25.0],
+            angle: 0.0,
+            x: FixturePlace::Min { offset: -10.0 },
+            y: FixturePlace::Center {},
+            top: Height {
+                reference: HeightRef::StockTop,
+                offset: 18.0,
+            },
+        },
+        clearance: FIXTURE_CLEARANCE,
+    });
+    clamped.validate().unwrap();
+    let clamp = of(&clamped, &dir);
+    assert_ne!(clamp, first, "a clamp added");
+    let mut moved = clamped.clone();
+    if let FixtureShape::Box { x, .. } = &mut moved.setups[0].fixtures[0].shape {
+        *x = FixturePlace::Min { offset: -12.0 };
+    }
+    assert_ne!(of(&moved, &dir), clamp, "the clamp moved");
+    let mut wider = clamped.clone();
+    wider.setups[0].fixtures[0].clearance = 8.0;
+    assert_ne!(of(&wider, &dir), clamp, "its clearance");
+
+    // A vise made of a model file: what the file says decides it too.
+    std::fs::write(dir.join("vise.stl"), b"solid vise\nendsolid vise\n").unwrap();
+    let mut vised = clamped.clone();
+    let mut vise = vised.models[0].clone();
+    vise.name = "vise".into();
+    vise.path = "vise.stl".into();
+    vised.models.push(vise);
+    vised.setups[0].fixtures.push(FixtureDef {
+        name: "vise".into(),
+        shape: FixtureShape::Model {
+            model: "vise".into(),
+        },
+        clearance: FIXTURE_CLEARANCE,
+    });
+    vised.validate().unwrap();
+    let held = of(&vised, &dir);
+    assert_ne!(held, clamp, "a vise added");
+    std::fs::write(dir.join("vise.stl"), b"solid vise\n\nendsolid vise\n").unwrap();
+    assert_ne!(of(&vised, &dir), held, "the vise's file changed");
+
+    // Taken away again, the setup is as it was.
+    let mut bare = vised.clone();
+    bare.setups[0].fixtures.clear();
+    bare.models.retain(|m| m.name != "vise");
+    assert_eq!(of(&bare, &dir), first);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// An NC program is not output until it is recorded as posted, current
 /// while what it writes is unchanged, out of date when that changes, naming
 /// the setup, and current again when the change is undone.

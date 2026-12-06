@@ -882,7 +882,7 @@ impl App {
             .show(ui, |ui| properties::show(ui, doc, m, picks, &libs))
             .inner;
         self.operation_tab = panel.operation_tab;
-        if self.picking.light_model(id, panel.lit) {
+        if self.picking.light_model(id, panel.lit) | self.picking.light_fixture(id, panel.fixture) {
             ctx.request_repaint();
         }
         match asked {

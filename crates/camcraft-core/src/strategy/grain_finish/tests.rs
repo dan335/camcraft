@@ -1,8 +1,8 @@
 use super::*;
 use crate::cutter::dropcutter::DropCutter;
 use crate::cutter::surfaces::PartSurfaces;
-use crate::fixture::{ball, disc};
 use crate::path::toolpath::MoveRole;
+use crate::testing::{ball, disc};
 use camcraft_geom::mesh::TriMesh;
 use glam::{DVec3, dvec2, dvec3};
 

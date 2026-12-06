@@ -22,7 +22,12 @@ fn start(doc: &mut Document, name: &str) -> u64 {
 
 fn ran_zero(job: &Job, dir: &Path) -> Result<(Ran, Scene), SessionError> {
     let ran = crate::test_jobs::run_setup_zero(job, dir);
-    let scene = Scene::build(job, &job.setups[0], job.first_machine(0), &ran.result);
+    let scene = Scene::build(
+        job,
+        &job.setups[0],
+        job.first_machine(0),
+        (&ran.result, &ran.prepared.fixtures),
+    );
     Ok((ran, scene))
 }
 
@@ -1162,7 +1167,7 @@ fn a_material_changed_reads_the_run_again_keeping_every_path() {
         &doc.job,
         &doc.job.setups[0],
         doc.job.first_machine(0),
-        &ran.result,
+        (&ran.result, &ran.prepared.fixtures),
     );
     doc.finished(seq, Ok((ran, scene)));
     assert_ne!(doc.status("top"), Status::Stale);
@@ -1247,7 +1252,7 @@ fn the_grain_turned_lays_a_grain_finish_again() {
         &doc.job,
         &doc.job.setups[0],
         doc.job.first_machine(0),
-        &ran.result,
+        (&ran.result, &ran.prepared.fixtures),
     );
     doc.finished(seq, Ok((ran, scene)));
     assert_ne!(doc.status("top"), Status::Stale);
@@ -1965,7 +1970,7 @@ fn a_scene_cut_back_is_the_one_built_for_what_is_left() {
         super::setup_state::keep_first(&mut cut, kept);
         let mut result = ran.result.clone();
         result.operations.truncate(kept);
-        let built = Scene::build(job, &job.setups[0], job.first_machine(0), &result);
+        let built = Scene::build(job, &job.setups[0], job.first_machine(0), (&result, &[]));
         assert_eq!(cut.segments, built.segments, "{kept} kept");
         assert_eq!(cut.steep, built.steep, "{kept} kept");
         assert_eq!(cut.role_counts, built.role_counts, "{kept} kept");
@@ -2127,7 +2132,7 @@ fn what_a_run_has_made_so_far_shows_at_once() {
         &doc.job,
         &doc.job.setups[0],
         doc.job.first_machine(0),
-        &first.result,
+        (&first.result, &first.prepared.fixtures),
     );
     doc.so_far(seq, first, scene);
     assert_eq!(doc.status("top"), Status::Running);

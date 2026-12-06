@@ -10,8 +10,8 @@ use std::time::Instant;
 use camcraft_core::arrange::Stand;
 use camcraft_core::control::{Control, share};
 use camcraft_core::job::{
-    Grain, Job, JobError, Machine, ModelDef, Operation, Origin, Setup, StockDef, StockSpec,
-    ToolSpec,
+    FixtureDef, Grain, Job, JobError, Machine, ModelDef, Operation, Origin, Setup, StockDef,
+    StockSpec, ToolSpec,
 };
 use camcraft_core::run::{
     Kept, Made, OperationResult, Plan, Stage, grain_shapes, machine_shapes, reaches_passes,
@@ -359,6 +359,7 @@ impl SetupInputs {
                 &self.setup.orientation,
                 &self.setup.origin,
             ),
+            fixtures: &self.setup.fixtures,
             stocks: self.stocks.iter().map(shape).collect(),
             models: self
                 .models
@@ -382,16 +383,18 @@ impl SetupInputs {
 
 /// What shapes a setup's cuts, as against what is only posted with them: the
 /// tolerance; which models and stocks it has, how the part sits and where its
-/// work zero is; and the stocks' names and shapes and the models themselves,
-/// each model as loaded and where its copies stand. Every operation's passes
-/// are worked out from these. What a stock is made of shapes none of them,
-/// only what is read of them ([`SetupInputs::material_is_now`]); the machine
-/// shapes only the operations it can change, and those after them
+/// work zero is; its fixtures, which every operation keeps clear of; and the
+/// stocks' names and shapes and the models themselves, each model as loaded
+/// and where its copies stand. Every operation's passes are worked out from
+/// these. What a stock is made of shapes none of them, only what is read of
+/// them ([`SetupInputs::material_is_now`]); the machine shapes only the
+/// operations it can change, and those after them
 /// ([`SetupInputs::op_is_now`]).
 #[derive(PartialEq)]
 struct Cut<'a> {
     tolerance: u64,
     setup: (&'a [String], &'a [String], &'a Orientation, &'a Origin),
+    fixtures: &'a [FixtureDef],
     stocks: Vec<(&'a str, &'a StockSpec)>,
     models: Vec<ModelCut<'a>>,
 }
@@ -414,6 +417,7 @@ impl<'a> Cut<'a> {
                 &setup.orientation,
                 &setup.origin,
             ),
+            fixtures: &setup.fixtures,
             stocks: setup
                 .stocks
                 .iter()
@@ -532,6 +536,8 @@ fn same_but_operations(a: &Setup, b: &Setup) -> bool {
         origin,
         // What they come to is in the origin, compared.
         expressions: _,
+        // Laid out with the part, and every operation keeps clear of them.
+        fixtures,
         operations: _,
     } = a;
     *name == b.name
@@ -540,6 +546,7 @@ fn same_but_operations(a: &Setup, b: &Setup) -> bool {
         && *starts_from == b.starts_from
         && *orientation == b.orientation
         && *origin == b.origin
+        && *fixtures == b.fixtures
 }
 
 /// Where an operation stands, for the tree.
@@ -1928,7 +1935,9 @@ fn grain_lines(b: &Aabb, dir: DVec2) -> Vec<(DVec3, DVec3)> {
 }
 
 /// The stock's edges, its grain on its underside where `grain` says which way it
-/// runs in the setup's level, and the work zero's axes, sized to the part:
+/// runs in the setup's level, each fixture's clearance round it at its top
+/// ([`crate::view::fixtures::clearance_lines`]), and the work zero's axes,
+/// sized to the part:
 /// not the axes where the work zero was not `found`, and the part is drawn
 /// from the model's own zero instead.
 fn outline(p: &Prepared, found: bool, grain: Option<DVec2>) -> Vec<Outline> {
@@ -1947,7 +1956,14 @@ fn outline(p: &Prepared, found: bool, grain: Option<DVec2>) -> Vec<Outline> {
                 kind: OutlineKind::Grain,
             })
     });
-    let mut out: Vec<Outline> = edges.chain(grained).collect();
+    let clear = crate::view::fixtures::clearance_lines(&p.fixtures)
+        .into_iter()
+        .map(|(a, b)| Outline {
+            a,
+            b,
+            kind: OutlineKind::Fixture,
+        });
+    let mut out: Vec<Outline> = edges.chain(grained).chain(clear).collect();
     if !found {
         return out;
     }

@@ -7,6 +7,7 @@ use glam::{DVec2, DVec3};
 use super::LinkError;
 use crate::is_positive;
 use crate::must::{AT_LEAST_ZERO, FINITE};
+use crate::path::toolpath::Move;
 
 /// How high the tool must be to cross safely.
 pub trait Clearance {
@@ -23,6 +24,16 @@ pub trait Clearance {
     /// rest clear, so by default it does.
     fn keeps_clear(&self, from: DVec3, way: &[DVec3]) -> bool {
         let _ = (from, way);
+        true
+    }
+
+    /// Whether the tool keeps clear of what the clearance knows of beyond the
+    /// part and the material, a setup's fixtures, going from `from` along
+    /// `moves`, arcs as they are: asked of a lead, a helix, a ramp and a
+    /// link that stays down, each before it is made. Nothing is in the way
+    /// unless the clearance knows of something, so by default it does.
+    fn keeps_off(&self, from: DVec3, moves: &[Move]) -> bool {
+        let _ = (from, moves);
         true
     }
 

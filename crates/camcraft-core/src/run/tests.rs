@@ -2,9 +2,9 @@ use std::sync::LazyLock;
 
 use super::pitch::{CELLS_PER_TOOL, FINEST_PITCH, MAX_SIM_CELLS};
 use super::*;
-use crate::fixture::JOB;
 use crate::job::{Boundary, Height, HeightRef, Outline, StrategySpec};
 use crate::setup::PrepareError;
+use crate::testing::JOB;
 use camcraft_geom::synthetic;
 use camcraft_geom::topology::Body;
 use glam::{DVec2, DVec3, dvec2};
@@ -149,8 +149,8 @@ fn results_carry_what_the_run_reported() {
 /// or open, no side said.
 #[test]
 fn what_a_pass_is_comes_through_to_the_path() {
-    use crate::fixture::facts_of;
     use crate::path::toolpath::Lay;
+    use crate::testing::facts_of;
     let result = dome_run();
     let [rough, finish] = result.operations.as_slice() else {
         panic!("expected two operations");

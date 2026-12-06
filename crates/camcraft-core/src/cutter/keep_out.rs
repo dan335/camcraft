@@ -96,13 +96,13 @@
 
 mod exact;
 
-use glam::DVec3;
+use glam::{DVec2, DVec3};
 
 use crate::cutter::allowance::{Allowance, EffectiveTool};
 use crate::cutter::contact::{APART, Contact, Holder, Kind, side_contact};
-use crate::cutter::dropcutter::DropTest;
+use crate::cutter::dropcutter::{DropCutter, DropTest};
 use crate::cutter::surfaces::{Seat, by_an_edge};
-use crate::cutter::tool::ToolProfile;
+use crate::cutter::tool::{ToolError, ToolProfile};
 use crate::path::toolpath::{Move, MoveKind};
 use exact::{Faces, Found};
 
@@ -126,6 +126,20 @@ impl Verdict {
     pub fn clear(&self) -> bool {
         self.deepest.is_none()
     }
+}
+
+/// One convex piece of a tool made of several, as it meets a mesh
+/// ([`KeepOut::of_pieces`]): a cutter's grown tip, its flank or its rim, or
+/// a cylinder of its shank or holder.
+#[derive(Debug, Clone)]
+pub struct Piece<'s> {
+    /// The mesh it meets.
+    pub cutter: DropCutter<'s>,
+    /// Its shape, as a tool of its own.
+    pub tool: EffectiveTool,
+    /// How far its own tip is above the whole tool's, in millimetres: its
+    /// drop taken this much lower is where the whole tool's tip would be.
+    pub above: f64,
 }
 
 /// A seat asked whether moves keep out of the part ([`KeepOut::new`]).
@@ -180,9 +194,77 @@ impl<'s> KeepOut<'s> {
         }
     }
 
+    /// A tool made of convex pieces, each over a mesh of its own, asked to
+    /// keep out of them grown by `by` all round, or shrunk where `by` is less
+    /// than nothing: `pieces(by)` gives them so grown. Along an arc its
+    /// chords stray from it by a share of `slack`, and the pieces are grown
+    /// that much more for them (the module's docs, "Along an arc"). What is
+    /// in anywhere along a move is in where any piece is, and as deep as the
+    /// deepest: each piece is asked as the one tool of [`KeepOut::new`] is,
+    /// exactly along a straight move, so the whole is.
+    pub fn of_pieces(
+        pieces: impl Fn(f64) -> Result<Vec<Piece<'s>>, ToolError>,
+        by: f64,
+        slack: f64,
+    ) -> Result<Self, ToolError> {
+        let faces = |by: f64| -> Result<Vec<Faces<'s>>, ToolError> {
+            Ok(pieces(by)?
+                .into_iter()
+                .map(|p| Faces {
+                    cutter: p.cutter,
+                    tool: p.tool,
+                    lower: p.above,
+                })
+                .collect())
+        };
+        Ok(Self {
+            full: faces(by)?,
+            arcs: ARC_SHARES
+                .iter()
+                .map(|share| Ok((slack / share, faces(by + slack / share)?)))
+                .collect::<Result<_, ToolError>>()?,
+            slack,
+        })
+    }
+
     /// The slack it keeps the tool out to.
     pub fn slack(&self) -> f64 {
         self.slack
+    }
+
+    /// How far above `p` the tool's tip comes to rest dropped at `p`, at
+    /// worst, where that is above it by more than rounding: how far the tool
+    /// with its tip at `p` is in.
+    pub fn in_at(&self, p: DVec3) -> Option<f64> {
+        let over = self
+            .full
+            .iter()
+            .filter_map(|f| Some(f.cutter.drop_at(&f.tool, p.x, p.y)? - f.lower - p.z))
+            .reduce(f64::max)?;
+        (over > exact::ROUNDING).then_some(over)
+    }
+
+    /// The highest the tool's tip comes to rest dropped anywhere along the
+    /// straight line from `a` to `b` seen from above, to rounding: the
+    /// lowest a move across along it, level, keeps out. `None` where it
+    /// comes to rest on nothing along it. Asked as how far a level move along
+    /// it below everything goes in, so exactly.
+    pub fn highest_along(&self, a: DVec2, b: DVec2) -> Option<f64> {
+        // Below where any piece could come to rest on anything: under its
+        // lowest triangle by the piece's whole height at its rim, and by what
+        // it is held off by and set above the tip.
+        let below = self
+            .full
+            .iter()
+            .filter_map(|f| {
+                let low = f.cutter.mesh().bounds()?.min.z;
+                let rim = f.tool.height_at(f.tool.max_radius()).unwrap_or(0.0);
+                Some(low - rim - f.tool.above_contact().abs() - f.lower.abs())
+            })
+            .reduce(f64::min)?
+            - 1.0;
+        let found = exact::into(&self.full, (a.extend(below), b.extend(below)), false);
+        found.deepest.map(|(over, _)| below + over)
     }
 
     /// The straight move from `a` to `b`.

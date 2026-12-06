@@ -14,6 +14,7 @@ use crate::cutter::allowance::{Allowance, EffectiveTool};
 use crate::cutter::assembly::{Assembly, Body};
 use crate::cutter::surfaces::{PartSurfaces, Seat};
 use crate::cutter::tool::{ToolError, ToolProfile};
+use crate::fixtures::{ClearOfFixtures, Fixtures};
 use crate::job::{
     Compensation, ContourOrder, CutDirection, Depths, Entry, FaceDirection, HeightContext,
     HolderMode, Job, Links, Machine, Operation, PassOrder, Picks, ProjectDirection,
@@ -59,7 +60,7 @@ use crate::strategy::pocket_clearing::{ClearingParams, pocket_clearing};
 use crate::strategy::project::{ProjectCurvesParams, project_curves};
 use crate::strategy::projected::{Curve, ProjectParams, ProjectReport, project};
 use crate::strategy::ramp::{RampParams, ramp};
-use crate::strategy::reach::LevelReach;
+use crate::strategy::reach::{LevelReach, PieceReach};
 use crate::strategy::round::{Round, RoundReport};
 use crate::strategy::scallop::{ScallopParams, scallop_finish};
 use crate::strategy::slope::steep_ground;
@@ -140,6 +141,11 @@ pub(super) struct Work<'a> {
     ///
     /// [decision 0079]: ../../../../docs/decisions/0079-material-beneath-the-top.md
     pub(super) carried: Option<&'a Arc<Stock>>,
+    /// The setup's fixtures, which its moves between cuts keep clear of
+    /// ([decision 0080]): none where it has none.
+    ///
+    /// [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
+    pub(super) fixtures: &'a Fixtures,
 }
 
 /// Whether the machine an operation is generated for can change its moves,
@@ -283,6 +289,32 @@ impl<'a> Work<'a> {
             Some(body) => reach.with_body(&body.cylinders(self.job.tolerance), slack),
             None => reach,
         }
+    }
+
+    /// The rest of its tool as it keeps every fixture's clearance: its shank
+    /// and what holds it, as the operation's moves may read the machine
+    /// ([`Work::machine`]), grown by nothing, the clearance being the
+    /// fixture's.
+    fn fixture_body(&self) -> Body {
+        Assembly::of(self.spec, self.machine()).body(0.0, 0.0)
+    }
+
+    /// Where at a level its tool may not be for the setup's fixtures, the
+    /// whole tool kept all of each clearance from it ([decision 0080]); none
+    /// where it has none.
+    ///
+    /// [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
+    fn fixtures_reach(&self) -> Result<Option<PieceReach<'a>>, RunError> {
+        self.fixtures
+            .reach(self.tool.base(), &self.fixture_body(), self.job.tolerance)
+            .map_err(in_op(self.op))
+    }
+
+    /// `reach`, kept out of the setup's fixtures too, which a strategy that
+    /// clears by levels plans round as it plans round the part, while what
+    /// it reads of the part sees nothing of them.
+    fn round_fixtures(&self, reach: LevelReach<'a>) -> Result<LevelReach<'a>, RunError> {
+        Ok(reach.with_fixtures(self.fixtures_reach()?))
     }
 
     /// Whether its tool's spindle turns clockwise, seen from above: a pass
@@ -1071,8 +1103,15 @@ pub(super) fn cut_operation(
     // than it will stand, so they are safe whatever the operation cuts first.
     // Between cuts, the safe distance over it, the least it lifts;
     // with a full one, the retract height or higher. The clearance height is
-    // where the tool arrives and leaves.
+    // where the tool arrives and leaves: no lower than every fixture's top
+    // and its clearance, where the setup has any, since where the tool comes
+    // from to the first move, goes to after the last and crosses at between
+    // tool changes is not known.
     let clearance_z = op.heights.clearance.resolve(ctx);
+    let arrive_z = work
+        .fixtures
+        .above_all()
+        .map_or(clearance_z, |z| clearance_z.max(z));
     let retract_z = op.heights.retract.resolve(ctx);
     let clearance = ClearanceField::new(stock.top().clone(), op.linking.safe_distance, clearance_z)
         .map_err(in_op(op))?;
@@ -1111,6 +1150,21 @@ pub(super) fn cut_operation(
         inner: &clearance,
         held: link_guard.as_ref().zip(stood.as_ref()),
     };
+    // And over every fixture, the whole tool kept all of each clearance
+    // from it: the cutter and the rest of it, as the operation's moves may
+    // read the machine ([`Work::machine`]).
+    let fixtures_held = if work.fixtures.is_empty() {
+        None
+    } else {
+        Some(
+            work.fixtures
+                .held(work.tool.base(), &work.fixture_body(), 0.0, tolerance)?,
+        )
+    };
+    let clearance = ClearOfFixtures {
+        inner: &clearance,
+        held: fixtures_held.as_ref(),
+    };
     let mut cutting = Cutting::new(
         stock,
         (work.tool, work.spec.flutes),
@@ -1123,7 +1177,7 @@ pub(super) fn cut_operation(
         &clearance,
         &mut cutting,
         &surface,
-        &link_params(work, clearance_z),
+        &link_params(work, arrive_z),
         watch,
     )
     .map_err(in_op(op))?;
@@ -1178,7 +1232,7 @@ pub(super) fn cut_operation(
         travel_saved,
         detail,
         links,
-        clearance_z,
+        clearance_z: arrive_z,
         steep_cut_descents: steep,
         deepest_cut_descent_mm: deepest,
         smoothing,

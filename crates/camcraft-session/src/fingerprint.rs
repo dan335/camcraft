@@ -9,11 +9,14 @@
 //!   and whether it writes a file for each setup or for each operation;
 //! - of its entry for the setup: the work offset, the name its files are
 //!   named after, and the operations it takes;
-//! - of the job: the tolerance; the setup itself, its operations up to the
-//!   last one written, since each cuts the material the next one cuts and
-//!   none after it changes it; the tools those operations name; the stocks
-//!   the setup starts from; and each model it is made from, by its file's
-//!   content, not its path or the file's date, a box by its size. Which
+//! - of the job: the tolerance; the setup itself, its fixtures among it
+//!   (written only where it has some, so a setup without is fingerprinted as
+//!   before fixtures, decision 0080), and its operations up to the last one
+//!   written, since each cuts the material the next one cuts and none after
+//!   it changes it; the tools those operations name; the stocks the setup
+//!   starts from; and each model it is made from or a fixture of it is
+//!   ([`Job::models_for`]), by its file's content, not its path or the file's
+//!   date, a box by its size. Which
 //!   library tool or machine each is (its `id`) decides nothing written and
 //!   is left out, so a job merely linked to its libraries is as it was
 //!   posted. A file's
@@ -63,6 +66,8 @@ struct Decides<'a> {
     file: &'a str,
     operations: Option<&'a [String]>,
     tolerance: f64,
+    /// The setup whole, but for its operations after the last written: its
+    /// fixtures with it, which it writes only where it has some.
     setup: Setup,
     tools: BTreeMap<&'a str, ToolSpec>,
     stocks: Vec<&'a StockDef>,

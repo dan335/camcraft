@@ -301,14 +301,27 @@ pub(crate) fn passes_at_levels(
     // found just past it.
     let near = area.offset(reach_by + params.tolerance, params.tolerance);
     let within = with_edge(area, params.tolerance);
+    // Where the setup's fixtures keep the tool out at each level: no wall to
+    // follow, only stretches of the part's walls to leave out, each pass
+    // ending where its tool's edge meets a clearance.
+    let fixtures = reach.fixtures_all(&levels)?;
 
     // Each level's passes, in parallel.
     let share = share(1, levels.len());
     let worked: Vec<Result<Level, StrategyError>> = levels
         .par_iter()
         .zip(&forbidden)
-        .map(|(&z, region)| {
+        .enumerate()
+        .map(|(i, (&z, region))| {
             params.watch.check()?;
+            let kept_out;
+            let within = match fixtures.as_ref().and_then(|f| f.get(i)) {
+                Some(kept) if !kept.is_empty() => {
+                    kept_out = crate::strategy::reach::outside(&within, kept)?;
+                    &kept_out
+                }
+                _ => &within,
+            };
             let mut level = Level::default();
             for ring in region.rings() {
                 let island = island_of(ring.points(), &footprint);

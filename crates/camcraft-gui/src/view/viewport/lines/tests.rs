@@ -129,6 +129,7 @@ fn every_line_has_a_kind_and_a_colour_of_its_own() {
         OutlineKind::Boundary,
         OutlineKind::Limit,
         OutlineKind::Channel,
+        OutlineKind::Fixture,
         OutlineKind::Ghost,
         OutlineKind::Preview,
     ];
@@ -150,7 +151,8 @@ fn every_line_has_a_kind_and_a_colour_of_its_own() {
     }
 }
 
-/// The stock's outline and the axes show as ticked, picks and planes always,
+/// The stock's outline, the axes and the fixtures' clearances show as ticked,
+/// picks and planes always,
 /// and moves by role; picks and the boundary are drawn wide.
 #[test]
 fn what_shows_is_what_is_ticked() {
@@ -159,11 +161,13 @@ fn what_shows_is_what_is_ticked() {
         roles: 0b101,
         stock: false,
         origin: true,
+        fixtures: false,
         ..View::default()
     };
     let shown = kinds_shown(&view);
     assert_eq!(shown & 0xff, 0b101);
     assert_eq!(shown & bit(OutlineKind::Stock), 0);
+    assert_eq!(shown & bit(OutlineKind::Fixture), 0);
     assert_ne!(shown & bit(OutlineKind::AxisY), 0);
     for o in [
         OutlineKind::Selected,
@@ -174,9 +178,11 @@ fn what_shows_is_what_is_ticked() {
     }
     let all = kinds_shown(&View {
         stock: true,
+        fixtures: true,
         ..view
     });
     assert_ne!(all & bit(OutlineKind::Stock), 0);
+    assert_ne!(all & bit(OutlineKind::Fixture), 0);
 
     let constants = wgsl_constants();
     // A move's width once; the stock's outline and its grain the same; the

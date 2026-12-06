@@ -99,6 +99,12 @@ impl Band {
 /// The forbidden region of one cutter against one mesh, at any level; or of
 /// one cutter grown differently against each of several, the faces of a part
 /// in their groups ([`LevelReach::grouped`]): where any of them forbids it.
+///
+/// It may also carry where the tool may not be for what is not the part, the
+/// setup's fixtures ([`LevelReach::with_fixtures`]), asked for on its own
+/// ([`LevelReach::fixtures_all`]): a strategy keeps out of it as it keeps out
+/// of the part, but nothing it reads of the part, its walls or its floors,
+/// sees it.
 #[derive(Debug)]
 pub struct LevelReach<'m> {
     /// Each mesh, with the tool as it meets it.
@@ -111,6 +117,88 @@ pub struct LevelReach<'m> {
     tolerance: f64,
     band_step: f64,
     arc_tolerance: f64,
+    /// Where the tool may not be for the setup's fixtures: none where it
+    /// has none.
+    fixtures: Option<PieceReach<'m>>,
+}
+
+/// The forbidden region of a tool made of convex pieces, each set at a height
+/// of its own above the tool's tip, against each of several meshes, each
+/// with pieces of its own: the setup's fixtures, each met by the tool grown
+/// by its clearance ([`Fixtures::reach`](crate::fixtures::Fixtures::reach)).
+///
+/// It is the part's construction ([`LevelReach`]), band by band, each piece
+/// cut into bands of its own and every band standing as a column of its
+/// radius above itself, as the drop-cutter holds every piece: so where a
+/// tool's centre may not be at a level is where the pieces dropped at that
+/// place would come to rest above its tip, which is what the check of the
+/// fixtures (CC117) asks. It overstates that by its bands and its arcs, never
+/// understates it ([`PieceReach::overstates`]).
+#[derive(Debug)]
+pub struct PieceReach<'m> {
+    against: Vec<Against<'m>>,
+    band_step: f64,
+    arc_tolerance: f64,
+}
+
+impl<'m> PieceReach<'m> {
+    /// Prepare for each of `meshes` with the pieces it meets, each a tool and
+    /// how far its own tip is above the whole tool's
+    /// ([`Piece::above`](crate::cutter::keep_out::Piece::above)), to
+    /// `tolerance`, as [`LevelReach::grouped`] takes it.
+    pub fn new(
+        meshes: impl IntoIterator<Item = (&'m TriMesh, Vec<(EffectiveTool, f64)>)>,
+        tolerance: f64,
+    ) -> Result<Self, ReachError> {
+        if !is_positive(tolerance) {
+            return Err(ReachError::Tolerance(tolerance));
+        }
+        let band_step = tolerance * 0.5;
+        let arc_tolerance = tolerance * 0.1;
+        let mut against = Vec::new();
+        for (mesh, pieces) in meshes {
+            let mut all = Vec::new();
+            for (tool, above) in pieces {
+                if !tool.is_monotonic() {
+                    return Err(ReachError::Undercutting);
+                }
+                // Its bands from where its own shape's tip is: `above` the
+                // whole tool's tip, less how far its real tip is above that.
+                let from = above - tool.tip_offset();
+                all.extend(bands(&tool, band_step)?.into_iter().map(|b| Band {
+                    height: b.height + from,
+                    ..b
+                }));
+            }
+            all.sort_by(|a, b| a.height.total_cmp(&b.height));
+            against.push(Against {
+                shadows: Shadows::new(mesh),
+                bands: all,
+                lift: 0.0,
+            });
+        }
+        Ok(Self {
+            against,
+            band_step,
+            arc_tolerance,
+        })
+    }
+
+    /// Where the tool's tip may not be at level `z`.
+    pub fn forbidden(&mut self, z: f64) -> Result<Region, ReachError> {
+        forbidden_of(&mut self.against, z, self.arc_tolerance)
+    }
+
+    /// Where the tool's tip may not be at each of `levels`, in their order.
+    pub fn forbidden_all(&mut self, levels: &[f64]) -> Result<Vec<Region>, ReachError> {
+        forbidden_all_of(&mut self.against, levels, self.arc_tolerance)
+    }
+
+    /// The most the region may overstate the true one by: its bands, and the
+    /// arcs it is drawn to, either side.
+    pub fn overstates(&self) -> f64 {
+        self.band_step + 2.0 * self.arc_tolerance
+    }
 }
 
 /// One mesh, and the tool's bands as they meet it.
@@ -172,7 +260,26 @@ impl<'m> LevelReach<'m> {
             tolerance,
             band_step,
             arc_tolerance,
+            fixtures: None,
         })
+    }
+
+    /// Kept out of the setup's fixtures too, as `fixtures` holds them; none
+    /// where it is none. Nothing [`forbidden`](Self::forbidden) gives changes:
+    /// a strategy asks for them on their own
+    /// ([`fixtures_all`](Self::fixtures_all)) and keeps out of both.
+    pub fn with_fixtures(mut self, fixtures: Option<PieceReach<'m>>) -> Self {
+        self.fixtures = fixtures;
+        self
+    }
+
+    /// Where the tool tip may not be at each of `levels`, in their order, for
+    /// the setup's fixtures: `None` where it keeps out of none.
+    pub fn fixtures_all(&mut self, levels: &[f64]) -> Result<Option<Vec<Region>>, ReachError> {
+        self.fixtures
+            .as_mut()
+            .map(|f| f.forbidden_all(levels))
+            .transpose()
     }
 
     /// Kept off the part by the rest of the tool too: `cylinders`, each a
@@ -209,43 +316,14 @@ impl<'m> LevelReach<'m> {
     ///
     /// Asking for levels from the top down is cheapest; see [`Shadows`].
     pub fn forbidden(&mut self, z: f64) -> Result<Region, ReachError> {
-        let arc = self.arc_tolerance;
-        match self.against.as_mut_slice() {
-            [one] => one.forbidden(z, arc),
-            many => {
-                let each = many
-                    .iter_mut()
-                    .map(|a| a.forbidden(z, arc))
-                    .collect::<Result<Vec<Region>, ReachError>>()?;
-                Ok(Region::union_all(&each)?)
-            }
-        }
+        forbidden_of(&mut self.against, z, self.arc_tolerance)
     }
 
     /// Where the tool tip may not be at each of `levels`, in their order: each
     /// the same region [`forbidden`](Self::forbidden) gives, if not always the
     /// same points round it.
     pub fn forbidden_all(&mut self, levels: &[f64]) -> Result<Vec<Region>, ReachError> {
-        let arc = self.arc_tolerance;
-        match self.against.as_mut_slice() {
-            [one] => one.forbidden_all(levels, arc),
-            many => {
-                let each = many
-                    .iter_mut()
-                    .map(|a| a.forbidden_all(levels, arc))
-                    .collect::<Result<Vec<Vec<Region>>, ReachError>>()?;
-                // Each level's, the meshes' in their order, so the unions are
-                // the same on any number of cores.
-                (0..levels.len())
-                    .into_par_iter()
-                    .map(|i| {
-                        let at: Vec<Region> =
-                            each.iter().filter_map(|r| r.get(i).cloned()).collect();
-                        Ok(Region::union_all(&at)?)
-                    })
-                    .collect()
-            }
-        }
+        forbidden_all_of(&mut self.against, levels, self.arc_tolerance)
     }
 
     /// The cutter's largest radius.
@@ -273,6 +351,65 @@ impl<'m> LevelReach<'m> {
     /// The arc tolerance every offset is drawn to, and padded by.
     pub fn arc_tolerance(&self) -> f64 {
         self.arc_tolerance
+    }
+}
+
+/// What of `room` lies outside `kept`, where a fixture keeps the tool out:
+/// `room` itself, as it was, where `kept` is nowhere near it, so a fixture
+/// away from an area changes nothing of how it is cut.
+pub fn outside(room: &Region, kept: &Region) -> Result<Region, RegionError> {
+    let near = match (room.bounds(), kept.bounds()) {
+        (Some((alo, ahi)), Some((blo, bhi))) => {
+            alo.x <= bhi.x && blo.x <= ahi.x && alo.y <= bhi.y && blo.y <= ahi.y
+        }
+        _ => false,
+    };
+    if near {
+        room.difference(kept)
+    } else {
+        Ok(room.clone())
+    }
+}
+
+/// Where the tool tip may not be at level `z`, against any of `against`, its
+/// regions drawn to `arc`.
+fn forbidden_of(against: &mut [Against<'_>], z: f64, arc: f64) -> Result<Region, ReachError> {
+    match against {
+        [one] => one.forbidden(z, arc),
+        many => {
+            let each = many
+                .iter_mut()
+                .map(|a| a.forbidden(z, arc))
+                .collect::<Result<Vec<Region>, ReachError>>()?;
+            Ok(Region::union_all(&each)?)
+        }
+    }
+}
+
+/// Where the tool tip may not be at each of `levels`, in their order, against
+/// any of `against`, its regions drawn to `arc`.
+fn forbidden_all_of(
+    against: &mut [Against<'_>],
+    levels: &[f64],
+    arc: f64,
+) -> Result<Vec<Region>, ReachError> {
+    match against {
+        [one] => one.forbidden_all(levels, arc),
+        many => {
+            let each = many
+                .iter_mut()
+                .map(|a| a.forbidden_all(levels, arc))
+                .collect::<Result<Vec<Vec<Region>>, ReachError>>()?;
+            // Each level's, the meshes' in their order, so the unions are
+            // the same on any number of cores.
+            (0..levels.len())
+                .into_par_iter()
+                .map(|i| {
+                    let at: Vec<Region> = each.iter().filter_map(|r| r.get(i).cloned()).collect();
+                    Ok(Region::union_all(&at)?)
+                })
+                .collect()
+        }
     }
 }
 

@@ -2,6 +2,7 @@
 //! wgpu widget that draws it.
 
 pub mod camera;
+pub mod fixtures;
 pub mod part_ao;
 pub mod scene;
 pub mod shading;

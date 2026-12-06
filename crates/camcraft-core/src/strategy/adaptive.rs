@@ -650,6 +650,13 @@ pub fn adaptive_rough(
     });
     let all = levels_of(&slabs);
     forbidden.retain(|(z, _)| all.iter().any(|a| (a - z).abs() < SAME_LEVEL));
+    // Where the setup's fixtures keep it out too, at the same levels: an
+    // island the passes go round as they go round the part, which nothing
+    // above, the levels, the flats, the terraces, sees.
+    let fixtures = {
+        let zs: Vec<f64> = forbidden.iter().map(|(z, _)| *z).collect();
+        reach.fixtures_all(&zs)?
+    };
 
     // What that leaves of the area, each level's own, in parallel: a shallow
     // level's only where its terraces are wide, and as far again as the
@@ -660,8 +667,12 @@ pub fn adaptive_rough(
     let blend = params.min_cutting_radius;
     let allowed: Vec<(f64, Region)> = forbidden
         .into_par_iter()
-        .map(|(z, forbidden)| {
+        .enumerate()
+        .map(|(i, (z, forbidden))| {
             let mut room = area.difference(&forbidden)?;
+            if let Some(kept) = fixtures.as_ref().and_then(|f| f.get(i)) {
+                room = crate::strategy::reach::outside(&room, kept)?;
+            }
             if let Some(zone) = at_level(&zones, z) {
                 room = room.intersection(&zone.offset(radius + params.tolerance, arc))?;
             }

@@ -58,6 +58,7 @@ fn laid_out() -> (PickScene, Arc<Model>, Prepared) {
         &prepared,
         [("p".to_string(), model.clone(), bvh, WHERE_IT_IS.to_vec())],
         Vec::new(),
+        Vec::new(),
     );
     (scene, model, prepared)
 }
@@ -256,6 +257,7 @@ fn others_are_picked_only_whole() {
             bounds: far,
             in_setup: false,
         }],
+        Vec::new(),
     );
     assert_eq!(scene.models[0].name(), "p", "the setup's own come first");
     assert!(!scene.models[1].in_setup);
@@ -354,7 +356,7 @@ fn picks_on_placed_models_are_saved_where_their_file_has_them() {
         .collect();
     let prepared = prepare(&j, 0, &bodies).unwrap();
     let (p, q) = (loaded[0].1.clone(), loaded[1].1.clone());
-    let scene = PickScene::new(&prepared, loaded, Vec::new());
+    let scene = PickScene::new(&prepared, loaded, Vec::new(), Vec::new());
     let to_setup = |at: DVec3| prepared.frame.to_setup(at);
 
     let mut c = Camera::framing(Vec3::new(0.0, 0.0, 5.0), 90.0);
@@ -447,6 +449,7 @@ fn a_pick_on_a_copy_is_saved_on_the_body() {
     let scene = PickScene::new(
         &prepared,
         [("p".to_string(), two.clone(), bvh, stands.clone())],
+        Vec::new(),
         Vec::new(),
     );
     assert_eq!(scene.models[0].copies.len(), 2);
@@ -569,4 +572,39 @@ fn a_chamfer_takes_the_loop_or_else_the_chain() {
     // The hole's rim and the outlines go round; the plate's upright corners
     // close no loop.
     assert!(loops > 0 && chains > 0, "{loops} loops, {chains} chains");
+}
+
+/// Placing a fixture picks where the ray meets the stock's box, its top
+/// seen from above, or else the table round it; nothing far off the stock,
+/// nor behind the eye.
+#[test]
+fn a_place_is_picked_on_the_stock_or_the_table_beside_it() {
+    let (scene, _, prepared) = laid_out();
+    let b = prepared.stock_bounds();
+    let down = DVec3::NEG_Z;
+    let above = |x: f64, y: f64| dvec3(x, y, b.max.z + 100.0);
+    let Some(Target::OnStock { at, stock, .. }) = scene.on_stock(above(3.0, -4.0), down) else {
+        unreachable!("no place on the stock");
+    };
+    assert!(at.distance(dvec3(3.0, -4.0, b.max.z)) < 1e-9, "{at}");
+    assert_eq!(stock, b);
+    // Beside the stock, on the table.
+    let beside = dvec3(b.min.x - 10.0, 0.0, b.min.z);
+    let Some(Target::OnStock { at, .. }) = scene.on_stock(above(beside.x, beside.y), down) else {
+        unreachable!("no place on the table");
+    };
+    assert!(at.distance(beside) < 1e-9, "{at}");
+    // Further from it than it is long: nothing.
+    let far = b.min.x - 2.0 * b.extent().x.max(b.extent().y);
+    assert_eq!(scene.on_stock(above(far, 0.0), down), None);
+    // Under the table, beside the stock, looking down: the table is behind.
+    let under = dvec3(b.min.x - 10.0, 0.0, b.min.z - 50.0);
+    assert_eq!(scene.on_stock(under, down), None);
+    // As the view asks, through the camera.
+    let (_, proj, _) = looking_down();
+    let on = proj.screen(dvec3(12.0, 12.0, 5.0)).unwrap();
+    assert!(matches!(
+        pick_at(&scene, on, Accept::Place),
+        Some(Target::OnStock { .. })
+    ));
 }

@@ -599,3 +599,211 @@ fn a_setup_on_a_sheet_machines_its_parts_where_they_stand() {
         on_sheet.union(&loose.mesh().bounds().unwrap())
     );
 }
+
+/// The job of [`job`], its model a block beside which a vise stands as a
+/// model of the job, and three fixtures: a clamp turned 30° on the stock's
+/// left edge 18 mm above its top, a screw 15 mm past its right side halfway
+/// along, 4 mm above the work zero, and the vise.
+fn fixtured(stock: StockSpec) -> Job {
+    use crate::job::{FixtureDef, FixturePlace, FixtureShape, Height, HeightRef};
+    let mut j = job(stock);
+    j.models.push(ModelDef {
+        expressions: Default::default(),
+        box_size: None,
+        name: "vise".into(),
+        path: "vise.stl".into(),
+        units: None,
+        transform: Default::default(),
+    });
+    let top = |reference, offset| Height { reference, offset };
+    j.setups[0].fixtures = vec![
+        FixtureDef {
+            name: "clamp".into(),
+            shape: FixtureShape::Box {
+                size: [40.0, 25.0],
+                angle: 30.0,
+                x: FixturePlace::Min { offset: -10.0 },
+                y: FixturePlace::At { coordinate: 30.0 },
+                top: top(HeightRef::StockTop, 18.0),
+            },
+            clearance: 5.0,
+        },
+        FixtureDef {
+            name: "screw".into(),
+            shape: FixtureShape::Cylinder {
+                diameter: 12.0,
+                x: FixturePlace::Max { offset: 15.0 },
+                y: FixturePlace::Center {},
+                top: top(HeightRef::Absolute, 4.0),
+            },
+            clearance: 2.0,
+        },
+        FixtureDef {
+            name: "vise".into(),
+            shape: FixtureShape::Model {
+                model: "vise".into(),
+            },
+            clearance: 0.0,
+        },
+    ];
+    j
+}
+
+/// A closed block for the part, and one for the vise beside it.
+fn part_and_vise() -> (Body, Body) {
+    use camcraft_geom::synthetic::cuboid;
+    (
+        Body::derived(cuboid(dvec3(0.0, 0.0, 0.0), dvec3(10.0, 20.0, 5.0))),
+        Body::derived(cuboid(dvec3(-40.0, 2.0, -3.0), dvec3(-25.0, 18.0, 9.0))),
+    )
+}
+
+/// Every way a setup may turn the part: each axis up, and each axis square
+/// to it along X.
+fn every_orientation() -> Vec<Orientation> {
+    let all: Vec<Orientation> = Axis::ALL
+        .iter()
+        .flat_map(|&z| Axis::ALL.iter().map(move |&x| Orientation { z, x }))
+        .filter(|o| o.check().is_ok())
+        .collect();
+    assert_eq!(all.len(), 24);
+    all
+}
+
+/// However the part sits, of the 24 ways, and wherever its work zero is: the
+/// clamp is a block standing from the stock's bottom to 18 mm over its top,
+/// turned 30° about its middle, which is 10 mm inside the stock's left side
+/// and at Y30 from the work zero; the screw a prism round its 6 mm circle,
+/// 15 mm past the stock's right side and halfway along it, from the stock's
+/// bottom to Z4, never inside the circle and within the job's tolerance
+/// outside it; and the vise the model, every point of it where the frame
+/// puts the model's.
+#[test]
+fn fixtures_stand_where_the_frame_says() {
+    let (part, vise) = part_and_vise();
+    let bodies: Bodies<'_> = [("m", &part), ("vise", &vise)].into_iter().collect();
+    let close = |a: f64, b: f64| (a - b).abs() < 1e-9;
+    for o in every_orientation() {
+        for origin in [Origin::default(), Origin::stock_corner()] {
+            let mut j = fixtured(StockSpec::AroundModels {
+                models: vec![],
+                margin: [3.0, 4.0, 2.0],
+                below: 1.0,
+            });
+            j.setups[0].orientation = o;
+            j.setups[0].origin = origin.clone();
+            let p = prepare(&j, 0, &bodies).unwrap();
+            let s = p.stock_bounds();
+            let at = format!("{o:?} {origin:?}");
+            let [clamp, screw, vise_f] = &p.fixtures[..] else {
+                panic!("three fixtures: {:?}", p.fixtures);
+            };
+
+            // The clamp: eight corners about its middle, turned.
+            assert_eq!((clamp.name.as_str(), clamp.clearance), ("clamp", 5.0));
+            let b = clamp.mesh.bounds().unwrap();
+            assert_eq!(b.min.z, s.min.z, "{at}");
+            assert!(close(b.max.z, s.max.z + 18.0), "{at}");
+            let middle = DVec2::new(s.min.x + 10.0, 30.0);
+            let (sin, cos) = 30f64.to_radians().sin_cos();
+            assert_eq!(clamp.mesh.vertices().len(), 8);
+            for v in clamp.mesh.vertices() {
+                let d = v.truncate() - middle;
+                // Turned back by 30°, a corner of the 40 by 25 block.
+                let back = DVec2::new(d.x * cos + d.y * sin, -d.x * sin + d.y * cos);
+                assert!(
+                    close(back.x.abs(), 20.0) && close(back.y.abs(), 12.5),
+                    "{at}: {back}"
+                );
+            }
+
+            // The screw: round its circle, from the table to Z4.
+            assert_eq!((screw.name.as_str(), screw.clearance), ("screw", 2.0));
+            let b = screw.mesh.bounds().unwrap();
+            assert_eq!((b.min.z, b.max.z), (s.min.z, 4.0), "{at}");
+            let centre = DVec2::new(s.max.x + 15.0, (s.min.y + s.max.y) * 0.5);
+            let n = camcraft_geom::synthetic::prism_sides(6.0, j.tolerance) as usize;
+            let ring = &screw.mesh.vertices()[..2 * n];
+            for (k, v) in ring.iter().enumerate() {
+                let out = (v.truncate() - centre).length() - 6.0;
+                assert!(
+                    (-1e-9..=j.tolerance + 1e-9).contains(&out),
+                    "{at}: corner {k} {out}"
+                );
+                let next = ring[(k / n) * n + (k + 1) % n];
+                let side = ((v.truncate() + next.truncate()) * 0.5 - centre).length() - 6.0;
+                assert!(side.abs() < 1e-9, "{at}: side {k} {side}");
+            }
+
+            // The vise: the model's own points, where the frame has them.
+            assert_eq!((vise_f.name.as_str(), vise_f.clearance), ("vise", 0.0));
+            let want: Vec<DVec3> = vise
+                .mesh()
+                .vertices()
+                .iter()
+                .map(|&q| p.frame.to_setup(q))
+                .collect();
+            assert_eq!(vise_f.mesh.vertices(), &want[..], "{at}");
+            assert_eq!(vise_f.mesh.triangles(), vise.mesh().triangles());
+        }
+    }
+}
+
+/// Fixtures stand beside the part, never in it: the same setup with and
+/// without them has the same part, pieces, faces, bounds, stock, frame,
+/// heights and shadow, however the part sits; and the vise is not machined.
+#[test]
+fn fixtures_change_nothing_of_the_part() {
+    let (part, vise) = part_and_vise();
+    let bodies: Bodies<'_> = [("m", &part), ("vise", &vise)].into_iter().collect();
+    for o in every_orientation() {
+        let mut with = fixtured(StockSpec::FixedBox(FixedBox::centred([30.0, 40.0, 9.0])));
+        with.setups[0].orientation = o;
+        with.setups[0].origin = Origin::stock_corner();
+        let mut without = with.clone();
+        without.setups[0].fixtures.clear();
+        let (a, b) = (
+            prepare(&with, 0, &bodies).unwrap(),
+            prepare(&without, 0, &bodies).unwrap(),
+        );
+        assert_eq!(a.fixtures.len(), 3);
+        assert!(b.fixtures.is_empty());
+        assert_eq!(a.part, b.part, "{o:?}");
+        assert_eq!(a.pieces, b.pieces);
+        assert_eq!(a.faces(), b.faces());
+        assert_eq!(a.model_bounds, b.model_bounds);
+        assert_eq!(a.stocks, b.stocks);
+        assert_eq!(a.stock_bounds(), b.stock_bounds());
+        assert_eq!(a.frame, b.frame);
+        assert_eq!(a.heights(), b.heights());
+        assert_eq!(a.shadow().unwrap(), b.shadow().unwrap(), "{o:?}");
+        assert!(!a.machines("vise"));
+    }
+}
+
+/// A fixture's model not loaded is the error a part's is; a box or cylinder
+/// whose top is not above the table is refused, saying where both are.
+#[test]
+fn a_fixture_that_cannot_stand_is_refused() {
+    use crate::job::{FixtureShape, HeightRef};
+    let (part, _) = part_and_vise();
+    let bodies: Bodies<'_> = [("m", &part)].into_iter().collect();
+    let j = fixtured(StockSpec::default());
+    assert!(matches!(
+        prepare(&j, 0, &bodies),
+        Err(PrepareError::NotLoaded(n)) if n == "vise"
+    ));
+
+    let mut j = fixtured(StockSpec::default());
+    j.setups[0].fixtures.truncate(2);
+    if let FixtureShape::Cylinder { top, .. } = &mut j.setups[0].fixtures[1].shape {
+        top.reference = HeightRef::StockBottom;
+        top.offset = -2.0;
+    }
+    let err = prepare(&j, 0, &bodies).unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "fixture 'screw' stands no higher than the table, the stock's bottom: its top is \
+         -2.000 mm above it; give it a top above the table"
+    );
+}

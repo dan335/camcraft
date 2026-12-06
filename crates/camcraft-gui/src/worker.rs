@@ -359,7 +359,14 @@ pub(crate) fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
             let scene_of = |ran: &Ran| {
                 job.setups
                     .get(setup)
-                    .map(|s| Scene::build(&job, s, ran.machine.as_deref(), &ran.result))
+                    .map(|s| {
+                        Scene::build(
+                            &job,
+                            s,
+                            ran.machine.as_deref(),
+                            (&ran.result, &ran.prepared.fixtures),
+                        )
+                    })
                     .unwrap_or_default()
             };
             let from: Vec<&Ran> = from.iter().collect();

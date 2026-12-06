@@ -120,6 +120,12 @@ pub const CHANNEL: [u8; 3] = AMBER_7;
 /// What could be picked into a setup but is not in it: its models and stock,
 /// drawn faintly while they are being picked.
 pub const GHOST: [u8; 3] = GRAY_8;
+/// A fixture in the view, a clamp, screw or vise standing on the table, and
+/// the outline of its clearance: a muted violet, a colour of its own, read as
+/// neither the part nor the material, which are grey, nor any move, pick or
+/// plane, which are green, red, blue and amber. The design system has no
+/// token for it.
+pub const FIXTURE: [u8; 3] = [0x9A, 0x7C, 0xE0];
 /// How much of its colour a line that is only a hint about something, not
 /// geometry, shows over the view's ground, laid over it as one solid colour
 /// ([`faint`]): the grain on a stock's underside, which is the stock's outline

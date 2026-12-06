@@ -237,7 +237,7 @@ fn what_reads_a_variable_is_generated_again_and_nothing_else() {
         &doc.job,
         &doc.job.setups[0],
         doc.job.first_machine(0),
-        &ran.result,
+        (&ran.result, &ran.prepared.fixtures),
     );
     doc.finished(seq, Ok((ran, scene)));
     let done = |s: OpStatus| matches!(s, OpStatus::Done | OpStatus::Warnings);

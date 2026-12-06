@@ -38,6 +38,7 @@
 pub mod arrange;
 pub mod control;
 pub mod cutter;
+pub mod fixtures;
 pub mod job;
 pub mod load;
 pub mod path;
@@ -47,7 +48,7 @@ pub mod strategy;
 pub mod threads;
 
 #[cfg(test)]
-pub(crate) mod fixture;
+pub(crate) mod testing;
 
 /// What a value must be, as an error says it: one wording for each rule,
 /// wherever it is checked.

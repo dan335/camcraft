@@ -1,0 +1,296 @@
+//! A setup's fixtures as the panel and the view edit them: a new clamp, a
+//! copy, a rename, a removal, the models a fixture may be, and a fixture
+//! stood where the stock is clicked ([decision 0080]).
+//!
+//! Each is an edit of the job like any other: the setup it changes is laid
+//! out again and its run goes out of date, and one undo puts it back.
+//!
+//! [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
+
+use camcraft_core::job::{
+    FIXTURE_CLEARANCE, FixtureDef, FixturePlace, FixtureShape, Height, HeightRef, LengthUnit,
+};
+use camcraft_geom::MM_PER_INCH;
+use camcraft_geom::mesh::Aabb;
+use glam::DVec2;
+
+use super::{Document, checked_name, free};
+
+/// A new box clamp's size, along X and Y, in millimetres: the footprint of a
+/// hold-down clamp on a router's table, its strap and the bolt through it,
+/// 50 long and 25 wide.
+pub const NEW_BOX: [f64; 2] = [50.0, 25.0];
+
+/// A new round clamp's diameter, in millimetres: a cam clamp or the knob of
+/// a hold-down.
+pub const NEW_CYLINDER: f64 = 25.0;
+
+/// How high a new box or cylinder stands above the stock's top, in
+/// millimetres: a clamp's strap, nut and the end of its bolt.
+pub const NEW_ABOVE: f64 = 25.0;
+
+/// What kind of fixture to add.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NewFixture {
+    /// A box clamp, [`NEW_BOX`].
+    Box,
+    /// A round clamp, [`NEW_CYLINDER`] across.
+    Cylinder,
+    /// One of the job's models, by name.
+    Model(String),
+}
+
+/// Where a new box or cylinder stands: its middle on the stock's left side,
+/// halfway along it, so half of it is over the stock and it is seen at once.
+const NEW_X: FixturePlace = FixturePlace::Min { offset: 0.0 };
+const NEW_Y: FixturePlace = FixturePlace::Center {};
+
+/// How high a new box or cylinder stands: [`NEW_ABOVE`] over the stock's top.
+const NEW_TOP: Height = Height {
+    reference: HeightRef::StockTop,
+    offset: NEW_ABOVE,
+};
+
+/// A new fixture of kind `new`, called `name`, as [`NewFixture`] says.
+pub fn new_fixture(new: &NewFixture, name: String) -> FixtureDef {
+    let shape = match new {
+        NewFixture::Box => FixtureShape::Box {
+            size: NEW_BOX,
+            angle: 0.0,
+            x: NEW_X,
+            y: NEW_Y,
+            top: NEW_TOP,
+        },
+        NewFixture::Cylinder => FixtureShape::Cylinder {
+            diameter: NEW_CYLINDER,
+            x: NEW_X,
+            y: NEW_Y,
+            top: NEW_TOP,
+        },
+        NewFixture::Model(model) => FixtureShape::Model {
+            model: model.clone(),
+        },
+    };
+    FixtureDef {
+        name,
+        shape,
+        clearance: FIXTURE_CLEARANCE,
+    }
+}
+
+/// What each of `f`'s settings shows as changed from, and goes back to: its
+/// angle none, its height above the stock's top a new one's, its clearance
+/// the default. Its size and where it stands are its own, which nothing
+/// defaults, as a job file must give them.
+pub fn fixture_default(f: &FixtureDef) -> FixtureDef {
+    let shape = match &f.shape {
+        FixtureShape::Box { size, x, y, .. } => FixtureShape::Box {
+            size: *size,
+            angle: 0.0,
+            x: *x,
+            y: *y,
+            top: NEW_TOP,
+        },
+        FixtureShape::Cylinder { diameter, x, y, .. } => FixtureShape::Cylinder {
+            diameter: *diameter,
+            x: *x,
+            y: *y,
+            top: NEW_TOP,
+        },
+        FixtureShape::Model { model } => FixtureShape::Model {
+            model: model.clone(),
+        },
+    };
+    FixtureDef {
+        name: f.name.clone(),
+        shape,
+        clearance: FIXTURE_CLEARANCE,
+    }
+}
+
+/// The step a place picked on the stock is rounded to, in millimetres: a
+/// whole millimetre in a job in millimetres, a sixteenth of an inch in one in
+/// inches, as a clamp is set by a rule.
+fn pick_step(unit: LengthUnit) -> f64 {
+    match unit {
+        LengthUnit::Mm => 1.0,
+        LengthUnit::Inch => MM_PER_INCH / 16.0,
+    }
+}
+
+/// Where `v` is along an axis of the stock, `lo..hi`, as a fixture's middle
+/// is placed: from the nearer side, the offset rounded to `step`, or at the
+/// stock's middle where it is within half a step of it. Against the stock,
+/// not the work zero, so it stays on the stock when the work zero moves.
+fn place_along(v: f64, (lo, hi): (f64, f64), step: f64) -> FixturePlace {
+    let round = |x: f64| (x / step).round() * step + 0.0;
+    let middle = (lo + hi) * 0.5;
+    if (v - middle).abs() < step * 0.5 {
+        FixturePlace::Center {}
+    } else if v < middle {
+        FixturePlace::Min {
+            offset: round(lo - v),
+        }
+    } else {
+        FixturePlace::Max {
+            offset: round(v - hi),
+        }
+    }
+}
+
+/// `place` on the other side of the stock: from the left becomes from the
+/// right by as much, and the other way about; the middle and a work
+/// coordinate stay.
+fn other_side(place: FixturePlace) -> FixturePlace {
+    match place {
+        FixturePlace::Min { offset } => FixturePlace::Max { offset },
+        FixturePlace::Max { offset } => FixturePlace::Min { offset },
+        p @ (FixturePlace::Center {} | FixturePlace::At { .. }) => p,
+    }
+}
+
+impl Document {
+    /// Add a fixture of kind `new` to setup `setup`, after its others, and
+    /// show the setup: a box or a cylinder called "clamp", standing half on
+    /// the stock's left side; a model called as it is. Its name, if the setup
+    /// is there.
+    pub fn add_fixture(&mut self, setup: &str, new: &NewFixture) -> Option<String> {
+        let s = self.setup_mut(setup)?;
+        let base = match new {
+            NewFixture::Box | NewFixture::Cylinder => "clamp",
+            NewFixture::Model(model) => model.as_str(),
+        };
+        let name = free(base, s.fixtures.iter().map(|f| f.name.as_str()));
+        s.fixtures.push(new_fixture(new, name.clone()));
+        self.show(setup);
+        Some(name)
+    }
+
+    /// A copy of fixture `name` of setup `setup`, after it: placed against
+    /// the stock's left side, it stands as far against its right, and the
+    /// other way about, as clamps come in pairs; otherwise where it is. Its
+    /// name, if there was one to copy.
+    pub fn duplicate_fixture(&mut self, setup: &str, name: &str) -> Option<String> {
+        let s = self.setup_mut(setup)?;
+        let i = s.fixtures.iter().position(|f| f.name == name)?;
+        let mut copy = s.fixtures.get(i)?.clone();
+        copy.name = free(
+            &format!("{name} copy"),
+            s.fixtures.iter().map(|f| f.name.as_str()),
+        );
+        if let FixtureShape::Box { x, .. } | FixtureShape::Cylinder { x, .. } = &mut copy.shape {
+            *x = other_side(*x);
+        }
+        let new = copy.name.clone();
+        s.fixtures.insert(i + 1, copy);
+        Some(new)
+    }
+
+    /// Rename fixture `from` of setup `setup` to `to`: no two of a setup's
+    /// fixtures share a name.
+    pub fn rename_fixture(&mut self, setup: &str, from: &str, to: &str) -> Result<(), String> {
+        let Some(s) = self.setup_mut(setup) else {
+            return Err(format!("there is no setup '{setup}'"));
+        };
+        let to = checked_name(to, "fixture", s.fixtures.iter().map(|f| &*f.name), from)?;
+        match s.fixtures.iter_mut().find(|f| f.name == from) {
+            Some(f) => {
+                f.name = to;
+                Ok(())
+            }
+            None => Err(format!("setup '{setup}' has no fixture '{from}'")),
+        }
+    }
+
+    /// Remove fixture `name` of setup `setup`.
+    pub fn remove_fixture(&mut self, setup: &str, name: &str) {
+        if let Some(s) = self.setup_mut(setup) {
+            s.fixtures.retain(|f| f.name != name);
+        }
+    }
+
+    /// The job's models setup `setup` may stand as a fixture, in the job's
+    /// order: each the job takes as one
+    /// ([`Job::check_fixtures`](camcraft_core::job::Job::check_fixtures)),
+    /// asked of the job with it the setup's only fixture.
+    pub fn fixture_models(&self, setup: &str) -> Vec<String> {
+        let Some(index) = self.setup_index(setup) else {
+            return Vec::new();
+        };
+        let mut job = self.job.clone();
+        let names: Vec<String> = job.models.iter().map(|m| m.name.clone()).collect();
+        names
+            .into_iter()
+            .filter(|model| {
+                let Some(s) = job.setups.get_mut(index) else {
+                    return false;
+                };
+                s.fixtures = vec![new_fixture(&NewFixture::Model(model.clone()), "x".into())];
+                job.check_fixtures(index).is_ok()
+            })
+            .collect()
+    }
+
+    /// Stand box or cylinder fixture `name` of setup `setup` with its middle
+    /// at `at`, a point of the setup's frame seen from above, kept against
+    /// `stock`, the box round the setup's stock there ([`place_along`]).
+    /// Whether it moved.
+    pub fn place_fixture(&mut self, setup: &str, name: &str, at: DVec2, stock: &Aabb) -> bool {
+        let step = pick_step(self.job.unit);
+        let Some(f) = self
+            .setup_mut(setup)
+            .and_then(|s| s.fixtures.iter_mut().find(|f| f.name == name))
+        else {
+            return false;
+        };
+        let (FixtureShape::Box { x, y, .. } | FixtureShape::Cylinder { x, y, .. }) = &mut f.shape
+        else {
+            return false;
+        };
+        let now = (
+            place_along(at.x, (stock.min.x, stock.max.x), step),
+            place_along(at.y, (stock.min.y, stock.max.y), step),
+        );
+        let moved = (*x, *y) != now;
+        (*x, *y) = now;
+        moved
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::float_cmp)]
+mod tests {
+    use super::*;
+
+    /// A place picked is kept from the nearer side, rounded to the step, or
+    /// at the middle when within half a step of it.
+    #[test]
+    fn a_pick_is_kept_from_the_nearer_side() {
+        let stock = (0.0, 100.0);
+        assert_eq!(
+            place_along(-12.3, stock, 1.0),
+            FixturePlace::Min { offset: 12.0 }
+        );
+        assert_eq!(
+            place_along(7.6, stock, 1.0),
+            FixturePlace::Min { offset: -8.0 }
+        );
+        assert_eq!(
+            place_along(96.0, stock, 1.0),
+            FixturePlace::Max { offset: -4.0 }
+        );
+        assert_eq!(place_along(50.2, stock, 1.0), FixturePlace::Center {});
+        // On the side itself, no less than nothing.
+        assert!(matches!(
+            place_along(0.2, stock, 1.0),
+            FixturePlace::Min { offset } if offset == 0.0 && offset.is_sign_positive()
+        ));
+        // A sixteenth of an inch in a job in inches.
+        assert_eq!(
+            place_along(-10.0, stock, pick_step(LengthUnit::Inch)),
+            FixturePlace::Min {
+                offset: 6.0 * MM_PER_INCH / 16.0
+            }
+        );
+    }
+}

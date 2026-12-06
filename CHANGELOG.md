@@ -6,6 +6,62 @@ the same notes at more length.
 
 ## Unreleased
 
+- **A setup can list its fixtures.** In the job file, `[[setup.fixture]]`
+  names a clamp, screw, fence, vise or jig standing on the table while the
+  setup is cut: a box or a cylinder by its size, where its middle is against
+  the stock or at a work coordinate, and how high it stands, or one of the
+  job's models where it is, each with a clearance, 5 mm when left out. The
+  job reads and checks it, refusing a fixture without a name or with
+  another's, a size that is not above zero, a top measured from the
+  selection or not above the table, and a model that is one of the setup's
+  parts, built into its stock or laid by a sheet, each saying what to do. A
+  changed fixture puts the setup's run and its NC programs out of date; a
+  model removed takes its fixtures with it, and the log says which. Jobs
+  without fixtures are read and cut as before.
+- **A program that comes within a fixture's clearance fails its checks.**
+  CC117, a new check run only where a setup has fixtures, holds every move
+  of every program, rapids, links, leads, plunges and cuts, to keeping the
+  tool, its shank, its holder and the spindle's nose each fixture's
+  clearance away, less the tolerance, asked exactly along each move; and
+  the first move and the last, which the machine goes across to and from at
+  their height, no lower than every fixture's top and its clearance. It
+  names the fixture, the first move that comes within its clearance, where,
+  and how far inside. A job with a clamp in the way fails and is not
+  posted. Jobs without fixtures are checked and posted as before.
+- **The moves between cuts keep clear of a setup's fixtures.** A link goes
+  across over any fixture in its way, at its top and clearance, even above
+  the operation's clearance height; a link that would stay down, a lead, a
+  helix or a ramp that would come within a fixture's clearance is not made,
+  and the tool lifts instead. Each program comes to its first cut, leaves
+  its last and changes tools no lower than every fixture's top and
+  clearance, and a drilling cycle crosses between holes there too. Nothing
+  knows yet how high the machine can lift. A lift a fixture forced is not
+  noted as one that could have stayed down, by CC243 or by the Analyze
+  tab. Jobs without fixtures post exactly as before.
+- **The clearings go round a setup's fixtures.** Adaptive clearing, pocket
+  clearing, contour, ramp and flat finishing, a 2D pocket and 2D adaptive
+  clearing plan their passes round each fixture: at each level the tool, its
+  shank, holder and the spindle's nose keep the fixture's clearance, so a
+  clamp reaching over the stock, a screw in a pocket, a tall clamp only the
+  holder would meet and a vise's jaws are each cut round rather than failing
+  CC117. What is left beside a fixture is only what the tool cannot reach.
+  No finishing pass is laid along a fixture: contour and ramp leave out
+  what is within a clearance, and a 2D pocket's finishing passes follow only
+  its walls. The other operations are not yet planned round a fixture, and
+  one standing where their toolpath cuts still fails CC117. Jobs without
+  fixtures post exactly as before.
+- **Fixtures in the app.** A setup's Parts tab lists its fixtures under its
+  models and stock, a card each: add a box clamp, a round post or one of
+  the job's models, then set its size, where its middle stands against the
+  stock or at a work coordinate, how high it stands and its clearance, or
+  click **Pick on the stock** and click where it goes. Under an offset from
+  a side, words say where it puts the fixture's middle: outside the stock,
+  over it, or on its side. Each is drawn solid in a colour of its own with
+  its clearance outlined round it, in the setup and in playback, with a
+  *fixtures* box in the Show panel to hide them; the card under the pointer
+  lights its fixture in the amber of picked faces. Adding, changing, copying
+  and removing a fixture are each one step to undo, named for it, and make
+  the setup again.
 - **Results as JSON, and pictures without a window.** `camcraft job`,
   `post` and `compare` take `--json`: what the run found goes to standard
   output as one JSON document, every check with its code, level and the move

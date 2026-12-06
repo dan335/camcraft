@@ -393,7 +393,7 @@ pub(super) fn contour_paths(
     let coarse = (10.0 * job.tolerance)
         .min(work.tool.max_radius() / 4.0)
         .max(job.tolerance);
-    let mut reach = work.reach(coarse)?;
+    let mut reach = work.round_fixtures(work.reach(coarse)?)?;
     let area = finish_area(work, limit, false)?;
     let (top, bottom) = op.levels_3d(work.heights);
     let (slope_from, slope_to) = work.slopes();
@@ -446,7 +446,7 @@ pub(super) fn ramp_paths(
     let fine = (3.0 * job.tolerance)
         .min(work.tool.max_radius() / 4.0)
         .max(job.tolerance);
-    let mut reach = work.reach(fine)?;
+    let mut reach = work.round_fixtures(work.reach(fine)?)?;
     let area = finish_area(work, limit, false)?;
     let (top, bottom) = op.levels_3d(work.heights);
     let (slope_from, slope_to) = work.slopes();
@@ -543,7 +543,7 @@ pub(super) fn flat_paths(
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
     let (job, op) = (work.job, work.op);
-    let mut reach = work.reach(job.tolerance)?;
+    let mut reach = work.round_fixtures(work.reach(job.tolerance)?)?;
     let area = finish_area(work, limit, false)?;
     let (top, bottom) = op.levels_3d(work.heights);
     let slack = job.tolerance;

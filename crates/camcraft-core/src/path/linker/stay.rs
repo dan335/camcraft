@@ -15,6 +15,16 @@ use crate::path::toolpath::{ARC_END, Arc, Move, MoveKind, MoveRole, PLUNGE_RATIO
 /// A piece of a link: where it goes to, along an arc or straight.
 type Piece = (DVec3, Option<Arc>);
 
+/// A piece of a link as the move it is, to be asked of.
+fn transition(&(to, arc): &Piece) -> Move {
+    Move {
+        to,
+        kind: arc.map_or(MoveKind::Linear, MoveKind::Arc),
+        role: MoveRole::Transition,
+        feed: Some(1.0),
+    }
+}
+
 /// The ways a link may be made without lifting clear, each with the longest
 /// it may be, as [`StayDown`] allows them: the one place that says which ways
 /// a strategy may use.
@@ -222,8 +232,13 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
     /// the tolerance, each piece asked as the check of the program asks it: the
     /// looks choose among the ways, and this is asked of the one chosen. Where
     /// the surface cannot tell, a stand-in for the part, the looks decide.
+    /// And the tool along it keeps clear of anything else the clearance knows
+    /// of, a setup's fixtures ([`Clearance::keeps_off`]).
     pub(super) fn keeps_out(&self, from: DVec3, pieces: &[Piece]) -> bool {
         self.kept_out(from, pieces) != Some(false)
+            && self
+                .clearance
+                .keeps_off(from, &pieces.iter().map(transition).collect::<Vec<_>>())
     }
 
     /// Whether `pieces` from `from` are shown to keep out of the part, as
@@ -233,12 +248,7 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
         let mut at = from;
         let mut told = Some(true);
         for &(p, arc) in pieces {
-            let piece = Move {
-                to: p,
-                kind: arc.map_or(MoveKind::Linear, MoveKind::Arc),
-                role: MoveRole::Transition,
-                feed: Some(1.0),
-            };
+            let piece = transition(&(p, arc));
             match self.surface.keeps_out(at, &piece) {
                 Some(false) => return Some(false),
                 Some(true) => {}
