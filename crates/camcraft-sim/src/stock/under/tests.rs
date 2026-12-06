@@ -251,6 +251,46 @@ fn a_stock_with_nothing_beneath_is_solid_to_its_floor() {
     assert_eq!(s.volume(), 30.0);
 }
 
+/// How much stands above a height, and which columns have material in a
+/// slab: on the carried row, the material worked by hand; with nothing
+/// beneath, the top less the height, none past the top, and every column
+/// whose top reaches the slab, as the readers worked them out before.
+#[test]
+fn a_stock_says_what_stands_above_a_height_and_in_a_slab() {
+    let s = carried();
+    assert_eq!(s.above(0, 0, 3.0), Some(7.0));
+    assert_eq!(s.above(1, 0, 3.0), Some(2.0 + 2.0), "past both voids");
+    assert_eq!(s.above(1, 0, 1.0), Some(1.0 + 2.0 + 2.0));
+    assert_eq!(s.above(2, 0, 1.0), Some(5.0), "from the raised bottom");
+    assert_eq!(s.above(2, 0, 11.0), Some(0.0));
+    assert_eq!(s.above(3, 0, 1.0), None, "off the grid");
+
+    let set = |m: &camcraft_geom::heightmap::HeightMap| {
+        (0..3).map(|ix| m.get(ix, 0).is_some()).collect::<Vec<_>>()
+    };
+    // From 2.5 to 3.5, inside the middle column's void, under the last
+    // column's bottom.
+    assert_eq!(set(&s.tops_within(2.5, 3.5)), [true, false, false]);
+    // From 3 to 5, through the void's top end; the bottom at 5 is not in it.
+    assert_eq!(set(&s.tops_within(3.0, 5.0)), [true, true, false]);
+    assert_eq!(set(&s.tops_within(3.0, 5.5)), [true, true, true]);
+    // Each column kept holds its own top.
+    assert_eq!(s.tops_within(3.0, 5.5).get(2, 0), Some(10.0));
+    assert_eq!(set(&s.tops_within(10.5, f64::INFINITY)), [false; 3]);
+
+    let solid = block();
+    assert_eq!(solid.above(1, 0, 3.0), Some(7.0));
+    assert_eq!(solid.above(1, 0, 12.0), Some(0.0));
+    assert_eq!(
+        solid.above(1, 0, -4.0),
+        Some(14.0),
+        "the top less the height"
+    );
+    assert_eq!(set(&solid.tops_within(2.5, 3.5)), [true; 3]);
+    assert_eq!(set(&solid.tops_within(10.0, f64::INFINITY)), [true; 3]);
+    assert_eq!(set(&solid.tops_within(10.1, f64::INFINITY)), [false; 3]);
+}
+
 /// Packed, a stock keeps what lies beneath it, the very one, not a copy.
 /// Restored in place, a packed stock puts its heights back only into a stock
 /// with that same one beneath: another, however alike, or none, is refused

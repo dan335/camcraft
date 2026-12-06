@@ -539,6 +539,42 @@ impl Stock {
             .sum()
     }
 
+    /// How much material stands in column `(ix, iy)` above the height `z`,
+    /// in millimetres: `None` off the grid or where the column is unset.
+    /// With nothing beneath it is the top less `z`, none where the top is no
+    /// higher, as every reader worked it out before anything lay beneath;
+    /// where something does, only the material, not the voids or what is
+    /// under a raised bottom.
+    pub fn above(&self, ix: u32, iy: u32, z: f64) -> Option<f64> {
+        let top = self.field.get(ix, iy)?;
+        Some(match self.under {
+            None => (top - z).max(0.0),
+            Some(_) => self.standing(ix, iy, z, f64::INFINITY),
+        })
+    }
+
+    /// The tops of the columns in which some material stands from `lo` up to
+    /// `hi`, `lo` included and `hi` not, every other column unset: where a
+    /// level at `lo`, cutting what stands up to `hi`, has material to cut.
+    /// With nothing beneath, every column whose top is at or above `lo` and
+    /// whose floor is under `hi`.
+    pub fn tops_within(&self, lo: f64, hi: f64) -> HeightMap {
+        let mut out = self.field.clone();
+        let nx = self.field.nx() as usize;
+        out.data_mut()
+            .par_chunks_mut(nx.max(1))
+            .zip(0..self.field.ny())
+            .for_each(|(row, iy)| {
+                for (cell, ix) in row.iter_mut().zip(0_u32..) {
+                    let stands = self.intervals(ix, iy).any(|(a, b)| b >= lo && a < hi);
+                    if !stands {
+                        *cell = f32::NAN;
+                    }
+                }
+            });
+        out
+    }
+
     /// Whether there is material in column `(ix, iy)` at height `z`, its
     /// bottom and top included.
     pub fn stands_at(&self, ix: u32, iy: u32, z: f64) -> bool {
