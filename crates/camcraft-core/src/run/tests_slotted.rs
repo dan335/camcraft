@@ -154,7 +154,7 @@ fn the_roughing_meets_what_it_steers_by() {
     assert_eq!(*plain.operations[0].path, *without.path);
     let bits = |r: &SetupResult| -> Vec<u32> {
         let after = r.keyframes.last().unwrap().unpack().unwrap();
-        after.field().data().iter().map(|v| v.to_bits()).collect()
+        after.top().data().iter().map(|v| v.to_bits()).collect()
     };
     assert!(bits(&plain) == bits(&read), "the material is not the same");
     let met = without.engagement.as_deref().unwrap();

@@ -19,6 +19,7 @@ use camcraft_sim::stock::{CellRect, PartSurface};
 use eframe::egui;
 
 use crate::document::{RanSetup, next_key};
+use crate::stock::beneath::Kept;
 use crate::stock::dirty::DirtyTiles;
 use crate::stock::stock_ao::{self, Occluder};
 use crate::stock::stock_view::{Class, StockImage, count_of};
@@ -67,6 +68,10 @@ struct Update {
     shaded: bool,
     /// The image's cells per class ([`StockImage::counts`]), when it changed.
     counts: Option<[usize; 4]>,
+    /// Its columns drawn with voids filled
+    /// ([`BeneathImage::filled`](crate::stock::beneath::BeneathImage::filled)),
+    /// with the counts.
+    voids_filled: Option<u64>,
 }
 
 /// What changed in the shared image.
@@ -107,6 +112,8 @@ pub struct LiveStock {
     pending: Option<DirtyTiles>,
     /// The image's cells per class, as of the thread's last word on them.
     counts: [usize; 4],
+    /// Its columns drawn with voids filled, as of the same word.
+    voids_filled: u64,
     /// The last target the thread reached.
     reached: Option<Goal>,
     /// Whether the thread had shaded every cell, as of its last word.
@@ -142,6 +149,7 @@ impl LiveStock {
             pending_all: false,
             pending: None,
             counts: [0; 4],
+            voids_filled: 0,
             reached: None,
             shaded: false,
         })
@@ -183,6 +191,9 @@ impl LiveStock {
             }
             if let Some(counts) = update.counts {
                 self.counts = counts;
+            }
+            if let Some(filled) = update.voids_filled {
+                self.voids_filled = filled;
             }
             self.shaded = update.shaded;
         }
@@ -227,6 +238,14 @@ impl LiveStock {
         count_of(&self.counts, class)
     }
 
+    /// The material's columns drawn with some of what is beneath them filled
+    /// in: those with more voids, one above another, than are drawn
+    /// ([`BeneathImage::filled`](crate::stock::beneath::BeneathImage::filled)).
+    /// Known without locking the image.
+    pub fn voids_filled(&self) -> u64 {
+        self.voids_filled
+    }
+
     /// The viewport has uploaded what [`LiveStock::shown`] gave it.
     pub fn uploaded(&mut self) {
         if self.pending_all {
@@ -260,6 +279,8 @@ struct Shading {
     occluder: Option<Occluder>,
     /// Cells whose occlusion a cut has changed and that are not shaded yet.
     pending: Option<DirtyTiles>,
+    /// What lies beneath the run's tops, laid out once for every image of it.
+    beneath: Kept,
 }
 
 impl Shading {
@@ -309,7 +330,7 @@ fn work(
     t: Goal,
     until: Instant,
 ) -> (Option<Change>, bool) {
-    let (nx, ny) = (live.stock().field().nx(), live.stock().field().ny());
+    let (nx, ny) = (live.stock().top().nx(), live.stock().top().ny());
     let mut tiles = DirtyTiles::new(nx, ny);
     let mut all = false;
     let mut reached = false;
@@ -328,11 +349,10 @@ fn work(
     };
     if all || fresh || shading.occluder.is_none() {
         // Built unlocked, so the UI can draw the old one meanwhile.
-        let (image, occluder) = StockImage::build_shaded(live.stock(), part, budget);
-        *shading = Shading {
-            occluder: Some(occluder),
-            pending: Some(DirtyTiles::new(nx, ny)),
-        };
+        let beneath = shading.beneath.of(live.stock());
+        let (image, occluder) = StockImage::build_shaded(live.stock(), part, budget, beneath);
+        shading.occluder = Some(occluder);
+        shading.pending = Some(DirtyTiles::new(nx, ny));
         *lock(shared) = image;
         return (Some(Change::Full(nx, ny)), reached);
     }
@@ -408,6 +428,7 @@ fn run(
                             change: Some(change),
                             shaded: !shading.behind(),
                             counts: None,
+                            voids_filled: None,
                         };
                         if tx.send(update).is_err() {
                             return;
@@ -469,10 +490,15 @@ fn run(
         );
         last = Some(t);
         if change.is_some() || reached {
+            let counted = change.as_ref().map(|_| {
+                let image = lock(shared);
+                (image.counts, image.beneath.as_ref().map_or(0, |b| b.filled))
+            });
             let update = Update {
                 target: t,
                 reached,
-                counts: change.as_ref().map(|_| lock(shared).counts),
+                counts: counted.map(|c| c.0),
+                voids_filled: counted.map(|c| c.1),
                 change,
                 shaded: !shading.behind(),
             };

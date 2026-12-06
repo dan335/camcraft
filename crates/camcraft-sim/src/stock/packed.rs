@@ -1,13 +1,17 @@
 //! Stock kept small, for the keyframes and checkpoints a replay restores.
 
+use std::sync::Arc;
+
 use camcraft_geom::heightmap::HeightMap;
 use glam::DVec2;
 
-use super::{CellRect, Stock, StockError};
+use super::{CellRect, Stock, StockError, Under};
 
 /// A stock kept small: its heights run-length encoded, since machined material
 /// is mostly flat (the untouched top, cleared floors, terraces), or kept as they
-/// are when that would be larger. Bit for bit the stock it was made from.
+/// are when that would be larger, and what lies beneath them shared with the
+/// stock, not copied: a run never changes it. Bit for bit the stock it was made
+/// from.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PackedStock {
     origin: DVec2,
@@ -15,6 +19,7 @@ pub struct PackedStock {
     nx: u32,
     ny: u32,
     floor: f64,
+    under: Option<Arc<Under>>,
     cells: Packed,
 }
 
@@ -58,6 +63,7 @@ impl PackedStock {
             nx: f.nx(),
             ny: f.ny(),
             floor: stock.floor,
+            under: stock.under.clone(),
             cells,
         }
     }
@@ -68,7 +74,8 @@ impl PackedStock {
         self.pitch
     }
 
-    /// Bytes it holds.
+    /// Bytes it holds: its heights. What lies beneath them is shared by
+    /// every stock and packed stock of a run, so it is not counted.
     pub fn bytes(&self) -> usize {
         match &self.cells {
             Packed::Runs(r) => r.len() * 8,
@@ -96,20 +103,29 @@ impl PackedStock {
         Ok(Stock {
             field,
             floor: self.floor,
+            under: self.under.clone(),
         })
     }
 
-    /// Make `stock`, on the same grid, this one again, in place. Returns the
-    /// cells that differed, or `None` when the grids are not the same.
+    /// Make `stock`, on the same grid and with the same material beneath it,
+    /// this one again, in place. Returns the cells that differed, or `None`
+    /// when the grids are not the same, or what lies beneath is not the very
+    /// one this was packed with: the heights alone would not make it this.
     ///
     /// Row by row, and a row run by run: only the stretch of each that differs
     /// is written, and the cells changed are joined a row at a time.
     pub fn restore(&self, stock: &mut Stock) -> Option<Option<CellRect>> {
         let f = &stock.field;
+        let same_beneath = match (&self.under, &stock.under) {
+            (None, None) => true,
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        };
         if self.nx != f.nx()
             || self.ny != f.ny()
             || self.pitch.to_bits() != f.pitch().to_bits()
             || self.origin != f.origin()
+            || !same_beneath
         {
             return None;
         }

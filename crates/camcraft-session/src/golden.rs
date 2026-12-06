@@ -1,10 +1,11 @@
 //! Whole programs held byte for byte.
 //!
-//! Seven jobs, the two examples, `fixtures/jobs/ops-3d.camcraft`,
+//! Eight jobs, the two examples, `fixtures/jobs/ops-3d.camcraft`,
 //! `fixtures/jobs/passes.camcraft`, `fixtures/jobs/dish.camcraft`,
-//! `fixtures/jobs/grain.camcraft` and `fixtures/jobs/slotted.camcraft`, are each
-//! loaded, run, checked and posted
-//! as `camcraft job --out` posts them, once on
+//! `fixtures/jobs/grain.camcraft`, `fixtures/jobs/slotted.camcraft` and
+//! `fixtures/jobs/two-sides.camcraft`, are each loaded, run, checked and
+//! posted as `camcraft job --out` posts them, each setup after those it
+//! starts from ([`run_setups`]), once on
 //! one thread and once on eight ([`Threads`]). The two must post the same
 //! programs, byte for byte, and each program must be the one recorded: its
 //! SHA-256 is in `golden/<platform>/<job>.sha256` beside this crate's
@@ -20,7 +21,7 @@
 //! it holds one thread to agreeing with eight, says once that none are
 //! recorded there and how to record them, and passes.
 //!
-//! The seven are `#[ignore]`d for the time they take: the full run
+//! The eight are `#[ignore]`d for the time they take: the full run
 //! (`scripts/check.sh --all`, `scripts/check.ps1`) runs them with every other
 //! ignored test, and its determinism gate holds that each ran and passed, by
 //! the names in `scripts/determinism.txt`; `scripts/golden.sh` runs them alone.
@@ -57,11 +58,10 @@ use sha2::{Digest, Sha256};
 
 use crate::fs::job_dir;
 use crate::post::frames::one_program_is_its_operations;
-use camcraft_core::control::Control;
 
 use crate::{
-    BUILD_NAME, LaidOut, Ran, gate, load_models, models_of, output_profile, plan_posting, read_job,
-    run_setup_watched,
+    BUILD_NAME, SetupRun, gate, load_models, models_of, output_profile, plan_posting, read_job,
+    run_setups,
 };
 
 /// What setting it to `record` does: write the hashes rather than hold the
@@ -151,33 +151,24 @@ fn posted(job: &Path, threads: &Threads) -> (BTreeMap<String, Posted>, Vec<Met>)
     let all: Vec<usize> = (0..spec.setups.len()).collect();
     let loaded = threads.install(|| load_models(&spec, &dir, &all)).unwrap();
     let models = models_of(&loaded);
-    // As the command line does: each machine after a setup's first takes
-    // from the first's run every operation the machine cannot change.
-    let mut runs: Vec<((usize, Option<&str>), Ran)> = Vec::new();
-    for &i in &all {
-        let mut first: Option<camcraft_core::run::SetupResult> = None;
-        for machine in spec.machines_of(i) {
-            let plans = first.as_ref().map_or_else(Vec::new, |first| {
-                camcraft_core::run::plans_sharing(&spec.setups[i], first)
-            });
-            let control = Control::new(spec.setups[i].operations.len());
-            control.read_chips();
-            let ran = run_setup_watched(
-                &spec,
-                i,
-                machine,
-                &models,
-                &plans,
-                LaidOut::Nothing,
-                &control,
-                threads,
-                &mut |_| {},
-            )
-            .unwrap();
-            first.get_or_insert_with(|| ran.result.clone());
-            runs.push(((i, machine), ran));
-        }
-    }
+    // As the command line does: each setup after those it starts from, each
+    // machine after a setup's first taking from the first's run every
+    // operation the machine cannot change.
+    let machines = |i: usize| -> Vec<Option<String>> {
+        spec.machines_of(i)
+            .into_iter()
+            .map(|m| m.map(str::to_string))
+            .collect()
+    };
+    let runs: Vec<SetupRun> = run_setups(
+        &spec,
+        &all,
+        &machines,
+        &models,
+        (threads, true),
+        &mut |_| {},
+    )
+    .unwrap();
     let met: Vec<Met> = runs
         .iter()
         .flat_map(|(_, r)| r.result.operations.iter().map(|o| o.engagement.clone()))
@@ -192,7 +183,7 @@ fn posted(job: &Path, threads: &Threads) -> (BTreeMap<String, Posted>, Vec<Met>)
     }
     let run_of = |i: usize, m: Option<&str>| {
         runs.iter()
-            .find(|((j, n), _)| *j == i && *n == m)
+            .find(|((j, n), _)| *j == i && n.as_deref() == m)
             .map(|(_, ran)| ran)
     };
     // Each setup as one program is its operations' own programs, between
@@ -449,6 +440,15 @@ fn grain_programs() {
 #[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
 fn slotted_programs() {
     holds("slotted", "fixtures/jobs/slotted.camcraft");
+}
+
+/// The lego brick cut from both sides of one block: its top, then the block
+/// turned over and its underside and the rest of its outside cut, starting
+/// from what the top left (decision 0079).
+#[test]
+#[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
+fn two_sides_programs() {
+    holds("two-sides", "fixtures/jobs/two-sides.camcraft");
 }
 
 /// A program names this build on the line its profile puts it, in every

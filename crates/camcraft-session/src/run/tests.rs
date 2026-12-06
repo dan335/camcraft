@@ -22,7 +22,7 @@ fn operations_are_kept_skipped_and_turned_off() {
     let models: Models<'_> = [("hinge", &model)].into_iter().collect();
     let final_heights = |ran: &Ran| {
         let last = ran.result.keyframes.last().unwrap().unpack().unwrap();
-        last.field().data().to_vec()
+        last.top().data().to_vec()
     };
 
     let both = run_setup(&job, 0, &models).unwrap();
@@ -596,7 +596,7 @@ stickout = 20.0
             // Nothing is left in the hole, above its floor, but where the grid
             // meets its wall.
             let stock = ran.result.keyframes[index + 1].unpack().unwrap();
-            let field = stock.field();
+            let field = stock.top();
             let part = &ran.result.part;
             for &(centre, radius, floor) in holes {
                 let centre = glam::DVec2::from_array(centre);
@@ -668,7 +668,7 @@ fn trace_follows_a_pocket_floor_and_slot_refuses_it() {
         -d
     };
     let stock = ran.result.keyframes[1].unpack().unwrap();
-    let field = stock.field();
+    let field = stock.top();
     let edge = 2.0 * field.pitch();
     let mut band = 0;
     for iy in 0..field.ny() {
@@ -746,7 +746,7 @@ stickout = 20.0
     assert_eq!(chamfer.strategy, "chamfer-2d");
     assert!(chamfer.warnings.is_empty(), "{:?}", chamfer.warnings);
     let stock = ran.result.keyframes.last().unwrap().unpack().unwrap();
-    let field = stock.field();
+    let field = stock.top();
     let pitch = field.pitch();
     let allowed = job.tolerance + 2.0 * pitch;
     let (mut floor, mut rim) = (0, 0);
@@ -882,7 +882,7 @@ post = "masso"
     assert!(ran.checks.failures().count() == 0, "{:?}", ran.checks);
     assert_eq!(ran.result.verify.gouged, 0);
     let stock = ran.result.keyframes.last().unwrap().unpack().unwrap();
-    let field = stock.field();
+    let field = stock.top();
     let pitch = field.pitch();
     let mut over = 0;
     for iy in 0..field.ny() {
@@ -1003,5 +1003,458 @@ fn two_machines_timed() {
             "the bare machine has no nose to meet the block"
         );
         assert!(cc108(&shared) && cc108(&fresh), "the wide nose meets it");
+    }
+}
+
+/// [`small_job`] with a second setup, `bottom`, the block turned over, that
+/// starts from what the first, `finish`, left. Its block is the model's box,
+/// the same block turned either way. The ball's flutes are longer than the
+/// hinge is tall, so that its shank meets nothing either way up: with the
+/// lengths assumed, it meets the underside's deep walls (CC108).
+fn two_sided() -> Job {
+    use camcraft_core::setup::frame::{Axis, Orientation};
+    let mut job = small_job();
+    for tool in job.tools.values_mut() {
+        tool.flute_length = Some(40.0);
+        tool.stickout = Some(50.0);
+    }
+    let mut bottom = job.setups[0].clone();
+    bottom.name = "bottom".into();
+    bottom.starts_from = Some("finish".into());
+    bottom.orientation = Orientation {
+        z: Axis::NegZ,
+        x: Axis::PosX,
+    };
+    job.setups.push(bottom);
+    job.validate().unwrap();
+    job
+}
+
+/// `job`'s setups `wanted` run in the order they must run, for no machine,
+/// with the names of the setups as they ran.
+fn run_in_order(job: &Job, wanted: &[usize]) -> (Vec<SetupRun>, Vec<String>) {
+    let model = load_job_model(Path::new("."), &job.models[0], job.tolerance).unwrap();
+    let models: Models<'_> = [("hinge", &model)].into_iter().collect();
+    let threads = Threads::all().unwrap();
+    let mut told = Vec::new();
+    let runs = run_setups(
+        job,
+        wanted,
+        &|_| vec![None],
+        &models,
+        (&threads, false),
+        &mut |ran| told.push(ran.result.setup.clone()),
+    )
+    .unwrap();
+    (runs, told)
+}
+
+/// The CC116 findings of `ran`.
+fn cc116(ran: &Ran) -> Vec<&checks::Finding> {
+    ran.checks
+        .groups
+        .iter()
+        .flat_map(|g| &g.findings)
+        .filter(|f| f.code == "CC116")
+        .collect()
+}
+
+/// Asked for the bottom alone, the top runs first, for the bottom to start
+/// from; the bottom starts from it, says so, and passes CC116. Run alone,
+/// as the app runs one setup, the bottom runs the top first too.
+#[test]
+fn asking_for_the_bottom_runs_the_top_first() {
+    let job = two_sided();
+    let (runs, told) = run_in_order(&job, &[1]);
+    assert_eq!(told, ["finish", "bottom"]);
+    let keys: Vec<_> = runs.iter().map(|(k, _)| k.clone()).collect();
+    assert_eq!(keys, [(0, None), (1, None)]);
+    let (top, bottom) = (&runs[0].1, &runs[1].1);
+    assert!(top.result.started_from.is_empty());
+    assert!(cc116(top).is_empty());
+    assert_eq!(bottom.result.started_from, ["finish"]);
+    assert!(
+        bottom.notes[1].starts_with("starts from what 'finish' left, carried onto a grid of "),
+        "{:?}",
+        bottom.notes
+    );
+    let found = cc116(bottom);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].level, checks::Level::Pass, "{:?}", found[0]);
+    assert_eq!(
+        found[0].message,
+        "starts from what 'finish' left, which passed its checks"
+    );
+
+    let model = load_job_model(Path::new("."), &job.models[0], job.tolerance).unwrap();
+    let models: Models<'_> = [("hinge", &model)].into_iter().collect();
+    let alone = run_setup(&job, 1, &models).unwrap();
+    assert_eq!(alone.result.started_from, ["finish"]);
+    assert!(
+        alone.result.keyframes.last().unwrap().unpack().unwrap()
+            == bottom.result.keyframes.last().unwrap().unpack().unwrap()
+    );
+}
+
+/// A whole job runs each setup once, each after the setups it starts from,
+/// whichever order the file has them in.
+#[test]
+fn a_whole_job_runs_each_setup_once_in_order() {
+    let job = two_sided();
+    let (runs, told) = run_in_order(&job, &[0, 1]);
+    assert_eq!(told, ["finish", "bottom"]);
+    assert_eq!(runs.len(), 2);
+
+    let mut turned = job.clone();
+    turned.setups.reverse();
+    turned.validate().unwrap();
+    let (runs, told) = run_in_order(&turned, &[0, 1]);
+    assert_eq!(told, ["finish", "bottom"]);
+    let keys: Vec<_> = runs.iter().map(|(k, _)| k.clone()).collect();
+    assert_eq!(keys, [(1, None), (0, None)]);
+}
+
+/// A bottom whose top did not pass its checks still runs, and plays back,
+/// but fails CC116 and is not posted.
+#[test]
+fn a_bottom_from_a_top_that_failed_fails_cc116() {
+    let job = two_sided();
+    let model = load_job_model(Path::new("."), &job.models[0], job.tolerance).unwrap();
+    let models: Models<'_> = [("hinge", &model)].into_iter().collect();
+    let threads = Threads::all().unwrap();
+    let mut top = run_setup(&job, 0, &models).unwrap();
+    assert!(top.passed(), "{:?}", top.checks.failure_lines());
+    top.checks.add_to_setup(checks::Finding {
+        level: checks::Level::Fail,
+        code: "CC101",
+        message: "a failure made for the test".into(),
+        detail: String::new(),
+        at_move: None,
+    });
+    assert!(!top.passed());
+    let bottom = run_setup_from(
+        &job,
+        (1, None),
+        &models,
+        &[],
+        (LaidOut::Nothing, &[&top]),
+        &Control::new(job.setups[1].operations.len()),
+        &threads,
+        &mut |_| {},
+    )
+    .unwrap();
+    assert!(bottom.finished && bottom.result.is_clean());
+    assert!(!bottom.result.operations[0].path.is_empty());
+    assert!(camcraft_core::run::replay::Replay::new(&job, &job.setups[1], &bottom.result).is_ok());
+    let found = cc116(&bottom);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].level, checks::Level::Fail);
+    assert_eq!(
+        bottom.checks.failure_lines(),
+        [
+            "CC116 setup bottom: starts from what 'finish' left, which did not pass its checks: \
+             do not run this program (this setup is planned and checked against the \
+             material 'finish' left; make 'finish' pass first)"
+        ]
+    );
+    assert!(matches!(gate(&bottom, false), Err(SessionError::Refused)));
+}
+
+/// A bottom that starts from a top with no operation turned on is refused,
+/// asked for alone or with the whole job, run as the app runs one setup, or
+/// given a run of the top all the same: before anything runs, and never run
+/// from a fresh block in the top's place. The top itself still runs.
+#[test]
+fn a_bottom_from_a_top_with_nothing_to_generate_is_refused() {
+    let mut job = two_sided();
+    for op in &mut job.setups[0].operations {
+        op.enabled = false;
+    }
+    job.validate().unwrap();
+    let model = load_job_model(Path::new("."), &job.models[0], job.tolerance).unwrap();
+    let models: Models<'_> = [("hinge", &model)].into_iter().collect();
+    let threads = Threads::all().unwrap();
+    let want = JobError::StartHasNothing {
+        setup: "bottom".into(),
+        from: "finish".into(),
+    };
+    let refused = |r: Result<Ran, SessionError>| match r {
+        Err(SessionError::Job(e)) => e == want,
+        _ => false,
+    };
+    for wanted in [&[1][..], &[0, 1]] {
+        let mut told = Vec::new();
+        let r = run_setups(
+            &job,
+            wanted,
+            &|_| vec![None],
+            &models,
+            (&threads, false),
+            &mut |ran| told.push(ran.result.setup.clone()),
+        );
+        assert!(
+            matches!(&r, Err(SessionError::Job(e)) if *e == want),
+            "{wanted:?}"
+        );
+        assert!(told.is_empty(), "{told:?}");
+    }
+    assert!(refused(run_setup(&job, 1, &models)));
+    assert!(check_runnable(&job, 1, None, &|_| true).is_err_and(|e| e == want));
+    let top = run_setup(&job, 0, &models).unwrap();
+    assert!(refused(run_setup_from(
+        &job,
+        (1, None),
+        &models,
+        &[],
+        (LaidOut::Nothing, &[&top]),
+        &Control::new(job.setups[1].operations.len()),
+        &threads,
+        &mut |_| {},
+    )));
+}
+
+/// The two-sided fixture, its top setup run, its bottom run from what the
+/// top left, and the bottom run again from a fresh block, as the fixture
+/// with `starts_from` taken out has it; each with how long its run took, in
+/// seconds. The job, and the job without the key.
+fn two_sides_runs() -> (Job, Job, [(Ran, f64); 3]) {
+    use std::time::Instant;
+
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/jobs/two-sides.camcraft");
+    let job = crate::read_job(&file).unwrap();
+    let dir = crate::fs::job_dir(&file);
+    let threads = Threads::all().unwrap();
+    let loaded = threads
+        .install(|| crate::load_models(&job, &dir, &[0, 1]))
+        .unwrap();
+    let models = crate::models_of(&loaded);
+    let run = |job: &Job, index: usize, from: &[&Ran]| {
+        let control = Control::new(job.setups[index].operations.len());
+        // Read what each tool meets, as the app and `--chips` do.
+        control.read_chips();
+        let t = Instant::now();
+        let ran = run_setup_from(
+            job,
+            (index, None),
+            &models,
+            &[],
+            (LaidOut::Nothing, from),
+            &control,
+            &threads,
+            &mut |_| {},
+        )
+        .unwrap();
+        (ran, t.elapsed().as_secs_f64())
+    };
+    let top = run(&job, 0, &[]);
+    let carried = run(&job, 1, &[&top.0]);
+    let mut off = job.clone();
+    off.setups[1].starts_from = None;
+    let fresh = run(&off, 1, &[]);
+    (job, off, [top, carried, fresh])
+}
+
+/// The two-sided fixture's top setup and its bottom setup measured, the
+/// bottom starting from what the top left and from a fresh block, by the
+/// measures the checks and the app read from what each tool met
+/// (`crate::sense::sense_of`, decision 0058): what each operation removes,
+/// how far its fed moves go through material and through air, its entries
+/// and those that took less than the tool's own body, its lifts and those
+/// that could have stayed down; with its rapids, its moves up at rapid, its
+/// time at the feeds asked, every check that is not a pass, and how long the
+/// run took. Where `CAMCRAFT_MEASURE_OUT` names a folder, each operation's
+/// moves, each marked in material where its tool met any, and each setup's
+/// material before and after, are written there, for a picture. By hand, in
+/// a release build: `cargo test --release -p camcraft-session --lib
+/// run::tests::two_sides_measured -- --ignored --nocapture`.
+#[test]
+#[ignore = "by hand: a measurement (scripts/by-hand.txt)"]
+fn two_sides_measured() {
+    use std::fmt::Write as _;
+
+    use camcraft_core::load::sense::{Kind, seconds_of};
+    use camcraft_core::path::toolpath::MoveRole;
+    use camcraft_sim::stock::Stock;
+
+    let (job, off, [(top, top_s), (carried, carried_s), (fresh, fresh_s)]) = two_sides_runs();
+    let out = std::env::var_os("CAMCRAFT_MEASURE_OUT").map(std::path::PathBuf::from);
+
+    // A stock's tops and how much material each column holds, every
+    // `stride`th column, as text: `nx ny x0 y0 step`, then a line a row.
+    let field = |stock: &Stock| {
+        let f = stock.top();
+        let stride = f.nx().max(f.ny()).div_ceil(700).max(1);
+        let (nx, ny) = (f.nx().div_ceil(stride), f.ny().div_ceil(stride));
+        let mut text = format!(
+            "{nx} {ny} {} {} {}\n",
+            f.origin().x,
+            f.origin().y,
+            f.pitch() * f64::from(stride)
+        );
+        for iy in (0..f.ny()).step_by(stride as usize) {
+            let row: Vec<String> = (0..f.nx())
+                .step_by(stride as usize)
+                .map(|ix| {
+                    let held = stock.standing(ix, iy, f64::NEG_INFINITY, f64::INFINITY);
+                    format!("{:.3}:{:.3}", f.get(ix, iy).unwrap_or(0.0), held)
+                })
+                .collect();
+            text.push_str(&row.join(" "));
+            text.push('\n');
+        }
+        text
+    };
+
+    let runs = [
+        ("top", &job, &top, top_s),
+        ("bottom-carried", &job, &carried, carried_s),
+        ("bottom-fresh", &off, &fresh, fresh_s),
+    ];
+    for (name, job, ran, secs) in runs {
+        let index = usize::from(name != "top");
+        println!(
+            "== {name}: run {secs:.1} s, grid {:.4} mm, started from {:?}",
+            ran.result.keyframes[0].pitch(),
+            ran.result.started_from
+        );
+        let (mut all_in, mut all_air, mut all_removed) = (0.0, 0.0, 0.0);
+        for (k, op) in ran.result.operations.iter().enumerate() {
+            let spec = &job.setups[index].operations[k];
+            // The run reads what each tool meets, as `two_sides_runs` asks.
+            let sense = crate::sense::sense_of(op, spec, None).unwrap();
+            let met = op.engagement.as_deref().unwrap();
+            let air: f64 = sense.air.iter().map(|&(_, mm)| mm).sum();
+            let (mut fed, mut rapids, mut rapid_mm, mut ups) = (0.0, 0_usize, 0.0, 0_usize);
+            let mut rows = String::from("x0,y0,z0,x1,y1,z1,role,in\n");
+            for (i, (from, m)) in op.path.steps().enumerate() {
+                let Some(f) = from else {
+                    continue;
+                };
+                let len = m.length(f);
+                if Kind::of(m).is_some() {
+                    fed += len;
+                } else {
+                    rapids += 1;
+                    rapid_mm += len;
+                }
+                if matches!(m.role, MoveRole::Rapid | MoveRole::Link | MoveRole::Retract)
+                    && m.to.z > f.z + 1e-9
+                {
+                    ups += 1;
+                }
+                let _ = writeln!(
+                    rows,
+                    "{:.4},{:.4},{:.4},{:.4},{:.4},{:.4},{:?},{}",
+                    f.x,
+                    f.y,
+                    f.z,
+                    m.to.x,
+                    m.to.y,
+                    m.to.z,
+                    m.role,
+                    u8::from(met.met(i).engaged())
+                );
+            }
+            let seconds: f64 = seconds_of(&op.path, None).iter().sum();
+            println!(
+                "  {}: removed {:.0} mm3; fed {:.0} mm in material, {air:.0} mm in air \
+                 ({:.1} %); {} entries, {} took less than the tool; {} lifts, {} could \
+                 have stayed down; {rapids} rapids, {rapid_mm:.0} mm; {ups} moves up at \
+                 rapid; {:.0} s at the feeds asked",
+                op.name,
+                op.sim.removed_mm3,
+                fed - air,
+                100.0 * air / fed.max(1e-9),
+                sense.entries.len(),
+                sense.starved().count(),
+                sense.lifts.len(),
+                sense.needless().count(),
+                seconds
+            );
+            all_in += fed - air;
+            all_air += air;
+            all_removed += op.sim.removed_mm3;
+            if let Some(out) = &out {
+                let path = out.join(format!("{name}-{k}-{}.csv", op.name.replace(' ', "_")));
+                std::fs::write(path, rows).unwrap();
+            }
+        }
+        println!(
+            "  all: removed {all_removed:.0} mm3; fed {all_in:.0} mm in material, \
+             {all_air:.0} mm in air ({:.1} %)",
+            100.0 * all_air / (all_in + all_air).max(1e-9)
+        );
+        let mut passed = 0;
+        for g in &ran.checks.groups {
+            for f in &g.findings {
+                if f.level == checks::Level::Pass {
+                    passed += 1;
+                } else {
+                    println!("  {:?} {}", f.level, f.line(g));
+                }
+            }
+        }
+        println!("  {passed} checks passed; posts: {}", ran.passed());
+        if let Some(out) = &out {
+            let first = ran.result.keyframes[0].unpack().unwrap();
+            let last = ran.result.keyframes.last().unwrap().unpack().unwrap();
+            std::fs::write(out.join(format!("{name}-start.txt")), field(&first)).unwrap();
+            std::fs::write(out.join(format!("{name}-end.txt")), field(&last)).unwrap();
+        }
+    }
+}
+
+/// How long reading what each tool meets takes, on the two-sided fixture's
+/// top setup, which starts from a fresh block, and on its bottom, carried
+/// from what the top left: each operation's path swept from the material
+/// before it, alone and with the reading, in turn, seven rounds; the best,
+/// the median and the worst of each, in seconds. By hand, in a release
+/// build: `cargo test --release -p camcraft-session --lib
+/// run::tests::two_sides_reading_timed -- --ignored --nocapture`.
+#[test]
+#[ignore = "by hand: a timing (scripts/by-hand.txt)"]
+fn two_sides_reading_timed() {
+    use std::time::Instant;
+
+    use camcraft_core::load::{Reading, Recorder};
+    use camcraft_core::path::simadapt::sim_moves;
+    use camcraft_core::run::cutting_tool;
+
+    let (job, _, [(top, _), (carried, _), _]) = two_sides_runs();
+    let spread = |mut t: Vec<f64>| {
+        t.sort_by(f64::total_cmp);
+        let at = |k: usize| t.get(k).copied().unwrap_or(f64::NAN);
+        format!("{:.4} {:.4} {:.4}", at(0), at(t.len() / 2), at(t.len() - 1))
+    };
+    for (name, index, ran) in [("top", 0, &top), ("bottom-carried", 1, &carried)] {
+        for (k, op) in ran.result.operations.iter().enumerate() {
+            let spec = &job.setups[index].operations[k];
+            let tool = cutting_tool(&job, spec).unwrap();
+            let flutes = job.tool_for(spec).and_then(|t| t.flutes);
+            let start = ran.result.keyframes[k].unpack().unwrap();
+            let moves = sim_moves(&op.path);
+            let (mut alone, mut read) = (Vec::new(), Vec::new());
+            for _ in 0..7 {
+                let mut stock = start.clone();
+                let t = Instant::now();
+                stock.apply(&moves, &tool);
+                alone.push(t.elapsed().as_secs_f64());
+                let mut stock = start.clone();
+                let t = Instant::now();
+                let mut recorder = Recorder::new(tool.base(), flutes, &stock).unwrap();
+                {
+                    let mut reading = Reading::new(Some(&mut recorder), op.path.moves(), 0);
+                    stock.apply_watched(&moves, &tool, &mut reading);
+                }
+                std::hint::black_box(recorder.finish());
+                read.push(t.elapsed().as_secs_f64());
+            }
+            println!(
+                "{name} {}: swept alone {}; with the reading {} (best, median, worst, s)",
+                op.name,
+                spread(alone),
+                spread(read)
+            );
+        }
     }
 }

@@ -135,6 +135,7 @@ fn a_job_round_trips() {
     let mut bottom = Setup::new("bottom");
     bottom.models = vec!["part".into(), "stl".into()];
     bottom.stocks = vec!["block".into(), "plate".into()];
+    bottom.starts_from = Some("top".into());
     bottom.orientation = Orientation {
         z: Axis::NegZ,
         x: Axis::PosY,
@@ -185,8 +186,10 @@ fn a_job_round_trips() {
     let text = toml::to_string(&j).unwrap();
     let again: Job = toml::from_str(&text).unwrap();
     assert_eq!(again, j, "{text}");
+    assert!(text.contains("starts_from = \"top\""), "{text}");
     // Defaults are not written out.
     let plain = toml::to_string(&sample()).unwrap();
+    assert!(!plain.contains("starts_from"), "{plain}");
     assert!(!plain.contains("orientation"), "{plain}");
     assert!(!plain.contains("below"), "{plain}");
     assert!(!plain.contains("transform"), "{plain}");
@@ -306,6 +309,7 @@ fn an_nc_program_writes_what_the_job_has() {
 fn nc_programs_follow_their_setups() {
     let mut j = sample();
     j.outputs[0].setups[0].operations = Some(vec!["finish".into()]);
+    j.setups[0].name = "upper".into();
     j.rename_setup_refs("top", "upper");
     j.rename_operation_refs("upper", "finish", "smooth");
     assert_eq!(j.outputs[0].setups[0].name, "upper");
@@ -315,8 +319,10 @@ fn nc_programs_follow_their_setups() {
     );
     j.remove_operation_refs("upper", "smooth");
     assert_eq!(j.outputs[0].setups[0].operations.as_deref(), Some(&[][..]));
-    j.remove_setup_refs("upper");
+    assert_eq!(j.remove_setup("upper"), Some(Vec::new()));
+    assert!(j.setups.is_empty());
     assert!(j.outputs[0].setups.is_empty());
+    assert_eq!(j.remove_setup("upper"), None);
 
     let mut j = sample();
     assert_eq!(j.machines_of(0), [None]);

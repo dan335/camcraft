@@ -7,6 +7,7 @@
 # is the same answer however often and wherever it is asked.
 camcraft-core run::tests::bounded_runs_are_deterministic
 camcraft-core run::tests::adaptive_runs_are_deterministic
+camcraft-core run::tests_carry::carried_runs_are_deterministic
 camcraft-core run::tests_surfaces::grouped_runs_are_deterministic
 camcraft-core run::tests_surfaces::grouped_scallops_are_deterministic
 camcraft-core run::tests_surfaces::grouped_contours_are_deterministic
@@ -21,6 +22,7 @@ camcraft-core strategy::pencil::tests::is_deterministic
 camcraft-core strategy::project::tests::is_deterministic
 camcraft-core strategy::morph_curves::tests::is_deterministic
 camcraft-core arrange::tests::is_deterministic
+camcraft-sim stock::carry::tests::one_thread_equals_eight
 camcraft-core path::ordering::tests::ordering_is_deterministic
 camcraft-session golden::rail_jig_programs
 camcraft-session golden::sheet_programs
@@ -29,3 +31,4 @@ camcraft-session golden::passes_programs
 camcraft-session golden::dish_programs
 camcraft-session golden::grain_programs
 camcraft-session golden::slotted_programs
+camcraft-session golden::two_sides_programs

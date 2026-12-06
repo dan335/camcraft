@@ -20,6 +20,10 @@ use glam::{DVec3, dvec3};
 
 use crate::{Ran, SessionError, program, setup_post};
 
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests;
+
 /// Why two programs could not be compared.
 #[derive(Debug, thiserror::Error)]
 pub enum CompareError {
@@ -241,7 +245,13 @@ pub fn sim_runs(steps: &[Step]) -> Vec<Vec<SimMove>> {
 }
 
 /// How the material `ours` and `theirs` leave differs, both cut from
-/// `start`, and each against the part's heights `part`.
+/// `start`, and each against the part's heights `part`. What each removed,
+/// and left above the part, is the material that stands, so a start carried
+/// from another setup, with voids and raised bottoms beneath its tops, is
+/// measured as it is ([decision 0079]); where nothing lies beneath, it is
+/// the tops less the heights.
+///
+/// [decision 0079]: ../../../docs/decisions/0079-material-beneath-the-top.md
 pub fn difference(
     start: &Stock,
     ours: &Stock,
@@ -250,7 +260,7 @@ pub fn difference(
     tolerance: f64,
     map_width: usize,
 ) -> Difference {
-    let field = start.field();
+    let field = start.top();
     let (nx, ny) = (field.nx(), field.ny());
     let pitch = field.pitch();
     let area = pitch * pitch;
@@ -267,17 +277,29 @@ pub fn difference(
     // Per patch: anyone cut, ours lower, theirs lower.
     let mut patches = vec![[false; 3]; index(0, map_h)];
     let mut gaps: Vec<f64> = Vec::new();
+    // What a column holds, all of it, down to the floor: asked only where
+    // something lies beneath, as the tops less each other say it exactly
+    // where nothing does. A stock cut from one with something beneath may
+    // hold nothing beneath itself, and is then solid to its floor.
+    let beneath = [start, ours, theirs].iter().any(|s| s.under().is_some());
+    let all = |s: &Stock, ix: u32, iy: u32| s.above(ix, iy, s.floor()).unwrap_or(0.0);
     for iy in 0..ny {
         for ix in 0..nx {
             let (Some(s), Some(a), Some(b)) = (
-                start.field().get(ix, iy),
-                ours.field().get(ix, iy),
-                theirs.field().get(ix, iy),
+                start.top().get(ix, iy),
+                ours.top().get(ix, iy),
+                theirs.top().get(ix, iy),
             ) else {
                 continue;
             };
-            d.removed.0 += (s - a).max(0.0) * area;
-            d.removed.1 += (s - b).max(0.0) * area;
+            let removed = if beneath {
+                let had = all(start, ix, iy);
+                (had - all(ours, ix, iy), had - all(theirs, ix, iy))
+            } else {
+                (s - a, s - b)
+            };
+            d.removed.0 += removed.0.max(0.0) * area;
+            d.removed.1 += removed.1.max(0.0) * area;
             let touched = s - a > tolerance || s - b > tolerance;
             if !touched {
                 continue;
@@ -300,8 +322,9 @@ pub fn difference(
             if let Some(pos) = field.position(ix, iy)
                 && let Some(p) = part(pos.x, pos.y)
             {
-                d.left.0 += (a - p).max(0.0) * area;
-                d.left.1 += (b - p).max(0.0) * area;
+                // Nothing beneath, `above` is the top less `p`, as it was.
+                d.left.0 += ours.above(ix, iy, p).unwrap_or(0.0) * area;
+                d.left.1 += theirs.above(ix, iy, p).unwrap_or(0.0) * area;
             }
             if let Some(c) = cell {
                 c[0] = true;

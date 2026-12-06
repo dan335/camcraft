@@ -127,6 +127,47 @@ fn under(field: &HeightMap, p: DVec3) -> bool {
     column(field, p).is_some_and(|h| p.z < h)
 }
 
+/// What a ray out from the part is followed through: columns solid from
+/// their tops down, as the envelope is and a stock with nothing beneath; or
+/// a stock's columns piece by piece, where something lies beneath its tops,
+/// so a point under a top but in a void, or under a raised bottom, is not in
+/// it ([decision 0079]).
+///
+/// [decision 0079]: ../../../../docs/decisions/0079-material-beneath-the-top.md
+#[derive(Clone, Copy)]
+enum Through<'a> {
+    Tops(&'a HeightMap),
+    Pieces(&'a Stock),
+}
+
+impl<'a> Through<'a> {
+    /// `stock`, as its columns are: by their tops where nothing lies
+    /// beneath them.
+    fn of(stock: &'a Stock) -> Self {
+        match stock.under() {
+            None => Self::Tops(stock.top()),
+            Some(_) => Self::Pieces(stock),
+        }
+    }
+
+    /// The tops.
+    fn field(self) -> &'a HeightMap {
+        match self {
+            Self::Tops(field) => field,
+            Self::Pieces(stock) => stock.top(),
+        }
+    }
+
+    /// Whether `p` is in it, in the column nearest it.
+    fn holds(self, p: DVec3) -> bool {
+        match self {
+            Self::Tops(field) => under(field, p),
+            Self::Pieces(stock) => cell(stock.top(), p)
+                .is_some_and(|(ix, iy)| stock.intervals(ix, iy).any(|(a, b)| a <= p.z && p.z < b)),
+        }
+    }
+}
+
 /// How many halvings take a crossing found to a cell's step `step` down to
 /// what the reading tells, a micron ([`IN_MATERIAL`]): further would refine
 /// a place the material's own heights do not hold.
@@ -136,17 +177,18 @@ fn halvings(step: f64) -> u32 {
     n
 }
 
-/// How far out from `p` along `n` it stays under `field`'s columns, from `p`
-/// to where it first leaves them, to a micron, and no further than `reach`;
-/// and, where `before` is given, whether any column it crossed holds less
-/// than `before` did there.
+/// How far out from `p` along `n` it stays in `through`, from `p` to where
+/// it first leaves it, to a micron, and no further than `reach`; and, where
+/// `before` is given, whether any column it crossed holds less than
+/// `before` did there.
 fn out_along(
-    field: &HeightMap,
+    through: Through<'_>,
     before: Option<&HeightMap>,
     p: DVec3,
     n: DVec3,
     reach: f64,
 ) -> (f64, bool) {
+    let field = through.field();
     let step = field.pitch();
     let mut lowered = false;
     let mut low = 0.0;
@@ -156,7 +198,7 @@ fn out_along(
         if let (Some(a), Some(b)) = (column(field, q), before.and_then(|b| column(b, q))) {
             lowered |= a < b - 1.0e-6;
         }
-        if !under(field, q) {
+        if !through.holds(q) {
             break;
         }
         low = u;
@@ -171,7 +213,7 @@ fn out_along(
     let mut high = u;
     for _ in 0..halvings(step) {
         let mid = 0.5 * (low + high);
-        if under(field, p + n * mid) {
+        if through.holds(p + n * mid) {
             low = mid;
         } else {
             high = mid;
@@ -286,7 +328,7 @@ impl Skin {
     /// material out along the normal past the envelope and some column out
     /// along it was lowered. `None` where no point is.
     pub fn of(part: &TriMesh, before: &Stock, after: &Stock, asked: &Asked) -> Option<Self> {
-        let (field, was) = (after.field(), before.field());
+        let (field, was) = (after.top(), before.top());
         let pitch = field.pitch();
         // Stock to leave below nought cuts past the part: measured against
         // the part itself.
@@ -349,17 +391,21 @@ impl Skin {
                             }
                             // What was asked, and whether the operation had
                             // more than that to take there.
-                            let (wanted, _) = out_along(&env, None, p, n, asked.reach);
-                            let (had, _) = out_along(was, None, p, n, asked.reach);
+                            let (wanted, _) =
+                                out_along(Through::Tops(&env), None, p, n, asked.reach);
+                            let (had, _) = out_along(Through::of(before), None, p, n, asked.reach);
                             if had <= wanted + IN_MATERIAL {
                                 continue;
                             }
-                            let (thick, lowered) = out_along(field, Some(was), p, n, asked.reach);
+                            let (thick, lowered) =
+                                out_along(Through::of(after), Some(was), p, n, asked.reach);
                             if !lowered {
                                 continue;
                             }
                             let height = (n.z > 0.0)
-                                .then(|| column(field, p).map(|h| (h - p.z).max(0.0)))
+                                .then(|| {
+                                    cell(field, p).and_then(|(ix, iy)| after.above(ix, iy, p.z))
+                                })
                                 .flatten();
                             out.push(Point {
                                 at: p,

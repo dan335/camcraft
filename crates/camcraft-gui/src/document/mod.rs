@@ -45,6 +45,14 @@ mod tests_outputs;
     clippy::float_cmp
 )]
 mod tests_sheets;
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::float_cmp
+)]
+mod tests_starts;
 mod variables;
 
 use std::collections::BTreeMap;
@@ -70,7 +78,7 @@ use history::Step;
 
 use crate::undo::History;
 pub use outputs::OutputState;
-pub use run::{OpStatus, Status};
+pub use run::{OpStatus, Status, nothing_to_generate, waiting_for};
 pub use setup_state::{
     Halt, Layout, Look, OpWork, PanelTab, RanSetup, Running, SetupState, SetupView, Shown,
     Transport, ViewMode,
@@ -261,7 +269,8 @@ pub struct Document {
     seq: u64,
     /// Runs asked for, each a setup and a machine, that wait for a run of
     /// the same setup for another machine to finish, to take from it what
-    /// the machine cannot change ([`Document::waits_for_another`]).
+    /// the machine cannot change, or for the setups it starts from to be
+    /// generated ([`Document::waits`]).
     waiting: Vec<(String, Option<String>)>,
     /// Parts' shadows from above, each in its setup's turned frame, by what
     /// they were cast from, the latest last: a layout or a run of the same

@@ -256,7 +256,14 @@ the tools in it.
     button; a model taken out takes its picks in the setup with it, as
     removing it from the job does. Add lists the job's others; **Select in view…** picks them in the view,
     where the job's other models and stocks show faintly where the setup would
-    put them.
+    put them. Under them, **Starts from**: *A fresh block*, or what one of the
+    job's other setups left ([decision 0079](decisions/0079-material-beneath-the-top.md)).
+    It offers only the setups the job takes: not the setup itself, not one
+    that starts from it, however far back, and not one on other stocks. Set,
+    a line under it says the setup is simulated, checked and played back from
+    what that setup left, and generated after it. A copy of a setup starts
+    where its original does; a new setup, and the setting put back, starts
+    from a fresh block.
   - *Position*: orientation (the 24 square ways, with Turn over) and work zero,
     chosen from a small top view of the box with a height, or picked on the part,
     with its offset folded away.
@@ -632,6 +639,23 @@ as they are found, in a quieter green than a cut, and the operation itself as
 soon as it is made, before the rest are; the playhead stays where it was. The
 operation's panel says what it is doing: working out its passes, or linking them
 and cutting them into the material.
+
+A setup that starts from what another left is generated after it: while the
+setup it starts from is generating, not generated, out of date, stopped or
+failed, it waits, and the tree and its footer say what for (*waits for
+'top'*). Asked for with **Generate again**, it generates that setup first,
+where it needs it, and follows. A change to that setup puts it out of date
+too, and stops it if it is generating; it stays drawn, out of date, until
+it is made again from what that setup leaves now. A change to it alone
+leaves the setup it starts from as it is. Where that setup did not pass its
+checks, it still runs and plays back from what it left, but fails CC116
+and is not posted ([docs/jobs.md](jobs.md)). Removing that setup starts it
+from a fresh block, and the log says so; renaming it is followed. Where that
+setup has none of its operations turned on, it has nothing to generate, so
+there is nothing to start from: the setup does not wait for it, but cannot
+be generated, the tree saying *'top' has nothing to generate* and the footer
+and the panel why, until one of them is turned on or the setup starts from a
+fresh block.
 
 A change to a setup that is being generated stops its run from the first
 operation the change touches: the ones before it go on and are kept, and the

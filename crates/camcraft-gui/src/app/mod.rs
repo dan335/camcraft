@@ -23,7 +23,6 @@ mod snapshot;
 
 use std::path::{Path, PathBuf};
 
-use camcraft_core::control::Control;
 use camcraft_session::{Posting, SessionError};
 use eframe::egui;
 
@@ -326,36 +325,19 @@ impl App {
         let Some(doc) = self.docs.get_mut(at) else {
             return;
         };
-        let Some(index) = doc.setup_index(setup) else {
-            return;
-        };
         if let Some(why) = doc.cannot_generate_for(setup, machine, None) {
             if asked {
                 doc.note(Level::Warn, format!("'{setup}' cannot run: {why}"));
             }
             return;
         }
-        let (Some(models), Some(arrangement)) =
-            (doc.models_for_run(index), doc.arrangement_for(index))
-        else {
+        let Some((seq, request)) = doc.start_run(setup, machine) else {
+            // Asked for while a setup it starts from is not generated as it
+            // stands: once that one is.
+            if asked && doc.waits_for_start(setup, machine).is_some() {
+                doc.generate_after(setup, machine);
+            }
             return;
-        };
-        let plans = doc.plans_for(index, machine, None);
-        let operations = doc.setup(setup).map_or(0, |s| s.operations.len());
-        let control = Control::new(operations);
-        // Every run reads what each tool meets, for what playback shows of
-        // it (decision 0056): it changes nothing the run makes.
-        control.read_chips();
-        let seq = doc.started_for(setup, machine, control.clone(), &plans);
-        let request = Request::Run {
-            job: Box::new(doc.job.clone()),
-            setup: index,
-            machine: machine.map(str::to_string),
-            models,
-            arrangement,
-            plans,
-            laid_out: doc.laid_out_for_run(index),
-            control,
         };
         let task = Task::Run {
             setup: setup.to_string(),
@@ -376,9 +358,38 @@ impl App {
     /// Generate setup `setup` of the showing job again, as asked, for every
     /// machine it is generated for: let go of whatever stopped it, and start
     /// each run that is not running, now, or, where it takes from a run for
-    /// another machine in flight, once that has finished
-    /// ([`Document::waits_for_another`]).
+    /// another machine in flight, or starts from a setup not generated as it
+    /// stands, once that has finished ([`Document::waits`]). Each setup it
+    /// starts from that is not generated as it stands is generated first.
     fn generate(&mut self, ctx: &egui::Context, setup: &str) {
+        let Some(doc) = self.docs.get_mut(self.active) else {
+            return;
+        };
+        let earlier: Vec<String> = doc
+            .setup_index(setup)
+            .and_then(|i| doc.job.starts(i).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|i| {
+                let name = &doc.job.setups.get(i)?.name;
+                let wants = doc.job.machines_of(i).into_iter().any(|m| {
+                    matches!(
+                        doc.status_for(name, m),
+                        Status::NotRun | Status::Stale | Status::Stopped | Status::Failed
+                    )
+                });
+                wants.then(|| name.clone())
+            })
+            .collect();
+        for name in earlier {
+            self.generate_one(ctx, &name);
+        }
+        self.generate_one(ctx, setup);
+    }
+
+    /// Generate setup `setup` of the showing job again, as
+    /// [`App::generate`] does, without the setups it starts from.
+    fn generate_one(&mut self, ctx: &egui::Context, setup: &str) {
         let Some(doc) = self.docs.get_mut(self.active) else {
             return;
         };
@@ -395,7 +406,7 @@ impl App {
         for machine in idle {
             let at = self.active;
             match self.docs.get_mut(at) {
-                Some(doc) if doc.waits_for_another(setup, machine.as_deref()) => {
+                Some(doc) if doc.waits(setup, machine.as_deref()) => {
                     doc.generate_after(setup, machine.as_deref());
                 }
                 Some(_) => self.generate_in(ctx, at, (setup, machine.as_deref()), true),
@@ -439,7 +450,8 @@ impl App {
             // What is being worked out, drawn as it is found.
             doc.take_previews(now);
             // Runs asked for that waited for another machine's run of their
-            // setup, to take from it, once it has finished.
+            // setup, to take from it, or for a setup they start from, once
+            // it has finished.
             for (name, machine) in doc.waited_runs() {
                 self.generate_in(ctx, at, (&name, machine.as_deref()), true);
             }

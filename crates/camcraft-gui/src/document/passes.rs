@@ -11,7 +11,7 @@
 //! clears what the operations before it left
 //! ([`Uses::rest`](camcraft_core::job::Uses::rest)), whose passes are kept by
 //! those operations too: found again only where every one before it, and its
-//! tool, is as it was.
+//! tool, is as it was, and the setup starts from the same material.
 
 use std::sync::Arc;
 
@@ -46,7 +46,8 @@ impl KeptPasses {
     /// the same operation and tool, the cuts shaped alike, the same machine
     /// where the machine can change them, the same grain where it can, and,
     /// for one that clears what the operations before it left, the same
-    /// operations before it.
+    /// operations before it, from the same material: the same setups started
+    /// from, made from the same.
     fn stand_for(&self, inputs: &SetupInputs, index: usize) -> bool {
         let Some((op, tool)) = inputs.operation(index) else {
             return false;
@@ -54,6 +55,7 @@ impl KeptPasses {
         let after_the_same = || {
             self.index == index
                 && (0..index).all(|j| self.inputs.operation(j) == inputs.operation(j))
+                && self.inputs.starts_alike(inputs)
         };
         self.operation() == Some((op, tool))
             && self.inputs.cuts_alike(inputs)

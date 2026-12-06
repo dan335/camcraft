@@ -4,8 +4,10 @@ use super::*;
 use crate::fixture::JOB;
 use crate::run::run_setup;
 use crate::setup::Bodies;
+use camcraft_geom::heightmap::narrow;
 use camcraft_geom::synthetic;
 use camcraft_geom::topology::Body;
+use camcraft_sim::stock::{Under, UnderBuilder};
 
 /// [`JOB`] on a dome, run: once, by whichever test asks first, and each given
 /// its own copy, as the run is the same whoever asks.
@@ -22,15 +24,111 @@ fn run() -> (Job, SetupResult) {
 
 /// The run's keyframes, unpacked.
 fn stages(result: &SetupResult) -> Vec<Stock> {
-    result
-        .keyframes
-        .iter()
-        .map(|s| s.unpack().unwrap())
-        .collect()
+    unpacked(&result.keyframes)
 }
 
-fn bits(stock: &Stock) -> Vec<u32> {
-    stock.field().data().iter().map(|v| v.to_bits()).collect()
+/// `keyframes`, unpacked.
+fn unpacked(keyframes: &[Arc<PackedStock>]) -> Vec<Stock> {
+    keyframes.iter().map(|s| s.unpack().unwrap()).collect()
+}
+
+/// The stock's top, bit for bit, and where what lies beneath it is kept:
+/// one, shared, for every stock of a replay.
+fn bits(stock: &Stock) -> (Vec<u32>, Option<*const Under>) {
+    (
+        stock.top().data().iter().map(|v| v.to_bits()).collect(),
+        stock.under().map(std::ptr::from_ref),
+    )
+}
+
+/// [`run`]'s replay, started from its block with something beneath, as a
+/// stock carried from an earlier setup would be (decision 0079): in every
+/// column a void from 3.5 to 2 mm under the top, which the roughing's first
+/// level cuts into, and where X is under 0 a bottom 3 mm over the floor,
+/// which it cuts through beside the dome. Each keyframe after the first is
+/// the one before with its operation swept into it, as a run makes them.
+fn carried() -> (Job, Replay) {
+    let (job, result) = run();
+    let mut replay = Replay::new(&job, &job.setups[0], &result).unwrap();
+    let block = stages(&result).swap_remove(0);
+    let top = narrow(result.heights.stock_top);
+    let floor = narrow(block.floor());
+    let f = block.top();
+    let (nx, ny) = (f.nx(), f.ny());
+    let left: Vec<bool> = (0..nx)
+        .map(|ix| f.position(ix, 0).unwrap().x < 0.0)
+        .collect();
+    let mut b = UnderBuilder::new(block);
+    for iy in 0..ny {
+        for (ix, &left) in (0..).zip(&left) {
+            b.remove(ix, iy, top - 3.5, top - 2.0);
+            if left {
+                b.remove(ix, iy, floor - 1.0, floor + 3.0);
+            }
+        }
+    }
+    let mut stock = b.build().unwrap();
+    assert!(stock.under().is_some());
+    let mut keyframes = vec![Arc::new(PackedStock::pack(&stock))];
+    for op in 0..replay.ops() {
+        replay.advance(&mut stock, op, 0, replay.moves_in(op));
+        keyframes.push(Arc::new(PackedStock::pack(&stock)));
+    }
+    replay.keyframes = keyframes;
+    (job, replay)
+}
+
+/// The carried replay cuts into what lies beneath: the void under the top
+/// is cut into and the raised bottom cut through, the material counted as
+/// it stands, never more than the plain block's.
+#[test]
+fn a_carried_start_is_cut_through_what_lies_beneath() {
+    let (_, result) = run();
+    let (_, replay) = carried();
+    let plain = stages(&result);
+    let carried = unpacked(&replay.keyframes);
+    let top = narrow(result.heights.stock_top);
+    let floor = narrow(carried[0].floor());
+    let f = carried[0].top();
+    let (mut into_void, mut emptied) = (0_u64, 0_u64);
+    let last = carried.last().unwrap();
+    for iy in 0..f.ny() {
+        for ix in 0..f.nx() {
+            let h = last.top().get(ix, iy).unwrap();
+            // The top is never left inside the void.
+            assert!(
+                !(h > f64::from(top - 3.5) && h < f64::from(top - 2.0)),
+                "({ix}, {iy}) left at {h}, in the void"
+            );
+            if h == f64::from(top - 3.5) {
+                into_void += 1;
+            }
+            if h == f64::from(floor) && f.position(ix, iy).unwrap().x < 0.0 {
+                emptied += 1;
+            }
+        }
+    }
+    assert!(into_void > 100, "{into_void} columns cut into the void");
+    assert!(emptied > 100, "{emptied} columns emptied to the floor");
+    for (c, p) in carried.iter().zip(&plain) {
+        assert!(c.volume() < p.volume());
+        assert!(std::ptr::eq(
+            c.under().unwrap(),
+            carried[0].under().unwrap()
+        ));
+    }
+    // Played back, the keyframes put their heights back in place, the
+    // material beneath being the one they share: nothing is unpacked whole.
+    let mut live = Live::new(&replay, usize::MAX).unwrap();
+    for op in (0..replay.ops()).rev().chain(0..replay.ops()) {
+        let end = Position {
+            op,
+            moves: replay.moves_in(op),
+        };
+        let (changed, reached) = live.seek(&replay, end, 0.0, 1);
+        assert!(reached);
+        assert_ne!(changed, Changed::All, "operation {op}'s end unpacked whole");
+    }
 }
 
 /// An operation turned off may have no tool; the rest still replay.
@@ -58,14 +156,14 @@ fn stages_are_the_keyframes_of_the_run() {
     let top = result.heights.stock_top;
     assert!(
         block
-            .field()
+            .top()
             .data()
             .iter()
             .all(|h| *h == camcraft_geom::heightmap::narrow(top))
     );
     for pair in stages(&result).windows(2) {
         let [a, b] = pair else { continue };
-        for (before, after) in a.field().data().iter().zip(b.field().data()) {
+        for (before, after) in a.top().data().iter().zip(b.top().data()) {
             assert!(after <= before, "material appeared: {before} -> {after}");
         }
     }
@@ -93,7 +191,17 @@ fn replay_reproduces_every_stage() {
 #[test]
 fn pieces_equal_the_whole() {
     let (job, result) = run();
-    let replay = Replay::new(&job, &job.setups[0], &result).unwrap();
+    pieces_equal_the_whole_of(&Replay::new(&job, &job.setups[0], &result).unwrap());
+}
+
+/// [`pieces_equal_the_whole`], from a carried start.
+#[test]
+fn pieces_equal_the_whole_carried() {
+    pieces_equal_the_whole_of(&carried().1);
+}
+
+fn pieces_equal_the_whole_of(replay: &Replay) {
+    let stages = unpacked(&replay.keyframes);
     // A fixed pseudo-random sequence: reproducible, and no dependency.
     let mut seed: u64 = 0x2545_f491_4f6c_dd1d;
     let mut next = |max: usize| {
@@ -102,12 +210,12 @@ fn pieces_equal_the_whole() {
         seed ^= seed << 17;
         1 + usize::try_from(seed % max as u64).unwrap()
     };
-    for op in 0..job.setups[0].operations.len() {
+    for (op, stage) in (0..replay.ops()).zip(&stages) {
         let n = replay.moves_in(op);
         assert!(n > 50, "operation {op} is too short to prove anything");
         let whole = replay.stock_at(Position { op, moves: n }).unwrap();
 
-        let mut pieces = stages(&result)[op].clone();
+        let mut pieces = stage.clone();
         let mut at = 0;
         let mut chunks = 0;
         while at < n {
@@ -125,7 +233,7 @@ fn pieces_equal_the_whole() {
         );
 
         // And one move at a time, the finest a step can be.
-        let mut single = stages(&result)[op].clone();
+        let mut single = stage.clone();
         for k in 0..n {
             replay.advance(&mut single, op, k, k + 1);
         }
@@ -142,20 +250,32 @@ fn pieces_equal_the_whole() {
 #[test]
 fn the_end_of_an_operation_is_reached_at_once() {
     let (job, result) = run();
-    let replay = Replay::new(&job, &job.setups[0], &result).unwrap();
-    let mut live = Live::new(&replay, usize::MAX).unwrap();
+    the_end_of_an_operation_is_reached_at_once_in(
+        &Replay::new(&job, &job.setups[0], &result).unwrap(),
+    );
+}
+
+/// [`the_end_of_an_operation_is_reached_at_once`], from a carried start.
+#[test]
+fn the_end_of_an_operation_is_reached_at_once_carried() {
+    the_end_of_an_operation_is_reached_at_once_in(&carried().1);
+}
+
+fn the_end_of_an_operation_is_reached_at_once_in(replay: &Replay) {
+    let stages = unpacked(&replay.keyframes);
+    let mut live = Live::new(replay, usize::MAX).unwrap();
     for op in (0..replay.ops()).rev().chain(0..replay.ops()) {
         let end = Position {
             op,
             moves: replay.moves_in(op),
         };
-        let (_, reached) = live.seek(&replay, end, 0.0, 1);
+        let (_, reached) = live.seek(replay, end, 0.0, 1);
         assert!(reached, "operation {op}'s end took sweeping");
         assert_eq!(live.at(), end);
-        assert_eq!(bits(live.stock()), bits(&stages(&result)[op + 1]));
+        assert_eq!(bits(live.stock()), bits(&stages[op + 1]));
     }
     // And on from there by sweeping, as before.
-    let (_, reached) = live.seek(&replay, Position { op: 0, moves: 3 }, 0.0, usize::MAX);
+    let (_, reached) = live.seek(replay, Position { op: 0, moves: 3 }, 0.0, usize::MAX);
     assert!(reached);
     assert_eq!(
         bits(live.stock()),
@@ -189,7 +309,7 @@ fn midway_is_between_the_keyframes() {
 
 /// Cells that differ between two stocks lie inside what a step said changed.
 fn assert_reported(before: &Stock, after: &Stock, changed: Changed) {
-    let (a, b) = (before.field(), after.field());
+    let (a, b) = (before.top(), after.top());
     for iy in 0..a.ny() {
         for ix in 0..a.nx() {
             if a.get(ix, iy).map(f64::to_bits) != b.get(ix, iy).map(f64::to_bits) {
@@ -222,11 +342,21 @@ fn seek(live: &mut Live, replay: &Replay, to: Position, fraction: f64) {
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn live_stock_is_the_replay_wherever_it_has_been() {
     let (job, result) = run();
-    let replay = Replay::new(&job, &job.setups[0], &result).unwrap();
+    wander(&Replay::new(&job, &job.setups[0], &result).unwrap());
+}
+
+/// [`live_stock_is_the_replay_wherever_it_has_been`], from a carried start.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn live_stock_is_the_replay_wherever_it_has_been_carried() {
+    wander(&carried().1);
+}
+
+fn wander(replay: &Replay) {
     // A small budget, room for a few checkpoints the size of the stock after
     // roughing: some to use, and some not kept.
-    let budget = result.keyframes[1].bytes() * 4;
-    let mut live = Live::new(&replay, budget).unwrap();
+    let budget = replay.keyframes[1].bytes() * 4;
+    let mut live = Live::new(replay, budget).unwrap();
     let (n0, n1) = (replay.moves_in(0), replay.moves_in(1));
     let walk = [
         (
@@ -271,7 +401,7 @@ fn live_stock_is_the_replay_wherever_it_has_been() {
         (Position { op: 7, moves: 0 }, 0.0),
     ];
     for (to, fraction) in walk {
-        seek(&mut live, &replay, to, fraction);
+        seek(&mut live, replay, to, fraction);
         if fraction == 0.0 {
             let want = replay
                 .stock_at(Position {
@@ -291,11 +421,11 @@ fn live_stock_is_the_replay_wherever_it_has_been() {
                 })
                 .unwrap();
             for ((l, h), v) in lo
-                .field()
+                .top()
                 .data()
                 .iter()
-                .zip(hi.field().data())
-                .zip(live.stock().field().data())
+                .zip(hi.top().data())
+                .zip(live.stock().top().data())
             {
                 assert!(
                     v <= l && v + 0.01 >= *h,
@@ -316,7 +446,20 @@ fn live_stock_is_the_replay_wherever_it_has_been() {
 fn a_seek_goes_in_steps_and_undoes_its_part_way_sweep() {
     let (job, result) = run();
     let replay = Replay::new(&job, &job.setups[0], &result).unwrap();
-    let mut live = Live::new(&replay, usize::MAX).unwrap();
+    seek_in_steps(&replay, &result);
+}
+
+/// [`a_seek_goes_in_steps_and_undoes_its_part_way_sweep`], from a carried
+/// start.
+#[test]
+fn a_seek_goes_in_steps_and_undoes_its_part_way_sweep_carried() {
+    seek_in_steps(&carried().1, &run().1);
+}
+
+/// The seek of [`a_seek_goes_in_steps_and_undoes_its_part_way_sweep`] in
+/// `replay`, of `result`'s program.
+fn seek_in_steps(replay: &Replay, result: &SetupResult) {
+    let mut live = Live::new(replay, usize::MAX).unwrap();
     // Somewhere mid-cut, so a part-way move cuts something.
     let moves = result.operations[0].path.moves();
     let made = (300..moves.len())
@@ -327,7 +470,7 @@ fn a_seek_goes_in_steps_and_undoes_its_part_way_sweep() {
         .unwrap();
     let to = Position { op: 0, moves: made };
     let mut steps = 0;
-    while !live.seek(&replay, to, 0.0, 50).1 {
+    while !live.seek(replay, to, 0.0, 50).1 {
         steps += 1;
     }
     assert!(
@@ -335,9 +478,9 @@ fn a_seek_goes_in_steps_and_undoes_its_part_way_sweep() {
         "{made} moves in steps of 50 took {steps} extra steps"
     );
     let whole = live.stock().clone();
-    seek(&mut live, &replay, to, 0.6);
+    seek(&mut live, replay, to, 0.6);
     assert_ne!(bits(live.stock()), bits(&whole), "part-way cut nothing");
-    seek(&mut live, &replay, to, 0.0);
+    seek(&mut live, replay, to, 0.0);
     assert_eq!(bits(live.stock()), bits(&whole));
 }
 
@@ -347,10 +490,20 @@ fn a_seek_goes_in_steps_and_undoes_its_part_way_sweep() {
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn checkpoints_swept_ahead_are_adopted() {
     let (job, result) = run();
-    let replay = Replay::new(&job, &job.setups[0], &result).unwrap();
-    let mut shown = Live::new(&replay, usize::MAX).unwrap();
-    let mut ahead = Live::new(&replay, usize::MAX).unwrap();
-    while !ahead.sweep_ahead(&replay, 100) {}
+    adopt(&Replay::new(&job, &job.setups[0], &result).unwrap());
+}
+
+/// [`checkpoints_swept_ahead_are_adopted`], from a carried start.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn checkpoints_swept_ahead_are_adopted_carried() {
+    adopt(&carried().1);
+}
+
+fn adopt(replay: &Replay) {
+    let mut shown = Live::new(replay, usize::MAX).unwrap();
+    let mut ahead = Live::new(replay, usize::MAX).unwrap();
+    while !ahead.sweep_ahead(replay, 100) {}
     let swept = ahead.checkpoints();
     assert!(swept > 2);
     shown.adopt_checkpoints(&mut ahead);
@@ -360,6 +513,6 @@ fn checkpoints_swept_ahead_are_adopted() {
         op: 0,
         moves: replay.moves_in(0) * 3 / 4,
     };
-    seek(&mut shown, &replay, to, 0.0);
+    seek(&mut shown, replay, to, 0.0);
     assert_eq!(bits(shown.stock()), bits(&replay.stock_at(to).unwrap()));
 }

@@ -300,9 +300,42 @@ pub struct SetupResult {
     /// How many threads the run worked on: every operation's work was found,
     /// from inside it, to be on them.
     pub threads: usize,
+    /// The setups whose material it started from, by name, in the order
+    /// they ran, the one it names last ([`Job::starts`](crate::job::Job::starts)):
+    /// the first of its keyframes is carried from what they left. Empty for
+    /// one that started from fresh blocks.
+    pub started_from: Vec<String>,
+}
+
+/// What a setup left: its material when it was done, with what a later
+/// setup that starts from it needs to read it, in that setup's own frame
+/// ([`SetupResult::left`]).
+#[derive(Debug, Clone)]
+pub struct Left {
+    /// Which setup, by name.
+    pub setup: String,
+    /// How model coordinates became its own.
+    pub frame: Frame,
+    /// Each of its blocks of stock, fresh, in its frame.
+    pub blocks: Vec<Aabb>,
+    /// The material when its last operation was done: its last keyframe,
+    /// shared, not copied.
+    pub material: Arc<PackedStock>,
 }
 
 impl SetupResult {
+    /// What it left, for a setup that starts from it: its last keyframe,
+    /// its frame and its blocks. `None` for a result with no keyframes,
+    /// which no run gives.
+    pub fn left(&self) -> Option<Left> {
+        Some(Left {
+            setup: self.setup.clone(),
+            frame: self.frame,
+            blocks: self.stocks.clone(),
+            material: Arc::clone(self.keyframes.last()?),
+        })
+    }
+
     /// Whether the whole setup verified.
     pub fn is_clean(&self) -> bool {
         self.verify.is_clean() && self.operations.iter().all(OperationResult::is_clean)

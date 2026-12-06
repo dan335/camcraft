@@ -109,7 +109,7 @@ impl TearOut {
         // Which side of the tool cuts conventional: the right where the
         // spindle keeps the material there cutting conventional.
         let conventional_right = spindle.keeps_on_right(true);
-        let field = after.field();
+        let field = after.top();
         // Where the wall is read, from the axis: half a cell's diagonal
         // outside the rim, as the reading reads the side.
         let reach = (met.diameter / 2.0 + field.pitch() * FRAC_1_SQRT_2) / field.pitch();

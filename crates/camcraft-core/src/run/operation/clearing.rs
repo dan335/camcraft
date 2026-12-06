@@ -34,8 +34,8 @@ pub(super) fn pocket_clearing_paths(
     let (sweep_lo, sweep_hi) = work.sweep();
     let sweep = Region::rectangle(sweep_lo, sweep_hi);
     let base = *work.tool.base();
-    let (path, report) = pocket_clearing(&mut reach, &sweep, limit, stock.field(), &base, &params)
-        .map_err(in_op(op))?;
+    let (path, report) =
+        pocket_clearing(&mut reach, &sweep, limit, stock, &base, &params).map_err(in_op(op))?;
     if report.rings == 0 {
         warnings.push(
             "found nothing to clear: the stock may already be below this \
@@ -212,6 +212,7 @@ fn adaptive_params(work: &Work<'_>, shared: &AdaptiveShared) -> AdaptiveParams {
         ramp_stepdown: Some(op.ramp_stepdown(diameter)),
         safe_distance: op.linking.safe_distance,
         min_cutting_radius,
+        carried: work.carried.cloned(),
         watch: work.watch.clone(),
         ..AdaptiveParams::default()
     }

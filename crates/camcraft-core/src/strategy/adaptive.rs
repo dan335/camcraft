@@ -70,10 +70,11 @@ use std::collections::HashMap;
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
 
 use camcraft_geom::arc::Arc;
-use camcraft_geom::contour::{Contour, Indexed, Region, polyline_length};
+use camcraft_geom::contour::{Contour, Indexed, Region, contour_above, polyline_length};
 use camcraft_geom::engagement::engaged;
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::steps::bounded_count;
+use camcraft_sim::stock::Stock;
 use glam::{DVec2, DVec3, dvec3};
 use rayon::prelude::*;
 
@@ -225,6 +226,13 @@ pub struct AdaptiveParams {
     /// With rest machining, material they left thinner than this, in
     /// millimetres, is let be.
     pub ignore_less_than: f64,
+    /// The material the setup starts from, where it starts from what earlier
+    /// setups left ([decision 0079]): each level clears the blocks only where
+    /// this has material between the level and the level above it. None for
+    /// a setup that starts from its fresh blocks.
+    ///
+    /// [decision 0079]: ../../../../docs/decisions/0079-material-beneath-the-top.md
+    pub carried: Option<std::sync::Arc<Stock>>,
     /// What it tells how far it has got, and asks whether to stop.
     pub watch: Watch,
 }
@@ -266,6 +274,7 @@ impl Default for AdaptiveParams {
             by_area: false,
             before: Vec::new(),
             ignore_less_than: 0.0,
+            carried: None,
             watch: Watch::default(),
         }
     }
@@ -615,8 +624,15 @@ pub fn adaptive_rough(
     let arc = level.arc;
     let mut zones: Vec<(f64, Region)> = Vec::new();
     if let Some(shallow) = params.shallow {
-        let added =
-            levels::shallow_levels(&slabs, params.top, shallow, reach, &forbidden, stocks, arc)?;
+        let added = levels::shallow_levels(
+            &slabs,
+            params.top,
+            shallow,
+            reach,
+            &forbidden,
+            Start::of(stocks, params),
+            arc,
+        )?;
         for a in added {
             if let Some(slab) = slabs.iter_mut().find(|(z, _)| *z < a.z) {
                 slab.1.push(a.z);
@@ -768,8 +784,19 @@ fn worked_slabs(
     params: &AdaptiveParams,
 ) -> Result<Vec<Vec<LevelCut>>, StrategyError> {
     let Levels { slabs, all, .. } = *levels;
-    // The material at each level: the blocks, less, with rest machining, what
-    // the operations before swept there.
+    // The material at each level: the blocks, where the setup's start was
+    // carried only where it stands between the level and the slab level
+    // above it, less, with rest machining, what the operations before swept
+    // there.
+    let start = Start::of(stocks, params);
+    let above = |z: f64| {
+        slabs
+            .iter()
+            .map(|(s, _)| *s)
+            .filter(|s| *s > z + SAME_LEVEL)
+            .fold(f64::INFINITY, f64::min)
+    };
+    let carried = |z: f64| start.at(z, above(z), level.arc);
     let rested = if params.before.is_empty() {
         Vec::new()
     } else {
@@ -777,15 +804,15 @@ fn worked_slabs(
             stocks,
             all,
             &params.before,
-            params.ignore_less_than,
-            params.tolerance,
+            (params.ignore_less_than, params.tolerance),
+            start.carried.map(|_| &carried as &rest::Carried<'_>),
             &params.watch,
         )?
     };
     let standing = |z: f64| -> Result<Region, StrategyError> {
         match at_level(&rested, z) {
             Some(r) => Ok(r.clone()),
-            None => material(stocks, z),
+            None => start.at(z, above(z), level.arc),
         }
     };
 
@@ -1859,6 +1886,42 @@ fn closes(way: &[DVec2]) -> bool {
             .first()
             .zip(way.last())
             .is_some_and(|(a, b)| a.distance(*b) < 1e-9)
+}
+
+/// The material a clearing starts from: its blocks, and, where its setup
+/// starts from what earlier setups left, that material as it was carried
+/// ([`AdaptiveParams::carried`]).
+#[derive(Clone, Copy)]
+struct Start<'a> {
+    blocks: &'a [(DVec2, DVec2, f64)],
+    carried: Option<&'a Stock>,
+}
+
+impl<'a> Start<'a> {
+    /// The blocks `blocks`, and what `params` says was carried.
+    fn of(blocks: &'a [(DVec2, DVec2, f64)], params: &'a AdaptiveParams) -> Self {
+        Self {
+            blocks,
+            carried: params.carried.as_deref(),
+        }
+    }
+
+    /// The material a level at `z` clears, cutting from the level above it,
+    /// `above`, or from wherever it stands where that is infinite: every
+    /// block whose top stands above `z`; and, where the start was carried,
+    /// only where some of it stands between the two. That is traced on the
+    /// carried grid between its columns and grown by a cell, so it is never
+    /// less than the material is, and drawn to `arc`.
+    fn at(&self, z: f64, above: f64, arc: f64) -> Result<Region, StrategyError> {
+        let blocks = material(self.blocks, z)?;
+        let Some(stock) = self.carried else {
+            return Ok(blocks);
+        };
+        let lowest = z + MATERIAL_THICKNESS;
+        let stands = contour_above(&stock.tops_within(lowest, above), lowest)
+            .offset(stock.top().pitch(), arc);
+        Ok(blocks.intersection(&stands)?)
+    }
 }
 
 /// The material at level `z`: every block whose top stands above it.

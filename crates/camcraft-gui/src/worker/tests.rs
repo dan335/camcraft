@@ -86,6 +86,7 @@ fn a_run_through_the_worker_matches_the_session_directly() {
             arrangement: Arc::new(camcraft_core::arrange::Arrangement::default()),
             plans: Vec::new(),
             laid_out: LaidOut::Nothing,
+            from: Vec::new(),
             control: camcraft_core::control::Control::new(job.setups[0].operations.len()),
         },
     );
@@ -245,6 +246,7 @@ fn generate_times() {
                         arrangement: Arc::clone(&arrangement),
                         plans: Vec::new(),
                         laid_out: LaidOut::Nothing,
+                        from: Vec::new(),
                         control,
                     },
                     &mut |_| {},

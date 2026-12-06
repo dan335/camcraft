@@ -170,6 +170,53 @@ pub enum JobError {
         /// Which stock.
         stock: String,
     },
+    /// A setup starts from a setup the job does not have.
+    #[error(
+        "setup '{setup}' starts from setup '{from}', which is not in the job: name one of the \
+         job's setups, or start it from fresh blocks"
+    )]
+    UnknownStart {
+        /// The setup that names it.
+        setup: String,
+        /// The name it gives.
+        from: String,
+    },
+    /// Setups start from each other round a loop, or one from itself, so none
+    /// of them has material to start from.
+    #[error("{}", start_loop(.setups))]
+    StartLoop {
+        /// The setups round the loop, each starting from the next, the last
+        /// the first again: `["a", "b", "a"]`, or `["a", "a"]` for one that
+        /// starts from itself.
+        setups: Vec<String>,
+    },
+    /// A setup starts from a setup that uses other stocks than it does.
+    #[error(
+        "setup '{setup}' starts from what setup '{from}' left, and the two use different stocks: \
+         a setup can start only from what was cut out of its own stocks; give them the same \
+         stocks, or start '{setup}' from fresh blocks"
+    )]
+    StartOtherStocks {
+        /// The setup that starts from the other.
+        setup: String,
+        /// The setup it starts from.
+        from: String,
+    },
+    /// A setup starts from a setup that has nothing to generate: none of its
+    /// operations is turned on. Not a fault of the job, which stands: only
+    /// the setup that starts from it cannot be generated until one is.
+    #[error(
+        "setup '{setup}' starts from what setup '{from}' left, but '{from}' has nothing to \
+         generate, as none of its operations is turned on, so there is nothing to start from; \
+         turn one of them on, or start '{setup}' from fresh blocks"
+    )]
+    StartHasNothing {
+        /// The setup that starts from the other.
+        setup: String,
+        /// The setup it starts from, by a chain or itself, that has nothing
+        /// to generate.
+        from: String,
+    },
     /// A setup machines no model.
     #[error("setup '{0}' has no model")]
     NoModels(String),
@@ -423,4 +470,24 @@ pub enum JobError {
         /// The other.
         second: String,
     },
+}
+
+/// What [`JobError::StartLoop`] says of the loop `setups`, each starting from
+/// the next and the last the first again.
+fn start_loop(setups: &[String]) -> String {
+    match setups {
+        [one, again] if one == again => format!(
+            "setup '{one}' starts from itself, so it has no material to start from; start it \
+             from fresh blocks"
+        ),
+        [first, rest @ ..] => {
+            let rest: Vec<String> = rest.iter().map(|s| format!("'{s}'")).collect();
+            format!(
+                "setup '{first}' starts from {}: they start from each other round a loop, so \
+                 none of them has material to start from; start one of them from fresh blocks",
+                rest.join(", which starts from ")
+            )
+        }
+        [] => "setups start from each other round a loop".to_string(),
+    }
 }

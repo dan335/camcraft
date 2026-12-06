@@ -459,7 +459,7 @@ fn posted(job: &Job, ran: &Ran, op: &str) -> Vec<Step> {
 /// `ran`'s part as the check judges them, outside the circle of `radius`
 /// about `at`.
 fn gouged_outside(ran: &Ran, material: &Stock, (at, radius): ([f64; 2], f64)) -> usize {
-    let field = material.field();
+    let field = material.top();
     let budget = ran.result.verify_budget;
     let part = ran.result.part.lookup(field, LEFTOVER_LIMIT);
     let mut out = 0;

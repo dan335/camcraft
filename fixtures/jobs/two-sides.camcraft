@@ -1,0 +1,137 @@
+# A part cut from both sides of one block: the lego brick
+# (fixtures/step/README.md), its studs and the top of its outside cut from
+# above, then the block turned over and its hollow underside and the rest of
+# its outside cut from below, starting from what the top setup left
+# (`starts_from`, decision 0079). Turned over, the block stands on its studs'
+# faced tops and on its four corners, which the top setup leaves at full
+# height; the part is held to the block by the tabs the bottom's cut-out
+# leaves, to be cut through by hand. Whole programs
+# posted from this job are held byte for byte
+# (crates/camcraft-session/src/golden.rs).
+
+version = 2
+tolerance = 0.05
+
+[tools.flat-6]
+kind = "flat"
+diameter = 6.0
+number = 1
+rpm = 18000
+flute_length = 26.0
+shank_diameter = 6.0
+stickout = 40.0
+comment = "6mm flat"
+
+[[model]]
+name = "brick"
+path = "../step/lego_4x2_01.step"
+
+# The block: 10 mm round the brick, 2 mm over its studs and 2 mm under it,
+# the same block for both setups, since both machine the brick alone.
+[[stock]]
+name = "block"
+kind = "around-models"
+margin = [10.0, 10.0, 2.0]
+below = 2.0
+
+# From above: the top faced to the studs, then the studs, the brick's top
+# and its sides down to 15 mm above its bottom, the band round it reaching
+# the block's sides but for its corners.
+[[setup]]
+name = "top"
+models = ["brick"]
+stocks = ["block"]
+
+[setup.origin]
+kind = "box-point"
+of = "stock"
+x = "min"
+y = "min"
+z = "max"
+
+[[setup.operation]]
+name = "face"
+strategy = "face"
+tool = "flat-6"
+direction = "both-ways"
+passes = { stepover = 4.0, feed = 1500.0 }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
+
+[[setup.operation]]
+name = "rough"
+strategy = "adaptive"
+tool = "flat-6"
+passes = { stepover = 1.2, stepdown = 4.0, feed = 1500.0, stock_to_leave = { radial = 0.3, axial = 0.0 } }
+heights = { clearance = { ref = "stock-top", offset = 6.0 }, bottom = { ref = "model-bottom", offset = 15.0 } }
+boundary = { kind = "silhouette", containment = "outside", margin = 6.0 }
+
+[[setup.operation]]
+name = "walls"
+strategy = "contour"
+tool = "flat-6"
+passes = { stepdown = 1.0, feed = 1200.0 }
+heights = { clearance = { ref = "stock-top", offset = 6.0 }, bottom = { ref = "model-bottom", offset = 15.0 } }
+boundary = { kind = "silhouette", containment = "outside", margin = 6.0 }
+
+# From below, turned over about X: the bottom faced to the brick, its hollow
+# cleared and its walls finished, then the brick cut out round its outside
+# up past where the top setup's cut stops, leaving a tab every 70 mm.
+[[setup]]
+name = "bottom"
+models = ["brick"]
+stocks = ["block"]
+starts_from = "top"
+orientation = { z = "-z", x = "+x" }
+
+[setup.origin]
+kind = "box-point"
+of = "stock"
+x = "min"
+y = "min"
+z = "max"
+
+[[setup.operation]]
+name = "face"
+strategy = "face"
+tool = "flat-6"
+direction = "both-ways"
+passes = { stepover = 4.0, feed = 1500.0 }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
+
+[[setup.operation]]
+name = "hollow"
+strategy = "adaptive"
+tool = "flat-6"
+passes = { stepover = 1.2, stepdown = 4.0, feed = 1500.0, stock_to_leave = { radial = 0.3, axial = 0.0 } }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
+boundary = { kind = "silhouette", containment = "inside" }
+
+[[setup.operation]]
+name = "hollow walls"
+strategy = "contour"
+tool = "flat-6"
+passes = { stepdown = 1.0, feed = 1200.0 }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
+boundary = { kind = "silhouette", containment = "inside" }
+
+# Round the outside, up to 0.5 mm into the top setup's cut, which stops
+# 15 mm above the brick's bottom: to 15.5 mm, 22.6 mm short of the studs'
+# tops, the lowest of the brick turned over.
+[[setup.operation]]
+name = "cut out"
+strategy = "profile"
+tool = "flat-6"
+passes = { stepdown = 3.0, feed = 1200.0, tabs = { width = 6.0, height = 2.0, spacing = 70.0 } }
+heights = { clearance = { ref = "stock-top", offset = 6.0 }, bottom = { ref = "model-bottom", offset = 22.6 } }
+
+[[output]]
+name = "masso"
+post = "masso"
+
+[[output.setup]]
+name = "top"
+wcs = 54
+
+[[output.setup]]
+name = "bottom"
+wcs = 55

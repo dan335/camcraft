@@ -29,7 +29,12 @@ pub const FINE_CELLS: f64 = 16.0e6;
 /// Operation `op` of setup `index` of `job`, as `result` ran it, its tool's
 /// meeting read again at `pitch`, or as near it as [`FINE_CELLS`] allows over
 /// the ground its tool covers: what it met, and the cell it was read at.
-/// `None` where it has no path, or no stock lies under it.
+/// `None` where it has no path, or no stock lies under it, or the setup
+/// starts from what earlier setups left: its material is made again from
+/// its fresh blocks, which that setup does not start from, so the run's own
+/// reading is the one that holds there ([decision 0079]).
+///
+/// [decision 0079]: ../../../../docs/decisions/0079-material-beneath-the-top.md
 pub fn read_finely(
     job: &Job,
     index: usize,
@@ -44,7 +49,8 @@ pub fn read_finely(
     let (Some(made), Some(spec)) = (result.operations.get(op), setup.operations.get(op)) else {
         return Ok(None);
     };
-    if made.path.is_empty() || !pitch.is_finite() || pitch <= 0.0 {
+    if made.path.is_empty() || !pitch.is_finite() || pitch <= 0.0 || !result.started_from.is_empty()
+    {
         return Ok(None);
     }
     let (tool_spec, tool) = tool_of(job, spec)?;

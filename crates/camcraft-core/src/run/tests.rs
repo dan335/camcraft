@@ -59,6 +59,33 @@ fn dome_run() -> SetupResult {
     RAN.clone()
 }
 
+/// A setup that starts from what another left is refused by a run that is
+/// given nothing to start it from, never run from fresh blocks.
+#[test]
+fn a_setup_given_no_start_is_refused() {
+    let mut job: Job = toml::from_str(JOB).unwrap();
+    let mut bottom = job.setups[0].clone();
+    bottom.name = "bottom".into();
+    bottom.starts_from = Some("top".into());
+    bottom.orientation = crate::setup::frame::Orientation {
+        z: crate::setup::frame::Axis::NegZ,
+        x: crate::setup::frame::Axis::PosX,
+    };
+    job.setups.push(bottom);
+    job.validate().unwrap();
+    let body = Body::derived(dome());
+    let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
+    let err = run_setup(&job, 1, &bodies).unwrap_err();
+    assert!(
+        matches!(&err, RunError::StartNotMade { setup, from } if setup == "bottom" && from == "top"),
+        "{err}"
+    );
+    assert_eq!(
+        err.to_string(),
+        "setup 'bottom' starts from what 'top' left, and was given none"
+    );
+}
+
 #[test]
 fn runs_both_operations_in_order() {
     let result = dome_run();
@@ -636,7 +663,7 @@ fn a_hole_is_bored_and_milled_round() {
             at = m.to;
         }
         // Nothing is left in the hole.
-        let pitch = result.keyframes[0].unpack().unwrap().field().pitch();
+        let pitch = result.keyframes[0].unpack().unwrap().top().pitch();
         let inside = |p: DVec2| p.length() < 4.0 - 2.0 * pitch;
         assert!(left_over(&result, &job, inside, 0.0) > 100, "{strategy}");
     }
@@ -724,7 +751,7 @@ fn a_hole_is_threaded_into_its_wall() {
     ));
     // The material is cut there, all the way down.
     let stock = result.keyframes.last().unwrap().unpack().unwrap();
-    let field = stock.field();
+    let field = stock.top();
     let cut_at = |x: f64| {
         (0..field.nx())
             .filter_map(|ix| {
@@ -911,7 +938,7 @@ fn on_slotted_block(
 /// the tolerance above it, and how many there were.
 fn left_over(result: &SetupResult, job: &Job, inside: impl Fn(DVec2) -> bool, floor: f64) -> usize {
     let stock = result.keyframes.last().unwrap().unpack().unwrap();
-    let field = stock.field();
+    let field = stock.top();
     let mut count = 0;
     for iy in 0..field.ny() {
         for ix in 0..field.nx() {
@@ -976,7 +1003,7 @@ fn a_slot_is_cut_along_its_middle() {
             .map(|m| m.to.z)
             .fold(f64::MAX, f64::min);
         assert!((lowest - 6.0).abs() < 1e-9, "down to {lowest}");
-        let field_pitch = result.keyframes[0].unpack().unwrap().field().pitch();
+        let field_pitch = result.keyframes[0].unpack().unwrap().top().pitch();
         let pitch = 2.0 * field_pitch;
         let middle = |p: DVec2| dvec2(p.x.clamp(-8.0, 8.0), 0.0).distance(p);
         let reach = tool / 2.0;
@@ -984,7 +1011,7 @@ fn a_slot_is_cut_along_its_middle() {
         // Beside it, the walls, up to the block's top.
         if tool < 6.0 {
             let stock = result.keyframes.last().unwrap().unpack().unwrap();
-            let field = stock.field();
+            let field = stock.top();
             let mut walls = 0;
             for iy in 0..field.ny() {
                 for ix in 0..field.nx() {
@@ -1071,7 +1098,7 @@ fn a_trace_follows_the_picked_edges() {
         arcs += usize::from(matches!(m.kind, crate::path::toolpath::MoveKind::Arc(_)));
     }
     assert!(arcs >= 2, "the round ends as arcs");
-    let pitch = 2.0 * result.keyframes[0].unpack().unwrap().field().pitch();
+    let pitch = 2.0 * result.keyframes[0].unpack().unwrap().top().pitch();
     let band = |p: DVec2| (1.0 + pitch..3.0 - pitch).contains(&middle(p));
     assert!(left_over(&result, &job, band, 6.0) > 100);
 }
@@ -2825,7 +2852,7 @@ fn a_chamfer_is_cut_to_the_width_asked_and_verifies() {
     assert_eq!(result.verify.gouged, 0);
     assert_eq!(op.sim.rapid_contacts, 0);
     let stock = result.keyframes.last().unwrap().unpack().unwrap();
-    let field = stock.field();
+    let field = stock.top();
     let pitch = field.pitch();
     let allowed = job.tolerance + 2.0 * pitch;
     let (mut on, mut past) = (0, 0);
@@ -2993,7 +3020,7 @@ fn a_chamfer_the_model_has_is_followed() {
     assert!(result.is_clean(), "{:?}", result.warnings());
     assert_eq!(result.verify.gouged, 0);
     let stock = result.keyframes.last().unwrap().unpack().unwrap();
-    let field = stock.field();
+    let field = stock.top();
     let pitch = field.pitch();
     let mut on = 0;
     for iy in 0..field.ny() {
@@ -3258,7 +3285,7 @@ fn adaptive_2d_clears_a_pocket_round_an_island_and_one_open_to_the_side() {
         }
     }
     let stock = result.keyframes.last().unwrap().unpack().unwrap();
-    let field = stock.field();
+    let field = stock.top();
     let e = 2.0 * field.pitch() + job.tolerance;
     let (mut closed, mut open) = (0, 0);
     for iy in 0..field.ny() {

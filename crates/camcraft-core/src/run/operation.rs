@@ -134,6 +134,12 @@ pub(super) struct Work<'a> {
     /// where the stock gives one and the setup looks down on its top or its
     /// bottom: read only through [`Work::grain`].
     pub(super) stock_grain: Option<DVec2>,
+    /// The material the setup starts from, where it starts from what earlier
+    /// setups left ([decision 0079]): what a clearing that starts from its
+    /// blocks reads where they still hold material.
+    ///
+    /// [decision 0079]: ../../../../docs/decisions/0079-material-beneath-the-top.md
+    pub(super) carried: Option<&'a Arc<Stock>>,
 }
 
 /// Whether the machine an operation is generated for can change its moves,
@@ -1068,9 +1074,8 @@ pub(super) fn cut_operation(
     // where the tool arrives and leaves.
     let clearance_z = op.heights.clearance.resolve(ctx);
     let retract_z = op.heights.retract.resolve(ctx);
-    let clearance =
-        ClearanceField::new(stock.field().clone(), op.linking.safe_distance, clearance_z)
-            .map_err(in_op(op))?;
+    let clearance = ClearanceField::new(stock.top().clone(), op.linking.safe_distance, clearance_z)
+        .map_err(in_op(op))?;
     // With a minimum retraction, from one part of the setup to another at
     // the retract height or higher, lifting first; a full one is at it
     // everywhere already.

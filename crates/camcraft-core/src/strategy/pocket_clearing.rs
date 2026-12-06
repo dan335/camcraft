@@ -9,7 +9,9 @@
 //!
 //! - **Reachable**: where the tool *may* be.
 //! - **Worth cutting**: stock still stands above `z`. Where there is anything *to*
-//!   remove.
+//!   remove. Where something lies beneath the stock's tops, as in a setup that
+//!   starts from what another left, only stock standing between `z` and the
+//!   level above it, which that level leaves for this one ([decision 0079]).
 //!
 //! Cutting the first without the second produces air passes over finished floors.
 //! Cutting the second without the first drives the cutter into the part.
@@ -51,9 +53,12 @@
 //! A flat face of the part between two levels would be left a terrace as deep
 //! as a stepdown. With flat area detection a level is added on each one, cut
 //! after the level below it over what that left.
+//!
+//! [decision 0079]: ../../../../docs/decisions/0079-material-beneath-the-top.md
 
 use camcraft_geom::contour::{Contour, Region, contour_above, polyline_length};
 use camcraft_geom::heightmap::HeightMap;
+use camcraft_sim::stock::Stock;
 use glam::DVec2;
 use rayon::prelude::*;
 
@@ -136,7 +141,10 @@ pub struct ClearingReport {
 /// only air beyond its edge. `limit`, if any, is the machining boundary the
 /// centre is kept to within it. `stock` is the material as it currently stands —
 /// so running this after another operation automatically rest-machines, because
-/// the stock field already records what that operation removed. `cutter` is the
+/// the stock field already records what that operation removed; and, where
+/// something lies beneath its tops, what an earlier setup took from under them
+/// or beside them, so a level clears only what stands between it and the level
+/// above it, or anywhere above it for the first. `cutter` is the
 /// real tool, whose width at each height says how much the level below a flat
 /// one cleared.
 ///
@@ -148,10 +156,11 @@ pub fn pocket_clearing(
     reach: &mut LevelReach<'_>,
     sweep: &Region,
     limit: Option<&Region>,
-    stock: &HeightMap,
+    stock: &Stock,
     cutter: &Cutter,
     params: &ClearingParams,
 ) -> Result<(Toolpath, ClearingReport), StrategyError> {
+    let tops = stock.top();
     check("stepdown", params.stepdown)?;
     check("stepover", params.stepover)?;
     check("feed", params.feed)?;
@@ -164,7 +173,7 @@ pub fn pocket_clearing(
     // Material counts for a ring wherever the cutter would touch it: within the
     // real tool's radius, plus a cell's diagonal because the outline is only
     // known to the grid.
-    let slop = stock.pitch() * std::f64::consts::SQRT_2;
+    let slop = tops.pitch() * std::f64::consts::SQRT_2;
     let touch = reach.cutter_radius() + slop;
     // The stock to leave beside: what an operation before this one that left it
     // left standing on the walls, which no ring here may cut.
@@ -177,6 +186,21 @@ pub fn pocket_clearing(
     let arc = tolerance * 0.5;
 
     let levels = levels(params);
+    // What a level clears up to, where something lies beneath the tops: the
+    // level above it a stepdown away, which cuts down to itself; above the
+    // first, everything.
+    let steps: Vec<f64> = levels
+        .iter()
+        .filter(|(_, below)| below.is_none())
+        .map(|&(z, _)| z)
+        .collect();
+    let upper = |z: f64| {
+        steps
+            .iter()
+            .copied()
+            .filter(|s| *s > z + SAME_LEVEL)
+            .fold(f64::INFINITY, f64::min)
+    };
 
     // Where the tool may not be at every level, from the top: the shadows are
     // cheapest asked for in descending order. What is left of the area, and what
@@ -221,8 +245,18 @@ pub fn pocket_clearing(
             // Where there is material to remove: stock still standing above this
             // level. Standing *on* it is nothing to cut; a cut to `z` leaves the
             // stock at `z`, give or take the grid's f32 storage. What is kept on
-            // the part is not.
-            let mut material = contour_above(stock, z + MATERIAL_THICKNESS);
+            // the part is not. Where something lies beneath the tops, the
+            // columns with some of it between this level and the one above.
+            let lowest = z + MATERIAL_THICKNESS;
+            let within;
+            let field = match stock.under() {
+                None => tops,
+                Some(_) => {
+                    within = stock.tops_within(lowest, upper(z));
+                    &within
+                }
+            };
+            let mut material = contour_above(field, lowest);
             // A flat level is cut after the level below it, over what that left:
             // the tool there went everywhere it could, as wide as it is this far
             // above its tip.
@@ -243,7 +277,7 @@ pub fn pocket_clearing(
             // were it cut only at the level below, where there is more beside
             // it, the shank would rub it there.
             let material = match kept {
-                Some(kept) => standing(&material.difference(kept)?, stock, z + MATERIAL_THICKNESS),
+                Some(kept) => standing(&material.difference(kept)?, field, lowest),
                 None => material,
             }
             .grow_covering(touch);

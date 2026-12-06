@@ -22,6 +22,7 @@ mod pitch;
 /// The material at any point in a finished job, for showing and for playback.
 pub mod replay;
 mod result;
+mod start;
 
 #[cfg(test)]
 #[allow(
@@ -41,6 +42,16 @@ mod tests;
     clippy::cast_possible_truncation
 )]
 mod tests_bowl;
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::float_cmp,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss
+)]
+mod tests_carry;
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
@@ -115,8 +126,9 @@ pub use gouge::{Gouges, Incursion, gouges};
 pub use meant::{Declared, MeantPart, declared};
 pub use operation::{Planned, grain_shapes, machine_shapes, reaches_passes, reaches_paths};
 pub use result::{
-    Contact, Kept, Made, OperationResult, Plan, Progress, SetupResult, Stage, StrategyDetail,
+    Contact, Kept, Left, Made, OperationResult, Plan, Progress, SetupResult, Stage, StrategyDetail,
 };
+pub(crate) use start::StartKey;
 
 use error::in_op;
 use operation::{
@@ -332,12 +344,54 @@ const PLANNING: f64 = 0.85;
 ///
 /// Stopped from an operation on (`control`), the run ends there with
 /// [`RunError::Stopped`]: every operation before it was made, and told.
+///
+/// A setup that starts from what another left ([`Setup::starts_from`]) is
+/// refused with [`RunError::StartNotMade`]: it is never run from fresh
+/// blocks. [`run_prepared_from`] runs one.
 #[allow(clippy::too_many_arguments)]
 pub fn run_prepared_planned(
     job: &Job,
     index: usize,
     machine: Option<&Machine>,
     prepared: &Prepared,
+    bodies: &Bodies<'_>,
+    plans: &[Plan],
+    control: &Control,
+    threads: &Threads,
+    progress: &mut dyn FnMut(Progress<'_>),
+) -> Result<SetupResult, RunError> {
+    run_prepared_from(
+        job,
+        index,
+        machine,
+        (prepared, &[]),
+        bodies,
+        plans,
+        control,
+        threads,
+        progress,
+    )
+}
+
+/// As [`run_prepared_planned`], a setup that starts from what others left
+/// ([`Setup::starts_from`]) starting from what `from` says they left, each
+/// found by its name ([`SetupResult::left`]): every setup it starts from
+/// ([`Job::starts`]) must be among them, or it is
+/// [`RunError::StartNotMade`]. A setup that starts from fresh blocks runs as
+/// [`run_prepared_planned`] runs it, whatever `from` holds.
+///
+/// Its first keyframe is the material carried from them ([`start`]), built
+/// once for the same material left and kept with `prepared`: a run from the
+/// same layout, from the same material, starts from the very same stock, so
+/// an operation it keeps ([`Plan::Keep`]) is put back. A stock that is
+/// another block in this setup than in one it starts from is
+/// [`RunError::StartOtherBlocks`].
+#[allow(clippy::too_many_arguments)]
+pub fn run_prepared_from(
+    job: &Job,
+    index: usize,
+    machine: Option<&Machine>,
+    (prepared, from): (&Prepared, &[Left]),
     bodies: &Bodies<'_>,
     plans: &[Plan],
     control: &Control,
@@ -356,14 +410,41 @@ pub fn run_prepared_planned(
         .filter_map(|op| job.tool_for(op))
         .map(|t| t.diameter)
         .fold(None, |n: Option<f64>, d| Some(n.map_or(d, |n| n.min(d))));
-    let sim_pitch = sim_pitch(job.tolerance, hi - lo, narrowest);
-    let blocks: Vec<(DVec2, DVec2, f64)> = prepared
-        .stocks
-        .iter()
-        .map(|b| (b.min.truncate(), b.max.truncate(), b.max.z))
-        .collect();
-    let mut stock =
-        threads.install(|| Stock::from_boxes(&blocks, ctx.stock_bottom - 1.0, sim_pitch))?;
+    let own_pitch = sim_pitch(job.tolerance, hi - lo, narrowest);
+    let blocks: Vec<(DVec2, DVec2, f64)> = prepared.stocks.iter().map(start::laid).collect();
+    let floor = ctx.stock_bottom - 1.0;
+    let carried = threads.install(|| {
+        start::carried(
+            job,
+            index,
+            (prepared, bodies),
+            from,
+            (&blocks, floor, own_pitch),
+        )
+    })?;
+    let started_from: Vec<String> = match carried {
+        Some(_) => job
+            .starts(index)?
+            .iter()
+            .filter_map(|&i| job.setups.get(i))
+            .map(|s| s.name.clone())
+            .collect(),
+        None => Vec::new(),
+    };
+    // The grid's first cell and its pitch: a carried start's own, on the
+    // grid of the setup it names where one lines up.
+    let (mut stock, origin, sim_pitch) = match &carried {
+        Some(start) => {
+            let stock = (**start).clone();
+            let (origin, pitch) = (stock.top().origin(), stock.top().pitch());
+            (stock, origin, pitch)
+        }
+        None => (
+            threads.install(|| Stock::from_boxes(&blocks, floor, own_pitch))?,
+            lo,
+            own_pitch,
+        ),
+    };
     // What an operation worked out at once with the ones before it is given:
     // the stock uncut, which none of them reads.
     let uncut = stock.clone();
@@ -380,6 +461,8 @@ pub fn run_prepared_planned(
             .grain_of(setup)
             .and_then(|g| prepared.frame.level(g.direction())),
         threads,
+        started_from: &started_from,
+        carried: carried.as_ref(),
     };
     let plan_of = |i: usize| plans.get(i).unwrap_or(&Plan::Generate);
     // Smoothing strays from the passes by up to its tolerance, on top of the
@@ -419,7 +502,7 @@ pub fn run_prepared_planned(
         let ran = shared.run(
             setup,
             (plan_of, &mut early),
-            (&mut stock, sim_pitch, budget),
+            (&mut stock, origin, sim_pitch, budget),
             control,
             progress,
         );
@@ -467,6 +550,7 @@ pub fn run_prepared_planned(
         heights: ctx,
         keyframes,
         threads: threads.count(),
+        started_from,
     })
 }
 
@@ -500,11 +584,16 @@ struct Shared<'a> {
     grain: Option<DVec2>,
     /// What all of it is worked on.
     threads: &'a Threads,
+    /// The setups whose material it starts from, by name.
+    started_from: &'a [String],
+    /// The material it starts from, where it starts from what those setups
+    /// left.
+    carried: Option<&'a Arc<Stock>>,
 }
 
-/// The material a run cuts into, the grid's pitch it is simulated at, and the
-/// budget it is verified to.
-type Material<'s> = (&'s mut Stock, f64, f64);
+/// The material a run cuts into, the first cell and the pitch of the grid it
+/// is simulated on, and the budget it is verified to.
+type Material<'s> = (&'s mut Stock, DVec2, f64, f64);
 
 /// The material after each operation, the first the stock uncut.
 type Keyframes = Vec<Arc<PackedStock>>;
@@ -532,6 +621,7 @@ impl<'a> Shared<'a> {
             watch,
             generated_for: self.machine,
             stock_grain: self.grain,
+            carried: self.carried,
         }
     }
 
@@ -713,7 +803,7 @@ impl<'a> Shared<'a> {
             impl Fn(usize) -> &'p Plan,
             &mut [Option<Receiver<Planning<'a>>>],
         ),
-        (stock, sim_pitch, budget): Material<'_>,
+        (stock, origin, sim_pitch, budget): Material<'_>,
         control: &Control,
         progress: &mut dyn FnMut(Progress<'_>),
     ) -> Result<(Vec<OperationResult>, Keyframes, PartSurface), RunError> {
@@ -722,7 +812,7 @@ impl<'a> Shared<'a> {
         // The part as the simulator sees it: worked out while the operations'
         // passes are, and what a result is drawn against from its first.
         let (base, first) = self.threads.install(|| {
-            let base = (*self.prepared.part_surface(sim_pitch)?).clone();
+            let base = (*self.prepared.part_surface_on(origin, sim_pitch)?).clone();
             Ok::<_, RunError>((base, Arc::new(PackedStock::pack(stock))))
         })?;
         let mut keyframes = vec![first];
@@ -740,6 +830,7 @@ impl<'a> Shared<'a> {
             heights: *self.heights,
             keyframes: keyframes.clone(),
             threads: self.threads.count(),
+            started_from: self.started_from.to_vec(),
         };
         progress(Progress::Begun(&begun));
 
@@ -947,7 +1038,7 @@ fn cut_past(
             continue;
         };
         let (before, after) = (before.unpack()?, after.unpack()?);
-        let (before, after) = (before.field(), after.field());
+        let (before, after) = (before.top(), after.top());
         let cut = |ix: u32, iy: u32| matches!((before.get(ix, iy), after.get(ix, iy)), (Some(b), Some(a)) if a < b - 1e-6);
         if radial != 0.0 || axial != 0.0 {
             part = part.cut_past(radial, axial, cut);

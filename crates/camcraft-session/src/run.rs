@@ -4,8 +4,8 @@ use camcraft_core::control::Control;
 use camcraft_core::job::{Job, JobError};
 use camcraft_core::path::motion::Planned;
 use camcraft_core::run::{
-    Made, OperationResult, Plan, Progress, RunError, SetupResult, Stage, StrategyDetail,
-    run_prepared_planned,
+    Left, Made, OperationResult, Plan, Progress, RunError, SetupResult, Stage, StrategyDetail,
+    run_prepared_from,
 };
 use camcraft_core::threads::Threads;
 use std::sync::Arc;
@@ -58,7 +58,9 @@ pub enum Underway {
 /// The one engine path: setup `index` of `job`, with its models, on every
 /// core ([`Threads::all`]), generated for the machine of the first NC
 /// program that writes it ([`Job::first_machine`]); [`run_setup_watched`]
-/// is told which.
+/// is told which. A setup that starts from what others left
+/// ([`Job::starts`]) runs after each of them, each run once for the machine
+/// [`start_machine`] gives; only its own run is given back.
 pub fn run_setup(job: &Job, index: usize, models: &Models<'_>) -> Result<Ran, SessionError> {
     run_setup_planned(job, index, models, &[], &mut |_| {})
 }
@@ -71,13 +73,11 @@ pub fn run_setup_on(
     threads: &Threads,
 ) -> Result<Ran, SessionError> {
     let operations = job.setups.get(index).map_or(0, |s| s.operations.len());
-    run_setup_watched(
+    run_after_starts(
         job,
-        index,
-        job.first_machine(index),
+        (index, job.first_machine(index)),
         models,
         &[],
-        LaidOut::Nothing,
         &Control::new(operations),
         threads,
         &mut |_| {},
@@ -85,7 +85,8 @@ pub fn run_setup_on(
 }
 
 /// Whether setup `index` of `job` can run for `machine`, by name, where it is
-/// for one, and if not, why.
+/// for one, and if not, why. One that starts from a setup with nothing to
+/// generate cannot ([`Job::check_starts_generate`]).
 ///
 /// Only the operations the run will work out or keep are checked, those for which
 /// `runs` holds by their place: one it skips is left out, and may be unfinished.
@@ -100,6 +101,7 @@ pub fn check_runnable(
 ) -> Result<(), JobError> {
     job.check_common()?;
     job.check_setup_where(index, runs)?;
+    job.check_starts_generate(index)?;
     if let (Some(name), Some(setup)) = (machine, job.setups.get(index)) {
         job.check_machine(&format!("setup '{}'", setup.name), name)?;
     }
@@ -120,13 +122,11 @@ pub fn run_setup_planned(
     let operations = job.setups.get(index).map_or(0, |s| s.operations.len());
     let control = Control::new(operations);
     let threads = Threads::all().map_err(RunError::from)?;
-    run_setup_watched(
+    run_after_starts(
         job,
-        index,
-        job.first_machine(index),
+        (index, job.first_machine(index)),
         models,
         plans,
-        LaidOut::Nothing,
         &control,
         &threads,
         &mut |u| {
@@ -134,6 +134,67 @@ pub fn run_setup_planned(
                 progress(stage);
             }
         },
+    )
+}
+
+/// The machine the run of setup `earlier` is for that a setup generated for
+/// `machine` starts from: `machine`, where an NC program writes `earlier`
+/// on it ([`Job::machines_of`]), and otherwise the machine `earlier` is
+/// shown as generated for ([`Job::first_machine`]).
+pub fn start_machine<'a>(
+    job: &'a Job,
+    earlier: usize,
+    machine: Option<&'a str>,
+) -> Option<&'a str> {
+    if job.machines_of(earlier).contains(&machine) {
+        machine
+    } else {
+        job.first_machine(earlier)
+    }
+}
+
+/// Setup `index` of `job` for `machine` as [`run_setup_from`] runs it, as
+/// `plans` says, after every setup it starts from, each run once, afresh,
+/// for the machine [`start_machine`] gives: what `control` and `underway`
+/// are told is of the setup's own run, which alone is given back.
+fn run_after_starts(
+    job: &Job,
+    (index, machine): (usize, Option<&str>),
+    models: &Models<'_>,
+    plans: &[Plan],
+    control: &Control,
+    threads: &Threads,
+    underway: &mut dyn FnMut(Underway),
+) -> Result<Ran, SessionError> {
+    // Refused before the setups it starts from are run for nothing.
+    job.check_starts_generate(index)?;
+    let mut before: Vec<Ran> = Vec::new();
+    // In the order they run: each starts from those before it.
+    for earlier in job.starts(index)? {
+        let operations = job.setups.get(earlier).map_or(0, |s| s.operations.len());
+        let from: Vec<&Ran> = before.iter().collect();
+        let ran = run_setup_from(
+            job,
+            (earlier, start_machine(job, earlier, machine)),
+            models,
+            &[],
+            (LaidOut::Nothing, &from),
+            &Control::new(operations),
+            threads,
+            &mut |_| {},
+        )?;
+        before.push(ran);
+    }
+    let from: Vec<&Ran> = before.iter().collect();
+    run_setup_from(
+        job,
+        (index, machine),
+        models,
+        plans,
+        (LaidOut::Nothing, &from),
+        control,
+        threads,
+        underway,
     )
 }
 
@@ -161,6 +222,10 @@ pub enum LaidOut {
 /// an error that [`SessionError::is_stopped`]; what it made before was told.
 /// What of the setup is laid out already is `laid_out`. All its work, its
 /// checks' included, is done on `threads`.
+///
+/// It is given nothing to start from: a setup that starts from what others
+/// left is refused ([`RunError::StartNotMade`]), and run by
+/// [`run_setup_from`].
 #[allow(clippy::too_many_arguments)]
 pub fn run_setup_watched(
     job: &Job,
@@ -169,6 +234,38 @@ pub fn run_setup_watched(
     models: &Models<'_>,
     plans: &[Plan],
     laid_out: LaidOut,
+    control: &Control,
+    threads: &Threads,
+    underway: &mut dyn FnMut(Underway),
+) -> Result<Ran, SessionError> {
+    run_setup_from(
+        job,
+        (index, machine),
+        models,
+        plans,
+        (laid_out, &[]),
+        control,
+        threads,
+        underway,
+    )
+}
+
+/// As [`run_setup_watched`], a setup that starts from what others left
+/// ([`Job::starts`]) starting from what their runs among `from` left, each
+/// found by its setup's name: each must be there. Its material is carried
+/// from them as the engine carries it ([`run_prepared_from`]), kept with its
+/// layout, so a run from `laid_out` as an earlier one of the same setup was,
+/// from the same runs, keeps what it keeps without cutting it again. Its
+/// checks fail (CC116) where any of them did not pass ([`Ran::passed`]). A
+/// setup that starts from fresh blocks runs as [`run_setup_watched`] runs
+/// it, whatever `from` holds.
+#[allow(clippy::too_many_arguments)]
+pub fn run_setup_from(
+    job: &Job,
+    (index, machine): (usize, Option<&str>),
+    models: &Models<'_>,
+    plans: &[Plan],
+    (laid_out, from): (LaidOut, &[&Ran]),
     control: &Control,
     threads: &Threads,
     underway: &mut dyn FnMut(Underway),
@@ -211,11 +308,12 @@ pub fn run_setup_watched(
     }
     // What it has made so far, grown as each operation is made.
     let mut so_far: Option<SetupResult> = None;
-    let result = run_prepared_planned(
+    let lefts: Vec<Left> = from.iter().filter_map(|r| r.result.left()).collect();
+    let result = run_prepared_from(
         job,
         index,
         job.machine(machine),
-        &prepared,
+        (&prepared, &lefts),
         &bodies,
         plans,
         control,
@@ -267,8 +365,32 @@ pub fn run_setup_watched(
         motion.map(|(name, _)| name),
     ));
 
+    // What it started from, and from which machine's run of each.
+    let started: Vec<&Ran> = result
+        .started_from
+        .iter()
+        .filter_map(|name| from.iter().copied().find(|r| r.result.setup == *name))
+        .collect();
+    if !started.is_empty() {
+        let pitch = result.keyframes.first().map_or(0.0, |k| k.pitch());
+        let each: Vec<String> = started
+            .iter()
+            .map(|r| match &r.machine {
+                Some(m) => format!("'{}' (its run for machine '{m}')", r.result.setup),
+                None => format!("'{}'", r.result.setup),
+            })
+            .collect();
+        notes.insert(
+            1,
+            format!(
+                "starts from what {} left, carried onto a grid of {pitch:.4} mm",
+                each.join(" then ")
+            ),
+        );
+    }
+
     underway(Underway::Stage(Stage::Checking));
-    let checks = threads.install(|| {
+    let mut checks = threads.install(|| {
         checks::check(
             job,
             index,
@@ -280,6 +402,15 @@ pub fn run_setup_watched(
             &model_warnings,
         )
     });
+    // CC116: what it starts from passed, or it is not to be run.
+    if !started.is_empty() {
+        let failed: Vec<&str> = started
+            .iter()
+            .filter(|r| !r.passed())
+            .map(|r| r.result.setup.as_str())
+            .collect();
+        checks.add_to_setup(checks::started_from(&result.started_from, &failed));
+    }
     let mut warnings = result.warnings();
     warnings.extend(model_warnings);
     Ok(Ran {
@@ -477,6 +608,9 @@ pub fn gate(ran: &Ran, force: bool) -> Result<Passed, SessionError> {
         Err(SessionError::Refused)
     }
 }
+
+mod order;
+pub use order::{SetupRun, run_setups};
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp, clippy::indexing_slicing)]

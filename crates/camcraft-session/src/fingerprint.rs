@@ -20,7 +20,13 @@
 //!   content is the SHA-256 of its bytes ([`content_of`]); a model's is taken
 //!   from the bytes read when it was loaded ([`crate::Model::content`]), so
 //!   what is recorded is of what the programs were made from, and a front end
-//!   that has loaded the job need read nothing to say where it stands.
+//!   that has loaded the job need read nothing to say where it stands;
+//! - of each setup it starts from ([`Job::starts`], decision 0079), which
+//!   made the material it is planned against: the setup whole, every
+//!   operation of it cutting what is carried, the tools they name, its stocks
+//!   and models as the setup's own are, and the machine its run is for. A
+//!   setup that starts from fresh blocks has none, and its fingerprint is
+//!   what it was before setups could start from others.
 //!
 //! Not the camcraft that wrote it: a program posted again by another build is
 //! the same program but for the line naming the build. When a setup's files
@@ -57,6 +63,24 @@ struct Decides<'a> {
     file: &'a str,
     operations: Option<&'a [String]>,
     tolerance: f64,
+    setup: Setup,
+    tools: BTreeMap<&'a str, ToolSpec>,
+    stocks: Vec<&'a StockDef>,
+    models: Vec<ModelContent>,
+    /// The setups it starts from ([`Job::starts`]), in the order they run:
+    /// none for one that starts from fresh blocks, which leaves every
+    /// fingerprint taken before setups could start from others as it was.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    starts_from: Vec<Earlier<'a>>,
+}
+
+/// A setup the setup starts from, as it decides the material the setup
+/// starts from: whole, every operation of it cutting what is carried; the
+/// tools they name, its stocks and its models, as the setup's own are; and
+/// the machine its run is for ([`crate::start_machine`]).
+#[derive(Serialize)]
+struct Earlier<'a> {
+    machine: Option<Named<'a, Machine>>,
     setup: Setup,
     tools: BTreeMap<&'a str, ToolSpec>,
     stocks: Vec<&'a StockDef>,
@@ -135,30 +159,29 @@ pub fn fingerprint_with(
     // material it cuts, and none after it changes what it writes.
     let last = entry.taken(&setup).last().map_or(0, |&i| i + 1);
     setup.operations.truncate(last);
-    let tools = setup
-        .operations
-        .iter()
-        .filter_map(|op| op.tool.as_deref())
-        .filter_map(|t| job.tools.get_key_value(t))
-        .map(|(name, spec)| (name.as_str(), spec.without_id()))
-        .collect();
-    let stocks = setup.stocks.iter().filter_map(|s| job.stock(s)).collect();
-    let models = job
-        .models_for(index)
+    let (tools, stocks, models) = what_it_uses(job, index, &setup, job_dir, contents)?;
+    let starts_from = job
+        .starts(index)?
         .into_iter()
-        .map(|m| model_content(m, job_dir, contents))
-        .collect::<Result<_, _>>()?;
+        .filter_map(|e| Some((e, job.setups.get(e)?)))
+        .map(|(e, earlier)| {
+            let (tools, stocks, models) = what_it_uses(job, e, earlier, job_dir, contents)?;
+            let machine = crate::start_machine(job, e, output.machine.as_deref());
+            Ok(Earlier {
+                machine: named_machine(job, machine),
+                setup: earlier.clone(),
+                tools,
+                stocks,
+                models,
+            })
+        })
+        .collect::<Result<_, SessionError>>()?;
     let post = if Profile::builtin(&output.post).is_some() {
         Post::Builtin(&output.post)
     } else {
         Post::File(contents(&fs::resolve(job_dir, &output.post))?)
     };
-    let machine = output.machine.as_deref().and_then(|name| {
-        job.machines.get(name).map(|it| Named {
-            name,
-            it: it.without_id(),
-        })
-    });
+    let machine = named_machine(job, output.machine.as_deref());
     let file = entry.file_name();
     let decides = Decides {
         what: WHAT,
@@ -173,9 +196,55 @@ pub fn fingerprint_with(
         tools,
         stocks,
         models,
+        starts_from,
     };
     let text = toml::to_string(&decides)?;
     Ok(hex(&Sha256::digest(text.as_bytes())))
+}
+
+/// Machine `name` of `job`, with its name, as it decides a program: none
+/// where there is no machine, or the job has none of that name.
+fn named_machine<'a>(job: &'a Job, name: Option<&'a str>) -> Option<Named<'a, Machine>> {
+    let name = name?;
+    job.machines.get(name).map(|it| Named {
+        name,
+        it: it.without_id(),
+    })
+}
+
+/// What setup `setup`, at `index` in `job`, uses as it decides a program:
+/// the tools its operations name, by name, each but for which library tool
+/// it is; its stocks; and its models, each by its file's content from
+/// `contents`.
+#[allow(clippy::type_complexity)]
+fn what_it_uses<'a>(
+    job: &'a Job,
+    index: usize,
+    setup: &Setup,
+    job_dir: &Path,
+    contents: &mut Contents<'_>,
+) -> Result<
+    (
+        BTreeMap<&'a str, ToolSpec>,
+        Vec<&'a StockDef>,
+        Vec<ModelContent>,
+    ),
+    SessionError,
+> {
+    let tools = setup
+        .operations
+        .iter()
+        .filter_map(|op| op.tool.as_deref())
+        .filter_map(|t| job.tools.get_key_value(t))
+        .map(|(name, spec)| (name.as_str(), spec.without_id()))
+        .collect();
+    let stocks = setup.stocks.iter().filter_map(|s| job.stock(s)).collect();
+    let models = job
+        .models_for(index)
+        .into_iter()
+        .map(|m| model_content(m, job_dir, contents))
+        .collect::<Result<_, _>>()?;
+    Ok((tools, stocks, models))
 }
 
 /// Model `m` as it decides a program, its file found from `job_dir`.

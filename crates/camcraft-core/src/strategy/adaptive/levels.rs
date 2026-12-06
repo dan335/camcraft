@@ -11,10 +11,10 @@ use std::collections::HashMap;
 
 use camcraft_geom::contour::Region;
 use camcraft_geom::mesh::TriMesh;
-use glam::{DVec2, DVec3};
+use glam::DVec3;
 use rayon::prelude::*;
 
-use super::material;
+use super::Start;
 use crate::setup::{SAME_FLAT_TOLERANCES, merged_highest};
 use crate::strategy::StrategyError;
 use crate::strategy::levels::{MATERIAL_THICKNESS, SAME_LEVEL, sort_levels};
@@ -154,15 +154,15 @@ struct Gap {
 /// then halfway between each of those and the levels either side, and so on,
 /// until none is so wide or the levels would come closer than its minimum.
 /// Each with where it cuts: where its terrace is that wide. `known` gives where
-/// the tool may not be at each of the levels; `stocks` are the blocks of
-/// material, and only terraces of them are counted.
+/// the tool may not be at each of the levels; `start` is the material, and
+/// only terraces of it, between the two levels, are counted.
 pub(super) fn shallow_levels(
     slabs: &[(f64, Vec<f64>)],
     top: f64,
     shallow: Shallow,
     reach: &mut LevelReach<'_>,
     known: &[(f64, Region)],
-    stocks: &[(DVec2, DVec2, f64)],
+    start: Start<'_>,
     arc: f64,
 ) -> Result<Vec<Added>, StrategyError> {
     let half = shallow.max_stepover * 0.5;
@@ -231,7 +231,7 @@ pub(super) fn shallow_levels(
                 };
                 let terrace = lower
                     .difference(upper)?
-                    .intersection(&material(stocks, g.below)?)?;
+                    .intersection(&start.at(g.below, g.above, arc)?)?;
                 let core = terrace.offset(-half, arc);
                 if core.is_empty() {
                     return Ok(None);

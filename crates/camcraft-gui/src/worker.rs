@@ -31,7 +31,7 @@ use camcraft_geom::topology::Body;
 use camcraft_session::fingerprint::{file_content, known};
 use camcraft_session::{
     JobFile, LaidOut, Model, Models, Posting, Ran, SessionError, Underway, load_job_model,
-    open_job, plan_posting_with, run_setup_watched, write_posting,
+    open_job, plan_posting_with, run_setup_from, write_posting,
 };
 use eframe::egui;
 
@@ -150,6 +150,10 @@ pub enum Request {
         /// What of the setup is laid out already, for the run to take rather
         /// than work out again.
         laid_out: LaidOut,
+        /// The runs of the setups it starts from, in the order they ran
+        /// ([`crate::document::Document::start_runs`]): none for a setup
+        /// that starts from fresh blocks.
+        from: Vec<Ran>,
         /// What stops it, and is told how far each operation has got: the
         /// window holds the same.
         control: Control,
@@ -312,7 +316,7 @@ fn run_threads() -> Result<Threads, SessionError> {
 }
 
 /// Do `request`, telling `word` what it has got to as it goes, where it says.
-fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
+pub(crate) fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
     match request {
         Request::Open { path } => Reply::Opened(Box::new(open_job(&path).map(|file| (path, file)))),
         Request::Load {
@@ -347,6 +351,7 @@ fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
             arrangement,
             plans,
             laid_out,
+            from,
             control,
         } => {
             let refs =
@@ -357,14 +362,14 @@ fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
                     .map(|s| Scene::build(&job, s, ran.machine.as_deref(), &ran.result))
                     .unwrap_or_default()
             };
+            let from: Vec<&Ran> = from.iter().collect();
             let ran = run_threads().and_then(|threads| {
-                run_setup_watched(
+                run_setup_from(
                     &job,
-                    setup,
-                    machine.as_deref(),
+                    (setup, machine.as_deref()),
                     &refs,
                     &plans,
-                    laid_out,
+                    (laid_out, &from),
                     &control,
                     &threads,
                     &mut |u| match u {

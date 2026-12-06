@@ -26,11 +26,11 @@ const R: f64 = 4.7625;
 /// `height` says at its centre.
 fn stock(pitch: f64, height: impl Fn(DVec2) -> f64) -> Stock {
     let mut s = Stock::block(dvec2(-30.0, -30.0), dvec2(30.0, 30.0), 10.0, -40.0, pitch).unwrap();
-    let field = s.field();
+    let field = s.top();
     let (nx, ny) = (field.nx(), field.ny());
     let cells: Vec<f32> = (0..ny)
         .flat_map(|iy| (0..nx).map(move |ix| (ix, iy)))
-        .map(|(ix, iy)| height(s.field().position(ix, iy).unwrap()) as f32)
+        .map(|(ix, iy)| height(s.top().position(ix, iy).unwrap()) as f32)
         .collect();
     s.write_cells(CellRect::all(nx, ny), &cells);
     s
@@ -46,7 +46,7 @@ fn side_cut(pitch: f64, width: f64, depth: f64) -> Stock {
 fn sample(tool: Cutter, s: &Stock, tip: DVec3, dir: DVec3) -> Option<Sample> {
     Recorder::new(&tool, Some(2), s)
         .unwrap()
-        .sample(s.field(), tip, dir.normalize())
+        .sample(s, tip, dir.normalize())
 }
 
 fn flat() -> Cutter {
@@ -117,6 +117,35 @@ fn a_wall_already_cut_is_not_material() {
                 "{pitch} {width}"
             );
         }
+    }
+}
+
+/// Over a void, the depth is what stands above the tip: a flat cutter's side
+/// and its end going down, and a ball's profile, each 3 mm under the top of
+/// material with a void 2 mm tall in it, 0.5 mm over the tip, read 1 mm
+/// deep, the material under the void and over it; with nothing beneath, the
+/// same material reads 3 mm, the top less the tip, as it always has. Where
+/// it meets material is the same either way.
+#[test]
+fn over_a_void_the_depth_is_what_stands() {
+    use camcraft_sim::stock::UnderBuilder;
+    let solid = side_cut(0.132, 3.0, 3.0);
+    let mut b = UnderBuilder::new(solid.clone());
+    let (nx, ny) = (solid.top().nx(), solid.top().ny());
+    for iy in 0..ny {
+        for ix in 0..nx {
+            b.remove(ix, iy, -2.5, -0.5);
+        }
+    }
+    let carried = b.build().unwrap();
+    assert!(carried.under().is_some());
+    let tip = dvec3(0.0, 0.0, -3.0);
+    for (tool, dir) in [(flat(), DVec3::X), (flat(), -DVec3::Z), (ball(), DVec3::X)] {
+        let got = sample(tool, &carried, tip, dir).unwrap();
+        let was = sample(tool, &solid, tip, dir).unwrap();
+        assert!((got.depth - 1.0).abs() < 1e-6, "{tool:?} {dir}: {got:?}");
+        assert!((was.depth - 3.0).abs() < 1e-6, "{tool:?} {dir}: {was:?}");
+        assert_eq!((got.lead, got.arc, got.side), (was.lead, was.arc, was.side));
     }
 }
 

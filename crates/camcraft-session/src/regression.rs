@@ -83,7 +83,7 @@ pub(crate) fn passed(ran: &Ran) {
 /// The material above the part in `material`, in cubic millimetres, judged
 /// cell by cell against `ran`'s part as its check judges it.
 fn left_on(ran: &Ran, material: &Stock) -> f64 {
-    let field = material.field();
+    let field = material.top();
     let area = field.pitch() * field.pitch();
     let part = ran.result.part.lookup(field, LEFTOVER_LIMIT);
     let mut left = 0.0;
@@ -92,8 +92,10 @@ fn left_on(ran: &Ran, material: &Stock) -> f64 {
             let (Some(p), Some(h)) = (field.position(ix, iy), field.get(ix, iy)) else {
                 continue;
             };
+            // What stands above the part: with nothing beneath, the top less
+            // the part's ([decision 0079]).
             if let Some((top, _)) = part(ix, iy, p, h, ran.result.verify_budget) {
-                left += (h - top).max(0.0) * area;
+                left += material.above(ix, iy, top).unwrap_or(0.0) * area;
             }
         }
     }

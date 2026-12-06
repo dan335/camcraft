@@ -21,15 +21,15 @@ use camcraft_core::control::Control;
 use camcraft_core::job::{
     Job as JobSpec, LengthUnit, ModelDef, NcProgram, Passes, StrategySpec, ToolKind,
 };
-use camcraft_core::run::{Plan, SetupResult, plans_sharing};
+use camcraft_core::run::Plan;
 use camcraft_core::threads::Threads;
 use camcraft_session::checks::{Checks, Level};
 use camcraft_session::fingerprint::known;
 use camcraft_session::fs::{job_dir, write_atomically};
 use camcraft_session::{
-    FinishSpec, LaidOut, Model, Models, Passed, Program, Ran, SessionError, gate, load_model,
-    load_models, load_profile, models_of, open_job, output_profile, plan_posting_with, program,
-    run_setup_watched, single_operation, units_of, write_job, write_posting,
+    FinishSpec, LaidOut, Model, Models, Passed, Program, Ran, SessionError, SetupRun, gate,
+    load_model, load_models, load_profile, models_of, open_job, output_profile, plan_posting_with,
+    program, run_setup_watched, run_setups, single_operation, units_of, write_job, write_posting,
 };
 use clap::{Parser, Subcommand, ValueEnum};
 
@@ -483,13 +483,18 @@ fn execute(
         threads,
         &mut |_| {},
     )?;
+    log_run(&ran);
+    Ok(ran)
+}
+
+/// Log `ran`'s notes and warnings.
+fn log_run(ran: &Ran) {
     for n in &ran.notes {
         tracing::info!("{n}");
     }
     for w in &ran.warnings {
         tracing::warn!("{w}");
     }
-    Ok(ran)
 }
 /// The shared verification policy, with this command line's explanation.
 ///
@@ -629,8 +634,10 @@ fn job(args: JobArgs, threads: &Threads) -> Fallible<usize> {
     // Each model once, however many setups use it, at the job's tolerance: it
     // decides how finely a STEP model is tessellated.
     // Each sheet's layout is logged with each setup that uses it.
+    // Those of every setup they start from too, which runs before them.
+    let needed = job.run_order(&chosen)?;
     let loaded = threads
-        .install(|| load_models(&job, &job_dir, &chosen))
+        .install(|| load_models(&job, &job_dir, &needed))
         .map_err(explain)?;
     for (name, model) in &loaded.models {
         log_notes(Some(name), model);
@@ -638,15 +645,15 @@ fn job(args: JobArgs, threads: &Threads) -> Fallible<usize> {
     let models = models_of(&loaded);
 
     // Each setup once for each machine among the NC programs kept to that
-    // write it, or once for no machine where none does.
-    let mut runs: Vec<((usize, Option<String>), Ran)> = Vec::new();
-    for &i in &chosen {
+    // write it, or once for no machine where none does; each after every
+    // setup it starts from, which runs too, but is written only if chosen.
+    let machines = |i: usize| -> Vec<Option<String>> {
         let Some(name) = job.setups.get(i).map(|s| s.name.as_str()) else {
-            continue;
+            return Vec::new();
         };
-        let mut machines: Vec<Option<&str>> = Vec::new();
+        let mut machines: Vec<Option<String>> = Vec::new();
         for o in outputs.iter().filter(|o| o.includes(name)) {
-            let m = o.machine.as_deref();
+            let m = o.machine.clone();
             if !machines.contains(&m) {
                 machines.push(m);
             }
@@ -654,19 +661,16 @@ fn job(args: JobArgs, threads: &Threads) -> Fallible<usize> {
         if machines.is_empty() {
             machines.push(None);
         }
-        // Each machine after the first takes from the first's run every
-        // operation the machine cannot change, and reads it anew.
-        let mut first: Option<SetupResult> = None;
-        for machine in machines {
-            let plans = match (&first, job.setups.get(i)) {
-                (Some(first), Some(setup)) => plans_sharing(setup, first),
-                _ => Vec::new(),
-            };
-            let ran = execute(&job, (i, machine), &plans, &models, threads, args.chips)?;
-            first.get_or_insert_with(|| ran.result.clone());
-            runs.push(((i, machine.map(str::to_string)), ran));
-        }
-    }
+        machines
+    };
+    let runs: Vec<SetupRun> = run_setups(
+        &job,
+        &chosen,
+        &machines,
+        &models,
+        (threads, args.chips),
+        &mut log_run,
+    )?;
 
     for ((i, machine), ran) in &runs {
         let name = job.setups.get(*i).map_or("setup", |s| s.name.as_str());
@@ -760,20 +764,29 @@ fn compare(args: CompareArgs, threads: &Threads) -> Fallible<usize> {
         })
         .collect::<Result<_, _>>()?;
 
+    // Its models and those of every setup it starts from.
+    let needed = job.run_order(&[setup])?;
     let loaded = threads
-        .install(|| load_models(&job, &job_dir, &[setup]))
+        .install(|| load_models(&job, &job_dir, &needed))
         .map_err(explain)?;
     let models = models_of(&loaded);
     // For the machine of the first NC program that writes it, and compared
-    // with its program as that one posts it.
-    let ran = execute(
+    // with its program as that one posts it; after every setup it starts
+    // from.
+    let machine = job.first_machine(setup).map(str::to_string);
+    let runs = run_setups(
         &job,
-        (setup, job.first_machine(setup)),
-        &[],
+        &[setup],
+        &|_| vec![machine.clone()],
         &models,
-        threads,
-        false,
+        (threads, false),
+        &mut log_run,
     )?;
+    let ran = runs
+        .into_iter()
+        .find(|((i, _), _)| *i == setup)
+        .map(|(_, ran)| ran)
+        .ok_or("the setup did not run")?;
     let name = job.setups.get(setup).map_or("setup", |s| s.name.as_str());
     report_checks(&format!("setup {name}"), &ran.checks);
 

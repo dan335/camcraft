@@ -16,6 +16,7 @@
 //! ([`Frame::to_setup_as`]). A model off a sheet stands once, where it is, and
 //! its stand does nothing at all.
 
+use camcraft_sim::stock::Turn;
 use glam::{DMat4, DVec2, DVec3, DVec4};
 use serde::{Deserialize, Serialize};
 
@@ -273,11 +274,106 @@ impl Frame {
     }
 }
 
+/// The turn and shift that take a point of the setup whose frame is `from`
+/// into the frame of the setup `to`, as `to.to_setup(from.to_model(p))`
+/// does: for the material one setup carries into the next
+/// (`camcraft_sim::stock::Stock::carried`). Each later coordinate is an
+/// earlier one, swapped and perhaps negated, and one add.
+pub fn between(from: &Frame, to: &Frame) -> Turn {
+    let (f, t) = (from.orientation, to.orientation);
+    let earlier = [f.x, f.y(), f.z].map(Axis::parts);
+    let mut axis = [0, 1, 2];
+    let mut sign = [1.0; 3];
+    for (k, later) in [t.x, t.y(), t.z].into_iter().enumerate() {
+        // The later coordinate `k` is `s` times model coordinate `m`, which
+        // is the earlier coordinate `j` times its own sign.
+        let (m, s) = later.parts();
+        let Some((j, sj)) = (0..3)
+            .zip(earlier)
+            .find_map(|(j, (i, sj))| (i == m).then_some((j, sj)))
+        else {
+            continue;
+        };
+        if let (Some(a), Some(g)) = (axis.get_mut(k), sign.get_mut(k)) {
+            *a = j;
+            *g = s * sj;
+        }
+    }
+    let o = from.origin.to_array();
+    let shift = DVec3::from_array(std::array::from_fn(|k| {
+        let (a, g) = (
+            axis.get(k).copied().unwrap_or(k),
+            sign.get(k).copied().unwrap_or(1.0),
+        );
+        g * o.get(a).copied().unwrap_or(0.0) - to.origin.to_array().get(k).copied().unwrap_or(0.0)
+    }));
+    Turn { axis, sign, shift }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
     use super::*;
     use glam::dvec3;
+
+    #[test]
+    fn between_two_frames_is_one_frame_then_the_other() {
+        let frames = |origin: DVec3| -> Vec<Frame> {
+            all()
+                .into_iter()
+                .map(|orientation| Frame {
+                    orientation,
+                    origin,
+                })
+                .collect()
+        };
+        // In halves and quarters every sum is exact, so the two agree to the
+        // bit; otherwise within a rounding.
+        for (from_origin, to_origin, p, exact) in [
+            (
+                dvec3(0.5, -2.0, 4.0),
+                dvec3(12.25, -3.125, 7.75),
+                dvec3(1.25, -7.5, 3.0625),
+                true,
+            ),
+            (
+                dvec3(0.1, 13.7, -2.3),
+                dvec3(-41.9, 0.3, 6.6),
+                dvec3(17.31, -2.9, 8.07),
+                false,
+            ),
+        ] {
+            let mut pairs = 0;
+            for from in frames(from_origin) {
+                for to in frames(to_origin) {
+                    let turn = between(&from, &to);
+                    assert!(turn.is_turn(), "{from:?} to {to:?}");
+                    let want = to.to_setup(from.to_model(p));
+                    let got = turn.apply(p);
+                    if exact {
+                        assert_eq!(got, want, "{from:?} to {to:?}");
+                    } else {
+                        assert!(
+                            (got - want).abs().max_element() < 1.0e-12,
+                            "{from:?} to {to:?}"
+                        );
+                    }
+                    assert_eq!(
+                        turn.upright(),
+                        from.orientation.z.parts().0 == to.orientation.z.parts().0
+                    );
+                    pairs += 1;
+                }
+            }
+            assert_eq!(pairs, 24 * 24);
+        }
+        // A frame into itself moves nothing.
+        let f = frames(dvec3(0.1, 13.7, -2.3)).get(5).copied().unwrap();
+        assert_eq!(
+            between(&f, &f).apply(dvec3(3.3, -1.1, 0.7)),
+            dvec3(3.3, -1.1, 0.7)
+        );
+    }
 
     fn all() -> Vec<Orientation> {
         let mut out = Vec::new();

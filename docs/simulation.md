@@ -7,10 +7,60 @@ between (CC112, [What each check can see](#what-each-check-can-see)).
 
 ## The material
 
-The stock is a height field seen from above (`camcraft_sim::stock::Stock`): every
-column has one top. That is complete for 3-axis work from above, which cannot make
-an undercut. It cannot carry what a top setup leaves to a flipped bottom one; that
-needs a volumetric stock.
+The stock (`camcraft_sim::stock::Stock`) is the top of every column, a height
+field seen from above, and what lies beneath the tops (`Under`): for each column a
+bottom, and any voids between it and the top. A cutter from above takes material
+only from the top of a column, so a run never changes what lies beneath: it is
+built once and shared by every copy of the stock, every keyframe and every
+checkpoint. A cut that lowers a top into a void leaves it at the highest material
+under the cut, or at the floor where the column has none left, so the height field
+is always the real top; and how deep a cut went (a rapid's contact too), what it
+removed, and the volume count the material, not the voids
+([decision 0079](decisions/0079-material-beneath-the-top.md)).
+
+What lies beneath is how a later setup is to start from what earlier ones left: a
+pocket cut from the top is, seen from underneath, a bottom above the floor; a slot
+along a side, seen from its end, a void. The simulator builds such a start
+(`Stock::carried`): the later setup's own fresh blocks, less what each earlier
+setup removed, from its own grid, turned into the later frame
+(`core::setup::frame::between`), and only where the earlier blocks truly are.
+The blocks stand on their own bottoms: the floor, a millimetre under them so
+that a cut through reads as through, holds no material in a carried start, and
+is only the height a column's top falls to when nothing is left in it, so from
+beneath the material shows all the earlier setups cut. It
+never reads less material than is there, and every point it carries as material
+lies within one earlier cell, across the earlier frame, of material that is there.
+Turned over, heights carry exactly; stood on a side, each later column reads a
+line across the earlier grid, over by at most one earlier cell along it where it
+lies on an earlier row. So a carrying setup's grid is laid on the earlier one's
+(`lined_up`): its nodes the earlier nodes turned, at the earlier pitch or a whole
+division of it no coarser than the setup's own, within the cell cap and no finer
+than 0.02 mm, or its own grid when none is.
+
+A run builds one for a setup that starts from what others left (`starts_from`,
+`core::run::run_prepared_from`), from the last keyframe each of them ended with,
+its frame and its blocks (`SetupResult::left`), the grid laid on that of the
+setup it names. It is built once for the same material left and kept with the
+setup's layout (`Prepared`), so a run again from that layout starts from the
+very same stock, shares what lies beneath it, and puts back an operation it
+keeps instead of cutting it again. It is the run's first keyframe, so playback
+starts from it, and the part's surface the verifier holds the material to is
+laid on its grid. A setup that starts from fresh blocks makes a stock solid from
+its tops down to the floor, as it always did, on its own grid, cut by the same
+loop, cell for cell.
+
+What reads the material reads what is beneath where it must. Whether a tool from
+above meets material, and how high the material stands, the tops answer exactly,
+as the tops are the highest material: the verifier, leftover, the guard, rapid
+contact and the reading's question of where the tool is in material read them
+alone. How much stands between a top and a lower height they cannot answer once
+something lies beneath, so those questions are asked of the columns' pieces
+(`Stock::above`, `Stock::tops_within`): the depth the reading takes the chip from,
+the skin left on the part, the material a pocket clearing level and an adaptive
+level clear in a setup that starts from what others left, and the volumes
+`camcraft compare` and the held programs' figures count. Each asks once, outside
+its loops, whether anything lies beneath, and where nothing does it is the code it
+always was ([decision 0079](decisions/0079-material-beneath-the-top.md), stage 6).
 
 ### Resolution
 
@@ -127,7 +177,8 @@ the regression figures read.
 ### Memory
 
 The stock after each operation is kept packed (`camcraft_sim::stock::PackedStock`: runs of equal
-heights, and machined material is mostly flat) and shared by the run and its
+heights, and machined material is mostly flat, and what lies beneath them, when
+anything does, shared rather than copied) and shared by the run and its
 playback; the part surface is shared too. A full sheet at the 64 million cell cap:
 the run peaks at 1.1 GB, the app at about 2.4 GB with the sheet playing
 (`sheet_playback` snapshot, measured with `/usr/bin/time -l`).
@@ -152,7 +203,9 @@ cell inside the rectangle reported.
 **Rewind is bounded.** `Live` drops a packed checkpoint every 1/64th of the
 program, within 256 MB a setup. The thread's idle sweep drops them all; the stock
 that seeks does not pack any, so a seek someone waits on never pauses to. A
-restore unpacks in place and redraws only the cells that differ. The end of an
+restore unpacks in place and redraws only the cells that differ, where the
+material beneath is the one the checkpoint was packed with; otherwise it unpacks
+a whole stock and redraws it all. The end of an
 operation is the run's own stock after it, so going there, or to the end of the
 program, restores at once with no sweeping.
 
@@ -190,6 +243,29 @@ nothing.
 pyramid, with a 4-cell apron of its neighbours so seams do not show; eframe gives
 textures 8192 across at most, and a sheet at 0.3 mm is 12,000. The view frames the
 part and its stock together and can always zoom out to all the stock.
+
+**What lies beneath the tops is drawn too.** A stock carried from an earlier
+setup (decision 0079) has, under the top of a column, a bottom above the floor
+and voids. It never changes during a run, so it is laid out once
+(`stock/beneath.rs`), in the same tiles, beside each tile's tops: the bottoms
+with a pyramid of their minima, and each column's two lowest voids with a
+pyramid of the voids every column of a square holds. A ray passes a square in
+one step where, across it, it stays over the highest top, under the lowest
+bottom, or inside a void common to all its columns; otherwise it looks closer,
+down to one column, whose material is its bottom up to its top less its voids.
+So a ray stops on the first material it meets from any side: a top, a side, a
+bottom, either end of a void, a cavity's wall; and it goes on through a void,
+under a raised bottom and through a hole. Faces beneath the tops are drawn in
+the plain material colour, lit; a top keeps its class colour. A bottom is
+shaded by how much of the room below it it sees, as a top is by how much sky:
+the same occlusion, worked out on the bottoms turned upside down. The side of
+a pocket cut from the other side is shaded as a wall above is, upside down, so
+a pocket seen from below reads as a pocket. The ends and sides of voids are not
+shaded. A column with more than two voids is drawn with those above them
+filled; the playback panel says how many there are, under the material's
+legend. A stock with nothing beneath is traced as it always was. The same ray is written in Rust (`beneath/trace.rs`)
+and held to rays worked out by hand; without the voids' pyramid a ray along a
+slot 2040 cells long runs out of its 1024 steps, with it it takes 262.
 
 **Shaders are checked by the tests** (naga, as wgpu builds it), not first by a GPU
 when the app draws.

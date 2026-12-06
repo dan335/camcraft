@@ -65,7 +65,7 @@ fn rough_then_finish_threading_stock_between_them() {
         &mut rough_reach,
         &Region::rectangle(lo, hi),
         None,
-        stock.field(),
+        &stock,
         rough_tool.base(),
         &ClearingParams {
             stepdown: 2.0,
@@ -90,9 +90,9 @@ fn rough_then_finish_threading_stock_between_them() {
     );
 
     // Clearance from the material itself rather than a fixed plane.
-    let clearance = ClearanceField::new(stock.field().clone(), 4.0, block_top + 4.0).unwrap();
+    let clearance = ClearanceField::new(stock.top().clone(), 4.0, block_top + 4.0).unwrap();
     let linking = LinkParams::plain(1500.0, 300.0, rough_tool.max_radius());
-    let mut before = Unchanging(stock.field().clone());
+    let mut before = Unchanging(stock.top().clone());
     let (rough_path, _) = link(&rough_ordered, &clearance, &mut before, &NoPart, &linking).unwrap();
     assert!(!rough_path.has_unplanned_links());
 
@@ -131,12 +131,11 @@ fn rough_then_finish_threading_stock_between_them() {
     assert!(finish_report.is_clean());
 
     let (finish_ordered, _) = order_passes(&finish_raw, false, false).unwrap();
-    let finish_clearance =
-        ClearanceField::new(stock.field().clone(), 4.0, block_top + 4.0).unwrap();
+    let finish_clearance = ClearanceField::new(stock.top().clone(), 4.0, block_top + 4.0).unwrap();
     let (finish_path, _) = link(
         &finish_ordered,
         &finish_clearance,
-        &mut Unchanging(stock.field().clone()),
+        &mut Unchanging(stock.top().clone()),
         &NoPart,
         &LinkParams::plain(1800.0, 300.0, finish_tool.max_radius()),
     )
@@ -203,18 +202,18 @@ fn a_second_roughing_pass_only_targets_the_leftovers() {
         &mut reach,
         &Region::rectangle(lo, hi),
         None,
-        stock.field(),
+        &stock,
         tool.base(),
         &params,
     )
     .unwrap();
     assert!(first_report.rings > 0, "the first pass must find material");
 
-    let clearance = ClearanceField::new(stock.field().clone(), 4.0, 12.0).unwrap();
+    let clearance = ClearanceField::new(stock.top().clone(), 4.0, 12.0).unwrap();
     let (linked, _) = link(
         &first,
         &clearance,
-        &mut Unchanging(stock.field().clone()),
+        &mut Unchanging(stock.top().clone()),
         &NoPart,
         &LinkParams::plain(1500.0, 300.0, tool.max_radius()),
     )
@@ -225,7 +224,7 @@ fn a_second_roughing_pass_only_targets_the_leftovers() {
         &mut reach,
         &Region::rectangle(lo, hi),
         None,
-        stock.field(),
+        &stock,
         tool.base(),
         &params,
     )

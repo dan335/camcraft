@@ -183,7 +183,7 @@ impl Replay {
         let part = next.part(from.to, fraction.clamp(0.0, 1.0));
         // An arc bulges past its ends, so its footprint is its chords'.
         let rect = part
-            .chords(from.to, stock.field().pitch())
+            .chords(from.to, stock.top().pitch())
             .into_iter()
             .fold(stock.footprint(from.to, r), |rect, p| {
                 CellRect::join(rect, stock.footprint(p, r))

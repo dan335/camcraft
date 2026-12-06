@@ -71,6 +71,7 @@ fn without_a_thread() -> (Sender<Update>, LiveStock) {
         pending_all: false,
         pending: None,
         counts: [0; 4],
+        voids_filled: 0,
         reached: None,
         shaded: false,
     };
@@ -88,6 +89,7 @@ fn filled(counts: [usize; 4]) -> Update {
         change: Some(Change::Full(64, 40)),
         shaded: true,
         counts: Some(counts),
+        voids_filled: Some(0),
     }
 }
 
@@ -141,11 +143,12 @@ fn the_ui_reads_the_material_without_locking_it() {
         at: Position { op: 0, moves: 3 },
         fraction: 0.0,
     };
-    let update = |change, counts| Update {
+    let update = |change, counts: Option<[usize; 4]>| Update {
         target,
         reached: true,
         change: Some(change),
         shaded: false,
+        voids_filled: counts.map(|_| 3),
         counts,
     };
     tx.send(update(Change::Full(64, 40), Some([1, 2, 3, 4])))
@@ -154,6 +157,7 @@ fn the_ui_reads_the_material_without_locking_it() {
     let (key, _, change) = live.shown().unwrap();
     assert_eq!(change, StockChange::All);
     assert_eq!(live.count(Class::Leftover), 2);
+    assert_eq!(live.voids_filled(), 3);
     live.uploaded();
     assert_eq!(live.shown().unwrap().2, StockChange::Nothing);
     let cut = CellRect {
@@ -168,6 +172,7 @@ fn the_ui_reads_the_material_without_locking_it() {
     assert_eq!(again, key, "the same image");
     assert!(matches!(change, StockChange::Cells(r) if r.iter().any(|r| r.contains(3, 5))));
     assert_eq!(live.count(Class::Leftover), 2, "kept");
+    assert_eq!(live.voids_filled(), 3, "kept");
 }
 
 /// A cut is shaded as it is cut. Playing, frame after frame with no time to
@@ -220,7 +225,12 @@ fn a_cut_is_shaded_as_it_is_cut() {
         }
     }
     assert!(!cut.is_empty(), "the last frame cut nothing");
-    let (fresh, _) = StockImage::build_shaded(live.stock(), part, budget);
+    let (fresh, _) = StockImage::build_shaded(
+        live.stock(),
+        part,
+        budget,
+        crate::stock::beneath::Kept::default().of(live.stock()),
+    );
     let image = lock(&image);
     let (mut cells, mut off) = (0, 0);
     for r in &cut {
@@ -238,6 +248,97 @@ fn a_cut_is_shaded_as_it_is_cut() {
     );
 }
 
+/// Playing back a setup carried from another, what lies beneath its tops is
+/// laid out once: the lego brick's bottom, after its top, played forward in
+/// steps, sought back into an operation and to the start, and on to the end,
+/// every image the thread makes, whole or patched, sharing the one laid out
+/// at the first.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn what_is_beneath_is_laid_out_once_for_a_playback() {
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/jobs/two-sides.camcraft");
+    let job = camcraft_session::read_job(&file).unwrap();
+    let dir = camcraft_session::fs::job_dir(&file);
+    let ran = crate::test_jobs::run_setup_after_its_starts(&job, &dir, 1);
+    let result = &ran.result;
+    assert_eq!(result.started_from, ["top"]);
+    let setup = &job.setups[1];
+    let scene = Scene::build(&job, setup, job.first_machine(1), result);
+    let replay = Replay::new(&job, setup, result).unwrap();
+    let mut live = Live::new(&replay, CHECKPOINT_BYTES).unwrap();
+    assert!(live.stock().under().is_some(), "carried");
+    let (part, budget) = (&result.part, result.verify_budget);
+    let image: Shared = Arc::new(Mutex::new(StockImage::empty()));
+    let mut shading = Shading::default();
+    let mut frame = |live: &mut Live, to: Playhead| {
+        let (at, fraction) = scene.target(to);
+        let far = Instant::now() + Duration::from_secs(3600);
+        let mut change = None;
+        loop {
+            let (c, reached) = work(
+                live,
+                &replay,
+                (part, budget),
+                (&image, &mut shading),
+                Goal { at, fraction },
+                far,
+            );
+            change = merge(change, c);
+            if reached {
+                return change;
+            }
+        }
+    };
+    let beneath = |image: &Shared| lock(image).beneath.clone().unwrap();
+    let count = |change: Option<Change>, counted: &mut (u32, u32)| match change {
+        Some(Change::Full(..)) => counted.0 += 1,
+        Some(Change::Cells(_)) => counted.1 += 1,
+        None => {}
+    };
+    let mut counted = (0, 0);
+    count(frame(&mut live, Playhead::default()), &mut counted);
+    let first = beneath(&image);
+    let total = scene.total_time();
+    // Forward through the program, a step at a time as playing goes, then
+    // back into an operation, back to the start, and on to the end.
+    let mut stops: Vec<Playhead> = (1..=40)
+        .map(|k| scene.locate(total * f64::from(k) / 40.0))
+        .collect();
+    stops.extend([
+        scene.locate(total * 0.3),
+        Playhead::default(),
+        Playhead::at(scene.segments.len()),
+    ]);
+    for at in stops {
+        count(frame(&mut live, at), &mut counted);
+        assert!(Arc::ptr_eq(&first, &beneath(&image)), "at {at:?}");
+    }
+    // Every step and seek patches the image the first made whole. Made whole
+    // again, as the thread makes a new image when it has nothing to shade it
+    // by, it is not laid out again either.
+    shading.occluder = None;
+    let (at, fraction) = scene.target(Playhead::at(scene.segments.len()));
+    let far = Instant::now() + Duration::from_secs(3600);
+    let goal = Goal { at, fraction };
+    let (change, _) = work(
+        &mut live,
+        &replay,
+        (part, budget),
+        (&image, &mut shading),
+        goal,
+        far,
+    );
+    count(change, &mut counted);
+    assert!(Arc::ptr_eq(&first, &beneath(&image)), "made whole again");
+    let (whole, patched) = counted;
+    println!("{whole} whole images and {patched} patched, all sharing what is beneath");
+    assert!(
+        whole == 2 && patched > 0,
+        "{whole} whole, {patched} patched"
+    );
+}
+
 fn keeps_up_on(job: &Job, dir: &std::path::Path) {
     let job = job.clone();
     let ran = run_setup_zero(&job, dir);
@@ -252,8 +353,8 @@ fn keeps_up_on(job: &Job, dir: &std::path::Path) {
         "{} moves, {} of machining, {} x {} cells",
         scene.segments.len(),
         crate::view::scene::clock(scene.total_time()),
-        live.stock().field().nx(),
-        live.stock().field().ny()
+        live.stock().top().nx(),
+        live.stock().top().ny()
     );
 
     let mut shading = Shading::default();
@@ -294,9 +395,9 @@ fn keeps_up_on(job: &Job, dir: &std::path::Path) {
         live.checkpoints()
     );
     let finished = result.keyframes.last().unwrap().unpack().unwrap();
-    let whole = &finished.field().data();
+    let whole = &finished.top().data();
     assert_eq!(
-        live.stock().field().data(),
+        live.stock().top().data(),
         *whole,
         "played to the end is the end"
     );

@@ -397,7 +397,9 @@ impl Document {
     /// What setup `name` would be, new: its settings as [`Document::add_setup`]
     /// gives them, and its models, stocks and operations its own, which are
     /// chosen, not set. What each of its settings shows as changed from, and
-    /// goes back to.
+    /// goes back to. A new setup starts from fresh blocks, so a setup that
+    /// starts from another shows that as changed, and goes back to fresh
+    /// blocks.
     pub fn setup_defaults(&self, name: &str) -> Option<Setup> {
         let s = self.setup(name)?;
         Some(Setup {
@@ -406,6 +408,29 @@ impl Document {
             operations: s.operations.clone(),
             ..fresh_setup(name)
         })
+    }
+
+    /// The setups setup `name` may start from, in the job's order: each the
+    /// job takes as where it starts
+    /// ([`Job::check_starts`](camcraft_core::job::Job::check_starts)), asked
+    /// of the job with that one named, so no chain comes back round and every
+    /// setup of it uses the same stocks.
+    pub fn starts_offered(&self, name: &str) -> Vec<String> {
+        let Some(index) = self.setup_index(name) else {
+            return Vec::new();
+        };
+        let mut job = self.job.clone();
+        let names: Vec<String> = job.setups.iter().map(|s| s.name.clone()).collect();
+        names
+            .into_iter()
+            .filter(|from| {
+                let Some(setup) = job.setups.get_mut(index) else {
+                    return false;
+                };
+                setup.starts_from = Some(from.clone());
+                job.check_starts(index).is_ok()
+            })
+            .collect()
     }
 
     /// Add a setup machining every model, from the first stock.
@@ -425,7 +450,10 @@ impl Document {
         name
     }
 
-    /// A copy of setup `name`, after it.
+    /// A copy of setup `name`, after it. It starts from the setup the
+    /// original starts from where the job takes that
+    /// ([`Job::check_starts`](camcraft_core::job::Job::check_starts)), and
+    /// from fresh blocks otherwise.
     pub fn duplicate_setup(&mut self, name: &str) -> Option<String> {
         let i = self.setup_index(name)?;
         let mut copy = self.job.setups.get(i)?.clone();
@@ -435,6 +463,11 @@ impl Document {
         );
         let new = copy.name.clone();
         self.job.setups.insert(i + 1, copy);
+        if self.job.check_starts(i + 1).is_err()
+            && let Some(copy) = self.job.setups.get_mut(i + 1)
+        {
+            copy.starts_from = None;
+        }
         // Written wherever the original is, as it is, its files named after it.
         for o in &mut self.job.outputs {
             if let Some(entry) = o.setup(name) {
@@ -476,10 +509,27 @@ impl Document {
         Ok(())
     }
 
-    /// Remove a setup and what it ran.
+    /// Remove a setup and what it ran, taking it out of everything that names
+    /// it ([`camcraft_core::job::Job::remove_setup`]), in one edit that one
+    /// undo puts back whole, and say in the log which setups started from it.
     pub fn remove_setup(&mut self, name: &str) {
-        self.job.setups.retain(|s| s.name != name);
-        self.job.remove_setup_refs(name);
+        let Some(started) = self.job.remove_setup(name) else {
+            return;
+        };
+        if let Some(those) = listed("setup", &started) {
+            let starts = if started.len() == 1 {
+                "starts"
+            } else {
+                "start"
+            };
+            self.note(
+                Level::Info,
+                format!(
+                    "Removed setup '{name}': {those} started from it, and {starts} from fresh \
+                     blocks now."
+                ),
+            );
+        }
         self.setups.remove(name);
         if self.active.as_deref() == Some(name) {
             self.active = self.job.setups.first().map(|s| s.name.clone());

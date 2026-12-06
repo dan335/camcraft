@@ -78,6 +78,8 @@ pub(super) fn show(
     else {
         return;
     };
+    // The setups it may start from: those the job would take.
+    let offered = doc.starts_offered(name);
     let Some(s) = doc.setup_mut(name) else {
         return;
     };
@@ -152,11 +154,22 @@ pub(super) fn show(
                 picks,
                 actions,
             );
-            ui.add_space(theme::SPACE_3);
-            hint(
-                ui,
-                "Each setup starts from its own stock: what one leaves is not carried to the next.",
-            );
+            ui.add_space(theme::SPACE_4);
+            form(ui, "starts-from", |ui| {
+                d.row(ui, &topics::STARTS_FROM, "starts_from", |ui| {
+                    starts_from(ui, &mut s.starts_from, &offered);
+                });
+            });
+            if let Some(from) = &s.starts_from {
+                ui.add_space(theme::SPACE_2);
+                hint(
+                    ui,
+                    &format!(
+                        "Simulated, checked and played back from what '{from}' left of the \
+                         block, and generated after it."
+                    ),
+                );
+            }
         }
         _ => {
             orientation(ui, &mut d, &mut s.orientation);
@@ -254,6 +267,23 @@ fn orientation(ui: &mut egui::Ui, d: &mut Defaults<Setup>, o: &mut Orientation) 
             o.x = x;
         }
     }
+}
+
+/// Where the setup's material starts: a fresh block, or what one of
+/// `offered`, the setups it may start from, left. One the job does not take,
+/// as a file may name, shows as it is, to be chosen again.
+fn starts_from(ui: &mut egui::Ui, value: &mut Option<String>, offered: &[String]) {
+    const FRESH: &str = "A fresh block";
+    let left = |name: &str| format!("What '{name}' left");
+    let shown = value.as_deref().map_or_else(|| FRESH.to_string(), left);
+    egui::ComboBox::from_id_salt("starts-from")
+        .selected_text(shown)
+        .show_ui(ui, |ui| {
+            ui.selectable_value(value, None, FRESH);
+            for name in offered {
+                ui.selectable_value(value, Some(name.clone()), left(name));
+            }
+        });
 }
 
 fn axis_combo(ui: &mut egui::Ui, id: &str, value: &mut Axis, square_to: Option<Axis>) {

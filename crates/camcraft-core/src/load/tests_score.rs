@@ -56,11 +56,11 @@ fn target() -> Target {
 /// says at its centre.
 fn stock(height: impl Fn(DVec2) -> f64) -> Stock {
     let mut s = Stock::block(dvec2(-30.0, -30.0), dvec2(30.0, 30.0), 10.0, -40.0, PITCH).unwrap();
-    let field = s.field();
+    let field = s.top();
     let (nx, ny) = (field.nx(), field.ny());
     let cells: Vec<f32> = (0..ny)
         .flat_map(|iy| (0..nx).map(move |ix| (ix, iy)))
-        .map(|(ix, iy)| height(s.field().position(ix, iy).unwrap()) as f32)
+        .map(|(ix, iy)| height(s.top().position(ix, iy).unwrap()) as f32)
         .collect();
     s.write_cells(CellRect::all(nx, ny), &cells);
     s
@@ -305,12 +305,12 @@ fn the_raster_holds_the_arc_to_its_share() {
         let arc = (1.0 - load / R).acos();
         let cell = raster_pitch(R, arc);
         let mut s = Stock::block(dvec2(-5.0, -5.0), dvec2(5.0, 5.0), 10.0, -40.0, cell).unwrap();
-        let field = s.field();
+        let field = s.top();
         let (nx, ny) = (field.nx(), field.ny());
         let cells: Vec<f32> = (0..ny)
             .flat_map(|iy| (0..nx).map(move |ix| (ix, iy)))
             .map(|(ix, iy)| {
-                let p = s.field().position(ix, iy).unwrap();
+                let p = s.top().position(ix, iy).unwrap();
                 if p.y > R - load {
                     0.0
                 } else {
@@ -321,7 +321,7 @@ fn the_raster_holds_the_arc_to_its_share() {
         s.write_cells(CellRect::all(nx, ny), &cells);
         let got = Recorder::new(&flat(), Some(2), &s)
             .unwrap()
-            .sample(s.field(), dvec3(0.0, 0.0, -STEPDOWN), DVec3::X)
+            .sample(&s, dvec3(0.0, 0.0, -STEPDOWN), DVec3::X)
             .unwrap();
         let off = (got.arc - arc).abs() / arc;
         eprintln!(
@@ -406,6 +406,54 @@ fn the_skin_on_a_slope_is_read_square_to_it() {
         "{over:?}"
     );
     let _ = DVec3::ZERO;
+}
+
+/// Over a void, the skin is what stands: the slope's millimetre, read square
+/// to it, with a void half a millimetre tall lying on the part in every
+/// column, reads no more than a cell or two, the ray out from the part
+/// leaving the material at once; the same material with nothing beneath
+/// reads its millimetre, as before.
+#[test]
+fn over_a_void_the_skin_is_what_stands() {
+    use camcraft_sim::stock::UnderBuilder;
+    let v = |x: f64, y: f64| dvec3(x, y, -x);
+    let part = TriMesh::new(
+        vec![
+            v(-10.0, -10.0),
+            v(10.0, -10.0),
+            v(10.0, 10.0),
+            v(-10.0, 10.0),
+        ],
+        vec![[0, 1, 2], [0, 2, 3]],
+    )
+    .unwrap();
+    let before = stock(|_| 20.0);
+    let after = stock(|p| -p.x + std::f64::consts::SQRT_2);
+    let mut b = UnderBuilder::new(after.clone());
+    let f = after.top();
+    for iy in 0..f.ny() {
+        for ix in 0..f.nx() {
+            let x = f.position(ix, iy).unwrap().x;
+            b.remove(ix, iy, (-x) as f32, (-x + 0.5) as f32);
+        }
+    }
+    let carried = b.build().unwrap();
+    assert!(carried.under().is_some());
+    let asked = skin::Asked {
+        leave: (1.0, 1.0),
+        tolerance: 0.05,
+        lowest: -20.0,
+        reach: 10.0,
+        spacing: 2.0 * PITCH,
+    };
+    let solid = Skin::of(&part, &before, &after, &asked).unwrap();
+    assert!((solid.median - 1.0).abs() <= PITCH, "{solid:?}");
+    let k = Skin::of(&part, &before, &carried, &asked).unwrap();
+    assert!(k.median <= 2.0 * PITCH && k.least <= PITCH, "{k:?}");
+    // As a height, where the face faces up: what stands above the part, the
+    // millimetre's height less the void.
+    let height = std::f64::consts::SQRT_2 - 0.5;
+    assert!((k.as_height - height).abs() <= 2.0 * PITCH, "{k:?}");
 }
 
 /// The light load of the light pocket, a fortieth of the tool.
@@ -507,12 +555,12 @@ fn an_inside_corner_reads_its_own_arc() {
         for pitch in [0.0316, 0.0183, 0.0092] {
             let mut s =
                 Stock::block(dvec2(-12.0, -12.0), dvec2(4.0, 4.0), 10.0, -40.0, pitch).unwrap();
-            let field = s.field();
+            let field = s.top();
             let (nx, ny) = (field.nx(), field.ny());
             let cells: Vec<f32> = (0..ny)
                 .flat_map(|iy| (0..nx).map(move |ix| (ix, iy)))
                 .map(|(ix, iy)| {
-                    if air(round, s.field().position(ix, iy).unwrap()) {
+                    if air(round, s.top().position(ix, iy).unwrap()) {
                         -STEPDOWN as f32
                     } else {
                         0.0
@@ -725,12 +773,12 @@ fn a_sliver_fed_from_the_cut_reads_its_bite_as_the_raster_resolves_it() {
         .unwrap();
     let read = |pitch: f64| {
         let mut s = Stock::block(dvec2(-24.0, -4.0), dvec2(24.0, 4.0), 10.0, -40.0, pitch).unwrap();
-        let field = s.field();
+        let field = s.top();
         let (nx, ny) = (field.nx(), field.ny());
         let cells: Vec<f32> = (0..ny)
             .flat_map(|iy| (0..nx).map(move |ix| (ix, iy)))
             .map(|(ix, iy)| {
-                let p = s.field().position(ix, iy).unwrap();
+                let p = s.top().position(ix, iy).unwrap();
                 if p.y > R - thin && p.x > BEGIN {
                     0.0
                 } else {

@@ -187,6 +187,58 @@ fn a_model_file_changed_changes_the_fingerprint() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A setup that starts from what another left is fingerprinted with that
+/// setup, which made the material it is planned against: a change to the
+/// top changes the bottom's fingerprint. From fresh blocks, the top is
+/// nothing to it; and the top's own fingerprint is the same either way.
+#[test]
+fn a_setup_is_fingerprinted_with_the_setups_it_starts_from() {
+    use camcraft_core::setup::frame::{Axis, Orientation};
+    let dir = scratch("starts");
+    let mut job = job_in(&dir);
+    let mut bottom = job.setups[0].clone();
+    bottom.name = "bottom".into();
+    bottom.orientation = Orientation {
+        z: Axis::NegZ,
+        x: Axis::PosX,
+    };
+    job.setups.push(bottom);
+    let mut entry = job.outputs[0].setups[0].clone();
+    entry.name = "bottom".into();
+    entry.wcs = 55;
+    job.outputs[0].setups.push(entry);
+    job.validate().unwrap();
+    let bottom_of = |job: &Job| {
+        let output = &job.outputs[0];
+        fingerprint(job, output, &output.setups[1], &dir).unwrap()
+    };
+    let top_change = |job: &Job| {
+        let mut changed = job.clone();
+        changed.setups[0].operations[0].passes.stepover = 2.5;
+        changed
+    };
+
+    let fresh = bottom_of(&job);
+    assert_eq!(bottom_of(&top_change(&job)), fresh, "from fresh blocks");
+    let top = of(&job, &dir);
+
+    job.setups[1].starts_from = Some(job.setups[0].name.clone());
+    job.validate().unwrap();
+    let carried = bottom_of(&job);
+    assert_ne!(carried, fresh, "the setting");
+    assert_eq!(of(&job, &dir), top, "the top's own");
+    assert_ne!(
+        bottom_of(&top_change(&job)),
+        carried,
+        "an operation of the top"
+    );
+    let mut changed = job.clone();
+    let tool = changed.setups[0].operations[0].tool.clone().unwrap();
+    changed.tools.get_mut(&tool).unwrap().diameter += 1.0;
+    assert_ne!(bottom_of(&changed), carried, "a tool of the top");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// An NC program is not output until it is recorded as posted, current
 /// while what it writes is unchanged, out of date when that changes, naming
 /// the setup, and current again when the change is undone.

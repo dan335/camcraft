@@ -39,12 +39,13 @@ use camcraft_geom::contour::RegionError;
 use camcraft_geom::mesh::{Aabb, MeshError, TriMesh};
 use camcraft_geom::shadow::{Shadow, shadow_above};
 use camcraft_geom::topology::Body;
-use camcraft_sim::stock::{PartSurface, StockError};
-use glam::DVec3;
+use camcraft_sim::stock::{PartSurface, Stock, StockError};
+use glam::{DVec2, DVec3};
 
 use crate::arrange::{Arrangement, Stand, WHERE_IT_IS};
 use crate::cutter::dropcutter::DropCutter;
 use crate::job::{Arranged, BoxOf, HeightContext, Job, JobError, Origin, Setup, StockSpec};
+use crate::run::StartKey;
 pub use faces::{Flatness, PartFace, PartFaces, flat_heights_said};
 pub(crate) use faces::{SAME_FLAT_TOLERANCES, merged_highest};
 use features::FeatureError;
@@ -251,12 +252,17 @@ pub struct Prepared {
     shadow: OnceLock<Shadow>,
     /// The part's spatial index, once built ([`Prepared::drop_cutter`]).
     bvh: OnceLock<Arc<MeshBvh>>,
-    /// The part as the simulator sees it, for the grid pitch it was laid out
-    /// at ([`Prepared::part_surface`]).
-    surface: Memo<u64, PartSurface>,
+    /// The part as the simulator sees it, for the grid it was laid out on,
+    /// its first cell and its pitch ([`Prepared::part_surface_on`]).
+    surface: Memo<(u64, u64, u64), PartSurface>,
     /// The heights of the part's flats, for the tolerance they were found to
     /// ([`Prepared::flat_heights`]).
     flats: Memo<(u64, bool), Vec<f64>>,
+    /// The material it starts from, carried from what the setups it starts
+    /// from left, for what it was carried from
+    /// ([`crate::run::run_prepared_from`]): built once, so that a run kept
+    /// from another puts its material back rather than cut it again.
+    start: Memo<StartKey, Stock>,
 }
 
 impl Prepared {
@@ -307,10 +313,33 @@ impl Prepared {
     /// The part as the simulator sees it, over the stock's footprint on a grid
     /// of `pitch`: laid out the first time it is asked for at that pitch.
     pub fn part_surface(&self, pitch: f64) -> Result<Arc<PartSurface>, StockError> {
-        self.surface.get_or_try(pitch.to_bits(), || {
+        self.part_surface_on(self.stock_bounds().min.truncate(), pitch)
+    }
+
+    /// As [`part_surface`](Self::part_surface), on the grid whose first cell
+    /// is at `origin`, at or before the stock's least X and Y: the grid a
+    /// carried start is laid on ([`camcraft_sim::stock::lined_up`]).
+    pub fn part_surface_on(
+        &self,
+        origin: DVec2,
+        pitch: f64,
+    ) -> Result<Arc<PartSurface>, StockError> {
+        let key = (origin.x.to_bits(), origin.y.to_bits(), pitch.to_bits());
+        self.surface.get_or_try(key, || {
             let all = self.stock_bounds();
-            PartSurface::from_mesh(&self.part, all.min.truncate(), all.max.truncate(), pitch)
+            PartSurface::from_mesh(&self.part, origin, all.max.truncate(), pitch)
         })
+    }
+
+    /// The material this setup starts from, carried, for `key`: the one kept
+    /// where it was carried from the same, or else `make`'s, kept in its
+    /// place. One is kept at a time.
+    pub(crate) fn carried_start(
+        &self,
+        key: StartKey,
+        make: impl FnOnce() -> Result<Stock, StockError>,
+    ) -> Result<Arc<Stock>, StockError> {
+        self.start.get_or_try(key, make)
     }
 
     /// The heights of the part's flats that face up, and with `tops` its
@@ -601,7 +630,40 @@ pub fn prepare(job: &Job, index: usize, bodies: &Bodies<'_>) -> Result<Prepared,
         bvh: OnceLock::new(),
         surface: Memo::new(),
         flats: Memo::new(),
+        start: Memo::new(),
     })
+}
+
+/// The first setup that setup `index` of `job` starts from
+/// ([`Job::starts`]) in which a stock they share is another block, in model
+/// coordinates, than in setup `index`, by name, with that stock's: a block
+/// around no models named is around each setup's own models, so two setups
+/// of other models naming it have other blocks. `None` where every block is
+/// the same, to the bit, or the setup starts from fresh blocks.
+pub fn other_blocks(
+    job: &Job,
+    index: usize,
+    bodies: &Bodies<'_>,
+) -> Result<Option<(String, String)>, PrepareError> {
+    let setup: &Setup = job.setups.get(index).ok_or(JobError::NoSetups)?;
+    let starts = job.starts(index)?;
+    if starts.is_empty() {
+        return Ok(None);
+    }
+    let own = bounds_of(&setup.models, bodies)?;
+    for earlier in starts.iter().filter_map(|&i| job.setups.get(i)) {
+        let theirs = bounds_of(&earlier.models, bodies)?;
+        for name in &setup.stocks {
+            let def = job.stock(name).ok_or_else(|| JobError::UnknownStock {
+                setup: setup.name.clone(),
+                stock: name.clone(),
+            })?;
+            if block(&def.spec, own, bodies)? != block(&def.spec, theirs, bodies)? {
+                return Ok(Some((earlier.name.clone(), name.clone())));
+            }
+        }
+    }
+    Ok(None)
 }
 
 /// Each of `setup`'s stock blocks, in model coordinates. A block around no named

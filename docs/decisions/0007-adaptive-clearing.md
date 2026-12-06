@@ -184,7 +184,11 @@ down at rapid to the safe distance (16.6 min of plunging became 4.2).
 ## Not taken yet
 
 - Rest machining from a file, bodies or the setup stock, and from earlier
-  setups (that needs [the volumetric stock](../../PROGRESS.md#what-is-next)).
+  setups. The material an earlier setup left is now what a later one's run
+  starts from and is simulated and checked against
+  ([decision 0079](0079-material-beneath-the-top.md)), but the clearing does
+  not yet read what lies beneath the tops, so it still clears what another
+  side already cut, in air.
 - Shaft and holder clearance.
 - A slot along a pocket's middle that bends with it, as a medial axis would:
   done in [decision 0052](0052-open-an-area-along-its-middle.md).
