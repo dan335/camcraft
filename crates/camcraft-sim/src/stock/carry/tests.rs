@@ -276,9 +276,32 @@ fn lined_up_block(
     )
 }
 
-/// Carried `fresh`.
-fn carried(fresh: &Stock, removed: &[Removed<'_>]) -> Stock {
-    Stock::carried(fresh.clone(), removed).unwrap()
+/// As [`lined_up_block`], the stock laid a millimetre under its block, on a
+/// floor of its own, as a run lays it so that a cut through reads as through.
+/// The floor given back is the block's bottom.
+fn lined_up_under(
+    before: &Stock,
+    size: [f64; 3],
+    t: &Turn,
+    own: f64,
+) -> (Stock, (DVec2, DVec2, f64), f64) {
+    let (block, floor) = later_block(size, t);
+    let (origin, pitch) = lined_up(before.top(), t, &[block], own, CAP, FINEST).unwrap();
+    (
+        Stock::from_boxes_on(&[block], floor - 1.0, origin, pitch).unwrap(),
+        block,
+        floor,
+    )
+}
+
+/// Block `block` standing on `bottom`, as [`Stock::carried`] is told it.
+fn on(block: (DVec2, DVec2, f64), bottom: f64) -> [(DVec2, DVec2, f64); 1] {
+    [(block.0, block.1, bottom)]
+}
+
+/// Carried `fresh`, its blocks standing as `below` says.
+fn carried(fresh: &Stock, below: &[(DVec2, DVec2, f64)], removed: &[Removed<'_>]) -> Stock {
+    Stock::carried(fresh.clone(), below, removed).unwrap()
 }
 
 /// The material of the carried column `(ix, iy)`.
@@ -344,13 +367,13 @@ fn the_24_turns_against_exact_intervals() {
     assert_eq!(turns.len(), 24);
     for t0 in turns {
         let t = into_octant(t0, Asym.size());
-        let (fresh, block, floor) = lined_up_block(&before, Asym.size(), &t, pitch);
+        let (fresh, block, floor) = lined_up_under(&before, Asym.size(), &t, pitch);
         let r = Removed {
             after: &before,
             blocks: &blocks,
             turn: t,
         };
-        let c = carried(&fresh, &[r]);
+        let c = carried(&fresh, &on(block, floor), &[r]);
         let top = f64::from(narrow(block.2));
         let mut cut = 0;
         for iy in 0..fresh.top().ny() {
@@ -388,13 +411,14 @@ fn nothing_stands_past_an_edge_cut_away() {
     for t0 in Turn::all(DVec3::ZERO).into_iter().filter(Turn::upright) {
         let t = into_octant(t0, Asym.size());
         let (block, floor) = later_block(Asym.size(), &t);
-        let fresh = Stock::from_boxes_on(&[block], floor, block.0 - off, pitch * 1.3).unwrap();
+        let fresh =
+            Stock::from_boxes_on(&[block], floor - 1.0, block.0 - off, pitch * 1.3).unwrap();
         let r = Removed {
             after: &before,
             blocks: &blocks,
             turn: t,
         };
-        let c = carried(&fresh, &[r]);
+        let c = carried(&fresh, &on(block, floor), &[r]);
         let top = f64::from(narrow(block.2));
         let mut past = 0;
         for iy in 0..fresh.top().ny() {
@@ -432,7 +456,7 @@ fn never_less_material_than_exact() {
                 blocks: &blocks,
                 turn: *t,
             };
-            let c = carried(fresh, &[r]);
+            let c = carried(fresh, &on(block, floor), &[r]);
             for iy in 0..fresh.top().ny() {
                 for ix in 0..fresh.top().nx() {
                     let xy = fresh.top().position(ix, iy).unwrap();
@@ -448,7 +472,7 @@ fn never_less_material_than_exact() {
         };
         for own in [pitch, pitch * 1.3, pitch / 2.0] {
             for t in [flip(DVec2::ZERO), side(DVec2::ZERO)] {
-                let (fresh, block, floor) = lined_up_block(&before, shape.size(), &t, own);
+                let (fresh, block, floor) = lined_up_under(&before, shape.size(), &t, own);
                 check(&fresh, &t, (block, floor));
             }
         }
@@ -461,7 +485,7 @@ fn never_less_material_than_exact() {
                         ..t
                     },
                 );
-                let fresh = Stock::from_boxes(&[block], floor, pitch * 1.3).unwrap();
+                let fresh = Stock::from_boxes(&[block], floor - 1.0, pitch * 1.3).unwrap();
                 check(&fresh, &t, (block, floor));
             }
         }
@@ -554,7 +578,7 @@ fn a_flip_on_the_lined_up_grid() {
             shift: dvec3(0.0, size[1], thick),
         };
         for (own, m) in [(0.1, 1.0), (0.17, 1.0), (0.05, 2.0), (0.034, 3.0)] {
-            let (fresh, block, floor) = lined_up_block(&before, size, &t, own);
+            let (fresh, block, floor) = lined_up_under(&before, size, &t, own);
             let f = fresh.top();
             assert_eq!(f.pitch(), pitch / m);
             // The mirrored Y starts at the earlier node past the block's far
@@ -562,6 +586,7 @@ fn a_flip_on_the_lined_up_grid() {
             assert!((f.origin().y - (size[1] - 15.1)).abs() < 1.0e-12);
             let c = carried(
                 &fresh,
+                &on(block, floor),
                 &[Removed {
                     after: &before,
                     blocks: &blocks,
@@ -569,7 +594,7 @@ fn a_flip_on_the_lined_up_grid() {
                 }],
             );
             let top = f64::from(narrow(block.2));
-            let (mut on, mut between, mut past, mut past_cut) = (0, 0, 0, 0);
+            let (mut on_node, mut between, mut past, mut past_cut) = (0, 0, 0, 0);
             for iy in 0..f.ny() {
                 for ix in 0..f.nx() {
                     let q = f.position(ix, iy).unwrap();
@@ -592,7 +617,7 @@ fn a_flip_on_the_lined_up_grid() {
                             past_cut += 1;
                         }
                     } else if hs.len() == 1 {
-                        on += 1;
+                        on_node += 1;
                     } else {
                         between += 1;
                     }
@@ -617,8 +642,8 @@ fn a_flip_on_the_lined_up_grid() {
                 }
             }
             assert!(
-                on > 1000 && past_cut > 10,
-                "{on} on nodes, {past} past, {past_cut} of them cut"
+                on_node > 1000 && past_cut > 10,
+                "{on_node} on nodes, {past} past, {past_cut} of them cut"
             );
             assert_eq!(between > 0, m > 1.0, "{between} between nodes at {own}");
         }
@@ -637,13 +662,13 @@ fn a_side_carry_within_a_cell() {
         for pitch in [0.05, 0.1, 0.3] {
             let (before, blocks) = earlier(&shape, pitch);
             let t = side(DVec2::ZERO);
-            let (fresh, block, floor) = lined_up_block(&before, shape.size(), &t, pitch);
+            let (fresh, block, floor) = lined_up_under(&before, shape.size(), &t, pitch);
             let r = [Removed {
                 after: &before,
                 blocks: &blocks,
                 turn: t,
             }];
-            let c = carried(&fresh, &r);
+            let c = carried(&fresh, &on(block, floor), &r);
             let mut over = 0.0_f64;
             for iy in 0..fresh.top().ny() {
                 for ix in 0..fresh.top().nx() {
@@ -676,13 +701,13 @@ fn a_side_carry_within_a_cell() {
                     ..t
                 },
             );
-            let fresh = Stock::from_boxes(&[block], floor, pitch).unwrap();
+            let fresh = Stock::from_boxes(&[block], floor - 1.0, pitch).unwrap();
             let r = [Removed {
                 after: &before,
                 blocks: &blocks,
                 turn: t,
             }];
-            let c = carried(&fresh, &r);
+            let c = carried(&fresh, &on(block, floor), &r);
             let mut across = 0.0_f64;
             for iy in 0..fresh.top().ny() {
                 for ix in 0..fresh.top().nx() {
@@ -734,10 +759,11 @@ fn a_chain_of_three() {
         sign: [1.0, -1.0, -1.0],
         shift: dvec3(0.0, 8.0, 6.0),
     };
-    let (b_fresh, b_block, _) = lined_up_block(&a, size, &a_to_b, pitch);
+    let (b_fresh, b_block, b_floor) = lined_up_under(&a, size, &a_to_b, pitch);
     let b_blocks = [b_block];
     let mut b = carried(
         &b_fresh,
+        &on(b_block, b_floor),
         &[Removed {
             after: &a,
             blocks: &a_blocks,
@@ -778,7 +804,7 @@ fn a_chain_of_three() {
     let m = dvec3(1.25, 2.75, 4.5);
     assert_eq!(b_to_c.apply(a_to_b.apply(m)), a_to_c.apply(m));
     let c_blocks = [(DVec2::ZERO, dvec2(8.0, 6.0), 10.0)];
-    let c_fresh = Stock::from_boxes(&c_blocks, 0.0, pitch).unwrap();
+    let c_fresh = Stock::from_boxes(&c_blocks, -1.0, pitch).unwrap();
     let removed = [
         Removed {
             after: &a,
@@ -791,7 +817,7 @@ fn a_chain_of_three() {
             turn: b_to_c,
         },
     ];
-    let c = carried(&c_fresh, &removed);
+    let c = carried(&c_fresh, &on(c_blocks[0], 0.0), &removed);
     let mut voided = 0;
     for iy in 0..c_fresh.field.ny() {
         for ix in 0..c_fresh.field.nx() {
@@ -825,6 +851,133 @@ fn a_chain_of_three() {
     assert!(voided > 100, "{voided} columns with a void");
 }
 
+/// A carried block stands on its own bottom, not on the floor a millimetre
+/// under it that a run lays so a cut through reads as through: its volume is
+/// the block's less what the earlier setup removed, column by column; a cut
+/// through it takes its columns down to the floor, nothing left in them; and
+/// each move takes what the volume falls by. Turned over and stood on its
+/// end.
+#[test]
+fn a_carried_block_stands_on_its_bottom() {
+    struct Took(f64);
+    impl crate::stock::Watcher for Took {
+        fn before(&mut self, _: &Stock, _: usize) {}
+        fn cut(&mut self, _: usize, cut: crate::stock::MoveCut) {
+            self.0 += cut.removed;
+        }
+    }
+    let pitch = 0.25;
+    let shape = Analytic::Pocket;
+    let (before, blocks) = earlier(&shape, pitch);
+    for t in [flip(DVec2::ZERO), side(DVec2::ZERO)] {
+        let (fresh, block, floor) = lined_up_under(&before, shape.size(), &t, pitch);
+        assert_eq!(fresh.floor(), floor - 1.0);
+        let r = [Removed {
+            after: &before,
+            blocks: &blocks,
+            turn: t,
+        }];
+        let mut c = carried(&fresh, &on(block, floor), &r);
+        let f = fresh.top();
+        let cell = f.pitch() * f.pitch();
+        let mut want = 0.0;
+        for iy in 0..f.ny() {
+            for ix in 0..f.nx() {
+                let col = column(&c, ix, iy);
+                assert!(
+                    col.iter().all(|&(a, _)| a >= floor),
+                    "{t:?}: {col:?} under the block's bottom {floor}"
+                );
+                let xy = f.position(ix, iy).unwrap();
+                want += measure(&exact(&shape, &t, xy, (floor, block.2))) * cell;
+            }
+        }
+        let v = c.volume();
+        if t.upright() {
+            assert!((v - want).abs() <= 1.0e-6 * want, "{v} against {want}");
+        } else {
+            // Over by up to a cell along a column, never under.
+            assert!(
+                v >= want - 1.0e-6 * want && v <= want * 1.01,
+                "{v} against {want}"
+            );
+        }
+
+        // A slot through the block, along X at the middle of Y, 2 wide.
+        let y = 0.5 * (block.0.y + block.1.y);
+        let z = floor - 0.5;
+        let moves: Vec<SimMove> = [
+            dvec3(block.0.x - 3.0, y, block.2 + 5.0),
+            dvec3(block.0.x - 3.0, y, z),
+            dvec3(block.1.x + 3.0, y, z),
+        ]
+        .map(|to| SimMove {
+            to,
+            class: MoveClass::MayCut,
+            arc: None,
+        })
+        .to_vec();
+        let mut took = Took(0.0);
+        c.sweep_watched(&moves, &Flat(1.0), &mut took);
+        let fell = v - c.volume();
+        assert!(fell > 0.0);
+        assert!(
+            (took.0 - fell).abs() <= 1.0e-9 * v,
+            "{t:?}: moves took {} mm3, the volume fell {fell} mm3",
+            took.0
+        );
+        let iy = ((y - f.origin().y) / f.pitch()).round() as u32;
+        for ix in 0..f.nx() {
+            assert!(column(&c, ix, iy).is_empty(), "{t:?} at column {ix}");
+            assert_eq!(c.top().get(ix, iy), Some(fresh.floor()), "{t:?} at {ix}");
+        }
+    }
+}
+
+/// Where the earlier setup faced the block right to the face the later one
+/// stands on, and that face's height is no `f32`, the column is one piece from
+/// the facing up: no sheet a rounding thick is left between the bottom and the
+/// cut, which from beneath would hide everything the earlier setup cut.
+#[test]
+fn no_sheet_under_a_cut_to_the_bottom() {
+    let pitch = 0.25;
+    // Earlier: 4 by 4 by 3.3, laid on a floor a millimetre under it, faced
+    // 0.3 off its top.
+    let blocks = [(DVec2::ZERO, dvec2(4.0, 4.0), 3.3)];
+    let mut before = Stock::from_boxes(&blocks, -1.0, pitch).unwrap();
+    for iy in 0..before.field.ny() {
+        for ix in 0..before.field.nx() {
+            before.field.set(ix, iy, 3.0);
+        }
+    }
+    // Turned over, its old top at 6.8, which no `f32` is.
+    let t = Turn {
+        axis: [0, 1, 2],
+        sign: [1.0, -1.0, -1.0],
+        shift: dvec3(0.0, 4.0, 10.1),
+    };
+    assert_ne!(f64::from(narrow(t.forth(2, 3.3))), t.forth(2, 3.3));
+    let block = (DVec2::ZERO, dvec2(4.0, 4.0), 10.1);
+    let bottom = 10.1 - 3.3;
+    let fresh = Stock::from_boxes(&[block], bottom - 1.0, pitch).unwrap();
+    let r = Removed {
+        after: &before,
+        blocks: &blocks,
+        turn: t,
+    };
+    let c = carried(&fresh, &on(block, bottom), &[r]);
+    let f = c.top();
+    for iy in 0..f.ny() {
+        for ix in 0..f.nx() {
+            let col = column(&c, ix, iy);
+            assert!(
+                col.len() == 1 && (col[0].0 - 7.1).abs() < 1.0e-5,
+                "{ix}, {iy}: {col:?}"
+            );
+        }
+    }
+}
+
 /// Carried on one thread and on eight, upright, on a side and both at once:
 /// the same, to the bit.
 #[test]
@@ -849,13 +1002,15 @@ fn one_thread_equals_eight() {
                     turn: t,
                 };
                 let (block, floor) = later_block(Analytic::Pocket.size(), &f);
-                let upright = Stock::from_boxes(&[block], floor, 0.13).unwrap();
+                let upright = Stock::from_boxes(&[block], floor - 1.0, 0.13).unwrap();
+                let up_on = on(block, floor);
                 let (block, floor) = later_block(Analytic::Pocket.size(), &s);
-                let stood = Stock::from_boxes(&[block], floor, 0.13).unwrap();
+                let stood = Stock::from_boxes(&[block], floor - 1.0, 0.13).unwrap();
+                let stood_on = on(block, floor);
                 [
-                    carried(&upright, &[one(f)]),
-                    carried(&stood, &[one(s)]),
-                    carried(&stood, &[one(s), one(s)]),
+                    carried(&upright, &up_on, &[one(f)]),
+                    carried(&stood, &stood_on, &[one(s)]),
+                    carried(&stood, &stood_on, &[one(s), one(s)]),
                 ]
             })
     };
@@ -988,7 +1143,7 @@ fn turns_are_checked() {
         turn: mirror,
     };
     assert_eq!(
-        Stock::carried(fresh.clone(), &[r]),
+        Stock::carried(fresh.clone(), &[], &[r]),
         Err(StockError::NotATurn)
     );
 }
@@ -1178,7 +1333,7 @@ fn carry_timed(name: &str, fresh: &Stock, r: &[Removed<'_>]) -> Stock {
     let cells = fresh.field.data().len();
     let copy = fresh.clone();
     let at = Instant::now();
-    let built = rows(copy, r).unwrap();
+    let built = rows(copy, &[], r).unwrap();
     let t_carry = at.elapsed().as_secs_f64();
     let at = Instant::now();
     let stock = built.build().unwrap();
@@ -1465,7 +1620,7 @@ fn precision_on_analytic_shapes() {
             for (aligned, off) in [(true, DVec2::ZERO), (false, dvec2(0.37, 0.61) * pitch)] {
                 for (kind, t) in [("flip", flip(off)), ("side", side(off))] {
                     let (fresh, block, floor) = if aligned {
-                        lined_up_block(&before, shape.size(), &t, pitch)
+                        lined_up_under(&before, shape.size(), &t, pitch)
                     } else {
                         let (block, floor) = later_block(
                             shape.size(),
@@ -1475,7 +1630,7 @@ fn precision_on_analytic_shapes() {
                             },
                         );
                         (
-                            Stock::from_boxes(&[block], floor, pitch).unwrap(),
+                            Stock::from_boxes(&[block], floor - 1.0, pitch).unwrap(),
                             block,
                             floor,
                         )
@@ -1485,7 +1640,7 @@ fn precision_on_analytic_shapes() {
                         blocks: &blocks,
                         turn: t,
                     }];
-                    let top = carried(&fresh, &r);
+                    let top = carried(&fresh, &on(block, floor), &r);
                     let cell = pitch * pitch;
                     let (mut short, mut short_cols) = (0.0_f64, 0_u64);
                     let (mut over_along, mut over_across) = (0.0_f64, 0.0_f64);
@@ -1585,7 +1740,7 @@ fn flip_against_the_mirrored_cut() {
             blocks: &blocks,
             turn: flip,
         }];
-        let top = carried(&fresh, &r);
+        let top = carried(&fresh, &[], &r);
         let yard = yardsticks(&fresh, l, t, &flip);
         against_yardstick(&format!("flip of the 100 mm block, {name}"), &top, &yard, t);
     }

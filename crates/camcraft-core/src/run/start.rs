@@ -2,13 +2,14 @@
 //! setups it starts from left of them, carried into its frame ([decision
 //! 0079]).
 //!
-//! A carried start is the setup's own fresh blocks less what every setup it
-//! starts from ([`Job::starts`]) removed, each read from its own last
-//! keyframe, blocks and frame, turned into this setup's frame and laid on
-//! this setup's grid ([`Stock::carried`]). The grid lies on the grid of the
-//! setup it names, the last of them, at the pitch it would have on its own
-//! or finer ([`lined_up`]), so that a flip is carried exactly in height; it
-//! keeps its own grid where none lines up.
+//! A carried start is the setup's own fresh blocks, standing on their own
+//! bottoms and not on the floor a run lays a millimetre under them, less
+//! what every setup it starts from ([`Job::starts`]) removed, each read from
+//! its own last keyframe, blocks and frame, turned into this setup's frame
+//! and laid on this setup's grid ([`Stock::carried`]). The grid lies on the
+//! grid of the setup it names, the last of them, at the pitch it would have
+//! on its own or finer ([`lined_up`]), so that a flip is carried exactly in
+//! height; it keeps its own grid where none lines up.
 //!
 //! It is built once for what it was built from and kept with the setup's
 //! layout ([`Prepared::carried_start`]): every run of the setup from the
@@ -137,7 +138,14 @@ pub(super) fn carried(
             Some((origin, pitch)) => Stock::from_boxes_on(blocks, floor, origin, pitch)?,
             None => Stock::from_boxes(blocks, floor, own)?,
         };
-        Stock::carried(fresh, &removed)
+        // Nothing stands under the blocks: the floor a millimetre under them
+        // is only where a column's top falls to when nothing is left in it.
+        let bottoms: Vec<(DVec2, DVec2, f64)> = prepared
+            .stocks
+            .iter()
+            .map(|b| (b.min.truncate(), b.max.truncate(), b.min.z))
+            .collect();
+        Stock::carried(fresh, &bottoms, &removed)
     })?;
     Ok(Some(start))
 }

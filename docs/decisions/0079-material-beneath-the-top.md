@@ -1,8 +1,10 @@
 # 0079 — Material beneath the top: a stock that carries from one setup to the next
 
-**Status:** stages 4 and 6 together, 2026-12-06, with two fixes: no wall
-stands past a block's edge in a carried start, and a setup that starts from
-one with nothing to generate is refused (below, "Two fixes"). Stage 6 built,
+**Status:** stages 4, 5 and 6 together, 2026-12-06, with three fixes: no
+wall stands past a block's edge in a carried start, a setup that starts from
+one with nothing to generate is refused, and a carried block stands on its
+own bottom, not on the simulator's floor a millimetre under it (below,
+"Three fixes"). Stage 6 built,
 the same day: every reader that asks how much
 material there is reads what is beneath the tops, and in a carried setup
 pocket clearing and adaptive clear a level only where material stands
@@ -481,7 +483,7 @@ should use; still called by no run, so no posted program moves.
   over a point outside every earlier block keeps all its material, and a side
   run is cut at the block's own side. (Changed since: a later column the
   later grid grows past the block takes what was left at the block's nearest
-  point; below, "Two fixes".) Every precision test now takes every
+  point; below, "Three fixes".) Every precision test now takes every
   column, those past the block's sides included, and none has less material
   than exact.
 - **A chain.** A setup started from another names every setup before it,
@@ -800,12 +802,13 @@ under the material's legend.
 Pictures of two-sides' bottom setup, run through the session so its start is
 the carried one (`material_beneath_two_sides`): from above, the start is the
 uncut face, and the end shows the hollow, its three tubes, the stepped band and
-the tab's notch. From straight beneath, both show a flat face: the millimetre
-under the block (below). With it taken out by hand (`_block`), the start
-already shows what the top setup cut, the eight studs, the brick's top round
-them and the post, and the close view the brick's top darkening where it meets
-each stud. A ledge a cell or two wide round each stud's rim shows as a thin
-broken line, seen nearly edge on.
+the tab's notch. From straight beneath, both showed a flat face when this
+stage was drawn: the millimetre under the block, since taken out of a carried
+start (below, *The millimetre under a carried block*). With it taken out by
+hand then, the start already showed what the top setup cut, the eight studs,
+the brick's top round them and the post, and the close view the brick's top
+darkening where it meets each stud. A ledge a cell or two wide round each
+stud's rim shows as a thin broken line, seen nearly edge on.
 
 ## Stage 6
 
@@ -915,16 +918,16 @@ Two things found on the way, neither changed here:
   clearing, which reads the stock, runs its outer ring at every level to it;
   adaptive keeps to the block's own outline. The carry's rule and the fresh
   block's reach should agree, one way or the other. (Fixed since: below,
-  "Two fixes".)
+  "Three fixes".)
 - **Pocket clearing with nothing to leave takes the part for material**: it
   runs a ring along a wall that stands though nothing is left beside it,
   carried or not, as a rest pass after another does today.
 
-## Two fixes
+## Three fixes
 
-Stages 4 and 6, built side by side from stage 3b, were brought together, and
-two things their reports found were fixed. No posted program moves: the held
-programs, two-sides' included, are the same on Windows.
+Stages 4, 5 and 6, built side by side from stage 3b, were brought together,
+and three things their reports found were fixed. No posted program moves: the
+held programs, two-sides' included, are the same on Windows.
 
 ### No wall past the block's edge
 
@@ -1007,6 +1010,95 @@ the refusal itself. Held by tests in core, the session (asked for alone,
 with the whole job, run as the app runs one setup, and given a run of the
 top all the same) and the app's document.
 
+### The millimetre under a carried block
+
+The simulator lays every block on a floor a millimetre under its bottom
+(`run::run_prepared_from`, the stock's bottom less 1 mm), so that a cut right
+through the block reads as through: the tool's tip at the block's bottom
+leaves the column's top at the floor, not on material. A fresh block is solid
+from its top down to that floor. A carried start was too, less what the
+earlier setups removed: it kept that millimetre under every column, where the
+block never was. Seen from straight beneath it hid all the earlier setup cut
+(stage 5's pictures), and after two-sides' cut-out the ring round the brick
+still held it.
+
+**Decided** (the owner's lead, 2026-12-06): in a carried start nothing stands
+below the block's own bottom. Every column of a block has its bottom at the
+block's bottom in the later setup's frame, less what the earlier setups
+removed, as before; the floor stays where it is, the height a column's top
+falls to when nothing is left in it. A setup that does not carry is untouched:
+its stock has nothing beneath and its floor is as it was, bit for bit.
+
+**Where.** `Stock::carried` is given the later setup's blocks with their
+bottoms (`(min, max, bottom)`, from the setup's laid-out stocks), and each row
+is stood on them (`RowBuilder::stand_on`) before the earlier setups' cuts are
+carved from it: each column a block covers, by the same cells
+`Stock::from_boxes` lays it on (`laid_span`), has its bottom raised to the
+lowest bottom of the blocks over it. It is one place for every carry,
+upright, on a side and in a chain, since all of them carve the same rows.
+
+The bottom is rounded to the stored `f32` as a carried cut's low end is, up.
+Rounded down first, the pictures showed a flat sheet under the whole block
+from beneath, hiding the studs: two-sides' block stands on −40.1, which no
+`f32` is, and the top's facing, turned over, reaches exactly that face, so
+its cut began one `f32` step above the bottom and left a sheet that thin
+under every column. The two numbers are the same face, and now round the
+same way; a test (`no_sheet_under_a_cut_to_the_bottom`) holds it, failing
+with the bottom rounded down. The other way, removing
+floor-to-bottom afterwards through `UnderBuilder`, would have built every row
+twice.
+
+**What reads it.** Every reader of how much material there is reads a
+column's pieces (stage 6): `Stock::standing`, `Stock::above`,
+`Stock::tops_within`, the volume, `camcraft compare` from the stock's floor,
+the held programs' figures and the sense measures. None counted the floor
+itself; each counted the millimetre only as a piece of the column, and now
+does not. The reading's question of whether a lift stays clear (above the
+floor and a little more) is about what holds the stock, and is unchanged.
+
+**Measured** on two-sides (`run::tests::two_sides_measured`, by hand, release,
+before and after): every figure is the same to the last digit, for the top,
+the carried bottom and the bottom from a fresh block: removed 74,097 mm³ in
+the carried bottom (face 16,866, hollow 27,290, hollow walls 1,200, cut out
+28,741), fed 18,133 mm in material and 9,263 in air, 34 checks passed, CC206
+70 places and 2.0 mm², and every move file it writes byte for byte the same.
+No tool of the bottom goes under the block's bottom: the cut-out ends half a
+millimetre into the top's band. Only the carried material differs: the start
+and the end each hold 8,442 mm³ less, the block's footprint a millimetre
+deep, and of the end's columns as written (every one at 0.195 mm), 44,422 of
+222,939 hold nothing, where before every one held the millimetre: the ring the
+cut-out went through, and the top's hole. No held program moved.
+
+**Tests.** The carry tests lay each later block a millimetre under its bottom,
+as a run does, and stand it on its bottom: the 24 turns, every shape never
+less than exact, the side carries, the chain of three (B and C each standing
+on its own bottom) and one thread against eight hold the same exact intervals
+as before, so nothing stands under a block in any of them. A new test,
+`a_carried_block_stands_on_its_bottom`, turned over and stood on its end:
+nothing under the block's bottom, the volume the block's less what was
+removed (exact upright, within one later cell along a column on a side), a
+slot right through it taking its columns empty with their tops at the floor,
+and the moves' `MoveCut::removed` adding up to what the volume fell by. The
+plate's carried start in core holds nothing above the block turned over, and
+through the hole nothing at all.
+
+**Pictures** (`material_beneath_two_sides`, the hand removal and its
+`_block` pictures gone): from beneath, the start shows the eight studs, the
+post, the brick's top round them, the top's band and the frame of waste round
+it, with the four corners the top's roughing left at the block's full height;
+the end shows besides the hollow's tubes through the cut-out's ring and the
+tab's notch. The test now holds that nothing stands under the block's bottom
+in either. `setup_starts_from_nothing` draws two-sides with the top's
+operations turned off: the tree says *'top' has nothing to generate* beside
+the bottom, and the bottom's panel gives the refusal as a warning.
+
+**Left.** The side carry clamps a height past the earlier blocks to the
+earlier stock's floor (fix 1). Where the earlier stock is itself carried, as
+B in a chain, its floor is now air, so a later column up to one cell past
+that block's face reads air there rather than what the face holds. It is a
+grown cell past the block either way; no chain is run yet, and the chain test
+passes.
+
 ## What is still open
 
 - **A side carry's size at the cap**: 1.72 GB beneath, as in the trial; the
@@ -1025,14 +1117,6 @@ top all the same) and the app's document.
   voids in every column at 8001 by 8001 cells, and its first frame took 9 s
   to upload. A flip is less than a quarter of that. Nothing yet keeps the GPU's copy
   smaller, by a coarser grid beneath or by uploading only the tiles in view.
-- **The millimetre under a carried block.** The simulator's floor is a
-  millimetre under the block, and a column with nothing said beneath it is
-  solid down to the floor. A carried start keeps that millimetre under every
-  column, past the earlier setup's top, where the block never was: on
-  two-sides, seen from straight beneath, it hides all the top setup cut (the
-  pictures `material_beneath_two_sides_end_below` and, with it taken out
-  by hand, `_end_below_block`). Whether the carry should leave it out, and
-  what that does to the later setup's volume and checks, is to be decided.
 - **Thin walls.** Walls thinner than an earlier cell, lying across the later
   column, are invisible to the earlier grid itself and are not carried.
 - **The other strategies plan over the tops.** Contour, profile, the

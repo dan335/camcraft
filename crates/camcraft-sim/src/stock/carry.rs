@@ -47,7 +47,7 @@ use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
 use super::under::{RowBuilder, UnderBuilder};
-use super::{Stock, StockError};
+use super::{Stock, StockError, laid_span};
 
 /// How far a position may be from a grid node, in cells, and still be on it.
 const ON_NODE: f64 = 1.0e-9;
@@ -216,12 +216,7 @@ impl<'a> Earlier<'a> {
         let f = r.after.top();
         let (n, origin, pitch) = ([f.nx(), f.ny()], f.origin().to_array(), f.pitch());
         // As `Stock::from_boxes` lays its blocks on its grid.
-        let span = |lo: f64, hi: f64, o: f64, n: u32| {
-            (
-                cell_index(((lo - o) / pitch + 1.0e-9).floor(), n),
-                cell_index(((hi - o) / pitch - 1.0e-9).ceil(), n),
-            )
-        };
+        let span = |lo: f64, hi: f64, o: f64, n: u32| laid_span(lo, hi, o, pitch, n);
         let laid = r
             .blocks
             .iter()
@@ -719,9 +714,28 @@ impl Reader<'_> {
 }
 
 /// The rows of the later setup's start, carried from `fresh`, its own fresh
-/// blocks as a stock, less what each of `removed` removed.
-pub(crate) fn rows(fresh: Stock, removed: &[Removed<'_>]) -> Result<UnderBuilder, StockError> {
+/// blocks as a stock, each column's bottom at the bottom of the blocks over
+/// it, `bottoms`, less what each of `removed` removed.
+pub(crate) fn rows(
+    fresh: Stock,
+    bottoms: &[(DVec2, DVec2, f64)],
+    removed: &[Removed<'_>],
+) -> Result<UnderBuilder, StockError> {
     let f = fresh.top();
+    // Each block's columns, first and last on each axis, as the fresh stock
+    // lays them, and its bottom: nothing stands under it. The bottom is
+    // rounded as a carried cut's low end is, up: where an earlier setup cut
+    // right to the face the block stands on, the cut's end and the bottom are
+    // the same height, and no sheet a rounding thick is left under the cut.
+    let under: Vec<([u32; 2], [u32; 2], f32)> = bottoms
+        .iter()
+        .map(|&(lo, hi, bottom)| {
+            let (o, p) = (f.origin(), f.pitch());
+            let (x0, x1) = laid_span(lo.x, hi.x, o.x, p, f.nx());
+            let (y0, y1) = laid_span(lo.y, hi.y, o.y, p, f.ny());
+            ([x0, y0], [x1, y1], up(bottom))
+        })
+        .collect();
     let later = Later {
         n: [f.nx(), f.ny()],
         origin: f.origin().to_array(),
@@ -779,6 +793,7 @@ pub(crate) fn rows(fresh: Stock, removed: &[Removed<'_>]) -> Result<UnderBuilder
                 let at = iy as usize * nx as usize;
                 let tops = data.get(at..at + nx as usize).unwrap_or_default();
                 let mut row = RowBuilder::of(&fresh, iy, tops);
+                row.stand_on(iy, &under);
                 row.carve(&mut cuts, &mut voids);
                 row
             })
@@ -797,11 +812,22 @@ impl Stock {
     /// later frame. A chain names every setup before: C, started from B
     /// which started from A, takes both A's removal and B's.
     ///
+    /// Nothing stands below the blocks: `bottoms`, the later setup's blocks
+    /// as `(min, max, bottom)`, give each column the bottom of the blocks
+    /// over it, the lowest where several are, where `fresh` is solid down to
+    /// its floor, which a run lays under the blocks so that a cut through
+    /// reads as through. The floor stays the height a column's top falls to
+    /// when nothing is left in it.
+    ///
     /// Fails when a turn is not one ([`StockError::NotATurn`]) or what lies
     /// beneath holds more void ends than a `u32` counts
     /// ([`StockError::TooManyVoids`]).
-    pub fn carried(fresh: Stock, removed: &[Removed<'_>]) -> Result<Stock, StockError> {
-        rows(fresh, removed)?
+    pub fn carried(
+        fresh: Stock,
+        bottoms: &[(DVec2, DVec2, f64)],
+        removed: &[Removed<'_>],
+    ) -> Result<Stock, StockError> {
+        rows(fresh, bottoms, removed)?
             .build()
             .ok_or(StockError::TooManyVoids)
     }

@@ -43,10 +43,10 @@ the same notes at more length.
   starts from what another left, the stock in the viewport and in playback
   is drawn with what that setup cut from the other side, wherever it can be
   seen: through holes and openings, along the sides, and from beneath. A
-  pocket seen from below is shaded as a pocket. For now the simulation keeps
-  a millimetre of material under a carried block, past what the other side
-  cut, and seen from straight beneath that millimetre hides the other side's
-  cuts. Where a column of the stock has more than two hollows one above
+  pocket seen from below is shaded as a pocket. The carried block stands on
+  its own bottom, so from straight beneath it shows all the other side cut:
+  the millimetre of material the simulation lays under every block, so that
+  a cut through reads as through, is not carried. Where a column of the stock has more than two hollows one above
   another, those above the lowest two are drawn filled in, and the playback
   panel says how many columns that is. The simulation itself keeps them all.
 

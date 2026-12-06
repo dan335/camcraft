@@ -23,7 +23,11 @@ pocket cut from the top is, seen from underneath, a bottom above the floor; a sl
 along a side, seen from its end, a void. The simulator builds such a start
 (`Stock::carried`): the later setup's own fresh blocks, less what each earlier
 setup removed, from its own grid, turned into the later frame
-(`core::setup::frame::between`), and only where the earlier blocks truly are. It
+(`core::setup::frame::between`), and only where the earlier blocks truly are.
+The blocks stand on their own bottoms: the floor, a millimetre under them so
+that a cut through reads as through, holds no material in a carried start, and
+is only the height a column's top falls to when nothing is left in it, so from
+beneath the material shows all the earlier setups cut. It
 never reads less material than is there, and every point it carries as material
 lies within one earlier cell, across the earlier frame, of material that is there.
 Turned over, heights carry exactly; stood on a side, each later column reads a

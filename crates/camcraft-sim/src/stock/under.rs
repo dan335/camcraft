@@ -94,6 +94,30 @@ impl RowBuilder {
         row
     }
 
+    /// Row `iy` standing on the blocks `under`, each its columns, first and
+    /// last on each axis, and its bottom: each column the blocks cover holds
+    /// nothing under the lowest bottom of those that do, where it is solid
+    /// down to the floor; one no block covers is left as it is.
+    pub(crate) fn stand_on(&mut self, iy: u32, under: &[([u32; 2], [u32; 2], f32)]) {
+        for &(lo, hi, bottom) in under {
+            if !(lo[1]..=hi[1]).contains(&iy) || bottom <= self.floor {
+                continue;
+            }
+            let (x0, x1) = (lo[0] as usize, hi[0] as usize);
+            let (Some(tops), Some(bottoms)) = (self.top.get(x0..=x1), self.bottom.get_mut(x0..=x1))
+            else {
+                continue;
+            };
+            for (b, &t) in bottoms.iter_mut().zip(tops) {
+                // A bottom another block put lower stays; a top at or under
+                // the bottom is no material, and is left so.
+                if t > bottom && (*b <= self.floor || bottom < *b) {
+                    *b = bottom;
+                }
+            }
+        }
+    }
+
     /// The voids of column `ix`, as places in [`RowBuilder::voids`].
     fn column(&self, ix: u32) -> std::ops::Range<usize> {
         let a = self.voids.partition_point(|v| v.ix < ix);

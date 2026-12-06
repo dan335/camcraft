@@ -212,7 +212,8 @@ fn pieces_are(pieces: &[(f64, f64)], want: &[(f64, f64)], tol: f64) {
 /// top faced it to the plate's top (10); in the band round the plate it
 /// cleared it to 4; through the hole it cut right through. The simulated
 /// block reaches a millimetre past the block's bottom, as every stock's does,
-/// which the top never had: turned over, that millimetre stays, past a void.
+/// so that a cut through reads as through; a carried start stands on the
+/// block's own bottom, so nothing stands past the block's top turned over.
 #[test]
 fn the_bottom_starts_from_what_the_top_cut() {
     let (top, bottom) = ran();
@@ -223,26 +224,22 @@ fn the_bottom_starts_from_what_the_top_cut() {
     let checked = start.verify(&bottom.part, bottom.verify_budget, LEFTOVER_LIMIT);
     assert_eq!(checked.gouged, 0, "{checked:?}");
     let frame = &bottom.frame;
-    // Under the plate: the block from its bottom (-1) to the plate's top,
-    // and the floor's millimetre past the block's top.
+    // Under the plate: the block from its bottom (-1) to the plate's top.
     pieces_are(
         &model_pieces(&start, frame, 10.0, 10.0),
-        &[(-1.0, 10.0), (11.0, 12.0)],
+        &[(-1.0, 10.0)],
         1e-4,
     );
     // In the band, 4 mm out from the plate's side: to 4.
     pieces_are(
         &model_pieces(&start, frame, -19.0, 0.0),
-        &[(-1.0, 4.0), (11.0, 12.0)],
+        &[(-1.0, 4.0)],
         1e-4,
     );
-    // Through the hole: only the floor's millimetre.
-    pieces_are(
-        &model_pieces(&start, frame, 0.0, 0.0),
-        &[(11.0, 12.0)],
-        1e-4,
-    );
-    // What the top left says the same, the right way up.
+    // Through the hole: nothing.
+    pieces_are(&model_pieces(&start, frame, 0.0, 0.0), &[], 1e-4);
+    // What the top left says the same, the right way up, on its floor a
+    // millimetre under the block, as every stock not carried.
     let left = top.keyframes.last().unwrap().unpack().unwrap();
     pieces_are(
         &model_pieces(&left, &top.frame, 0.0, 0.0),
@@ -371,11 +368,7 @@ fn the_grid_lies_on_the_top_grid_or_its_own() {
     assert!((e.pitch() / FINEST_PITCH).fract() > 1e-6);
     assert_eq!(start.top().origin(), own.stock_min);
     assert!(start.under().is_some(), "carried all the same");
-    pieces_are(
-        &model_pieces(&start, &own.frame, 0.0, 0.0),
-        &[(11.0, 12.0)],
-        1e-4,
-    );
+    pieces_are(&model_pieces(&start, &own.frame, 0.0, 0.0), &[], 1e-4);
 }
 
 /// A stock that is another block in the bottom than in the top is refused,
@@ -645,7 +638,7 @@ fn a_carried_band_cuts_only_what_stands(strategy: &str) {
     );
     assert!(carried.operations[1].sim.removed_mm3 > 0.0, "{strategy}");
     // In the band, 4 and 6 mm out from the plate's side, nothing is left
-    // above 8 but the floor's millimetre past the block.
+    // under 8.
     let left = carried.keyframes.last().unwrap().unpack().unwrap();
     for x in [-19.0, -21.0] {
         let pieces = model_pieces(&left, &carried.frame, x, 0.0);

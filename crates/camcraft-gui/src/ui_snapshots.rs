@@ -671,6 +671,49 @@ fn setup_starts_from() {
     assert_eq!(doc.job.setups[1].starts_from, None);
 }
 
+/// Two-sides with every operation of the top turned off: the bottom, which
+/// starts from what the top left, says in the tree that the top has nothing
+/// to generate, and its panel says why it cannot be generated, rather than
+/// waiting for the top without end ([decision 0079]).
+///
+/// [decision 0079]: ../../../docs/decisions/0079-material-beneath-the-top.md
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn setup_starts_from_nothing() {
+    use crate::document::Selection;
+
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut()
+        .open_job(&ctx, repo("fixtures/jobs/two-sides.camcraft"));
+    settle(&mut h);
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        for op in &mut doc.setup_mut("top").unwrap().operations {
+            op.enabled = false;
+        }
+        doc.selection = Selection::Setup("bottom".into());
+        doc.active = Some("bottom".into());
+        assert_eq!(doc.starts_from_nothing("bottom"), Some("top".into()));
+        assert!(doc.cannot_generate("bottom", None).is_some());
+    }
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 0_usize));
+    h.run_steps(4);
+    // In the tree, and in the panel's refusal.
+    for want in [
+        "'top' has nothing to generate",
+        "setup 'bottom' starts from what setup 'top' left",
+    ] {
+        assert!(
+            h.query_all_by(|n| n.value().is_some_and(|v| v.starts_with(want)))
+                .next()
+                .is_some(),
+            "{want}"
+        );
+    }
+    shoot(&mut h, "setup_starts_from_nothing");
+}
+
 /// The setup's panel on each of its tabs, the list of models to add from,
 /// models picked in the view with the job's others shown faintly beside the
 /// part, and its NC program's panel, where the machine is chosen, and says
@@ -3632,32 +3675,20 @@ fn material_beneath_two_sides() {
         .focus(glam::dvec3(middle.x, middle.y, middle.z), 30.0);
     h.run_steps(3);
     shoot(&mut h, "material_beneath_two_sides_end_close_above");
-
-    // The simulator's material reaches a millimetre under the block, to its
-    // floor, and what the top setup cut never reached so far: carried, that
-    // millimetre is left under every column, and seen from beneath it hides
-    // all the top cut. Taken out, as a picture of what lies above it.
-    let narrow = camcraft_geom::heightmap::narrow;
-    let block_bottom = narrow(ran.prepared.heights().stock_bottom);
-    let in_the_block = |stock: &camcraft_sim::stock::Stock| {
-        let floor = narrow(stock.floor());
-        assert!((block_bottom - floor - 1.0).abs() < 1e-4, "a millimetre");
-        let mut b = camcraft_sim::stock::UnderBuilder::new(stock.clone());
-        for iy in 0..stock.top().ny() {
-            for ix in 0..stock.top().nx() {
-                b.remove(ix, iy, floor - 1.0, block_bottom);
+    // The carried block stands on its own bottom: nothing of the simulator's
+    // floor, a millimetre under it, is material, so seen from beneath every
+    // cut the top made shows.
+    let bottom = ran.prepared.heights().stock_bottom;
+    for stock in [&start, &end] {
+        assert!((bottom - stock.floor() - 1.0).abs() < 1e-4, "a millimetre");
+        let f = stock.top();
+        for iy in 0..f.ny() {
+            for ix in 0..f.nx() {
+                assert!(
+                    stock.intervals(ix, iy).all(|(a, _)| a >= bottom - 1e-4),
+                    "under the block at {ix}, {iy}"
+                );
             }
         }
-        b.build().unwrap()
-    };
-    let mut h = drawn(&in_the_block(&start));
-    h.state_mut().viewport.orbit_for_snapshot(0.0, -180.0);
-    h.run_steps(3);
-    shoot(&mut h, "material_beneath_two_sides_start_below_block");
-    let mut h = shot(
-        &in_the_block(&end),
-        "material_beneath_two_sides_end_above_block",
-        "material_beneath_two_sides_end_below_block",
-    );
-    close_below(&mut h, "material_beneath_two_sides_end_close_below_block");
+    }
 }

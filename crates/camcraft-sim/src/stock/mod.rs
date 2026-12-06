@@ -385,6 +385,17 @@ pub fn classify(stock: f64, part: Option<(f64, f64)>, budget: f64, leftover_limi
     }
 }
 
+/// The cells along one axis a block from `lo` to `hi` is laid on, on a grid
+/// whose first cell is at `o`, `pitch` apart, `n` of them: from the one at or
+/// below its low edge to the one at or beyond its high edge, so that a lone
+/// block covers the whole grid, as [`Stock::block`].
+pub(crate) fn laid_span(lo: f64, hi: f64, o: f64, pitch: f64, n: u32) -> (u32, u32) {
+    (
+        cell_index(((lo - o) / pitch + 1.0e-9).floor(), n),
+        cell_index(((hi - o) / pitch - 1.0e-9).ceil(), n),
+    )
+}
+
 /// Cells added up as one part of a volume: fixed, so the parts, and the order
 /// they are added in, do not depend on how many threads there are.
 const VOLUME_CELLS: usize = 1 << 14;
@@ -472,14 +483,7 @@ impl Stock {
     fn laid(boxes: &[(DVec2, DVec2, f64)], floor: f64, mut field: HeightMap) -> Self {
         let pitch = field.pitch();
         let (nx, ny, origin) = (field.nx(), field.ny(), field.origin());
-        // Cells from the one at or below a block's low edge to the one at or
-        // beyond its high edge: a lone block covers the whole grid, as `block`.
-        let span = |lo: f64, hi: f64, o: f64, n: u32| {
-            (
-                cell_index(((lo - o) / pitch + 1.0e-9).floor(), n),
-                cell_index(((hi - o) / pitch - 1.0e-9).ceil(), n),
-            )
-        };
+        let span = |lo: f64, hi: f64, o: f64, n: u32| laid_span(lo, hi, o, pitch, n);
         for &(lo, hi, top) in boxes {
             let (x0, x1) = span(lo.x, hi.x, origin.x, nx);
             let (y0, y1) = span(lo.y, hi.y, origin.y, ny);

@@ -230,7 +230,9 @@ Roughly in the order they matter:
    beneath the tops, shaded, and say where columns are drawn filled (stage
    5); every reader that asks how much material there is reads what is
    beneath, and pocket clearing and adaptive clear a level only where
-   material stands between it and the level above (stage 6); next, the
+   material stands between it and the level above (stage 6); a carried
+   block stands on its own bottom, with no wall past its edge, and a setup
+   starting from one with nothing to generate is refused; next, the
    other strategies, which still plan over the tops.
 13. **Exact slicing of the offset surface** for Z-level work
    ([decision 0003](docs/decisions/0003-grids-only-for-stock.md)).
