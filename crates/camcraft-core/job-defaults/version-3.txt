@@ -1,0 +1,1679 @@
+# The defaults of job format 3
+
+What a job file of format 3 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 309 keys in all may be left out.
+
+Written by `CAMCRAFT_RECORD_DEFAULTS=1 cargo test -p camcraft-core --lib job::defaults`, and held to the code by that test. Never edited by hand: see `crates/camcraft-core/src/job/migrate.rs`.
+
+# A job's own settings, and its models, stocks, setups, NC programs, tools and machines
+
+## A job
+
+The file:
+
+    version = 3
+
+Its keys: version, written_by, tolerance, unit, variables, tools, machines, model, stock, setup, output
+
+Reads as:
+
+Job {
+    version: 3,
+    written_by: WrittenBy(
+        None,
+    ),
+    tolerance: 0.01,
+    unit: Mm,
+    variables: {},
+    tools: {},
+    machines: {},
+    models: [],
+    stocks: [],
+    setups: [],
+    outputs: [],
+}
+
+## A model
+
+The file:
+
+    name = "m"
+    path = "m.step"
+
+Its keys: name, path, box, units, transform, expressions
+
+Reads as:
+
+ModelDef {
+    name: "m",
+    path: "m.step",
+    box_size: None,
+    units: None,
+    transform: Transform {
+        position: [
+            0.0,
+            0.0,
+            0.0,
+        ],
+        rotation: [
+            0.0,
+            0.0,
+            0.0,
+        ],
+        scale: [
+            1.0,
+            1.0,
+            1.0,
+        ],
+    },
+    expressions: {},
+}
+
+## A model's transform, given empty
+
+The file:
+
+    (nothing)
+
+Its keys: position, rotation, scale
+
+Reads as:
+
+Transform {
+    position: [
+        0.0,
+        0.0,
+        0.0,
+    ],
+    rotation: [
+        0.0,
+        0.0,
+        0.0,
+    ],
+    scale: [
+        1.0,
+        1.0,
+        1.0,
+    ],
+}
+
+## A stock
+
+The file:
+
+    name = "s"
+    kind = "around-models"
+
+Its keys: models, margin, below
+
+Reads as:
+
+StockDef {
+    name: "s",
+    material: None,
+    expressions: {},
+    spec: AroundModels {
+        models: [],
+        margin: [
+            0.0,
+            0.0,
+            0.0,
+        ],
+        below: 0.0,
+    },
+}
+
+## A stock's material, its kind alone
+
+The file:
+
+    kind = "hardwood"
+
+Its keys: kind, species, density, grain
+
+Reads as:
+
+Material {
+    kind: Hardwood,
+    species: None,
+    density: None,
+    grain: None,
+}
+
+## stock kind around-models
+
+The file:
+
+    kind = "around-models"
+
+Its keys: models, margin, below
+
+Reads as:
+
+AroundModels {
+    models: [],
+    margin: [
+        0.0,
+        0.0,
+        0.0,
+    ],
+    below: 0.0,
+}
+
+## stock kind fixed-box
+
+The file:
+
+    kind = "fixed-box"
+    size = [1.0, 1.0, 1.0]
+    x = { from = "center" }
+    y = { from = "center" }
+    z = { from = "center" }
+
+Its keys: models, size, x, y, z
+
+Reads as:
+
+FixedBox(
+    FixedBox {
+        size: [
+            1.0,
+            1.0,
+            1.0,
+        ],
+        models: [],
+        place: [
+            Center,
+            Center,
+            Center,
+        ],
+    },
+)
+
+## stock kind arranged
+
+The file:
+
+    kind = "arranged"
+    size = [100.0, 100.0, 10.0]
+
+Its keys: size, corner, spacing, border, rotation, from, along, seat, parts
+
+Reads as:
+
+Arranged(
+    Arranged {
+        size: [
+            100.0,
+            100.0,
+            10.0,
+        ],
+        corner: [
+            0.0,
+            0.0,
+            0.0,
+        ],
+        spacing: 10.0,
+        border: 10.0,
+        rotation: QuarterTurns,
+        from: FrontLeft,
+        along: X,
+        seat: Bottom,
+        parts: [],
+    },
+)
+
+## fixed box place center
+
+The file:
+
+    from = "center"
+
+Its keys: (none)
+
+Reads as:
+
+Center
+
+## fixed box place min
+
+The file:
+
+    from = "min"
+    offset = 0.0
+
+Its keys: offset
+
+Reads as:
+
+Min {
+    offset: 0.0,
+}
+
+## fixed box place max
+
+The file:
+
+    from = "max"
+    offset = 0.0
+
+Its keys: offset
+
+Reads as:
+
+Max {
+    offset: 0.0,
+}
+
+## fixed box place at
+
+The file:
+
+    from = "at"
+    coordinate = 0.0
+
+Its keys: coordinate
+
+Reads as:
+
+At {
+    coordinate: 0.0,
+}
+
+## A sheet's part
+
+The file:
+
+    model = "m"
+
+Its keys: model, copies, rotation
+
+Reads as:
+
+SheetPart {
+    model: "m",
+    copies: 1,
+    rotation: None,
+}
+
+## A setup
+
+The file:
+
+    name = "s"
+
+Its keys: name, models, stocks, starts_from, orientation, origin, expressions, fixture, operation
+
+Reads as:
+
+Setup {
+    name: "s",
+    models: [],
+    stocks: [],
+    starts_from: None,
+    orientation: Orientation {
+        z: PosZ,
+        x: PosX,
+    },
+    origin: ModelOrigin {
+        offset: [
+            0.0,
+            0.0,
+            0.0,
+        ],
+    },
+    expressions: {},
+    fixtures: [],
+    operations: [],
+}
+
+## A setup's fixture
+
+The file:
+
+    name = "f"
+    shape = "model"
+    model = "m"
+
+Its keys: model
+
+Reads as:
+
+FixtureDef {
+    name: "f",
+    shape: Model {
+        model: "m",
+    },
+    clearance: 5.0,
+}
+
+## fixture shape box
+
+The file:
+
+    shape = "box"
+    size = [1.0, 1.0]
+    x = { from = "center" }
+    y = { from = "center" }
+    top = {}
+
+Its keys: size, angle, x, y, top
+
+Reads as:
+
+Box {
+    size: [
+        1.0,
+        1.0,
+    ],
+    angle: 0.0,
+    x: Center,
+    y: Center,
+    top: Height {
+        reference: StockTop,
+        offset: 0.0,
+    },
+}
+
+## fixture shape cylinder
+
+The file:
+
+    shape = "cylinder"
+    diameter = 1.0
+    x = { from = "center" }
+    y = { from = "center" }
+    top = {}
+
+Its keys: diameter, x, y, top
+
+Reads as:
+
+Cylinder {
+    diameter: 1.0,
+    x: Center,
+    y: Center,
+    top: Height {
+        reference: StockTop,
+        offset: 0.0,
+    },
+}
+
+## fixture shape model
+
+The file:
+
+    shape = "model"
+    model = "m"
+
+Its keys: model
+
+Reads as:
+
+Model {
+    model: "m",
+}
+
+## fixture place center
+
+The file:
+
+    from = "center"
+
+Its keys: (none)
+
+Reads as:
+
+Center
+
+## fixture place min
+
+The file:
+
+    from = "min"
+    offset = 0.0
+
+Its keys: offset
+
+Reads as:
+
+Min {
+    offset: 0.0,
+}
+
+## fixture place max
+
+The file:
+
+    from = "max"
+    offset = 0.0
+
+Its keys: offset
+
+Reads as:
+
+Max {
+    offset: 0.0,
+}
+
+## fixture place at
+
+The file:
+
+    from = "at"
+    coordinate = 0.0
+
+Its keys: coordinate
+
+Reads as:
+
+At {
+    coordinate: 0.0,
+}
+
+## work zero model-origin
+
+The file:
+
+    kind = "model-origin"
+
+Its keys: offset
+
+Reads as:
+
+ModelOrigin {
+    offset: [
+        0.0,
+        0.0,
+        0.0,
+    ],
+}
+
+## work zero box-point
+
+The file:
+
+    kind = "box-point"
+    of = "stock"
+    x = "min"
+    y = "min"
+    z = "max"
+
+Its keys: of, x, y, z, offset
+
+Reads as:
+
+BoxPoint {
+    of: Stock,
+    x: Min,
+    y: Min,
+    z: Max,
+    offset: [
+        0.0,
+        0.0,
+        0.0,
+    ],
+}
+
+## work zero point
+
+The file:
+
+    kind = "point"
+    point = { model = "m", snap = "vertex", index = 0, at = [0.0, 0.0, 0.0] }
+
+Its keys: point, offset
+
+Reads as:
+
+Point {
+    point: PointRef {
+        model: "m",
+        snap: Vertex,
+        index: 0,
+        at: [
+            0.0,
+            0.0,
+            0.0,
+        ],
+    },
+    offset: [
+        0.0,
+        0.0,
+        0.0,
+    ],
+}
+
+## A tool
+
+The file:
+
+    kind = "flat"
+    diameter = 6.0
+
+Its keys: id, kind, diameter, corner, angle, tip_diameter, pitch, number, rpm, comment, flutes, flute_length, shoulder_length, shank_diameter, overall_length, stickout, material, vendor, product, holder, spindle, coolant, presets
+
+Reads as:
+
+ToolSpec {
+    id: None,
+    kind: Flat,
+    diameter: 6.0,
+    corner: 0.0,
+    angle: None,
+    tip_diameter: 0.0,
+    pitch: None,
+    number: 1,
+    rpm: 18000,
+    comment: "",
+    flutes: None,
+    flute_length: None,
+    shoulder_length: None,
+    shank_diameter: None,
+    overall_length: None,
+    stickout: None,
+    material: None,
+    vendor: None,
+    product: None,
+    holder: None,
+    spindle: Clockwise,
+    coolant: Off,
+    presets: [],
+}
+
+## A tool's holder, given empty
+
+The file:
+
+    (nothing)
+
+Its keys: name, segments
+
+Reads as:
+
+Holder {
+    name: "",
+    segments: [],
+}
+
+## A tool's preset
+
+The file:
+
+    name = "p"
+
+Its keys: name, comment, rpm, feed, plunge_feed, ramp_feed, stepdown, stepover, stock_to_leave
+
+Reads as:
+
+Preset {
+    name: "p",
+    comment: "",
+    rpm: None,
+    feed: None,
+    plunge_feed: None,
+    ramp_feed: None,
+    stepdown: None,
+    stepover: None,
+    stock_to_leave: None,
+}
+
+## An NC program
+
+The file:
+
+    name = "n"
+    machine = "m"
+
+Its keys: name, machine, folder, files, auto, setup
+
+Reads as:
+
+NcProgram {
+    name: "n",
+    machine: "m",
+    folder: None,
+    files: PerOperation,
+    auto: false,
+    setups: [],
+}
+
+## A setup an NC program writes
+
+The file:
+
+    name = "s"
+
+Its keys: name, wcs, file, operations, posted
+
+Reads as:
+
+OutputSetup {
+    name: "s",
+    wcs: 54,
+    file: None,
+    operations: None,
+    posted: None,
+}
+
+## A machine, given empty
+
+The file:
+
+    (nothing)
+
+Its keys: id, description, post, spindle, holders, nose, motion, fastest_feed
+
+Reads as:
+
+Machine {
+    id: None,
+    description: "",
+    post: "masso",
+    spindle: "",
+    holders: false,
+    nose: [],
+    motion: None,
+    fastest_feed: None,
+}
+
+## A machine's motion
+
+The file:
+
+    top_speed = [1.0, 1.0, 1.0]
+    acceleration = [1.0, 1.0, 1.0]
+    junction_deviation = 0.0
+
+Its keys: top_speed, acceleration, junction_deviation
+
+Reads as:
+
+Motion {
+    top_speed: [
+        1.0,
+        1.0,
+        1.0,
+    ],
+    acceleration: [
+        1.0,
+        1.0,
+        1.0,
+    ],
+    junction_deviation: 0.0,
+}
+
+# An operation, and each of its sections given empty
+
+## An operation
+
+The file:
+
+    name = "o"
+    strategy = "parallel"
+
+Its keys: name, strategy, tool, preset, selection, surfaces, boundary, outline, heights, passes, linking, enabled, expressions
+
+Reads as:
+
+Operation {
+    name: "o",
+    strategy: Parallel {
+        angle: 0.0,
+    },
+    tool: None,
+    preset: None,
+    selection: Selection {
+        faces: [],
+        edges: [],
+    },
+    surfaces: Surfaces {
+        model: ModelSurfaces {
+            action: Machine,
+        },
+        groups: [],
+    },
+    boundary: MachiningBoundary {
+        kind: Stock,
+        containment: Center,
+        margin: 0.0,
+    },
+    outline: Silhouette,
+    heights: Heights {
+        clearance: Height {
+            reference: StockTop,
+            offset: 10.0,
+        },
+        retract: Height {
+            reference: StockTop,
+            offset: 5.0,
+        },
+        top: None,
+        bottom: None,
+    },
+    passes: Passes {
+        stepover: 1.0,
+        stepdown: None,
+        fine_stepdown: None,
+        feed: 1200.0,
+        stock_to_leave: StockToLeave {
+            radial: 0.0,
+            axial: 0.0,
+        },
+        max_cut_step: 0.5,
+        rpm: None,
+        tabs: None,
+        finishing: None,
+        smoothing: false,
+        smoothing_tolerance: None,
+        feed_optimization: None,
+        holder: HolderClearance {
+            mode: Off,
+            shank_clearance: 1.0,
+            holder_clearance: 5.0,
+        },
+    },
+    linking: Linking {
+        retract_feed: 1500.0,
+        plunge_feed: 300.0,
+        reorder: true,
+        allow_reverse: false,
+        safe_distance: 2.0,
+        stay_down: None,
+        lead_radius: None,
+        ramp_angle: 2.0,
+        ramp_feed: None,
+        leads: Some(
+            Leads {
+                radius: None,
+                sweep: 90.0,
+                straight: None,
+                vertical: None,
+            },
+        ),
+        retraction: Minimum,
+        entry: None,
+        helix_diameter: None,
+        ramp_stepdown: None,
+    },
+    enabled: true,
+    expressions: {},
+}
+
+## Its selection, given empty
+
+The file:
+
+    (nothing)
+
+Its keys: faces, edges
+
+Reads as:
+
+Selection {
+    faces: [],
+    edges: [],
+}
+
+## Its surfaces, given empty
+
+The file:
+
+    (nothing)
+
+Its keys: model, group
+
+Reads as:
+
+Surfaces {
+    model: ModelSurfaces {
+        action: Machine,
+    },
+    groups: [],
+}
+
+## Its surfaces' model, given empty
+
+The file:
+
+    (nothing)
+
+Its keys: action
+
+Reads as:
+
+ModelSurfaces {
+    action: Machine,
+}
+
+## A group of its surfaces
+
+The file:
+
+    action = "machine"
+
+Its keys: action, radial, axial, faces
+
+Reads as:
+
+SurfaceGroup {
+    action: Machine,
+    radial: 0.0,
+    axial: 0.0,
+    faces: [],
+}
+
+## Its boundary, given empty
+
+The file:
+
+    (nothing)
+
+Its keys: kind, containment, margin
+
+Reads as:
+
+MachiningBoundary {
+    kind: Stock,
+    containment: Center,
+    margin: 0.0,
+}
+
+## Its heights, given empty
+
+The file:
+
+    (nothing)
+
+Its keys: clearance, retract, top, bottom
+
+Reads as:
+
+Heights {
+    clearance: Height {
+        reference: StockTop,
+        offset: 10.0,
+    },
+    retract: Height {
+        reference: StockTop,
+        offset: 5.0,
+    },
+    top: None,
+    bottom: None,
+}
+
+## A height, given empty
+
+The file:
+
+    (nothing)
+
+Its keys: ref, offset
+
+Reads as:
+
+Height {
+    reference: StockTop,
+    offset: 0.0,
+}
+
+## Its passes, given empty
+
+The file:
+
+    (nothing)
+
+Its keys: stepover, stepdown, fine_stepdown, feed, stock_to_leave, max_cut_step, rpm, tabs, finishing, smoothing, smoothing_tolerance, feed_optimization, holder
+
+Reads as:
+
+Passes {
+    stepover: 1.0,
+    stepdown: None,
+    fine_stepdown: None,
+    feed: 1200.0,
+    stock_to_leave: StockToLeave {
+        radial: 0.0,
+        axial: 0.0,
+    },
+    max_cut_step: 0.5,
+    rpm: None,
+    tabs: None,
+    finishing: None,
+    smoothing: false,
+    smoothing_tolerance: None,
+    feed_optimization: None,
+    holder: HolderClearance {
+        mode: Off,
+        shank_clearance: 1.0,
+        holder_clearance: 5.0,
+    },
+}
+
+## Its stock to leave, given empty
+
+The file:
+
+    (nothing)
+
+Its keys: radial, axial
+
+Reads as:
+
+StockToLeave {
+    radial: 0.0,
+    axial: 0.0,
+}
+
+## Its shank and holder clearance, given empty
+
+The file:
+
+    (nothing)
+
+Its keys: mode, shank_clearance, holder_clearance
+
+Reads as:
+
+HolderClearance {
+    mode: Off,
+    shank_clearance: 1.0,
+    holder_clearance: 5.0,
+}
+
+## Its tabs
+
+The file:
+
+    width = 6.0
+    height = 3.0
+    spacing = 150.0
+
+Its keys: shape, width, height, spacing
+
+Reads as:
+
+Tabs {
+    shape: Rectangular,
+    width: 6.0,
+    height: 3.0,
+    spacing: 150.0,
+}
+
+## Its finishing passes, given empty
+
+The file:
+
+    (nothing)
+
+Its keys: passes, stepover, feed, repeat
+
+Reads as:
+
+Finishing {
+    passes: None,
+    stepover: None,
+    feed: None,
+    repeat: false,
+}
+
+## Its feed optimisation, given empty
+
+The file:
+
+    (nothing)
+
+Its keys: max_directional_change, reduced_feed_radius, reduced_feed_distance, reduced_feed, only_inner_corners
+
+Reads as:
+
+FeedOptimization {
+    max_directional_change: 25.0,
+    reduced_feed_radius: None,
+    reduced_feed_distance: None,
+    reduced_feed: None,
+    only_inner_corners: true,
+}
+
+## Its linking, given empty
+
+The file:
+
+    (nothing)
+
+Its keys: retract_feed, plunge_feed, reorder, allow_reverse, safe_distance, stay_down, lead_radius, ramp_angle, ramp_feed, leads, retraction, entry, helix_diameter, ramp_stepdown
+
+Reads as:
+
+Linking {
+    retract_feed: 1500.0,
+    plunge_feed: 300.0,
+    reorder: true,
+    allow_reverse: false,
+    safe_distance: 2.0,
+    stay_down: None,
+    lead_radius: None,
+    ramp_angle: 2.0,
+    ramp_feed: None,
+    leads: Some(
+        Leads {
+            radius: None,
+            sweep: 90.0,
+            straight: None,
+            vertical: None,
+        },
+    ),
+    retraction: Minimum,
+    entry: None,
+    helix_diameter: None,
+    ramp_stepdown: None,
+}
+
+## Its leads, given empty
+
+The file:
+
+    (nothing)
+
+Its keys: radius, sweep, straight, vertical
+
+Reads as:
+
+Leads {
+    radius: None,
+    sweep: 90.0,
+    straight: None,
+    vertical: None,
+}
+
+## Its linking, leads given as on
+
+The file:
+
+    leads = true
+
+Its keys: retract_feed, plunge_feed, reorder, allow_reverse, safe_distance, stay_down, lead_radius, ramp_angle, ramp_feed, leads, retraction, entry, helix_diameter, ramp_stepdown
+
+Reads as:
+
+Linking {
+    retract_feed: 1500.0,
+    plunge_feed: 300.0,
+    reorder: true,
+    allow_reverse: false,
+    safe_distance: 2.0,
+    stay_down: None,
+    lead_radius: None,
+    ramp_angle: 2.0,
+    ramp_feed: None,
+    leads: Some(
+        Leads {
+            radius: None,
+            sweep: 90.0,
+            straight: None,
+            vertical: None,
+        },
+    ),
+    retraction: Minimum,
+    entry: None,
+    helix_diameter: None,
+    ramp_stepdown: None,
+}
+
+# Each strategy's own settings
+
+## Strategy parallel
+
+The file:
+
+    name = "o"
+    strategy = "parallel"
+
+Its keys: angle
+
+Reads as:
+
+Parallel {
+    angle: 0.0,
+}
+
+## Strategy scallop
+
+The file:
+
+    name = "o"
+    strategy = "scallop"
+
+Its keys: direction, order, slope_from, slope_to
+
+Reads as:
+
+Scallop {
+    direction: BothWays,
+    order: OutsideIn,
+    slope_from: 0.0,
+    slope_to: 90.0,
+}
+
+## Strategy 3d-spiral
+
+The file:
+
+    name = "o"
+    strategy = "3d-spiral"
+
+Its keys: direction, order
+
+Reads as:
+
+Spiral3d {
+    direction: Climb,
+    order: InsideOut,
+}
+
+## Strategy grain-finish
+
+The file:
+
+    name = "o"
+    strategy = "grain-finish"
+
+Its keys: direction, split
+
+Reads as:
+
+GrainFinish {
+    direction: Climb,
+    split: 22.5,
+}
+
+## Strategy contour
+
+The file:
+
+    name = "o"
+    strategy = "contour"
+
+Its keys: direction, order, slope_from, slope_to
+
+Reads as:
+
+Contour {
+    direction: Climb,
+    order: ByDepth,
+    slope_from: 0.0,
+    slope_to: 90.0,
+}
+
+## Strategy ramp
+
+The file:
+
+    name = "o"
+    strategy = "ramp"
+
+Its keys: direction, flat_areas, slope_from, slope_to
+
+Reads as:
+
+Ramp {
+    direction: Climb,
+    flat_areas: true,
+    slope_from: 0.0,
+    slope_to: 90.0,
+}
+
+## Strategy pencil
+
+The file:
+
+    name = "o"
+    strategy = "pencil"
+
+Its keys: direction, bitangency_angle, overthickness, stepovers
+
+Reads as:
+
+Pencil {
+    direction: BothWays,
+    bitangency_angle: 20.0,
+    overthickness: 0.0,
+    stepovers: 0,
+}
+
+## Strategy project
+
+The file:
+
+    name = "o"
+    strategy = "project"
+
+Its keys: direction, axial_offset, slope_from, slope_to
+
+Reads as:
+
+Project {
+    direction: BothWays,
+    axial_offset: 0.0,
+    slope_from: 0.0,
+    slope_to: 90.0,
+}
+
+## Strategy morph
+
+The file:
+
+    name = "o"
+    strategy = "morph"
+
+Its keys: direction, slope_from, slope_to
+
+Reads as:
+
+Morph {
+    direction: BothWays,
+    slope_from: 0.0,
+    slope_to: 90.0,
+}
+
+## Strategy flat
+
+The file:
+
+    name = "o"
+    strategy = "flat"
+
+Its keys: direction, order
+
+Reads as:
+
+Flat {
+    direction: Climb,
+    order: OutsideIn,
+}
+
+## Strategy spiral
+
+The file:
+
+    name = "o"
+    strategy = "spiral"
+
+Its keys: centre, inner_radius, outer_radius, direction, order, slope_from, slope_to
+
+Reads as:
+
+Spiral {
+    centre: None,
+    inner_radius: 0.0,
+    outer_radius: 0.0,
+    direction: Climb,
+    order: OutsideIn,
+    slope_from: 0.0,
+    slope_to: 90.0,
+}
+
+## Strategy radial
+
+The file:
+
+    name = "o"
+    strategy = "radial"
+
+Its keys: centre, inner_radius, outer_radius, angle_from, angle_to, direction, slope_from, slope_to
+
+Reads as:
+
+Radial {
+    centre: None,
+    inner_radius: 0.0,
+    outer_radius: 0.0,
+    angle_from: 0.0,
+    angle_to: 360.0,
+    direction: BothWays,
+    slope_from: 0.0,
+    slope_to: 90.0,
+}
+
+## Strategy morphed-spiral
+
+The file:
+
+    name = "o"
+    strategy = "morphed-spiral"
+
+Its keys: centre, direction, order, slope_from, slope_to
+
+Reads as:
+
+MorphedSpiral {
+    centre: None,
+    direction: Climb,
+    order: OutsideIn,
+    slope_from: 0.0,
+    slope_to: 90.0,
+}
+
+## Strategy pocket-clearing
+
+The file:
+
+    name = "o"
+    strategy = "pocket-clearing"
+
+Its keys: min_ring_length, conventional, flat_areas
+
+Reads as:
+
+PocketClearing {
+    min_ring_length: 3.0,
+    conventional: false,
+    flat_areas: true,
+}
+
+## Strategy adaptive
+
+The file:
+
+    name = "o"
+    strategy = "adaptive"
+
+Its keys: direction, flat_areas, machine_cavities, min_cutting_radius, order, rest_machining, ignore_stock_less_than, min_flat_stepdown, min_axial_engagement, shallow_areas, min_shallow_stepdown, max_shallow_stepover, slot_clearing, slot_width, stay_down_level, stay_down_clearance, lift_height, feed_from_cut
+
+Reads as:
+
+Adaptive {
+    direction: Climb,
+    flat_areas: true,
+    machine_cavities: true,
+    min_cutting_radius: 0.0,
+    order: ByDepth,
+    rest_machining: false,
+    ignore_stock_less_than: 0.0,
+    min_flat_stepdown: 0.0,
+    min_axial_engagement: 0.0,
+    shallow_areas: false,
+    min_shallow_stepdown: 0.5,
+    max_shallow_stepover: 2.0,
+    slot_clearing: false,
+    slot_width: 0.0,
+    stay_down_level: 100.0,
+    stay_down_clearance: 0.0,
+    lift_height: 0.0,
+    feed_from_cut: false,
+}
+
+## Strategy profile
+
+The file:
+
+    name = "o"
+    strategy = "profile"
+
+Its keys: side, conventional
+
+Reads as:
+
+Profile {
+    side: Outside,
+    conventional: false,
+}
+
+## Strategy pocket
+
+The file:
+
+    name = "o"
+    strategy = "pocket"
+
+Its keys: conventional
+
+Reads as:
+
+Pocket {
+    conventional: false,
+}
+
+## Strategy face
+
+The file:
+
+    name = "o"
+    strategy = "face"
+
+Its keys: angle, direction, pass_extension, stock_offset, padding_left, padding_right, padding_front, padding_back
+
+Reads as:
+
+Face {
+    angle: 0.0,
+    direction: BothWays,
+    pass_extension: None,
+    stock_offset: 0.0,
+    padding_left: 0.0,
+    padding_right: 0.0,
+    padding_front: 0.0,
+    padding_back: 0.0,
+}
+
+## Strategy drill
+
+The file:
+
+    name = "o"
+    strategy = "drill"
+
+Its keys: peck, dwell
+
+Reads as:
+
+Drill {
+    peck: None,
+    dwell: None,
+}
+
+## Strategy bore
+
+The file:
+
+    name = "o"
+    strategy = "bore"
+
+Its keys: use_ramp_angle, ramp_angle, pitch, multiple_passes, stepovers, conventional, repeat, lead_to_center
+
+Reads as:
+
+Bore {
+    use_ramp_angle: true,
+    ramp_angle: 2.0,
+    pitch: 1.0,
+    multiple_passes: false,
+    stepovers: 2,
+    conventional: false,
+    repeat: false,
+    lead_to_center: false,
+}
+
+## Strategy circular
+
+The file:
+
+    name = "o"
+    strategy = "circular"
+
+Its keys: multiple_passes, stepovers, conventional, repeat, even_stepdowns, lead_to_center
+
+Reads as:
+
+Circular {
+    multiple_passes: false,
+    stepovers: 2,
+    conventional: false,
+    repeat: false,
+    even_stepdowns: false,
+    lead_to_center: false,
+}
+
+## Strategy thread
+
+The file:
+
+    name = "o"
+    strategy = "thread"
+
+Its keys: pitch, pitch_diameter_offset, hand, conventional, multiple_passes, stepovers, helical_leads, lead_to_center
+
+Reads as:
+
+Thread {
+    pitch: 1.0,
+    pitch_diameter_offset: 0.0,
+    hand: Right,
+    conventional: false,
+    multiple_passes: false,
+    stepovers: 2,
+    helical_leads: true,
+    lead_to_center: true,
+}
+
+## Strategy slot
+
+The file:
+
+    name = "o"
+    strategy = "slot"
+
+Its keys: backoff_distance, ramp_clearance_height, repeat, preserve_order
+
+Reads as:
+
+Slot {
+    backoff_distance: 0.0,
+    ramp_clearance_height: 2.5,
+    repeat: false,
+    preserve_order: false,
+}
+
+## Strategy trace
+
+The file:
+
+    name = "o"
+    strategy = "trace"
+
+Its keys: compensation, axial_offset, pass_extension, max_angle, stepdowns, order, both_ways, repeat, preserve_order, keep_tool_down, lead_in, lead_out
+
+Reads as:
+
+Trace {
+    compensation: Center,
+    axial_offset: 0.0,
+    pass_extension: 0.0,
+    max_angle: 90.0,
+    stepdowns: 1,
+    order: ByDepth,
+    both_ways: false,
+    repeat: false,
+    preserve_order: false,
+    keep_tool_down: false,
+    lead_in: false,
+    lead_out: false,
+}
+
+## Strategy chamfer-2d
+
+The file:
+
+    name = "o"
+    strategy = "chamfer-2d"
+
+Its keys: width, tip_offset, clearance, finishing_overlap, preserve_order
+
+Reads as:
+
+Chamfer2d {
+    width: 0.0,
+    tip_offset: 1.0,
+    clearance: 0.0,
+    finishing_overlap: 0.0,
+    preserve_order: false,
+}
+
+## Strategy engrave
+
+The file:
+
+    name = "o"
+    strategy = "engrave"
+
+Its keys: depth, sharp_corner_angle
+
+Reads as:
+
+Engrave {
+    depth: None,
+    sharp_corner_angle: 165.0,
+}
+
+## Strategy adaptive-2d
+
+The file:
+
+    name = "o"
+    strategy = "adaptive-2d"
+
+Its keys: direction, min_cutting_radius, even_stepdowns, order, slot_clearing, slot_width, stay_down_level, stay_down_clearance, lift_height, feed_from_cut
+
+Reads as:
+
+Adaptive2d {
+    direction: Climb,
+    min_cutting_radius: 0.0,
+    even_stepdowns: false,
+    order: ByDepth,
+    slot_clearing: false,
+    slot_width: 0.0,
+    stay_down_level: 0.0,
+    stay_down_clearance: 0.0,
+    lift_height: 0.0,
+    feed_from_cut: false,
+}
+
+# The names each enum takes
+
+- strategy: parallel, scallop, 3d-spiral, grain-finish, contour, ramp, pencil, project, morph, flat, spiral, radial, morphed-spiral, pocket-clearing, adaptive, profile, pocket, face, drill, bore, circular, thread, slot, trace, chamfer-2d, engrave, adaptive-2d
+- stock kind: around-models, fixed-box, arranged
+- fixed box place: center, min, max, at
+- work zero: model-origin, box-point, point
+- fixture shape: box, cylinder, model
+- fixture place: center, min, max, at
+- CutDirection: both-ways, climb, conventional
+- PassOrder: outside-in, inside-out
+- ContourOrder: by-depth, by-area
+- ProjectDirection: both-ways, one-way, other-way
+- RadialDirection: both-ways, outward, inward
+- ProfileSide: outside, inside, on
+- Compensation: center, left, right
+- ThreadHand: right, left
+- FaceDirection: both-ways, climb, conventional
+- Boundary: stock, bounding-box, silhouette, selection
+- Outline: silhouette, selection
+- Containment: center, inside, outside
+- SurfaceAction: machine, avoid
+- HeightRef: stock-top, stock-bottom, model-top, model-bottom, absolute, selection
+- Entry: helix, plunge, ramp
+- Retraction: minimum, full
+- HolderMode: off, pull-away, trim, fail
+- TabShape: rectangular, triangular
+- ToolKind: flat, ball, bullnose, cone, drill, thread-mill
+- SpindleDirection: clockwise, counter-clockwise
+- Coolant: off, flood, mist
+- ToolMaterial: carbide, hss
+- LengthUnit: mm, inch
+- Seat: bottom, top
+- Corner: front-left, front-right, back-left, back-right
+- Direction: x, y
+- BoxOf: stock, model
+- Along: min, center, max
+- Files: per-operation, per-setup
+- Snap: vertex, circle-center, edge-middle
+- Axis: +x, -x, +y, -y, +z, -z

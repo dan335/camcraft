@@ -1,4 +1,5 @@
-//! A machine, as far as a job needs to know it: what its spindle holds a
+//! A machine, as far as a job needs to know it: the post processor its
+//! programs are written with ([decision 0081]), what its spindle holds a
 //! tool in ([decision 0021]), and how it moves ([decision 0053]). On a router
 //! that holds the bit in its own collet there is no holder: the collet nut and
 //! the spindle's nose are what reach down past the tool, the same for every
@@ -12,6 +13,7 @@
 //!
 //! [decision 0021]: ../../../../docs/decisions/0021-shank-and-holder.md
 //! [decision 0053]: ../../../../docs/decisions/0053-how-a-machine-moves.md
+//! [decision 0081]: ../../../../docs/decisions/0081-the-post-is-the-machines.md
 
 use serde::{Deserialize, Serialize};
 
@@ -19,7 +21,7 @@ use super::{HolderSegment, is_default};
 use crate::is_positive;
 
 /// A machine a setup is cut on.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Machine {
     /// Which machine of the machine library, or of the built-in ones, this
@@ -31,6 +33,12 @@ pub struct Machine {
     /// What it is, for the person: "Avid PRO4848, 80 mm ER20 spindle".
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
+    /// The post processor its programs are written with: its controller's. A
+    /// built-in name, or a profile file: in a job, relative to the job file's
+    /// folder; in the machine library, relative to the library file's; or
+    /// absolute. Left out, [`DEFAULT_POST`].
+    #[serde(default = "default_post", skip_serializing_if = "is_default_post")]
+    pub post: String,
     /// What its spindle takes a tool in: "ER20", "ISO30". For the person, and
     /// for which holders suit it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -56,7 +64,63 @@ pub struct Machine {
     pub fastest_feed: Option<f64>,
 }
 
+/// The post processor a machine that does not say is written with.
+pub const DEFAULT_POST: &str = "masso";
+
+fn default_post() -> String {
+    DEFAULT_POST.into()
+}
+
+fn is_default_post(post: &String) -> bool {
+    post == DEFAULT_POST
+}
+
+impl Default for Machine {
+    /// A machine that says nothing but that it posts with [`DEFAULT_POST`].
+    fn default() -> Self {
+        Self {
+            id: None,
+            description: String::new(),
+            post: default_post(),
+            spindle: String::new(),
+            holders: false,
+            nose: Vec::new(),
+            motion: None,
+            fastest_feed: None,
+        }
+    }
+}
+
 impl Machine {
+    /// A machine that says nothing but its post, `post`: one a run reads as
+    /// it read no machine at all, as an NC program was before it had to name
+    /// one.
+    pub fn posting(post: impl Into<String>) -> Self {
+        Self {
+            post: post.into(),
+            ..Self::default()
+        }
+    }
+
+    /// Whether it says nothing but its post, which library machine it is
+    /// aside: nothing it holds a tool in, nothing of how it moves, nothing for
+    /// the person. A run, its checks and its programs are what they are with
+    /// no machine.
+    pub fn says_only_its_post(&self) -> bool {
+        self.as_cut() == Self::default()
+    }
+
+    /// It as it shapes a run: which library machine it is, and its post, said
+    /// as no machine's. Neither moves a cut; the post shapes only what is
+    /// written of it.
+    pub fn as_cut(&self) -> Self {
+        Self {
+            id: None,
+            post: default_post(),
+            ..self.clone()
+        }
+    }
+
     /// Whether it is `other` in everything but which library machine it is
     /// ([`Machine::id`]).
     pub fn same_but_id(&self, other: &Self) -> bool {

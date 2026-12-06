@@ -69,8 +69,8 @@ enum Command {
     /// machine among the NC programs that write it, and once for no machine
     /// where none does. Every run is checked and the findings printed. With
     /// `--post`, each NC program writes its files into its own folder, as it
-    /// says: one for each setup or one for each operation, with its post and
-    /// work offsets; with `--out`, all of them into one folder instead. No
+    /// says: one for each setup or one for each operation, with its machine's
+    /// post and its work offsets; with `--out`, all of them into one folder instead. No
     /// file is written unless every setup written passed its checks.
     Job(JobArgs),
     /// Cut any G-code program from the same stock as one of a job's operations
@@ -184,8 +184,8 @@ struct JobArgs {
     #[arg(long)]
     output: Option<String>,
 
-    /// Machine profile for every NC program, instead of each one's own post:
-    /// a builtin name, or a path to a TOML profile.
+    /// Machine profile for every NC program, instead of its machine's post: a
+    /// builtin name, or a path to a TOML profile.
     #[arg(long)]
     profile: Option<String>,
 
@@ -722,7 +722,7 @@ fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fallible
     // whole run.
     if writing {
         for o in &written {
-            output_profile(o, &job_dir, args.profile.as_deref())?;
+            output_profile(&job, o, &job_dir, args.profile.as_deref())?;
         }
     }
 
@@ -748,7 +748,7 @@ fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fallible
         };
         let mut machines: Vec<Option<String>> = Vec::new();
         for o in outputs.iter().filter(|o| o.includes(name)) {
-            let m = o.machine.clone();
+            let m = Some(o.machine.clone());
             if !machines.contains(&m) {
                 machines.push(m);
             }
@@ -862,7 +862,7 @@ fn write_programs(
         };
         if written
             .iter()
-            .any(|o| o.includes(name) && o.machine == *machine)
+            .any(|o| o.includes(name) && Some(&o.machine) == machine.as_ref())
         {
             check_gate(
                 ran,
@@ -898,7 +898,7 @@ fn write_programs(
             tracing::info!("recorded what was posted in {}", args.job.display());
         } else if args.profile.is_some() {
             tracing::info!(
-                "written with --profile, not each NC program's own post: nothing recorded"
+                "written with --profile, not each NC program's machine's post: nothing recorded"
             );
         }
     }

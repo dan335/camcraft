@@ -93,39 +93,41 @@ pub(crate) fn run_reading_chips(job: &Job, models: &Models<'_>) -> Ran {
 }
 
 /// `job`'s first setup cut on machine `name`, one of the job's: its NC
-/// programs say so, or one is made, `name`, posted with the default post.
+/// programs say so, or one is made, `name`.
 pub(crate) fn cut_on(job: &mut Job, name: &str) {
     let setup = job.setups[0].name.clone();
     if job.outputs_of(&setup).next().is_none() {
-        let mut output = camcraft_core::job::NcProgram::new(name, camcraft_core::job::DEFAULT_POST);
+        let mut output = camcraft_core::job::NcProgram::new(name, name);
         output
             .setups
             .push(camcraft_core::job::OutputSetup::new(setup.clone()));
         job.outputs.push(output);
     }
     for o in job.outputs.iter_mut().filter(|o| o.includes(&setup)) {
-        o.machine = Some(name.to_string());
+        o.machine = name.to_string();
     }
 }
 
 /// What posting `job`'s first setup from `ran` into `dir` would write: as
 /// the NC programs that write it on the machine it ran for say, or, where
-/// none does, as one made for it, `test`, with the default post.
+/// none does, as one made for it, `test`. A run for no machine is posted as
+/// on a machine `test` that says nothing but the default post, which a run
+/// reads as it reads none.
 pub(crate) fn plan_one(
     job: &Job,
     ran: &Ran,
     dir: &Path,
 ) -> Result<crate::Posting, crate::SessionError> {
     let mut job = job.clone();
+    let mut ran = ran.clone();
     let setup = job.setups[0].name.clone();
-    let machine = ran.machine.as_deref();
-    if !job
-        .outputs_of(&setup)
-        .any(|o| o.machine.as_deref() == machine)
-    {
-        let mut output =
-            camcraft_core::job::NcProgram::new("test", camcraft_core::job::DEFAULT_POST);
-        output.machine = ran.machine.clone();
+    if ran.machine.is_none() {
+        job.machines.entry("test".into()).or_default();
+        ran.machine = Some("test".into());
+    }
+    let machine = ran.machine.clone().unwrap_or_default();
+    if !job.outputs_of(&setup).any(|o| o.machine == machine) {
+        let mut output = camcraft_core::job::NcProgram::new("test", machine.clone());
         output
             .setups
             .push(camcraft_core::job::OutputSetup::new(setup.clone()));
@@ -134,12 +136,13 @@ pub(crate) fn plan_one(
     let outputs: Vec<_> = job
         .outputs
         .iter()
-        .filter(|o| o.includes(&setup) && o.machine.as_deref() == machine)
+        .filter(|o| o.includes(&setup) && o.machine == machine)
         .collect();
+    let ran = &ran;
     crate::plan_posting(
         &job,
         &outputs,
-        &|i, m| (i == 0 && m == machine).then_some(ran),
+        &|i, m| (i == 0 && m == Some(machine.as_str())).then_some(ran),
         Path::new("."),
         Some(dir),
         None,

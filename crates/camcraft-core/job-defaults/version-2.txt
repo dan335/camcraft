@@ -1,6 +1,6 @@
 # The defaults of job format 2
 
-What a job file of format 2 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 310 keys in all may be left out.
+What a job file of format 2 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 308 keys in all may be left out.
 
 Written by `CAMCRAFT_RECORD_DEFAULTS=1 cargo test -p camcraft-core --lib job::defaults`, and held to the code by that test. Never edited by hand: see `crates/camcraft-core/src/job/migrate.rs`.
 
@@ -301,7 +301,7 @@ The file:
 
     name = "s"
 
-Its keys: name, models, stocks, starts_from, orientation, origin, expressions, fixture, operation
+Its keys: name, models, stocks, starts_from, orientation, origin, expressions, operation
 
 Reads as:
 
@@ -322,152 +322,7 @@ Setup {
         ],
     },
     expressions: {},
-    fixtures: [],
     operations: [],
-}
-
-## A setup's fixture
-
-The file:
-
-    name = "f"
-    shape = "model"
-    model = "m"
-
-Its keys: model
-
-Reads as:
-
-FixtureDef {
-    name: "f",
-    shape: Model {
-        model: "m",
-    },
-    clearance: 5.0,
-}
-
-## fixture shape box
-
-The file:
-
-    shape = "box"
-    size = [1.0, 1.0]
-    x = { from = "center" }
-    y = { from = "center" }
-    top = {}
-
-Its keys: size, angle, x, y, top
-
-Reads as:
-
-Box {
-    size: [
-        1.0,
-        1.0,
-    ],
-    angle: 0.0,
-    x: Center,
-    y: Center,
-    top: Height {
-        reference: StockTop,
-        offset: 0.0,
-    },
-}
-
-## fixture shape cylinder
-
-The file:
-
-    shape = "cylinder"
-    diameter = 1.0
-    x = { from = "center" }
-    y = { from = "center" }
-    top = {}
-
-Its keys: diameter, x, y, top
-
-Reads as:
-
-Cylinder {
-    diameter: 1.0,
-    x: Center,
-    y: Center,
-    top: Height {
-        reference: StockTop,
-        offset: 0.0,
-    },
-}
-
-## fixture shape model
-
-The file:
-
-    shape = "model"
-    model = "m"
-
-Its keys: model
-
-Reads as:
-
-Model {
-    model: "m",
-}
-
-## fixture place center
-
-The file:
-
-    from = "center"
-
-Its keys: (none)
-
-Reads as:
-
-Center
-
-## fixture place min
-
-The file:
-
-    from = "min"
-    offset = 0.0
-
-Its keys: offset
-
-Reads as:
-
-Min {
-    offset: 0.0,
-}
-
-## fixture place max
-
-The file:
-
-    from = "max"
-    offset = 0.0
-
-Its keys: offset
-
-Reads as:
-
-Max {
-    offset: 0.0,
-}
-
-## fixture place at
-
-The file:
-
-    from = "at"
-    coordinate = 0.0
-
-Its keys: coordinate
-
-Reads as:
-
-At {
-    coordinate: 0.0,
 }
 
 ## work zero model-origin
@@ -1643,8 +1498,6 @@ Adaptive2d {
 - stock kind: around-models, fixed-box, arranged
 - fixed box place: center, min, max, at
 - work zero: model-origin, box-point, point
-- fixture shape: box, cylinder, model
-- fixture place: center, min, max, at
 - CutDirection: both-ways, climb, conventional
 - PassOrder: outside-in, inside-out
 - ContourOrder: by-depth, by-area

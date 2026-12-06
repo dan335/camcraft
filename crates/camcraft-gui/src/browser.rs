@@ -633,9 +633,7 @@ fn outputs(
                         output_dot(ui, &d.output_state(&name));
                         let r = row(ui, d, Selection::Output(name.clone()), &name, edits);
                         r.context_menu(|ui| output_menu(ui, d, &name, edits, actions));
-                        if let Some(m) = &o.machine {
-                            beside(ui, m);
-                        }
+                        beside(ui, &o.machine);
                     },
                     |ui| {
                         for s in &o.setups {

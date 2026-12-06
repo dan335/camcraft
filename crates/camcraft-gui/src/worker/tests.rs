@@ -81,7 +81,8 @@ fn a_run_through_the_worker_matches_the_session_directly() {
         Request::Run {
             job: Box::new(job.clone()),
             setup: 0,
-            machine: None,
+            // Its NC program's, which it is posted for.
+            machine: job.first_machine(0).map(str::to_string),
             models: models.clone(),
             arrangement: Arc::new(camcraft_core::arrange::Arrangement::default()),
             plans: Vec::new(),

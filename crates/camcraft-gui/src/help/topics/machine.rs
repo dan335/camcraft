@@ -4,6 +4,8 @@
 topics! {
     NAME: "Name",
         "What the machine is called. Every job it is chosen for follows it, whatever it is called here later.";
+    POST: "Post",
+        "The controller that drives it, which its programs are written for. File… loads a machine profile of your own, kept best beside the library.";
     DESCRIPTION: "Description",
         "What the machine is, for you: its make, its size, its spindle.";
     SPINDLE: "Spindle",

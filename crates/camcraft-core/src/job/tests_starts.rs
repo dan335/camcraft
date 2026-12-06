@@ -8,7 +8,7 @@ use super::*;
 fn job_of(setups: &[(&str, Option<&str>)]) -> Job {
     let mut text = String::from(
         r#"
-version = 2
+version = 3
 
 [tools.t]
 kind = "flat"

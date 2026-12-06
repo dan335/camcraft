@@ -5,7 +5,7 @@ use super::*;
 /// A parallel finish that avoids the model but for one face it machines,
 /// with more stock left on it, and keeps a millimetre above another.
 const GROUPED: &str = r#"
-version = 2
+version = 3
 tolerance = 0.02
 
 [tools.ball]

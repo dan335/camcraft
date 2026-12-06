@@ -1,19 +1,21 @@
 //! An NC program's panel ([decision 0075]): what is a machine's, kept apart
-//! from what is cut. Its name; its post, machine, folder and programs, and
-//! whether it posts by itself; and the setups it writes, each ticked or not,
-//! with its work offset, file name and operations. Above them, where it
-//! stands, a Post button, disabled with the reason where it cannot be
-//! written, and Show in folder.
+//! from what is cut. Its name; its machine, folder and programs, and whether
+//! it posts by itself; and the setups it writes, each ticked or not, with its
+//! work offset, file name and operations. Above them, where it stands, a Post
+//! button, disabled with the reason where it cannot be written, and Show in
+//! folder.
 //!
 //! The machine is chosen here, not edited: it is edited in the machine
-//! library, which the job's copy follows ([decision 0077]). Under the
+//! library, which the job's copy follows ([decision 0077]), its post with it,
+//! which is the machine's ([decision 0081]) and shown beside it. Under the
 //! Machine row, where it stands against the library, with a way there, or,
 //! for one not in it, a way to add it.
 //!
 //! [decision 0075]: ../../../../docs/decisions/0075-nc-programs.md
 //! [decision 0077]: ../../../../docs/decisions/0077-jobs-follow-their-libraries.md
+//! [decision 0081]: ../../../../docs/decisions/0081-the-post-is-the-machines.md
 
-use camcraft_core::job::{DEFAULT_POST, Files, NcProgram, OutputSetup, file_safe, is_file_name};
+use camcraft_core::job::{Files, NcProgram, OutputSetup, file_safe, is_file_name};
 use camcraft_session::library::follow::{Libraries, Standing};
 use eframe::egui;
 
@@ -26,12 +28,12 @@ use crate::ui::file_manager;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Size, Variant, form, hint};
 
-/// What an NC program that says nothing but its name, `name`, writing
-/// `setups`, is, as the app makes one: what each setting shows as changed
-/// from, and goes back to, a file name typed going back to the setup's own.
-/// Which setups it writes, and which of their operations, are chosen, not
-/// set; nor is what was posted.
-fn new_one(name: &str, setups: &[OutputSetup]) -> NcProgram {
+/// What an NC program that says nothing but its name, `name`, and its
+/// machine, `machine`, writing `setups`, is, as the app makes one: what each
+/// setting shows as changed from, and goes back to, a file name typed going
+/// back to the setup's own. Its machine, which setups it writes, and which of
+/// their operations, are chosen, not set; nor is what was posted.
+fn new_one(name: &str, machine: &str, setups: &[OutputSetup]) -> NcProgram {
     NcProgram {
         files: Files::PerSetup,
         setups: setups
@@ -42,7 +44,7 @@ fn new_one(name: &str, setups: &[OutputSetup]) -> NcProgram {
                 ..OutputSetup::new(s.name.clone())
             })
             .collect(),
-        ..NcProgram::new(name, DEFAULT_POST)
+        ..NcProgram::new(name, machine)
     }
 }
 
@@ -87,35 +89,31 @@ pub(super) fn show(
         })
         .collect();
     let beside = doc.path.is_some();
-    // Where its machine stands against the machine library.
-    let standing = doc
+    // Where its machine stands against the machine library, and its post.
+    let standing = doc.output(name).and_then(|o| {
+        let m = doc.job.machines.get(&o.machine)?;
+        Some((o.machine.clone(), libraries.machine_standing(m)))
+    });
+    let post = doc
         .output(name)
-        .and_then(|o| o.machine.clone())
-        .and_then(|n| {
-            let m = doc.job.machines.get(&n)?;
-            Some((n, libraries.machine_standing(m)))
-        });
+        .and_then(|o| doc.job.post_of(o).ok())
+        .map(str::to_string);
     let Some(o) = doc.output_mut(name) else {
         return;
     };
-    let def = new_one(name, &o.setups);
+    let def = new_one(name, &o.machine, &o.setups);
     let mut d = Defaults::of(&*o, &def);
     let mut chosen = None;
     form(ui, "output", |ui| {
-        d.row(ui, &topics::POST, "post", |ui| {
-            let builtin: Vec<String> = camcraft_session::builtin_posts()
-                .map(str::to_string)
-                .collect();
-            widgets::select(ui, "post", &mut o.post, &builtin, String::clone);
-            if widgets::button(ui, Variant::Secondary, Size::Sm, None, "File…")
-                .on_hover_text("a machine profile of your own")
-                .clicked()
-            {
-                actions.push(PropAction::ProfileFile(name.to_string()));
-            }
-        });
         d.row(ui, &topics::MACHINE, "machine", |ui| {
-            chosen = machine_select(ui, o.machine.as_deref(), &job_machines, libraries);
+            chosen = machine_select(ui, &o.machine, &job_machines, libraries);
+        });
+        d.row(ui, &topics::POST, "post", |ui| {
+            match &post {
+                Some(p) => ui.label(widgets::mono(p, theme::TEXT_SM)),
+                None => ui.label(widgets::hint_text("its machine is not in the job")),
+            }
+            .on_hover_text("its machine's: change it in the machine library");
         });
         d.row(ui, &topics::FOLDER, "folder", |ui| {
             if widgets::button(ui, Variant::Secondary, Size::Sm, None, "Choose…").clicked() {
@@ -206,8 +204,7 @@ pub(super) fn show(
     // A machine of the library or the System ones is put into the job by
     // the app, which gives it an id to follow where it has none.
     let machine = match chosen {
-        Some(MachineChoice::NotSaid) => Some(None),
-        Some(MachineChoice::Job(own)) => Some(Some(own)),
+        Some(MachineChoice::Job(own)) => Some(own),
         Some(MachineChoice::Library(which)) => {
             actions.push(PropAction::UseMachine(name.to_string(), which));
             None
