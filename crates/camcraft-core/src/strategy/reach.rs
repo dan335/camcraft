@@ -38,6 +38,7 @@
 //! [`ON_AREA`](camcraft_geom::shadow::ON_AREA) of the shadow counts as on it.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use camcraft_geom::contour::{Region, RegionError};
 use camcraft_geom::mesh::TriMesh;
@@ -139,6 +140,66 @@ pub struct PieceReach<'m> {
     against: Vec<Against<'m>>,
     band_step: f64,
     arc_tolerance: f64,
+    /// Which meshes took something out of where a strategy would have gone,
+    /// by their place, where it is asked to keep count
+    /// ([`PieceReach::logging_to`]).
+    met: Option<Arc<[AtomicBool]>>,
+}
+
+/// Where the tool may not be at one level for the setup's fixtures: all of
+/// them together, and each, by its place in the setup's order
+/// ([`PieceReach::at_levels`]). Taken out of a strategy's room
+/// ([`FixturesAt::outside`]), it marks each fixture whose own region took
+/// something out of it, where its reach keeps count.
+#[derive(Debug, Clone)]
+pub struct FixturesAt {
+    all: Region,
+    each: Vec<(usize, Region)>,
+    met: Option<Arc<[AtomicBool]>>,
+}
+
+impl FixturesAt {
+    /// Where the tool may not be for any of them.
+    pub fn region(&self) -> &Region {
+        &self.all
+    }
+
+    /// What of `room` lies outside every fixture's region ([`outside`]),
+    /// marking each fixture whose own region takes something of it.
+    pub fn outside(&self, room: &Region) -> Result<Region, RegionError> {
+        self.mark(room)?;
+        outside(room, &self.all)
+    }
+
+    /// Marks each fixture whose own region takes something of `room`, where
+    /// its reach keeps count: what a strategy that takes the region out of
+    /// its room another way asks.
+    pub fn mark(&self, room: &Region) -> Result<(), RegionError> {
+        let Some(met) = &self.met else {
+            return Ok(());
+        };
+        for (i, region) in &self.each {
+            let Some(flag) = met.get(*i) else {
+                continue;
+            };
+            if !flag.load(Ordering::Relaxed) && takes_from(room, region)? {
+                flag.store(true, Ordering::Relaxed);
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Whether `kept` takes anything of `room` worth a mark: more than a square
+/// micron where they overlap.
+fn takes_from(room: &Region, kept: &Region) -> Result<bool, RegionError> {
+    let near = match (room.bounds(), kept.bounds()) {
+        (Some((alo, ahi)), Some((blo, bhi))) => {
+            alo.x <= bhi.x && blo.x <= ahi.x && alo.y <= bhi.y && blo.y <= ahi.y
+        }
+        _ => false,
+    };
+    Ok(near && room.intersection(kept)?.area() > 1.0e-6)
 }
 
 impl<'m> PieceReach<'m> {
@@ -181,7 +242,16 @@ impl<'m> PieceReach<'m> {
             against,
             band_step,
             arc_tolerance,
+            met: None,
         })
+    }
+
+    /// Kept count of in `met`, a flag for each mesh, by its place: each is
+    /// set where that mesh's region took something out of a strategy's room
+    /// ([`FixturesAt::outside`]).
+    pub fn logging_to(mut self, met: Arc<[AtomicBool]>) -> Self {
+        self.met = Some(met);
+        self
     }
 
     /// Where the tool's tip may not be at level `z`.
@@ -192,6 +262,44 @@ impl<'m> PieceReach<'m> {
     /// Where the tool's tip may not be at each of `levels`, in their order.
     pub fn forbidden_all(&mut self, levels: &[f64]) -> Result<Vec<Region>, ReachError> {
         forbidden_all_of(&mut self.against, levels, self.arc_tolerance)
+    }
+
+    /// Where the tool's tip may not be at each of `levels`, in their order,
+    /// for all the meshes together, the region [`forbidden_all`] gives, and
+    /// for each.
+    ///
+    /// [`forbidden_all`]: Self::forbidden_all
+    pub fn at_levels(&mut self, levels: &[f64]) -> Result<Vec<FixturesAt>, ReachError> {
+        let arc = self.arc_tolerance;
+        let each = self
+            .against
+            .iter_mut()
+            .map(|a| a.forbidden_all(levels, arc))
+            .collect::<Result<Vec<Vec<Region>>, ReachError>>()?;
+        let met = self.met.clone();
+        // Each level's, the meshes' in their order, so the unions are the
+        // same on any number of cores.
+        (0..levels.len())
+            .into_par_iter()
+            .map(|i| {
+                let at: Vec<(usize, Region)> = each
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(k, r)| Some((k, r.get(i)?.clone())))
+                    .collect();
+                let all = match at.as_slice() {
+                    [(_, one)] => one.clone(),
+                    many => Region::union_all(
+                        &many.iter().map(|(_, r)| r.clone()).collect::<Vec<_>>(),
+                    )?,
+                };
+                Ok(FixturesAt {
+                    all,
+                    each: at,
+                    met: met.clone(),
+                })
+            })
+            .collect()
     }
 
     /// The most the region may overstate the true one by: its bands, and the
@@ -275,10 +383,10 @@ impl<'m> LevelReach<'m> {
 
     /// Where the tool tip may not be at each of `levels`, in their order, for
     /// the setup's fixtures: `None` where it keeps out of none.
-    pub fn fixtures_all(&mut self, levels: &[f64]) -> Result<Option<Vec<Region>>, ReachError> {
+    pub fn fixtures_all(&mut self, levels: &[f64]) -> Result<Option<Vec<FixturesAt>>, ReachError> {
         self.fixtures
             .as_mut()
-            .map(|f| f.forbidden_all(levels))
+            .map(|f| f.at_levels(levels))
             .transpose()
     }
 

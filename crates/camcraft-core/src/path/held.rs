@@ -223,6 +223,46 @@ pub(crate) fn cut_out(
     step: f64,
     tolerance: f64,
 ) -> Result<(Toolpath, Kept), ToolpathError> {
+    cut_out_by(path, &out, &mut |at: DVec3, m: &Move, was_out: bool| {
+        let looked: Vec<(DVec3, bool)> = looked_along(at, m, step, tolerance)
+            .into_iter()
+            .map(|p| (p, out(p)))
+            .collect();
+        if !was_out && looked.iter().all(|l| !l.1) {
+            return None;
+        }
+        // Where it changes, to within the tolerance: a point that is kept,
+        // ending the stretch before it.
+        let mut was = (at, was_out);
+        let mut stretches = Vec::with_capacity(looked.len());
+        for (p, over) in looked {
+            if was.1 != over {
+                stretches.push((edge_between(was.0, p, &out, tolerance, was.1), was.1));
+            }
+            stretches.push((p, over));
+            was = (p, over);
+        }
+        Some(stretches)
+    })
+}
+
+/// What of a move is cut out, as [`cut_out_by`] asks it, from where it
+/// starts, of the move, and whether the stretch before it was cut out:
+/// `None` where it is all kept and that one was not, else its stretches in
+/// order, each where it ends and whether it is cut out; a stretch kept is
+/// cut straight.
+type Stretches<'a> = dyn FnMut(DVec3, &Move, bool) -> Option<Vec<(DVec3, bool)>> + 'a;
+
+/// `path`, a strategy's passes each a [`MoveRole::Link`] to its start and then
+/// its cuts, with what `stretches` says of each move cut out, a pass that
+/// starts where `starts_out` holds starting cut out, and the pieces either
+/// side passes of their own, for the linker to join round, told what
+/// [`cut_out`] tells them.
+fn cut_out_by(
+    path: &Toolpath,
+    starts_out: &dyn Fn(DVec3) -> bool,
+    split_of: &mut Stretches<'_>,
+) -> Result<(Toolpath, Kept), ToolpathError> {
     let mut made = Out::default();
     let mut kept = Kept::default();
     for told in path.pass_list() {
@@ -247,7 +287,7 @@ pub(crate) fn cut_out(
             starts_clear: None,
             ..told.facts
         };
-        let starts_kept = !out(first.to);
+        let starts_kept = !starts_out(first.to);
         let mut was = (first.to, !starts_kept);
         if was.1 {
             kept.first.get_or_insert(first.to);
@@ -256,32 +296,23 @@ pub(crate) fn cut_out(
             made.start(first.to, first.feed);
         }
         for (at, m) in starting_at(first.to, rest) {
-            let looked: Vec<(DVec3, bool)> = looked_along(at, m, step, tolerance)
-                .into_iter()
-                .map(|p| (p, out(p)))
-                .collect();
-            if !was.1 && looked.iter().all(|l| !l.1) {
+            let Some(split) = split_of(at, m, was.1) else {
                 // Kept all the way: as it is, where there is a pass to go on.
                 made.push(m);
                 was = (m.to, false);
                 continue;
-            }
-            for (p, over) in looked {
+            };
+            for (p, over) in split {
                 if over {
                     kept.first.get_or_insert(p);
-                }
-                if was.1 != over {
-                    // Where it changes, to within the tolerance.
-                    let edge = edge_between(was.0, p, &out, tolerance, was.1);
-                    if was.1 {
-                        made.start(edge, m.feed);
-                    } else {
+                    if !was.1 {
                         kept.stretches += 1;
-                        made.cut(edge, m);
                         made.close();
                     }
-                }
-                if !over {
+                } else {
+                    if was.1 {
+                        made.start(was.0, m.feed);
+                    }
                     made.cut(p, m);
                 }
                 was = (p, over);
@@ -302,6 +333,101 @@ pub(crate) fn cut_out(
     }
     kept.after = made.count();
     Ok((made.into_path()?, kept))
+}
+
+/// `path`, a strategy's passes each a [`MoveRole::Link`] to its start and then
+/// its cuts, with what of them would bring the tool within a fixture's
+/// clearance cut out, as `held` holds the tool over the setup's fixtures
+/// ([`Fixtures::held`](crate::fixtures::Fixtures::held)), and the pieces
+/// either side passes of their own, for the linker to join round, told what
+/// [`cut_out`] tells them ([decision 0080]); and how long a stretch was cut
+/// out for each fixture, by its place in the setup's order, in millimetres.
+///
+/// Every move kept is shown clear by the same question the check of the
+/// fixtures asks (CC117), exactly: a move clear all the way is kept as it
+/// is; one that is not is taken as chords within `tolerance`, looked at no
+/// further apart than `step`, and where it changes from clear to not it is
+/// halved until a stretch shown clear ends no more than `tolerance` from
+/// one that is not. Between two places in a clearance it is taken to be in
+/// all the way. With nothing cut out, it is `path` itself.
+///
+/// [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
+pub(crate) fn clear_of_fixtures(
+    path: &Toolpath,
+    held: &crate::fixtures::Held<'_>,
+    step: f64,
+    tolerance: f64,
+) -> Result<(Toolpath, Kept, Vec<f64>), ToolpathError> {
+    let step = step.max(tolerance);
+    let mut lengths = vec![0.0; held.fixtures().len()];
+    let inside = |p: DVec3| held.inside_at(p).is_some();
+    let (made, kept) = cut_out_by(path, &inside, &mut |at: DVec3, m: &Move, was_out: bool| {
+        if !was_out && held.keeps_out(at, m) {
+            return None;
+        }
+        let mut split = Vec::new();
+        let mut from = (at, inside(at));
+        for to in m.chords(at, tolerance) {
+            let n = camcraft_geom::steps::bounded_count((from.0.distance(to) / step).ceil());
+            for k in 1..=n {
+                let p = from.0.lerp(to, f64::from(k) / f64::from(n));
+                let here = (p, inside(p));
+                sides_of(held, from, here, tolerance, &mut split);
+                from = here;
+            }
+        }
+        for (a, b) in std::iter::once(at)
+            .chain(split.iter().map(|s| s.0))
+            .zip(&split)
+        {
+            if b.1 {
+                let line = Move {
+                    to: b.0,
+                    kind: MoveKind::Linear,
+                    ..*m
+                };
+                let which = held.along(a, &line).or_else(|| held.inside_at(b.0));
+                if let Some(l) = which.and_then(|w| lengths.get_mut(w.fixture)) {
+                    *l += a.distance(b.0);
+                }
+            }
+        }
+        Some(split)
+    })?;
+    if kept.stretches == 0 {
+        return Ok((path.clone(), kept, lengths));
+    }
+    Ok((made, kept, lengths))
+}
+
+/// The straight stretch from `a` to `b`, each a place and whether the tool
+/// there is in a clearance, as stretches each kept or cut out (the
+/// [`Stretches`] a move gives): in at both ends, cut out all the way; out at
+/// both and shown clear between, kept; otherwise halved, until what is not
+/// shown clear is no longer than `tolerance` and is cut out.
+fn sides_of(
+    held: &crate::fixtures::Held<'_>,
+    a: (DVec3, bool),
+    b: (DVec3, bool),
+    tolerance: f64,
+    split: &mut Vec<(DVec3, bool)>,
+) {
+    if a.1 && b.1 {
+        split.push((b.0, true));
+        return;
+    }
+    if !a.1 && !b.1 && held.clear(a.0, b.0) {
+        split.push((b.0, false));
+        return;
+    }
+    if a.0.distance(b.0) <= tolerance {
+        split.push((b.0, true));
+        return;
+    }
+    let mid = a.0.lerp(b.0, 0.5);
+    let mid = (mid, held.inside_at(mid).is_some());
+    sides_of(held, a, mid, tolerance, split);
+    sides_of(held, mid, b, tolerance, split);
 }
 
 /// `path`'s passes lifted by `lift` where it is more than nothing, as

@@ -226,6 +226,51 @@ pub struct OperationResult {
     /// ([`crate::load`]): what the chip each tooth takes is worked out from.
     /// `None` where it was not cut.
     pub engagement: Option<Arc<Engagement>>,
+    /// What the setup's fixtures made it leave ([decision 0080]): one for
+    /// each fixture that did, in the setup's order; none where none did.
+    ///
+    /// [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
+    pub fixtures: Vec<LeftBy>,
+}
+
+/// What one of a setup's fixtures made an operation leave
+/// ([decision 0080]): the material itself stands in the simulation.
+///
+/// [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LeftBy {
+    /// Which fixture, by its place in the setup's order.
+    pub fixture: usize,
+    /// Its name.
+    pub name: String,
+    /// Whether a clearing went round it: its region at a level took
+    /// something out of where the clearing would have gone.
+    pub went_round: bool,
+    /// How long a stretch of passes was cut out where they would have
+    /// brought the tool within its clearance, in millimetres.
+    pub left_out: f64,
+    /// The features it kept from being cut, each not cut at all.
+    pub skipped: Vec<Skipped>,
+}
+
+impl LeftBy {
+    /// Whether it made the operation leave anything.
+    pub fn left_anything(&self) -> bool {
+        self.went_round || self.left_out > 0.0 || !self.skipped.is_empty()
+    }
+}
+
+/// A feature a fixture kept an operation from cutting whole, so not cut at
+/// all: a hole, a round wall, a slot, a shape engraved or a chamfer round a
+/// hole.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Skipped {
+    /// What it is, in words: `"hole"`, `"round wall"`, `"boss"`, `"slot"`,
+    /// `"shape"` or `"chamfer round a hole"`.
+    pub what: &'static str,
+    /// Where it is, seen from above: a hole's or a round wall's axis, where
+    /// a slot, a shape or a chamfer starts.
+    pub at: [f64; 2],
 }
 
 /// A move where a part of the tool that does not cut met the material.
