@@ -584,6 +584,34 @@ fn renames_carry_every_reference() {
     doc.job.check_setup(0).unwrap();
 }
 
+/// A setup renamed is renamed wherever a setup starts from it; removed, the
+/// setups that started from it start from fresh blocks, and the log says
+/// which; one undo puts the start back.
+#[test]
+fn a_start_follows_its_setup() {
+    let mut doc = example();
+    let bottom = doc.duplicate_setup("top").unwrap();
+    doc.setup_mut(&bottom).unwrap().starts_from = Some("top".into());
+    doc.rename_setup("top", "front").unwrap();
+    assert_eq!(
+        doc.setup(&bottom).unwrap().starts_from.as_deref(),
+        Some("front")
+    );
+    doc.job.validate().unwrap();
+
+    let said = format!(
+        "Removed setup 'front': setup '{bottom}' started from it, and starts from fresh blocks now."
+    );
+    let after = removed_then_undone(&mut doc, |d| d.remove_setup("front"), &said);
+    assert_eq!(after.setups.len(), 1);
+    assert_eq!(after.setups[0].starts_from, None);
+    after.check_setup(0).unwrap();
+    assert_eq!(
+        doc.setup(&bottom).unwrap().starts_from.as_deref(),
+        Some("front")
+    );
+}
+
 /// A stock's copy is the same block under a free name, after it, shown, and
 /// used by nothing, so it can be changed or removed on its own.
 #[test]

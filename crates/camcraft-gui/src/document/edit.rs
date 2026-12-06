@@ -476,10 +476,27 @@ impl Document {
         Ok(())
     }
 
-    /// Remove a setup and what it ran.
+    /// Remove a setup and what it ran, taking it out of everything that names
+    /// it ([`camcraft_core::job::Job::remove_setup`]), in one edit that one
+    /// undo puts back whole, and say in the log which setups started from it.
     pub fn remove_setup(&mut self, name: &str) {
-        self.job.setups.retain(|s| s.name != name);
-        self.job.remove_setup_refs(name);
+        let Some(started) = self.job.remove_setup(name) else {
+            return;
+        };
+        if let Some(those) = listed("setup", &started) {
+            let starts = if started.len() == 1 {
+                "starts"
+            } else {
+                "start"
+            };
+            self.note(
+                Level::Info,
+                format!(
+                    "Removed setup '{name}': {those} started from it, and {starts} from fresh \
+                     blocks now."
+                ),
+            );
+        }
         self.setups.remove(name);
         if self.active.as_deref() == Some(name) {
             self.active = self.job.setups.first().map(|s| s.name.clone());

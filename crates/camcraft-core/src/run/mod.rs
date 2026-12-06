@@ -332,6 +332,10 @@ const PLANNING: f64 = 0.85;
 ///
 /// Stopped from an operation on (`control`), the run ends there with
 /// [`RunError::Stopped`]: every operation before it was made, and told.
+///
+/// A setup that starts from what another left ([`Setup::starts_from`]) is
+/// refused with [`RunError::StartNotMade`]: it is never run from fresh
+/// blocks.
 #[allow(clippy::too_many_arguments)]
 pub fn run_prepared_planned(
     job: &Job,
@@ -345,6 +349,12 @@ pub fn run_prepared_planned(
     progress: &mut dyn FnMut(Progress<'_>),
 ) -> Result<SetupResult, RunError> {
     let setup = job.setups.get(index).ok_or(JobError::NoSetups)?;
+    if let Some(from) = &setup.starts_from {
+        return Err(RunError::StartNotMade {
+            setup: setup.name.clone(),
+            from: from.clone(),
+        });
+    }
     let all = prepared.stock_bounds();
     let lo = all.min.truncate();
     let hi = all.max.truncate();

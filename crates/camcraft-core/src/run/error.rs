@@ -28,6 +28,17 @@ pub enum RunError {
     /// The job was not valid.
     #[error(transparent)]
     Job(#[from] JobError),
+    /// A setup that starts from what another left
+    /// ([`Setup::starts_from`](crate::job::Setup::starts_from)) was given
+    /// nothing to start from: run from fresh blocks, it would be planned and
+    /// checked against material the other already took away.
+    #[error("setup '{setup}' starts from what '{from}' left, and was given none")]
+    StartNotMade {
+        /// The setup.
+        setup: String,
+        /// The setup it starts from.
+        from: String,
+    },
     /// The setup's models and stock could not be laid out.
     #[error(transparent)]
     Prepare(#[from] PrepareError),

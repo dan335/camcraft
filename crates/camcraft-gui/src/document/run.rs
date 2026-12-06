@@ -479,6 +479,7 @@ fn same_but_operations(a: &Setup, b: &Setup) -> bool {
         name,
         models,
         stocks,
+        starts_from,
         orientation,
         origin,
         // What they come to is in the origin, compared.
@@ -488,6 +489,7 @@ fn same_but_operations(a: &Setup, b: &Setup) -> bool {
     *name == b.name
         && *models == b.models
         && *stocks == b.stocks
+        && *starts_from == b.starts_from
         && *orientation == b.orientation
         && *origin == b.origin
 }

@@ -218,8 +218,10 @@ Roughly in the order they matter:
    ([decision 0079](docs/decisions/0079-material-beneath-the-top.md)). The
    material holds what lies beneath its tops and the sweep cuts through it
    (stage 1); the simulator builds a later setup's start from the setups
-   before it, on a grid laid on the earlier one's (stage 2); next, a run
-   building it, and the `starts_from` setting that asks for it.
+   before it, on a grid laid on the earlier one's (stage 2); a setup's
+   `starts_from` setting is read and checked, and the order setups must run
+   in worked out from it (stage 3a), though a run still refuses a setup that
+   sets it; next, the run that gives such a setup its carried start.
 13. **Exact slicing of the offset surface** for Z-level work
    ([decision 0003](docs/decisions/0003-grids-only-for-stock.md)).
 14. **Exact shapes from the B-rep**, rather than fitted to the tessellation's
