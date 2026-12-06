@@ -1505,7 +1505,7 @@ fn fixtures_kept(
         Level::Fail,
         "CC117",
         format!(
-            "the tool comes within a fixture's clearance on {} move(s), first {}",
+            "the tool comes within a fixture's clearance on {} move(s), first that of {}",
             thousands(u64::try_from(inside.len()).unwrap_or(u64::MAX)),
             name(at.fixture)
         ),
@@ -2079,7 +2079,7 @@ mod tests {
             &high,
         );
         assert_eq!(on.level, Level::Fail, "{on:?}");
-        assert!(on.message.ends_with("first 'clamp'"), "{on:?}");
+        assert!(on.message.ends_with("first that of 'clamp'"), "{on:?}");
         assert!(on.detail.contains("clearance of 'clamp' at X"), "{on:?}");
         assert!(on.at_move.is_some_and(|i| i > 0), "{on:?}");
     }

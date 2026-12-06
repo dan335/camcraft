@@ -487,6 +487,27 @@ impl App {
             .is_some_and(crate::stock::live::LiveStock::settled)
     }
 
+    /// Open or close the Checks window, as the View menu does. Only the
+    /// snapshot harness asks.
+    pub fn checks_for_snapshot(&mut self, open: bool) {
+        self.checks_open = open;
+    }
+
+    /// Go to the first finding of check `code` at a move, as its "go there"
+    /// does: the playhead there and the view brought in on it. Which
+    /// operation's, where one was found. Only the snapshot harness asks.
+    pub fn go_to_check_for_snapshot(&mut self, code: &str) -> Option<usize> {
+        let state = self.state_for_snapshot()?;
+        let ran = state.ran.as_ref()?;
+        let (op, segment) = ran.ran.checks.groups.iter().find_map(|g| {
+            let f = g.findings.iter().find(|f| f.code == code)?;
+            Some((g.op?, playback::finding_segment(&ran.scene, g.op, f)?))
+        })?;
+        let (at, around) = playback::go_to_move(state, segment)?;
+        self.viewport.focus(at, around);
+        Some(op)
+    }
+
     /// Go to the deepest steep descent, as clicking it would. Only the snapshot
     /// harness asks.
     pub fn jump_to_deepest_for_snapshot(&mut self) -> Option<f64> {
@@ -510,7 +531,6 @@ impl App {
     /// worker has rendered the programs. Only the snapshot harness asks.
     pub fn fail_a_check_and_post_for_snapshot(&mut self, dir: &Path) {
         use camcraft_session::checks::Level as CheckLevel;
-        let id = self.doc().map(|d| d.id);
         if let Some(ran) = self.state_for_snapshot().and_then(|s| s.ran.as_mut()) {
             let len = ran
                 .ran
@@ -532,6 +552,15 @@ impl App {
             }
             ran.marks = crate::playback::transport::marks(&ran.ran, &ran.scene);
         }
+        self.post_for_snapshot(dir);
+    }
+
+    /// Post every NC program of the showing job, each writing into `dir`,
+    /// waiting for the worker to render them: the programs written, or the
+    /// prompt that asks before posting a setup that did not pass its checks.
+    /// Only the snapshot harness asks.
+    pub fn post_for_snapshot(&mut self, dir: &Path) {
+        let id = self.doc().map(|d| d.id);
         if let Some(id) = id {
             // The worker only wakes the window with it; the harness steps it.
             let ctx = egui::Context::default();
