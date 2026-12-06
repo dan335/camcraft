@@ -2,7 +2,9 @@
 struct Grid {
     // The texture's cell (0, 0) in X and Y, cell size, floor.
     origin_pitch_floor: vec4<f32>,
-    // Cells the textures hold across and down, levels in the height pyramid.
+    // Cells the textures hold across and down, levels in the height pyramid,
+    // and what lies beneath the tops: 0 nothing, the material solid from each
+    // top to the floor; bit 0 bottoms; bit 1 voids too.
     size: vec4<u32>,
     // Top of the material, the step that makes a wall.
     top_wall: vec4<f32>,
@@ -20,6 +22,23 @@ struct Grid {
 @group(1) @binding(2) var codes: texture_2d<u32>;
 // How much sky each cell sees: see `stock/stock_ao.rs`.
 @group(1) @binding(3) var sky: texture_2d<f32>;
+// What lies beneath the tops (see `stock/beneath.rs`): each column's bottom,
+// its mips the lowest of the squares under them; and its two lowest voids,
+// (lo, hi, lo, hi), its mips the voids every column of a square holds. One
+// texel each, and never read, where the grid says there are none.
+@group(1) @binding(4) var bottoms: texture_2d<f32>;
+@group(1) @binding(5) var voids: texture_2d<f32>;
+
+// Steps a ray may take.
+const STEPS: i32 = 1024;
+// No void, at both ends: `stock/beneath.rs`'s `NONE`.
+const NONE: f32 = 3.0e38;
+// What a ray meets beneath the tops (`stock/beneath/trace.rs`'s `Face`).
+const TOP: u32 = 0u;
+const WALL: u32 = 1u;
+const BOTTOM: u32 = 2u;
+const VOID_FLOOR: u32 = 3u;
+const VOID_CEILING: u32 = 4u;
 
 // How much a cell's occlusion darkens it: some light still comes in from the
 // side a pocket's walls do not block, and a wall-to-wall black reads as a hole.
@@ -149,6 +168,270 @@ fn wall_normal(c: vec2<i32>, z: f32, fallback: vec3<f32>) -> vec3<f32> {
     return vec3<f32>(normalize(away), 0.0);
 }
 
+// Whether the tile holds voids.
+fn has_voids() -> bool {
+    return (g.size.w & 2u) != 0u;
+}
+
+// A cell's pieces of material: each from `a` up to `b`, none where `a` is not
+// under `b`. Its bottom up to its top, less its voids; nothing outside the
+// tile's cells.
+struct Column {
+    a: vec3<f32>,
+    b: vec3<f32>,
+};
+
+fn column(c: vec2<i32>) -> Column {
+    let top = height(c);
+    var bottom = g.origin_pitch_floor.w;
+    var v = vec4<f32>(NONE);
+    if (c.x >= 0 && c.y >= 0 && c.x < i32(g.size.x) && c.y < i32(g.size.y)) {
+        bottom = textureLoad(bottoms, c, 0).r;
+        if (has_voids()) { v = textureLoad(voids, c, 0); }
+    }
+    return Column(vec3<f32>(bottom, v.y, v.w), vec3<f32>(min(v.x, top), min(v.z, top), top));
+}
+
+// Whether there is material in cell `c` at height `z`.
+fn solid_at(c: vec2<i32>, z: f32) -> bool {
+    let col = column(c);
+    for (var k = 0; k < 3; k++) {
+        if (col.a[k] < col.b[k] && col.a[k] <= z && z <= col.b[k]) { return true; }
+    }
+    return false;
+}
+
+// A wall's facing beneath the tops, as `wall_normal` finds it, from which of
+// the cells round it have no material at its height.
+fn open_normal(c: vec2<i32>, z: f32, fallback: vec3<f32>) -> vec3<f32> {
+    var away = vec2<f32>(0.0);
+    for (var dy = -3; dy <= 3; dy++) {
+        for (var dx = -3; dx <= 3; dx++) {
+            let d = vec2<f32>(f32(dx), f32(dy));
+            let r2 = dot(d, d);
+            if (r2 == 0.0 || r2 > 10.0) { continue; }
+            if (!solid_at(c + vec2<i32>(dx, dy), z)) {
+                away += d / r2;
+            }
+        }
+    }
+    if (dot(away, away) < 1e-6) { return fallback; }
+    return vec3<f32>(normalize(away), 0.0);
+}
+
+// A cell's bottom, or the floor outside the tile.
+fn bottom_of(c: vec2<i32>) -> f32 {
+    if (c.x < 0 || c.y < 0 || c.x >= i32(g.size.x) || c.y >= i32(g.size.y)) {
+        return g.origin_pitch_floor.w;
+    }
+    return textureLoad(bottoms, c, 0).r;
+}
+
+// A neighbour's bottom for the slope, or this cell's own across a wall.
+fn joined_bottom(own: f32, c: vec2<i32>) -> f32 {
+    let b = bottom_of(c);
+    return select(own, b, abs(b - own) < g.top_wall.y);
+}
+
+// The underside's slope at a cell, facing down, as `smooth_normal` the top's.
+fn bottom_normal(c: vec2<i32>) -> vec3<f32> {
+    let own = bottom_of(c);
+    let p = g.origin_pitch_floor.z;
+    let dx = (joined_bottom(own, c + vec2<i32>(1, 0)) - joined_bottom(own, c - vec2<i32>(1, 0))) / (2.0 * p);
+    let dy = (joined_bottom(own, c + vec2<i32>(0, 1)) - joined_bottom(own, c - vec2<i32>(0, 1))) / (2.0 * p);
+    return normalize(vec3<f32>(dx, dy, -1.0));
+}
+
+// Where a ray stops beneath the tops: how far along it, the cell, which way
+// the face it met faces along an axis, and what it met.
+struct Trace {
+    found: bool,
+    t: f32,
+    cell: vec2<i32>,
+    n: vec3<f32>,
+    kind: u32,
+};
+
+// The first of cell `c`'s material the ray meets between `p`, at `t`, where it
+// came in by the face `n`, and the height `z_end` where it leaves the cell.
+fn meet(c: vec2<i32>, p: vec3<f32>, z_end: f32, t: f32, rd: vec3<f32>, n: vec3<f32>) -> Trace {
+    let col = column(c);
+    let top = height(c);
+    var out = Trace(false, 1e30, c, n, WALL);
+    for (var k = 0; k < 3; k++) {
+        let a = col.a[k];
+        let b = col.b[k];
+        if (!(a < b)) { continue; }
+        if (a <= p.z && p.z <= b) {
+            // In it as it comes in: by the face it came through.
+            var kind = WALL;
+            if (n.z > 0.5) {
+                kind = select(VOID_FLOOR, TOP, b == top);
+            } else if (n.z < -0.5) {
+                kind = select(VOID_CEILING, BOTTOM, k == 0);
+            }
+            return Trace(true, t, c, n, kind);
+        }
+        if (rd.z < 0.0 && p.z > b && z_end <= b) {
+            let tb = t + (b - p.z) / rd.z;
+            if (tb < out.t) {
+                out = Trace(true, tb, c, vec3<f32>(0.0, 0.0, 1.0), select(VOID_FLOOR, TOP, b == top));
+            }
+        }
+        if (rd.z > 0.0 && p.z < a && z_end >= a) {
+            let ta = t + (a - p.z) / rd.z;
+            if (ta < out.t) {
+                out = Trace(true, ta, c, vec3<f32>(0.0, 0.0, -1.0), select(VOID_CEILING, BOTTOM, k == 0));
+            }
+        }
+    }
+    return out;
+}
+
+// The ray, from `o2` along `rd` (cells across, millimetres up) for `span`,
+// having come in by the face `n0`, through a tile with something beneath its
+// tops: down the three pyramids to the first material it meets from any side.
+// A square is passed in one step where the ray, across it, stays over its
+// highest top, under its lowest bottom, or inside a void every column of it
+// holds. `stock/beneath/trace.rs` is this, in Rust, and its tests are these.
+fn trace_beneath(o2: vec3<f32>, rd: vec3<f32>, span: f32, n0: vec3<f32>) -> Trace {
+    let lean = sign(rd.xy) * 1e-3;
+    let top = i32(g.size.z) - 1;
+    var level = top;
+    var t = 0.0;
+    var n = n0;
+    for (var step = 0; step < STEPS; step++) {
+        if (t > span) { break; }
+        let p = o2 + rd * t;
+        let s = f32(1 << u32(level));
+        let c = vec2<i32>(floor((p.xy + lean) / s));
+        let lo = vec2<f32>(c) * s;
+        var tx = 1e30;
+        var ty = 1e30;
+        if (rd.x > 0.0) { tx = (lo.x + s - o2.x) / rd.x; } else if (rd.x < 0.0) { tx = (lo.x - o2.x) / rd.x; }
+        if (rd.y > 0.0) { ty = (lo.y + s - o2.y) / rd.y; } else if (rd.y < 0.0) { ty = (lo.y - o2.y) / rd.y; }
+        let z_end = o2.z + rd.z * min(min(tx, ty), span);
+        let zlo = min(p.z, z_end);
+        let zhi = max(p.z, z_end);
+        if (level > 0) {
+            let cc = clamp(c, vec2<i32>(0), vec2<i32>(textureDimensions(heights, level)) - 1);
+            // Each of the three read only when the one before does not clear
+            // the square: most squares a ray passes it passes over.
+            let h = textureLoad(heights, cc, level).r;
+            var clear = zlo > h;
+            var b = NONE;
+            if (!clear) {
+                b = textureLoad(bottoms, cc, level).r;
+                clear = zhi < b;
+            }
+            if (!clear && has_voids()) {
+                let v = textureLoad(voids, cc, level);
+                clear = (v.x < zlo && zhi < v.y) || (v.z < zlo && zhi < v.w);
+            }
+            if (!clear) {
+                // Something in it may be met: down onto the highest top or up
+                // to the lowest bottom first, and look closer.
+                if (rd.z < 0.0 && p.z > h) {
+                    t += (h - p.z) / rd.z;
+                    n = vec3<f32>(0.0, 0.0, 1.0);
+                } else if (rd.z > 0.0 && p.z < b) {
+                    t += (b - p.z) / rd.z;
+                    n = vec3<f32>(0.0, 0.0, -1.0);
+                }
+                level -= 1;
+                continue;
+            }
+        } else {
+            let hit = meet(c, p, z_end, t, rd, n);
+            if (hit.found) { return hit; }
+        }
+        // Past it all: on to the next square, and wider.
+        if (tx < ty) {
+            t = tx;
+            n = vec3<f32>(-sign(rd.x), 0.0, 0.0);
+        } else {
+            t = ty;
+            n = vec3<f32>(0.0, -sign(rd.y), 0.0);
+        }
+        level = min(level + 1, top);
+    }
+    return Trace(false, 0.0, vec2<i32>(0), n, WALL);
+}
+
+// The colour, lit and shaded, of a top or a column's side where the ray met
+// it (`up`: coming down onto the top) at `at`, in cell `cell`, having come in
+// by the face `n`, looking along `dir`: as the material is drawn with nothing
+// beneath it.
+fn surface(cell: vec2<i32>, n: vec3<f32>, up: bool, at: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
+    let o = g.origin_pitch_floor;
+    var normal = n;
+    if (up || n.z > 0.5) {
+        normal = smooth_normal(cell);
+    }
+    let on_grid = vec2<f32>((at.x - o.x) / o.z + 0.5, (at.y - o.y) / o.z + 0.5);
+    var seen = open_between(on_grid, cell);
+    if (!up && n.z < -0.5) {
+        // The stock's bottom, seen from below: what a cell's sky says is how
+        // open its top is, and nothing of the material shades its underside.
+        seen = 1.0;
+    }
+    if (!up && n.z == 0.0) {
+        // A step too small to be a wall is the surface's slope, seen edge on.
+        let behind = cell + vec2<i32>(i32(n.x), i32(n.y));
+        let foot = height(behind);
+        if (height(cell) - foot < g.top_wall.y) {
+            normal = smooth_normal(cell);
+        } else {
+            normal = wall_normal(cell, at.z, n);
+            // A wall sees what the floor at its foot sees, at its foot, and what
+            // the top sees at its top. Both are read a little way out from the
+            // wall along the way it faces, and blended with their neighbours as
+            // a top is: a round wall is a staircase of cells, often with
+            // leftover material of all heights at its foot, and read cell by
+            // cell at the wall itself they would stripe it.
+            let out_from = normal.xy * 2.0;
+            let foot_at = on_grid + out_from;
+            let foot_cell = vec2<i32>(floor(foot_at));
+            let low = min(height(foot_cell), foot);
+            let up_it = clamp((at.z - low) / max(height(cell) - low, 1e-6), 0.0, 1.0);
+            seen = mix(
+                open_between(foot_at, foot_cell),
+                open_between(on_grid - out_from * 0.5, cell),
+                up_it,
+            );
+        }
+    }
+    let color = code_color(cell);
+    let shade = mix(1.0, seen, SKY_STRENGTH);
+    return to_srgb(lit(color, g.finish, normal, -dir) * shade);
+}
+
+// What a ray that stopped beneath the tops shows. A top, and a column's side
+// where the cell it came from is lower, are drawn as with nothing beneath;
+// the faces beneath (bottoms, the ends of voids, the walls of cavities) in
+// the plain material colour, lit, with no occlusion.
+fn shade_beneath(hit: Trace, at: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
+    let cell = hit.cell;
+    var normal = hit.n;
+    switch hit.kind {
+        case TOP: {
+            return surface(cell, hit.n, true, at, dir);
+        }
+        case WALL: {
+            let behind = cell + vec2<i32>(i32(hit.n.x), i32(hit.n.y));
+            if (height(behind) < at.z) {
+                return surface(cell, hit.n, false, at, dir);
+            }
+            normal = open_normal(cell, at.z, hit.n);
+        }
+        case BOTTOM: {
+            normal = bottom_normal(cell);
+        }
+        default: {}
+    }
+    return to_srgb(lit(g.palette[5].rgb, g.finish, normal, -dir));
+}
+
 @fragment
 fn fs(i: BoxOut) -> Hit {
     let o = g.origin_pitch_floor;
@@ -191,6 +474,20 @@ fn fs(i: BoxOut) -> Hit {
     let start = max(t0, 0.0);
     let o2 = ro + rd * start;
     let span = t1 - start;
+    // The tile's own cells only: its apron is its neighbours' to draw.
+    let first = vec2<i32>(i32(g.core.z));
+    var out: Hit;
+    if ((g.size.w & 1u) != 0u) {
+        // Something lies beneath the tops.
+        var hit = trace_beneath(o2, rd, span, n);
+        if (!hit.found) { discard; }
+        hit.cell = clamp(hit.cell, first, first + vec2<i32>(g.core.xy) - 1);
+        let at = eye + dir * (start + hit.t);
+        out.color = vec4<f32>(shade_beneath(hit, at, dir), 1.0);
+        let clip = f.view_proj * vec4<f32>(at, 1.0);
+        out.depth = clip.z / clip.w;
+        return out;
+    }
     let lean = sign(rd.xy) * 1e-3;
     let top = i32(g.size.z) - 1;
     var level = top;
@@ -199,7 +496,7 @@ fn fs(i: BoxOut) -> Hit {
     var found = false;
     var up = false;
     var cell = vec2<i32>(0);
-    for (var step = 0; step < 1024; step++) {
+    for (var step = 0; step < STEPS; step++) {
         if (t > span) { break; }
         let p = o2 + rd * t;
         let s = f32(1 << u32(level));
@@ -240,52 +537,9 @@ fn fs(i: BoxOut) -> Hit {
         level = min(level + 1, top);
     }
     if (!found) { discard; }
-    // The tile's own cells only: its apron is its neighbours' to draw.
-    let first = vec2<i32>(i32(g.core.z));
     cell = clamp(cell, first, first + vec2<i32>(g.core.xy) - 1);
-
-    var normal = n;
-    if (up || n.z > 0.5) {
-        normal = smooth_normal(cell);
-    }
     let at = eye + dir * (start + t);
-    let on_grid = vec2<f32>((at.x - o.x) / o.z + 0.5, (at.y - o.y) / o.z + 0.5);
-    var seen = open_between(on_grid, cell);
-    if (!up && n.z < -0.5) {
-        // The stock's bottom, seen from below: what a cell's sky says is how
-        // open its top is, and nothing of the material shades its underside.
-        seen = 1.0;
-    }
-    if (!up && n.z == 0.0) {
-        // A step too small to be a wall is the surface's slope, seen edge on.
-        let behind = cell + vec2<i32>(i32(n.x), i32(n.y));
-        let foot = height(behind);
-        if (height(cell) - foot < g.top_wall.y) {
-            normal = smooth_normal(cell);
-        } else {
-            normal = wall_normal(cell, at.z, n);
-            // A wall sees what the floor at its foot sees, at its foot, and what
-            // the top sees at its top. Both are read a little way out from the
-            // wall along the way it faces, and blended with their neighbours as
-            // a top is: a round wall is a staircase of cells, often with
-            // leftover material of all heights at its foot, and read cell by
-            // cell at the wall itself they would stripe it.
-            let out_from = normal.xy * 2.0;
-            let foot_at = on_grid + out_from;
-            let foot_cell = vec2<i32>(floor(foot_at));
-            let low = min(height(foot_cell), foot);
-            let up_it = clamp((at.z - low) / max(height(cell) - low, 1e-6), 0.0, 1.0);
-            seen = mix(
-                open_between(foot_at, foot_cell),
-                open_between(on_grid - out_from * 0.5, cell),
-                up_it,
-            );
-        }
-    }
-    let color = code_color(cell);
-    let shade = mix(1.0, seen, SKY_STRENGTH);
-    var out: Hit;
-    out.color = vec4<f32>(to_srgb(lit(color, g.finish, normal, -dir) * shade), 1.0);
+    out.color = vec4<f32>(surface(cell, n, up, at, dir), 1.0);
     let clip = f.view_proj * vec4<f32>(at, 1.0);
     out.depth = clip.z / clip.w;
     return out;

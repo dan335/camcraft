@@ -83,7 +83,7 @@ passes = { stepdown = 4.0, stepover = 3.0, feed = 1800.0, stock_to_leave = { rad
     let result = run_setup_zero(&job, &repo).result;
 
     let finished = result.keyframes.last().unwrap().unpack().unwrap();
-    let image = StockImage::build_shaded(&finished, &result.part, result.verify_budget).0;
+    let image = StockImage::build_shaded(&finished, &result.part, result.verify_budget, None).0;
     assert_eq!(image.count(Class::Gouge) as u64, result.verify.gouged);
     assert_eq!(image.count(Class::Leftover) as u64, result.verify.leftover);
     assert!(
@@ -145,7 +145,7 @@ fn a_patch_is_a_rebuild_of_what_changed() {
     let part = PartSurface::from_mesh(&synthetic::plane(0.0, 12.0), lo, hi, 0.5).unwrap();
     {
         let mut stock = Stock::block(lo, hi, 5.0, -5.0, 0.5).unwrap();
-        let mut image = StockImage::build_shaded(&stock, &part, 0.1).0;
+        let mut image = StockImage::build_shaded(&stock, &part, 0.1, None).0;
         for (a, b, z) in [
             ((-8.0, -2.0), (8.0, -2.0), 1.0),
             ((0.0, -8.0), (0.0, 3.0), -1.0),
@@ -169,7 +169,7 @@ fn a_patch_is_a_rebuild_of_what_changed() {
             let mut tiles = crate::stock::dirty::DirtyTiles::new(image.nx, image.ny);
             tiles.mark(rect);
             tiled.patch_many(&stock, &part, 0.1, &tiles.rects());
-            let fresh = StockImage::build_shaded(&stock, &part, 0.1).0;
+            let fresh = StockImage::build_shaded(&stock, &part, 0.1, None).0;
             for got in [&image, &tiled] {
                 assert_eq!(got.heights, fresh.heights);
                 assert_eq!(got.codes, fresh.codes);
