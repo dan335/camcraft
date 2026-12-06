@@ -156,11 +156,22 @@ pub fn renumber(doc: &mut Document, tools: &mut ToolManager, tool: &str) {
 }
 
 /// Add `doc`'s machine `name`, which is not in the machine library, to it,
-/// so the job's copy follows it from then on.
+/// so the job's copy follows it from then on. A profile file its post names
+/// from the job's folder is named by where it is on the computer, in the
+/// library and in the job's copy: the two are the same, and the library is
+/// not the job's folder.
 pub fn add_machine(doc: &mut Document, machines: &mut MachineManager, name: &str) {
-    let Some(machine) = doc.job.machines.get(name).cloned() else {
+    let Some(mut machine) = doc.job.machines.get(name).cloned() else {
         return;
     };
+    if !camcraft_session::builtin_posts().any(|b| b.eq_ignore_ascii_case(&machine.post)) {
+        machine.post = camcraft_session::fs::resolve(&doc.dir(), &machine.post)
+            .display()
+            .to_string();
+        if let Some(m) = doc.job.machines.get_mut(name) {
+            m.post.clone_from(&machine.post);
+        }
+    }
     let Some((there, id)) = machines.add(name, &machine) else {
         doc.note(
             Level::Warn,
