@@ -152,11 +152,12 @@ of them `alike`, `camcraft_lower` and `other_lower` with the most of each
 ### An example
 
 `camcraft job examples/rail-jig.camcraft --json --chips` wrote this, on
-Windows, on twelve threads, from a build of a working copy (hence `dirty`).
-Its tools do not say how many flutes they have, so each `chips` is `null`
-and `no_chips` says why; its NC program names no machine, so the machine's
-times are `null` too, and nothing was written for want of `--post` or
-`--out`. Its figures are as the run worked them out, to the last digit.
+Windows, on twelve threads. `camcraft` names the build that made it:
+`0.17.0+6ae0624`, version 0.17.0 built from that commit, with no changes
+beside it; a build of yours names your own. Its tools do not say how many
+flutes they have, so each `chips` is `null` and `no_chips` says why; its NC
+program names no machine, so the machine's times are `null` too; and nothing
+was written for want of `--post` or `--out`. Its figures are not rounded.
 
 <details>
 <summary>The whole document, 652 lines</summary>
@@ -164,7 +165,7 @@ times are `null` too, and nothing was written for want of `--post` or
 ```json
 {
   "format": 1,
-  "camcraft": "0.16.1+97a1b95.dirty",
+  "camcraft": "0.17.0+6ae0624",
   "command": "job",
   "file": "examples/rail-jig.camcraft",
   "passed": true,
