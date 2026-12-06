@@ -268,9 +268,8 @@ fn along(moves: &[(DVec3, DVec3)], step: f64) -> Vec<DVec3> {
     let mut out = Vec::new();
     for &(a, b) in moves {
         let n = (a.distance(b) / step).ceil().max(1.0);
-        for k in 0..=(n as u32) {
-            out.push(a.lerp(b, f64::from(k) / n));
-        }
+        let steps = (0u32..).map(f64::from).take_while(|k| *k <= n);
+        out.extend(steps.map(|k| a.lerp(b, k / n)));
     }
     out
 }
