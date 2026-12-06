@@ -315,11 +315,19 @@ fn trace_beneath(o2: vec3<f32>, rd: vec3<f32>, span: f32, n0: vec3<f32>) -> Trac
         let zhi = max(p.z, z_end);
         if (level > 0) {
             let cc = clamp(c, vec2<i32>(0), vec2<i32>(textureDimensions(heights, level)) - 1);
+            // Each of the three read only when the one before does not clear
+            // the square: most squares a ray passes it passes over.
             let h = textureLoad(heights, cc, level).r;
-            let b = textureLoad(bottoms, cc, level).r;
-            var v = vec4<f32>(NONE);
-            if (has_voids()) { v = textureLoad(voids, cc, level); }
-            let clear = zlo > h || zhi < b || (v.x < zlo && zhi < v.y) || (v.z < zlo && zhi < v.w);
+            var clear = zlo > h;
+            var b = NONE;
+            if (!clear) {
+                b = textureLoad(bottoms, cc, level).r;
+                clear = zhi < b;
+            }
+            if (!clear && has_voids()) {
+                let v = textureLoad(voids, cc, level);
+                clear = (v.x < zlo && zhi < v.y) || (v.z < zlo && zhi < v.w);
+            }
             if (!clear) {
                 // Something in it may be met: down onto the highest top or up
                 // to the lowest bottom first, and look closer.

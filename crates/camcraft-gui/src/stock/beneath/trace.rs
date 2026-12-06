@@ -235,11 +235,19 @@ impl TileView<'_> {
             let (zlo, zhi) = (p.z.min(z_end), p.z.max(z_end));
             if level > 0 {
                 let cc = c.clamp(IVec2::ZERO, self.dims(level) - 1);
+                // Read in the order the shader reads them, each only when the
+                // one before does not clear the square.
                 let h = self.top_mip(cc, level);
-                let b = self.bottom_mip(cc, level);
-                let v = self.voids_mip(cc, level);
-                let clear =
-                    zlo > h || zhi < b || (v[0] < zlo && zhi < v[1]) || (v[2] < zlo && zhi < v[3]);
+                let mut clear = zlo > h;
+                let mut b = NONE;
+                if !clear {
+                    b = self.bottom_mip(cc, level);
+                    clear = zhi < b;
+                }
+                if !clear {
+                    let v = self.voids_mip(cc, level);
+                    clear = (v[0] < zlo && zhi < v[1]) || (v[2] < zlo && zhi < v[3]);
+                }
                 if !clear {
                     // Something in it may be met: down onto the highest top
                     // or up to the lowest bottom first, and look closer.
