@@ -658,6 +658,35 @@ line and the held programs. The app is stage 4.
   tab is 1.5 mm thick, not the 2 mm asked: the top took the half
   millimetre of it above its band's floor.
 
+## Stage 5: drawing
+
+The app draws what lies beneath a stock's tops (`camcraft-gui`,
+`stock/beneath.rs`, the stock shader). What is beneath never changes during a
+run, so it is laid out once for the run, in the viewport's tiles (2040 cells
+and an apron of 4), beside the tops: each column's bottom, with a pyramid of
+the bottoms' minima, and its two lowest voids, with a pyramid of the voids
+every column of a square holds (the two longest that all its columns share).
+It is laid out again only when the run's `Under` is another one; the steps of
+playback move the tops alone, as before. A ray passes a square in one step
+where, across the square, it stays above the highest top, below the lowest
+bottom or inside a void every column holds, and looks closer otherwise; a
+column's material is its bottom up to its top, less its voids, clipped at the
+top as it falls. So a ray stops on the first material from any side and goes
+on through voids, under raised bottoms and through holes. A column with more
+than two voids is drawn with the ones above filled, and the image counts such
+columns. Faces beneath are the plain material colour, lit, without occlusion;
+a top keeps its class colour. A stock with nothing beneath takes the old
+path in the shader unchanged, and every UI picture was the same.
+
+Measured at the cap, 8001 by 8001 cells at 0.05 mm, release build, on the
+shared PC: laid out in 0.23 s for a flip, 341 MB, 5.6 bytes a cell; in 0.83 to
+0.92 s for a side carry with voids in every column, 1706 MB, 28 bytes a cell,
+held once on the CPU and once on the GPU. The first frame with it, the upload,
+took 0.83 s for the flip and 9.0 s for the side carry; a frame after took
+0.21 to 0.23 s beside 0.09 to 0.10 s with nothing beneath, in a test window
+that reads back every frame. Without the voids' pyramid a ray along a slot
+2040 cells long ran out of its 1024 steps; with it, it took 262.
+
 ## What is still open
 
 - **A side carry's size at the cap**: 1.72 GB beneath, as in the trial; the
@@ -673,12 +702,14 @@ line and the held programs. The app is stage 4.
   snapshots and playback keep the same `Under` beside the top. What still
   reads the top alone: the verifier and leftover (CC107, CC206), the chip
   reading and what it notes (the engagement, the grain's walls, the skin
-  left), pocket clearing's reading of the material left, the comparison and
-  regression figures, and the drawing of the material.
-- **Drawing.** What is beneath is not drawn: a flip's bottoms could be a
-  second height field seen from below; voids need their faces, or a view
-  that casts rays through the columns and tests each one's intervals. Not
-  tried.
+  left), pocket clearing's reading of the material left, and the comparison
+  and regression figures.
+- **Drawing beneath, what is left.** A note in the app for columns with more
+  than two voids (`BeneathImage::filled`); occlusion and shading beneath, so
+  a raised bottom reads apart from the underside around it; classing beneath
+  against the part, which needs the part's lower surface (its height field
+  seen from below) and the verifier's rule applied to bottoms and voids; a
+  side carry's size on the GPU, 1.7 GB at the cap.
 - **Thin walls.** Walls thinner than an earlier cell, lying across the later
   column, are invisible to the earlier grid itself and are not carried.
 - **The app** (stage 4): the panel to set `starts_from`, running the setups
