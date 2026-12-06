@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use camcraft_core::control::Control;
 use camcraft_core::job::Job;
 use camcraft_core::threads::Threads;
-use camcraft_session::{LaidOut, Ran, load_models, models_of, run_setup_watched};
+use camcraft_session::{LaidOut, Ran, load_models, models_of, run_setup_on, run_setup_watched};
 
 /// Each job run so far, from the folder its models were found from: run
 /// once, by whichever test asks first, and the others wait for that run.
@@ -52,4 +52,19 @@ pub fn run_setup_zero(job: &Job, dir: &Path) -> Ran {
         .unwrap()
     })
     .clone()
+}
+
+/// Load `job`'s models from `dir` and run setup `index` after the setups it
+/// starts from, as the session runs it ([`run_setup_on`]): its first keyframe
+/// is what they left. Run afresh for each caller.
+///
+/// # Panics
+///
+/// When a model does not load or a setup does not run: a test's job must.
+#[allow(clippy::unwrap_used)]
+pub fn run_setup_after_its_starts(job: &Job, dir: &Path, index: usize) -> Ran {
+    let mut setups = job.starts(index).unwrap();
+    setups.push(index);
+    let loaded = load_models(job, dir, &setups).unwrap();
+    run_setup_on(job, index, &models_of(&loaded), &Threads::all().unwrap()).unwrap()
 }

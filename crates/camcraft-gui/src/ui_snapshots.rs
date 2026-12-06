@@ -3246,6 +3246,18 @@ impl HandStock {
         stock: &camcraft_sim::stock::Stock,
         beneath: Option<std::sync::Arc<crate::stock::beneath::BeneathImage>>,
     ) -> Self {
+        Self::with_part(cc, stock, None, beneath)
+    }
+
+    /// `stock`, its tops classed against `part` where there is one, as a run's
+    /// material is; with none, every cell is outside it, drawn in the
+    /// material's colour.
+    fn with_part(
+        cc: &eframe::CreationContext<'_>,
+        stock: &camcraft_sim::stock::Stock,
+        part: Option<(&camcraft_sim::stock::PartSurface, f64)>,
+        beneath: Option<std::sync::Arc<crate::stock::beneath::BeneathImage>>,
+    ) -> Self {
         use crate::stock::stock_view::StockImage;
         use camcraft_sim::stock::PartSurface;
         use glam::{DVec3, dvec3};
@@ -3254,15 +3266,15 @@ impl HandStock {
         let lo = top.origin();
         let hi =
             lo + glam::DVec2::new(f64::from(top.nx() - 1), f64::from(top.ny() - 1)) * top.pitch();
-        // No part: every cell is outside it, drawn in the material's colour.
-        let part = PartSurface::from_mesh(
+        let none = PartSurface::from_mesh(
             &camcraft_geom::synthetic::plane(-1000.0, 1.0),
             lo,
             hi,
             top.pitch(),
         )
         .unwrap();
-        let (image, _) = StockImage::build_shaded(stock, &part, 0.1, beneath);
+        let (part, budget) = part.unwrap_or((&none, 0.1));
+        let (image, _) = StockImage::build_shaded(stock, part, budget, beneath);
         let z = stock.floor() + 1.0;
         let at = |x: f64, y: f64| dvec3(lo.x + x, lo.y + y, z);
         let speck = camcraft_geom::mesh::TriMesh::new(
@@ -3506,4 +3518,109 @@ fn material_beneath() {
         .focus(glam::dvec3(0.0, 20.0, 10.0), 26.0);
     h.run_steps(3);
     shoot(&mut h, "material_beneath_side_end");
+}
+
+/// A real carried stock drawn: the lego brick's bottom setup
+/// (`fixtures/jobs/two-sides.camcraft`), run by the session after its top
+/// setup, so its material is the one carried from what the top left. Its
+/// start, then its end, each from above, as the bottom setup cuts it, and
+/// from beneath, where the top setup cut; then the end close, from beneath
+/// at a slant onto the studs and from above into the hollow. Then, from
+/// beneath, the same with the millimetre under the block taken out, which
+/// hides the rest (`_block`). Drawn by the viewport alone, its tops classed
+/// against the part as a run's are.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn material_beneath_two_sides() {
+    let file = repo("fixtures/jobs/two-sides.camcraft");
+    let job = camcraft_session::read_job(&file).unwrap();
+    let dir = camcraft_session::fs::job_dir(&file);
+    let ran = crate::test_jobs::run_setup_after_its_starts(&job, &dir, 1);
+    let result = &ran.result;
+    assert_eq!(result.started_from, ["top"]);
+    let part = std::sync::Arc::clone(&result.part);
+    let budget = result.verify_budget;
+    let start = result.keyframes.first().unwrap().unpack().unwrap();
+    let end = result.keyframes.last().unwrap().unpack().unwrap();
+    assert!(start.under().is_some() && end.under().is_some(), "carried");
+    let drawn = |stock: &camcraft_sim::stock::Stock| {
+        let stock = stock.clone();
+        let part = std::sync::Arc::clone(&part);
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(1000.0, 760.0))
+            .wgpu()
+            .build_eframe(move |cc| {
+                let beneath = crate::stock::beneath::Kept::default().of(&stock);
+                HandStock::with_part(cc, &stock, Some((&part, budget)), beneath)
+            });
+        h.run_steps(4);
+        h
+    };
+    let shot = |stock: &camcraft_sim::stock::Stock, above: &str, below: &str| {
+        let mut h = drawn(stock);
+        shoot(&mut h, above);
+        h.state_mut().viewport.orbit_for_snapshot(0.0, -180.0);
+        h.run_steps(3);
+        shoot(&mut h, below);
+        h
+    };
+    shot(
+        &start,
+        "material_beneath_two_sides_start_above",
+        "material_beneath_two_sides_start_below",
+    );
+    let mut h = shot(
+        &end,
+        "material_beneath_two_sides_end_above",
+        "material_beneath_two_sides_end_below",
+    );
+    let b = h.state().bounds;
+    let middle = (b.min + b.max) * 0.5;
+    let close_below = |h: &mut Harness<'static, HandStock>, name: &str| {
+        // From beneath, more steeply, onto the studs and the brick's top
+        // round them.
+        h.state_mut().viewport.orbit_for_snapshot(0.0, -60.0);
+        h.state_mut()
+            .viewport
+            .focus(glam::dvec3(middle.x, middle.y, b.min.z), 30.0);
+        h.run_steps(3);
+        shoot(h, name);
+    };
+    close_below(&mut h, "material_beneath_two_sides_end_close_below");
+    // From above, into the hollow.
+    let mut h = drawn(&end);
+    h.state_mut().viewport.orbit_for_snapshot(0.0, 60.0);
+    h.state_mut()
+        .viewport
+        .focus(glam::dvec3(middle.x, middle.y, middle.z), 30.0);
+    h.run_steps(3);
+    shoot(&mut h, "material_beneath_two_sides_end_close_above");
+
+    // The simulator's material reaches a millimetre under the block, to its
+    // floor, and what the top setup cut never reached so far: carried, that
+    // millimetre is left under every column, and seen from beneath it hides
+    // all the top cut. Taken out, as a picture of what lies above it.
+    let narrow = camcraft_geom::heightmap::narrow;
+    let block_bottom = narrow(ran.prepared.heights().stock_bottom);
+    let in_the_block = |stock: &camcraft_sim::stock::Stock| {
+        let floor = narrow(stock.floor());
+        assert!((block_bottom - floor - 1.0).abs() < 1e-4, "a millimetre");
+        let mut b = camcraft_sim::stock::UnderBuilder::new(stock.clone());
+        for iy in 0..stock.top().ny() {
+            for ix in 0..stock.top().nx() {
+                b.remove(ix, iy, floor - 1.0, block_bottom);
+            }
+        }
+        b.build().unwrap()
+    };
+    let mut h = drawn(&in_the_block(&start));
+    h.state_mut().viewport.orbit_for_snapshot(0.0, -180.0);
+    h.run_steps(3);
+    shoot(&mut h, "material_beneath_two_sides_start_below_block");
+    let mut h = shot(
+        &in_the_block(&end),
+        "material_beneath_two_sides_end_above_block",
+        "material_beneath_two_sides_end_below_block",
+    );
+    close_below(&mut h, "material_beneath_two_sides_end_close_below_block");
 }
