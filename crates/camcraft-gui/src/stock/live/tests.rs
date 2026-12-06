@@ -71,6 +71,7 @@ fn without_a_thread() -> (Sender<Update>, LiveStock) {
         pending_all: false,
         pending: None,
         counts: [0; 4],
+        voids_filled: 0,
         reached: None,
         shaded: false,
     };
@@ -88,6 +89,7 @@ fn filled(counts: [usize; 4]) -> Update {
         change: Some(Change::Full(64, 40)),
         shaded: true,
         counts: Some(counts),
+        voids_filled: Some(0),
     }
 }
 
@@ -141,11 +143,12 @@ fn the_ui_reads_the_material_without_locking_it() {
         at: Position { op: 0, moves: 3 },
         fraction: 0.0,
     };
-    let update = |change, counts| Update {
+    let update = |change, counts: Option<[usize; 4]>| Update {
         target,
         reached: true,
         change: Some(change),
         shaded: false,
+        voids_filled: counts.map(|_| 3),
         counts,
     };
     tx.send(update(Change::Full(64, 40), Some([1, 2, 3, 4])))
@@ -154,6 +157,7 @@ fn the_ui_reads_the_material_without_locking_it() {
     let (key, _, change) = live.shown().unwrap();
     assert_eq!(change, StockChange::All);
     assert_eq!(live.count(Class::Leftover), 2);
+    assert_eq!(live.voids_filled(), 3);
     live.uploaded();
     assert_eq!(live.shown().unwrap().2, StockChange::Nothing);
     let cut = CellRect {
@@ -168,6 +172,7 @@ fn the_ui_reads_the_material_without_locking_it() {
     assert_eq!(again, key, "the same image");
     assert!(matches!(change, StockChange::Cells(r) if r.iter().any(|r| r.contains(3, 5))));
     assert_eq!(live.count(Class::Leftover), 2, "kept");
+    assert_eq!(live.voids_filled(), 3, "kept");
 }
 
 /// A cut is shaded as it is cut. Playing, frame after frame with no time to

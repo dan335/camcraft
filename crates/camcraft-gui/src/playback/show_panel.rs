@@ -305,6 +305,25 @@ fn material(ui: &mut egui::Ui, state: &mut SetupState) {
             |_| {},
         );
     }
+    if let Some(note) = filled_note(live.voids_filled()) {
+        widgets::hint(ui, &note);
+    }
+}
+
+/// What the material's drawing leaves out, where it leaves anything out: the
+/// columns with more hollows one above another than it draws (decision 0079),
+/// `filled` of them.
+fn filled_note(filled: u64) -> Option<String> {
+    (filled > 0).then(|| {
+        format!(
+            "{} {} of the stock {} more than two hollows one above another: \
+             those above the lowest two are drawn filled in. The simulation \
+             keeps them all.",
+            camcraft_session::checks::thousands(filled),
+            if filled == 1 { "column" } else { "columns" },
+            if filled == 1 { "has" } else { "have" },
+        )
+    })
 }
 
 /// The steep descents, by operation and then deepest first. The one clicked.
@@ -381,6 +400,25 @@ mod tests {
         assert_eq!(super::marks_on_path(1), "1 mark");
         assert_eq!(super::marks_on_path(3), "3 marks");
         assert_eq!(super::marks_on_path(1200), "1,200 marks");
+    }
+
+    /// The drawing says so where it fills in hollows, and says nothing where
+    /// it does not.
+    #[test]
+    fn columns_drawn_filled_are_noted_in_words() {
+        assert_eq!(super::filled_note(0), None);
+        assert_eq!(
+            super::filled_note(1).as_deref(),
+            Some(
+                "1 column of the stock has more than two hollows one above another: \
+                 those above the lowest two are drawn filled in. The simulation keeps them all."
+            )
+        );
+        assert!(
+            super::filled_note(12_345)
+                .unwrap()
+                .starts_with("12,345 columns of the stock have more")
+        );
     }
 
     /// Going to an operation's end stops there, as the other jumps do, rather

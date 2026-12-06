@@ -68,6 +68,10 @@ struct Update {
     shaded: bool,
     /// The image's cells per class ([`StockImage::counts`]), when it changed.
     counts: Option<[usize; 4]>,
+    /// Its columns drawn with voids filled
+    /// ([`BeneathImage::filled`](crate::stock::beneath::BeneathImage::filled)),
+    /// with the counts.
+    voids_filled: Option<u64>,
 }
 
 /// What changed in the shared image.
@@ -108,6 +112,8 @@ pub struct LiveStock {
     pending: Option<DirtyTiles>,
     /// The image's cells per class, as of the thread's last word on them.
     counts: [usize; 4],
+    /// Its columns drawn with voids filled, as of the same word.
+    voids_filled: u64,
     /// The last target the thread reached.
     reached: Option<Goal>,
     /// Whether the thread had shaded every cell, as of its last word.
@@ -143,6 +149,7 @@ impl LiveStock {
             pending_all: false,
             pending: None,
             counts: [0; 4],
+            voids_filled: 0,
             reached: None,
             shaded: false,
         })
@@ -185,6 +192,9 @@ impl LiveStock {
             if let Some(counts) = update.counts {
                 self.counts = counts;
             }
+            if let Some(filled) = update.voids_filled {
+                self.voids_filled = filled;
+            }
             self.shaded = update.shaded;
         }
     }
@@ -226,6 +236,14 @@ impl LiveStock {
     /// counted them. Known without locking the image.
     pub fn count(&self, class: Class) -> usize {
         count_of(&self.counts, class)
+    }
+
+    /// The material's columns drawn with some of what is beneath them filled
+    /// in: those with more voids, one above another, than are drawn
+    /// ([`BeneathImage::filled`](crate::stock::beneath::BeneathImage::filled)).
+    /// Known without locking the image.
+    pub fn voids_filled(&self) -> u64 {
+        self.voids_filled
     }
 
     /// The viewport has uploaded what [`LiveStock::shown`] gave it.
@@ -410,6 +428,7 @@ fn run(
                             change: Some(change),
                             shaded: !shading.behind(),
                             counts: None,
+                            voids_filled: None,
                         };
                         if tx.send(update).is_err() {
                             return;
@@ -471,10 +490,15 @@ fn run(
         );
         last = Some(t);
         if change.is_some() || reached {
+            let counted = change.as_ref().map(|_| {
+                let image = lock(shared);
+                (image.counts, image.beneath.as_ref().map_or(0, |b| b.filled))
+            });
             let update = Update {
                 target: t,
                 reached,
-                counts: change.as_ref().map(|_| lock(shared).counts),
+                counts: counted.map(|c| c.0),
+                voids_filled: counted.map(|c| c.1),
                 change,
                 shaded: !shading.behind(),
             };
