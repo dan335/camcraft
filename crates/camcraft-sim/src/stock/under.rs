@@ -170,25 +170,35 @@ impl RowBuilder {
     /// `cuts`, `(column, lo, hi)`: what [`RowBuilder::remove`] does for each
     /// in turn, in one pass over the row. `cuts` must be in column order; a
     /// column's own may be in any order, and are sorted here. A cut with no
-    /// length, or not a height, takes nothing.
-    pub(crate) fn carve(&mut self, cuts: &mut [(u32, f32, f32)]) {
+    /// length, or not a height, takes nothing. The row's voids are worked out
+    /// in `into`, which is left holding them, and kept at their own size.
+    pub(crate) fn carve(&mut self, cuts: &mut [(u32, f32, f32)], into: &mut Vec<Void>) {
         if cuts.is_empty() {
             return;
         }
         let old = std::mem::take(&mut self.voids);
-        let mut voids = Vec::with_capacity(old.len() + cuts.len());
+        let voids = into;
+        voids.clear();
         let mut pieces = std::mem::take(&mut self.scratch);
         // Into `old`: the voids of the columns before the one being carved.
         let mut k = 0;
         let mut rest = cuts;
         while let Some(&(ix, _, _)) = rest.first() {
-            let (group, tail) = rest.split_at_mut(rest.partition_point(|c| c.0 == ix));
+            let n = rest.iter().take_while(|c| c.0 == ix).count();
+            let (group, tail) = rest.split_at_mut(n);
             rest = tail;
             let start = k;
             while old.get(k).is_some_and(|v| v.ix < ix) {
                 k += 1;
             }
             voids.extend_from_slice(old.get(start..k).unwrap_or_default());
+            if let [(_, lo, hi)] = *group
+                && old.get(k).is_none_or(|v| v.ix > ix)
+            {
+                // The common case, one cut from a column with no voids.
+                self.cut_solid(ix, lo, hi, voids);
+                continue;
+            }
             let start = k;
             while old.get(k).is_some_and(|v| v.ix == ix) {
                 k += 1;
@@ -247,8 +257,33 @@ impl RowBuilder {
             }
         }
         voids.extend_from_slice(old.get(k..).unwrap_or_default());
-        self.voids = voids;
+        self.voids = voids.as_slice().to_vec();
         self.scratch = pieces;
+    }
+
+    /// Take everything strictly between `lo` and `hi` out of column `ix`,
+    /// which has no voids, a void it leaves pushed onto `voids`.
+    fn cut_solid(&mut self, ix: u32, lo: f32, hi: f32, voids: &mut Vec<Void>) {
+        let i = ix as usize;
+        let (Some(&top), Some(&bottom)) = (self.top.get(i), self.bottom.get(i)) else {
+            return;
+        };
+        if lo.is_nan()
+            || hi.is_nan()
+            || lo >= hi
+            || top.is_nan()
+            || top <= self.floor
+            || hi <= bottom
+            || lo >= top
+        {
+            return;
+        }
+        match (lo <= bottom, hi >= top) {
+            (true, true) => self.set(i, self.floor, self.floor),
+            (false, true) => self.set(i, lo, bottom),
+            (true, false) => self.set(i, top, hi),
+            (false, false) => voids.push(Void { ix, lo, hi }),
+        }
     }
 
     fn set(&mut self, i: usize, top: f32, bottom: f32) {
@@ -302,15 +337,6 @@ impl UnderBuilder {
         }
     }
 
-    /// The tops, row by row: the height field the stock it builds begins with.
-    pub(crate) fn tops(&self) -> Vec<f32> {
-        let mut out = Vec::with_capacity(self.rows.len() * self.stock.field.nx() as usize);
-        for r in &self.rows {
-            out.extend_from_slice(&r.top);
-        }
-        out
-    }
-
     /// What is beneath, laid out, or `None` when it holds more void ends than
     /// a `u32` counts.
     pub(crate) fn under(&self) -> Option<Under> {
@@ -353,13 +379,18 @@ impl UnderBuilder {
     /// the stock holds nothing beneath, as every stock not carried.
     pub fn build(self) -> Option<Stock> {
         let under = self.under()?;
-        let tops = self.tops();
-        let mut stock = self.stock;
-        let data = stock.field.data_mut();
-        if data.len() == tops.len() {
-            data.copy_from_slice(&tops);
+        let Self {
+            mut stock,
+            floor,
+            rows,
+        } = self;
+        let nx = stock.field.nx() as usize;
+        for (cells, row) in stock.field.data_mut().chunks_exact_mut(nx).zip(&rows) {
+            if cells.len() == row.top.len() {
+                cells.copy_from_slice(&row.top);
+            }
         }
-        let solid = under.start.is_none() && under.bottom.iter().all(|&b| b <= self.floor);
+        let solid = under.start.is_none() && under.bottom.iter().all(|&b| b <= floor);
         stock.under = (!solid).then(|| std::sync::Arc::new(under));
         Some(stock)
     }

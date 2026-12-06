@@ -380,15 +380,21 @@ fn side(r: &Removed<'_>, e: &Earlier<'_>, later: Later) -> Side {
         .map(|r| t.back(iz, later.at(iz, column(r as usize))))
         .collect();
     let n_along = e.n.get(along).copied().unwrap_or(0);
-    let line = |g: u32| -> Vec<(u32, f32, f32)> {
-        let mut out = Vec::new();
+    let line = |s: &mut LineScratch, g: u32| -> Vec<(u32, f32, f32)> {
+        let LineScratch {
+            start,
+            out,
+            at,
+            sorted,
+        } = s;
+        out.clear();
         let c = t.back(iu, later.at(iu, g));
         let Some(rows) = e.nodes(across, c) else {
-            return out;
+            return Vec::new();
         };
         let blocks = e.blocks_at(across, c);
         if blocks.is_empty() {
-            return out;
+            return Vec::new();
         }
         let clip = Clip {
             turn: t,
@@ -413,7 +419,8 @@ fn side(r: &Removed<'_>, e: &Earlier<'_>, later: Later) -> Side {
             }
             i
         };
-        let mut start = vec![u32::MAX; zs.len()];
+        start.clear();
+        start.resize(zs.len(), u32::MAX);
         let mut cursors = [[0_usize; 2]; 2];
         let (mut a, mut b) = (0_usize, 0_usize);
         let close = |out: &mut Vec<(u32, f32, f32)>, rank: usize, last: u32, start: &mut [u32]| {
@@ -459,7 +466,7 @@ fn side(r: &Removed<'_>, e: &Earlier<'_>, later: Later) -> Side {
             // Runs that end at the node before: in the old ranks, not the new.
             if k > 0 {
                 for rank in (a..b.min(c)).chain(a.max(d)..b) {
-                    close(&mut out, rank, k - 1, &mut start);
+                    close(out, rank, k - 1, start);
                 }
             }
             // Runs that start here.
@@ -470,22 +477,41 @@ fn side(r: &Removed<'_>, e: &Earlier<'_>, later: Later) -> Side {
             }
             (a, b) = (c, d);
         }
-        by_column(out, nz)
+        by_column(out, nz, at, sorted).to_vec()
     };
     Side {
         line_axis: iu,
-        lines: (0..later.count(iu)).into_par_iter().map(line).collect(),
+        lines: (0..later.count(iu))
+            .into_par_iter()
+            .map_init(LineScratch::default, line)
+            .collect(),
     }
 }
 
+/// What a side carry works a line out in, kept from one line to the next on
+/// a thread so that a line allocates only what it keeps.
+#[derive(Default)]
+struct LineScratch {
+    start: Vec<u32>,
+    out: Vec<(u32, f32, f32)>,
+    at: Vec<usize>,
+    sorted: Vec<(u32, f32, f32)>,
+}
+
 /// `cuts` put in column order, each column's in the order they came, by
-/// counting: `n` columns.
-fn by_column(cuts: Vec<(u32, f32, f32)>, n: u32) -> Vec<(u32, f32, f32)> {
+/// counting, `n` columns: `cuts` itself when it is, else `sorted`.
+fn by_column<'s>(
+    cuts: &'s [(u32, f32, f32)],
+    n: u32,
+    at: &mut Vec<usize>,
+    sorted: &'s mut Vec<(u32, f32, f32)>,
+) -> &'s [(u32, f32, f32)] {
     if cuts.is_sorted_by_key(|c| c.0) {
         return cuts;
     }
-    let mut at = vec![0_usize; n as usize + 1];
-    for c in &cuts {
+    at.clear();
+    at.resize(n as usize + 1, 0);
+    for c in cuts {
         if let Some(k) = at.get_mut(c.0 as usize + 1) {
             *k += 1;
         }
@@ -496,16 +522,17 @@ fn by_column(cuts: Vec<(u32, f32, f32)>, n: u32) -> Vec<(u32, f32, f32)> {
             *k += before;
         }
     }
-    let mut out = vec![(0, 0.0, 0.0); cuts.len()];
-    for c in cuts {
+    sorted.clear();
+    sorted.resize(cuts.len(), (0, 0.0, 0.0));
+    for &c in cuts {
         if let Some(k) = at.get_mut(c.0 as usize)
-            && let Some(slot) = out.get_mut(*k)
+            && let Some(slot) = sorted.get_mut(*k)
         {
             *slot = c;
             *k += 1;
         }
     }
-    out
+    sorted
 }
 
 /// How an earlier setup's removal is read, made ready once.
@@ -523,70 +550,75 @@ enum Reader<'a> {
 }
 
 impl Reader<'_> {
-    /// What it removes from each of the later rows `r0..r0 + cuts.len()`, in
-    /// column order, onto `cuts`.
-    fn cuts(&self, r0: u32, cuts: &mut [Vec<(u32, f32, f32)>]) {
+    /// Made ready for the band of later rows from `r0`: for a side carry
+    /// whose lines run across the later rows, where each line's removals for
+    /// the band begin; nothing for any other.
+    fn band(&self, r0: u32) -> Vec<usize> {
+        match self {
+            Reader::Side(s) if s.line_axis == 0 => s
+                .lines
+                .iter()
+                .map(|l| l.partition_point(|v| v.0 < r0))
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// What it removes from later row `iy`, in column order, onto `out`;
+    /// `at` as [`Reader::band`] made it for the band, its rows taken in
+    /// order.
+    fn row(&self, iy: u32, at: &mut [usize], out: &mut Vec<(u32, f32, f32)>) {
         match self {
             Reader::Upright { e, turn, xs, ys } => {
                 let (ax, ay) = (turn.at(0).0, turn.at(1).0);
-                for (iy, out) in (r0..).zip(cuts.iter_mut()) {
-                    let Some(&(Some(y), ey)) = ys.get(iy as usize) else {
+                let Some(&(Some(y), ey)) = ys.get(iy as usize) else {
+                    return;
+                };
+                // The blocks over the row as they are, along the earlier
+                // axis the later X is.
+                let blocks = e.blocks_at(ay, ey);
+                if blocks.is_empty() {
+                    return;
+                }
+                for (ix, &(x, ex)) in (0..).zip(xs) {
+                    let Some(x) = x else {
                         continue;
                     };
-                    // The blocks over the row as they are, along the earlier
-                    // axis the later X is.
-                    let blocks = e.blocks_at(ay, ey);
-                    if blocks.is_empty() {
+                    let Some(top) = blocks
+                        .iter()
+                        .filter(|b| b.0 <= ex && ex <= b.1)
+                        .map(|b| b.2)
+                        .reduce(f64::max)
+                    else {
+                        continue;
+                    };
+                    let (nx, ny) = if ax == 0 { (x, y) } else { (y, x) };
+                    let Some((h, laid)) = e.removed_by_all(nx, ny) else {
+                        continue;
+                    };
+                    let (lo, hi) = (f64::from(h).max(e.floor), f64::from(laid).min(top));
+                    if lo >= hi {
                         continue;
                     }
-                    for (ix, &(x, ex)) in (0..).zip(xs) {
-                        let Some(x) = x else {
-                            continue;
-                        };
-                        let Some(top) = blocks
-                            .iter()
-                            .filter(|b| b.0 <= ex && ex <= b.1)
-                            .map(|b| b.2)
-                            .reduce(f64::max)
-                        else {
-                            continue;
-                        };
-                        let (nx, ny) = if ax == 0 { (x, y) } else { (y, x) };
-                        let Some((h, laid)) = e.removed_by_all(nx, ny) else {
-                            continue;
-                        };
-                        let (lo, hi) = (f64::from(h).max(e.floor), f64::from(laid).min(top));
-                        if lo >= hi {
-                            continue;
-                        }
-                        let (p, q) = (turn.forth(2, lo), turn.forth(2, hi));
-                        out.push((ix, up(p.min(q)), down(p.max(q))));
-                    }
+                    let (p, q) = (turn.forth(2, lo), turn.forth(2, hi));
+                    out.push((ix, up(p.min(q)), down(p.max(q))));
                 }
             }
             Reader::Side(s) if s.line_axis == 1 => {
-                // Each row is one line, its removals in column order.
-                for (iy, out) in (r0..).zip(cuts.iter_mut()) {
-                    if let Some(line) = s.lines.get(iy as usize) {
-                        out.extend_from_slice(line);
-                    }
+                // The row is one line, its removals in column order.
+                if let Some(line) = s.lines.get(iy as usize) {
+                    out.extend_from_slice(line);
                 }
             }
             Reader::Side(s) => {
                 // Each column is one line, its removals in row order: each
-                // line's for these rows, a column at a time.
-                let r1 = r0.saturating_add(u32::try_from(cuts.len()).unwrap_or(u32::MAX));
-                for (ix, line) in (0..).zip(&s.lines) {
-                    let first = line.partition_point(|v| v.0 < r0);
-                    for &(iy, lo, hi) in line
-                        .get(first..)
-                        .unwrap_or_default()
-                        .iter()
-                        .take_while(|v| v.0 < r1)
+                // line's for this row, from where the row before left it.
+                for ((ix, line), k) in (0..).zip(&s.lines).zip(at.iter_mut()) {
+                    while let Some(&(r, lo, hi)) = line.get(*k)
+                        && r == iy
                     {
-                        if let Some(out) = cuts.get_mut((iy - r0) as usize) {
-                            out.push((ix, lo, hi));
-                        }
+                        out.push((ix, lo, hi));
+                        *k += 1;
                     }
                 }
             }
@@ -630,22 +662,26 @@ pub(crate) fn rows(fresh: Stock, removed: &[Removed<'_>]) -> Result<UnderBuilder
     let band = |b: u32| -> Vec<RowBuilder> {
         let r0 = b * BAND;
         let r1 = r0.saturating_add(BAND).min(ny);
-        let mut cuts = vec![Vec::new(); (r1 - r0) as usize];
-        for reader in &readers {
-            reader.cuts(r0, &mut cuts);
-        }
+        // Each row's cuts and voids are worked out in buffers the band keeps
+        // from row to row, so that a row allocates only what it keeps: with
+        // a list for every row, a flip took six times as long.
+        let mut starts: Vec<Vec<usize>> = readers.iter().map(|r| r.band(r0)).collect();
+        let (mut cuts, mut voids) = (Vec::new(), Vec::new());
         (r0..r1)
-            .zip(cuts)
-            .map(|(iy, mut c)| {
+            .map(|iy| {
+                cuts.clear();
+                for (reader, at) in readers.iter().zip(starts.iter_mut()) {
+                    reader.row(iy, at, &mut cuts);
+                }
                 if readers.len() > 1 {
                     // Several readers' cuts, each in column order: put in
                     // column order together, each column's as they came.
-                    c.sort_by_key(|v| v.0);
+                    cuts.sort_by_key(|v| v.0);
                 }
                 let at = iy as usize * nx as usize;
                 let tops = data.get(at..at + nx as usize).unwrap_or_default();
                 let mut row = RowBuilder::of(&fresh, iy, tops);
-                row.carve(&mut c);
+                row.carve(&mut cuts, &mut voids);
                 row
             })
             .collect()
@@ -684,9 +720,10 @@ impl Stock {
 /// does, the other lying along the earlier Z, which has none, and it starts
 /// where the blocks do.
 ///
-/// `None` when no such grid has `max_cells` cells or fewer and a pitch no
-/// finer than `finest`, or `turn` is not a turn: the later setup then keeps
-/// its own grid.
+/// `None` when no such grid has a pitch no finer than `finest` and
+/// `max_cells` cells or fewer, counted as a run's own pitch counts them (the
+/// blocks' area over a cell's), or `turn` is not a turn: the later setup then
+/// keeps its own grid.
 pub fn lined_up(
     earlier: &HeightMap,
     turn: &Turn,
@@ -728,9 +765,12 @@ pub fn lined_up(
         };
         *o = turn.forth(k, e0 + q * pitch);
     }
-    let origin = DVec2::from_array(origin);
-    let (nx, ny) = HeightMap::covering_size(origin, hi, pitch);
-    (f64::from(nx) * f64::from(ny) <= max_cells).then_some((origin, pitch))
+    // The cap as a run's own pitch keeps to it: the blocks' area over a
+    // cell's, the node or so the grid grows past them not counted, so that
+    // a setup at the cap can lie on another at the cap.
+    let size = hi - lo;
+    let cells = size.x * size.y / (pitch * pitch);
+    (cells <= max_cells * (1.0 + 1.0e-9)).then_some((DVec2::from_array(origin), pitch))
 }
 
 #[cfg(test)]

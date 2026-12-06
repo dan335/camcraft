@@ -96,7 +96,7 @@ fn carving_in_one_pass_is_removing_one_at_a_time() {
     }
     let mut all = start.clone();
     cuts.sort_by_key(|c| c.0);
-    all.carve(&mut cuts);
+    all.carve(&mut cuts, &mut Vec::new());
     assert_eq!(all.top, one.top);
     assert_eq!(all.bottom, one.bottom);
     assert_eq!(all.voids, one.voids);

@@ -838,15 +838,19 @@ fn the_lined_up_grid() {
     let coarse = HeightMap::covering(DVec2::ZERO, dvec2(100.0, 50.0), 0.05, 0.0).unwrap();
     assert!(lined_up(&coarse, &flip, &blocks, 0.03, CAP, FINEST).is_some());
     assert_eq!(lined_up(&coarse, &flip, &blocks, 0.024, CAP, FINEST), None);
-    // The cap, to the cell.
-    let (o, p) = at(0.1).unwrap();
-    let (nx, ny) = HeightMap::covering_size(o, blocks[0].1, p);
-    let cells = f64::from(nx) * f64::from(ny);
+    // The cap, to the cell, counted as a run's own pitch counts it: the
+    // blocks' 100 by 49.77 mm over a cell's area.
+    let cells = 100.0 * 49.77 / (0.1 * 0.1);
     assert!(lined_up(&earlier, &flip, &blocks, 0.1, cells, FINEST).is_some());
     assert_eq!(
         lined_up(&earlier, &flip, &blocks, 0.1, cells - 1.0, FINEST),
         None
     );
+    assert_eq!(
+        lined_up(&earlier, &flip, &blocks, 0.05, cells, FINEST),
+        None
+    );
+    let (o, p) = at(0.1).unwrap();
     // Every node of the stock laid on it is a turned earlier node.
     let s = Stock::from_boxes_on(&blocks, 0.0, o, p).unwrap();
     for (ix, iy) in [(0, 0), (7, 3), (s.top().nx() - 1, s.top().ny() - 1)] {
