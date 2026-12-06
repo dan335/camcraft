@@ -3221,3 +3221,289 @@ fn tree_panel() {
         }
     }
 }
+
+/// The viewport alone, drawing a stock built by hand: what nothing runs yet,
+/// a stock carried from an earlier setup with material beneath its tops.
+struct HandStock {
+    viewport: crate::view::viewport::Viewport,
+    image: std::sync::Mutex<crate::stock::stock_view::StockImage>,
+    bounds: camcraft_geom::mesh::Aabb,
+    /// A speck inside the material, so the view frames it as it frames a part.
+    speck: camcraft_geom::mesh::TriMesh,
+    uploaded: bool,
+    /// Not drawn yet: for timing its first frame.
+    hidden: bool,
+}
+
+impl HandStock {
+    fn new(cc: &eframe::CreationContext<'_>, stock: &camcraft_sim::stock::Stock) -> Self {
+        let beneath = crate::stock::beneath::Kept::default().of(stock);
+        Self::with(cc, stock, beneath)
+    }
+
+    fn with(
+        cc: &eframe::CreationContext<'_>,
+        stock: &camcraft_sim::stock::Stock,
+        beneath: Option<std::sync::Arc<crate::stock::beneath::BeneathImage>>,
+    ) -> Self {
+        use crate::stock::stock_view::StockImage;
+        use camcraft_sim::stock::PartSurface;
+        use glam::{DVec3, dvec3};
+        crate::ui::theme::apply(&cc.egui_ctx);
+        let top = stock.top();
+        let lo = top.origin();
+        let hi =
+            lo + glam::DVec2::new(f64::from(top.nx() - 1), f64::from(top.ny() - 1)) * top.pitch();
+        // No part: every cell is outside it, drawn in the material's colour.
+        let part = PartSurface::from_mesh(
+            &camcraft_geom::synthetic::plane(-1000.0, 1.0),
+            lo,
+            hi,
+            top.pitch(),
+        )
+        .unwrap();
+        let (image, _) = StockImage::build_shaded(stock, &part, 0.1, beneath);
+        let z = stock.floor() + 1.0;
+        let at = |x: f64, y: f64| dvec3(lo.x + x, lo.y + y, z);
+        let speck = camcraft_geom::mesh::TriMesh::new(
+            vec![at(1.0, 1.0), at(1.1, 1.0), at(1.0, 1.1)],
+            vec![[0, 1, 2]],
+        )
+        .unwrap();
+        let top_z = top.data().iter().copied().fold(f32::MIN, f32::max);
+        Self {
+            viewport: crate::view::viewport::Viewport::default(),
+            image: std::sync::Mutex::new(image),
+            bounds: camcraft_geom::mesh::Aabb {
+                min: DVec3::new(lo.x, lo.y, stock.floor()),
+                max: DVec3::new(hi.x, hi.y, f64::from(top_z)),
+            },
+            speck,
+            uploaded: false,
+            hidden: false,
+        }
+    }
+}
+
+impl eframe::App for HandStock {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        use crate::stock::stock_view::ColorMode;
+        use crate::view::viewport::{Content, StockChange, StockRef, StockShow};
+        let mut content = Content::empty();
+        content.part = Some((1, &self.speck));
+        content.part_bounds = Some(self.bounds);
+        content.stock_box = Some(self.bounds);
+        content.framing = 1;
+        content.stock = (!self.hidden).then_some(StockShow {
+            key: 1,
+            image: StockRef(&self.image),
+            changed: if self.uploaded {
+                StockChange::Nothing
+            } else {
+                StockChange::All
+            },
+            mode: ColorMode::Material,
+        });
+        egui::CentralPanel::default().show(ui, |ui| {
+            self.viewport.show(ui, frame.wgpu_render_state(), &content);
+        });
+        self.uploaded = !self.hidden && frame.wgpu_render_state().is_some();
+    }
+}
+
+/// How long a stock at the cap takes to lay out what lies beneath its tops,
+/// and its first frame drawn, uploading it all, against the next; with
+/// nothing beneath, a flip, and a side carry.
+///
+/// `CAMCRAFT_TIME_BENEATH=1 cargo test --release -p camcraft-gui --features ui-snapshots --bin camcraft-gui ui_snapshots::material_beneath_upload_timed -- --ignored --nocapture`
+#[test]
+#[ignore = "a measurement, run by hand; run with --features ui-snapshots"]
+fn material_beneath_upload_timed() {
+    use camcraft_sim::stock::{Stock, UnderBuilder};
+    use glam::dvec2;
+    use std::time::Instant;
+    // Minutes and gigabytes: only when asked for, not with every picture.
+    if std::env::var_os("CAMCRAFT_TIME_BENEATH").is_none() {
+        println!("skipped: set CAMCRAFT_TIME_BENEATH to time it");
+        return;
+    }
+    // 8001 by 8001 at 0.05 mm, as decision 0079 measured.
+    let n = 8001u32;
+    let base = || Stock::block(dvec2(0.0, 0.0), dvec2(400.0, 400.0), 64.0, 0.0, 0.05).unwrap();
+    for (name, voids) in [
+        ("nothing beneath", None),
+        ("flip", Some(0)),
+        ("side", Some(2)),
+    ] {
+        let stock = match voids {
+            None => base(),
+            Some(voids) => {
+                let mut b = UnderBuilder::new(base());
+                for iy in 0..n {
+                    for ix in 0..n {
+                        if (ix * 97 + iy * 31) % 100 < 94 {
+                            let h = 2.0 + f32::from(u16::try_from((ix ^ iy) % 50).unwrap());
+                            if voids == 0 {
+                                b.remove(ix, iy, -1.0, h);
+                            } else {
+                                b.remove(ix, iy, h, h + 3.0);
+                                b.remove(ix, iy, h - 1.5, h - 0.5);
+                            }
+                        }
+                    }
+                }
+                b.build().unwrap()
+            }
+        };
+        let t = Instant::now();
+        let beneath = crate::stock::beneath::Kept::default().of(&stock);
+        let laid = t.elapsed();
+        let bytes = beneath.as_ref().map_or(0, |b| b.bytes());
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(1000.0, 760.0))
+            .wgpu()
+            .build_eframe(move |cc| {
+                let mut s = HandStock::with(cc, &stock, beneath);
+                s.hidden = true;
+                s
+            });
+        h.run_steps(3);
+        let _ = h.render();
+        h.state_mut().hidden = false;
+        let mut frames = Vec::new();
+        for _ in 0..9 {
+            let t = Instant::now();
+            h.step();
+            let drawn = h.render().is_ok();
+            frames.push((t.elapsed().as_secs_f64(), drawn));
+        }
+        println!(
+            "{name}: laid out in {:.3} s, {} MB; frames (s, drawn): {frames:?}",
+            laid.as_secs_f64(),
+            bytes >> 20,
+        );
+    }
+}
+
+/// `stock` drawn by the viewport alone, from above as a part is first framed,
+/// then from below, into `name_above` and `name_below`; left looking from
+/// below.
+fn shoot_hand_stock(
+    stock: &camcraft_sim::stock::Stock,
+    name_above: &str,
+    name_below: &str,
+) -> Harness<'static, HandStock> {
+    let stock = stock.clone();
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1000.0, 760.0))
+        .wgpu()
+        .build_eframe(move |cc| HandStock::new(cc, &stock));
+    h.run_steps(4);
+    shoot(&mut h, name_above);
+    h.state_mut().viewport.orbit_for_snapshot(0.0, -180.0);
+    h.run_steps(3);
+    shoot(&mut h, name_below);
+    h
+}
+
+/// What lies beneath a stock's tops, drawn: a block 60 by 40 by 20 mm at
+/// 0.25 mm, built by hand as a second setup turned over would start from it,
+/// with a round pocket 8 mm deep, a hole through and a groove 3 mm deep cut
+/// from what is now its underside; and the same block stood on its side after
+/// a slot through it and a blind one were cut along it, both now voids inside
+/// its columns. From above, as a part is first framed, then from below.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn material_beneath() {
+    use camcraft_sim::stock::{Stock, UnderBuilder};
+    use glam::dvec2;
+    let pitch = 0.25;
+    let block = || Stock::block(dvec2(0.0, 0.0), dvec2(60.0, 40.0), 20.0, 0.0, pitch).unwrap();
+    let (nx, ny) = (block().top().nx(), block().top().ny());
+    let at = |i: u32| f64::from(i) * pitch;
+
+    let mut flip = UnderBuilder::new(block());
+    for iy in 0..ny {
+        for ix in 0..nx {
+            let (x, y) = (at(ix), at(iy));
+            if (x - 20.0).hypot(y - 18.0) <= 10.0 {
+                flip.remove(ix, iy, -1.0, 8.0);
+            }
+            if (x - 46.0).hypot(y - 18.0) <= 4.0 {
+                flip.remove(ix, iy, -1.0, 21.0);
+            }
+            if (31.0..=34.0).contains(&y) && (6.0..=54.0).contains(&x) {
+                flip.remove(ix, iy, -1.0, 3.0);
+            }
+        }
+    }
+    let flip = flip.build().unwrap();
+    let mut h = shoot_hand_stock(
+        &flip,
+        "material_beneath_flip_above",
+        "material_beneath_flip_below",
+    );
+    // Close, from below and more steeply, into the pocket and the hole.
+    h.state_mut().viewport.orbit_for_snapshot(0.0, -60.0);
+    h.state_mut()
+        .viewport
+        .focus(glam::dvec3(32.0, 18.0, 4.0), 22.0);
+    h.run_steps(3);
+    shoot(&mut h, "material_beneath_flip_below_close");
+
+    // To compare: the same pocket and hole cut into the top of a stock with
+    // nothing beneath, as a single setup cuts them, close from above.
+    let mut top = block();
+    for iy in 0..ny {
+        for ix in 0..nx {
+            let (x, y) = (at(ix), at(iy));
+            let to = if (x - 20.0).hypot(y - 18.0) <= 10.0 {
+                12.0
+            } else if (x - 46.0).hypot(y - 18.0) <= 4.0 {
+                0.0
+            } else {
+                continue;
+            };
+            top.write_cells(camcraft_sim::stock::CellRect::cell(ix, iy), &[to]);
+        }
+    }
+    let stock = top.clone();
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1000.0, 760.0))
+        .wgpu()
+        .build_eframe(move |cc| HandStock::new(cc, &stock));
+    h.run_steps(4);
+    h.state_mut().viewport.orbit_for_snapshot(0.0, 60.0);
+    h.state_mut()
+        .viewport
+        .focus(glam::dvec3(32.0, 18.0, 16.0), 22.0);
+    h.run_steps(3);
+    shoot(&mut h, "material_beneath_none_above_close");
+
+    let mut side = UnderBuilder::new(block());
+    for iy in 0..ny {
+        for ix in 0..nx {
+            let (x, y) = (at(ix), at(iy));
+            if (15.0..=25.0).contains(&y) {
+                side.remove(ix, iy, 6.0, 12.0);
+            }
+            if (4.0..=9.0).contains(&y) && x <= 30.0 {
+                side.remove(ix, iy, 14.0, 17.0);
+            }
+        }
+    }
+    let side = side.build().unwrap();
+    let mut h = shoot_hand_stock(
+        &side,
+        "material_beneath_side_above",
+        "material_beneath_side_below",
+    );
+    // From the other end, a little above it: the blind slot's mouth too, and
+    // into the slot through.
+    h.state_mut().viewport.orbit_for_snapshot(628.0, 230.0);
+    h.state_mut()
+        .viewport
+        .focus(glam::dvec3(0.0, 20.0, 10.0), 26.0);
+    h.run_steps(3);
+    shoot(&mut h, "material_beneath_side_end");
+}
