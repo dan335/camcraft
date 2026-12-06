@@ -37,9 +37,12 @@
 //! pass never re-cuts what roughing already cleared. Rest machining is not a
 //! feature here; it is the consequence of that ordering.
 //!
-//! Each setup starts from its own stock. The material is a height field seen from
-//! above, so what a top setup leaves cannot be turned over for the bottom one to
-//! start from. Carrying stock between setups needs a volumetric model.
+//! A setup starts from fresh blocks of its stocks, or, where it says so
+//! ([`Setup::starts_from`]), from what another setup of the job left of the
+//! same stocks: a bottom setup from what the top one cut. The setup it names
+//! runs first, wherever it is listed ([`Job::run_order`]), and may itself start
+//! from another. A run refuses a setup that starts from another until the run
+//! that carries the material over is built (decision 0079, stage 3b).
 //!
 //! # Picked features
 //!
@@ -108,6 +111,7 @@ mod pick;
 pub mod quantity;
 pub mod settings;
 mod setup;
+mod starts;
 mod strategy_spec;
 mod tool;
 mod uses;
@@ -132,6 +136,9 @@ mod tests;
     clippy::indexing_slicing
 )]
 mod tests_sheets;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+mod tests_starts;
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
@@ -472,20 +479,41 @@ impl Job {
     }
 
     /// Everything that names setup `from` names setup `to` instead, for when
-    /// a setup is renamed: each NC program's entry for it.
+    /// a setup is renamed: each NC program's entry for it, and each setup
+    /// that starts from it.
     pub fn rename_setup_refs(&mut self, from: &str, to: &str) {
         for s in self.outputs.iter_mut().flat_map(|o| &mut o.setups) {
             if s.name == from {
                 s.name = to.to_string();
             }
         }
+        for s in &mut self.setups {
+            if s.starts_from.as_deref() == Some(from) {
+                s.starts_from = Some(to.to_string());
+            }
+        }
     }
 
-    /// Take setup `name` out of every NC program, for when it is removed.
-    pub fn remove_setup_refs(&mut self, name: &str) {
+    /// Remove setup `name`, and take it out of everything that names it: every
+    /// NC program, and every setup that starts from it, which starts from
+    /// fresh blocks instead. The setups that started from it, or `None` where
+    /// the job has no such setup.
+    pub fn remove_setup(&mut self, name: &str) -> Option<Vec<String>> {
+        let i = self.setups.iter().position(|s| s.name == name)?;
+        self.setups.remove(i);
         for o in &mut self.outputs {
             o.setups.retain(|s| s.name != name);
         }
+        let started = self
+            .setups
+            .iter_mut()
+            .filter(|s| s.starts_from.as_deref() == Some(name))
+            .map(|s| {
+                s.starts_from = None;
+                s.name.clone()
+            })
+            .collect();
+        Some(started)
     }
 
     /// Everything that names operation `from` of setup `setup` names `to`

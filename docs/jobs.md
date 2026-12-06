@@ -35,7 +35,9 @@ A job (`.camcraft`, TOML) has three groups, and its NC programs.
   (`core::setup::prepare`) is in the setup's own frame, so strategies, linker,
   simulator and post never see a rotation. With the default orientation and work
   zero, a run is bit-identical to before setups existed. A setup can be cut on
-  any machine: what is a particular machine's is an NC program's.
+  any machine: what is a particular machine's is an NC program's. A setup
+  starts from fresh blocks of its stocks, or from what another setup left of
+  them (`starts_from`, [below](#where-a-setups-material-starts)).
 - **NC programs** (`[[output]]`, [NC programs](#nc-programs)): one for each
   machine the job is cut on, each with its post, its machine, the work offset
   each setup is cut at there, its folder and how its files are named, and the
@@ -1300,14 +1302,42 @@ diameter = 6.0
 
 A job whose used tools share a T number is refused.
 
-Each setup simulates from its own stock, so what a top setup leaves is not yet
-carried to a flipped bottom one. The material can hold what lies beneath its top,
-which is what carrying needs ([decision 0079](decisions/0079-material-beneath-the-top.md)),
-but nothing in a job asks for it yet.
-
 The tolerance is a job parameter, never a constant: it drives sampling, grid
 resolution, STEP tessellation and the gouge threshold alike. A job made in the app
 starts at 0.05 mm; a file that leaves it out gets 0.01 mm.
+
+### Where a setup's material starts
+
+A setup starts from fresh blocks of its stocks unless it says otherwise.
+`starts_from`, the name of another setup of the job, starts it from what that
+setup left of them instead: a bottom setup turned over starts from what the
+top one cut, so it is planned and checked against the material really there
+([decision 0079](decisions/0079-material-beneath-the-top.md)).
+
+```toml
+[[setup]]
+name = "bottom"
+models = ["part"]
+stocks = ["block"]
+starts_from = "top"
+orientation = { z = "-z", x = "+x" }
+```
+
+- Left out, the setup starts from fresh blocks, as every setup did before the
+  key existed.
+- The setup it names runs first, wherever the file lists it; it may itself
+  start from another, and a run of one setup runs every setup it starts from
+  before it. Otherwise setups run in the file's order.
+- Refused: a name that is not one of the job's setups, a setup that starts
+  from itself or a chain that comes back round (the error names the setups
+  round it), and two setups, one starting from the other, that do not use the
+  same stocks: a setup can start only from what was cut out of its own blocks.
+- Renaming a setup in the app renames it wherever a setup starts from it;
+  removing it starts those setups from fresh blocks, and the log says which.
+
+The run that carries the material from one setup to the next is not built yet:
+until it is, a run refuses a setup that sets `starts_from`, saying which
+setup's material it was not given, and never runs it from fresh blocks.
 
 ### Expressions
 

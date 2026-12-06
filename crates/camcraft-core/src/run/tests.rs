@@ -59,6 +59,33 @@ fn dome_run() -> SetupResult {
     RAN.clone()
 }
 
+/// A setup that starts from what another left is refused by a run that is
+/// given nothing to start it from, never run from fresh blocks.
+#[test]
+fn a_setup_given_no_start_is_refused() {
+    let mut job: Job = toml::from_str(JOB).unwrap();
+    let mut bottom = job.setups[0].clone();
+    bottom.name = "bottom".into();
+    bottom.starts_from = Some("top".into());
+    bottom.orientation = crate::setup::frame::Orientation {
+        z: crate::setup::frame::Axis::NegZ,
+        x: crate::setup::frame::Axis::PosX,
+    };
+    job.setups.push(bottom);
+    job.validate().unwrap();
+    let body = Body::derived(dome());
+    let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
+    let err = run_setup(&job, 1, &bodies).unwrap_err();
+    assert!(
+        matches!(&err, RunError::StartNotMade { setup, from } if setup == "bottom" && from == "top"),
+        "{err}"
+    );
+    assert_eq!(
+        err.to_string(),
+        "setup 'bottom' starts from what 'top' left, and was given none"
+    );
+}
+
 #[test]
 fn runs_both_operations_in_order() {
     let result = dome_run();

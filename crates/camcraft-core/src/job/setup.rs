@@ -21,6 +21,15 @@ pub struct Setup {
     /// The job's stocks this setup starts from, by name.
     #[serde(default)]
     pub stocks: Vec<String>,
+    /// The setup of the job, by name, whose material this one starts from:
+    /// its stocks as that setup left them, not fresh blocks. Unset, the
+    /// default, is fresh blocks. The setup it names uses the same stocks,
+    /// runs first wherever it is listed, and may itself start from another
+    /// ([decision 0079]).
+    ///
+    /// [decision 0079]: ../../../../docs/decisions/0079-material-beneath-the-top.md
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starts_from: Option<String>,
     /// Which model directions become the machine's Z and X.
     #[serde(default, skip_serializing_if = "is_default")]
     pub orientation: Orientation,
@@ -44,6 +53,7 @@ impl Setup {
             name: name.into(),
             models: Vec::new(),
             stocks: Vec::new(),
+            starts_from: None,
             orientation: Orientation::default(),
             origin: Origin::default(),
             expressions: BTreeMap::new(),
