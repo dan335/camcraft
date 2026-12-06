@@ -20,6 +20,7 @@ for as long as that is unchanged:
 | --- | --- | --- |
 | The setup laid out (`Prepared`) | the part, its stocks, how it sits | the window's layout, taken by the run (`LaidOut`) |
 | The part's index for drops, its surface as the simulator sees it, its flats | the layout; the grid's pitch; the tolerance | on the layout, once each (`Memo`) |
+| The material a setup starts from, where it starts from what others left (added with [decision 0079](0079-material-beneath-the-top.md)) | the layout; the material each setup it starts from left | on the layout, once for the same material left (`Memo`), so what lies beneath is shared and a kept operation is put back |
 | An operation's passes (`Planned`) | it, its tool, the layout; for rest machining, the operations before it | with its result, and by those inputs in the window (`PassCache`) |
 | Its links, and its cut into the material | its passes and the material before it | with its result, while everything before it is kept |
 | The material after it | the material before it and its cut | as a keyframe, put back rather than cut again |

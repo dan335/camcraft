@@ -31,9 +31,19 @@ line across the earlier grid, over by at most one earlier cell along it where it
 lies on an earlier row. So a carrying setup's grid is laid on the earlier one's
 (`lined_up`): its nodes the earlier nodes turned, at the earlier pitch or a whole
 division of it no coarser than the setup's own, within the cell cap and no finer
-than 0.02 mm, or its own grid when none is. No run builds one yet: every stock a
-run makes is solid from its tops down to the floor, as it always was, and is cut by
-the same loop, cell for cell.
+than 0.02 mm, or its own grid when none is.
+
+A run builds one for a setup that starts from what others left (`starts_from`,
+`core::run::run_prepared_from`), from the last keyframe each of them ended with,
+its frame and its blocks (`SetupResult::left`), the grid laid on that of the
+setup it names. It is built once for the same material left and kept with the
+setup's layout (`Prepared`), so a run again from that layout starts from the
+very same stock, shares what lies beneath it, and puts back an operation it
+keeps instead of cutting it again. It is the run's first keyframe, so playback
+starts from it, and the part's surface the verifier holds the material to is
+laid on its grid. A setup that starts from fresh blocks makes a stock solid from
+its tops down to the floor, as it always did, on its own grid, cut by the same
+loop, cell for cell.
 
 ### Resolution
 

@@ -41,8 +41,11 @@
 //! ([`Setup::starts_from`]), from what another setup of the job left of the
 //! same stocks: a bottom setup from what the top one cut. The setup it names
 //! runs first, wherever it is listed ([`Job::run_order`]), and may itself start
-//! from another. A run refuses a setup that starts from another until the run
-//! that carries the material over is built (decision 0079, stage 3b).
+//! from another. Its run starts from its own fresh blocks less what every
+//! setup it starts from ([`Job::starts`]) removed, each as it ran
+//! ([`run_prepared_from`](crate::run::run_prepared_from), decision 0079); a
+//! run not given what they left refuses it rather than cut it from fresh
+//! blocks.
 //!
 //! # Picked features
 //!
