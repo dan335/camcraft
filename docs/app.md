@@ -150,7 +150,7 @@ takes its toolpath with it, and every operation after it, since each cuts what
 the ones before left: the run is cut back to the operations before it, still
 drawn and ready to be kept, and the playhead comes back to their end. A change
 to the part, stock or tolerance takes the whole run. A new setup name, or
-another post for the NC program that writes it, changes no path, so the paths
+another post for the machine of the NC program that writes it, changes no path, so the paths
 stay; the setup is out of date until it is generated again, since its checks
 depend on those. Another machine for that NC program, or its machine changed,
 is generated again, since the checks and times depend on it: what the machine
@@ -275,22 +275,27 @@ the tools in it.
   with **Post**, which writes its programs into its folder and is greyed
   with the reason under the pointer where it cannot (a setup not generated
   for its machine, or out of date; a job not saved, whose folder is found
-  from it), and **Show in folder**. Then its *Post*, a built-in profile or
-  **File…** for a profile of your own; its *Machine*, whose spindle nose
-  holds a tool without a holder of its own: its list has *Not said*, then
-  under a heading each the job's own machines, the person's machine library
-  and the System machines; one from the library or the System ones is put
-  into the job when chosen, and the job's copy follows it from then on, as a
-  tool's does (see [Machine library](#machine-library)); its *Folder*, beside the job file
+  from it), and **Show in folder**. Then its *Machine*, whose spindle nose
+  holds a tool without a holder of its own and whose post its programs are
+  written with ([decision 0081](decisions/0081-the-post-is-the-machines.md)):
+  its list has, under a heading each, the job's own machines, the person's
+  machine library and the System machines; one from the library or the System
+  ones is put into the job when chosen, and the job's copy follows it from
+  then on, as a tool's does (see [Machine library](#machine-library)); an NC
+  program always has one. Its *Post*, the machine's, is shown beside it, and
+  changed on the machine, in the machine library; its *Folder*, beside the job file
   unless **Choose…** puts it elsewhere; its *Programs*, one for each setup
   (every operation in one file with the tool changed inside it) or one for
   each operation; and *Post automatically*. Under them, each setup of the job,
   ticked where it writes it, with the *Work offset* it is cut at on this
   machine, its *File name* (letters, digits, `-` and `_`; left empty, the
   setup's own name) and its *Operations*: *All*, those added later too, or
-  ticked one by one. A job made new in the app has one NC program, `masso`,
-  one program for each setup, beside the job; a setup added is ticked in
-  every NC program that writes every other setup, and in none else.
+  ticked one by one. A job made new in the app has one machine, *My
+  machine*, which says nothing but that it posts for Masso, and one NC
+  program on it, `masso`, one program for each setup, beside the job; an NC
+  program added is put on the machine of the job's first, or, in a job with
+  none, on a new *My machine*, and named after its post. A setup added is
+  ticked in every NC program that writes every other setup, and in none else.
   The machine is chosen here, not edited: under the rows, a line says whether
   it follows the machine library's, with **Show in machine library**, where
   it is edited, how it moves too; or, for a machine of the job's own or one no
@@ -998,8 +1003,13 @@ out to change. **New machine** starts one with nothing said; a right-click on
 one of the person's renames, duplicates or deletes it. The one selected is
 edited on the right, on tabs:
 
-- *General*: its description, what its spindle takes (ER20, ISO30), and
-  whether its tools sit in holders of their own, as on a tool changer.
+- *General*: its *Post*, the controller that drives it, which every NC
+  program on it writes its programs with: a built-in profile, or **File…**
+  for a profile of your own, best kept in the library's folder, where it is
+  found from wherever the library is moved; its description, what its
+  spindle takes (ER20, ISO30), and whether its tools sit in holders of their
+  own, as on a tool changer. The System machines post for Masso: a spindle
+  says nothing of the controller of the machine it is on.
 - *Nose*: what reaches down around a bit held in the spindle's own collet, as
   segments from the nut's face up, each a cylinder or a taper, as a tool's
   holder is; on a tool changer, the spindle's nose and body from the holder's

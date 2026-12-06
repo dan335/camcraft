@@ -1492,7 +1492,7 @@ in the app takes the unit the app shows; one opened keeps its own.
 
 ### Format
 
-A job file says which format it is written in, `version = 2`. What a file of a
+A job file says which format it is written in, `version = 3`. What a file of a
 format means never changes: what it says and, for every setting it leaves out,
 the default that format gives it
 ([decision 0047](decisions/0047-a-saved-job-keeps-its-meaning.md)). Leaving a
@@ -1500,9 +1500,9 @@ setting out is how a job is written by hand, and how the app saves one, which
 writes a setting only when it is not its default; either way it means *this
 format's* default, never a later camcraft's.
 
-So the defaults are part of the format. Format 2's are recorded in
-`crates/camcraft-core/job-defaults/version-2.txt`, and format 1's are kept in
-`version-1.txt`: what the least a file may
+So the defaults are part of the format. Format 3's are recorded in
+`crates/camcraft-core/job-defaults/version-3.txt`, and format 2's and 1's are
+kept in `version-2.txt` and `version-1.txt`: what the least a file may
 say of each thing reads as, every setting of it, each strategy's own among
 them. A test holds the code to the record, so a default cannot change, nor a
 setting be added with one, without saying what files already written mean by
@@ -1535,11 +1535,27 @@ named after them, writing them as `programs` said, into the job file's
 folder. Every program a format-1 file posted is posted again under the same
 name, byte for byte.
 
+Format 3 made the post the machine's
+([decision 0081](decisions/0081-the-post-is-the-machines.md)). A format-2
+file's NC programs said their `post` (`masso` where left out) and named a
+machine or none; read as format 3, each NC program's post goes to its machine.
+One that names a machine gives it its post, unless another NC program on that
+machine posts otherwise: then it is put on a copy of the machine named after
+both, `router (grbl)`, which carries its post. One that names no machine is
+put on a machine the job gains, named after its post (`masso`, `grbl`, `mine`
+for `mine.toml`; numbered where the name is taken), which says nothing but
+its post. NC programs that would share a machine and a post share one. A
+machine keeps the library machine it names (`id`) only where it posts
+`masso`, as every library machine saved before format 3 does. Every program a
+format-2 file posted is posted again byte for byte, and one recorded as posted
+still reads as posted, but for an NC program put on a copy of its machine,
+which reads out of date once.
+
 A saved job says which camcraft wrote it, on the line after its format:
 
 ```toml
-version = 2
-written_by = "camcraft 0.15.0"
+version = 3
+written_by = "camcraft 0.18.0"
 ```
 
 It is for the person reading the file. Nothing reads it for meaning, and no
@@ -1586,6 +1602,7 @@ the library machine it follows:
 
 ```toml
 [machines."80 mm ER20 spindle"]
+post = "grbl"
 spindle = "ER20"
 nose = [
   { length = 19.5, diameter = 35.0 },
@@ -1602,6 +1619,12 @@ machine = "80 mm ER20 spindle"
 name = "top"
 ```
 
+A machine's `post` (`masso` where left out) is the post every NC program on it
+writes its programs with, its controller's ([Posts](#posts),
+[decision 0081](decisions/0081-the-post-is-the-machines.md)). A machine that
+says nothing else, `[machines.masso]` with nothing under it, is no machine to a
+run: nothing holds a tool but its own holder, and nothing says how it moves.
+
 `holders = true` marks a machine whose tools sit in holders of their own (ISO30,
 BT30, ISO20): its nose is then the spindle's nose and body from the holder's
 gauge line up, and stands on top of each tool's holder; a tool with no holder
@@ -1613,7 +1636,9 @@ the AV40S, the parts of the body that are not round drawn as wide as they
 reach), and ISO20, ISO30 and BT30 ATC spindles with no nose, none having
 been read off a drawing; the built-in holders are the ER11 to ER32 nuts, the BT30 ER25 and
 ER32 holders, and ISO30 ER16 to ER32 holders, their 50 mm flange drawn from a
-maker's drawing. What a tool
+maker's drawing. A spindle says nothing of the controller of the machine it
+is on, so each built-in machine posts `masso`, and a machine copied out of one
+is given its own post. What a tool
 leaves out (flute length, stickout, shank diameter) is assumed and said
 (CC216).
 
@@ -2201,7 +2226,8 @@ nothing was written).
 ## NC programs
 
 An NC program says everything of one machine
-([decision 0075](decisions/0075-nc-programs.md)): its post, the machine, the
+([decision 0075](decisions/0075-nc-programs.md)): the machine, which holds its
+post ([decision 0081](decisions/0081-the-post-is-the-machines.md)), the
 work offset each setup is cut at there, where its files go and how they are
 named, and the setups and operations it writes. A job has one for each
 machine it is cut on.
@@ -2209,7 +2235,6 @@ machine it is cut on.
 ```toml
 [[output]]
 name = "Masso"
-post = "masso"
 machine = "80 mm ER20 spindle"
 folder = "nc"
 files = "per-setup"
@@ -2223,11 +2248,11 @@ posted = "9f2c…"
 ```
 
 - `name`, unique among the job's NC programs.
-- `post` (`masso`): a builtin profile, or a TOML profile file found from the
-  job's folder ([Posts](#posts)).
-- `machine`: one of the job's `[machines.*]`, by name, what its setups are cut
-  on ([Shank, holder and machine](#shank-holder-and-machine)); none where left
-  out.
+- `machine`, required: one of the job's `[machines.*]`, by name, what its
+  setups are cut on and the post its programs are written with
+  ([Shank, holder and machine](#shank-holder-and-machine), [Posts](#posts)).
+  A machine that says nothing but its `post` is, to a run, its checks and its
+  programs, no machine at all.
 - `folder`: where `camcraft job --post` writes its files, relative to the job
   file or absolute; the job file's folder where left out.
 - `files` (`"per-operation"`): `"per-operation"`, a file for each operation
@@ -2250,8 +2275,9 @@ posted = "9f2c…"
     fingerprint of what decided its files when they were written.
 
 **What decides a setup's files** is fingerprinted, a SHA-256 over it written
-out canonically: the NC program's post (a profile file by its content), its
-machine (by name and as it is) and `files`; its entry for the setup, `wcs`,
+out canonically: its machine's post (a profile file by its content), its
+machine (by name and as it is, but for its post; one that says nothing but its
+post as no machine, whatever its name) and `files`; its entry for the setup, `wcs`,
 `file` and `operations`; the job's tolerance; the setup with its operations up to the last
 one written (each one before it cuts the material it cuts), the tools they
 name, the stocks it starts from, and each model by its file's content as it
@@ -2268,15 +2294,20 @@ operation keeps its shank and holder off the part (its holder mode is not
 and nose check, the times and the chips. So a setup is generated once for each
 machine among the NC programs that write it, and once for no machine where
 none does; two NC programs on one machine share one run, and an NC program is
-posted only from a run for its own machine.
+posted only from a run for its own machine. Two machines that each say nothing
+but their post cut alike, but are two runs.
 
 Tool numbers are the job's, one for each tool, whatever the machine.
 
 ## Posts
 
-An NC program's `post` names a builtin profile (`masso`, `masso-inch`, `grbl`,
+A machine's `post` names a builtin profile (`masso`, `masso-inch`, `grbl`,
 `centroid-avid` or `centroid-avid-inch`, from `crates/camcraft-post/profiles/`)
-or a TOML profile file, found from the job's folder. A profile is a dialect:
+or a TOML profile file: in a job, found from the job's folder; in the machine
+library, from the library file's folder, where it is best kept, or by where it
+is on the computer. A machine taken from the library into a job names its
+profile file by where it is on the computer. An NC program posts with its
+machine's. A profile is a dialect:
 header and footer (where `{name}` is the program's name and `{build}` the
 camcraft that posted it), word
 formats, units (`units = "inch"` writes `G20` and converts every length and

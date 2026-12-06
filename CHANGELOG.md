@@ -6,6 +6,27 @@ the same notes at more length.
 
 ## Unreleased
 
+- **The post is the machine's.** The post processor a program is written
+  with is the controller's, and the controller is the machine's, so a
+  machine now says its post (`post` under `[machines.<name>]`, in a job and
+  in the machine library), and an NC program says only which machine it is
+  cut on: it no longer has a post of its own, and must name a machine. In
+  the app the NC program's panel shows its machine's post beside the
+  machine, and the post is set on the machine's *General* tab in the machine
+  library, a built-in one or *File…* for a profile of your own, kept best in
+  the library's folder; every NC program on that machine follows it, and
+  goes out of date, and no other. A new job has one machine, *My machine*,
+  posting for Masso, and its NC program on it. A job file is now format 3:
+  one from before is read as it was, each NC program's post given to its
+  machine, a machine the job gains, named after the post, for an NC program
+  that named none, and a copy of a machine, named after both, where two NC
+  programs on one machine posted differently; every program posts byte for
+  byte as before, and one recorded as posted stays green, but for one put on
+  a copy of its machine, which goes amber once. Machines in the machine
+  library from before post for Masso, as do the System machines. A machine
+  library or job file with `post` on a machine cannot be read by 0.17.0 or
+  earlier, which refuse a key they do not know. No program changes.
+  ([decision 0081](docs/decisions/0081-the-post-is-the-machines.md))
 - **Results as JSON, and pictures without a window.** `camcraft job`,
   `post` and `compare` take `--json`: what the run found goes to standard
   output as one JSON document, every check with its code, level and the move
