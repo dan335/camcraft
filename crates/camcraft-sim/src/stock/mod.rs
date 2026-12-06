@@ -34,8 +34,12 @@
 //! so the field is always the real top, and what a cut is said to take, how
 //! deep it went and the volume count material, not voids. A stock with nothing
 //! beneath (`None`), every stock nothing has carried, is solid from its tops
-//! down to the floor and swept by the same loop as always. Nothing builds a
-//! stock with something beneath yet but tests (decision 0079).
+//! down to the floor and swept by the same loop as always.
+//!
+//! A later setup's start is carried from what earlier setups removed
+//! ([`Stock::carried`]), on a grid laid on the earlier one's wherever it can
+//! be ([`lined_up`], [`Stock::from_boxes_on`]); no run builds one yet
+//! (decision 0079).
 //!
 //! # Why this crate defines its own traits
 //!
@@ -46,16 +50,12 @@
 //! its own types. The restriction is useful rather than merely tolerated: it keeps
 //! the simulator a geometry service that cannot quietly grow CAM opinions.
 
+mod carry;
 mod guard;
 mod packed;
 mod part;
 mod sweep;
 mod under;
-
-// The carry of material from one setup to the next (decision 0079): built
-// and measured by its tests, wired into nothing yet.
-#[cfg(test)]
-mod carry;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp, clippy::panic)]
@@ -66,6 +66,7 @@ use camcraft_geom::heightmap::{HeightMap, HeightMapError, cell_index, narrow};
 use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
+pub use carry::{Removed, Turn, lined_up};
 pub use guard::{Collision, Guard};
 pub use packed::PackedStock;
 pub use part::PartSurface;
@@ -195,6 +196,17 @@ pub enum StockError {
         /// Requested floor.
         floor: f64,
     },
+    /// The grid given starts past the blocks it was to cover.
+    #[error("the stock grid starts past its blocks")]
+    Uncovered,
+    /// A turn from one setup's frame into another's was not a turn: an axis
+    /// twice, or a mirror.
+    #[error("a setup's turn into the next is not a turn")]
+    NotATurn,
+    /// What lies beneath a carried stock holds more void ends than are
+    /// counted.
+    #[error("the carried stock holds more voids than can be counted")]
+    TooManyVoids,
 }
 
 /// What simulating a path did.
@@ -407,6 +419,41 @@ impl Stock {
         floor: f64,
         pitch: f64,
     ) -> Result<Self, StockError> {
+        let (min, max) = Self::extent(boxes, floor)?;
+        let field = HeightMap::covering(min, max, pitch, floor)?;
+        Ok(Self::laid(boxes, floor, field))
+    }
+
+    /// The blocks as [`Stock::from_boxes`] makes them, on a grid whose cell
+    /// `(0, 0)` is at `origin`, at or before every block's least X and Y, and
+    /// whose cells are `pitch` apart: for a setup whose grid is laid on an
+    /// earlier one's ([`lined_up`]). It reaches from `origin` to the first
+    /// cell at or past the blocks' greatest X and Y.
+    pub fn from_boxes_on(
+        boxes: &[(DVec2, DVec2, f64)],
+        floor: f64,
+        origin: DVec2,
+        pitch: f64,
+    ) -> Result<Self, StockError> {
+        let (min, max) = Self::extent(boxes, floor)?;
+        if !pitch.is_finite() || pitch <= 0.0 {
+            return Err(HeightMapError::BadPitch(pitch).into());
+        }
+        if !origin.is_finite() {
+            return Err(HeightMapError::BadOrigin(origin).into());
+        }
+        // A rounding's worth past the blocks' start is on it.
+        if (origin - min).max_element() > 1.0e-9 * pitch {
+            return Err(StockError::Uncovered);
+        }
+        let (nx, ny) = HeightMap::covering_size(origin, max, pitch);
+        let field = HeightMap::filled(origin, pitch, nx, ny, floor)?;
+        Ok(Self::laid(boxes, floor, field))
+    }
+
+    /// The least and greatest X and Y of `boxes`, each checked to stand on
+    /// `floor`.
+    fn extent(boxes: &[(DVec2, DVec2, f64)], floor: f64) -> Result<(DVec2, DVec2), StockError> {
         let Some(&(min0, max0, _)) = boxes.first() else {
             return Err(StockError::NoBlocks);
         };
@@ -418,7 +465,12 @@ impl Stock {
             min = min.min(lo);
             max = max.max(hi);
         }
-        let mut field = HeightMap::covering(min, max, pitch, floor)?;
+        Ok((min, max))
+    }
+
+    /// `boxes` laid on `field`, every cell of which holds `floor`.
+    fn laid(boxes: &[(DVec2, DVec2, f64)], floor: f64, mut field: HeightMap) -> Self {
+        let pitch = field.pitch();
         let (nx, ny, origin) = (field.nx(), field.ny(), field.origin());
         // Cells from the one at or below a block's low edge to the one at or
         // beyond its high edge: a lone block covers the whole grid, as `block`.
@@ -439,11 +491,11 @@ impl Stock {
                 }
             }
         }
-        Ok(Self {
+        Self {
             field,
             floor,
             under: None,
-        })
+        }
     }
 
     /// The top of the material, one height a column.

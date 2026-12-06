@@ -1,12 +1,13 @@
-//! A later setup's start, carried from what earlier setups removed: a trial
-//! for decision 0079, wired into nothing.
+//! A later setup's start, carried from what earlier setups removed (decision
+//! 0079), and the grid a carrying setup is best laid on.
 //!
 //! The carried start is the later setup's own fresh blocks, less the region
 //! each earlier setup removed, turned from the earlier setup's frame into the
 //! later one and resampled once onto the later setup's grid. What an earlier
 //! setup removed is its final stock against its own fresh blocks: over each of
-//! its columns, from the top it was cut to up to the top of its block. Nothing
-//! outside its blocks is removed.
+//! its columns, from the top it was cut to up to the top of its blocks there,
+//! and only within its blocks as they truly are, not as its grid grows them
+//! outward to whole cells.
 //!
 //! - **Upright** (the later Z along the earlier Z, either way: a flip, or the
 //!   part turned on the table): each later column reads the earlier column
@@ -18,31 +19,51 @@
 //!   says whether the point of the line over it was removed; a run of such
 //!   columns is removed from the first to the last, and never past them. So
 //!   heights are quantised to the earlier grid and always toward more
-//!   material, by less than a cell of it. A line between two earlier rows
-//!   takes only what both rows removed.
+//!   material. A line between two earlier rows takes only what both rows
+//!   removed.
 //!
-//! Rows are carried in parallel and joined in order, and only comparisons and
-//! exact index arithmetic decide anything, so the result is the same to the
-//! bit on any number of threads and on any platform.
+//! Nothing is ever read as less material than is there. Every point carried
+//! as material lies within one earlier cell, measured across the earlier
+//! frame, of material that is there; where the later columns lie on the
+//! earlier nodes (upright) or rows (side), the over-read along a column is at
+//! most one earlier cell too, and upright it is none. [`lined_up`] gives the
+//! later grid that lies on them wherever one can.
+//!
+//! A chain (B started from A, C starts from B) names every earlier setup the
+//! later one follows, each with its own stock and turn: C takes what A
+//! removed from A's grid and what B removed from B's. What lies beneath an
+//! earlier stock is not read, only its tops: beneath it lies what the setups
+//! before it removed, which the chain names itself.
+//!
+//! Rows are carried in parallel in bands of a fixed size and joined in order,
+//! and only comparisons and exact index arithmetic decide anything, so the
+//! result is the same to the bit on any number of threads and on any platform.
 
-use camcraft_geom::heightmap::{cell_index, narrow};
+use camcraft_geom::heightmap::{HeightMap, cell_index, narrow};
 use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
-use super::Stock;
 use super::under::{RowBuilder, UnderBuilder};
+use super::{Stock, StockError};
 
 /// How far a position may be from a grid node, in cells, and still be on it.
 const ON_NODE: f64 = 1.0e-9;
+
+/// Rows of the later grid carried together: fixed, so what is worked out
+/// does not depend on the number of threads.
+const BAND: u32 = 16;
 
 /// An axis-aligned turn and a shift, from an earlier setup's frame into a later
 /// one's: the later coordinate `i` is `sign[i]` times the earlier coordinate
 /// `axis[i]`, plus `shift[i]`.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct Turn {
-    pub(crate) axis: [usize; 3],
-    pub(crate) sign: [f64; 3],
-    pub(crate) shift: DVec3,
+pub struct Turn {
+    /// The earlier axis each later axis is.
+    pub axis: [usize; 3],
+    /// Which way along it: `1.0` or `-1.0`.
+    pub sign: [f64; 3],
+    /// Where the earlier origin is in the later frame.
+    pub shift: DVec3,
 }
 
 impl Turn {
@@ -83,7 +104,7 @@ impl Turn {
 
     /// Whether it is a turn: the axes each once, each sign one way or the
     /// other, and no mirror.
-    pub(crate) fn is_turn(&self) -> bool {
+    pub fn is_turn(&self) -> bool {
         let mut seen = [false; 3];
         for &a in &self.axis {
             match seen.get_mut(a) {
@@ -105,14 +126,18 @@ impl Turn {
         parity * self.sign.iter().product::<f64>() > 0.0
     }
 
+    /// Whether the later Z is along the earlier Z, either way: a flip, or the
+    /// part turned on the table, rather than stood on a side.
+    pub fn upright(&self) -> bool {
+        self.at(2).0 == 2
+    }
+
     /// Earlier point `p` in the later frame.
-    pub(crate) fn apply(&self, p: DVec3) -> DVec3 {
+    pub fn apply(&self, p: DVec3) -> DVec3 {
         let p = p.to_array();
-        DVec3::from_array([0, 1, 2].map(|i| {
-            let (a, s) = self.at(i);
-            s * p.get(a).copied().unwrap_or(0.0)
-                + self.shift.to_array().get(i).copied().unwrap_or(0.0)
-        }))
+        DVec3::from_array(
+            [0, 1, 2].map(|i| self.forth(i, p.get(self.at(i).0).copied().unwrap_or(0.0))),
+        )
     }
 
     /// Later coordinate `i` at `q`, as the earlier coordinate it is.
@@ -138,13 +163,18 @@ impl Turn {
 }
 
 /// What an earlier setup removed: its final stock, the fresh blocks it was
-/// made from (`(min, max, top)`, on its floor, as [`Stock::from_boxes`] takes
-/// them), and the turn from its frame into the later one's.
+/// made from (`(min, max, top)`, on the stock's floor, as
+/// [`Stock::from_boxes`] takes them), and the turn from its frame into the
+/// later one's. Its removal is clipped to these blocks as they are, and to
+/// the stock's floor.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Removed<'a> {
-    pub(crate) after: &'a Stock,
-    pub(crate) blocks: &'a [(DVec2, DVec2, f64)],
-    pub(crate) turn: Turn,
+pub struct Removed<'a> {
+    /// The earlier setup's stock when it is done. Only its tops are read.
+    pub after: &'a Stock,
+    /// The fresh blocks it began as.
+    pub blocks: &'a [(DVec2, DVec2, f64)],
+    /// From its frame into the later setup's.
+    pub turn: Turn,
 }
 
 /// `v` rounded to an `f32` at or above it.
@@ -159,15 +189,23 @@ pub(crate) fn down(v: f64) -> f32 {
     if f64::from(f) > v { f.next_down() } else { f }
 }
 
+/// Coordinate `axis` (0 or 1) of `v`.
+fn coord(v: DVec2, axis: usize) -> f64 {
+    if axis == 0 { v.x } else { v.y }
+}
+
 /// An earlier setup's grid and what it removed over each of its columns.
 struct Earlier<'a> {
     data: &'a [f32],
     n: [u32; 2],
     origin: [f64; 2],
     pitch: f64,
-    /// Each block's columns, first and last on each axis, and its top as a
-    /// fresh stock holds it.
-    blocks: Vec<([u32; 2], [u32; 2], f32)>,
+    /// Each block's columns, first and last on each axis, and its top, as
+    /// [`Stock::from_boxes`] lays it on the grid.
+    laid: Vec<([u32; 2], [u32; 2], f32)>,
+    /// The blocks as they are.
+    blocks: &'a [(DVec2, DVec2, f64)],
+    floor: f64,
 }
 
 impl<'a> Earlier<'a> {
@@ -181,7 +219,7 @@ impl<'a> Earlier<'a> {
                 cell_index(((hi - o) / pitch - 1.0e-9).ceil(), n),
             )
         };
-        let blocks = r
+        let laid = r
             .blocks
             .iter()
             .map(|&(lo, hi, top)| {
@@ -195,7 +233,9 @@ impl<'a> Earlier<'a> {
             n,
             origin,
             pitch,
-            blocks,
+            laid,
+            blocks: r.blocks,
+            floor: r.after.floor(),
         }
     }
 
@@ -204,7 +244,7 @@ impl<'a> Earlier<'a> {
     #[inline]
     fn removed(&self, ix: u32, iy: u32) -> Option<(f32, f32)> {
         let top = self
-            .blocks
+            .laid
             .iter()
             .filter(|(lo, hi, _)| (lo[0]..=hi[0]).contains(&ix) && (lo[1]..=hi[1]).contains(&iy))
             .map(|b| b.2)
@@ -249,6 +289,17 @@ impl<'a> Earlier<'a> {
     fn at(&self, axis: usize, k: u32) -> f64 {
         self.origin.get(axis).copied().unwrap_or(0.0) + f64::from(k) * self.pitch
     }
+
+    /// The blocks over coordinate `c` along grid axis `axis`, their ends
+    /// included: each one's extent along the other grid axis, and its top.
+    fn blocks_at(&self, axis: usize, c: f64) -> Vec<(f64, f64, f64)> {
+        let other = 1 - axis.min(1);
+        self.blocks
+            .iter()
+            .filter(|(lo, hi, _)| coord(*lo, axis) <= c && c <= coord(*hi, axis))
+            .map(|&(lo, hi, top)| (coord(lo, other), coord(hi, other), top))
+            .collect()
+    }
 }
 
 /// The later grid: its size, origin and pitch.
@@ -269,9 +320,37 @@ impl Later {
     }
 }
 
+/// A run of removed nodes along a line, `first` to `last`, at the earlier
+/// height of later column `j`, clipped to the blocks over the line as they
+/// are and to the earlier floor, onto `out` as `(j, lo, hi)` in later Z.
+struct Clip<'b> {
+    turn: Turn,
+    floor: f64,
+    /// The blocks over the line: each one's extent along it, and its top.
+    blocks: &'b [(f64, f64, f64)],
+}
+
+impl Clip<'_> {
+    fn push(&self, out: &mut Vec<(u32, f32, f32)>, j: u32, z: f64, run: (f64, f64)) {
+        for &(lo, hi, top) in self.blocks {
+            if !(self.floor <= z && z <= top) {
+                continue;
+            }
+            let (a, b) = (run.0.max(lo), run.1.min(hi));
+            if a >= b {
+                continue;
+            }
+            let (p, q) = (self.turn.forth(2, a), self.turn.forth(2, b));
+            let (lo, hi) = (up(p.min(q)), down(p.max(q)));
+            if lo < hi {
+                out.push((j, lo, hi));
+            }
+        }
+    }
+}
+
 /// What a side carry removes, for each later line whose columns share one
-/// earlier row: `(the column along the line, lo, hi)` sorted by column, then
-/// upward.
+/// earlier row: `(the column along the line, lo, hi)` in column order.
 struct Side {
     /// The later axis along which lines are counted: the columns of a line
     /// share their index on it.
@@ -290,17 +369,31 @@ fn side(r: &Removed<'_>, e: &Earlier<'_>, later: Later) -> Side {
     let iu = 1 - iz;
     let across = t.at(iu).0;
     let nz = later.count(iz);
-    // The earlier height of each later column of a line, rising; and which
-    // column each is.
-    let mut heights: Vec<(f64, u32)> = (0..nz).map(|j| (t.back(iz, later.at(iz, j)), j)).collect();
-    heights.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let zs: Vec<f64> = heights.iter().map(|h| h.0).collect();
-    let column: Vec<u32> = heights.iter().map(|h| h.1).collect();
+    // The earlier height of each later column of a line, rising, the rank of
+    // each: rising with the column, or falling, as the turn has it.
+    let rising = t.at(iz).1 > 0.0;
+    let column = |rank: usize| -> u32 {
+        let rank = u32::try_from(rank).unwrap_or(u32::MAX);
+        if rising { rank } else { nz - 1 - rank }
+    };
+    let zs: Vec<f64> = (0..nz)
+        .map(|r| t.back(iz, later.at(iz, column(r as usize))))
+        .collect();
     let n_along = e.n.get(along).copied().unwrap_or(0);
     let line = |g: u32| -> Vec<(u32, f32, f32)> {
         let mut out = Vec::new();
-        let Some(rows) = e.nodes(across, t.back(iu, later.at(iu, g))) else {
+        let c = t.back(iu, later.at(iu, g));
+        let Some(rows) = e.nodes(across, c) else {
             return out;
+        };
+        let blocks = e.blocks_at(across, c);
+        if blocks.is_empty() {
+            return out;
+        }
+        let clip = Clip {
+            turn: t,
+            floor: e.floor,
+            blocks: &blocks,
         };
         let node = |k: u32, row: u32| {
             if along == 0 {
@@ -328,17 +421,15 @@ fn side(r: &Removed<'_>, e: &Earlier<'_>, later: Later) -> Side {
                 return;
             };
             let first = std::mem::replace(s, u32::MAX);
-            if first < last {
-                let (p, q) = (
-                    t.forth(2, e.at(along, first)),
-                    t.forth(2, e.at(along, last)),
+            if first < last
+                && let Some(&z) = zs.get(rank)
+            {
+                clip.push(
+                    out,
+                    column(rank),
+                    z,
+                    (e.at(along, first), e.at(along, last)),
                 );
-                let (lo, hi) = (up(p.min(q)), down(p.max(q)));
-                if lo < hi
-                    && let Some(&j) = column.get(rank)
-                {
-                    out.push((j, lo, hi));
-                }
             }
         };
         for k in 0..=n_along {
@@ -379,13 +470,42 @@ fn side(r: &Removed<'_>, e: &Earlier<'_>, later: Later) -> Side {
             }
             (a, b) = (c, d);
         }
-        out.sort_by(|x, y| x.0.cmp(&y.0).then(x.1.total_cmp(&y.1)));
-        out
+        by_column(out, nz)
     };
     Side {
         line_axis: iu,
         lines: (0..later.count(iu)).into_par_iter().map(line).collect(),
     }
+}
+
+/// `cuts` put in column order, each column's in the order they came, by
+/// counting: `n` columns.
+fn by_column(cuts: Vec<(u32, f32, f32)>, n: u32) -> Vec<(u32, f32, f32)> {
+    if cuts.is_sorted_by_key(|c| c.0) {
+        return cuts;
+    }
+    let mut at = vec![0_usize; n as usize + 1];
+    for c in &cuts {
+        if let Some(k) = at.get_mut(c.0 as usize + 1) {
+            *k += 1;
+        }
+    }
+    for i in 1..at.len() {
+        let before = at.get(i - 1).copied().unwrap_or(0);
+        if let Some(k) = at.get_mut(i) {
+            *k += before;
+        }
+    }
+    let mut out = vec![(0, 0.0, 0.0); cuts.len()];
+    for c in cuts {
+        if let Some(k) = at.get_mut(c.0 as usize)
+            && let Some(slot) = out.get_mut(*k)
+        {
+            *slot = c;
+            *k += 1;
+        }
+    }
+    out
 }
 
 /// How an earlier setup's removal is read, made ready once.
@@ -394,35 +514,109 @@ enum Reader<'a> {
         e: Earlier<'a>,
         turn: Turn,
         /// For each later column along X, then each row along Y, the earlier
-        /// nodes either side of it on the earlier axis it is.
-        xs: Vec<Option<(u32, u32)>>,
-        ys: Vec<Option<(u32, u32)>>,
+        /// nodes either side of it on the earlier axis it is, and the earlier
+        /// coordinate it is.
+        xs: Vec<(Option<(u32, u32)>, f64)>,
+        ys: Vec<(Option<(u32, u32)>, f64)>,
     },
     Side(Side),
 }
 
-/// The later setup's start, carried from `fresh`, its own fresh blocks as a
-/// stock, less what each of `removed` removed: the tops and what is beneath,
-/// row by row. `None` when a turn is not one.
-pub(crate) fn carry(fresh: &Stock, removed: &[Removed<'_>]) -> Option<UnderBuilder> {
+impl Reader<'_> {
+    /// What it removes from each of the later rows `r0..r0 + cuts.len()`, in
+    /// column order, onto `cuts`.
+    fn cuts(&self, r0: u32, cuts: &mut [Vec<(u32, f32, f32)>]) {
+        match self {
+            Reader::Upright { e, turn, xs, ys } => {
+                let (ax, ay) = (turn.at(0).0, turn.at(1).0);
+                for (iy, out) in (r0..).zip(cuts.iter_mut()) {
+                    let Some(&(Some(y), ey)) = ys.get(iy as usize) else {
+                        continue;
+                    };
+                    // The blocks over the row as they are, along the earlier
+                    // axis the later X is.
+                    let blocks = e.blocks_at(ay, ey);
+                    if blocks.is_empty() {
+                        continue;
+                    }
+                    for (ix, &(x, ex)) in (0..).zip(xs) {
+                        let Some(x) = x else {
+                            continue;
+                        };
+                        let Some(top) = blocks
+                            .iter()
+                            .filter(|b| b.0 <= ex && ex <= b.1)
+                            .map(|b| b.2)
+                            .reduce(f64::max)
+                        else {
+                            continue;
+                        };
+                        let (nx, ny) = if ax == 0 { (x, y) } else { (y, x) };
+                        let Some((h, laid)) = e.removed_by_all(nx, ny) else {
+                            continue;
+                        };
+                        let (lo, hi) = (f64::from(h).max(e.floor), f64::from(laid).min(top));
+                        if lo >= hi {
+                            continue;
+                        }
+                        let (p, q) = (turn.forth(2, lo), turn.forth(2, hi));
+                        out.push((ix, up(p.min(q)), down(p.max(q))));
+                    }
+                }
+            }
+            Reader::Side(s) if s.line_axis == 1 => {
+                // Each row is one line, its removals in column order.
+                for (iy, out) in (r0..).zip(cuts.iter_mut()) {
+                    if let Some(line) = s.lines.get(iy as usize) {
+                        out.extend_from_slice(line);
+                    }
+                }
+            }
+            Reader::Side(s) => {
+                // Each column is one line, its removals in row order: each
+                // line's for these rows, a column at a time.
+                let r1 = r0.saturating_add(u32::try_from(cuts.len()).unwrap_or(u32::MAX));
+                for (ix, line) in (0..).zip(&s.lines) {
+                    let first = line.partition_point(|v| v.0 < r0);
+                    for &(iy, lo, hi) in line
+                        .get(first..)
+                        .unwrap_or_default()
+                        .iter()
+                        .take_while(|v| v.0 < r1)
+                    {
+                        if let Some(out) = cuts.get_mut((iy - r0) as usize) {
+                            out.push((ix, lo, hi));
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The rows of the later setup's start, carried from `fresh`, its own fresh
+/// blocks as a stock, less what each of `removed` removed.
+pub(crate) fn rows(fresh: Stock, removed: &[Removed<'_>]) -> Result<UnderBuilder, StockError> {
     let f = fresh.top();
     let later = Later {
         n: [f.nx(), f.ny()],
         origin: f.origin().to_array(),
         pitch: f.pitch(),
     };
-    let floor = narrow(fresh.floor());
     let mut readers = Vec::with_capacity(removed.len());
     for r in removed {
         if !r.turn.is_turn() {
-            return None;
+            return Err(StockError::NotATurn);
         }
         let e = Earlier::new(r);
         let t = r.turn;
-        readers.push(if t.at(2).0 == 2 {
-            let table = |i: usize| -> Vec<Option<(u32, u32)>> {
+        readers.push(if t.upright() {
+            let table = |i: usize| -> Vec<(Option<(u32, u32)>, f64)> {
                 (0..later.count(i))
-                    .map(|k| e.nodes(t.at(i).0, t.back(i, later.at(i, k))))
+                    .map(|k| {
+                        let c = t.back(i, later.at(i, k));
+                        (e.nodes(t.at(i).0, c), c)
+                    })
                     .collect()
             };
             let (xs, ys) = (table(0), table(1));
@@ -431,68 +625,112 @@ pub(crate) fn carry(fresh: &Stock, removed: &[Removed<'_>]) -> Option<UnderBuild
             Reader::Side(side(r, &e, later))
         });
     }
-    let nx = later.n[0] as usize;
-    let row = |(iy, tops): (usize, &[f32])| -> RowBuilder {
-        let mut b = RowBuilder::solid(tops, floor);
-        let Ok(iy) = u32::try_from(iy) else {
-            return b;
-        };
+    let (nx, ny) = (f.nx(), f.ny());
+    let data = f.data();
+    let band = |b: u32| -> Vec<RowBuilder> {
+        let r0 = b * BAND;
+        let r1 = r0.saturating_add(BAND).min(ny);
+        let mut cuts = vec![Vec::new(); (r1 - r0) as usize];
         for reader in &readers {
-            match reader {
-                Reader::Upright { e, turn, xs, ys } => {
-                    let Some(Some(y)) = ys.get(iy as usize) else {
-                        continue;
-                    };
-                    for (ix, x) in (0..).zip(xs) {
-                        let Some(x) = *x else {
-                            continue;
-                        };
-                        let (ex, ey) = if turn.axis[0] == 0 { (x, *y) } else { (*y, x) };
-                        if let Some((h, top)) = e.removed_by_all(ex, ey) {
-                            let (p, q) =
-                                (turn.forth(2, f64::from(h)), turn.forth(2, f64::from(top)));
-                            b.remove(ix, up(p.min(q)), down(p.max(q)));
-                        }
-                    }
-                }
-                Reader::Side(s) => {
-                    if s.line_axis == 1 {
-                        // The row is one line: its removals in column order.
-                        for &(ix, lo, hi) in s.lines.get(iy as usize).map_or(&[][..], Vec::as_slice)
-                        {
-                            b.remove(ix, lo, hi);
-                        }
-                    } else {
-                        for (ix, line) in (0..).zip(&s.lines) {
-                            let first = line.partition_point(|v| v.0 < iy);
-                            for &(_, lo, hi) in line
-                                .get(first..)
-                                .unwrap_or_default()
-                                .iter()
-                                .take_while(|v| v.0 == iy)
-                            {
-                                b.remove(ix, lo, hi);
-                            }
-                        }
-                    }
-                }
-            }
+            reader.cuts(r0, &mut cuts);
         }
-        b
+        (r0..r1)
+            .zip(cuts)
+            .map(|(iy, mut c)| {
+                if readers.len() > 1 {
+                    // Several readers' cuts, each in column order: put in
+                    // column order together, each column's as they came.
+                    c.sort_by_key(|v| v.0);
+                }
+                let at = iy as usize * nx as usize;
+                let tops = data.get(at..at + nx as usize).unwrap_or_default();
+                let mut row = RowBuilder::of(&fresh, iy, tops);
+                row.carve(&mut c);
+                row
+            })
+            .collect()
     };
-    let rows = f.data().par_chunks(nx).enumerate().map(row).collect();
-    Some(UnderBuilder::from_rows(fresh.clone(), rows))
+    let rows: Vec<Vec<RowBuilder>> = (0..ny.div_ceil(BAND)).into_par_iter().map(band).collect();
+    let rows = rows.into_iter().flatten().collect();
+    Ok(UnderBuilder::from_rows(fresh, rows))
 }
 
-/// The carried start's top as a stock on `fresh`'s grid.
-pub(crate) fn top_stock(fresh: &Stock, built: &UnderBuilder) -> Stock {
-    let mut s = fresh.clone();
-    let tops = built.tops();
-    let data = s.field.data_mut();
-    if data.len() == tops.len() {
-        data.copy_from_slice(&tops);
+impl Stock {
+    /// A later setup's start, carried: `fresh`, the later setup's own fresh
+    /// blocks as a stock ([`Stock::from_boxes`] or, on a grid
+    /// [`lined_up`] gives, [`Stock::from_boxes_on`]), less what each of
+    /// `removed` removed, each read from its own grid and turned into the
+    /// later frame. A chain names every setup before: C, started from B
+    /// which started from A, takes both A's removal and B's.
+    ///
+    /// Fails when a turn is not one ([`StockError::NotATurn`]) or what lies
+    /// beneath holds more void ends than a `u32` counts
+    /// ([`StockError::TooManyVoids`]).
+    pub fn carried(fresh: Stock, removed: &[Removed<'_>]) -> Result<Stock, StockError> {
+        rows(fresh, removed)?
+            .build()
+            .ok_or(StockError::TooManyVoids)
     }
-    s
+}
+
+/// The grid a later setup's material is laid on when it carries from the
+/// setup whose material lies on `earlier`, turned by `turn`, as `(origin,
+/// pitch)`: its nodes are earlier nodes turned into the later frame, at the
+/// earlier pitch or that pitch divided by a whole number, the coarsest such
+/// no coarser than `own`, the pitch the later setup would have on its own,
+/// and covering `blocks`, the later setup's fresh blocks, from up to a cell
+/// before them to up to a cell past them. Turned upright both of its axes lie
+/// on earlier nodes; stood on a side only the one along an earlier grid axis
+/// does, the other lying along the earlier Z, which has none, and it starts
+/// where the blocks do.
+///
+/// `None` when no such grid has `max_cells` cells or fewer and a pitch no
+/// finer than `finest`, or `turn` is not a turn: the later setup then keeps
+/// its own grid.
+pub fn lined_up(
+    earlier: &HeightMap,
+    turn: &Turn,
+    blocks: &[(DVec2, DVec2, f64)],
+    own: f64,
+    max_cells: f64,
+    finest: f64,
+) -> Option<(DVec2, f64)> {
+    let &(lo0, hi0, _) = blocks.first()?;
+    let (lo, hi) = blocks
+        .iter()
+        .fold((lo0, hi0), |(lo, hi), b| (lo.min(b.0), hi.max(b.1)));
+    let ep = earlier.pitch();
+    if !turn.is_turn() || !own.is_finite() || own <= 0.0 || !lo.is_finite() || !hi.is_finite() {
+        return None;
+    }
+    // The fewest whole divisions of the earlier pitch that bring it to the
+    // later setup's own or finer.
+    let m = (ep / own - 1.0e-9).ceil().max(1.0);
+    let pitch = ep / m;
+    if !pitch.is_finite() || pitch < finest * (1.0 - 1.0e-12) {
+        return None;
+    }
+    let eo = earlier.origin().to_array();
+    let mut origin = lo.to_array();
+    for (k, o) in origin.iter_mut().enumerate() {
+        let (a, s) = turn.at(k);
+        let Some(&e0) = eo.get(a) else {
+            // Along the earlier Z: where the blocks start.
+            continue;
+        };
+        let shift = turn.shift.to_array().get(k).copied().unwrap_or(0.0);
+        // The earlier coordinate, on a node of the finer earlier grid, that
+        // turns to the last place at or before the blocks' start.
+        let q = if s > 0.0 {
+            ((*o - shift - e0) / pitch + 1.0e-9).floor()
+        } else {
+            ((shift - *o - e0) / pitch - 1.0e-9).ceil()
+        };
+        *o = turn.forth(k, e0 + q * pitch);
+    }
+    let origin = DVec2::from_array(origin);
+    let (nx, ny) = HeightMap::covering_size(origin, hi, pitch);
+    (f64::from(nx) * f64::from(ny) <= max_cells).then_some((origin, pitch))
 }
 
 #[cfg(test)]

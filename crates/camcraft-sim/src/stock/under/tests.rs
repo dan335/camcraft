@@ -61,6 +61,48 @@ fn removing_makes_voids_and_bottoms() {
     assert_eq!(u.material(0, 0, f32::NAN).count(), 0);
 }
 
+/// Cuts carved out of a row in one pass leave what removing them one at a
+/// time leaves: over columns with voids already, a column with nothing,
+/// cuts overlapping, touching, inside one another, through the top and the
+/// bottom, with no length and not heights.
+#[test]
+fn carving_in_one_pass_is_removing_one_at_a_time() {
+    let n = 40_u16;
+    let mut tops: Vec<f32> = (0..n).map(|i| 6.0 + f32::from(i % 5)).collect();
+    tops[7] = 0.0;
+    let mut start = RowBuilder::solid(&tops, 0.0);
+    start.remove(3, 2.0, 3.5);
+    start.remove(3, 4.0, 5.0);
+    start.remove(11, 1.0, 2.0);
+    start.remove(u32::from(n) - 1, 0.5, 1.5);
+    // A fixed sequence of cuts, made up from a linear congruence.
+    let mut seed = 12_345_u64;
+    let mut next = |most: u16| {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        u16::try_from((seed >> 40) % u64::from(most)).unwrap()
+    };
+    let mut cuts = Vec::new();
+    for _ in 0..400 {
+        let ix = u32::from(next(n));
+        let lo = f32::from(next(48)) * 0.25 - 1.0;
+        let hi = lo + f32::from(next(16)) * 0.25;
+        cuts.push((ix, lo, hi));
+    }
+    cuts.push((5, f32::NAN, 3.0));
+    cuts.push((5, 4.0, 2.0));
+    let mut one = start.clone();
+    for &(ix, lo, hi) in &cuts {
+        one.remove(ix, lo, hi);
+    }
+    let mut all = start.clone();
+    cuts.sort_by_key(|c| c.0);
+    all.carve(&mut cuts);
+    assert_eq!(all.top, one.top);
+    assert_eq!(all.bottom, one.bottom);
+    assert_eq!(all.voids, one.voids);
+    assert!(one.voids.len() > 20);
+}
+
 #[test]
 fn removing_through_the_top_lowers_it_and_merges_nothing_twice() {
     let mut b = row();

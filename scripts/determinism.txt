@@ -21,6 +21,7 @@ camcraft-core strategy::pencil::tests::is_deterministic
 camcraft-core strategy::project::tests::is_deterministic
 camcraft-core strategy::morph_curves::tests::is_deterministic
 camcraft-core arrange::tests::is_deterministic
+camcraft-sim stock::carry::tests::one_thread_equals_eight
 camcraft-core path::ordering::tests::ordering_is_deterministic
 camcraft-session golden::rail_jig_programs
 camcraft-session golden::sheet_programs

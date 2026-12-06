@@ -73,6 +73,27 @@ impl RowBuilder {
         }
     }
 
+    /// Row `iy` of `stock`, whose tops are `top`: each column's top, and its
+    /// bottom and voids where something lies beneath, solid to the floor
+    /// where nothing does.
+    pub(crate) fn of(stock: &Stock, iy: u32, top: &[f32]) -> Self {
+        let mut row = Self::solid(top, narrow(stock.floor));
+        if let Some(under) = &stock.under {
+            for ix in 0..stock.field.nx() {
+                let Some((bottom, ends)) = under.column(ix, iy) else {
+                    continue;
+                };
+                if let Some(b) = row.bottom.get_mut(ix as usize) {
+                    *b = bottom;
+                }
+                for &[lo, hi] in ends.as_chunks::<2>().0 {
+                    row.voids.push(Void { ix, lo, hi });
+                }
+            }
+        }
+        row
+    }
+
     /// The voids of column `ix`, as places in [`RowBuilder::voids`].
     fn column(&self, ix: u32) -> std::ops::Range<usize> {
         let a = self.voids.partition_point(|v| v.ix < ix);
@@ -145,6 +166,91 @@ impl RowBuilder {
         self.scratch = pieces;
     }
 
+    /// Take out of the row everything strictly between the ends of each of
+    /// `cuts`, `(column, lo, hi)`: what [`RowBuilder::remove`] does for each
+    /// in turn, in one pass over the row. `cuts` must be in column order; a
+    /// column's own may be in any order, and are sorted here. A cut with no
+    /// length, or not a height, takes nothing.
+    pub(crate) fn carve(&mut self, cuts: &mut [(u32, f32, f32)]) {
+        if cuts.is_empty() {
+            return;
+        }
+        let old = std::mem::take(&mut self.voids);
+        let mut voids = Vec::with_capacity(old.len() + cuts.len());
+        let mut pieces = std::mem::take(&mut self.scratch);
+        // Into `old`: the voids of the columns before the one being carved.
+        let mut k = 0;
+        let mut rest = cuts;
+        while let Some(&(ix, _, _)) = rest.first() {
+            let (group, tail) = rest.split_at_mut(rest.partition_point(|c| c.0 == ix));
+            rest = tail;
+            let start = k;
+            while old.get(k).is_some_and(|v| v.ix < ix) {
+                k += 1;
+            }
+            voids.extend_from_slice(old.get(start..k).unwrap_or_default());
+            let start = k;
+            while old.get(k).is_some_and(|v| v.ix == ix) {
+                k += 1;
+            }
+            let column = old.get(start..k).unwrap_or_default();
+            let i = ix as usize;
+            let (Some(&top), Some(&bottom)) = (self.top.get(i), self.bottom.get(i)) else {
+                voids.extend_from_slice(column);
+                continue;
+            };
+            if top.is_nan() || top <= self.floor {
+                voids.extend_from_slice(column);
+                continue;
+            }
+            group.sort_unstable_by(|p, q| p.1.total_cmp(&q.1).then(p.2.total_cmp(&q.2)));
+            // Each piece of the column less every cut, the cuts rising by
+            // their low ends: a cut reaching past a piece is kept for the
+            // next.
+            pieces.clear();
+            let mut j = 0;
+            for (a, b) in material(bottom, column.iter().map(|v| (v.lo, v.hi)), top) {
+                let mut s = a;
+                while let Some(&(_, lo, hi)) = group.get(j) {
+                    if lo.is_nan() || hi.is_nan() || lo >= hi || hi <= s {
+                        j += 1;
+                        continue;
+                    }
+                    if lo >= b {
+                        break;
+                    }
+                    if lo > s {
+                        pieces.push((s, lo));
+                    }
+                    s = hi;
+                    if s >= b {
+                        break;
+                    }
+                    j += 1;
+                }
+                if s < b {
+                    pieces.push((s, b));
+                }
+            }
+            for w in pieces.windows(2) {
+                if let [a, b] = w {
+                    voids.push(Void {
+                        ix,
+                        lo: a.1,
+                        hi: b.0,
+                    });
+                }
+            }
+            match (pieces.first(), pieces.last()) {
+                (Some(first), Some(last)) => self.set(i, last.1, first.0),
+                _ => self.set(i, self.floor, self.floor),
+            }
+        }
+        voids.extend_from_slice(old.get(k..).unwrap_or_default());
+        self.voids = voids;
+        self.scratch = pieces;
+    }
+
     fn set(&mut self, i: usize, top: f32, bottom: f32) {
         if let (Some(t), Some(b)) = (self.top.get_mut(i), self.bottom.get_mut(i)) {
             *t = top;
@@ -175,30 +281,13 @@ impl UnderBuilder {
             .data()
             .chunks_exact(nx)
             .zip(0_u32..)
-            .map(|(tops, iy)| {
-                let mut row = RowBuilder::solid(tops, floor);
-                if let Some(under) = &stock.under {
-                    for ix in 0..stock.field.nx() {
-                        let Some((bottom, ends)) = under.column(ix, iy) else {
-                            continue;
-                        };
-                        if let Some(b) = row.bottom.get_mut(ix as usize) {
-                            *b = bottom;
-                        }
-                        for &[lo, hi] in ends.as_chunks::<2>().0 {
-                            row.voids.push(Void { ix, lo, hi });
-                        }
-                    }
-                }
-                row
-            })
+            .map(|(tops, iy)| RowBuilder::of(&stock, iy, tops))
             .collect();
         Self { stock, floor, rows }
     }
 
     /// Begun from `stock` with `rows` already worked out, one for each of its
     /// rows: for the carry, which builds them in parallel.
-    #[cfg(test)]
     pub(crate) fn from_rows(stock: Stock, rows: Vec<RowBuilder>) -> Self {
         let floor = narrow(stock.floor);
         Self { stock, floor, rows }
@@ -343,6 +432,17 @@ impl Under {
     pub fn bytes(&self) -> usize {
         size_of::<f32>() * (self.bottom.len() + self.ends.len())
             + size_of::<u32>() * self.start.as_ref().map_or(0, Vec::len)
+    }
+
+    /// How many voids it holds, in how many columns, and how many columns
+    /// have a bottom over `floor`: for the measurements.
+    #[cfg(test)]
+    pub(crate) fn counts(&self, floor: f32) -> (usize, usize, usize) {
+        let voided = self.start.as_ref().map_or(0, |s| {
+            s.windows(2).filter(|w| w.first() != w.last()).count()
+        });
+        let raised = self.bottom.iter().filter(|&&b| b > floor).count();
+        (self.ends.len() / 2, voided, raised)
     }
 }
 
