@@ -160,6 +160,8 @@ pub(super) struct Gpu {
     /// it changes, as a measure's colours follow it.
     palette: theme::Palette,
     part_object: Object,
+    /// The setup's fixtures, solid in their own colour.
+    fixture_object: Object,
     /// The tints of faces an operation machines and of those it avoids.
     machined_object: Object,
     avoided_object: Object,
@@ -401,6 +403,9 @@ impl Gpu {
             frame_group,
             palette,
             part_object: object("camcraft part", theme::PART, 1.0, theme::PART_FINISH),
+            // Solid, as the clamp is, and as matte as the part: it is
+            // something on the table, not something pointed out.
+            fixture_object: object("camcraft fixtures", theme::FIXTURE, 1.0, theme::PART_FINISH),
             // Fainter than what is picked, which is drawn over them and must
             // still be told from them.
             machined_object: object(
@@ -539,17 +544,24 @@ impl Gpu {
                 label: Some("camcraft viewport"),
             });
         let part = self.up.part.as_ref().filter(|_| view.part);
-        // The part alone first, kept, so its occlusion can be worked out from the
-        // depth it leaves and darken it before anything else is drawn over it.
+        let fixtures = self.up.fixtures.as_ref().filter(|_| view.fixtures);
+        // The part alone first, with the fixtures standing beside it, kept, so
+        // its occlusion can be worked out from the depth it leaves and darken
+        // it before anything else is drawn over it.
         {
             let bg = theme::linear(theme::bg());
             let mut pass = targets.pass(&mut encoder, "camcraft viewport part", Some(bg));
             pass.set_bind_group(0, &self.frame_group, &[]);
+            pass.set_pipeline(&self.part_pipeline);
             if let Some((_, buffer, n)) = part {
-                pass.set_pipeline(&self.part_pipeline);
                 pass.set_bind_group(1, &self.part_object.bind_group, &[]);
                 pass.set_vertex_buffer(0, buffer.slice(..));
                 pass.draw(0..*n, 0..1);
+            }
+            if let Some(f) = fixtures {
+                pass.set_bind_group(1, &self.fixture_object.bind_group, &[]);
+                pass.set_vertex_buffer(0, f.buffer.slice(..));
+                pass.draw(0..f.count, 0..1);
             }
         }
         if part.is_some() {
@@ -565,6 +577,16 @@ impl Gpu {
             let mut pass = targets.pass(&mut encoder, "camcraft viewport", None);
             pass.set_bind_group(0, &self.frame_group, &[]);
             self.draw_rest(&mut pass, input, part.is_some(), shown);
+            // The fixture the panel lights, over itself, as a face under the
+            // pointer is lit over the part.
+            if let Some(f) = fixtures
+                && let Some(range) = input.fixture_lit.and_then(|i| f.each.get(i))
+            {
+                pass.set_pipeline(&self.highlight_pipeline);
+                pass.set_bind_group(1, &self.hover_object.bind_group, &[]);
+                pass.set_vertex_buffer(0, f.buffer.slice(..));
+                pass.draw(range.clone(), 0..1);
+            }
         }
         rs.queue.submit([encoder.finish()]);
         Some(texture)

@@ -6,17 +6,18 @@ the same notes at more length.
 
 ## Unreleased
 
-- **The moves between cuts keep clear of a setup's fixtures.** A link goes
-  across over any fixture in its way, at its top and clearance, even above
-  the operation's clearance height; a link that would stay down, a lead, a
-  helix or a ramp that would come within a fixture's clearance is not made,
-  and the tool lifts instead. Each program comes to its first cut, leaves
-  its last and changes tools no lower than every fixture's top and
-  clearance, and a drilling cycle crosses between holes there too. Nothing
-  knows yet how high the machine can lift. A lift a fixture forced is not
-  noted as one that could have stayed down (CC243). The cuts are not yet
-  planned round a fixture: one standing where a toolpath cuts still fails
-  CC117. Jobs without fixtures post exactly as before.
+- **A setup can list its fixtures.** In the job file, `[[setup.fixture]]`
+  names a clamp, screw, fence, vise or jig standing on the table while the
+  setup is cut: a box or a cylinder by its size, where its middle is against
+  the stock or at a work coordinate, and how high it stands, or one of the
+  job's models where it is, each with a clearance, 5 mm when left out. The
+  job reads and checks it, refusing a fixture without a name or with
+  another's, a size that is not above zero, a top measured from the
+  selection or not above the table, and a model that is one of the setup's
+  parts, built into its stock or laid by a sheet, each saying what to do. A
+  changed fixture puts the setup's run and its NC programs out of date; a
+  model removed takes its fixtures with it, and the log says which. Jobs
+  without fixtures are read and cut as before.
 - **A program that comes within a fixture's clearance fails its checks.**
   CC117, a new check run only where a setup has fixtures, holds every move
   of every program, rapids, links, leads, plunges and cuts, to keeping the
@@ -27,21 +28,29 @@ the same notes at more length.
   names the fixture, the first move that comes within its clearance, where,
   and how far inside. A job with a clamp in the way fails and is not
   posted. Jobs without fixtures are checked and posted as before.
-- **A setup can list its fixtures, though nothing keeps clear of them
-  yet.** In the job file, `[[setup.fixture]]` names a clamp, screw, fence,
-  vise or jig standing on the table while the setup is cut: a box or a
-  cylinder by its size, where its middle is against the stock or at a work
-  coordinate, and how high it stands, or one of the job's models where it
-  is, each with a clearance, 5 mm when left out. The job reads and checks
-  it, refusing a fixture without a name or with another's, a size that is
-  not above zero, a top measured from the selection or not above the table,
-  and a model that is one of the setup's parts, built into its stock or laid
-  by a sheet, each saying what to do. A changed fixture puts the setup's
-  run and its NC programs out of date; a model removed takes its fixtures
-  with it, and the log says which. The toolpaths do not go round a
-  fixture yet; the check that fails a program coming within one's
-  clearance is above. The app has no panel for them yet. Jobs without
-  fixtures are read and cut as before.
+- **The moves between cuts keep clear of a setup's fixtures.** A link goes
+  across over any fixture in its way, at its top and clearance, even above
+  the operation's clearance height; a link that would stay down, a lead, a
+  helix or a ramp that would come within a fixture's clearance is not made,
+  and the tool lifts instead. Each program comes to its first cut, leaves
+  its last and changes tools no lower than every fixture's top and
+  clearance, and a drilling cycle crosses between holes there too. Nothing
+  knows yet how high the machine can lift. A lift a fixture forced is not
+  noted as one that could have stayed down, by CC243 or by the Analyze
+  tab. The cutting passes themselves do not yet go round a fixture: a clamp
+  standing where a toolpath cuts fails CC117, and the program is not
+  posted; move the clamp, or the cut. Jobs without fixtures post exactly as
+  before.
+- **Fixtures in the app.** A setup's Parts tab lists its fixtures under its
+  models and stock, a card each: add a box clamp, a round post or one of
+  the job's models, then set its size, where its middle stands against the
+  stock or at a work coordinate, how high it stands and its clearance, or
+  click **Pick on the stock** and click where it goes. Each is drawn solid
+  in a colour of its own with its clearance outlined round it, in the setup
+  and in playback, with a *fixtures* box in the Show panel to hide them;
+  the card under the pointer lights its fixture. Adding, changing, copying
+  and removing a fixture are each one step to undo, named for it, and make
+  the setup again.
 
 ## 0.17.0 — 2026-12-06
 

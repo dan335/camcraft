@@ -32,6 +32,8 @@ enum ShownWith {
     Stock,
     /// With the work zero's axes, likewise.
     Origin,
+    /// With the fixtures, likewise.
+    Fixtures,
     /// Always, whenever there is one to draw.
     Always,
 }
@@ -129,7 +131,7 @@ const fn ticked(outline: OutlineKind, color: [u8; 3], shown: ShownWith) -> LineK
 
 /// Every kind of line that is not a move. The kind the shader knows one by is
 /// its place here, after the move roles ([`theme::ROLES`]).
-const LINE_KINDS: [LineKind; 19] = [
+const LINE_KINDS: [LineKind; 20] = [
     ticked(OutlineKind::Stock, theme::MATERIAL, ShownWith::Stock),
     // The grain on the stock's underside: the outline's colour, faint, a hint
     // about the block rather than its geometry, and on that face.
@@ -151,6 +153,8 @@ const LINE_KINDS: [LineKind; 19] = [
     // what it cuts outside the part.
     thin(OutlineKind::Limit, theme::BOUNDARY_LIMIT),
     thin(OutlineKind::Channel, theme::CHANNEL),
+    // How near a fixture any move may come, with the fixtures.
+    ticked(OutlineKind::Fixture, theme::FIXTURE, ShownWith::Fixtures),
     // Only uploaded while a stock is being picked.
     thin(OutlineKind::Ghost, theme::GHOST),
     // Only uploaded while a setup is being generated.
@@ -245,13 +249,15 @@ fn wide_shades() -> u32 {
 }
 
 /// A bit for each kind of line `view` shows: the move roles it shows, the
-/// stock's outline and the work zero's axes as ticked, and the rest always.
+/// stock's outline, the work zero's axes and the fixtures' clearances as
+/// ticked, and the rest always.
 pub(super) fn kinds_shown(view: &View) -> u32 {
     let roles = view.roles & ((1 << MOVE_KINDS) - 1);
     numbered().fold(roles, |mask, (i, k)| {
         let on = match k.shown {
             ShownWith::Stock => view.stock,
             ShownWith::Origin => view.origin,
+            ShownWith::Fixtures => view.fixtures,
             ShownWith::Always => true,
         };
         if on { mask | (1 << i) } else { mask }

@@ -232,6 +232,21 @@ impl Document {
         if let Some(slot) = self.models.remove(from) {
             self.models.insert(to.clone(), slot);
         }
+        // A fixture that is it is renamed in its setup with it: said, as
+        // removing it says which went with it.
+        let fixtures: Vec<String> = self
+            .job
+            .model_users(&to)
+            .into_iter()
+            .filter(|u| u.starts_with("fixture "))
+            .collect();
+        if !fixtures.is_empty() {
+            let mut said = format!("Renamed model '{from}' to '{to}'.");
+            for f in &fixtures {
+                said += &format!(" Its {f} is '{to}' now.");
+            }
+            self.note(Level::Info, said);
+        }
         if self.selection == Selection::Model(from.to_string()) {
             self.selection = Selection::Model(to);
         }

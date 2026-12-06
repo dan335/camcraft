@@ -1504,8 +1504,10 @@ What else follows a fixture: a changed fixture puts the setup's run in the
 app and its NC programs out of date, as any change to the setup does, and a
 fixture's model file is among what an NC program's record of what it wrote
 holds. A model renamed is renamed in its fixtures; removed, every fixture
-that is it goes with it, and the app's log says which. The app has no panel
-for fixtures yet, and does not draw them: they are written in the job file.
+that is it goes with it, and the app's log says which. In the app they are
+listed on the setup's Parts tab, where a box or a cylinder can be placed by
+clicking on the stock, and drawn in the view with their clearances
+([app.md](app.md)).
 
 ### Expressions
 

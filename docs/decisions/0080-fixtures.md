@@ -1,10 +1,10 @@
 # 0080 — Fixtures: the clamps, screws, fences and vises a setup keeps clear of
 
-**Status:** decided with the owner, 2026-12-06; stages 0 to 3 built the same
-day: the fixture is read, checked and placed in the setup's frame, CC117
-fails a program that comes within its clearance, and the moves between cuts
-keep clear of it, while the cuts are not yet planned round it (below,
-"Stages"). No program moves until a job has a fixture. · **Milestone:** after 0.16.1
+**Status:** decided with the owner, 2026-12-06; stages 0 to 3 and 6 built
+the same day: the fixture is read, checked and placed in the setup's frame,
+CC117 fails a program that comes within its clearance, the moves between
+cuts keep clear of it, and the app lists, places and draws it, while the
+cutting passes are not yet planned round it (below, "Stages"). No program moves until a job has a fixture. · **Milestone:** after 0.16.1
 
 ## Question
 
@@ -250,7 +250,7 @@ has a fixture no program moves.
    (`fixtures/jobs/clamped.camcraft`) with a box clamp, a screw and a model
    fixture, its programs held on Windows and Linux.
 6. **The app.** The panel, the pick, the drawing, the SHOW box, staleness,
-   the history, help and `docs/app.md`.
+   the history, help and `docs/app.md`. Built; see below.
 
 ### Stage 1, as built
 
@@ -388,3 +388,55 @@ has a fixture no program moves.
 - **Without fixtures** `ClearOfFixtures` holds nothing and answers as the
   clearance inside it does, the arrival height is the clearance height, and
   every held program is the same byte for byte.
+
+### Stage 6, as built
+
+- The panel (`crates/camcraft-gui/src/properties/fixtures.rs`), on the
+  setup's Parts tab under its models, stock and *Starts from*: a card each,
+  titled by its shape, with its name, a box's size and angle, a cylinder's
+  diameter or a model fixture's model, where a box or a cylinder stands
+  along X and Y in the words a fixed stock's place uses, its top as an
+  operation's heights are given but never from the selection, and its
+  clearance. Only the angle, the top and the clearance are marked when
+  changed: the rest have no default in the job file either. The models a
+  fixture may be are those `Job::check_fixtures` takes, asked of a copy of
+  the job with each model the setup's only fixture, so the app keeps no rule
+  of its own.
+- A new box is 50 by 25 mm, a cylinder 25 mm across, each 25 mm above the
+  stock's top, with the default 5 mm clearance: the strap and bolt of a
+  hold-down clamp, and the knob of one. It stands with its middle on the
+  stock's left side halfway along it (`x` from the low side by 0, `y` at the
+  middle), so half of it is over the stock and it is seen at once, and the
+  person moves it from there. A copy goes after its original and, where it
+  stands from one side of the stock, stands as far from the other: clamps
+  come in pairs. Both are `document/fixtures.rs`.
+- **Pick on the stock** arms a pick (`Slot::PlaceFixture`) that takes any
+  point where the ray meets the box round the setup's stock, or the table,
+  the plane of its bottom, beside it no further out than the box's longer
+  side (`Accept::Place`, `Target::OnStock`); the fixture's outline is drawn
+  standing there under the pointer. The point is kept against that box,
+  from the nearer side along each axis (`from = "min"` or `"max"`, its
+  offset rounded to 1 mm, or to a sixteenth of an inch in a job in inches),
+  or at its middle where within half a step of it; never as a work
+  coordinate. So a clamp picked on the stock stays where it is on the stock
+  when the work zero moves, as a clamp on the machine does, and the place
+  reads as a person measures it, from the stock's edge with a rule. Nothing
+  picks a fixture, and no ray is stopped by one.
+- The view draws each fixture solid in `theme::FIXTURE`, a muted violet that
+  is neither the part's nor the material's grey nor any move's, pick's or
+  plane's colour, in the same first pass as the part, and its clearance as
+  closed lines at its top round the convex hull of its mesh seen from above,
+  grown by the clearance with rounded corners
+  (`view/fixtures.rs`, `OutlineKind::Fixture`). A model fixture's hull may
+  take in a hollow its true shape leaves open; it is a drawing, and what
+  keeps moves clear goes by the mesh. The fixture whose card is under the
+  pointer, or holds the field being edited, is drawn again in the hover
+  colour; while another slot is armed the fixtures are not drawn, and while
+  one is being placed they are. A *fixtures* box in the Show panel, there
+  only for a setup with some, hides them and their clearances in the setup
+  and in playback.
+- Adding, editing, duplicating and removing a fixture each remake the
+  setup, as stage 1 made any change to one do, and each is one step to
+  undo, named with the fixture and the setup ("add fixture clamp to setup
+  top", "clearance of fixture clamp of setup top"). A model renamed says in
+  the log which fixtures are it, as one removed already said which went.

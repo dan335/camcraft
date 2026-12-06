@@ -302,6 +302,13 @@ pub fn content<'a>(state: &'a SetupState, name: &str, selection: &Selection) -> 
         ),
         (None, None) => (None, None),
     };
+    // The fixtures from the same layout as the part.
+    let fixtures = match (laid, &state.ran) {
+        (Some((key, p, _)), _) => Some((key, p.fixtures.as_slice())),
+        (None, Some(r)) => Some((r.scene_key, r.ran.prepared.fixtures.as_slice())),
+        (None, None) => None,
+    }
+    .filter(|(_, f)| !f.is_empty());
     let Shown {
         part: show_part,
         toolpaths: show_paths,
@@ -326,6 +333,8 @@ pub fn content<'a>(state: &'a SetupState, name: &str, selection: &Selection) -> 
     let outlined = back || !material;
     Content {
         part,
+        fixtures,
+        fixture_lit: None,
         part_bounds,
         framing: view.framing,
         scene: scene.map(|r| (r.scene_key, &r.scene)),
@@ -338,6 +347,8 @@ pub fn content<'a>(state: &'a SetupState, name: &str, selection: &Selection) -> 
             part: show_part,
             stock: view.view.stock && outlined,
             origin: view.view.origin && outlined,
+            // Standing on the table whatever is shown of the stock.
+            fixtures: view.view.fixtures,
             roles: if show_paths { view.view.roles } else { 0 },
             ops,
             only,

@@ -1935,7 +1935,9 @@ fn grain_lines(b: &Aabb, dir: DVec2) -> Vec<(DVec3, DVec3)> {
 }
 
 /// The stock's edges, its grain on its underside where `grain` says which way it
-/// runs in the setup's level, and the work zero's axes, sized to the part:
+/// runs in the setup's level, each fixture's clearance round it at its top
+/// ([`crate::view::fixtures::clearance_lines`]), and the work zero's axes,
+/// sized to the part:
 /// not the axes where the work zero was not `found`, and the part is drawn
 /// from the model's own zero instead.
 fn outline(p: &Prepared, found: bool, grain: Option<DVec2>) -> Vec<Outline> {
@@ -1954,7 +1956,14 @@ fn outline(p: &Prepared, found: bool, grain: Option<DVec2>) -> Vec<Outline> {
                 kind: OutlineKind::Grain,
             })
     });
-    let mut out: Vec<Outline> = edges.chain(grained).collect();
+    let clear = crate::view::fixtures::clearance_lines(&p.fixtures)
+        .into_iter()
+        .map(|(a, b)| Outline {
+            a,
+            b,
+            kind: OutlineKind::Fixture,
+        });
+    let mut out: Vec<Outline> = edges.chain(grained).chain(clear).collect();
     if !found {
         return out;
     }
