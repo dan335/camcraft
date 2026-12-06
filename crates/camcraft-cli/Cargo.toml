@@ -15,13 +15,17 @@ path = "src/main.rs"
 [dependencies]
 camcraft-core.workspace    = true
 camcraft-session.workspace = true
+# `picture` reads the material, the part and the paths as the run left them.
+camcraft-geom.workspace    = true
+camcraft-sim.workspace     = true
+glam.workspace             = true
+png.workspace              = true
 clap.workspace             = true
 tracing.workspace          = true
 tracing-subscriber.workspace = true
 
 [dev-dependencies]
-camcraft-geom.workspace = true
-glam.workspace          = true
+serde_json.workspace = true
 
 [lints]
 workspace = true

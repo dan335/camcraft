@@ -1,0 +1,304 @@
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use super::*;
+use crate::test_support::run_small;
+
+/// Every key path of `v`, an object's keys after a `.`, a list's elements
+/// as `[]`.
+fn keys(v: &serde_json::Value, at: &str, out: &mut BTreeSet<String>) {
+    match v {
+        serde_json::Value::Object(map) => {
+            for (k, v) in map {
+                let path = if at.is_empty() {
+                    k.clone()
+                } else {
+                    format!("{at}.{k}")
+                };
+                out.insert(path.clone());
+                keys(v, &path, out);
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for v in items {
+                keys(v, &format!("{at}[]"), out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn point() -> Point {
+    Point {
+        x: 1.0,
+        y: 2.0,
+        z: 3.0,
+    }
+}
+
+fn span() -> Span {
+    Span {
+        seconds: 1.0,
+        mm: 2.0,
+    }
+}
+
+fn by_window() -> ByWindow {
+    ByWindow {
+        below: 1.0,
+        inside: 2.0,
+        above: 3.0,
+    }
+}
+
+/// A document with every figure it can hold: each `null` a value, each list
+/// one element.
+fn full() -> Document {
+    let time = Time {
+        asked_s: 1.0,
+        machine_s: Some(2.0),
+    };
+    let side = ComparedSide {
+        moves: 1,
+        arcs: 1,
+        fed_mm: 1.0,
+        rapid_mm: 1.0,
+        feeding_s: 1.0,
+        plunges: 1,
+        lifts: 1,
+        lowest_z_mm: 1.0,
+        removed_mm3: 1.0,
+        left_on_part_mm3: 1.0,
+        gouged: 1,
+        deepest_gouge_mm: 1.0,
+        rapid_contacts: 1,
+    };
+    let operation = OperationReport {
+        index: 0,
+        name: "rough".into(),
+        strategy: "adaptive".into(),
+        made: MadeReport::Generated,
+        tool: ToolReport {
+            name: Some("flat-6".into()),
+            kind: Some(ToolKind::Flat),
+            diameter_mm: Some(6.0),
+            number: 1,
+            rpm: 18000,
+            comment: "6mm flat".into(),
+        },
+        passes: 1,
+        moves: 1,
+        fed_mm: 1.0,
+        rapid_mm: 1.0,
+        lifts: 1,
+        entries: Entries::default(),
+        lowest_z_mm: Some(1.0),
+        clearance_z_mm: 1.0,
+        time,
+        removed_mm3: 1.0,
+        rapid_contacts: 0,
+        deepest_rapid_contact_mm: 0.0,
+        steep_cut_descents: 0,
+        deepest_cut_descent_mm: 0.0,
+        links: LinksReport {
+            stayed_down: 1,
+            ramps: 1,
+            helixes: 1,
+            leads_off_the_part: 1,
+            leads_without_room: 1,
+        },
+        warnings: vec!["a warning".into()],
+        load: Some(Load {
+            in_material_s: 1.0,
+            in_air_s: 1.0,
+            deepest_mm: Some(1.0),
+            full_width_mm: 1.0,
+            full_width_deepest_mm: 1.0,
+            chips: Some(ChipsReport {
+                material: "hardwood".into(),
+                assumed: true,
+                diameter_mm: 6.0,
+                least_mm: 0.1,
+                most_mm: 0.2,
+                at_machine_speeds: true,
+                seconds: by_window(),
+                length_mm: by_window(),
+                largest_mm: Some(0.3),
+                largest_at: Some(point()),
+            }),
+            no_chips: Some("why".into()),
+            sense: SenseReport {
+                entries: 1,
+                starved: 1,
+                air: ByKind::of([span(); KINDS.len()]),
+                above_s: 1.0,
+                highest_above_mm: Some(1.0),
+                lifts: 1,
+                needless_lifts: 1,
+                needless_s: 1.0,
+                sides_s: Sides {
+                    climb: 1.0,
+                    conventional: 1.0,
+                    both: 1.0,
+                },
+                passes: 1,
+                against: 1,
+                turns: ByKind::of([1; KINDS.len()]),
+                sharpest_turn_deg: Some(1.0),
+                slowing_s: Some(1.0),
+                deeper_than_half: span(),
+                deeper_than_bit: span(),
+                deepest_finish_mm: Some(1.0),
+                in_material_s: 1.0,
+                entry_feed_s: 1.0,
+            },
+        }),
+    };
+    Document {
+        format: FORMAT,
+        camcraft: "0.0.0".into(),
+        command: "job".into(),
+        file: "job.camcraft".into(),
+        passed: true,
+        error: Some("an error".into()),
+        setups: vec![SetupReport {
+            setup: "top".into(),
+            machine: Some("router".into()),
+            asked: true,
+            passed: true,
+            started_from: vec!["other".into()],
+            stock: Some(Bounds {
+                min: point(),
+                max: point(),
+            }),
+            verified: Verified {
+                columns: 1,
+                gouged: 0,
+                deepest_gouge_mm: 0.0,
+                budget_mm: 0.05,
+                leftover: 0,
+                tallest_leftover_mm: 0.0,
+            },
+            time,
+            counts: Counts::default(),
+            checks: vec![Check {
+                code: "CC101".into(),
+                level: CheckLevel::Pass,
+                message: "a message".into(),
+                detail: Some("a detail".into()),
+                line: "CC101 top: a message (a detail)".into(),
+                operation: Some("rough".into()),
+                operation_index: Some(0),
+                at_move: Some(1),
+                at: Some(point()),
+            }],
+            warnings: vec!["a warning".into()],
+            notes: vec!["a note".into()],
+            threads: 1,
+            operations: vec![operation],
+        }],
+        programs: vec![ProgramReport {
+            name: "masso".into(),
+            post: "masso".into(),
+            machine: Some("router".into()),
+            setups: vec!["top".into()],
+            written: true,
+            reason: Some("why".into()),
+            files: vec![FileReport {
+                path: "top.nc".into(),
+                setup: "top".into(),
+                operations: vec!["rough".into()],
+                profile: "masso".into(),
+                lines: 1,
+                motion_blocks: 1,
+            }],
+        }],
+        compared: vec![ComparedReport {
+            setup: "top".into(),
+            operation: "rough".into(),
+            tolerance_mm: 0.05,
+            camcraft: side,
+            other: side,
+            pitch_mm: 0.1,
+            columns_cut: 1,
+            alike: 1,
+            camcraft_lower: 0,
+            camcraft_lower_most_mm: 0.0,
+            other_lower: 0,
+            other_lower_most_mm: 0.0,
+            difference_mm: [0.0; 4],
+            map: vec![" . ".into()],
+        }],
+    }
+}
+
+/// The document's keys, every one it can hold, are those `keys.txt` lists:
+/// a key added, taken away or renamed is a decision, made by writing the
+/// list anew (the failure prints it) and saying so in docs/command-line.md.
+#[test]
+fn the_documents_keys_are_held() {
+    let value: serde_json::Value = serde_json::from_str(&full().to_json()).unwrap();
+    let mut found = BTreeSet::new();
+    keys(&value, "", &mut found);
+    let found: Vec<String> = found.into_iter().collect();
+    let held: Vec<&str> = include_str!("keys.txt").lines().collect();
+    assert_eq!(
+        found,
+        held,
+        "the document's keys changed; if that is meant, keys.txt becomes:\n{}",
+        found.join("\n")
+    );
+}
+
+/// A run's document holds every finding of its checks, with its level, and
+/// counts each level as the checks do; what the tool met is in it where the
+/// run read it; it reads back as JSON.
+#[test]
+fn a_runs_document_holds_every_check() {
+    let ran = run_small();
+    let job = crate::test_support::small_job();
+    let setup = setup_report(&job, 0, &ran, true);
+    let findings: Vec<&checks::Finding> =
+        ran.checks.groups.iter().flat_map(|g| &g.findings).collect();
+    assert_eq!(setup.checks.len(), findings.len());
+    let count = |l: Level| findings.iter().filter(|f| f.level == l).count();
+    assert_eq!(setup.counts.fail, count(Level::Fail));
+    assert_eq!(setup.counts.warning, count(Level::Warn));
+    assert_eq!(setup.counts.note, count(Level::Note));
+    assert_eq!(setup.counts.pass, count(Level::Pass));
+    for (c, f) in setup.checks.iter().zip(&findings) {
+        assert_eq!(c.code, f.code);
+        assert_eq!(c.message, f.message);
+    }
+    assert_eq!(setup.passed, ran.passed());
+    let op = &setup.operations[0];
+    assert_eq!(op.moves, ran.result.operations[0].path.len());
+    assert!(op.fed_mm > 0.0 && op.time.asked_s > 0.0, "{op:?}");
+    // No machine says how it moves.
+    assert_eq!(op.time.machine_s, None);
+    let load = op.load.as_ref().unwrap();
+    assert!(load.in_material_s > 0.0, "{load:?}");
+    assert!(load.in_material_s + load.in_air_s <= op.time.asked_s * (1.0 + 1e-9));
+
+    let mut doc = Document::new("job", Path::new("small.camcraft"));
+    doc.setups.push(setup);
+    doc.close(None);
+    assert_eq!(doc.passed, ran.passed());
+    let back: serde_json::Value = serde_json::from_str(&doc.to_json()).unwrap();
+    assert_eq!(back["format"], FORMAT);
+    assert_eq!(
+        back["setups"][0]["checks"].as_array().unwrap().len(),
+        findings.len()
+    );
+}
+
+/// A file inside the job's folder is named from it, with `/` between its
+/// folders; one outside, as given.
+#[test]
+fn a_path_is_named_from_the_jobs_folder() {
+    let dir = Path::new("jobs").join("a");
+    assert_eq!(shown(&dir.join("nc").join("top.nc"), &dir), "nc/top.nc");
+    assert_eq!(shown(Path::new("out/top.nc"), &dir), "out/top.nc");
+    assert_eq!(shown(Path::new("top.nc"), Path::new(".")), "top.nc");
+    assert_eq!(shown(Path::new("./nc/top.nc"), Path::new(".")), "nc/top.nc");
+}

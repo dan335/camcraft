@@ -1,0 +1,209 @@
+use camcraft_sim::stock::UnderBuilder;
+use glam::{DVec2, dvec2};
+
+use super::*;
+
+/// A box from `lo` to `hi` as twelve triangles.
+fn cube(lo: DVec3, hi: DVec3) -> TriMesh {
+    let c = corners(&Aabb { min: lo, max: hi });
+    let quads: [[u32; 4]; 6] = [
+        [0, 1, 3, 2],
+        [4, 6, 7, 5],
+        [0, 4, 5, 1],
+        [2, 3, 7, 6],
+        [0, 2, 6, 4],
+        [1, 5, 7, 3],
+    ];
+    let triangles = quads
+        .iter()
+        .flat_map(|[a, b, c, d]| [[*a, *b, *c], [*a, *c, *d]])
+        .collect();
+    TriMesh::new(c.to_vec(), triangles).unwrap()
+}
+
+/// The stock's box: 100 mm square, 20 high, about the origin.
+fn block() -> Aabb {
+    Aabb {
+        min: dvec3(-50.0, -50.0, 0.0),
+        max: dvec3(50.0, 50.0, 20.0),
+    }
+}
+
+fn options(view: View, below: bool, shown: Shown) -> Options {
+    Options {
+        view,
+        below,
+        shown,
+        width: 400,
+        height: None,
+        fit: Fit::All,
+    }
+}
+
+/// The middle of the pixels drawn in the drawing's area, other than the
+/// background, as shares of its width and height from its top left.
+fn middle(canvas: &Canvas) -> DVec2 {
+    let drawing = canvas.height() - legend_height(canvas.width());
+    let (mut sum, mut n) = (DVec2::ZERO, 0.0);
+    for y in 0..drawing {
+        for x in 0..canvas.width() {
+            if canvas.pixel(x, y) != Some(BACKGROUND) {
+                sum += dvec2(f64::from(x), f64::from(y));
+                n += 1.0;
+            }
+        }
+    }
+    assert!(n > 0.0, "nothing drawn");
+    sum / n / dvec2(f64::from(canvas.width()), f64::from(drawing))
+}
+
+/// A part standing in the stock's +X +Y corner is drawn on the side each
+/// view puts that corner: right and up from above, right from the front and
+/// the right and from above the front right, left from the back and the
+/// left; and from below, left.
+#[test]
+fn each_view_puts_a_corner_where_it_should() {
+    let part = cube(dvec3(30.0, 30.0, 0.0), dvec3(45.0, 45.0, 20.0));
+    let surface =
+        PartSurface::from_mesh(&part, dvec2(-50.0, -50.0), dvec2(50.0, 50.0), 1.0).unwrap();
+    let scene = Scene {
+        material: None,
+        part: &part,
+        surface: &surface,
+        budget: 0.05,
+        paths: &[],
+        stock_box: Some(block()),
+        caption: "corner",
+    };
+    let shown = Shown {
+        part: true,
+        ..Shown::default()
+    };
+    let at = |view, below| middle(&draw(&scene, &options(view, below, shown)));
+    let top = at(View::Top, false);
+    assert!(top.x > 0.6 && top.y < 0.4, "{top}");
+    assert!(at(View::Front, false).x > 0.6);
+    assert!(at(View::Right, false).x > 0.6);
+    assert!(at(View::Iso, false).x > 0.6);
+    assert!(at(View::Back, false).x < 0.4);
+    assert!(at(View::Left, false).x < 0.4);
+    let bottom = at(View::Top, true);
+    assert!(bottom.x < 0.4 && bottom.y < 0.4, "{bottom}");
+    assert!(at(View::Iso, true).x > 0.6);
+}
+
+/// The camera's right, up and the way it looks are square to each other,
+/// and up is up wherever it can be.
+#[test]
+fn every_camera_is_square() {
+    for view in [
+        View::Top,
+        View::Front,
+        View::Back,
+        View::Left,
+        View::Right,
+        View::Iso,
+    ] {
+        for below in [false, true] {
+            let c = Camera::of(view, below);
+            assert!(c.d.dot(c.r).abs() < 1e-12 && c.d.dot(c.u).abs() < 1e-12);
+            assert!(c.r.dot(c.u).abs() < 1e-12);
+            if view != View::Top {
+                assert!(c.u.z > 0.0, "{view:?}");
+            }
+        }
+    }
+}
+
+/// What a column holds that the one beside it does not.
+#[test]
+fn a_side_shows_what_its_neighbour_does_not_cover() {
+    assert_eq!(uncovered(&[(0.0, 10.0)], &[]), vec![(0.0, 10.0)]);
+    assert_eq!(uncovered(&[(0.0, 10.0)], &[(0.0, 4.0)]), vec![(4.0, 10.0)]);
+    assert_eq!(
+        uncovered(&[(0.0, 10.0)], &[(2.0, 3.0), (5.0, 12.0)]),
+        vec![(0.0, 2.0), (3.0, 5.0)]
+    );
+    assert!(uncovered(&[(0.0, 10.0)], &[(-1.0, 11.0)]).is_empty());
+}
+
+/// A block whose middle is hollowed from below, 5 mm short of its top.
+fn hollowed() -> Stock {
+    let stock = Stock::block(dvec2(-50.0, -50.0), dvec2(50.0, 50.0), 20.0, 0.0, 1.0).unwrap();
+    let field = stock.top().clone();
+    let mut under = UnderBuilder::new(stock);
+    for iy in 0..field.ny() {
+        for ix in 0..field.nx() {
+            let p = field.position(ix, iy).unwrap();
+            if p.x.abs() < 20.0 && p.y.abs() < 20.0 {
+                under.remove(ix, iy, 0.0, 15.0);
+            }
+        }
+    }
+    under.build().unwrap()
+}
+
+/// The material, the part judged against it and paths over it, drawn twice,
+/// are the same bytes; material left well above the part is in the
+/// leftover's colours; and a hollow cut from below shows from below, darker
+/// than the block's floor round it.
+#[test]
+fn material_is_drawn_as_the_verifier_judges_it() {
+    let part = cube(dvec3(-40.0, -40.0, 0.0), dvec3(40.0, 40.0, 10.0));
+    let surface =
+        PartSurface::from_mesh(&part, dvec2(-50.0, -50.0), dvec2(50.0, 50.0), 1.0).unwrap();
+    let stock = hollowed();
+    let mut path = Toolpath::new();
+    path.rapid_to(dvec3(-45.0, -45.0, 30.0)).unwrap();
+    path.feed_to(dvec3(-45.0, -45.0, 20.0), MoveRole::Plunge, 300.0)
+        .unwrap();
+    path.feed_to(dvec3(45.0, 45.0, 20.0), MoveRole::Cut, 1000.0)
+        .unwrap();
+    let paths = [&path];
+    let scene = Scene {
+        material: Some(&stock),
+        part: &part,
+        surface: &surface,
+        budget: 0.05,
+        paths: &paths,
+        stock_box: Some(block()),
+        caption: "hollow",
+    };
+    let all = Shown::of(&[Show::Stock, Show::Paths, Show::Outline, Show::Part]);
+    let iso = draw(&scene, &options(View::Iso, false, all));
+    assert_eq!(
+        iso.bytes(),
+        draw(&scene, &options(View::Iso, false, all)).bytes()
+    );
+    let yellow = (0..iso.height())
+        .flat_map(|y| (0..iso.width()).map(move |x| (x, y)))
+        .filter_map(|(x, y)| iso.pixel(x, y))
+        .filter(|[r, g, b]| r > g && g > b && *r > 120 && *b < 60)
+        .count();
+    assert!(yellow > 1000, "{yellow} yellow pixels");
+    let cut = ROLES[0].0;
+    assert!(
+        (0..iso.height()).any(|y| (0..iso.width()).any(|x| iso.pixel(x, y) == Some(cut))),
+        "no cut drawn"
+    );
+
+    let below = draw(&scene, &options(View::Top, true, Shown::of(&[Show::Stock])));
+    let (w, h) = (below.width(), below.height() - legend_height(below.width()));
+    let middle = below.pixel(w / 2, h / 2).unwrap();
+    let edge = below.pixel(w / 2, h / 2 + h * 2 / 5).unwrap();
+    assert!(middle[0] < edge[0], "{middle:?} not darker than {edge:?}");
+}
+
+/// A PNG written from a picture reads back as the same pixels.
+#[test]
+fn a_png_holds_the_picture() {
+    let mut canvas = Canvas::new(7, 5, BACKGROUND);
+    canvas.rect(1, 1, 3, 2, GOUGE);
+    let bytes = png(&canvas).unwrap();
+    let decoder = ::png::Decoder::new(std::io::Cursor::new(bytes));
+    let mut reader = decoder.read_info().unwrap();
+    let mut buf = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut buf).unwrap();
+    assert_eq!((info.width, info.height), (7, 5));
+    assert_eq!(&buf[..info.buffer_size()], canvas.bytes().as_slice());
+}
