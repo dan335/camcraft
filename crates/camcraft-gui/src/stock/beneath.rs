@@ -283,12 +283,13 @@ fn tile(under: &Under, t: Tile, nx: u32, ny: u32) -> (BeneathTile, u64, u64) {
 /// What is beneath a run's stocks, laid out once: kept while the stocks
 /// shown share one [`Under`], laid out again when one does not.
 ///
-/// Known by the address of the `Under` the stock holds. Kept by the playback
-/// thread, whose replay holds every `Under` its stocks share for as long as
-/// the thread runs, so while it does an address names one `Under`.
+/// Known by the `Under` itself, as the stocks share it
+/// ([`Stock::under_shared`]), and the grid's size and floor. It holds that
+/// `Under` while it keeps what was laid out from it, so no other can be taken
+/// for it.
 #[derive(Debug, Default)]
 pub struct Kept {
-    key: Option<(usize, u32, u32, u64)>,
+    key: Option<(Arc<Under>, (u32, u32, u64))>,
     image: Option<Arc<BeneathImage>>,
 }
 
@@ -296,16 +297,15 @@ impl Kept {
     /// What lies beneath `stock`'s tops, as drawn: laid out only when it is
     /// not what was last.
     pub fn of(&mut self, stock: &Stock) -> Option<Arc<BeneathImage>> {
-        let under = stock.under()?;
-        let key = (
-            std::ptr::from_ref(under).addr(),
-            stock.top().nx(),
-            stock.top().ny(),
-            stock.floor().to_bits(),
-        );
-        if self.key != Some(key) {
+        let under = stock.under_shared()?;
+        let size = (stock.top().nx(), stock.top().ny(), stock.floor().to_bits());
+        let same = self
+            .key
+            .as_ref()
+            .is_some_and(|(kept, s)| Arc::ptr_eq(kept, under) && *s == size);
+        if !same {
             self.image = BeneathImage::of(stock).map(Arc::new);
-            self.key = Some(key);
+            self.key = Some((Arc::clone(under), size));
         }
         self.image.clone()
     }

@@ -509,6 +509,36 @@ fn what_is_beneath_is_laid_out_once_for_a_run() {
     drop(a);
 }
 
+/// Known by the `Under` the stocks share, not by what it holds or where it
+/// lies: the same one, from any stock that shares it, is not laid out again;
+/// another holding the same is, and so is the first once another came
+/// between; and the one kept is held, so none made after it is taken for it.
+#[test]
+fn what_is_kept_is_known_by_the_under_it_was_laid_out_from() {
+    let mut kept = Kept::default();
+    let a = flipped();
+    let first = kept.of(&a).unwrap();
+    let shared = a.clone();
+    assert!(Arc::ptr_eq(
+        shared.under_shared().unwrap(),
+        a.under_shared().unwrap()
+    ));
+    assert!(Arc::ptr_eq(&first, &kept.of(&shared).unwrap()), "shared");
+    let twin = flipped();
+    assert_eq!(twin.under(), a.under(), "the same material beneath");
+    let again = kept.of(&twin).unwrap();
+    assert!(!Arc::ptr_eq(&first, &again), "another Under, laid out anew");
+    assert_eq!(*first, *again, "to the same image");
+    assert!(!Arc::ptr_eq(&again, &kept.of(&a).unwrap()), "and back");
+    // The stocks gone, what is kept still holds its own Under: a stock made
+    // now cannot have it.
+    let held = Arc::downgrade(a.under_shared().unwrap());
+    drop((a, shared, twin));
+    assert!(held.upgrade().is_some(), "kept holds it");
+    let later = slotted();
+    assert!(!Arc::ptr_eq(&first, &kept.of(&later).unwrap()));
+}
+
 /// A ray inside a slot as long as a tile, along it, passes through in few
 /// steps: the squares every column of which has the slot's void are passed
 /// whole. Without them it would visit each column of it.
