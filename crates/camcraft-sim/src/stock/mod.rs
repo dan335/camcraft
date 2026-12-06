@@ -23,6 +23,20 @@
 //!
 //! over the tool footprint — exactly the mirror of how the CL surface is built.
 //!
+//! # What lies beneath the top
+//!
+//! The height field is the top of each column. A stock may also hold what lies
+//! beneath it ([`Under`]): a bottom above the floor, where an earlier setup cut
+//! from underneath, and voids, where one cut from a side. A cutter from above
+//! takes material only from the top of a column, so a cut never changes what
+//! lies beneath; it is shared by every copy of the stock. A cut whose depth is
+//! in a void leaves the top at the highest material under it, or at the floor,
+//! so the field is always the real top, and what a cut is said to take, how
+//! deep it went and the volume count material, not voids. A stock with nothing
+//! beneath (`None`), every stock nothing has carried, is solid from its tops
+//! down to the floor and swept by the same loop as always. Nothing builds a
+//! stock with something beneath yet but tests (decision 0079).
+//!
 //! # Why this crate defines its own traits
 //!
 //! `camcraft-core` depends on this crate, not the other way round, so nothing here

@@ -1,14 +1,14 @@
 # 0079 — Material beneath the top: a stock that carries from one setup to the next
 
-**Status:** stage 0, a measured trial, 2026-12-05. The owner approved
-(2026-12-05) a stock able to hold what an earlier setup removed from
-underneath or from a side, turned on for each setup by a `starts_from`
-setting. This record holds the design as tried and every figure the trial
-measured. Nothing is wired: the prototypes are test code (`#[cfg(test)]`) in
-`camcraft-sim`, and no posted program moves. One figure goes against the
-design as written: carried from a side, the over-read is not always within
-one earlier cell **in height** (below, "What the trial found", 3). ·
-**Milestone:** after 0.16.1
+**Status:** stage 1 built, 2026-12-05: the material holds what lies beneath
+its tops, and the sweep cuts through it (below, "Stage 1"); nothing yet builds
+a carried start, and no posted program moves. Stage 0, the measured trial, the
+same day. The owner approved (2026-12-05) a stock able to hold what an earlier
+setup removed from underneath or from a side, turned on for each setup by a
+`starts_from` setting. This record holds the design as tried and every figure
+the trial measured. One figure goes against the design as written: carried
+from a side, the over-read is not always within one earlier cell **in
+height** (below, "What the trial found", 3). · **Milestone:** after 0.16.1
 
 ## Question
 
@@ -133,8 +133,10 @@ across them, which the side carry turns toward more material.
 
 ## What was built
 
-All of it test code in `crates/camcraft-sim/src/stock/`, joined to the crate
-by `#[cfg(test)]` module lines only.
+The trial, stage 0: all of it test code in `crates/camcraft-sim/src/stock/`,
+joined to the crate by `#[cfg(test)]` module lines only. Stage 1 (below) made
+`under.rs` real code, kept the `Hybrid` layout alone as `Under`, and replaced
+the copy of the loop with the real one.
 
 - `under.rs`: the trait `Beneath`, whose `snap(ix, iy, z, floor)` is where a
   cut to `z` leaves a column's top; `Solid`; `RowBuilder` and `UnderBuilder`,
@@ -359,6 +361,68 @@ the cap; past that a carry would have to be refused.
   serve flips only. Resampling treats all 24 turns one way, from the earlier
   stock alone.
 
+## Stage 1
+
+What the material is, and the sweep through it, built for real; nothing
+builds a carried start in any run, so every stock a run makes has nothing
+beneath, and the sweep cuts it as before, which the held programs show
+unchanged on Windows and on Linux.
+
+- **`Stock { field, floor, under: Option<Arc<Under>> }`.** `None` is solid
+  from each top down to the floor. `Under` is the trial's `Hybrid`, the one
+  layout kept; `Dense` and `Offsets` and their tests are gone, their figures
+  kept above. It is built by `UnderBuilder` (begun from a stock, material
+  taken out of a column by `remove(ix, iy, lo, hi)`, made a stock again by
+  `build`, which leaves `under` at `None` where every column is still solid
+  to the floor) and only read after. `Stock::field()` is `Stock::top()`.
+- **What a column holds.** `Stock::intervals` (its pieces of material,
+  rising), `standing` (how much stands between two heights), `stands_at` (at
+  a height, its ends included), `has_material` (at a point, in the nearest
+  column) and `under`. `volume` adds each column's pieces in the same fixed
+  parts as before; with nothing beneath it is the same sum, to the bit.
+- **The sweep.** The loop that lowers rows takes what lies beneath
+  (`Beneath`: `Solid`, a type of no size, or `&Under`), chosen once a sweep
+  from `stock.under()`. Through `Solid` it is the loop as it was, the same
+  arithmetic in the same order. Through `Under` a cell cut to a depth is left
+  at the highest material at or under it, or at the floor; the move's
+  `deepest`, and so a rapid's contact depth, is the material standing between
+  the depth and the top it found, and `removed` the material between the new
+  top and the old, so a sweep's moves still add up to what the volume falls
+  by. `sweep/trial.rs` is gone; its timing,
+  `stock::sweep::tests::lowering_rows_timed`, runs the real loop.
+- **Kept and put back.** A `PackedStock` holds the same `Arc<Under>` as the
+  stock it was packed from, not a copy, and does not count it in its bytes;
+  `unpack` gives it back. `restore` puts heights back only into a stock with
+  that very `Arc` beneath it, and otherwise answers as for another grid, so
+  playback unpacks a whole stock instead. Within a run every keyframe and
+  every checkpoint shares the run's one `Under`, so playback restores as
+  before; the replay's tests (`Live` against `Replay::stock_at`, bit for bit)
+  are run again on a start with a void the roughing cuts into and a raised
+  bottom it cuts through, built by hand in the test. An operation kept from
+  another run (`Plan::Keep`, [decision 0017](0017-what-a-run-keeps.md)) is
+  put back only where its keyframe shares the same `Under`: a carried start
+  built again for each run would never be, so stage 2 should build it once
+  and keep it with the layout, as the part's surface is.
+
+Measured by hand on the owner's PC, as above, on 2026-12-05 (measurement 2's
+grid and passes, seven rounds,
+`cargo test -p camcraft-sim --release --lib stock::sweep::tests::lowering_rows_timed -- --ignored --nocapture`):
+
+| | best | median | worst |
+|---|---|---|---|
+| the real loop, `Solid` | 0.095 s | 0.098 s | 0.102 s |
+| the real loop, `Solid` again | 0.096 s | 0.097 s | 0.099 s |
+| `Under`, a bottom only | 0.130 s | 0.131 s | 0.135 s |
+| `Under`, a void under every cut | 0.174 s | 0.180 s | 0.183 s |
+| `Under`, a void cut into | 0.125 s | 0.127 s | 0.132 s |
+
+With nothing beneath, the loop takes what today's took in the trial (0.098 s).
+With something beneath it costs more than the trial's `Hybrid` (0.103 s, 0.117 s
+and 0.095 s) because it now counts material: how deep a cut went and what it
+took are worked out from the column's pieces, where the trial counted the air
+of a void as cut. A first version, finding the column three times and walking
+its pieces twice, took 0.158 s, 0.215 s and 0.148 s. Only a carried stock pays it.
+
 ## What is still open
 
 - **The side bound.** As 3 above: a distance across the earlier frame
@@ -370,12 +434,13 @@ the cap; past that a carry would have to be refused.
   general `remove` that searches each column's line, which could be a merge.
   Neither was tried.
 - **What reads the material must learn what is beneath when it is wired.**
-  A cut into a void says today that it cut down to where it reached, and
-  that it removed all it lowered the top by, the void included: `MoveCut`'s
-  `deepest` and `removed`, the volume (`Stock::volume`, top less floor), and
-  so the rapid-contact depth, must count material, not air. The verifier and
-  leftover compare the top only. A packed snapshot, playback and the live
-  view keep the top, and must keep the same `Under` beside it.
+  Stage 1 made the sweep's own answers (`MoveCut`'s `deepest` and `removed`,
+  the volume, the rapid-contact depth) count material, not air, and packed
+  snapshots and playback keep the same `Under` beside the top. What still
+  reads the top alone: the verifier and leftover (CC107, CC206), the chip
+  reading and what it notes (the engagement, the grain's walls, the skin
+  left), pocket clearing's reading of the material left, the comparison and
+  regression figures, and the drawing of the material.
 - **Drawing.** What is beneath is not drawn: a flip's bottoms could be a
   second height field seen from below; voids need their faces, or a view
   that casts rays through the columns and tests each one's intervals. Not

@@ -213,8 +213,12 @@ Roughly in the order they matter:
    ([decision 0050](docs/decisions/0050-the-tool-surface-from-exact-crossings.md)).
 11. **Surface groups for roughing**: deciding what adaptive and pocket clearing
    should do with a face machined or avoided, then doing it.
-12. **A volumetric stock**, so what a top setup leaves carries to a flipped
-   bottom one.
+12. **A stock carried from one setup to the next**, so what a top setup
+   leaves carries to a flipped bottom one, or to one stood on a side
+   ([decision 0079](docs/decisions/0079-material-beneath-the-top.md)). The
+   material holds what lies beneath its tops and the sweep cuts through it
+   (stage 1); next, a later setup's start built from the setups before it,
+   and the `starts_from` setting that asks for it.
 13. **Exact slicing of the offset surface** for Z-level work
    ([decision 0003](docs/decisions/0003-grids-only-for-stock.md)).
 14. **Exact shapes from the B-rep**, rather than fitted to the tessellation's

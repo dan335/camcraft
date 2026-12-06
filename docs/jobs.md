@@ -1300,9 +1300,10 @@ diameter = 6.0
 
 A job whose used tools share a T number is refused.
 
-Each setup simulates from its own stock: the material is a height field seen from
-above, so what a top setup leaves cannot be carried to a flipped bottom one. That
-needs a volumetric stock.
+Each setup simulates from its own stock, so what a top setup leaves is not yet
+carried to a flipped bottom one. The material can hold what lies beneath its top,
+which is what carrying needs ([decision 0079](decisions/0079-material-beneath-the-top.md)),
+but nothing in a job asks for it yet.
 
 The tolerance is a job parameter, never a constant: it drives sampling, grid
 resolution, STEP tessellation and the gouge threshold alike. A job made in the app

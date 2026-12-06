@@ -7,10 +7,22 @@ between (CC112, [What each check can see](#what-each-check-can-see)).
 
 ## The material
 
-The stock is a height field seen from above (`camcraft_sim::stock::Stock`): every
-column has one top. That is complete for 3-axis work from above, which cannot make
-an undercut. It cannot carry what a top setup leaves to a flipped bottom one; that
-needs a volumetric stock.
+The stock (`camcraft_sim::stock::Stock`) is the top of every column, a height
+field seen from above, and what lies beneath the tops (`Under`): for each column a
+bottom, and any voids between it and the top. A cutter from above takes material
+only from the top of a column, so a run never changes what lies beneath: it is
+built once and shared by every copy of the stock, every keyframe and every
+checkpoint. A cut that lowers a top into a void leaves it at the highest material
+under the cut, or at the floor where the column has none left, so the height field
+is always the real top; and how deep a cut went (a rapid's contact too), what it
+removed, and the volume count the material, not the voids
+([decision 0079](decisions/0079-material-beneath-the-top.md)).
+
+What lies beneath is how a later setup is to start from what earlier ones left: a
+pocket cut from the top is, seen from underneath, a bottom above the floor; a slot
+along a side, seen from its end, a void. Nothing builds one yet. Every stock a run
+makes is solid from its tops down to the floor, as it always was, and is cut by
+the same loop, cell for cell.
 
 ### Resolution
 
@@ -127,7 +139,8 @@ the regression figures read.
 ### Memory
 
 The stock after each operation is kept packed (`camcraft_sim::stock::PackedStock`: runs of equal
-heights, and machined material is mostly flat) and shared by the run and its
+heights, and machined material is mostly flat, and what lies beneath them, when
+anything does, shared rather than copied) and shared by the run and its
 playback; the part surface is shared too. A full sheet at the 64 million cell cap:
 the run peaks at 1.1 GB, the app at about 2.4 GB with the sheet playing
 (`sheet_playback` snapshot, measured with `/usr/bin/time -l`).
@@ -152,7 +165,9 @@ cell inside the rectangle reported.
 **Rewind is bounded.** `Live` drops a packed checkpoint every 1/64th of the
 program, within 256 MB a setup. The thread's idle sweep drops them all; the stock
 that seeks does not pack any, so a seek someone waits on never pauses to. A
-restore unpacks in place and redraws only the cells that differ. The end of an
+restore unpacks in place and redraws only the cells that differ, where the
+material beneath is the one the checkpoint was packed with; otherwise it unpacks
+a whole stock and redraws it all. The end of an
 operation is the run's own stock after it, so going there, or to the end of the
 program, restores at once with no sweeping.
 
