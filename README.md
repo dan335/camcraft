@@ -66,7 +66,7 @@ the same engine, so they always produce the same program.
 
 ## Status
 
-Version 0.16, pre-alpha. The app runs, checks, plays back and posts jobs.
+Version 0.17, pre-alpha. The app runs, checks, plays back and posts jobs.
 Since 2026-12-01 the owner has cut wood with its programs on his own hobby
 router, which has a Masso controller; no other machine or controller is
 known to have run one. The job file's format still changes: a newer
@@ -162,8 +162,8 @@ build on it. The crates are not on crates.io yet, so depend on a release by
 its tag, each crate you use:
 
 ```toml
-camcraft-core    = { git = "https://github.com/dan335/camcraft", tag = "v0.16.1" }
-camcraft-session = { git = "https://github.com/dan335/camcraft", tag = "v0.16.1" }
+camcraft-core    = { git = "https://github.com/dan335/camcraft", tag = "v0.17.0" }
+camcraft-session = { git = "https://github.com/dan335/camcraft", tag = "v0.17.0" }
 ```
 
 Their interfaces still change from release to release, so move from tag to tag

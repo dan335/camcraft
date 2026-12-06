@@ -6,6 +6,8 @@ the same notes at more length.
 
 ## Unreleased
 
+## 0.17.0 — 2026-12-06
+
 - **Contour is offered.** Contour, the 3D operation that goes round the
   part's walls level by level, is in the 3D menu without *Show operations
   not yet reviewed* turned on, with adaptive clearing, the 3D spiral, the
@@ -25,13 +27,13 @@ the same notes at more length.
   from what they left. A setup that starts from one with none of its
   operations turned on is refused, in the app and on the command line,
   saying that one has nothing to generate, so there is nothing to start
-  from; it is never run from a fresh block in its place. A picture of the
-  material's underside comes next. Toolpaths other than pocket and adaptive
-  clearing (below) do not yet avoid the air the other side already cut: on the new two-sided
-  fixture, the lego brick, the two sides meet only where the bottom's
-  cut-out goes half a millimetre into the top's cut, 842 mm³ the simulation
-  now counts as air, and that pass is planned as before. Jobs that do not set the key post the same
-  programs as before.
+  from; it is never run from a fresh block in its place. Toolpaths other
+  than pocket and adaptive clearing (below) do not yet avoid the air the
+  other side already cut: on the new two-sided fixture, the lego brick, the
+  two sides meet only where the bottom's cut-out goes half a millimetre into
+  the top's cut, 842 mm³ the simulation now counts as air, and that pass is
+  planned as before. Jobs that do not set the key post the same programs as
+  before.
 - **What reads the material counts what stands, not the air under a top.**
   In a setup that starts from what another left, pocket clearing and
   adaptive clearing clear a level only where material stands between it and
@@ -50,9 +52,10 @@ the same notes at more length.
   pocket seen from below is shaded as a pocket. The carried block stands on
   its own bottom, so from straight beneath it shows all the other side cut:
   the millimetre of material the simulation lays under every block, so that
-  a cut through reads as through, is not carried. Where a column of the stock has more than two hollows one above
-  another, those above the lowest two are drawn filled in, and the playback
-  panel says how many columns that is. The simulation itself keeps them all.
+  a cut through reads as through, is not carried. Where a column of the
+  stock has more than two hollows one above another, those above the lowest
+  two are drawn filled in, and the playback panel says how many columns that
+  is. The simulation itself keeps them all.
 
 ## 0.16.1 — 2026-12-05
 
