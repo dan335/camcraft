@@ -92,8 +92,10 @@ fn left_on(ran: &Ran, material: &Stock) -> f64 {
             let (Some(p), Some(h)) = (field.position(ix, iy), field.get(ix, iy)) else {
                 continue;
             };
+            // What stands above the part: with nothing beneath, the top less
+            // the part's ([decision 0079]).
             if let Some((top, _)) = part(ix, iy, p, h, ran.result.verify_budget) {
-                left += (h - top).max(0.0) * area;
+                left += material.above(ix, iy, top).unwrap_or(0.0) * area;
             }
         }
     }

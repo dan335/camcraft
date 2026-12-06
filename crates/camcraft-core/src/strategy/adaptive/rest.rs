@@ -46,15 +46,21 @@ struct Op<'a> {
 /// width at each as it is there.
 const MOST_SLICES: f64 = 32.0;
 
+/// The material a setup carried from what earlier setups left has at a
+/// level, for a level to clear (decision 0079).
+pub(super) type Carried<'a> = dyn Fn(f64) -> Result<Region, StrategyError> + Sync + 'a;
+
 /// The material at each of `levels`, in any order: the blocks (`stocks`), less
-/// what the operations `before` swept there, less what they left thinner than
-/// `ignore`. Each with its level, from the lowest.
+/// what the operations `before` swept there, only where `carried` has
+/// material, where the setup's start was carried, less what they left
+/// thinner than `ignore`, drawn to `tolerance`. Each with its level, from the
+/// lowest.
 pub(super) fn material_at(
     stocks: &[(DVec2, DVec2, f64)],
     levels: &[f64],
     before: &[Earlier],
-    ignore: f64,
-    tolerance: f64,
+    (ignore, tolerance): (f64, f64),
+    carried: Option<&Carried<'_>>,
     watch: &Watch,
 ) -> Result<Vec<(f64, Region)>, StrategyError> {
     let mut zs: Vec<f64> = levels.to_vec();
@@ -149,6 +155,9 @@ pub(super) fn material_at(
             }
             if !cuts.is_empty() {
                 left = left.difference(&Region::union_all(&cuts)?)?;
+            }
+            if let Some(carried) = carried {
+                left = left.intersection(&carried(z)?)?;
             }
             if ignore > 0.0 {
                 // An opening by half of it takes what is thinner than it.

@@ -226,9 +226,11 @@ Roughly in the order they matter:
    `fixtures/jobs/two-sides.camcraft`); the app sets it on the setup's
    panel, generates such a setup after the setups it starts from, waiting
    for them and made again when one of them changes, and plays it back from
-   what they left (stage 4); next, a picture of the underside, then the
-   toolpaths reading what is beneath, so they do not cut air another setup
-   cleared.
+   what they left (stage 4); every reader that asks how much material there
+   is reads what is beneath, and pocket clearing and adaptive clear a level
+   only where material stands between it and the level above (stage 6);
+   next, a picture of the underside, and the other strategies, which still
+   plan over the tops.
 13. **Exact slicing of the offset surface** for Z-level work
    ([decision 0003](docs/decisions/0003-grids-only-for-stock.md)).
 14. **Exact shapes from the B-rep**, rather than fitted to the tessellation's

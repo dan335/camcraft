@@ -24,6 +24,15 @@ the same notes at more length.
   cut-out goes half a millimetre into the top's cut, 842 mm³ the simulation
   now counts as air, and that pass is planned as before. Jobs that do not set the key post the same
   programs as before.
+- **What reads the material counts what stands, not the air under a top.**
+  In a setup that starts from what another left, pocket clearing and
+  adaptive clearing clear a level only where material stands between it and
+  the level above it, so they no longer cut levels of air under a pocket or
+  through a hole the other side made. The cut analysis reads each cut's
+  depth, and so its chip and load, from the material above the tool's tip,
+  and the skin left on the part, `camcraft compare` and the held programs'
+  figures count only material. Jobs that do not set `starts_from` post the
+  same programs as before.
 
 ## 0.16.1 — 2026-12-05
 

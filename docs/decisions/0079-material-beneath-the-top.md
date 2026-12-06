@@ -1,9 +1,13 @@
 # 0079 — Material beneath the top: a stock that carries from one setup to the next
 
-**Status:** stage 4 built, 2026-12-05: the app sets `starts_from` on a
-setup's panel, generates such a setup after the setups it starts from and
-again when one of them changes, and plays it back from what they left
-(below, "Stage 4"). Stage 3b, the same day: a run starts a setup that sets
+**Status:** stage 6 built, 2026-12-06: every reader that asks how much
+material there is reads what is beneath the tops, and in a carried setup
+pocket clearing and adaptive clear a level only where material stands
+between it and the level above it; no held program moves (below, "Stage
+6"). Stage 4 built, 2026-12-05: the app sets `starts_from` on a setup's
+panel, generates such a setup after the setups it starts from and again
+when one of them changes, and plays it back from what they left (below,
+"Stage 4"). Stage 3b, the same day: a run starts a setup that sets
 `starts_from` from what the setups before it left, and the session, the
 command line and the held programs run setups in the order that needs, with
 CC116 failing one whose earlier setups did not pass (below, "Stage 3b");
@@ -709,6 +713,118 @@ program moves.
   with the moves up to it swept in. `ui_snapshots::setup_starts_from` draws
   the panel and the choice open.
 
+## Stage 6
+
+Everything that asks how much material there is reads what is beneath a
+column's top. A tool comes from above, so whether it meets material, and how
+high the material stands, the top answers exactly: the top is always the
+highest material in its column. What it cannot answer is how much material
+stands between the top and some lower height, nor where material is between
+the two, once something lies beneath. Every reader of the material, found
+from every caller of `Stock::top`, `Stock::height_at` and the setup's blocks,
+judged by that:
+
+| Reader | Asks | Verdict |
+|---|---|---|
+| `Stock::verify`, CC107 | is the top below the part (a gouge), or more than the limit above it (leftover) | left: both are questions of the highest material |
+| `Stock::leftover_places`, CC206 | where leftover is, and how high it stands above the part | left: as `verify`; the height of the highest material above the part, which a void under it does not lower |
+| `Stock::height_at`, `PartSurface::lookup` | the top at a point; the part near a column, judged against its top | left: the top is what they ask for |
+| the run's `cut_past`, skin's `Worked` and `lowered` | which columns an operation lowered | left: a cut changes only the tops |
+| the guard, the holder, clearance, the linker's `highest_under`, rapid contact | does a tool from above meet material | left: decided by the highest material |
+| the reading (`load::engagement`): whether an element, the profile or a flat end is in material; where a plunge meets material; a lift's line; the highest top | does the tool meet material | left: the tool takes everything above its underside, so any material above it, which the top says |
+| the reading's depth: the side's, the profile's and a flat end's, and the least across | how deep the material the tool cuts stands above its tip | **changed**: what stands above the tip, not the top less the tip |
+| the sense measures (`load::sense`: air, entries, lifts) | read from the reading | follow the reading: air and lifts were exact; an entry's own body volume follows its depth |
+| the grain's walls (`load::grain`) | does a wall still stand beside the tool above its tip | left: any material above the tip, which the top says |
+| the skin left (`load::skin`) | how far out along a face's normal the material goes | **changed**: a point under a top may be in a void or under a raised bottom; and how much stands above a point of a face that faces up |
+| pocket clearing, its material at a level | where there is material for a level to clear | **changed**: in a carried setup, material standing between the level and the level above it |
+| adaptive clearing, its material at each level, its shallow areas, its rest | worked out from the setup's blocks | **changed** in a carried setup: the blocks, only where the carried start has material between the level and the level above |
+| `run::read_finely`, the scorecard's finer reading | rebuilds the setup's material from its fresh blocks | **changed**: a carried setup is not read again finer; its reading is the run's own |
+| `compare::difference` | the material each program removed, and left above the part | **changed**: what stands, not the top less a height |
+| the held programs' figures (`regression::left_on`) | the material left above the part | **changed**, as `compare` |
+| `regression::ops_2d::gouged_outside` | gouges | left: a gouge is a top below the part |
+| grids only: the run's grid and pitch, the replay's chords, the scorecard's spacing, the carry's `lined_up` | the grid | left: nothing about material |
+| the app's drawing of the material (`stock/`, `view/viewport/`) | | its own stage, the drawing of what is beneath |
+
+Two choices among them were weighed:
+
+- **Pocket clearing's level asks about the slab, not the level.** Whether
+  material stands *at* a level (`Stock::stands_at`) is not the question: over
+  a raised bottom, the last level above it cuts down to itself and leaves the
+  material between the bottom and that level, up to a stepdown thick, and
+  the level under the bottom, finding nothing at its own height, would leave
+  it standing. A level clears what stands between it and the level above it,
+  or anywhere above it for the first; so that is what is asked. With nothing
+  beneath the two are the same, and the code is today's.
+- **Adaptive reads the carried start, not the material as it stands.**
+  Adaptive clears the setup's blocks, or with rest machining what the
+  operations before it left of them, worked out from their moves. In a
+  carried setup, the blocks are taken only where the carried start, the
+  run's first keyframe, has material in the slab each level cuts: its
+  outline traced on the grid and grown by a cell, so it errs toward more
+  material, never less, and clipped to the blocks. Reading the grid as it
+  stands before each operation in every job is a different change, which
+  would move every adaptive program; it is not this stage.
+
+Each changed reader asks once, outside its loops, whether anything lies
+beneath (`Stock::under`), and where nothing does runs the code it ran before:
+the reading's depth is chosen once a sample (`Top` or `Beneath`), the skin's
+rays once a call, pocket clearing's and compare's question once a level or a
+call, and adaptive's only when the run hands it a carried start. Two
+measures were added to the stock for them: `Stock::above`, how much stands
+above a height in a column (the top less the height where nothing is
+beneath), and `Stock::tops_within`, the tops of the columns holding some
+material between two heights.
+
+### Stage 6 measured
+
+No held program moved, on Windows (the golden tests, two-sides' included)
+and, at the gates, on Linux. Two-sides' bottom has nothing that clears over
+what its top cut: its hollow is inside the brick's outline, where material
+stands at every level, and the cut out is a profile. Its figures, from the
+measures the checks and the app read (`crate::sense::sense_of`), are the same
+before and after to the last move: per operation the material removed (face
+16 866, hollow 27 290, hollow walls 1 200, cut out 28 741 mm³), fed length in
+material and in air (hollow 8 932 and 8 812 mm, cut out 2 443 and 81 mm),
+rapids, lifts, entries, and every check; the moves written out, each marked
+in material or not, are byte for byte the same files.
+
+Where the change does move a path, the plate of `run::tests_carry` with its
+bottom's band cleared to 8, below the 4 the top cleared it to
+(`carried_band_drawn`, by hand), before and after, from what the top left:
+
+| | removed | fed | levels cut |
+|---|---|---|---|
+| pocket clearing, before | 4 750 mm³ | 1 680 mm | 2, 5 and 8, each the whole band |
+| pocket clearing, after | 4 750 mm³ | 1 354 mm | 2 and 5; at 8 only the outer ring |
+| adaptive, before | 4 750 mm³ | 2 426 mm | 0, 2, 5, 8, the hole at each |
+| adaptive, after | 4 741 mm³ | 1 583 mm | 0, 2 and 5, not the hole |
+
+From a fresh block both are the same before and after. The 9 mm³ adaptive no
+longer takes is a sliver outside the block (below). Its level at 0, over the
+plate's face, is cut in air both ways: adaptive reads the start, not what the
+face before it took, as from a fresh block.
+
+The reading's time on the top setup, which carries nothing, each operation's
+path cut seven times into the same material with and without the reading
+(`two_sides_reading_timed`, by hand, release, best and median of seven, on a
+machine with other jobs running): rough 8.07 and 10.34 s before, 6.68 and
+7.80 s after; walls 1.00 and 1.50 s, 1.00 and 1.22 s; the sweep alone moved
+as much between the two runs (rough 4.41 and 6.71 s, 4.64 and 4.77 s), so no
+change is seen beyond the machine's own.
+
+Two things found on the way, neither changed here:
+
+- **A sliver outside the block.** Laid on the top's grid, the plate's
+  bottom grid has a row of cells 0.026 mm past the block's edge. The
+  bottom's fresh block reaches it, and what the top removed is carried only
+  within the block, so the row stands the block's whole height. Pocket
+  clearing, which reads the stock, runs its outer ring at every level to it;
+  adaptive keeps to the block's own outline. The carry's rule and the fresh
+  block's reach should agree, one way or the other.
+- **Pocket clearing with nothing to leave takes the part for material**: it
+  runs a ring along a wall that stands though nothing is left beside it,
+  carried or not, as a rest pass after another does today.
+
 ## What is still open
 
 - **A side carry's size at the cap**: 1.72 GB beneath, as in the trial; the
@@ -717,15 +833,9 @@ program moves.
   now be cut at a block's own side rather than at a node, a chain mixes ends
   from several grids, and the sweep's hottest loop would have to turn each
   index back into a height.
-- **What reads the material must learn what is beneath, now that it is
-  wired.**
-  Stage 1 made the sweep's own answers (`MoveCut`'s `deepest` and `removed`,
-  the volume, the rapid-contact depth) count material, not air, and packed
-  snapshots and playback keep the same `Under` beside the top. What still
-  reads the top alone: the verifier and leftover (CC107, CC206), the chip
-  reading and what it notes (the engagement, the grain's walls, the skin
-  left), pocket clearing's reading of the material left, the comparison and
-  regression figures, and the drawing of the material.
+- **What reads the material** reads what is beneath where its question
+  needs it (stage 6, above); the drawing of the material is a stage of its
+  own.
 - **Drawing.** What is beneath is not drawn: a flip's bottoms could be a
   second height field seen from below; voids need their faces, or a view
   that casts rays through the columns and tests each one's intervals. Not
@@ -735,6 +845,10 @@ program moves.
 - **A setup started from one that cannot be generated** in the app, one
   with no operation turned on, waits for it without end, saying it has not
   been generated; the run itself would refuse it (`StartNotMade`).
-- **Toolpaths that read what is beneath** (stage 6): a strategy plans over
-  the tops, so where an earlier setup cut part way in from the other side
-  the later one still cuts that air.
+- **The other strategies** plan over the tops: where an earlier setup cut
+  part way in from the other side, a contour, a profile or a finish still
+  cuts that air (two-sides' cut out: 842 mm³). Pocket clearing and adaptive
+  no longer do (stage 6). Adaptive reading the grid as it stands, in every
+  job, is a choice for the owner, as it would move every adaptive program.
+- **The sliver outside the block**, and pocket clearing taking the part for
+  material with nothing to leave (stage 6, above).

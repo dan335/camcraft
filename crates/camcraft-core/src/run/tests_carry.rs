@@ -569,3 +569,168 @@ fn carried_runs_are_deterministic() {
     }
     assert_eq!(one.verify, eight.verify);
 }
+
+/// The plate job with the bottom's band cleared by `strategy` to 2 mm under
+/// the plate's top, to the model's 8: below the 4 the top cleared the band
+/// to from the other side. It leaves 0.3 mm on the plate's sides: with
+/// nothing to leave, pocket clearing takes the part's own columns for
+/// material, and runs a ring along a wall that stands, though nothing is
+/// left beside it, carried or not.
+fn deeper_band(strategy: &str) -> Job {
+    let (head, tail) = TWO_SIDES
+        .rsplit_once(r#"strategy = "pocket-clearing""#)
+        .unwrap();
+    let tail = tail
+        .replace(
+            r#"ref = "model-bottom", offset = 5.0"#,
+            r#"ref = "model-bottom", offset = 2.0"#,
+        )
+        .replace(
+            "feed = 1500.0 }",
+            "feed = 1500.0, stock_to_leave = { radial = 0.3, axial = 0.0 } }",
+        );
+    let job: Job = toml::from_str(&format!("{head}strategy = \"{strategy}\"{tail}")).unwrap();
+    job.validate().unwrap();
+    job
+}
+
+/// The cutting moves of `result`'s band, as model points.
+fn band_cuts(result: &SetupResult) -> Vec<DVec3> {
+    let band = &result.operations[1];
+    assert_eq!(band.name, "band");
+    band.path
+        .moves()
+        .iter()
+        .filter(|m| m.role == crate::path::toolpath::MoveRole::Cut)
+        .map(|m| result.frame.to_model(m.to))
+        .collect()
+}
+
+/// `strategy` clearing the band from what the top left clears only what
+/// stands between each level and the one above it: the deepest level, at 8,
+/// has nothing over it but the 4 to 5 the level above it clears, so it cuts
+/// nowhere the tool cannot reach the block's edge from; and the hole, which
+/// the top cut through, is cut at no level. From a fresh block it cuts both.
+/// Either way the band ends cleared to 8.
+///
+/// At the block's edge the carried start holds a row of cells a few
+/// hundredths outside the block, as the bottom's grid, laid on the top's,
+/// has it: the bottom's fresh block reaches them and what the top removed is
+/// carried only within the block, so they stand the block's whole height,
+/// and pocket clearing, which reads the stock as it stands, reaches for them
+/// at every level. Adaptive keeps to the blocks themselves.
+fn a_carried_band_cuts_only_what_stands(strategy: &str) {
+    let job = deeper_band(strategy);
+    let threads = Threads::all().unwrap();
+    let (top, _) = ran();
+    let carried = run_from(&job, 1, &[top.left().unwrap()], &threads).unwrap();
+    assert_eq!(carried.started_from, ["top"]);
+    let mut off = job.clone();
+    off.setups[1].starts_from = None;
+    let fresh = run_from(&off, 1, &[], &threads).unwrap();
+    // Deep, where a 6 mm tool's side stays off the block's edge at 23.
+    let deep = |p: &&DVec3| p.z > 7.5 && p.x.abs().max(p.y.abs()) < 23.0 - 3.0 - 0.1;
+    let in_hole = |p: &&DVec3| p.truncate().length() < 3.0 - 1e-6;
+    let (c, f) = (band_cuts(&carried), band_cuts(&fresh));
+    assert!(f.iter().any(|p| deep(&p)), "{strategy}");
+    assert!(f.iter().any(|p| in_hole(&p)), "{strategy}");
+    let stray: Vec<&DVec3> = c.iter().filter(|p| deep(p) || in_hole(p)).collect();
+    let start = carried.keyframes[0].unpack().unwrap();
+    assert!(
+        stray.is_empty(),
+        "{strategy}: {} cuts where nothing stands, the first at {:?}, over {:?}",
+        stray.len(),
+        stray.first(),
+        stray
+            .first()
+            .map(|p| model_pieces(&start, &carried.frame, p.x, p.y))
+    );
+    assert!(carried.operations[1].sim.removed_mm3 > 0.0, "{strategy}");
+    // In the band, 4 and 6 mm out from the plate's side, nothing is left
+    // above 8 but the floor's millimetre past the block.
+    let left = carried.keyframes.last().unwrap().unpack().unwrap();
+    for x in [-19.0, -21.0] {
+        let pieces = model_pieces(&left, &carried.frame, x, 0.0);
+        assert!(
+            pieces.iter().all(|&(a, _)| a >= 8.0 - 0.05),
+            "{strategy} at {x}: {pieces:?}"
+        );
+    }
+}
+
+/// The band of [`deeper_band`] cleared by pocket clearing and by adaptive,
+/// from what the top left and from a fresh block: each one's moves, in the
+/// model's frame, written to the folder `CAMCRAFT_MEASURE_OUT` names, for a
+/// picture, with how many of its cutting moves are at each level. By hand:
+/// `cargo test -p camcraft-core --lib run::tests_carry::carried_band_drawn
+/// -- --ignored --nocapture`.
+#[test]
+#[ignore = "by hand: a picture (scripts/by-hand.txt)"]
+fn carried_band_drawn() {
+    use std::fmt::Write as _;
+
+    let out = std::env::var_os("CAMCRAFT_MEASURE_OUT").map(std::path::PathBuf::from);
+    let threads = Threads::all().unwrap();
+    let (top, _) = ran();
+    for strategy in ["pocket-clearing", "adaptive"] {
+        let job = deeper_band(strategy);
+        let mut off = job.clone();
+        off.setups[1].starts_from = None;
+        let runs = [
+            (
+                "carried",
+                run_from(&job, 1, &[top.left().unwrap()], &threads).unwrap(),
+            ),
+            ("fresh", run_from(&off, 1, &[], &threads).unwrap()),
+        ];
+        for (name, ran) in runs {
+            let band = &ran.operations[1];
+            let mut rows = String::from("x0,y0,z0,x1,y1,z1,role\n");
+            let mut levels: Vec<(i64, usize)> = Vec::new();
+            for (from, m) in band.path.steps() {
+                let Some(from) = from else {
+                    continue;
+                };
+                let (a, b) = (ran.frame.to_model(from), ran.frame.to_model(m.to));
+                let _ = writeln!(
+                    rows,
+                    "{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:?}",
+                    a.x, a.y, a.z, b.x, b.y, b.z, m.role
+                );
+                if m.role == crate::path::toolpath::MoveRole::Cut {
+                    let z = (b.z * 100.0).round() as i64;
+                    match levels.iter_mut().find(|(at, _)| *at == z) {
+                        Some((_, n)) => *n += 1,
+                        None => levels.push((z, 1)),
+                    }
+                }
+            }
+            levels.sort_unstable();
+            println!(
+                "{strategy} {name}: removed {:.0} mm3, {} moves; cutting moves at each model level (z x 100, count) {levels:?}",
+                band.sim.removed_mm3,
+                band.path.moves().len()
+            );
+            if let Some(dir) = &out {
+                std::fs::write(dir.join(format!("{strategy}-{name}.csv")), rows).unwrap();
+            }
+        }
+    }
+}
+
+/// Pocket clearing, from what the top left ([decision 0079], stage 6).
+///
+/// [decision 0079]: ../../../../docs/decisions/0079-material-beneath-the-top.md
+#[test]
+fn a_carried_pocket_clears_only_what_stands() {
+    a_carried_band_cuts_only_what_stands("pocket-clearing");
+}
+
+/// Adaptive, from what the top left: it does not start in material the top
+/// removed ([decision 0079], stage 6).
+///
+/// [decision 0079]: ../../../../docs/decisions/0079-material-beneath-the-top.md
+#[test]
+fn a_carried_adaptive_clears_only_what_stands() {
+    a_carried_band_cuts_only_what_stands("adaptive");
+}

@@ -65,7 +65,7 @@ fn rough_then_finish_threading_stock_between_them() {
         &mut rough_reach,
         &Region::rectangle(lo, hi),
         None,
-        stock.top(),
+        &stock,
         rough_tool.base(),
         &ClearingParams {
             stepdown: 2.0,
@@ -202,7 +202,7 @@ fn a_second_roughing_pass_only_targets_the_leftovers() {
         &mut reach,
         &Region::rectangle(lo, hi),
         None,
-        stock.top(),
+        &stock,
         tool.base(),
         &params,
     )
@@ -224,7 +224,7 @@ fn a_second_roughing_pass_only_targets_the_leftovers() {
         &mut reach,
         &Region::rectangle(lo, hi),
         None,
-        stock.top(),
+        &stock,
         tool.base(),
         &params,
     )

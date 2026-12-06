@@ -7,6 +7,7 @@
 # crate's tests, by its whole path.
 camcraft-core arrange::tests::benchmark
 camcraft-core arrange::tests::copies_benchmark
+camcraft-core run::tests_carry::carried_band_drawn
 camcraft-core strategy::adaptive::tests::the_engagement_along_a_step_against_where_it_ends
 camcraft-gui analyze::tests::turns_back_traced
 camcraft-gui analyze::tests::moves_under_the_resolution
@@ -17,6 +18,7 @@ camcraft-session run::tests_sheets::twenty_copies_timed
 camcraft-session proof::baseline
 camcraft-session run::tests::two_machines_timed
 camcraft-session run::tests::two_sides_measured
+camcraft-session run::tests::two_sides_reading_timed
 camcraft-sim stock::carry::tests::at_the_cap
 camcraft-sim stock::carry::tests::precision_on_analytic_shapes
 camcraft-sim stock::carry::tests::flip_against_the_mirrored_cut

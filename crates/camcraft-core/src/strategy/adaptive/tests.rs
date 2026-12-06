@@ -38,6 +38,7 @@ fn params() -> AdaptiveParams {
         by_area: false,
         before: Vec::new(),
         ignore_less_than: 0.0,
+        carried: None,
         watch: crate::control::Watch::default(),
     }
 }
@@ -1208,8 +1209,8 @@ fn rest_material_is_what_the_operations_before_left() {
         &stocks,
         &[-8.0, -6.0, -3.0],
         std::slice::from_ref(&flat),
-        0.0,
-        0.01,
+        (0.0, 0.01),
+        None,
         &watch,
     )
     .unwrap();
@@ -1225,7 +1226,15 @@ fn rest_material_is_what_the_operations_before_left() {
         cutter: Cutter::Bullnose(Bullnose::new(R, R).unwrap()),
         ..flat.clone()
     };
-    let left = rest::material_at(&stocks, &[-6.0, -5.0, -3.0], &[ball], 0.0, 0.01, &watch).unwrap();
+    let left = rest::material_at(
+        &stocks,
+        &[-6.0, -5.0, -3.0],
+        &[ball],
+        (0.0, 0.01),
+        None,
+        &watch,
+    )
+    .unwrap();
     let w5 = (2.0 * R - 1.0f64).sqrt();
     assert!((area_at(&left, -6.0) - 800.0).abs() < 0.5);
     let cut5 = 800.0 - area_at(&left, -5.0);
@@ -1243,12 +1252,12 @@ fn rest_material_is_what_the_operations_before_left() {
         &stocks,
         &[-6.0],
         std::slice::from_ref(&twice),
-        0.0,
-        0.01,
+        (0.0, 0.01),
+        None,
         &watch,
     )
     .unwrap();
-    let let_be = rest::material_at(&stocks, &[-6.0], &[twice], 0.5, 0.01, &watch).unwrap();
+    let let_be = rest::material_at(&stocks, &[-6.0], &[twice], (0.5, 0.01), None, &watch).unwrap();
     let strip = area_at(&kept, -6.0) - area_at(&let_be, -6.0);
     assert!((strip - 40.0 * 0.2).abs() < 0.5, "{strip}");
 }
