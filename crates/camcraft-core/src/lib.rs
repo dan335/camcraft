@@ -47,7 +47,7 @@ pub mod strategy;
 pub mod threads;
 
 #[cfg(test)]
-pub(crate) mod fixture;
+pub(crate) mod testing;
 
 /// What a value must be, as an error says it: one wording for each rule,
 /// wherever it is checked.

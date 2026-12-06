@@ -114,8 +114,8 @@ fn nothing_avoided_keeps_every_pass() {
 /// told.
 #[test]
 fn a_piece_kept_is_open_and_keeps_the_rest() {
-    use crate::fixture::{all_told, facts_of, told_each};
     use crate::path::toolpath::Facts;
+    use crate::testing::{all_told, facts_of, told_each};
     let tool = EffectiveTool::new(&Ball::new(2.0).unwrap(), Allowance::none()).unwrap();
     let part = step(0.0);
     let seat = part.under(&tool).unwrap();

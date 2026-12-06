@@ -1,5 +1,5 @@
 use super::*;
-use crate::fixture::ball;
+use crate::testing::ball;
 use camcraft_geom::synthetic;
 
 const TOLERANCE: f64 = 0.01;

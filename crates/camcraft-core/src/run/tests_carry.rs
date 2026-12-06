@@ -13,10 +13,10 @@ use glam::{DVec3, dvec3};
 use super::pitch::FINEST_PITCH;
 use super::replay::{Live, Position, Replay};
 use super::*;
-use crate::fixture::flat;
 use crate::job::StockSpec;
 use crate::setup::frame::{Axis, Frame, Orientation};
 use crate::setup::prepare;
+use crate::testing::flat;
 
 /// A plate 30 mm square and 10 thick with a hole 12 mm across, in a block
 /// 8 mm wider all round and 1 mm thicker top and bottom. From the top: the

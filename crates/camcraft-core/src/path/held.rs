@@ -730,9 +730,9 @@ mod tests {
             starts_clear: Some(true),
             ..piece
         };
-        assert_eq!(crate::fixture::facts_of(&middle), [from_start, piece]);
+        assert_eq!(crate::testing::facts_of(&middle), [from_start, piece]);
         let (start, _) = cut_out(&pass, |p| p.x < 2.0, 0.5, 0.01).unwrap();
-        assert_eq!(crate::fixture::facts_of(&start), [piece]);
+        assert_eq!(crate::testing::facts_of(&start), [piece]);
     }
 
     #[test]
@@ -789,7 +789,7 @@ mod tests {
             closed: Some(false),
             ..ring
         };
-        assert_eq!(crate::fixture::facts_of(&pieces), [piece, open]);
+        assert_eq!(crate::testing::facts_of(&pieces), [piece, open]);
         assert_eq!(pieces.check(), Ok(()));
 
         // Cut in two, a pass is two pieces told alike.
@@ -801,7 +801,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!((kept.after, kept.stretches), (3, 1));
-        assert_eq!(crate::fixture::facts_of(&pieces), [ring, open, open]);
+        assert_eq!(crate::testing::facts_of(&pieces), [ring, open, open]);
         // Nothing cut out, the path is as it was, all it was told with it.
         let (whole, _) = cut_out(&path, |_| false, 0.5, 0.01).unwrap();
         assert_eq!(whole, path);
@@ -829,14 +829,14 @@ mod tests {
                 .unwrap();
             far.feed_to(dvec3(60.0, 0.0, 0.0), MoveRole::Cut, 1000.0)
                 .unwrap();
-            let mut laid = crate::fixture::told_each(&across(), |_| told(lay));
+            let mut laid = crate::testing::told_each(&across(), |_| told(lay));
             laid.append_path(&far).unwrap();
             let (path, _) = keep_clear(&laid, &held, Clear::PullAway, 0.01).unwrap();
             let lifted = Facts {
                 lay: (lay == Lay::Other).then_some(lay),
                 ..told(lay)
             };
-            assert_eq!(crate::fixture::facts_of(&path), [lifted, told(lay)]);
+            assert_eq!(crate::testing::facts_of(&path), [lifted, told(lay)]);
             assert_eq!(path.check(), Ok(()));
         }
     }

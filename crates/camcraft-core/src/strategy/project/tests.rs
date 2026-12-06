@@ -4,9 +4,9 @@ use glam::{DVec3, dvec2, dvec3};
 use super::*;
 use crate::cutter::dropcutter::DropCutter;
 use crate::cutter::surfaces::PartSurfaces;
-use crate::fixture::ball;
 use crate::path::toolpath::Move;
 use crate::strategy::curve::Piece;
+use crate::testing::ball;
 
 /// A curve through `points`, each joined to the next by a line; closed back
 /// to the first where `closed`.
