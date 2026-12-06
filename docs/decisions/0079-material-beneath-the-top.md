@@ -1,6 +1,9 @@
 # 0079 — Material beneath the top: a stock that carries from one setup to the next
 
-**Status:** stage 3b built, 2026-12-05: a run starts a setup that sets
+**Status:** stage 4 built, 2026-12-05: the app sets `starts_from` on a
+setup's panel, generates such a setup after the setups it starts from and
+again when one of them changes, and plays it back from what they left
+(below, "Stage 4"). Stage 3b, the same day: a run starts a setup that sets
 `starts_from` from what the setups before it left, and the session, the
 command line and the held programs run setups in the order that needs, with
 CC116 failing one whose earlier setups did not pass (below, "Stage 3b");
@@ -658,6 +661,54 @@ line and the held programs. The app is stage 4.
   tab is 1.5 mm thick, not the 2 mm asked: the top took the half
   millimetre of it above its band's floor.
 
+## Stage 4
+
+The app's side: the setting on the setup's panel, the order runs are made
+in, and when a setup is out of date. Nothing a run makes changes, and no
+program moves.
+
+- **The setting.** The setup's *Parts* tab has **Starts from**: *A fresh
+  block* or what another setup left. It offers only the setups the job takes:
+  `Document::starts_offered` sets each candidate on a copy of the job and asks
+  `Job::check_starts`, the very check a run makes, now public, so there is no
+  second rule. A file that names one the job refuses opens, as any other
+  refused setup does, and says why where it cannot be generated. Saved
+  defaults never hold it: a new setup starts from a fresh block, and the
+  setting put back goes to one. A copy keeps its original's where the job
+  takes it. Undo and redo treat it as any other setup field.
+- **When it is out of date.** A setup's inputs hold those of every setup of
+  `Job::starts`, each for its `start_machine`. A change to one of them puts
+  it out of date and stops its run in flight from its first operation; it
+  stays drawn, out of date, until it is made again, and keeps nothing: its
+  layout is the same, but what it starts from is not. A change to the later
+  setup alone keeps what it kept before, and its kept operations are put
+  back on the carried start kept with the layout, not cut again. Operations
+  that clear what earlier ones left (`uses().rest`) are looked up again only
+  where what the setup starts from is the same.
+- **The order.** A setup is not started while a setup it starts from is
+  generating, not generated, out of date, stopped or failed
+  (`Document::waits_for_start`); the tree says *waits for 'top'* and the
+  footer what it waits for. One that did not pass its checks is not waited
+  for. Started, the worker is given the runs of the setups it starts from,
+  for the machine `start_machine` names, and runs it with `run_setup_from`.
+  With generating by itself off, *Generate again* on it generates first the
+  setups it starts from that need it, then it.
+- **Removing and renaming.** Removing a setup clears `starts_from` where it
+  was named (`Job::remove_setup`) and the log says which; those setups are
+  out of date and made again from fresh blocks. A rename is followed.
+- **CC116** in the app: a later setup whose earlier one did not pass runs,
+  plays back and is refused like any setup that fails a check, so it is
+  not posted by itself nor without asking.
+- **Playback** is unchanged: it starts from the run's first keyframe, the
+  carried start.
+- **Tests.** `document::tests_starts`: what the choice offers; a job file
+  with a loop; the later setup waiting while the earlier one runs; an edit
+  to the earlier one remaking both, one to the later remaking it alone;
+  CC116; removing and renaming; and the two-sided fixture played back by
+  the app's own playback thread, forward and back, against the keyframe
+  with the moves up to it swept in. `ui_snapshots::setup_starts_from` draws
+  the panel and the choice open.
+
 ## What is still open
 
 - **A side carry's size at the cap**: 1.72 GB beneath, as in the trial; the
@@ -681,9 +732,9 @@ line and the held programs. The app is stage 4.
   tried.
 - **Thin walls.** Walls thinner than an earlier cell, lying across the later
   column, are invisible to the earlier grid itself and are not carried.
-- **The app** (stage 4): the panel to set `starts_from`, running the setups
-  a setup starts from before it, holding their runs and the layout that
-  keeps the carried start, and throwing it away when one of them runs again.
+- **A setup started from one that cannot be generated** in the app, one
+  with no operation turned on, waits for it without end, saying it has not
+  been generated; the run itself would refuse it (`StartNotMade`).
 - **Toolpaths that read what is beneath** (stage 6): a strategy plans over
   the tops, so where an earlier setup cut part way in from the other side
   the later one still cuts that air.

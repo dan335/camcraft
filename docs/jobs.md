@@ -1332,8 +1332,10 @@ orientation = { z = "-z", x = "+x" }
   from itself or a chain that comes back round (the error names the setups
   round it), and two setups, one starting from the other, that do not use the
   same stocks: a setup can start only from what was cut out of its own blocks.
-- Renaming a setup in the app renames it wherever a setup starts from it;
-  removing it starts those setups from fresh blocks, and the log says which.
+- In the app, the setup's panel sets it under **Starts from**, offering only
+  the setups the job takes. Renaming a setup in the app renames it wherever a
+  setup starts from it; removing it starts those setups from fresh blocks,
+  and the log says which.
 
 How the material is carried:
 

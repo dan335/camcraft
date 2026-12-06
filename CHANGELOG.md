@@ -14,8 +14,11 @@ the same notes at more length.
   first, from the command line too, even when only the later one is asked
   for, and only what was asked for is written. If a setup it starts from
   did not pass its checks, the later one fails a new check, CC116, and is
-  not posted. Before, a run refused such a setup. The panel to set it in the
-  app, and a picture of the material's underside, come next. The toolpaths
+  not posted. Before, a run refused such a setup. In the app, a setup's
+  panel sets it under **Starts from**, offering only the setups it can
+  start from; such a setup is generated after them, says in the tree what
+  it waits for, is made again when one of them changes, and plays back
+  from what they left. A picture of the material's underside comes next. The toolpaths
   do not yet avoid the air the other side already cut: on the new two-sided
   fixture, the lego brick, the two sides meet only where the bottom's
   cut-out goes half a millimetre into the top's cut, 842 mm³ the simulation
