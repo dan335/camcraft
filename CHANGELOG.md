@@ -6,6 +6,17 @@ the same notes at more length.
 
 ## Unreleased
 
+- **The moves between cuts keep clear of a setup's fixtures.** A link goes
+  across over any fixture in its way, at its top and clearance, even above
+  the operation's clearance height; a link that would stay down, a lead, a
+  helix or a ramp that would come within a fixture's clearance is not made,
+  and the tool lifts instead. Each program comes to its first cut, leaves
+  its last and changes tools no lower than every fixture's top and
+  clearance, and a drilling cycle crosses between holes there too. Nothing
+  knows yet how high the machine can lift. A lift a fixture forced is not
+  noted as one that could have stayed down (CC243). The cuts are not yet
+  planned round a fixture: one standing where a toolpath cuts still fails
+  CC117. Jobs without fixtures post exactly as before.
 - **A program that comes within a fixture's clearance fails its checks.**
   CC117, a new check run only where a setup has fixtures, holds every move
   of every program, rapids, links, leads, plunges and cuts, to keeping the
@@ -14,9 +25,8 @@ the same notes at more length.
   the first move and the last, which the machine goes across to and from at
   their height, no lower than every fixture's top and its clearance. It
   names the fixture, the first move that comes within its clearance, where,
-  and how far inside. A job with a clamp in the way now fails and is not
-  posted: nothing plans round a fixture yet. Jobs without fixtures are
-  checked and posted as before.
+  and how far inside. A job with a clamp in the way fails and is not
+  posted. Jobs without fixtures are checked and posted as before.
 - **A setup can list its fixtures, though nothing keeps clear of them
   yet.** In the job file, `[[setup.fixture]]` names a clamp, screw, fence,
   vise or jig standing on the table while the setup is cut: a box or a

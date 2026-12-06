@@ -24,7 +24,7 @@ use camcraft_core::arrange::{Arrangement, Laid, PartLaid};
 use camcraft_core::cutter::allowance::{Allowance, EffectiveTool};
 use camcraft_core::cutter::assembly::Assembly;
 use camcraft_core::cutter::dropcutter::{DropCutter, DropTest};
-use camcraft_core::cutter::tool::ToolProfile;
+use camcraft_core::cutter::tool::{Cutter, ToolProfile};
 use camcraft_core::fixtures::{Fixtures, Inside};
 use camcraft_core::job::{Job, Operation, Setup, StockSpec};
 use camcraft_core::path::toolpath::{MoveRole, PLUNGE_RATIO, Toolpath};
@@ -255,9 +255,25 @@ pub fn check(
             // where the stock gives a grain.
             let clears = spec.is_some_and(|s| s.strategy.uses().clears);
             findings.extend(crate::chips::findings(op, worked, machine, clears));
-            // Whether the path makes sense: CC241 to CC246.
+            // Whether the path makes sense: CC241 to CC246; a lift that went
+            // over a fixture, its tool held as the moves between cuts are
+            // planned, all of each clearance kept, not one that could have
+            // stayed down.
+            let over_fixtures = spec
+                .filter(|_| !fixtures.is_empty())
+                .and_then(|s| fixture_tool(job, s, op).ok())
+                .and_then(|(cutter, assembly)| {
+                    fixtures
+                        .held(&cutter, &assembly.body(0.0, 0.0), 0.0, job.tolerance)
+                        .ok()
+                });
             if let Some(spec) = spec
-                && let Some(sense) = crate::sense::sense_of(op, spec, worked.planned.as_ref())
+                && let Some(sense) = crate::sense::sense_of(
+                    op,
+                    spec,
+                    worked.planned.as_ref(),
+                    over_fixtures.as_ref(),
+                )
             {
                 findings.extend(crate::sense::findings(&op.path, spec, &sense, resolution));
             }
@@ -1340,6 +1356,26 @@ fn clearances_kept(
     }
 }
 
+/// The tool operation `spec` cuts `op` with, as the fixtures are asked of
+/// it: its cutter as the job gives it, and its assembly as the run held it,
+/// or as the tool alone gives it where the run held none. Why not, where it
+/// cannot be built.
+fn fixture_tool(
+    job: &Job,
+    spec: &Operation,
+    op: &OperationResult,
+) -> Result<(Cutter, Assembly), String> {
+    let tool = job
+        .tool_for(spec)
+        .ok_or_else(|| "the operation has no tool".to_string())?;
+    let cutter = tool.build().map_err(|e| e.to_string())?;
+    let assembly = op
+        .assembly
+        .clone()
+        .unwrap_or_else(|| Assembly::of(tool, None));
+    Ok((cutter, assembly))
+}
+
 /// CC117. Nothing of the tool, the cutter, its shank, its holder or the
 /// spindle's nose as its assembly gives them, may come within a fixture's
 /// clearance, less the tolerance and the smoothing tolerance, as CC112
@@ -1373,17 +1409,13 @@ fn fixtures_kept(
             why,
         )
     };
-    let Some((spec, tool)) = spec.and_then(|s| Some((s, job.tool_for(s)?))) else {
+    let Some(spec) = spec else {
         return cannot("the operation has no tool".into());
     };
-    let cutter = match tool.build() {
-        Ok(cutter) => cutter,
-        Err(e) => return cannot(e.to_string()),
+    let (cutter, assembly) = match fixture_tool(job, spec, op) {
+        Ok(tool) => tool,
+        Err(why) => return cannot(why),
     };
-    let assembly = op
-        .assembly
-        .clone()
-        .unwrap_or_else(|| Assembly::of(tool, None));
     let slack = job.tolerance + spec.smoothing(job.tolerance).unwrap_or(0.0);
     let held = match fixtures.held(&cutter, &assembly.body(0.0, 0.0), slack, slack) {
         Ok(held) => held,
@@ -2053,6 +2085,54 @@ mod tests {
         assert!(on.message.ends_with("first 'clamp'"), "{on:?}");
         assert!(on.detail.contains("clearance of 'clamp' at X"), "{on:?}");
         assert!(on.at_move.is_some_and(|i| i > 0), "{on:?}");
+    }
+
+    /// A clamp 20 mm taller than the stock, 5 mm clear, beside it: the run
+    /// comes to the first cut and leaves the last no lower than its top and
+    /// clearance, higher than the operation's clearance height, which a
+    /// drilling cycle would cross at too, and the program it makes passes
+    /// every check, CC117 among them.
+    #[test]
+    fn a_run_comes_and_goes_over_a_clamp_and_passes() {
+        use camcraft_core::job::{FixtureDef, FixturePlace, FixtureShape, Height, HeightRef};
+        let mut job = crate::test_support::small_job();
+        job.setups[0].fixtures.push(FixtureDef {
+            name: "clamp".into(),
+            shape: FixtureShape::Box {
+                size: [20.0, 20.0],
+                angle: 0.0,
+                x: FixturePlace::Max { offset: 25.0 },
+                y: FixturePlace::Center {},
+                top: Height {
+                    reference: HeightRef::StockTop,
+                    offset: 20.0,
+                },
+            },
+            clearance: 5.0,
+        });
+        let model = crate::load_job_model(std::path::Path::new("."), &job.models[0], job.tolerance)
+            .unwrap();
+        let models: crate::Models<'_> = [("hinge", &model)].into_iter().collect();
+        let ran = crate::test_support::run_reading_chips(&job, &models);
+        assert!(ran.checks.passed(), "{:?}", ran.checks.failure_lines());
+        let kept = ran
+            .checks
+            .groups
+            .iter()
+            .flat_map(|g| &g.findings)
+            .find(|f| f.code == "CC117")
+            .unwrap();
+        assert_eq!(kept.level, Level::Pass, "{kept:?}");
+        let over = ran.result.heights.stock_top + 25.0;
+        let op = &ran.result.operations[0];
+        assert!((op.clearance_z - over).abs() < 1e-9, "{}", op.clearance_z);
+        let moves = op.path.moves();
+        assert!((moves[0].to.z - over).abs() < 1e-9, "{:?}", moves[0]);
+        assert!((moves.last().unwrap().to.z - over).abs() < 1e-9);
+        // Without it, at the clearance height, 5 mm over the stock.
+        let plain = run_small();
+        let first = plain.result.operations[0].path.moves()[0].to.z;
+        assert!((first - (plain.result.heights.stock_top + 5.0)).abs() < 1e-9);
     }
 
     /// Each failure the checks exist for is found, and found at its move, from the

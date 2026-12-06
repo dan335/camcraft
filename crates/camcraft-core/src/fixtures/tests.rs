@@ -458,3 +458,184 @@ fn the_answer_is_held_to_one_worked_out_apart() {
     }
     assert!(deep > 100 && clear > 100, "{deep} in, {clear} clear");
 }
+
+mod linking {
+    use super::*;
+    use crate::path::linker::{
+        Air, ClearancePlane, Clearance, LinkParams, LinkReport, NoPart, Ramp, StayDown, link,
+    };
+    use crate::path::toolpath::Toolpath;
+
+    /// Cuts 10 mm long along X at `z`, one starting at each of `starts`, each
+    /// come to by a link, as a strategy leaves them.
+    fn cuts(starts: &[f64], z: f64) -> Toolpath {
+        let mut t = Toolpath::new();
+        for &x in starts {
+            t.feed_to(dvec3(x, 0.0, z), MoveRole::Link, 1000.0).unwrap();
+            t.feed_to(dvec3(x + 10.0, 0.0, z), MoveRole::Cut, 1000.0)
+                .unwrap();
+        }
+        t
+    }
+
+    /// Links as an operation does: coming and going at `arrive`, staying
+    /// down as `stay_down` lets it.
+    fn params(stay_down: StayDown, arrive: f64) -> LinkParams {
+        LinkParams {
+            stay_down,
+            start_z: Some(arrive),
+            end_z: Some(arrive),
+            tolerance: SLACK,
+            ..LinkParams::plain(800.0, 300.0, 3.0)
+        }
+    }
+
+    /// `path` linked over `fixtures`, as an operation links it: the tool held
+    /// over them to all of each clearance, coming and going no lower than
+    /// the clearance height or the tallest fixture and its clearance.
+    fn linked(
+        fixtures: &Fixtures,
+        path: &Toolpath,
+        stay_down: StayDown,
+    ) -> (Toolpath, LinkReport) {
+        let plane = ClearancePlane::new(10.0).unwrap();
+        let held = fixtures.held(&flat(), &bare(), 0.0, SLACK).unwrap();
+        let held = (!fixtures.is_empty()).then_some(&held);
+        let clear = ClearOfFixtures {
+            inner: &plane,
+            held,
+        };
+        let arrive = fixtures.above_all().map_or(10.0, |z| z.max(10.0));
+        link(path, &clear, &mut Air, &NoPart, &params(stay_down, arrive)).unwrap()
+    }
+
+    /// Every move of `path`, the first and the last gone across from and to
+    /// anywhere at their height, keeps each fixture's clearance less the
+    /// slack, as CC117 asks it.
+    fn kept_clear(fixtures: &Fixtures, path: &Toolpath) {
+        let held = fixtures.held(&flat(), &bare(), SLACK, SLACK).unwrap();
+        for (from, m) in path.steps() {
+            if let Some(from) = from {
+                assert_eq!(held.along(from, m), None, "{from} to {m:?}");
+            }
+        }
+        let low = fixtures.above_all().unwrap() - SLACK;
+        let moves = path.moves();
+        assert!(moves[0].to.z >= low && moves.last().unwrap().to.z >= low);
+    }
+
+    /// The highest a move ending between `from` and `to` along X, both
+    /// included, goes.
+    fn highest_between(path: &Toolpath, from: f64, to: f64) -> f64 {
+        path.moves()
+            .iter()
+            .filter(|m| m.to.x >= from && m.to.x <= to)
+            .map(|m| m.to.z)
+            .fold(f64::NEG_INFINITY, f64::max)
+    }
+
+    /// Two cuts either side of a clamp 30 mm high, taller than the 10 mm
+    /// clearance height: the link between them rises over it, to its top and
+    /// clearance, the program comes and goes no lower, and every move keeps
+    /// clear of it.
+    #[test]
+    fn a_link_lifts_over_a_clamp_between_two_cuts() {
+        let clamp = column("clamp", (dvec2(40.0, -10.0), dvec2(60.0, 10.0)), 30.0, 5.0);
+        let fixtures = Fixtures::of(&[clamp]);
+        let (path, report) = linked(&fixtures, &cuts(&[0.0, 90.0], 0.0), StayDown::Never);
+        assert_eq!(report.stayed_down, 0);
+        let over = path
+            .moves()
+            .iter()
+            .map(|m| m.to.z)
+            .fold(f64::NEG_INFINITY, f64::max);
+        assert!((over - 35.0).abs() < 1e-6, "{over}");
+        kept_clear(&fixtures, &path);
+        // Without it, across at the clearance height, through where it is.
+        let (plain, _) = linked(&Fixtures::default(), &cuts(&[0.0, 90.0], 0.0), StayDown::Never);
+        assert!((highest_between(&plain, 10.0, 90.0) - 10.0).abs() < 1e-9);
+    }
+
+    /// A link that stays down is kept where the clamp is not between the
+    /// cuts, move for move as it is made without it; where a fence low
+    /// enough to pass over at the cuts' height stands between them, within
+    /// its clearance there, it is lifted over the fence's clearance instead.
+    #[test]
+    fn a_link_stays_down_unless_a_clearance_is_in_its_way() {
+        let path = cuts(&[0.0, 30.0], 0.0);
+        let level = StayDown::Level { max: 50.0 };
+        let (plain, report) = linked(&Fixtures::default(), &path, level);
+        assert_eq!(report.stayed_down, 1);
+
+        let aside = column("clamp", (dvec2(0.0, 40.0), dvec2(40.0, 60.0)), 8.0, 5.0);
+        let far = Fixtures::of(&[aside]);
+        let (kept, report) = linked(&far, &path, level);
+        assert_eq!(report.stayed_down, 1);
+        // The same from the first cut to the last, coming and going higher,
+        // over the clamp's top and clearance.
+        let body = |p: &Toolpath| {
+            let m = p.moves();
+            let cut = |m: &&Move| m.role == MoveRole::Cut;
+            let first = m.iter().position(|m| cut(&m)).unwrap();
+            let last = m.iter().rposition(|m| cut(&m)).unwrap();
+            m[first..=last].to_vec()
+        };
+        assert_eq!(body(&kept), body(&plain));
+        kept_clear(&far, &kept);
+
+        // A fence 3 mm under the cuts, between them, 9 mm from each: its
+        // clearance reaches 2 mm over them.
+        let fence = column("fence", (dvec2(19.0, -10.0), dvec2(21.0, 10.0)), -3.0, 5.0);
+        let between = Fixtures::of(&[fence]);
+        let (lifted, report) = linked(&between, &path, level);
+        assert_eq!(report.stayed_down, 0);
+        assert!(highest_between(&lifted, 10.0, 30.0) >= 2.0);
+        kept_clear(&between, &lifted);
+    }
+
+    /// With no fixtures, the clearance wrapped round another links exactly
+    /// as that one does, move for move, staying down, ramping and leading in
+    /// and out as it would; and so with fixtures held where there are none.
+    #[test]
+    fn without_fixtures_links_are_as_they_were() {
+        let mut path = cuts(&[0.0, 14.0, 40.0], -2.0);
+        path.feed_to(dvec3(40.0, 5.0, -4.0), MoveRole::Link, 1000.0)
+            .unwrap();
+        path.feed_to(dvec3(20.0, 5.0, -4.0), MoveRole::Cut, 1000.0)
+            .unwrap();
+        let plane = ClearancePlane::new(10.0).unwrap();
+        let none = Fixtures::default();
+        let held = none.held(&flat(), &bare(), 0.0, SLACK).unwrap();
+        for stay_down in [
+            StayDown::Never,
+            StayDown::Level { max: 20.0 },
+            StayDown::OverPart { max: 20.0 },
+        ] {
+            let p = LinkParams {
+                lead_radius: 2.0,
+                ramp: Some(Ramp {
+                    angle: 10f64.to_radians(),
+                    feed: 400.0,
+                }),
+                ..params(stay_down, 10.0)
+            };
+            let (before, report) = link(&path, &plane, &mut Air, &NoPart, &p).unwrap();
+            for held in [None, Some(&held)] {
+                let clear = ClearOfFixtures {
+                    inner: &plane,
+                    held,
+                };
+                let (after, again) = link(&path, &clear, &mut Air, &NoPart, &p).unwrap();
+                assert!(after.same_moves(&before), "{stay_down:?}");
+                assert_eq!(again, report);
+            }
+        }
+        // And asked anything, it answers as the plane does.
+        let clear = ClearOfFixtures {
+            inner: &plane,
+            held: Some(&held),
+        };
+        assert_eq!(clear.safe_z(DVec2::ZERO, dvec2(50.0, 0.0), 3.0), 10.0);
+        assert!(clear.keeps_clear(DVec3::ZERO, &[dvec3(50.0, 0.0, -9.0)]));
+    }
+}

@@ -61,6 +61,7 @@ use crate::cutter::assembly::Body;
 use crate::cutter::dropcutter::DropCutter;
 use crate::cutter::keep_out::{KeepOut, Piece};
 use crate::cutter::tool::{Bullnose, Cone, Cutter, Flat, ToolError, ToolProfile};
+use crate::path::linker::Clearance;
 use crate::path::toolpath::Move;
 use crate::setup::PlacedFixture;
 
@@ -258,6 +259,60 @@ impl Held<'_> {
                 Some(Inside { fixture, depth, at })
             })
             .reduce(|a, b| if b.depth > a.depth { b } else { a })
+    }
+}
+
+/// How high a link crosses and where it may stay down, as `inner` says, and
+/// also keeping the tool out of every fixture's clearance, where `held`
+/// holds it over the setup's fixtures: a crossing rises over any fixture in
+/// its way, a link that would stay down within a clearance is lifted, and a
+/// lead, a helix or a ramp that would come within one is not made. Where
+/// there is nothing to hold, it is `inner` and nothing else.
+///
+/// A crossing over a fixture taller than the operation's clearance height
+/// goes above it: nothing knows yet how high the machine can lift.
+pub struct ClearOfFixtures<'a, C> {
+    /// How high the tool must cross for everything but the fixtures.
+    pub inner: &'a C,
+    /// The tool held over the fixtures, grown by all of each clearance;
+    /// none where the setup has none.
+    pub held: Option<&'a Held<'a>>,
+}
+
+impl<C: Clearance> Clearance for ClearOfFixtures<'_, C> {
+    fn safe_z(&self, from: DVec2, to: DVec2, tool_radius: f64) -> f64 {
+        let z = self.inner.safe_z(from, to, tool_radius);
+        self.held
+            .and_then(|h| h.across(from, to))
+            .map_or(z, |over| z.max(over))
+    }
+
+    fn keeps_clear(&self, from: DVec3, way: &[DVec3]) -> bool {
+        self.inner.keeps_clear(from, way)
+            && self.held.is_none_or(|h| {
+                let mut at = from;
+                way.iter().all(|&p| {
+                    let clear = h.clear(at, p);
+                    at = p;
+                    clear
+                })
+            })
+    }
+
+    fn keeps_off(&self, from: DVec3, moves: &[Move]) -> bool {
+        self.inner.keeps_off(from, moves)
+            && self.held.is_none_or(|h| {
+                let mut at = from;
+                moves.iter().all(|m| {
+                    let clear = h.keeps_out(at, m);
+                    at = m.to;
+                    clear
+                })
+            })
+    }
+
+    fn apart(&self, from: DVec2, to: DVec2) -> bool {
+        self.inner.apart(from, to)
     }
 }
 

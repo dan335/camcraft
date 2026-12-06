@@ -1,9 +1,10 @@
 # 0080 — Fixtures: the clamps, screws, fences and vises a setup keeps clear of
 
-**Status:** decided with the owner, 2026-12-06; stages 0 to 2 built the same
-day: the fixture is read, checked and placed in the setup's frame, and CC117
-fails a program that comes within its clearance, while nothing yet plans
-round it (below, "Stages"). No program moves until a job has a fixture. · **Milestone:** after 0.16.1
+**Status:** decided with the owner, 2026-12-06; stages 0 to 3 built the same
+day: the fixture is read, checked and placed in the setup's frame, CC117
+fails a program that comes within its clearance, and the moves between cuts
+keep clear of it, while the cuts are not yet planned round it (below,
+"Stages"). No program moves until a job has a fixture. · **Milestone:** after 0.16.1
 
 ## Question
 
@@ -238,8 +239,8 @@ has a fixture no program moves.
 2. **The check, CC117.** Built; see below. A job with a clamp in the way
    fails CC117 and is not posted: an honest check until stages 3 to 5 plan
    round it.
-3. **Moves between cuts.** The `Clearance` wrapper; the first move down, a
-   tool change and the last move home. CC243 ("lifts that could have stayed
+3. **Moves between cuts.** Built; see below. The `Clearance` wrapper; the
+   first move down, a tool change and the last move home. CC243 ("lifts that could have stayed
    down") does not count a lift a fixture forced.
 4. **Clearing goes round.** Adaptive, pocket clearing, contour, ramp, flat,
    2D pocket and 2D adaptive; judged by pictures and by the load beside the
@@ -338,3 +339,52 @@ has a fixture no program moves.
   since the machine goes across to the first and from the last at their
   height. It names the fixture, the first move in, where, how far inside,
   and the deepest. It reads nothing of how the moves were made.
+
+### Stage 3, as built
+
+- **One more `Clearance`**, `ClearOfFixtures`
+  (`crates/camcraft-core/src/fixtures.rs`), wrapped round the operation's
+  others in `run/operation.rs`. It holds the tool over the fixtures grown by
+  all of each clearance, its arcs to the job's tolerance. `safe_z` is the
+  inner height or the lowest a level move across keeps out of every
+  clearance (`Held::across`), whichever is higher, so a crossing goes over a
+  clamp taller than the clearance height. `keeps_clear`, which every link
+  that stays down is asked, refuses one whose straight pieces come within a
+  clearance. A new question, `Clearance::keeps_off(from, moves)`, true
+  unless a clearance knows of something, asks the moves as they are, arcs
+  and all: of the way a link that stays down chose, a lead on and off, a
+  helix's lowest turn and a ramp, each before it is made. A fixture is met
+  from above, so a helix whose lowest turn is clear is clear all the way
+  down, straight up from a clear place stays clear, and straight down ends
+  at a place the cut asks for. `keeps_off` was added rather than asking
+  `keeps_clear` of leads, since the shank's own clearance from the material
+  answers `keeps_clear` too, and asking it of leads would move programs
+  without fixtures. `apart` is the inner one's.
+- **The program's ends.** The height an operation's program comes to its
+  first cut from, leaves its last at, and its tool changes cross at, is its
+  clearance height, raised where the setup has fixtures to
+  `Fixtures::above_all`, every fixture's top and clearance, if that is
+  higher. The raised height is the one `link_params` takes as its `start_z`
+  and `end_z` and the one stored as `OperationResult::clearance_z`, which
+  the post's drilling cycles cross at; the clearance field's fallback, where
+  the material is unknown, is still the operation's own. So the post
+  changes nothing: between two operations of one program it crosses at the
+  first's last height or the next's first, both raised. Nothing knows the
+  machine's Z travel yet.
+- **Which machine the links see.** The tool the links plan round is
+  `Assembly::of(spec, Work::machine())`: the spindle's nose only where the
+  machine may change the operation's moves (decision 0070), so the paths
+  stay the same on any machine and a run for another machine may still take
+  them. CC117 checks with the machine the tool is held on. Where a tool with
+  no holder of its own is held in a nose wider than its shank, and the
+  operation does not keep the rest of the tool clear, a link beside a tall
+  fixture can be planned clear and still fail CC117: honest, but a choice
+  the owner may make otherwise, by letting fixtures make the machine reach
+  a setup's paths.
+- **CC243** does not count a lift whose straight line across comes within a
+  fixture's clearance (`Sense::kept_off`, asked by the session with the tool
+  held over all of each clearance). The app's own reading of the measures,
+  in the Analyze tab, does not ask it yet.
+- **Without fixtures** `ClearOfFixtures` holds nothing and answers as the
+  clearance inside it does, the arrival height is the clearance height, and
+  every held program is the same byte for byte.

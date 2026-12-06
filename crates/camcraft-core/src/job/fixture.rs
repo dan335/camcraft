@@ -10,9 +10,10 @@
 //! ([decision 0080]).
 //!
 //! The job reads a fixture, checks it, and the setup places it
-//! ([`crate::setup::Prepared::fixtures`]); nothing a run makes reads it yet, so
-//! a job with fixtures cuts as it would without them. Keeping every move clear
-//! of them is the work of the stages after (decision 0080).
+//! ([`crate::setup::Prepared::fixtures`]). The moves between cuts keep clear
+//! of it ([`crate::fixtures`]), and CC117 fails a program any move of which
+//! comes within its clearance; the cuts themselves are planned round it in
+//! the stages after (decision 0080).
 //!
 //! [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
 

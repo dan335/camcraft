@@ -191,10 +191,13 @@ pub struct OperationResult {
     pub smoothing: Option<crate::path::fit::FitReport>,
     /// What feed optimisation did, where it was asked for.
     pub corners: Option<crate::path::corners::CornerReport>,
-    /// The clearance height, resolved: where the tool arrives and leaves. Between
-    /// cuts it flies over the material by the safe distance (or at the retract
-    /// height, with a full retraction), and never lower than this where the
-    /// material is unknown.
+    /// The clearance height, resolved: where the tool arrives and leaves, and
+    /// where a drilling cycle crosses between holes; raised, where the setup
+    /// has fixtures, to every fixture's top and its clearance, if that is
+    /// higher. Between cuts it flies over the material by the safe distance
+    /// (or at the retract height, with a full retraction), never lower than
+    /// the operation's clearance height where the material is unknown, and
+    /// over any fixture in its way.
     pub clearance_z: f64,
     /// Continuous cutting descents steeper than [`PLUNGE_RATIO`](super::PLUNGE_RATIO).
     pub steep_cut_descents: u64,

@@ -1398,15 +1398,30 @@ second cut are another setup, which may start from what the first left
 ([above](#where-a-setups-material-starts)).
 
 > [!WARNING]
-> **A fixture is checked, not yet planned round.** Every move of every
-> program is checked against each fixture's clearance (CC117, below): a
-> clamp in the way of a cut, a rapid, the first move down or the last move
-> home, or of the tool's shank, holder or the spindle's nose, fails the
-> program, and it is not posted. Nothing plans round a fixture yet, neither
-> the cuts nor the moves between them: a clamp standing where a toolpath
-> goes, or taller than the clearance height where the tool goes across,
-> fails the job until it is moved, the operation's boundary keeps the
-> toolpath off it, or the clearance height is raised over it.
+> **The moves between cuts go round a fixture; the cuts do not yet.**
+> Every move of every program is checked against each fixture's clearance
+> (CC117, below): a clamp in the way of a cut, or of the tool's shank,
+> holder or the spindle's nose as it cuts, fails the program, and it is not
+> posted. The links between cuts, the first move down and the last move
+> home keep clear of every fixture; the cuts themselves are not yet planned
+> round one, so a clamp standing where a toolpath cuts fails the job until
+> it is moved or the operation's boundary keeps the toolpath off it.
+
+How the moves between cuts keep clear: a link goes across over any fixture
+in its way, at its top and clearance, even above the operation's clearance
+height, as high as the fixture asks; a link that would stay down, a lead, a
+helix or a ramp that would come within a clearance is not made, and the
+tool lifts instead. Each operation's program comes to its first cut, leaves
+its last and changes tools no lower than every fixture's top and its
+clearance, whichever is higher of that and its clearance height, since
+where it crosses to and from there is not known; a drilling cycle crosses
+between holes there too. Nothing knows yet how high the machine can lift:
+a fixture taller than the machine can clear is not found until it is run.
+The links are planned with the cutter, its shank and its holder; the
+spindle's nose is planned round only where the operation keeps the rest of
+the tool clear of the material (`passes.holder`) or reads the machine's
+speeds, as the paths read the machine nowhere else (decision 0070). CC117
+checks the nose either way.
 
 How a move is checked against a fixture (CC117): the tool is kept the
 fixture's clearance from it, all round, less the job's tolerance and the
@@ -1984,7 +1999,8 @@ program. Each note names its worst move, which the app goes to.
   to. What such lifts take, up, across and down to where each comes back to
   the material, is what staying down could have saved at most. Noted for
   each operation with any. One across below the stock's floor, through what
-  holds the stock, is not one that could have stayed down.
+  holds the stock, is not one that could have stayed down, nor is one
+  whose straight line across comes within a fixture's clearance.
 - **Which side** (CC244): the time in material with the material on the
   right of the way the tool goes, the left, or both. With the spindle
   turning clockwise, as `M3` turns it, the right is climb: a tooth meets the

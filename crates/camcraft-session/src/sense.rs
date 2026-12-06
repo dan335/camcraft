@@ -4,6 +4,7 @@
 //! one. Each limit is the job's own setting or the measure's own
 //! definition; a measure with neither is a figure only, in the app.
 
+use camcraft_core::fixtures::Held;
 use camcraft_core::job::{CutDirection, Links, Operation, StrategySpec};
 use camcraft_core::load::sense::{Asked, Sense, seconds_of};
 use camcraft_core::path::motion::Planned;
@@ -51,15 +52,23 @@ pub fn resolution_of(
 }
 
 /// What `op`'s path comes to, where its tool's meeting was read, on a
-/// machine as `planned` where one says how it moves.
+/// machine as `planned` where one says how it moves; a lift whose way
+/// straight across would come within a fixture's clearance, the tool held
+/// over the setup's fixtures as `fixtures` holds it, not one that could have
+/// stayed down.
 pub fn sense_of(
     op: &OperationResult,
     spec: &Operation,
     planned: Option<&Planned>,
+    fixtures: Option<&Held<'_>>,
 ) -> Option<Sense> {
     let met = op.engagement.as_deref()?;
     let seconds = seconds_of(&op.path, planned);
-    Some(Sense::of(&op.path, met, &seconds, planned, &asked(spec)))
+    let mut sense = Sense::of(&op.path, met, &seconds, planned, &asked(spec));
+    if let Some(held) = fixtures {
+        sense.kept_off(&op.path, &seconds, |a, b| !held.clear(a, b));
+    }
+    Some(sense)
 }
 
 /// Where move `k` of `path` ends, as a report says it.
