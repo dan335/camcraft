@@ -8,6 +8,9 @@ use eframe::wgpu;
 
 use super::content::{StockChange, StockShow};
 use super::gpu::{Gpu, PipelineSpec, linear_rgba, pipeline, source};
+use std::sync::Arc;
+
+use crate::stock::beneath::{BeneathImage, BeneathTile, Mip, NONE};
 use crate::stock::gpu_tiles::{self, Tile};
 use crate::stock::pyramid::Pyramid;
 use crate::stock::stock_ao::{self, WALL_CELLS};
@@ -31,6 +34,11 @@ use crate::ui::theme;
 /// surface's slope, found from the neighbouring cells that are not across a
 /// wall, so a curved surface reads as smooth; the side of a column is lit as a
 /// wall only where it stands more than [`WALL_CELLS`] cells tall.
+///
+/// A stock carried from an earlier setup has material beneath its tops
+/// ([`crate::stock::beneath`]): its bottoms and voids are uploaded once, beside
+/// each tile's tops, and its rays stop on the first material they meet from any
+/// side. A stock with nothing beneath is traced as it always was.
 pub(super) const STOCK_SHADER: &str = include_str!("shaders/stock.wgsl");
 
 #[repr(C)]
@@ -210,8 +218,28 @@ pub(super) struct TileGpu {
     codes: wgpu::Texture,
     /// How much sky each cell sees.
     sky: wgpu::Texture,
+    /// What lies beneath its tops.
+    beneath: Beneath,
     grid: wgpu::Buffer,
     pub(super) bind_group: wgpu::BindGroup,
+}
+
+/// What lies beneath a tile's tops on the GPU: its bottoms and its voids, each
+/// with its levels, or a texel standing for none, and what the grid tells the
+/// shader of them (its `size.w`).
+struct Beneath {
+    bottoms: wgpu::Texture,
+    voids: wgpu::Texture,
+    flags: u32,
+}
+
+/// What the grid says lies beneath a tile's tops: bit 0 bottoms, bit 1 voids.
+fn flags(tile: Option<&BeneathTile>) -> u32 {
+    match tile {
+        None => 0,
+        Some(t) if t.voids.is_some() => 3,
+        Some(_) => 1,
+    }
 }
 
 /// The material on the GPU, as tiles, sized to one stock.
@@ -222,6 +250,8 @@ pub(super) struct StockGpu {
     /// How the tiles' grids colour the material, as last written; `None` before
     /// they are.
     grids: Option<ColorMode>,
+    /// What lies beneath the tops, as uploaded: written once for each.
+    beneath: Option<Arc<BeneathImage>>,
 }
 
 /// The material's bind group layout (its grid and its three textures) and the
@@ -265,6 +295,27 @@ pub(super) fn stock_pipeline(
             },
             wgpu::BindGroupLayoutEntry {
                 binding: 3,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            // What lies beneath the tops: the bottoms, and the voids.
+            wgpu::BindGroupLayoutEntry {
+                binding: 4,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 5,
                 visibility: wgpu::ShaderStages::FRAGMENT,
                 ty: wgpu::BindingType::Texture {
                     sample_type: wgpu::TextureSampleType::Float { filterable: false },
@@ -364,8 +415,10 @@ impl Gpu {
                 size,
                 tiles,
                 grids: None,
+                beneath: None,
             });
         }
+        self.upload_beneath(rs, image);
         let Some(gpu) = self.stock.as_mut() else {
             return;
         };
@@ -442,7 +495,7 @@ impl Gpu {
                     t.w,
                     t.h,
                     u32::try_from(tile.pyramid.levels.len() + 1).unwrap_or(1),
-                    0,
+                    tile.beneath.flags,
                 ],
                 top_wall: [
                     tile.pyramid.top().max(floor),
@@ -510,42 +563,161 @@ impl Gpu {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("camcraft stock"),
-            layout: &self.stock_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: grid.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&view(&heights)),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::TextureView(&view(&codes)),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::TextureView(&view(&sky)),
-                },
-            ],
-        });
+        let beneath = beneath_textures(rs, None);
+        let bind_group = bind(
+            device,
+            &self.stock_layout,
+            &grid,
+            [&heights, &codes, &sky, &beneath.bottoms, &beneath.voids],
+        );
         TileGpu {
             tile,
             pyramid,
             heights,
             codes,
             sky,
+            beneath,
             grid,
             bind_group,
         }
     }
+
+    /// What lies beneath the image's tops, onto every tile, when it is not
+    /// what was last uploaded: textures made and written whole, once for a
+    /// run's material, and each tile's textures bound afresh. A playback
+    /// step, which changes only tops, never writes it.
+    fn upload_beneath(&mut self, rs: &RenderState, image: &StockImage) {
+        let Some(gpu) = self.stock.as_mut() else {
+            return;
+        };
+        let same = match (&gpu.beneath, &image.beneath) {
+            (None, None) => true,
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        };
+        if same {
+            return;
+        }
+        // Laid out in the tiles of the image's own grid.
+        let laid = image
+            .beneath
+            .as_deref()
+            .filter(|b| b.tiles.len() == gpu.tiles.len());
+        for (i, tile) in gpu.tiles.iter_mut().enumerate() {
+            tile.beneath = beneath_textures(rs, laid.and_then(|b| b.tiles.get(i)));
+            tile.bind_group = bind(
+                &rs.device,
+                &self.stock_layout,
+                &tile.grid,
+                [
+                    &tile.heights,
+                    &tile.codes,
+                    &tile.sky,
+                    &tile.beneath.bottoms,
+                    &tile.beneath.voids,
+                ],
+            );
+        }
+        gpu.beneath = image.beneath.clone();
+    }
+}
+
+/// A tile's bind group: its grid, then its textures in the shader's order.
+fn bind(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    grid: &wgpu::Buffer,
+    textures: [&wgpu::Texture; 5],
+) -> wgpu::BindGroup {
+    let views = textures.map(|t| t.create_view(&wgpu::TextureViewDescriptor::default()));
+    let mut entries = vec![wgpu::BindGroupEntry {
+        binding: 0,
+        resource: grid.as_entire_binding(),
+    }];
+    for (binding, view) in (1u32..).zip(&views) {
+        entries.push(wgpu::BindGroupEntry {
+            binding,
+            resource: wgpu::BindingResource::TextureView(view),
+        });
+    }
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("camcraft stock"),
+        layout,
+        entries: &entries,
+    })
+}
+
+/// A texture of `levels`, each written whole; a single texel of `none` when
+/// there are none.
+fn levels_texture<T: bytemuck::Pod>(
+    rs: &RenderState,
+    label: &str,
+    format: wgpu::TextureFormat,
+    levels: Option<&[Mip<T>]>,
+    none: T,
+) -> wgpu::Texture {
+    let one = [Mip {
+        w: 1,
+        h: 1,
+        data: vec![none],
+    }];
+    let levels = levels.filter(|l| !l.is_empty()).unwrap_or(&one);
+    let (w, h) = levels.first().map_or((1, 1), |m| (m.w, m.h));
+    let texture = rs.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some(label),
+        size: wgpu::Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: u32::try_from(levels.len()).unwrap_or(1),
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    let bytes = u32::try_from(std::mem::size_of::<T>()).unwrap_or(4);
+    for (level, m) in (0u32..).zip(levels) {
+        let all = CellRect::all(m.w, m.h);
+        write_texture(
+            rs,
+            &texture,
+            level,
+            bytemuck::cast_slice(&m.data),
+            bytes,
+            m.w,
+            all,
+            all,
+        );
+    }
+    texture
+}
+
+/// What lies beneath a tile's tops, `under`, on the GPU: a texel standing for
+/// none of what it does not hold, never read.
+fn beneath_textures(rs: &RenderState, under: Option<&BeneathTile>) -> Beneath {
+    Beneath {
+        bottoms: levels_texture(
+            rs,
+            "camcraft stock bottoms",
+            wgpu::TextureFormat::R32Float,
+            under.map(|u| u.bottoms.as_slice()),
+            0.0_f32,
+        ),
+        voids: levels_texture(
+            rs,
+            "camcraft stock voids",
+            wgpu::TextureFormat::Rgba32Float,
+            under.and_then(|u| u.voids.as_deref()),
+            [NONE; 4],
+        ),
+        flags: flags(under),
+    }
 }
 
 #[cfg(test)]
+#[allow(clippy::panic)]
 mod tests {
     use super::*;
 
@@ -558,6 +730,49 @@ mod tests {
             Some(std::mem::offset_of!(GridUniforms, finish))
         );
         assert_eq!(span, std::mem::size_of::<GridUniforms>());
+    }
+
+    /// The ray through what lies beneath the tops is one rule in two places:
+    /// the shader's `trace_beneath` and its reference in Rust
+    /// (`stock/beneath/trace.rs`), which the hand-worked rays of
+    /// `stock/beneath/tests.rs` hold. They are kept as the same steps in the
+    /// same order, each named as the other names it; what they share as
+    /// numbers is held equal here, from the shader's own text.
+    #[test]
+    fn a_tile_traced_on_the_cpu_is_traced_as_the_shader_traces_it() {
+        use crate::stock::beneath::{LAYERS, trace};
+        let text = source(STOCK_SHADER);
+        let module = naga::front::wgsl::parse_str(&text)
+            .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&text)));
+        let constant = |name: &str| {
+            module
+                .constants
+                .iter()
+                .find(|(_, c)| c.name.as_deref() == Some(name))
+                .map(|(_, c)| module.global_expressions[c.init].clone())
+        };
+        let literal = |name| match constant(name) {
+            Some(naga::Expression::Literal(l)) => l,
+            other => panic!("{name}: {other:?}"),
+        };
+        assert_eq!(
+            literal("STEPS"),
+            naga::Literal::I32(i32::try_from(trace::STEPS).unwrap_or(0))
+        );
+        assert_eq!(literal("NONE"), naga::Literal::F32(NONE));
+        // Two voids a column, one four-channel texel.
+        assert_eq!(2 * LAYERS, 4);
+        // What the grid says lies beneath, as the shader tests it.
+        assert!(text.contains("(g.size.w & 1u) != 0u") && text.contains("(g.size.w & 2u) != 0u"));
+        for (name, face) in [
+            ("TOP", trace::Face::Top),
+            ("WALL", trace::Face::Wall),
+            ("BOTTOM", trace::Face::Bottom),
+            ("VOID_FLOOR", trace::Face::VoidFloor),
+            ("VOID_CEILING", trace::Face::VoidCeiling),
+        ] {
+            assert_eq!(literal(name), naga::Literal::U32(face as u32), "{name}");
+        }
     }
 
     /// A rectangle's copy starts at its first cell and strides whole image rows.

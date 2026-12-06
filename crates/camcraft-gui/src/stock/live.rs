@@ -19,6 +19,7 @@ use camcraft_sim::stock::{CellRect, PartSurface};
 use eframe::egui;
 
 use crate::document::{RanSetup, next_key};
+use crate::stock::beneath::Kept;
 use crate::stock::dirty::DirtyTiles;
 use crate::stock::stock_ao::{self, Occluder};
 use crate::stock::stock_view::{Class, StockImage, count_of};
@@ -260,6 +261,8 @@ struct Shading {
     occluder: Option<Occluder>,
     /// Cells whose occlusion a cut has changed and that are not shaded yet.
     pending: Option<DirtyTiles>,
+    /// What lies beneath the run's tops, laid out once for every image of it.
+    beneath: Kept,
 }
 
 impl Shading {
@@ -328,11 +331,10 @@ fn work(
     };
     if all || fresh || shading.occluder.is_none() {
         // Built unlocked, so the UI can draw the old one meanwhile.
-        let (image, occluder) = StockImage::build_shaded(live.stock(), part, budget);
-        *shading = Shading {
-            occluder: Some(occluder),
-            pending: Some(DirtyTiles::new(nx, ny)),
-        };
+        let beneath = shading.beneath.of(live.stock());
+        let (image, occluder) = StockImage::build_shaded(live.stock(), part, budget, beneath);
+        shading.occluder = Some(occluder);
+        shading.pending = Some(DirtyTiles::new(nx, ny));
         *lock(shared) = image;
         return (Some(Change::Full(nx, ny)), reached);
     }

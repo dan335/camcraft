@@ -220,7 +220,12 @@ fn a_cut_is_shaded_as_it_is_cut() {
         }
     }
     assert!(!cut.is_empty(), "the last frame cut nothing");
-    let (fresh, _) = StockImage::build_shaded(live.stock(), part, budget);
+    let (fresh, _) = StockImage::build_shaded(
+        live.stock(),
+        part,
+        budget,
+        crate::stock::beneath::Kept::default().of(live.stock()),
+    );
     let image = lock(&image);
     let (mut cells, mut off) = (0, 0);
     for r in &cut {
