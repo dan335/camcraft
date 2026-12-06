@@ -2149,7 +2149,7 @@ folder, and record what was written as `--post` does.
 `post` writes a single finishing operation described with flags (`camcraft post --help`):
 any 3D finishing strategy that needs no picks, `--strategy parallel` unless another
 is named as a job names it (`scallop`, `3d-spiral`, `contour`, `ramp`, `flat`, `pencil`,
-`spiral`, `radial`, `morphed-spiral`; its help lists `3d-spiral`, the one reviewed, first
+`spiral`, `radial`, `morphed-spiral`; its help lists `3d-spiral` and `contour`, the two reviewed, first
 and marks the rest *not yet reviewed*, every one taken alike; not the grain finish, which
 needs a stock's grain), each with its own defaults, and a ball, flat or bullnose cutter
 (`--tool bullnose --corner 0.5`); `--stepdown` sets contour's and ramp's levels,
