@@ -239,10 +239,14 @@ down to one column, whose material is its bottom up to its top less its voids.
 So a ray stops on the first material it meets from any side: a top, a side, a
 bottom, either end of a void, a cavity's wall; and it goes on through a void,
 under a raised bottom and through a hole. Faces beneath the tops are drawn in
-the plain material colour, lit, without occlusion; a top keeps its class
-colour. A column with more than two voids is drawn with those above them
-filled, and the image counts such columns. A stock with nothing beneath is
-traced as it always was. The same ray is written in Rust (`beneath/trace.rs`)
+the plain material colour, lit; a top keeps its class colour. A bottom is
+shaded by how much of the room below it it sees, as a top is by how much sky:
+the same occlusion, worked out on the bottoms turned upside down. The side of
+a pocket cut from the other side is shaded as a wall above is, upside down, so
+a pocket seen from below reads as a pocket. The ends and sides of voids are not
+shaded. A column with more than two voids is drawn with those above them
+filled; the playback panel says how many there are, under the material's
+legend. A stock with nothing beneath is traced as it always was. The same ray is written in Rust (`beneath/trace.rs`)
 and held to rays worked out by hand; without the voids' pyramid a ray along a
 slot 2040 cells long runs out of its 1024 steps, with it it takes 262.
 

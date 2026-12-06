@@ -223,9 +223,10 @@ Roughly in the order they matter:
    in worked out from it (stage 3a); a run, the command line and the held
    programs start such a setup from what the setups before it left, after
    them, and CC116 fails it where one of them did not pass (stage 3b, with
-   `fixtures/jobs/two-sides.camcraft`); next, the app's panel and a picture
-   of the underside (stage 4), then the toolpaths reading what is beneath,
-   so they do not cut air another setup cleared.
+   `fixtures/jobs/two-sides.camcraft`); the viewport and playback draw what
+   lies beneath the tops, shaded, and say where columns are drawn filled
+   (stage 5); next, the app's panel (stage 4), then the toolpaths reading
+   what is beneath, so they do not cut air another setup cleared.
 13. **Exact slicing of the offset surface** for Z-level work
    ([decision 0003](docs/decisions/0003-grids-only-for-stock.md)).
 14. **Exact shapes from the B-rep**, rather than fitted to the tessellation's
