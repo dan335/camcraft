@@ -7,7 +7,8 @@ the same day: every reader that asks how much
 material there is reads what is beneath the tops, and in a carried setup
 pocket clearing and adaptive clear a level only where material stands
 between it and the level above it; no held program moves (below, "Stage
-6"). Stage 4 built, 2026-12-05: the app sets `starts_from` on a setup's
+6"). Stage 5, the same day: the viewport and playback draw what lies
+beneath the tops (below, "Stage 5"). Stage 4 built, 2026-12-05: the app sets `starts_from` on a setup's
 panel, generates such a setup after the setups it starts from and again
 when one of them changes, and plays it back from what they left (below,
 "Stage 4"). Stage 3b, the same day: a run starts a setup that sets
@@ -718,6 +719,94 @@ program moves.
   with the moves up to it swept in. `ui_snapshots::setup_starts_from` draws
   the panel and the choice open.
 
+## Stage 5: drawing
+
+The app draws what lies beneath a stock's tops (`camcraft-gui`,
+`stock/beneath.rs`, the stock shader). What is beneath never changes during a
+run, so it is laid out once for the run, in the viewport's tiles (2040 cells
+and an apron of 4), beside the tops: each column's bottom, with a pyramid of
+the bottoms' minima, and its two lowest voids, with a pyramid of the voids
+every column of a square holds (the two longest that all its columns share).
+It is laid out again only when the run's `Under` is another one; the steps of
+playback move the tops alone, as before. A ray passes a square in one step
+where, across the square, it stays above the highest top, below the lowest
+bottom or inside a void every column holds, and looks closer otherwise; a
+column's material is its bottom up to its top, less its voids, clipped at the
+top as it falls. So a ray stops on the first material from any side and goes
+on through voids, under raised bottoms and through holes. A column with more
+than two voids is drawn with the ones above filled, and the image counts such
+columns. Faces beneath are the plain material colour, lit; a top keeps its
+class colour. A stock with nothing beneath takes the old path in the shader
+unchanged, and every UI picture was the same.
+
+Measured at the cap, 8001 by 8001 cells at 0.05 mm, release build, on the
+shared PC: laid out in 0.23 s for a flip, 341 MB, 5.6 bytes a cell; in 0.83 to
+0.92 s for a side carry with voids in every column, 1706 MB, 28 bytes a cell,
+held once on the CPU and once on the GPU. The first frame with it, the upload,
+took 0.83 s for the flip and 9.0 s for the side carry; a frame after took
+0.21 to 0.23 s beside 0.09 to 0.10 s with nothing beneath, in a test window
+that reads back every frame. Without the voids' pyramid a ray along a slot
+2040 cells long ran out of its 1024 steps; with it, it took 262.
+
+### Looked at, and what changed
+
+What is laid out is kept by the `Under` itself (`Stock::under_shared`,
+compared with `Arc::ptr_eq`) and the grid's size and floor, and `Kept` holds
+that `Under` while it keeps what was laid out from it, so no other can come to
+stand at its address. Played back, two-sides' bottom setup is laid out once
+across 40 stops forward, a seek back, the start and the end; again only when
+the occlusion is worked out whole, which lays out the tops and what is beneath
+together.
+
+The first pictures showed a pocket seen from below only by its far wall: its
+raised floor was the underside's colour and light. A bottom is now shaded by
+the tops' occlusion (`stock_ao`) worked out on the bottoms turned upside down,
+one byte a cell more, at one level; and the side of a pocket cut from the other
+side as a wall above is, at its deep end by what the raised bottom beside it
+sees, at its mouth by what its own bottom sees. The pocket's floor now darkens
+along its walls. The reach is the tops': 4 % of the stock's longer side, 2 to
+40 mm, so on the 60 mm hand-built stock it reaches about 2.4 mm from a wall.
+Walls beneath stripe up and down as walls above do, lit by the same staircase
+normal; they were left as they are.
+
+A ray beneath had leaned a thousandth of a cell along both axes past every side
+it crossed, so one that crossed a side within that of a corner was put into the
+cell across both and met the wall from within material: a bright speck on a
+hole's wall, seen from above at the rim, 21 of some 74,000 side hits on a
+hand-built hole. The old path in the shader does the same and shows the same
+specks; it was left as it is. A ray beneath now leans along an axis only while
+it is within that hair past the side it crossed on that axis, kept by where
+along the ray it crossed. Taken instead from the face it last came onto, the
+lean was lost when the ray went down onto a top a hair past a side, and on the
+GPU such a ray went back and forth between two levels until its 1024 steps ran
+out: single black pixels, 16 in a close picture of two-sides. The Rust trace,
+whose arithmetic rounds otherwise, never did it in a million rays aimed at the
+same stock. No picture has one now. Through a corner exactly, the ray is taken
+to have come in by the side with no material beside it.
+
+The shading costs time where it is laid out, on the playback thread. At the
+cap, as above, laying out took 3.6 s for a flip whose bottoms are pockets 400
+cells across, 2.7 s of it the shading; 6.3 and 2.2 s for the two side carries,
+4.1 and 1.0 s of it the shading; and 44 s for the flip above, whose bottoms
+change height at every cell, 42 s of it the shading. The occlusion works out
+alone every cell within a sample of a wall, and there every cell is: a worst
+case no cut surface comes near, the same the tops' occlusion has. What is laid
+out is now 6.6 bytes a cell for a flip, 405 MB, and 29 for a side carry,
+1770 MB.
+
+Where columns are drawn filled, the playback panel says how many, in words,
+under the material's legend.
+
+Pictures of two-sides' bottom setup, run through the session so its start is
+the carried one (`material_beneath_two_sides`): from above, the start is the
+uncut face, and the end shows the hollow, its three tubes, the stepped band and
+the tab's notch. From straight beneath, both show a flat face: the millimetre
+under the block (below). With it taken out by hand (`_block`), the start
+already shows what the top setup cut, the eight studs, the brick's top round
+them and the post, and the close view the brick's top darkening where it meets
+each stud. A ledge a cell or two wide round each stud's rim shows as a thin
+broken line, seen nearly edge on.
+
 ## Stage 6
 
 Everything that asks how much material there is reads what is beneath a
@@ -748,7 +837,7 @@ judged by that:
 | the held programs' figures (`regression::left_on`) | the material left above the part | **changed**, as `compare` |
 | `regression::ops_2d::gouged_outside` | gouges | left: a gouge is a top below the part |
 | grids only: the run's grid and pitch, the replay's chords, the scorecard's spacing, the carry's `lined_up` | the grid | left: nothing about material |
-| the app's drawing of the material (`stock/`, `view/viewport/`) | | its own stage, the drawing of what is beneath |
+| the app's drawing of the material (`stock/`, `view/viewport/`) | | stage 5, above |
 
 Two choices among them were weighed:
 
@@ -926,13 +1015,24 @@ top all the same) and the app's document.
   now be cut at a block's own side rather than at a node, a chain mixes ends
   from several grids, and the sweep's hottest loop would have to turn each
   index back into a height.
-- **What reads the material** reads what is beneath where its question
-  needs it (stage 6, above); the drawing of the material is a stage of its
-  own.
-- **Drawing.** What is beneath is not drawn: a flip's bottoms could be a
-  second height field seen from below; voids need their faces, or a view
-  that casts rays through the columns and tests each one's intervals. Not
-  tried.
+- **Colouring the faces beneath by comparison with the part.** They are
+  drawn in the plain material colour, where a top is coloured by how far it
+  stands from the part. It needs the part's lower surface (its height field
+  seen from below) and the verifier's rule applied to bottoms and voids,
+  which the verifier does not yet read (above).
+- **A side carry's size on the GPU at the cap.** What is beneath is held
+  once on the CPU and once on the GPU: 1.77 GB each for a side carry with
+  voids in every column at 8001 by 8001 cells, and its first frame took 9 s
+  to upload. A flip is less than a quarter of that. Nothing yet keeps the GPU's copy
+  smaller, by a coarser grid beneath or by uploading only the tiles in view.
+- **The millimetre under a carried block.** The simulator's floor is a
+  millimetre under the block, and a column with nothing said beneath it is
+  solid down to the floor. A carried start keeps that millimetre under every
+  column, past the earlier setup's top, where the block never was: on
+  two-sides, seen from straight beneath, it hides all the top setup cut (the
+  pictures `material_beneath_two_sides_end_below` and, with it taken out
+  by hand, `_end_below_block`). Whether the carry should leave it out, and
+  what that does to the later setup's volume and checks, is to be decided.
 - **Thin walls.** Walls thinner than an earlier cell, lying across the later
   column, are invisible to the earlier grid itself and are not carried.
 - **The other strategies plan over the tops.** Contour, profile, the

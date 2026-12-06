@@ -23,6 +23,9 @@ pub use camcraft_sim::stock::Class;
 use camcraft_sim::stock::{CellRect, PartSurface, Stock};
 use glam::DVec2;
 
+use std::sync::Arc;
+
+use crate::stock::beneath::BeneathImage;
 use crate::stock::stock_ao::{self, Occluder};
 use crate::ui::theme;
 
@@ -234,6 +237,10 @@ pub struct StockImage {
     pub ao: Vec<u8>,
     /// Cells per class, in [`CLASSES`] order.
     pub counts: [usize; 4],
+    /// What lies beneath the tops, as drawn, laid out once for the stock's
+    /// material and shared by every image of it; `None` when the material is
+    /// solid from each top down to the floor.
+    pub beneath: Option<Arc<BeneathImage>>,
 }
 
 impl StockImage {
@@ -249,12 +256,20 @@ impl StockImage {
             codes: Vec::new(),
             ao: Vec::new(),
             counts: [0; 4],
+            beneath: None,
         }
     }
 
     /// Classify `stock` against `part`, with the job's gouge `budget`, and
-    /// shade it; with what shaded it, to keep it shaded as it changes.
-    pub fn build_shaded(stock: &Stock, part: &PartSurface, budget: f64) -> (Self, Occluder) {
+    /// shade it, with `beneath`, what lies beneath its tops as drawn
+    /// ([`crate::stock::beneath::Kept::of`]); with what shaded it, to keep it
+    /// shaded as it changes.
+    pub fn build_shaded(
+        stock: &Stock,
+        part: &PartSurface,
+        budget: f64,
+        beneath: Option<Arc<BeneathImage>>,
+    ) -> (Self, Occluder) {
         let field = stock.top();
         let (nx, ny) = (field.nx(), field.ny());
         let cells = nx as usize * ny as usize;
@@ -268,6 +283,7 @@ impl StockImage {
             codes: vec![NO_CELL; cells],
             ao: vec![stock_ao::OPEN; cells],
             counts: [0; 4],
+            beneath,
         };
         if nx > 0 && ny > 0 {
             use rayon::prelude::*;
@@ -388,6 +404,7 @@ impl StockImage {
             codes,
             ao: Vec::new(),
             counts: [0; 4],
+            beneath: None,
             ..*self
         }
     }

@@ -240,5 +240,28 @@ pyramid, with a 4-cell apron of its neighbours so seams do not show; eframe give
 textures 8192 across at most, and a sheet at 0.3 mm is 12,000. The view frames the
 part and its stock together and can always zoom out to all the stock.
 
+**What lies beneath the tops is drawn too.** A stock carried from an earlier
+setup (decision 0079) has, under the top of a column, a bottom above the floor
+and voids. It never changes during a run, so it is laid out once
+(`stock/beneath.rs`), in the same tiles, beside each tile's tops: the bottoms
+with a pyramid of their minima, and each column's two lowest voids with a
+pyramid of the voids every column of a square holds. A ray passes a square in
+one step where, across it, it stays over the highest top, under the lowest
+bottom, or inside a void common to all its columns; otherwise it looks closer,
+down to one column, whose material is its bottom up to its top less its voids.
+So a ray stops on the first material it meets from any side: a top, a side, a
+bottom, either end of a void, a cavity's wall; and it goes on through a void,
+under a raised bottom and through a hole. Faces beneath the tops are drawn in
+the plain material colour, lit; a top keeps its class colour. A bottom is
+shaded by how much of the room below it it sees, as a top is by how much sky:
+the same occlusion, worked out on the bottoms turned upside down. The side of
+a pocket cut from the other side is shaded as a wall above is, upside down, so
+a pocket seen from below reads as a pocket. The ends and sides of voids are not
+shaded. A column with more than two voids is drawn with those above them
+filled; the playback panel says how many there are, under the material's
+legend. A stock with nothing beneath is traced as it always was. The same ray is written in Rust (`beneath/trace.rs`)
+and held to rays worked out by hand; without the voids' pyramid a ray along a
+slot 2040 cells long runs out of its 1024 steps, with it it takes 262.
+
 **Shaders are checked by the tests** (naga, as wgpu builds it), not first by a GPU
 when the app draws.

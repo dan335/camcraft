@@ -39,6 +39,16 @@ the same notes at more length.
   and the skin left on the part, `camcraft compare` and the held programs'
   figures count only material. Jobs that do not set `starts_from` post the
   same programs as before.
+- **The material is drawn with what lies beneath its tops.** Where a setup
+  starts from what another left, the stock in the viewport and in playback
+  is drawn with what that setup cut from the other side, wherever it can be
+  seen: through holes and openings, along the sides, and from beneath. A
+  pocket seen from below is shaded as a pocket. For now the simulation keeps
+  a millimetre of material under a carried block, past what the other side
+  cut, and seen from straight beneath that millimetre hides the other side's
+  cuts. Where a column of the stock has more than two hollows one above
+  another, those above the lowest two are drawn filled in, and the playback
+  panel says how many columns that is. The simulation itself keeps them all.
 
 ## 0.16.1 — 2026-12-05
 

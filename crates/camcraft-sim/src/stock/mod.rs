@@ -514,6 +514,14 @@ impl Stock {
         self.under.as_deref()
     }
 
+    /// What lies beneath the tops as it is shared: one for every stock a run
+    /// cuts from the same start, its keyframes and its playback's
+    /// ([`Arc::ptr_eq`](std::sync::Arc::ptr_eq) tells them so), or `None`
+    /// when every column is solid from its top down to the floor.
+    pub fn under_shared(&self) -> Option<&std::sync::Arc<Under>> {
+        self.under.as_ref()
+    }
+
     /// The material of column `(ix, iy)`, each piece as `(bottom, top)`,
     /// rising: none off the grid, or where the column holds none.
     pub fn intervals(&self, ix: u32, iy: u32) -> impl Iterator<Item = (f64, f64)> {
