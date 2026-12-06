@@ -1,4 +1,5 @@
 use super::part::column_height;
+use super::under::Solid;
 use super::*;
 use camcraft_geom::heightmap::narrow;
 use camcraft_geom::mesh::distance_to_segment;
@@ -706,7 +707,7 @@ fn a_level_move_is_swept_exactly() {
         let mut exact = block();
         exact.sweep(&moves, &ball);
         let mut sampled = block();
-        sampled.stamp_along(from, to, &ball, 0.01, true);
+        sampled.stamp_along((from, to), &ball, &Solid, 0.01, true);
         let f = exact.top();
         for iy in 0..f.ny() {
             for ix in 0..f.nx() {
@@ -741,7 +742,7 @@ fn a_plunge_is_the_tool_at_its_lowest() {
     ];
     plunged.sweep(&down, &Ball(2.0));
     let mut stamped = block();
-    stamped.stamp(dvec3(1.0, 1.0, 0.5), &Ball(2.0));
+    stamped.stamp(dvec3(1.0, 1.0, 0.5), &Ball(2.0), &Solid);
     assert_eq!(plunged, stamped);
 }
 
@@ -1124,7 +1125,7 @@ fn a_sloping_move_is_its_samples_stamped_in_turn() {
                 let mut along = block();
                 along.sweep(&zigzag(), &Ball(1.3));
                 let mut plain = along.clone();
-                let got = along.stamp_along(a, b, tool, step, first);
+                let got = along.stamp_along((a, b), tool, &Solid, step, first);
                 let steps = camcraft_geom::steps::bounded_count(((b - a).length() / step).ceil());
                 let tips: Vec<DVec3> = (u32::from(!first)..=steps)
                     .map(|k| a + (b - a) * (f64::from(k) / f64::from(steps)))

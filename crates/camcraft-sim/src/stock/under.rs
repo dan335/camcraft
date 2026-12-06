@@ -16,6 +16,8 @@
 //! bottom is read directly, a column's voids by two offsets, with no search.
 //! The record keeps what two other layouts measured.
 
+use camcraft_geom::heightmap::narrow;
+
 use super::Stock;
 
 /// One void in a column: no material strictly between `lo` and `hi`.
@@ -166,7 +168,7 @@ impl UnderBuilder {
     /// Begun from `stock`: its tops, and what lies beneath them, solid to its
     /// floor where it holds nothing beneath.
     pub fn new(stock: Stock) -> Self {
-        let floor = camcraft_geom::heightmap::narrow(stock.floor);
+        let floor = narrow(stock.floor);
         let nx = stock.field.nx() as usize;
         let rows = stock
             .field
@@ -198,7 +200,7 @@ impl UnderBuilder {
     /// rows: for the carry, which builds them in parallel.
     #[cfg(test)]
     pub(crate) fn from_rows(stock: Stock, rows: Vec<RowBuilder>) -> Self {
-        let floor = camcraft_geom::heightmap::narrow(stock.floor);
+        let floor = narrow(stock.floor);
         Self { stock, floor, rows }
     }
 
@@ -355,35 +357,45 @@ impl Under {
     }
 }
 
-/// Where a cut leaves the top of a column, for the trial's copy of the loop
-/// that lowers rows.
-#[cfg(test)]
+/// What a cut does to a column, for the loop that lowers rows: chosen once
+/// a sweep, by what lies beneath its stock, so a stock with nothing beneath
+/// is cut by the loop as it always was.
 pub(crate) trait Beneath: Sync {
-    /// The top of column `(ix, iy)` after a cut down to `z`, which is under
-    /// its top: `z` where there is material at `z`, the top of the highest
-    /// material under `z` where `z` is in a void, `floor` where nothing is left
-    /// at or under `z`.
-    fn snap(&self, ix: u32, iy: u32, z: f32, floor: f32) -> f32;
+    /// Cut column `(ix, iy)`, its top at `cur`, down to `depth`, which is
+    /// under `cur` and not under `floor`. Returns the column's new top: the
+    /// highest material at or under `depth`, or `floor` where none is left;
+    /// how far into material the cut reached, the material standing between
+    /// `depth` and `cur`; and how much it took, the material between the new
+    /// top and `cur`; both in millimetres.
+    fn cut(&self, ix: u32, iy: u32, cur: f64, depth: f64, floor: f64) -> (f32, f64, f64);
 }
 
-/// Solid from the top to the floor: the material as every stock has it today.
-#[cfg(test)]
+/// Solid from the top to the floor: the material of every stock not carried.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Solid;
 
-#[cfg(test)]
 impl Beneath for Solid {
     #[inline(always)]
-    fn snap(&self, _: u32, _: u32, z: f32, _: f32) -> f32 {
-        z
+    fn cut(&self, _: u32, _: u32, cur: f64, depth: f64, _: f64) -> (f32, f64, f64) {
+        let top = narrow(depth);
+        (top, cur - depth, cur - f64::from(top))
     }
 }
 
-#[cfg(test)]
 impl Beneath for Under {
     #[inline]
-    fn snap(&self, ix: u32, iy: u32, z: f32, floor: f32) -> f32 {
-        self.top_at_or_below(ix, iy, z).unwrap_or(floor)
+    fn cut(&self, ix: u32, iy: u32, cur: f64, depth: f64, floor: f64) -> (f32, f64, f64) {
+        let top = self
+            .top_at_or_below(ix, iy, narrow(depth))
+            .unwrap_or_else(|| narrow(floor));
+        // The material over `lo`, under the top the cut found: `cur` is a
+        // cell's height, so it is the `f32` it was read from.
+        let over = |lo: f64| -> f64 {
+            self.material(ix, iy, narrow(cur))
+                .map(|(a, b)| (f64::from(b) - f64::from(a).max(lo)).max(0.0))
+                .sum()
+        };
+        (top, over(depth), over(f64::from(top)))
     }
 }
 
