@@ -2110,6 +2110,10 @@ it, and once for no machine where none does, and checks each run. Options:
   and whether each path makes sense, CC241 to CC246
   ([Does the path make sense](#does-the-path-make-sense)); it changes no
   program and makes the run longer.
+- `--json` writes what was found to standard output as one JSON document,
+  and nothing else there; the log goes on to standard error as without it,
+  and the exit status is the same. `post` and `compare` take it too
+  ([docs/command-line.md](command-line.md#results-as-json) says every key).
 - `--threads N`, given to any command, works on `N` threads; left out, on as
   many as `RAYON_NUM_THREADS` says where it is set, else one for every core.
   The programs are the same, byte for byte, however many.
@@ -2177,6 +2181,18 @@ gouges the run's own check finds in each, and how the material differs, column
 by column, with a map of where. Columns within `--tolerance` of each other (the
 job's tolerance unless given) are alike. A program given is read as a
 Fanuc-style controller (Masso, Haas, Centroid) reads it.
+
+`picture` draws a setup as a run leaves it, as a PNG file, with no window
+and no graphics card: the material, coloured where it is left over or cut
+into the part, the paths, the part and the stock's box, from above, a side,
+the front right corner or underneath, with a legend and a scale bar. It
+writes nothing else
+([docs/command-line.md](command-line.md#a-picture-of-a-setup)):
+
+```sh
+camcraft picture examples/rail-jig.camcraft -o rail-jig.png
+camcraft picture fixtures/jobs/two-sides.camcraft --setup bottom --view top --below -o under.png
+```
 
 Exit codes: `0` clean, `2` ran with warnings worth reading (or, with `--force`, wrote
 programs that failed a check), `1` a check failed (and, with `--post` or `--out`,

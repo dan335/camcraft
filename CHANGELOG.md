@@ -6,6 +6,20 @@ the same notes at more length.
 
 ## Unreleased
 
+- **Results as JSON, and pictures without a window.** `camcraft job`,
+  `post` and `compare` take `--json`: what the run found goes to standard
+  output as one JSON document, every check with its code, level and the move
+  it is at, every operation's lengths, times, lifts, entries and material
+  removed (and with `--chips` what its tool met), and every NC program
+  written or why not; an error is a document too. The log goes on to
+  standard error as before, and the exit status is unchanged. A new command,
+  `camcraft picture`, draws a setup as a PNG with no window and no graphics
+  card: the material as the run left it, yellow where it is left over the
+  part and magenta where it is cut into it, the paths coloured by what
+  each move does, the part and the stock's box, from above, a side, the
+  front right corner or underneath, with a legend and a scale bar.
+  docs/command-line.md says every key and every colour. No program changes.
+
 ## 0.17.0 — 2026-12-06
 
 - **Contour is offered.** Contour, the 3D operation that goes round the
