@@ -16,6 +16,7 @@ camcraft-gui stock::beneath::tests::at_the_cap
 camcraft-gui stock::live::tests::keeps_up
 camcraft-gui worker::tests::generate_times
 camcraft-session run::tests_sheets::twenty_copies_timed
+camcraft-session fixtures_round::measure
 camcraft-session proof::baseline
 camcraft-session run::tests::two_machines_timed
 camcraft-session run::tests::two_sides_measured
