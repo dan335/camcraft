@@ -1365,10 +1365,16 @@ How the material is carried:
   fresh blocks.
 - The setup passes CC116 only if every setup it starts from passed its own
   checks.
-- The toolpaths do not yet know about the material taken from the other
-  side: an operation may still cut through air where an earlier setup
-  already cut, though the simulation and the checks know it is air (a rapid
-  through it is not CC106).
+- Pocket clearing and adaptive clearing know the material taken from the
+  other side: a level clears only where material stands between it and the
+  level above it, so a level under a pocket the other side cut, or in a hole
+  it cut through, is not cut. The other operations plan over the tops as
+  before, and may still cut through air where an earlier setup already cut,
+  though the simulation and the checks know it is air (a rapid through it is
+  not CC106).
+- What the analysis reads of each cut, its depth and so the chip and the
+  load, and the skin left on the part, count only the material that stands,
+  not the air beneath a top.
 
 ### Expressions
 

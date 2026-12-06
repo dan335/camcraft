@@ -45,6 +45,19 @@ laid on its grid. A setup that starts from fresh blocks makes a stock solid from
 its tops down to the floor, as it always did, on its own grid, cut by the same
 loop, cell for cell.
 
+What reads the material reads what is beneath where it must. Whether a tool from
+above meets material, and how high the material stands, the tops answer exactly,
+as the tops are the highest material: the verifier, leftover, the guard, rapid
+contact and the reading's question of where the tool is in material read them
+alone. How much stands between a top and a lower height they cannot answer once
+something lies beneath, so those questions are asked of the columns' pieces
+(`Stock::above`, `Stock::tops_within`): the depth the reading takes the chip from,
+the skin left on the part, the material a pocket clearing level and an adaptive
+level clear in a setup that starts from what others left, and the volumes
+`camcraft compare` and the held programs' figures count. Each asks once, outside
+its loops, whether anything lies beneath, and where nothing does it is the code it
+always was ([decision 0079](decisions/0079-material-beneath-the-top.md), stage 6).
+
 ### Resolution
 
 The grid follows the job (`core::run::sim_pitch`): fine enough that the setup's
