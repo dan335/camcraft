@@ -208,3 +208,39 @@ fn a_stock_with_nothing_beneath_is_solid_to_its_floor() {
     assert!(s.has_material(dvec3(1.0, 0.0, 9.9)));
     assert_eq!(s.volume(), 30.0);
 }
+
+/// Packed, a stock keeps what lies beneath it, the very one, not a copy.
+/// Restored in place, a packed stock puts its heights back only into a stock
+/// with that same one beneath: another, however alike, or none, is refused
+/// and left as it was.
+#[test]
+fn packing_keeps_what_lies_beneath() {
+    use crate::stock::{CellRect, PackedStock};
+    let s = carried();
+    let p = PackedStock::pack(&s);
+    let back = p.unpack().unwrap();
+    assert_eq!(back, s);
+    assert!(std::ptr::eq(back.under().unwrap(), s.under().unwrap()));
+
+    // Cut, then put back.
+    let mut cut = s.clone();
+    cut.write_cells(CellRect::cell(1, 0), &[1.0]);
+    assert_ne!(cut, s);
+    assert_eq!(p.restore(&mut cut), Some(Some(CellRect::cell(1, 0))));
+    assert_eq!(cut, s);
+    assert!(std::ptr::eq(cut.under().unwrap(), s.under().unwrap()));
+
+    // The same material built again is another: refused.
+    let mut alike = carried();
+    alike.write_cells(CellRect::cell(1, 0), &[1.0]);
+    let before = alike.clone();
+    assert_eq!(p.restore(&mut alike), None);
+    assert_eq!(alike, before);
+    // Nothing beneath, either way round.
+    let mut plain = block();
+    assert_eq!(p.restore(&mut plain), None);
+    assert_eq!(plain, block());
+    let mut beneath = s.clone();
+    assert_eq!(PackedStock::pack(&block()).restore(&mut beneath), None);
+    assert_eq!(beneath, s);
+}
