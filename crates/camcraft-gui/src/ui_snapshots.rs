@@ -99,6 +99,39 @@ fn shoot<S>(harness: &mut Harness<'_, S>, name: &str) {
     }
 }
 
+/// What the pictures are drawn on: this computer's graphics card where it has
+/// one, as the app's window is, and a renderer in software only where there is
+/// nothing else.
+///
+/// The harness's own choice is the other way round, software first, which
+/// suits pictures compared pixel for pixel; these are looked at. In software a
+/// full sheet's frame takes longer than the ten seconds the harness waits for
+/// one, so every picture of it was skipped, and under a heavy build any
+/// picture could be.
+fn graphics() -> eframe::egui_wgpu::WgpuSetup {
+    use eframe::wgpu;
+    let mut setup = eframe::egui_wgpu::WgpuSetupCreateNew::without_display_handle();
+    // The pictures are read back by waiting on the device, which a browser's
+    // cannot do.
+    setup
+        .instance_descriptor
+        .backends
+        .remove(wgpu::Backends::BROWSER_WEBGPU);
+    setup.native_adapter_selector = Some(std::sync::Arc::new(|adapters, _surface| {
+        adapters
+            .iter()
+            .min_by_key(|a| match a.get_info().device_type {
+                wgpu::DeviceType::DiscreteGpu => 0,
+                wgpu::DeviceType::IntegratedGpu => 1,
+                wgpu::DeviceType::VirtualGpu | wgpu::DeviceType::Other => 2,
+                wgpu::DeviceType::Cpu => 3,
+            })
+            .cloned()
+            .ok_or_else(|| "no graphics adapter to draw the pictures on".to_owned())
+    }));
+    eframe::egui_wgpu::WgpuSetup::CreateNew(setup)
+}
+
 /// The app, generating only when a picture asks it to, so a setup pictured
 /// before it is generated never races a run.
 fn harness() -> Harness<'static, App> {
@@ -106,7 +139,7 @@ fn harness() -> Harness<'static, App> {
     crate::leave_a_core_for_the_window();
     let mut h = Harness::builder()
         .with_size(egui::vec2(1400.0, 1250.0))
-        .wgpu()
+        .wgpu_setup(graphics())
         .build_eframe(|cc| App::new(cc));
     h.state_mut().generate_by_itself_for_snapshot(false);
     // Libraries of the harness's own: a job opened links to them, and would
@@ -1412,7 +1445,7 @@ fn tool_manager() {
         use egui_kittest::kittest::Queryable;
         let mut h = Harness::builder()
             .with_size(egui::vec2(1280.0, 860.0))
-            .wgpu()
+            .wgpu_setup(graphics())
             .build_ui_state(
                 |ui, m: &mut ToolManager| {
                     // The harness draws a frame before the theme can be applied,
@@ -1578,7 +1611,7 @@ fn machine_library() {
         use egui_kittest::kittest::Queryable;
         let mut h = Harness::builder()
             .with_size(egui::vec2(1080.0, 720.0))
-            .wgpu()
+            .wgpu_setup(graphics())
             .build_ui_state(
                 |ui, m: &mut MachineManager| {
                     // As the tool library's: not before the theme's fonts are in.
@@ -2266,17 +2299,20 @@ fn machine_window(
     manager: crate::machines::MachineManager,
     size: egui::Vec2,
 ) -> Harness<'static, crate::machines::MachineManager> {
-    let mut h = Harness::builder().with_size(size).wgpu().build_ui_state(
-        |ui, m: &mut crate::machines::MachineManager| {
-            if ui
-                .ctx()
-                .fonts(|f| f.definitions().font_data.contains_key("plex"))
-            {
-                m.ui(ui);
-            }
-        },
-        manager,
-    );
+    let mut h = Harness::builder()
+        .with_size(size)
+        .wgpu_setup(graphics())
+        .build_ui_state(
+            |ui, m: &mut crate::machines::MachineManager| {
+                if ui
+                    .ctx()
+                    .fonts(|f| f.definitions().font_data.contains_key("plex"))
+                {
+                    m.ui(ui);
+                }
+            },
+            manager,
+        );
     crate::ui::theme::apply(&h.ctx);
     h.run_steps(3);
     h
@@ -2911,7 +2947,7 @@ fn help_popups() {
     for (page, (columns, chunk)) in pages.enumerate() {
         let mut h = Harness::builder()
             .with_size(egui::vec2(1240.0, 1500.0))
-            .wgpu()
+            .wgpu_setup(graphics())
             .build_ui(|ui| {
                 if !fonts_loaded(ui) {
                     return;
@@ -2947,7 +2983,7 @@ fn help_popups() {
     }
     let mut h = Harness::builder()
         .with_size(egui::vec2(560.0, 420.0))
-        .wgpu()
+        .wgpu_setup(graphics())
         .build_ui_state(
             |ui, f: &mut Form| {
                 if !fonts_loaded(ui) {
@@ -3007,7 +3043,7 @@ fn settings_window() {
     ] {
         let mut h = Harness::builder()
             .with_size(egui::vec2(560.0, 400.0))
-            .wgpu()
+            .wgpu_setup(graphics())
             .build_ui_state(
                 |ui, s: &mut Settings| {
                     let mut open = true;
@@ -3243,7 +3279,7 @@ fn tree_panel() {
             crate::leave_a_core_for_the_window();
             let mut h = Harness::builder()
                 .with_size(size)
-                .wgpu()
+                .wgpu_setup(graphics())
                 .build_eframe(|cc| App::new(cc));
             h.state_mut().generate_by_itself_for_snapshot(false);
             h.state_mut()
@@ -3453,7 +3489,7 @@ fn material_beneath_upload_timed() {
         let bytes = beneath.as_ref().map_or(0, |b| b.bytes());
         let mut h = Harness::builder()
             .with_size(egui::vec2(1000.0, 760.0))
-            .wgpu()
+            .wgpu_setup(graphics())
             .build_eframe(move |cc| {
                 let mut s = HandStock::with(cc, &stock, beneath);
                 s.hidden = true;
@@ -3488,7 +3524,7 @@ fn shoot_hand_stock(
     let stock = stock.clone();
     let mut h = Harness::builder()
         .with_size(egui::vec2(1000.0, 760.0))
-        .wgpu()
+        .wgpu_setup(graphics())
         .build_eframe(move |cc| HandStock::new(cc, &stock));
     h.run_steps(4);
     shoot(&mut h, name_above);
@@ -3562,7 +3598,7 @@ fn material_beneath() {
     let stock = top.clone();
     let mut h = Harness::builder()
         .with_size(egui::vec2(1000.0, 760.0))
-        .wgpu()
+        .wgpu_setup(graphics())
         .build_eframe(move |cc| HandStock::new(cc, &stock));
     h.run_steps(4);
     h.state_mut().viewport.orbit_for_snapshot(0.0, 60.0);
@@ -3628,7 +3664,7 @@ fn material_beneath_two_sides() {
         let part = std::sync::Arc::clone(&part);
         let mut h = Harness::builder()
             .with_size(egui::vec2(1000.0, 760.0))
-            .wgpu()
+            .wgpu_setup(graphics())
             .build_eframe(move |cc| {
                 let beneath = crate::stock::beneath::Kept::default().of(&stock);
                 HandStock::with_part(cc, &stock, Some((&part, budget)), beneath)
