@@ -78,7 +78,7 @@ use history::Step;
 
 use crate::undo::History;
 pub use outputs::OutputState;
-pub use run::{OpStatus, Status, waiting_for};
+pub use run::{OpStatus, Status, nothing_to_generate, waiting_for};
 pub use setup_state::{
     Halt, Layout, Look, OpWork, PanelTab, RanSetup, Running, SetupState, SetupView, Shown,
     Transport, ViewMode,

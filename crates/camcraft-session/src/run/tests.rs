@@ -1160,6 +1160,59 @@ fn a_bottom_from_a_top_that_failed_fails_cc116() {
     assert!(matches!(gate(&bottom, false), Err(SessionError::Refused)));
 }
 
+/// A bottom that starts from a top with no operation turned on is refused,
+/// asked for alone or with the whole job, run as the app runs one setup, or
+/// given a run of the top all the same: before anything runs, and never run
+/// from a fresh block in the top's place. The top itself still runs.
+#[test]
+fn a_bottom_from_a_top_with_nothing_to_generate_is_refused() {
+    let mut job = two_sided();
+    for op in &mut job.setups[0].operations {
+        op.enabled = false;
+    }
+    job.validate().unwrap();
+    let model = load_job_model(Path::new("."), &job.models[0], job.tolerance).unwrap();
+    let models: Models<'_> = [("hinge", &model)].into_iter().collect();
+    let threads = Threads::all().unwrap();
+    let want = JobError::StartHasNothing {
+        setup: "bottom".into(),
+        from: "finish".into(),
+    };
+    let refused = |r: Result<Ran, SessionError>| match r {
+        Err(SessionError::Job(e)) => e == want,
+        _ => false,
+    };
+    for wanted in [&[1][..], &[0, 1]] {
+        let mut told = Vec::new();
+        let r = run_setups(
+            &job,
+            wanted,
+            &|_| vec![None],
+            &models,
+            (&threads, false),
+            &mut |ran| told.push(ran.result.setup.clone()),
+        );
+        assert!(
+            matches!(&r, Err(SessionError::Job(e)) if *e == want),
+            "{wanted:?}"
+        );
+        assert!(told.is_empty(), "{told:?}");
+    }
+    assert!(refused(run_setup(&job, 1, &models)));
+    assert!(check_runnable(&job, 1, None, &|_| true).is_err_and(|e| e == want));
+    let top = run_setup(&job, 0, &models).unwrap();
+    assert!(refused(run_setup_from(
+        &job,
+        (1, None),
+        &models,
+        &[],
+        (LaidOut::Nothing, &[&top]),
+        &Control::new(job.setups[1].operations.len()),
+        &threads,
+        &mut |_| {},
+    )));
+}
+
 /// The two-sided fixture, its top setup run, its bottom run from what the
 /// top left, and the bottom run again from a fresh block, as the fixture
 /// with `starts_from` taken out has it; each with how long its run took, in

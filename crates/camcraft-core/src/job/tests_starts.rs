@@ -142,6 +142,40 @@ fn a_start_that_cannot_be_is_refused() {
     );
 }
 
+/// A setup that starts from one with no operation turned on cannot be
+/// generated, saying why, and further down a chain too; the job itself
+/// stands, and the setup it starts from can be generated.
+#[test]
+fn a_start_from_a_setup_with_nothing_to_generate_cannot_be_generated() {
+    let mut j = job_of(&[("a", None), ("b", Some("a")), ("c", Some("b"))]);
+    j.setups[0].operations[0].enabled = false;
+    j.validate().unwrap();
+    j.check_starts_generate(0).unwrap();
+    let err = j.check_starts_generate(1).unwrap_err();
+    assert_eq!(
+        err,
+        JobError::StartHasNothing {
+            setup: "b".into(),
+            from: "a".into()
+        }
+    );
+    assert_eq!(
+        err.to_string(),
+        "setup 'b' starts from what setup 'a' left, but 'a' has nothing to generate, as none \
+         of its operations is turned on, so there is nothing to start from; turn one of them \
+         on, or start 'b' from fresh blocks"
+    );
+    assert_eq!(
+        j.check_starts_generate(2).unwrap_err(),
+        JobError::StartHasNothing {
+            setup: "c".into(),
+            from: "a".into()
+        }
+    );
+    j.setups[0].operations[0].enabled = true;
+    j.check_starts_generate(2).unwrap();
+}
+
 /// Setups run in the file's order, but each after the one it starts from,
 /// and a setup wanted brings every setup it starts from with it.
 #[test]

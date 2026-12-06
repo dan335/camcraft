@@ -108,4 +108,30 @@ impl Job {
         }
         Ok(())
     }
+
+    /// Check every setup setup `index` starts from ([`starts`](Self::starts))
+    /// has something to generate: an operation turned on. One with none
+    /// leaves nothing to start from, and a setup that starts from it is never
+    /// run from fresh blocks in its place: it cannot be generated
+    /// ([`JobError::StartHasNothing`], naming the nearest such). Not part of
+    /// [`validate`](Self::validate): the job stands, and every other setup
+    /// of it can be generated; a run asks it before anything is computed.
+    pub fn check_starts_generate(&self, index: usize) -> Result<(), JobError> {
+        let Some(setup) = self.setups.get(index) else {
+            return Err(JobError::NoSetups);
+        };
+        let empty = self
+            .starts(index)?
+            .into_iter()
+            .rev()
+            .filter_map(|i| self.setups.get(i))
+            .find(|s| !s.operations.iter().any(|o| o.enabled));
+        match empty {
+            Some(from) => Err(JobError::StartHasNothing {
+                setup: setup.name.clone(),
+                from: from.name.clone(),
+            }),
+            None => Ok(()),
+        }
+    }
 }

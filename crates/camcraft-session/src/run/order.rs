@@ -40,6 +40,11 @@ pub fn run_setups(
     told: &mut dyn FnMut(&Ran),
 ) -> Result<Vec<SetupRun>, SessionError> {
     let order = job.run_order(wanted)?;
+    // A setup that starts from one with nothing to generate is refused
+    // before anything runs.
+    for &i in &order {
+        job.check_starts_generate(i)?;
+    }
     // The machines each setup is run for: its own, where it is wanted, and
     // those the setups that start from it need, the later first.
     let mut needs: BTreeMap<usize, Vec<Option<String>>> = BTreeMap::new();

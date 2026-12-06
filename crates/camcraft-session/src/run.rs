@@ -85,7 +85,8 @@ pub fn run_setup_on(
 }
 
 /// Whether setup `index` of `job` can run for `machine`, by name, where it is
-/// for one, and if not, why.
+/// for one, and if not, why. One that starts from a setup with nothing to
+/// generate cannot ([`Job::check_starts_generate`]).
 ///
 /// Only the operations the run will work out or keep are checked, those for which
 /// `runs` holds by their place: one it skips is left out, and may be unfinished.
@@ -100,6 +101,7 @@ pub fn check_runnable(
 ) -> Result<(), JobError> {
     job.check_common()?;
     job.check_setup_where(index, runs)?;
+    job.check_starts_generate(index)?;
     if let (Some(name), Some(setup)) = (machine, job.setups.get(index)) {
         job.check_machine(&format!("setup '{}'", setup.name), name)?;
     }
@@ -164,6 +166,8 @@ fn run_after_starts(
     threads: &Threads,
     underway: &mut dyn FnMut(Underway),
 ) -> Result<Ran, SessionError> {
+    // Refused before the setups it starts from are run for nothing.
+    job.check_starts_generate(index)?;
     let mut before: Vec<Ran> = Vec::new();
     // In the order they run: each starts from those before it.
     for earlier in job.starts(index)? {

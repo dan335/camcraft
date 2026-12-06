@@ -10,7 +10,8 @@ use std::time::Instant;
 use camcraft_core::arrange::Stand;
 use camcraft_core::control::{Control, share};
 use camcraft_core::job::{
-    Grain, Job, Machine, ModelDef, Operation, Origin, Setup, StockDef, StockSpec, ToolSpec,
+    Grain, Job, JobError, Machine, ModelDef, Operation, Origin, Setup, StockDef, StockSpec,
+    ToolSpec,
 };
 use camcraft_core::run::{
     Kept, Made, OperationResult, Plan, Stage, grain_shapes, machine_shapes, reaches_passes,
@@ -1410,12 +1411,15 @@ impl Document {
     /// failed, for the machine its run is taken for ([`start_machine`]). Not
     /// one that did not pass its checks: the setup starts from it all the
     /// same, and fails CC116 ([decision 0079]). `None` where every one has a
-    /// run as it stands now, or the job refuses where it starts, which
-    /// [`Document::cannot_generate`] says.
+    /// run as it stands now, or the job refuses where it starts, or one of
+    /// them has nothing to generate, so that there is nothing to wait for
+    /// ([`Job::check_starts_generate`]): [`Document::cannot_generate`] says
+    /// which.
     ///
     /// [decision 0079]: ../../../../docs/decisions/0079-material-beneath-the-top.md
     pub fn waits_for_start(&self, name: &str, machine: Option<&str>) -> Option<(String, Status)> {
         let index = self.setup_index(name)?;
+        self.job.check_starts_generate(index).ok()?;
         let starts = self.job.starts(index).ok()?;
         starts.into_iter().find_map(|earlier| {
             let setup = &self.job.setups.get(earlier)?.name;
@@ -1429,6 +1433,18 @@ impl Document {
                 | Status::Failed => Some((setup.clone(), status)),
             }
         })
+    }
+
+    /// The setup that setup `name` starts from, by a chain or itself, that
+    /// has nothing to generate, none of its operations being turned on, so
+    /// that `name` has nothing to start from and cannot be generated
+    /// ([`Job::check_starts_generate`]), if one does: by name.
+    pub fn starts_from_nothing(&self, name: &str) -> Option<String> {
+        let index = self.setup_index(name)?;
+        match self.job.check_starts_generate(index) {
+            Err(JobError::StartHasNothing { from, .. }) => Some(from),
+            _ => None,
+        }
     }
 
     /// The runs a run of setup `index` for machine `machine` starts from:
@@ -1833,6 +1849,14 @@ pub fn waiting_for(on: &str, status: Status) -> String {
         Status::Verified | Status::Warnings | Status::Refused => "it is generated",
     };
     format!("for '{on}', which it starts from: {stands}")
+}
+
+/// What the tree says beside a setup that cannot be generated because setup
+/// `on`, which it starts from, has nothing to generate
+/// ([`Document::starts_from_nothing`]); the footer and the panel say the
+/// whole of why, as a run refuses it.
+pub fn nothing_to_generate(on: &str) -> String {
+    format!("'{on}' has nothing to generate")
 }
 
 /// Run `running` has started on `stage`, as of now.

@@ -202,6 +202,21 @@ pub enum JobError {
         /// The setup it starts from.
         from: String,
     },
+    /// A setup starts from a setup that has nothing to generate: none of its
+    /// operations is turned on. Not a fault of the job, which stands: only
+    /// the setup that starts from it cannot be generated until one is.
+    #[error(
+        "setup '{setup}' starts from what setup '{from}' left, but '{from}' has nothing to \
+         generate, as none of its operations is turned on, so there is nothing to start from; \
+         turn one of them on, or start '{setup}' from fresh blocks"
+    )]
+    StartHasNothing {
+        /// The setup that starts from the other.
+        setup: String,
+        /// The setup it starts from, by a chain or itself, that has nothing
+        /// to generate.
+        from: String,
+    },
     /// A setup machines no model.
     #[error("setup '{0}' has no model")]
     NoModels(String),

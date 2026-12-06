@@ -169,6 +169,51 @@ fn a_job_with_a_loop_opens_and_says_why() {
     assert!(doc.wanting_runs().is_empty());
 }
 
+/// A bottom that starts from a top with no operation turned on does not wait
+/// for it without end, as if the top were still to be generated: it cannot
+/// be generated, and says why, in the words a headless run refuses it with;
+/// the tree says the top has nothing to generate. The top itself can still
+/// be generated. With an operation of the top turned on again, the bottom
+/// waits for it as before.
+#[test]
+fn a_start_with_nothing_to_generate_says_so() {
+    let (mut doc, top, bottom) = two_sided_plate();
+    let ops = doc.setup(&top).unwrap().operations.len();
+    for op in &mut doc.setup_mut(&top).unwrap().operations {
+        op.enabled = false;
+    }
+    let said = format!(
+        "setup '{bottom}' starts from what setup '{top}' left, but '{top}' has nothing to \
+         generate, as none of its operations is turned on, so there is nothing to start from; \
+         turn one of them on, or start '{bottom}' from fresh blocks"
+    );
+    assert_eq!(doc.cannot_generate(&bottom, None), Some(said));
+    assert_eq!(
+        doc.waits_for_start(&bottom, None),
+        None,
+        "nothing to wait for"
+    );
+    assert!(!doc.waits(&bottom, None));
+    assert!(doc.start_run(&bottom, None).is_none());
+    assert_eq!(doc.starts_from_nothing(&bottom), Some(top.clone()));
+    assert_eq!(
+        nothing_to_generate(&top),
+        format!("'{top}' has nothing to generate")
+    );
+    assert_eq!(doc.starts_from_nothing(&top), None);
+    assert_eq!(doc.cannot_generate(&top, None), None);
+    assert!(doc.wanting_runs().is_empty());
+
+    doc.setup_mut(&top).unwrap().operations[ops - 1].enabled = true;
+    assert_eq!(doc.cannot_generate(&bottom, None), None);
+    assert_eq!(doc.starts_from_nothing(&bottom), None);
+    assert_eq!(
+        doc.waits_for_start(&bottom, None),
+        Some((top.clone(), Status::NotRun))
+    );
+    assert_eq!(doc.wanting_runs(), vec![(top, None)]);
+}
+
 /// The bottom is not started while the top is generated, and says what it
 /// waits for; asked for meanwhile, it is generated once the top is.
 #[test]
