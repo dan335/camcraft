@@ -1,8 +1,8 @@
 use super::*;
 use crate::cutter::dropcutter::DropCutter;
 use crate::cutter::surfaces::PartSurfaces;
-use crate::fixture::{ball, flat};
 use crate::path::toolpath::{MoveRole, PLUNGE_RATIO};
+use crate::testing::{ball, flat};
 use camcraft_geom::synthetic;
 
 /// Passes a millimetre apart along X, to 0.01 mm.

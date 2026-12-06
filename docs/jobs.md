@@ -37,7 +37,9 @@ A job (`.camcraft`, TOML) has three groups, and its NC programs.
   zero, a run is bit-identical to before setups existed. A setup can be cut on
   any machine: what is a particular machine's is an NC program's. A setup
   starts from fresh blocks of its stocks, or from what another setup left of
-  them (`starts_from`, [below](#where-a-setups-material-starts)).
+  them (`starts_from`, [below](#where-a-setups-material-starts)), and may
+  list the clamps and vises standing on the table while it is cut
+  ([Fixtures](#fixtures)).
 - **NC programs** (`[[output]]`, [NC programs](#nc-programs)): one for each
   machine the job is cut on, each with its post, its machine, the work offset
   each setup is cut at there, its folder and how its files are named, and the
@@ -1386,6 +1388,125 @@ How the material is carried:
   load, and the skin left on the part, count only the material that stands,
   not the air beneath a top.
 
+### Fixtures
+
+A setup may list its fixtures: the clamps, screws, fences, vises and jigs
+standing on the table while it is cut, neither part nor material
+([decision 0080](decisions/0080-fixtures.md)). Each is the setup's own,
+placed where it stands on the machine in that setup: clamps moved for a
+second cut are another setup, which may start from what the first left
+([above](#where-a-setups-material-starts)).
+
+> [!WARNING]
+> **The moves between cuts go round a fixture; the cuts do not yet.**
+> Every move of every program is checked against each fixture's clearance
+> (CC117, below): a clamp in the way of a cut, or of the tool's shank,
+> holder or the spindle's nose as it cuts, fails the program, and it is not
+> posted. The links between cuts, the first move down and the last move
+> home keep clear of every fixture; the cuts themselves are not yet planned
+> round one, so a clamp standing where a toolpath cuts fails the job until
+> it is moved or the operation's boundary keeps the toolpath off it.
+
+How the moves between cuts keep clear: a link goes across over any fixture
+in its way, at its top and clearance, even above the operation's clearance
+height, as high as the fixture asks; a link that would stay down, a lead, a
+helix or a ramp that would come within a clearance is not made, and the
+tool lifts instead. Each operation's program comes to its first cut, leaves
+its last and changes tools no lower than every fixture's top and its
+clearance, whichever is higher of that and its clearance height, since
+where it crosses to and from there is not known; a drilling cycle crosses
+between holes there too. Nothing knows yet how high the machine can lift:
+a fixture taller than the machine can clear is not found until it is run.
+The links are planned with the cutter, its shank and its holder; the
+spindle's nose is planned round only where the operation keeps the rest of
+the tool clear of the material (`passes.holder`) or reads the machine's
+speeds, as the paths read the machine nowhere else (decision 0070). CC117
+checks the nose either way.
+
+How a move is checked against a fixture (CC117): the tool is kept the
+fixture's clearance from it, all round, less the job's tolerance and the
+operation's smoothing tolerance, as the part check takes the tolerance off.
+The tool is the cutter and the rest of it above its flutes, its shank, its
+holder, and the spindle's nose where the NC program's machine gives one,
+with the lengths the holder check assumes where the tool gives none (CC216
+says which were assumed, CC217 that nothing holds the tool to check). A box
+or a cylinder is a column from its top down to the table; a model is its
+mesh, met from above, so a gap between a vise's jaws wider than the tool and
+twice the clearance can be gone down. Every move is asked: cuts, plunges,
+leads, links and rapids. A program's first move comes from wherever the
+machine was and its last goes on to wherever it goes next, across at its
+height, so both must be no lower than every fixture's top and its clearance
+above it.
+
+```toml
+[[setup.fixture]]
+name = "left clamp"
+shape = "box"
+size = [40.0, 25.0]
+angle = 15.0
+x = { from = "min", offset = -10.0 }
+y = { from = "at", coordinate = 30.0 }
+top = { ref = "stock-top", offset = 18.0 }
+
+[[setup.fixture]]
+name = "screw"
+shape = "cylinder"
+diameter = 12.0
+x = { from = "max", offset = 15.0 }
+y = { from = "center" }
+top = { ref = "stock-top", offset = 6.0 }
+clearance = 3.0
+
+[[setup.fixture]]
+name = "vise"
+shape = "model"
+model = "vise"
+```
+
+- `name`, each fixture's own within the setup, so that what is said of it
+  can say which.
+- `shape`, one of:
+  - `"box"`: `size`, its length along X and Y in millimetres, each above
+    zero, and `angle`, how far it is turned about Z about its middle, in
+    degrees, counter-clockwise seen from above (0 when left out);
+  - `"cylinder"`: `diameter`, above zero. It is held as a many-sided post
+    drawn round its circle, never inside it, and no more than the job's
+    tolerance outside it;
+  - `"model"`: `model`, one of the job's models, where its own `transform`
+    puts it, turned into the setup's frame as the setup's parts are. It
+    keeps its own shape, so a part between a vise's jaws can be reached
+    between them. It may not be one of the setup's models, nor a model one
+    of the setup's stocks is built around, nor one a sheet lays.
+- `x` and `y`, for a box or a cylinder: where the middle of its footprint is
+  along the setup's X and Y, as the part sits on the machine. `{ from =
+  "center" }` is halfway along the box round the setup's stock blocks;
+  `{ from = "min", offset = d }` is `d` beyond that box's low side, the left
+  for X and the front for Y, less than zero inside it; `{ from = "max",
+  offset = d }` is `d` beyond its high side, the right or the back; and
+  `{ from = "at", coordinate = c }` is at `c` from the work zero, the
+  coordinate the controller reads.
+- `top`, for a box or a cylinder: how high it stands, a height as an
+  operation's are, measured from `stock-top`, `stock-bottom`, `model-top`,
+  `model-bottom` or, with `absolute`, from the work zero; never from the
+  `selection`, which only an operation has. A box or a cylinder stands from
+  the table, the bottom of the setup's stock, up to its top: a clamp's arm
+  reaching over the stock is entered as the ground it covers. A top that is
+  not above the table is refused when the setup is laid out.
+- `clearance`, how near any move is to come to it, in millimetres, sideways
+  and above: 5 mm when left out, and at least zero.
+
+Every number is in millimetres or degrees, whatever the job's `unit`, as
+every number a job file holds; fixtures take no formulas yet. `x`, `y`,
+`size` or `diameter`, and `top` have no default: a fixture says where it
+stands and how high.
+
+What else follows a fixture: a changed fixture puts the setup's run in the
+app and its NC programs out of date, as any change to the setup does, and a
+fixture's model file is among what an NC program's record of what it wrote
+holds. A model renamed is renamed in its fixtures; removed, every fixture
+that is it goes with it, and the app's log says which. The app has no panel
+for fixtures yet, and does not draw them: they are written in the job file.
+
 ### Expressions
 
 A setting can be worked out from an expression, a formula, kept under
@@ -1878,7 +1999,8 @@ program. Each note names its worst move, which the app goes to.
   to. What such lifts take, up, across and down to where each comes back to
   the material, is what staying down could have saved at most. Noted for
   each operation with any. One across below the stock's floor, through what
-  holds the stock, is not one that could have stayed down.
+  holds the stock, is not one that could have stayed down, nor is one
+  whose straight line across comes within a fixture's clearance.
 - **Which side** (CC244): the time in material with the material on the
   right of the way the tool goes, the left, or both. With the spindle
   turning clockwise, as `M3` turns it, the right is climb: a tooth meets the
@@ -1926,6 +2048,7 @@ with.
 | CC114 | fail    | a grain finish cut nothing: its steeper ground is no ring round gentler ground, saying where |
 | CC115 | fail    | adaptive clearing ended a level on a bound on its work: not to be run |
 | CC116 | fail    | the setup starts from a setup that did not pass                  |
+| CC117 | fail    | the tool, its shank, holder or the spindle's nose comes within a fixture's clearance on some move, or the program starts or ends under the tallest fixture's clearance |
 | CC201 | warn    | spans hit the refinement limit                                   |
 | CC202 | warn    | plunges that do not start above the surface                      |
 | CC203 | note    | spans stopped at a surface discontinuity                         |
@@ -2027,6 +2150,20 @@ checks. The setup still runs and can be played back, but it is planned and
 checked against material that is not to be cut as it stands, so its program
 is not to be run and is not posted; the check names the setups to make pass
 first. A setup that starts from fresh blocks has no CC116.
+
+**CC117** refuses a program that brings any of the tool within a fixture's
+clearance ([Fixtures](#fixtures)), and is only run where the setup has
+fixtures. Along every move the program makes, as it is posted, rapids,
+links, leads, plunges and cuts alike, the cutter and the rest of the tool,
+grown all round by each fixture's clearance less the tolerance and the
+smoothing tolerance, must keep out of the fixture, which is asked exactly
+along a straight move, and along an arc as CC112 asks one. The first move
+and the last must be no lower than every fixture's top and its clearance,
+since the machine goes across to the first and from the last at their
+height. It names the fixture, the first move that comes within its
+clearance, where, and how far inside, and the deepest. It reads the moves
+as posted and nothing of how they were made, so it holds whatever made
+them.
 
 **CC112** is the check that refuses a program that cuts into the part. Along
 every move the program feeds on, as it is posted, the job's cutter shrunk all

@@ -217,6 +217,80 @@ pub enum JobError {
         /// to generate.
         from: String,
     },
+    /// A fixture of a setup has no name, so nothing can say which it is.
+    #[error(
+        "a fixture of setup '{setup}' has no name: give it one, so that what is said of it \
+         can say which fixture it means"
+    )]
+    FixtureNoName {
+        /// The setup.
+        setup: String,
+    },
+    /// Two fixtures of a setup share a name.
+    #[error("setup '{setup}' has two fixtures called '{name}': give each a name of its own")]
+    DuplicateFixture {
+        /// The setup.
+        setup: String,
+        /// The name.
+        name: String,
+    },
+    /// A fixture's top is measured from the selection, which only an
+    /// operation has.
+    #[error(
+        "fixture '{fixture}' of setup '{setup}' stands as high as the selection, which only an \
+         operation has: measure its top from the stock or the models, or give it as a height \
+         from the work zero (absolute)"
+    )]
+    FixtureTopFromSelection {
+        /// The setup.
+        setup: String,
+        /// The fixture.
+        fixture: String,
+    },
+    /// A fixture is a model the setup machines.
+    #[error(
+        "fixture '{fixture}' of setup '{setup}' is model '{model}', which the setup machines: a \
+         model is cut or kept clear of, not both; take it out of the setup's models, or make \
+         the fixture of another model"
+    )]
+    FixtureIsPart {
+        /// The setup.
+        setup: String,
+        /// The fixture.
+        fixture: String,
+        /// The model.
+        model: String,
+    },
+    /// A fixture is a model one of the setup's stocks is built around. (Its
+    /// model is the fixture's: three names at most, so that every error a
+    /// run can give stays small.)
+    #[error(
+        "fixture '{fixture}' of setup '{setup}' is a model stock '{stock}' is built around, so \
+         the block would take in what stands beside it on the table; build the stock round the \
+         setup's parts only, or make the fixture of another model"
+    )]
+    FixtureInStock {
+        /// The setup.
+        setup: String,
+        /// The fixture.
+        fixture: String,
+        /// The stock built around its model.
+        stock: String,
+    },
+    /// A fixture is a model a sheet lays as one of its parts.
+    #[error(
+        "fixture '{fixture}' of setup '{setup}' is a model sheet '{stock}' lays as one of its \
+         parts; a fixture stands once, where its model's transform puts it: take the model off \
+         the sheet, or make the fixture of another model"
+    )]
+    FixtureOnSheet {
+        /// The setup.
+        setup: String,
+        /// The fixture.
+        fixture: String,
+        /// The sheet that lays its model.
+        stock: String,
+    },
     /// A setup machines no model.
     #[error("setup '{0}' has no model")]
     NoModels(String),

@@ -279,8 +279,8 @@ use glam::dvec2;
 /// told, and the cut is the one the same rings told nothing make.
 #[test]
 fn a_ring_over_its_tabs_keeps_what_it_is() {
-    use crate::fixture::{all_told, facts_of, told_each};
     use crate::path::toolpath::Facts;
+    use crate::testing::{all_told, facts_of, told_each};
     let rings = square(40.0, &[-1.0, -2.0]);
     // Each at the level it is cut at, as tabs read it.
     let laid = told_each(&rings, |i| Facts {
@@ -305,8 +305,8 @@ fn a_ring_over_its_tabs_keeps_what_it_is() {
 /// its moves at the deepest looked at, as one told nothing.
 #[test]
 fn whether_a_ring_closes_at_its_level_is_read_as_told() {
-    use crate::fixture::told_each;
     use crate::path::toolpath::Facts;
+    use crate::testing::told_each;
     let p = params(TabShape::Rectangular, 20.0);
     let ring = |closed, lay| Facts {
         closed,

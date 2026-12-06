@@ -47,6 +47,12 @@
 //! run not given what they left refuses it rather than cut it from fresh
 //! blocks.
 //!
+//! A setup may list its **fixtures** ([`FixtureDef`]): the clamps, screws,
+//! fences, vises and jigs standing on the table while it is cut, neither part
+//! nor material, each a box, a cylinder or one of the job's models, placed in
+//! the setup's frame as it stands on the machine. They are read, checked and
+//! placed; keeping every move clear of them is to come (decision 0080).
+//!
 //! # Picked features
 //!
 //! A work zero can sit on a point picked on a model, and an operation can be kept
@@ -100,6 +106,7 @@ default_number!(
 mod error;
 pub mod expr;
 mod expressions;
+mod fixture;
 mod geometry;
 mod heights;
 mod linking;
@@ -138,6 +145,14 @@ mod tests;
     clippy::panic,
     clippy::indexing_slicing
 )]
+mod tests_fixtures;
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::float_cmp,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
 mod tests_sheets;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
@@ -160,6 +175,7 @@ pub use expressions::{
     ExpressionFault, ExpressionOf, Keeps, NAMES as EXPRESSION_NAMES, Variable, VariableValues,
     Worked, formula_setting, variable_name_fault,
 };
+pub use fixture::{FIXTURE_CLEARANCE, FixtureDef, FixturePlace, FixtureShape};
 pub use geometry::{
     Boundary, Containment, MachiningBoundary, ModelSurfaces, Outline, Selection, SurfaceAction,
     SurfaceGroup, Surfaces,
@@ -325,11 +341,15 @@ pub struct TakenOutOf {
     pub setups: Vec<String>,
     /// The stocks that named it.
     pub stocks: Vec<String>,
+    /// The fixtures that were it, which went with it: each its setup's name
+    /// and its own.
+    pub fixtures: Vec<(String, String)>,
 }
 
 impl Job {
     /// Everything that names model `from` names model `to` instead, for when a
-    /// model is renamed: the setups and stocks it is in, and every pick on it.
+    /// model is renamed: the setups, stocks and fixtures it is in, and every
+    /// pick on it.
     pub fn rename_model_refs(&mut self, from: &str, to: &str) {
         let rename = |names: &mut Vec<String>| {
             for n in names.iter_mut().filter(|n| *n == from) {
@@ -341,6 +361,13 @@ impl Job {
         }
         for setup in &mut self.setups {
             rename(&mut setup.models);
+            for f in &mut setup.fixtures {
+                if let FixtureShape::Model { model } = &mut f.shape
+                    && model == from
+                {
+                    *model = to.to_string();
+                }
+            }
             if let Origin::Point { point, .. } = &mut setup.origin
                 && point.model == from
             {
@@ -361,8 +388,9 @@ impl Job {
     /// Remove model `name`, and take it out of everything that names it, so
     /// the job is left with nothing that names it: each setup, as
     /// [`Setup::take_model_out`] takes it out, and each stock, as
-    /// [`StockSpec::remove_model`] does. What it was taken out of, or `None`
-    /// where the job has no such model.
+    /// [`StockSpec::remove_model`] does; and a fixture that is the model
+    /// goes with it, being nothing without it. What it was taken out of, or
+    /// `None` where the job has no such model.
     pub fn remove_model(&mut self, name: &str) -> Option<TakenOutOf> {
         let i = self.models.iter().position(|m| m.name == name)?;
         self.models.remove(i);
@@ -378,7 +406,21 @@ impl Job {
             .iter_mut()
             .filter_map(|s| s.spec.remove_model(name).then(|| s.name.clone()))
             .collect();
-        Some(TakenOutOf { setups, stocks })
+        let mut fixtures = Vec::new();
+        for s in &mut self.setups {
+            s.fixtures.retain(|f| {
+                let gone = f.model() == Some(name);
+                if gone {
+                    fixtures.push((s.name.clone(), f.name.clone()));
+                }
+                !gone
+            });
+        }
+        Some(TakenOutOf {
+            setups,
+            stocks,
+            fixtures,
+        })
     }
 
     /// Remove stock `name`, and take it out of every setup that starts from
@@ -399,7 +441,8 @@ impl Job {
         Some(setups)
     }
 
-    /// What names model `name`, said as "setup 'top'" or "stock 'block'".
+    /// What names model `name`, said as "setup 'top'", "stock 'block'" or
+    /// "fixture 'vise' of setup 'top'".
     pub fn model_users(&self, name: &str) -> Vec<String> {
         let setups = self
             .setups
@@ -411,7 +454,13 @@ impl Job {
             .iter()
             .filter(|s| s.spec.models().contains(&name))
             .map(|s| format!("stock '{}'", s.name));
-        setups.chain(stocks).collect()
+        let fixtures = self.setups.iter().flat_map(|s| {
+            s.fixtures
+                .iter()
+                .filter(|f| f.model() == Some(name))
+                .map(|f| format!("fixture '{}' of setup '{}'", f.name, s.name))
+        });
+        setups.chain(stocks).chain(fixtures).collect()
     }
 
     /// The sheet that arranges model `name`, if one does: the first of the
@@ -563,8 +612,9 @@ impl Job {
         stock.material?.grain
     }
 
-    /// Every model setup `index` needs loaded: its own, and those its stocks are
-    /// built around. Each once, in the job's order.
+    /// Every model setup `index` needs loaded: its own, those its stocks are
+    /// built around, and those its fixtures are. Each once, in the job's
+    /// order.
     pub fn models_for(&self, index: usize) -> Vec<&ModelDef> {
         let Some(setup) = self.setups.get(index) else {
             return Vec::new();
@@ -573,6 +623,7 @@ impl Job {
         for s in setup.stocks.iter().filter_map(|s| self.stock(s)) {
             want.extend(s.spec.models());
         }
+        want.extend(setup.fixtures.iter().filter_map(FixtureDef::model));
         self.models
             .iter()
             .filter(|m| want.contains(m.name.as_str()))

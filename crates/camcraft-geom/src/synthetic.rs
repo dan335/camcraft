@@ -1,9 +1,12 @@
-//! Synthetic primitives whose exact cutter-location surface is known in closed form.
+//! Primitives whose shape is known exactly: planes, a step, a sphere, a box, a
+//! plate with a hole and a prism round a circle.
 //!
-//! These exist so tests can assert against *real answers* rather than against
-//! committed values that merely lock in whatever the code did first. They are part
-//! of the public API because the drop-cutter, the simulator and the benchmarks all
-//! need them, and they are cheap.
+//! Most exist so tests can assert against *real answers*, worked out in closed
+//! form, rather than against committed values that merely lock in whatever the
+//! code did first; the drop-cutter, the simulator and the benchmarks all need
+//! them. Two are used beyond the tests: [`cuboid`] is the mesh of a model the
+//! job describes as a box, and [`cuboid`] and [`prism_round_circle`] are the
+//! meshes of a setup's box and cylinder fixtures.
 //!
 //! # Tessellation is not the shape
 //!
@@ -11,14 +14,15 @@
 //! so a drop-cutter run against the mesh sits slightly *below* the closed-form
 //! answer for the ideal solid. Tests must therefore compare within that bound, not
 //! for equality. [`uv_sphere_max_sag`] returns it, so the tolerance is derived
-//! rather than guessed.
+//! rather than guessed. [`prism_round_circle`] errs the other way on purpose: its
+//! sides touch the circle and its corners stand outside it, never inside.
 //!
 //! [`plane`] and [`step`] have no such error — they are exactly planar, which is
-//! what makes `step` the sharp-edge fixture that a dilation-based implementation
-//! cannot pass.
+//! what makes `step` the sharp-edge test shape that a dilation-based
+//! implementation cannot pass.
 
 use crate::mesh::TriMesh;
-use glam::{DVec3, dvec3};
+use glam::{DVec2, DVec3, dvec3};
 
 /// A flat plane at height `z`, spanning `[-half, half]` in X and Y.
 ///
@@ -36,7 +40,7 @@ pub fn plane(z: f64, half: f64) -> TriMesh {
 
 /// An inclined plane `z = z0 + a*x + b*y`, spanning `[-half, half]` in X and Y.
 ///
-/// This is the fixture that exercises a *sloped* facet, which neither [`plane`] nor
+/// This is the shape that exercises a *sloped* facet, which neither [`plane`] nor
 /// [`step`] can: both of those are horizontal, so a cutter's contact degenerates to
 /// the point directly beneath it and any rim handling goes untested.
 ///
@@ -73,7 +77,7 @@ pub fn inclined_plane(a: f64, b: f64, z0: f64, half: f64) -> TriMesh {
 /// ```
 ///
 /// Exactly planar, so there is no tessellation error to allow for. This is the
-/// fixture that catches edge rounding.
+/// shape that catches edge rounding.
 pub fn step(h: f64, half: f64) -> TriMesh {
     let v = vec![
         // upper plateau, x in [-half, 0]
@@ -110,7 +114,7 @@ pub fn step(h: f64, half: f64) -> TriMesh {
 /// ```
 ///
 /// Getting that `- br` wrong would bake an error of one ball radius into everything
-/// downstream, which is precisely why this fixture exists.
+/// downstream, which is precisely why this shape exists.
 ///
 /// `lat` and `lon` are clamped to `[2, 4096]` and `[3, 4096]` respectively, which
 /// keeps every index well inside `u32` and makes overflow impossible rather than
@@ -166,6 +170,60 @@ pub fn cuboid(min: DVec3, max: DVec3) -> TriMesh {
         .flat_map(|[a, b, c, d]| [[*a, *b, *c], [*a, *c, *d]])
         .collect();
     TriMesh::new(v, t).unwrap_or_default()
+}
+
+/// A prism standing from `bottom` to `top`, drawn round the circle of `radius`
+/// about `centre` seen from above: a regular polygon whose every side touches
+/// the circle at its middle, so no point of it is inside the circle, with
+/// sides enough that no corner stands more than `tolerance` outside it
+/// ([`prism_sides`]). Closed, wound outward, with a point at the middle of
+/// each end.
+pub fn prism_round_circle(
+    centre: DVec2,
+    radius: f64,
+    bottom: f64,
+    top: f64,
+    tolerance: f64,
+) -> TriMesh {
+    let n = prism_sides(radius, tolerance);
+    let half = std::f64::consts::PI / f64::from(n);
+    let corner = radius / half.cos();
+    let mut v = Vec::with_capacity(2 * n as usize + 2);
+    for z in [bottom, top] {
+        for i in 0..n {
+            let (s, c) = (2.0 * half * f64::from(i)).sin_cos();
+            v.push(dvec3(centre.x + corner * c, centre.y + corner * s, z));
+        }
+    }
+    v.push(dvec3(centre.x, centre.y, bottom));
+    v.push(dvec3(centre.x, centre.y, top));
+    let (low, high) = (2 * n, 2 * n + 1);
+    let mut t = Vec::with_capacity(4 * n as usize);
+    for i in 0..n {
+        let j = (i + 1) % n;
+        let (b0, b1, t0, t1) = (i, j, n + i, n + j);
+        t.extend([
+            [low, b1, b0],  // bottom, down
+            [high, t0, t1], // top, up
+            [b0, b1, t1],
+            [b0, t1, t0], // side, out
+        ]);
+    }
+    TriMesh::new(v, t).unwrap_or_default()
+}
+
+/// How many sides [`prism_round_circle`] draws round a circle of `radius`.
+///
+/// A regular polygon of `n` sides drawn round a circle of radius `r` has its
+/// corners `r / cos(π / n)` from the middle, so this is the fewest sides from
+/// 8 up for which `r / cos(π / n) - r` is no more than `tolerance`; at most
+/// [`MAX_SUBDIVISION`], which only a circle some hundred thousand times its
+/// tolerance across needs, and whose corners then stand further out.
+pub fn prism_sides(radius: f64, tolerance: f64) -> u32 {
+    let outside = |n: u32| radius / (std::f64::consts::PI / f64::from(n)).cos() - radius;
+    (8..MAX_SUBDIVISION)
+        .find(|&n| outside(n) <= tolerance)
+        .unwrap_or(MAX_SUBDIVISION)
 }
 
 /// A square plate `[-half, half]` in X and Y and `[0, h]` in Z, with a round
@@ -316,7 +374,7 @@ pub fn exact_from_fit(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::float_cmp)]
+#[allow(clippy::unwrap_used, clippy::float_cmp, clippy::indexing_slicing)]
 mod tests {
     use super::*;
 
@@ -376,6 +434,64 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// The prism round a circle is never inside it and no more than the
+    /// tolerance outside it: every side touches it at its middle, and every
+    /// corner stands within the tolerance, with the fewest sides that do.
+    /// Closed and wound outward, it holds the polygon's area times its height.
+    #[test]
+    fn a_prism_stands_round_its_circle_within_the_tolerance() {
+        let centre = DVec2::new(12.0, -3.0);
+        let cases = [
+            (6.0, 0.01),
+            (6.0, 0.05),
+            (0.5, 0.01),
+            (40.0, 0.001),
+            (3.0, 5.0),
+        ];
+        for (r, tol) in cases {
+            let m = prism_round_circle(centre, r, -4.0, 9.0, tol);
+            let n = prism_sides(r, tol);
+            assert_eq!(m.len(), 4 * n as usize);
+            let b = m.bounds().unwrap();
+            assert_eq!((b.min.z, b.max.z), (-4.0, 9.0));
+            let outside = |p: DVec3| (p.truncate() - centre).length() - r;
+            // The corners: every point but the middles of the ends, bottom
+            // ring then top.
+            let corners = &m.vertices()[..2 * n as usize];
+            for p in corners {
+                let o = outside(*p);
+                assert!(
+                    (0.0..=tol + 1e-12).contains(&o),
+                    "corner {o} out, r {r} tol {tol}"
+                );
+            }
+            for k in 0..n as usize {
+                let (a, b) = (corners[k], corners[(k + 1) % n as usize]);
+                let mid = outside((a + b) * 0.5);
+                assert!(
+                    mid.abs() < 1e-9,
+                    "side {k} of r {r} is {mid} off the circle"
+                );
+            }
+            if n > 8 {
+                let fewer = r / (std::f64::consts::PI / f64::from(n - 1)).cos() - r;
+                assert!(fewer > tol, "{n} sides where {} would do", n - 1);
+            }
+            let volume: f64 = (0..m.len())
+                .map(|i| {
+                    let t = m.triangle(i).unwrap();
+                    t[0].dot(t[1].cross(t[2])) / 6.0
+                })
+                .sum();
+            let n = f64::from(n);
+            let area = n * r * r * (std::f64::consts::PI / n).tan();
+            assert!((volume / (area * 13.0) - 1.0).abs() < 1e-9, "{volume}");
+        }
+        assert_eq!(prism_sides(6.0, 0.0), MAX_SUBDIVISION);
+        assert_eq!(prism_sides(1.0, 1e-12), MAX_SUBDIVISION);
+        assert_eq!(prism_sides(1.0, 10.0), 8);
     }
 
     #[test]

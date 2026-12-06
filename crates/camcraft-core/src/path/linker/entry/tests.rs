@@ -629,8 +629,8 @@ fn a_ramp_comes_down_off_a_tab_at_the_plunge_feed() {
 /// its ring is whole, and cut as the same pass told nothing is.
 #[test]
 fn a_pass_entered_any_way_keeps_what_it_is() {
-    use crate::fixture::{all_told, facts_of, told_each};
     use crate::path::toolpath::{Entry, Join, Linked};
+    use crate::testing::{all_told, facts_of, told_each};
     let mut led = Toolpath::new();
     led.feed_to(dvec3(-1.0, -1.0, -2.0), MoveRole::Link, 1000.0)
         .unwrap();
@@ -677,8 +677,8 @@ fn a_pass_entered_any_way_keeps_what_it_is() {
 /// its left and anticlockwise.
 #[test]
 fn a_helix_climbs_the_side_its_pass_is_told() {
-    use crate::fixture::told_each;
     use crate::path::toolpath::{Facts, Hand};
+    use crate::testing::told_each;
     let plane = ClearancePlane::new(10.0).unwrap();
     // Where each helix is, off the pass's start at the origin running along
     // X, and which way round it turns.

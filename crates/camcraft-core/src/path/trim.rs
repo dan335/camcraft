@@ -278,7 +278,7 @@ mod tests {
     /// outside is gone, and what it was with it.
     #[test]
     fn a_piece_is_open_and_keeps_the_rest() {
-        use crate::fixture::{all_told, facts_of, told_each};
+        use crate::testing::{all_told, facts_of, told_each};
         let hump = [
             dvec3(0.0, 0.0, 0.0),
             dvec3(10.0, 0.0, 20.0),

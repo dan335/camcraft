@@ -89,6 +89,16 @@ pub(super) struct Helix {
     pub(super) moves: Vec<(DVec3, Arc)>,
 }
 
+/// A lead along `arc` onto `to`, as the move it is, to be asked of.
+pub(super) fn lead(to: DVec3, arc: Arc) -> Move {
+    Move {
+        to,
+        kind: MoveKind::Arc(arc),
+        role: MoveRole::Lead,
+        feed: Some(1.0),
+    }
+}
+
 /// A piece of a path: where it starts, and the move from there.
 #[derive(Debug, Clone, Copy)]
 struct Seg {
@@ -233,7 +243,8 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
             return Some(lead);
         }
         let (top, arc) = upright?;
-        let clear = self.clear_of_part(top, &arc.chords(top, to, self.p.tolerance));
+        let clear = self.clear_of_part(top, &arc.chords(top, to, self.p.tolerance))
+            && self.clearance.keeps_off(top, &[lead(to, arc)]);
         let dry = self.p.lead_in_material || self.top_at(top.truncate()).is_none_or(|m| m <= top.z);
         (clear && dry).then_some((top, arc))
     }
@@ -307,6 +318,7 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
             return None;
         }
         self.ramp_down(onto, &ring, ramp)
+            .filter(|(start, moves)| self.clearance.keeps_off(*start, moves))
             .map(|(start, moves)| Way::Ramp { start, moves, skip })
     }
 
@@ -316,7 +328,9 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
     }
 
     /// Whether a helix of `radius` off to `aside` of `end` keeps clear of the
-    /// part down to `end`, grazing it at most.
+    /// part down to `end`, grazing it at most, and of anything else the
+    /// clearance knows of, a setup's fixtures, which are met from above too,
+    /// so that its lowest turn keeping clear is all of it keeping clear.
     fn helix_clear(&self, end: DVec3, aside: DVec2, radius: f64) -> bool {
         let centre = end.truncate() + aside * radius;
         let looks = (0..HELIX_LOOKS).all(|k| {
@@ -341,6 +355,9 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
         looks
             && self.surface.keeps_out(start, &half(across)) != Some(false)
             && self.surface.keeps_out(across, &half(start)) != Some(false)
+            && self
+                .clearance
+                .keeps_off(start, &[half(across), half(start)])
     }
 
     /// The helix of `radius` down onto `end`, behind it as the pass sets off

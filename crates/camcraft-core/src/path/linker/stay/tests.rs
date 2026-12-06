@@ -931,8 +931,8 @@ fn a_lead_starting_higher_is_come_to_up_and_across() {
 /// nothing are.
 #[test]
 fn a_pass_joined_any_way_keeps_what_it_is() {
-    use crate::fixture::{all_told, facts_of, told_each};
     use crate::path::toolpath::{Entry, Join, Linked};
+    use crate::testing::{all_told, facts_of, told_each};
     fn kept<S: Surface>(path: &Toolpath, part: &S, second: Linked) {
         let plane = ClearancePlane::new(20.0).unwrap();
         let laid = told_each(path, all_told);

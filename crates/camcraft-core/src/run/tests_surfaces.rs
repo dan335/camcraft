@@ -2,9 +2,9 @@
 
 use super::*;
 use crate::arrange::Stand;
-use crate::fixture::JOB;
 use crate::job::{FeatureRef, SurfaceGroup};
 use crate::path::toolpath::{MoveRole, Toolpath};
+use crate::testing::JOB;
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::synthetic;
 use camcraft_geom::topology::Body;

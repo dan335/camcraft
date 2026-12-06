@@ -902,6 +902,95 @@ post = "masso"
     assert!(over > 1000, "{over} cells over the board");
 }
 
+/// A job with fixtures, a clamp, a screw and a jig made in the job, runs,
+/// places them, passes its checks, and posts byte for byte what the same job
+/// without them posts: nothing a run makes reads them yet (decision 0080).
+#[test]
+fn a_job_with_fixtures_posts_what_it_posts_without_them() {
+    use crate::{load_models, models_of};
+
+    let text = r#"
+version = 2
+tolerance = 0.05
+
+[tools.flat6]
+kind = "flat"
+diameter = 6.0
+number = 1
+rpm = 18000
+flutes = 3
+flute_length = 20.0
+shoulder_length = 20.0
+shank_diameter = 6.0
+overall_length = 63.0
+stickout = 22.5
+
+[[model]]
+name = "board"
+box = [120.0, 80.0, 18.0]
+
+[[model]]
+name = "jig"
+box = [20.0, 80.0, 30.0]
+transform = { position = [-40.0, 0.0, -5.0] }
+
+[[stock]]
+name = "blank"
+kind = "around-models"
+margin = [0.0, 0.0, 2.0]
+
+[[setup]]
+name = "top"
+models = ["board"]
+stocks = ["blank"]
+
+[[setup.fixture]]
+name = "clamp"
+shape = "box"
+size = [40.0, 25.0]
+angle = 15.0
+x = { from = "min", offset = 5.0 }
+y = { from = "center" }
+top = { ref = "stock-top", offset = 15.0 }
+
+[[setup.fixture]]
+name = "screw"
+shape = "cylinder"
+diameter = 10.0
+x = { from = "max", offset = 8.0 }
+y = { from = "at", coordinate = 40.0 }
+top = { offset = 6.0 }
+
+[[setup.fixture]]
+name = "jig"
+shape = "model"
+model = "jig"
+"#;
+    let mut with = parse_job(text, "clamped").unwrap();
+    with.setups[0].operations = vec![fresh(&with, "face", "face", "flat6")];
+    let with = read_back(&with);
+    with.validate().unwrap();
+    let mut without = with.clone();
+    without.setups[0].fixtures.clear();
+
+    let dir = std::env::temp_dir().join(format!("camcraft-fixtures-{}", std::process::id()));
+    let posted = |job: &Job| {
+        let loaded = load_models(job, Path::new("."), &[0]).unwrap();
+        let ran = run_setup(job, 0, &models_of(&loaded)).unwrap();
+        assert!(ran.checks.failures().count() == 0, "{:?}", ran.checks);
+        let posting = crate::test_support::plan_one(job, &ran, &dir).unwrap();
+        let texts: Vec<String> = posting.programs.into_iter().map(|p| p.text).collect();
+        (ran.prepared.fixtures.len(), texts)
+    };
+    let (placed, with_fixtures) = posted(&with);
+    let (none, without_fixtures) = posted(&without);
+    assert_eq!((placed, none), (3, 0));
+    assert_eq!(with_fixtures.len(), 1);
+    assert!(with_fixtures[0].len() > 1000, "{}", with_fixtures[0]);
+    assert_eq!(with_fixtures, without_fixtures);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The rail jig cut on two machines, one with a wide spindle nose and one
 /// that says nothing of its nose, its roughing tool held short so the nose
 /// meets the block: how long generating the setup for both takes, every
@@ -1321,7 +1410,7 @@ fn two_sides_measured() {
         for (k, op) in ran.result.operations.iter().enumerate() {
             let spec = &job.setups[index].operations[k];
             // The run reads what each tool meets, as `two_sides_runs` asks.
-            let sense = crate::sense::sense_of(op, spec, None).unwrap();
+            let sense = crate::sense::sense_of(op, spec, None, None).unwrap();
             let met = op.engagement.as_deref().unwrap();
             let air: f64 = sense.air.iter().map(|&(_, mm)| mm).sum();
             let (mut fed, mut rapids, mut rapid_mm, mut ups) = (0.0, 0_usize, 0.0, 0_usize);

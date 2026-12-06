@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Operation, PointRef, is_default};
+use super::{FixtureDef, Operation, PointRef, is_default};
 use crate::setup::frame::Orientation;
 
 /// How a part is held and machined from one side.
@@ -41,6 +41,14 @@ pub struct Setup {
     /// ([`Operation::expressions`]).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub expressions: BTreeMap<String, String>,
+    /// The clamps, screws, fences, vises and jigs standing on the table while
+    /// it is cut, each where it stands in this setup ([`FixtureDef`],
+    /// [decision 0080]). None, the default, is a setup as every one was
+    /// before fixtures.
+    ///
+    /// [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
+    #[serde(default, rename = "fixture", skip_serializing_if = "Vec::is_empty")]
+    pub fixtures: Vec<FixtureDef>,
     /// Operations, in the order they run.
     #[serde(default, rename = "operation")]
     pub operations: Vec<Operation>,
@@ -57,6 +65,7 @@ impl Setup {
             orientation: Orientation::default(),
             origin: Origin::default(),
             expressions: BTreeMap::new(),
+            fixtures: Vec::new(),
             operations: Vec::new(),
         }
     }
