@@ -227,7 +227,11 @@ fn a_setup_is_fingerprinted_with_the_setups_it_starts_from() {
     let carried = bottom_of(&job);
     assert_ne!(carried, fresh, "the setting");
     assert_eq!(of(&job, &dir), top, "the top's own");
-    assert_ne!(bottom_of(&top_change(&job)), carried, "an operation of the top");
+    assert_ne!(
+        bottom_of(&top_change(&job)),
+        carried,
+        "an operation of the top"
+    );
     let mut changed = job.clone();
     let tool = changed.setups[0].operations[0].tool.clone().unwrap();
     changed.tools.get_mut(&tool).unwrap().diameter += 1.0;

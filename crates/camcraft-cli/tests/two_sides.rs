@@ -123,7 +123,10 @@ fn asking_for_the_bottom_runs_the_top_first() {
     let from = at(&err, "starts from what 'top' left");
     let bottom = at(&err, "setup 'bottom':");
     assert!(top < bottom && bottom < from, "{err}");
-    assert!(at(&err, "setup top: all") < at(&err, "setup bottom: all"), "{err}");
+    assert!(
+        at(&err, "setup top: all") < at(&err, "setup bottom: all"),
+        "{err}"
+    );
     let names = written(&out_dir);
     assert_eq!(names.len(), 1, "{names:?}");
     assert!(names[0].contains("bottom"), "{names:?}");
@@ -141,6 +144,9 @@ fn a_whole_job_runs_each_setup_once() {
     assert!(matches!(out.status.code(), Some(0 | 2)), "{err}");
     assert_eq!(err.matches("setup 'top':").count(), 1, "{err}");
     assert_eq!(err.matches("setup 'bottom':").count(), 1, "{err}");
-    assert!(at(&err, "setup 'top':") < at(&err, "setup 'bottom':"), "{err}");
+    assert!(
+        at(&err, "setup 'top':") < at(&err, "setup 'bottom':"),
+        "{err}"
+    );
     assert_eq!(written(&out_dir).len(), 2, "{:?}", written(&out_dir));
 }

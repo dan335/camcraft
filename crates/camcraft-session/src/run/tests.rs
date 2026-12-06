@@ -1145,9 +1145,7 @@ fn a_bottom_from_a_top_that_failed_fails_cc116() {
     .unwrap();
     assert!(bottom.finished && bottom.result.is_clean());
     assert!(!bottom.result.operations[0].path.is_empty());
-    assert!(
-        camcraft_core::run::replay::Replay::new(&job, &job.setups[1], &bottom.result).is_ok()
-    );
+    assert!(camcraft_core::run::replay::Replay::new(&job, &job.setups[1], &bottom.result).is_ok());
     let found = cc116(&bottom);
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].level, checks::Level::Fail);
@@ -1184,8 +1182,7 @@ fn two_sides_measured() {
     use camcraft_sim::stock::Stock;
     use glam::DVec3;
 
-    let file =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/jobs/two-sides.camcraft");
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/jobs/two-sides.camcraft");
     let job = crate::read_job(&file).unwrap();
     let dir = crate::fs::job_dir(&file);
     let threads = Threads::all().unwrap();

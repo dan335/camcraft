@@ -130,7 +130,11 @@ pub(crate) fn started_from(from: &[String], failed: &[&str]) -> Finding {
             "CC116",
             format!(
                 "starts from what {all} left, {} passed its checks",
-                if from.len() > 1 { "each of which" } else { "which" }
+                if from.len() > 1 {
+                    "each of which"
+                } else {
+                    "which"
+                }
             ),
             String::new(),
         )

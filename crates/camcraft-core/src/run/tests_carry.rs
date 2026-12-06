@@ -237,11 +237,23 @@ fn the_bottom_starts_from_what_the_top_cut() {
         1e-4,
     );
     // Through the hole: only the floor's millimetre.
-    pieces_are(&model_pieces(&start, frame, 0.0, 0.0), &[(11.0, 12.0)], 1e-4);
+    pieces_are(
+        &model_pieces(&start, frame, 0.0, 0.0),
+        &[(11.0, 12.0)],
+        1e-4,
+    );
     // What the top left says the same, the right way up.
     let left = top.keyframes.last().unwrap().unpack().unwrap();
-    pieces_are(&model_pieces(&left, &top.frame, 0.0, 0.0), &[(-2.0, -1.5)], 1e-4);
-    pieces_are(&model_pieces(&left, &top.frame, -19.0, 0.0), &[(-2.0, 4.0)], 1e-4);
+    pieces_are(
+        &model_pieces(&left, &top.frame, 0.0, 0.0),
+        &[(-2.0, -1.5)],
+        1e-4,
+    );
+    pieces_are(
+        &model_pieces(&left, &top.frame, -19.0, 0.0),
+        &[(-2.0, 4.0)],
+        1e-4,
+    );
 }
 
 /// Played back, the bottom starts from what the top left and ends where its
@@ -359,7 +371,11 @@ fn the_grid_lies_on_the_top_grid_or_its_own() {
     assert!((e.pitch() / FINEST_PITCH).fract() > 1e-6);
     assert_eq!(start.top().origin(), own.stock_min);
     assert!(start.under().is_some(), "carried all the same");
-    pieces_are(&model_pieces(&start, &own.frame, 0.0, 0.0), &[(11.0, 12.0)], 1e-4);
+    pieces_are(
+        &model_pieces(&start, &own.frame, 0.0, 0.0),
+        &[(11.0, 12.0)],
+        1e-4,
+    );
 }
 
 /// A stock that is another block in the bottom than in the top is refused,
@@ -382,7 +398,10 @@ fn a_start_from_other_blocks_or_none_is_refused() {
     job.validate().unwrap();
     let (plate, pin) = (
         plate(),
-        Body::derived(synthetic::cuboid(dvec3(16.0, -2.0, 0.0), dvec3(20.0, 2.0, 14.0))),
+        Body::derived(synthetic::cuboid(
+            dvec3(16.0, -2.0, 0.0),
+            dvec3(20.0, 2.0, 14.0),
+        )),
     );
     let bodies: Bodies<'_> = [("plate", &plate), ("pin", &pin)].into_iter().collect();
     let threads = Threads::all().unwrap();
@@ -451,7 +470,8 @@ fn a_rerun_from_the_same_start_puts_back_what_it_keeps() {
         "the face was cut again"
     );
     // The same moves at the new feed.
-    let at = |p: &crate::path::toolpath::Toolpath| p.moves().iter().map(|m| m.to).collect::<Vec<_>>();
+    let at =
+        |p: &crate::path::toolpath::Toolpath| p.moves().iter().map(|m| m.to).collect::<Vec<_>>();
     assert_eq!(at(&again.operations[1].path), at(&first.operations[1].path));
     assert_ne!(again.operations[1].path, first.operations[1].path);
 
@@ -497,13 +517,21 @@ fn a_chain_of_three_starts_from_both() {
     assert_eq!(side.started_from, ["top", "bottom"]);
     let start = side.keyframes[0].unpack().unwrap();
     assert!(start.under().is_some());
-    assert!(start.verify(&side.part, side.verify_budget, LEFTOVER_LIMIT).gouged == 0);
+    assert!(
+        start
+            .verify(&side.part, side.verify_budget, LEFTOVER_LIMIT)
+            .gouged
+            == 0
+    );
     let at = |x: f64, y: f64, z: f64| solid(&start, &side.frame, dvec3(x, y, z));
     assert!(at(0.0, -10.0, 2.0), "the plate");
     assert!(at(0.0, -10.0, 8.0), "the plate");
     assert!(!at(0.0, 0.0, 2.0), "the hole, from the top");
     assert!(!at(0.0, -19.0, 8.0), "the band, from the top");
-    assert!(!at(0.0, -19.0, 2.0), "the band under the top's, from the bottom");
+    assert!(
+        !at(0.0, -19.0, 2.0),
+        "the band under the top's, from the bottom"
+    );
     assert!(at(10.0, 10.0, 9.0), "the plate, under its top");
     assert!(!at(10.0, 10.0, 10.5), "over the plate, from the top");
     assert!(!at(-19.0, -19.0, 10.5), "over the band, from the top");
@@ -522,7 +550,13 @@ fn carried_runs_are_deterministic() {
     let (top, _) = ran();
     let job = two_sides();
     let on = |count: usize| {
-        let ran = run_from(&job, 1, &[top.left().unwrap()], &Threads::new(count).unwrap()).unwrap();
+        let ran = run_from(
+            &job,
+            1,
+            &[top.left().unwrap()],
+            &Threads::new(count).unwrap(),
+        )
+        .unwrap();
         assert_eq!(ran.threads, count, "worked on the wrong threads");
         ran
     };

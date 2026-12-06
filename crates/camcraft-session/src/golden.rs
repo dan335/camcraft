@@ -160,8 +160,15 @@ fn posted(job: &Path, threads: &Threads) -> (BTreeMap<String, Posted>, Vec<Met>)
             .map(|m| m.map(str::to_string))
             .collect()
     };
-    let runs: Vec<SetupRun> =
-        run_setups(&spec, &all, &machines, &models, (threads, true), &mut |_| {}).unwrap();
+    let runs: Vec<SetupRun> = run_setups(
+        &spec,
+        &all,
+        &machines,
+        &models,
+        (threads, true),
+        &mut |_| {},
+    )
+    .unwrap();
     let met: Vec<Met> = runs
         .iter()
         .flat_map(|(_, r)| r.result.operations.iter().map(|o| o.engagement.clone()))

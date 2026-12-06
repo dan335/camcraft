@@ -139,7 +139,11 @@ pub fn run_setup_planned(
 /// `machine` starts from: `machine`, where an NC program writes `earlier`
 /// on it ([`Job::machines_of`]), and otherwise the machine `earlier` is
 /// shown as generated for ([`Job::first_machine`]).
-pub fn start_machine<'a>(job: &'a Job, earlier: usize, machine: Option<&'a str>) -> Option<&'a str> {
+pub fn start_machine<'a>(
+    job: &'a Job,
+    earlier: usize,
+    machine: Option<&'a str>,
+) -> Option<&'a str> {
     if job.machines_of(earlier).contains(&machine) {
         machine
     } else {
