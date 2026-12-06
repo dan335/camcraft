@@ -1,6 +1,9 @@
-//! A setup's panel: which way the part sits, and its work zero.
+//! A setup's panel: where its material starts, which way the part sits, and
+//! its work zero.
 
 topics! {
+    STARTS_FROM: "Starts from",
+        "A fresh block, or what another setup left of it. Its simulation, checks and playback begin from there, and it is generated after that setup.";
     UP_Z: "Up (Z)",
         "Which of the model's directions points up, towards the spindle.";
     ALONG_X: "Along X",

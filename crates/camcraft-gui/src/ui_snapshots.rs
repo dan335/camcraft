@@ -634,6 +634,43 @@ fn variables() {
     shoot(&mut h, "variables_stock_small");
 }
 
+/// The two-sided fixture's bottom setup's panel, which starts from what the
+/// top left ([decision 0079]): the choice, as set, and open, offering a
+/// fresh block and the top; a fresh block chosen from it.
+///
+/// [decision 0079]: ../../../docs/decisions/0079-material-beneath-the-top.md
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn setup_starts_from() {
+    use crate::document::Selection;
+
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut()
+        .open_job(&ctx, repo("fixtures/jobs/two-sides.camcraft"));
+    settle(&mut h);
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Setup("bottom".into());
+        doc.active = Some("bottom".into());
+    }
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 0_usize));
+    h.run_steps(4);
+    shoot(&mut h, "setup_starts_from");
+
+    h.get_by(|n| {
+        n.role() == egui::accesskit::Role::ComboBox
+            && n.value().as_deref() == Some("What 'top' left")
+    })
+    .click();
+    h.run_steps(3);
+    shoot(&mut h, "setup_starts_from_choice");
+    h.get_by_label("A fresh block").click();
+    h.run_steps(3);
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    assert_eq!(doc.job.setups[1].starts_from, None);
+}
+
 /// The setup's panel on each of its tabs, the list of models to add from,
 /// models picked in the view with the job's others shown faintly beside the
 /// part, and its NC program's panel, where the machine is chosen, and says

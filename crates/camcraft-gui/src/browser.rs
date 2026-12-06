@@ -171,9 +171,17 @@ pub fn running_text(done: f64, since: std::time::Instant) -> String {
 }
 
 /// What a running setup is doing, in a few words: how far its operations have
-/// got together, or the steps either side of them.
+/// got together, or the steps either side of them; or, for one to be
+/// generated that starts from a setup not generated as it stands, which.
 fn stage_text(d: &Document, name: &str) -> Option<String> {
-    let running = d.setups.get(name)?.running.as_ref()?;
+    let Some(running) = d.setups.get(name).and_then(|s| s.running.as_ref()) else {
+        if !matches!(d.status(name), Status::NotRun | Status::Stale) {
+            return None;
+        }
+        let machine = d.shown_machine_of(name);
+        let (on, _) = d.waits_for_start(name, machine.as_deref())?;
+        return Some(format!("waits for '{on}'"));
+    };
     Some(match running.stage.0 {
         Stage::Verifying => "verifying".into(),
         Stage::Checking => "checking".into(),

@@ -82,15 +82,16 @@ impl Job {
         Ok(order)
     }
 
-    /// Check setup `setup`, at `index`, can start where it says: from fresh
-    /// blocks, or from a setup of the job, by a chain that does not come back
-    /// round, each setup of which uses the same stocks as the one it starts
-    /// from.
-    pub(super) fn check_starts(&self, index: usize, setup: &Setup) -> Result<(), JobError> {
+    /// Check setup `index` can start where it says: from fresh blocks, or
+    /// from a setup of the job, by a chain that does not come back round,
+    /// each setup of which uses the same stocks as the one it starts from.
+    /// The app asks it of each setup a setup might start from, to offer only
+    /// those the job would take.
+    pub fn check_starts(&self, index: usize) -> Result<(), JobError> {
         fn stocks(s: &Setup) -> BTreeSet<&str> {
             s.stocks.iter().map(String::as_str).collect()
         }
-        let mut later = setup;
+        let mut later = self.setups.get(index).ok_or(JobError::NoSetups)?;
         for earlier in self
             .starts(index)?
             .iter()

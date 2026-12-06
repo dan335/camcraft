@@ -306,7 +306,7 @@ impl Job {
                 });
             }
         }
-        self.check_starts(index, setup)?;
+        self.check_starts(index)?;
         // Its chips are read against one material.
         let mut stocks = setup.stocks.iter().filter_map(|s| self.stock(s));
         if let Some(first) = stocks.next()

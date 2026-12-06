@@ -20,7 +20,7 @@ use camcraft_core::setup::frame::{Frame, Orientation};
 use camcraft_core::setup::{PrepareError, Prepared, prepare};
 use camcraft_geom::mesh::Aabb;
 use camcraft_geom::shadow::Shadow;
-use camcraft_session::{LaidOut, Model, Ran, SessionError, check_runnable};
+use camcraft_session::{LaidOut, Model, Ran, SessionError, check_runnable, start_machine};
 use camcraft_sim::stock::PackedStock;
 use glam::{DVec2, DVec3};
 
@@ -31,6 +31,7 @@ use super::{
 use crate::playback::transport::marks;
 use crate::view::scene::{Scene, box_edges};
 use crate::view::viewport::{Highlight, Outline, OutlineKind};
+use crate::worker::Request;
 
 /// A model as a setup is made from it: as defined, as loaded, and where its
 /// copies stand ([`Document::stands_now`]), `None` while that is being worked
@@ -65,6 +66,14 @@ pub struct SetupInputs {
     /// its lines along it ([`Job::grain_of`]).
     grain: Option<Grain>,
     models: Vec<ModelSource>,
+    /// What each setup it starts from ([`Job::starts`]) is made from, in the
+    /// order they run, each for the machine its run is taken for
+    /// ([`start_machine`]): its material is what they left, so a change to
+    /// any of them puts it out of date ([decision 0079]). Empty for a setup
+    /// that starts from fresh blocks.
+    ///
+    /// [decision 0079]: ../../../../docs/decisions/0079-material-beneath-the-top.md
+    starts: Vec<SetupInputs>,
 }
 
 impl SetupInputs {
@@ -82,6 +91,14 @@ impl SetupInputs {
         index: usize,
         machine: Option<&str>,
     ) -> Option<Self> {
+        // A start the job refuses (a loop, a name it has not) starts from
+        // nothing here: the setup cannot run until it is fixed, and says why.
+        let starts = job
+            .starts(index)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|earlier| Self::of_for(job, doc, earlier, start_machine(job, earlier, machine)))
+            .collect::<Option<Vec<_>>>()?;
         let setup = job.setups.get(index)?.clone();
         let tools = setup
             .operations
@@ -121,12 +138,16 @@ impl SetupInputs {
             stocks,
             grain,
             models,
+            starts,
         })
     }
 
     /// The paths in these, found from `from`, written from `to`, as a job saved
     /// in another folder has them ([`super::rebase`]).
     pub(super) fn rebase(&mut self, from: &Path, to: &Path) {
+        for earlier in &mut self.starts {
+            earlier.rebase(from, to);
+        }
         if let Some(post) = &mut self.post {
             *post = super::moved_post(post, from, to);
         }
@@ -145,10 +166,12 @@ impl SetupInputs {
     fn into_layout(mut self) -> Self {
         self.setup.operations.clear();
         self.tools.clear();
-        // Laid out the same whatever machine it is cut on.
+        // Laid out the same whatever machine it is cut on, and whatever the
+        // setups it starts from left.
         self.machine = None;
         self.machine_def = None;
         self.post = None;
+        self.starts.clear();
         self
     }
 
@@ -172,6 +195,29 @@ impl SetupInputs {
             && self.material_is_now(doc, index)
             && self.machine_is_now(job)
             && self.post.as_deref() == post_of(job, index, self.machine.as_deref())
+            && self.starts_are_now(doc, index)
+    }
+
+    /// Whether the setups setup `index` of `doc`'s job starts from are the
+    /// ones these started from, each made from what it was then, for the
+    /// machine its run is taken for: its material is what they left, so
+    /// with any of them changed, no operation of it stands.
+    fn starts_are_now(&self, doc: &Document, index: usize) -> bool {
+        let job = &doc.job;
+        let now = job.starts(index).unwrap_or_default();
+        let machine = self.machine.as_deref();
+        self.starts.len() == now.len()
+            && self.starts.iter().zip(now).all(|(then, earlier)| {
+                then.machine.as_deref() == start_machine(job, earlier, machine)
+                    && then.is_now(doc, earlier)
+            })
+    }
+
+    /// Whether these and `other` start from the same setups made from the
+    /// same: an operation that clears what the ones before it left plans
+    /// over that material, which they shape.
+    pub(super) fn starts_alike(&self, other: &Self) -> bool {
+        self.starts == other.starts
     }
 
     /// Whether the machine these were generated for is as `job` has it now.
@@ -258,13 +304,14 @@ impl SetupInputs {
     /// The first operation of setup `index` of `doc`'s job that would cut
     /// otherwise now than these took it: changed, retooled or removed, or the
     /// machine changed where it can change it; the first of all with what
-    /// shapes every cut changed, or the setup gone. `None` where every one
+    /// shapes every cut changed, a setup it starts from changed, or the setup
+    /// gone. `None` where every one
     /// would cut the same, one added after them all included.
     pub(super) fn first_changed(&self, doc: &Document, index: usize) -> Option<usize> {
         let Some(setup) = doc.job.setups.get(index) else {
             return Some(0);
         };
-        if !self.cut_is_now(doc, index) {
+        if !self.cut_is_now(doc, index) || !self.starts_are_now(doc, index) {
             return Some(0);
         }
         let machine = self.machine.as_deref();
@@ -814,13 +861,13 @@ impl Document {
 
     /// Whether each operation of setup `index` is as `then` took it,
     /// generated for machine `machine`: the operation, its tool, the machine
-    /// where it can change it, and where the part and stock sit, which is
-    /// found once for them all.
+    /// where it can change it, and where the part and stock sit and the
+    /// setups it starts from, which are found once for them all.
     fn unchanged_from(&self, then: &SetupInputs, index: usize, machine: Option<&str>) -> Vec<bool> {
         let Some(setup) = self.job.setups.get(index) else {
             return Vec::new();
         };
-        let laid_out = then.layout_is_now(self, index);
+        let laid_out = then.layout_is_now(self, index) && then.starts_are_now(self, index);
         (0..setup.operations.len())
             .map(|i| laid_out && then.op_is_now(&self.job, setup, i, machine))
             .collect()
@@ -833,7 +880,10 @@ impl Document {
     /// changed one stands either. Their toolpaths, the cutter and material along
     /// them, and the playhead past them go; the operations before are kept,
     /// drawn and ready to be kept again. With the part, stock or tolerance
-    /// changed, nothing stands, and the run is forgotten.
+    /// changed, nothing stands, and the run is forgotten. A setup it starts
+    /// from changed takes nothing out: every path may well stand, and the
+    /// run stays drawn, out of date, until it is made again from what that
+    /// setup leaves now ([`SetupInputs::is_now`]).
     pub fn invalidate_changed_operations(&mut self) {
         let mut cuts: Vec<(String, Option<String>, usize)> = Vec::new();
         for (index, setup) in self.job.setups.iter().enumerate() {
@@ -1278,7 +1328,8 @@ impl Document {
     /// Where a run of the setup for one machine takes from a run for another
     /// what the machine cannot change ([`Document::shares_runs`]), one is
     /// made at a time, for the machine it is shown for first: the others wait
-    /// for it, and take from it.
+    /// for it, and take from it. A setup that starts from others waits for
+    /// each to be generated as it stands ([`Document::waits_for_start`]).
     pub fn wanting_runs(&self) -> Vec<(String, Option<String>)> {
         let mut out = Vec::new();
         for (index, setup) in self.job.setups.iter().enumerate() {
@@ -1300,7 +1351,7 @@ impl Document {
                         Status::NotRun | Status::Stale
                     )
                     && !(shares && one)
-                    && !self.waits_for_another(&setup.name, machine)
+                    && !self.waits(&setup.name, machine)
                     && self
                         .cannot_generate_for(&setup.name, machine, None)
                         .is_none()
@@ -1353,9 +1404,95 @@ impl Document {
                 .any(|m| m != machine && state.run_for(m).running.is_some())
     }
 
+    /// The first setup a run of setup `name` for machine `machine` starts
+    /// from ([`Job::starts`]) that has no run to start from yet, by name, and
+    /// where it stands: generating, never generated, out of date, stopped or
+    /// failed, for the machine its run is taken for ([`start_machine`]). Not
+    /// one that did not pass its checks: the setup starts from it all the
+    /// same, and fails CC116 ([decision 0079]). `None` where every one has a
+    /// run as it stands now, or the job refuses where it starts, which
+    /// [`Document::cannot_generate`] says.
+    ///
+    /// [decision 0079]: ../../../../docs/decisions/0079-material-beneath-the-top.md
+    pub fn waits_for_start(&self, name: &str, machine: Option<&str>) -> Option<(String, Status)> {
+        let index = self.setup_index(name)?;
+        let starts = self.job.starts(index).ok()?;
+        starts.into_iter().find_map(|earlier| {
+            let setup = &self.job.setups.get(earlier)?.name;
+            let status = self.status_for(setup, start_machine(&self.job, earlier, machine));
+            match status {
+                Status::Verified | Status::Warnings | Status::Refused => None,
+                Status::Running
+                | Status::NotRun
+                | Status::Stale
+                | Status::Stopped
+                | Status::Failed => Some((setup.clone(), status)),
+            }
+        })
+    }
+
+    /// The runs a run of setup `index` for machine `machine` starts from:
+    /// each setup it starts from ([`Job::starts`]), in the order they run,
+    /// its last run for the machine [`start_machine`] gives. `None` while one
+    /// has none ([`Document::waits_for_start`]); empty for a setup that
+    /// starts from fresh blocks.
+    pub fn start_runs(&self, index: usize, machine: Option<&str>) -> Option<Vec<Ran>> {
+        let job = &self.job;
+        job.starts(index)
+            .ok()?
+            .into_iter()
+            .map(|earlier| {
+                let setup = &job.setups.get(earlier)?.name;
+                let run = self.setups.get(setup)?;
+                let ran = run.run_for(start_machine(job, earlier, machine)).ran?;
+                Some(ran.ran.clone())
+            })
+            .collect()
+    }
+
+    /// Start a run of setup `name` for machine `machine`, as the app sends
+    /// it to its worker: keeping what still stands ([`Document::plans_for`]),
+    /// reading what each tool meets, for what playback shows of it (decision
+    /// 0056: it changes nothing the run makes), and given the runs of the
+    /// setups it starts from ([`Document::start_runs`]). The run's number and
+    /// the request; `None`, and nothing started, while it waits for a setup it
+    /// starts from or its models are not all there. Whether it can be
+    /// generated at all is [`Document::cannot_generate_for`]'s to say first.
+    pub fn start_run(&mut self, name: &str, machine: Option<&str>) -> Option<(u64, Request)> {
+        let index = self.setup_index(name)?;
+        if self.waits_for_start(name, machine).is_some() {
+            return None;
+        }
+        let from = self.start_runs(index, machine)?;
+        let models = self.models_for_run(index)?;
+        let arrangement = self.arrangement_for(index)?;
+        let plans = self.plans_for(index, machine, None);
+        let control = Control::new(self.setup(name).map_or(0, |s| s.operations.len()));
+        control.read_chips();
+        let seq = self.started_for(name, machine, control.clone(), &plans);
+        let request = Request::Run {
+            job: Box::new(self.job.clone()),
+            setup: index,
+            machine: machine.map(str::to_string),
+            models,
+            arrangement,
+            plans,
+            laid_out: self.laid_out_for_run(index),
+            from,
+            control,
+        };
+        Some((seq, request))
+    }
+
+    /// Whether a run of setup `name` for machine `machine` must wait, for a
+    /// run of it for another machine ([`Document::waits_for_another`]) or of
+    /// a setup it starts from ([`Document::waits_for_start`]).
+    pub fn waits(&self, name: &str, machine: Option<&str>) -> bool {
+        self.waits_for_another(name, machine) || self.waits_for_start(name, machine).is_some()
+    }
+
     /// Note that setup `name` has been asked to be generated for machine
-    /// `machine` once the run for another machine in flight has finished
-    /// ([`Document::waits_for_another`]).
+    /// `machine` once what it waits for has finished ([`Document::waits`]).
     pub fn generate_after(&mut self, name: &str, machine: Option<&str>) {
         let run = (name.to_string(), machine.map(str::to_string));
         if !self.waiting.contains(&run) {
@@ -1363,15 +1500,15 @@ impl Document {
         }
     }
 
-    /// The runs asked for that waited for another machine's and need wait no
-    /// longer, taken out of those waiting: each a setup and a machine. One
-    /// whose setup has since gone is dropped.
+    /// The runs asked for that waited and need wait no longer
+    /// ([`Document::waits`]), taken out of those waiting: each a setup and a
+    /// machine. One whose setup has since gone is dropped.
     pub fn waited_runs(&mut self) -> Vec<(String, Option<String>)> {
         let waiting = std::mem::take(&mut self.waiting);
         let (now, still): (Vec<_>, Vec<_>) = waiting
             .into_iter()
             .filter(|(name, _)| self.setup_index(name).is_some())
-            .partition(|(name, machine)| !self.waits_for_another(name, machine.as_deref()));
+            .partition(|(name, machine)| !self.waits(name, machine.as_deref()));
         self.waiting = still;
         now
     }
@@ -1682,6 +1819,20 @@ impl Document {
     pub fn turned_shadow(&self, index: usize) -> Option<Arc<Shadow>> {
         self.kept_shadow(&self.shadow_key(index)?)
     }
+}
+
+/// What a setup waits for, said under its operations: setup `on`, which it
+/// starts from, standing at `status` ([`Document::waits_for_start`]).
+pub fn waiting_for(on: &str, status: Status) -> String {
+    let stands = match status {
+        Status::Running => "it is generating",
+        Status::NotRun => "it has not been generated",
+        Status::Stale => "it is out of date",
+        Status::Stopped => "it was stopped",
+        Status::Failed => "generating it failed",
+        Status::Verified | Status::Warnings | Status::Refused => "it is generated",
+    };
+    format!("for '{on}', which it starts from: {stands}")
 }
 
 /// Run `running` has started on `stage`, as of now.
