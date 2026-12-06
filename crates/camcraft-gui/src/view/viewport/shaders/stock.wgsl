@@ -28,6 +28,9 @@ struct Grid {
 // texel each, and never read, where the grid says there are none.
 @group(1) @binding(4) var bottoms: texture_2d<f32>;
 @group(1) @binding(5) var voids: texture_2d<f32>;
+// How much of the room under each column's bottom it sees, as `sky` is for its
+// top: the bottoms' occlusion, worked out once (`stock/beneath.rs`).
+@group(1) @binding(6) var sky_below: texture_2d<f32>;
 
 // Steps a ray may take.
 const STEPS: i32 = 1024;
@@ -233,6 +236,39 @@ fn joined_bottom(own: f32, c: vec2<i32>) -> f32 {
     return select(own, b, abs(b - own) < g.top_wall.y);
 }
 
+// How much of the room below is seen at `p` (in cells) under cell `own`'s
+// bottom, as `open_between` finds it over a top: between the four cells round
+// it, leaving out any across a step and any with no material; all of it past
+// the tile.
+fn open_below_between(p: vec2<f32>, own: vec2<i32>) -> f32 {
+    let q = p - 0.5;
+    let c0 = vec2<i32>(floor(q));
+    let t = q - floor(q);
+    let b = bottom_of(own);
+    var sum = 0.0;
+    var weight = 0.0;
+    for (var j = 0; j < 2; j++) {
+        for (var i = 0; i < 2; i++) {
+            let c = c0 + vec2<i32>(i, j);
+            let w = select(1.0 - t.x, t.x, i == 1) * select(1.0 - t.y, t.y, j == 1);
+            if (abs(bottom_of(c) - b) < g.top_wall.y) {
+                sum += w * open_below_at(c);
+                weight += w;
+            }
+        }
+    }
+    if (weight < 1e-4) { return open_below_at(own); }
+    return sum / weight;
+}
+
+// How much of the room below a cell's bottom sees; all of it past the tile.
+fn open_below_at(c: vec2<i32>) -> f32 {
+    if (c.x < 0 || c.y < 0 || c.x >= i32(g.size.x) || c.y >= i32(g.size.y)) {
+        return 1.0;
+    }
+    return textureLoad(sky_below, c, 0).r;
+}
+
 // The underside's slope at a cell, facing down, as `smooth_normal` the top's.
 fn bottom_normal(c: vec2<i32>) -> vec3<f32> {
     let own = bottom_of(c);
@@ -406,13 +442,23 @@ fn surface(cell: vec2<i32>, n: vec3<f32>, up: bool, at: vec3<f32>, dir: vec3<f32
     return to_srgb(lit(color, g.finish, normal, -dir) * shade);
 }
 
+// A point's place on the tile's grid, in cells.
+fn on_grid_of(at: vec3<f32>) -> vec2<f32> {
+    let o = g.origin_pitch_floor;
+    return vec2<f32>((at.x - o.x) / o.z + 0.5, (at.y - o.y) / o.z + 0.5);
+}
+
 // What a ray that stopped beneath the tops shows. A top, and a column's side
 // where the cell it came from is lower, are drawn as with nothing beneath;
 // the faces beneath (bottoms, the ends of voids, the walls of cavities) in
-// the plain material colour, lit, with no occlusion.
+// the plain material colour, lit; a bottom shaded by how much of the room
+// below it sees, as a top is by how much sky, and the side of a pocket under
+// a raised bottom as a wall above is, so a pocket cut from the other side
+// reads as a pocket. The ends and sides of voids are not shaded.
 fn shade_beneath(hit: Trace, at: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
     let cell = hit.cell;
     var normal = hit.n;
+    var seen = 1.0;
     switch hit.kind {
         case TOP: {
             return surface(cell, hit.n, true, at, dir);
@@ -423,13 +469,36 @@ fn shade_beneath(hit: Trace, at: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
                 return surface(cell, hit.n, false, at, dir);
             }
             normal = open_normal(cell, at.z, hit.n);
+            let raised = bottom_of(behind);
+            if (raised > at.z && raised < NONE) {
+                // The side of a pocket cut from the other side, under a raised
+                // bottom: shaded as a wall above is, upside down. At its deep
+                // end it sees what the raised bottom by it sees, at its mouth
+                // what its own bottom does, each read a little way out from it.
+                let on_grid = on_grid_of(at);
+                let out_from = normal.xy * 2.0;
+                let deep_at = on_grid + out_from;
+                let deep_cell = vec2<i32>(floor(deep_at));
+                var deep = raised;
+                let there = bottom_of(deep_cell);
+                if (there < NONE) { deep = max(deep, there); }
+                let mouth = bottom_of(cell);
+                let down_it = clamp((deep - at.z) / max(deep - mouth, 1e-6), 0.0, 1.0);
+                seen = mix(
+                    open_below_between(deep_at, deep_cell),
+                    open_below_between(on_grid - out_from * 0.5, cell),
+                    down_it,
+                );
+            }
         }
         case BOTTOM: {
             normal = bottom_normal(cell);
+            seen = open_below_between(on_grid_of(at), cell);
         }
         default: {}
     }
-    return to_srgb(lit(g.palette[5].rgb, g.finish, normal, -dir));
+    let shade = mix(1.0, seen, SKY_STRENGTH);
+    return to_srgb(lit(g.palette[5].rgb, g.finish, normal, -dir) * shade);
 }
 
 @fragment

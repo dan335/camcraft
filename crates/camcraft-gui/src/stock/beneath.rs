@@ -29,9 +29,11 @@
 
 use std::sync::Arc;
 
-use camcraft_sim::stock::{Stock, Under};
+use camcraft_sim::stock::{CellRect, Stock, Under};
 
 use crate::stock::gpu_tiles::{self, Tile};
+use crate::stock::stock_ao;
+use crate::stock::stock_view::StockImage;
 
 /// Voids a column keeps for drawing: its lowest. The stock shader reads them
 /// as one four-channel texel, `(lo, hi, lo, hi)`.
@@ -164,6 +166,9 @@ fn column(under: &Under, ix: u32, iy: u32) -> (f32, [f32; 4], bool, bool) {
 pub struct BeneathTile {
     /// The bottoms, and their minima: [`NONE`] past the stock.
     pub bottoms: Vec<Mip<f32>>,
+    /// How much of the room under each bottom it sees ([`sky_below`]), one
+    /// level: [`stock_ao::OPEN`] past the stock.
+    pub sky: Mip<u8>,
     /// The voids, `(lo, hi, lo, hi)` a texel, and the voids common to each
     /// square above; none when no column the tile holds has one.
     pub voids: Option<Vec<Mip<[f32; 4]>>>,
@@ -175,7 +180,7 @@ impl BeneathTile {
     pub fn bytes(&self) -> usize {
         let b: usize = self.bottoms.iter().map(|m| m.data.len() * 4).sum();
         let v: usize = self.voids.iter().flatten().map(|m| m.data.len() * 16).sum();
-        b + v
+        b + v + self.sky.data.len()
     }
 }
 
@@ -201,9 +206,10 @@ impl BeneathImage {
         use rayon::prelude::*;
         let under = stock.under()?;
         let (nx, ny) = (stock.top().nx(), stock.top().ny());
+        let sky = sky_below(stock, under);
         let built: Vec<(BeneathTile, u64, u64)> = gpu_tiles::tiles(nx, ny)
             .par_iter()
-            .map(|t| tile(under, *t, nx, ny))
+            .map(|t| tile(under, &sky, *t, nx, ny))
             .collect();
         let (mut voided, mut filled) = (0, 0);
         let tiles = built
@@ -230,13 +236,54 @@ impl BeneathImage {
     }
 }
 
-/// Tile `t` of a stock `nx` by `ny` with `under` beneath its tops: its
-/// levels, and its own columns that have voids and more than are kept.
-fn tile(under: &Under, t: Tile, nx: u32, ny: u32) -> (BeneathTile, u64, u64) {
+/// How much of the open room under each column's bottom it sees, row by row,
+/// [`stock_ao::OPEN`] where all of it: the occlusion the tops are shaded by
+/// ([`stock_ao`]), found on the bottoms turned upside down. So a bottom
+/// raised into a pocket cut from the other side is shaded by the pocket's
+/// walls, as the floor of a pocket cut from above is by its own, and the
+/// flat underside round it is not shaded at all, as a stock's underside is
+/// not. A column with no material is as deep as the deepest pocket, as is
+/// the room past the stock, so neither shades what is beside it.
+fn sky_below(stock: &Stock, under: &Under) -> Vec<u8> {
+    use rayon::prelude::*;
+    let field = stock.top();
+    let (nx, ny) = (field.nx(), field.ny());
+    if nx == 0 || ny == 0 {
+        return Vec::new();
+    }
+    let bottoms: Vec<Option<f32>> = (0..ny)
+        .into_par_iter()
+        .flat_map_iter(|iy| {
+            (0..nx).map(move |ix| under.material(ix, iy, f32::INFINITY).next().map(|(b, _)| b))
+        })
+        .collect();
+    let deepest = -bottoms
+        .iter()
+        .flatten()
+        .copied()
+        .reduce(f32::max)
+        .unwrap_or(0.0);
+    let upside_down = StockImage {
+        nx,
+        ny,
+        origin: field.origin(),
+        pitch: field.pitch(),
+        floor: f64::from(deepest),
+        heights: bottoms.iter().map(|b| b.map_or(deepest, |b| -b)).collect(),
+        ..StockImage::empty()
+    };
+    stock_ao::Occluder::new(&upside_down).shade(&upside_down, CellRect::all(nx, ny))
+}
+
+/// Tile `t` of a stock `nx` by `ny` with `under` beneath its tops, whose
+/// bottoms see `sky` ([`sky_below`]): its levels, and its own columns that
+/// have voids and more than are kept.
+fn tile(under: &Under, sky: &[u8], t: Tile, nx: u32, ny: u32) -> (BeneathTile, u64, u64) {
     let cells = t.tex_w as usize * t.tex_h as usize;
     // Past the stock there is no material: no bottom, so the squares at the
     // stock's edge are as low as the stock's own bottoms.
     let mut bottoms = vec![NONE; cells];
+    let mut open = vec![stock_ao::OPEN; cells];
     // Made only once a column with a void is met: most tiles have none.
     let mut voids: Option<Vec<[f32; 4]>> = None;
     let (mut voided, mut filled) = (0, 0);
@@ -249,6 +296,12 @@ fn tile(under: &Under, t: Tile, nx: u32, ny: u32) -> (BeneathTile, u64, u64) {
             let i = y as usize * t.tex_w as usize + x as usize;
             if let Some(b) = bottoms.get_mut(i) {
                 *b = bottom;
+            }
+            if let (Some(o), Some(&s)) = (
+                open.get_mut(i),
+                sky.get(gy as usize * nx as usize + gx as usize),
+            ) {
+                *o = s;
             }
             if any
                 && let Some(slot) = voids
@@ -274,6 +327,11 @@ fn tile(under: &Under, t: Tile, nx: u32, ny: u32) -> (BeneathTile, u64, u64) {
         }
     }
     let tile = BeneathTile {
+        sky: Mip {
+            w: t.tex_w,
+            h: t.tex_h,
+            data: open,
+        },
         bottoms: mips(t.tex_w, t.tex_h, bottoms, lowest),
         voids: voids.map(|v| mips(t.tex_w, t.tex_h, v, common)),
     };

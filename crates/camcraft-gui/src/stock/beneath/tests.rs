@@ -481,6 +481,25 @@ fn every_level_holds_only_what_is_true_of_every_column_under_it() {
     );
 }
 
+/// The bottoms are shaded as tops are, upside down: a bottom raised into a
+/// pocket sees less of the room below it by the pocket's walls, the flat
+/// underside round it all of it, beside the pocket too, and so does the
+/// side of the hole through: an empty column shades nothing beside it.
+#[test]
+fn a_raised_bottom_is_shaded_by_the_walls_round_it() {
+    let d = Drawn::of(&flipped());
+    let sky = &d.beneath.tiles[0].sky;
+    let at = |x: u32, y: u32| sky.get(x + APRON, y + APRON).unwrap();
+    let open = stock_ao::OPEN;
+    assert!(at(5, 7) < open, "by the pocket's wall: {}", at(5, 7));
+    assert!(at(5, 5) < at(5, 7), "in its corner: {}", at(5, 5));
+    for (x, y) in [(2, 2), (4, 7), (10, 7), (11, 13), (15, 13), (19, 19)] {
+        assert_eq!(at(x, y), open, "({x}, {y})");
+    }
+    // Past the stock, none is read; it is open.
+    assert_eq!(sky.get(0, 0), Some(open));
+}
+
 /// A stock with nothing beneath lays out nothing, and is drawn as always.
 #[test]
 fn nothing_beneath_lays_out_nothing() {
@@ -596,12 +615,24 @@ fn at_the_cap() {
         let max = dvec2(400.0, 400.0);
         Stock::block(dvec2(0.0, 0.0), max, 64.0, 0.0, 0.05).unwrap()
     };
-    for (name, voids) in [("flip", 0), ("side, one void", 1), ("side, two voids", 2)] {
+    // And a flip as a part is cut: square pockets 20 mm deep, 400 cells
+    // across, in a checkerboard. The first flip's bottoms change height at
+    // every cell, a wall everywhere, the worst for the shading beneath.
+    for (name, voids) in [
+        ("flip", 0),
+        ("flip, pockets", 3),
+        ("side, one void", 1),
+        ("side, two voids", 2),
+    ] {
         let t = Instant::now();
         let mut b = UnderBuilder::new(base());
         for iy in 0..n {
             for ix in 0..n {
-                if (ix * 97 + iy * 31) % 100 < 94 {
+                if voids == 3 {
+                    if (ix / 400 + iy / 400) % 2 == 0 {
+                        b.remove(ix, iy, -1.0, 20.0);
+                    }
+                } else if (ix * 97 + iy * 31) % 100 < 94 {
                     let h = 2.0 + ((ix ^ iy) % 50) as f32;
                     match voids {
                         0 => b.remove(ix, iy, -1.0, h),
@@ -620,13 +651,18 @@ fn at_the_cap() {
         let t = Instant::now();
         let image = BeneathImage::of(&stock).unwrap();
         let laid = t.elapsed();
+        let t = Instant::now();
+        let shaded = sky_below(&stock, stock.under().unwrap()).len();
+        let shading = t.elapsed();
+        assert_eq!(shaded, n as usize * n as usize);
         let under = stock.under().unwrap().bytes();
         let cells = f64::from(n) * f64::from(n);
         println!(
-            "{name}: {} tiles, under {} MB; laid out in {:.2} s (stock built in {:.1} s): {} MB, {:.2} B a cell, {} columns with voids, {} with more than kept",
+            "{name}: {} tiles, under {} MB; laid out in {:.2} s, of which the shading beneath {:.2} s (stock built in {:.1} s): {} MB, {:.2} B a cell, {} columns with voids, {} with more than kept",
             image.tiles.len(),
             under >> 20,
             laid.as_secs_f64(),
+            shading.as_secs_f64(),
             built.as_secs_f64(),
             image.bytes() >> 20,
             image.bytes() as f64 / cells,

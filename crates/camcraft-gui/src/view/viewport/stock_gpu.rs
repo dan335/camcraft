@@ -225,11 +225,13 @@ pub(super) struct TileGpu {
 }
 
 /// What lies beneath a tile's tops on the GPU: its bottoms and its voids, each
-/// with its levels, or a texel standing for none, and what the grid tells the
-/// shader of them (its `size.w`).
+/// with its levels, and how much of the room under each bottom it sees; or a
+/// texel standing for none; and what the grid tells the shader of them (its
+/// `size.w`).
 struct Beneath {
     bottoms: wgpu::Texture,
     voids: wgpu::Texture,
+    sky: wgpu::Texture,
     flags: u32,
 }
 
@@ -316,6 +318,17 @@ pub(super) fn stock_pipeline(
             },
             wgpu::BindGroupLayoutEntry {
                 binding: 5,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            // How much of the room under each bottom it sees.
+            wgpu::BindGroupLayoutEntry {
+                binding: 6,
                 visibility: wgpu::ShaderStages::FRAGMENT,
                 ty: wgpu::BindingType::Texture {
                     sample_type: wgpu::TextureSampleType::Float { filterable: false },
@@ -568,7 +581,14 @@ impl Gpu {
             device,
             &self.stock_layout,
             &grid,
-            [&heights, &codes, &sky, &beneath.bottoms, &beneath.voids],
+            [
+                &heights,
+                &codes,
+                &sky,
+                &beneath.bottoms,
+                &beneath.voids,
+                &beneath.sky,
+            ],
         );
         TileGpu {
             tile,
@@ -615,6 +635,7 @@ impl Gpu {
                     &tile.sky,
                     &tile.beneath.bottoms,
                     &tile.beneath.voids,
+                    &tile.beneath.sky,
                 ],
             );
         }
@@ -627,7 +648,7 @@ fn bind(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
     grid: &wgpu::Buffer,
-    textures: [&wgpu::Texture; 5],
+    textures: [&wgpu::Texture; 6],
 ) -> wgpu::BindGroup {
     let views = textures.map(|t| t.create_view(&wgpu::TextureViewDescriptor::default()));
     let mut entries = vec![wgpu::BindGroupEntry {
@@ -711,6 +732,13 @@ fn beneath_textures(rs: &RenderState, under: Option<&BeneathTile>) -> Beneath {
             wgpu::TextureFormat::Rgba32Float,
             under.and_then(|u| u.voids.as_deref()),
             [NONE; 4],
+        ),
+        sky: levels_texture(
+            rs,
+            "camcraft stock sky below",
+            wgpu::TextureFormat::R8Unorm,
+            under.map(|u| std::slice::from_ref(&u.sky)),
+            stock_ao::OPEN,
         ),
         flags: flags(under),
     }
