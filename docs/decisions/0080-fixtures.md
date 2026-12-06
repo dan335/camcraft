@@ -1,9 +1,9 @@
 # 0080 — Fixtures: the clamps, screws, fences and vises a setup keeps clear of
 
-**Status:** decided with the owner, 2026-12-06; stages 0 and 1 built the same
-day: the fixture is read, checked and placed in the setup's frame, and
-nothing yet keeps clear of it (below, "Stages"). No program moves until a job
-has a fixture. · **Milestone:** after 0.16.1
+**Status:** decided with the owner, 2026-12-06; stages 0 to 2 built the same
+day: the fixture is read, checked and placed in the setup's frame, and CC117
+fails a program that comes within its clearance, while nothing yet plans
+round it (below, "Stages"). No program moves until a job has a fixture. · **Milestone:** after 0.16.1
 
 ## Question
 
@@ -235,10 +235,9 @@ has a fixture no program moves.
    `fixture` to `testing`, so that a fixture in the code is one on the
    table. Built.
 1. **The fixture itself.** Built; see below.
-2. **The check, CC117, and the first fixture job.** `Fixtures` in core with
-   its exact questions; CC117 in `session/checks.rs`. A job with a clamp in
-   the way then fails CC117 and is not posted: an honest check until stages
-   3 to 5 plan round it.
+2. **The check, CC117.** Built; see below. A job with a clamp in the way
+   fails CC117 and is not posted: an honest check until stages 3 to 5 plan
+   round it.
 3. **Moves between cuts.** The `Clearance` wrapper; the first move down, a
    tool change and the last move home. CC243 ("lifts that could have stayed
    down") does not count a lift a fixture forced.
@@ -291,3 +290,51 @@ has a fixture no program moves.
 - A job with fixtures runs, passes its checks and posts byte for byte what
   the same job posts without them (`run::tests`): nothing a run makes reads
   them yet.
+
+### Stage 2, as built
+
+- `crates/camcraft-core/src/fixtures.rs`: `Fixtures::of(&prepared.fixtures)`,
+  each fixture's mesh indexed once, empty where there are none. Asked of a
+  tool, `Fixtures::held(cutter, body, short, slack)` holds the cutter and the
+  rest of the tool (`Assembly::body(0, 0)`) over every fixture, grown by its
+  clearance less `short`: the check takes off its slack, what plans moves
+  will take off nothing. `Held` answers how far a point is inside a
+  clearance (`inside_at`), how far a move goes inside one at worst, which
+  and where (`along`, `keeps_out`, `clear`), and the lowest a level move
+  across from one place to another keeps out of every one (`across`);
+  `Fixtures::above_all` is every fixture's top and clearance, the lowest a
+  program may come from or go to anywhere at.
+- **One tool grown, asked exactly.** The tool keeps a clearance `c` from a
+  fixture exactly where the tool grown by a ball of `c` does not meet it.
+  That grown tool is held as convex pieces, each a tool the drop-cutter
+  drops exactly, and each asked along a move as CC112 asks the cutter
+  (`KeepOut::of_pieces`): exactly along a straight move, the bound on a
+  concave function holding for each piece and each triangle, and an arc as
+  chords grown by the share of the slack they stray. A flat, ball or corner
+  radius grown is the same family again. A V-bit grown is no V-bit, its tip
+  and its rim rounded: it is exactly the union of three pieces, its tip
+  grown, a corner-radius tool `c` round and `c` below it; its flank moved
+  `c` out, a V-bit of the same angle with a flat tip where the flank meets
+  the rounded tip, `c·sin α` below it; and its rim grown, a corner-radius
+  tool whose corner's middle is the rim. The rest of the tool is
+  flat-ended cylinders, a taper as steps no wider than the slack more than
+  it (`Body::cylinders`): a cylinder is a flat end mill set higher, and
+  grown it is a corner-radius tool, so the same bound serves. Each piece,
+  as the drop-cutter holds every tool, stands as a column of its widest
+  radius above itself, which only keeps the tool further off.
+- What was learnt: the three pieces of a grown V-bit were held to an answer
+  worked out apart from the tool's profile alone, the lowest any ball of
+  the clearance round a point of it reaches at each distance from the axis,
+  against columns, a box, a turned box and a screw's prism, whose nearest
+  point to the axis is on the top's edge: on random moves, with a flat, a
+  ball and two V-bits each on a shank in a holder, in to within 1e-5 mm
+  wherever either says in, and clear wherever the other says clear.
+- **CC117** (`session/checks.rs`, run only where the setup has fixtures)
+  asks every move of every operation's program, from where the one before
+  it ended, with the tool held as the operation's assembly was (its
+  machine's nose where it had one, and the lengths it assumed), grown by
+  each clearance less the tolerance and the smoothing tolerance; and holds
+  the first move and the last no lower than `above_all`, less the same,
+  since the machine goes across to the first and from the last at their
+  height. It names the fixture, the first move in, where, how far inside,
+  and the deepest. It reads nothing of how the moves were made.

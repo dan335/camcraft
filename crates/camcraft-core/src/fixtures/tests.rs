@@ -1,0 +1,460 @@
+use super::*;
+use crate::cutter::assembly::Assembly;
+use crate::cutter::tool::Ball;
+use crate::job::{Holder, HolderSegment, ToolKind, ToolSpec};
+use crate::path::toolpath::{Arc as ArcMove, MoveKind, MoveRole};
+use camcraft_geom::synthetic::cuboid;
+use glam::{DVec2, dvec2, dvec3};
+
+/// The slack the tests ask to: a twentieth of a millimetre.
+const SLACK: f64 = 0.05;
+
+/// A box column of `clearance` from the table at -20 up to `top`, its
+/// footprint from `lo` to `hi`.
+fn column(name: &str, (lo, hi): (DVec2, DVec2), top: f64, clearance: f64) -> PlacedFixture {
+    PlacedFixture {
+        name: name.into(),
+        clearance,
+        mesh: cuboid(lo.extend(-20.0), hi.extend(top)),
+    }
+}
+
+/// A straight move to `to`.
+fn to(to: DVec3) -> Move {
+    Move {
+        to,
+        kind: MoveKind::Linear,
+        role: MoveRole::Rapid,
+        feed: None,
+    }
+}
+
+/// A 6 mm flat end mill, alone: no shank wider than it, nothing holding it.
+fn flat() -> Cutter {
+    Flat::new(3.0).unwrap().into()
+}
+
+/// What holds nothing.
+fn bare() -> Body {
+    Assembly::of(
+        &ToolSpec {
+            kind: ToolKind::Flat,
+            diameter: 6.0,
+            ..ToolSpec::default()
+        },
+        None,
+    )
+    .body(0.0, 0.0)
+}
+
+/// A 6 mm tool on a 6 mm shank sticking 20 mm out of a holder 30 mm across
+/// and 40 long.
+fn held_in_holder(kind: ToolKind, angle: Option<f64>) -> (Cutter, Body) {
+    let spec = ToolSpec {
+        kind,
+        diameter: 6.0,
+        angle,
+        flute_length: Some(12.0),
+        shank_diameter: Some(6.0),
+        stickout: Some(20.0),
+        holder: Some(Holder {
+            name: "holder".into(),
+            segments: vec![HolderSegment::cylinder(40.0, 30.0)],
+        }),
+        ..ToolSpec::default()
+    };
+    (
+        spec.build().unwrap(),
+        Assembly::of(&spec, None).body(0.0, 0.0),
+    )
+}
+
+/// A clamp 20 mm across, its top at 30 and 5 mm clear, is gone over: a rapid
+/// across it at 25 is 10 mm in, less the slack, and one at 36 is clear; the
+/// lowest across it is its top and clearance.
+#[test]
+fn a_rapid_over_a_tall_clamp_is_in() {
+    let clamp = column("clamp", (dvec2(40.0, -10.0), dvec2(60.0, 10.0)), 30.0, 5.0);
+    let fixtures = Fixtures::of(&[clamp]);
+    assert_eq!(fixtures.above_all(), Some(35.0));
+    let held = fixtures.held(&flat(), &bare(), SLACK, SLACK).unwrap();
+    let low = held
+        .along(dvec3(0.0, 0.0, 25.0), &to(dvec3(100.0, 0.0, 25.0)))
+        .unwrap();
+    assert_eq!(low.fixture, 0);
+    assert!((low.depth - (10.0 - SLACK)).abs() < 1e-6, "{low:?}");
+    assert!(held.keeps_out(dvec3(0.0, 0.0, 36.0), &to(dvec3(100.0, 0.0, 36.0))));
+    // Beside it, by more than the cutter and the clearance, it is not.
+    assert!(held.clear(dvec3(0.0, 20.0, 0.0), dvec3(100.0, 20.0, 0.0)));
+    // Planned to all of it: across no lower than its top and clearance.
+    let planned = fixtures.held(&flat(), &bare(), 0.0, SLACK).unwrap();
+    let z = planned.across(dvec2(0.0, 0.0), dvec2(100.0, 0.0)).unwrap();
+    assert!((z - 35.0).abs() < 1e-6, "{z}");
+    assert_eq!(planned.across(dvec2(0.0, 30.0), dvec2(100.0, 30.0)), None);
+}
+
+/// Beside a clamp, a cutter 6 mm clear of it keeps its 5 mm clearance, but
+/// the holder above, 15 mm in radius at 20 mm up, is within it: the tool is
+/// in where the cutter alone is not.
+#[test]
+fn a_holder_beside_a_clamp_is_in_where_the_cutter_is_clear() {
+    let clamp = column("clamp", (dvec2(-50.0, -40.0), dvec2(50.0, 10.0)), 30.0, 5.0);
+    let fixtures = Fixtures::of(&[clamp]);
+    let (cutter, body) = held_in_holder(ToolKind::Flat, None);
+    let (a, b) = (dvec3(-20.0, 19.0, 5.0), dvec3(20.0, 19.0, 5.0));
+    let alone = fixtures.held(&cutter, &bare(), SLACK, SLACK).unwrap();
+    assert!(alone.clear(a, b));
+    let whole = fixtures.held(&cutter, &body, SLACK, SLACK).unwrap();
+    let inside = whole.along(a, &to(b)).unwrap();
+    // The holder's bottom, 25 above the tip, grown, comes to rest on the top.
+    assert!(
+        (inside.depth - (30.0 + 5.0 - SLACK - 20.0 - 5.0)).abs() < 1e-6,
+        "{inside:?}"
+    );
+    assert!(whole.inside_at(a).is_some());
+}
+
+/// A hair under the clearance is in and a hair over it is clear, above a
+/// clamp and beside it, for a flat, a ball and a V-bit.
+#[test]
+fn a_hair_inside_the_clearance_is_in_and_a_hair_out_is_not() {
+    let clamp = column("clamp", (dvec2(40.0, -10.0), dvec2(60.0, 10.0)), 30.0, 5.0);
+    let fixtures = Fixtures::of(&[clamp]);
+    let hair = 1e-4;
+    let tools: [Cutter; 3] = [
+        flat(),
+        Ball::new(3.0).unwrap().into(),
+        Cone::new(3.0, 0.0, std::f64::consts::FRAC_PI_4)
+            .unwrap()
+            .into(),
+    ];
+    for tool in tools {
+        let held = fixtures.held(&tool, &bare(), 0.0, SLACK).unwrap();
+        // Over its middle, every tool's tip is lowest: 5 above the top.
+        let over = |z: f64| held.inside_at(dvec3(50.0, 0.0, z));
+        assert!(over(35.0 - hair).is_some(), "{tool:?}");
+        assert!(over(35.0 + hair).is_none(), "{tool:?}");
+        // Beside its side, low, the widest of it 5 from the side.
+        let beside = |x: f64| held.clear(dvec3(x, -30.0, 0.0), dvec3(x, 30.0, 0.0));
+        assert!(!beside(40.0 - 8.0 + hair), "{tool:?}");
+        assert!(beside(40.0 - 8.0 - hair), "{tool:?}");
+    }
+}
+
+/// A vise of two jaws 20 mm apart, a model fixture: a 6 mm cutter with a
+/// 2 mm clearance passes between them at any height, and one 20 mm across
+/// does not; nor does the 6 mm one between jaws 9 mm apart.
+#[test]
+fn a_gap_between_two_jaws_is_passed_where_it_is_wide_enough() {
+    let jaws = |gap: f64| {
+        let left = cuboid(dvec3(-40.0, -30.0, 0.0), dvec3(-gap / 2.0, 30.0, 30.0));
+        let right = cuboid(dvec3(gap / 2.0, -30.0, 0.0), dvec3(40.0, 30.0, 30.0));
+        Fixtures::of(&[PlacedFixture {
+            name: "vise".into(),
+            clearance: 2.0,
+            mesh: TriMesh::merged(&[&left, &right]).unwrap(),
+        }])
+    };
+    let (a, b) = (dvec3(0.0, -50.0, 5.0), dvec3(0.0, 50.0, 5.0));
+    let wide = jaws(20.0);
+    assert!(wide.held(&flat(), &bare(), SLACK, SLACK).unwrap().clear(a, b));
+    let big: Cutter = Flat::new(10.0).unwrap().into();
+    assert!(!wide.held(&big, &bare(), SLACK, SLACK).unwrap().clear(a, b));
+    let narrow = jaws(9.0);
+    assert!(!narrow.held(&flat(), &bare(), SLACK, SLACK).unwrap().clear(a, b));
+    // Over the jaws it goes no lower than their top and clearance.
+    let held = wide.held(&flat(), &bare(), 0.0, SLACK).unwrap();
+    let z = held.across(dvec2(-50.0, 0.0), dvec2(50.0, 0.0)).unwrap();
+    assert!((z - 32.0).abs() < 1e-6, "{z}");
+}
+
+/// An arc round a clamp's corner, inside its clearance, is found; the same
+/// arc further out is not.
+#[test]
+fn an_arc_is_asked_as_the_part_asks_one() {
+    let clamp = column("clamp", (dvec2(-10.0, -10.0), dvec2(10.0, 10.0)), 30.0, 5.0);
+    let fixtures = Fixtures::of(&[clamp]);
+    let held = fixtures.held(&flat(), &bare(), SLACK, SLACK).unwrap();
+    let round = |r: f64| {
+        let from = dvec3(r, 0.0, 5.0);
+        let m = Move {
+            to: dvec3(0.0, r, 5.0),
+            kind: MoveKind::Arc(ArcMove {
+                centre: dvec3(0.0, 0.0, 5.0),
+                axis: DVec3::Z,
+                sweep: std::f64::consts::FRAC_PI_2,
+            }),
+            role: MoveRole::Cut,
+            feed: Some(1000.0),
+        };
+        held.along(from, &m)
+    };
+    // The corner is 14.14 from the middle; the tool's edge and clearance 8.
+    assert!(round(21.0).is_some());
+    assert!(round(23.0).is_none());
+}
+
+/// No fixtures: nothing in, nothing to go over.
+#[test]
+fn none_hold_nothing() {
+    let fixtures = Fixtures::of(&[]);
+    assert!(fixtures.is_empty());
+    assert_eq!(fixtures.above_all(), None);
+    let held = fixtures.held(&flat(), &bare(), SLACK, SLACK).unwrap();
+    assert!(held.clear(DVec3::ZERO, dvec3(10.0, 0.0, -5.0)));
+    assert_eq!(held.across(DVec2::ZERO, dvec2(10.0, 0.0)), None);
+}
+
+/// A column's footprint, a convex polygon seen from above, its corners in
+/// order, and its top.
+struct Footprint {
+    corners: Vec<DVec2>,
+    top: f64,
+}
+
+impl Footprint {
+    /// How far `p` is from it, seen from above: nothing inside it.
+    fn distance(&self, p: DVec2) -> f64 {
+        let n = self.corners.len();
+        let edges = (0..n).map(|i| (self.corners[i], self.corners[(i + 1) % n]));
+        let inside = edges.clone().all(|(a, b)| (b - a).perp_dot(p - a) >= 0.0);
+        if inside {
+            return 0.0;
+        }
+        edges
+            .map(|(a, b)| camcraft_geom::mesh::distance_to_segment(p, a, b))
+            .fold(f64::INFINITY, f64::min)
+    }
+}
+
+/// A stream of numbers in `[0, 1)`, the same every run.
+struct Seeded(u64);
+
+impl Seeded {
+    fn next(&mut self) -> f64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        f64::from(u32::try_from(self.0 >> 40).unwrap()) / f64::from(1u32 << 24)
+    }
+}
+
+/// The least of `f`, convex on `lo` to `hi`, by golden section.
+fn least(f: impl Fn(f64) -> f64, (lo, hi): (f64, f64)) -> f64 {
+    let g = 0.5 * (5.0_f64.sqrt() - 1.0);
+    let (mut p, mut q) = (lo, hi);
+    for _ in 0..200 {
+        let (m1, m2) = (q - g * (q - p), p + g * (q - p));
+        if f(m1) > f(m2) {
+            p = m1;
+        } else {
+            q = m2;
+        }
+    }
+    f(0.5 * (p + q)).min(f(lo)).min(f(hi))
+}
+
+/// The lowest a solid of revolution whose profile is `f`, its height above
+/// its own tip at each distance from its axis out to `radius`, standing as a
+/// column above it, comes to `d` from its axis once grown by a ball of
+/// `grow`: the lowest of every ball round a point of its profile within
+/// `grow` of `d`. Worked out from the profile alone, by golden section along
+/// it, the sum being convex there.
+fn grown_lowest(f: &dyn Fn(f64) -> f64, radius: f64, grow: f64, d: f64) -> Option<f64> {
+    let (lo, hi) = ((d - grow).max(0.0), (d + grow).min(radius));
+    if lo > hi {
+        return None;
+    }
+    let ball = |u: f64| f(u) - (grow * grow - (u - d) * (u - d)).max(0.0).sqrt();
+    Some(least(ball, (lo, hi)))
+}
+
+/// Each piece of the tool as a profile, its widest radius and how high its
+/// tip is: the cutter's own, from its shape, and each of the body's
+/// cylinders, flat at its bottom.
+type Profile = (Box<dyn Fn(f64) -> f64>, f64, f64);
+
+fn profiles(cutter: Cutter, body: &Body) -> Vec<Profile> {
+    let mut out: Vec<Profile> = vec![(
+        Box::new(move |u| cutter.height_at(u).unwrap_or(f64::INFINITY)),
+        cutter.max_radius(),
+        0.0,
+    )];
+    for (r, bottom) in body.cylinders(1.0) {
+        out.push((Box::new(|_| 0.0), r, bottom));
+    }
+    out
+}
+
+/// How far the tool with its tip moved straight from `a` to `b` goes into
+/// a column with `foot`, worked out apart: seen from above, a column's
+/// nearest point to the tool's axis is on its top's edge, or under the
+/// axis, so where each piece of the tool, grown, comes to rest on it is the
+/// top less how low the piece grown reaches that far from its axis, which is
+/// worked out from its profile alone. Along the move, how far it is in is
+/// concave on one column for one piece, where finite: the greatest is found
+/// by golden section over where it is finite, found by halving from a fine
+/// scan. `None` where the tool reaches it nowhere.
+fn in_apart(pieces: &[Profile], foot: &Footprint, grow: f64, (a, b): (DVec3, DVec3)) -> Option<f64> {
+    let mut best: Option<f64> = None;
+    for (f, radius, above) in pieces {
+        let at = |t: f64| {
+            let p = a.lerp(b, t);
+            let d = foot.distance(p.truncate());
+            grown_lowest(f, *radius, grow, d).map_or(f64::NEG_INFINITY, |h| foot.top - h - above - p.z)
+        };
+        const SCAN: u32 = 400;
+        let ts: Vec<f64> = (0..=SCAN).map(|k| f64::from(k) / f64::from(SCAN)).collect();
+        let finite: Vec<usize> = (0..ts.len()).filter(|&k| at(ts[k]).is_finite()).collect();
+        let (Some(&first), Some(&last)) = (finite.first(), finite.last()) else {
+            continue;
+        };
+        let edge = |inside: f64, outside: f64| {
+            let (mut i, mut o) = (inside, outside);
+            for _ in 0..80 {
+                let m = 0.5 * (i + o);
+                if at(m).is_finite() {
+                    i = m;
+                } else {
+                    o = m;
+                }
+            }
+            i
+        };
+        let l = if first > 0 { edge(ts[first], ts[first - 1]) } else { 0.0 };
+        let h = if last + 1 < ts.len() { edge(ts[last], ts[last + 1]) } else { 1.0 };
+        let g = 0.5 * (5.0_f64.sqrt() - 1.0);
+        let (mut p, mut q) = (l, h);
+        for _ in 0..200 {
+            let (m1, m2) = (q - g * (q - p), p + g * (q - p));
+            if at(m1) < at(m2) {
+                p = m1;
+            } else {
+                q = m2;
+            }
+        }
+        let peak = at(0.5 * (p + q)).max(at(l)).max(at(h));
+        best = Some(best.map_or(peak, |x: f64| x.max(peak)));
+    }
+    best
+}
+
+/// Held to an answer worked out apart, on random moves past and over three
+/// columns: a box, a box turned 30°, and a screw, a prism round a circle;
+/// with a flat, a ball and a V-bit, each held in a holder on a shank, so the
+/// cutter, its grown V-bit's three pieces and the body's cylinders are all
+/// asked. Where the tool goes in by more than rounding, the answer is as deep
+/// as it goes; where it is clear by as much, it says so.
+#[test]
+fn the_answer_is_held_to_one_worked_out_apart() {
+    let turned = |c: DVec2, half: DVec2, angle: f64| -> Vec<DVec2> {
+        let (s, k) = angle.to_radians().sin_cos();
+        [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
+            .map(|(x, y)| {
+                let v = dvec2(x * half.x, y * half.y);
+                c + dvec2(v.x * k - v.y * s, v.x * s + v.y * k)
+            })
+            .to_vec()
+    };
+    let column_of = |corners: &[DVec2], top: f64| -> TriMesh {
+        // A box from its footprint: corners turned into place.
+        let (c, half, angle) = (
+            (corners[0] + corners[2]) / 2.0,
+            dvec2(
+                corners[0].distance(corners[1]) / 2.0,
+                corners[1].distance(corners[2]) / 2.0,
+            ),
+            (corners[1] - corners[0]).to_angle(),
+        );
+        let (s, k) = angle.sin_cos();
+        cuboid((-half).extend(-20.0), half.extend(top))
+            .mapped(|p| dvec3(c.x + p.x * k - p.y * s, c.y + p.x * s + p.y * k, p.z))
+            .unwrap()
+    };
+    let screw_mesh = camcraft_geom::synthetic::prism_round_circle(dvec2(0.0, 30.0), 6.0, -20.0, 12.0, 0.01);
+    // The screw's footprint, its top ring's corners in order round it.
+    let mut ring: Vec<DVec2> = screw_mesh
+        .vertices()
+        .iter()
+        .filter(|v| v.z > 0.0 && v.truncate().distance(dvec2(0.0, 30.0)) > 1e-6)
+        .map(|v| v.truncate())
+        .collect();
+    ring.sort_by(|p, q| {
+        (p - dvec2(0.0, 30.0))
+            .to_angle()
+            .total_cmp(&(q - dvec2(0.0, 30.0)).to_angle())
+    });
+    ring.dedup_by(|p, q| p.distance(*q) < 1e-9);
+    let shapes = [
+        (turned(dvec2(0.0, 0.0), dvec2(10.0, 6.0), 0.0), 18.0),
+        (turned(dvec2(25.0, -5.0), dvec2(8.0, 4.0), 30.0), 25.0),
+    ];
+    let mut columns: Vec<(PlacedFixture, Footprint)> = shapes
+        .iter()
+        .map(|(corners, top)| {
+            (
+                PlacedFixture {
+                    name: "box".into(),
+                    clearance: 3.0,
+                    mesh: column_of(corners, *top),
+                },
+                Footprint {
+                    corners: corners.clone(),
+                    top: *top,
+                },
+            )
+        })
+        .collect();
+    columns.push((
+        PlacedFixture {
+            name: "screw".into(),
+            clearance: 3.0,
+            mesh: screw_mesh,
+        },
+        Footprint {
+            corners: ring,
+            top: 12.0,
+        },
+    ));
+    let tools = [
+        held_in_holder(ToolKind::Flat, None),
+        held_in_holder(ToolKind::Ball, None),
+        held_in_holder(ToolKind::Cone, Some(90.0)),
+        held_in_holder(ToolKind::Cone, Some(60.0)),
+    ];
+    let mut random = Seeded(7);
+    let (mut deep, mut clear) = (0, 0);
+    for (fixture, foot) in &columns {
+        let fixtures = Fixtures::of(std::slice::from_ref(fixture));
+        let centre = foot.corners.iter().copied().sum::<DVec2>() / f64::from(u32::try_from(foot.corners.len()).unwrap());
+        for (cutter, body) in &tools {
+            let held = fixtures.held(cutter, body, SLACK, SLACK).unwrap();
+            let pieces = profiles(*cutter, body);
+            for _ in 0..40 {
+                let a = centre + dvec2(random.next() * 60.0 - 30.0, random.next() * 60.0 - 30.0);
+                let way = DVec2::from_angle(random.next() * std::f64::consts::TAU);
+                let b = a + way * (1.0 + random.next() * 30.0);
+                let z = |r: &mut Seeded| foot.top - 30.0 + r.next() * 36.0;
+                let (a3, b3) = (a.extend(z(&mut random)), b.extend(z(&mut random)));
+                let apart = in_apart(&pieces, foot, 3.0 - SLACK, (a3, b3));
+                let found = held.along(a3, &to(b3)).map(|i| i.depth);
+                match apart {
+                    Some(e) if e > 1e-6 => {
+                        deep += 1;
+                        assert!(
+                            found.is_some_and(|f| (f - e).abs() <= 1e-5),
+                            "{cutter:?} {a3} {b3}: found {found:?}, apart {e}"
+                        );
+                    }
+                    _ if apart.is_none_or(|e| e < -1e-6) => {
+                        clear += 1;
+                        assert!(found.is_none(), "{cutter:?} {a3} {b3}: found {found:?}, apart {apart:?}");
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    assert!(deep > 100 && clear > 100, "{deep} in, {clear} clear");
+}

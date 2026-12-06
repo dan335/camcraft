@@ -25,6 +25,7 @@ use camcraft_core::cutter::allowance::{Allowance, EffectiveTool};
 use camcraft_core::cutter::assembly::Assembly;
 use camcraft_core::cutter::dropcutter::{DropCutter, DropTest};
 use camcraft_core::cutter::tool::ToolProfile;
+use camcraft_core::fixtures::{Fixtures, Inside};
 use camcraft_core::job::{Job, Operation, Setup, StockSpec};
 use camcraft_core::path::toolpath::{MoveRole, PLUNGE_RATIO, Toolpath};
 use camcraft_core::run::{
@@ -216,6 +217,8 @@ pub fn check(
     let cutter = prepared.drop_cutter();
     // The part as the setup's operations mean to leave it, once for them all.
     let meant = MeantPart::of(job, setup, prepared, bodies, operations);
+    // The setup's fixtures, once for them all: none where it has none.
+    let fixtures = Fixtures::of(&prepared.fixtures);
     // The machine, where the job says how it moves: CC236 and CC237, and the
     // speeds the chips are worked out at.
     let resolution = crate::sense::resolution_of(job, setup, machine);
@@ -240,6 +243,10 @@ pub fn check(
             // CC111, where it keeps clear of some of the part.
             if let Some(spec) = spec.filter(|s| s.surfaces.avoids_any()) {
                 findings.push(clearances_kept(job, spec, op, (prepared, bodies)));
+            }
+            // CC117, where the setup has fixtures.
+            if !fixtures.is_empty() {
+                findings.push(fixtures_kept(job, spec, op, &fixtures));
             }
             if let (Some(name), Some(planned)) = (machine, &worked.planned) {
                 findings.extend(crate::timing::findings(name, planned));
@@ -1333,6 +1340,155 @@ fn clearances_kept(
     }
 }
 
+/// CC117. Nothing of the tool, the cutter, its shank, its holder or the
+/// spindle's nose as its assembly gives them, may come within a fixture's
+/// clearance, less the tolerance and the smoothing tolerance, as CC112
+/// shrinks the cutter, on any move the program makes: every move from where
+/// the one before it ended, rapids, links, leads and plunges with the cuts,
+/// exactly along a straight move, and along an arc as CC112 asks one
+/// ([`Fixtures::held`]). The program's first move comes from wherever the
+/// machine was, and after its last it goes on to wherever it goes next,
+/// across at the height it is at: so the first and the last are held no
+/// lower than every fixture's top and its clearance above it
+/// ([`Fixtures::above_all`]), less the same.
+///
+/// Re-derived, as the others are: the fixtures as the setup placed them, the
+/// tool as the job gives it, held as the operation's assembly says it was,
+/// with the lengths it assumed where the tool gives none (CC216), and the
+/// program as it is posted. It asks nothing of how the moves were made, so it
+/// holds whatever made them.
+fn fixtures_kept(
+    job: &Job,
+    spec: Option<&Operation>,
+    op: &OperationResult,
+    fixtures: &Fixtures,
+) -> Finding {
+    let cannot = |why: String| {
+        finding(
+            Level::Fail,
+            "CC117",
+            "the tool could not be held over the fixtures, so the program cannot be checked \
+             against them"
+                .into(),
+            why,
+        )
+    };
+    let Some((spec, tool)) = spec.and_then(|s| Some((s, job.tool_for(s)?))) else {
+        return cannot("the operation has no tool".into());
+    };
+    let cutter = match tool.build() {
+        Ok(cutter) => cutter,
+        Err(e) => return cannot(e.to_string()),
+    };
+    let assembly = op
+        .assembly
+        .clone()
+        .unwrap_or_else(|| Assembly::of(tool, None));
+    let slack = job.tolerance + spec.smoothing(job.tolerance).unwrap_or(0.0);
+    let held = match fixtures.held(&cutter, &assembly.body(0.0, 0.0), slack, slack) {
+        Ok(held) => held,
+        Err(e) => return cannot(e.to_string()),
+    };
+    let moves = op.path.moves();
+    // Each move from where the one before it ended.
+    let mut inside: Vec<(usize, Inside)> = moves
+        .par_iter()
+        .enumerate()
+        .skip(1)
+        .filter_map(|(i, m)| {
+            let from = moves.get(i - 1)?.to;
+            Some((i, held.along(from, m)?))
+        })
+        .collect();
+    // The first and the last, gone across from and to anywhere at their
+    // height: under every fixture's clearance, in by as much as they are
+    // under it, into the tallest's.
+    let above = |k: usize| fixtures.get(k).map_or(f64::NEG_INFINITY, |f| f.top() + f.clearance());
+    let tallest = (0..fixtures.len())
+        .max_by(|&a, &b| above(a).total_cmp(&above(b)))
+        .unwrap_or(0);
+    let lowest = above(tallest) - slack;
+    let last = moves.len().saturating_sub(1);
+    for i in [0, last] {
+        let Some(p) = moves.get(i).map(|m| m.to) else {
+            continue;
+        };
+        if p.z < lowest && !inside.iter().any(|(k, _)| *k == i) {
+            inside.push((
+                i,
+                Inside {
+                    fixture: tallest,
+                    depth: lowest - p.z,
+                    at: p,
+                },
+            ));
+        }
+    }
+    inside.sort_by_key(|(i, _)| *i);
+    let name = |k: usize| quoted([fixtures.get(k).map_or("", |f| f.name())]);
+    let Some(&(first, at)) = inside.first() else {
+        let what = if assembly.is_held() {
+            "its shank and holder"
+        } else {
+            "its shank"
+        };
+        return finding(
+            Level::Pass,
+            "CC117",
+            format!(
+                "the tool keeps the clearance of {}",
+                quoted(fixtures.iter().map(|f| f.name()))
+            ),
+            format!(
+                "cutter ⌀{:.2} mm and {what} shown clear along each move to {slack:.3} mm; it \
+                 comes and goes at Z{:.3} or higher",
+                2.0 * cutter.max_radius(),
+                lowest + slack
+            ),
+        );
+    };
+    let deepest = inside
+        .iter()
+        .map(|(_, i)| *i)
+        .max_by(|a, b| a.depth.total_cmp(&b.depth))
+        .unwrap_or(at);
+    // An end under where it may go across from or to anywhere, but in no
+    // fixture where it is.
+    let low_end = (first == 0 || first == last) && held.inside_at(at.at).is_none();
+    let how = if low_end {
+        format!(
+            "it {} at Z{:.3}, where nothing knows where it goes across from or to, under the \
+             Z{:.3} that clears every fixture",
+            if first == 0 { "starts" } else { "ends" },
+            at.at.z,
+            lowest + slack
+        )
+    } else {
+        format!(
+            "first {:.3} mm inside the {:.2} mm clearance of {} at {}",
+            at.depth,
+            fixtures.get(at.fixture).map_or(0.0, |f| f.clearance()),
+            name(at.fixture),
+            xyz(at.at)
+        )
+    };
+    finding(
+        Level::Fail,
+        "CC117",
+        format!(
+            "the tool comes within a fixture's clearance on {} move(s), first {}",
+            thousands(u64::try_from(inside.len()).unwrap_or(u64::MAX)),
+            name(at.fixture)
+        ),
+        format!(
+            "{how}; deepest {:.3} mm, into {}, past the {slack:.3} mm tolerance",
+            deepest.depth,
+            name(deepest.fixture)
+        ),
+    )
+    .at(first)
+}
+
 /// CC112 and CC226. The cutting tool, shrunk all round by the tolerance and
 /// the smoothing tolerance, dropped onto the part as the setup's operations
 /// mean to leave it along every move the program feeds on, must rest no
@@ -1819,6 +1975,84 @@ mod tests {
         ] {
             assert!(passed.contains(&code), "{code} not reported as passed");
         }
+    }
+
+    /// CC117, where the setup has fixtures, and only there: a low fence off to
+    /// the side is kept clear of; a tall clamp there is not gone across from
+    /// or to at the clearance height, at the first move or the last, until
+    /// they are above it; and a clamp standing on the part fails it, named,
+    /// at the first move that comes within its clearance.
+    #[test]
+    fn fixtures_are_kept_clear_on_every_move() {
+        use camcraft_core::path::toolpath::Toolpath;
+        use camcraft_core::setup::PlacedFixture;
+        use camcraft_geom::synthetic::cuboid;
+        use glam::dvec3;
+        let ran = run_small();
+        let code = |c: &Checks| {
+            c.groups
+                .iter()
+                .flat_map(|g| &g.findings)
+                .find(|f| f.code == "CC117")
+                .cloned()
+        };
+        assert_eq!(code(&ran.checks), None, "no fixtures, no CC117");
+        let s = ran.prepared.stock_bounds();
+        let with = |name: &str, (lo, hi): (DVec3, DVec3), tamper: &dyn Fn(&mut Toolpath)| {
+            let mut ran = ran.clone();
+            std::sync::Arc::make_mut(&mut ran.prepared)
+                .fixtures
+                .push(PlacedFixture {
+                    name: name.into(),
+                    clearance: 5.0,
+                    mesh: cuboid(lo, hi),
+                });
+            code(&recheck(&ran, tamper)).unwrap()
+        };
+        let aside = |top: f64| {
+            (
+                dvec3(s.max.x + 30.0, s.min.y, s.min.z),
+                dvec3(s.max.x + 50.0, s.max.y, top),
+            )
+        };
+        // A fence lower than the stock, 30 mm off it.
+        let fence = with("fence", aside(s.max.z - 2.0), &|_| {});
+        assert_eq!(fence.level, Level::Pass, "{fence:?}");
+        assert!(fence.message.contains("'fence'"), "{fence:?}");
+        // A clamp 20 mm over the stock there: the program comes and goes at
+        // the clearance height, 5 mm over the stock.
+        let tall = with("clamp", aside(s.max.z + 20.0), &|_| {});
+        assert_eq!(tall.level, Level::Fail, "{tall:?}");
+        assert_eq!(tall.at_move, Some(0), "{tall:?}");
+        assert!(tall.detail.starts_with("it starts at"), "{tall:?}");
+        assert!(tall.message.contains("2 move(s)"), "{tall:?}");
+        // Come to and left above it, it passes.
+        let high = |p: &mut Toolpath| {
+            let z = s.max.z + 30.0;
+            let (first, last) = (p.moves()[0].to, p.moves().last().unwrap().to);
+            let mut raised = Toolpath::new();
+            raised.rapid_to(dvec3(first.x, first.y, z)).unwrap();
+            raised.append(p.moves()).unwrap();
+            raised.rapid_to(dvec3(last.x, last.y, z)).unwrap();
+            *p = raised;
+        };
+        let above = with("clamp", aside(s.max.z + 20.0), &high);
+        assert_eq!(above.level, Level::Pass, "{above:?}");
+        // A clamp on the part, 2 mm over the stock: the rapids at the
+        // clearance height and the cuts come within it.
+        let c = s.center();
+        let on = with(
+            "clamp",
+            (
+                dvec3(c.x - 5.0, c.y - 5.0, s.min.z),
+                dvec3(c.x + 5.0, c.y + 5.0, s.max.z + 2.0),
+            ),
+            &high,
+        );
+        assert_eq!(on.level, Level::Fail, "{on:?}");
+        assert!(on.message.ends_with("first 'clamp'"), "{on:?}");
+        assert!(on.detail.contains("clearance of 'clamp' at X"), "{on:?}");
+        assert!(on.at_move.is_some_and(|i| i > 0), "{on:?}");
     }
 
     /// Each failure the checks exist for is found, and found at its move, from the

@@ -1398,13 +1398,30 @@ second cut are another setup, which may start from what the first left
 ([above](#where-a-setups-material-starts)).
 
 > [!WARNING]
-> **Nothing keeps clear of a fixture yet.** A fixture is read, checked and
-> placed, and that is all: the toolpaths, the moves between them and the
-> checks do not know it is there, and a job with fixtures posts exactly the
-> programs it would without them. A clamp in the way of a cut, a rapid or
-> the tool's holder is not found. Until the stages that follow make every
-> move keep clear of a fixture and check that none comes within its
-> clearance, keep clamps clear of the toolpaths yourself.
+> **A fixture is checked, not yet planned round.** Every move of every
+> program is checked against each fixture's clearance (CC117, below): a
+> clamp in the way of a cut, a rapid, the first move down or the last move
+> home, or of the tool's shank, holder or the spindle's nose, fails the
+> program, and it is not posted. Nothing plans round a fixture yet, neither
+> the cuts nor the moves between them: a clamp standing where a toolpath
+> goes, or taller than the clearance height where the tool goes across,
+> fails the job until it is moved, the operation's boundary keeps the
+> toolpath off it, or the clearance height is raised over it.
+
+How a move is checked against a fixture (CC117): the tool is kept the
+fixture's clearance from it, all round, less the job's tolerance and the
+operation's smoothing tolerance, as the part check takes the tolerance off.
+The tool is the cutter and the rest of it above its flutes, its shank, its
+holder, and the spindle's nose where the NC program's machine gives one,
+with the lengths the holder check assumes where the tool gives none (CC216
+says which were assumed, CC217 that nothing holds the tool to check). A box
+or a cylinder is a column from its top down to the table; a model is its
+mesh, met from above, so a gap between a vise's jaws wider than the tool and
+twice the clearance can be gone down. Every move is asked: cuts, plunges,
+leads, links and rapids. A program's first move comes from wherever the
+machine was and its last goes on to wherever it goes next, across at its
+height, so both must be no lower than every fixture's top and its clearance
+above it.
 
 ```toml
 [[setup.fixture]]
@@ -2015,6 +2032,7 @@ with.
 | CC114 | fail    | a grain finish cut nothing: its steeper ground is no ring round gentler ground, saying where |
 | CC115 | fail    | adaptive clearing ended a level on a bound on its work: not to be run |
 | CC116 | fail    | the setup starts from a setup that did not pass                  |
+| CC117 | fail    | the tool, its shank, holder or the spindle's nose comes within a fixture's clearance on some move, or the program starts or ends under the tallest fixture's clearance |
 | CC201 | warn    | spans hit the refinement limit                                   |
 | CC202 | warn    | plunges that do not start above the surface                      |
 | CC203 | note    | spans stopped at a surface discontinuity                         |
@@ -2116,6 +2134,20 @@ checks. The setup still runs and can be played back, but it is planned and
 checked against material that is not to be cut as it stands, so its program
 is not to be run and is not posted; the check names the setups to make pass
 first. A setup that starts from fresh blocks has no CC116.
+
+**CC117** refuses a program that brings any of the tool within a fixture's
+clearance ([Fixtures](#fixtures)), and is only run where the setup has
+fixtures. Along every move the program makes, as it is posted, rapids,
+links, leads, plunges and cuts alike, the cutter and the rest of the tool,
+grown all round by each fixture's clearance less the tolerance and the
+smoothing tolerance, must keep out of the fixture, which is asked exactly
+along a straight move, and along an arc as CC112 asks one. The first move
+and the last must be no lower than every fixture's top and its clearance,
+since the machine goes across to the first and from the last at their
+height. It names the fixture, the first move that comes within its
+clearance, where, and how far inside, and the deepest. It reads the moves
+as posted and nothing of how they were made, so it holds whatever made
+them.
 
 **CC112** is the check that refuses a program that cuts into the part. Along
 every move the program feeds on, as it is posted, the job's cutter shrunk all

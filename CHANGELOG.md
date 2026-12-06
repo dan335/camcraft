@@ -6,6 +6,17 @@ the same notes at more length.
 
 ## Unreleased
 
+- **A program that comes within a fixture's clearance fails its checks.**
+  CC117, a new check run only where a setup has fixtures, holds every move
+  of every program, rapids, links, leads, plunges and cuts, to keeping the
+  tool, its shank, its holder and the spindle's nose each fixture's
+  clearance away, less the tolerance, asked exactly along each move; and
+  the first move and the last, which the machine goes across to and from at
+  their height, no lower than every fixture's top and its clearance. It
+  names the fixture, the first move that comes within its clearance, where,
+  and how far inside. A job with a clamp in the way now fails and is not
+  posted: nothing plans round a fixture yet. Jobs without fixtures are
+  checked and posted as before.
 - **A setup can list its fixtures, though nothing keeps clear of them
   yet.** In the job file, `[[setup.fixture]]` names a clamp, screw, fence,
   vise or jig standing on the table while the setup is cut: a box or a
@@ -17,11 +28,9 @@ the same notes at more length.
   and a model that is one of the setup's parts, built into its stock or laid
   by a sheet, each saying what to do. A changed fixture puts the setup's
   run and its NC programs out of date; a model removed takes its fixtures
-  with it, and the log says which. This is the first step: the toolpaths,
-  the moves between them and the checks do not know a fixture is there,
-  and a job with fixtures posts exactly the programs it would without them.
-  Going round fixtures, and a check that fails a program coming within one's
-  clearance, come next. The app has no panel for them yet. Jobs without
+  with it, and the log says which. The toolpaths do not go round a
+  fixture yet; the check that fails a program coming within one's
+  clearance is above. The app has no panel for them yet. Jobs without
   fixtures are read and cut as before.
 - **Contour is offered.** Contour, the 3D operation that goes round the
   part's walls level by level, is in the 3D menu without *Show operations
