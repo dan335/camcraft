@@ -162,6 +162,7 @@ pub(super) struct Gpu {
     part_object: Object,
     /// The setup's fixtures, solid in their own colour.
     fixture_object: Object,
+    fixture_lit_object: Object,
     /// The tints of faces an operation machines and of those it avoids.
     machined_object: Object,
     avoided_object: Object,
@@ -406,6 +407,15 @@ impl Gpu {
             // Solid, as the clamp is, and as matte as the part: it is
             // something on the table, not something pointed out.
             fixture_object: object("camcraft fixtures", theme::FIXTURE, 1.0, theme::PART_FINISH),
+            // The one the panel lights: wholly in the colour of what is
+            // picked on the part, so it stands out from the violet rather
+            // than tinting it.
+            fixture_lit_object: object(
+                "camcraft fixture, lit",
+                theme::SELECTED,
+                1.0,
+                theme::PART_FINISH,
+            ),
             // Fainter than what is picked, which is drawn over them and must
             // still be told from them.
             machined_object: object(
@@ -577,13 +587,13 @@ impl Gpu {
             let mut pass = targets.pass(&mut encoder, "camcraft viewport", None);
             pass.set_bind_group(0, &self.frame_group, &[]);
             self.draw_rest(&mut pass, input, part.is_some(), shown);
-            // The fixture the panel lights, over itself, as a face under the
-            // pointer is lit over the part.
+            // The fixture the panel lights, over itself, in the colour of
+            // the faces picked on the part.
             if let Some(f) = fixtures
                 && let Some(range) = input.fixture_lit.and_then(|i| f.each.get(i))
             {
                 pass.set_pipeline(&self.highlight_pipeline);
-                pass.set_bind_group(1, &self.hover_object.bind_group, &[]);
+                pass.set_bind_group(1, &self.fixture_lit_object.bind_group, &[]);
                 pass.set_vertex_buffer(0, f.buffer.slice(..));
                 pass.draw(range.clone(), 0..1);
             }

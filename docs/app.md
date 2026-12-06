@@ -272,7 +272,10 @@ the tools in it.
     nor a model its stock is built round, nor one a sheet lays). A box or a
     cylinder has **X** and **Y**, each from the stock's left or right (front
     or back) side by an offset, at the stock's middle, or at a coordinate
-    from the work zero; **Pick on the stock**, which stands its middle where
+    from the work zero; under an offset, in words, where it puts the
+    fixture's middle (*its middle outside the stock*, *over the stock*, or
+    *on the stock's side*), since a positive offset is out beyond the side
+    and a negative one in over the stock; **Pick on the stock**, which stands its middle where
     the stock, or the table beside it, is next clicked in the view, its
     outline shown under the pointer, kept from the stock's nearer side and
     rounded to a millimetre (a sixteenth of an inch in a job in inches), so
@@ -289,7 +292,7 @@ the tools in it.
     these is one step to undo, named for the fixture and the setup (*add
     fixture clamp to setup top*), and a changed fixture puts the setup out
     of date. The card under the pointer, or holding the field being edited,
-    is lit in the view. A model renamed or removed says in the log which
+    is lit in the view, its fixture drawn in the amber of picked faces. A model renamed or removed says in the log which
     fixtures went with it.
   - *Position*: orientation (the 24 square ways, with Turn over) and work zero,
     chosen from a small top view of the box with a height, or picked on the part,

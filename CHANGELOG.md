@@ -45,10 +45,12 @@ the same notes at more length.
   models and stock, a card each: add a box clamp, a round post or one of
   the job's models, then set its size, where its middle stands against the
   stock or at a work coordinate, how high it stands and its clearance, or
-  click **Pick on the stock** and click where it goes. Each is drawn solid
-  in a colour of its own with its clearance outlined round it, in the setup
-  and in playback, with a *fixtures* box in the Show panel to hide them;
-  the card under the pointer lights its fixture. Adding, changing, copying
+  click **Pick on the stock** and click where it goes. Under an offset from
+  a side, words say where it puts the fixture's middle: outside the stock,
+  over it, or on its side. Each is drawn solid in a colour of its own with
+  its clearance outlined round it, in the setup and in playback, with a
+  *fixtures* box in the Show panel to hide them; the card under the pointer
+  lights its fixture in the amber of picked faces. Adding, changing, copying
   and removing a fixture are each one step to undo, named for it, and make
   the setup again.
 

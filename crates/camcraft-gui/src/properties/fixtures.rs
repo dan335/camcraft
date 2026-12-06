@@ -342,6 +342,12 @@ fn place_rows(
                 }
             }
         });
+        // What the offset's sign means, in words, under it.
+        if let Some(words) = side_words(place) {
+            ui.label("");
+            widgets::hint(ui, words).help(&topics::OFFSET);
+            ui.end_row();
+        }
     }
     ui.label("");
     let slot = Slot::PlaceFixture {
@@ -376,6 +382,22 @@ fn place_rows(
         }
     }
     ui.end_row();
+}
+
+/// Where an offset from a side of the stock puts the fixture's middle, in
+/// words: beyond that side, over the stock, or on the side itself. `None`
+/// for a place that is not measured from a side.
+fn side_words(p: &FixturePlace) -> Option<&'static str> {
+    let (FixturePlace::Min { offset } | FixturePlace::Max { offset }) = p else {
+        return None;
+    };
+    Some(if *offset > 0.0 {
+        "its middle outside the stock"
+    } else if *offset < 0.0 {
+        "its middle over the stock"
+    } else {
+        "its middle on the stock's side"
+    })
 }
 
 /// Where a box or a post stands along `axis`. A new choice keeps the number
