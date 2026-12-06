@@ -283,7 +283,9 @@ fn back_point(t: &Turn, q: DVec3) -> [f64; 3] {
 /// block's edge it may take out what the shape never had.
 fn over_the_block(s: &dyn Shape, t: &Turn, xy: DVec2) -> bool {
     let p = back_point(t, xy.extend(0.0));
-    (0..3).filter(|&i| i != t.axis[2]).all(|i| (0.0..=s.size()[i]).contains(&p[i]))
+    (0..3)
+        .filter(|&i| i != t.axis[2])
+        .all(|i| (0.0..=s.size()[i]).contains(&p[i]))
 }
 
 /// The exact material of the later column at `xy` of a fresh `[floor, top]`
@@ -315,7 +317,10 @@ fn the_24_turns_against_exact_intervals() {
     assert_eq!(turns.len(), 24);
     for t0 in turns {
         let lo = {
-            let (a, b) = (t0.apply(DVec3::ZERO), t0.apply(DVec3::from_array(Asym.size())));
+            let (a, b) = (
+                t0.apply(DVec3::ZERO),
+                t0.apply(DVec3::from_array(Asym.size())),
+            );
             a.min(b)
         };
         let t = Turn { shift: -lo, ..t0 };
@@ -355,7 +360,13 @@ fn never_less_material_than_exact() {
         let (before, blocks) = earlier(&shape, pitch);
         for off in [dvec2(0.11, 0.07), dvec2(0.5, 0.29), dvec2(0.2, 0.0)] {
             for t in [flip(off), side(off)] {
-                let (block, floor) = later_block(shape.size(), &Turn { shift: t.shift - off.extend(0.0), ..t });
+                let (block, floor) = later_block(
+                    shape.size(),
+                    &Turn {
+                        shift: t.shift - off.extend(0.0),
+                        ..t
+                    },
+                );
                 let fresh = Stock::from_boxes(&[block], floor, pitch * 1.3).unwrap();
                 let r = Removed {
                     after: &before,
@@ -372,7 +383,10 @@ fn never_less_material_than_exact() {
                         let c = column(&top, &d, ix, iy);
                         let e = exact(&shape, &t, xy, (floor, block.2));
                         let short = measure(&subtract(&e, &c));
-                        assert!(short <= 1.0e-9, "{shape:?} {t:?} at {xy}: carried {c:?}, exact {e:?}");
+                        assert!(
+                            short <= 1.0e-9,
+                            "{shape:?} {t:?} at {xy}: carried {c:?}, exact {e:?}"
+                        );
                     }
                 }
             }
@@ -472,7 +486,11 @@ fn equal_pitch_on_an_aligned_grid_is_bit_exact() {
             let c = column(&top, &d, ix, ny - 1 - iy);
             let want = 6.0 - h;
             let ulp = f64::from(narrow(want).next_up()) - f64::from(narrow(want));
-            assert!(c[0].0 <= want && want - c[0].0 <= ulp, "{} against {want}", c[0].0);
+            assert!(
+                c[0].0 <= want && want - c[0].0 <= ulp,
+                "{} against {want}",
+                c[0].0
+            );
         }
     }
 }
@@ -574,8 +592,16 @@ fn a_chain_of_three() {
             }
             let e = subtract(&[(0.0, size[0])], &tidy(gone));
             let c = column(&top, &d, ix, iy);
-            assert_eq!(measure(&subtract(&e, &c)), 0.0, "at {q}: {c:?} against {e:?}");
-            assert_eq!(measure(&subtract(&c, &dilate(&e, pitch))), 0.0, "at {q}: {c:?} against {e:?}");
+            assert_eq!(
+                measure(&subtract(&e, &c)),
+                0.0,
+                "at {q}: {c:?} against {e:?}"
+            );
+            assert_eq!(
+                measure(&subtract(&c, &dilate(&e, pitch))),
+                0.0,
+                "at {q}: {c:?} against {e:?}"
+            );
         }
     }
 }
@@ -724,7 +750,12 @@ fn a_real_cut(l: f64, t: f64) -> Vec<(Box<dyn SweptTool>, Vec<SimMove>)> {
     let mut p = Path::new(safe);
     for k in 1..=4 {
         let z = t - 0.5 - 6.0 * f64::from(k);
-        p.raster(dvec2(0.1 * l + 3.0, 0.1 * l + 3.0), dvec2(0.4 * l - 3.0, 0.35 * l - 3.0), 4.0, z);
+        p.raster(
+            dvec2(0.1 * l + 3.0, 0.1 * l + 3.0),
+            dvec2(0.4 * l - 3.0, 0.35 * l - 3.0),
+            4.0,
+            z,
+        );
     }
     let round = dvec2(0.7 * l, 0.25 * l);
     for k in 1..=5 {
@@ -741,14 +772,26 @@ fn a_real_cut(l: f64, t: f64) -> Vec<(Box<dyn SweptTool>, Vec<SimMove>)> {
         p.enter(dvec3(0.1 * l, y, t - 10.0));
         p.go(dvec3(0.5 * l, y, t - 10.0));
     }
-    let levels: Vec<f64> = (1..8).map(|k| t - t / 8.0 * f64::from(k)).chain([-0.5]).collect();
-    for c in [dvec2(0.15, 0.85), dvec2(0.85, 0.85), dvec2(0.15, 0.55), dvec2(0.45, 0.85)] {
+    let levels: Vec<f64> = (1..8)
+        .map(|k| t - t / 8.0 * f64::from(k))
+        .chain([-0.5])
+        .collect();
+    for c in [
+        dvec2(0.15, 0.85),
+        dvec2(0.85, 0.85),
+        dvec2(0.15, 0.55),
+        dvec2(0.45, 0.85),
+    ] {
         for &z in &levels {
             p.ring(c * l, 5.0, z, 48);
         }
     }
     for &z in &levels {
-        p.rect(dvec2(0.05 * l - 3.0, 0.05 * l - 3.0), dvec2(0.95 * l + 3.0, 0.95 * l + 3.0), z);
+        p.rect(
+            dvec2(0.05 * l - 3.0, 0.05 * l - 3.0),
+            dvec2(0.95 * l + 3.0, 0.95 * l + 3.0),
+            z,
+        );
     }
     out.push((Box::new(Flat(3.0)), p.moves));
     // A bowl 0.12 of the block across, finished with a 6 mm ball ring by ring.
@@ -807,6 +850,9 @@ fn carry_timed(name: &str, fresh: &Stock, r: &[Removed<'_>]) -> (UnderBuilder, D
     let offsets = built.offsets();
     let t_offsets = at.elapsed().as_secs_f64();
     let at = Instant::now();
+    let hybrid = built.hybrid();
+    let t_hybrid = at.elapsed().as_secs_f64();
+    let at = Instant::now();
     let top = top_stock(fresh, &built);
     let t_top = at.elapsed().as_secs_f64();
     let voided: usize = built
@@ -814,7 +860,10 @@ fn carry_timed(name: &str, fresh: &Stock, r: &[Removed<'_>]) -> (UnderBuilder, D
         .iter()
         .map(|r| {
             let mut last = None;
-            r.voids.iter().filter(|v| last.replace(v.ix) != Some(v.ix)).count()
+            r.voids
+                .iter()
+                .filter(|v| last.replace(v.ix) != Some(v.ix))
+                .count()
         })
         .sum();
     let raised = built
@@ -839,19 +888,32 @@ fn carry_timed(name: &str, fresh: &Stock, r: &[Removed<'_>]) -> (UnderBuilder, D
         100.0 * raised as f64 / cells as f64
     );
     eprintln!(
-        "  carry (rows built): {t_carry:.2} s; to Dense {t_dense:.2} s; to Offsets {t_offsets:.2} s; tops into a stock {t_top:.2} s"
+        "  carry (rows built): {t_carry:.2} s; to Dense {t_dense:.2} s; to Offsets {t_offsets:.2} s; to Hybrid {t_hybrid:.2} s; tops into a stock {t_top:.2} s"
     );
     eprintln!(
         "  Dense: {:.0} MB, {:.2} bytes a cell; Offsets: {}; the top field itself {:.0} MB",
         mb(dense.bytes()),
         dense.bytes() as f64 / cells as f64,
-        offsets.as_ref().map_or("too many bounds for u32 offsets".to_owned(), |o| format!(
-            "{:.0} MB, {:.2} bytes a cell",
-            mb(o.bytes()),
-            o.bytes() as f64 / cells as f64
-        )),
+        offsets
+            .as_ref()
+            .map_or("too many bounds for u32 offsets".to_owned(), |o| format!(
+                "{:.0} MB, {:.2} bytes a cell",
+                mb(o.bytes()),
+                o.bytes() as f64 / cells as f64
+            )),
         mb(4 * cells),
     );
+    eprintln!(
+        "  Hybrid: {}",
+        hybrid
+            .as_ref()
+            .map_or("too many ends for u32 offsets".to_owned(), |o| format!(
+                "{:.0} MB, {:.2} bytes a cell",
+                mb(o.bytes()),
+                o.bytes() as f64 / cells as f64
+            ))
+    );
+    drop((offsets, hybrid));
     drop(top);
     (built, dense)
 }
@@ -867,6 +929,7 @@ fn mirrored(
     t: &Turn,
     (earlier_floor, earlier_size): (f64, DVec2),
     top: f64,
+    slack: f64,
 ) -> Vec<f64> {
     use camcraft_geom::mesh::distance_to_segment;
     use rayon::prelude::*;
@@ -907,7 +970,9 @@ fn mirrored(
                 .for_each(|(iy, row)| {
                     for ix in x0..=x1 {
                         let q = origin + dvec2(ix as f64 * pitch, iy as f64 * pitch);
-                        let Some(h) = tool.height_at(distance_to_segment(q, a2, b2)) else {
+                        let Some(h) =
+                            tool.height_at((distance_to_segment(q, a2, b2) + slack).max(0.0))
+                        else {
                             continue;
                         };
                         if !over(q) {
@@ -924,32 +989,58 @@ fn mirrored(
     bottom
 }
 
-/// Compare the carried flip with the yardstick, column by column: the
-/// carried bottom less the yardstick's (above 0: the carry reads less
-/// material), and the volume between.
-fn against_yardstick(name: &str, top: &Stock, d: &Dense, yard: &[f64], ceiling: f64) {
+/// The yardstick three ways: as the tool is, and with every distance from
+/// the tool's axis a nanometre longer and a nanometre shorter, so that a cell
+/// on the rim of a cut is left out by the one and taken by the other.
+fn yardsticks(fresh: &Stock, l: f64, t: f64, turn: &Turn) -> [Vec<f64>; 3] {
+    let cuts = a_real_cut(l, t);
+    [0.0, 1.0e-6, -1.0e-6].map(|slack| mirrored(fresh, &cuts, turn, (0.0, dvec2(l, l)), t, slack))
+}
+
+/// Compare the carried flip with the yardstick, column by column: how many
+/// differ by more than a ten-thousandth of a millimetre, the carried bottom
+/// against the yardstick's (over it: the carry reads less material); how
+/// many fall outside what the yardstick makes of a cell on the rim of a cut
+/// either way; and the volume between.
+fn against_yardstick(
+    name: &str,
+    top: &Stock,
+    d: &Dense,
+    [yard, strict, generous]: &[Vec<f64>; 3],
+    ceiling: f64,
+) {
     let f = top.field();
     let (nx, ny) = (f.nx(), f.ny());
     let cell = f.pitch() * f.pitch();
+    let tol = 1.0e-4;
     let (mut worst_more, mut worst_less, mut volume, mut differ) = (0.0_f64, 0.0_f64, 0.0, 0_u64);
+    let (mut outside, mut worst_outside, mut less_outside) = (0_u64, 0.0_f64, 0.0_f64);
     let mut exact_volume = 0.0;
     for iy in 0..ny {
         for ix in 0..nx {
+            let i = (iy * nx + ix) as usize;
             let c = column(top, d, ix, iy);
             let carried = c.first().map_or(ceiling, |p| p.0);
-            let y = yard[(iy * nx + ix) as usize];
+            let y = yard[i];
             let diff = carried - y;
-            if diff != 0.0 {
+            if diff.abs() > tol {
                 differ += 1;
             }
             worst_less = worst_less.max(diff);
             worst_more = worst_more.max(-diff);
+            let (lo, hi) = (strict[i].min(generous[i]), strict[i].max(generous[i]));
+            let out = (lo - carried).max(carried - hi);
+            if out > tol {
+                outside += 1;
+                worst_outside = worst_outside.max(out);
+                less_outside = less_outside.max(carried - hi);
+            }
             volume += (y - carried) * cell;
             exact_volume += (ceiling - y) * cell;
         }
     }
     eprintln!(
-        "{name}: {differ} of {} columns differ; carried bottom under the yardstick's by at most {worst_more:.6} mm (more material), over it by at most {worst_less:.6} mm (less material); volume carried less yardstick {volume:.3} mm3 of {exact_volume:.0} mm3 ({:.5} %)",
+        "{name}: {differ} of {} columns differ by over {tol} mm; carried bottom under the yardstick's by at most {worst_more:.6} mm (more material), over it by at most {worst_less:.6} mm (less material); {outside} columns outside the yardstick's rim either way, by at most {worst_outside:.6} mm (on the side of less material at most {less_outside:.6} mm); volume carried less yardstick {volume:.3} mm3 of {exact_volume:.0} mm3 ({:.5} %)",
         u64::from(nx) * u64::from(ny),
         100.0 * volume / exact_volume
     );
@@ -994,8 +1085,11 @@ fn at_the_cap() {
     let top = top_stock(&fresh, &built);
     drop(built);
     let at = Instant::now();
-    let yard = mirrored(&fresh, &a_real_cut(l, t), &flip, (0.0, dvec2(l, l)), t);
-    eprintln!("yardstick cut in {:.1} s", at.elapsed().as_secs_f64());
+    let yard = yardsticks(&fresh, l, t, &flip);
+    eprintln!(
+        "yardstick cut three ways in {:.1} s",
+        at.elapsed().as_secs_f64()
+    );
     against_yardstick("flip at 0.05 mm, aligned", &top, &dense, &yard, t);
     drop((top, dense, yard, fresh));
     // Stood on its end: the later X along the earlier −Y, the later Y up
@@ -1037,7 +1131,10 @@ fn distance_to_material(s: &dyn Shape, p: [f64; 3], most: f64) -> f64 {
     let has = |d: f64| {
         let lo = dvec2((p[0] - d).max(0.0), (p[1] - d).max(0.0));
         let hi = dvec2((p[0] + d).min(size[0]), (p[1] + d).min(size[1]));
-        lo.x <= hi.x && lo.y <= hi.y && (0.0..=size[2]).contains(&p[2]) && s.max_over(lo, hi) >= p[2]
+        lo.x <= hi.x
+            && lo.y <= hi.y
+            && (0.0..=size[2]).contains(&p[2])
+            && s.max_over(lo, hi) >= p[2]
     };
     if has(0.0) {
         return 0.0;
@@ -1066,7 +1163,13 @@ fn precision_on_analytic_shapes() {
             let (before, blocks) = earlier(&shape, pitch);
             for (aligned, off) in [(true, DVec2::ZERO), (false, dvec2(0.37, 0.61) * pitch)] {
                 for (kind, t) in [("flip", flip(off)), ("side", side(off))] {
-                    let (block, floor) = later_block(shape.size(), &Turn { shift: t.shift - off.extend(0.0), ..t });
+                    let (block, floor) = later_block(
+                        shape.size(),
+                        &Turn {
+                            shift: t.shift - off.extend(0.0),
+                            ..t
+                        },
+                    );
                     let fresh = Stock::from_boxes(&[block], floor, pitch).unwrap();
                     let r = [Removed {
                         after: &before,
@@ -1099,7 +1202,10 @@ fn precision_on_analytic_shapes() {
                                 over_cols += 1;
                             }
                             if kind == "flip" {
-                                let (cb, eb) = (c.first().map_or(block.2, |p| p.0), e.first().map_or(block.2, |p| p.0));
+                                let (cb, eb) = (
+                                    c.first().map_or(block.2, |p| p.0),
+                                    e.first().map_or(block.2, |p| p.0),
+                                );
                                 height = height.max((cb - eb).abs());
                             }
                             for &(a, b) in &extra {
@@ -1107,7 +1213,11 @@ fn precision_on_analytic_shapes() {
                                 for k in 0..=8 {
                                     let z = a + (b - a) * f64::from(k) / 8.0;
                                     let p = back_point(&t, xy.extend(z));
-                                    over_across = over_across.max(distance_to_material(&shape, p, 4.0 * pitch));
+                                    over_across = over_across.max(distance_to_material(
+                                        &shape,
+                                        p,
+                                        4.0 * pitch,
+                                    ));
                                 }
                             }
                             dv += (measure(&c) - measure(&e)) * cell;
@@ -1119,7 +1229,11 @@ fn precision_on_analytic_shapes() {
                         if aligned { "aligned" } else { "shifted" },
                         over_along / pitch,
                         over_across / pitch,
-                        if kind == "flip" { format!("; worst height difference {height:.4} mm") } else { String::new() },
+                        if kind == "flip" {
+                            format!("; worst height difference {height:.4} mm")
+                        } else {
+                            String::new()
+                        },
                         100.0 * dv / v
                     );
                 }
@@ -1138,7 +1252,11 @@ fn flip_against_the_mirrored_cut() {
     let (before, blocks) = cut_block(l, t, pitch);
     for (name, off, later_pitch) in [
         ("aligned", DVec2::ZERO, pitch),
-        ("shifted 0.37, 0.61 of a cell", dvec2(0.37, 0.61) * pitch, pitch),
+        (
+            "shifted 0.37, 0.61 of a cell",
+            dvec2(0.37, 0.61) * pitch,
+            pitch,
+        ),
         ("at 0.13 mm", DVec2::ZERO, 0.13),
     ] {
         let flip = Turn {
@@ -1146,7 +1264,13 @@ fn flip_against_the_mirrored_cut() {
             sign: [1.0, -1.0, -1.0],
             shift: dvec3(off.x, l + off.y, t),
         };
-        let (block, floor) = later_block([l, l, t], &Turn { shift: flip.shift - off.extend(0.0), ..flip });
+        let (block, floor) = later_block(
+            [l, l, t],
+            &Turn {
+                shift: flip.shift - off.extend(0.0),
+                ..flip
+            },
+        );
         let fresh = Stock::from_boxes(&[block], floor, later_pitch).unwrap();
         let r = [Removed {
             after: &before,
@@ -1154,7 +1278,13 @@ fn flip_against_the_mirrored_cut() {
             turn: flip,
         }];
         let (top, d) = carried(&fresh, &r);
-        let yard = mirrored(&fresh, &a_real_cut(l, t), &flip, (0.0, dvec2(l, l)), t);
-        against_yardstick(&format!("flip of the 100 mm block, {name}"), &top, &d, &yard, t);
+        let yard = yardsticks(&fresh, l, t, &flip);
+        against_yardstick(
+            &format!("flip of the 100 mm block, {name}"),
+            &top,
+            &d,
+            &yard,
+            t,
+        );
     }
 }

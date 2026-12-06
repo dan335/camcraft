@@ -112,7 +112,7 @@ mod tests {
     use glam::{dvec2, dvec3};
 
     use super::*;
-    use crate::stock::under::{Dense, RowBuilder, Solid, UnderBuilder};
+    use crate::stock::under::{RowBuilder, Solid, UnderBuilder};
 
     struct Flat(f64);
     impl SweptTool for Flat {
@@ -142,7 +142,11 @@ mod tests {
             let mut y = 0.0;
             let mut forward = true;
             while y <= size {
-                let (a, b) = if forward { (-5.0, size + 5.0) } else { (size + 5.0, -5.0) };
+                let (a, b) = if forward {
+                    (-5.0, size + 5.0)
+                } else {
+                    (size + 5.0, -5.0)
+                };
                 out.push((dvec3(a, y, z), dvec3(b, y, z)));
                 forward = !forward;
                 y += step;
@@ -190,6 +194,9 @@ mod tests {
         assert_eq!(s.field.get(3, 0), Some(2.0));
     }
 
+    /// A way to cut the grid, to time.
+    type Run<'a> = Box<dyn Fn() -> Stock + 'a>;
+
     /// Seconds each round of `run` took, `rounds` times, best first.
     fn times(mut run: impl FnMut() -> Stock, rounds: usize) -> Vec<f64> {
         let mut t: Vec<f64> = (0..rounds)
@@ -227,37 +234,57 @@ mod tests {
             flat.len(),
             ball.len()
         );
-        let flat_under = Dense::flat(nx, ny, 1.0);
-        // Every column with a void from 13 to 17: the first pass cuts into it.
+        // Each column of the grid with what `void` takes out of it, or with
+        // its bottom raised to 1 when it takes nothing.
         let tops = vec![narrow(top); nx as usize];
-        let mut b = UnderBuilder {
-            nx,
-            floor: 0.0,
-            rows: (0..ny).map(|_| RowBuilder::solid(&tops, 0.0)).collect(),
-        };
-        for r in &mut b.rows {
-            for ix in 0..nx {
-                r.remove(ix, 13.0, 17.0);
-            }
-        }
-        let voided = b.dense();
-        let voided_offsets = b.offsets().unwrap();
-        let flat_offsets = {
-            let mut b = b.clone();
+        let beneath = |void: Option<(f32, f32)>| {
+            let mut b = UnderBuilder {
+                nx,
+                floor: 0.0,
+                rows: (0..ny).map(|_| RowBuilder::solid(&tops, 0.0)).collect(),
+            };
             for r in &mut b.rows {
-                r.voids.clear();
-                r.bottom.iter_mut().for_each(|v| *v = 1.0);
+                for ix in 0..nx {
+                    match void {
+                        Some((lo, hi)) => r.remove(ix, lo, hi),
+                        None => r.remove(ix, -1.0, 1.0),
+                    }
+                }
             }
-            b.offsets().unwrap()
+            b
         };
-        eprintln!(
-            "beneath: flat {} MB, voided {} MB ({} voids); offsets flat {} MB, voided {} MB",
-            flat_under.bytes() / 1_000_000,
-            voided.bytes() / 1_000_000,
-            voided.voids(),
-            flat_offsets.bytes() / 1_000_000,
-            voided_offsets.bytes() / 1_000_000,
+        // A bottom only; a void under every cut (the same work as with none,
+        // every lookup walking a void); a void from 13 to 17 that the second
+        // pass cuts into, so that the top falls to 13 and the ball after it
+        // finds less to cut.
+        let (flat_b, under_b, into_b) = (
+            beneath(None),
+            beneath(Some((5.0, 8.0))),
+            beneath(Some((13.0, 17.0))),
         );
+        let dense = [flat_b.dense(), under_b.dense(), into_b.dense()];
+        let offsets = [
+            flat_b.offsets().unwrap(),
+            under_b.offsets().unwrap(),
+            into_b.offsets().unwrap(),
+        ];
+        let hybrid = [
+            flat_b.hybrid().unwrap(),
+            under_b.hybrid().unwrap(),
+            into_b.hybrid().unwrap(),
+        ];
+        drop((flat_b, under_b, into_b));
+        for (i, case) in ["a bottom only", "a void in every column"]
+            .into_iter()
+            .enumerate()
+        {
+            eprintln!(
+                "beneath, {case}: Dense {} MB, Offsets {} MB, Hybrid {} MB",
+                dense[i].bytes() / 1_000_000,
+                offsets[i].bytes() / 1_000_000,
+                hybrid[i].bytes() / 1_000_000,
+            );
+        }
         let today = || {
             let mut s = base.clone();
             for &(a, b) in &flat {
@@ -290,17 +317,35 @@ mod tests {
         assert_eq!(today(), trial(&base, &flat, &ball, &Solid));
         let rounds = 7;
         // Interleaved, so whatever else the machine does falls on all alike.
-        let mut all: Vec<(&str, Vec<f64>)> = Vec::new();
+        let mut all: Vec<(String, Vec<f64>)> = Vec::new();
         for _ in 0..rounds {
-            let runs: [(&str, Box<dyn Fn() -> Stock>); 7] = [
-                ("today", Box::new(today)),
-                ("today again", Box::new(today)),
-                ("trial, Solid", Box::new(|| trial(&base, &flat, &ball, &Solid))),
-                ("trial, Dense flat", Box::new(|| trial(&base, &flat, &ball, &flat_under))),
-                ("trial, Dense voided", Box::new(|| trial(&base, &flat, &ball, &voided))),
-                ("trial, Offsets flat", Box::new(|| trial(&base, &flat, &ball, &flat_offsets))),
-                ("trial, Offsets voided", Box::new(|| trial(&base, &flat, &ball, &voided_offsets))),
+            let mut runs: Vec<(String, Run<'_>)> = vec![
+                ("today".into(), Box::new(today)),
+                ("today again".into(), Box::new(today)),
+                (
+                    "trial, Solid".into(),
+                    Box::new(|| trial(&base, &flat, &ball, &Solid)),
+                ),
             ];
+            let (b0, f0, b1) = (&base, &flat, &ball);
+            for (i, case) in ["bottom only", "void under the cut", "void cut into"]
+                .into_iter()
+                .enumerate()
+            {
+                let (d, o, h) = (&dense[i], &offsets[i], &hybrid[i]);
+                runs.push((
+                    format!("Dense, {case}"),
+                    Box::new(move || trial(b0, f0, b1, d)),
+                ));
+                runs.push((
+                    format!("Offsets, {case}"),
+                    Box::new(move || trial(b0, f0, b1, o)),
+                ));
+                runs.push((
+                    format!("Hybrid, {case}"),
+                    Box::new(move || trial(b0, f0, b1, h)),
+                ));
+            }
             for (name, run) in runs {
                 let t = times(run, 1)[0];
                 match all.iter_mut().find(|(n, _)| *n == name) {
@@ -312,7 +357,7 @@ mod tests {
         for (name, mut t) in all {
             t.sort_by(f64::total_cmp);
             eprintln!(
-                "{name:24} best {:.3} s, median {:.3} s, worst {:.3} s",
+                "{name:32} best {:.3} s, median {:.3} s, worst {:.3} s",
                 t[0],
                 t[t.len() / 2],
                 t[t.len() - 1]

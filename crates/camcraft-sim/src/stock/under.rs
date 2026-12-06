@@ -97,7 +97,11 @@ impl RowBuilder {
     /// The voids of column `ix`, as places in [`RowBuilder::voids`].
     fn column(&self, ix: u32) -> Range<usize> {
         let a = self.voids.partition_point(|v| v.ix < ix);
-        let b = a + self.voids.get(a..).unwrap_or_default().partition_point(|v| v.ix == ix);
+        let b = a + self
+            .voids
+            .get(a..)
+            .unwrap_or_default()
+            .partition_point(|v| v.ix == ix);
         a..b
     }
 
@@ -146,7 +150,11 @@ impl RowBuilder {
         let new: Vec<Void> = pieces
             .windows(2)
             .filter_map(|w| match w {
-                [a, b] => Some(Void { ix, lo: a.1, hi: b.0 }),
+                [a, b] => Some(Void {
+                    ix,
+                    lo: a.1,
+                    hi: b.0,
+                }),
                 _ => None,
             })
             .collect();
@@ -267,23 +275,14 @@ pub(crate) struct Dense {
 }
 
 impl Dense {
-    /// Bottom only, the same everywhere: the layout's cost with no voids.
-    pub(crate) fn flat(nx: u32, ny: u32, bottom: f32) -> Self {
-        let cells = nx as usize * ny as usize;
-        Self {
-            nx,
-            bottom: vec![bottom; cells],
-            voided: vec![0; cells.div_ceil(64)],
-            row_start: vec![0; ny as usize + 1],
-            voids: Vec::new(),
-        }
-    }
-
     /// The bottom of column `(ix, iy)` and its voids, rising.
     fn column(&self, ix: u32, iy: u32) -> Option<(f32, &[Void])> {
         let i = iy as usize * self.nx as usize + ix as usize;
         let bottom = *self.bottom.get(i)?;
-        let voided = self.voided.get(i >> 6).is_some_and(|w| (w >> (i & 63)) & 1 == 1);
+        let voided = self
+            .voided
+            .get(i >> 6)
+            .is_some_and(|w| (w >> (i & 63)) & 1 == 1);
         if !voided {
             return Some((bottom, &[]));
         }
@@ -373,14 +372,12 @@ impl Offsets {
         if z < bottom {
             return None;
         }
-        for v in voids.chunks_exact(2) {
-            if let [lo, hi] = *v {
-                if z <= lo {
-                    return Some(z);
-                }
-                if z < hi {
-                    return Some(lo);
-                }
+        for &[lo, hi] in voids.as_chunks::<2>().0 {
+            if z <= lo {
+                return Some(z);
+            }
+            if z < hi {
+                return Some(lo);
             }
         }
         Some(z)
@@ -389,11 +386,10 @@ impl Offsets {
     /// As [`Dense::material`].
     pub(crate) fn material(&self, ix: u32, iy: u32, top: f32) -> impl Iterator<Item = (f32, f32)> {
         let bounds = self.column(ix, iy).unwrap_or_default();
-        let (bottom, voids) = bounds.split_first().map_or((self.floor, &[][..]), |(b, v)| (*b, v));
-        let pairs = voids.chunks_exact(2).filter_map(|v| match *v {
-            [lo, hi] => Some((lo, hi)),
-            _ => None,
-        });
+        let (bottom, voids) = bounds
+            .split_first()
+            .map_or((self.floor, &[][..]), |(b, v)| (*b, v));
+        let pairs = voids.as_chunks::<2>().0.iter().map(|&[lo, hi]| (lo, hi));
         material(bottom, pairs, top)
     }
 
@@ -404,6 +400,108 @@ impl Offsets {
 }
 
 impl Beneath for Offsets {
+    #[inline]
+    fn snap(&self, ix: u32, iy: u32, z: f32, floor: f32) -> f32 {
+        self.top_at_or_below(ix, iy, z).unwrap_or(floor)
+    }
+}
+
+/// What is beneath, a third layout tried after the first two were measured:
+/// a bottom for every column, as [`Dense`]; and, only where some column has
+/// voids, for each column an offset into one array of its voids' ends, as
+/// [`Offsets`].
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Hybrid {
+    nx: u32,
+    bottom: Vec<f32>,
+    /// Where each column's voids start in `ends`, and where the last one's
+    /// end; none when no column has voids.
+    start: Option<Vec<u32>>,
+    /// Each void's two ends, column by column, rising.
+    ends: Vec<f32>,
+}
+
+impl UnderBuilder {
+    /// What is beneath, laid out as [`Hybrid`], or `None` when it holds more
+    /// ends than a `u32` counts.
+    pub(crate) fn hybrid(&self) -> Option<Hybrid> {
+        let cells = self.rows.len() * self.nx as usize;
+        let mut bottom = Vec::with_capacity(cells);
+        for r in &self.rows {
+            bottom.extend_from_slice(&r.bottom);
+        }
+        let any = self.rows.iter().any(|r| !r.voids.is_empty());
+        let mut ends = Vec::new();
+        let start = if any {
+            let mut start = Vec::with_capacity(cells + 1);
+            for r in &self.rows {
+                let mut v = r.voids.iter().peekable();
+                for ix in 0..self.nx {
+                    start.push(u32::try_from(ends.len()).ok()?);
+                    while let Some(void) = v.next_if(|void| void.ix == ix) {
+                        ends.push(void.lo);
+                        ends.push(void.hi);
+                    }
+                }
+            }
+            start.push(u32::try_from(ends.len()).ok()?);
+            Some(start)
+        } else {
+            None
+        };
+        Some(Hybrid {
+            nx: self.nx,
+            bottom,
+            start,
+            ends,
+        })
+    }
+}
+
+impl Hybrid {
+    /// The bottom of column `(ix, iy)` and its voids' ends.
+    fn column(&self, ix: u32, iy: u32) -> Option<(f32, &[f32])> {
+        let i = iy as usize * self.nx as usize + ix as usize;
+        let bottom = *self.bottom.get(i)?;
+        let Some(start) = &self.start else {
+            return Some((bottom, &[]));
+        };
+        let (a, b) = (*start.get(i)?, *start.get(i + 1)?);
+        Some((bottom, self.ends.get(a as usize..b as usize)?))
+    }
+
+    /// As [`Dense::top_at_or_below`].
+    pub(crate) fn top_at_or_below(&self, ix: u32, iy: u32, z: f32) -> Option<f32> {
+        let (bottom, ends) = self.column(ix, iy)?;
+        if z < bottom {
+            return None;
+        }
+        for &[lo, hi] in ends.as_chunks::<2>().0 {
+            if z <= lo {
+                return Some(z);
+            }
+            if z < hi {
+                return Some(lo);
+            }
+        }
+        Some(z)
+    }
+
+    /// As [`Dense::material`].
+    pub(crate) fn material(&self, ix: u32, iy: u32, top: f32) -> impl Iterator<Item = (f32, f32)> {
+        let (bottom, ends) = self.column(ix, iy).unwrap_or((f32::INFINITY, &[]));
+        let pairs = ends.as_chunks::<2>().0.iter().map(|&[lo, hi]| (lo, hi));
+        material(bottom, pairs, top)
+    }
+
+    /// Bytes it holds.
+    pub(crate) fn bytes(&self) -> usize {
+        size_of::<f32>() * (self.bottom.len() + self.ends.len())
+            + size_of::<u32>() * self.start.as_ref().map_or(0, Vec::len)
+    }
+}
+
+impl Beneath for Hybrid {
     #[inline]
     fn snap(&self, ix: u32, iy: u32, z: f32, floor: f32) -> f32 {
         self.top_at_or_below(ix, iy, z).unwrap_or(floor)

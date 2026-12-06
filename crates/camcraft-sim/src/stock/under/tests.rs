@@ -23,15 +23,27 @@ fn removing_makes_voids_and_bottoms() {
     assert_eq!(
         r.voids,
         [
-            Void { ix: 1, lo: 2.0, hi: 4.0 },
-            Void { ix: 1, lo: 6.0, hi: 8.0 }
+            Void {
+                ix: 1,
+                lo: 2.0,
+                hi: 4.0
+            },
+            Void {
+                ix: 1,
+                lo: 6.0,
+                hi: 8.0
+            }
         ]
     );
     let d = b.dense();
     let o = b.offsets().unwrap();
+    let h = b.hybrid().unwrap();
     for ix in 0..3 {
-        let a: Vec<_> = d.material(ix, 0, 10.0).collect();
-        assert_eq!(a, o.material(ix, 0, 10.0).collect::<Vec<_>>());
+        for top in [10.0, 7.0, 5.0, 3.0, 0.0] {
+            let a: Vec<_> = d.material(ix, 0, top).collect();
+            assert_eq!(a, o.material(ix, 0, top).collect::<Vec<_>>());
+            assert_eq!(a, h.material(ix, 0, top).collect::<Vec<_>>());
+        }
     }
     assert_eq!(
         d.material(1, 0, 10.0).collect::<Vec<_>>(),
@@ -50,7 +62,14 @@ fn removing_through_the_top_lowers_it_and_merges_nothing_twice() {
     // From 7 up: the top drops to the top of the material under the cut.
     b.remove(1, 0, 7.0, 11.0);
     assert_eq!(b.rows[0].top[1], 6.0);
-    assert_eq!(b.rows[0].voids, [Void { ix: 1, lo: 2.0, hi: 4.0 }]);
+    assert_eq!(
+        b.rows[0].voids,
+        [Void {
+            ix: 1,
+            lo: 2.0,
+            hi: 4.0
+        }]
+    );
     // Bridging the last void and the bottom empties the column.
     b.remove(1, 0, -1.0, 6.5);
     assert_eq!((b.rows[0].top[1], b.rows[0].bottom[1]), (0.0, 0.0));
@@ -64,6 +83,7 @@ fn the_top_snaps_through_a_void() {
     let b = row();
     let d = b.dense();
     let o = b.offsets().unwrap();
+    let h = b.hybrid().unwrap();
     for (z, want) in [
         (9.0, Some(9.0)),
         (8.0, Some(8.0)),
@@ -76,7 +96,9 @@ fn the_top_snaps_through_a_void() {
     ] {
         assert_eq!(d.top_at_or_below(1, 0, z), want, "{z}");
         assert_eq!(o.top_at_or_below(1, 0, z), want, "{z}");
+        assert_eq!(h.top_at_or_below(1, 0, z), want, "{z}");
     }
+    assert_eq!(h.top_at_or_below(2, 0, 4.0), None);
     assert_eq!(d.top_at_or_below(2, 0, 4.0), None);
     assert_eq!(o.top_at_or_below(2, 0, 4.0), None);
     assert_eq!(d.snap(2, 0, 4.0, 0.0), 0.0);
@@ -105,4 +127,10 @@ fn the_layouts_say_what_they_hold() {
     // Four offsets; the middle column's bottom and four ends, the last
     // column's bottom.
     assert_eq!(b.offsets().unwrap().bytes(), 4 * 4 + 6 * 4);
+    // Three bottoms, four offsets, four ends.
+    assert_eq!(b.hybrid().unwrap().bytes(), 3 * 4 + 4 * 4 + 4 * 4);
+    // With no voids, the bottoms alone.
+    let mut flat = b.clone();
+    flat.rows[0].voids.clear();
+    assert_eq!(flat.hybrid().unwrap().bytes(), 3 * 4);
 }

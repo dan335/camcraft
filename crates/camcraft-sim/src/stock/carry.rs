@@ -91,7 +91,11 @@ impl Turn {
                 _ => return false,
             }
         }
-        if self.sign.iter().any(|s| s.abs() != 1.0) {
+        if self
+            .sign
+            .iter()
+            .any(|s| s.abs().to_bits() != 1.0_f64.to_bits())
+        {
             return false;
         }
         // The permutation's parity times the signs.
@@ -106,7 +110,8 @@ impl Turn {
         let p = p.to_array();
         DVec3::from_array([0, 1, 2].map(|i| {
             let (a, s) = self.at(i);
-            s * p.get(a).copied().unwrap_or(0.0) + self.shift.to_array().get(i).copied().unwrap_or(0.0)
+            s * p.get(a).copied().unwrap_or(0.0)
+                + self.shift.to_array().get(i).copied().unwrap_or(0.0)
         }))
     }
 
@@ -204,7 +209,9 @@ impl<'a> Earlier<'a> {
             .filter(|(lo, hi, _)| (lo[0]..=hi[0]).contains(&ix) && (lo[1]..=hi[1]).contains(&iy))
             .map(|b| b.2)
             .reduce(f32::max)?;
-        let h = *self.data.get(iy as usize * self.n[0] as usize + ix as usize)?;
+        let h = *self
+            .data
+            .get(iy as usize * self.n[0] as usize + ix as usize)?;
         (h < top).then_some((h, top))
     }
 
@@ -253,6 +260,10 @@ struct Later {
 }
 
 impl Later {
+    fn count(&self, axis: usize) -> u32 {
+        self.n.get(axis).copied().unwrap_or(0)
+    }
+
     fn at(&self, axis: usize, k: u32) -> f64 {
         self.origin.get(axis).copied().unwrap_or(0.0) + f64::from(k) * self.pitch
     }
@@ -274,25 +285,29 @@ fn side(r: &Removed<'_>, e: &Earlier<'_>, later: Later) -> Side {
     let t = r.turn;
     // The earlier axis that runs along the later columns, and which later axis
     // (X or Y) is the earlier height; the other is the earlier row.
-    let along = t.axis[2];
-    let iz = if t.axis[0] == 2 { 0 } else { 1 };
+    let along = t.at(2).0;
+    let iz = if t.at(0).0 == 2 { 0 } else { 1 };
     let iu = 1 - iz;
-    let across = t.axis[iu];
-    let nz = later.n[iz];
+    let across = t.at(iu).0;
+    let nz = later.count(iz);
     // The earlier height of each later column of a line, rising; and which
     // column each is.
     let mut heights: Vec<(f64, u32)> = (0..nz).map(|j| (t.back(iz, later.at(iz, j)), j)).collect();
     heights.sort_by(|a, b| a.0.total_cmp(&b.0));
     let zs: Vec<f64> = heights.iter().map(|h| h.0).collect();
     let column: Vec<u32> = heights.iter().map(|h| h.1).collect();
-    let n_along = e.n[along];
+    let n_along = e.n.get(along).copied().unwrap_or(0);
     let line = |g: u32| -> Vec<(u32, f32, f32)> {
         let mut out = Vec::new();
         let Some(rows) = e.nodes(across, t.back(iu, later.at(iu, g))) else {
             return out;
         };
         let node = |k: u32, row: u32| {
-            if along == 0 { e.removed(k, row) } else { e.removed(row, k) }
+            if along == 0 {
+                e.removed(k, row)
+            } else {
+                e.removed(row, k)
+            }
         };
         // First rank whose height is over `v`, walked from where it was.
         let walk = |mut i: usize, v: f32| {
@@ -314,7 +329,10 @@ fn side(r: &Removed<'_>, e: &Earlier<'_>, later: Later) -> Side {
             };
             let first = std::mem::replace(s, u32::MAX);
             if first < last {
-                let (p, q) = (t.forth(2, e.at(along, first)), t.forth(2, e.at(along, last)));
+                let (p, q) = (
+                    t.forth(2, e.at(along, first)),
+                    t.forth(2, e.at(along, last)),
+                );
                 let (lo, hi) = (up(p.min(q)), down(p.max(q)));
                 if lo < hi
                     && let Some(&j) = column.get(rank)
@@ -366,7 +384,7 @@ fn side(r: &Removed<'_>, e: &Earlier<'_>, later: Later) -> Side {
     };
     Side {
         line_axis: iu,
-        lines: (0..later.n[iu]).into_par_iter().map(line).collect(),
+        lines: (0..later.count(iu)).into_par_iter().map(line).collect(),
     }
 }
 
@@ -401,10 +419,10 @@ pub(crate) fn carry(fresh: &Stock, removed: &[Removed<'_>]) -> Option<UnderBuild
         }
         let e = Earlier::new(r);
         let t = r.turn;
-        readers.push(if t.axis[2] == 2 {
+        readers.push(if t.at(2).0 == 2 {
             let table = |i: usize| -> Vec<Option<(u32, u32)>> {
-                (0..later.n[i])
-                    .map(|k| e.nodes(t.axis[i], t.back(i, later.at(i, k))))
+                (0..later.count(i))
+                    .map(|k| e.nodes(t.at(i).0, t.back(i, later.at(i, k))))
                     .collect()
             };
             let (xs, ys) = (table(0), table(1));
@@ -431,7 +449,8 @@ pub(crate) fn carry(fresh: &Stock, removed: &[Removed<'_>]) -> Option<UnderBuild
                         };
                         let (ex, ey) = if turn.axis[0] == 0 { (x, *y) } else { (*y, x) };
                         if let Some((h, top)) = e.removed_by_all(ex, ey) {
-                            let (p, q) = (turn.forth(2, f64::from(h)), turn.forth(2, f64::from(top)));
+                            let (p, q) =
+                                (turn.forth(2, f64::from(h)), turn.forth(2, f64::from(top)));
                             b.remove(ix, up(p.min(q)), down(p.max(q)));
                         }
                     }
@@ -439,13 +458,19 @@ pub(crate) fn carry(fresh: &Stock, removed: &[Removed<'_>]) -> Option<UnderBuild
                 Reader::Side(s) => {
                     if s.line_axis == 1 {
                         // The row is one line: its removals in column order.
-                        for &(ix, lo, hi) in s.lines.get(iy as usize).map_or(&[][..], Vec::as_slice) {
+                        for &(ix, lo, hi) in s.lines.get(iy as usize).map_or(&[][..], Vec::as_slice)
+                        {
                             b.remove(ix, lo, hi);
                         }
                     } else {
                         for (ix, line) in (0..).zip(&s.lines) {
                             let first = line.partition_point(|v| v.0 < iy);
-                            for &(_, lo, hi) in line.get(first..).unwrap_or_default().iter().take_while(|v| v.0 == iy) {
+                            for &(_, lo, hi) in line
+                                .get(first..)
+                                .unwrap_or_default()
+                                .iter()
+                                .take_while(|v| v.0 == iy)
+                            {
                                 b.remove(ix, lo, hi);
                             }
                         }
@@ -481,6 +506,7 @@ pub(crate) fn top_stock(fresh: &Stock, built: &UnderBuilder) -> Stock {
     clippy::indexing_slicing,
     clippy::cast_possible_truncation,
     clippy::cast_precision_loss,
-    clippy::cast_sign_loss
+    clippy::cast_sign_loss,
+    clippy::needless_range_loop
 )]
 mod tests;
