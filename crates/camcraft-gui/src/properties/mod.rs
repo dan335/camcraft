@@ -16,6 +16,7 @@
 //! view for it ([`crate::picking::slots`]), and lists what is picked as the engine
 //! will find it, so a pick that is gone says so here first.
 
+mod fixtures;
 mod material;
 mod operation;
 mod output;
@@ -107,6 +108,9 @@ pub struct Panel {
     /// The model whose every copy the view lights: a sheet's part under the
     /// pointer in its panel, or chosen there.
     pub lit: Option<String>,
+    /// The fixture of the setup showing that the view lights: the one whose
+    /// card is under the pointer, or holds the field being edited.
+    pub fixture: Option<String>,
 }
 
 /// The panel for `doc`'s selection; its tools and machines follow
@@ -121,6 +125,7 @@ pub fn show(
     let mut actions = Vec::new();
     let mut operation_tab = None;
     let mut lit = None;
+    let mut fixture = None;
     // Deleting a variable formulas read waits on an answer.
     variables::asking(ui.ctx(), doc);
     // A name being typed when something else was chosen: its field will not be
@@ -186,7 +191,7 @@ pub fn show(
                 doc.add_setup();
             }
         }
-        Selection::Setup(name) => setup::show(ui, doc, m, &name, picks, &mut actions),
+        Selection::Setup(name) => fixture = setup::show(ui, doc, m, &name, picks, &mut actions),
         Selection::Operation(setup, index) => {
             operation_tab = operation::show(
                 ui,
@@ -230,6 +235,7 @@ pub fn show(
         actions,
         operation_tab,
         lit,
+        fixture,
     }
 }
 

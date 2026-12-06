@@ -112,6 +112,11 @@ pub fn controls(ui: &mut egui::Ui, state: &mut SetupState, m: Measure) -> Option
         }
     }
     let look = super::look(state);
+    let has_fixtures = state
+        .layout
+        .as_ref()
+        .and_then(|l| l.prepared.as_ref().ok())
+        .is_some_and(|p| !p.fixtures.is_empty());
     let view = &mut state.view;
     if back || !material {
         ui.checkbox(&mut view.looks.of_mut(look).part, "part")
@@ -120,6 +125,11 @@ pub fn controls(ui: &mut egui::Ui, state: &mut SetupState, m: Measure) -> Option
             .help(&app::SHOW_STOCK);
         ui.checkbox(&mut view.view.origin, "work zero")
             .help(&app::SHOW_WORK_ZERO);
+    }
+    // Only for a setup with some: a box that shows nothing says nothing.
+    if has_fixtures {
+        ui.checkbox(&mut view.view.fixtures, "fixtures")
+            .help(&app::SHOW_FIXTURES);
     }
     let Some(ran) = &state.ran else {
         return None;

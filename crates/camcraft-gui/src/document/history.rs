@@ -245,8 +245,10 @@ fn setup_change(b: &Setup, a: &Setup) -> Vec<Change> {
             found.extend(operation_change(was, op, setup, i));
         }
     }
+    found.extend(fixtures_change(b, a));
     let own = |s: &Setup| Setup {
         operations: Vec::new(),
+        fixtures: Vec::new(),
         ..s.clone()
     };
     found.extend(settings_change(
@@ -256,6 +258,37 @@ fn setup_change(b: &Setup, a: &Setup) -> Vec<Change> {
         Some(Selection::Setup(setup.clone())),
         |p| a.expressions.contains_key(p),
     ));
+    found
+}
+
+/// What changed in setup `b`'s fixtures, now `a`'s: one added, removed or
+/// renamed, said with the setup ("add fixture clamp to setup top"), or one
+/// setting of one ("clearance of fixture clamp of setup top").
+fn fixtures_change(b: &Setup, a: &Setup) -> Vec<Change> {
+    let setup = &a.name;
+    let at = Some(Selection::Setup(setup.clone()));
+    let mut found = Vec::new();
+    if let Some(mut c) = named_list(
+        "fixture",
+        &names(&b.fixtures, |f| &f.name),
+        &names(&a.fixtures, |f| &f.name),
+        |_| at.clone(),
+    ) {
+        let with = if c.what.starts_with("add ") { "to" } else { "of" };
+        c.what = format!("{} {with} setup {setup}", c.what);
+        found.push(c);
+    }
+    for f in &a.fixtures {
+        if let Some(was) = b.fixtures.iter().find(|w| w.name == f.name) {
+            found.extend(settings_change(
+                was,
+                f,
+                &format!("fixture {} of setup {setup}", f.name),
+                at.clone(),
+                |_| false,
+            ));
+        }
+    }
     found
 }
 

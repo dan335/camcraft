@@ -2,6 +2,7 @@
 //! material and how much of it changed, outlines, height planes, and what is
 //! picked; and where the pointer is over the view, as the picker needs it.
 
+use camcraft_core::setup::PlacedFixture;
 use camcraft_geom::mesh::{Aabb, TriMesh};
 use camcraft_sim::stock::CellRect;
 use eframe::egui;
@@ -43,6 +44,9 @@ pub enum OutlineKind {
     Limit,
     /// Hatching over what the tool cuts outside the part.
     Channel,
+    /// How near a fixture any move may come: its footprint grown by its
+    /// clearance, at its top.
+    Fixture,
     /// A stock that could be picked into the setup.
     Ghost,
     /// A pass being worked out, before it is linked and cut.
@@ -146,6 +150,8 @@ pub struct View {
     pub stock: bool,
     /// Draw the work zero's axes.
     pub origin: bool,
+    /// Draw the setup's fixtures, and the outlines of their clearances.
+    pub fixtures: bool,
     /// Bit per role, in [`theme::ROLES`] order.
     pub roles: u32,
     /// Bit per operation, from zero. Operations past 32 are always shown.
@@ -167,6 +173,7 @@ impl Default for View {
             part: true,
             stock: false,
             origin: true,
+            fixtures: true,
             roles: u32::MAX,
             ops: u32::MAX,
             only: None,
@@ -255,6 +262,12 @@ pub struct PointerEvent {
 pub struct Content<'a> {
     /// The part mesh.
     pub part: Option<(u64, &'a TriMesh)>,
+    /// The setup's fixtures, each a mesh in the setup's frame, drawn solid
+    /// while [`View::fixtures`] is ticked.
+    pub fixtures: Option<(u64, &'a [PlacedFixture])>,
+    /// Which of them the panel lights: the one being edited or under the
+    /// pointer there, or being placed.
+    pub fixture_lit: Option<usize>,
     /// The box around it.
     pub part_bounds: Option<Aabb>,
     /// Changes when a different model is opened, and only then: the view is framed
@@ -333,6 +346,8 @@ impl Content<'_> {
     pub fn empty() -> Self {
         Content {
             part: None,
+            fixtures: None,
+            fixture_lit: None,
             part_bounds: None,
             framing: 0,
             scene: None,

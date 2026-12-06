@@ -5,7 +5,7 @@
 //! ([`linking`]).
 
 mod geometry;
-mod heights;
+pub(in crate::properties) mod heights;
 mod linking;
 mod passes;
 mod surfaces;

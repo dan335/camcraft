@@ -11,10 +11,12 @@
 //! Its tools and machines that came from a library follow it ([`follow`]).
 //!
 //! The types a setup keeps that are not in the job are in [`setup_state`]; editing
-//! the job is in [`edit`]; running it, and what came of a run, in [`run`].
+//! the job is in [`edit`], its setups' fixtures in [`fixtures`]; running it, and
+//! what came of a run, in [`run`].
 
 mod arrange;
 mod edit;
+mod fixtures;
 mod follow;
 mod history;
 mod outputs;
@@ -53,6 +55,14 @@ mod tests_sheets;
     clippy::float_cmp
 )]
 mod tests_starts;
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::float_cmp
+)]
+mod tests_fixtures;
 mod variables;
 
 use std::collections::BTreeMap;
@@ -74,6 +84,7 @@ use crate::worker::DocId;
 
 pub use arrange::{ArrangeKey, SheetNow};
 pub use edit::{Wanted, is_stl};
+pub use fixtures::{NewFixture, fixture_default};
 use history::Step;
 
 use crate::undo::History;

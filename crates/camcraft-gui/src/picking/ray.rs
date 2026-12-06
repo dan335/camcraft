@@ -20,6 +20,11 @@
 //! Choosing what a setup machines picks whole models and whole stocks instead, and
 //! among them the job's others, placed where the setup would put them, so one not
 //! in the setup can be clicked into it.
+//!
+//! Placing a fixture picks any point on the stock's box where the ray meets it,
+//! or beyond it, on the table round it. Nothing picks a fixture itself, and no
+//! ray is stopped by one: picking the part and the stock is as it is without
+//! them.
 
 use std::sync::Arc;
 
@@ -65,6 +70,9 @@ pub enum Accept {
     Models,
     /// Whole stocks, likewise.
     Stocks,
+    /// Any point on the stock's box, or on the table round it: where a
+    /// fixture is to stand.
+    Place,
 }
 
 /// What was picked.
@@ -126,6 +134,18 @@ pub enum Target {
     Stock {
         /// The stock.
         stock: String,
+    },
+    /// A point on the stock's box or on the table round it, where a
+    /// fixture's middle is to stand.
+    OnStock {
+        /// Where it is, in the setup's frame.
+        at: DVec3,
+        /// The box round the setup's stock, in the setup's frame, that a
+        /// place is kept against.
+        stock: Aabb,
+        /// The fixture's outline seen from above, standing there: none until
+        /// the slot being filled says which fixture it is ([`super::slots::widen`]).
+        footprint: Vec<glam::DVec2>,
     },
 }
 
@@ -216,6 +236,10 @@ pub struct PickScene {
     pub stock: Option<Aabb>,
     /// Every stock block of the job, the setup's and the others.
     pub stocks: Vec<PickStock>,
+    /// Each box and cylinder fixture of the setup, by name, with its outline
+    /// seen from above about its middle: what is shown where a click would
+    /// stand it.
+    pub fixtures: Vec<(String, Vec<glam::DVec2>)>,
     /// How far behind a surface a point may be and still count as on it.
     eps: f64,
 }
@@ -224,11 +248,13 @@ impl PickScene {
     /// Ready `prepared` for picking, with the job's models as loaded, their
     /// indexes and where their copies stand, and its stocks. Models it does
     /// not machine come after its own. A model it machines stands where
-    /// `prepared` was laid out with it.
+    /// `prepared` was laid out with it. Its box and cylinder fixtures'
+    /// outlines, `fixtures`, are shown where a click would stand one.
     pub fn new(
         prepared: &Prepared,
         loaded: impl IntoIterator<Item = (String, Arc<Model>, Arc<MeshBvh>, Vec<Stand>)>,
         stocks: Vec<PickStock>,
+        fixtures: Vec<(String, Vec<glam::DVec2>)>,
     ) -> Self {
         let frame = prepared.frame;
         let mut loaded: Vec<_> = loaded.into_iter().collect();
@@ -312,6 +338,7 @@ impl PickScene {
             frame,
             stock: Some(prepared.stock_bounds()),
             stocks,
+            fixtures,
             eps: (1e-3 * size).max(1e-3),
         }
     }
@@ -407,6 +434,7 @@ impl PickScene {
             Accept::Points => self
                 .model_point(sight, proj, cursor)
                 .or_else(|| self.stock_point(sight, proj, cursor)),
+            Accept::Place => self.on_stock(eye, dir),
             Accept::Edges => {
                 let near = self.nearest_edge(sight, proj, cursor)?;
                 let m = self.models.get(near.model)?;
@@ -477,6 +505,37 @@ impl PickScene {
         let c = m.copies.get(near.copy)?;
         let centre = (*c.centres.get(near.edge as usize)?)?;
         Some(self.point(m, c, Snap::CircleCenter, near.edge, centre))
+    }
+
+    /// Where the ray from `eye` along unit `dir` first meets the box round the
+    /// setup's stock; or, passing beside it, the table, the plane of the
+    /// stock's bottom, no further from the box than its longer side.
+    fn on_stock(&self, eye: DVec3, dir: DVec3) -> Option<Target> {
+        let b = self.stock?;
+        let at = match ray_box(eye, dir, &b) {
+            Some(t) => eye + dir * t,
+            None => {
+                if dir.z.abs() < 1e-12 {
+                    return None;
+                }
+                let t = (b.min.z - eye.z) / dir.z;
+                let at = eye + dir * t;
+                let reach = b.extent().x.max(b.extent().y);
+                let near = at.x >= b.min.x - reach
+                    && at.x <= b.max.x + reach
+                    && at.y >= b.min.y - reach
+                    && at.y <= b.max.y + reach;
+                if t <= 0.0 || !near {
+                    return None;
+                }
+                at
+            }
+        };
+        Some(Target::OnStock {
+            at,
+            stock: b,
+            footprint: Vec::new(),
+        })
     }
 
     /// The nearest point on the stock's box within reach of `cursor` that can be

@@ -6,6 +6,17 @@ the same notes at more length.
 
 ## Unreleased
 
+- **Fixtures in the app.** A setup's Parts tab lists its fixtures under its
+  models and stock, a card each: add a box clamp, a round post or one of
+  the job's models, then set its size, where its middle stands against the
+  stock or at a work coordinate, how high it stands and its clearance, or
+  click **Pick on the stock** and click where it goes. Each is drawn solid
+  in a colour of its own with its clearance outlined round it, in the setup
+  and in playback, with a *fixtures* box in the Show panel to hide them;
+  the card under the pointer lights its fixture. Adding, changing, copying
+  and removing a fixture are each one step to undo, named for it, and make
+  the setup again. Nothing keeps clear of a fixture yet: keep clamps clear
+  of the toolpaths yourself. No program changes.
 - **A setup can list its fixtures, though nothing keeps clear of them
   yet.** In the job file, `[[setup.fixture]]` names a clamp, screw, fence,
   vise or jig standing on the table while the setup is cut: a box or a
@@ -21,8 +32,7 @@ the same notes at more length.
   the moves between them and the checks do not know a fixture is there,
   and a job with fixtures posts exactly the programs it would without them.
   Going round fixtures, and a check that fails a program coming within one's
-  clearance, come next. The app has no panel for them yet. Jobs without
-  fixtures are read and cut as before.
+  clearance, come next. Jobs without fixtures are read and cut as before.
 - **Contour is offered.** Contour, the 3D operation that goes round the
   part's walls level by level, is in the 3D menu without *Show operations
   not yet reviewed* turned on, with adaptive clearing, the 3D spiral, the

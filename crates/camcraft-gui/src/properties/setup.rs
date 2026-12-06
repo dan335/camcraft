@@ -1,4 +1,5 @@
-//! A setup's panel: what it machines and from what (Parts), and how the part
+//! A setup's panel: what it machines and from what, and what holds it (Parts:
+//! its fixtures are in [`fixtures`]), and how the part
 //! sits and where zero is (Position). What the machine is told is its NC
 //! programs' ([decision 0075]): a line says which write it, each a way to it.
 //!
@@ -9,7 +10,7 @@ use camcraft_core::setup::frame::{Axis, Orientation};
 use eframe::egui;
 
 use super::parts::{Names, names};
-use super::{PropAction, ViewPicks, cannot_generate, header, renamed, work_zero};
+use super::{PropAction, ViewPicks, cannot_generate, fixtures, header, renamed, work_zero};
 use crate::document::{Document, Selection};
 use crate::help::topics::setup as topics;
 use crate::picking::slots::Slot;
@@ -27,6 +28,8 @@ const TAB: &str = "setup-tab";
 const PARTS: usize = 0;
 const POSITION: usize = 1;
 
+/// Setup `name`'s panel. The fixture its Parts tab lights in the view, if
+/// any ([`fixtures::show`]).
 pub(super) fn show(
     ui: &mut egui::Ui,
     doc: &mut Document,
@@ -34,10 +37,10 @@ pub(super) fn show(
     name: &str,
     picks: ViewPicks<'_>,
     actions: &mut Vec<PropAction>,
-) {
+) -> Option<String> {
     if doc.setup(name).is_none() {
         doc.selection = Selection::Setups;
-        return;
+        return None;
     }
     let id = ui.id().with(("setup", name));
     if let Some(to) = header(
@@ -49,7 +52,7 @@ pub(super) fn show(
     ) {
         let r = doc.rename_setup(name, &to);
         renamed(doc, r);
-        return;
+        return None;
     }
     cannot_generate(ui, doc, name);
     written_by(ui, doc, name);
@@ -69,19 +72,19 @@ pub(super) fn show(
         .is_some_and(Result::is_err);
     // What each setting shows as changed from, and goes back to.
     let Some(def) = doc.setup_defaults(name) else {
-        return;
+        return None;
     };
     let of = camcraft_core::job::ExpressionOf::Setup(name.to_string());
     let Some(formulas) = doc
         .setup(name)
         .map(|s| crate::ui::formulas::of(doc, &of, s, m))
     else {
-        return;
+        return None;
     };
     // The setups it may start from: those the job would take.
     let offered = doc.starts_offered(name);
     let Some(s) = doc.setup_mut(name) else {
-        return;
+        return None;
     };
     let mut d = Defaults::of(&*s, &def).formulas(formulas);
 
@@ -92,7 +95,7 @@ pub(super) fn show(
         Tab::new("Position").flagged(origin_lost),
     ];
     let picking = match picks.armed {
-        Some(Slot::Models { .. } | Slot::Stocks { .. }) => Some(PARTS),
+        Some(Slot::Models { .. } | Slot::Stocks { .. } | Slot::PlaceFixture { .. }) => Some(PARTS),
         Some(Slot::WorkZero { .. }) => Some(POSITION),
         _ => None,
     };
@@ -101,8 +104,12 @@ pub(super) fn show(
     if picking.is_some_and(|p| p != page) {
         actions.push(PropAction::Disarm);
     }
+    // Drawn once the setup's own settings are put back: they edit the job
+    // through the document.
+    let mut fixtures_shown = false;
     match page {
         PARTS => {
+            fixtures_shown = true;
             let out = names(
                 ui,
                 &Names {
@@ -178,6 +185,11 @@ pub(super) fn show(
         }
     }
     d.apply(s);
+    if !fixtures_shown {
+        return None;
+    }
+    ui.add_space(theme::SPACE_4);
+    fixtures::show(ui, doc, m, name, (picks, why_not), actions)
 }
 
 /// Which NC programs write setup `name`, each a link that selects it, and,

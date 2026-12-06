@@ -377,7 +377,13 @@ fn planes(doc: &Document, m: Measure, s: &Shown<'_>) -> Vec<Plane> {
 /// A height, an offset from what it is measured from; from the picks too when
 /// `picks`. One measured from them already keeps it on the list either way, so
 /// it reads as what it is until changed.
-fn height_field(ui: &mut egui::Ui, m: Measure, id: &str, h: &mut Height, picks: bool) {
+pub(in crate::properties) fn height_field(
+    ui: &mut egui::Ui,
+    m: Measure,
+    id: &str,
+    h: &mut Height,
+    picks: bool,
+) {
     let mut from = vec![
         HeightRef::StockTop,
         HeightRef::StockBottom,

@@ -1,0 +1,399 @@
+//! A setup's fixtures, on its Parts tab under its models and stock: a card
+//! each, its name, its shape and size, where it stands against the stock and
+//! how high, and its clearance; a way to add a box, a round post or one of
+//! the job's models, and to copy or remove each ([decision 0080]).
+//!
+//! The card under the pointer, or holding the field being edited, is lit in
+//! the view.
+//!
+//! [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
+
+use camcraft_core::job::{FixtureDef, FixturePlace, FixtureShape};
+use eframe::egui;
+
+use super::operation::heights::height_field;
+use super::{PropAction, ViewPicks, renamed};
+use crate::document::{Document, NewFixture, fixture_default};
+use crate::help::{Help, Topic};
+use crate::help::topics::fixtures as topics;
+use crate::picking::slots::Slot;
+use crate::ui::defaults::Defaults;
+use crate::ui::measure::Measure;
+use crate::ui::theme;
+use crate::ui::widgets::{self, Icon, Size, Variant, form, hint};
+
+/// How wide the choice of where a fixture stands along an axis is.
+const PLACE_WIDTH: f32 = 116.0;
+
+/// An axis a box or a post is placed along, said as its sides are.
+struct Axis {
+    letter: &'static str,
+    low: &'static str,
+    high: &'static str,
+    low_hint: &'static str,
+    high_hint: &'static str,
+    topic: &'static Topic,
+}
+
+const X: Axis = Axis {
+    letter: "X",
+    low: "from left",
+    high: "from right",
+    low_hint: "Its middle this far out past the stock's left side (−X)",
+    high_hint: "Its middle this far out past the stock's right side (+X)",
+    topic: &topics::WHERE_X,
+};
+
+const Y: Axis = Axis {
+    letter: "Y",
+    low: "from front",
+    high: "from back",
+    low_hint: "Its middle this far out past the stock's front (−Y)",
+    high_hint: "Its middle this far out past the stock's back (+Y)",
+    topic: &topics::WHERE_Y,
+};
+
+/// What a card asks for, done once the list is drawn.
+enum Asked {
+    Add(NewFixture),
+    Duplicate(String),
+    Remove(String),
+    Rename(String, String),
+}
+
+/// Setup `setup`'s fixtures, edited; `why_not` says why none can be placed
+/// by picking, where none can. The fixture to light in the view, if any.
+pub(super) fn show(
+    ui: &mut egui::Ui,
+    doc: &mut Document,
+    m: Measure,
+    setup: &str,
+    (picks, why_not): (ViewPicks<'_>, Option<&str>),
+    actions: &mut Vec<PropAction>,
+) -> Option<String> {
+    let models = doc.fixture_models(setup);
+    let mut asked = None;
+    let mut lit = None;
+    let s = doc.setup_mut(setup)?;
+    let id = ui.id().with(("fixtures", setup));
+    ui.horizontal(|ui| {
+        ui.label(widgets::section_label(topics::FIXTURES.title))
+            .help(&topics::FIXTURES);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let button = widgets::button(ui, Variant::Ghost, Size::Sm, Some(Icon::Plus), "Add");
+            egui::Popup::from_toggle_button_response(&button)
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                .align(egui::RectAlign::BOTTOM_END)
+                .width(220.0)
+                .show(|ui| {
+                    if let Some(new) = add_list(ui, &models) {
+                        asked = Some(Asked::Add(new));
+                        ui.close();
+                    }
+                });
+        });
+    });
+    ui.add_space(theme::SPACE_2);
+    if s.fixtures.is_empty() {
+        hint(
+            ui,
+            "None: add the clamps, screws and vises that hold the stock, to see them beside the part.",
+        );
+    }
+    let focused = ui
+        .ctx()
+        .memory(|mem| mem.focused())
+        .or_else(|| ui.ctx().dragged_id());
+    let inside = focused.and_then(|f| ui.ctx().read_response(f)).map(|r| r.rect);
+    for (i, f) in s.fixtures.iter_mut().enumerate() {
+        if i > 0 {
+            ui.add_space(theme::SPACE_3);
+        }
+        let name = f.name.clone();
+        let card = ui.scope(|ui| {
+            card(ui, id.with(i), m, f, &models, (setup, picks, why_not), actions)
+        });
+        if let Some(a) = card.inner {
+            asked = Some(a);
+        }
+        let rect = card.response.rect;
+        if ui.rect_contains_pointer(rect) || inside.is_some_and(|r| rect.contains_rect(r)) {
+            lit = Some(name);
+        }
+    }
+    match asked {
+        Some(Asked::Add(new)) => {
+            doc.add_fixture(setup, &new);
+        }
+        Some(Asked::Duplicate(name)) => {
+            doc.duplicate_fixture(setup, &name);
+        }
+        Some(Asked::Remove(name)) => {
+            doc.remove_fixture(setup, &name);
+            lit = None;
+        }
+        Some(Asked::Rename(from, to)) => {
+            let r = doc.rename_fixture(setup, &from, &to);
+            renamed(doc, r);
+        }
+        None => {}
+    }
+    lit
+}
+
+/// The Add popup: a box, a round post, or one of `models`. The one clicked.
+fn add_list(ui: &mut egui::Ui, models: &[String]) -> Option<NewFixture> {
+    let mut picked = None;
+    let item = |ui: &mut egui::Ui, text: &str, why: &str| {
+        ui.add(egui::Button::new(text).frame(false))
+            .on_hover_text(why)
+            .clicked()
+    };
+    if item(ui, "Box", "A hold-down clamp, 50 by 25 mm, 25 mm over the stock") {
+        picked = Some(NewFixture::Box);
+    }
+    if item(ui, "Cylinder", "A round post, 25 mm across, 25 mm over the stock") {
+        picked = Some(NewFixture::Cylinder);
+    }
+    ui.separator();
+    ui.label(widgets::hint_text("From a model"));
+    if models.is_empty() {
+        hint(
+            ui,
+            "No model can be one: add the fixture's model to the job, but not to this setup.",
+        );
+    }
+    for model in models {
+        if item(ui, model, "Where its own place puts it") {
+            picked = Some(NewFixture::Model(model.clone()));
+        }
+    }
+    picked
+}
+
+/// One fixture's card: what it asks for, if anything.
+fn card(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    m: Measure,
+    f: &mut FixtureDef,
+    models: &[String],
+    (setup, picks, why_not): (&str, ViewPicks<'_>, Option<&str>),
+    actions: &mut Vec<PropAction>,
+) -> Option<Asked> {
+    let mut asked = None;
+    let kind = match f.shape {
+        FixtureShape::Box { .. } => "Box",
+        FixtureShape::Cylinder { .. } => "Cylinder",
+        FixtureShape::Model { .. } => "Model",
+    };
+    let def = fixture_default(f);
+    let mut d = Defaults::of(&*f, &def);
+    let name = f.name.clone();
+    let mut header = None;
+    widgets::card(
+        ui,
+        Some(kind),
+        |ui| {
+            if widgets::icon_button(ui, Icon::Trash, "Remove").clicked() {
+                header = Some(Asked::Remove(name.clone()));
+            }
+            if widgets::icon_button(ui, Icon::Copy, "Duplicate").clicked() {
+                header = Some(Asked::Duplicate(name.clone()));
+            }
+        },
+        |ui| {
+            form(ui, id.with("form"), |ui| {
+                if let Some(to) = widgets::row(ui, &topics::NAME, |ui| {
+                    name_edit(ui, id.with("name"), &name)
+                }) {
+                    asked = Some(Asked::Rename(name.clone(), to));
+                }
+                match &mut f.shape {
+                    FixtureShape::Box {
+                        size,
+                        angle,
+                        x,
+                        y,
+                        top,
+                    } => {
+                        d.row(ui, &topics::SIZE, "size", |ui| {
+                            m.length_field(ui, &mut size[0], 0.1, 10_000.0, "X ");
+                            m.length_field(ui, &mut size[1], 0.1, 10_000.0, "Y ");
+                        });
+                        d.row(ui, &topics::ANGLE, "angle", |ui| {
+                            ui.add(
+                                widgets::number(angle)
+                                    .speed(1.0)
+                                    .range(-360.0..=360.0)
+                                    .suffix("°"),
+                            );
+                        });
+                        place_rows(ui, &mut d, m, (x, y), &name, (setup, picks, why_not), actions);
+                        d.row_of(ui, &topics::TOP, "top.ref,top.offset", &["top.offset"], |ui| {
+                            height_field(ui, m, &format!("{id:?}-top"), top, false);
+                        });
+                    }
+                    FixtureShape::Cylinder {
+                        diameter,
+                        x,
+                        y,
+                        top,
+                    } => {
+                        d.row(ui, &topics::DIAMETER, "diameter", |ui| {
+                            m.length_field(ui, diameter, 0.1, 10_000.0, "");
+                        });
+                        place_rows(ui, &mut d, m, (x, y), &name, (setup, picks, why_not), actions);
+                        d.row_of(ui, &topics::TOP, "top.ref,top.offset", &["top.offset"], |ui| {
+                            height_field(ui, m, &format!("{id:?}-top"), top, false);
+                        });
+                    }
+                    FixtureShape::Model { model } => {
+                        // The one it is stays on the list, offered or not,
+                        // so it reads as what it is.
+                        let mut offered = models.to_vec();
+                        if !offered.contains(model) {
+                            offered.insert(0, model.clone());
+                        }
+                        widgets::row(ui, &topics::MODEL, |ui| {
+                            widgets::select(ui, id.with("model"), model, &offered, String::clone);
+                        });
+                    }
+                }
+                d.row(ui, &topics::CLEARANCE, "clearance", |ui| {
+                    m.length_field(ui, &mut f.clearance, 0.1, 1_000.0, "");
+                });
+            });
+        },
+    );
+    d.apply(f);
+    header.or(asked)
+}
+
+/// Where a box or a post stands, a row an axis, and a way to pick it on the
+/// stock.
+fn place_rows(
+    ui: &mut egui::Ui,
+    d: &mut Defaults<FixtureDef>,
+    m: Measure,
+    (x, y): (&mut FixturePlace, &mut FixturePlace),
+    name: &str,
+    (setup, picks, why_not): (&str, ViewPicks<'_>, Option<&str>),
+    actions: &mut Vec<PropAction>,
+) {
+    for (axis, place) in [(&X, x), (&Y, y)] {
+        d.row(ui, axis.topic, &axis.letter.to_lowercase(), |ui| {
+            place_choice(ui, axis, name, place);
+            match place {
+                FixturePlace::Center {} => {}
+                FixturePlace::Min { offset: v } | FixturePlace::Max { offset: v } => {
+                    m.signed_length_field(ui, v, 0.1, 10_000.0, "")
+                        .help(&topics::OFFSET);
+                }
+                FixturePlace::At { coordinate: v } => {
+                    m.signed_length_field(ui, v, 0.1, 10_000.0, "")
+                        .help(&topics::COORDINATE);
+                }
+            }
+        });
+    }
+    ui.label("");
+    let slot = Slot::PlaceFixture {
+        setup: setup.to_string(),
+        fixture: name.to_string(),
+    };
+    if picks.armed == Some(&slot) {
+        if widgets::button(ui, Variant::Primary, Size::Sm, None, "Stop picking")
+            .help(&topics::PICK)
+            .clicked()
+        {
+            actions.push(PropAction::Disarm);
+        }
+    } else {
+        let r = ui
+            .add_enabled_ui(why_not.is_none(), |ui| {
+                widgets::button(
+                    ui,
+                    Variant::Secondary,
+                    Size::Sm,
+                    Some(Icon::MousePointerClick),
+                    topics::PICK.title,
+                )
+            })
+            .inner;
+        let r = match why_not {
+            Some(why) => r.on_disabled_hover_text(why),
+            None => r.help(&topics::PICK),
+        };
+        if r.clicked() {
+            actions.push(PropAction::Arm(slot));
+        }
+    }
+    ui.end_row();
+}
+
+/// Where a box or a post stands along `axis`. A new choice keeps the number
+/// already there, so a person switching sides does not lose it.
+fn place_choice(ui: &mut egui::Ui, axis: &Axis, name: &str, p: &mut FixturePlace) {
+    let at = format!("at {}", axis.letter);
+    let text = |p: &FixturePlace| match p {
+        FixturePlace::Center {} => "stock's middle",
+        FixturePlace::Min { .. } => axis.low,
+        FixturePlace::Max { .. } => axis.high,
+        FixturePlace::At { .. } => at.as_str(),
+    };
+    let keep = p.value().unwrap_or(0.0);
+    egui::ComboBox::from_id_salt(("fixture-place", name, axis.letter))
+        .width(PLACE_WIDTH)
+        .selected_text(text(p))
+        .show_ui(ui, |ui| {
+            for (choice, why) in [
+                (
+                    FixturePlace::Center {},
+                    "Its middle halfway along the stock",
+                ),
+                (FixturePlace::Min { offset: keep }, axis.low_hint),
+                (FixturePlace::Max { offset: keep }, axis.high_hint),
+                (
+                    FixturePlace::At { coordinate: keep },
+                    "Its middle at this coordinate from the work zero",
+                ),
+            ] {
+                let on = std::mem::discriminant(p) == std::mem::discriminant(&choice);
+                if ui
+                    .selectable_label(on, text(&choice))
+                    .on_hover_text(why)
+                    .clicked()
+                    && !on
+                {
+                    *p = choice;
+                }
+            }
+        })
+        .response
+        .help(axis.topic);
+}
+
+/// A fixture's name, applied when the field is left: the new one, if it
+/// changed. Left by choosing something else in the tree, what was typed is
+/// dropped, as the fixture's card is gone.
+fn name_edit(ui: &mut egui::Ui, id: egui::Id, current: &str) -> Option<String> {
+    let mut buffer = ui
+        .data(|d| d.get_temp::<String>(id))
+        .unwrap_or_else(|| current.to_string());
+    let r = ui.add(
+        egui::TextEdit::singleline(&mut buffer)
+            .id(id)
+            .desired_width(160.0),
+    );
+    if r.lost_focus() {
+        ui.data_mut(|d| d.remove::<String>(id));
+        return (buffer.trim() != current).then_some(buffer);
+    }
+    if r.has_focus() {
+        ui.data_mut(|d| d.insert_temp(id, buffer));
+    } else {
+        ui.data_mut(|d| d.remove::<String>(id));
+    }
+    None
+}

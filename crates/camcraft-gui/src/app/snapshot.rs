@@ -369,6 +369,19 @@ impl App {
             .min_by(|a, b| a.y.total_cmp(&b.y))
     }
 
+    /// Where on the screen a point of the showing setup's stock box is: `at`
+    /// says how far along it, 0 its low side and 1 its high, on each axis.
+    /// Only the snapshot harness asks.
+    pub fn stock_point_for_snapshot(&mut self, at: glam::DVec3) -> Option<egui::Pos2> {
+        let rect = self.viewport.rect()?;
+        let camera = self.viewport.camera();
+        let state = self.state_for_snapshot()?;
+        let b = state.layout.as_ref()?.prepared.as_ref().ok()?.stock_bounds();
+        let aspect = rect.width() / rect.height().max(1.0);
+        let proj = crate::view::camera::Projector::new(camera.view_projection(aspect), rect);
+        proj.screen(b.min + (b.max - b.min) * at)
+    }
+
     /// Show `tab` in the panel on the right while playing back. Only the
     /// snapshot harness asks.
     #[cfg(all(test, feature = "ui-snapshots"))]

@@ -52,6 +52,17 @@ pub fn hovered(scene: &PickScene, target: &Target) -> Highlight {
             }
         }
         Target::StockPoint { setup, .. } => h.markers.push(*setup),
+        // The fixture's middle, and its outline standing there.
+        Target::OnStock { at, footprint, .. } => {
+            h.markers.push(*at);
+            h.lines = crate::view::fixtures::closed(footprint, at.z)
+                .map(|(a, b)| Outline {
+                    a,
+                    b,
+                    kind: OutlineKind::Hover,
+                })
+                .collect();
+        }
         Target::Model { model } => {
             if let Some(pm) = scene.model(model) {
                 h.faces = every_copy(scene, pm).collect();
@@ -83,6 +94,7 @@ pub fn ghosts(scene: &PickScene, slot: &Slot) -> Highlight {
             }
         }
         Slot::WorkZero { .. }
+        | Slot::PlaceFixture { .. }
         | Slot::Faces { .. }
         | Slot::Edges { .. }
         | Slot::Curves { .. }

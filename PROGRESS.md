@@ -198,15 +198,18 @@ Roughly in the order they matter:
 9. **Fixtures on the setup**: clamps, screws, vises and jigs as a setup's
    own, which every move keeps clear of, rather than as surfaces each
    operation avoids
-   ([decision 0080](docs/decisions/0080-fixtures.md)). Stages 0 and 1 are
-   done: a setup lists its fixtures in the job file, a box, a cylinder or a
-   model, each with a clearance; the job checks them, the setup places them
-   in its frame apart from the part, and a changed fixture puts the setup
-   and its NC programs out of date. Nothing reads them yet: programs are
-   those of the same job without them. Next, the check that fails a move
-   within a fixture's clearance (CC117), then the moves between cuts,
-   clearing round them, every other path cut short of them with what was
-   left said, and the app's panel and drawing.
+   ([decision 0080](docs/decisions/0080-fixtures.md)). Stages 0, 1 and 6
+   are done: a setup lists its fixtures in the job file, a box, a cylinder
+   or a model, each with a clearance; the job checks them, the setup places
+   them in its frame apart from the part, and a changed fixture puts the
+   setup and its NC programs out of date. The app lists them on the setup's
+   Parts tab, adds, edits, copies and removes them, places a box or a
+   cylinder by a click on the stock, and draws each solid with its
+   clearance, in the setup and in playback. Nothing a run makes reads them
+   yet: programs are those of the same job without them. Next, the check
+   that fails a move within a fixture's clearance (CC117), then the moves
+   between cuts, clearing round them, and every other path cut short of
+   them with what was left said.
 10. **3D finishing's links past a face avoided**: the pieces a face avoided
    cuts are now plunged onto, and taken the nearest next by Parallel and
    Spiral
