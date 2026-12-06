@@ -15,7 +15,7 @@
 //! nothing. With `--json`, what was found is also written to standard output
 //! as one document ([`camcraft_session::report`]), and nothing else is.
 //!
-//! `picture` runs a setup the same way and draws it, in software ([`picture`]).
+//! `picture` runs a setup the same way and draws it, in software ([`mod@picture`]).
 
 mod picture;
 
