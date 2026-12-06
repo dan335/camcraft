@@ -1131,7 +1131,10 @@ pub(super) fn cut_operation(
         None
     } else {
         let body = Assembly::of(work.spec, work.machine()).body(0.0, 0.0);
-        Some(work.fixtures.held(work.tool.base(), &body, 0.0, tolerance)?)
+        Some(
+            work.fixtures
+                .held(work.tool.base(), &body, 0.0, tolerance)?,
+        )
     };
     let clearance = ClearOfFixtures {
         inner: &clearance,

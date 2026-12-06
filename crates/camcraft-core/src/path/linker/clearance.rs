@@ -6,8 +6,8 @@ use glam::{DVec2, DVec3};
 
 use super::LinkError;
 use crate::is_positive;
-use crate::path::toolpath::Move;
 use crate::must::{AT_LEAST_ZERO, FINITE};
+use crate::path::toolpath::Move;
 
 /// How high the tool must be to cross safely.
 pub trait Clearance {

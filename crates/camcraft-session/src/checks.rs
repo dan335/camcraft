@@ -1435,7 +1435,11 @@ fn fixtures_kept(
     // The first and the last, gone across from and to anywhere at their
     // height: under every fixture's clearance, in by as much as they are
     // under it, into the tallest's.
-    let above = |k: usize| fixtures.get(k).map_or(f64::NEG_INFINITY, |f| f.top() + f.clearance());
+    let above = |k: usize| {
+        fixtures
+            .get(k)
+            .map_or(f64::NEG_INFINITY, |f| f.top() + f.clearance())
+    };
     let tallest = (0..fixtures.len())
         .max_by(|&a, &b| above(a).total_cmp(&above(b)))
         .unwrap_or(0);

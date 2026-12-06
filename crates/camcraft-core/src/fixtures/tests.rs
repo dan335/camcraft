@@ -157,11 +157,20 @@ fn a_gap_between_two_jaws_is_passed_where_it_is_wide_enough() {
     };
     let (a, b) = (dvec3(0.0, -50.0, 5.0), dvec3(0.0, 50.0, 5.0));
     let wide = jaws(20.0);
-    assert!(wide.held(&flat(), &bare(), SLACK, SLACK).unwrap().clear(a, b));
+    assert!(
+        wide.held(&flat(), &bare(), SLACK, SLACK)
+            .unwrap()
+            .clear(a, b)
+    );
     let big: Cutter = Flat::new(10.0).unwrap().into();
     assert!(!wide.held(&big, &bare(), SLACK, SLACK).unwrap().clear(a, b));
     let narrow = jaws(9.0);
-    assert!(!narrow.held(&flat(), &bare(), SLACK, SLACK).unwrap().clear(a, b));
+    assert!(
+        !narrow
+            .held(&flat(), &bare(), SLACK, SLACK)
+            .unwrap()
+            .clear(a, b)
+    );
     // Over the jaws it goes no lower than their top and clearance.
     let held = wide.held(&flat(), &bare(), 0.0, SLACK).unwrap();
     let z = held.across(dvec2(-50.0, 0.0), dvec2(50.0, 0.0)).unwrap();
@@ -296,13 +305,19 @@ fn profiles(cutter: Cutter, body: &Body) -> Vec<Profile> {
 /// concave on one column for one piece, where finite: the greatest is found
 /// by golden section over where it is finite, found by halving from a fine
 /// scan. `None` where the tool reaches it nowhere.
-fn in_apart(pieces: &[Profile], foot: &Footprint, grow: f64, (a, b): (DVec3, DVec3)) -> Option<f64> {
+fn in_apart(
+    pieces: &[Profile],
+    foot: &Footprint,
+    grow: f64,
+    (a, b): (DVec3, DVec3),
+) -> Option<f64> {
     let mut best: Option<f64> = None;
     for (f, radius, above) in pieces {
         let at = |t: f64| {
             let p = a.lerp(b, t);
             let d = foot.distance(p.truncate());
-            grown_lowest(f, *radius, grow, d).map_or(f64::NEG_INFINITY, |h| foot.top - h - above - p.z)
+            grown_lowest(f, *radius, grow, d)
+                .map_or(f64::NEG_INFINITY, |h| foot.top - h - above - p.z)
         };
         const SCAN: u32 = 400;
         let ts: Vec<f64> = (0..=SCAN).map(|k| f64::from(k) / f64::from(SCAN)).collect();
@@ -322,8 +337,16 @@ fn in_apart(pieces: &[Profile], foot: &Footprint, grow: f64, (a, b): (DVec3, DVe
             }
             i
         };
-        let l = if first > 0 { edge(ts[first], ts[first - 1]) } else { 0.0 };
-        let h = if last + 1 < ts.len() { edge(ts[last], ts[last + 1]) } else { 1.0 };
+        let l = if first > 0 {
+            edge(ts[first], ts[first - 1])
+        } else {
+            0.0
+        };
+        let h = if last + 1 < ts.len() {
+            edge(ts[last], ts[last + 1])
+        } else {
+            1.0
+        };
         let g = 0.5 * (5.0_f64.sqrt() - 1.0);
         let (mut p, mut q) = (l, h);
         for _ in 0..200 {
@@ -372,7 +395,8 @@ fn the_answer_is_held_to_one_worked_out_apart() {
             .mapped(|p| dvec3(c.x + p.x * k - p.y * s, c.y + p.x * s + p.y * k, p.z))
             .unwrap()
     };
-    let screw_mesh = camcraft_geom::synthetic::prism_round_circle(dvec2(0.0, 30.0), 6.0, -20.0, 12.0, 0.01);
+    let screw_mesh =
+        camcraft_geom::synthetic::prism_round_circle(dvec2(0.0, 30.0), 6.0, -20.0, 12.0, 0.01);
     // The screw's footprint, its top ring's corners in order round it.
     let mut ring: Vec<DVec2> = screw_mesh
         .vertices()
@@ -427,7 +451,8 @@ fn the_answer_is_held_to_one_worked_out_apart() {
     let (mut deep, mut clear) = (0, 0);
     for (fixture, foot) in &columns {
         let fixtures = Fixtures::of(std::slice::from_ref(fixture));
-        let centre = foot.corners.iter().copied().sum::<DVec2>() / f64::from(u32::try_from(foot.corners.len()).unwrap());
+        let centre = foot.corners.iter().copied().sum::<DVec2>()
+            / f64::from(u32::try_from(foot.corners.len()).unwrap());
         for (cutter, body) in &tools {
             let held = fixtures.held(cutter, body, SLACK, SLACK).unwrap();
             let pieces = profiles(*cutter, body);
@@ -449,7 +474,10 @@ fn the_answer_is_held_to_one_worked_out_apart() {
                     }
                     _ if apart.is_none_or(|e| e < -1e-6) => {
                         clear += 1;
-                        assert!(found.is_none(), "{cutter:?} {a3} {b3}: found {found:?}, apart {apart:?}");
+                        assert!(
+                            found.is_none(),
+                            "{cutter:?} {a3} {b3}: found {found:?}, apart {apart:?}"
+                        );
                     }
                     _ => {}
                 }
@@ -462,7 +490,7 @@ fn the_answer_is_held_to_one_worked_out_apart() {
 mod linking {
     use super::*;
     use crate::path::linker::{
-        Air, ClearancePlane, Clearance, LinkParams, LinkReport, NoPart, Ramp, StayDown, link,
+        Air, Clearance, ClearancePlane, LinkParams, LinkReport, NoPart, Ramp, StayDown, link,
     };
     use crate::path::toolpath::Toolpath;
 
@@ -493,11 +521,7 @@ mod linking {
     /// `path` linked over `fixtures`, as an operation links it: the tool held
     /// over them to all of each clearance, coming and going no lower than
     /// the clearance height or the tallest fixture and its clearance.
-    fn linked(
-        fixtures: &Fixtures,
-        path: &Toolpath,
-        stay_down: StayDown,
-    ) -> (Toolpath, LinkReport) {
+    fn linked(fixtures: &Fixtures, path: &Toolpath, stay_down: StayDown) -> (Toolpath, LinkReport) {
         let plane = ClearancePlane::new(10.0).unwrap();
         let held = fixtures.held(&flat(), &bare(), 0.0, SLACK).unwrap();
         let held = (!fixtures.is_empty()).then_some(&held);
@@ -552,7 +576,11 @@ mod linking {
         assert!((over - 35.0).abs() < 1e-6, "{over}");
         kept_clear(&fixtures, &path);
         // Without it, across at the clearance height, through where it is.
-        let (plain, _) = linked(&Fixtures::default(), &cuts(&[0.0, 90.0], 0.0), StayDown::Never);
+        let (plain, _) = linked(
+            &Fixtures::default(),
+            &cuts(&[0.0, 90.0], 0.0),
+            StayDown::Never,
+        );
         assert!((highest_between(&plain, 10.0, 90.0) - 10.0).abs() < 1e-9);
     }
 

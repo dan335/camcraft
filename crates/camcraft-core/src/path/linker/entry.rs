@@ -355,7 +355,9 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
         looks
             && self.surface.keeps_out(start, &half(across)) != Some(false)
             && self.surface.keeps_out(across, &half(start)) != Some(false)
-            && self.clearance.keeps_off(start, &[half(across), half(start)])
+            && self
+                .clearance
+                .keeps_off(start, &[half(across), half(start)])
     }
 
     /// The helix of `radius` down onto `end`, behind it as the pass sets off
