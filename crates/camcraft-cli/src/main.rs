@@ -994,8 +994,8 @@ mod tests {
     }
 
     /// `--strategy`'s help lists the strategies reviewed first, the 3D
-    /// spiral today, and marks each of the rest, every one of which it still
-    /// takes.
+    /// spiral and contour today, and marks each of the rest, every one of
+    /// which it still takes.
     #[test]
     fn the_strategy_flag_lists_the_reviewed_first() {
         let listed: Vec<(String, bool)> = StrategyArg::value_variants()
@@ -1012,9 +1012,17 @@ mod tests {
             })
             .collect();
         assert_eq!(listed.len(), 10);
-        assert_eq!(listed.first(), Some(&("3d-spiral".to_string(), false)));
+        let reviewed: Vec<&str> = listed
+            .iter()
+            .take_while(|(_, marked)| !*marked)
+            .map(|(name, _)| name.as_str())
+            .collect();
+        assert_eq!(reviewed, ["3d-spiral", "contour"]);
         assert!(
-            listed.iter().skip(1).all(|(_, marked)| *marked),
+            listed
+                .iter()
+                .skip(reviewed.len())
+                .all(|(_, marked)| *marked),
             "{listed:?}"
         );
         for (name, _) in &listed {
