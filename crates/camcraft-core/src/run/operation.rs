@@ -134,6 +134,12 @@ pub(super) struct Work<'a> {
     /// where the stock gives one and the setup looks down on its top or its
     /// bottom: read only through [`Work::grain`].
     pub(super) stock_grain: Option<DVec2>,
+    /// The material the setup starts from, where it starts from what earlier
+    /// setups left ([decision 0079]): what a clearing that starts from its
+    /// blocks reads where they still hold material.
+    ///
+    /// [decision 0079]: ../../../../docs/decisions/0079-material-beneath-the-top.md
+    pub(super) carried: Option<&'a Arc<Stock>>,
 }
 
 /// Whether the machine an operation is generated for can change its moves,

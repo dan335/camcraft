@@ -433,9 +433,9 @@ pub fn run_prepared_from(
     };
     // The grid's first cell and its pitch: a carried start's own, on the
     // grid of the setup it names where one lines up.
-    let (mut stock, origin, sim_pitch) = match carried {
+    let (mut stock, origin, sim_pitch) = match &carried {
         Some(start) => {
-            let stock = (*start).clone();
+            let stock = (**start).clone();
             let (origin, pitch) = (stock.top().origin(), stock.top().pitch());
             (stock, origin, pitch)
         }
@@ -462,6 +462,7 @@ pub fn run_prepared_from(
             .and_then(|g| prepared.frame.level(g.direction())),
         threads,
         started_from: &started_from,
+        carried: carried.as_ref(),
     };
     let plan_of = |i: usize| plans.get(i).unwrap_or(&Plan::Generate);
     // Smoothing strays from the passes by up to its tolerance, on top of the
@@ -585,6 +586,9 @@ struct Shared<'a> {
     threads: &'a Threads,
     /// The setups whose material it starts from, by name.
     started_from: &'a [String],
+    /// The material it starts from, where it starts from what those setups
+    /// left.
+    carried: Option<&'a Arc<Stock>>,
 }
 
 /// The material a run cuts into, the first cell and the pitch of the grid it
@@ -617,6 +621,7 @@ impl<'a> Shared<'a> {
             watch,
             generated_for: self.machine,
             stock_grain: self.grain,
+            carried: self.carried,
         }
     }
 

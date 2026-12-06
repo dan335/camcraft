@@ -5,6 +5,7 @@ use crate::cutter::tool::Flat;
 use crate::path::toolpath::MoveRole;
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::synthetic;
+use camcraft_sim::stock::{CellRect, Stock, UnderBuilder};
 use glam::DVec3;
 
 const LO: DVec2 = DVec2::new(-12.0, -12.0);
@@ -25,11 +26,27 @@ fn rough(
     let tool = flat(radius);
     let mut reach = LevelReach::new(mesh, &tool, TOLERANCE).unwrap();
     let sweep = Region::rectangle(LO, HI);
-    pocket_clearing(&mut reach, &sweep, None, stock, tool.base(), params)
+    pocket_clearing(
+        &mut reach,
+        &sweep,
+        None,
+        &material(stock),
+        tool.base(),
+        params,
+    )
 }
 
 fn full_stock(top: f64) -> HeightMap {
     HeightMap::covering(LO, HI, 0.5, top).unwrap()
+}
+
+/// `field` as the material: its tops as it holds them, each column solid
+/// down to a floor under them all, nothing beneath.
+fn material(field: &HeightMap) -> Stock {
+    let mut s = Stock::block(LO, HI, 1.0, -100.0, field.pitch()).unwrap();
+    assert_eq!((s.top().nx(), s.top().ny()), (field.nx(), field.ny()));
+    s.write_cells(CellRect::all(field.nx(), field.ny()), field.data());
+    s
 }
 
 fn params(top: f64, bottom: f64) -> ClearingParams {
@@ -326,6 +343,72 @@ fn passes_of(path: &Toolpath) -> Vec<(f64, Vec<DVec2>)> {
     out
 }
 
+/// Where an earlier setup took the material from under the tops, as one
+/// turned over does: over `x > 0`, the block stands only from 5 up to its top
+/// at 10. A level clears what stands between it and the level above it, so
+/// the level at 4 clears the millimetre from 5 to 6 that the level at 6
+/// left, and the levels at 2 and 0, with nothing between them and the level
+/// above, stay over `x < 0`. Asked only whether material stands at its own
+/// height, the level at 4 would have left that millimetre. With nothing
+/// beneath, every level clears the whole block, as it always did.
+#[test]
+fn a_level_clears_only_what_stands_between_it_and_the_level_above() {
+    let mesh = synthetic::plane(-20.0, 20.0);
+    let radius = 3.0;
+    let solid = material(&full_stock(10.0));
+    let mut b = UnderBuilder::new(solid.clone());
+    let f = solid.top();
+    for iy in 0..f.ny() {
+        for ix in 0..f.nx() {
+            if f.position(ix, iy).unwrap().x > 0.0 {
+                b.remove(ix, iy, -101.0, 5.0);
+            }
+        }
+    }
+    let carried = b.build().unwrap();
+    assert!(carried.under().is_some());
+    let run = |stock: &Stock| {
+        let tool = flat(radius);
+        let mut reach = LevelReach::new(&mesh, &tool, TOLERANCE).unwrap();
+        let sweep = Region::rectangle(LO, HI);
+        let (path, _) = pocket_clearing(
+            &mut reach,
+            &sweep,
+            None,
+            stock,
+            tool.base(),
+            &params(10.0, 0.0),
+        )
+        .unwrap();
+        // The furthest along X each level's passes go.
+        let mut most: Vec<(f64, f64)> = Vec::new();
+        for (z, pts) in passes_of(&path) {
+            let x = pts.iter().map(|p| p.x).fold(f64::NEG_INFINITY, f64::max);
+            match most.iter_mut().find(|(at, _)| (at - z).abs() < 1e-9) {
+                Some((_, m)) => *m = m.max(x),
+                None => most.push((z, x)),
+            }
+        }
+        most
+    };
+    let at = |most: &[(f64, f64)], z: f64| {
+        most.iter()
+            .find(|(at, _)| (at - z).abs() < 1e-9)
+            .map_or(f64::NEG_INFINITY, |(_, x)| *x)
+    };
+    let carried = run(&carried);
+    let solid = run(&solid);
+    // Into the far half, as the whole block is cleared.
+    for z in [8.0, 6.0, 4.0] {
+        assert!(at(&carried, z) > 8.0, "{z}: {carried:?}");
+    }
+    // Over the near half and the cutter's reach past it, no further.
+    for z in [2.0, 0.0] {
+        assert!(at(&carried, z) < 2.0 * radius, "{z}: {carried:?}");
+        assert!(at(&solid, z) > 8.0, "{z}: {solid:?}");
+    }
+}
+
 fn signed_area(points: &[DVec2]) -> f64 {
     Contour::new(points.to_vec()).map_or(0.0, |c| c.signed_area())
 }
@@ -346,7 +429,7 @@ fn pocket(kept_on_right: bool) -> Toolpath {
         &mut reach,
         &sweep,
         Some(&limit),
-        &full_stock(2.0),
+        &material(&full_stock(2.0)),
         tool.base(),
         &p,
     )
@@ -516,7 +599,7 @@ fn a_flat_face_between_levels_gets_a_level_of_its_own() {
             ..params(10.0, 0.5)
         };
         let sweep = Region::rectangle(LO, HI);
-        pocket_clearing(&mut reach, &sweep, None, &stock, tool.base(), &p).unwrap()
+        pocket_clearing(&mut reach, &sweep, None, &material(&stock), tool.base(), &p).unwrap()
     };
     let (path, report) = run(vec![5.5]);
     assert_eq!(report.flat_levels, 1, "{report:?}");
@@ -573,7 +656,7 @@ fn again(stock: &HeightMap, leave: f64) -> (Toolpath, ClearingReport) {
         &mut reach,
         &sweep,
         None,
-        stock,
+        &material(stock),
         tool.base(),
         &params(10.0, 6.0),
     )
