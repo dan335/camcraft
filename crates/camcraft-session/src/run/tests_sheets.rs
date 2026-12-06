@@ -455,9 +455,9 @@ fn twenty_copies_timed() {
         time(name, start);
         let field = result.keyframes[0].unpack().unwrap();
         assert!(
-            (field.field().pitch() - pitch).abs() < 1e-12,
+            (field.top().pitch() - pitch).abs() < 1e-12,
             "{}",
-            field.field().pitch()
+            field.top().pitch()
         );
         println!(
             "    {} moves, {} column(s) gouged",

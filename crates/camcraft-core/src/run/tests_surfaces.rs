@@ -373,7 +373,7 @@ fn kept_to_the_first_ridge(strategy: &str) -> (SetupResult, SetupResult) {
 /// its middle.
 fn left_on_the_first_ridge(result: &SetupResult) -> f64 {
     let stock = result.keyframes.last().unwrap().unpack().unwrap();
-    let field = stock.field();
+    let field = stock.top();
     let mut most = f64::NEG_INFINITY;
     for iy in 0..field.ny() {
         for ix in 0..field.nx() {

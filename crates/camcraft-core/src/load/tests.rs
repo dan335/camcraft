@@ -26,11 +26,11 @@ const R: f64 = 4.7625;
 /// `height` says at its centre.
 fn stock(pitch: f64, height: impl Fn(DVec2) -> f64) -> Stock {
     let mut s = Stock::block(dvec2(-30.0, -30.0), dvec2(30.0, 30.0), 10.0, -40.0, pitch).unwrap();
-    let field = s.field();
+    let field = s.top();
     let (nx, ny) = (field.nx(), field.ny());
     let cells: Vec<f32> = (0..ny)
         .flat_map(|iy| (0..nx).map(move |ix| (ix, iy)))
-        .map(|(ix, iy)| height(s.field().position(ix, iy).unwrap()) as f32)
+        .map(|(ix, iy)| height(s.top().position(ix, iy).unwrap()) as f32)
         .collect();
     s.write_cells(CellRect::all(nx, ny), &cells);
     s
@@ -46,7 +46,7 @@ fn side_cut(pitch: f64, width: f64, depth: f64) -> Stock {
 fn sample(tool: Cutter, s: &Stock, tip: DVec3, dir: DVec3) -> Option<Sample> {
     Recorder::new(&tool, Some(2), s)
         .unwrap()
-        .sample(s.field(), tip, dir.normalize())
+        .sample(s.top(), tip, dir.normalize())
 }
 
 fn flat() -> Cutter {

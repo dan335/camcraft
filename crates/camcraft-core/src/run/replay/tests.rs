@@ -30,7 +30,7 @@ fn stages(result: &SetupResult) -> Vec<Stock> {
 }
 
 fn bits(stock: &Stock) -> Vec<u32> {
-    stock.field().data().iter().map(|v| v.to_bits()).collect()
+    stock.top().data().iter().map(|v| v.to_bits()).collect()
 }
 
 /// An operation turned off may have no tool; the rest still replay.
@@ -58,14 +58,14 @@ fn stages_are_the_keyframes_of_the_run() {
     let top = result.heights.stock_top;
     assert!(
         block
-            .field()
+            .top()
             .data()
             .iter()
             .all(|h| *h == camcraft_geom::heightmap::narrow(top))
     );
     for pair in stages(&result).windows(2) {
         let [a, b] = pair else { continue };
-        for (before, after) in a.field().data().iter().zip(b.field().data()) {
+        for (before, after) in a.top().data().iter().zip(b.top().data()) {
             assert!(after <= before, "material appeared: {before} -> {after}");
         }
     }
@@ -189,7 +189,7 @@ fn midway_is_between_the_keyframes() {
 
 /// Cells that differ between two stocks lie inside what a step said changed.
 fn assert_reported(before: &Stock, after: &Stock, changed: Changed) {
-    let (a, b) = (before.field(), after.field());
+    let (a, b) = (before.top(), after.top());
     for iy in 0..a.ny() {
         for ix in 0..a.nx() {
             if a.get(ix, iy).map(f64::to_bits) != b.get(ix, iy).map(f64::to_bits) {
@@ -291,11 +291,11 @@ fn live_stock_is_the_replay_wherever_it_has_been() {
                 })
                 .unwrap();
             for ((l, h), v) in lo
-                .field()
+                .top()
                 .data()
                 .iter()
-                .zip(hi.field().data())
-                .zip(live.stock().field().data())
+                .zip(hi.top().data())
+                .zip(live.stock().top().data())
             {
                 assert!(
                     v <= l && v + 0.01 >= *h,

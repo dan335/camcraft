@@ -340,7 +340,7 @@ fn nothing_of_the_area_is_left_standing() {
                             ..params()
                         };
                         let stock = cut_stock(&face(&p).unwrap().0, area, p.radius);
-                        let field = stock.field();
+                        let field = stock.top();
                         let inside = DVec2::splat(field.pitch());
                         let (mut columns, mut tallest) = (0u32, 0.0f64);
                         for iy in 0..field.ny() {

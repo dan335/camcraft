@@ -365,14 +365,14 @@ fn finished(
     at: impl Fn(f64, f64, f64) -> Option<f64>,
 ) -> Stock {
     let mut s = Stock::block(lo, hi, 20.0, -5.0, pitch).unwrap();
-    let all = CellRect::all(s.field().nx(), s.field().ny());
+    let all = CellRect::all(s.top().nx(), s.top().ny());
     let mut cells = s.read_cells(all);
-    let nx = s.field().nx();
+    let nx = s.top().nx();
     for (i, c) in cells.iter_mut().enumerate() {
         let i = u32::try_from(i).unwrap();
         let (ix, iy) = (i % nx, i / nx);
         let own = part.top_at(ix, iy).unwrap();
-        let p = s.field().position(ix, iy).unwrap();
+        let p = s.top().position(ix, iy).unwrap();
         *c = narrow(at(p.x, p.y, own).unwrap_or(own));
     }
     s.write_cells(all, &cells);
@@ -404,7 +404,7 @@ fn the_top_of_a_steep_wall_is_not_leftover_on_its_face() {
     // Two millimetres above the rim, there: counted, from the rim.
     let above = finished(&across, grid, |x, _, _| on_face(x).then_some(6.0));
     let v = above.verify(&across, 0.25, 1.0);
-    let rows = above.field().ny();
+    let rows = above.top().ny();
     assert_eq!(v.leftover, u64::from(rows), "{v:?}");
     assert!((v.tallest_leftover_mm - 2.0).abs() < 1e-5, "{v:?}");
 }
@@ -455,7 +455,7 @@ fn leftover_wider_than_the_reach_is_measured_as_before() {
 
 /// Rows of a grid from `lo` to `hi` at `pitch`.
 fn grid_rows((lo, hi, pitch): (glam::DVec2, glam::DVec2, f64)) -> u32 {
-    Stock::block(lo, hi, 1.0, 0.0, pitch).unwrap().field().ny()
+    Stock::block(lo, hi, 1.0, 0.0, pitch).unwrap().top().ny()
 }
 
 /// Uncut material is reported as leftover, not as an error.
@@ -548,11 +548,11 @@ fn a_sweep_says_where_it_cut() {
         let before = swept.clone();
         let touched = swept.sweep(slice, &Ball(1.7)).touched;
         assert_eq!(swept, applied, "sweep and apply must leave the same stock");
-        let f = swept.field();
+        let f = swept.top();
         let mut changed = 0;
         for iy in 0..f.ny() {
             for ix in 0..f.nx() {
-                if f.get(ix, iy) != before.field().get(ix, iy) {
+                if f.get(ix, iy) != before.top().get(ix, iy) {
                     changed += 1;
                     assert!(
                         touched.is_some_and(|r| r.contains(ix, iy)),
@@ -659,7 +659,7 @@ fn whether_a_move_lowers_a_cell_is_what_the_sweep_does() {
         let before = s.clone();
         let pieces = before.pieces(from.to, m);
         s.sweep(pair, &tool);
-        let f = before.field();
+        let f = before.top();
         for iy in 0..f.ny() {
             for ix in 0..f.nx() {
                 let height = f.get(ix, iy).unwrap();
@@ -667,7 +667,7 @@ fn whether_a_move_lowers_a_cell_is_what_the_sweep_does() {
                 let said = pieces
                     .iter()
                     .any(|&p| before.lowers(p, &tool, cell, height));
-                let done = s.field().get(ix, iy).unwrap() < f.get(ix, iy).unwrap();
+                let done = s.top().get(ix, iy).unwrap() < f.get(ix, iy).unwrap();
                 assert_eq!(said, done, "move {}, cell ({ix}, {iy})", i + 1);
                 lowered += usize::from(done);
             }
@@ -707,7 +707,7 @@ fn a_level_move_is_swept_exactly() {
         exact.sweep(&moves, &ball);
         let mut sampled = block();
         sampled.stamp_along(from, to, &ball, 0.01, true);
-        let f = exact.field();
+        let f = exact.top();
         for iy in 0..f.ny() {
             for ix in 0..f.nx() {
                 let p = f.position(ix, iy).unwrap();
@@ -715,7 +715,7 @@ fn a_level_move_is_swept_exactly() {
                 let want = ball.height_at(d).map_or(5.0, |h| (2.0 + h).min(5.0));
                 let got = f.get(ix, iy).unwrap();
                 assert!((got - want).abs() < 1e-5, "({ix}, {iy}): {got} for {want}");
-                let s = sampled.field().get(ix, iy).unwrap();
+                let s = sampled.top().get(ix, iy).unwrap();
                 assert!(s + 1e-6 >= got, "sampling cut deeper at ({ix}, {iy})");
                 assert!(s - got < 0.01, "sampling left {} at ({ix}, {iy})", s - got);
             }
@@ -785,7 +785,7 @@ fn cells_read_and_written_back_are_exact() {
     s.sweep(&zigzag(), &Flat(2.0));
     let after = s.clone();
     s.write_cells(rect, &saved);
-    let f = s.field();
+    let f = s.top();
     for iy in 0..f.ny() {
         for ix in 0..f.nx() {
             let want = if rect.contains(ix, iy) {
@@ -793,7 +793,7 @@ fn cells_read_and_written_back_are_exact() {
             } else {
                 &after
             };
-            assert_eq!(f.get(ix, iy), want.field().get(ix, iy));
+            assert_eq!(f.get(ix, iy), want.top().get(ix, iy));
         }
     }
 }
@@ -805,7 +805,7 @@ fn a_footprint_covers_the_rim_and_stays_in_the_grid() {
     let r = s.footprint(dvec3(0.0, 0.0, 0.0), 1.0).unwrap();
     assert_eq!((r.x0, r.x1, r.y0, r.y1), (18, 22, 18, 22));
     let edge = s.footprint(dvec3(-10.0, 30.0, 0.0), 1.0).unwrap();
-    assert_eq!((edge.x0, edge.y1), (0, s.field().ny() - 1));
+    assert_eq!((edge.x0, edge.y1), (0, s.top().ny() - 1));
     assert!(s.footprint(dvec3(f64::NAN, 0.0, 0.0), 1.0).is_none());
 }
 
@@ -838,7 +838,7 @@ fn cutting_past_the_part_as_asked_is_no_gouge_only_where_asked() {
     // Material everywhere half a millimetre under the part.
     let stock = Stock::block(lo, hi, -0.5, -5.0, pitch).unwrap();
     let part = PartSurface::from_mesh(&mesh, lo, hi, pitch).unwrap();
-    let half = stock.field().nx() / 2;
+    let half = stock.top().nx() / 2;
     let all = stock.verify(&part, 0.01, 1.0);
     assert!(all.gouged > 0);
     let past = part.cut_past(0.0, 0.5, |ix, _| ix < half);
@@ -867,7 +867,7 @@ fn lowered_to_what_was_meant_only_where_it_cut() {
     let part = || PartSurface::from_mesh(&mesh, lo, hi, pitch).unwrap();
     // Material everywhere half a millimetre under the part.
     let stock = Stock::block(lo, hi, -0.5, -5.0, pitch).unwrap();
-    let half = stock.field().nx() / 2;
+    let half = stock.top().nx() / 2;
     let all = stock.verify(&part(), 0.01, 1.0);
     assert!(all.gouged > 0);
     // Meant half a millimetre down on the left, where it cut.
@@ -995,11 +995,11 @@ fn a_reach_a_rounding_error_short_of_whole_cells_still_reaches_them() {
 
 /// The cells that differ between two stocks, by their bits.
 fn differing(a: &Stock, b: &Stock) -> Option<CellRect> {
-    let nx = a.field().nx() as usize;
-    a.field()
+    let nx = a.top().nx() as usize;
+    a.top()
         .data()
         .iter()
-        .zip(b.field().data())
+        .zip(b.top().data())
         .enumerate()
         .filter(|(_, (x, y))| x.to_bits() != y.to_bits())
         .map(|(i, _)| {
@@ -1014,7 +1014,7 @@ fn differing(a: &Stock, b: &Stock) -> Option<CellRect> {
 #[test]
 fn restoring_says_exactly_which_cells_changed() {
     let mut rough = block();
-    let (nx, ny) = (rough.field().nx(), rough.field().ny());
+    let (nx, ny) = (rough.top().nx(), rough.top().ny());
     let noise: Vec<f32> = (0..nx * ny)
         .map(|i| f32::from(u8::try_from(i % 97).unwrap()) * 0.01)
         .collect();
@@ -1052,7 +1052,7 @@ fn restoring_says_exactly_which_cells_changed() {
 fn a_packed_stock_restores_only_onto_its_own_grid() {
     let packed = PackedStock::pack(&block());
     let mut shifted = Stock::block(dvec2(-9.0, -10.0), dvec2(11.0, 10.0), 5.0, -5.0, 0.5).unwrap();
-    assert_eq!(shifted.field().nx(), block().field().nx());
+    assert_eq!(shifted.top().nx(), block().top().nx());
     shifted.sweep(&zigzag(), &Ball(1.7));
     let before = shifted.clone();
     assert_eq!(packed.restore(&mut shifted), None);
@@ -1118,8 +1118,7 @@ fn a_sloping_move_is_its_samples_stamped_in_turn() {
             (dvec3(7.0, -2.0, 3.0), dvec3(12.0, -2.5, 1.0)),
         ];
         let step = 0.05;
-        let bits =
-            |s: &Stock| -> Vec<u32> { s.field().data().iter().map(|v| v.to_bits()).collect() };
+        let bits = |s: &Stock| -> Vec<u32> { s.top().data().iter().map(|v| v.to_bits()).collect() };
         for (a, b) in moves {
             for first in [true, false] {
                 let mut along = block();

@@ -309,7 +309,7 @@ fn work(
     t: Goal,
     until: Instant,
 ) -> (Option<Change>, bool) {
-    let (nx, ny) = (live.stock().field().nx(), live.stock().field().ny());
+    let (nx, ny) = (live.stock().top().nx(), live.stock().top().ny());
     let mut tiles = DirtyTiles::new(nx, ny);
     let mut all = false;
     let mut reached = false;

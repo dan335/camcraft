@@ -947,7 +947,7 @@ fn cut_past(
             continue;
         };
         let (before, after) = (before.unpack()?, after.unpack()?);
-        let (before, after) = (before.field(), after.field());
+        let (before, after) = (before.top(), after.top());
         let cut = |ix: u32, iy: u32| matches!((before.get(ix, iy), after.get(ix, iy)), (Some(b), Some(a)) if a < b - 1e-6);
         if radial != 0.0 || axial != 0.0 {
             part = part.cut_past(radial, axial, cut);

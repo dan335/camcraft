@@ -275,7 +275,7 @@ fn the_foot_of_the_inside_wall_is_read_across() {
     let result = plain();
     let part = &result.part;
     let stock = result.keyframes.last().unwrap().unpack().unwrap();
-    let field = stock.field();
+    let field = stock.top();
     let judged = part.lookup(field, LEFTOVER_LIMIT);
     let (mut dropped, mut kept, mut wrong) = (0, 0, Vec::new());
     for iy in 0..field.ny() {

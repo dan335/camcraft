@@ -22,7 +22,7 @@ fn operations_are_kept_skipped_and_turned_off() {
     let models: Models<'_> = [("hinge", &model)].into_iter().collect();
     let final_heights = |ran: &Ran| {
         let last = ran.result.keyframes.last().unwrap().unpack().unwrap();
-        last.field().data().to_vec()
+        last.top().data().to_vec()
     };
 
     let both = run_setup(&job, 0, &models).unwrap();
@@ -596,7 +596,7 @@ stickout = 20.0
             // Nothing is left in the hole, above its floor, but where the grid
             // meets its wall.
             let stock = ran.result.keyframes[index + 1].unpack().unwrap();
-            let field = stock.field();
+            let field = stock.top();
             let part = &ran.result.part;
             for &(centre, radius, floor) in holes {
                 let centre = glam::DVec2::from_array(centre);
@@ -668,7 +668,7 @@ fn trace_follows_a_pocket_floor_and_slot_refuses_it() {
         -d
     };
     let stock = ran.result.keyframes[1].unpack().unwrap();
-    let field = stock.field();
+    let field = stock.top();
     let edge = 2.0 * field.pitch();
     let mut band = 0;
     for iy in 0..field.ny() {
@@ -746,7 +746,7 @@ stickout = 20.0
     assert_eq!(chamfer.strategy, "chamfer-2d");
     assert!(chamfer.warnings.is_empty(), "{:?}", chamfer.warnings);
     let stock = ran.result.keyframes.last().unwrap().unpack().unwrap();
-    let field = stock.field();
+    let field = stock.top();
     let pitch = field.pitch();
     let allowed = job.tolerance + 2.0 * pitch;
     let (mut floor, mut rim) = (0, 0);
@@ -882,7 +882,7 @@ post = "masso"
     assert!(ran.checks.failures().count() == 0, "{:?}", ran.checks);
     assert_eq!(ran.result.verify.gouged, 0);
     let stock = ran.result.keyframes.last().unwrap().unpack().unwrap();
-    let field = stock.field();
+    let field = stock.top();
     let pitch = field.pitch();
     let mut over = 0;
     for iy in 0..field.ny() {

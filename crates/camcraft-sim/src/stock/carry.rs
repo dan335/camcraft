@@ -172,7 +172,7 @@ struct Earlier<'a> {
 
 impl<'a> Earlier<'a> {
     fn new(r: &Removed<'a>) -> Self {
-        let f = r.after.field();
+        let f = r.after.top();
         let (n, origin, pitch) = ([f.nx(), f.ny()], f.origin().to_array(), f.pitch());
         // As `Stock::from_boxes` lays its blocks on its grid.
         let span = |lo: f64, hi: f64, o: f64, n: u32| {
@@ -405,7 +405,7 @@ enum Reader<'a> {
 /// stock, less what each of `removed` removed: the tops and what is beneath,
 /// row by row. `None` when a turn is not one.
 pub(crate) fn carry(fresh: &Stock, removed: &[Removed<'_>]) -> Option<UnderBuilder> {
-    let f = fresh.field();
+    let f = fresh.top();
     let later = Later {
         n: [f.nx(), f.ny()],
         origin: f.origin().to_array(),

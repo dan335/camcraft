@@ -599,7 +599,7 @@ impl Recorder {
     /// meets in `stock` as it is cut from here on; `None` for a tool or grid
     /// with no size.
     pub fn new(tool: &Cutter, flutes: Option<u32>, stock: &Stock) -> Option<Self> {
-        let pitch = stock.field().pitch();
+        let pitch = stock.top().pitch();
         let radius = tool.max_radius();
         if !(radius.is_finite() && radius > 0.0 && pitch.is_finite() && pitch > 0.0) {
             return None;
@@ -626,7 +626,7 @@ impl Recorder {
             })
             .collect();
         let top = stock
-            .field()
+            .top()
             .data()
             .iter()
             .copied()
@@ -717,7 +717,7 @@ impl Recorder {
         // Where along this move it comes back to the material: a plunge or a
         // ramp through air goes on down, and the lift with it.
         let along = if down(m) {
-            match self.meets_at(stock.field(), start, m) {
+            match self.meets_at(stock.top(), start, m) {
                 Some(along) => along,
                 None => return,
             }
@@ -787,7 +787,7 @@ impl Recorder {
             return;
         }
         let n = bounded_count((length / self.step).ceil());
-        let field = stock.field();
+        let field = stock.top();
         let tool = Swept(&self.tool);
         let at_sample = |j: u32| {
             let t = (f64::from(j) + 0.5) / f64::from(n);

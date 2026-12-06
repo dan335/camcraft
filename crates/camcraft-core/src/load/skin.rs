@@ -286,7 +286,7 @@ impl Skin {
     /// material out along the normal past the envelope and some column out
     /// along it was lowered. `None` where no point is.
     pub fn of(part: &TriMesh, before: &Stock, after: &Stock, asked: &Asked) -> Option<Self> {
-        let (field, was) = (after.field(), before.field());
+        let (field, was) = (after.top(), before.top());
         let pitch = field.pitch();
         // Stock to leave below nought cuts past the part: measured against
         // the part itself.

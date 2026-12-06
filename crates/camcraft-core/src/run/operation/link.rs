@@ -172,7 +172,7 @@ impl Material for Cutting<'_> {
     fn highest(&self, from: DVec2, to: DVec2, radius: f64) -> Option<f64> {
         // The simulator's own disc, down to its margin, so a rapid stopped above
         // this is one the simulator agrees touches nothing.
-        highest_under(self.stock.field(), from, to, radius * (1.0 + 1e-9)).top
+        highest_under(self.stock.top(), from, to, radius * (1.0 + 1e-9)).top
     }
 
     fn cuts_deeper(&self, from: DVec2, to: DVec2, radius: f64, z: f64, depth: f64) -> bool {
@@ -182,7 +182,7 @@ impl Material for Cutting<'_> {
         let edge = self.tool.max_radius();
         let mut deeper = false;
         cells_under(
-            self.stock.field(),
+            self.stock.top(),
             from,
             to,
             radius * (1.0 + 1e-9),

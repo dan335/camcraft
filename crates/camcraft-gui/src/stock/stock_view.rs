@@ -158,7 +158,7 @@ impl Block {
         held: &mut [f32],
         codes: &mut [u8],
     ) -> [isize; 4] {
-        let field = stock.field();
+        let field = stock.top();
         // The verifier's own lookup, so the counts are its counts.
         let part_at = part.lookup(field, LEFTOVER_LIMIT);
         let (w, at) = (self.w as usize, self.at);
@@ -255,7 +255,7 @@ impl StockImage {
     /// Classify `stock` against `part`, with the job's gouge `budget`, and
     /// shade it; with what shaded it, to keep it shaded as it changes.
     pub fn build_shaded(stock: &Stock, part: &PartSurface, budget: f64) -> (Self, Occluder) {
-        let field = stock.field();
+        let field = stock.top();
         let (nx, ny) = (field.nx(), field.ny());
         let cells = nx as usize * ny as usize;
         let mut image = Self {
@@ -324,7 +324,7 @@ impl StockImage {
         at: (u32, u32),
         all: bool,
     ) {
-        let field = stock.field();
+        let field = stock.top();
         let (nx, ny) = (self.nx, self.ny);
         if nx == 0 || ny == 0 || at.0 + nx > field.nx() || at.1 + ny > field.ny() {
             return;

@@ -250,7 +250,7 @@ pub fn difference(
     tolerance: f64,
     map_width: usize,
 ) -> Difference {
-    let field = start.field();
+    let field = start.top();
     let (nx, ny) = (field.nx(), field.ny());
     let pitch = field.pitch();
     let area = pitch * pitch;
@@ -270,9 +270,9 @@ pub fn difference(
     for iy in 0..ny {
         for ix in 0..nx {
             let (Some(s), Some(a), Some(b)) = (
-                start.field().get(ix, iy),
-                ours.field().get(ix, iy),
-                theirs.field().get(ix, iy),
+                start.top().get(ix, iy),
+                ours.top().get(ix, iy),
+                theirs.top().get(ix, iy),
             ) else {
                 continue;
             };

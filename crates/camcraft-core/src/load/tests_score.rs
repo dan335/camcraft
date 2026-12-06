@@ -56,11 +56,11 @@ fn target() -> Target {
 /// says at its centre.
 fn stock(height: impl Fn(DVec2) -> f64) -> Stock {
     let mut s = Stock::block(dvec2(-30.0, -30.0), dvec2(30.0, 30.0), 10.0, -40.0, PITCH).unwrap();
-    let field = s.field();
+    let field = s.top();
     let (nx, ny) = (field.nx(), field.ny());
     let cells: Vec<f32> = (0..ny)
         .flat_map(|iy| (0..nx).map(move |ix| (ix, iy)))
-        .map(|(ix, iy)| height(s.field().position(ix, iy).unwrap()) as f32)
+        .map(|(ix, iy)| height(s.top().position(ix, iy).unwrap()) as f32)
         .collect();
     s.write_cells(CellRect::all(nx, ny), &cells);
     s
@@ -305,12 +305,12 @@ fn the_raster_holds_the_arc_to_its_share() {
         let arc = (1.0 - load / R).acos();
         let cell = raster_pitch(R, arc);
         let mut s = Stock::block(dvec2(-5.0, -5.0), dvec2(5.0, 5.0), 10.0, -40.0, cell).unwrap();
-        let field = s.field();
+        let field = s.top();
         let (nx, ny) = (field.nx(), field.ny());
         let cells: Vec<f32> = (0..ny)
             .flat_map(|iy| (0..nx).map(move |ix| (ix, iy)))
             .map(|(ix, iy)| {
-                let p = s.field().position(ix, iy).unwrap();
+                let p = s.top().position(ix, iy).unwrap();
                 if p.y > R - load {
                     0.0
                 } else {
@@ -321,7 +321,7 @@ fn the_raster_holds_the_arc_to_its_share() {
         s.write_cells(CellRect::all(nx, ny), &cells);
         let got = Recorder::new(&flat(), Some(2), &s)
             .unwrap()
-            .sample(s.field(), dvec3(0.0, 0.0, -STEPDOWN), DVec3::X)
+            .sample(s.top(), dvec3(0.0, 0.0, -STEPDOWN), DVec3::X)
             .unwrap();
         let off = (got.arc - arc).abs() / arc;
         eprintln!(
@@ -507,12 +507,12 @@ fn an_inside_corner_reads_its_own_arc() {
         for pitch in [0.0316, 0.0183, 0.0092] {
             let mut s =
                 Stock::block(dvec2(-12.0, -12.0), dvec2(4.0, 4.0), 10.0, -40.0, pitch).unwrap();
-            let field = s.field();
+            let field = s.top();
             let (nx, ny) = (field.nx(), field.ny());
             let cells: Vec<f32> = (0..ny)
                 .flat_map(|iy| (0..nx).map(move |ix| (ix, iy)))
                 .map(|(ix, iy)| {
-                    if air(round, s.field().position(ix, iy).unwrap()) {
+                    if air(round, s.top().position(ix, iy).unwrap()) {
                         -STEPDOWN as f32
                     } else {
                         0.0
@@ -725,12 +725,12 @@ fn a_sliver_fed_from_the_cut_reads_its_bite_as_the_raster_resolves_it() {
         .unwrap();
     let read = |pitch: f64| {
         let mut s = Stock::block(dvec2(-24.0, -4.0), dvec2(24.0, 4.0), 10.0, -40.0, pitch).unwrap();
-        let field = s.field();
+        let field = s.top();
         let (nx, ny) = (field.nx(), field.ny());
         let cells: Vec<f32> = (0..ny)
             .flat_map(|iy| (0..nx).map(move |ix| (ix, iy)))
             .map(|(ix, iy)| {
-                let p = s.field().position(ix, iy).unwrap();
+                let p = s.top().position(ix, iy).unwrap();
                 if p.y > R - thin && p.x > BEGIN {
                     0.0
                 } else {

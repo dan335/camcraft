@@ -1068,9 +1068,8 @@ pub(super) fn cut_operation(
     // where the tool arrives and leaves.
     let clearance_z = op.heights.clearance.resolve(ctx);
     let retract_z = op.heights.retract.resolve(ctx);
-    let clearance =
-        ClearanceField::new(stock.field().clone(), op.linking.safe_distance, clearance_z)
-            .map_err(in_op(op))?;
+    let clearance = ClearanceField::new(stock.top().clone(), op.linking.safe_distance, clearance_z)
+        .map_err(in_op(op))?;
     // With a minimum retraction, from one part of the setup to another at
     // the retract height or higher, lifting first; a full one is at it
     // everywhere already.

@@ -420,8 +420,8 @@ impl Stock {
         Ok(Self { field, floor })
     }
 
-    /// The material height field.
-    pub fn field(&self) -> &HeightMap {
+    /// The top of the material, one height a column.
+    pub fn top(&self) -> &HeightMap {
         &self.field
     }
 

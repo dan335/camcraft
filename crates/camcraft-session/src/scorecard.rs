@@ -143,7 +143,7 @@ fn skin_of(
         reach: target.stepdown + leave.radial.max(leave.axial) + target.diameter,
         // Two cells apart, or a thirty-second of the tool: the stock left
         // varies over a level's step, not over a cell.
-        spacing: (2.0 * after.field().pitch()).max(target.diameter / 32.0),
+        spacing: (2.0 * after.top().pitch()).max(target.diameter / 32.0),
     };
     Skin::of(part, &before, &after, &asked)
 }

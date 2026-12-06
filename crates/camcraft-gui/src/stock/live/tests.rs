@@ -252,8 +252,8 @@ fn keeps_up_on(job: &Job, dir: &std::path::Path) {
         "{} moves, {} of machining, {} x {} cells",
         scene.segments.len(),
         crate::view::scene::clock(scene.total_time()),
-        live.stock().field().nx(),
-        live.stock().field().ny()
+        live.stock().top().nx(),
+        live.stock().top().ny()
     );
 
     let mut shading = Shading::default();
@@ -294,9 +294,9 @@ fn keeps_up_on(job: &Job, dir: &std::path::Path) {
         live.checkpoints()
     );
     let finished = result.keyframes.last().unwrap().unpack().unwrap();
-    let whole = &finished.field().data();
+    let whole = &finished.top().data();
     assert_eq!(
-        live.stock().field().data(),
+        live.stock().top().data(),
         *whole,
         "played to the end is the end"
     );

@@ -83,7 +83,7 @@ pub(crate) fn passed(ran: &Ran) {
 /// The material above the part in `material`, in cubic millimetres, judged
 /// cell by cell against `ran`'s part as its check judges it.
 fn left_on(ran: &Ran, material: &Stock) -> f64 {
-    let field = material.field();
+    let field = material.top();
     let area = field.pitch() * field.pitch();
     let part = ran.result.part.lookup(field, LEFTOVER_LIMIT);
     let mut left = 0.0;

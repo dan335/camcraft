@@ -933,7 +933,7 @@ fn mirrored(
 ) -> Vec<f64> {
     use camcraft_geom::mesh::distance_to_segment;
     use rayon::prelude::*;
-    let f = fresh.field();
+    let f = fresh.top();
     let (nx, ny, origin, pitch) = (f.nx() as usize, f.ny(), f.origin(), f.pitch());
     let mut bottom = vec![fresh.floor(); f.data().len()];
     // Whether a later node is over the earlier block.
@@ -1009,7 +1009,7 @@ fn against_yardstick(
     [yard, strict, generous]: &[Vec<f64>; 3],
     ceiling: f64,
 ) {
-    let f = top.field();
+    let f = top.top();
     let (nx, ny) = (f.nx(), f.ny());
     let cell = f.pitch() * f.pitch();
     let tol = 1.0e-4;
