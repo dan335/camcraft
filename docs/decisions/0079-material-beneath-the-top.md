@@ -1,14 +1,18 @@
 # 0079 — Material beneath the top: a stock that carries from one setup to the next
 
-**Status:** stage 1 built, 2026-12-05: the material holds what lies beneath
-its tops, and the sweep cuts through it (below, "Stage 1"); nothing yet builds
-a carried start, and no posted program moves. Stage 0, the measured trial, the
-same day. The owner approved (2026-12-05) a stock able to hold what an earlier
-setup removed from underneath or from a side, turned on for each setup by a
-`starts_from` setting. This record holds the design as tried and every figure
-the trial measured. One figure goes against the design as written: carried
-from a side, the over-read is not always within one earlier cell **in
-height** (below, "What the trial found", 3). · **Milestone:** after 0.16.1
+**Status:** stage 2 built, 2026-12-05: the simulator builds a carried start,
+on a grid laid on the earlier setup's, and core gives the turn between two
+setups' frames (below, "Stage 2"); no run calls it yet, and no posted program
+moves. Stage 1, the material holding what lies beneath its tops and the sweep
+cutting through it, and stage 0, the measured trial, the same day. The owner
+approved (2026-12-05) a stock able to hold what an earlier setup removed from
+underneath or from a side, turned on for each setup by a `starts_from`
+setting. This record holds the design as tried and every figure the trial
+measured. One figure went against the design as first written: carried from
+a side, the over-read is not always within one earlier cell **in height**
+(below, "What the trial found", 3); the bound was restated, and a carrying
+setup's grid laid on the earlier one's ("Stage 2"). · **Milestone:** after
+0.16.1
 
 ## Question
 
@@ -423,16 +427,137 @@ took are worked out from the column's pieces, where the trial counted the air
 of a void as cut. A first version, finding the column three times and walking
 its pieces twice, took 0.158 s, 0.215 s and 0.148 s. Only a carried stock pays it.
 
+## Stage 2
+
+The carry built for real in the simulator, with the grid a carrying setup
+should use; still called by no run, so no posted program moves.
+
+- **The bound, restated.** Nothing is ever read as less material than is
+  there, the block's rim included. Every point carried as material lies
+  within one earlier cell, measured across the earlier frame, of material
+  that is there. Where the later columns lie on the earlier grid's rows, the
+  over-read along a column is at most one earlier cell too, and a flip is
+  exact in height. Why: between two earlier rows the earlier grid knows only
+  the two rows, so a column there can take only what both removed, and where
+  a surface grazes it that is far less than the line between them (finding 3).
+  No bound in height can hold there; one across the frame does, and lining
+  the grids up gives the one in height wherever it can be had.
+- **The lined-up grid** (`camcraft_sim::stock::lined_up`). A carrying setup's
+  grid is laid on the grid of the setup it starts from: the same nodes turned
+  into its frame, at the earlier pitch divided by the fewest whole number that
+  makes it no coarser than the pitch the setup would have on its own. It is
+  refused, and the setup keeps its own grid under the restated bound, when
+  that pitch is finer than the finest (0.02 mm) or the grid would pass the
+  cell cap (64 million), counted as a run's own pitch counts it, the blocks'
+  area over a cell's: counted by nodes, a 400 mm block at 0.05 mm has 8001 by
+  8001 and is over it, and a part at the cap could never be turned over onto
+  its own grid. On a mirrored axis the grid starts at the earlier
+  node past the far side of the block, turned, not at the block's corner, so
+  it reaches up to a cell before the blocks as well as up to a cell past them
+  (`Stock::from_boxes_on`, which lays blocks as `Stock::from_boxes` does on a
+  grid given; the fresh path is the same code, bit for bit). Turned upright,
+  both axes line up; stood on a side, only the one along an earlier grid axis
+  can, the other lying along the earlier Z, which has no nodes, and it starts
+  where the blocks do. On a grid finer by a division, the later columns
+  between earlier nodes (upright) take what every earlier column round them
+  removed, and those between earlier rows (side) keep the bound across only.
+- **The rim.** Removal is clipped to the earlier setup's blocks as they are,
+  and to its floor, not to the cells its grid grows them to: a later column
+  over a point outside every earlier block keeps all its material, and a side
+  run is cut at the block's own side. Every precision test now takes every
+  column, those past the block's sides included, and none has less material
+  than exact.
+- **A chain.** A setup started from another names every setup before it,
+  each with its final stock, its blocks and its own turn into the later frame:
+  C, started from B, which started from A, takes A's removal from A's grid
+  and B's from B's. Only an earlier stock's tops are read; what lies beneath
+  B is A's removal, which C takes from A itself, so nothing is resampled
+  twice. Tested: A cuts a pocket, B is carried from A on the lined-up grid
+  and sweeps a slot through what lies beneath it, C stands on its end and
+  starts from both.
+- **The turn** (`camcraft_core::setup::frame::between`): from two setups'
+  frames, each later coordinate an earlier one swapped and perhaps negated,
+  plus one add; held to `to.to_setup(from.to_model(p))` for all 24 × 24 pairs
+  of orientations, to the bit where the sums are exact.
+- **Building the rows.** Each band of 16 later rows gathers every cut from
+  every earlier setup, column by column, and carves each row in one pass
+  (`RowBuilder::carve`, the same as removing the cuts one at a time,
+  tested; a column with no voids and one cut is cut directly), where the
+  trial removed each cut by itself. A side carry's lines are put in column
+  order by counting rather than sorted, and where its lines run across the
+  later rows each band finds where its part of every line begins once and
+  then walks them row by row, where the trial searched every line for every
+  row. A row's cuts and voids, and a line's runs, are worked out in buffers
+  kept from one to the next, so each allocates only what it keeps. Bands run in
+  parallel and are joined in order: one thread and eight give the same stock
+  to the bit (`stock::carry::tests::one_thread_equals_eight`, now in the
+  determinism gate).
+
+Measured by hand on the owner's PC, as above, on 2026-12-05, through the
+shared lock with other jobs beside it: measurements 1, 3 and 4, by the
+command above.
+
+**1. At the cap.** The same part, cut in 2.6 s. "Rows" is building the rows;
+"as a stock" is laying them out and putting the tops into a stock, which the
+trial's figures did not count, freeing the rows' buffers among it.
+
+| | later grid | voids | rows | as a stock | in all | beneath |
+|---|---|---|---|---|---|---|
+| flip, lined up | 8001 × 8001 at 0.05 mm | none | 0.28 s | 0.38 s | 0.66 s | 256 MB, 4.00 B a cell |
+| side, its own grid | 20001 × 3201 at 0.02 mm | 151.0 million in 92.2 % of columns | 3.13 s | 1.73 s | 4.86 s | 1720 MB, 26.87 B |
+| side, lined up | 8001 × 1281 at 0.05 mm | 24.2 million in 92.2 % | 0.60 s | 0.27 s | 0.87 s | 275 MB, 26.87 B |
+
+The side carry cannot line up at the cap: its own pitch is 0.02 mm, half of
+0.05 mm is coarser and a third finer than the finest, so it keeps its own
+grid. Its carried volume is 0.072 % over the earlier stock's, as in the
+trial; lined up at 0.05 mm, 0.110 %. Run beside the trial's code in the same
+process, on the same input, the first version of this stage built the flip's
+rows in 2.27 s against the trial's 0.33 s, and the side's in 22.4 s against
+14.7 s: every row and every line allocated its lists as they grew, on twelve
+threads at once. Kept from row to row and from line to line, the flip's rows
+took 0.19 s against the trial's 0.20 s and the side's 4.07 s against 11.8 s.
+Freeing the row buffers in parallel was tried and was no faster (0.37 s
+against 0.28 s for the flip's), and taken out.
+
+**3. Precision on the analytic shapes**, every column now, on the grid
+`lined_up` gives in place of the trial's "aligned" one; the shifted grids as
+before. Not one column of any case has less material than exact (the slope's
+lined-up flips show 1.8 × 10⁻¹⁵ mm short in 76 and 16 columns, the test's
+own arithmetic, as in the trial). Over-read along a column, across the
+earlier frame, in earlier cells, then the volume over exact:
+
+| shape, pitch | flip lined up | side lined up | side shifted |
+|---|---|---|---|
+| pocket, 0.05 | 0, 0, +0 % | 1.00, 0.927, +0.034 % | 31.04, 0.968, +0.070 % |
+| pocket, 0.1 | 0, 0, +0 % | 1.00, 0.938, +0.072 % | 23.45, 0.963, +0.143 % |
+| pocket, 0.3 | 0, 0, +0 % | 1.00, 0.938, +0.208 % | 4.69, 0.944, +0.396 % |
+| slope, 0.05 | 0, 0, +0.000 % | 1.00, 1.000, +0.041 % | 1.11, 0.975, +0.050 % |
+| slope, 0.1 | 0, 0, +0.000 % | 1.00, 1.000, +0.083 % | 1.11, 0.975, +0.098 % |
+| slope, 0.3 | 0, 0, +0.000 % | 1.00, 0.727, +0.239 % | 1.11, 0.810, +0.287 % |
+| slot, 0.05 | 0, 0, +0 % | 0.60, 0.600, +0.093 % | 0.60, 0.600, +0.093 % |
+| slot, 0.1 | 0, 0, +0 % | 0.80, 0.800, +0.278 % | 0.80, 0.800, +0.277 % |
+| slot, 0.3 | 0, 0, +0 % | 0.60, 0.600, +0.446 % | 0.60, 0.600, +0.450 % |
+
+The pocket at 0.3 mm now flips exactly: its 40 mm is not a whole number of
+cells, and the trial's grid lined up in X only, where `lined_up` starts the
+mirrored Y at a turned node. The flips onto shifted grids are as the trial
+measured them. Along a column the lined-up side carry never passes one cell;
+across the frame no case passes one cell.
+
+**4. The flip against the mirrored cut**, as the trial's table: at the cap,
+lined up, 49 of 64.0 million columns differ, every one on a cutter's rim
+(volume −0.060 mm³ of 8.69 million); the 100 mm block lined up, 14 of 1.0
+million (−0.29 mm³); shifted, 38314 columns, +619 mm³ of 140137 (+0.44 %);
+at 0.13 mm, 22177, +546 mm³ (+0.39 %). The same as the trial to the figure.
+
 ## What is still open
 
-- **The side bound.** As 3 above: a distance across the earlier frame
-  rather than a height, or a side setup's grid laid on the earlier rows. The
-  owner decides.
-- **A side carry's size and time at the cap**: 1.72 GB beneath and 10.5 s.
-  Every end a side carry makes lies at an earlier node, so it could be kept
-  as a node's index, half the size or less; and the rows are built by a
-  general `remove` that searches each column's line, which could be a merge.
-  Neither was tried.
+- **A side carry's size at the cap**: 1.72 GB beneath, as in the trial; the
+  rows are built in 3.1 s and laid out in 1.7 s. Keeping its void ends as
+  earlier node indices, which the trial suggested, was not tried: an end may
+  now be cut at a block's own side rather than at a node, a chain mixes ends
+  from several grids, and the sweep's hottest loop would have to turn each
+  index back into a height.
 - **What reads the material must learn what is beneath when it is wired.**
   Stage 1 made the sweep's own answers (`MoveCut`'s `deepest` and `removed`,
   the volume, the rapid-contact depth) count material, not air, and packed
@@ -445,11 +570,10 @@ its pieces twice, took 0.158 s, 0.215 s and 0.148 s. Only a carried stock pays i
   second height field seen from below; voids need their faces, or a view
   that casts rays through the columns and tests each one's intervals. Not
   tried.
-- **The block's edge.** The earlier grid grows a block outward to whole
-  cells, and the carry follows that grid, so within a cell past the block's
-  own edge it may take out material that was never there (left out of 3).
-  Walls thinner than an earlier cell, lying across the later column, are
-  invisible to the earlier grid itself and are not carried.
-- **Wiring**: the `starts_from` setting and the job format, the turn from
-  two setups' `Frame`s, which earlier setups a chain takes, and when the
-  carried start is built and kept. Nothing of it is built.
+- **Thin walls.** Walls thinner than an earlier cell, lying across the later
+  column, are invisible to the earlier grid itself and are not carried.
+- **Wiring**: the `starts_from` setting and the job format, which earlier
+  setups a chain names, and when the carried start is built and kept (once,
+  with the layout, so that `Plan::Keep` finds the same `Under`, as stage 1
+  says). The simulator's half and the turn between two frames are built
+  (stage 2).

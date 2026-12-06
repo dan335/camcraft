@@ -20,8 +20,19 @@ removed, and the volume count the material, not the voids
 
 What lies beneath is how a later setup is to start from what earlier ones left: a
 pocket cut from the top is, seen from underneath, a bottom above the floor; a slot
-along a side, seen from its end, a void. Nothing builds one yet. Every stock a run
-makes is solid from its tops down to the floor, as it always was, and is cut by
+along a side, seen from its end, a void. The simulator builds such a start
+(`Stock::carried`): the later setup's own fresh blocks, less what each earlier
+setup removed, from its own grid, turned into the later frame
+(`core::setup::frame::between`), and only where the earlier blocks truly are. It
+never reads less material than is there, and every point it carries as material
+lies within one earlier cell, across the earlier frame, of material that is there.
+Turned over, heights carry exactly; stood on a side, each later column reads a
+line across the earlier grid, over by at most one earlier cell along it where it
+lies on an earlier row. So a carrying setup's grid is laid on the earlier one's
+(`lined_up`): its nodes the earlier nodes turned, at the earlier pitch or a whole
+division of it no coarser than the setup's own, within the cell cap and no finer
+than 0.02 mm, or its own grid when none is. No run builds one yet: every stock a
+run makes is solid from its tops down to the floor, as it always was, and is cut by
 the same loop, cell for cell.
 
 ### Resolution
