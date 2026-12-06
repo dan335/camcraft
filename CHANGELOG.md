@@ -6,6 +6,11 @@ the same notes at more length.
 
 ## Unreleased
 
+- **Contour is offered.** Contour, the 3D operation that goes round the
+  part's walls level by level, is in the 3D menu without *Show operations
+  not yet reviewed* turned on, with adaptive clearing, the 3D spiral, the
+  grain finish and facing. No program changes.
+
 ## 0.16.1 — 2026-12-05
 
 - **A STEP file written with spaces inside its entities imports.** The

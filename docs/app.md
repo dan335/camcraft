@@ -57,8 +57,8 @@ profile, slot, trace, thread, bore, circular, engrave, 2D chamfer), 3D
 (adaptive clearing, pocket clearing, then parallel, scallop, 3D spiral,
 grain finish, contour, ramp, flat, pencil, project, morph, spiral, radial and morphed
 spiral) and drilling.
-Only the operations reviewed so far, facing, adaptive clearing, the 3D spiral
-and the grain finish, are offered unless *Show operations not yet reviewed* is ticked in Settings
+Only the operations reviewed so far, facing, adaptive clearing, the 3D spiral,
+the grain finish and contour, are offered unless *Show operations not yet reviewed* is ticked in Settings
 (remembered, as the other settings are): the operations are being gone over
 closely one at a time, and until one has been, the menus list it only then,
 in its usual place, *(not yet reviewed)* after its name. A job that already

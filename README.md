@@ -40,8 +40,8 @@ the same engine, so they always produce the same program.
   others, each group with its own offsets.
 - **2D:** profiles, pockets, 2D adaptive clearing, facing, slot, trace, 2D
   chamfer, engraving, bore, circular, thread milling and drilling.
-- **Reviewed so far:** adaptive clearing, the 3D spiral, the grain finish
-  and facing. The operations
+- **Reviewed so far:** adaptive clearing, the 3D spiral, the grain finish,
+  contour and facing. The operations
   are being gone over closely one at a time; until one has been, the app
   offers it only with *Show operations not yet reviewed* turned on in
   Settings, marked so. Every operation is still there: a job that has one

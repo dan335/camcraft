@@ -1217,7 +1217,7 @@ mod tests {
             assert_eq!(h.query_by_label("Drilling").is_some(), unreviewed);
             h.get_by_label("3D").click();
             h.run();
-            for label in ["Adaptive clearing", "3D spiral"] {
+            for label in ["Adaptive clearing", "3D spiral", "Contour"] {
                 assert!(h.query_by_label(label).is_some(), "{label}");
             }
             let parallel = format!("Parallel {NOT_REVIEWED}");
@@ -1338,8 +1338,8 @@ mod menu_tests {
     }
 
     /// Unless asked, the menus offer exactly the strategies reviewed
-    /// ([`StrategySpec::reviewed`]): facing, adaptive clearing, the 3D spiral
-    /// and the grain finish today;
+    /// ([`StrategySpec::reviewed`]): facing, adaptive clearing, the 3D spiral,
+    /// the grain finish and contour today;
     /// asked, every strategy, each not reviewed marked.
     #[test]
     fn only_reviewed_operations_are_offered_unless_asked() {
@@ -1366,7 +1366,8 @@ mod menu_tests {
                 "face",
                 "adaptive",
                 "3d-spiral",
-                camcraft_core::job::GRAIN_FINISH
+                camcraft_core::job::GRAIN_FINISH,
+                "contour"
             ]
         );
         let shown: Vec<&str> = offered(false).iter().map(|(n, _)| *n).collect();

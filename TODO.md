@@ -212,7 +212,8 @@ is reasoned from the code and wants a test or a measurement first.
    - State, 2026-12-03, of the order of work below: 0.12.0 was released
      with only reviewed operations offered, and releases followed to 0.15.0.
      Reviewed and offered now: adaptive clearing, the 3D spiral, the grain
-     finish and facing (`camcraft_core::job::REVIEWED`). 3D adaptive is under
+     finish, facing and, from 2026-12-05, contour
+     (`camcraft_core::job::REVIEWED`). 3D adaptive is under
      review as decisions 0066, 0069, 0070, 0072 and 0073 (PROGRESS.md, What is
      next, item 1). Drilling no longer shows *Largest drop while cutting*: it
      has none, and a job that sets one cuts with the default. The test carve

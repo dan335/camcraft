@@ -109,8 +109,8 @@ Roughly in the order they matter:
    one continuous spiral over the part, its turns following the edges and
    ovals round the middle of a floor, the stepover a maximum. It is in the
    job file, the app and `camcraft post`, held whole on a made-up dish, and
-   reviewed by the owner, with adaptive clearing, the grain finish and facing
-   the only operations the app offers unless asked for the rest
+   reviewed by the owner, with adaptive clearing, the grain finish, contour
+   and facing the only operations the app offers unless asked for the rest
    (`camcraft_core::job::REVIEWED`); the
    others are gone over one at a time. With smoothing on, its moves are
    fitted with arcs that join tangentially. Next, on evidence only: evening
