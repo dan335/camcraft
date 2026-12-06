@@ -281,10 +281,10 @@ mod tests {
         );
         assert_eq!(place_along(50.2, stock, 1.0), FixturePlace::Center {});
         // On the side itself, no less than nothing.
-        let FixturePlace::Min { offset } = place_along(0.2, stock, 1.0) else {
-            panic!("from the left");
-        };
-        assert!(offset == 0.0 && offset.is_sign_positive());
+        assert!(matches!(
+            place_along(0.2, stock, 1.0),
+            FixturePlace::Min { offset } if offset == 0.0 && offset.is_sign_positive()
+        ));
         // A sixteenth of an inch in a job in inches.
         assert_eq!(
             place_along(-10.0, stock, pick_step(LengthUnit::Inch)),

@@ -405,12 +405,7 @@ impl Gpu {
             part_object: object("camcraft part", theme::PART, 1.0, theme::PART_FINISH),
             // Solid, as the clamp is, and as matte as the part: it is
             // something on the table, not something pointed out.
-            fixture_object: object(
-                "camcraft fixtures",
-                theme::FIXTURE,
-                1.0,
-                theme::PART_FINISH,
-            ),
+            fixture_object: object("camcraft fixtures", theme::FIXTURE, 1.0, theme::PART_FINISH),
             // Fainter than what is picked, which is drawn over them and must
             // still be told from them.
             machined_object: object(

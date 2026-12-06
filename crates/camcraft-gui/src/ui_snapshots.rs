@@ -3808,7 +3808,10 @@ fn fixtures() {
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
         doc.selection = Selection::Setup("top".into());
         doc.active = Some("top".into());
-        let p = doc.setups["top"].layout.as_ref().map(|l| l.prepared.clone());
+        let p = doc.setups["top"]
+            .layout
+            .as_ref()
+            .map(|l| l.prepared.clone());
         if let Some(Ok(p)) = p {
             println!("stock {:?}", p.stock_bounds());
             for f in &p.fixtures {

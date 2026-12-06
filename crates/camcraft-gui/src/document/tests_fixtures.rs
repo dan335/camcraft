@@ -5,11 +5,9 @@
 //!
 //! [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
 
-use super::*;
 use super::fixtures::{NEW_ABOVE, NEW_BOX};
-use camcraft_core::job::{
-    FixturePlace, FixtureShape, Origin, StrategySpec, ToolKind, ToolSpec,
-};
+use super::*;
+use camcraft_core::job::{FixturePlace, FixtureShape, Origin, StrategySpec, ToolKind, ToolSpec};
 use camcraft_core::setup::frame::{Axis, Orientation};
 use glam::{DVec2, DVec3};
 
@@ -88,10 +86,18 @@ fn each_edit_is_one_step_named_for_the_fixture() {
         doc.add_fixture(&setup, &NewFixture::Box).as_deref(),
         Some("clamp")
     );
-    assert_eq!(step(&mut doc), format!("add fixture clamp to setup {setup}"));
+    assert_eq!(
+        step(&mut doc),
+        format!("add fixture clamp to setup {setup}")
+    );
     let f = &doc.setup(&setup).unwrap().fixtures[0];
     let FixtureShape::Box {
-        size, angle, x, y, top, ..
+        size,
+        angle,
+        x,
+        y,
+        top,
+        ..
     } = &f.shape
     else {
         panic!("a box: {f:?}");
@@ -109,7 +115,10 @@ fn each_edit_is_one_step_named_for_the_fixture() {
         doc.add_fixture(&setup, &NewFixture::Cylinder).as_deref(),
         Some("clamp 2")
     );
-    assert_eq!(step(&mut doc), format!("add fixture clamp 2 to setup {setup}"));
+    assert_eq!(
+        step(&mut doc),
+        format!("add fixture clamp 2 to setup {setup}")
+    );
 
     doc.setup_mut(&setup).unwrap().fixtures[0].clearance = 8.0;
     assert_eq!(
@@ -121,9 +130,22 @@ fn each_edit_is_one_step_named_for_the_fixture() {
         doc.duplicate_fixture(&setup, "clamp").as_deref(),
         Some("clamp copy")
     );
-    assert_eq!(step(&mut doc), format!("add fixture clamp copy to setup {setup}"));
-    let names: Vec<&str> = doc.setup(&setup).unwrap().fixtures.iter().map(|f| f.name.as_str()).collect();
-    assert_eq!(names, ["clamp", "clamp copy", "clamp 2"], "after its original");
+    assert_eq!(
+        step(&mut doc),
+        format!("add fixture clamp copy to setup {setup}")
+    );
+    let names: Vec<&str> = doc
+        .setup(&setup)
+        .unwrap()
+        .fixtures
+        .iter()
+        .map(|f| f.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        ["clamp", "clamp copy", "clamp 2"],
+        "after its original"
+    );
     let copy = &doc.setup(&setup).unwrap().fixtures[1];
     assert!(
         matches!(copy.shape, FixtureShape::Box { x: FixturePlace::Max { offset }, .. } if offset == 0.0),
@@ -142,7 +164,10 @@ fn each_edit_is_one_step_named_for_the_fixture() {
     );
 
     doc.remove_fixture(&setup, "clamp 2");
-    assert_eq!(step(&mut doc), format!("delete fixture clamp 2 of setup {setup}"));
+    assert_eq!(
+        step(&mut doc),
+        format!("delete fixture clamp 2 of setup {setup}")
+    );
     assert_eq!(doc.setup(&setup).unwrap().fixtures.len(), 2);
 
     // Back, a step at a time, to none; and forward again.
@@ -160,7 +185,13 @@ fn each_edit_is_one_step_named_for_the_fixture() {
     for _ in 0..6 {
         doc.redo();
     }
-    let names: Vec<&str> = doc.setup(&setup).unwrap().fixtures.iter().map(|f| f.name.as_str()).collect();
+    let names: Vec<&str> = doc
+        .setup(&setup)
+        .unwrap()
+        .fixtures
+        .iter()
+        .map(|f| f.name.as_str())
+        .collect();
     assert_eq!(names, ["left clamp", "clamp copy"]);
 }
 
@@ -203,7 +234,10 @@ fn a_changed_fixture_remakes_the_setup() {
     // Its middle on the stock's left side, halfway along it, 25 over it.
     let b = p.stock_bounds();
     let at = middle(&p, 0);
-    assert!((at - DVec2::new(b.min.x, (b.min.y + b.max.y) * 0.5)).length() < 1e-9, "{at}");
+    assert!(
+        (at - DVec2::new(b.min.x, (b.min.y + b.max.y) * 0.5)).length() < 1e-9,
+        "{at}"
+    );
     let top = p.fixtures[0].mesh.bounds().unwrap().max.z;
     assert!((top - (b.max.z + NEW_ABOVE)).abs() < 1e-9, "{top}");
 
@@ -234,7 +268,8 @@ fn with_a_vise(doc: &mut Document) {
     };
     let (model, bvh) = (model.clone(), bvh.clone());
     let key = ModelKey::of(&doc.dir(), &def, doc.job.tolerance);
-    doc.models.insert("v".into(), ModelSlot::Ready(key, model, bvh));
+    doc.models
+        .insert("v".into(), ModelSlot::Ready(key, model, bvh));
     doc.job.models.push(def);
     doc.checkpoint();
 }
@@ -254,7 +289,10 @@ fn a_model_fixture_goes_with_its_model() {
         Some("v")
     );
     doc.checkpoint();
-    assert_eq!(doc.undo_name().unwrap(), format!("add fixture v to setup {setup}"));
+    assert_eq!(
+        doc.undo_name().unwrap(),
+        format!("add fixture v to setup {setup}")
+    );
     assert_eq!(laid_out(&mut doc, &setup).fixtures.len(), 1);
 
     doc.rename_model("v", "vise").unwrap();
@@ -322,7 +360,11 @@ fn a_pick_stands_the_fixture_where_clicked() {
         );
         let p = laid_out(&mut doc, &setup);
         let want = DVec2::new(b.min.x - 7.0, b.max.y + 4.0);
-        assert!((middle(&p, 0) - want).length() < 1e-9, "{turn:?}: {}", middle(&p, 0));
+        assert!(
+            (middle(&p, 0) - want).length() < 1e-9,
+            "{turn:?}: {}",
+            middle(&p, 0)
+        );
 
         // The work zero moved: the stock moves in the setup's frame, and
         // the fixture with it.
@@ -331,8 +373,15 @@ fn a_pick_stands_the_fixture_where_clicked() {
         };
         let p = laid_out(&mut doc, &setup);
         let moved = p.stock_bounds();
-        assert!((moved.min - b.min).length() > 1.0, "{turn:?}: the stock moved");
+        assert!(
+            (moved.min - b.min).length() > 1.0,
+            "{turn:?}: the stock moved"
+        );
         let want = DVec2::new(moved.min.x - 7.0, moved.max.y + 4.0);
-        assert!((middle(&p, 0) - want).length() < 1e-9, "{turn:?}: {}", middle(&p, 0));
+        assert!(
+            (middle(&p, 0) - want).length() < 1e-9,
+            "{turn:?}: {}",
+            middle(&p, 0)
+        );
     }
 }

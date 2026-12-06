@@ -376,7 +376,13 @@ impl App {
         let rect = self.viewport.rect()?;
         let camera = self.viewport.camera();
         let state = self.state_for_snapshot()?;
-        let b = state.layout.as_ref()?.prepared.as_ref().ok()?.stock_bounds();
+        let b = state
+            .layout
+            .as_ref()?
+            .prepared
+            .as_ref()
+            .ok()?
+            .stock_bounds();
         let aspect = rect.width() / rect.height().max(1.0);
         let proj = crate::view::camera::Projector::new(camera.view_projection(aspect), rect);
         proj.screen(b.min + (b.max - b.min) * at)

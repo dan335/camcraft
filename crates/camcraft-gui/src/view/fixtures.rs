@@ -140,9 +140,10 @@ pub fn grown(ring: &[DVec2], by: f64) -> Vec<DVec2> {
         DVec2::new(d.y, -d.x)
     };
     let mut grown = Vec::new();
-    for (i, &p) in ring.iter().enumerate() {
-        let before = ring[(i + n - 1) % n];
-        let after = ring[(i + 1) % n];
+    // Each corner with the one before it and the one after, round the ring.
+    let before = ring.iter().cycle().skip(n - 1);
+    let after = ring.iter().cycle().skip(1);
+    for ((&p, &before), &after) in ring.iter().zip(before).zip(after) {
         let from = out(before, p).to_angle();
         let mut sweep = out(p, after).to_angle() - from;
         if sweep < 0.0 {
@@ -160,7 +161,7 @@ pub fn grown(ring: &[DVec2], by: f64) -> Vec<DVec2> {
 }
 
 #[cfg(test)]
-#[allow(clippy::indexing_slicing, clippy::float_cmp)]
+#[allow(clippy::indexing_slicing, clippy::float_cmp, clippy::unwrap_used)]
 mod tests {
     use super::*;
     use camcraft_core::job::{FixturePlace, Height, HeightRef};
@@ -229,9 +230,15 @@ mod tests {
         };
         let o = outline_about_middle(&f).unwrap();
         // Turned a quarter, its 40 runs along Y.
-        assert!((o[0] - DVec2::new(10.0, -20.0)).length() < 1e-9, "{:?}", o[0]);
+        assert!(
+            (o[0] - DVec2::new(10.0, -20.0)).length() < 1e-9,
+            "{:?}",
+            o[0]
+        );
         let model = FixtureDef {
-            shape: FixtureShape::Model { model: "vise".into() },
+            shape: FixtureShape::Model {
+                model: "vise".into(),
+            },
             ..f
         };
         assert_eq!(outline_about_middle(&model), None);

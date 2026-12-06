@@ -274,7 +274,11 @@ fn fixtures_change(b: &Setup, a: &Setup) -> Vec<Change> {
         &names(&a.fixtures, |f| &f.name),
         |_| at.clone(),
     ) {
-        let with = if c.what.starts_with("add ") { "to" } else { "of" };
+        let with = if c.what.starts_with("add ") {
+            "to"
+        } else {
+            "of"
+        };
         c.what = format!("{} {with} setup {setup}", c.what);
         found.push(c);
     }

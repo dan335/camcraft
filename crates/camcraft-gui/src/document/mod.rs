@@ -38,6 +38,14 @@ mod tests;
     clippy::indexing_slicing,
     clippy::float_cmp
 )]
+mod tests_fixtures;
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::float_cmp
+)]
 mod tests_outputs;
 #[cfg(test)]
 #[allow(
@@ -55,14 +63,6 @@ mod tests_sheets;
     clippy::float_cmp
 )]
 mod tests_starts;
-#[cfg(test)]
-#[allow(
-    clippy::unwrap_used,
-    clippy::panic,
-    clippy::indexing_slicing,
-    clippy::float_cmp
-)]
-mod tests_fixtures;
 mod variables;
 
 use std::collections::BTreeMap;

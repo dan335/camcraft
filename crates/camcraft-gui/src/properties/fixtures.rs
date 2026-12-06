@@ -14,8 +14,8 @@ use eframe::egui;
 use super::operation::heights::height_field;
 use super::{PropAction, ViewPicks, renamed};
 use crate::document::{Document, NewFixture, fixture_default};
-use crate::help::{Help, Topic};
 use crate::help::topics::fixtures as topics;
+use crate::help::{Help, Topic};
 use crate::picking::slots::Slot;
 use crate::ui::defaults::Defaults;
 use crate::ui::measure::Measure;
@@ -104,14 +104,24 @@ pub(super) fn show(
         .ctx()
         .memory(|mem| mem.focused())
         .or_else(|| ui.ctx().dragged_id());
-    let inside = focused.and_then(|f| ui.ctx().read_response(f)).map(|r| r.rect);
+    let inside = focused
+        .and_then(|f| ui.ctx().read_response(f))
+        .map(|r| r.rect);
     for (i, f) in s.fixtures.iter_mut().enumerate() {
         if i > 0 {
             ui.add_space(theme::SPACE_3);
         }
         let name = f.name.clone();
         let card = ui.scope(|ui| {
-            card(ui, id.with(i), m, f, &models, (setup, picks, why_not), actions)
+            card(
+                ui,
+                id.with(i),
+                m,
+                f,
+                &models,
+                (setup, picks, why_not),
+                actions,
+            )
         });
         if let Some(a) = card.inner {
             asked = Some(a);
@@ -149,10 +159,18 @@ fn add_list(ui: &mut egui::Ui, models: &[String]) -> Option<NewFixture> {
             .on_hover_text(why)
             .clicked()
     };
-    if item(ui, "Box", "A hold-down clamp, 50 by 25 mm, 25 mm over the stock") {
+    if item(
+        ui,
+        "Box",
+        "A hold-down clamp, 50 by 25 mm, 25 mm over the stock",
+    ) {
         picked = Some(NewFixture::Box);
     }
-    if item(ui, "Cylinder", "A round post, 25 mm across, 25 mm over the stock") {
+    if item(
+        ui,
+        "Cylinder",
+        "A round post, 25 mm across, 25 mm over the stock",
+    ) {
         picked = Some(NewFixture::Cylinder);
     }
     ui.separator();
@@ -229,10 +247,24 @@ fn card(
                                     .suffix("°"),
                             );
                         });
-                        place_rows(ui, &mut d, m, (x, y), &name, (setup, picks, why_not), actions);
-                        d.row_of(ui, &topics::TOP, "top.ref,top.offset", &["top.offset"], |ui| {
-                            height_field(ui, m, &format!("{id:?}-top"), top, false);
-                        });
+                        place_rows(
+                            ui,
+                            &mut d,
+                            m,
+                            (x, y),
+                            &name,
+                            (setup, picks, why_not),
+                            actions,
+                        );
+                        d.row_of(
+                            ui,
+                            &topics::TOP,
+                            "top.ref,top.offset",
+                            &["top.offset"],
+                            |ui| {
+                                height_field(ui, m, &format!("{id:?}-top"), top, false);
+                            },
+                        );
                     }
                     FixtureShape::Cylinder {
                         diameter,
@@ -243,10 +275,24 @@ fn card(
                         d.row(ui, &topics::DIAMETER, "diameter", |ui| {
                             m.length_field(ui, diameter, 0.1, 10_000.0, "");
                         });
-                        place_rows(ui, &mut d, m, (x, y), &name, (setup, picks, why_not), actions);
-                        d.row_of(ui, &topics::TOP, "top.ref,top.offset", &["top.offset"], |ui| {
-                            height_field(ui, m, &format!("{id:?}-top"), top, false);
-                        });
+                        place_rows(
+                            ui,
+                            &mut d,
+                            m,
+                            (x, y),
+                            &name,
+                            (setup, picks, why_not),
+                            actions,
+                        );
+                        d.row_of(
+                            ui,
+                            &topics::TOP,
+                            "top.ref,top.offset",
+                            &["top.offset"],
+                            |ui| {
+                                height_field(ui, m, &format!("{id:?}-top"), top, false);
+                            },
+                        );
                     }
                     FixtureShape::Model { model } => {
                         // The one it is stays on the list, offered or not,

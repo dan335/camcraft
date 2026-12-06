@@ -71,21 +71,14 @@ pub(super) fn show(
         .and_then(|s| s.origin.as_ref())
         .is_some_and(Result::is_err);
     // What each setting shows as changed from, and goes back to.
-    let Some(def) = doc.setup_defaults(name) else {
-        return None;
-    };
+    let def = doc.setup_defaults(name)?;
     let of = camcraft_core::job::ExpressionOf::Setup(name.to_string());
-    let Some(formulas) = doc
+    let formulas = doc
         .setup(name)
-        .map(|s| crate::ui::formulas::of(doc, &of, s, m))
-    else {
-        return None;
-    };
+        .map(|s| crate::ui::formulas::of(doc, &of, s, m))?;
     // The setups it may start from: those the job would take.
     let offered = doc.starts_offered(name);
-    let Some(s) = doc.setup_mut(name) else {
-        return None;
-    };
+    let s = doc.setup_mut(name)?;
     let mut d = Defaults::of(&*s, &def).formulas(formulas);
 
     let tabs = [
