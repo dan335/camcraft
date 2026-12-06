@@ -3820,7 +3820,7 @@ fn fixtures() {
     h.run_steps(2);
     // Far enough out to see the stock whole, the fixtures round it.
     h.state_mut()
-        .focus_for_snapshot(glam::DVec3::new(120.0, 120.0, 40.0), 230.0);
+        .focus_for_snapshot(glam::DVec3::new(130.0, 130.0, 40.0), 340.0);
     h.run_steps(4);
     shoot(&mut h, "fixtures_parts");
 
