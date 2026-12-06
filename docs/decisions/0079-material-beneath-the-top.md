@@ -549,13 +549,26 @@ earlier frame, in earlier cells, then the volume over exact:
 |---|---|---|---|
 | pocket, 0.05 | 0, 0, +0 % | 1.00, 0.927, +0.034 % | 31.04, 0.968, +0.070 % |
 | pocket, 0.1 | 0, 0, +0 % | 1.00, 0.938, +0.072 % | 23.45, 0.963, +0.143 % |
-| pocket, 0.3 | 0, 0, +0 % | 1.00, 0.938, +0.208 % | 4.69, 0.944, +0.396 % |
+| pocket, 0.3 | 0, 0, +0 % | 1.00, 0.938, +0.214 % | 4.69, 0.944, +0.396 % |
 | slope, 0.05 | 0, 0, +0.000 % | 1.00, 1.000, +0.041 % | 1.11, 0.975, +0.050 % |
-| slope, 0.1 | 0, 0, +0.000 % | 1.00, 1.000, +0.083 % | 1.11, 0.975, +0.098 % |
-| slope, 0.3 | 0, 0, +0.000 % | 1.00, 0.727, +0.239 % | 1.11, 0.810, +0.287 % |
+| slope, 0.1 | 0, 0, +0.000 % | 1.00, 1.000, +0.083 % | 1.11, 0.975, +0.099 % |
+| slope, 0.3 | 0.10, 0.250, +0.001 % | 1.00, 1.000, +0.248 % | 1.11, 0.975, +0.292 % |
 | slot, 0.05 | 0, 0, +0 % | 0.60, 0.600, +0.093 % | 0.60, 0.600, +0.093 % |
-| slot, 0.1 | 0, 0, +0 % | 0.80, 0.800, +0.278 % | 0.80, 0.800, +0.277 % |
-| slot, 0.3 | 0, 0, +0 % | 0.60, 0.600, +0.446 % | 0.60, 0.600, +0.450 % |
+| slot, 0.1 | 0, 0, +0 % | 0.80, 0.800, +0.278 % | 0.80, 0.800, +0.278 % |
+| slot, 0.3 | 0, 0, +0 % | 0.60, 0.600, +0.458 % | 0.60, 0.600, +0.458 % |
+
+Run again on 2026-12-06 after the three fixes (below), release, the machine
+otherwise idle, and the table updated: still no column less than exact. What
+moved is past the block's edge, where a grid grows the block to whole cells,
+mostly at 0.3 mm: such a column now takes what was removed at the block's
+nearest point, the least of the nodes round it, and the exact material it is
+held to is the material at that point. Against the figures first recorded:
+the slope's lined-up flip at 0.3 mm went from exact to 0.10 of a cell over
+along a column (its rise across the part of a cell between those nodes) and
+0.250 across, +0.001 %; four of the six side carries at 0.3 mm read 0.005
+to 0.012 % more volume, and the slope's across from 0.727 and 0.810 of a cell to
+1.000 and 0.975, still within one cell; the slope's and the slot's shifted
+side carries at 0.1 mm by 0.001 %. Nothing else moved.
 
 The pocket at 0.3 mm now flips exactly: its 40 mm is not a whole number of
 cells, and the trial's grid lined up in X only, where `lined_up` starts the
