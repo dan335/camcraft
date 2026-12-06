@@ -14,7 +14,7 @@ use glam::{DVec2, DVec3, dvec2};
 
 /// Its 4 mm ball, a stepover of 0.8, down to a millimetre above the base.
 const JOB: &str = r#"
-version = 2
+version = 3
 tolerance = 0.05
 
 [tools.ball]

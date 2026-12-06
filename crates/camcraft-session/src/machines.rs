@@ -10,13 +10,16 @@
 //!
 //! [decision 0021]: ../../../docs/decisions/0021-shank-and-holder.md
 
-use camcraft_core::job::{Holder, HolderSegment, Machine, Motion};
+use camcraft_core::job::{DEFAULT_POST, Holder, HolderSegment, Machine, Motion};
 
 /// The built-in machines, by name: spindles that hold the bit in their own
 /// collet, by diameter, then tool changers, by taper. Each is named for what
 /// it is, and its description gives the spindle its figures are from as an
 /// example. Each has a fixed id made from its name
-/// ([`crate::library::system_id`]), so a job that took one follows it.
+/// ([`crate::library::system_id`]), so a job that took one follows it. Each
+/// posts with [`DEFAULT_POST`]: a spindle says nothing of the controller that
+/// drives the machine it is on, whose post it is, so a machine copied out of
+/// one is given its own.
 pub fn builtin_machines() -> Vec<(&'static str, Machine)> {
     let mut machines = spindles();
     for (name, machine) in &mut machines {
@@ -36,6 +39,8 @@ fn spindles() -> Vec<(&'static str, Machine)> {
                 description: "an 80 mm water-cooled ER20 spindle, its nut and body, such as \
                               the GDK80, from whose drawing these are"
                     .into(),
+                // A spindle, not a machine: its controller is the machine's.
+                post: DEFAULT_POST.into(),
                 spindle: "ER20".into(),
                 holders: false,
                 // From the GDK80's drawing: the nut's face is 26 mm below the
@@ -97,6 +102,7 @@ fn iso30_4hp() -> Machine {
                       above the holder, such as Avid CNC's AV40S, from whose published \
                       model these are"
             .into(),
+        post: DEFAULT_POST.into(),
         spindle: "ISO30".into(),
         holders: true,
         nose: vec![
@@ -123,6 +129,7 @@ fn atc(spindle: &str) -> Machine {
     Machine {
         id: None,
         description: format!("an automatic tool changer taking {spindle} holders"),
+        post: DEFAULT_POST.into(),
         spindle: spindle.into(),
         holders: true,
         nose: Vec::new(),

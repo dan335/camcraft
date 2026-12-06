@@ -29,9 +29,9 @@ pub fn asked(spec: &Operation) -> Asked {
 }
 
 /// The smallest step the programs of setup `index` of `job`, generated for
-/// `machine`, state, in millimetres: a unit of the last place of the profile
-/// of the first NC program that writes it on that machine, millimetres or
-/// inches. `None` where no NC program writes it there, or that one's post is
+/// `machine`, state, in millimetres: a unit of the last place of the
+/// machine's post's profile, millimetres or inches, where an NC program
+/// writes the setup on that machine. `None` where none does, or the post is
 /// not one built in, as a profile file of the job's own is found from the
 /// job's folder, which the checks are not told.
 pub fn resolution_of(
@@ -43,8 +43,8 @@ pub fn resolution_of(
     let setup = job.setups.get(index)?;
     let output = job
         .outputs_of(&setup.name)
-        .find(|o| o.machine.as_deref() == machine)?;
-    let p = Profile::builtin(&output.post)?.ok()?;
+        .find(|o| Some(o.machine.as_str()) == machine)?;
+    let p = Profile::builtin(job.post_of(output).ok()?)?.ok()?;
     Some(match p.units {
         ProgramUnits::Mm => 10f64.powi(-i32::from(p.format.axis_decimals)),
         ProgramUnits::Inch => 25.4 * 10f64.powi(-i32::from(p.format.inch_axis_decimals)),

@@ -14,11 +14,19 @@
 //! wherever `CAMCRAFT_MACHINE_LIBRARY` points. Machines are few, so there are
 //! no folders.
 //!
+//! A machine's post may be a profile file of the person's own
+//! ([decision 0081]). In the file it is found from the library file's folder,
+//! where it is expected to be kept, or by where it is on the computer; read,
+//! the library holds it by where it is on the computer, so a job that takes
+//! the machine finds it wherever the job is, and saved, one in the library's
+//! folder is written from there again, so the two move together.
+//!
 //! Beside the person's own the app shows the built-in machines
 //! ([`crate::builtin_machines`]) as the System machines, which cannot be
 //! changed, are copied out of to be changed, and are never saved here.
 //!
 //! [decision 0077]: ../../../../docs/decisions/0077-jobs-follow-their-libraries.md
+//! [decision 0081]: ../../../../docs/decisions/0081-the-post-is-the-machines.md
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -107,8 +115,22 @@ pub fn clear_repeated_ids(machines: &mut BTreeMap<String, Machine>) -> Vec<Strin
     cleared
 }
 
+/// Whether a machine's `post` names a profile file rather than one built in.
+fn names_a_file(post: &str) -> bool {
+    !crate::builtin_posts().any(|b| b.eq_ignore_ascii_case(post))
+}
+
+/// The folder a library file at `path` finds its machines' profile files
+/// from.
+fn folder_of(path: &Path) -> PathBuf {
+    crate::fs::job_dir(path)
+}
+
 impl MachineLibrary {
-    /// Read the library at `path`. A library that does not exist yet is empty.
+    /// Read the library at `path`. A library that does not exist yet is
+    /// empty. Each machine's profile file is held by where it is on the
+    /// computer, found from the library file's folder where the file names
+    /// it from there.
     pub fn load(path: &Path) -> Result<Self, MachineLibraryError> {
         let name = path.display().to_string();
         let text = match std::fs::read_to_string(path) {
@@ -116,7 +138,37 @@ impl MachineLibrary {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
             Err(source) => return Err(MachineLibraryError::Io { path: name, source }),
         };
-        toml::from_str(&text).map_err(|source| MachineLibraryError::Parse { path: name, source })
+        let mut lib: Self = toml::from_str(&text)
+            .map_err(|source| MachineLibraryError::Parse { path: name, source })?;
+        let folder = folder_of(path);
+        for m in lib.machines.values_mut() {
+            if names_a_file(&m.post) {
+                // Each part as this computer writes a path, `/` or not.
+                let parts: PathBuf = Path::new(&m.post).components().collect();
+                m.post = folder.join(parts).display().to_string();
+            }
+        }
+        Ok(lib)
+    }
+
+    /// The library as written to a file at `path`: a profile file in the
+    /// file's folder, or a folder in it, named from there, with `/` between
+    /// folders; one elsewhere by where it is on the computer.
+    fn as_written_at(&self, path: &Path) -> Self {
+        let folder = folder_of(path);
+        let mut lib = self.clone();
+        for m in lib.machines.values_mut() {
+            if names_a_file(&m.post)
+                && let Ok(inside) = Path::new(&m.post).strip_prefix(&folder)
+            {
+                m.post = inside
+                    .components()
+                    .map(|c| c.as_os_str().to_string_lossy())
+                    .collect::<Vec<_>>()
+                    .join("/");
+            }
+        }
+        lib
     }
 
     /// Write the library to `path`, making its folder if need be. Refuses a
@@ -131,7 +183,7 @@ impl MachineLibrary {
                 });
             }
         }
-        let body = toml::to_string(self)?;
+        let body = toml::to_string(&self.as_written_at(path))?;
         let text = format!(
             "# camcraft machine library. Written by the app's machine library. A machine\n\
              # here is the same [machines.<name>] a job keeps.\n\n{body}"
@@ -166,6 +218,7 @@ mod tests {
         Machine {
             id: Some("a1b2".into()),
             description: "a router".into(),
+            post: "grbl".into(),
             spindle: "ER20".into(),
             holders: false,
             nose: vec![
@@ -197,6 +250,42 @@ mod tests {
         lib.machines.insert("bare".into(), Machine::default());
         lib.save(&path).unwrap();
         assert_eq!(MachineLibrary::load(&path).unwrap(), lib);
+    }
+
+    /// A machine's profile file in the library's folder is written from
+    /// there and read by where it is on the computer, so the library and its
+    /// profiles move together; one elsewhere is written as it is; a built-in
+    /// post as it is.
+    #[test]
+    fn a_profile_file_is_found_from_the_library() {
+        let path = temp("profiles");
+        let folder = path.parent().unwrap().to_path_buf();
+        let elsewhere = std::env::temp_dir().join("elsewhere").join("theirs.toml");
+        let mut lib = MachineLibrary::default();
+        let mine = folder.join("profiles").join("mine.toml");
+        lib.machines
+            .insert("mine".into(), Machine::posting(mine.display().to_string()));
+        lib.machines.insert(
+            "theirs".into(),
+            Machine::posting(elsewhere.display().to_string()),
+        );
+        lib.machines.insert("grbl".into(), Machine::posting("grbl"));
+        lib.save(&path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("post = \"profiles/mine.toml\""), "{text}");
+        assert!(text.contains("post = \"grbl\""), "{text}");
+        let read = MachineLibrary::load(&path).unwrap();
+        assert_eq!(read, lib);
+        assert_eq!(Path::new(&read.machines["mine"].post), mine);
+        // Moved with its folder, it finds its profile in its new place.
+        let moved = temp("profiles-moved");
+        std::fs::create_dir_all(moved.parent().unwrap()).unwrap();
+        std::fs::copy(&path, &moved).unwrap();
+        let read = MachineLibrary::load(&moved).unwrap();
+        assert_eq!(
+            Path::new(&read.machines["mine"].post),
+            moved.parent().unwrap().join("profiles").join("mine.toml")
+        );
     }
 
     /// A library machine drops into a job's machines unchanged: one schema.

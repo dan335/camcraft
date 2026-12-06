@@ -263,7 +263,13 @@ pub struct Link {
 /// linked to, by its name: the person's library first, then the System one;
 /// where several tools there share the name, the one with the same cutting
 /// geometry (its kind, diameter, corner, angle and tip) if exactly one has
-/// it; otherwise none, and why. Nothing of a library not read is looked at.
+/// it; otherwise none, and why. A machine is linked only to one that posts
+/// as it does: followed, the job's would take the library's post, and a
+/// program posted for one controller is not to be written for another by
+/// opening the job ([decision 0081]). Nothing of a library not read is
+/// looked at.
+///
+/// [decision 0081]: ../../../../docs/decisions/0081-the-post-is-the-machines.md
 pub fn links_by_name(job: &Job, libs: &Libraries<'_>) -> Vec<Link> {
     let mut out = Vec::new();
     if let Some(root) = libs.tools {
@@ -276,15 +282,26 @@ pub fn links_by_name(job: &Job, libs: &Libraries<'_>) -> Vec<Link> {
         }
     }
     if let Some(machines) = libs.machines {
-        for (name, _) in job.machines.iter().filter(|(_, m)| m.id.is_none()) {
-            let to = if let Some(m) = machines.get(name) {
-                Ok((Place::Machine(name.clone()), m.id.clone()))
-            } else if let Some((n, m)) = libs.system_machines.iter().find(|(n, _)| *n == name) {
-                Ok((Place::SystemMachine((*n).to_string()), m.id.clone()))
+        for (name, ours) in job.machines.iter().filter(|(_, m)| m.id.is_none()) {
+            let found = if let Some(m) = machines.get(name) {
+                Some((Place::Machine(name.clone()), m))
             } else {
-                Err(format!(
+                libs.system_machines
+                    .iter()
+                    .find(|(n, _)| *n == name)
+                    .map(|(n, m)| (Place::SystemMachine((*n).to_string()), m))
+            };
+            let to = match found {
+                None => Err(format!(
                     "no machine in the machine library is called '{name}'"
-                ))
+                )),
+                Some((place, m)) if m.post != ours.post => Err(format!(
+                    "the machine library's '{}' posts with '{}', and the job's with '{}'",
+                    place.name(),
+                    m.post,
+                    ours.post
+                )),
+                Some((place, m)) => Ok((place, m.id.clone())),
             };
             out.push(Link {
                 what: "machine",

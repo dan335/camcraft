@@ -250,12 +250,16 @@ fn a_machine_made_before_ids_is_linked_by_name() {
     let mut machines = BTreeMap::new();
     machines.insert("router".to_string(), Machine::default());
     let system = crate::builtin_machines();
-    let read = libs(None, Some(&machines), &system);
     let (spindle, builtin) = system[0].clone();
     let mut job = Job::default();
     job.machines.insert("router".into(), Machine::default());
     job.machines.insert(spindle.into(), Machine::default());
     job.machines.insert("other".into(), Machine::default());
+    // Given its post by a format-2 job's step to format 3, which the library's
+    // of its name does not have (decision 0081).
+    job.machines.insert("grbl".into(), Machine::posting("grbl"));
+    machines.insert("grbl".to_string(), Machine::default());
+    let read = libs(None, Some(&machines), &system);
     let links: BTreeMap<String, Result<(Place, Option<String>), String>> =
         links_by_name(&job, &read)
             .into_iter()
@@ -267,6 +271,11 @@ fn a_machine_made_before_ids_is_linked_by_name() {
         Ok((Place::SystemMachine(spindle.into()), builtin.id))
     );
     assert!(links["other"].is_err());
+    assert_eq!(
+        links["grbl"],
+        Err("the machine library's 'grbl' posts with 'masso', and the job's with 'grbl'".into()),
+        "never linked to one that posts otherwise"
+    );
 }
 
 /// A tool followed from its library leaves the job's formulas and variables

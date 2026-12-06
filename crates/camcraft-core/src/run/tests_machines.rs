@@ -26,8 +26,7 @@ fn on_two_machines() -> Job {
     );
     job.machines.insert("bare".into(), Machine::default());
     for name in ["wide", "bare"] {
-        let mut output = NcProgram::new(name, "masso");
-        output.machine = Some(name.into());
+        let mut output = NcProgram::new(name, name);
         output.setups.push(OutputSetup::new("top"));
         job.outputs.push(output);
     }

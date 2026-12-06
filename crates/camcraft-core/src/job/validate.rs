@@ -52,7 +52,7 @@ impl Job {
     }
 
     /// Check its NC programs can be written: each named, and once; each
-    /// naming a machine of the job's, if any, and setups of the job's, each
+    /// naming a machine of the job's, and setups of the job's, each
     /// once, with their operations and a work offset of `G54` to `G59`; and
     /// no two of its setups' files named alike in one folder, as a file
     /// system that ignores case sees them. Whether a setup can be generated
@@ -63,9 +63,7 @@ impl Job {
         let mut files: BTreeMap<(String, String), String> = BTreeMap::new();
         for o in &self.outputs {
             let owner = format!("NC program '{}'", o.name);
-            if let Some(m) = &o.machine {
-                self.check_machine(&owner, m)?;
-            }
+            self.check_machine(&owner, &o.machine)?;
             for (k, s) in o.setups.iter().enumerate() {
                 let Some(setup) = self.setups.iter().find(|x| x.name == s.name) else {
                     return Err(JobError::UnknownOutputSetup {

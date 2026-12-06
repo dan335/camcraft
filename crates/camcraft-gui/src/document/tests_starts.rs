@@ -194,7 +194,7 @@ fn a_start_with_nothing_to_generate_says_so() {
         "nothing to wait for"
     );
     assert!(!doc.waits(&bottom, None));
-    assert!(doc.start_run(&bottom, None).is_none());
+    assert!(doc.start_run(&bottom, mine().as_deref()).is_none());
     assert_eq!(doc.starts_from_nothing(&bottom), Some(top.clone()));
     assert_eq!(
         nothing_to_generate(&top),
@@ -211,7 +211,7 @@ fn a_start_with_nothing_to_generate_says_so() {
         doc.waits_for_start(&bottom, None),
         Some((top.clone(), Status::NotRun))
     );
-    assert_eq!(doc.wanting_runs(), vec![(top, None)]);
+    assert_eq!(doc.wanting_runs(), vec![(top, mine())]);
 }
 
 /// The bottom is not started while the top is generated, and says what it
@@ -219,12 +219,12 @@ fn a_start_with_nothing_to_generate_says_so() {
 #[test]
 fn the_bottom_waits_while_the_top_is_generated() {
     let (mut doc, top, bottom) = two_sided_plate();
-    assert_eq!(doc.wanting_runs(), vec![(top.clone(), None)]);
+    assert_eq!(doc.wanting_runs(), vec![(top.clone(), mine())]);
     assert_eq!(
         doc.waits_for_start(&bottom, None),
         Some((top.clone(), Status::NotRun))
     );
-    let (seq, request) = doc.start_run(&top, None).unwrap();
+    let (seq, request) = doc.start_run(&top, mine().as_deref()).unwrap();
     assert_eq!(doc.status(&top), Status::Running);
     assert!(doc.wanting_runs().is_empty(), "the bottom waits");
     assert_eq!(
@@ -235,9 +235,12 @@ fn the_bottom_waits_while_the_top_is_generated() {
         waiting_for(&top, Status::Running),
         format!("for '{top}', which it starts from: it is generating")
     );
-    assert!(doc.start_run(&bottom, None).is_none(), "not started");
+    assert!(
+        doc.start_run(&bottom, mine().as_deref()).is_none(),
+        "not started"
+    );
     assert_eq!(doc.status(&bottom), Status::NotRun);
-    doc.generate_after(&bottom, None);
+    doc.generate_after(&bottom, mine().as_deref());
     assert!(doc.waited_runs().is_empty(), "still waiting");
 
     let Reply::Ran(ran) = execute(request, &mut |_| {}) else {
@@ -245,8 +248,8 @@ fn the_bottom_waits_while_the_top_is_generated() {
     };
     doc.finished(seq, *ran);
     assert_eq!(doc.waits_for_start(&bottom, None), None);
-    assert_eq!(doc.waited_runs(), vec![(bottom.clone(), None)]);
-    assert_eq!(doc.wanting_runs(), vec![(bottom, None)]);
+    assert_eq!(doc.waited_runs(), vec![(bottom.clone(), mine())]);
+    assert_eq!(doc.wanting_runs(), vec![(bottom, mine())]);
 }
 
 /// Both generated, the bottom from what the top left. Editing the top puts
@@ -259,7 +262,7 @@ fn the_bottom_waits_while_the_top_is_generated() {
 fn editing_the_top_remakes_the_bottom_and_not_the_other_way() {
     let (mut doc, top, bottom) = two_sided_plate();
     generate(&mut doc, &top);
-    assert_eq!(doc.wanting_runs(), vec![(bottom.clone(), None)]);
+    assert_eq!(doc.wanting_runs(), vec![(bottom.clone(), mine())]);
     generate(&mut doc, &bottom);
     assert!(doc.wanting_runs().is_empty());
     let first = ran(&doc, &bottom);
@@ -284,9 +287,9 @@ fn editing_the_top_remakes_the_bottom_and_not_the_other_way() {
         doc.waits_for_start(&bottom, None),
         Some((top.clone(), Status::NotRun))
     );
-    assert_eq!(doc.wanting_runs(), vec![(top.clone(), None)]);
+    assert_eq!(doc.wanting_runs(), vec![(top.clone(), mine())]);
     generate(&mut doc, &top);
-    assert_eq!(doc.wanting_runs(), vec![(bottom.clone(), None)]);
+    assert_eq!(doc.wanting_runs(), vec![(bottom.clone(), mine())]);
     let plans = doc.plans(1, None);
     assert!(
         plans.iter().all(|p| !matches!(p, Plan::Keep(_))),
@@ -305,7 +308,7 @@ fn editing_the_top_remakes_the_bottom_and_not_the_other_way() {
     ));
     assert_eq!(doc.status(&bottom), Status::Stale);
     assert_eq!(doc.waits_for_start(&bottom, None), None);
-    assert_eq!(doc.wanting_runs(), vec![(bottom.clone(), None)]);
+    assert_eq!(doc.wanting_runs(), vec![(bottom.clone(), mine())]);
     let plans = doc.plans(1, None);
     assert!(matches!(plans[0], Plan::Keep(_)), "{plans:?}");
     generate(&mut doc, &bottom);
@@ -343,7 +346,7 @@ fn a_top_that_failed_fails_the_bottom_with_cc116() {
     );
     assert_eq!(doc.status(&top), Status::Refused);
     assert_eq!(doc.waits_for_start(&bottom, None), None, "not waited for");
-    assert_eq!(doc.wanting_runs(), vec![(bottom.clone(), None)]);
+    assert_eq!(doc.wanting_runs(), vec![(bottom.clone(), mine())]);
     generate(&mut doc, &bottom);
     assert_eq!(doc.status(&bottom), Status::Refused);
     let made = ran(&doc, &bottom);
@@ -389,7 +392,7 @@ fn removing_or_renaming_the_top_is_followed() {
         doc.waits_for_start(&bottom, None),
         Some(("upper".to_string(), Status::Stale))
     );
-    assert_eq!(doc.wanting_runs(), vec![("upper".to_string(), None)]);
+    assert_eq!(doc.wanting_runs(), vec![("upper".to_string(), mine())]);
 
     doc.remove_setup("upper");
     assert_eq!(doc.setup(&bottom).unwrap().starts_from, None);
@@ -402,7 +405,7 @@ fn removing_or_renaming_the_top_is_followed() {
     );
     assert_eq!(doc.status(&bottom), Status::Stale);
     assert_eq!(doc.waits_for_start(&bottom, None), None);
-    assert_eq!(doc.wanting_runs(), vec![(bottom.clone(), None)]);
+    assert_eq!(doc.wanting_runs(), vec![(bottom.clone(), mine())]);
     generate(&mut doc, &bottom);
     assert!(ran(&doc, &bottom).result.started_from.is_empty());
 }
@@ -519,4 +522,9 @@ fn the_bottom_plays_back_from_what_the_top_left() {
             .collect();
         assert!(image.heights == tops, "at {at:?}");
     }
+}
+
+/// The machine a new job's NC program is on, by name, as a run is for it.
+fn mine() -> Option<String> {
+    Some(super::NEW_MACHINE.to_string())
 }
