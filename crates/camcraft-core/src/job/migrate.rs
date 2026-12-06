@@ -248,7 +248,9 @@ fn posts_to_machines(file: &mut toml::Table) -> Result<(), String> {
                     .get_mut(&m)
                     .and_then(toml::Value::as_table_mut)
                     .ok_or_else(|| {
-                        format!("NC program '{name}' names machine '{m}', which the job does not have")
+                        format!(
+                            "NC program '{name}' names machine '{m}', which the job does not have"
+                        )
                     })?;
                 match took.iter().find(|(n, _, _)| *n == m) {
                     None => {
@@ -286,9 +288,10 @@ fn posts_to_machines(file: &mut toml::Table) -> Result<(), String> {
                                     }
                                     _ => {}
                                 }
-                                let called = numbered(&format!("{m} ({})", post_name(&post)), |n| {
-                                    machines.contains_key(n)
-                                });
+                                let called =
+                                    numbered(&format!("{m} ({})", post_name(&post)), |n| {
+                                        machines.contains_key(n)
+                                    });
                                 machines.insert(called.clone(), toml::Value::Table(copy));
                                 made.push((key, called.clone()));
                                 called
@@ -621,7 +624,11 @@ mod tests {
         assert_eq!(job.outputs[0].setups[0].file_name(), "top");
         assert_eq!(job.outputs[1].files, crate::job::Files::PerSetup);
         assert_eq!(job.outputs[1].setups[0].wcs, 54);
-        let posts: Vec<&str> = job.outputs.iter().map(|o| job.post_of(o).unwrap()).collect();
+        let posts: Vec<&str> = job
+            .outputs
+            .iter()
+            .map(|o| job.post_of(o).unwrap())
+            .collect();
         assert_eq!(posts, ["masso", "masso", "masso", "machines/my-mill.toml"]);
 
         // A job with no setups has no NC programs; one that is not text is
@@ -687,7 +694,8 @@ mod tests {
         assert_eq!(migrate(&mut f), Ok(Some(2)));
         assert_eq!(f["version"].as_integer(), Some(3));
         let named = machines_named(&f);
-        let said = |t: &toml::Table, k: &str| t.get(k).and_then(toml::Value::as_str).map(str::to_string);
+        let said =
+            |t: &toml::Table, k: &str| t.get(k).and_then(toml::Value::as_str).map(str::to_string);
         let got: Vec<(&str, &str, Option<String>, Option<String>)> = named
             .iter()
             .map(|(o, m, t)| (o.as_str(), m.as_str(), said(t, "post"), said(t, "id")))
@@ -717,10 +725,21 @@ mod tests {
         // the post it said.
         let job: crate::job::Job = toml::Value::Table(f).try_into().unwrap();
         job.check_outputs().unwrap();
-        let posts: Vec<&str> = job.outputs.iter().map(|o| job.post_of(o).unwrap()).collect();
+        let posts: Vec<&str> = job
+            .outputs
+            .iter()
+            .map(|o| job.post_of(o).unwrap())
+            .collect();
         assert_eq!(
             posts,
-            ["masso", "grbl", "masso", "posts/my-mill.toml", "masso", "grbl"]
+            [
+                "masso",
+                "grbl",
+                "masso",
+                "posts/my-mill.toml",
+                "masso",
+                "grbl"
+            ]
         );
         assert!(job.machines["masso 2"].says_only_its_post());
         assert!(job.machines["my-mill"].says_only_its_post());

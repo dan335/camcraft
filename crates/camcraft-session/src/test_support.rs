@@ -122,9 +122,7 @@ pub(crate) fn plan_one(
     let mut ran = ran.clone();
     let setup = job.setups[0].name.clone();
     if ran.machine.is_none() {
-        job.machines
-            .entry("test".into())
-            .or_insert_with(camcraft_core::job::Machine::default);
+        job.machines.entry("test".into()).or_default();
         ran.machine = Some("test".into());
     }
     let machine = ran.machine.clone().unwrap_or_default();

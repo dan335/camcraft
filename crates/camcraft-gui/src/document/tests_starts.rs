@@ -235,7 +235,10 @@ fn the_bottom_waits_while_the_top_is_generated() {
         waiting_for(&top, Status::Running),
         format!("for '{top}', which it starts from: it is generating")
     );
-    assert!(doc.start_run(&bottom, mine().as_deref()).is_none(), "not started");
+    assert!(
+        doc.start_run(&bottom, mine().as_deref()).is_none(),
+        "not started"
+    );
     assert_eq!(doc.status(&bottom), Status::NotRun);
     doc.generate_after(&bottom, mine().as_deref());
     assert!(doc.waited_runs().is_empty(), "still waiting");

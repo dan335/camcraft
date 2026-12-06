@@ -213,8 +213,7 @@ fn a_job_round_trips() {
 #[test]
 fn an_nc_program_has_defaults() {
     let o: NcProgram =
-        toml::from_str("name = \"n\"\nmachine = \"m\"\n[[setup]]\nname = \"top\"\n")
-            .unwrap();
+        toml::from_str("name = \"n\"\nmachine = \"m\"\n[[setup]]\nname = \"top\"\n").unwrap();
     assert_eq!((o.machine.as_str(), &o.folder), ("m", &None));
     assert_eq!(o.files, Files::PerOperation);
     assert!(!o.auto);

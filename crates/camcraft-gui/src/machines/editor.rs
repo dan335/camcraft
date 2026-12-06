@@ -72,7 +72,9 @@ fn general(ui: &mut egui::Ui, machine: &mut Machine) -> bool {
             let builtin: Vec<String> = camcraft_session::builtin_posts()
                 .map(str::to_string)
                 .collect();
-            let file = !builtin.iter().any(|b| b.eq_ignore_ascii_case(&machine.post));
+            let file = !builtin
+                .iter()
+                .any(|b| b.eq_ignore_ascii_case(&machine.post));
             widgets::select(ui, "post", &mut machine.post, &builtin, String::clone);
             if widgets::button(ui, Variant::Secondary, Size::Sm, None, "File…")
                 .on_hover_text("a machine profile of your own")

@@ -623,10 +623,7 @@ mod tests {
             Some(out)
         );
         assert_eq!(folders.start(&FileRequest::ImportTools, None), None);
-        assert_eq!(
-            folders.start(&FileRequest::Profile("s".into()), None),
-            None
-        );
+        assert_eq!(folders.start(&FileRequest::Profile("s".into()), None), None);
 
         // Nothing picked is nothing remembered.
         let before = folders.clone();

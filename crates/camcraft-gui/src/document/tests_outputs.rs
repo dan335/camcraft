@@ -319,7 +319,9 @@ fn a_new_setup_is_written_where_every_setup_is() {
 #[test]
 fn an_nc_program_added_has_a_machine() {
     let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
-    doc.job.machines.insert("router".into(), Machine::posting("grbl"));
+    doc.job
+        .machines
+        .insert("router".into(), Machine::posting("grbl"));
     doc.job.outputs[0].machine = "router".into();
     let added = doc.add_output();
     assert_eq!(added, "grbl");
@@ -348,7 +350,9 @@ fn a_machines_post_changed_puts_only_its_programs_out_of_date() {
     other.name = "other".into();
     other.machine = "other machine".into();
     other.folder = Some("other".into());
-    doc.job.machines.insert("other machine".into(), Machine::default());
+    doc.job
+        .machines
+        .insert("other machine".into(), Machine::default());
     doc.job.outputs.push(other);
     for o in ["masso", "other"] {
         let p = posted(&doc, o);
@@ -362,7 +366,11 @@ fn a_machines_post_changed_puts_only_its_programs_out_of_date() {
         state(&mut doc, "masso"),
         OutputState::OutOfDate(_)
     ));
-    assert_eq!(state(&mut doc, "other"), OutputState::Current, "another machine's");
+    assert_eq!(
+        state(&mut doc, "other"),
+        OutputState::Current,
+        "another machine's"
+    );
     doc.job.machines.get_mut(&first).unwrap().post = "masso".into();
     assert_eq!(state(&mut doc, "masso"), OutputState::Current, "back");
 }

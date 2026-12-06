@@ -46,8 +46,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use camcraft_core::job::{
-    Files, Job, Machine, ModelDef, NcProgram, OutputSetup, Setup, StockDef,
-    ToolSpec,
+    Files, Job, Machine, ModelDef, NcProgram, OutputSetup, Setup, StockDef, ToolSpec,
 };
 use camcraft_post::profile::Profile;
 use serde::Serialize;

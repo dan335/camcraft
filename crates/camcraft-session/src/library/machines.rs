@@ -263,13 +263,11 @@ mod tests {
         let elsewhere = std::env::temp_dir().join("elsewhere").join("theirs.toml");
         let mut lib = MachineLibrary::default();
         let mine = folder.join("profiles").join("mine.toml");
-        lib.machines.insert(
-            "mine".into(),
-            Machine::posting(&mine.display().to_string()),
-        );
+        lib.machines
+            .insert("mine".into(), Machine::posting(mine.display().to_string()));
         lib.machines.insert(
             "theirs".into(),
-            Machine::posting(&elsewhere.display().to_string()),
+            Machine::posting(elsewhere.display().to_string()),
         );
         lib.machines.insert("grbl".into(), Machine::posting("grbl"));
         lib.save(&path).unwrap();

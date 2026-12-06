@@ -424,8 +424,10 @@ fn two_nc_programs_of_two_posts_write_into_one_folder() {
     let dir = scratch("two-posts");
     let mut job = into(job, &dir);
     job.outputs[0].files = Files::PerSetup;
-    job.machines
-        .insert("grbl router".into(), camcraft_core::job::Machine::posting("grbl"));
+    job.machines.insert(
+        "grbl router".into(),
+        camcraft_core::job::Machine::posting("grbl"),
+    );
     let mut grbl = job.outputs[0].clone();
     grbl.name = "grbl".into();
     grbl.machine = "grbl router".into();

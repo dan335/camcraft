@@ -463,10 +463,8 @@ fn nc_programs() {
     // GRBL, not output yet.
     job.outputs[0].files = Files::PerSetup;
     for (machine, post) in [("avid", "centroid-avid"), ("grbl", "grbl")] {
-        job.machines.insert(
-            machine.into(),
-            camcraft_core::job::Machine::posting(post),
-        );
+        job.machines
+            .insert(machine.into(), camcraft_core::job::Machine::posting(post));
     }
     job.outputs.push(NcProgram {
         folder: Some("avid".into()),
