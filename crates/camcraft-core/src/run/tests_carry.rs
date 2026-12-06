@@ -609,16 +609,14 @@ fn band_cuts(result: &SetupResult) -> Vec<DVec3> {
 /// `strategy` clearing the band from what the top left clears only what
 /// stands between each level and the one above it: the deepest level, at 8,
 /// has nothing over it but the 4 to 5 the level above it clears, so it cuts
-/// nowhere the tool cannot reach the block's edge from; and the hole, which
-/// the top cut through, is cut at no level. From a fresh block it cuts both.
-/// Either way the band ends cleared to 8.
+/// nowhere, the block's edge included; and the hole, which the top cut
+/// through, is cut at no level. From a fresh block it cuts both. Either way
+/// the band ends cleared to 8.
 ///
-/// At the block's edge the carried start holds a row of cells a few
-/// hundredths outside the block, as the bottom's grid, laid on the top's,
-/// has it: the bottom's fresh block reaches them and what the top removed is
-/// carried only within the block, so they stand the block's whole height,
-/// and pocket clearing, which reads the stock as it stands, reaches for them
-/// at every level. Adaptive keeps to the blocks themselves.
+/// The bottom's grid, laid on the top's, has a row of cells a few hundredths
+/// past the block's edge, which its fresh block reaches: they take what the
+/// top left at the edge, so no wall stands there for pocket clearing, which
+/// reads the stock as it stands, to reach for.
 fn a_carried_band_cuts_only_what_stands(strategy: &str) {
     let job = deeper_band(strategy);
     let threads = Threads::all().unwrap();
@@ -628,8 +626,8 @@ fn a_carried_band_cuts_only_what_stands(strategy: &str) {
     let mut off = job.clone();
     off.setups[1].starts_from = None;
     let fresh = run_from(&off, 1, &[], &threads).unwrap();
-    // Deep, where a 6 mm tool's side stays off the block's edge at 23.
-    let deep = |p: &&DVec3| p.z > 7.5 && p.x.abs().max(p.y.abs()) < 23.0 - 3.0 - 0.1;
+    // Deep, anywhere: up to the block's edge and past it.
+    let deep = |p: &&DVec3| p.z > 7.5;
     let in_hole = |p: &&DVec3| p.truncate().length() < 3.0 - 1e-6;
     let (c, f) = (band_cuts(&carried), band_cuts(&fresh));
     assert!(f.iter().any(|p| deep(&p)), "{strategy}");

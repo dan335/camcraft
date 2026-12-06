@@ -295,10 +295,18 @@ fn back_point(t: &Turn, q: DVec3) -> [f64; 3] {
     p
 }
 
+/// Earlier point `p` moved onto shape `s`'s block, its nearest point there.
+fn into_block(s: &dyn Shape, p: [f64; 3]) -> [f64; 3] {
+    let size = s.size();
+    [0, 1, 2].map(|i| p[i].clamp(0.0, size[i]))
+}
+
 /// The exact material of the later column at `xy` of a fresh `[floor, top]`
-/// after shape `s` turned by `t` removed what it did.
+/// after shape `s` turned by `t` removed what it did. A column past the
+/// block's sides, where the later grid grows the block to whole cells, has
+/// what is at the nearest point of the block.
 fn exact(s: &dyn Shape, t: &Turn, xy: DVec2, (floor, top): (f64, f64)) -> Set {
-    let fixed = back_point(t, xy.extend(0.0));
+    let fixed = into_block(s, back_point(t, xy.extend(0.0)));
     let v = t.axis[2];
     let removed: Set = removed_along(s, v, fixed)
         .into_iter()
@@ -364,6 +372,48 @@ fn the_24_turns_against_exact_intervals() {
             }
         }
         assert!(cut > 100, "{t:?}: {cut} columns cut");
+    }
+}
+
+/// Past the block's sides, where a later grid that does not line up grows
+/// the block to whole cells: where the earlier setup cut the block's edge
+/// away (the asymmetric part's step, 1.5 high along its −X side), no column
+/// stands above what it left at the edge. Every upright turn, onto a grid
+/// 1.3 times as coarse and shifted.
+#[test]
+fn nothing_stands_past_an_edge_cut_away() {
+    let pitch = 0.25;
+    let (before, blocks) = earlier(&Asym, pitch);
+    let off = dvec2(0.11, 0.07);
+    for t0 in Turn::all(DVec3::ZERO).into_iter().filter(Turn::upright) {
+        let t = into_octant(t0, Asym.size());
+        let (block, floor) = later_block(Asym.size(), &t);
+        let fresh = Stock::from_boxes_on(&[block], floor, block.0 - off, pitch * 1.3).unwrap();
+        let r = Removed {
+            after: &before,
+            blocks: &blocks,
+            turn: t,
+        };
+        let c = carried(&fresh, &[r]);
+        let top = f64::from(narrow(block.2));
+        let mut past = 0;
+        for iy in 0..fresh.top().ny() {
+            for ix in 0..fresh.top().nx() {
+                let xy = fresh.top().position(ix, iy).unwrap();
+                let p = back_point(&t, xy.extend(0.0));
+                let inside = (0.0..=8.1).contains(&p[0]) && (0.0..=6.05).contains(&p[1]);
+                // Past the block, beside the step, a cell and more from
+                // where it ends at 2.6.
+                if inside || into_block(&Asym, p)[0] > 2.6 - 2.0 * pitch {
+                    continue;
+                }
+                past += 1;
+                let col = column(&c, ix, iy);
+                let e = exact(&Asym, &t, xy, (floor, top));
+                assert_eq!(col, e, "{t:?} at {xy}");
+            }
+        }
+        assert!(past > 20, "{t:?}: {past} columns past the step's edge");
     }
 }
 
@@ -486,9 +536,12 @@ fn nodes_round(f: f64, n: u32) -> Vec<u32> {
 /// one: a later column on an earlier node is the earlier top turned over, to
 /// the bit when the turn adds nothing to Z and within a unit in the last
 /// place when it adds the block's thickness; one between earlier nodes takes
-/// exactly what every one of them removed; one past the block's own sides
-/// keeps all of its material. For a later setup whose own pitch is the
-/// earlier one, coarser, and finer by two and by three.
+/// exactly what every one of them removed; one past the block's own sides,
+/// where the later grid grows the block to whole cells, takes what every
+/// earlier node round the nearest point of the block removed, so that where
+/// the sweep cut the block's edge away it is cut too. For a later setup
+/// whose own pitch is the earlier one, coarser, and finer by two and by
+/// three.
 #[test]
 fn a_flip_on_the_lined_up_grid() {
     let (before, blocks, size) = swept_block();
@@ -516,13 +569,15 @@ fn a_flip_on_the_lined_up_grid() {
                 }],
             );
             let top = f64::from(narrow(block.2));
-            let (mut on, mut between, mut past) = (0, 0, 0);
+            let (mut on, mut between, mut past, mut past_cut) = (0, 0, 0, 0);
             for iy in 0..f.ny() {
                 for ix in 0..f.nx() {
                     let q = f.position(ix, iy).unwrap();
                     let p = back_point(&t, q.extend(0.0));
                     let col = column(&c, ix, iy);
                     let inside = (0.0..=size[0]).contains(&p[0]) && (0.0..=size[1]).contains(&p[1]);
+                    // Past the block: its nearest point.
+                    let p = [p[0].clamp(0.0, size[0]), p[1].clamp(0.0, size[1])];
                     let xs = nodes_round(p[0] / pitch, b.nx());
                     let ys = nodes_round(p[1] / pitch, b.ny());
                     let hs: Vec<f32> = ys
@@ -533,10 +588,10 @@ fn a_flip_on_the_lined_up_grid() {
                     let full = vec![(floor, top)];
                     if !inside {
                         past += 1;
-                        assert_eq!(col, full, "past the block at {q}");
-                        continue;
-                    }
-                    if hs.len() == 1 {
+                        if col != full {
+                            past_cut += 1;
+                        }
+                    } else if hs.len() == 1 {
                         on += 1;
                     } else {
                         between += 1;
@@ -561,7 +616,10 @@ fn a_flip_on_the_lined_up_grid() {
                     }
                 }
             }
-            assert!(on > 1000 && past > 0, "{on} on nodes, {past} past");
+            assert!(
+                on > 1000 && past_cut > 10,
+                "{on} on nodes, {past} past, {past_cut} of them cut"
+            );
             assert_eq!(between > 0, m > 1.0, "{between} between nodes at {own}");
         }
     }
@@ -635,7 +693,7 @@ fn a_side_carry_within_a_cell() {
                     for (a, b) in subtract(&col, &e) {
                         for k in 0..=8 {
                             let z = a + (b - a) * f64::from(k) / 8.0;
-                            let p = back_point(&t, xy.extend(z));
+                            let p = into_block(&shape, back_point(&t, xy.extend(z)));
                             across = across.max(distance_to_material(&shape, p, 4.0 * pitch));
                         }
                     }
@@ -1458,7 +1516,7 @@ fn precision_on_analytic_shapes() {
                                 over_along = over_along.max(b - a);
                                 for k in 0..=8 {
                                     let z = a + (b - a) * f64::from(k) / 8.0;
-                                    let p = back_point(&t, xy.extend(z));
+                                    let p = into_block(&shape, back_point(&t, xy.extend(z)));
                                     over_across = over_across.max(distance_to_material(
                                         &shape,
                                         p,

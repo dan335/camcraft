@@ -7,7 +7,10 @@
 //! setup removed is its final stock against its own fresh blocks: over each of
 //! its columns, from the top it was cut to up to the top of its blocks there,
 //! and only within its blocks as they truly are, not as its grid grows them
-//! outward to whole cells.
+//! outward to whole cells. The later grid grows its own fresh blocks so too,
+//! up to a cell past their edges; a later column there takes what was removed
+//! at the nearest point of the blocks, so that where the earlier setup cut a
+//! block's edge away, no wall a cell thick stands past it.
 //!
 //! - **Upright** (the later Z along the earlier Z, either way: a flip, or the
 //!   part turned on the table): each later column reads the earlier column
@@ -290,6 +293,68 @@ impl<'a> Earlier<'a> {
         self.origin.get(axis).copied().unwrap_or(0.0) + f64::from(k) * self.pitch
     }
 
+    /// What every one of the earlier columns `nx` by `ny` removed, as `(lo,
+    /// hi)` in earlier Z, clipped to the floor and to `top`, the top of the
+    /// blocks over the point they are round.
+    fn removed_at(&self, nx: (u32, u32), ny: (u32, u32), top: f64) -> Option<(f64, f64)> {
+        let (h, laid) = self.removed_by_all(nx, ny)?;
+        let (lo, hi) = (f64::from(h).max(self.floor), f64::from(laid).min(top));
+        (lo < hi).then_some((lo, hi))
+    }
+
+    /// What was removed over earlier point `p` (earlier X and Y), outside
+    /// every block, for a later column there: a later grid grows its blocks
+    /// to whole cells, so a later fresh block holds material up to a later
+    /// cell past their edges. Such a column takes what was removed at the
+    /// nearest point of each block within `reach` of `p` along both axes,
+    /// the least of them, so that where the earlier setup cut a block's edge
+    /// away the column past it is cut as the edge was, and where it did not,
+    /// keeps its material. `None` where no block is that near or one of them
+    /// had nothing removed at that point.
+    fn removed_past(&self, p: DVec2, reach: f64) -> Option<(f64, f64)> {
+        let mut out: Option<(f64, f64)> = None;
+        for &(lo, hi, top) in self.blocks {
+            let q = p.clamp(lo, hi);
+            if (q - p).abs().max_element() >= reach {
+                continue;
+            }
+            let (Some(nx), Some(ny)) = (self.nodes(0, q.x), self.nodes(1, q.y)) else {
+                return None;
+            };
+            let (a, b) = self.removed_at(nx, ny, top)?;
+            out = Some(out.map_or((a, b), |(lo, hi)| (lo.max(a), hi.min(b))));
+        }
+        out.filter(|(lo, hi)| lo < hi)
+    }
+
+    /// Whether some block's extent along grid axis `axis` comes within
+    /// `reach` of `c`.
+    fn near(&self, axis: usize, c: f64, reach: f64) -> bool {
+        self.blocks
+            .iter()
+            .any(|&(lo, hi, _)| (c.clamp(coord(lo, axis), coord(hi, axis)) - c).abs() < reach)
+    }
+
+    /// `c`, a coordinate along grid axis `axis` outside every block's extent
+    /// along it, moved onto the nearest block's end, if one is within
+    /// `reach`: the side carry's line past the blocks, as
+    /// [`Earlier::removed_past`] takes a column upright. `None` where none
+    /// is that near, or blocks either side are, whose ends differ.
+    fn onto_blocks(&self, axis: usize, c: f64, reach: f64) -> Option<f64> {
+        let mut out: Option<f64> = None;
+        for &(lo, hi, _) in self.blocks {
+            let q = c.clamp(coord(lo, axis), coord(hi, axis));
+            if (q - c).abs() >= reach {
+                continue;
+            }
+            match out {
+                Some(o) if o.to_bits() != q.to_bits() => return None,
+                _ => out = Some(q),
+            }
+        }
+        out
+    }
+
     /// The blocks over coordinate `c` along grid axis `axis`, their ends
     /// included: each one's extent along the other grid axis, and its top.
     fn blocks_at(&self, axis: usize, c: f64) -> Vec<(f64, f64, f64)> {
@@ -376,8 +441,16 @@ fn side(r: &Removed<'_>, e: &Earlier<'_>, later: Later) -> Side {
         let rank = u32::try_from(rank).unwrap_or(u32::MAX);
         if rising { rank } else { nz - 1 - rank }
     };
+    // A later grid grows the blocks to whole cells, so its first or last
+    // column may lie up to a cell past the earlier floor or the blocks' top:
+    // it is read at the floor or the top, the nearest height of the blocks.
+    let ceiling = e.blocks.iter().map(|b| b.2).fold(e.floor, f64::max);
     let zs: Vec<f64> = (0..nz)
-        .map(|r| t.back(iz, later.at(iz, column(r as usize))))
+        .map(|r| {
+            t.back(iz, later.at(iz, column(r as usize)))
+                .max(e.floor)
+                .min(ceiling)
+        })
         .collect();
     let n_along = e.n.get(along).copied().unwrap_or(0);
     let line = |s: &mut LineScratch, g: u32| -> Vec<(u32, f32, f32)> {
@@ -388,14 +461,20 @@ fn side(r: &Removed<'_>, e: &Earlier<'_>, later: Later) -> Side {
             sorted,
         } = s;
         out.clear();
-        let c = t.back(iu, later.at(iu, g));
+        let mut c = t.back(iu, later.at(iu, g));
+        let mut blocks = e.blocks_at(across, c);
+        if blocks.is_empty() {
+            // A line past the blocks, where the later grid grows them to
+            // whole cells: read at the nearest block's end.
+            let Some(end) = e.onto_blocks(across, c, later.pitch) else {
+                return Vec::new();
+            };
+            c = end;
+            blocks = e.blocks_at(across, c);
+        }
         let Some(rows) = e.nodes(across, c) else {
             return Vec::new();
         };
-        let blocks = e.blocks_at(across, c);
-        if blocks.is_empty() {
-            return Vec::new();
-        }
         let clip = Clip {
             turn: t,
             floor: e.floor,
@@ -545,6 +624,9 @@ enum Reader<'a> {
         /// coordinate it is.
         xs: Vec<(Option<(u32, u32)>, f64)>,
         ys: Vec<(Option<(u32, u32)>, f64)>,
+        /// How far past an earlier block a later column may be and still
+        /// hold material: a later cell.
+        reach: f64,
     },
     Side(Side),
 }
@@ -569,37 +651,47 @@ impl Reader<'_> {
     /// order.
     fn row(&self, iy: u32, at: &mut [usize], out: &mut Vec<(u32, f32, f32)>) {
         match self {
-            Reader::Upright { e, turn, xs, ys } => {
+            Reader::Upright {
+                e,
+                turn,
+                xs,
+                ys,
+                reach,
+            } => {
                 let (ax, ay) = (turn.at(0).0, turn.at(1).0);
-                let Some(&(Some(y), ey)) = ys.get(iy as usize) else {
+                let Some(&(y, ey)) = ys.get(iy as usize) else {
                     return;
                 };
                 // The blocks over the row as they are, along the earlier
                 // axis the later X is.
                 let blocks = e.blocks_at(ay, ey);
-                if blocks.is_empty() {
+                if blocks.is_empty() && !e.near(ay, ey, *reach) {
                     return;
                 }
                 for (ix, &(x, ex)) in (0..).zip(xs) {
-                    let Some(x) = x else {
-                        continue;
-                    };
-                    let Some(top) = blocks
+                    let inside = blocks
                         .iter()
                         .filter(|b| b.0 <= ex && ex <= b.1)
                         .map(|b| b.2)
-                        .reduce(f64::max)
-                    else {
+                        .reduce(f64::max);
+                    let removed = match (inside, x, y) {
+                        (Some(top), Some(x), Some(y)) => {
+                            let (nx, ny) = if ax == 0 { (x, y) } else { (y, x) };
+                            e.removed_at(nx, ny, top)
+                        }
+                        (Some(_), _, _) => None,
+                        (None, _, _) => {
+                            let p = if ax == 0 {
+                                DVec2::new(ex, ey)
+                            } else {
+                                DVec2::new(ey, ex)
+                            };
+                            e.removed_past(p, *reach)
+                        }
+                    };
+                    let Some((lo, hi)) = removed else {
                         continue;
                     };
-                    let (nx, ny) = if ax == 0 { (x, y) } else { (y, x) };
-                    let Some((h, laid)) = e.removed_by_all(nx, ny) else {
-                        continue;
-                    };
-                    let (lo, hi) = (f64::from(h).max(e.floor), f64::from(laid).min(top));
-                    if lo >= hi {
-                        continue;
-                    }
                     let (p, q) = (turn.forth(2, lo), turn.forth(2, hi));
                     out.push((ix, up(p.min(q)), down(p.max(q))));
                 }
@@ -652,7 +744,13 @@ pub(crate) fn rows(fresh: Stock, removed: &[Removed<'_>]) -> Result<UnderBuilder
                     .collect()
             };
             let (xs, ys) = (table(0), table(1));
-            Reader::Upright { e, turn: t, xs, ys }
+            Reader::Upright {
+                e,
+                turn: t,
+                xs,
+                ys,
+                reach: later.pitch,
+            }
         } else {
             Reader::Side(side(r, &e, later))
         });
