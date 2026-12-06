@@ -21,6 +21,7 @@ use glam::{DVec3, dvec3};
 use crate::{Ran, SessionError, program, setup_post};
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests;
 
 /// Why two programs could not be compared.
