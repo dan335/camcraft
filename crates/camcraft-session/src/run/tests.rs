@@ -1063,12 +1063,9 @@ model = "jig"
     assert!(failed.is_empty(), "{failed:?}");
     assert!(with_posting.refused.is_empty());
     let (_, without_posting) = posted(&without);
-    let [with_program] = &with_posting.programs[..] else {
-        panic!("{} programs", with_posting.programs.len());
-    };
-    let [without_program] = &without_posting.programs[..] else {
-        panic!("{} programs", without_posting.programs.len());
-    };
+    assert_eq!(with_posting.programs.len(), 1);
+    assert_eq!(without_posting.programs.len(), 1);
+    let (with_program, without_program) = (&with_posting.programs[0], &without_posting.programs[0]);
     let (a, b) = (
         Read::of(&with_program.text),
         Read::of(&without_program.text),
