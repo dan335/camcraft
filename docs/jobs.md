@@ -1398,14 +1398,37 @@ second cut are another setup, which may start from what the first left
 ([above](#where-a-setups-material-starts)).
 
 > [!WARNING]
-> **The moves between cuts go round a fixture; the cuts do not yet.**
+> **The clearings go round a fixture; the other operations do not yet.**
 > Every move of every program is checked against each fixture's clearance
 > (CC117, below): a clamp in the way of a cut, or of the tool's shank,
 > holder or the spindle's nose as it cuts, fails the program, and it is not
 > posted. The links between cuts, the first move down and the last move
-> home keep clear of every fixture; the cuts themselves are not yet planned
-> round one, so a clamp standing where a toolpath cuts fails the job until
-> it is moved or the operation's boundary keeps the toolpath off it.
+> home keep clear of every fixture, and so do the cuts of adaptive
+> clearing, pocket clearing, contour, ramp and flat finishing, a 2D pocket
+> and 2D adaptive clearing. Every other operation (profile, the parallel,
+> scallop, pencil and 3D spiral finishes, grain finish, facing, trace,
+> engrave, chamfer, drilling, bore, thread, slot) is not yet planned round
+> one, so a clamp standing where its toolpath cuts fails the job until it
+> is moved or the operation's boundary keeps the toolpath off it.
+
+How the clearings go round: at each level, the tool's centre keeps out of
+each fixture's footprint grown by the tool's radius there and the
+clearance, and its shank, holder and nose keep the clearance as CC117 asks,
+so a tall clamp keeps a short tool's lowest levels further off than its
+highest, where the holder is above the clamp. A box or a cylinder is a
+column to the table; a model is met from above, so the tool clears the
+stock over a vise's jaws down to their clearance and goes between them. The
+passes are planned round the fixture, not cut off after: what is left
+beside it is only what the tool cannot reach, the fixture's outline grown by
+the tool and the clearance, and the corners a round tool leaves. The part's
+heights, its floors, the stock left on it and the rest material are the
+part's alone; a fixture is never taken for part. No finishing pass is laid
+along a fixture: contour and ramp leave out the stretches of their passes
+within a clearance, a ramp's wall that a fixture breaks is cut level by
+level, flat finishing leaves the floor within a clearance, and a 2D
+pocket's finishing passes are its walls' alone, those a fixture breaks cut
+as the stretches outside it, while its clearing goes up to the fixture's
+clearance.
 
 How the moves between cuts keep clear: a link goes across over any fixture
 in its way, at its top and clearance, even above the operation's clearance
@@ -2163,7 +2186,9 @@ since the machine goes across to the first and from the last at their
 height. It names the fixture, the first move that comes within its
 clearance, where, and how far inside, and the deepest. It reads the moves
 as posted and nothing of how they were made, so it holds whatever made
-them.
+them. The clearings, which plan round a fixture with the same tool grown by
+the same clearance, pass it; the other operations still fail it where a
+fixture stands in their way.
 
 **CC112** is the check that refuses a program that cuts into the part. Along
 every move the program feeds on, as it is posted, the job's cutter shrunk all

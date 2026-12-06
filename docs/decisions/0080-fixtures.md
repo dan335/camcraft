@@ -242,9 +242,9 @@ has a fixture no program moves.
 3. **Moves between cuts.** Built; see below. The `Clearance` wrapper; the
    first move down, a tool change and the last move home. CC243 ("lifts that could have stayed
    down") does not count a lift a fixture forced.
-4. **Clearing goes round.** Adaptive, pocket clearing, contour, ramp, flat,
-   2D pocket and 2D adaptive; judged by pictures and by the load beside the
-   island left round a clamp.
+4. **Clearing goes round.** Built; see below. Adaptive, pocket clearing,
+   contour, ramp, flat, 2D pocket and 2D adaptive; judged by pictures and by
+   the load beside the island left round a clamp.
 5. **Everything else is cut out, and what was left is said.** The one trim
    for the remaining strategies; drilling skips; CC249; a held job
    (`fixtures/jobs/clamped.camcraft`) with a box clamp, a screw and a model
@@ -393,3 +393,81 @@ has a fixture no program moves.
 - **Without fixtures** `ClearOfFixtures` holds nothing and answers as the
   clearance inside it does, the arrival height is the clearance height, and
   every held program is the same byte for byte.
+
+### Stage 4, as built
+
+- **Where the tool may not be, round the fixtures.** `PieceReach`
+  (`strategy/reach.rs`) answers, at each level, where the tool's centre may
+  not be for a set of meshes each held by a set of pieces, built as the
+  part's region is (`LevelReach`): each piece's profile in bands, each band
+  the mesh's shadow above it grown by its radius, the bands of every piece
+  asked together, highest first. The pieces are the ones CC117 asks
+  (`Fixtures::reach`, `fixtures.rs`): the cutter grown by the clearance and
+  each cylinder of the rest of the tool grown by it, one function
+  (`grown_pieces`) making them for both, so the region and the check cannot
+  drift apart. A piece's bands start where its tip sits on the tool. The
+  region overstates by what the part's does (half the tolerance and two
+  fifths of the arc tolerance), and never understates: a test holds, for a
+  box, a box turned 30°, a screw's prism and a model of two stepped jaws,
+  with a flat, a ball and two V-bits in a holder and a bare flat, at ten
+  levels, that a point outside the region is one CC117's `Held` finds clear
+  and a point inside it shrunk by that overstatement is one it finds in. No
+  gap was found between the two constructions, and none needed a fudge:
+  they are one construction. What is left between them is stage 3's: the
+  paths plan round the tool on `Work::machine()`, CC117 checks the machine
+  the tool is held on.
+- **Kept apart from the part.** `LevelReach::with_fixtures` carries the
+  fixtures' `PieceReach` beside the part's own, asked only by
+  `fixtures_all`; the part's region, its walls, its flats, the stock left on
+  it, rest material, shallow levels and floor detection never see a
+  fixture. Each strategy takes the fixtures' region out of the room it
+  already had, through `reach::outside`, which leaves the room as it is
+  where the two do not meet, so a far fixture moves nothing. Without
+  fixtures the region is `None` and no code path changes.
+- **Each strategy.** Adaptive takes it out of each level's allowed region
+  before blending, so its passes, helices and stay-down ways are planned
+  in what is left; pocket clearing out of each level's reachable region,
+  its stock left on the part still the part's alone; flat out of the floor
+  left to clear; contour and ramp out of where each level's passes may be,
+  so the stretches within a clearance are left out and a ramp's wall a
+  fixture breaks is cut level by level, as an open pass; 2D adaptive out of
+  each level's room. A 2D pocket cuts the same rings at every level, so it
+  takes the region at its floor, the largest for a fixture met from above:
+  its clearing goes round it, up to its edge, while its finishing passes
+  are its own walls', those the region breaks cut as the stretches outside
+  it (`WallPass::Stretch`), and its leads are kept out of it. A pocket's
+  finishing passes round the island would have been a light cut along a
+  fixture's side. Entries and leads are planned in the room the region
+  leaves; stage 3's `keeps_off` still refuses any link, lead, helix or ramp
+  the linker makes that would come within a clearance.
+- **Tests.** Each of the seven runs on the basic operations' block
+  (`fixtures/step/ops_block.step`) with four fixtures: a clamp over the
+  stock's -X edge reaching 7 mm into the pocket, a screw standing 3 mm off
+  the pocket's floor, a tall clamp over the +Y edge beside the round pocket
+  that only the holder (40 mm across, 20 mm over the tip) would meet, and a
+  model vise of two stepped jaws on the ±Y sides
+  (`session/fixtures_round.rs`). Each passes its checks, CC117 among them,
+  and gouges nothing; a clearing leaves more than without the fixtures only
+  within their reach, the footprint grown by the clearance and the cutter,
+  or the holder where the levels are low enough for it to meet the
+  fixture; a finish cuts only along passes it cuts without them, and less.
+- **What the pictures showed.** On the block, adaptive goes round the clamp
+  and the screw in the pocket in arcs fanned from the walls in, each under
+  its limit (most beside a fixture 1.848 rad against 1.911); at the round
+  pocket's floor its spiral stops in a straight edge 23 mm from the tall
+  clamp, where the holder would come within its clearance. Pocket clearing's
+  rings wrap the clamp's island and close round the screw's. The holder is
+  what keeps the tool furthest off: at the lowest levels the clamp over the
+  -X edge, 30 mm high, keeps the tool's centre 23 mm off, not 6, and the
+  stock's -X margin beside it is left. The figures, the same job without
+  the fixtures first: adaptive fed 6636 mm and 6185, rapids 23 and 83
+  (451 mm and 2458), lifts 7 and 27, fed through air 47.8 s and 124.1 s,
+  passes 51 and 282; pocket clearing fed 3344 mm and 2570, rapids 68 and 96
+  (2253 mm and 2738), lifts 22 and 31, through air 158.2 s and 169.1 s. The
+  fixtures split the waste round the part into pieces, each entered and
+  left at each level, and turn adaptive's spiral in the pocket into fans,
+  each fed back to its start through what it cleared: more air, as any
+  island makes. Measured by `fixtures_round::measure`, by hand.
+- **Not done.** A fixture's region is held as bands no more than 4096 to a
+  piece (`MAX_BANDS`): a large clearance at a fine tolerance could reach it,
+  and the run then fails with the profile's error rather than planning.

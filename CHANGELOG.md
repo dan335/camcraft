@@ -6,6 +6,18 @@ the same notes at more length.
 
 ## Unreleased
 
+- **The clearings go round a setup's fixtures.** Adaptive clearing, pocket
+  clearing, contour, ramp and flat finishing, a 2D pocket and 2D adaptive
+  clearing plan their passes round each fixture: at each level the tool, its
+  shank, holder and the spindle's nose keep the fixture's clearance, so a
+  clamp reaching over the stock, a screw in a pocket, a tall clamp only the
+  holder would meet and a vise's jaws are each cut round rather than failing
+  CC117. What is left beside a fixture is only what the tool cannot reach.
+  No finishing pass is laid along a fixture: contour and ramp leave out
+  what is within a clearance, and a 2D pocket's finishing passes follow only
+  its walls. The other operations are not yet planned round a fixture, and
+  one standing where their toolpath cuts still fails CC117. Jobs without
+  fixtures post exactly as before.
 - **The moves between cuts keep clear of a setup's fixtures.** A link goes
   across over any fixture in its way, at its top and clearance, even above
   the operation's clearance height; a link that would stay down, a lead, a
