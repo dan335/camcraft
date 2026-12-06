@@ -1,0 +1,390 @@
+# 0079 — Material beneath the top: a stock that carries from one setup to the next
+
+**Status:** stage 0, a measured trial, 2026-12-05. The owner approved
+(2026-12-05) a stock able to hold what an earlier setup removed from
+underneath or from a side, turned on for each setup by a `starts_from`
+setting. This record holds the design as tried and every figure the trial
+measured. Nothing is wired: the prototypes are test code (`#[cfg(test)]`) in
+`camcraft-sim`, and no posted program moves. One figure goes against the
+design as written: carried from a side, the over-read is not always within
+one earlier cell **in height** (below, "What the trial found", 3). ·
+**Milestone:** after 0.16.1
+
+## Question
+
+A job may have a top setup and a flipped bottom setup, but each simulates
+from its own uncut block. The material is a height field
+(`camcraft_sim::stock::Stock`): one height a column, seen from the setup's
++Z, solid from there down to the floor. A pocket cut from the top is, seen
+from underneath, material missing from the bottom of a column; a slot cut
+along a side is, seen from the end, a gap in the middle of a column. Neither
+can be said in one height. How should the material hold what an earlier
+setup removed, so that a later setup starts from what is really there, and
+what does it cost?
+
+## The design tried
+
+1. **`Stock` keeps its top height field exactly as it is** and gains what
+   lies beneath, `under: Option<Arc<Under>>`. `None` is solid from the top
+   to the floor, the material of every stock today. `Under` holds, for each
+   column, the material under the top of a carried start: a bottom, and any
+   voids between. A cutter whose underside only rises away from its axis
+   takes material only from the top of a column, so a run never changes
+   `Under`: it is built once and shared. A cut that lowers the top into a
+   void leaves the top at the highest material at or under the cut, or at
+   the floor when the column has none left, so the field is always the real
+   top.
+2. **Carrying is by resampling.** A carried start is the later setup's own
+   fresh blocks, less the region each earlier setup removed (its final stock
+   against its own fresh blocks), turned from the earlier frame into the
+   later one (one of the 24 axis-aligned turns and a shift, as
+   `setup::frame::Orientation` and `Frame` give them) and resampled once onto
+   the later setup's own grid and pitch. Turned upright (the later Z along
+   the earlier Z, either way: a flip) heights are carried exactly. Stood on a
+   side (the later Z along the earlier X or Y) heights are quantised to the
+   earlier grid's cells, always toward more material, never reading less
+   than is there, and over by at most one cell of the earlier grid. Removal
+   is clipped to the earlier setup's blocks. A chain (C from A and B) takes
+   each removal from its own grid.
+
+## What the trial found
+
+1. **Nothing beneath costs nothing.** The row loop made generic over what is
+   beneath, given `Solid` (nothing beneath, a type of no size), cuts every
+   cell as today's loop does and takes the same time: a median of 0.098 s
+   against 0.098 s and 0.099 s for two runs of today's loop (below, 2).
+2. **A flip is exact in height**, to the `f32` the material is kept in. On a
+   later grid whose nodes are the earlier ones, each carried bottom is the
+   earlier top turned over, to the bit when the turn adds nothing to Z, and
+   within one unit in the last place of the `f32` when it adds the block's
+   thickness. Against the earlier moves cut directly from underneath in the
+   later frame, at the cap, only 49 of 64 million columns differ, every one a
+   cell exactly on a cutter's rim, which a nanometre's rounding puts in or out.
+   On a grid that does not line up, a later column takes only what every
+   earlier column round it removed, so a wall stands up to a cell further
+   into the void than it is (at most 0.907 of a cell measured across), for
+   up to 0.44 % more material.
+3. **Carried from a side, it never reads less than is there, but the
+   over-read along a column can pass one cell.** Over every shape, pitch and
+   grid measured, not one column had less material than exact. Where the
+   later columns lie on the earlier grid's rows, the over-read along a column
+   is at most one earlier cell (1.00). Where they lie between two rows, a
+   column takes only what both rows removed, and where a surface grazes the
+   column (a round pocket's wall near its tangent) one row has cut much less
+   than the line between them: there the over-read along the column reached
+   31 cells (1.55 mm at 0.05 mm), 23 cells (2.34 mm at 0.1 mm) and 4.7 cells
+   (1.41 mm at 0.3 mm); on the slope, 1.11 cells. Measured instead as the
+   distance across the earlier frame, at the same earlier height, from a
+   point carried as material to material that is there, it never passed one
+   cell (0.975 at most). It cannot be less while nothing is read less than it
+   is: between two rows the earlier grid knows only the two rows. So point 2
+   holds only as a distance across the earlier frame, not as a height. The
+   owner decides between saying so (every point carried lies within one
+   earlier cell of material that is there) and laying a side setup's grid on
+   the earlier rows. This trial changes neither.
+4. **The layout to keep is a third one**, measured after the two the brief
+   asked for: a bottom for every column, and offsets into one array of void
+   ends only when some column has voids (`Hybrid`). It is the smallest for a
+   flip (4.00 bytes a cell), within 1 % of the smallest for a side carry, and
+   the fastest in the loop. Below, "The layouts".
+5. **What it costs at the cap.** A flip of 64 million cells is carried in
+   0.14 s and its `Hybrid` holds 256 MB, as much again as the top field. A
+   side carry onto 64 million cells is carried in 10.5 s and holds 1720 MB:
+   151 million voids, in 92 % of its columns.
+
+## Reading
+
+Before fixing the layouts, published work on column (dexel) and ray
+representations of solids and on layered depth images:
+
+- Tim Van Hook, *Real-time shaded NC milling display* (SIGGRAPH 1986), as its
+  abstract and later work describe it: a solid kept as an extended depth
+  buffer, a near and a far depth for each pixel's ray, so that cutting is
+  updating depths along rays. A height field is the one-sided case; `Under`
+  holds the rest of such a ray, below the top.
+- Jai Menon and Herbert B. Voelcker, *On the completeness and conversion of
+  ray representations of arbitrary solids* (ACM Symposium on Solid Modeling
+  and Applications, 1995), its abstract: a solid as sets of parallel "in"
+  segments, complete only with care where rays graze the boundary, which is
+  where the side carry over-reads.
+- Jonathan Shade, Steven Gortler, Li-wei He and Richard Szeliski, *Layered
+  depth images* (SIGGRAPH 1998), from its project page: several depths for
+  each pixel, storage growing with the depth complexity, drawn by warping the
+  samples back to front with no depth buffer.
+- Charlie C. L. Wang and Yong Chen, *Layered Depth-Normal Images: a Sparse
+  Implicit Representation of Solid Models* (arXiv 1009.0794), sections 1 and
+  2: each pixel a sorted run of depths, pairs bounding the solid; a gap or a
+  wall thinner than a pixel, lying across the rays, may be missed, which is
+  why they keep three images along three axes. Their per-pixel runs of depths
+  are the `Offsets` layout.
+- John C. Miers, Tommy Tucker, Thomas Kurfess and Christopher Saldana,
+  *Voxel-based modeling of transient material removal in machining*, its
+  introduction: a height map cannot hold an overhang, the limit this decision
+  works round.
+- Heinrich Müller, Tobias Surmann, Marc Stautner, Frank Albersmann and Klaus
+  Weinert, *Online sculpting and visualization of multi-dexel volumes* (ACM
+  Symposium on Solid Modeling and Applications, 2003): found by its title and
+  citations only; not read.
+
+What was taken: a column of material as a bottom and sorted voids is the
+ray's run of depths; a sparse run is cheaper than a dense one when most
+columns are simple; and a resampled set of rays loses what lies between rays
+across them, which the side carry turns toward more material.
+
+## What was built
+
+All of it test code in `crates/camcraft-sim/src/stock/`, joined to the crate
+by `#[cfg(test)]` module lines only.
+
+- `under.rs`: the trait `Beneath`, whose `snap(ix, iy, z, floor)` is where a
+  cut to `z` leaves a column's top; `Solid`; `RowBuilder` and `UnderBuilder`,
+  whose `remove(ix, iy, lo, hi)` takes an open interval out of a column; and
+  three layouts, each with `top_at_or_below`, `material` (a column's pieces
+  under its top), `bytes` and `Beneath`:
+  - `Dense`, layout (a): a bottom for every column, a bit for each column with
+    voids, and the voids row by row (column, low end, high end), sorted;
+  - `Offsets`, layout (b): for every column a `u32` offset into one array of
+    the column's bottom and its voids' ends, none for a column solid to the
+    floor;
+  - `Hybrid`: a bottom for every column, and, only when some column has
+    voids, a `u32` offset for every column into one array of void ends.
+- `carry.rs`: `Turn { axis, sign, shift }` (the later coordinate `i` is
+  `sign[i]` times the earlier coordinate `axis[i]`, plus `shift[i]`; mirrors
+  refused), `Removed { after, blocks, turn }`, and `carry(fresh, &[Removed])`,
+  which gives the carried tops and what is beneath row by row.
+  - An earlier column removed `(cut to, block top)` where it was cut below the
+    top of the blocks over it as `Stock::from_boxes` lays them; nothing where
+    no block is.
+  - Upright: each later column is read from the earlier column under it, or,
+    between earlier columns, takes only what all of them (two or four)
+    removed.
+  - Side: for each later line of columns sharing one earlier row, the earlier
+    nodes along the row are walked once, each node's removed heights a
+    contiguous run of the line's columns, kept up as the walk goes, so the
+    work is the nodes plus how far the heights change. A run of removed nodes
+    from the first to the last removes from the first's position to the
+    last's; a single removed node removes nothing. Between two rows, a node is
+    removed only where both rows removed it.
+  - Every end is rounded to an `f32` toward more material (a void's low end
+    up, its high end down). Only comparisons and exact index arithmetic
+    decide anything. Rows are carried in parallel and joined in order.
+- `sweep/trial.rs`: `lower_row_beneath`, a copy of `lower_row` generic over
+  `Beneath`, and `stamp_level_beneath`, a copy of `stamp_level` through it.
+  The real ones are not changed.
+
+The unit tests (not ignored, a tenth of a second in all): every one of the 24
+turns of a block with a step, a round pocket and a hole through, against its
+exact intervals (upright, equal; on a side, never less and never more than a
+cell along the column, the later grid lying on the earlier rows); never less
+than exact on grids that do not line up, for each shape carried both ways; a
+flip on an aligned grid bit-exact; a chain of three (A cuts a pocket, B turned
+over and started from A cuts a slot, C stood on its end from both); one thread
+against eight, to the bit; a cut into a void leaving the material under it,
+in both layouts and through the trial loop; a column cut through emptying to
+the floor; and the trial loop through `Solid` cutting exactly as today's.
+
+## Measured
+
+On the owner's PC (12th Gen Intel Core i7-12700KF, 64 GB, Windows 11), on
+2026-12-05, built for release with rustc 1.98.1, through the shared lock: 12
+Rayon threads on the performance cores, below normal priority, with other
+jobs beside it. By hand:
+
+```sh
+cargo test -p camcraft-sim --release --lib -- --ignored --nocapture --test-threads=1 \
+  stock::carry::tests::at_the_cap stock::carry::tests::precision_on_analytic_shapes \
+  stock::carry::tests::flip_against_the_mirrored_cut stock::sweep::trial::tests::lowering_rows_timed
+```
+
+### 1. Bytes and build time at the cap
+
+The part: a block 400 by 400 by 64 mm at 0.05 mm, 8001 by 8001 = 64.02
+million cells, cut by the real sweep as a part resembling a real one is cut:
+faced 0.5 mm with a 20 mm flat mill; with a 6 mm flat mill a square pocket in
+four steps of 6 mm, a round pocket 120 mm across in five steps of 8 mm, three
+grooves 10 mm deep, four holes and the outline through to the floor in eight
+steps; and a bowl 96 mm across finished ring by ring with a 6 mm ball. Level
+moves and plunges only, so the yardstick below can cut the same moves. A
+synthetic cut, not a public example job: those are run through
+`camcraft-session`'s test support, which the sim crate cannot reach. Cut in
+1.5 s; 8.69 million of 10.24 million mm³ left.
+
+| | later grid | columns with a bottom above the floor | voids | carry | Dense | Offsets | Hybrid |
+|---|---|---|---|---|---|---|---|
+| flip | 8001 × 8001 at 0.05 mm | 94.0 % | none | 0.14 s | 0.05 s, 264 MB, 4.13 B a cell | 0.21 s, 497 MB, 7.76 B | 0.05 s, 256 MB, 4.00 B |
+| side | 20001 × 3201 at 0.02 mm | none | 151.0 million in 92.2 % of columns | 10.5 s | 0.63 s, 2077 MB, 32.43 B | 0.91 s, 1701 MB, 26.56 B | 0.87 s, 1720 MB, 26.87 B |
+
+"Carry" is building the rows; each layout's time is laying them out from
+those rows. The top field itself is 256 MB in both. The side's carried
+material is 0.072 % more than the earlier stock's volume, both summed node by
+node, so the figure includes how each grid grows past the block to whole
+cells. A first run gave the same to within 0.01 s for the flip and 12.0 s for
+the side's carry.
+
+### 2. Lowering rows
+
+A grid 200 mm square at 0.05 mm, 4001 by 4001 = 16.0 million cells, 20 mm
+high: a 6 mm flat mill 2 mm and then 4 mm deep, passes 4 mm apart (102), then
+a 6 mm ball 4.5 mm deep, passes 1.5 mm apart (134); every pass level, the
+whole grid cut. Seven rounds, each case once a round in turn, so whatever
+else the PC did fell on all alike. Times include a copy of the grid (0.009 s).
+
+| | best | median | worst |
+|---|---|---|---|
+| today's loop | 0.096 s | 0.098 s | 0.104 s |
+| today's loop again | 0.097 s | 0.099 s | 0.100 s |
+| trial loop, `Solid` | 0.097 s | 0.098 s | 0.103 s |
+| `Dense`, a bottom only | 0.119 s | 0.120 s | 0.121 s |
+| `Offsets`, a bottom only | 0.107 s | 0.108 s | 0.109 s |
+| `Hybrid`, a bottom only | 0.102 s | 0.103 s | 0.108 s |
+| `Dense`, a void under every cut | 0.338 s | 0.342 s | 0.344 s |
+| `Offsets`, a void under every cut | 0.113 s | 0.115 s | 0.119 s |
+| `Hybrid`, a void under every cut | 0.114 s | 0.117 s | 0.126 s |
+| `Dense`, a void cut into | 0.222 s | 0.224 s | 0.228 s |
+| `Offsets`, a void cut into | 0.094 s | 0.096 s | 0.102 s |
+| `Hybrid`, a void cut into | 0.095 s | 0.095 s | 0.103 s |
+
+The noise is what two runs of the same loop show: medians 1 % apart, and 8 %
+between the best and the worst round of one. `Solid` is today's loop within
+it, and cuts every cell the same (asserted). "A void under every cut" does
+the same work as a bottom only, each lookup walking past one void; "a void
+cut into" drops the top through it, so the passes after it find less to cut
+and the figure is not a like-for-like cost. A first run gave the same to
+within 0.003 s.
+
+### 3. Precision on analytic shapes
+
+A block 60 by 40 by 20 mm, cut to a round pocket 12.3 mm in radius and 12 mm
+deep, to a face sloping from 3 mm up across X and Y, or with a slot 6.25 mm
+wide along Y through to the floor; each earlier node set to the shape's top
+over it, rounded up. Carried turned over about X ("flip") and stood on its −X
+end, the later Z along the earlier X ("side"), onto a later grid of the same
+pitch either lying on the earlier nodes or shifted 0.37 and 0.61 of a cell.
+At 0.3 mm, 40 mm is not a whole number of cells, so the "lined up" flip lines
+up in X only. Every later column over the block was compared with the exact
+material there; columns past the block's own edge, where its grid grows it to
+whole cells, were left out.
+
+No column of any case had less material than exact. (The slope's lined-up
+flips showed 1.8 × 10⁻¹⁵ mm short in 16 and 76 columns: where the test
+worked out the exact shape, a femtometre from the node it was carried from.)
+Over-read: the most along a column and across the earlier frame, in earlier
+cells, then the volume more than exact.
+
+| shape, pitch | flip lined up | flip shifted | side lined up | side shifted |
+|---|---|---|---|---|
+| pocket, 0.05 | 0, 0, +0 % | 240, 0.625, +0.070 % | 1.00, 0.927, +0.034 % | **31.04**, 0.968, +0.070 % |
+| pocket, 0.1 | 0, 0, +0 % | 120, 0.615, +0.140 % | 1.00, 0.938, +0.072 % | **23.45**, 0.963, +0.145 % |
+| pocket, 0.3 | 40, 0.479, +0.210 % | 40, 0.907, +0.435 % | 1.00, 0.938, +0.213 % | **4.69**, 0.944, +0.410 % |
+| slope, 0.05 | 0, 0, +0.000 % | 0.21, 0.376, +0.038 % | 1.00, 1.000, +0.041 % | **1.11**, 0.975, +0.050 % |
+| slope, 0.1 | 0, 0, +0.000 % | 0.21, 0.375, +0.076 % | 1.00, 1.000, +0.083 % | **1.11**, 0.975, +0.099 % |
+| slope, 0.3 | 0.10, 0.250, +0.110 % | 0.16, 0.285, +0.172 % | 1.00, 0.727, +0.245 % | **1.11**, 0.810, +0.298 % |
+| slot, 0.05 | 0, 0, +0 % | 400, 0.030, +0.093 % | 0.60, 0.600, +0.093 % | 0.60, 0.600, +0.093 % |
+| slot, 0.1 | 0, 0, +0 % | 200, 0.330, +0.372 % | 0.80, 0.800, +0.278 % | 0.80, 0.800, +0.279 % |
+| slot, 0.3 | 0, 0, +0 % | 0, 0, +0 % | 0.60, 0.600, +0.457 % | 0.60, 0.600, +0.465 % |
+
+For a flip, "along a column" is the height error: 0 where the later column
+lies on an earlier node; where it does not, the whole height of a wall
+(12 mm at the pocket, 20 mm at the slot) at the columns next to it, standing
+at most 0.907 of a cell into the void, and on the slope its rise across the
+part of a cell. In bold, the side over-reads that pass one cell along a
+column (above, "What the trial found", 3).
+
+### 4. The flip against the mirrored cut
+
+The yardstick: the earlier setup's moves, turned into the later frame, cut
+the later block from underneath by the mirrored rule, `bottom <- max(bottom,
+the tool's underside turned over)`, at every later node over the earlier
+block; and the same with every distance from the tool's axis a nanometre
+longer and shorter, so that a cell on a cutter's rim is out of the one and in
+the other. Compared column by column with the carried flip, a difference over
+0.0001 mm counted.
+
+| | columns differing | carried has more material, at most | less, at most | outside the rim either way | volume, carried less yardstick |
+|---|---|---|---|---|---|
+| the cap (400 mm, 0.05 mm, lined up) | 49 of 64.0 million | 63.5 mm | 63.5 mm | 0 | −0.060 mm³ of 8.69 million |
+| 100 mm by 25 mm at 0.1 mm, lined up | 14 of 1.0 million | 24.0 mm | 24.0 mm | 0 | −0.29 mm³ of 139107 |
+| the same, shifted 0.37 and 0.61 of a cell | 38314 of 1.0 million | 24.5 mm | 0.0042 mm | 38314 | +619 mm³ of 140137 (+0.44 %) |
+| the same onto a grid at 0.13 mm | 22177 of 594441 | 24.5 mm | 0.0043 mm | 22177 | +546 mm³ of 140068 (+0.39 %) |
+
+Lined up, every difference is a cell on a cutter's rim, where the earlier
+sweep and the yardstick, working the same distance out from points turned
+over, round it to either side of the radius. Not lined up, the walls stand
+into the void as in 3. The carried bottom also stands up to 4.3 µm above the
+yardstick's (less material): where a ball's scallop peaks between two earlier
+nodes, which the earlier grid never held. Against the earlier simulation, the
+carry reads no less than it holds; against the real cut, it inherits that
+simulation's own sampling, a few micrometres here.
+
+## The layouts
+
+`Hybrid` is the one to keep:
+
+- **Smallest where it matters most.** A top setup and a flipped bottom one is
+  the common job, and a flip has no voids: `Hybrid` is then its bottoms alone,
+  4.00 bytes a cell, where `Dense` adds a bit a column and `Offsets` an offset
+  and a bottom (7.76). For a side carry full of voids, `Offsets` is the
+  smallest (26.56 bytes a cell), `Hybrid` 1 % more, `Dense` 22 % more, its
+  12-byte voids each naming their column.
+- **Fastest in the loop**, the one place it is read millions of times: 5 %
+  over today with a bottom only, 19 % with a void under every cut. `Dense`
+  must find a column's voids by searching its row, which made it three and a
+  half times today's loop with voids everywhere.
+- **Simple**: a bottom read directly, its voids by two offsets, no search.
+
+Its `u32` offsets bound it to 4 billion ends, 33 voids a column on average at
+the cap; past that a carry would have to be refused.
+
+## Considered
+
+- **Interval columns replacing the height field everywhere**, every stock a
+  set of material intervals for each column. Every stock would pay for the
+  rare one: a single setup's cut from the top never makes a void, and the
+  sweep, the verifier, the packed snapshots, playback and the live view all
+  read one height a column. Kept apart, the top field is untouched and a run
+  with nothing beneath runs today's loop at today's speed (measured, 2).
+- **Three sets of columns, along X, Y and Z**, as solid modelling with
+  depth images does to keep thin walls in every direction. Exact in every
+  direction to the grid and needed for a machine that tilts the tool, but a
+  three-axis cut lowers only the Z columns: the X and Y sets would each have
+  to be cut by every move, three times the work in the hottest loop and three
+  times the memory, to serve only the moment one setup hands over to the
+  next. Resampling once at that moment serves it.
+- **Recutting the earlier programs with the tool turned**, the yardstick of
+  4 done for real. Exact for a flip on any later grid (it removes the 0.4 %
+  that regridding leaves and the few micrometres between nodes), but it needs
+  every earlier setup's moves and tools at hand and replayed each time the
+  later setup starts, and from a side the tool cuts sideways through the
+  later columns, which the erosion of a column from above cannot do: it would
+  serve flips only. Resampling treats all 24 turns one way, from the earlier
+  stock alone.
+
+## What is still open
+
+- **The side bound.** As 3 above: a distance across the earlier frame
+  rather than a height, or a side setup's grid laid on the earlier rows. The
+  owner decides.
+- **A side carry's size and time at the cap**: 1.72 GB beneath and 10.5 s.
+  Every end a side carry makes lies at an earlier node, so it could be kept
+  as a node's index, half the size or less; and the rows are built by a
+  general `remove` that searches each column's line, which could be a merge.
+  Neither was tried.
+- **What reads the material must learn what is beneath when it is wired.**
+  A cut into a void says today that it cut down to where it reached, and
+  that it removed all it lowered the top by, the void included: `MoveCut`'s
+  `deepest` and `removed`, the volume (`Stock::volume`, top less floor), and
+  so the rapid-contact depth, must count material, not air. The verifier and
+  leftover compare the top only. A packed snapshot, playback and the live
+  view keep the top, and must keep the same `Under` beside it.
+- **Drawing.** What is beneath is not drawn: a flip's bottoms could be a
+  second height field seen from below; voids need their faces, or a view
+  that casts rays through the columns and tests each one's intervals. Not
+  tried.
+- **The block's edge.** The earlier grid grows a block outward to whole
+  cells, and the carry follows that grid, so within a cell past the block's
+  own edge it may take out material that was never there (left out of 3).
+  Walls thinner than an earlier cell, lying across the later column, are
+  invisible to the earlier grid itself and are not carried.
+- **Wiring**: the `starts_from` setting and the job format, the turn from
+  two setups' `Frame`s, which earlier setups a chain takes, and when the
+  carried start is built and kept. Nothing of it is built.
