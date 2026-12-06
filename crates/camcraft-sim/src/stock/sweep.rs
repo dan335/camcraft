@@ -11,6 +11,10 @@ use super::{
     CellRect, MoveClass, MoveCut, SimMove, SimReport, Stock, Swept, SweptTool, Unwatched, Watcher,
 };
 
+// A trial copy of `lower_row`, to time it (decision 0079): wired into nothing.
+#[cfg(test)]
+mod trial;
+
 /// How far a move may climb and still be level, or wander and still be straight
 /// up or down, in millimetres: both are then swept exactly.
 const STRAIGHT: f64 = 1.0e-9;

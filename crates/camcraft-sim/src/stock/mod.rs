@@ -37,6 +37,13 @@ mod packed;
 mod part;
 mod sweep;
 
+// A trial of material carried from one setup to the next (decision 0079):
+// built and measured by its tests, wired into nothing.
+#[cfg(test)]
+mod carry;
+#[cfg(test)]
+mod under;
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp, clippy::panic)]
 mod tests;
