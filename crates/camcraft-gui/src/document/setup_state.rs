@@ -82,7 +82,7 @@ pub struct Layout {
     /// What its part's shadow is cast from, to keep it by and find it again.
     pub(super) shadow_key: ShadowKey,
     /// Stock edges, the grain on its underside where it says which way it runs,
-    /// and the work-zero axes.
+    /// the fixtures' clearances, and the work-zero axes.
     pub outline: Vec<Outline>,
     /// Which way the grain drawn runs in the setup's level: what the stock
     /// is made of moves nothing laid out, so only the outline is drawn again

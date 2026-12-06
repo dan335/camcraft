@@ -1,7 +1,7 @@
 use std::f64::consts::FRAC_PI_4;
 
 use super::*;
-use crate::fixture::cut_through;
+use crate::testing::cut_through;
 use glam::dvec3;
 
 fn params(material_on_right: Option<bool>) -> CornerParams {
@@ -157,8 +157,8 @@ fn a_valley_is_inner_and_a_ridge_is_not() {
 /// was told, and the cut is the one the same passes told nothing make.
 #[test]
 fn a_pass_slowed_into_its_corners_keeps_what_it_is() {
-    use crate::fixture::{all_told, facts_of, linked_through, told_each};
     use crate::path::toolpath::Facts;
+    use crate::testing::{all_told, facts_of, linked_through, told_each};
     let square = |s: f64, z: f64| {
         [
             dvec3(0.0, 0.0, z),
@@ -189,8 +189,8 @@ fn a_pass_slowed_into_its_corners_keeps_what_it_is() {
 /// every corner of both is.
 #[test]
 fn the_side_a_pass_is_told_its_material_is_on_is_read() {
-    use crate::fixture::{linked_through, told_each};
     use crate::path::toolpath::Facts;
+    use crate::testing::{linked_through, told_each};
     let square = |s: f64, z: f64| {
         [
             dvec3(0.0, 0.0, z),

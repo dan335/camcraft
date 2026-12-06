@@ -107,6 +107,7 @@ use crate::control::{Control, Watch};
 use crate::cutter::allowance::{Allowance, EffectiveTool};
 use crate::cutter::assembly::Assembly;
 use crate::cutter::surfaces::{Group, PartSurfaces};
+use crate::fixtures::Fixtures;
 use crate::job::{
     Curves, HeightContext, Holes, Job, JobError, Machine, Operation, Setup, StrategySpec,
     SurfaceAction, ToolSpec,
@@ -448,6 +449,7 @@ pub fn run_prepared_from(
     // What an operation worked out at once with the ones before it is given:
     // the stock uncut, which none of them reads.
     let uncut = stock.clone();
+    let fixtures = Fixtures::of(&prepared.fixtures);
     let shared = Shared {
         job,
         prepared,
@@ -463,6 +465,7 @@ pub fn run_prepared_from(
         threads,
         started_from: &started_from,
         carried: carried.as_ref(),
+        fixtures: &fixtures,
     };
     let plan_of = |i: usize| plans.get(i).unwrap_or(&Plan::Generate);
     // Smoothing strays from the passes by up to its tolerance, on top of the
@@ -589,6 +592,9 @@ struct Shared<'a> {
     /// The material it starts from, where it starts from what those setups
     /// left.
     carried: Option<&'a Arc<Stock>>,
+    /// Its fixtures, which every move between cuts keeps clear of: none
+    /// where it has none.
+    fixtures: &'a Fixtures,
 }
 
 /// The material a run cuts into, the first cell and the pitch of the grid it
@@ -622,6 +628,7 @@ impl<'a> Shared<'a> {
             generated_for: self.machine,
             stock_grain: self.grain,
             carried: self.carried,
+            fixtures: self.fixtures,
         }
     }
 

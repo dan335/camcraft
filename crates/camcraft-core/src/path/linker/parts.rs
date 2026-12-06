@@ -108,6 +108,10 @@ impl<C: Clearance> Clearance for BetweenParts<'_, C> {
         self.inner.keeps_clear(from, way)
     }
 
+    fn keeps_off(&self, from: DVec3, moves: &[crate::path::toolpath::Move]) -> bool {
+        self.inner.keeps_off(from, moves)
+    }
+
     fn apart(&self, from: DVec2, to: DVec2) -> bool {
         self.parts.apart(from, to) || self.inner.apart(from, to)
     }

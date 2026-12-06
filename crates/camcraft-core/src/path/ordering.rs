@@ -520,7 +520,7 @@ mod tests {
     /// passes told nothing make.
     #[test]
     fn a_pass_moved_keeps_what_it_is_and_one_turned_round_its_other_hand() {
-        use crate::fixture::{all_told, facts_of, told_each};
+        use crate::testing::{all_told, facts_of, told_each};
         // Open, and at the level they are cut at, as ordering reads it.
         let open = |i| Facts {
             closed: Some(false),
@@ -657,7 +657,7 @@ mod tests {
             .unwrap();
         let mut untold = from.clone();
         untold.append_path(&ring_with_leads(0.0)).unwrap();
-        let told = crate::fixture::told_each(&untold, |i| Facts {
+        let told = crate::testing::told_each(&untold, |i| Facts {
             closed: Some(i == 1),
             hand: Some(Hand::Left),
             ..Facts::none()
@@ -685,7 +685,7 @@ mod tests {
         }
         let (_, guessed) = order_passes(&t, false, true).unwrap();
         assert_eq!(guessed.saved(), 0.0);
-        let told = crate::fixture::told_each(&t, |_| Facts {
+        let told = crate::testing::told_each(&t, |_| Facts {
             lay: Some(Lay::AtLevel(-1.0)),
             ..Facts::none()
         });

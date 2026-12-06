@@ -307,6 +307,7 @@ impl Viewport {
             line_width: LINE_WIDTH * ppp,
             view: content.view,
             stock: content.stock.is_some(),
+            fixture_lit: content.fixture_lit,
         };
         let Some(texture) = gpu.render(rs, size, &frame) else {
             return event;
@@ -506,4 +507,6 @@ struct FrameInput {
     view: View,
     /// Whether there is material to draw this frame.
     stock: bool,
+    /// The fixture the panel lights, by its place among them.
+    fixture_lit: Option<usize>,
 }

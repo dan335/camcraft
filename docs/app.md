@@ -263,7 +263,37 @@ the tools in it.
     a line under it says the setup is simulated, checked and played back from
     what that setup left, and generated after it. A copy of a setup starts
     where its original does; a new setup, and the setting put back, starts
-    from a fresh block.
+    from a fresh block. Under that, **Fixtures**
+    ([decision 0080](decisions/0080-fixtures.md)), the clamps, screws and
+    vises standing on the table, a card each: its name, which can be changed,
+    and its shape. A box has its size along X and Y and its angle, a
+    cylinder its diameter, a model fixture which of the job's models it is,
+    offering only those the job takes as one (not the setup's own parts,
+    nor a model its stock is built round, nor one a sheet lays). A box or a
+    cylinder has **X** and **Y**, each from the stock's left or right (front
+    or back) side by an offset, at the stock's middle, or at a coordinate
+    from the work zero; under an offset, in words, where it puts the
+    fixture's middle (*its middle outside the stock*, *over the stock*, or
+    *on the stock's side*), since a positive offset is out beyond the side
+    and a negative one in over the stock; **Pick on the stock**, which stands its middle where
+    the stock, or the table beside it, is next clicked in the view, its
+    outline shown under the pointer, kept from the stock's nearer side and
+    rounded to a millimetre (a sixteenth of an inch in a job in inches), so
+    it stays on the stock when the work zero moves; and its **Top**, a height
+    as an operation's are, 25 mm above the stock's top for a new one. Each
+    has its **Clearance**, 5 mm unless changed. The angle, the top and the
+    clearance are marked when changed and put back with ↺; the size and
+    where it stands have no default, as in the job file. **Add** offers
+    *Box* (a hold-down clamp, 50 by 25 mm), *Cylinder* (25 mm across) and the
+    models the job takes; a new box or cylinder stands with its middle on the
+    stock's left side halfway along it, so it is seen at once. Each card has
+    **Duplicate**, the copy put after it and, where it stands against one
+    side, against the other, as clamps come in pairs; and **Remove**. Each of
+    these is one step to undo, named for the fixture and the setup (*add
+    fixture clamp to setup top*), and a changed fixture puts the setup out
+    of date. The card under the pointer, or holding the field being edited,
+    is lit in the view, its fixture drawn in the amber of picked faces. A model renamed or removed says in the log which
+    fixtures went with it.
   - *Position*: orientation (the 24 square ways, with Turn over) and work zero,
     chosen from a small top view of the box with a height, or picked on the part,
     with its offset folded away.
@@ -736,6 +766,22 @@ for, with the toolpaths button on the bar or the Show panel, which also has
 toggles by role and by operation. Playback needs a run that fits the setup as it
 is; without one the Playback and Analyze tabs are greyed out, and an out-of-date
 run drops the view back to Setup and says so beside the tabs.
+
+**Fixtures**, the setup's clamps, screws and vises, are drawn solid in a
+violet of their own, neither part nor material, in Setup and in Playback,
+each with an outline round it at its top as far out as its clearance: its
+footprint seen from above grown by the clearance (a model fixture's
+footprint is the outline that wraps it). The *fixtures* box in the Show
+panel, there only for a setup with some, hides them. They cannot be picked
+and do not stop a pick of the part or the stock; while something else is
+being picked they are not drawn. The moves between cuts go over them, and
+every move of every program is checked against them: a move that comes
+within a fixture's clearance fails CC117, listed in the Checks with the
+fixture's name and where, and the setup's program is not posted. The cuts
+themselves are not yet planned round a fixture, so a clamp standing where a
+toolpath cuts fails the check; move the clamp, or the cut. A lift a fixture
+forced is not counted in the Analyze tab among the lifts that could have
+stayed down ([jobs.md](jobs.md#fixtures)).
 
 Part and material are lit by one rig, dcpwood's viewers' turned to Z up: a warm
 sky-to-ground hemisphere, a warm key from high above the front left of where the

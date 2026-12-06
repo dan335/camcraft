@@ -213,6 +213,9 @@ pub struct Picking {
     /// A model the panel lights, for which job: a sheet's part under the
     /// pointer there, or chosen.
     lit: Option<(DocId, String)>,
+    /// A fixture the panel lights, for which job: the one being edited or
+    /// under the pointer there.
+    lit_fixture: Option<(DocId, String)>,
     /// The showing setup, ready to pick from: for which job and layout.
     scene: Option<(DocId, u64, PickScene)>,
     /// What the selection's picks show, with the key its upload goes by.
@@ -355,6 +358,16 @@ impl Picking {
         changed
     }
 
+    /// Light fixture `name` of job `doc` in the view, as the panel lights it,
+    /// or none: asked every frame, as [`light_model`](Self::light_model) is.
+    /// Whether what is lit changed.
+    pub fn light_fixture(&mut self, doc: DocId, name: Option<String>) -> bool {
+        let lit = name.map(|n| (doc, n));
+        let changed = self.lit_fixture != lit;
+        self.lit_fixture = lit;
+        changed
+    }
+
     /// Esc: stop picking. Whether anything was being picked.
     pub fn escape(&mut self) -> bool {
         self.armed.take().is_some()
@@ -401,7 +414,21 @@ impl Picking {
                 Some((name.clone(), model.clone(), bvh.clone(), stands))
             });
             let stocks = stocks(doc, setup, prepared);
-            self.scene = Some((doc.id, layout, PickScene::new(prepared, loaded, stocks)));
+            // Where a click would stand each box and cylinder, drawn there.
+            let fixtures = doc
+                .setup(setup)
+                .map(|s| {
+                    s.fixtures
+                        .iter()
+                        .filter_map(|f| {
+                            let outline = crate::view::fixtures::outline_about_middle(f)?;
+                            Some((f.name.clone(), outline))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let scene = PickScene::new(prepared, loaded, stocks, fixtures);
+            self.scene = Some((doc.id, layout, scene));
             self.hovered = None;
             self.hover = None;
         }
@@ -538,11 +565,27 @@ impl Picking {
             .as_ref()
             .filter(|(d, ..)| *d == doc)
             .map(|(.., h, key)| (*key, h));
+        // The fixture being placed, or the one the panel lights.
+        let lit = match self.armed(doc) {
+            Some(Slot::PlaceFixture { fixture, .. }) => Some(fixture),
+            _ => self
+                .lit_fixture
+                .as_ref()
+                .filter(|(d, _)| *d == doc)
+                .map(|(_, name)| name),
+        };
+        content.fixture_lit = lit.and_then(|name| {
+            let (_, fixtures) = content.fixtures?;
+            fixtures.iter().position(|f| f.name == *name)
+        });
         if let Some(slot) = self.armed(doc) {
             content.hint = Some(slot.hint());
-            // What is picked is the part: show it, and not the material over it.
+            // What is picked is the part: show it, and not the material over it;
+            // and not the fixtures either, but while one is being placed among
+            // them.
             content.view.part = true;
             content.stock = None;
+            content.view.fixtures = matches!(slot, Slot::PlaceFixture { .. });
         }
     }
 

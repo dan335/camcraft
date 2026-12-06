@@ -56,8 +56,19 @@ pub(super) struct TintGpu {
     pub(super) avoided: Option<(wgpu::Buffer, u32)>,
 }
 
+/// The setup's fixtures on the GPU, in one buffer: each one's vertices, in
+/// order, so the one the panel lights is drawn again from its own.
+pub(super) struct FixturesGpu {
+    key: u64,
+    pub(super) buffer: wgpu::Buffer,
+    pub(super) count: u32,
+    /// Each fixture's vertices in the buffer.
+    pub(super) each: Vec<std::ops::Range<u32>>,
+}
+
 pub(super) struct Uploaded {
     pub(super) part: Option<(u64, wgpu::Buffer, u32)>,
+    pub(super) fixtures: Option<FixturesGpu>,
     pub(super) tint: Option<TintGpu>,
     pub(super) selection: Option<HighlightGpu>,
     pub(super) hover: Option<HighlightGpu>,
@@ -76,6 +87,7 @@ impl Uploaded {
     pub(super) fn none() -> Self {
         Self {
             part: None,
+            fixtures: None,
             tint: None,
             selection: None,
             hover: None,
@@ -160,6 +172,28 @@ impl Gpu {
                 let v = flat_vertices(mesh_triangles(mesh));
                 let (buffer, n) = vertex_buffer(rs, "camcraft part", &v);
                 Some((key, buffer, n))
+            },
+        );
+
+        keep_up(
+            &mut self.up.fixtures,
+            |f| f.key,
+            content.fixtures,
+            |key, fixtures| {
+                let mut v = Vec::new();
+                let mut each = Vec::with_capacity(fixtures.len());
+                let at = |v: &Vec<Vertex>| u32::try_from(v.len()).unwrap_or(u32::MAX);
+                for f in fixtures {
+                    let start = at(&v);
+                    v.extend(flat_vertices(mesh_triangles(&f.mesh)));
+                    each.push(start..at(&v));
+                }
+                vertex_buffer_of(rs, "camcraft fixtures", &v).map(|(buffer, count)| FixturesGpu {
+                    key,
+                    buffer,
+                    count,
+                    each,
+                })
             },
         );
 

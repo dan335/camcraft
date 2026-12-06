@@ -3728,3 +3728,317 @@ fn material_beneath_two_sides() {
         }
     }
 }
+
+/// The example job with three fixtures in its setup, a box clamp, a round
+/// post and one of the job's models ([decision 0080]): the Parts tab with
+/// their cards and the view with each drawn and its clearance round it; a
+/// card under the pointer lit in the view; the Add menu; a box being placed
+/// by picking, the pointer beside the stock; then played back, the fixtures
+/// shown and hidden.
+///
+/// [decision 0080]: ../../../docs/decisions/0080-fixtures.md
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn fixtures() {
+    use crate::document::Selection;
+    use crate::picking::slots::Slot;
+    use camcraft_core::job::{
+        FixtureDef, FixturePlace, FixtureShape, Height, HeightRef, ModelDef, Transform,
+    };
+
+    let dir = output_dir().join("fixtures");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
+    job.models[0].path = repo("fixtures/step/sled_base.step").display().to_string();
+    job.models.push(ModelDef {
+        box_size: None,
+        name: "rail_guide".into(),
+        path: repo("fixtures/step/rail_guide.step").display().to_string(),
+        units: None,
+        transform: Transform {
+            // Along the stock's back, a stop to push it against.
+            position: [0.0, 45.0, 0.0],
+            ..Transform::default()
+        },
+        expressions: Default::default(),
+    });
+    let over = |offset: f64| Height {
+        reference: HeightRef::StockTop,
+        offset,
+    };
+    job.setups[0].fixtures = vec![
+        FixtureDef {
+            name: "left clamp".into(),
+            shape: FixtureShape::Box {
+                size: [50.0, 25.0],
+                angle: 0.0,
+                x: FixturePlace::Min { offset: -5.0 },
+                y: FixturePlace::Center {},
+                top: over(25.0),
+            },
+            clearance: 5.0,
+        },
+        FixtureDef {
+            name: "screw".into(),
+            shape: FixtureShape::Cylinder {
+                diameter: 16.0,
+                x: FixturePlace::Max { offset: 12.0 },
+                y: FixturePlace::Max { offset: -10.0 },
+                top: over(8.0),
+            },
+            clearance: 3.0,
+        },
+        FixtureDef {
+            name: "stop".into(),
+            shape: FixtureShape::Model {
+                model: "rail_guide".into(),
+            },
+            clearance: 5.0,
+        },
+    ];
+    job.check_fixtures(0).unwrap();
+    let path = dir.join("fixtures.camcraft");
+    camcraft_session::write_job(&path, &job).unwrap();
+
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Setup("top".into());
+        doc.active = Some("top".into());
+        let p = doc.setups["top"]
+            .layout
+            .as_ref()
+            .map(|l| l.prepared.clone());
+        if let Some(Ok(p)) = p {
+            println!("stock {:?}", p.stock_bounds());
+            for f in &p.fixtures {
+                println!("{} {:?}", f.name, f.mesh.bounds());
+            }
+        }
+    }
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 0_usize));
+    h.run_steps(2);
+    // Far enough out to see the stock whole, the fixtures round it.
+    h.state_mut()
+        .focus_for_snapshot(glam::DVec3::new(130.0, 130.0, 40.0), 340.0);
+    h.run_steps(4);
+    shoot(&mut h, "fixtures_parts");
+
+    // The screw's card under the pointer: lit in the view.
+    let screw = h.get_all_by_value("screw").next().unwrap().rect().center();
+    h.hover_at(screw);
+    h.run_steps(3);
+    shoot(&mut h, "fixtures_lit");
+
+    // The Add menu: a box, a round post, or a model the setup may stand.
+    h.get_all_by_label("Add")
+        .find(|n| n.rect().top() > screw.y - 600.0 && n.rect().left() > 1000.0)
+        .unwrap()
+        .click();
+    h.run_steps(3);
+    shoot(&mut h, "fixtures_add");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+
+    // Placing the clamp: the pointer on the table beside the stock's right
+    // side, halfway along it; the clamp's outline stands there.
+    h.state_mut().arm_for_snapshot(Slot::PlaceFixture {
+        setup: "top".into(),
+        fixture: "left clamp".into(),
+    });
+    h.run_steps(3);
+    let beside = h
+        .state_mut()
+        .stock_point_for_snapshot(glam::DVec3::new(1.1, 0.5, 0.0))
+        .unwrap();
+    h.hover_at(beside);
+    h.run_steps(4);
+    shoot(&mut h, "fixtures_pick");
+    h.drag_at(beside);
+    h.step();
+    h.drop_at(beside);
+    h.run_steps(4);
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    let placed = &doc.job.setups[0].fixtures[0];
+    println!("placed {placed:?}");
+    assert!(
+        matches!(
+            placed.shape,
+            FixtureShape::Box {
+                x: FixturePlace::Max { .. },
+                ..
+            }
+        ),
+        "now against the right side: {placed:?}"
+    );
+    h.run_steps(3);
+    shoot(&mut h, "fixtures_placed");
+
+    // Played back: the fixtures standing in the material's way, then hidden.
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+    h.state_mut().playback_for_snapshot(false);
+    h.state_mut().set_view_for_snapshot(0, 0.5, u32::MAX);
+    // The whole rail jig's material, played to halfway through roughing,
+    // took 149 s on a busy PC (2026-12-06).
+    let waited = Instant::now();
+    catch_up(&mut h, 300);
+    println!("caught up in {:.1} s", waited.elapsed().as_secs_f64());
+    shoot(&mut h, "fixtures_playback");
+    h.get_by_label("fixtures").click();
+    h.run_steps(2);
+    catch_up(&mut h, 60);
+    shoot(&mut h, "fixtures_playback_hidden");
+}
+
+/// A block's two pockets cleared, a clamp standing over the stock and a screw
+/// beside it, after a run ([decision 0080]). First the clamp over the left
+/// pocket, in the toolpath: the Checks window failing CC117, naming the clamp
+/// and where, the path played back to the move with its mark there, and the
+/// prompt that asks before posting the setup, saying why. Then the clamp
+/// between the pockets, clear of them: played back with the toolpaths and
+/// the fixtures, the link from one pocket to the other lifting over it.
+///
+/// [decision 0080]: ../../../docs/decisions/0080-fixtures.md
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn fixtures_checked() {
+    use crate::document::Selection;
+
+    let dir = output_dir().join("fixtures-checked");
+    std::fs::create_dir_all(&dir).unwrap();
+    let model = repo("fixtures/step/ops_block.step");
+    // The clamp at `x`, 15 mm over the stock, 2 mm kept clear; a screw
+    // beside the stock's right side, clear of every move.
+    let job = |x: f64| {
+        format!(
+            r#"version = 1
+tolerance = 0.05
+
+[tools.flat-6]
+kind = "flat"
+diameter = 6.0
+number = 1
+rpm = 18000
+flute_length = 20.0
+shank_diameter = 6.0
+stickout = 22.5
+
+[[model]]
+name = "block"
+path = "{model}"
+
+[[stock]]
+name = "block-stock"
+kind = "around-models"
+models = ["block"]
+margin = [5.0, 5.0, 0.0]
+
+[[setup]]
+name = "block"
+models = ["block"]
+stocks = ["block-stock"]
+wcs = 54
+post = "masso"
+
+[[setup.fixture]]
+name = "clamp"
+shape = "box"
+size = [7.0, 55.0]
+x = {{ from = "at", coordinate = {x} }}
+y = {{ from = "at", coordinate = 2.5 }}
+top = {{ ref = "stock-top", offset = 15.0 }}
+clearance = 2.0
+
+[[setup.fixture]]
+name = "screw"
+shape = "cylinder"
+diameter = 12.0
+x = {{ from = "max", offset = 10.0 }}
+y = {{ from = "center" }}
+top = {{ ref = "stock-top", offset = 5.0 }}
+
+[[setup.operation]]
+name = "pockets"
+strategy = "pocket"
+tool = "flat-6"
+outline = "selection"
+selection = {{ faces = [
+  {{ model = "block", index = 11, at = [-20.0, 0.0, 14.0] }},
+  {{ model = "block", index = 5, at = [25.0, 10.0, 12.0] }},
+] }}
+passes = {{ stepdown = 3.0, stepover = 3.0, feed = 1500.0 }}
+heights = {{ clearance = {{ ref = "stock-top", offset = 6.0 }} }}
+"#,
+            model = model.display().to_string().replace('\\', "/"),
+        )
+    };
+    let out = dir.join("posted");
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    for (x, name) in [(-20.0, "in"), (6.0, "clear")] {
+        let path = dir.join(format!("{name}.camcraft"));
+        std::fs::write(&path, job(x)).unwrap();
+        h.state_mut().open_job(&ctx, path);
+        settle(&mut h);
+        if let Some(doc) = h.state_mut().doc_for_snapshot() {
+            doc.selection = Selection::Setup("block".into());
+            doc.active = Some("block".into());
+        }
+        h.run_steps(2);
+        h.state_mut().start_run(&ctx);
+        settle(&mut h);
+        let ran = h.state().outcome().expect("the run produced a result");
+        let cc117: Vec<String> = ran
+            .checks
+            .groups
+            .iter()
+            .flat_map(|g| g.findings.iter().map(move |f| (g, f)))
+            .filter(|(_, f)| f.code == "CC117")
+            .map(|(g, f)| format!("{}: {:?} {} | {}", g.title, f.level, f.message, f.detail))
+            .collect();
+        println!("{name}: {cc117:#?}");
+        h.state_mut().playback_for_snapshot(true);
+        if name == "in" {
+            // The Checks window, and the path played back to where the tool
+            // first comes within the clamp's clearance.
+            h.state_mut().checks_for_snapshot(true);
+            let op = h.state_mut().go_to_check_for_snapshot("CC117");
+            assert_eq!(op, Some(0), "CC117 fails the pockets");
+            h.run_steps(2);
+            catch_up(&mut h, 60);
+            shoot(&mut h, "fixtures_cc117");
+            h.state_mut().checks_for_snapshot(false);
+            // Further out: the clamp, the pocket under it and the screw.
+            h.state_mut()
+                .focus_for_snapshot(glam::DVec3::new(0.0, 0.0, 10.0), 110.0);
+            h.run_steps(2);
+            catch_up(&mut h, 60);
+            shoot(&mut h, "fixtures_cc117_wide");
+            // Posted: asked first, the setup's failure said.
+            let _ = std::fs::remove_dir_all(&out);
+            h.state_mut().post_for_snapshot(&out);
+            h.run_steps(3);
+            shoot(&mut h, "fixtures_cc117_post");
+            h.key_press(egui::Key::Escape);
+            h.run_steps(2);
+        } else {
+            // Every move shown, the link between the pockets standing over
+            // the clamp; then seen lower, from nearer the table.
+            h.state_mut().set_view_for_snapshot(0, 1.0, u32::MAX);
+            h.state_mut()
+                .focus_for_snapshot(glam::DVec3::new(6.0, 2.5, 10.0), 70.0);
+            h.run_steps(2);
+            catch_up(&mut h, 60);
+            shoot(&mut h, "fixtures_clear_links");
+            h.state_mut().orbit_for_snapshot(0.0, -30.0);
+            h.run_steps(2);
+            catch_up(&mut h, 60);
+            shoot(&mut h, "fixtures_clear_links_front");
+        }
+    }
+}

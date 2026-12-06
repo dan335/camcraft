@@ -17,6 +17,7 @@
 mod cut;
 
 use camcraft_core::cutter::assembly::Assembly;
+use camcraft_core::fixtures::{Fixtures, Held};
 use camcraft_core::job::{Job, Machine, MaterialKind, Motion, Setup, ToolSpec};
 use camcraft_core::load::sense::{Asked, Sense};
 use camcraft_core::load::{Chips, Engagement};
@@ -24,6 +25,7 @@ use camcraft_core::path::motion::{Planned, Reached, plan};
 use camcraft_core::path::toolpath::{MoveKind, MoveRole, Toolpath};
 use camcraft_core::run::replay::Position;
 use camcraft_core::run::{PLUNGE_RATIO, SetupResult};
+use camcraft_core::setup::PlacedFixture;
 use camcraft_geom::heightmap::narrow;
 use camcraft_geom::mesh::Aabb;
 use glam::{DVec3, Vec3};
@@ -166,6 +168,11 @@ pub(crate) struct Made<'a> {
     ///
     /// [decision 0061]: ../../../../docs/decisions/0061-what-the-stock-is-made-of.md
     pub material: Option<MaterialKind>,
+    /// Its tool held over the setup's fixtures as the moves between cuts are
+    /// planned round them, where it has some: a lift a fixture forced is not
+    /// one that could have stayed down
+    /// ([`camcraft_session::sense::held_over`]).
+    pub fixtures: Option<&'a Held<'a>>,
 }
 
 /// Everything drawn after a run, beyond the part itself.
@@ -227,8 +234,15 @@ pub struct AtMove<'a> {
 
 impl Scene {
     /// The scene for a finished run of `setup`, in `job`, generated for
-    /// `machine`, by name, where it was for one.
-    pub fn build(job: &Job, setup: &Setup, machine: Option<&str>, result: &SetupResult) -> Self {
+    /// `machine`, by name, where it was for one, with `fixtures`, the setup's
+    /// as it was laid out for the run.
+    pub fn build(
+        job: &Job,
+        setup: &Setup,
+        machine: Option<&str>,
+        (result, fixtures): (&SetupResult, &[PlacedFixture]),
+    ) -> Self {
+        let fixtures = Fixtures::of(fixtures);
         let timed = camcraft_session::timing::motion_of(job, machine);
         let machine = job.machine(machine);
         let material = camcraft_session::chips::Stock::of(job, setup, &result.frame).kind();
@@ -239,6 +253,10 @@ impl Scene {
         };
         for (i, run) in result.operations.iter().enumerate() {
             let tool = setup.operations.get(i).and_then(|spec| job.tool_for(spec));
+            let held = setup
+                .operations
+                .get(i)
+                .and_then(|spec| camcraft_session::sense::held_over(job, spec, run, &fixtures));
             scene.add_operation(&Made {
                 name: &run.name,
                 path: &run.path,
@@ -254,6 +272,7 @@ impl Scene {
                     .map_or(f64::INFINITY, |o| o.max_cut_step()),
                 motion: timed.map(|(_, motion)| motion),
                 material,
+                fixtures: held.as_ref(),
             });
         }
         scene.finish();
@@ -310,9 +329,15 @@ impl Scene {
             seconds.push(s.ends_at - at);
             at = s.ends_at;
         }
-        let sense = met
-            .zip(made.asked.as_ref())
-            .map(|(m, asked)| Sense::of(made.path, m, &seconds, planned.as_ref(), asked));
+        let sense = met.zip(made.asked.as_ref()).map(|(m, asked)| {
+            let mut sense = Sense::of(made.path, m, &seconds, planned.as_ref(), asked);
+            // A lift a fixture forced is not one that could have stayed down,
+            // as the checks' CC243 counts them.
+            if let Some(held) = made.fixtures {
+                sense.kept_off(made.path, &seconds, |a, b| !held.clear(a, b));
+            }
+            sense
+        });
         // The core's own finding, by the core's rule: continuous descents
         // steeper than the plunge ratio, too deep for the allowance. Segment `k`
         // of this operation ends at move `k + 1`.

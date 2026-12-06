@@ -2,8 +2,8 @@
 //! and what a click does to the job.
 //!
 //! A property that takes picks is a *slot*: a setup's work zero, its models or its
-//! stocks, an operation's faces or its edges, or the faces of one of its surface
-//! groups. Its Select button arms the view for it, so the view offers
+//! stocks, where one of its fixtures stands, an operation's faces or its edges,
+//! or the faces of one of its surface groups. Its Select button arms the view for it, so the view offers
 //! only what the slot takes; a click then writes straight into the job, where it is
 //! one step to undo like any other edit. A work zero takes one point and is done; a
 //! list of faces or edges takes any number, a second click on one taking it out, and
@@ -39,6 +39,14 @@ pub enum Slot {
     Stocks {
         /// The setup, by name.
         setup: String,
+    },
+    /// Where box or cylinder fixture `fixture` of setup `setup` stands: its
+    /// middle, at a point on the stock or the table round it.
+    PlaceFixture {
+        /// The setup, by name.
+        setup: String,
+        /// The fixture, by name.
+        fixture: String,
     },
     /// The faces operation `op` of setup `setup` is kept to.
     Faces {
@@ -92,6 +100,7 @@ impl Slot {
             Slot::WorkZero { .. } => Accept::Points,
             Slot::Models { .. } => Accept::Models,
             Slot::Stocks { .. } => Accept::Stocks,
+            Slot::PlaceFixture { .. } => Accept::Place,
             Slot::Faces { .. } | Slot::GroupFaces { .. } => Accept::Faces,
             Slot::Edges { .. } | Slot::Curves { .. } | Slot::Chains { .. } => Accept::Edges,
         }
@@ -99,7 +108,7 @@ impl Slot {
 
     /// Whether one pick fills it, so it is done after the first click.
     pub fn single(&self) -> bool {
-        matches!(self, Slot::WorkZero { .. })
+        matches!(self, Slot::WorkZero { .. } | Slot::PlaceFixture { .. })
     }
 
     /// What the view says while it is armed.
@@ -113,6 +122,9 @@ impl Slot {
             }
             Slot::Stocks { .. } => {
                 "Click stocks to add them to the setup or take them out · Esc or Done to finish"
+            }
+            Slot::PlaceFixture { .. } => {
+                "Click on the stock, or the table beside it, where the fixture's middle goes · Esc to stop"
             }
             Slot::Faces { .. } => "Click faces to add or remove them · Esc or Done to finish",
             Slot::Edges { .. } => {
@@ -137,6 +149,13 @@ impl Slot {
         match self {
             Slot::WorkZero { setup } | Slot::Models { setup } | Slot::Stocks { setup } => {
                 doc.setup(setup).is_some() && doc.selection == Selection::Setup(setup.clone())
+            }
+            Slot::PlaceFixture { setup, fixture } => {
+                doc.setup(setup).is_some_and(|s| {
+                    s.fixtures
+                        .iter()
+                        .any(|f| f.name == *fixture && f.model().is_none())
+                }) && doc.selection == Selection::Setup(setup.clone())
             }
             Slot::Faces { setup, op }
             | Slot::Edges { setup, op }
@@ -224,6 +243,9 @@ pub fn apply(
         (Slot::Stocks { setup }, Target::Stock { stock }) => doc
             .setup_mut(setup)
             .is_some_and(|s| toggle_name(&mut s.stocks, stock)),
+        (Slot::PlaceFixture { setup, fixture }, Target::OnStock { at, stock, .. }) => {
+            doc.place_fixture(setup, fixture, at.truncate(), stock)
+        }
         (Slot::Faces { setup, op }, Target::Face { model, face, at }) => {
             let at = own(doc, model, *at);
             doc.operation_mut(setup, *op).is_some_and(|o| {
@@ -293,14 +315,34 @@ fn own(doc: &Document, model: &str, at: DVec3) -> DVec3 {
         .map_or(at, |m| DVec3::from_array(features::unplaced(&m.body, at)))
 }
 
-/// What a click on `target` picks into `slot`: for edges, the whole loop the edge
-/// goes round ([`edge_loop`]), as they are only ever cut round in loops; for
+/// What a click on `target` picks into `slot`: for a fixture's place, the
+/// point with the fixture's outline standing there; for edges, the whole loop
+/// the edge goes round ([`edge_loop`]), as they are only ever cut round in
+/// loops; for
 /// edges a trace follows, the edges running on smoothly from it
 /// ([`smooth_chain`]); for edges a 2D
 /// chamfer chamfers, the loop where there is one and the chain where there is
 /// not ([`edge_run`]).
 pub fn widen(scene: &PickScene, slot: &Slot, target: Target) -> Target {
     match (slot, target) {
+        // Where the fixture would stand, drawn there.
+        (
+            Slot::PlaceFixture { fixture, .. },
+            Target::OnStock {
+                at,
+                stock,
+                footprint: _,
+            },
+        ) => Target::OnStock {
+            at,
+            stock,
+            footprint: scene
+                .fixtures
+                .iter()
+                .find(|(name, _)| name == fixture)
+                .map(|(_, outline)| outline.iter().map(|p| *p + at.truncate()).collect())
+                .unwrap_or_default(),
+        },
         (Slot::Edges { .. }, t) => whole_loop(scene, t),
         (Slot::Curves { .. }, t) => whole_chain(scene, t),
         (Slot::Chains { .. }, t) => whole_run(scene, t),

@@ -264,6 +264,7 @@ fn a_pick_on_any_real_copy_is_one_pick_drawn_on_every_copy() {
             bodies.get("p").unwrap().stands.to_vec(),
         )],
         Vec::new(),
+        Vec::new(),
     );
     assert_eq!(scene.models[0].copies.len(), 3);
 

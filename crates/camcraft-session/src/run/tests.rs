@@ -902,6 +902,228 @@ post = "masso"
     assert!(over > 1000, "{over} cells over the board");
 }
 
+/// A program read for what its fixtures may change: its lines without their
+/// line numbers, split where it cuts, from the first line at a feed to the
+/// last, from the lines before and after; and of those, the rapids straight
+/// up or down, each by its Z, apart from the rest.
+struct Read {
+    /// Before the first cut and after the last, but for the rapids straight
+    /// up or down.
+    around: Vec<String>,
+    /// From the first line at a feed to the last.
+    cutting: Vec<String>,
+    /// The heights of the rapids straight up or down, before the first cut
+    /// and after the last.
+    heights: Vec<f64>,
+}
+
+impl Read {
+    fn of(text: &str) -> Self {
+        let lines: Vec<Vec<&str>> = text
+            .lines()
+            .map(|l| {
+                l.split_whitespace()
+                    .filter(|w| !w.starts_with('N'))
+                    .collect()
+            })
+            .collect();
+        // The motion each line is in, the last G0 to G3 said on it or before.
+        let mut modal = None;
+        let feeding: Vec<bool> = lines
+            .iter()
+            .map(|words| {
+                for w in words {
+                    match *w {
+                        "G0" | "G00" => modal = Some(0),
+                        "G1" | "G01" | "G2" | "G02" | "G3" | "G03" => modal = Some(1),
+                        _ => {}
+                    }
+                }
+                modal == Some(1)
+            })
+            .collect();
+        let first = feeding.iter().position(|&f| f).unwrap();
+        let last = feeding.iter().rposition(|&f| f).unwrap();
+        let mut read = Self {
+            around: Vec::new(),
+            cutting: Vec::new(),
+            heights: Vec::new(),
+        };
+        for (i, words) in lines.iter().enumerate() {
+            if (first..=last).contains(&i) {
+                read.cutting.push(words.join(" "));
+                continue;
+            }
+            let moved: Vec<&&str> = words.iter().filter(|w| **w != "G0").collect();
+            match moved[..] {
+                [z] if z.starts_with('Z') => read.heights.push(z[1..].parse().unwrap()),
+                _ => read.around.push(words.join(" ")),
+            }
+        }
+        read
+    }
+}
+
+/// A job with fixtures, a clamp, a screw and a jig made in the job, each
+/// standing clear of every move, runs, places them, passes its checks, and
+/// posts what the same job without them posts, but for the heights it comes
+/// and goes at: before its first cut and after its last, a rapid straight up
+/// or down is raised, or added, to the height every fixture's top and
+/// clearance asks, and nothing else is changed, its cuts and every other
+/// line the same (decision 0080). With the clamp stood where the facing
+/// passes go, CC117 fails it and it is not posted.
+#[test]
+fn fixtures_clear_of_the_moves_change_only_where_it_comes_and_goes() {
+    use crate::{load_models, models_of};
+
+    let text = |clamp_offset: f64| {
+        format!(
+            r#"
+version = 2
+tolerance = 0.05
+
+[tools.flat6]
+kind = "flat"
+diameter = 6.0
+number = 1
+rpm = 18000
+flutes = 3
+flute_length = 20.0
+shoulder_length = 20.0
+shank_diameter = 6.0
+overall_length = 63.0
+stickout = 22.5
+
+[[model]]
+name = "board"
+box = [120.0, 80.0, 18.0]
+
+[[model]]
+name = "jig"
+box = [20.0, 80.0, 30.0]
+transform = {{ position = [-110.0, 0.0, -5.0] }}
+
+[[stock]]
+name = "blank"
+kind = "around-models"
+margin = [0.0, 0.0, 2.0]
+
+[[setup]]
+name = "top"
+models = ["board"]
+stocks = ["blank"]
+
+[[setup.fixture]]
+name = "clamp"
+shape = "box"
+size = [40.0, 25.0]
+angle = 15.0
+x = {{ from = "min", offset = {clamp_offset} }}
+y = {{ from = "center" }}
+top = {{ ref = "stock-top", offset = 15.0 }}
+
+[[setup.fixture]]
+name = "screw"
+shape = "cylinder"
+diameter = 10.0
+x = {{ from = "max", offset = 30.0 }}
+y = {{ from = "at", coordinate = 40.0 }}
+top = {{ offset = 6.0 }}
+
+[[setup.fixture]]
+name = "jig"
+shape = "model"
+model = "jig"
+"#
+        )
+    };
+    let job = |clamp_offset: f64| {
+        let mut job = parse_job(&text(clamp_offset), "clamped").unwrap();
+        job.setups[0].operations = vec![fresh(&job, "face", "face", "flat6")];
+        let job = read_back(&job);
+        job.validate().unwrap();
+        job
+    };
+    let dir = std::env::temp_dir().join(format!("camcraft-fixtures-{}", std::process::id()));
+    let posted = |job: &Job| {
+        let loaded = load_models(job, Path::new("."), &[0]).unwrap();
+        let ran = run_setup(job, 0, &models_of(&loaded)).unwrap();
+        let posting = crate::test_support::plan_one(job, &ran, &dir).unwrap();
+        (ran, posting)
+    };
+
+    // Clear of every move: the clamp's middle 50 mm off the stock's left
+    // side, the screw 30 mm off its right, the jig 30 mm beyond the clamp.
+    let with = job(50.0);
+    let mut without = with.clone();
+    without.setups[0].fixtures.clear();
+    let (ran, with_posting) = posted(&with);
+    assert_eq!(ran.prepared.fixtures.len(), 3);
+    let failed: Vec<_> = ran.checks.failures().collect();
+    assert!(failed.is_empty(), "{failed:?}");
+    assert!(with_posting.refused.is_empty());
+    let (_, without_posting) = posted(&without);
+    let [with_program] = &with_posting.programs[..] else {
+        panic!("{} programs", with_posting.programs.len());
+    };
+    let [without_program] = &without_posting.programs[..] else {
+        panic!("{} programs", without_posting.programs.len());
+    };
+    let (a, b) = (
+        Read::of(&with_program.text),
+        Read::of(&without_program.text),
+    );
+    assert!(a.cutting.len() > 40, "{}", with_program.text);
+    assert_eq!(a.cutting, b.cutting, "the same cuts");
+    assert_eq!(
+        a.around, b.around,
+        "the same moves across, and the same end"
+    );
+    // It comes down from, and goes back up to, the clamp's top, 15 mm over
+    // the stock's at Z20, and its clearance of 5 mm over that: higher than
+    // the operation's clearance height, which it still goes down through.
+    let top = |r: &Read| r.heights.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    assert_eq!(
+        (top(&a), top(&b)),
+        (40.0, 35.0),
+        "{:?} for {:?}",
+        a.heights,
+        b.heights
+    );
+    assert!(
+        b.heights.iter().all(|z| a.heights.contains(z)),
+        "{:?} for {:?}",
+        a.heights,
+        b.heights
+    );
+    assert!(
+        a.heights
+            .iter()
+            .all(|z| b.heights.contains(z) || *z == 40.0),
+        "{:?} for {:?}",
+        a.heights,
+        b.heights
+    );
+
+    // The clamp's middle 5 mm off the side, where the passes go: CC117
+    // fails it, and the setup is refused.
+    let (ran, in_the_way) = posted(&job(5.0));
+    let cc117: Vec<_> = ran
+        .checks
+        .failures()
+        .filter(|(_, f)| f.code == "CC117")
+        .collect();
+    assert_eq!(cc117.len(), 1, "{:?}", ran.checks);
+    assert!(
+        cc117[0].1.message.contains("'clamp'"),
+        "{}",
+        cc117[0].1.message
+    );
+    let refused: Vec<_> = in_the_way.refused.iter().map(|(s, _)| s.as_str()).collect();
+    assert_eq!(refused, ["top"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The rail jig cut on two machines, one with a wide spindle nose and one
 /// that says nothing of its nose, its roughing tool held short so the nose
 /// meets the block: how long generating the setup for both takes, every
@@ -1321,7 +1543,7 @@ fn two_sides_measured() {
         for (k, op) in ran.result.operations.iter().enumerate() {
             let spec = &job.setups[index].operations[k];
             // The run reads what each tool meets, as `two_sides_runs` asks.
-            let sense = crate::sense::sense_of(op, spec, None).unwrap();
+            let sense = crate::sense::sense_of(op, spec, None, None).unwrap();
             let met = op.engagement.as_deref().unwrap();
             let air: f64 = sense.air.iter().map(|&(_, mm)| mm).sum();
             let (mut fed, mut rapids, mut rapid_mm, mut ups) = (0.0, 0_usize, 0.0, 0_usize);

@@ -232,6 +232,21 @@ impl Document {
         if let Some(slot) = self.models.remove(from) {
             self.models.insert(to.clone(), slot);
         }
+        // A fixture that is it is renamed in its setup with it: said, as
+        // removing it says which went with it.
+        let fixtures: Vec<String> = self
+            .job
+            .model_users(&to)
+            .into_iter()
+            .filter(|u| u.starts_with("fixture "))
+            .collect();
+        if !fixtures.is_empty() {
+            let mut said = format!("Renamed model '{from}' to '{to}'.");
+            for f in &fixtures {
+                said += &format!(" Its {f} is '{to}' now.");
+            }
+            self.note(Level::Info, said);
+        }
         if self.selection == Selection::Model(from.to_string()) {
             self.selection = Selection::Model(to);
         }
@@ -293,7 +308,8 @@ impl Document {
         }
     }
 
-    /// Remove a model, taking it out of every setup and stock that names it
+    /// Remove a model, taking it out of every setup and stock that names it,
+    /// and removing every fixture that is it
     /// ([`camcraft_core::job::Job::remove_model`]), in one edit that one undo
     /// puts back whole, and say so in the log.
     pub fn remove_model(&mut self, name: &str) {
@@ -303,7 +319,11 @@ impl Document {
         self.models.remove(name);
         self.selection = Selection::Models;
         let from = [listed("setup", &out.setups), listed("stock", &out.stocks)];
-        self.note(Level::Info, removed("model", name, &from));
+        let mut said = removed("model", name, &from);
+        for (setup, fixture) in &out.fixtures {
+            said += &format!(" Fixture '{fixture}' of setup '{setup}' went with it.");
+        }
+        self.note(Level::Info, said);
     }
 
     // ---- stocks ---------------------------------------------------------------

@@ -205,3 +205,7 @@ As planned; what was built is marked.
   RT0701C, DeWalt 611) and 65 mm ER11 spindles: measured, or left out of the
   built-ins until they are.
 - Whether a fixture should be modelled, as stock the tool must not cut.
+  Decided otherwise by [decision 0080](0080-fixtures.md): a fixture is a
+  setup's own, held apart from the material as a mesh, and the shank, the
+  holder and the nose are to keep its clearance on every move; so far it is
+  read and placed, and nothing keeps clear of it yet.

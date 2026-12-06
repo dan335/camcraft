@@ -4,7 +4,7 @@ use glam::dvec2;
 use super::*;
 use crate::cutter::dropcutter::DropCutter;
 use crate::cutter::surfaces::PartSurfaces;
-use crate::fixture::{ball, flat};
+use crate::testing::{ball, flat};
 
 /// Seeded every millimetre, to 0.01 mm.
 fn params() -> LayParams {

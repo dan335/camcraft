@@ -34,6 +34,7 @@ macro_rules! topics {
 
 pub mod app;
 pub mod feeds;
+pub mod fixtures;
 pub mod geometry;
 pub mod heights;
 pub mod library;
@@ -54,6 +55,7 @@ mod tests {
         [
             app::ALL,
             feeds::ALL,
+            fixtures::ALL,
             geometry::ALL,
             heights::ALL,
             library::ALL,

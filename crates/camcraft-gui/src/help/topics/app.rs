@@ -29,6 +29,8 @@ topics! {
         "Shows the edges of the stock block.";
     SHOW_WORK_ZERO: "Work zero",
         "Shows where the setup's X0 Y0 Z0 is.";
+    SHOW_FIXTURES: "Fixtures",
+        "Shows the setup's clamps, screws and vises, each with an outline round it as far out as its clearance.";
     SHOW_CUTTER: "Cutter",
         "Shows the tool at the playhead.";
     SHOW_TOOLPATHS: "Toolpaths",

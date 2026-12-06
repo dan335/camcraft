@@ -23,8 +23,10 @@
 //! [`Clearance`] asks for the safe height *over a given traverse*, not for a single
 //! number. [`ClearancePlane`] is a constant plane, which is all a flat spoilboard
 //! needs; [`ClearanceField`] follows the material, so the tool stays low where it
-//! can. Fixture and clamp avoidance needs the answer to vary with position too,
-//! and is one more implementation rather than a change at every call site.
+//! can. A setup's fixtures are one more, wrapped round the others
+//! ([`ClearOfFixtures`](crate::fixtures::ClearOfFixtures)): a crossing rises
+//! over any in its way, and a link, lead, helix or ramp that would come
+//! within one's clearance is not made ([`Clearance::keeps_off`]).
 //! Keeping the tool down between cuts is not a clearance at all: it is
 //! [`StayDown`].
 //!
@@ -286,6 +288,7 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
         let lead = off.lead().or_else(|| {
             upright.filter(|(end, arc)| {
                 self.clear_of_part(from, &arc.chords(from, *end, self.p.tolerance))
+                    && self.clearance.keeps_off(from, &[entry::lead(*end, *arc)])
             })
         });
         if let Some((end, arc)) = lead {

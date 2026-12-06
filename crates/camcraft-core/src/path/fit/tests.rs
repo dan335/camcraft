@@ -1,5 +1,5 @@
 use super::*;
-use crate::fixture::cut_through;
+use crate::testing::cut_through;
 use glam::dvec3;
 
 /// `n + 1` points evenly round a circle of `r` about `c`, level at `z`,
@@ -201,7 +201,7 @@ fn a_ramp_round_a_ring_becomes_helices() {
 /// nothing make.
 #[test]
 fn a_pass_smoothed_keeps_what_it_is() {
-    use crate::fixture::{all_told, facts_of, linked_through, told_each};
+    use crate::testing::{all_told, facts_of, linked_through, told_each};
     let outer = round(DVec2::ZERO, 10.0, -1.0, 0.0, std::f64::consts::TAU, 300);
     let inner = round(DVec2::ZERO, 5.0, -2.0, 0.0, std::f64::consts::TAU, 200);
     let rings = linked_through(&[&outer, &inner], 1000.0);

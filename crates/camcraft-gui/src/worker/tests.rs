@@ -116,7 +116,7 @@ fn a_run_through_the_worker_matches_the_session_directly() {
     assert_eq!(a.verify.compared, b.verify.compared);
     assert_eq!(a.is_clean(), b.is_clean());
     // Its toolpaths come laid out for drawing, as the run made them.
-    let drawn = Scene::build(&job, &job.setups[0], job.first_machine(0), a);
+    let drawn = Scene::build(&job, &job.setups[0], job.first_machine(0), (a, &[]));
     assert_eq!(scene.segments, drawn.segments);
     assert!(!scene.segments.is_empty());
 

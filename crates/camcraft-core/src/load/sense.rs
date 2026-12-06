@@ -141,7 +141,8 @@ pub struct Lift {
     pub along: f64,
     /// Whether going straight across, level at the higher of where it left
     /// and where it comes back to the material, would have lowered nothing
-    /// in the stock as it stood when the tool left.
+    /// in the stock as it stood when the tool left, nor come within a
+    /// fixture's clearance, where it was asked that ([`Sense::kept_off`]).
     pub clear: bool,
     /// How far above that line it went, in millimetres.
     pub rise: f64,
@@ -154,6 +155,19 @@ impl Lift {
     /// across to the top of the next, went no higher than it had to.
     pub fn needless(&self, safe: f64) -> bool {
         self.clear && deeper_than(self.rise, safe)
+    }
+
+    /// The straight level line it could have gone across instead, of
+    /// `moves`, the path it was read from: from where it left to above where
+    /// it comes back to the material, at the higher of the two. `None` where
+    /// `moves` is not that path.
+    pub fn across(&self, moves: &[Move]) -> Option<(DVec3, DVec3)> {
+        let left = moves.get(self.from)?.to;
+        let back = moves
+            .get(self.to)?
+            .point_at(moves.get(self.to.checked_sub(1)?)?.to, self.along);
+        let z = left.z.max(back.z);
+        Some((left.truncate().extend(z), back.truncate().extend(z)))
     }
 }
 
@@ -373,11 +387,37 @@ impl Sense {
         }
         out.slowing = slowing;
         out.entries = entries(moves, met, seconds);
-        out.needless_seconds = out
-            .needless()
-            .map(|l| (l.from + 1..l.to).map(time).sum::<f64>() + l.along * time(l.to))
-            .sum();
+        out.needless_seconds = out.needless_seconds_of(seconds);
         out
+    }
+
+    /// Each lift's straight line across that `kept_off` says would come
+    /// within something kept clear of, a fixture's clearance, of `path`, its
+    /// moves each taking as long as `seconds` has it: no longer one that
+    /// could have stayed down, since what made it lift was not the material.
+    pub fn kept_off(
+        &mut self,
+        path: &Toolpath,
+        seconds: &[f64],
+        kept_off: impl Fn(DVec3, DVec3) -> bool,
+    ) {
+        let moves = path.moves();
+        for lift in &mut self.lifts {
+            if lift.clear && lift.across(moves).is_some_and(|(a, b)| kept_off(a, b)) {
+                lift.clear = false;
+            }
+        }
+        self.needless_seconds = self.needless_seconds_of(seconds);
+    }
+
+    /// How long the lifts that could have stayed down take, from leaving to
+    /// where each comes back to the material, each move taking as long as
+    /// `seconds` has it.
+    fn needless_seconds_of(&self, seconds: &[f64]) -> f64 {
+        let time = |i: usize| seconds.get(i).copied().unwrap_or(0.0);
+        self.needless()
+            .map(|l| (l.from + 1..l.to).map(time).sum::<f64>() + l.along * time(l.to))
+            .sum()
     }
 
     /// A pass ends: count it, and where it is asked to cut one way, whether

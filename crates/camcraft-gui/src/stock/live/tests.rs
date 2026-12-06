@@ -190,7 +190,7 @@ fn a_cut_is_shaded_as_it_is_cut() {
     let ran = run_setup_zero(&job, &dir);
     let result = &ran.result;
     let setup = &job.setups[0];
-    let scene = Scene::build(&job, setup, job.first_machine(0), result);
+    let scene = Scene::build(&job, setup, job.first_machine(0), (result, &[]));
     let replay = Replay::new(&job, setup, result).unwrap();
     let mut live = Live::new(&replay, CHECKPOINT_BYTES).unwrap();
     let (part, budget) = (&result.part, result.verify_budget);
@@ -264,7 +264,7 @@ fn what_is_beneath_is_laid_out_once_for_a_playback() {
     let result = &ran.result;
     assert_eq!(result.started_from, ["top"]);
     let setup = &job.setups[1];
-    let scene = Scene::build(&job, setup, job.first_machine(1), result);
+    let scene = Scene::build(&job, setup, job.first_machine(1), (result, &[]));
     let replay = Replay::new(&job, setup, result).unwrap();
     let mut live = Live::new(&replay, CHECKPOINT_BYTES).unwrap();
     assert!(live.stock().under().is_some(), "carried");
@@ -344,7 +344,7 @@ fn keeps_up_on(job: &Job, dir: &std::path::Path) {
     let ran = run_setup_zero(&job, dir);
     let result = &ran.result;
     let setup = &job.setups[0];
-    let scene = Scene::build(&job, setup, job.first_machine(0), result);
+    let scene = Scene::build(&job, setup, job.first_machine(0), (result, &[]));
     let replay = Replay::new(&job, setup, result).unwrap();
     let mut live = Live::new(&replay, CHECKPOINT_BYTES).unwrap();
     let (part, budget) = (&result.part, result.verify_budget);
