@@ -38,12 +38,13 @@ use serde::de::value::{Error as ValueError, MapDeserializer};
 
 use super::{
     Boundary, Compensation, Containment, ContourOrder, Coolant, CutDirection, Entry, FaceDirection,
-    FeedOptimization, Finishing, Height, HeightRef, Heights, Holder, HolderClearance, HolderMode,
-    JOB_VERSION, Job, Leads, LengthUnit, Linking, Machine, MachiningBoundary, ModelDef,
-    ModelSurfaces, Motion, Operation, Outline, PassOrder, Passes, Place, Preset, ProfileSide,
-    ProjectDirection, RadialDirection, Retraction, Seat, Selection, SheetPart, Snap,
-    SpindleDirection, StockSpec, StockToLeave, StrategySpec, SurfaceAction, SurfaceGroup, Surfaces,
-    TabShape, Tabs, ThreadHand, ToolKind, ToolMaterial, ToolSpec, Transform,
+    FeedOptimization, Finishing, FixtureDef, FixturePlace, FixtureShape, Height, HeightRef,
+    Heights, Holder, HolderClearance, HolderMode, JOB_VERSION, Job, Leads, LengthUnit, Linking,
+    Machine, MachiningBoundary, ModelDef, ModelSurfaces, Motion, Operation, Outline, PassOrder,
+    Passes, Place, Preset, ProfileSide, ProjectDirection, RadialDirection, Retraction, Seat,
+    Selection, SheetPart, Snap, SpindleDirection, StockSpec, StockToLeave, StrategySpec,
+    SurfaceAction, SurfaceGroup, Surfaces, TabShape, Tabs, ThreadHand, ToolKind, ToolMaterial,
+    ToolSpec, Transform,
 };
 use crate::arrange::{Corner, Direction};
 use crate::job::{Along, BoxOf, Files, NcProgram, Origin, OutputSetup};
@@ -241,6 +242,38 @@ fn record() -> Record {
     );
     r.probe::<SheetPart>("A sheet's part", "model = \"m\"");
     r.probe::<super::Setup>("A setup", "name = \"s\"");
+    r.probe::<FixtureDef>(
+        "A setup's fixture",
+        "name = \"f\"\nshape = \"model\"\nmodel = \"m\"",
+    );
+    every_variant::<FixtureShape>(
+        &mut r,
+        "fixture shape",
+        "shape",
+        &[
+            (
+                "box",
+                "size = [1.0, 1.0]\nx = { from = \"center\" }\ny = { from = \"center\" }\n\
+                 top = {}",
+            ),
+            (
+                "cylinder",
+                "diameter = 1.0\nx = { from = \"center\" }\ny = { from = \"center\" }\ntop = {}",
+            ),
+            ("model", "model = \"m\""),
+        ],
+    );
+    every_variant::<FixturePlace>(
+        &mut r,
+        "fixture place",
+        "from",
+        &[
+            ("center", ""),
+            ("min", "offset = 0.0"),
+            ("max", "offset = 0.0"),
+            ("at", "coordinate = 0.0"),
+        ],
+    );
     every_variant::<Origin>(
         &mut r,
         "work zero",
@@ -332,6 +365,8 @@ fn record() -> Record {
     r.names("stock kind", &tagged_by::<StockSpec>("kind"));
     r.names("fixed box place", &tagged_by::<Place>("from"));
     r.names("work zero", &tagged_by::<Origin>("kind"));
+    r.names("fixture shape", &tagged_by::<FixtureShape>("shape"));
+    r.names("fixture place", &tagged_by::<FixturePlace>("from"));
     r.names("CutDirection", &names_of::<CutDirection>());
     r.names("PassOrder", &names_of::<PassOrder>());
     r.names("ContourOrder", &names_of::<ContourOrder>());

@@ -6,6 +6,23 @@ the same notes at more length.
 
 ## Unreleased
 
+- **A setup can list its fixtures, though nothing keeps clear of them
+  yet.** In the job file, `[[setup.fixture]]` names a clamp, screw, fence,
+  vise or jig standing on the table while the setup is cut: a box or a
+  cylinder by its size, where its middle is against the stock or at a work
+  coordinate, and how high it stands, or one of the job's models where it
+  is, each with a clearance, 5 mm when left out. The job reads and checks
+  it, refusing a fixture without a name or with another's, a size that is
+  not above zero, a top measured from the selection or not above the table,
+  and a model that is one of the setup's parts, built into its stock or laid
+  by a sheet, each saying what to do. A changed fixture puts the setup's
+  run and its NC programs out of date; a model removed takes its fixtures
+  with it, and the log says which. This is the first step: the toolpaths,
+  the moves between them and the checks do not know a fixture is there,
+  and a job with fixtures posts exactly the programs it would without them.
+  Going round fixtures, and a check that fails a program coming within one's
+  clearance, come next. The app has no panel for them yet. Jobs without
+  fixtures are read and cut as before.
 - **Contour is offered.** Contour, the 3D operation that goes round the
   part's walls level by level, is in the 3D menu without *Show operations
   not yet reviewed* turned on, with adaptive clearing, the 3D spiral, the

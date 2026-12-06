@@ -37,7 +37,9 @@ A job (`.camcraft`, TOML) has three groups, and its NC programs.
   zero, a run is bit-identical to before setups existed. A setup can be cut on
   any machine: what is a particular machine's is an NC program's. A setup
   starts from fresh blocks of its stocks, or from what another setup left of
-  them (`starts_from`, [below](#where-a-setups-material-starts)).
+  them (`starts_from`, [below](#where-a-setups-material-starts)), and may
+  list the clamps and vises standing on the table while it is cut
+  ([Fixtures](#fixtures)).
 - **NC programs** (`[[output]]`, [NC programs](#nc-programs)): one for each
   machine the job is cut on, each with its post, its machine, the work offset
   each setup is cut at there, its folder and how its files are named, and the
@@ -1385,6 +1387,93 @@ How the material is carried:
 - What the analysis reads of each cut, its depth and so the chip and the
   load, and the skin left on the part, count only the material that stands,
   not the air beneath a top.
+
+### Fixtures
+
+A setup may list its fixtures: the clamps, screws, fences, vises and jigs
+standing on the table while it is cut, neither part nor material
+([decision 0080](decisions/0080-fixtures.md)). Each is the setup's own,
+placed where it stands on the machine in that setup: clamps moved for a
+second cut are another setup, which may start from what the first left
+([above](#where-a-setups-material-starts)).
+
+> [!WARNING]
+> **Nothing keeps clear of a fixture yet.** A fixture is read, checked and
+> placed, and that is all: the toolpaths, the moves between them and the
+> checks do not know it is there, and a job with fixtures posts exactly the
+> programs it would without them. A clamp in the way of a cut, a rapid or
+> the tool's holder is not found. Until the stages that follow make every
+> move keep clear of a fixture and check that none comes within its
+> clearance, keep clamps clear of the toolpaths yourself.
+
+```toml
+[[setup.fixture]]
+name = "left clamp"
+shape = "box"
+size = [40.0, 25.0]
+angle = 15.0
+x = { from = "min", offset = -10.0 }
+y = { from = "at", coordinate = 30.0 }
+top = { ref = "stock-top", offset = 18.0 }
+
+[[setup.fixture]]
+name = "screw"
+shape = "cylinder"
+diameter = 12.0
+x = { from = "max", offset = 15.0 }
+y = { from = "center" }
+top = { ref = "stock-top", offset = 6.0 }
+clearance = 3.0
+
+[[setup.fixture]]
+name = "vise"
+shape = "model"
+model = "vise"
+```
+
+- `name`, each fixture's own within the setup, so that what is said of it
+  can say which.
+- `shape`, one of:
+  - `"box"`: `size`, its length along X and Y in millimetres, each above
+    zero, and `angle`, how far it is turned about Z about its middle, in
+    degrees, counter-clockwise seen from above (0 when left out);
+  - `"cylinder"`: `diameter`, above zero. It is held as a many-sided post
+    drawn round its circle, never inside it, and no more than the job's
+    tolerance outside it;
+  - `"model"`: `model`, one of the job's models, where its own `transform`
+    puts it, turned into the setup's frame as the setup's parts are. It
+    keeps its own shape, so a part between a vise's jaws can be reached
+    between them. It may not be one of the setup's models, nor a model one
+    of the setup's stocks is built around, nor one a sheet lays.
+- `x` and `y`, for a box or a cylinder: where the middle of its footprint is
+  along the setup's X and Y, as the part sits on the machine. `{ from =
+  "center" }` is halfway along the box round the setup's stock blocks;
+  `{ from = "min", offset = d }` is `d` beyond that box's low side, the left
+  for X and the front for Y, less than zero inside it; `{ from = "max",
+  offset = d }` is `d` beyond its high side, the right or the back; and
+  `{ from = "at", coordinate = c }` is at `c` from the work zero, the
+  coordinate the controller reads.
+- `top`, for a box or a cylinder: how high it stands, a height as an
+  operation's are, measured from `stock-top`, `stock-bottom`, `model-top`,
+  `model-bottom` or, with `absolute`, from the work zero; never from the
+  `selection`, which only an operation has. A box or a cylinder stands from
+  the table, the bottom of the setup's stock, up to its top: a clamp's arm
+  reaching over the stock is entered as the ground it covers. A top that is
+  not above the table is refused when the setup is laid out.
+- `clearance`, how near any move is to come to it, in millimetres, sideways
+  and above: 5 mm when left out, and at least zero.
+
+Every number is in millimetres or degrees, whatever the job's `unit`, as
+every number a job file holds; fixtures take no formulas yet. `x`, `y`,
+`size` or `diameter`, and `top` have no default: a fixture says where it
+stands and how high.
+
+What else follows a fixture: a changed fixture puts the setup's run in the
+app and its NC programs out of date, as any change to the setup does, and a
+fixture's model file is among what an NC program's record of what it wrote
+holds. A model renamed is renamed in its fixtures; removed, every fixture
+that is it goes with it, and the app's log says which. The app has no panel
+for fixtures yet, and does not draw them: they are written in the job file.
 
 ### Expressions
 

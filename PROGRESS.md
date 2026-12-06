@@ -195,8 +195,18 @@ Roughly in the order they matter:
    Masso controller, since 2026-12-01; none yet on a machine with another
    controller, and no canned drilling cycle on any. See
    [What the simulator cannot check](#what-the-simulator-cannot-check).
-9. **Fixtures on the setup**: clamps and jigs as a setup's own, planned on
-   their own, rather than as surfaces each operation avoids.
+9. **Fixtures on the setup**: clamps, screws, vises and jigs as a setup's
+   own, which every move keeps clear of, rather than as surfaces each
+   operation avoids
+   ([decision 0080](docs/decisions/0080-fixtures.md)). Stages 0 and 1 are
+   done: a setup lists its fixtures in the job file, a box, a cylinder or a
+   model, each with a clearance; the job checks them, the setup places them
+   in its frame apart from the part, and a changed fixture puts the setup
+   and its NC programs out of date. Nothing reads them yet: programs are
+   those of the same job without them. Next, the check that fails a move
+   within a fixture's clearance (CC117), then the moves between cuts,
+   clearing round them, every other path cut short of them with what was
+   left said, and the app's panel and drawing.
 10. **3D finishing's links past a face avoided**: the pieces a face avoided
    cuts are now plunged onto, and taken the nearest next by Parallel and
    Spiral

@@ -74,6 +74,16 @@ fn place(title: &str) -> Option<Option<(Scope, Vec<&'static str>, String)>> {
         | "A setup an NC program writes"
         | "A machine, given empty"
         | "A machine's motion" => None,
+        // A setup's fixtures take no formulas yet: they come with the
+        // setup's other settings' machinery (decision 0080).
+        "A setup's fixture"
+        | "fixture shape box"
+        | "fixture shape cylinder"
+        | "fixture shape model"
+        | "fixture place center"
+        | "fixture place min"
+        | "fixture place max"
+        | "fixture place at" => None,
         "A model" => Some((Scope::Model, vec![""], MODEL.into())),
         "A model's transform, given empty" => {
             Some((Scope::Model, vec!["transform."], MODEL.into()))

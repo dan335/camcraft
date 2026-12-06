@@ -25,9 +25,17 @@
 //!
 //! What every operation of the setup reads from the part alone is worked out
 //! once, when first asked for, and kept with it: its shadow from above.
+//!
+//! # Fixtures
+//!
+//! The setup's fixtures, the clamps and vises on the table, are placed in its
+//! frame beside the part, never in it ([`Prepared::fixtures`]): the part, its
+//! faces, its bounds, its shadow and its heights are what they are without
+//! them.
 
 mod faces;
 pub mod features;
+mod fixtures;
 pub mod frame;
 mod memo;
 
@@ -49,6 +57,7 @@ use crate::run::StartKey;
 pub use faces::{Flatness, PartFace, PartFaces, flat_heights_said};
 pub(crate) use faces::{SAME_FLAT_TOLERANCES, merged_highest};
 use features::FeatureError;
+pub use fixtures::PlacedFixture;
 use frame::{BadOrientation, Frame, Orientation};
 use memo::Memo;
 
@@ -205,6 +214,18 @@ pub enum PrepareError {
     /// machine or to be around.
     #[error("no copy of {0} stands anywhere")]
     NoCopies(String),
+    /// A box or cylinder fixture's top is not above the table it stands on.
+    #[error(
+        "fixture '{fixture}' stands no higher than the table, the stock's bottom: its top is \
+         {above:.3} mm above it; give it a top above the table"
+    )]
+    FixtureUnderTable {
+        /// The fixture.
+        fixture: String,
+        /// How far its top is above the table, the bottom of the setup's
+        /// stock: none or less.
+        above: f64,
+    },
 }
 
 /// How many copies of a model stand, as a sentence goes on.
@@ -248,6 +269,10 @@ pub struct Prepared {
     pub stocks: Vec<Aabb>,
     /// How model coordinates became these.
     pub frame: Frame,
+    /// The setup's fixtures, each where it stands in this frame, in the
+    /// setup's order: apart from the part, which is as it would be without
+    /// them. Nothing a run makes reads them yet (decision 0080).
+    pub fixtures: Vec<PlacedFixture>,
     /// The part's shadow, once cast ([`Prepared::shadow`]).
     shadow: OnceLock<Shadow>,
     /// The part's spatial index, once built ([`Prepared::drop_cutter`]).
@@ -616,7 +641,7 @@ pub fn prepare(job: &Job, index: usize, bodies: &Bodies<'_>) -> Result<Prepared,
     let model_bounds = part
         .bounds()
         .ok_or_else(|| PrepareError::EmptyModel(setup.name.clone()))?;
-    Ok(Prepared {
+    let mut prepared = Prepared {
         part,
         pieces,
         faces,
@@ -626,12 +651,16 @@ pub fn prepare(job: &Job, index: usize, bodies: &Bodies<'_>) -> Result<Prepared,
             .map(|b| b.translated(-origin))
             .collect(),
         frame,
+        fixtures: Vec::new(),
         shadow: OnceLock::new(),
         bvh: OnceLock::new(),
         surface: Memo::new(),
         flats: Memo::new(),
         start: Memo::new(),
-    })
+    };
+    // Placed against the stock and heights laid out without them.
+    prepared.fixtures = fixtures::place(job, setup, &prepared, bodies)?;
+    Ok(prepared)
 }
 
 /// The first setup that setup `index` of `job` starts from
@@ -727,5 +756,10 @@ fn work_zero(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::float_cmp, clippy::indexing_slicing)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::float_cmp,
+    clippy::indexing_slicing,
+    clippy::panic
+)]
 mod tests;
