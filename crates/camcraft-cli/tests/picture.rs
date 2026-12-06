@@ -54,10 +54,7 @@ fn colours_and_covered(bytes: &[u8]) -> (usize, usize) {
     let mut buf = vec![0; reader.output_buffer_size().unwrap()];
     let info = reader.next_frame(&mut buf).unwrap();
     let width = info.width as usize;
-    let pixels: Vec<[u8; 3]> = buf[..info.buffer_size()]
-        .chunks_exact(3)
-        .map(|c| [c[0], c[1], c[2]])
-        .collect();
+    let pixels: Vec<[u8; 3]> = buf[..info.buffer_size()].as_chunks::<3>().0.to_vec();
     let background = pixels[0];
     let drawing: Vec<[u8; 3]> = pixels
         .chunks_exact(width)
