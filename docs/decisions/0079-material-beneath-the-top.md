@@ -1,6 +1,9 @@
 # 0079 — Material beneath the top: a stock that carries from one setup to the next
 
-**Status:** stage 6 built, 2026-12-06: every reader that asks how much
+**Status:** stages 4 and 6 together, 2026-12-06, with two fixes: no wall
+stands past a block's edge in a carried start, and a setup that starts from
+one with nothing to generate is refused (below, "Two fixes"). Stage 6 built,
+the same day: every reader that asks how much
 material there is reads what is beneath the tops, and in a carried setup
 pocket clearing and adaptive clear a level only where material stands
 between it and the level above it; no held program moves (below, "Stage
@@ -475,7 +478,9 @@ should use; still called by no run, so no posted program moves.
 - **The rim.** Removal is clipped to the earlier setup's blocks as they are,
   and to its floor, not to the cells its grid grows them to: a later column
   over a point outside every earlier block keeps all its material, and a side
-  run is cut at the block's own side. Every precision test now takes every
+  run is cut at the block's own side. (Changed since: a later column the
+  later grid grows past the block takes what was left at the block's nearest
+  point; below, "Two fixes".) Every precision test now takes every
   column, those past the block's sides included, and none has less material
   than exact.
 - **A chain.** A setup started from another names every setup before it,
@@ -820,10 +825,98 @@ Two things found on the way, neither changed here:
   within the block, so the row stands the block's whole height. Pocket
   clearing, which reads the stock, runs its outer ring at every level to it;
   adaptive keeps to the block's own outline. The carry's rule and the fresh
-  block's reach should agree, one way or the other.
+  block's reach should agree, one way or the other. (Fixed since: below,
+  "Two fixes".)
 - **Pocket clearing with nothing to leave takes the part for material**: it
   runs a ring along a wall that stands though nothing is left beside it,
   carried or not, as a rest pass after another does today.
+
+## Two fixes
+
+Stages 4 and 6, built side by side from stage 3b, were brought together, and
+two things their reports found were fixed. No posted program moves: the held
+programs, two-sides' included, are the same on Windows.
+
+### No wall past the block's edge
+
+**The cause.** A stock lays a block on its grid from the node at or before
+the block's low edge to the node at or past its high edge
+(`Stock::from_boxes`, `Stock::from_boxes_on`), so a fresh block holds
+material up to a cell past the block wherever its size is not a whole number
+of cells. On a setup's own grid, which starts on the block's corner, that is
+its last row and column; on a grid lined up on an earlier one turned over,
+whose first node is the earlier node past the block's far side, its first
+row too: on the plate, model y 23.026 against the block's 23.0. Stage 2
+skipped every later column over a point outside the earlier blocks, so such a
+row kept the fresh block's whole height wherever the earlier setup had cut
+the edge away: a wall a cell thick. Playback showed it, pocket clearing ran a
+ring round it at every level, and a link would have gone over it.
+
+**The fix.** Such a column takes what was removed at the nearest point of the
+blocks (`Earlier::removed_past`): upright, at each block within one later
+cell of it along both axes, what every earlier column round that point
+removed, the least of them; on a side, a line past the blocks is read at the
+nearest block's end, and a column past the floor or the top at the floor or
+the top. Where the earlier setup cut the edge away, the column past it is cut
+as the edge is; where it did not, it keeps its material; nothing is removed
+where the earlier setup cut nothing.
+
+The earlier node past the edge, which the earlier setup's own grid holds, is
+not read alone: it is grown material too, and a tool passing just outside
+the block cuts it without touching the block, so read alone it could say
+less than is there. The point at the edge lies between it and the last node
+inside, and takes only what both removed. So past the edge a flip's carried
+column equals the earlier node turned over wherever the last node inside
+holds no more than it, as wherever an edge was cut away; where it holds more,
+the carried column holds more, never less. Within the blocks every column is
+as before, and a setup that carries nothing is untouched.
+
+**Tests.** The exact material the carry tests hold columns to is, past the
+block, the material at its nearest point. The 24 turns lined up (upright
+exactly, on a side within a cell), every shape never less than exact on
+grids lined up and not, the lined-up flip's columns past the edge taking
+what the nodes round the edge removed, and a new test, every upright turn of
+the asymmetric part onto a grid 1.3 times as coarse and shifted, where no
+column past its cut-away side stands above what was left there. Run on the
+old carry, the new tests fail (four of them); the chain of three and one
+thread against eight pass unchanged. The plate band of stage 6 is now judged
+right up to the block's edge: no cut at the deepest level anywhere.
+
+**The plate band** (`carried_band_drawn`, debug build, the moves summed from
+what it writes; pictures before and after looked at):
+
+| from what the top left | removed | levels cut | cutting moves | fed, all | rapids |
+|---|---|---|---|---|---|
+| pocket clearing, stage 6 | 4 750 mm³ | 2, 5, and at 8 the outer ring | 1 209 mm | 1 372 mm | 473 mm |
+| pocket clearing, now | 4 738 mm³ | 2 and 5 | 1 018 mm | 1 142 mm | 342 mm |
+| adaptive, stage 6 | 4 741 mm³ | 0, 2, 5 | 1 520 mm | 1 587 mm | 57 mm |
+| adaptive, now | 4 738 mm³ | 0, 2, 5 | 1 520 mm | 1 587 mm | 57 mm |
+
+From a fresh block both are as before. Adaptive's path is the same; the
+3 mm³ it no longer removes is the wall that is gone. Pocket clearing's rings
+at 2 and 5 still reach outside the block on two sides, as from a fresh block:
+material stands there at those levels.
+
+### A setup that starts from one with nothing to generate
+
+Stage 4 found that in the app a setup starting from one with no operation
+turned on waited for it without end, saying it had not been generated, and
+took the run to refuse it. It did not: the command line and the session ran
+the earlier setup, which cut nothing, and started the later one from what it
+left, a fresh block, without a word.
+
+Now `Job::check_starts_generate` refuses such a setup
+(`JobError::StartHasNothing`), naming the nearest setup in its chain with
+nothing turned on, saying there is nothing to start from and what to do. It
+is not part of `Job::validate`: the job opens and runs, and every other setup
+of it, the empty one included, can be generated. The session asks it in
+`check_runnable`, so every run, the app's and the worker's included, and
+before anything runs in `run_setups` and a run of one setup with those it
+starts from. In the app the setup no longer waits: it cannot be generated,
+the tree saying *'top' has nothing to generate* and the footer and the panel
+the refusal itself. Held by tests in core, the session (asked for alone,
+with the whole job, run as the app runs one setup, and given a run of the
+top all the same) and the app's document.
 
 ## What is still open
 
@@ -842,13 +935,18 @@ Two things found on the way, neither changed here:
   tried.
 - **Thin walls.** Walls thinner than an earlier cell, lying across the later
   column, are invisible to the earlier grid itself and are not carried.
-- **A setup started from one that cannot be generated** in the app, one
-  with no operation turned on, waits for it without end, saying it has not
-  been generated; the run itself would refuse it (`StartNotMade`).
-- **The other strategies** plan over the tops: where an earlier setup cut
-  part way in from the other side, a contour, a profile or a finish still
-  cuts that air (two-sides' cut out: 842 mm³). Pocket clearing and adaptive
-  no longer do (stage 6). Adaptive reading the grid as it stands, in every
-  job, is a choice for the owner, as it would move every adaptive program.
-- **The sliver outside the block**, and pocket clearing taking the part for
-  material with nothing to leave (stage 6, above).
+- **The other strategies plan over the tops.** Contour, profile, the
+  finishes and facing do not know what lies beneath, so in a setup that
+  starts from another they can cut air where the earlier setup already cut
+  (two-sides' cut out: 842 mm³). Pocket clearing and adaptive no longer do
+  (stage 6).
+- **Adaptive's rest from the grid.** Adaptive works out what operations
+  before it left from their moves, not from the material as it stands.
+  Reading it from the grid in every job is a choice for the owner, as it
+  would move every adaptive program.
+- **Two machines.** A setup cut on two machines that starts from another is
+  untested.
+- **Undercut tools.** A tool that reaches under an overhang meets material a
+  top does not show; nothing here reads for one.
+- **Pocket clearing with nothing to leave** takes the part for material
+  (stage 6, above).

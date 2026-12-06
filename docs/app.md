@@ -650,7 +650,12 @@ it is made again from what that setup leaves now. A change to it alone
 leaves the setup it starts from as it is. Where that setup did not pass its
 checks, it still runs and plays back from what it left, but fails CC116
 and is not posted ([docs/jobs.md](jobs.md)). Removing that setup starts it
-from a fresh block, and the log says so; renaming it is followed.
+from a fresh block, and the log says so; renaming it is followed. Where that
+setup has none of its operations turned on, it has nothing to generate, so
+there is nothing to start from: the setup does not wait for it, but cannot
+be generated, the tree saying *'top' has nothing to generate* and the footer
+and the panel why, until one of them is turned on or the setup starts from a
+fresh block.
 
 A change to a setup that is being generated stops its run from the first
 operation the change touches: the ones before it go on and are kept, and the

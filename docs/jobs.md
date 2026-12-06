@@ -1355,7 +1355,10 @@ How the material is carried:
   material kept wherever any of them still had it: never less than was
   really there.
 - What a setup removed is carried only within its own blocks and down to its
-  own floor: nothing outside them is taken away.
+  own floor: nothing outside them is taken away. A grid reaches up to one of
+  its columns past a block's edge; a column there takes what was left at the
+  nearest point of the block, so where the earlier setup cut the block's edge
+  away, no wall stands past it.
 - The stocks must be the same blocks in the model's place in both setups.
   A block around models is around the models of each setup, so two setups
   that machine other models get other blocks from it, and the run is
@@ -1365,6 +1368,11 @@ How the material is carried:
 - A run of a setup that sets `starts_from` without the material it starts
   from is refused, saying which setup's it was not given; it never runs from
   fresh blocks.
+- So is a run of one that starts from a setup with none of its operations
+  turned on, directly or further down a chain: that setup has nothing to
+  generate, so there is nothing to start from. The job itself is not
+  refused, and every other setup of it can be generated; the app says the
+  setup cannot be generated and why, where it would otherwise wait.
 - The setup passes CC116 only if every setup it starts from passed its own
   checks.
 - Pocket clearing and adaptive clearing know the material taken from the

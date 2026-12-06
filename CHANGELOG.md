@@ -18,8 +18,12 @@ the same notes at more length.
   panel sets it under **Starts from**, offering only the setups it can
   start from; such a setup is generated after them, says in the tree what
   it waits for, is made again when one of them changes, and plays back
-  from what they left. A picture of the material's underside comes next. The toolpaths
-  do not yet avoid the air the other side already cut: on the new two-sided
+  from what they left. A setup that starts from one with none of its
+  operations turned on is refused, in the app and on the command line,
+  saying that one has nothing to generate, so there is nothing to start
+  from; it is never run from a fresh block in its place. A picture of the
+  material's underside comes next. Toolpaths other than pocket and adaptive
+  clearing (below) do not yet avoid the air the other side already cut: on the new two-sided
   fixture, the lego brick, the two sides meet only where the bottom's
   cut-out goes half a millimetre into the top's cut, 842 mm³ the simulation
   now counts as air, and that pass is planned as before. Jobs that do not set the key post the same
@@ -28,7 +32,9 @@ the same notes at more length.
   In a setup that starts from what another left, pocket clearing and
   adaptive clearing clear a level only where material stands between it and
   the level above it, so they no longer cut levels of air under a pocket or
-  through a hole the other side made. The cut analysis reads each cut's
+  through a hole the other side made, nor run rings round a wall a cell
+  thick that the material showed standing just past the block's edge where
+  the other side had cut the edge away. The cut analysis reads each cut's
   depth, and so its chip and load, from the material above the tool's tip,
   and the skin left on the part, `camcraft compare` and the held programs'
   figures count only material. Jobs that do not set `starts_from` post the
