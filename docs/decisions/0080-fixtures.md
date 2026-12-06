@@ -288,9 +288,14 @@ has a fixture no program moves.
   moved or its file changed puts the NC programs out of date, and a setup
   with none has the fingerprint it had. In the app, a fixture changed puts
   the setup's run out of date, every operation of it (`SetupInputs`, `Cut`).
-- A job with fixtures runs, passes its checks and posts byte for byte what
-  the same job posts without them (`run::tests`): nothing a run makes reads
-  them yet.
+- A job whose fixtures stand clear of every move runs, passes its checks
+  and posts the cuts and the moves across that the same job posts without
+  them; only before its first cut and after its last is a rapid straight up
+  or down raised, or one added, to the height every fixture's top and
+  clearance asks. The same job with a clamp where a pass goes fails CC117
+  and is not posted (`run::tests`). Built with stage 1, when nothing a run
+  made read a fixture, the test held the programs byte for byte; since
+  stages 2 and 3 it holds this.
 
 ### Stage 2, as built
 
