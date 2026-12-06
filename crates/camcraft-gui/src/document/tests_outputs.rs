@@ -47,7 +47,12 @@ fn generate(doc: &mut Document, dir: &Path, name: &str, machine: Option<&str>) {
         &mut |_| {},
     )
     .unwrap();
-    let scene = Scene::build(&job, &job.setups[index], machine, &ran.result);
+    let scene = Scene::build(
+        &job,
+        &job.setups[index],
+        machine,
+        (&ran.result, &ran.prepared.fixtures),
+    );
     doc.finished(seq, Ok((ran, scene)));
 }
 

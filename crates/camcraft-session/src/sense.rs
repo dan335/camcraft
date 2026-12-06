@@ -4,8 +4,8 @@
 //! one. Each limit is the job's own setting or the measure's own
 //! definition; a measure with neither is a figure only, in the app.
 
-use camcraft_core::fixtures::Held;
-use camcraft_core::job::{CutDirection, Links, Operation, StrategySpec};
+use camcraft_core::fixtures::{Fixtures, Held};
+use camcraft_core::job::{CutDirection, Job, Links, Operation, StrategySpec};
 use camcraft_core::load::sense::{Asked, Sense, seconds_of};
 use camcraft_core::path::motion::Planned;
 use camcraft_core::path::toolpath::Toolpath;
@@ -51,11 +51,32 @@ pub fn resolution_of(
     })
 }
 
+/// Operation `spec`'s tool, as its run `op` held it, held over `fixtures`
+/// with all of each clearance kept, as the moves between cuts are planned
+/// round them: what tells a lift a fixture forced from one that could have
+/// stayed down ([`sense_of`]). The checks' CC243, the app's Analyze tab and
+/// the proof each ask it, so all three count the same lifts. `None` where
+/// the setup has no fixtures, or the tool cannot be built.
+pub fn held_over<'a>(
+    job: &Job,
+    spec: &Operation,
+    op: &OperationResult,
+    fixtures: &'a Fixtures,
+) -> Option<Held<'a>> {
+    if fixtures.is_empty() {
+        return None;
+    }
+    let (cutter, assembly) = crate::checks::fixture_tool(job, spec, op).ok()?;
+    fixtures
+        .held(&cutter, &assembly.body(0.0, 0.0), 0.0, job.tolerance)
+        .ok()
+}
+
 /// What `op`'s path comes to, where its tool's meeting was read, on a
 /// machine as `planned` where one says how it moves; a lift whose way
 /// straight across would come within a fixture's clearance, the tool held
-/// over the setup's fixtures as `fixtures` holds it, not one that could have
-/// stayed down.
+/// over the setup's fixtures as `fixtures` holds it ([`held_over`]), not
+/// one that could have stayed down.
 pub fn sense_of(
     op: &OperationResult,
     spec: &Operation,

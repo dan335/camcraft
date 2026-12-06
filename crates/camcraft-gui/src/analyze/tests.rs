@@ -97,7 +97,12 @@ fn shares_after(line: &str, after: &str) -> [f64; 3] {
 fn the_figures_agree_with_the_runs_report() {
     let job: Job = toml::from_str(JOB).unwrap();
     let ran = run_setup_zero(&job, &repo(""));
-    let scene = Scene::build(&job, &job.setups[0], job.first_machine(0), &ran.result);
+    let scene = Scene::build(
+        &job,
+        &job.setups[0],
+        job.first_machine(0),
+        (&ran.result, &ran.prepared.fixtures),
+    );
     let motion = job.machines["router"].motion.unwrap();
     let ops = &ran.result.operations;
     let planned: Vec<Planned> = ops.iter().map(|o| plan(&o.path, &motion)).collect();
@@ -189,7 +194,12 @@ fn no_flutes_says_why() {
     let mut job: Job = toml::from_str(JOB).unwrap();
     job.tools.get_mut("flat").unwrap().flutes = None;
     let ran = run_setup_zero(&job, &repo(""));
-    let scene = Scene::build(&job, &job.setups[0], job.first_machine(0), &ran.result);
+    let scene = Scene::build(
+        &job,
+        &job.setups[0],
+        job.first_machine(0),
+        (&ran.result, &ran.prepared.fixtures),
+    );
     let s = Summary::of(&scene, &Axis::of(&scene, &[0]));
     assert!(s.chips.is_none());
     assert_eq!(
@@ -270,6 +280,7 @@ fn slot_at(feed: f64, machine: bool) -> Scene {
         motion: machine.then_some(&motion),
         asked: None,
         material: None,
+        fixtures: None,
     });
     scene.finish();
     scene
@@ -550,7 +561,12 @@ fn a_slot_at_two_feeds_differs_by_its_time() {
 fn a_kept_reading_is_what_was_shown() {
     let job: Job = toml::from_str(JOB).unwrap();
     let ran = run_setup_zero(&job, &repo(""));
-    let scene = Scene::build(&job, &job.setups[0], job.first_machine(0), &ran.result);
+    let scene = Scene::build(
+        &job,
+        &job.setups[0],
+        job.first_machine(0),
+        (&ran.result, &ran.prepared.fixtures),
+    );
     let axis = Axis::of(&scene, &[0, 1]);
     let summary = Summary::of(&scene, &axis);
     let kept = super::compare::Kept::new("both".into(), summary.clone(), &axis, &scene);
@@ -623,7 +639,12 @@ fn no_removal_rate_is_more_than_the_cut_allows() {
     use crate::view::scene::{RATE_OVER, stretches};
     let (job, dir) = example_with_chips();
     let ran = run_setup_zero(&job, &dir);
-    let scene = Scene::build(&job, &job.setups[0], job.first_machine(0), &ran.result);
+    let scene = Scene::build(
+        &job,
+        &job.setups[0],
+        job.first_machine(0),
+        (&ran.result, &ran.prepared.fixtures),
+    );
     for span in &scene.ops {
         let moves = &scene.segments[span.first..span.first + span.count];
         let start = scene.time_of(Playhead::at(span.first));
@@ -687,7 +708,12 @@ fn turns_back_traced() {
     use std::collections::BTreeMap;
     let (job, dir) = example_with_chips();
     let ran = run_setup_zero(&job, &dir);
-    let scene = Scene::build(&job, &job.setups[0], job.first_machine(0), &ran.result);
+    let scene = Scene::build(
+        &job,
+        &job.setups[0],
+        job.first_machine(0),
+        (&ran.result, &ran.prepared.fixtures),
+    );
     let fed = |s: &Segment| s.feed.is_some();
     for (oi, span) in scene.ops.iter().enumerate() {
         let moves = &scene.segments[span.first..span.first + span.count];
@@ -937,7 +963,12 @@ fn sense_of_a_job() {
     let path = std::path::PathBuf::from(file);
     let job = camcraft_session::read_job(&path).unwrap();
     let ran = run_setup_zero(&job, &camcraft_session::fs::job_dir(&path));
-    let scene = Scene::build(&job, &job.setups[0], job.first_machine(0), &ran.result);
+    let scene = Scene::build(
+        &job,
+        &job.setups[0],
+        job.first_machine(0),
+        (&ran.result, &ran.prepared.fixtures),
+    );
     for (i, span) in scene.ops.iter().enumerate() {
         println!("== {}. {}", i + 1, span.name);
         let s = Summary::of(&scene, &Axis::of(&scene, &[i]));
@@ -964,4 +995,85 @@ fn sense_of_a_job() {
             }
         }
     }
+}
+
+/// The slot cut twice along its length, lifting at its end and going back
+/// across to its start; with a clamp standing beside the slot, the way
+/// straight back comes within its clearance: the lift is one the clamp
+/// forced, not one that could have stayed down, as the checks' CC243 counts
+/// it, and the Analyze tab counts it so too.
+#[test]
+fn a_lift_a_fixture_forced_could_not_have_stayed_down() {
+    use camcraft_core::cutter::assembly::Assembly;
+    use camcraft_core::fixtures::Fixtures;
+    use camcraft_core::job::{ToolKind, ToolSpec};
+    use camcraft_core::load::sense::Asked;
+    use camcraft_core::setup::PlacedFixture;
+    use camcraft_geom::synthetic::cuboid;
+
+    let mut s = Stock::block(dvec2(-40.0, -20.0), dvec2(40.0, 20.0), 0.0, -20.0, 0.1).unwrap();
+    let mut path = Toolpath::new();
+    path.rapid_to(dvec3(-30.0, 0.0, 5.0)).unwrap();
+    for _ in 0..2 {
+        path.feed_to(dvec3(-30.0, 0.0, -3.0), MoveRole::Plunge, 1000.0)
+            .unwrap();
+        for x in -29..=30 {
+            path.feed_to(dvec3(f64::from(x), 0.0, -3.0), MoveRole::Cut, 2000.0)
+                .unwrap();
+        }
+        path.feed_to(dvec3(30.0, 0.0, 5.0), MoveRole::Retract, 1000.0)
+            .unwrap();
+        path.rapid_to(dvec3(-30.0, 0.0, 5.0)).unwrap();
+    }
+    let flat: Cutter = Flat::new(R).unwrap().into();
+    let tool = EffectiveTool::of(&flat, Allowance::none()).unwrap();
+    let mut rec = Recorder::new(&flat, Some(2), &s).unwrap();
+    let mut read = Reading::new(Some(&mut rec), path.moves(), 0);
+    s.sweep_watched(&sim_moves_of(path.moves()), &tool, &mut read);
+    let met = rec.finish();
+    // A clamp 7 mm beside the slot's middle, standing 10 mm above the
+    // block, its clearance 5 mm: the tool's edge passes 4 mm from it.
+    let clamp = [PlacedFixture {
+        name: "clamp".into(),
+        clearance: 5.0,
+        mesh: cuboid(dvec3(-5.0, 7.0, -20.0), dvec3(5.0, 15.0, 10.0)),
+    }];
+    let fixtures = Fixtures::of(&clamp);
+    let body = Assembly::of(
+        &ToolSpec {
+            kind: ToolKind::Flat,
+            diameter: 2.0 * R,
+            ..ToolSpec::default()
+        },
+        None,
+    )
+    .body(0.0, 0.0);
+    let held = fixtures.held(&flat, &body, 0.0, 0.05).unwrap();
+    let lifts = |clamped: bool| {
+        let mut scene = Scene::default();
+        scene.add_operation(&Made {
+            name: "slot",
+            path: &path,
+            met: Some(&met),
+            rpm: 18000,
+            tool: None,
+            tool_name: None,
+            machine: None,
+            allowance: f64::INFINITY,
+            motion: None,
+            asked: Some(Asked {
+                direction: None,
+                safe_distance: 2.0,
+                finishing: false,
+                drills: false,
+            }),
+            material: None,
+            fixtures: clamped.then_some(&held),
+        });
+        scene.finish();
+        let sense = scene.ops[0].sense.as_ref().unwrap();
+        (sense.lifts.len(), sense.needless().count())
+    };
+    assert_eq!(lifts(false), (1, 1), "back along the slot cuts nothing");
+    assert_eq!(lifts(true), (1, 0), "the clamp forced it");
 }

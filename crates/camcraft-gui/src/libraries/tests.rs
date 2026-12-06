@@ -79,7 +79,7 @@ fn generate(doc: &mut Document, dir: &Path) {
         &doc.job,
         &doc.job.setups[0],
         doc.job.first_machine(0),
-        &ran.result,
+        (&ran.result, &ran.prepared.fixtures),
     );
     doc.finished(seq, Ok((ran, scene)));
 }

@@ -371,6 +371,7 @@ fn rows_of(name: &str, file: &Path) -> Vec<Row> {
     });
     let fine_s = carded.elapsed().as_secs_f64();
     let mut rows = Vec::new();
+    let fixtures = camcraft_core::fixtures::Fixtures::of(&ran.prepared.fixtures);
     for (i, (op, op_spec)) in ran
         .result
         .operations
@@ -462,7 +463,12 @@ fn rows_of(name: &str, file: &Path) -> Vec<Row> {
         let (mut lifts, mut needless, mut air_s, mut read_arc) = (0, 0, 0.0, 0.0);
         let (mut entry_reads, mut starved) = (0, 0);
         if let Some(met) = op.engagement.as_deref() {
-            let sense = Sense::of(path, met, &seconds, None, &crate::sense::asked(op_spec));
+            let mut sense = Sense::of(path, met, &seconds, None, &crate::sense::asked(op_spec));
+            // A lift a fixture forced is not one that could have stayed
+            // down, as CC243 and the app count them.
+            if let Some(held) = crate::sense::held_over(&spec, op_spec, op, &fixtures) {
+                sense.kept_off(path, &seconds, |a, b| !held.clear(a, b));
+            }
             lifts = sense.lifts.len();
             entry_reads = sense.entries.len();
             starved = sense.starved().count();

@@ -388,8 +388,9 @@ has a fixture no program moves.
   a setup's paths.
 - **CC243** does not count a lift whose straight line across comes within a
   fixture's clearance (`Sense::kept_off`, asked by the session with the tool
-  held over all of each clearance). The app's own reading of the measures,
-  in the Analyze tab, does not ask it yet.
+  held over all of each clearance, `sense::held_over`). The app's own
+  reading of the measures, in the Analyze tab, and the proof's tables ask
+  it the same way, so all three count the same lifts.
 - **Without fixtures** `ClearOfFixtures` holds nothing and answers as the
   clearance inside it does, the arrival height is the clearance height, and
   every held program is the same byte for byte.

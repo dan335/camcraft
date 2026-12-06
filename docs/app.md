@@ -776,8 +776,9 @@ every move of every program is checked against them: a move that comes
 within a fixture's clearance fails CC117, listed in the Checks with the
 fixture's name and where, and the setup's program is not posted. The cuts
 themselves are not yet planned round a fixture, so a clamp standing where a
-toolpath cuts fails the check; move the clamp, or the cut
-([jobs.md](jobs.md#fixtures)).
+toolpath cuts fails the check; move the clamp, or the cut. A lift a fixture
+forced is not counted in the Analyze tab among the lifts that could have
+stayed down ([jobs.md](jobs.md#fixtures)).
 
 Part and material are lit by one rig, dcpwood's viewers' turned to Z up: a warm
 sky-to-ground hemisphere, a warm key from high above the front left of where the

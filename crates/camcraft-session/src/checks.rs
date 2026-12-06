@@ -259,14 +259,7 @@ pub fn check(
             // over a fixture, its tool held as the moves between cuts are
             // planned, all of each clearance kept, not one that could have
             // stayed down.
-            let over_fixtures = spec
-                .filter(|_| !fixtures.is_empty())
-                .and_then(|s| fixture_tool(job, s, op).ok())
-                .and_then(|(cutter, assembly)| {
-                    fixtures
-                        .held(&cutter, &assembly.body(0.0, 0.0), 0.0, job.tolerance)
-                        .ok()
-                });
+            let over_fixtures = spec.and_then(|s| crate::sense::held_over(job, s, op, &fixtures));
             if let Some(spec) = spec
                 && let Some(sense) = crate::sense::sense_of(
                     op,
@@ -1360,7 +1353,7 @@ fn clearances_kept(
 /// it: its cutter as the job gives it, and its assembly as the run held it,
 /// or as the tool alone gives it where the run held none. Why not, where it
 /// cannot be built.
-fn fixture_tool(
+pub(crate) fn fixture_tool(
     job: &Job,
     spec: &Operation,
     op: &OperationResult,
