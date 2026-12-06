@@ -328,13 +328,15 @@ pub(crate) enum Verdict {
 }
 
 /// An element of the side in material: the cell it read, at its centre and
-/// as high as it stood; its `f · n`; how squarely it meets the way the tool
+/// as high as it stood, and how deep it stood above the tip; its `f · n`; how squarely it meets the way the tool
 /// goes along the level; whether its cell lies beside the band the tool
 /// sweeps going on; and whether the tool cuts it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Element {
     cell: DVec2,
     height: f64,
+    /// How deep the material stands above the tip in its cell ([`Depth`]).
+    depth: f64,
     lead: f64,
     square: f64,
     /// How far to the left of the way the tool goes along the level its
@@ -369,12 +371,11 @@ struct Tally {
 }
 
 impl Tally {
-    /// Add `e`, at a sample with its tip at `tip`, standing for `each` of the
-    /// side's round: how deep from a cell the tool cuts, in the arc and with
+    /// Add `e`, standing for `each` of the side's round: how deep from a cell the tool cuts, in the arc and with
     /// its chip beside the band or cut ([`Recorder::side`]).
-    fn add(&mut self, e: &Element, tip: DVec3, each: f64) {
+    fn add(&mut self, e: &Element, each: f64) {
         if e.verdict == Verdict::Cut {
-            let d = e.height - tip.z;
+            let d = e.depth;
             self.found.depth = self.found.depth.max(d);
             self.least = Some(self.least.map_or(d, |l| l.min(d)));
         }
@@ -409,6 +410,38 @@ impl Tally {
             across: self.least.unwrap_or(0.0),
             ..self.found
         })
+    }
+}
+
+/// How deep the material stands above a tool's tip, read where the material
+/// is: in column `(ix, iy)`, whose top is `top`, above the tip's height `z`.
+/// Chosen once a sample, so a stock with nothing beneath reads as it always
+/// has, the top less the tip ([decision 0079]).
+///
+/// [decision 0079]: ../../../../docs/decisions/0079-material-beneath-the-top.md
+trait Depth: Copy {
+    fn depth(self, ix: u32, iy: u32, top: f64, z: f64) -> f64;
+}
+
+/// Nothing beneath the tops: the material stands from the top all the way
+/// down past the tip.
+#[derive(Clone, Copy)]
+struct Top;
+
+impl Depth for Top {
+    fn depth(self, _: u32, _: u32, top: f64, z: f64) -> f64 {
+        top - z
+    }
+}
+
+/// Something beneath the tops, a stock carried from an earlier setup: only
+/// the material above the tip, not a void or what is under a raised bottom.
+#[derive(Clone, Copy)]
+struct Beneath<'a>(&'a Stock);
+
+impl Depth for Beneath<'_> {
+    fn depth(self, ix: u32, iy: u32, _: f64, z: f64) -> f64 {
+        self.0.above(ix, iy, z).unwrap_or(0.0)
     }
 }
 
@@ -756,7 +789,8 @@ impl Recorder {
         (0..n).find_map(|j| {
             let t = (f64::from(j) + 0.5) / f64::from(n);
             let dir = m.tangent_at(start, t)?;
-            let met = match self.sample_with(field, m.point_at(start, t), dir, (every, false)) {
+            let met = match self.sample_with(field, Top, m.point_at(start, t), dir, (every, false))
+            {
                 Read::Settled(found) => found.is_some(),
                 Read::Open { .. } => true,
             };
@@ -788,6 +822,8 @@ impl Recorder {
         }
         let n = bounded_count((length / self.step).ceil());
         let field = stock.top();
+        // What is beneath, asked once: with nothing, the depth is the top's.
+        let beneath = stock.under().map(|_| Beneath(stock));
         let tool = Swept(&self.tool);
         let at_sample = |j: u32| {
             let t = (f64::from(j) + 0.5) / f64::from(n);
@@ -816,9 +852,11 @@ impl Recorder {
                 && first.is_some_and(|(a, b)| {
                     (a.z - b.z).abs() <= STRAIGHT && (b - a).truncate().length() >= self.far
                 });
-            match m.tangent_at(from, t) {
-                Some(dir) => self.sample_with(field, tip, dir, (&decide, straight)),
-                None => Read::Settled(None),
+            let decide: Decide<'_> = (&decide, straight);
+            match (m.tangent_at(from, t), beneath) {
+                (Some(dir), None) => self.sample_with(field, Top, tip, dir, decide),
+                (Some(dir), Some(b)) => self.sample_with(field, b, tip, dir, decide),
+                (None, _) => Read::Settled(None),
             }
         };
         // Each sample reads the material alone, so they are read side by
@@ -986,7 +1024,7 @@ impl Recorder {
             let samples = std::mem::take(&mut q.samples);
             let settled = samples.into_iter().map(|s| match s {
                 Read::Settled(found) => found,
-                Read::Open { tip, profile, side } => join(self.side_of(&side, tip), profile),
+                Read::Open { profile, side, .. } => join(self.side_of(&side), profile),
             });
             let settled: Vec<Option<Sample>> = settled.collect();
             self.record(q.at, settled.into_iter());
@@ -1005,20 +1043,33 @@ impl Recorder {
     }
 
     /// What the tool meets with its tip at `tip`, travelling along `dir`, a
-    /// unit vector, in `field`: `None` where no element cuts. Every cell the
+    /// unit vector, in `stock`: `None` where no element cuts. Every cell the
     /// side reads in material is taken as cut.
     #[cfg(test)]
-    pub(crate) fn sample(&self, field: &HeightMap, tip: DVec3, dir: DVec3) -> Option<Sample> {
-        match self.sample_with(field, tip, dir, (&|_, _| (Verdict::Cut, 0.0), false)) {
+    pub(crate) fn sample(&self, stock: &Stock, tip: DVec3, dir: DVec3) -> Option<Sample> {
+        let every: Decide<'_> = (&|_, _| (Verdict::Cut, 0.0), false);
+        let read = match stock.under() {
+            None => self.sample_with(stock.top(), Top, tip, dir, every),
+            Some(_) => self.sample_with(stock.top(), Beneath(stock), tip, dir, every),
+        };
+        match read {
             Read::Settled(found) => found,
             Read::Open { .. } => None,
         }
     }
 
     /// What the tool meets with its tip at `tip`, travelling along `dir`, a
-    /// unit vector, in `field`, `decide` saying of each cell the side reads
-    /// in material whether the tool goes on to cut it ([`Recorder::side`]).
-    fn sample_with(&self, field: &HeightMap, tip: DVec3, dir: DVec3, decide: Decide<'_>) -> Read {
+    /// unit vector, in `field`, how deep the material stands as `depth`
+    /// reads it, `decide` saying of each cell the side reads in material
+    /// whether the tool goes on to cut it ([`Recorder::side`]).
+    fn sample_with<D: Depth>(
+        &self,
+        field: &HeightMap,
+        depth: D,
+        tip: DVec3,
+        dir: DVec3,
+        decide: Decide<'_>,
+    ) -> Read {
         // The tip is the tool's lowest point.
         if tip.z + IN_MATERIAL >= self.top {
             return Read::Settled(None);
@@ -1026,10 +1077,10 @@ impl Recorder {
         // A level profile cuts only going down, and then with all of it alike.
         let profile = match (self.level, dir.z < 0.0) {
             (true, false) => None,
-            (true, true) => end(field, tip, self.radius, -dir.z),
-            (false, _) => self.profile(field, tip, dir),
+            (true, true) => end(field, depth, tip, self.radius, -dir.z),
+            (false, _) => self.profile(field, depth, tip, dir),
         };
-        match self.side(field, tip, dir, decide) {
+        match self.side(field, depth, tip, dir, decide) {
             Side::Settled(side) => Read::Settled(join(side, profile)),
             Side::Open(side) => Read::Open { tip, profile, side },
         }
@@ -1053,9 +1104,10 @@ impl Recorder {
     /// band is no measure of how deep this cut is, even where the path cuts
     /// it later: the passes that widen a slot take its walls after the slot
     /// is cut, and the slot's laps take only their own layer between them.
-    fn side(
+    fn side<D: Depth>(
         &self,
         field: &HeightMap,
+        depth: D,
         tip: DVec3,
         dir: DVec3,
         (decide, straight): Decide<'_>,
@@ -1076,8 +1128,8 @@ impl Recorder {
                     if lead <= 0.0 {
                         return None;
                     }
-                    let (cell, height) =
-                        nearest_cell(field, axis + cells).filter(|&(_, h)| h > foot)?;
+                    let (ix, iy) = nearest_index(field, axis + cells)?;
+                    let (cell, height) = cell_at(field, ix, iy).filter(|&(_, h)| h > foot)?;
                     let beside = level.perp_dot(cell - tip.truncate()).abs() > self.radius;
                     let (verdict, gone) = if beside {
                         (Verdict::Not, 0.0)
@@ -1089,6 +1141,7 @@ impl Recorder {
                     Some(Element {
                         cell,
                         height,
+                        depth: depth.depth(ix, iy, height, tip.z),
                         lead,
                         square: level.dot(out),
                         across: level.perp_dot(out),
@@ -1105,25 +1158,30 @@ impl Recorder {
                 // so far ends. Read again, kept whole.
                 return Side::Open(elements().collect());
             }
-            tally.add(&e, tip, self.each);
+            tally.add(&e, self.each);
         }
         Side::Settled(tally.done(self.least_square))
     }
 
-    /// What the side's elements in material at a sample with its tip at
-    /// `tip`, `elements`, each settled, come to, as [`Recorder::side`] adds
-    /// them.
-    fn side_of(&self, elements: &[Element], tip: DVec3) -> Option<Sample> {
+    /// What the side's elements in material at a sample, `elements`, each
+    /// settled, come to, as [`Recorder::side`] adds them.
+    fn side_of(&self, elements: &[Element]) -> Option<Sample> {
         let mut tally = Tally::default();
         for e in elements {
-            tally.add(e, tip, self.each);
+            tally.add(e, self.each);
         }
         tally.done(self.least_square)
     }
 
     /// What the profile meets: each cell of the footprint whose material
     /// stands above the profile there, where the profile moves into it.
-    fn profile(&self, field: &HeightMap, tip: DVec3, dir: DVec3) -> Option<Sample> {
+    fn profile<D: Depth>(
+        &self,
+        field: &HeightMap,
+        depth: D,
+        tip: DVec3,
+        dir: DVec3,
+    ) -> Option<Sample> {
         let (r, pitch, origin) = (self.radius, field.pitch(), field.origin());
         let data = field.data();
         let ahead = dir.truncate();
@@ -1133,7 +1191,13 @@ impl Recorder {
         #[allow(clippy::cast_precision_loss)]
         let per_square = UNDER as f64 / (r * r);
         let mut found: Option<Sample> = None;
-        for Row { dy, across, start } in rows_under(field, tip, r) {
+        for Row {
+            dy,
+            across,
+            start,
+            iy,
+        } in rows_under(field, tip, r)
+        {
             if across < 0.0 {
                 continue;
             }
@@ -1193,7 +1257,7 @@ impl Recorder {
                 }
                 let s = found.get_or_insert_default();
                 s.lead = s.lead.max(lead);
-                s.depth = s.depth.max(h - tip.z);
+                s.depth = s.depth.max(depth.depth(ix, iy, h, tip.z));
             }
         }
         found
@@ -1206,10 +1270,19 @@ impl Recorder {
 /// footprint stands above it. The first cell found so says it, with how
 /// deep the material stands there; how deep it stands round the tool is the
 /// side's to say.
-fn end(field: &HeightMap, tip: DVec3, radius: f64, down: f64) -> Option<Sample> {
+fn end<D: Depth>(
+    field: &HeightMap,
+    depth: D,
+    tip: DVec3,
+    radius: f64,
+    down: f64,
+) -> Option<Sample> {
     let (pitch, origin) = (field.pitch(), field.origin());
     let above = tip.z + IN_MATERIAL;
-    for Row { across, start, .. } in rows_under(field, tip, radius) {
+    for Row {
+        across, start, iy, ..
+    } in rows_under(field, tip, radius)
+    {
         let w = across.max(0.0).sqrt();
         let cols = cells_across(tip.x - w, tip.x + w, origin.x, pitch, field.nx());
         let cells = field
@@ -1217,10 +1290,10 @@ fn end(field: &HeightMap, tip: DVec3, radius: f64, down: f64) -> Option<Sample> 
             .get(start + *cols.start() as usize..=start + *cols.end() as usize)
             .unwrap_or_default();
         // A cell with nothing set (NaN) compares false: no material.
-        if let Some(&h) = cells.iter().find(|&&h| f64::from(h) > above) {
+        if let Some((k, &h)) = (0_u32..).zip(cells).find(|&(_, &h)| f64::from(h) > above) {
             return Some(Sample {
                 lead: down,
-                depth: f64::from(h) - tip.z,
+                depth: depth.depth(cols.start() + k, iy, f64::from(h), tip.z),
                 arc: 0.0,
                 across: 0.0,
                 side: 2,
@@ -1234,6 +1307,20 @@ fn end(field: &HeightMap, tip: DVec3, radius: f64, down: f64) -> Option<Sample> 
 /// The cell nearest `at`, in cells from the field's origin, where there is
 /// one and it is set: its centre, and its material.
 pub(super) fn nearest_cell(field: &HeightMap, at: DVec2) -> Option<(DVec2, f64)> {
+    let (ix, iy) = nearest_index(field, at)?;
+    cell_at(field, ix, iy)
+}
+
+/// Cell `(ix, iy)` of `field`, where it is set: its centre, and its
+/// material.
+fn cell_at(field: &HeightMap, ix: u32, iy: u32) -> Option<(DVec2, f64)> {
+    let centre = field.origin() + DVec2::new(f64::from(ix), f64::from(iy)) * field.pitch();
+    Some((centre, field.get(ix, iy)?))
+}
+
+/// The cell nearest `at`, in cells from the field's origin, where there is
+/// one.
+fn nearest_index(field: &HeightMap, at: DVec2) -> Option<(u32, u32)> {
     // Half a cell on and cut to a whole number: rounded to the nearest, as
     // the cut of a number at or above nothing is its floor. Read for every
     // place round the side of every sample, so not `round`, which on the
@@ -1244,19 +1331,19 @@ pub(super) fn nearest_cell(field: &HeightMap, at: DVec2) -> Option<(DVec2, f64)>
     }
     // Inside the grid, so the narrowing is exact.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let (ix, iy) = (fx as u32, fy as u32);
-    let centre = field.origin() + DVec2::new(f64::from(ix), f64::from(iy)) * field.pitch();
-    Some((centre, field.get(ix, iy)?))
+    let at = (fx as u32, fy as u32);
+    Some(at)
 }
 
 /// A row of cells under the tool: how far its centres are from the tip
 /// across, `dy`; `r² − dy²` there, the square of half the footprint's width
-/// along it, negative only by rounding past the rim; and where it starts in
-/// the field's data.
+/// along it, negative only by rounding past the rim; where it starts in the
+/// field's data; and which row it is.
 struct Row {
     dy: f64,
     across: f64,
     start: usize,
+    iy: u32,
 }
 
 /// The rows of `field` whose centres lie within `radius` of `tip` across,
@@ -1270,6 +1357,7 @@ fn rows_under(field: &HeightMap, tip: DVec3, radius: f64) -> impl Iterator<Item 
             dy,
             across: radius * radius - dy * dy,
             start: iy as usize * nx,
+            iy,
         }
     })
 }
