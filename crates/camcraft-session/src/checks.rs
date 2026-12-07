@@ -1414,7 +1414,11 @@ fn fixtures_left(op: &OperationResult) -> Option<Finding> {
     let round = op.fixtures.iter().filter(|l| l.went_round).count();
     let mut what = Vec::new();
     if round > 0 {
-        what.push(format!("went round {round} of them"));
+        what.push(match (round, op.fixtures.len()) {
+            (1, 1) => "went round it".to_string(),
+            (r, n) if r == n => "went round them".to_string(),
+            (r, _) => format!("went round {r} of them"),
+        });
     }
     if left_out > 0.0 {
         what.push(format!("left out {left_out:.1} mm of passes"));
