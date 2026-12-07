@@ -71,7 +71,7 @@ use crate::strategy::slope::steep_ground;
 use crate::strategy::slot::{Slot, SlotReport};
 use crate::strategy::spiral_3d::{Spiral3dParams, spiral_3d_finish};
 use crate::strategy::trace::{Beside, TraceReport};
-use crate::strategy::waterline::{WaterlineParams, waterline};
+use crate::strategy::waterline::{WallFinishing, WaterlineParams, finished_waterline, waterline};
 
 mod clearing;
 mod curves;

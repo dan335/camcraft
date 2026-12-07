@@ -178,7 +178,7 @@ topics! {
         "About how far apart tabs are round each loop. There are always at least two to a loop.",
         Figure::Tab(Tab::Spacing);
     FINISHING: "Finishing passes",
-        "Passes round the pocket's walls with the side of the tool, once each level is cleared. The clearing stops short of the walls to leave them their stepovers.";
+        "Passes along the walls with the side of the tool at each level, each a stepover nearer, the last at them. A pocket's clearing stops short to leave them room.";
     FINISHING_PASSES: "Passes",
         "How many finishing passes, each a stepover nearer the wall, the last at it.";
     FINISHING_STEPOVER: "Stepover",

@@ -42,7 +42,8 @@ pub(crate) struct Emit {
     pub(crate) path: Toolpath,
     /// Where the last pass left the tool, seen from above.
     pub(crate) at: Option<DVec2>,
-    feed: f64,
+    /// The feed its passes are cut at.
+    pub(crate) feed: f64,
     /// Passes written.
     pub(crate) passes: u64,
     /// Ramping down along a closed ring from the closed ring above it, as

@@ -787,7 +787,8 @@ fn smoothing(ui: &mut egui::Ui, d: &mut Defaults<Operation>, m: Measure, passes:
     });
 }
 
-/// A pocket's finishing passes along its walls, off until asked for: how many,
+/// Finishing passes along the walls, a pocket's, a profile's or contour's,
+/// off until asked for: how many,
 /// how far apart, how fast the last goes, and whether it goes twice; a
 /// `bore`'s, how far in from the wall its one is. A value left out is the
 /// default, and says what it comes to.
