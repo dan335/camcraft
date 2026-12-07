@@ -195,7 +195,7 @@ fn a_hole_opens_where_its_wall_ends_and_opens() {
     };
     let got = holes(&[top.clone(), low], fit, ends, 0.01).unwrap();
     assert_eq!((got[0].bottom, got[0].through), (0.0, true));
-    let alone = holes(&[top.clone()], fit, ends, 0.01).unwrap();
+    let alone = holes(std::slice::from_ref(&top), fit, ends, 0.01).unwrap();
     assert_eq!((alone[0].bottom, alone[0].through), (0.0, true));
     let blind = holes(&[top], fit, |_| (4.0, false), 0.01).unwrap();
     assert!(!blind[0].through);

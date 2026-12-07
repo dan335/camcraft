@@ -525,7 +525,7 @@ impl WorkedOut {
     fn from(&self, tool: &ToolSpec, machine: Option<&str>) -> String {
         let d = tool.diameter;
         if let Some(drill) = &self.drill {
-            return self.from_drill(drill, d, machine);
+            return self.drill_comment(drill, d, machine);
         }
         let mut out = Vec::new();
         let flutes = if self.flutes == 1 {
@@ -644,7 +644,7 @@ impl WorkedOut {
     }
 
     /// What a worked-out drill's preset was worked out from.
-    fn from_drill(&self, drill: &DrillFeed, d: f64, machine: Option<&str>) -> String {
+    fn drill_comment(&self, drill: &DrillFeed, d: f64, machine: Option<&str>) -> String {
         let mut out = Vec::new();
         let on = match (machine, self.spindle) {
             (None, _) | (_, Spindle::NoMachine) => {
