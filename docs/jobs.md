@@ -725,6 +725,48 @@ pitch_diameter_offset = 0.4
 selection = { faces = [{ model = "part", index = 12, at = [-47.0, 35.0, 10.0] }] }
 ```
 
+**Drilling** (`"drill"`) drills each hole picked by its round top rim
+straight down to its bottom, where its round wall ends, or to a picked bottom
+rim or a Bottom height. Its keys
+([decision 0083](decisions/0083-metals.md), stage 7, for the last four):
+
+- `peck`: how deep each peck goes, backing out of the hole between them to
+  clear its chips. Left out, each hole is drilled in one go.
+- `peck_by_depth` (off): each hole pecked as its depth needs, in drill
+  diameters: in one go to 3, with pecks that back off 0.5 mm to break the
+  chip and stay in the hole to 5, and with pecks out of the hole past that.
+  A peck is `peck` deep where given, and one diameter of the drill where not.
+  A new drilling in a metal stock has it on.
+- `break_through`: a hole through the part (its wall ends at a face looking
+  down) is drilled past its far face by the drill's point,
+  `(d / 2) / tan(point / 2)`, 1.80 mm for a 6 mm drill at 118°, and this many
+  millimetres more, so its whole diameter comes out. Left out, a hole through
+  is drilled to its far face, as before. A new drilling has it at 1 mm. Where
+  a drill so goes below the stock's bottom, the run says how far, as a
+  warning: stand the stock on a spoilboard or on parallels clear of the
+  holes.
+- `spot` (millimetres): only spot each hole, down until the drill's point is
+  this wide at the hole's top, `(spot / 2) / tan(point / 2)` deep, to start a
+  drill true; wider than the hole it chamfers it, which the checks find cut
+  into the part unless the model has the chamfer. Its tool must be
+  a drill no narrower than the spot. Left out, the hole is drilled.
+- `dwell` (seconds): pause at the bottom of each hole. Posted as the drill's
+  moves, a `G4` after the move to each bottom, written as the profile's
+  control reads it (Masso in whole milliseconds, the rest in seconds); with
+  canned cycles, `G82`, unless the holes are pecked too, which no cycle
+  does, when they are posted as moves.
+
+```toml
+[[setup.operation]]
+name = "holes"
+strategy = "drill"
+tool = "drill-6"
+peck_by_depth = true
+break_through = 1.0
+dwell = 0.5
+selection = { edges = [{ model = "plate", index = 0, at = [-23.0, 35.0, 20.0] }] }
+```
+
 **Slot** ([decision 0023](decisions/0023-slot-and-trace.md)) mills slots
 along their middles. A slot is picked by the edges
 round its floor (`selection.edges`; the app takes the whole loop at a click),
@@ -2814,7 +2856,9 @@ camcraft that posted it), word
 formats, units (`units = "inch"` writes `G20` and converts every length and
 feed, as `masso-inch` does), line numbers, and whether drilling is posted as
 canned cycles (`drill_cycles`, off in
-every built-in profile until cycles have been dry-run on the machine). Golden files
+every built-in profile until cycles have been dry-run on the machine), and
+whether its control reads a dwell's `P` as whole milliseconds
+(`dwell_in_milliseconds`, on in the two Masso profiles; off, seconds). Golden files
 in `crates/camcraft-post/tests/golden/` hold the output.
 
 Every built-in profile's program begins with its name and, on the second line,

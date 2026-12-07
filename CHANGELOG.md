@@ -26,6 +26,24 @@ the same notes at more length.
   and inch, after the router bits, which keep their numbers and figures.
 - **A tool can say its coating** (*Coating* on the tool editor's General
   tab), for your records; nothing sets a speed or feed from it.
+- **Drilling in metal.** A drill with no preset for the stock's metal gets
+  one worked out by the revolution, as drill makers chart it, and held to
+  half the spindle's torque: on the MR-1 a 6 mm HSS drill in mild steel
+  turns at 806 rev/min and feeds 0.113 mm a turn, 91 mm/min. The Tool tab
+  and the tool editor show a drill's feed a revolution beside its feed down.
+- **Holes pecked by their depth** (*Pecks by depth*): in one go to three
+  drill diameters, with short pecks that break the chip to five, out of the
+  hole past that. A new drilling in metal has it on.
+- **Holes through are drilled through** (*Break through*): past the far face
+  by the drill's point and 1 mm, so the whole diameter comes out; on in a
+  new drilling. Where that goes below the stock, the run says so.
+- **Spotting** (*Spot*): a drilling can only spot its holes, to a width at
+  the top. The System library gains eight spot drills, 90° and 120°, HSS
+  and carbide; its drills now start at a drill's speed.
+- **A dwell is a pause in every program.** A drilling's *Dwell* was posted
+  only by a drilling cycle, which every built-in post has off, so it was
+  lost; it is now a `G4` at each hole's bottom. Masso's posts write a dwell
+  in milliseconds, as Masso reads it, in `G4` and in `G82`.
 
 ## 0.18.0 — 2026-12-07
 
