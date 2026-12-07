@@ -34,9 +34,12 @@ pub fn machine_select(
     offered: &Libraries<'_>,
 ) -> Option<MachineChoice> {
     let mut chosen = None;
-    egui::ComboBox::from_id_salt("machine")
+    let r = egui::ComboBox::from_id_salt("machine")
         .selected_text(current)
         .width(220.0)
+        // A long name is cut short, not let widen the panel: the whole of it
+        // on hover.
+        .truncate()
         // Tall enough for every heading and machine: a person has few.
         .height(480.0)
         .show_ui(ui, |ui| {
@@ -74,6 +77,18 @@ pub fn machine_select(
                 }
             }
         });
+    // Cut short, its whole name on hover.
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let wide = ui.ctx().fonts_mut(|f| {
+        f.layout_no_wrap(current.to_string(), font, egui::Color32::WHITE)
+            .size()
+            .x
+    });
+    if wide
+        > r.response.rect.width() - ui.spacing().icon_width - 2.0 * ui.spacing().button_padding.x
+    {
+        r.response.on_hover_text(current);
+    }
     chosen
 }
 

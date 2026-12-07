@@ -301,36 +301,49 @@ the tools in it.
   its panel, or says that none does, with a link to Outputs; and, where it is
   cut on more than one machine, which machine's run the view shows.
 - **NC program**: everything of one machine
-  ([decision 0075](decisions/0075-nc-programs.md)). Its name; where it stands,
-  with **Post**, which writes its programs into its folder and is greyed
-  with the reason under the pointer where it cannot (a setup not generated
+  ([decision 0075](decisions/0075-nc-programs.md)), read top to bottom as
+  what it writes, for which machine, where, and whether that is current.
+  Its name. Then where it stands, a dot and a sentence saying why where the
+  app knows (not output yet; up to date; out of date, and what changed;
+  not known yet, and what it waits for), with **Post**, which writes its
+  programs into its folder, and **Show in folder**; where Post cannot write
+  them, it is greyed and the reason is said under it (a setup not generated
   for its machine, or out of date; a job not saved, whose folder is found
-  from it), and **Show in folder**. Then its *Machine*, whose spindle nose
-  holds a tool without a holder of its own and whose post its programs are
-  written with ([decision 0081](decisions/0081-the-post-is-the-machines.md)):
-  its list has, under a heading each, the job's own machines, the person's
-  machine library and the System machines; one from the library or the System
-  ones is put into the job when chosen, and the job's copy follows it from
-  then on, as a tool's does (see [Machine library](#machine-library)); an NC
-  program always has one. Its *Post*, the machine's, is shown beside it, and
-  changed on the machine, in the machine library; its *Folder*, beside the job file
-  unless **Choose…** puts it elsewhere; its *Programs*, one for each setup
-  (every operation in one file with the tool changed inside it) or one for
-  each operation; and *Post automatically*. Under them, each setup of the job,
-  ticked where it writes it, with the *Work offset* it is cut at on this
-  machine, its *File name* (letters, digits, `-` and `_`; left empty, the
-  setup's own name) and its *Operations*: *All*, those added later too, or
-  ticked one by one. A job made new in the app has one machine, *My
-  machine*, which says nothing but that it posts for Masso, and one NC
-  program on it, `masso`, one program for each setup, beside the job; an NC
-  program added is put on the machine of the job's first, or, in a job with
-  none, on a new *My machine*, and named after its post. A setup added is
-  ticked in every NC program that writes every other setup, and in none else.
-  The machine is chosen here, not edited: under the rows, a line says whether
-  it follows the machine library's, with **Show in machine library**, where
-  it is edited, how it moves too; or, for a machine of the job's own or one no
-  longer in the library, **Add to machine library**, after which the job's
-  copy follows it ([decision 0077](decisions/0077-jobs-follow-their-libraries.md)).
+  from it). Under that three cards:
+  - *Machine*: the *Machine*, whose spindle nose holds a tool without a
+    holder of its own and whose post its programs are written with
+    ([decision 0081](decisions/0081-the-post-is-the-machines.md)); its list
+    has, under a heading each, the job's own machines, the person's machine
+    library and the System machines; one from the library or the System ones
+    is put into the job when chosen, and the job's copy follows it from then
+    on, as a tool's does (see [Machine library](#machine-library)); an NC
+    program always has one, and a long name is cut short, whole on hover.
+    Its *Post processor*, the machine's, is shown read-only, set on the
+    machine in the machine library. The machine is chosen here, not edited:
+    under them a line says whether it follows the machine library's, with
+    **Show in machine library**, where it is edited, its post processor and
+    how it moves too; or, for a machine of the job's own or one no longer in
+    the library, **Add to machine library**, after which the job's copy
+    follows it ([decision 0077](decisions/0077-jobs-follow-their-libraries.md)).
+  - *Files*: the *Folder*, beside the job file unless **Choose…** puts it
+    elsewhere, shown cut in the middle where it is long, whole on hover, with
+    **Beside the job** to put it back; its *Programs*, one for each setup
+    (every operation in one file with the tool changed inside it) or one for
+    each operation; *Writes*, the names of the files Post writes, named as
+    posting names them, the first four and how many more; and *Post
+    automatically*.
+  - *Setups*: each setup of the job, ticked where it writes it, and under a
+    ticked one the *Work offset* it is cut at on this machine, its *File
+    name* (letters, digits, `-` and `_`; left empty, the setup's own name)
+    and its *Operations*: *All*, those added later too, with **Choose…** to
+    tick them one by one, the list shown wherever not all are written.
+
+  A job made new in the app has one machine, *My machine*, which says
+  nothing but that it posts for Masso, and one NC program on it, `masso`,
+  one program for each setup, beside the job; an NC program added is put on
+  the machine of the job's first, or, in a job with none, on a new *My
+  machine*, and named after its post. A setup added is ticked in every NC
+  program that writes every other setup, and in none else.
 - **Operation**, on tabs: *Tool* (the tool and its feeds and speeds), *Geometry*
   (the machining boundary: the stock, the part's bounding box or silhouette,
   or picked faces and edges; *Tool position* against it; an additional
