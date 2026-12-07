@@ -556,9 +556,7 @@ mod tests {
             "{line}"
         );
         let worked = Worked::of(&op, 0, None, &steel);
-        let Some(Ok(chips)) = &worked.chips else {
-            panic!("{:?}", worked.chips)
-        };
+        let chips = worked.chips.as_ref().unwrap().as_ref().unwrap();
         assert_eq!(
             chips.window,
             Window::for_bit(MaterialKind::Steel, None, None, 6.0).unwrap()
@@ -566,9 +564,7 @@ mod tests {
         // The same pass held to hardwood's window is all under it; to
         // steel's, whose least is far thinner, less of it.
         let wood = Worked::of(&op, 0, None, &Stock::default());
-        let Some(Ok(wood)) = &wood.chips else {
-            panic!()
-        };
+        let wood = wood.chips.as_ref().unwrap().as_ref().unwrap();
         assert!(chips.seconds.share(State::Below) < wood.seconds.share(State::Below));
         // Its grade and its tool said, the line says them.
         let tool_steel = Stock {

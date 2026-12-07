@@ -1495,6 +1495,16 @@ fn the_metal_table_is_the_decisions() {
     assert_eq!(rows_of(brass.hss.sources), [brass_guide]);
 }
 
+/// A metal's window expected at the charts' diameters: its kind, grade and
+/// tool's material, and the least and most at 1/8, 1/4, 3/8 and 1/2 in.
+type Expected = (
+    MaterialKind,
+    Option<Grade>,
+    Option<ToolMaterial>,
+    [f64; 4],
+    [f64; 4],
+);
+
 /// A metal's window at the diameters its sources give: from the thinnest
 /// chip any of them gives there, no thinner than an edge cuts, to the
 /// thickest any gives, each thinned where its source cuts narrower than half
@@ -1513,7 +1523,7 @@ fn metal_windows_at_the_charts_diameters() {
     let (carbide, hss) = (Some(ToolMaterial::Carbide), Some(ToolMaterial::Hss));
     let one_source = [EDGE; 4];
     // (kind, grade, tool, least and most at 1/8, 1/4, 3/8 and 1/2 in)
-    let windows: [(MaterialKind, Option<Grade>, _, [f64; 4], [f64; 4]); 11] = [
+    let windows: [Expected; 11] = [
         (
             steel,
             Some(Grade::Mild),
