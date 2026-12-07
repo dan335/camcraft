@@ -600,8 +600,11 @@ has a fixture no program moves.
   in the order facing sweeps, cuts full width where the rows before it were
   cut short, 1.9 mm deep, over the clamp's width and its clearance and the
   tool either side (about 28 mm of a 122 mm row); no other operation cut
-  full width that it did not without the fixtures. A facing's depth is
-  small, and CC239 did not note it. Sweeping towards a fixture rather than
+  full width that it did not without the fixtures. CC239 did not note it,
+  and that is its rule working as meant, not a gap: CC239 notes a
+  full-width cut deeper than half the bit's diameter (`SLOT_DEPTH`, 3 mm
+  for this 6 mm bit), where chips have no way out but up, and 1.9 mm is
+  not. The note is unchanged. Sweeping towards a fixture rather than
   past it would avoid it on the side it approaches, and leaving the strip
   behind a fixture uncut would avoid it everywhere, at the cost of material
   left; neither is built, and the owner may choose.
