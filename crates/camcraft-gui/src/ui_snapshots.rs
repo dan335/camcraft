@@ -1753,7 +1753,7 @@ fn machine_library() {
             HolderSegment::cylinder(70.0, 110.0),
         ],
         motion: Some(camcraft_session::motion_kinds()[1].motion),
-        fastest_feed: None,
+        ..Machine::default()
     };
     manager.show_for_snapshot("my router", router);
     let mut manager = shoot_tabs(

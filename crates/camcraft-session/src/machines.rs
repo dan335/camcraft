@@ -56,6 +56,7 @@ fn spindles() -> Vec<(&'static str, Machine)> {
                 // A spindle, not a machine: how it moves is the machine's.
                 motion: None,
                 fastest_feed: None,
+                ..Machine::default()
             },
         ),
         ("ISO20 ATC spindle", atc("ISO20")),
@@ -121,6 +122,7 @@ fn iso30_4hp() -> Machine {
         // A spindle, not a machine: how it moves is the machine's.
         motion: None,
         fastest_feed: None,
+        ..Machine::default()
     }
 }
 
@@ -135,6 +137,7 @@ fn atc(spindle: &str) -> Machine {
         nose: Vec::new(),
         motion: None,
         fastest_feed: None,
+        ..Machine::default()
     }
 }
 

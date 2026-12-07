@@ -231,6 +231,14 @@ mod tests {
                 junction_deviation: 0.02,
             }),
             fastest_feed: None,
+            // Its spindle's figures, kept and read back as the rest are.
+            min_rpm: Some(6000),
+            max_rpm: Some(24000),
+            power: Some(2.2),
+            rated_rpm: None,
+            reverses: Some(false),
+            coolant: Some(Vec::new()),
+            rough_conventional: false,
         }
     }
 
