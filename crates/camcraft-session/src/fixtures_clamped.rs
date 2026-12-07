@@ -109,7 +109,7 @@ fn finding<'a>(ran: &'a Ran, code: &str) -> Option<&'a Finding> {
 /// Every check passed, and CC117 was asked and passed.
 fn passed_clear(ran: &Ran) {
     assert!(ran.checks.passed(), "{:?}", ran.checks.failure_lines());
-    let kept = finding(ran, "CC117").expect("CC117 asked");
+    let kept = finding(ran, "CC117").unwrap();
     assert_eq!(kept.level, Level::Pass, "{kept:?}");
 }
 
@@ -138,7 +138,7 @@ fn the_hole_under_the_clamp_is_not_drilled() {
     assert!(p.iter().any(|q| near(q, 35.0)) && p.iter().any(|q| near(q, 15.0)));
     assert!(!w.iter().any(|q| near(q, 35.0)), "{w:?}");
     assert!(w.iter().any(|q| near(q, 15.0)), "{w:?}");
-    let note = finding(&with, "CC249").expect("CC249");
+    let note = finding(&with, "CC249").unwrap();
     assert_eq!(note.level, Level::Note);
     assert!(note.message.contains("'strap clamp'"), "{note:?}");
     assert!(
@@ -202,7 +202,7 @@ fn a_profile_a_clamp_stands_on_is_cut_short_of_it() {
             assert!(off(p, &cp) < 1e-6, "{p}: off the profile's passes");
         }
     }
-    let note = finding(&with, "CC249").expect("CC249");
+    let note = finding(&with, "CC249").unwrap();
     assert!(note.message.contains("left out"), "{note:?}");
     assert!(note.detail.contains("'strap clamp': left out"), "{note:?}");
     assert!(note.detail.contains("'screw': left out"), "{note:?}");

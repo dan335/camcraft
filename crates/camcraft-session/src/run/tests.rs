@@ -971,7 +971,9 @@ impl Read {
 /// or down is raised, or added, to the height every fixture's top and
 /// clearance asks, and nothing else is changed, its cuts and every other
 /// line the same (decision 0080). With the clamp stood where the facing
-/// passes go, CC117 fails it and it is not posted.
+/// passes go, the facing leaves out what of its passes would come within
+/// its clearance: CC117 passes, CC249 says what the clamp made it leave,
+/// and the setup is posted.
 #[test]
 fn fixtures_clear_of_the_moves_change_only_where_it_comes_and_goes() {
     use crate::{load_models, models_of};
@@ -1102,22 +1104,24 @@ model = "jig"
         b.heights
     );
 
-    // The clamp's middle 5 mm off the side, where the passes go: CC117
-    // fails it, and the setup is refused.
+    // The clamp's middle 5 mm off the side, where the passes go: the
+    // facing is cut short of it, CC117 passes, CC249 names the clamp, and
+    // the setup is posted.
     let (ran, in_the_way) = posted(&job(5.0));
-    let cc117: Vec<_> = ran
-        .checks
-        .failures()
-        .filter(|(_, f)| f.code == "CC117")
-        .collect();
-    assert_eq!(cc117.len(), 1, "{:?}", ran.checks);
-    assert!(
-        cc117[0].1.message.contains("'clamp'"),
-        "{}",
-        cc117[0].1.message
-    );
-    let refused: Vec<_> = in_the_way.refused.iter().map(|(s, _)| s.as_str()).collect();
-    assert_eq!(refused, ["top"]);
+    let failed: Vec<_> = ran.checks.failures().collect();
+    assert!(failed.is_empty(), "{failed:?}");
+    let found = |code: &str| {
+        ran.checks
+            .groups
+            .iter()
+            .flat_map(|g| &g.findings)
+            .find(|f| f.code == code)
+            .cloned()
+    };
+    assert_eq!(found("CC117").map(|f| f.level), Some(checks::Level::Pass));
+    let left = found("CC249").unwrap();
+    assert!(left.message.contains("'clamp'"), "{}", left.message);
+    assert!(in_the_way.refused.is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
