@@ -54,9 +54,9 @@ topics! {
     READ_MATERIAL: "Material",
         "What the stock is made of, whose window the chip is held to; hardwood where the stock does not say. Set on the stock.";
     READ_POWER: "Power",
-        "In a metal, the most power this move asks of the spindle, its torque, and that torque's share of what the spindle has at its speed where the machine says its power: from the mean chip over the arc and the metal's cutting force.";
+        "In a metal, the most power this move asks of the spindle, its torque, and its share of the torque the spindle has at its speed, where the machine says.";
     READ_BEND: "Bend",
-        "In a metal, how far this move bends the tool at its tip: the mean force at its edge on a cantilever of its stick-out, its fluted part a thinner rod. Straight down, nothing pushes it sideways.";
+        "In a metal, how far this move bends the tool at its tip, pushed by the mean force at its edge and held at its stick-out. Straight down bends nothing.";
     READ_TOOL: "Tool",
         "The operation's tool, by its name in the job, and how wide it is.";
     READ_POSITION: "Tool at",
@@ -78,7 +78,7 @@ topics! {
     AN_CHIPS: "Chips",
         "How the time cutting splits between a chip thinner than its bit's window, in it and thicker, each bit against its own; and the largest chip.";
     AN_POWER: "Power",
-        "In a metal, the most power the operations read ask of the spindle, its torque and its share of what the spindle has; how long they ask more; and the most they bend their tools at the tip, against camcraft's limit.";
+        "In a metal, the most power asked of the spindle, its torque and its share of the spindle's; how long it asks more; and the most a tool bends, against its limit.";
     AN_DEEPEST: "Deepest",
         "The deepest the material the tool cuts stood over its tip, and how far it cuts its full width, where chips have only the flutes to leave by.";
     AN_ENTRIES: "Entries",
@@ -94,7 +94,7 @@ topics! {
     GRAPH_WIDTH: "Width of cut",
         "How wide a share of the bit its side cuts: all of it in a slot.";
     GRAPH_POWER: "Power",
-        "In a metal, the power each move asks of the spindle. The dashed line is what the spindle has at the operation's speed, where the machine says its power.";
+        "In a metal, the power each move asks of the spindle. Dashed, what the spindle has at the operation's speed, where the machine says its power.";
     GRAPH_REMOVAL: "Removal",
         "How much material the simulation takes a minute, over a quarter of a second of cutting at least, as one move of a moment cannot say it.";
     GRAPH_HEIGHT: "Height",
