@@ -1887,7 +1887,7 @@ fn results_know_when_they_are_out_of_date() {
     let files = doc.job.outputs[0].files;
     doc.job.outputs[0].files = match files {
         Files::PerSetup => Files::PerOperation,
-        Files::PerOperation => Files::PerSetup,
+        Files::PerOperation | Files::PerTool => Files::PerSetup,
     };
     assert!(same(&doc));
     doc.job.outputs[0].setups[0].wcs = 54;

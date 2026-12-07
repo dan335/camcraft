@@ -9,11 +9,11 @@ topics! {
     POST_PROCESSOR: "Post processor",
         "The controller its programs are written for. It is the machine's: change it on the machine, in the machine library.";
     FILES_CARD: "Files",
-        "What Post writes, and where: the folder, one file for each setup or each operation, and the names they get.";
+        "What Post writes, and where: the folder, one file for each setup, each operation or each tool, and the names they get.";
     FOLDER: "Folder",
         "Where its programs are written: beside the job file unless Choose… puts them elsewhere.";
     FILES: "Programs",
-        "One file for each setup, every operation in it with the tools changed inside it, or one file for each operation.";
+        "One file for each setup, every operation in it with the tools changed inside it; one file for each operation; or one file for each tool, for a machine with no tool changer whose tools are changed and zeroed by hand between programs: a file for each run of operations with one tool, in the setup's order, numbered in the order they are cut.";
     WRITES: "Writes",
         "The files Post writes into the folder, named as they will be. An operation turned off, or that cuts nothing, writes none.";
     AUTO: "Post automatically",
