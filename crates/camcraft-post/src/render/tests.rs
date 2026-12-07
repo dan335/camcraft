@@ -304,7 +304,8 @@ fn cycles_render() {
 }
 
 /// A dwell is written in seconds to the millisecond, not to the feed's
-/// places: a quarter second is not a fifth.
+/// places: a quarter second is not a fifth; and in whole milliseconds on a
+/// control that reads them so, as Masso does.
 #[test]
 fn a_dwell_is_to_the_millisecond() {
     let ops = vec![
@@ -325,7 +326,28 @@ fn a_dwell_is_to_the_millisecond() {
     let mut p = Profile::builtin("masso").unwrap().unwrap();
     p.drill_cycles = true;
     let (g, _) = render(&ops, &p, "t", BUILD);
+    assert!(g.contains(" P250 F200."), "{g}");
+    p.dwell_in_milliseconds = false;
+    let (g, _) = render(&ops, &p, "t", BUILD);
     assert!(g.contains(" P0.25 F200."), "{g}");
+}
+
+/// Masso reads a dwell in milliseconds, a whole number; every other
+/// built-in profile's control in seconds.
+#[test]
+fn a_dwell_in_each_controls_units() {
+    for name in Profile::builtin_names() {
+        let p = Profile::builtin(name).unwrap().unwrap();
+        let masso = name.starts_with("masso");
+        assert_eq!(p.dwell_in_milliseconds, masso, "{name}");
+        if masso {
+            assert_eq!(p.seconds(0.5), "500", "{name}");
+            assert_eq!(p.seconds(1.2346), "1235", "{name}");
+        } else {
+            assert_eq!(p.seconds(0.5).parse::<f64>().unwrap(), 0.5, "{name}");
+            assert_eq!(p.seconds(1.2346).parse::<f64>().unwrap(), 1.235, "{name}");
+        }
+    }
 }
 
 /// After a rapid to `from`, each arc, or a straight feed where there is none,
