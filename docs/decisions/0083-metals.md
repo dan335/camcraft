@@ -578,7 +578,7 @@ whether its first machine says `rough_conventional`), and in a metal
 - **Entry**: a helix where the strategy offers one, else a ramp where it
   offers one, else as it was; the ramp angle the lesser of its own (2°) and
   the metal's (3° steel, 10° aluminium and brass), so no new operation's
-  changes today.
+  angle changes today.
 - **Stock to leave**: 0.2 mm each way on an operation that leaves any by
   default (the roughing ones); a preset's own still wins.
 - **Conventional roughing**, on a machine that says to rough so, for an
@@ -608,8 +608,9 @@ the metal's, and a new operation's panel says its defaults are the metal's.
   changed.
 - *Face*: starts outside the stock and goes in from the side. Its direction
   is made conventional, as above.
-- *2D profile*, not yet offered: helix in a metal; where no helix fits beside the ring it goes straight down, which
-  CC120 catches for a tool that says it cannot.
+- *2D profile*, not yet offered: helix in a metal; where no helix fits
+  beside the ring it goes straight down, which CC120 catches for a tool
+  that says it cannot.
 
 No entry was added to an operation: where a path goes straight down into
 material, CC120 says so, for a tool that cannot take it.
