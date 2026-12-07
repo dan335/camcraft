@@ -113,6 +113,41 @@ fn both_sides_of_the_two_sided_job_are_drawn() {
     assert!(below == picture(&job, &under, &dir, "below-one.png", "1"));
 }
 
+/// How many pixels of a PNG are the fixtures' violet: blue the most, red
+/// over green.
+fn violet(bytes: &[u8]) -> usize {
+    let decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+    let mut reader = decoder.read_info().unwrap();
+    let mut buf = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut buf).unwrap();
+    buf[..info.buffer_size()]
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .filter(|[r, g, b]| b > r && r > g && *b > 100 && r - g > 20)
+        .count()
+}
+
+/// The clamped job's setup, drawn from above, shows its fixtures when
+/// nothing is asked, as the setup has some, and not when only the stock and
+/// the paths are asked for.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn the_clamped_jobs_fixtures_are_drawn_unless_left_out() {
+    let dir = scratch("picture_clamped");
+    let job = repo("fixtures/jobs/clamped.camcraft");
+    let shown = picture(&job, &["--view", "top"], &dir, "shown.png", "8");
+    drawn(&shown, "clamped");
+    let left = ["--view", "top", "--show", "stock,paths"];
+    let without = picture(&job, &left, &dir, "without.png", "8");
+    let (with, none) = (violet(&shown), violet(&without));
+    assert!(with > 5000, "{with} pixels of the fixtures");
+    assert!(
+        none < with / 50,
+        "{none} pixels of violet with no fixtures shown"
+    );
+}
+
 /// A setup or an operation the job does not have is refused, naming those
 /// it has; so is a view from below that is not from above or the corner.
 #[test]

@@ -222,7 +222,7 @@ pub fn pocket_clearing(
         .map(|(i, (z, forbidden))| {
             let mut reachable = area.difference(&forbidden)?;
             if let Some(kept) = fixtures.as_ref().and_then(|f| f.get(i)) {
-                reachable = crate::strategy::reach::outside(&reachable, kept)?;
+                reachable = kept.outside(&reachable)?;
             }
             // The part and the stock left on it, and the tolerance a wall is
             // left to: where the tool's centre may not go, less the real

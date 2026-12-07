@@ -127,7 +127,8 @@ pub use gouge::{Gouges, Incursion, gouges};
 pub use meant::{Declared, MeantPart, declared};
 pub use operation::{Planned, grain_shapes, machine_shapes, reaches_passes, reaches_paths};
 pub use result::{
-    Contact, Kept, Left, Made, OperationResult, Plan, Progress, SetupResult, Stage, StrategyDetail,
+    Contact, Kept, Left, LeftBy, Made, OperationResult, Plan, Progress, SetupResult, Skipped,
+    Stage, StrategyDetail,
 };
 pub(crate) use start::StartKey;
 
@@ -629,6 +630,9 @@ impl<'a> Shared<'a> {
             stock_grain: self.grain,
             carried: self.carried,
             fixtures: self.fixtures,
+            went_round: (0..self.fixtures.len())
+                .map(|_| std::sync::atomic::AtomicBool::new(false))
+                .collect(),
         }
     }
 

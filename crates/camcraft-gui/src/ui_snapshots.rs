@@ -3985,9 +3985,11 @@ fn fixtures() {
 
 /// A block's two pockets cleared, a clamp standing over the stock and a screw
 /// beside it, after a run ([decision 0080]). First the clamp over the left
-/// pocket, in the toolpath: the Checks window failing CC117, naming the clamp
-/// and where, the path played back to the move with its mark there, and the
-/// prompt that asks before posting the setup, saying why. Then the clamp
+/// pocket: the pocket goes round it, CC117 passes, and the Checks window
+/// notes, under CC249, that the pockets went round the clamp; then the same
+/// further out, the clamp, the pocket round it and the screw. No ordinary job
+/// fails CC117 now: every operation keeps a fixture's clearance, and every
+/// link and the program's first and last moves rise over it. Then the clamp
 /// between the pockets, clear of them: played back with the toolpaths and
 /// the fixtures, the link from one pocket to the other lifting over it.
 ///
@@ -4065,7 +4067,6 @@ heights = {{ clearance = {{ ref = "stock-top", offset = 6.0 }} }}
             model = model.display().to_string().replace('\\', "/"),
         )
     };
-    let out = dir.join("posted");
     let mut h = harness();
     h.run_steps(2);
     let ctx = h.ctx.clone();
@@ -4082,39 +4083,51 @@ heights = {{ clearance = {{ ref = "stock-top", offset = 6.0 }} }}
         h.state_mut().start_run(&ctx);
         settle(&mut h);
         let ran = h.state().outcome().expect("the run produced a result");
-        let cc117: Vec<String> = ran
-            .checks
-            .groups
-            .iter()
-            .flat_map(|g| g.findings.iter().map(move |f| (g, f)))
-            .filter(|(_, f)| f.code == "CC117")
-            .map(|(g, f)| format!("{}: {:?} {} | {}", g.title, f.level, f.message, f.detail))
-            .collect();
-        println!("{name}: {cc117:#?}");
+        let said = |code: &str| -> Vec<String> {
+            ran.checks
+                .groups
+                .iter()
+                .flat_map(|g| g.findings.iter().map(move |f| (g, f)))
+                .filter(|(_, f)| f.code == code)
+                .map(|(g, f)| format!("{}: {:?} {} | {}", g.title, f.level, f.message, f.detail))
+                .collect()
+        };
+        let (cc117, cc249) = (said("CC117"), said("CC249"));
+        println!("{name}: {cc117:#?} {cc249:#?}");
+        assert!(ran.checks.passed(), "{:?}", ran.checks.failure_lines());
         h.state_mut().playback_for_snapshot(true);
         if name == "in" {
-            // The Checks window, and the path played back to where the tool
-            // first comes within the clamp's clearance.
+            // The Checks window, CC249 noting that the pockets went round
+            // the clamp.
+            assert!(
+                cc249.iter().any(|f| f.contains("'clamp'")),
+                "CC249 names the clamp: {cc249:?}"
+            );
+            // Played to its end, the pocket cut round the clamp; the window
+            // scrolled to its end, where the operation's notes are.
+            h.state_mut().set_view_for_snapshot(0, 1.0, u32::MAX);
             h.state_mut().checks_for_snapshot(true);
-            let op = h.state_mut().go_to_check_for_snapshot("CC117");
-            assert_eq!(op, Some(0), "CC117 fails the pockets");
+            h.state_mut()
+                .focus_for_snapshot(glam::DVec3::new(-20.0, 0.0, 10.0), 70.0);
             h.run_steps(2);
+            h.hover_at(egui::pos2(220.0, 250.0));
+            h.input_mut().events.push(egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, -2000.0),
+                phase: egui::TouchPhase::Move,
+                modifiers: egui::Modifiers::NONE,
+            });
+            h.run_steps(3);
             catch_up(&mut h, 60);
-            shoot(&mut h, "fixtures_cc117");
+            shoot(&mut h, "fixtures_cc249");
             h.state_mut().checks_for_snapshot(false);
-            // Further out: the clamp, the pocket under it and the screw.
+            // Further out: the clamp, the pocket round it and the screw.
+            h.state_mut().set_view_for_snapshot(0, 1.0, u32::MAX);
             h.state_mut()
                 .focus_for_snapshot(glam::DVec3::new(0.0, 0.0, 10.0), 110.0);
             h.run_steps(2);
             catch_up(&mut h, 60);
-            shoot(&mut h, "fixtures_cc117_wide");
-            // Posted: asked first, the setup's failure said.
-            let _ = std::fs::remove_dir_all(&out);
-            h.state_mut().post_for_snapshot(&out);
-            h.run_steps(3);
-            shoot(&mut h, "fixtures_cc117_post");
-            h.key_press(egui::Key::Escape);
-            h.run_steps(2);
+            shoot(&mut h, "fixtures_round_wide");
         } else {
             // Every move shown, the link between the pockets standing over
             // the clamp; then seen lower, from nearer the table.

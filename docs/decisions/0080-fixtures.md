@@ -1,11 +1,12 @@
 # 0080 — Fixtures: the clamps, screws, fences and vises a setup keeps clear of
 
-**Status:** decided with the owner, 2026-12-06; stages 0 to 3 and 6 built
-the same day: the fixture is read, checked and placed in the setup's frame,
-CC117 fails a program that comes within its clearance, the moves between
-cuts keep clear of it, the clearings plan their passes round it, and the
-app lists, places and draws it, while the other operations are not yet
-planned round it (below, "Stages"). No program moves until a job has a fixture. · **Milestone:** after 0.16.1
+**Status:** decided with the owner, 2026-12-06; every stage built the same
+day: the fixture is read, checked and placed in the setup's frame, CC117
+fails a program that comes within its clearance, the moves between cuts
+keep clear of it, the clearings plan their passes round it, every other
+operation leaves out what would come within it and says what it left
+(CC249), and the app lists, places and draws it (below, "Stages"). No
+program moves until a job has a fixture. · **Milestone:** after 0.16.1
 
 ## Question
 
@@ -248,10 +249,10 @@ has a fixture no program moves.
 4. **Clearing goes round.** Built; see below. Adaptive, pocket clearing,
    contour, ramp, flat, 2D pocket and 2D adaptive; judged by pictures and by
    the load beside the island left round a clamp.
-5. **Everything else is cut out, and what was left is said.** The one trim
-   for the remaining strategies; drilling skips; CC249; a held job
-   (`fixtures/jobs/clamped.camcraft`) with a box clamp, a screw and a model
-   fixture, its programs held on Windows and Linux.
+5. **Everything else is cut out, and what was left is said.** Built; see
+   below. The one trim for the remaining strategies; drilling skips; CC249;
+   a held job (`fixtures/jobs/clamped.camcraft`) with a box clamp, a screw
+   and a model fixture, its programs held on Windows and Linux.
 6. **The app.** The panel, the pick, the drawing, the SHOW box, staleness,
    the history, help and `docs/app.md`. Built; see below.
 
@@ -478,6 +479,144 @@ has a fixture no program moves.
 - **Not done.** A fixture's region is held as bands no more than 4096 to a
   piece (`MAX_BANDS`): a large clearance at a fine tolerance could reach it,
   and the run then fails with the profile's error rather than planning.
+
+### Stage 5, as built
+
+- **One trim, beside the faces avoided.** `clear_of_fixtures`
+  (`path/held.rs`) cuts out of a path every stretch where the tool would
+  come within a fixture's clearance, asked with the same `Held` CC117 asks,
+  built with the whole clearance (no tolerance taken off), so a stretch the
+  trim keeps is one CC117 passes. A move `Held::keeps_out` shows clear is
+  kept whole; any other is walked at half the cutter's radius and each step
+  that is neither in at both ends nor shown clear is halved to the job's
+  tolerance, so a stretch kept is shown clear and a stretch cut out is no
+  more than a tolerance longer than it has to be. It shares the pieces'
+  bookkeeping with the trim for faces avoided and the holder (`cut_out`,
+  now over stretches, `cut_out_by`), whose programs do not move: each piece
+  left is open, starts with a link the linker plans, and the ring a fixture
+  cuts once is one piece. It runs in `run/operation.rs` after the strategy
+  and the faces avoided, before the linker; `trims(op)` says which
+  operations. A path no fixture reaches is given back as it was.
+- **The pieces of a pass go on beside a fixture.** Kept in the pass's
+  order, the pieces a fixture cuts a facing's back-and-forth rows into
+  alternate sides of it: each ends at the fixture, and the next starts on
+  its other side, so every piece was a lift over it and an entry into
+  material again. On the clamped job that was 12 entries where the facing
+  without fixtures makes one, each the facing's own ramp, 2° down from the
+  safe distance above the stock to the level 2 mm under its top: 114.6 mm
+  at the ramp feed, half of it in the air. That was all the facing's extra
+  feed (11 ramps more, 1260 mm, less the 248 mm left out, and 2 mm fed up
+  at each lift) and nearly all its extra air (11 × 57.3 mm at 900 mm/min,
+  42 s). So now, within one pass, where a later piece starts within the
+  tool's width of where the last ended, at its height, with the straight
+  between them clear of every fixture, it goes next
+  (`Out::go_on_beside`); else the next in order does. The rows on one side
+  of the clamp are cut one after another, linked at the level along its
+  clearance, then those on its other side. A piece is never taken into
+  another pass, so the passes keep the strategy's order and no level comes
+  before the one above it. Only the fixtures' trim does this; the trims
+  for faces avoided and the holder are as they were.
+- **Which strategy gets which, and why.**
+  - *Cut out* (the trim): profile, facing, trace, a chamfer along an open
+    edge or round a boss, and the parallel, scallop, pencil, 3D spiral,
+    spiral, radial, morphed spiral, project and morph finishes and grain
+    finish. A fixture is met from above, so the deeper a level the more of
+    it is cut out: a profile's lower levels stop at least as far from a
+    clamp as its upper, and each level is still the slot a profile always
+    is, entered by a plunge where a piece starts (a profile's spiral ramp
+    is its own and is not made for a piece). A finish's passes stop where
+    the cutter would come within the clearance; its next pass, a stepover
+    over, stops on the same outline grown by the clearance, so no pass meets
+    more than its stepover beside a fixture. Facing is the one where a
+    later pass meets more (below).
+  - *Each feature whole or not at all*: drilling, bore, circular, thread,
+    slot, engraving, and a chamfer round a hole. Half a hole, half a thread
+    or half a letter is of no use, and a bore cut short would leave a wall
+    the next pass round must take all at once. Each hole, round, slot,
+    shape or chamfer is planned alone (`reached_features`) and dropped if
+    any move of it comes within a clearance; the rest are cut as before. A
+    drilling cycle crosses between holes at the operation's clearance
+    height, which stage 3 already raises over every fixture, so a hole's own
+    moves are all that need asking.
+  - *Gone round* (stage 4's seven): left as they were. A strategy's room is
+    now asked which fixtures' own regions took something out of it
+    (`FixturesAt`, `PieceReach::logging_to`), for CC249.
+- **CC249**, a note, never a failure (`checks.rs`, `fixtures_left`): for
+  each operation a fixture changed, which fixtures; for each, that the
+  operation went round it, how many millimetres of its passes were left out
+  within its clearance, and each hole or feature not cut with where it is.
+  An operation no fixture changed says nothing. What was left stands in the
+  simulation and in CC206.
+- **The held job**, `fixtures/jobs/clamped.camcraft`: the basic operations'
+  block in stock 10 mm bigger each way, a strap clamp over the stock's front
+  edge reaching 11 mm onto the part and over the hole at X35, a screw
+  standing 2 mm proud through the waste at the back right corner, and a
+  vise's two jaws on the left and right sides, a model made by camcraft's
+  own code (`fixtures/stl/vise-jaws.stl`, held by
+  `fixtures_clamped::the_vise_fixture_is_these_jaws`). Faced, roughed with
+  adaptive clearing, profiled, finished with a parallel and drilled; the
+  hole under the clamp is not drilled. Its programs are held on Windows and
+  Linux.
+- **`camcraft picture` draws fixtures** (`--show fixtures`, shown unless
+  `--show` says otherwise where the setup has some): each solid, depth
+  tested as the part is, in the app's violet, its clearance a line at its
+  top, hidden as the stock's box is. The outline is
+  `PlacedFixture::clearance_outlines` in core, which the app's view now
+  draws too, so there is one definition; it is one outline for each
+  separate piece of the mesh, so a vise's two jaws are two outlines rather
+  than one round the whole stock between them. The colour is a constant of
+  the picture's own beside the app's `theme::FIXTURE`: the app is a binary,
+  and the command line does not depend on it.
+- **What the pictures showed**, each operation alone on the clamped job,
+  from above. Facing's rows stop on the clamp's clearance either side and
+  start again past it; the rows left of the clamp are linked to each other
+  along its clearance, then the tool lifts over it to those right of it,
+  and over its corner to the rows past it; round the screw, at the back
+  right corner where the rows turn, it lifts four times, once for each
+  turn the screw breaks.
+  Adaptive clearing goes round the clamp and the screw, as stage 4 does,
+  and clears the stock right of the clamp through links that cross over it
+  at each level. The profile cuts all round but the clamp's bridge and the
+  part's back right corner beside the screw, its lowest two levels stopping
+  further off the clamp than its upper ones, where the holder would come
+  within the clearance. The parallel finish's rows stop round the clamp's
+  clearance, round at its corners. The drilling drills one hole of two.
+- **The figures**, each operation alone, without the fixtures and then with
+  them (`fixtures_clamped::measure`, by hand). Facing: fed 3141 and 3603 mm,
+  rapids 3 and 22 (10 and 483 mm), lifts 0 and 6, through air 8.9 and
+  32.4 s; before the pieces went on beside the clamp, 4142 mm, 36 rapids
+  (835 mm), 11 lifts and 52.0 s. What is left of the difference is the six
+  lifts and their six ramps back into material, each 114.6 mm and 3.8 s of
+  it in the air. Its passes, 24 and 12, count different things: the
+  strategy's rows without the fixtures, the trim's pieces with them. Roughing: fed 9161 and 9205 mm, rapids 19 and 81, lifts 7 and 27,
+  through air 175.2 and 183.2 s, most arc beside a fixture 1.468 rad, none
+  full width. Profile: fed 1487 and 1385 mm, lifts 0 and 8, through air 4.3
+  and 19.1 s, 270 mm of passes left out. Finish: fed 4398 and 4148 mm,
+  lifts 1 and 6, 271 mm left out. Drilling: two holes and one. CC117 passes
+  every operation; CC206 says 126.8 mm² left over the part without the
+  fixtures and 419.9 with them, the difference the clamp's footprint on the
+  part and the undrilled hole under it.
+- **Facing meets full width past a fixture.** The first row past the clamp,
+  in the order facing sweeps, cuts full width where the rows before it were
+  cut short, 1.9 mm deep, over the clamp's width and its clearance and the
+  tool either side (about 28 mm of a 122 mm row); no other operation cut
+  full width that it did not without the fixtures. CC239 did not note it,
+  and that is its rule working as meant, not a gap: CC239 notes a
+  full-width cut deeper than half the bit's diameter (`SLOT_DEPTH`, 3 mm
+  for this 6 mm bit), where chips have no way out but up, and 1.9 mm is
+  not. The note is unchanged. Sweeping towards a fixture rather than
+  past it would avoid it on the side it approaches, and leaving the strip
+  behind a fixture uncut would avoid it everywhere, at the cost of material
+  left; neither is built, and the owner may choose.
+- **Not done.** Every entry into material, beside a fixture or not, ramps
+  from the safe distance above the material, so half of a 2 mm facing's
+  ramp is fed through the air; and the facing's first row, whose tool only
+  touches the stock's edge where it starts, is ramped into along 114.6 mm
+  with or without fixtures. Both are the linker's, for every operation, and
+  move every held program that ramps; neither is changed here. A model
+  fixture's clearance outline is the convex hull of
+  each of its pieces, not its true outline. Nothing knows how high the
+  machine can lift.
 
 ### Stage 6, as built
 

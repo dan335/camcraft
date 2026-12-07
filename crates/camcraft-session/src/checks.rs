@@ -244,10 +244,12 @@ pub fn check(
             if let Some(spec) = spec.filter(|s| s.surfaces.avoids_any()) {
                 findings.push(clearances_kept(job, spec, op, (prepared, bodies)));
             }
-            // CC117, where the setup has fixtures.
+            // CC117, where the setup has fixtures, and CC249, what they made
+            // it leave.
             if !fixtures.is_empty() {
                 findings.push(fixtures_kept(job, spec, op, &fixtures));
             }
+            findings.extend(fixtures_left(op));
             if let (Some(name), Some(planned)) = (machine, &worked.planned) {
                 findings.extend(crate::timing::findings(name, planned));
             }
@@ -1367,6 +1369,75 @@ pub(crate) fn fixture_tool(
         .clone()
         .unwrap_or_else(|| Assembly::of(tool, None));
     Ok((cutter, assembly))
+}
+
+/// CC249: what the setup's fixtures made the operation leave
+/// ([decision 0080]), a note for each fixture that made it leave anything:
+/// that a clearing went round it, how long a stretch of passes was cut out
+/// within its clearance, and the features not cut for it, each where it is.
+/// The material left stands in the simulation and in CC206 as any other;
+/// this says why it was left. It never fails a job: a fixture in the way
+/// that nothing could keep out of fails CC117.
+///
+/// [decision 0080]: ../../../docs/decisions/0080-fixtures.md
+fn fixtures_left(op: &OperationResult) -> Option<Finding> {
+    if op.fixtures.is_empty() {
+        return None;
+    }
+    let each: Vec<String> = op
+        .fixtures
+        .iter()
+        .map(|l| {
+            let mut said = Vec::new();
+            if l.went_round {
+                said.push("went round it".to_string());
+            }
+            if l.left_out > 0.0 {
+                said.push(format!(
+                    "left out {:.1} mm of passes within its clearance",
+                    l.left_out
+                ));
+            }
+            if !l.skipped.is_empty() {
+                let where_: Vec<String> = l
+                    .skipped
+                    .iter()
+                    .map(|s| format!("the {} at X{:.3} Y{:.3}", s.what, s.at[0], s.at[1]))
+                    .collect();
+                said.push(format!("did not cut {}", where_.join(", ")));
+            }
+            format!("{}: {}", quoted([l.name.as_str()]), said.join(", "))
+        })
+        .collect();
+    let skipped: usize = op.fixtures.iter().map(|l| l.skipped.len()).sum();
+    let left_out: f64 = op.fixtures.iter().map(|l| l.left_out).sum();
+    let round = op.fixtures.iter().filter(|l| l.went_round).count();
+    let mut what = Vec::new();
+    if round > 0 {
+        what.push(format!("went round {round} of them"));
+    }
+    if left_out > 0.0 {
+        what.push(format!("left out {left_out:.1} mm of passes"));
+    }
+    if skipped > 0 {
+        what.push(format!("did not cut {skipped} feature(s)"));
+    }
+    let what = match what.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        _ => what.concat(),
+    };
+    Some(finding(
+        Level::Note,
+        "CC249",
+        format!(
+            "{} made it leave material: it {what}",
+            quoted(op.fixtures.iter().map(|l| l.name.as_str()))
+        ),
+        format!(
+            "{}; what is left there stands in the simulation and in CC206",
+            each.join("; ")
+        ),
+    ))
 }
 
 /// CC117. Nothing of the tool, the cutter, its shank, its holder or the

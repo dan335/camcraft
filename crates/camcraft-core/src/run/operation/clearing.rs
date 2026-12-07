@@ -319,8 +319,8 @@ pub(super) fn adaptive_2d_paths(
             None => zs.iter().map(|&z| (z, room.clone())).collect(),
             Some(reach) => zs
                 .iter()
-                .zip(reach.forbidden_all(zs).map_err(in_op(op))?)
-                .map(|(&z, kept)| Ok((z, crate::strategy::reach::outside(&room, &kept)?)))
+                .zip(reach.at_levels(zs).map_err(in_op(op))?)
+                .map(|(&z, kept)| Ok((z, kept.outside(&room)?)))
                 .collect::<Result<_, camcraft_geom::contour::RegionError>>()
                 .map_err(in_op(op))?,
         };
@@ -426,7 +426,12 @@ fn fixtures_at_floors(work: &Work<'_>, areas: &[Area]) -> Result<Vec<Region>, Ru
         return Ok(Vec::new());
     };
     let floors: Vec<f64> = areas.iter().map(|a| a.bottom).collect();
-    reach.forbidden_all(&floors).map_err(in_op(work.op))
+    let kept = reach.at_levels(&floors).map_err(in_op(work.op))?;
+    // Each fixture that takes something of an area is gone round.
+    for (k, area) in kept.iter().zip(areas) {
+        k.mark(&area.region).map_err(in_op(work.op))?;
+    }
+    Ok(kept.into_iter().map(|k| k.region().clone()).collect())
 }
 
 /// The stock's top faced: its footprint grown by the stock offset and each

@@ -187,17 +187,20 @@ mod tests {
 
     use super::*;
 
-    /// The job files kept in the repository: the examples, written in this
-    /// build's format, and the fixtures, kept in format 1 so that every
-    /// program held from them is posted from a file read from format 1.
-    const JOBS: [&str; 7] = [
-        "examples/rail-jig.camcraft",
-        "examples/sheet.camcraft",
-        "fixtures/jobs/ops-3d.camcraft",
-        "fixtures/jobs/passes.camcraft",
-        "fixtures/jobs/dish.camcraft",
-        "fixtures/jobs/grain.camcraft",
-        "fixtures/jobs/slotted.camcraft",
+    /// The job files kept in the repository, each with the format it is
+    /// read from where that is not this build's: the examples, written in
+    /// this build's format; the fixtures, kept in format 1 so that every
+    /// program held from them is posted from a file read from format 1; and
+    /// the clamped block, in this build's, as format 1 has no fixtures.
+    const JOBS: [(&str, Option<u32>); 8] = [
+        ("examples/rail-jig.camcraft", None),
+        ("examples/sheet.camcraft", None),
+        ("fixtures/jobs/ops-3d.camcraft", Some(1)),
+        ("fixtures/jobs/passes.camcraft", Some(1)),
+        ("fixtures/jobs/dish.camcraft", Some(1)),
+        ("fixtures/jobs/grain.camcraft", Some(1)),
+        ("fixtures/jobs/slotted.camcraft", Some(1)),
+        ("fixtures/jobs/clamped.camcraft", None),
     ];
 
     fn repo(path: &str) -> std::path::PathBuf {
@@ -219,17 +222,16 @@ mod tests {
         assert_eq!(read_job(&path).unwrap(), job);
     }
 
-    /// Every job file kept reads, each of format 1 as this build's; is
+    /// Every job file kept reads, each from the format it is kept in as this build's; is
     /// saved, in this build's format, as it was written before saved jobs
     /// said who saved them but for that one line, after the format; and
     /// reads back the same, every setting of it, of this build's format.
     #[test]
     fn every_kept_job_saves_as_before_but_for_who_saved_it() {
         let line = format!("written_by = \"{BUILD}\"\n");
-        for path in JOBS {
+        for (path, read_from) in JOBS {
             let file = open_job(&repo(path)).unwrap();
-            let format_one = path.starts_with("fixtures/");
-            assert_eq!(file.read_from, format_one.then_some(1), "{path}");
+            assert_eq!(file.read_from, read_from, "{path}");
             file.job.validate().unwrap();
             assert!(!file.job.outputs.is_empty(), "{path}");
             assert_eq!(

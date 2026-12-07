@@ -86,7 +86,8 @@ tell from a pin a fraction of a cell across, which breaks off before it stops
 a shank: it is not counted. A wall or a post always has a neighbour in too.
 
 - The in-process material includes the part, so this covers part and stock
-  at once, and fixtures if they are ever modelled as material.
+  at once. Fixtures are not material: [decision 0080](0080-fixtures.md)
+  holds them apart, and CC117 checks the shank and holder against them.
 - **The shank matters even at the cutter's own diameter**: the flutes only
   clear what they reach, so a shank going down past the flute length meets
   what is left above them. This is the case adaptive's new stepdown makes
@@ -207,5 +208,5 @@ As planned; what was built is marked.
 - Whether a fixture should be modelled, as stock the tool must not cut.
   Decided otherwise by [decision 0080](0080-fixtures.md): a fixture is a
   setup's own, held apart from the material as a mesh, and the shank, the
-  holder and the nose are to keep its clearance on every move; so far it is
-  read and placed, and nothing keeps clear of it yet.
+  holder and the nose keep its clearance on every move: CC117 checks it,
+  and every operation is planned to keep it.

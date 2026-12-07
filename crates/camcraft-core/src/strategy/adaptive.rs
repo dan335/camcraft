@@ -671,7 +671,7 @@ pub fn adaptive_rough(
         .map(|(i, (z, forbidden))| {
             let mut room = area.difference(&forbidden)?;
             if let Some(kept) = fixtures.as_ref().and_then(|f| f.get(i)) {
-                room = crate::strategy::reach::outside(&room, kept)?;
+                room = kept.outside(&room)?;
             }
             if let Some(zone) = at_level(&zones, z) {
                 room = room.intersection(&zone.offset(radius + params.tolerance, arc))?;

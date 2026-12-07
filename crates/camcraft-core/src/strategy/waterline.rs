@@ -316,8 +316,8 @@ pub(crate) fn passes_at_levels(
             params.watch.check()?;
             let kept_out;
             let within = match fixtures.as_ref().and_then(|f| f.get(i)) {
-                Some(kept) if !kept.is_empty() => {
-                    kept_out = crate::strategy::reach::outside(&within, kept)?;
+                Some(kept) if !kept.region().is_empty() => {
+                    kept_out = kept.outside(&within)?;
                     &kept_out
                 }
                 _ => &within,

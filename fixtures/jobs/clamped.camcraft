@@ -1,0 +1,161 @@
+# The basic operations' block held down on the machine (decision 0080): a
+# strap clamp over the stock's front edge, a screw through the waste at its
+# back right corner, and a vise's two jaws on its left and right sides, a
+# model made by camcraft's own code (fixtures/stl/README.md). Every operation
+# is planned round them: the clearing goes round them, the profile, the
+# facing and the finish leave out what of their passes would come within a
+# clearance, and the drilling leaves the hole under the clamp undrilled; the
+# checks say what each fixture made each operation leave (CC249). Whole
+# programs posted from this job are held byte for byte
+# (crates/camcraft-session/src/golden.rs).
+#
+# ops_block: a 100 x 70 x 20 mm block (X -50 to 50, Y -35 to 35) with a
+# pocket 40 x 36 x 6 mm with R6 corners, a round one 24 across and 8 deep at
+# X25 Y10, and two holes 6 across and 12 deep at X15 and X35, Y-22. The
+# stock is 10 mm bigger each way and 2 mm over: X -60 to 60, Y -45 to 45, Z 0
+# to 22.
+
+version = 3
+tolerance = 0.05
+
+[tools.flat-6]
+kind = "flat"
+diameter = 6.0
+number = 1
+rpm = 18000
+flute_length = 20.0
+shank_diameter = 6.0
+stickout = 22.5
+comment = "6mm flat"
+
+[tools.flat-6.holder]
+name = "collet"
+segments = [{ length = 40.0, diameter = 30.0 }]
+
+[tools.ball-6]
+kind = "ball"
+diameter = 6.0
+number = 2
+rpm = 18000
+flute_length = 20.0
+shank_diameter = 6.0
+stickout = 22.5
+comment = "6mm ball"
+
+[tools.drill-6]
+kind = "drill"
+diameter = 6.0
+angle = 118.0
+number = 3
+rpm = 3000
+flute_length = 16.0
+shank_diameter = 6.0
+stickout = 25.0
+comment = "6mm drill"
+
+[[model]]
+name = "block"
+path = "../step/ops_block.step"
+
+[[model]]
+name = "vise"
+path = "../stl/vise-jaws.stl"
+units = "mm"
+
+[[stock]]
+name = "block-stock"
+kind = "around-models"
+models = ["block"]
+margin = [10.0, 10.0, 2.0]
+
+[[setup]]
+name = "top"
+models = ["block"]
+stocks = ["block-stock"]
+
+# Over the front edge, its arm 6 mm over the stock and reaching 11 mm onto
+# the part, over the hole at X35: the hole is not drilled, and the profile
+# and the facing are cut out under it.
+[[setup.fixture]]
+name = "strap clamp"
+shape = "box"
+size = [16.0, 24.0]
+x = { from = "at", coordinate = 35.0 }
+y = { from = "min", offset = -9.0 }
+top = { ref = "stock-top", offset = 6.0 }
+clearance = 3.0
+
+# Through the waste at the back right corner, its head 2 mm over the
+# stock's top: the facing leaves out what is within its clearance, the
+# clearing goes round it, and the profile leaves the part's corner beside it.
+[[setup.fixture]]
+name = "screw"
+shape = "cylinder"
+diameter = 6.0
+x = { from = "max", offset = -5.0 }
+y = { from = "max", offset = -5.0 }
+top = { ref = "stock-top", offset = 2.0 }
+clearance = 2.0
+
+# The vise's jaws, their tops 12 mm under the stock's: met from above, the
+# clearing over them goes no lower than their clearance.
+[[setup.fixture]]
+name = "vise"
+shape = "model"
+model = "vise"
+clearance = 2.0
+
+[[setup.operation]]
+name = "face"
+strategy = "face"
+tool = "flat-6"
+passes = { stepover = 4.0, feed = 1500.0 }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
+
+[[setup.operation]]
+name = "rough"
+strategy = "adaptive"
+tool = "flat-6"
+passes = { stepover = 2.0, stepdown = 5.0, feed = 1500.0, stock_to_leave = { radial = 0.5, axial = 0.5 } }
+heights = { clearance = { ref = "stock-top", offset = 6.0 }, bottom = { ref = "model-bottom", offset = 12.0 } }
+
+[[setup.operation]]
+name = "profile"
+strategy = "profile"
+tool = "flat-6"
+passes = { stepdown = 6.0, feed = 1500.0 }
+heights = { clearance = { ref = "stock-top", offset = 6.0 }, bottom = { ref = "model-bottom", offset = 2.0 } }
+
+[[setup.operation]]
+name = "finish"
+strategy = "parallel"
+tool = "ball-6"
+angle = 0.0
+passes = { stepover = 2.0, feed = 2000.0 }
+boundary = { kind = "silhouette", containment = "center", margin = 1.0 }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
+
+[[setup.operation]]
+name = "drill"
+strategy = "drill"
+tool = "drill-6"
+selection = { edges = [
+  { model = "block", index = 0, at = [18.0, -22.0, 20.0] },
+  { model = "block", index = 0, at = [38.0, -22.0, 20.0] },
+] }
+passes = { feed = 300.0 }
+linking = { plunge_feed = 300.0 }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
+
+# What the machine is told: one NC program, for the router below, writing
+# the setup at work offset G54.
+[[output]]
+name = "masso"
+machine = "router"
+
+[[output.setup]]
+name = "top"
+wcs = 54
+
+[machines.router]
+post = "masso"

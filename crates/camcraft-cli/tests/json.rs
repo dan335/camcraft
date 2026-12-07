@@ -189,6 +189,38 @@ fn the_two_sided_jobs_document_holds_both_setups() {
     }
 }
 
+/// The clamped job passes, CC117 among its checks, and its document says,
+/// with a note for each of its five operations, what its fixtures made it
+/// leave: the roughing went round them, the rest left out passes or a hole.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn the_clamped_jobs_document_says_what_its_fixtures_left() {
+    let (doc, out) = holds_the_text(&repo("fixtures/jobs/clamped.camcraft"), &[]);
+    assert!(matches!(out.status.code(), Some(0 | 2)));
+    let checks = doc["setups"][0]["checks"].as_array().unwrap();
+    let of = |code: &str| {
+        checks
+            .iter()
+            .filter(|c| c["code"] == code)
+            .collect::<Vec<_>>()
+    };
+    let kept = of("CC117");
+    assert!(
+        !kept.is_empty() && kept.iter().all(|c| c["level"] == "pass"),
+        "{kept:?}"
+    );
+    let left: Vec<&str> = of("CC249")
+        .iter()
+        .map(|c| c["operation"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        left,
+        ["face", "rough", "profile", "finish", "drill"],
+        "{left:?}"
+    );
+    assert!(of("CC249").iter().all(|c| c["level"] == "note"));
+}
+
 /// A job whose tool's holder runs into the material fails its checks: the
 /// document says which, and that nothing passed, and the command ends 1.
 #[test]

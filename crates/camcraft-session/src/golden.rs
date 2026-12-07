@@ -451,6 +451,15 @@ fn two_sides_programs() {
     holds("two-sides", "fixtures/jobs/two-sides.camcraft");
 }
 
+/// The basic operations' block held by a strap clamp, a screw and a vise's
+/// jaws: faced, roughed, profiled and finished round them, the hole under
+/// the clamp left undrilled (decision 0080).
+#[test]
+#[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
+fn clamped_programs() {
+    holds("clamped", "fixtures/jobs/clamped.camcraft");
+}
+
 /// A program names this build on the line its profile puts it, in every
 /// built-in profile; its hash is the same whatever build posted it, and every
 /// other byte is held.

@@ -1397,19 +1397,36 @@ placed where it stands on the machine in that setup: clamps moved for a
 second cut are another setup, which may start from what the first left
 ([above](#where-a-setups-material-starts)).
 
-> [!WARNING]
-> **The clearings go round a fixture; the other operations do not yet.**
-> Every move of every program is checked against each fixture's clearance
-> (CC117, below): a clamp in the way of a cut, or of the tool's shank,
-> holder or the spindle's nose as it cuts, fails the program, and it is not
-> posted. The links between cuts, the first move down and the last move
-> home keep clear of every fixture, and so do the cuts of adaptive
-> clearing, pocket clearing, contour, ramp and flat finishing, a 2D pocket
-> and 2D adaptive clearing. Every other operation (profile, the parallel,
-> scallop, pencil and 3D spiral finishes, grain finish, facing, trace,
-> engrave, chamfer, drilling, bore, thread, slot) is not yet planned round
-> one, so a clamp standing where its toolpath cuts fails the job until it
-> is moved or the operation's boundary keeps the toolpath off it.
+Every operation is planned round the setup's fixtures, and every move of
+every program is checked against each fixture's clearance (CC117, below): a
+clamp in the way of a cut, or of the tool's shank, holder or the spindle's
+nose as it cuts, fails the program, and it is not posted. What each
+operation does near a fixture:
+
+- **Adaptive clearing, pocket clearing, contour, ramp and flat finishing, a
+  2D pocket and 2D adaptive clearing go round it**: their passes are planned
+  in the room the fixture leaves, as below.
+- **Profile, facing, trace, a chamfer along an edge, and the parallel,
+  scallop, pencil, 3D spiral, spiral, radial, morphed spiral, project and
+  morph finishes and grain finish leave out what of their passes would come
+  within a clearance**: each pass is cut where the tool would come within it,
+  asked exactly as CC117 asks it, and the pieces either side are joined as
+  any pass the operation leaves out a stretch of, lifting over the fixture
+  if the link between them would come within its clearance. A profile round
+  a part whose outline a clamp stands on is cut but for where the clamp is,
+  at every level; what is left there can be cut by another setup, with the
+  clamp moved.
+- **Drilling, bore, circular, thread, slot, engraving and a chamfer round a
+  hole cut each feature whole or not at all**: a hole, a slot or a shape the
+  tool cannot cut without coming within a clearance is left uncut, and the
+  rest are cut as they would be. Half a hole or half a thread is no use.
+
+What a fixture made an operation leave is said, as a note, in CC249: which
+fixtures, how many millimetres of passes were left out within their
+clearance, which holes or features were not cut and where, and for the
+clearings which fixtures they went round. What is left there stands in the
+simulation and in CC206, the material left on the part, as anything else
+left does.
 
 How the clearings go round: at each level, the tool's centre keeps out of
 each fixture's footprint grown by the tool's radius there and the
@@ -2147,6 +2164,7 @@ with.
 | CC246 | note    | more than half the time in material at the ramp or plunge feed    |
 | CC247 | note    | adaptive clearing fell back on a guard, cap or fallback that changed its path |
 | CC248 | note    | adaptive clearing left material the tool could reach, level by level, with where and why |
+| CC249 | note    | a setup's fixtures made an operation leave material: which went round, how much of its passes were left out within a clearance, which holes or features were not cut |
 | CC299 | warn    | a warning from reading the model                                 |
 
 **CC206** is the setup's: what material stands more than 1 mm over the part
@@ -2187,6 +2205,17 @@ it, cavities not machined, or a bound on the level's work reached. The pieces
 it left no thicker than that stock, which the finish is asked to take off the
 part anyway, are told apart, how many and how much, and are not counted as
 left. Neither fails a job.
+
+**CC249** says, for each operation a setup's fixtures changed, what they
+made it leave ([decision 0080](decisions/0080-fixtures.md)): for each
+fixture by name, that the operation went round it (the clearings, where the
+fixture's own reach took something out of the room they had), how many
+millimetres of its passes were left out within its clearance (the
+operations that cut out), and each hole, slot, shape or chamfer round a hole
+that was not cut, with where it is. An operation no fixture changed says
+nothing. It never fails a job: a clamp is where the person put it, and what
+it keeps the tool from is left on purpose. What is left stands in the
+simulation, and CC206 counts it where it is on the part.
 
 **CC115** fails a job whose adaptive clearing ended a level on a bound on its
 work: 50,000 passes, 20,000,000 steps, or 64 passes in a row that cut

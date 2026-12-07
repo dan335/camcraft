@@ -150,7 +150,7 @@ pub fn flat_finish(
                 .difference(clear)?
                 .intersection(area)?;
             if let Some(kept) = fixtures.as_ref().and_then(|f| f.get(i)) {
-                rest = crate::strategy::reach::outside(&rest, kept)?;
+                rest = kept.outside(&rest)?;
             }
             let mut too_short = 0;
             let mut trees = Vec::new();

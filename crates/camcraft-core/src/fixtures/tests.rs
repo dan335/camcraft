@@ -785,3 +785,214 @@ mod linking {
         assert!(clear.keeps_clear(DVec3::ZERO, &[dvec3(50.0, 0.0, -9.0)]));
     }
 }
+
+/// The one trim of the passes that neither plan round the fixtures nor cut a
+/// feature whole ([`crate::path::held::clear_of_fixtures`], decision 0080,
+/// stage 5).
+mod trimming {
+    use super::*;
+    use crate::path::held::clear_of_fixtures;
+    use crate::path::toolpath::Toolpath;
+
+    /// Passes along X at `ys`, from X-40 to X40 at Z0, each come to by a
+    /// link.
+    fn rows(ys: &[f64]) -> Toolpath {
+        let mut t = Toolpath::new();
+        for &y in ys {
+            t.feed_to(dvec3(-40.0, y, 0.0), MoveRole::Link, 1000.0)
+                .unwrap();
+            t.feed_to(dvec3(40.0, y, 0.0), MoveRole::Cut, 1000.0)
+                .unwrap();
+        }
+        t
+    }
+
+    /// Every move of `path` but each pass's link to its start, from where the
+    /// one before it ended, is shown clear by the tool held over `fixtures`
+    /// to all of each clearance: what the check asks with its slack taken
+    /// off, so it passes.
+    fn every_cut_clear(fixtures: &Fixtures, path: &Toolpath) {
+        let held = fixtures.held(&flat(), &bare(), 0.0, SLACK).unwrap();
+        for pass in path.pass_list() {
+            let mut moves = pass.join_moves.iter().chain(pass.body);
+            let mut at = moves.next().unwrap().to;
+            assert!(held.inside_at(at).is_none(), "starts in at {at:?}");
+            for m in moves {
+                assert!(held.keeps_out(at, m), "from {at:?} along {m:?}");
+                at = m.to;
+            }
+        }
+    }
+
+    /// A clamp 20 mm across X standing over the passes at Y0, 5 mm clear: a
+    /// pass across it is cut in two, each piece ending with the tool's edge
+    /// on its clearance, 3 + 5 mm from its side, to within the tolerance;
+    /// one beside it clear of it is kept whole; and what was left out is the
+    /// width between, put down to the clamp.
+    #[test]
+    fn a_pass_across_a_clamp_is_cut_where_the_tool_comes_within_its_clearance() {
+        let fixtures = Fixtures::of(&[column(
+            "clamp",
+            (dvec2(-10.0, -10.0), dvec2(10.0, 10.0)),
+            30.0,
+            5.0,
+        )]);
+        let held = fixtures.held(&flat(), &bare(), 0.0, SLACK).unwrap();
+        let path = rows(&[0.0, 30.0]);
+        let (cut, kept, lengths) = clear_of_fixtures(&path, &held, (1.5, 0.0), SLACK).unwrap();
+        assert_eq!((kept.before, kept.after, kept.stretches), (2, 3, 1));
+        every_cut_clear(&fixtures, &cut);
+        let ends: Vec<f64> = cut
+            .pass_list()
+            .map(|p| p.body.last().unwrap().to.x)
+            .collect();
+        let starts: Vec<f64> = cut.pass_list().map(|p| p.join_moves[0].to.x).collect();
+        // The first piece ends short of the clamp, the second starts past it
+        // and runs on to the end; the row beside it is as it was.
+        assert!((ends[0] + 18.0).abs() <= SLACK, "{ends:?}");
+        assert!((starts[1] - 18.0).abs() <= SLACK, "{starts:?}");
+        assert_eq!((starts[2], ends[2]), (-40.0, 40.0));
+        assert!((lengths[0] - 36.0).abs() <= 2.0 * SLACK, "{lengths:?}");
+        assert_eq!(cut.check(), Ok(()));
+    }
+
+    /// A pass that only grazes a screw, its prism round a circle, is kept
+    /// only where every move kept is shown clear, though the places it is
+    /// looked at are further apart than the graze is long: where between two
+    /// places clear the tool goes in is found by halving.
+    #[test]
+    fn a_pass_grazing_a_screw_keeps_only_what_is_shown_clear() {
+        let screw = PlacedFixture {
+            name: "screw".into(),
+            clearance: 2.0,
+            mesh: camcraft_geom::synthetic::prism_round_circle(
+                DVec2::ZERO,
+                3.0,
+                -20.0,
+                10.0,
+                SLACK,
+            ),
+        };
+        let fixtures = Fixtures::of(&[screw]);
+        let held = fixtures.held(&flat(), &bare(), 0.0, SLACK).unwrap();
+        // 3 + 2 + 3 = 8 from the axis: a row at 7.9 just in, one at 8.5
+        // out, and one across the middle.
+        let path = rows(&[7.9, 8.5, 0.0]);
+        let (cut, kept, _) = clear_of_fixtures(&path, &held, (30.0, 0.0), SLACK).unwrap();
+        every_cut_clear(&fixtures, &cut);
+        assert_eq!((kept.after, kept.stretches), (5, 2), "{kept:?}");
+        assert_eq!(cut.check(), Ok(()));
+    }
+
+    /// With no fixture in reach, the path is the one given, move for move,
+    /// and all it was told.
+    #[test]
+    fn a_path_no_fixture_reaches_is_as_it_was() {
+        let fixtures = Fixtures::of(&[column(
+            "far",
+            (dvec2(100.0, 100.0), dvec2(120.0, 120.0)),
+            30.0,
+            5.0,
+        )]);
+        let held = fixtures.held(&flat(), &bare(), 0.0, SLACK).unwrap();
+        let path = rows(&[0.0, 10.0, 20.0]);
+        let (cut, kept, lengths) = clear_of_fixtures(&path, &held, (1.5, 0.0), SLACK).unwrap();
+        assert_eq!(cut, path);
+        assert_eq!((kept.stretches, lengths), (0, vec![0.0]));
+    }
+
+    /// A ring round past a clamp's corner, cut where it passes it, is one
+    /// piece from where the cut ends round to where it begins.
+    #[test]
+    fn a_ring_cut_by_a_clamp_is_one_piece() {
+        let fixtures = Fixtures::of(&[column(
+            "clamp",
+            (dvec2(15.0, 15.0), dvec2(40.0, 40.0)),
+            30.0,
+            2.0,
+        )]);
+        let held = fixtures.held(&flat(), &bare(), 0.0, SLACK).unwrap();
+        let mut ring = Toolpath::new();
+        ring.feed_to(dvec3(-20.0, -20.0, 0.0), MoveRole::Link, 1000.0)
+            .unwrap();
+        for c in [(20.0, -20.0), (20.0, 20.0), (-20.0, 20.0), (-20.0, -20.0)] {
+            ring.feed_to(dvec3(c.0, c.1, 0.0), MoveRole::Cut, 1000.0)
+                .unwrap();
+        }
+        let (cut, kept, _) = clear_of_fixtures(&ring, &held, (1.5, 0.0), SLACK).unwrap();
+        assert_eq!((kept.after, kept.stretches), (1, 1));
+        every_cut_clear(&fixtures, &cut);
+    }
+
+    /// Rows back and forth 5 mm apart, one pass, across a clamp: cut in
+    /// order, its pieces go from one side of the clamp to the other and back.
+    /// Given a reach of the tool's width, each piece is followed by the
+    /// first later one starting beside where it ended, so the rows on the
+    /// left are cut one after another and then those on the right; with
+    /// none, they are in the pass's order. A row of another pass, beside the
+    /// last, is not taken into this one.
+    #[test]
+    fn the_pieces_of_rows_across_a_clamp_go_on_beside_it() {
+        let fixtures = Fixtures::of(&[column(
+            "clamp",
+            (dvec2(-10.0, -10.0), dvec2(10.0, 30.0)),
+            30.0,
+            5.0,
+        )]);
+        let held = fixtures.held(&flat(), &bare(), 0.0, SLACK).unwrap();
+        let mut path = Toolpath::new();
+        path.feed_to(dvec3(-40.0, 0.0, 0.0), MoveRole::Link, 1000.0)
+            .unwrap();
+        for (x, y) in [
+            (40.0, 0.0),
+            (40.0, 5.0),
+            (-40.0, 5.0),
+            (-40.0, 10.0),
+            (40.0, 10.0),
+            (40.0, 15.0),
+            (-40.0, 15.0),
+        ] {
+            path.feed_to(dvec3(x, y, 0.0), MoveRole::Cut, 1000.0)
+                .unwrap();
+        }
+        // Beside where the last piece on the left ends.
+        path.feed_to(dvec3(-40.0, 20.0, 0.0), MoveRole::Link, 1000.0)
+            .unwrap();
+        path.feed_to(dvec3(-30.0, 20.0, 0.0), MoveRole::Cut, 1000.0)
+            .unwrap();
+        let starts = |reach: f64| {
+            let (cut, kept, _) = clear_of_fixtures(&path, &held, (1.5, reach), SLACK).unwrap();
+            assert_eq!((kept.before, kept.after), (2, 6));
+            every_cut_clear(&fixtures, &cut);
+            assert_eq!(cut.check(), Ok(()));
+            cut.pass_list()
+                .map(|p| {
+                    let s = p.join_moves[0].to;
+                    (s.x.signum(), s.y)
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            starts(0.0),
+            [
+                (-1.0, 0.0),
+                (1.0, 0.0),
+                (-1.0, 5.0),
+                (1.0, 10.0),
+                (-1.0, 15.0),
+                (-1.0, 20.0)
+            ]
+        );
+        assert_eq!(
+            starts(6.0),
+            [
+                (-1.0, 0.0),
+                (-1.0, 5.0),
+                (-1.0, 15.0),
+                (1.0, 0.0),
+                (1.0, 10.0),
+                (-1.0, 20.0)
+            ]
+        );
+    }
+}
