@@ -116,6 +116,18 @@ fn centroid_avid_inch_output_is_stable() {
     check("centroid-avid-inch");
 }
 
+/// The small gantry mill's own control: no tool change, the helix written as
+/// straight moves, and no end word.
+#[test]
+fn cutcontrol_output_is_stable() {
+    check("cutcontrol");
+}
+
+#[test]
+fn cutcontrol_inch_output_is_stable() {
+    check("cutcontrol-inch");
+}
+
 fn masso_with_cycles() -> Profile {
     let mut p = Profile::builtin("masso").unwrap().unwrap();
     p.drill_cycles = true;

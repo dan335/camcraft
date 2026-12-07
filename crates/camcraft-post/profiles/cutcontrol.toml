@@ -1,0 +1,78 @@
+# CutControl, the control a small gantry mill (the MR-1) is sold with: a
+# modified GRBL on a PC over USB.
+#
+# NOT YET RUN ON THE MACHINE. Written from the maker's published material and
+# a user's 2023 list of the codes that work on it (control version 22.1.1).
+# Run its first program in air, well above the work, before trusting it on
+# material.
+#
+# What that list says the control does and does not take:
+# - arcs by I J K (G2, G3), never by R: arc_style "ij";
+# - no canned cycles (G83 stalls at the hole): drill_cycles off, a drilling
+#   operation posted as its moves;
+# - no tool length offsets: length_offset off;
+# - no tool change at all: T is ignored and M6 does nothing, and each tool is
+#   zeroed by hand once it is fitted. So tool_change is "none": a program
+#   says in a comment which tool to fit, and one holding more than one tool
+#   is refused before anything is written. Post one file for each tool, or
+#   for each operation;
+# - flood coolant on M8, off on M9;
+# - M2 and M30 were listed as not working, so a program ends with the spindle
+#   stopped (M5), the tool raised, and the coolant off (M9), and nothing
+#   after: ends_at_file_end;
+# - N numbers are ignored: none are written.
+#
+# Not confirmed, to be asked of someone with the machine before this profile
+# is called tested:
+# - the program end: that a file ending without M2 or M30 runs to its end
+#   and stops cleanly;
+# - helical arcs: until they are, every helix is written as straight moves
+#   within 0.002 mm of it (helical_arcs off);
+# - comments in round brackets, as GRBL takes them;
+# - the file extension, nc;
+# - that G53 G0 Z0 raises the tool to the top of Z, as on a homed GRBL;
+# - M7 (mist), which a tool set to mist coolant would write.
+#
+# The same in inches is cutcontrol-inch.toml (a test in src/profile.rs checks
+# they agree).
+
+name      = "CutControl"
+extension = "nc"
+comment   = ["(", ")"]
+
+arc_style        = "ij"
+tool_change      = "none"
+length_offset    = false
+drill_cycles     = false
+helical_arcs     = false
+ends_at_file_end = true
+
+header = [
+  "({name})",
+  "(camcraft {build})",
+  "G90 G94 G17",
+]
+
+# Straight up to the top of Z in machine coordinates, which is Z0 once GRBL has
+# homed. Nothing is sent home across.
+safe_retract = ["G53 G0 Z0"]
+
+# The spindle is stopped before the last retract; the coolant is turned off
+# here whether or not the program turned it on.
+footer = [
+  "M9",
+]
+
+[format]
+axis_decimals        = 3
+inch_axis_decimals   = 4
+feed_decimals        = 0
+strip_trailing_zeros = true
+
+[numbering]
+enabled = false
+
+[modal]
+suppress_motion = true
+suppress_axes   = true
+suppress_feed   = true

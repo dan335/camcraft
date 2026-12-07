@@ -323,6 +323,18 @@ impl<'a> Writer<'a> {
                 // The operator may have jogged anywhere, down included.
                 self.lost();
             }
+            ToolChangeStyle::None => {
+                // Nothing the control does: the tool was fitted and zeroed
+                // before the program was started, and the program says which.
+                // A program of several tools is refused before it is
+                // rendered.
+                let msg = if comment.is_empty() {
+                    format!("fit tool {tool} and zero it before starting")
+                } else {
+                    format!("fit tool {tool} and zero it before starting: {comment}")
+                };
+                self.comment(&msg);
+            }
         }
     }
 
@@ -455,6 +467,9 @@ impl<'a> Writer<'a> {
     /// quarter with a radius, whose sign would otherwise have to choose the long
     /// way round. A piece too short across to be written as an arc is written
     /// as straight moves along it.
+    ///
+    /// A helix, for a profile whose control does not cut one as a block
+    /// ([`Profile::helical_arcs`]), is written as straight moves along it.
     fn arc(&mut self, to: DVec3, arc: &Arc, feed: f64) {
         let Some(from) = self.at else {
             // Nothing is known to start it from: straight to its end, rather than
@@ -463,6 +478,13 @@ impl<'a> Writer<'a> {
             self.motion_block("G1", to, Some(f));
             return;
         };
+        if !self.p.helical_arcs && self.rises(from, to, arc) {
+            let f = self.p.feed_in(feed, self.inches);
+            for p in arc.chords(from, to, STRAIGHTENED) {
+                self.motion_block("G1", p, Some(f.clone()));
+            }
+            return;
+        }
         let most = match self.p.arc_style {
             ArcStyle::Ij => PI,
             ArcStyle::R => FRAC_PI_2,
@@ -492,6 +514,21 @@ impl<'a> Writer<'a> {
             }
             at = end;
         }
+    }
+
+    /// Whether an arc from `from` to `to` about `arc`'s axis is a helix as it
+    /// would be written: its ends, rounded, apart along the axis its plane is
+    /// named for ([`arc_block`](Self::arc_block)).
+    fn rises(&self, from: DVec3, to: DVec3, arc: &Arc) -> bool {
+        let a = arc.axis.abs();
+        let i = if a.z >= a.x.max(a.y) {
+            2
+        } else if a.y >= a.x {
+            1
+        } else {
+            0
+        };
+        self.p.length(to[i], self.inches) != self.p.length(from[i], self.inches)
     }
 
     /// One block of an arc no more than a half turn long.
