@@ -122,6 +122,29 @@ fn opened(job: &Job, dir: &Path) -> Document {
     doc
 }
 
+/// The files an NC program writes, as its panel names them: one for each
+/// operation it takes that is turned on, numbered by its place in the setup,
+/// or one for the setup under its file name; each with its post's extension;
+/// none for a setup with nothing to write.
+#[test]
+fn the_files_an_nc_program_writes_are_named() {
+    let (mut doc, _) = quick_example();
+    assert_eq!(
+        doc.output_files("masso"),
+        ["top-01-rough.nc", "top-02-finish.nc"]
+    );
+    doc.operation_mut("top", 0).unwrap().enabled = false;
+    assert_eq!(doc.output_files("masso"), ["top-02-finish.nc"]);
+    let o = doc.output_mut("masso").unwrap();
+    o.files = camcraft_core::job::Files::PerSetup;
+    o.setups[0].file = Some("jig_top".into());
+    assert_eq!(doc.output_files("masso"), ["jig_top.nc"]);
+    let o = doc.output_mut("masso").unwrap();
+    o.setups[0].operations = Some(vec!["rough".into()]);
+    assert!(doc.output_files("masso").is_empty(), "its one turned off");
+    assert!(doc.output_files("none").is_empty());
+}
+
 /// Where an NC program stands is worked out from the job as it is loaded,
 /// reading nothing: what the command line records, from the file, is current
 /// once the model is loaded, and not known before; the model file changed on
@@ -454,6 +477,15 @@ fn posting_records_and_posts_by_itself_once() {
         &mut camcraft_session::fingerprint::known(&models),
     )
     .unwrap();
+    // The panel names the files as the posting does.
+    let named = |plan: &camcraft_session::Posting| -> Vec<String> {
+        plan.programs
+            .iter()
+            .filter(|p| p.output == "masso")
+            .map(|p| p.path.file_name().unwrap().to_string_lossy().into_owned())
+            .collect()
+    };
+    assert_eq!(doc.output_files("masso"), named(&plan));
     camcraft_session::write_posting(&plan).unwrap();
     let undo = doc.undo_name();
     doc.record_posted(&plan.posted);

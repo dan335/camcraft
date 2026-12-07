@@ -561,6 +561,92 @@ fn nc_programs() {
     shoot(&mut h, "nc_programs_setup_line");
 }
 
+/// Where the labels of the cards of an NC program's panel start, in the
+/// harness's window, the panel at its ordinary width.
+const PANEL_LABELS: f32 = 1042.0;
+
+/// An NC program's panel at its ordinary width with everything long: a
+/// machine with a long name, a folder given in full deep in folders with long
+/// names, one program for each operation, six setups of eight operations,
+/// one under a long file name, one not written and one writing only some of
+/// its operations, their list wrapping.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn output_panel_long() {
+    use crate::document::Selection;
+    use camcraft_core::job::Files;
+
+    let dir = output_dir().join("output-long");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
+    job.models[0].path = repo("fixtures/step/hinge_jig.step").display().to_string();
+    let machine = "Shop router with the 1500 by 3000 bed and the ten-pocket tool changer";
+    job.machines.insert(
+        machine.into(),
+        camcraft_core::job::Machine::posting("centroid-avid"),
+    );
+    job.outputs[0].machine = machine.into();
+    job.outputs[0].files = Files::PerOperation;
+    // Eight operations, so a list of some of them wraps.
+    let finish = job.setups[0].operations[1].clone();
+    for n in 2..=7 {
+        let mut op = finish.clone();
+        op.name = format!("finish pass {n}");
+        job.setups[0].operations.push(op);
+    }
+    job.outputs[0].folder = Some(
+        dir.join("programs for the router in the back of the workshop")
+            .join("rail jig, second batch for the customer")
+            .display()
+            .to_string(),
+    );
+    let path = dir.join("output-long.camcraft");
+    camcraft_session::write_job(&path, &job).unwrap();
+
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        for _ in 0..5 {
+            doc.duplicate_setup("top");
+        }
+        let names: Vec<String> = doc.job.setups.iter().map(|s| s.name.clone()).collect();
+        let o = doc.output_mut("masso").unwrap();
+        o.setups[0].file = Some("rail_jig_second_batch_top_side_roughing_and_finishing".into());
+        if let Some(second) = o.setups.iter_mut().find(|s| s.name == names[1]) {
+            second.operations = Some(vec![
+                "finish".into(),
+                "finish pass 3".into(),
+                "finish pass 6".into(),
+            ]);
+            second.wcs = 55;
+        }
+        o.setups.retain(|s| s.name != names[2]);
+        doc.selection = Selection::Output("masso".into());
+    }
+    h.run_steps(4);
+    // As wide as the panel of a short NC program: nothing long widened it.
+    let left = h.get_by_label("Post processor").rect().left();
+    assert!(
+        (left - PANEL_LABELS).abs() < 1.0,
+        "the panel widened: its labels at {left}, not {PANEL_LABELS}"
+    );
+    shoot(&mut h, "output_panel_long");
+
+    // Scrolled to its setups.
+    h.hover_at(egui::pos2(1200.0, 900.0));
+    h.input_mut().events.push(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -2000.0),
+        phase: egui::TouchPhase::Move,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.run_steps(4);
+    shoot(&mut h, "output_panel_long_setups");
+}
+
 /// Variables: the tree with its Variables root, first; their panel, one of
 /// them reading itself in red; a stock's panel and an operation's with a
 /// field keeping a formula; the job's panel with its unit. The job is in

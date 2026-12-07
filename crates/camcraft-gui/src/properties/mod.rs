@@ -699,7 +699,6 @@ mod tests {
         let asked: Vec<String> =
             ASKED.with(|a| a.borrow().iter().map(|(_, p, _)| p.clone()).collect());
         for path in [
-            "post",
             "machine",
             "folder",
             "files",

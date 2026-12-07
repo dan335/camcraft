@@ -542,6 +542,45 @@ impl Document {
         })
     }
 
+    /// The files NC program `name` writes, named as posting names them
+    /// ([`camcraft_session::program_names`]), in the order it writes them:
+    /// of each setup it writes, the operations it takes that are turned on.
+    /// One that cuts nothing writes no file when it is posted, which only its
+    /// run can tell. Each with its post's extension where that is known.
+    pub fn output_files(&self, name: &str) -> Vec<String> {
+        let Some(o) = self.output(name) else {
+            return Vec::new();
+        };
+        let extension = self.job.post_of(o).ok().and_then(|post| {
+            let content = self
+                .profile_path(o)
+                .and_then(|p| match self.outputs.profiles.get(&p) {
+                    Some(ProfileFile::Read(content)) => Some(content.as_str()),
+                    _ => None,
+                });
+            camcraft_session::program_extension(post, content)
+        });
+        o.setups
+            .iter()
+            .filter_map(|entry| {
+                let setup = self.setup(&entry.name)?;
+                let made: Vec<(usize, &str)> = setup
+                    .operations
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, op)| op.enabled && entry.takes(&op.name))
+                    .map(|(k, op)| (k, op.name.as_str()))
+                    .collect();
+                Some(camcraft_session::program_names(o.files, entry, &made))
+            })
+            .flatten()
+            .map(|(file, _)| match &extension {
+                Some(e) => format!("{file}.{e}"),
+                None => file,
+            })
+            .collect()
+    }
+
     /// The runs NC program `name` writes its setups from, each by the setup's
     /// place and the machine it ran for: each setup's last run for the NC
     /// program's machine.

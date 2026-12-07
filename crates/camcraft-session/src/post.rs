@@ -486,22 +486,59 @@ fn setup_programs<'r>(
         .enumerate()
         .filter(|(k, op)| taken.contains(k) && op.made.has_paths())
         .collect();
+    let named: Vec<(usize, &str)> = made.iter().map(|&(k, op)| (k, op.name.as_str())).collect();
+    program_names(files, entry, &named)
+        .into_iter()
+        .map(|(name, places)| {
+            let ops: Vec<&OperationResult> = made
+                .iter()
+                .filter(|(k, _)| places.contains(k))
+                .map(|&(_, op)| op)
+                .collect();
+            let whose = match (files, ops.as_slice()) {
+                (Files::PerOperation, [op]) => {
+                    format!("setup '{}' operation '{}'", setup.name, op.name)
+                }
+                _ => format!("setup '{}'", setup.name),
+            };
+            (name, whose, ops)
+        })
+        .collect()
+}
+
+/// The names of the programs `files` asks for of a setup as NC program entry
+/// `entry` writes it, `made` the operations written that make paths, each by
+/// its place in the setup and its name, in the setup's order: each program's
+/// name, without its extension, and the places of its operations. One for the
+/// setup, named after its file name, or one for each operation, numbered by
+/// its place in the setup; none where nothing is made. Posting names its
+/// files so, and the app shows them so before they are written.
+pub fn program_names(
+    files: Files,
+    entry: &OutputSetup,
+    made: &[(usize, &str)],
+) -> Vec<(String, Vec<usize>)> {
     let file = entry.file_name();
     match files {
         Files::PerOperation => made
             .iter()
-            .map(|&(k, op)| {
-                let whose = format!("setup '{}' operation '{}'", setup.name, op.name);
-                (operation_program_name(&file, k, &op.name), whose, vec![op])
-            })
+            .map(|&(k, op)| (operation_program_name(&file, k, op), vec![k]))
             .collect(),
         Files::PerSetup if made.is_empty() => Vec::new(),
-        Files::PerSetup => vec![(
-            file,
-            format!("setup '{}'", setup.name),
-            made.iter().map(|&(_, op)| op).collect(),
-        )],
+        Files::PerSetup => vec![(file, made.iter().map(|&(k, _)| k).collect())],
     }
+}
+
+/// The extension the programs of machine profile `post` are written with:
+/// a built-in profile's, or, where `post` names a file, that of `content`,
+/// its text as read. None where it is a file not read, or does not read as
+/// a profile.
+pub fn program_extension(post: &str, content: Option<&str>) -> Option<String> {
+    let profile = match Profile::builtin(post) {
+        Some(p) => p.ok()?,
+        None => Profile::from_toml(content?).ok()?,
+    };
+    Some(profile.extension)
 }
 
 /// Write every program in `posting`: each beside its place first, and only once
