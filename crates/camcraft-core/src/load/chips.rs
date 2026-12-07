@@ -269,11 +269,7 @@ impl Chips {
                 continue;
             };
             let t = (f64::from(j) + 0.5) / n;
-            let speed = match teeth.planned {
-                Some(p) => p.speed_at(i, t),
-                None => m.feed,
-            };
-            let Some(v) = speed.filter(|v| v.is_finite() && *v > 0.0) else {
+            let Some(v) = speed_at(teeth.planned, i, m, t) else {
                 continue;
             };
             let fz = v / teeth.per_minute;
@@ -331,6 +327,17 @@ impl Chips {
     pub fn share(&self, state: State) -> (f64, f64) {
         (self.seconds.share(state), self.length.share(state))
     }
+}
+
+/// How fast the tool goes on move `i` of a path, `m`, a share `t` of the
+/// way along it, in mm/min: as a machine makes it, `planned`, where it was
+/// planned on one, else at the feed asked. None where it does not go.
+pub(super) fn speed_at(planned: Option<&Planned>, i: usize, m: &Move, t: f64) -> Option<f64> {
+    match planned {
+        Some(p) => p.speed_at(i, t),
+        None => m.feed,
+    }
+    .filter(|v| v.is_finite() && *v > 0.0)
 }
 
 /// The largest share of the chip load a tooth of a flat cutter's side takes
