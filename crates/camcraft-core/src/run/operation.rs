@@ -649,8 +649,13 @@ pub(super) fn plan_operation(
     let (raw, passes) = match fixtures_held.as_ref() {
         Some(held) if trims(op) => {
             let step = 0.5 * work.tool.cutter_radius();
+            // A piece starting within the tool's width of where the last
+            // ended, which a link at the level is let cut as a pass does,
+            // goes next.
+            let reach = 2.0 * work.tool.cutter_radius();
             let (kept, report, lengths) =
-                clear_of_fixtures(&raw, held, step, work.job.tolerance).map_err(in_op(op))?;
+                clear_of_fixtures(&raw, held, (step, reach), work.job.tolerance)
+                    .map_err(in_op(op))?;
             if report.after == 0 && report.before > 0 {
                 warnings.push("found nothing to cut clear of the fixtures".into());
             }

@@ -497,6 +497,25 @@ has a fixture no program moves.
   cuts once is one piece. It runs in `run/operation.rs` after the strategy
   and the faces avoided, before the linker; `trims(op)` says which
   operations. A path no fixture reaches is given back as it was.
+- **The pieces of a pass go on beside a fixture.** Kept in the pass's
+  order, the pieces a fixture cuts a facing's back-and-forth rows into
+  alternate sides of it: each ends at the fixture, and the next starts on
+  its other side, so every piece was a lift over it and an entry into
+  material again. On the clamped job that was 12 entries where the facing
+  without fixtures makes one, each the facing's own ramp, 2° down from the
+  safe distance above the stock to the level 2 mm under its top: 114.6 mm
+  at the ramp feed, half of it in the air. That was all the facing's extra
+  feed (11 ramps more, 1260 mm, less the 248 mm left out, and 2 mm fed up
+  at each lift) and nearly all its extra air (11 × 57.3 mm at 900 mm/min,
+  42 s). So now, within one pass, where a later piece starts within the
+  tool's width of where the last ended, at its height, with the straight
+  between them clear of every fixture, it goes next
+  (`Out::go_on_beside`); else the next in order does. The rows on one side
+  of the clamp are cut one after another, linked at the level along its
+  clearance, then those on its other side. A piece is never taken into
+  another pass, so the passes keep the strategy's order and no level comes
+  before the one above it. Only the fixtures' trim does this; the trims
+  for faces avoided and the holder are as they were.
 - **Which strategy gets which, and why.**
   - *Cut out* (the trim): profile, facing, trace, a chamfer along an open
     edge or round a boss, and the parallel, scallop, pencil, 3D spiral,
@@ -550,7 +569,11 @@ has a fixture no program moves.
   and the command line does not depend on it.
 - **What the pictures showed**, each operation alone on the clamped job,
   from above. Facing's rows stop on the clamp's clearance either side and
-  start again past it; the links between the pieces cross over the clamp.
+  start again past it; the rows left of the clamp are linked to each other
+  along its clearance, then the tool lifts over it to those right of it,
+  and over its corner to the rows past it; round the screw, at the back
+  right corner where the rows turn, it lifts four times, once for each
+  turn the screw breaks.
   Adaptive clearing goes round the clamp and the screw, as stage 4 does,
   and clears the stock right of the clamp through links that cross over it
   at each level. The profile cuts all round but the clamp's bridge and the
@@ -559,9 +582,13 @@ has a fixture no program moves.
   within the clearance. The parallel finish's rows stop round the clamp's
   clearance, round at its corners. The drilling drills one hole of two.
 - **The figures**, each operation alone, without the fixtures and then with
-  them (`fixtures_clamped::measure`, by hand). Facing: fed 3141 and 4142 mm,
-  rapids 3 and 36 (10 and 835 mm), lifts 0 and 11, through air 8.9 and
-  52.0 s. Roughing: fed 9161 and 9205 mm, rapids 19 and 81, lifts 7 and 27,
+  them (`fixtures_clamped::measure`, by hand). Facing: fed 3141 and 3603 mm,
+  rapids 3 and 22 (10 and 483 mm), lifts 0 and 6, through air 8.9 and
+  32.4 s; before the pieces went on beside the clamp, 4142 mm, 36 rapids
+  (835 mm), 11 lifts and 52.0 s. What is left of the difference is the six
+  lifts and their six ramps back into material, each 114.6 mm and 3.8 s of
+  it in the air. Its passes, 24 and 12, count different things: the
+  strategy's rows without the fixtures, the trim's pieces with them. Roughing: fed 9161 and 9205 mm, rapids 19 and 81, lifts 7 and 27,
   through air 175.2 and 183.2 s, most arc beside a fixture 1.468 rad, none
   full width. Profile: fed 1487 and 1385 mm, lifts 0 and 8, through air 4.3
   and 19.1 s, 270 mm of passes left out. Finish: fed 4398 and 4148 mm,
@@ -578,7 +605,13 @@ has a fixture no program moves.
   past it would avoid it on the side it approaches, and leaving the strip
   behind a fixture uncut would avoid it everywhere, at the cost of material
   left; neither is built, and the owner may choose.
-- **Not done.** A model fixture's clearance outline is the convex hull of
+- **Not done.** Every entry into material, beside a fixture or not, ramps
+  from the safe distance above the material, so half of a 2 mm facing's
+  ramp is fed through the air; and the facing's first row, whose tool only
+  touches the stock's edge where it starts, is ramped into along 114.6 mm
+  with or without fixtures. Both are the linker's, for every operation, and
+  move every held program that ramps; neither is changed here. A model
+  fixture's clearance outline is the convex hull of
   each of its pieces, not its true outline. Nothing knows how high the
   machine can lift.
 

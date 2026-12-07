@@ -53,7 +53,9 @@ the same notes at more length.
   parallel, scallop, pencil, 3D spiral, grain, spiral, radial, morphed
   spiral, project and morph finishes leave out what of their passes would
   come within a fixture's clearance, asked exactly as CC117 asks it, and
-  join what is left as they join any pass cut short; drilling, bore,
+  join what is left as they join any pass cut short, the pieces of a pass
+  on one side of a fixture cut one after another and linked beside it
+  before the tool lifts over to the other side; drilling, bore,
   circular, thread, slot, engraving and a chamfer round a hole leave out a
   hole or feature they cannot cut whole, and cut the rest. A new note,
   CC249, says for each operation a fixture changed which fixtures, how many

@@ -839,7 +839,7 @@ mod trimming {
         )]);
         let held = fixtures.held(&flat(), &bare(), 0.0, SLACK).unwrap();
         let path = rows(&[0.0, 30.0]);
-        let (cut, kept, lengths) = clear_of_fixtures(&path, &held, 1.5, SLACK).unwrap();
+        let (cut, kept, lengths) = clear_of_fixtures(&path, &held, (1.5, 0.0), SLACK).unwrap();
         assert_eq!((kept.before, kept.after, kept.stretches), (2, 3, 1));
         every_cut_clear(&fixtures, &cut);
         let ends: Vec<f64> = cut
@@ -878,7 +878,7 @@ mod trimming {
         // 3 + 2 + 3 = 8 from the axis: a row at 7.9 just in, one at 8.5
         // out, and one across the middle.
         let path = rows(&[7.9, 8.5, 0.0]);
-        let (cut, kept, _) = clear_of_fixtures(&path, &held, 30.0, SLACK).unwrap();
+        let (cut, kept, _) = clear_of_fixtures(&path, &held, (30.0, 0.0), SLACK).unwrap();
         every_cut_clear(&fixtures, &cut);
         assert_eq!((kept.after, kept.stretches), (5, 2), "{kept:?}");
         assert_eq!(cut.check(), Ok(()));
@@ -896,7 +896,7 @@ mod trimming {
         )]);
         let held = fixtures.held(&flat(), &bare(), 0.0, SLACK).unwrap();
         let path = rows(&[0.0, 10.0, 20.0]);
-        let (cut, kept, lengths) = clear_of_fixtures(&path, &held, 1.5, SLACK).unwrap();
+        let (cut, kept, lengths) = clear_of_fixtures(&path, &held, (1.5, 0.0), SLACK).unwrap();
         assert_eq!(cut, path);
         assert_eq!((kept.stretches, lengths), (0, vec![0.0]));
     }
@@ -919,8 +919,80 @@ mod trimming {
             ring.feed_to(dvec3(c.0, c.1, 0.0), MoveRole::Cut, 1000.0)
                 .unwrap();
         }
-        let (cut, kept, _) = clear_of_fixtures(&ring, &held, 1.5, SLACK).unwrap();
+        let (cut, kept, _) = clear_of_fixtures(&ring, &held, (1.5, 0.0), SLACK).unwrap();
         assert_eq!((kept.after, kept.stretches), (1, 1));
         every_cut_clear(&fixtures, &cut);
+    }
+
+    /// Rows back and forth 5 mm apart, one pass, across a clamp: cut in
+    /// order, its pieces go from one side of the clamp to the other and back.
+    /// Given a reach of the tool's width, each piece is followed by the
+    /// first later one starting beside where it ended, so the rows on the
+    /// left are cut one after another and then those on the right; with
+    /// none, they are in the pass's order. A row of another pass, beside the
+    /// last, is not taken into this one.
+    #[test]
+    fn the_pieces_of_rows_across_a_clamp_go_on_beside_it() {
+        let fixtures = Fixtures::of(&[column(
+            "clamp",
+            (dvec2(-10.0, -10.0), dvec2(10.0, 30.0)),
+            30.0,
+            5.0,
+        )]);
+        let held = fixtures.held(&flat(), &bare(), 0.0, SLACK).unwrap();
+        let mut path = Toolpath::new();
+        path.feed_to(dvec3(-40.0, 0.0, 0.0), MoveRole::Link, 1000.0)
+            .unwrap();
+        for (x, y) in [
+            (40.0, 0.0),
+            (40.0, 5.0),
+            (-40.0, 5.0),
+            (-40.0, 10.0),
+            (40.0, 10.0),
+            (40.0, 15.0),
+            (-40.0, 15.0),
+        ] {
+            path.feed_to(dvec3(x, y, 0.0), MoveRole::Cut, 1000.0)
+                .unwrap();
+        }
+        // Beside where the last piece on the left ends.
+        path.feed_to(dvec3(-40.0, 20.0, 0.0), MoveRole::Link, 1000.0)
+            .unwrap();
+        path.feed_to(dvec3(-30.0, 20.0, 0.0), MoveRole::Cut, 1000.0)
+            .unwrap();
+        let starts = |reach: f64| {
+            let (cut, kept, _) = clear_of_fixtures(&path, &held, (1.5, reach), SLACK).unwrap();
+            assert_eq!((kept.before, kept.after), (2, 6));
+            every_cut_clear(&fixtures, &cut);
+            assert_eq!(cut.check(), Ok(()));
+            cut.pass_list()
+                .map(|p| {
+                    let s = p.join_moves[0].to;
+                    (s.x.signum(), s.y)
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            starts(0.0),
+            [
+                (-1.0, 0.0),
+                (1.0, 0.0),
+                (-1.0, 5.0),
+                (1.0, 10.0),
+                (-1.0, 15.0),
+                (-1.0, 20.0)
+            ]
+        );
+        assert_eq!(
+            starts(6.0),
+            [
+                (-1.0, 0.0),
+                (-1.0, 5.0),
+                (-1.0, 15.0),
+                (1.0, 0.0),
+                (1.0, 10.0),
+                (-1.0, 20.0)
+            ]
+        );
     }
 }

@@ -223,7 +223,7 @@ pub(crate) fn cut_out(
     step: f64,
     tolerance: f64,
 ) -> Result<(Toolpath, Kept), ToolpathError> {
-    cut_out_by(path, &out, &mut |at: DVec3, m: &Move, was_out: bool| {
+    let (made, kept) = cut_out_by(path, &out, &mut |at: DVec3, m: &Move, was_out: bool| {
         let looked: Vec<(DVec3, bool)> = looked_along(at, m, step, tolerance)
             .into_iter()
             .map(|p| (p, out(p)))
@@ -243,7 +243,8 @@ pub(crate) fn cut_out(
             was = (p, over);
         }
         Some(stretches)
-    })
+    })?;
+    Ok((made.into_path()?, kept))
 }
 
 /// What of a move is cut out, as [`cut_out_by`] asks it, from where it
@@ -257,15 +258,17 @@ type Stretches<'a> = dyn FnMut(DVec3, &Move, bool) -> Option<Vec<(DVec3, bool)>>
 /// its cuts, with what `stretches` says of each move cut out, a pass that
 /// starts where `starts_out` holds starting cut out, and the pieces either
 /// side passes of their own, for the linker to join round, told what
-/// [`cut_out`] tells them.
+/// [`cut_out`] tells them: the pieces made, in the order of the passes they
+/// are of, and what was kept.
 fn cut_out_by(
     path: &Toolpath,
     starts_out: &dyn Fn(DVec3) -> bool,
     split_of: &mut Stretches<'_>,
-) -> Result<(Toolpath, Kept), ToolpathError> {
+) -> Result<(Out, Kept), ToolpathError> {
     let mut made = Out::default();
     let mut kept = Kept::default();
-    for told in path.pass_list() {
+    for (n, told) in path.pass_list().enumerate() {
+        made.pass = n;
         let pass = [told.join_moves, told.body].concat();
         if pass.iter().any(|m| m.role == MoveRole::Cut) {
             kept.before += 1;
@@ -332,7 +335,7 @@ fn cut_out_by(
         }
     }
     kept.after = made.count();
-    Ok((made.into_path()?, kept))
+    Ok((made, kept))
 }
 
 /// `path`, a strategy's passes each a [`MoveRole::Link`] to its start and then
@@ -351,17 +354,25 @@ fn cut_out_by(
 /// one that is not. Between two places in a clearance it is taken to be in
 /// all the way. With nothing cut out, it is `path` itself.
 ///
+/// The pieces of a pass are cut in its order, but that where one ends
+/// within `reach` of where a later piece of it starts, at its height to
+/// within the tolerance and with the straight between them clear of every
+/// fixture, that one goes next ([`Out::go_on_beside`]): so the rows a
+/// facing turns between beside a fixture are cut one after another on its
+/// one side and then on its other, each linked to the next beside it,
+/// rather than every one lifted over it and entered again.
+///
 /// [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
 pub(crate) fn clear_of_fixtures(
     path: &Toolpath,
     held: &crate::fixtures::Held<'_>,
-    step: f64,
+    (step, reach): (f64, f64),
     tolerance: f64,
 ) -> Result<(Toolpath, Kept, Vec<f64>), ToolpathError> {
     let step = step.max(tolerance);
     let mut lengths = vec![0.0; held.fixtures().len()];
     let inside = |p: DVec3| held.inside_at(p).is_some();
-    let (made, kept) = cut_out_by(path, &inside, &mut |at: DVec3, m: &Move, was_out: bool| {
+    let (mut made, kept) = cut_out_by(path, &inside, &mut |at: DVec3, m: &Move, was_out: bool| {
         if !was_out && held.keeps_out(at, m) {
             return None;
         }
@@ -397,7 +408,12 @@ pub(crate) fn clear_of_fixtures(
     if kept.stretches == 0 {
         return Ok((path.clone(), kept, lengths));
     }
-    Ok((made, kept, lengths))
+    made.go_on_beside(|a, s| {
+        a.truncate().distance(s.truncate()) <= reach
+            && (s.z - a.z).abs() <= tolerance
+            && held.clear(a, s)
+    });
+    Ok((made.into_path()?, kept, lengths))
 }
 
 /// The straight stretch from `a` to `b`, each a place and whether the tool
@@ -615,6 +631,10 @@ struct Out {
     piece: Vec<Move>,
     /// What the pass being made is.
     told: Facts,
+    /// Which of the passes given the pass being made is of, by its place.
+    pass: usize,
+    /// And which each pass made is of.
+    of: Vec<usize>,
 }
 
 impl Out {
@@ -666,6 +686,7 @@ impl Out {
         // Both pieces of the one ring, told alike.
         self.starts.pop();
         self.facts.pop();
+        self.of.pop();
         let end: Vec<Move> = self.kept.drain(last..).collect();
         let shift = end.len() - 1;
         self.kept.splice(at..=at, end);
@@ -714,8 +735,61 @@ impl Out {
         if cuts {
             self.starts.push(self.kept.len());
             self.facts.push(self.told);
+            self.of.push(self.pass);
             self.kept.extend(piece);
         }
+    }
+
+    /// The moves of the `k`-th pass made, from its link on.
+    fn moves_of(&self, k: usize) -> &[Move] {
+        let start = self.starts.get(k).copied().unwrap_or(self.kept.len());
+        let end = self.starts.get(k + 1).copied().unwrap_or(self.kept.len());
+        self.kept.get(start..end).unwrap_or_default()
+    }
+
+    /// The pieces of each pass given in its order, but that where a later
+    /// piece of the same pass starts `beside` where the last ended (asked of
+    /// that end and its start), the first such goes next; where none does,
+    /// the first left. A piece comes forward only to where the last left the
+    /// tool, and never into another pass, so the passes keep the strategy's
+    /// order; `beside` asks for the same height, so no level is cut before
+    /// the one above it.
+    fn go_on_beside(&mut self, beside: impl Fn(DVec3, DVec3) -> bool) {
+        let first = |k: usize| self.moves_of(k).first().map(|m| m.to);
+        let last = |k: usize| self.moves_of(k).last().map(|m| m.to);
+        let mut order = Vec::with_capacity(self.starts.len());
+        let mut k = 0;
+        while k < self.starts.len() {
+            let pass = self.of.get(k).copied();
+            let mut left: Vec<usize> = (k..self.starts.len())
+                .take_while(|&i| self.of.get(i).copied() == pass)
+                .collect();
+            k += left.len().max(1);
+            let mut at: Option<DVec3> = None;
+            while !left.is_empty() {
+                let next = at.and_then(|a| {
+                    left.iter()
+                        .position(|&i| first(i).is_some_and(|s| beside(a, s)))
+                });
+                let i = left.remove(next.unwrap_or(0));
+                at = last(i);
+                order.push(i);
+            }
+        }
+        if order.iter().enumerate().all(|(n, &i)| n == i) {
+            return;
+        }
+        let mut made = Self {
+            kept: Vec::with_capacity(self.kept.len()),
+            ..Self::default()
+        };
+        for &i in &order {
+            made.starts.push(made.kept.len());
+            made.kept.extend_from_slice(self.moves_of(i));
+            made.facts.extend(self.facts.get(i));
+            made.of.extend(self.of.get(i));
+        }
+        *self = made;
     }
 }
 
