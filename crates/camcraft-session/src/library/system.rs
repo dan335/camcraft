@@ -384,6 +384,7 @@ const METAL_END_MILLS: &str = "Metal end mills";
 const METAL_BULL_NOSE: &str = "Metal bull nose";
 const METAL_DRILLS: &str = "Metal drills";
 const METAL_CHAMFER: &str = "Metal chamfer mills";
+const METAL_SPOT_DRILLS: &str = "Metal spot drills";
 
 /// How far a metal tool stands out of its holder beyond its flutes, in
 /// millimetres: as short as it can be held, which is how a tool for metal
@@ -484,6 +485,25 @@ const CHAMFER_MILLS: [(f64, f64, f64, &str); 4] = [
         2.5 * MM_PER_INCH,
         "1/2 in",
     ),
+];
+
+/// Spot drills ([decision 0083] stage 7): across, point angle, flutes long
+/// and overall, in millimetres, what they are made of, and their name's
+/// size. Two makers' sizes: 6 and 10 mm at 20 and 25 mm of flute, 66 and
+/// 89 mm long; 1/4 and 1/2 in at 17 and 25 mm, 70.1 and 102.1 mm. Both
+/// sell 90° and 120° points in HSS, and carbide ones are as common; a
+/// carbide spot drill is taken as long as an HSS one of its size.
+///
+/// [decision 0083]: ../../../../docs/decisions/0083-metals.md
+const SPOT_DRILLS: [(f64, f64, f64, f64, ToolMaterial, &str); 8] = [
+    (6.0, 90.0, 20.0, 66.0, ToolMaterial::Hss, "6 mm"),
+    (10.0, 90.0, 25.0, 89.0, ToolMaterial::Hss, "10 mm"),
+    (6.35, 90.0, 17.0, 70.1, ToolMaterial::Hss, "1/4 in"),
+    (12.7, 90.0, 25.0, 102.1, ToolMaterial::Hss, "1/2 in"),
+    (6.0, 120.0, 20.0, 66.0, ToolMaterial::Hss, "6 mm"),
+    (6.35, 120.0, 17.0, 70.1, ToolMaterial::Hss, "1/4 in"),
+    (6.0, 90.0, 20.0, 66.0, ToolMaterial::Carbide, "6 mm"),
+    (6.35, 90.0, 17.0, 70.1, ToolMaterial::Carbide, "1/4 in"),
 ];
 
 /// A size in millimetres as a comment says it.
@@ -604,16 +624,52 @@ fn metal_tools() -> Vec<MetalTool> {
             ),
         });
     }
+    for (d, angle, flute, overall, material, size) in SPOT_DRILLS {
+        let made = match material {
+            ToolMaterial::Hss => "HSS",
+            ToolMaterial::Carbide => "solid carbide",
+        };
+        out.push(MetalTool {
+            name: format!("{size} {angle:.0}° {} spot drill", material.name()),
+            folder: METAL_SPOT_DRILLS,
+            kind: ToolKind::Drill,
+            diameter: d,
+            corner: 0.0,
+            angle: Some(angle),
+            flutes: 2,
+            flute_length: flute,
+            shank: d,
+            overall,
+            material,
+            centre_cutting: true,
+            comment: format!(
+                "{size} {made} spot drill, {angle:.0}° point: {} mm of flute, {} mm long. It \
+                 starts a drill true: spot each hole with a drilling set to spot, as wide as the \
+                 drill or a little wider to chamfer the hole too. Stiff and short, it is not for \
+                 drilling deep. One maker runs its spot drills at about half its drills' speed \
+                 and feed.",
+                mm_text(flute),
+                mm_text(overall)
+            ),
+        });
+    }
     out
 }
 
 impl MetalTool {
     fn spec(&self, number: u32) -> ToolSpec {
         // Its speed as it starts, before a job works one out: the least any
-        // source gives its material in mild steel, the most cautious.
-        let speed = Metal::of(MaterialKind::Steel, None)
-            .and_then(|m| m.for_tool(self.material).speed)
-            .map_or(0.0, |(least, _)| least);
+        // source gives its material in mild steel, the most cautious; a
+        // drill's, a drill's.
+        let speed = Metal::of(MaterialKind::Steel, None).map_or(0.0, |m| {
+            if self.kind == ToolKind::Drill {
+                m.drill(self.material).speed.0
+            } else {
+                m.for_tool(self.material)
+                    .speed
+                    .map_or(0.0, |(least, _)| least)
+            }
+        });
         // Rounded down to a whole rev/min.
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let rpm = rpm_for(self.diameter, speed).floor().clamp(1.0, 100_000.0) as u32;
@@ -798,20 +854,23 @@ mod tests {
     }
 
     /// The twenty-three router bits keep their numbers, T1 to T23, and the
-    /// sixty-three metal tools come after them: 39 end mills, 7 bull nose,
-    /// 13 drills and 4 chamfer mills.
+    /// seventy-one metal tools come after them: 39 end mills, 7 bull nose,
+    /// 13 drills and 4 chamfer mills as before, T24 to T86, and 8 spot
+    /// drills, T87 to T94.
     #[test]
     fn twenty_three_bits_numbered_once_each() {
         let lib = system_library();
         let numbers: BTreeSet<u32> = lib.walk().iter().map(|(_, _, t)| t.number).collect();
-        assert_eq!(lib.count(), 23 + 63);
-        assert_eq!(numbers, (1..=86).collect());
+        assert_eq!(lib.count(), 23 + 71);
+        assert_eq!(numbers, (1..=94).collect());
         for (folder, name, number) in [
             (END_MILLS, "1/16 upcut", 1),
             (SURFACING, "2-inch surfacing", 20),
             (BALL, "3/8 ball", 23),
             (METAL_END_MILLS, "3 mm 2-flute end mill", 24),
             (METAL_CHAMFER, "1/2 in 90° chamfer mill", 86),
+            (METAL_SPOT_DRILLS, "6 mm 90° HSS spot drill", 87),
+            (METAL_SPOT_DRILLS, "1/4 in 90° carbide spot drill", 94),
         ] {
             assert_eq!(bit(&lib, folder, name).number, number, "{name}");
         }
@@ -824,6 +883,7 @@ mod tests {
                 "Metal chamfer mills",
                 "Metal drills",
                 "Metal end mills",
+                "Metal spot drills",
                 "Surfacing",
                 "V-bits"
             ]
@@ -834,10 +894,11 @@ mod tests {
                 METAL_END_MILLS,
                 METAL_BULL_NOSE,
                 METAL_DRILLS,
-                METAL_CHAMFER
+                METAL_CHAMFER,
+                METAL_SPOT_DRILLS
             ]
             .map(count),
-            [39, 7, 13, 4]
+            [39, 7, 13, 4, 8]
         );
     }
 
@@ -892,6 +953,18 @@ mod tests {
         assert_eq!(drill.kind, ToolKind::Drill);
         assert_eq!(drill.material, Some(ToolMaterial::Hss));
         assert_eq!(drill.angle, Some(118.0));
+        // A drill starts at an HSS drill's least in mild steel, 15.2 m/min.
+        assert_eq!(drill.rpm, 806);
+        let spot = bit(&lib, METAL_SPOT_DRILLS, "1/2 in 90° HSS spot drill");
+        assert_eq!(spot.kind, ToolKind::Drill);
+        assert_eq!(spot.angle, Some(90.0));
+        assert!(close(spot.diameter, 12.7));
+        assert!(close(spot.flute_length.unwrap(), 25.0));
+        assert!(close(spot.overall_length.unwrap(), 102.1));
+        let carbide = bit(&lib, METAL_SPOT_DRILLS, "6 mm 90° carbide spot drill");
+        assert_eq!(carbide.material, Some(ToolMaterial::Carbide));
+        // A carbide drill's least in mild steel, 80 m/min: 4 244 rev/min.
+        assert_eq!(carbide.rpm, 4244);
         let chamfer = bit(&lib, METAL_CHAMFER, "12 mm 90° chamfer mill");
         assert_eq!(chamfer.centre_cutting, Some(false));
         assert!(close(chamfer.flute_length.unwrap(), 6.0));
@@ -902,10 +975,17 @@ mod tests {
             METAL_BULL_NOSE,
             METAL_DRILLS,
             METAL_CHAMFER,
+            METAL_SPOT_DRILLS,
         ] {
             for (name, t) in &lib.folders[f].tools {
                 assert!(t.presets.is_empty(), "{name}");
-                assert!(t.rpm <= 4000, "{name}: {}", t.rpm);
+                // Carbide drills in mild steel start faster than end mills.
+                let most = if t.kind == ToolKind::Drill {
+                    8500
+                } else {
+                    4000
+                };
+                assert!(t.rpm <= most, "{name}: {}", t.rpm);
                 assert!(t.build().is_ok(), "{name}");
             }
         }

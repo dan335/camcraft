@@ -125,6 +125,45 @@ impl ForTool {
     }
 }
 
+/// What one kind of drill wants in one metal ([decision 0083] stage 7):
+/// its surface speed and each source's feed a revolution by diameter.
+///
+/// [decision 0083]: ../../../../docs/decisions/0083-metals.md
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ForDrill {
+    /// The surface speed it wants, least and most, in m/min: from the least
+    /// any source gives to the most any gives, for drills 3 mm across and
+    /// up.
+    pub speed: (f64, f64),
+    /// Each source's feed a revolution, the low end of each figure it gives,
+    /// as `(diameter, mm a revolution)` in order of diameter. A source that
+    /// gives a feed for a band of diameters is read at the band's largest,
+    /// which under-reads it inside the band.
+    pub sources: &'static [&'static [(f64, f64)]],
+}
+
+impl ForDrill {
+    /// The least feed a revolution any source gives a drill `diameter`
+    /// across, in millimetres: each source straight between its rows and
+    /// along its first two or last two past its ends, as decision 0054 reads
+    /// a chart, never under nought.
+    pub fn least(&self, diameter: f64) -> Option<f64> {
+        self.sources
+            .iter()
+            .map(|rows| super::window::along(rows, diameter).max(0.0))
+            .min_by(f64::total_cmp)
+    }
+}
+
+/// What a drill wants in one metal: HSS and carbide.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Drills {
+    /// A high-speed steel twist drill.
+    pub hss: ForDrill,
+    /// A solid carbide drill.
+    pub carbide: ForDrill,
+}
+
 /// What a tool wants in one metal of one grade.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Metal {
@@ -143,9 +182,19 @@ pub struct Metal {
     pub mc: f64,
     /// The steepest ramp it is entered at, in degrees.
     pub ramp: f64,
+    /// What a drill wants in it.
+    pub drills: Drills,
 }
 
 impl Metal {
+    /// What a drill made of `tool` wants in it.
+    pub fn drill(&self, tool: ToolMaterial) -> &ForDrill {
+        match tool {
+            ToolMaterial::Carbide => &self.drills.carbide,
+            ToolMaterial::Hss => &self.drills.hss,
+        }
+    }
+
     /// The figures for `kind` of `grade`, a steel that does not say being
     /// taken as mild: none where `kind` is no metal, or `grade` is not of it.
     pub fn of(kind: MaterialKind, grade: Option<Grade>) -> Option<&'static Metal> {
@@ -311,6 +360,134 @@ const NON_FERROUS_RAMP: f64 = 10.0;
 /// an air blast.
 const STEEL_COOLANT: Option<Wants> = Some(Wants::DryOrAir);
 
+// Drills, as decision 0083's stage 7 lists the sources: each the low end of
+// the feed a revolution it gives, in millimetres, by diameter.
+
+/// A machine builder's sheet for HSS-cobalt drills, its standard feeds:
+/// steel of about 0.15% and 0.45% carbon, low-alloy steel to 275 HB and
+/// tool steel, annealed.
+const HSS_BUILDER: &[(f64, f64)] = &[(3.0, 0.06), (6.0, 0.12), (10.0, 0.16), (13.0, 0.18)];
+
+/// The same sheet's reduced feeds: low-alloy steel at 300 HB.
+const HSS_BUILDER_REDUCED: &[(f64, f64)] = &[(3.0, 0.02), (6.0, 0.04), (10.0, 0.08), (13.0, 0.12)];
+
+/// The same sheet's feeds in wrought aluminium.
+const HSS_BUILDER_ALUMINIUM: &[(f64, f64)] =
+    &[(3.0, 0.07), (6.0, 0.12), (10.0, 0.16), (13.0, 0.22)];
+
+/// A tool maker's page for uncoated HSS jobber drills, carbon steels.
+const HSS_MAKER_CARBON: &[(f64, f64)] =
+    &[(3.0, 0.071), (6.35, 0.119), (10.0, 0.173), (12.0, 0.188)];
+
+/// The same page, alloy and hardened steels.
+const HSS_MAKER_ALLOY: &[(f64, f64)] = &[(3.0, 0.058), (6.35, 0.112), (10.0, 0.145), (12.0, 0.163)];
+
+/// The same page, mould steels (and stainless).
+const HSS_MAKER_MOULD: &[(f64, f64)] = &[(3.0, 0.053), (6.35, 0.097), (10.0, 0.127), (12.0, 0.145)];
+
+/// The same page, aluminium alloys and other non-ferrous metals.
+const HSS_MAKER_NON_FERROUS: &[(f64, f64)] =
+    &[(3.0, 0.061), (6.35, 0.112), (10.0, 0.145), (12.0, 0.168)];
+
+/// A second tool maker's page for HSS jobber drills, low-carbon steel.
+const HSS_SECOND_MILD: &[(f64, f64)] = &[(3.0, 0.102), (6.0, 0.127), (10.0, 0.203), (12.0, 0.229)];
+
+/// The same page in aluminium, and in copper and its alloys, alike.
+const HSS_SECOND_NON_FERROUS: &[(f64, f64)] =
+    &[(3.0, 0.051), (6.0, 0.127), (10.0, 0.203), (12.0, 0.229)];
+
+/// A third tool maker's pages for HSS drills, alloy steel of 23 to 34 HRC.
+const HSS_THIRD_ALLOY: &[(f64, f64)] = &[(3.0, 0.079), (6.0, 0.119), (10.0, 0.180), (12.0, 0.201)];
+
+/// The German Copper Institute's monograph i.18, HSS drills in free-cutting
+/// brass, by bands of diameter (3 to 5, 5 to 8, 8 to 12, 12 to 16 mm).
+const HSS_DKI: &[(f64, f64)] = &[(5.0, 0.10), (8.0, 0.16), (12.0, 0.25), (16.0, 0.32)];
+
+/// The machine builder's sheet for solid carbide drills, its first feeds:
+/// non-alloy steel to 250 HB and low-alloy steel to 275 HB.
+const CARBIDE_BUILDER_A: &[(f64, f64)] = &[
+    (3.0, 0.06),
+    (4.0, 0.08),
+    (5.0, 0.14),
+    (6.0, 0.16),
+    (8.0, 0.18),
+    (10.0, 0.19),
+    (12.0, 0.21),
+    (16.0, 0.25),
+    (20.0, 0.30),
+];
+
+/// The same sheet's second: low-alloy steel at 300 HB and tool steel at 200.
+const CARBIDE_BUILDER_B: &[(f64, f64)] = &[
+    (3.0, 0.04),
+    (4.0, 0.07),
+    (5.0, 0.10),
+    (6.0, 0.12),
+    (8.0, 0.14),
+    (10.0, 0.15),
+    (12.0, 0.17),
+    (16.0, 0.19),
+    (20.0, 0.22),
+];
+
+/// A tool maker's data for solid carbide drills, its steels' rows, which
+/// give the same low ends from low-carbon to tool steel, annealed, and
+/// low-alloy to 350 HB: by bands of diameter (3 to 5, 5.1 to 8, 8.1 to 12,
+/// 12.1 to 16, 16.1 to 20 mm).
+const CARBIDE_MAKER_STEEL: &[(f64, f64)] = &[
+    (5.0, 0.10),
+    (8.0, 0.15),
+    (12.0, 0.20),
+    (16.0, 0.20),
+    (20.0, 0.25),
+];
+
+/// The same data in wrought aluminium.
+const CARBIDE_MAKER_ALUMINIUM: &[(f64, f64)] = &[
+    (5.0, 0.10),
+    (8.0, 0.15),
+    (12.0, 0.25),
+    (16.0, 0.30),
+    (20.0, 0.35),
+];
+
+/// The same data in brass and the free-cutting copper alloys.
+const CARBIDE_MAKER_BRASS: &[(f64, f64)] = &[
+    (5.0, 0.07),
+    (8.0, 0.12),
+    (12.0, 0.20),
+    (16.0, 0.25),
+    (20.0, 0.30),
+];
+
+/// A tool maker's miniature carbide drills for pre-hardened steel, 29 to 37
+/// HRC, to 1/4 in.
+const CARBIDE_MINIATURE_HARD: &[(f64, f64)] = &[(3.175, 0.079), (4.7625, 0.119), (6.35, 0.158)];
+
+/// The same maker's for wrought aluminium.
+const CARBIDE_MINIATURE_ALUMINIUM: &[(f64, f64)] =
+    &[(3.175, 0.168), (6.35, 0.335), (9.525, 0.503), (12.7, 0.671)];
+
+/// The same maker's for brass.
+const CARBIDE_MINIATURE_BRASS: &[(f64, f64)] =
+    &[(3.175, 0.134), (6.35, 0.268), (9.525, 0.402), (12.7, 0.536)];
+
+/// A tool maker's carbide drill for aluminium.
+const CARBIDE_ALUMINIUM_DRILL: &[(f64, f64)] =
+    &[(3.0, 0.07), (6.5, 0.12), (9.5, 0.16), (14.0, 0.20)];
+
+/// A tool supplier's data for solid carbide drills in aluminium.
+const CARBIDE_SUPPLIER_ALUMINIUM: &[(f64, f64)] =
+    &[(3.0, 0.08), (6.0, 0.12), (10.0, 0.20), (12.0, 0.24)];
+
+/// The machine builder's coated carbide drill, wrought aluminium.
+const CARBIDE_BUILDER_ALUMINIUM: &[(f64, f64)] =
+    &[(3.0, 0.119), (6.0, 0.17), (10.0, 0.239), (12.0, 0.239)];
+
+/// The German Copper Institute's monograph, carbide drills in free-cutting
+/// brass, by bands of diameter.
+const CARBIDE_DKI: &[(f64, f64)] = &[(5.0, 0.08), (8.0, 0.12), (12.0, 0.18), (16.0, 0.24)];
+
 /// The metals, each kind and grade once.
 pub const METALS: [Metal; 6] = [
     Metal {
@@ -329,6 +506,16 @@ pub const METALS: [Metal; 6] = [
         kc1: 1600.0,
         mc: 0.23,
         ramp: FERROUS_RAMP,
+        drills: Drills {
+            hss: ForDrill {
+                speed: (15.2, 44.0),
+                sources: &[HSS_BUILDER, HSS_MAKER_CARBON, HSS_SECOND_MILD],
+            },
+            carbide: ForDrill {
+                speed: (80.0, 120.0),
+                sources: &[CARBIDE_BUILDER_A, CARBIDE_MAKER_STEEL],
+            },
+        },
     },
     Metal {
         kind: MaterialKind::Steel,
@@ -346,6 +533,16 @@ pub const METALS: [Metal; 6] = [
         kc1: 1775.0,
         mc: 0.24,
         ramp: FERROUS_RAMP,
+        drills: Drills {
+            hss: ForDrill {
+                speed: (12.2, 35.0),
+                sources: &[HSS_BUILDER, HSS_MAKER_ALLOY],
+            },
+            carbide: ForDrill {
+                speed: (70.0, 110.0),
+                sources: &[CARBIDE_BUILDER_A, CARBIDE_MAKER_STEEL],
+            },
+        },
     },
     Metal {
         kind: MaterialKind::Steel,
@@ -363,6 +560,20 @@ pub const METALS: [Metal; 6] = [
         kc1: 1800.0,
         mc: 0.24,
         ramp: FERROUS_RAMP,
+        drills: Drills {
+            hss: ForDrill {
+                speed: (9.1, 30.0),
+                sources: &[HSS_BUILDER_REDUCED, HSS_MAKER_ALLOY, HSS_THIRD_ALLOY],
+            },
+            carbide: ForDrill {
+                speed: (45.7, 100.0),
+                sources: &[
+                    CARBIDE_BUILDER_B,
+                    CARBIDE_MAKER_STEEL,
+                    CARBIDE_MINIATURE_HARD,
+                ],
+            },
+        },
     },
     Metal {
         kind: MaterialKind::Steel,
@@ -380,6 +591,16 @@ pub const METALS: [Metal; 6] = [
         kc1: 2450.0,
         mc: 0.23,
         ramp: FERROUS_RAMP,
+        drills: Drills {
+            hss: ForDrill {
+                speed: (9.1, 20.0),
+                sources: &[HSS_BUILDER, HSS_MAKER_MOULD],
+            },
+            carbide: ForDrill {
+                speed: (60.0, 80.0),
+                sources: &[CARBIDE_BUILDER_B, CARBIDE_MAKER_STEEL],
+            },
+        },
     },
     Metal {
         kind: MaterialKind::Aluminium,
@@ -403,6 +624,26 @@ pub const METALS: [Metal; 6] = [
         kc1: 800.0,
         mc: 0.25,
         ramp: NON_FERROUS_RAMP,
+        drills: Drills {
+            hss: ForDrill {
+                speed: (25.3, 93.0),
+                sources: &[
+                    HSS_BUILDER_ALUMINIUM,
+                    HSS_MAKER_NON_FERROUS,
+                    HSS_SECOND_NON_FERROUS,
+                ],
+            },
+            carbide: ForDrill {
+                speed: (70.0, 300.0),
+                sources: &[
+                    CARBIDE_MAKER_ALUMINIUM,
+                    CARBIDE_ALUMINIUM_DRILL,
+                    CARBIDE_SUPPLIER_ALUMINIUM,
+                    CARBIDE_BUILDER_ALUMINIUM,
+                    CARBIDE_MINIATURE_ALUMINIUM,
+                ],
+            },
+        },
     },
     Metal {
         kind: MaterialKind::Brass,
@@ -420,6 +661,16 @@ pub const METALS: [Metal; 6] = [
         kc1: 740.0,
         mc: 0.26,
         ramp: NON_FERROUS_RAMP,
+        drills: Drills {
+            hss: ForDrill {
+                speed: (24.4, 80.0),
+                sources: &[HSS_MAKER_NON_FERROUS, HSS_SECOND_NON_FERROUS, HSS_DKI],
+            },
+            carbide: ForDrill {
+                speed: (70.0, 300.0),
+                sources: &[CARBIDE_MAKER_BRASS, CARBIDE_MINIATURE_BRASS, CARBIDE_DKI],
+            },
+        },
     },
 ];
 

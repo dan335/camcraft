@@ -35,8 +35,23 @@
 //! that does not say its flutes as having one, the cautious end: its feed is
 //! then no more than its chip for any number of flutes. Each is said.
 //!
-//! Drills and thread mills are not worked out: a drill's feed by the
-//! revolution is stage 7's, and a thread mill's is its thread's.
+//! **A drill's preset** (stage 7):
+//!
+//! - **speed** from the least surface speed any source gives a drill of its
+//!   material in the metal, held to the spindle's range as an end mill's;
+//! - **feed a revolution** the least any source gives a drill of its
+//!   diameter ([`metal::ForDrill::least`]), no thinner than an edge cuts:
+//!   each of its two lips takes half of it, at the sine of half its point
+//!   angle ([`drill_chip`]);
+//! - cut back until the torque drilling asks ([`drill_torque`]) is no more
+//!   than [`TORQUE_SHARE`] of what the spindle has at that speed, where the
+//!   machine says its power, but never thinner than an edge cuts: where it
+//!   would be, the comment says so and what it then asks;
+//! - **feed down** that feed a revolution times the speed, which is the feed
+//!   a drilling's holes are drilled at, and the feed the same; no stepdown
+//!   (a hole's pecks are by its depth) and no ramp.
+//!
+//! A thread mill's preset is not worked out: its feed is its thread's.
 //!
 //! [decision 0083]: ../../../docs/decisions/0083-metals.md
 
@@ -44,7 +59,9 @@ use std::borrow::Cow;
 use std::f64::consts::PI;
 
 use camcraft_core::cutter::cutting::{feed_for, rpm_for, surface_speed};
-use camcraft_core::job::{Job, Machine, Material, Preset, ToolKind, ToolMaterial, ToolSpec};
+use camcraft_core::job::{
+    DRILL_POINT, Job, Machine, Material, Preset, ToolKind, ToolMaterial, ToolSpec,
+};
 use camcraft_core::load::metal::{self, Metal, thinned};
 use camcraft_core::load::power::{Beam, Law, bend_limit, force, mean_chip, power, torque};
 
@@ -70,8 +87,7 @@ pub enum NotWorked {
     /// The material is no metal: wood's presets come from charts, not from
     /// a table.
     NotMetal,
-    /// The tool is of a kind not worked out: a drill, whose feed is by the
-    /// revolution (stage 7), or a thread mill.
+    /// The tool is of a kind not worked out: a thread mill.
     Kind(ToolKind),
     /// The tool's diameter is not above zero.
     Diameter,
@@ -81,9 +97,6 @@ impl std::fmt::Display for NotWorked {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NotMetal => f.write_str("presets are worked out for metals only"),
-            Self::Kind(ToolKind::Drill) => f.write_str(
-                "a drill's preset is not worked out yet: its feed by the revolution is to come",
-            ),
             Self::Kind(_) => f.write_str("a thread mill's preset is not worked out"),
             Self::Diameter => f.write_str("the tool has no diameter"),
         }
@@ -114,6 +127,62 @@ pub enum DepthBy {
     Torque(f64),
     /// The tool's bend: no more than the limit, in millimetres.
     Bend(f64),
+}
+
+/// What set a worked-out drill's feed a revolution.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum FeedBy {
+    /// The sources: the least they give at its diameter.
+    Sources,
+    /// An edge's thinnest chip: the sources give less at its diameter.
+    Thinnest,
+    /// The spindle's torque at its speed, in N·m: drilling asks no more than
+    /// [`TORQUE_SHARE`] of it.
+    Torque(f64),
+    /// An edge's thinnest chip, though drilling then asks more than
+    /// [`TORQUE_SHARE`] of the spindle's torque.
+    ThinnestOverTorque {
+        /// What the spindle has at the speed, in N·m.
+        has: f64,
+    },
+}
+
+/// How a worked-out drill's feed came about.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DrillFeed {
+    /// Its point angle, in degrees: its own, or the common 118°.
+    pub point: f64,
+    /// The feed a revolution the sources give at its diameter, the least,
+    /// in millimetres.
+    pub wanted: f64,
+    /// The feed a revolution taken, in millimetres: the feed down over the
+    /// speed, both whole.
+    pub per_rev: f64,
+    /// What set it.
+    pub by: FeedBy,
+    /// The torque drilling asks at the feed taken, in N·m.
+    pub asks: f64,
+}
+
+/// The chip each lip of a two-lipped drill with a point of `point` degrees
+/// takes at `per_rev` millimetres a revolution: half the feed, thinned by
+/// the sine of half the point.
+pub fn drill_chip(per_rev: f64, point: f64) -> f64 {
+    per_rev / 2.0 * (point / 2.0).to_radians().sin()
+}
+
+/// The torque, in N·m, a drill `d` millimetres across with a point of
+/// `point` degrees asks drilling at `per_rev` millimetres a revolution in a
+/// metal of `kc1` and `mc`: `kc · f · d² / 8000`, each lip cutting a chip
+/// `f / 2` by `d / 2` at a mean radius `d / 4`, with `kc = kc1 · h^(−mc)` at
+/// the chip [`drill_chip`]. The point's chisel edge, which pushes rather
+/// than cuts, is left out: it asks thrust, not torque.
+pub fn drill_torque(d: f64, per_rev: f64, point: f64, kc1: f64, mc: f64) -> f64 {
+    let h = drill_chip(per_rev, point);
+    if h <= 0.0 {
+        return 0.0;
+    }
+    kc1 * h.powf(-mc) * per_rev * d * d / 8000.0
 }
 
 /// What the machine says that a worked-out preset is held to.
@@ -162,6 +231,8 @@ pub struct WorkedOut {
     pub depth_by: Option<DepthBy>,
     /// What the machine says.
     pub spindle: Spindle,
+    /// For a drill, how its feed came about.
+    pub drill: Option<DrillFeed>,
 }
 
 /// What a preset worked out for `material` is called, as a person says it:
@@ -205,7 +276,7 @@ pub fn work_out(
     machine: ForMachine<'_>,
 ) -> Result<WorkedOut, NotWorked> {
     let metal = Metal::of(material.kind, material.grade).ok_or(NotWorked::NotMetal)?;
-    if matches!(tool.kind, ToolKind::Drill | ToolKind::ThreadMill) {
+    if tool.kind == ToolKind::ThreadMill {
         return Err(NotWorked::Kind(tool.kind));
     }
     let d = tool.diameter;
@@ -217,6 +288,9 @@ pub fn work_out(
         ..Material::of(material.kind)
     };
     let made_of = tool.material.unwrap_or(ToolMaterial::Carbide);
+    if tool.kind == ToolKind::Drill {
+        return Ok(work_out_drill(tool, metal, material, made_of, machine));
+    }
     let wants = metal.for_tool(made_of);
     let flutes = tool.flutes.filter(|&z| z > 0);
     let z = flutes.unwrap_or(1);
@@ -224,22 +298,7 @@ pub fn work_out(
 
     // Speed: the least the sources give, held to the spindle's range.
     let speed = wants.speed.map_or(0.0, |(least, _)| least);
-    let wanted_rpm = rpm_for(d, speed);
-    let mut held = Held::No;
-    let mut n = wanted_rpm;
-    if let Some(most) = m.and_then(|m| m.max_rpm)
-        && n > f64::from(most)
-    {
-        n = f64::from(most);
-        held = Held::Fastest(most);
-    }
-    if let Some(least) = m.and_then(|m| m.min_rpm)
-        && n < f64::from(least)
-    {
-        n = f64::from(least);
-        held = Held::Slowest(least);
-    }
-    let rpm = whole_rpm(n);
+    let (wanted_rpm, held, rpm) = turning(d, speed, m);
     let n = f64::from(rpm);
 
     // Chip: the least the sources give, thinned for the width.
@@ -252,12 +311,7 @@ pub fn work_out(
     let thinning = if chamfer { 1.0 } else { thinned(width, d) };
     let feed = whole(feed_for(chip / thinning, n, z));
 
-    let spindle = match m {
-        None => Spindle::NoMachine,
-        Some(m) if m.power.is_some() && m.torque_at(n).is_some() => Spindle::Says,
-        Some(m) if m.min_rpm.is_some() || m.max_rpm.is_some() => Spindle::NoPower,
-        Some(_) => Spindle::Silent,
-    };
+    let spindle = says(m, n);
 
     let (stepdown, stepover, depth_wanted, depth_by) = if chamfer {
         (None, None, None, None)
@@ -330,9 +384,131 @@ pub fn work_out(
         depth_wanted,
         depth_by,
         spindle,
+        drill: None,
     };
     worked.preset.comment = worked.from(tool, machine.map(|(name, _)| name));
     Ok(worked)
+}
+
+/// The spindle speed for a tool `d` across at `speed` m/min on machine `m`:
+/// the speed wanted, in rev/min, what held it, and the whole speed taken.
+fn turning(d: f64, speed: f64, m: Option<&Machine>) -> (f64, Held, u32) {
+    let wanted_rpm = rpm_for(d, speed);
+    let mut held = Held::No;
+    let mut n = wanted_rpm;
+    if let Some(most) = m.and_then(|m| m.max_rpm)
+        && n > f64::from(most)
+    {
+        n = f64::from(most);
+        held = Held::Fastest(most);
+    }
+    if let Some(least) = m.and_then(|m| m.min_rpm)
+        && n < f64::from(least)
+    {
+        n = f64::from(least);
+        held = Held::Slowest(least);
+    }
+    (wanted_rpm, held, whole_rpm(n))
+}
+
+/// What machine `m` says of its spindle at `n` rev/min.
+fn says(m: Option<&Machine>, n: f64) -> Spindle {
+    match m {
+        None => Spindle::NoMachine,
+        Some(m) if m.power.is_some() && m.torque_at(n).is_some() => Spindle::Says,
+        Some(m) if m.min_rpm.is_some() || m.max_rpm.is_some() => Spindle::NoPower,
+        Some(_) => Spindle::Silent,
+    }
+}
+
+/// Work out a preset for drill `tool`, made of `made_of`, in `metal`
+/// (the module says how).
+fn work_out_drill(
+    tool: &ToolSpec,
+    metal: &Metal,
+    material: Material,
+    made_of: ToolMaterial,
+    machine: ForMachine<'_>,
+) -> WorkedOut {
+    let d = tool.diameter;
+    let wants = metal.drill(made_of);
+    let m = machine.map(|(_, m)| m);
+    let point = tool.point_angle().unwrap_or(DRILL_POINT);
+
+    let speed = wants.speed.0;
+    let (wanted_rpm, held, rpm) = turning(d, speed, m);
+    let n = f64::from(rpm);
+    let spindle = says(m, n);
+
+    // The thinnest feed a revolution at which each lip still cuts.
+    let thinnest = metal::THINNEST / drill_chip(1.0, point);
+    let wanted = wants.least(d).unwrap_or(0.0);
+    let (mut per_rev, mut by) = if wanted < thinnest {
+        (thinnest, FeedBy::Thinnest)
+    } else {
+        (wanted, FeedBy::Sources)
+    };
+    let asked = drill_torque(d, per_rev, point, metal.kc1, metal.mc);
+    if let Some(has) = m.and_then(|m| m.torque_at(n))
+        && asked > TORQUE_SHARE * has
+    {
+        // Torque goes as the feed to the power 1 − mc.
+        let most = per_rev * (TORQUE_SHARE * has / asked).powf(1.0 / (1.0 - metal.mc));
+        if most < thinnest {
+            per_rev = thinnest;
+            by = FeedBy::ThinnestOverTorque { has };
+        } else {
+            per_rev = most;
+            by = FeedBy::Torque(has);
+        }
+    }
+    // A whole mm/min: down, but never under the thinnest chip.
+    let feed = if per_rev <= thinnest {
+        (thinnest * n - 1e-9).ceil()
+    } else {
+        whole(per_rev * n)
+    };
+    let per_rev = feed / n;
+    let asks = drill_torque(d, per_rev, point, metal.kc1, metal.mc);
+
+    let mut worked = WorkedOut {
+        preset: Preset {
+            name: material_preset_name(&material),
+            comment: String::new(),
+            material: Some(material.kind),
+            grade: material.grade,
+            worked_out: true,
+            rpm: Some(rpm),
+            feed: Some(feed),
+            plunge_feed: Some(feed),
+            ramp_feed: None,
+            ramp_angle: None,
+            stepdown: None,
+            stepover: None,
+            stock_to_leave: None,
+        },
+        material,
+        tool: made_of,
+        tool_assumed: tool.material.is_none(),
+        flutes: 2,
+        flutes_assumed: false,
+        speed,
+        wanted_rpm,
+        held,
+        chip: drill_chip(per_rev, point),
+        depth_wanted: None,
+        depth_by: None,
+        spindle,
+        drill: Some(DrillFeed {
+            point,
+            wanted,
+            per_rev,
+            by,
+            asks,
+        }),
+    };
+    worked.preset.comment = worked.from(tool, machine.map(|(name, _)| name));
+    worked
 }
 
 /// A length in millimetres as a line says it: to a hundredth, no trailing
@@ -348,6 +524,9 @@ impl WorkedOut {
     /// worked-out preset's comment says.
     fn from(&self, tool: &ToolSpec, machine: Option<&str>) -> String {
         let d = tool.diameter;
+        if let Some(drill) = &self.drill {
+            return self.from_drill(drill, d, machine);
+        }
         let mut out = Vec::new();
         let flutes = if self.flutes == 1 {
             "one flute".to_string()
@@ -388,24 +567,8 @@ impl WorkedOut {
                     .into(),
             );
         }
+        out.push(self.speed_line(d));
         let rpm = self.preset.rpm.unwrap_or(0);
-        let at = surface_speed(d, f64::from(rpm));
-        out.push(match self.held {
-            Held::No => format!(
-                "Speed {:.0} m/min, the least the sources give: {rpm} rev/min.",
-                self.speed
-            ),
-            Held::Fastest(most) => format!(
-                "Speed {:.0} m/min, the least the sources give, is {:.0} rev/min: held to the \
-                 machine's fastest, {most}, {at:.0} m/min.",
-                self.speed, self.wanted_rpm
-            ),
-            Held::Slowest(least) => format!(
-                "Speed {:.0} m/min, the least the sources give, is {:.0} rev/min: held to the \
-                 machine's slowest, {least}, {at:.0} m/min, faster than the metal wants.",
-                self.speed, self.wanted_rpm
-            ),
-        });
         let feed = self.preset.feed.unwrap_or(0.0);
         let fz = feed / (f64::from(rpm.max(1)) * f64::from(self.flutes));
         match self.preset.stepover {
@@ -454,6 +617,97 @@ impl WorkedOut {
         }
         if let Some(angle) = self.preset.ramp_angle {
             out.push(format!("Ramps at {angle:.0}° at most."));
+        }
+        out.join(" ")
+    }
+
+    /// What its speed is and what held it, in a sentence.
+    fn speed_line(&self, d: f64) -> String {
+        let rpm = self.preset.rpm.unwrap_or(0);
+        let at = surface_speed(d, f64::from(rpm));
+        match self.held {
+            Held::No => format!(
+                "Speed {:.0} m/min, the least the sources give: {rpm} rev/min.",
+                self.speed
+            ),
+            Held::Fastest(most) => format!(
+                "Speed {:.0} m/min, the least the sources give, is {:.0} rev/min: held to the \
+                 machine's fastest, {most}, {at:.0} m/min.",
+                self.speed, self.wanted_rpm
+            ),
+            Held::Slowest(least) => format!(
+                "Speed {:.0} m/min, the least the sources give, is {:.0} rev/min: held to the \
+                 machine's slowest, {least}, {at:.0} m/min, faster than the metal wants.",
+                self.speed, self.wanted_rpm
+            ),
+        }
+    }
+
+    /// What a worked-out drill's preset was worked out from.
+    fn from_drill(&self, drill: &DrillFeed, d: f64, machine: Option<&str>) -> String {
+        let mut out = Vec::new();
+        let on = match (machine, self.spindle) {
+            (None, _) | (_, Spindle::NoMachine) => {
+                "with no machine: the speed is not held to a spindle's range nor the feed to \
+                 its torque"
+                    .to_string()
+            }
+            (Some(m), Spindle::Silent) => format!(
+                "on machine '{m}', which says nothing of its spindle: the speed is not held to \
+                 its range nor the feed to its torque"
+            ),
+            (Some(m), Spindle::NoPower) => format!(
+                "on machine '{m}', which does not say its power: the feed is not held to its \
+                 torque"
+            ),
+            (Some(m), Spindle::Says) => format!("on machine '{m}'"),
+        };
+        out.push(format!(
+            "Worked out by camcraft for {} and a {} drill with a {:.0}° point, {on}.",
+            self.material.name(),
+            self.tool.name(),
+            drill.point
+        ));
+        if self.tool_assumed {
+            out.push(format!(
+                "The drill does not say what it is made of: taken as {}.",
+                self.tool.name()
+            ));
+        }
+        out.push(self.speed_line(d));
+        let feed = self.preset.plunge_feed.unwrap_or(0.0);
+        let per_rev = |v: f64| format!("{v:.3} mm a revolution");
+        out.push(match drill.by {
+            FeedBy::Sources => format!(
+                "Feed {}, the least the sources give at {}: {feed:.0} mm/min.",
+                per_rev(drill.per_rev),
+                mm(d)
+            ),
+            FeedBy::Thinnest => format!(
+                "Feed {}, the thinnest at which its edges cut, the sources giving less at {}: \
+                 {feed:.0} mm/min.",
+                per_rev(drill.per_rev),
+                mm(d)
+            ),
+            FeedBy::Torque(has) => format!(
+                "Feed {}, cut back from {}, the least the sources give at {}, so drilling asks \
+                 no more than half the {has:.2} N·m the spindle has at that speed: {feed:.0} \
+                 mm/min.",
+                per_rev(drill.per_rev),
+                per_rev(drill.wanted),
+                mm(d)
+            ),
+            FeedBy::ThinnestOverTorque { has } => format!(
+                "Feed {}, the thinnest at which its edges cut: {feed:.0} mm/min. To ask no more \
+                 than half the {has:.2} N·m the spindle has at that speed it would have to feed \
+                 thinner than an edge cuts, so it asks {:.2} N·m, more than half: a smaller \
+                 drill first, opened out after, is kinder to the spindle.",
+                per_rev(drill.per_rev),
+                drill.asks
+            ),
+        });
+        if !matches!(drill.by, FeedBy::ThinnestOverTorque { .. }) && self.spindle == Spindle::Says {
+            out.push(format!("Drilling asks {:.2} N·m.", drill.asks));
         }
         out.join(" ")
     }

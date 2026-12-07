@@ -685,6 +685,7 @@ fn preset_card(
     errors: &[ToolFieldError],
 ) {
     let (diameter, flutes, rpm) = (tool.diameter, tool.flutes, tool.rpm);
+    let drill = tool.kind == ToolKind::Drill;
     if let Some(p) = tool.presets.get_mut(picked) {
         ui.add_space(theme::SPACE_3);
         let mine: Vec<ToolFieldError> = errors
@@ -705,7 +706,7 @@ fn preset_card(
                     let before = p.clone();
                     let mut d = Defaults::of(&*p, &new);
                     form(ui, "preset-fields", |ui| {
-                        preset_fields(ui, &mut d, p, (diameter, flutes, rpm), m, &mine);
+                        preset_fields(ui, &mut d, p, (diameter, flutes, rpm, drill), m, &mine);
                     });
                     d.apply(p);
                     // Changed, it is no longer what camcraft worked out.
@@ -794,7 +795,7 @@ fn preset_fields(
     ui: &mut egui::Ui,
     d: &mut Defaults<Preset>,
     p: &mut Preset,
-    (diameter, flutes, tool_rpm): (f64, Option<u32>, u32),
+    (diameter, flutes, tool_rpm, drill): (f64, Option<u32>, u32, bool),
     m: Measure,
     errors: &[ToolFieldError],
 ) {
@@ -853,6 +854,11 @@ fn preset_fields(
         errors,
         "presets.plunge_feed",
     );
+    // A drill's feed down is charted by the revolution.
+    if drill {
+        let rpm = p.rpm.or(Some(tool_rpm));
+        feed_per_rev_row(ui, (d, "plunge_feed"), &mut p.plunge_feed, rpm, m);
+    }
     opt_feed(
         ui,
         d,
@@ -984,6 +990,37 @@ pub fn chip_load_row<T: Serialize + DeserializeOwned>(
             _ => {
                 widgets::hint(ui, "needs a spindle speed and cutting feed");
             }
+        }
+    });
+}
+
+/// How far a drill goes down a revolution at `feed` and `rpm`, which sets the
+/// feed when edited: the figure drill makers chart.
+pub fn feed_per_rev_row<T: Serialize + DeserializeOwned>(
+    ui: &mut egui::Ui,
+    (d, path): (&mut Defaults<T>, &str),
+    feed: &mut Option<f64>,
+    rpm: Option<u32>,
+    m: Measure,
+) {
+    d.row(ui, &feeds::FEED_PER_REV, path, |ui| match (*feed, rpm) {
+        (Some(now), Some(rpm)) if rpm > 0 => {
+            let n = f64::from(rpm);
+            let mut shown = m.show(now / n);
+            let response = ui.add(
+                widgets::number(&mut shown)
+                    .speed(m.show(0.001))
+                    .range(0.0..=m.show(5.0))
+                    .min_decimals(m.decimals(3))
+                    .max_decimals(m.decimals(4))
+                    .suffix(format!(" {}/rev", m.unit())),
+            );
+            if response.changed() {
+                *feed = Some(m.read(shown) * n);
+            }
+        }
+        _ => {
+            widgets::hint(ui, "needs a spindle speed and a feed down");
         }
     });
 }
