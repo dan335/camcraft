@@ -1754,6 +1754,11 @@ format-2 file posted is posted again byte for byte, and one recorded as posted
 still reads as posted, but for an NC program put on a copy of its machine,
 which reads out of date once.
 
+Format 3 also reads finishing passes (`passes.finishing`) on a contour and
+on a 2D profile, where format 2 read them only on a 2D pocket. A format-2
+contour or profile that had the table, which did nothing there, is read
+without it, and cuts as it did.
+
 A saved job says which camcraft wrote it, on the line after its format:
 
 ```toml

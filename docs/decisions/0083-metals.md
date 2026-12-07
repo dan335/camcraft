@@ -686,9 +686,13 @@ recorded, and format 3's defaults are recorded again for the one key added,
   shapes, and contour's was looked at once rendered, not cut.
 - A profile with finishing passes on the line (`side = "on"`) has none: it
   has no wall to step in to.
-- A job file of format 3 whose profile or contour kept a `passes.finishing`
-  from a strategy it was switched from, which was not read before, now cuts
-  those passes. None of the held jobs has one.
+- A job file of format 3 written by a build before this stage, whose
+  profile or contour kept a `passes.finishing` from a strategy it was
+  switched from, which was not read then, now cuts those passes. Format 3
+  has not been released, so such a file is the owner's own; none of the held
+  jobs has one. A file of format 2 or 1 cuts as it did: the step to format 3
+  takes the table out of a contour and a profile, where no released build
+  read it.
 - **Brass's HSS chips** rest on the guide's one row, given for carbide and
   HSS alike; **HSS in the alloy and tool steels** on the cobalt sheet
   alone; **aluminium's kc1** on one table; **every ramp** on one guide;

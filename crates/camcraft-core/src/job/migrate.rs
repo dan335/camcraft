@@ -78,7 +78,7 @@ impl Formats<'_> {
 }
 
 /// The steps from each older format to the next, oldest first.
-const STEPS: &[Step] = &[setups_to_nc_programs, posts_to_machines];
+const STEPS: &[Step] = &[setups_to_nc_programs, to_format_three];
 
 /// Format 1 to 2: what was a particular machine's moved out of the setups
 /// into NC programs ([`super::NcProgram`]).
@@ -328,6 +328,43 @@ fn posts_to_machines(file: &mut toml::Table) -> Result<(), String> {
     Ok(())
 }
 
+/// Format 2 to 3, the other half: finishing passes a format-2 file gave an
+/// operation that did not read them are dropped.
+///
+/// In format 2 only a 2D pocket read `passes.finishing`; a contour or a 2D
+/// profile that had the table, left from a pocket it was changed from or
+/// written by hand, cut as though it had none. Format 3 reads it on both
+/// ([decision 0083]), so the table is taken out of them here, and the file
+/// cuts as it did.
+///
+/// [decision 0083]: ../../../../docs/decisions/0083-metals.md
+fn unread_finishing_dropped(file: &mut toml::Table) {
+    for op in operations_mut(file) {
+        let unread = matches!(
+            op.get("strategy").and_then(toml::Value::as_str),
+            Some("contour" | "profile")
+        );
+        if !unread {
+            continue;
+        }
+        let Some(passes) = op.get_mut("passes").and_then(toml::Value::as_table_mut) else {
+            continue;
+        };
+        passes.remove("finishing");
+        if passes.is_empty() {
+            op.remove("passes");
+        }
+    }
+}
+
+/// Format 2 to 3, whole: [`posts_to_machines`], then
+/// [`unread_finishing_dropped`].
+fn to_format_three(file: &mut toml::Table) -> Result<(), String> {
+    posts_to_machines(file)?;
+    unread_finishing_dropped(file);
+    Ok(())
+}
+
 /// Every format this build reads, from format 1 to [`JOB_VERSION`].
 pub const FORMATS: Formats<'static> = Formats {
     oldest: 1,
@@ -550,6 +587,55 @@ mod tests {
                 build: JOB_VERSION
             })
         );
+    }
+
+    /// A format-2 contour or 2D profile with finishing passes, which format 2
+    /// did not read there, loses them, and its `passes` table with them where
+    /// that was all it held; a 2D pocket's, which format 2 read, stay; and a
+    /// file already of this format is not touched.
+    #[test]
+    fn finishing_passes_format_two_did_not_read_are_dropped() {
+        const OPS: &str = "[[setup]]
+name = \"top\"
+            [[setup.operation]]
+name = \"a\"
+strategy = \"contour\"
+            passes = { finishing = { count = 2 } }
+            [[setup.operation]]
+name = \"b\"
+strategy = \"profile\"
+            passes = { stepdown = 1.0, finishing = { count = 2 } }
+            [[setup.operation]]
+name = \"c\"
+strategy = \"pocket\"
+            passes = { finishing = { count = 2 } }
+";
+        let mut f = file(&format!(
+            "version = 2
+{OPS}"
+        ));
+        assert_eq!(migrate(&mut f), Ok(Some(2)));
+        let had: Vec<(bool, bool)> = operations_mut(&mut f)
+            .map(|op| {
+                let passes = op.get("passes").and_then(toml::Value::as_table);
+                (
+                    passes.is_some(),
+                    passes.is_some_and(|p| p.contains_key("finishing")),
+                )
+            })
+            .collect();
+        assert_eq!(had, [(false, false), (true, false), (true, true)]);
+
+        let mut f = file(&format!(
+            "version = {JOB_VERSION}
+{OPS}"
+        ));
+        assert_eq!(migrate(&mut f), Ok(None));
+        assert!(operations_mut(&mut f).all(|op| {
+            op["passes"]
+                .as_table()
+                .is_some_and(|p| p.contains_key("finishing"))
+        }));
     }
 
     /// Format 1's setups become NC programs: one for each post, machine and
