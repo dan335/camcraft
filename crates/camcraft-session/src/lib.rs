@@ -42,6 +42,7 @@ mod machines;
 mod model;
 mod plunge;
 mod post;
+pub mod power;
 #[cfg(test)]
 mod proof;
 #[cfg(test)]

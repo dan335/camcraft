@@ -274,6 +274,15 @@ pub fn check(
             // where the stock gives a grain.
             let clears = spec.is_some_and(|s| s.strategy.uses().clears);
             findings.extend(crate::chips::findings(op, worked, machine, clears));
+            // What cutting a metal asks of the spindle and the tool: CC251 to
+            // CC253.
+            findings.extend(crate::power::findings(
+                job,
+                spec,
+                op,
+                worked,
+                (machine, spindle),
+            ));
             // Whether the path makes sense: CC241 to CC246; a lift that went
             // over a fixture, its tool held as the moves between cuts are
             // planned, all of each clearance kept, not one that could have

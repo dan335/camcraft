@@ -90,7 +90,7 @@ impl Axis {
     }
 }
 
-/// What is graphed over time, in millimetres, mm/min, a share or mm³/min.
+/// What is graphed over time, in millimetres, mm/min, a share, mm³/min or kW.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Trace {
     /// The largest chip a tooth takes, in material.
@@ -107,10 +107,13 @@ pub enum Trace {
     Removal,
     /// The tip's height.
     Height,
+    /// The power it asks of the spindle, in kW, in a metal, where it is
+    /// worked out.
+    Power,
 }
 
 /// Every trace, in the order a column keeps them.
-pub const TRACES: [Trace; 7] = [
+pub const TRACES: [Trace; 8] = [
     Trace::Chip,
     Trace::Asked,
     Trace::Reached,
@@ -118,6 +121,7 @@ pub const TRACES: [Trace; 7] = [
     Trace::Width,
     Trace::Removal,
     Trace::Height,
+    Trace::Power,
 ];
 
 impl Trace {
@@ -147,6 +151,7 @@ impl Trace {
                 let (a, b) = (narrow(s.a.z), narrow(s.b.z));
                 Some((a.min(b), a.max(b)))
             }
+            Trace::Power => cut.power.filter(|_| material).and_then(one),
         }
     }
 }

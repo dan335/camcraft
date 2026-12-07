@@ -53,6 +53,10 @@ topics! {
         "The operation the playhead is in.";
     READ_MATERIAL: "Material",
         "What the stock is made of, whose window the chip is held to; hardwood where the stock does not say. Set on the stock.";
+    READ_POWER: "Power",
+        "In a metal, the most power this move asks of the spindle, its torque, and its share of the torque the spindle has at its speed, where the machine says.";
+    READ_BEND: "Bend",
+        "In a metal, how far this move bends the tool at its tip, pushed by the mean force at its edge and held at its stick-out. Straight down bends nothing.";
     READ_TOOL: "Tool",
         "The operation's tool, by its name in the job, and how wide it is.";
     READ_POSITION: "Tool at",
@@ -73,6 +77,8 @@ topics! {
         "How much of the time the tool is in material and how much in air, as the run read what it met.";
     AN_CHIPS: "Chips",
         "How the time cutting splits between a chip thinner than its bit's window, in it and thicker, each bit against its own; and the largest chip.";
+    AN_POWER: "Power",
+        "In a metal, the most power asked of the spindle, its torque and its share of the spindle's; how long it asks more; and the most a tool bends, against its limit.";
     AN_DEEPEST: "Deepest",
         "The deepest the material the tool cuts stood over its tip, and how far it cuts its full width, where chips have only the flutes to leave by.";
     AN_ENTRIES: "Entries",
@@ -87,6 +93,8 @@ topics! {
         "How deep the material the tool cuts stood over its tip. The dashed line is half the bit: a full-width cut past it is flagged.";
     GRAPH_WIDTH: "Width of cut",
         "How wide a share of the bit its side cuts: all of it in a slot.";
+    GRAPH_POWER: "Power",
+        "In a metal, the power each move asks of the spindle. Dashed, what the spindle has at the operation's speed, where the machine says its power.";
     GRAPH_REMOVAL: "Removal",
         "How much material the simulation takes a minute, over a quarter of a second of cutting at least, as one move of a moment cannot say it.";
     GRAPH_HEIGHT: "Height",

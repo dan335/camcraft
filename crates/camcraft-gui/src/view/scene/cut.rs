@@ -7,6 +7,7 @@
 //!
 //! [decision 0056]: ../../../../../docs/decisions/0056-what-the-tool-did-in-the-app.md
 
+use camcraft_core::load::power::{Beam, Law, Power};
 use camcraft_core::load::{ByState, Chips, Engagement, Place, STATES, State, Unknown, Window};
 
 /// Whether a move met material, as the run read it.
@@ -52,6 +53,12 @@ pub struct Cut {
     /// What the stretch it is in takes a minute, in cubic millimetres
     /// ([`removal_rates`]): nothing in air.
     pub rate: f32,
+    /// The most power it asks of the spindle, in kW, in a metal, where it was
+    /// worked out ([`camcraft_core::load::power`]).
+    pub power: Option<f32>,
+    /// The most it bends its tool at the tip, in millimetres, where its power
+    /// was worked out: nothing going straight down.
+    pub bend: Option<f32>,
 }
 
 /// The least time in material a removal rate is taken over, in seconds.
@@ -122,16 +129,16 @@ pub fn removal_rates(moves: &mut [crate::view::scene::Segment], start: f64) {
 
 impl Cut {
     /// Move `i` of an operation's path: what `met` says it met, where the run
-    /// read it, with its chips from `chips`, where they could be worked out,
-    /// and the fastest its machine goes on it, `reached`, where the setup's
-    /// machine says how it moves.
+    /// read it, with its chips from `chips` and its power from `power`, where
+    /// they could be worked out, and the fastest its machine goes on it,
+    /// `reached`, where the setup's machine says how it moves.
     // Each figure is kept in `f32`, as the material is; a move's samples
     // are a few hundred at most.
     #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
     pub fn of(
         i: usize,
         met: Option<&Engagement>,
-        chips: Option<&Chips>,
+        (chips, power): (Option<&Chips>, Option<&Power>),
         reached: Option<f64>,
     ) -> Self {
         let mut cut = Cut {
@@ -156,6 +163,13 @@ impl Cut {
         if let Some(c) = chips.and_then(|c| c.moves().get(i)) {
             cut.chip = Some(c.largest as f32);
             cut.by_state = STATES.map(|s| c.by_state.of(s) as f32);
+        }
+        if let Some(p) = power
+            .and_then(|p| p.moves().get(i))
+            .filter(|p| p.seconds > 0.0)
+        {
+            cut.power = Some(p.power as f32);
+            cut.bend = Some(p.bend as f32);
         }
         cut
     }
@@ -239,3 +253,84 @@ impl OpChips {
 /// An operation's chips in all, or why it has none: `None` where the run did
 /// not read what its tool met.
 pub type Chipped = Option<Result<OpChips, Unknown>>;
+
+/// What an operation asks of the spindle and the tool in all, in a metal
+/// ([`camcraft_core::load::power`]), without its moves', which are each kept
+/// with its move ([`Cut`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct OpPower {
+    /// Its spindle speed, in rev/min.
+    pub rpm: f64,
+    /// What the material's cutting force is taken as.
+    pub law: Law,
+    /// Its tool, as a beam.
+    pub beam: Beam,
+    /// The torque the machine's spindle has at its speed, in N·m, where the
+    /// machine says its power.
+    pub spindle: Option<f64>,
+    /// How far its tool may bend at the tip, in millimetres: camcraft's
+    /// limit for it ([`camcraft_core::load::power::bend_limit`]).
+    pub bend_limit: f64,
+    /// The most power it asks, in kW, and where.
+    pub most: Option<Place>,
+    /// The power half its time worked out asks or less, in kW.
+    pub typical: Option<f64>,
+    /// The most its tool bends at the tip, in millimetres, and where.
+    pub most_bend: Option<Place>,
+    /// How long it is in material with its power worked out, and cutting
+    /// with its end alone where it is not, in seconds.
+    pub seconds: f64,
+    pub unworked: f64,
+    /// How long it asks more torque than the spindle has, and bends its tool
+    /// past the limit, in seconds.
+    pub over_spindle: f64,
+    pub over_bend: f64,
+}
+
+impl OpPower {
+    /// What `power` comes to, on a spindle of `spindle` N·m at its speed
+    /// where the machine says, its tool held to `bend_limit` millimetres.
+    pub fn of(power: &Power, spindle: Option<f64>, bend_limit: f64) -> Self {
+        Self {
+            rpm: power.rpm,
+            law: power.law,
+            beam: power.beam,
+            spindle,
+            bend_limit,
+            most: power.most,
+            typical: power.typical(),
+            most_bend: power.most_bend,
+            seconds: power.seconds,
+            unworked: power.unworked,
+            // Torque goes as power at one speed.
+            over_spindle: spindle.map_or(0.0, |t| {
+                power.seconds_over(t * std::f64::consts::PI * power.rpm / 30_000.0)
+            }),
+            over_bend: power.seconds_bent_over(bend_limit),
+        }
+    }
+
+    /// The torque `kw` takes at its spindle speed, in N·m.
+    pub fn torque(&self, kw: f64) -> f64 {
+        camcraft_core::load::power::torque(kw, self.rpm)
+    }
+
+    /// The power the spindle has at its speed, in kW, where the machine says.
+    pub fn spindle_power(&self) -> Option<f64> {
+        self.spindle
+            .map(|t| t * std::f64::consts::PI * self.rpm / 30_000.0)
+    }
+
+    /// The share of the spindle's torque `kw` takes, 1 all of it, where the
+    /// machine says its power.
+    pub fn share(&self, kw: f64) -> Option<f64> {
+        self.spindle
+            .filter(|t| *t > 0.0)
+            .map(|t| self.torque(kw) / t)
+    }
+}
+
+/// An operation's power in all, or why it has none: `None` where the stock
+/// is not a metal, the operation names no tool, or the run did not read what
+/// its tool met.
+pub type Powered = Option<Result<OpPower, Unknown>>;

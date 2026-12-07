@@ -19,6 +19,7 @@ mod cut;
 use camcraft_core::cutter::assembly::Assembly;
 use camcraft_core::fixtures::{Fixtures, Held};
 use camcraft_core::job::{Job, Machine, Material, Motion, Setup, ToolSpec};
+use camcraft_core::load::power::{Beam, Law, Power};
 use camcraft_core::load::sense::{Asked, Sense};
 use camcraft_core::load::{Chips, Engagement};
 use camcraft_core::path::motion::{Planned, Reached, plan};
@@ -34,7 +35,7 @@ use crate::tools::drawing::tip_profile;
 use crate::ui::theme;
 use crate::view::shading::{self, ShadeCounts};
 
-pub use cut::{Chipped, Contact, Cut, OpChips};
+pub use cut::{Chipped, Contact, Cut, OpChips, OpPower, Powered};
 #[cfg(test)]
 pub use cut::{RATE_OVER, stretches};
 
@@ -135,6 +136,9 @@ pub struct OpSpan {
     pub diameter: f64,
     /// Its chips in all, or why it has none.
     pub chips: Chipped,
+    /// What it asks of the spindle and the tool in all, in a metal, or why
+    /// it has none.
+    pub power: Powered,
     /// Whether its path makes sense, measure by measure, where the run read
     /// what its tool met ([`Sense`]).
     pub sense: Option<Sense>,
@@ -174,6 +178,9 @@ pub(crate) struct Made<'a> {
     /// one that could have stayed down
     /// ([`camcraft_session::sense::held_over`]).
     pub fixtures: Option<&'a Held<'a>>,
+    /// How far its tool may bend at the tip, in millimetres, in a metal
+    /// ([`camcraft_session::power::bend_limit_of`]).
+    pub bend_limit: f64,
 }
 
 /// Everything drawn after a run, beyond the part itself.
@@ -274,6 +281,7 @@ impl Scene {
                 motion: timed.map(|(_, motion)| motion),
                 material,
                 fixtures: held.as_ref(),
+                bend_limit: camcraft_session::power::bend_limit_of(job, setup.operations.get(i)),
             });
         }
         scene.finish();
@@ -303,6 +311,21 @@ impl Scene {
             )
         });
         let worked = chips.as_ref().and_then(|c| c.as_ref().ok());
+        // In a metal, what it asks of the spindle and the tool, as the run's
+        // report works it out: none in wood, a board or a plastic.
+        let power = Law::of(made.material)
+            .zip(made.tool)
+            .zip(met)
+            .map(|((law, tool), m)| {
+                Power::of(
+                    made.path,
+                    m,
+                    made.rpm,
+                    planned.as_ref(),
+                    (law, Beam::of(tool)),
+                )
+            });
+        let powered = power.as_ref().and_then(|p| p.as_ref().ok());
         for (k, pair) in made.path.moves().windows(2).enumerate() {
             let [from, to] = pair else { continue };
             // Segment `k` ends at move `k + 1`.
@@ -315,7 +338,7 @@ impl Scene {
                 op,
                 feed: to.feed,
                 ends_at: 0.0,
-                cut: Cut::of(k + 1, met, worked, reached.map(Reached::fastest)),
+                cut: Cut::of(k + 1, met, (worked, powered), reached.map(Reached::fastest)),
             };
             clock += match reached {
                 Some(m) => m.seconds,
@@ -378,6 +401,15 @@ impl Scene {
             asked: planned.as_ref().map(Planned::asked_seconds),
             diameter: met.map_or_else(|| tool.map_or(0.0, |t| t.diameter), |m| m.diameter),
             chips: chips.map(|c| c.as_ref().map(OpChips::of).map_err(|e| *e)),
+            power: power.map(|p| {
+                p.as_ref()
+                    .map(|p| {
+                        let spindle =
+                            camcraft_session::power::spindle_torque(made.machine, made.rpm);
+                        OpPower::of(p, spindle, made.bend_limit)
+                    })
+                    .map_err(|e| *e)
+            }),
             sense,
         });
     }

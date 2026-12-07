@@ -792,7 +792,7 @@ fn the_summary_says_the_times_only_where_the_machine_moves() {
         &ran.result,
         &Worked::all(ops, &[], None, &crate::chips::Stock::default()),
         &[],
-        None,
+        (None, None),
     );
     assert!(ran.notes.ends_with(&plain), "{:?}", ran.notes);
     let motion = Motion {
@@ -804,7 +804,7 @@ fn the_summary_says_the_times_only_where_the_machine_moves() {
         &ran.result,
         &Worked::all(ops, &[], Some(&motion), &crate::chips::Stock::default()),
         &[],
-        Some("router"),
+        (Some("router"), None),
     );
     assert_eq!(timed.len(), plain.len() + 1);
     let planned = plan(&ops[0].path, &motion);

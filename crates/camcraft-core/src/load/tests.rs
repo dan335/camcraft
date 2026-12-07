@@ -1972,3 +1972,240 @@ fn a_plunge_into_a_narrow_hole_meets_material() {
         assert_eq!(!read.into.is_empty(), meets, "hole {hole}: {read:?}");
     }
 }
+
+/// The worked case of decision 0083, by hand: a 6 mm four-flute carbide
+/// tool in mild steel, 3 mm wide, 9 mm deep, 516 mm/min at 8 064 rev/min.
+///
+/// - `fz = 516 / (4 · 8064) = 0.015997` mm;
+/// - `cos φs = 1 − 2 · 3 / 6 = 0`, so `φs = π/2`, and the mean chip over the
+///   arc `hm = fz (1 − 0) / (π/2) = 0.010184` mm;
+/// - mild steel's `kc1 = 1600`, `mc = 0.23`: `kc = 1600 · 0.010184^−0.23 =
+///   1600 · e^(0.23 · 4.5869) = 1600 · 2.8719 = 4595` N/mm²;
+/// - `Pc = 3 · 9 · 516 · 4595 / (60 · 10⁶) = 13 932 · 4595 / 6·10⁷ = 1.067` kW;
+/// - `Mc = 1.067 · 30 000 / (π · 8064) = 32 010 / 25 334 = 1.264` N·m;
+/// - the force at the edge `2 Mc / D = 2000 · 1.264 / 6 = 421` N.
+///
+/// The plan's "about 0.8 kW and 0.96 N·m" was worked with the first kc
+/// table's 1350 / 0.21 and a mean chip of `fz √(ae/D) = 0.0113` mm: kc 3460,
+/// 0.80 kW, 0.95 N·m. The second table's figures, taken as the cautious
+/// pair, ask 30% more at this chip (4595 against 3537 with the first table
+/// and the exact mean), and the exact mean over the arc, thinner than
+/// `fz √(ae/D)`, 2% more again: 1.07 kW and 1.26 N·m, as the decision's own
+/// worked case says.
+#[test]
+fn the_worked_case_by_hand() {
+    let law = power::Law::of(Some(Material::of(MaterialKind::Steel))).unwrap();
+    assert_eq!((law.kc1, law.mc), (1600.0, 0.23));
+    let fz = 516.0 / (4.0 * 8064.0);
+    let arc = (1.0 - 2.0 * 3.0 / 6.0_f64).acos();
+    assert!((arc - FRAC_PI_2).abs() < 1e-12);
+    let hm = power::mean_chip(fz, arc);
+    assert!((hm - 0.010_184).abs() < 1e-6, "{hm}");
+    assert!((power::width(arc, 6.0) - 3.0).abs() < 1e-12);
+    let kc = law.kc(hm);
+    assert!((kc - 4595.1).abs() < 0.5, "{kc}");
+    let p = power::power(3.0, 9.0, 516.0, kc);
+    assert!((p - 1.067).abs() < 0.001, "{p}");
+    let m = power::torque(p, 8064.0);
+    assert!((m - 1.2635).abs() < 0.0005, "{m}");
+    let f = power::force(m, 6.0);
+    assert!((f - 421.2).abs() < 0.1, "{f}");
+    // With the first table's figures, the same chip: 0.82 kW and 0.97 N·m,
+    // as the decision says.
+    let first = power::Law {
+        kc1: 1350.0,
+        mc: 0.21,
+    };
+    let p1 = power::power(3.0, 9.0, 516.0, first.kc(hm));
+    assert!((p1 - 0.821).abs() < 0.001 && (power::torque(p1, 8064.0) - 0.973).abs() < 0.001);
+    // The mean chip a tenth of the diameter wide is 0.31 of the chip load,
+    // half 0.64, a slot 2/π; nothing where the side is in none.
+    let share = |w: f64| power::mean_chip(1.0, (1.0 - 2.0 * w).acos());
+    assert!((share(0.1) - 0.311).abs() < 1e-3, "{}", share(0.1));
+    assert!((share(0.5) - 2.0 / PI).abs() < 1e-12);
+    assert!((share(1.0) - 2.0 / PI).abs() < 1e-12);
+    assert_eq!(power::mean_chip(1.0, 0.0), 0.0);
+    // Wood, a board, a plastic and a stock that does not say have no law.
+    assert_eq!(power::Law::of(None), None);
+    assert_eq!(
+        power::Law::of(Some(Material::of(MaterialKind::Hardwood))),
+        None
+    );
+    let tool = power::Law::of(Some(Material {
+        grade: Some(Grade::ToolAnnealed),
+        ..Material::of(MaterialKind::Steel)
+    }))
+    .unwrap();
+    assert_eq!((tool.kc1, tool.mc), (2450.0, 0.23));
+}
+
+/// A tool bends as a cantilever: one rod `F L³ / (3 E I)`, `I = π d⁴ / 64`;
+/// its fluted part thinner than its shank, each stretch as its own rod.
+///
+/// A 6 mm carbide tool 20 mm out, all of it fluted, taken as a rod 4.2 mm
+/// across: `I = π · 4.2⁴ / 64 = 15.27` mm⁴, and 100 N at its tip bends it
+/// `100 · 20³ / (3 · 600 000 · 15.27) = 0.0291` mm; HSS, 207 000 N/mm²,
+/// 0.0843 mm, 2.9 times as far. The worked case's 421 N on the same tool
+/// 18 mm out, its flutes 12 mm (as one that does not say is taken: two
+/// diameters) and a 6 mm shank above: `421 / 1 800 000 · (12³ / 15.27 +
+/// (18³ − 12³) / 63.62) = 2.34·10⁻⁴ · (113.1 + 64.5) = 0.0416` mm, more
+/// than the 0.025 mm a roughing pass is held to.
+#[test]
+fn a_tool_bends_as_a_cantilever() {
+    use crate::job::ToolSpec;
+    let rod = power::Beam::of(&ToolSpec {
+        stickout: Some(20.0),
+        flute_length: Some(25.0),
+        material: Some(ToolMaterial::Carbide),
+        ..ToolSpec::default()
+    });
+    assert_eq!((rod.stickout, rod.fluted, rod.shank), (20.0, 20.0, 6.0));
+    assert!((rod.core - 4.2).abs() < 1e-12);
+    assert!(!rod.stickout_assumed && !rod.material_assumed);
+    let i = PI * 4.2_f64.powi(4) / 64.0;
+    assert!((i - 15.2745).abs() < 1e-4);
+    let by_hand = 100.0 * 20.0_f64.powi(3) / (3.0 * 600_000.0 * i);
+    assert!((rod.bend(100.0) - by_hand).abs() < 1e-12 && (by_hand - 0.0291).abs() < 1e-4);
+    let hss = power::Beam {
+        material: ToolMaterial::Hss,
+        ..rod
+    };
+    assert!((hss.bend(100.0) - 0.0843).abs() < 1e-4);
+    assert!((hss.bend(100.0) / rod.bend(100.0) - 600.0 / 207.0).abs() < 1e-9);
+    // Twice as far out, eight times the bend.
+    let longer = power::Beam {
+        stickout: 40.0,
+        fluted: 40.0,
+        ..rod
+    };
+    assert!((longer.bend(100.0) / rod.bend(100.0) - 8.0).abs() < 1e-9);
+    // A tool that says nothing: its flutes two diameters, out three, carbide,
+    // each said to be taken.
+    let unsaid = power::Beam::of(&ToolSpec::default());
+    assert_eq!((unsaid.stickout, unsaid.fluted), (18.0, 12.0));
+    assert!(unsaid.stickout_assumed && unsaid.material_assumed);
+    assert_eq!(unsaid.material, ToolMaterial::Carbide);
+    let bend = unsaid.bend(421.17);
+    assert!((bend - 0.04157).abs() < 1e-4, "{bend}");
+    assert!(bend > power::bend_limit(true, 0.01));
+    assert_eq!(power::bend_limit(true, 0.01), power::ROUGHING_BEND);
+    assert_eq!(power::bend_limit(false, 0.01), 0.01);
+}
+
+/// What a side cut asks, read from the material, is the hand figure at the
+/// width and depth read: the 3/8 in two-flute tool's side 1.778 mm wide,
+/// 3 mm deep, at 1000 mm/min and 8000 rev/min in mild steel, `fz =
+/// 0.0625` mm; its arc `acos(1 − 2 · 1.778 / 9.525) = acos 0.6267 = 51.2°`,
+/// 0.894 rad, its mean chip `0.0625 · (1 − 0.6267) / 0.894 = 0.0261` mm,
+/// `kc = 1600 · 0.0261^−0.23 = 3700` N/mm², and `1.778 · 3 · 1000 · 3700 /
+/// 6·10⁷ = 0.329` kW, 0.393 N·m, to within what a cell's width moves the
+/// width read.
+#[test]
+fn a_side_cuts_power_is_read_from_the_material() {
+    use crate::job::ToolSpec;
+    let (path, met, _) = along_a_side_cut(1000.0);
+    let law = power::Law::of(Some(Material::of(MaterialKind::Steel))).unwrap();
+    let beam = power::Beam::of(&ToolSpec {
+        diameter: 2.0 * R,
+        ..ToolSpec::default()
+    });
+    let asked = power::Power::of(&path, &met, 8000, None, (law, beam)).unwrap();
+    let fz = 1000.0 / (8000.0 * 2.0);
+    let arc = (1.0 - 2.0 * 1.778 / (2.0 * R)).acos();
+    let by_hand = power::power(1.778, 3.0, 1000.0, law.kc(power::mean_chip(fz, arc)));
+    assert!((by_hand - 0.329).abs() < 0.001, "{by_hand}");
+    let most = asked.most.unwrap().value;
+    assert!(
+        (most / by_hand - 1.0).abs() < 0.1,
+        "{most} against {by_hand}"
+    );
+    let typical = asked.typical().unwrap();
+    assert!(
+        typical <= most * 1.01 && typical > 0.8 * by_hand,
+        "{typical}"
+    );
+    assert!((asked.most_torque().unwrap() - power::torque(most, 8000.0)).abs() < 1e-12);
+    // All of its time in material is worked out, and none of it over twice
+    // the most; all of it over half the hand figure.
+    assert!(asked.seconds > 0.0 && asked.unworked == 0.0);
+    assert_eq!(asked.seconds_over(2.0 * most), 0.0);
+    assert!(asked.seconds_over(0.5 * by_hand) > 0.9 * asked.seconds);
+    // It bends the tool as the force at its edge bends the beam.
+    let bend = asked.most_bend.unwrap().value;
+    let force = power::force(power::torque(most, 8000.0), 2.0 * R);
+    assert!((bend - beam.bend(force)).abs() < 1e-12);
+    assert!(asked.seconds_bent_over(0.5 * bend) > 0.9 * asked.seconds);
+    assert_eq!(asked.moves().len(), path.len());
+    // No flutes said, no power worked out; nor with no spindle.
+    let mut unsaid = met.clone();
+    unsaid.flutes = None;
+    assert_eq!(
+        power::Power::of(&path, &unsaid, 8000, None, (law, beam)),
+        Err(Unknown::Flutes)
+    );
+    assert_eq!(
+        power::Power::of(&path, &met, 0, None, (law, beam)),
+        Err(Unknown::Spindle)
+    );
+}
+
+/// A flat tool plunging straight down into a block cuts with its whole end:
+/// `π D² / 4 · vf · kc(fz) / 6·10⁷`, and nothing pushes it sideways. At 300
+/// mm/min and 8000 rev/min on two flutes, `fz = 0.01875` mm, `kc = 1600 ·
+/// 0.01875^−0.23 = 3993` N/mm², and the 9.525 mm tool's end, 71.26 mm², asks
+/// `71.26 · 300 · 3993 / 6·10⁷ = 1.42` kW.
+#[test]
+fn a_plunge_asks_its_whole_end() {
+    use crate::job::ToolSpec;
+    let mut path = Toolpath::new();
+    path.rapid_to(dvec3(0.0, 0.0, 1.0)).unwrap();
+    path.feed_to(dvec3(0.0, 0.0, -3.0), MoveRole::Plunge, 300.0)
+        .unwrap();
+    let (met, _) = swept(stock(0.132, |_| 0.0), &path, 1);
+    let law = power::Law::of(Some(Material::of(MaterialKind::Steel))).unwrap();
+    let beam = power::Beam::of(&ToolSpec {
+        diameter: 2.0 * R,
+        ..ToolSpec::default()
+    });
+    let asked = power::Power::of(&path, &met, 8000, None, (law, beam)).unwrap();
+    let by_hand = PI * R * R * 300.0 * law.kc(300.0 / 16000.0) / 60.0e6;
+    assert!((by_hand - 1.423).abs() < 0.001, "{by_hand}");
+    let most = asked.most.unwrap().value;
+    assert!((most - by_hand).abs() < 1e-9, "{most} against {by_hand}");
+    assert_eq!(asked.most_bend, None);
+    assert!(asked.seconds > 0.0 && asked.unworked == 0.0);
+}
+
+/// The first mill's maker's heaviest roughing of mild steel with a 1/4 in
+/// four-flute tool, 0.76 mm wide, 3.8 mm deep, 1270 mm/min at 8000 rev/min
+/// (decision 0083), is well inside what its spindle has and what camcraft
+/// holds a roughing tool's bend to: `fz = 0.0397` mm, its arc 40.5°, the
+/// mean chip 0.0134 mm, kc 4311 N/mm², 0.26 kW, 0.31 N·m against the 3.0
+/// N·m its spindle has at 8000 rev/min, and, the tool three diameters out,
+/// its flutes two, a bend of 0.009 mm.
+#[test]
+fn the_mills_own_chart_is_inside_the_limits() {
+    use crate::job::{Machine, ToolSpec};
+    let law = power::Law::of(Some(Material::of(MaterialKind::Steel))).unwrap();
+    let d: f64 = 6.35;
+    let fz = 1270.0 / (4.0 * 8000.0);
+    let arc = (1.0 - 2.0 * 0.76 / d).acos();
+    let p = power::power(0.76, 3.8, 1270.0, law.kc(power::mean_chip(fz, arc)));
+    assert!((p - 0.2635).abs() < 0.0005, "{p}");
+    let m = power::torque(p, 8000.0);
+    let mill = Machine {
+        max_rpm: Some(8000),
+        power: Some(2.5),
+        rated_rpm: Some(5030),
+        ..Machine::default()
+    };
+    let has = mill.torque_at(8000.0).unwrap();
+    assert!((has - 2.98).abs() < 0.01 && m < 0.11 * has, "{m} of {has}");
+    let bend = power::Beam::of(&ToolSpec {
+        diameter: d,
+        ..ToolSpec::default()
+    })
+    .bend(power::force(m, d));
+    assert!((bend - 0.0092).abs() < 0.0002, "{bend}");
+    assert!(bend < power::ROUGHING_BEND);
+}

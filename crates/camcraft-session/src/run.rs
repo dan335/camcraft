@@ -362,7 +362,7 @@ pub fn run_setup_from(
         &result,
         &worked,
         &cards,
-        motion.map(|(name, _)| name),
+        (motion.map(|(name, _)| name), job.machine(machine)),
     ));
 
     // What it started from, and from which machine's run of each.
@@ -431,12 +431,13 @@ pub fn run_setup_from(
 /// scorecard where it has one among `cards`; where the machine it is generated for says
 /// how it moves, `machine`, each operation's time on it beside its time at
 /// the feeds asked, its chips at the speeds it reaches, and a line for the
-/// whole setup.
+/// whole setup; in a metal, what each asks of the spindle, `def`, and its
+/// tool.
 fn summary(
     result: &SetupResult,
     worked: &[Worked],
     cards: &[scorecard::Card],
-    machine: Option<&str>,
+    (machine, def): (Option<&str>, Option<&camcraft_core::job::Machine>),
 ) -> Vec<String> {
     let mut out: Vec<String> = result
         .operations
@@ -456,6 +457,7 @@ fn summary(
                 first,
                 second,
                 chips::line(op, w.chips.as_ref(), machine),
+                crate::power::line(op, w, (machine, def)),
             ]
             .into_iter()
             .flatten()

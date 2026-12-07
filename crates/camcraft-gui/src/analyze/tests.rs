@@ -281,6 +281,7 @@ fn slot_at(feed: f64, machine: bool) -> Scene {
         asked: None,
         material: None,
         fixtures: None,
+        bend_limit: 0.025,
     });
     scene.finish();
     scene
@@ -394,6 +395,7 @@ fn a_one_move_peak_shows_at_any_width() {
             asked: None,
             diameter: 6.0,
             chips: None,
+            power: None,
             sense: None,
         }],
         segments,
@@ -1069,6 +1071,7 @@ fn a_lift_a_fixture_forced_could_not_have_stayed_down() {
             }),
             material: None,
             fixtures: clamped.then_some(&held),
+            bend_limit: 0.025,
         });
         scene.finish();
         let sense = scene.ops[0].sense.as_ref().unwrap();
@@ -1076,4 +1079,103 @@ fn a_lift_a_fixture_forced_could_not_have_stayed_down() {
     };
     assert_eq!(lifts(false), (1, 1), "back along the slot cuts nothing");
     assert_eq!(lifts(true), (1, 0), "the clamp forced it");
+}
+
+/// In mild steel, on a spindle of 2.5 kW from 5030 rev/min, the figures say
+/// the most power each operation asks as the run's report does, its torque
+/// and share of the spindle's, and the most bend; the power graph's trace
+/// reads each move's. In wood, the figures have no power row.
+#[test]
+fn the_power_agrees_with_the_runs_report() {
+    use camcraft_core::job::{Material, MaterialKind};
+    let mut job: Job = toml::from_str(JOB).unwrap();
+    job.stocks[0].material = Some(Material::of(MaterialKind::Steel));
+    let router = job.machines.get_mut("router").unwrap();
+    router.max_rpm = Some(24_000);
+    router.power = Some(2.5);
+    router.rated_rpm = Some(5030);
+    let ran = run_setup_zero(&job, &repo(""));
+    let scene = Scene::build(
+        &job,
+        &job.setups[0],
+        job.first_machine(0),
+        (&ran.result, &ran.prepared.fixtures),
+    );
+    // 2.5 kW at 18 000 rev/min: 2.5 · 30 000 / (π · 18 000) N·m.
+    let spindle = 2.5 * 30_000.0 / (std::f64::consts::PI * 18_000.0);
+    for (k, op) in ran.result.operations.iter().enumerate() {
+        let line = ran
+            .notes
+            .iter()
+            .find(|n| {
+                n.starts_with(&format!(
+                    "{}: power at the speeds reached on machine 'router': most ",
+                    op.name
+                ))
+            })
+            .unwrap();
+        let s = Summary::of(&scene, &Axis::of(&scene, &[k]));
+        assert!(s.metal && s.no_power.is_empty(), "{:?}", s.no_power);
+        let p = s.power.as_ref().unwrap();
+        let (kw, nm, share, at) = p.most.unwrap();
+        assert_eq!(at, k);
+        assert_eq!(
+            format!("{kw:.2}"),
+            format!("{:.2}", number_after(line, ": most "))
+        );
+        assert_eq!(
+            format!("{nm:.2}"),
+            format!("{:.2}", number_after(line, " kW, "))
+        );
+        assert!((share.unwrap() - nm / spindle).abs() < 1e-9);
+        assert_eq!(
+            format!("{:.2}", p.typical.unwrap()),
+            format!("{:.2}", number_after(line, "; typical "))
+        );
+        if let Some((mm, limit, _)) = p.most_bend {
+            assert_eq!(
+                format!("{mm:.3}"),
+                format!("{:.3}", number_after(line, "bends its tool up to "))
+            );
+            // The roughing leaves stock, held to camcraft's 0.025 mm; the
+            // finish to the job's tolerance.
+            assert_eq!(limit, if k == 0 { 0.025 } else { 0.1 });
+        }
+        // The power graph's most is the most asked, to a float's width.
+        let cols = Columns::of(&scene, &Axis::of(&scene, &[k]), 300);
+        let most = f64::from(cols.most(Trace::Power).unwrap());
+        assert!((most - kw).abs() <= 1e-6 * kw, "{most} against {kw}");
+        let rows = figure_rows(&s, &scene, Measure::Metric);
+        let power = rows.iter().find(|r| r.0 == "power").unwrap();
+        assert!(
+            power.1[0].starts_with(&format!("most {kw:.2} kW, {nm:.2} N·m, ")),
+            "{:?}",
+            power.1
+        );
+    }
+    // Both read: the most of the two, and no middle added up over them.
+    let both = Summary::of(&scene, &Axis::of(&scene, &[0, 1]));
+    let p = both.power.unwrap();
+    assert_eq!(p.ops, [0, 1]);
+    assert_eq!(p.typical, None);
+
+    // In wood, nothing of it.
+    let wood: Job = toml::from_str(JOB).unwrap();
+    let ran = run_setup_zero(&wood, &repo(""));
+    let scene = Scene::build(
+        &wood,
+        &wood.setups[0],
+        wood.first_machine(0),
+        (&ran.result, &ran.prepared.fixtures),
+    );
+    let s = Summary::of(&scene, &Axis::of(&scene, &[0, 1]));
+    assert!(!s.metal && s.power.is_none() && s.no_power.is_empty());
+    assert!(
+        figure_rows(&s, &scene, Measure::Metric)
+            .iter()
+            .all(|r| r.0 != "power")
+    );
+    let cols = Columns::of(&scene, &Axis::of(&scene, &[0, 1]), 300);
+    assert_eq!(cols.most(Trace::Power), None);
+    assert!(scene.segments.iter().all(|s| s.cut.power.is_none()));
 }
