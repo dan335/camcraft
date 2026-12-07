@@ -561,6 +561,59 @@ fn nc_programs() {
     shoot(&mut h, "nc_programs_setup_line");
 }
 
+/// An NC program for a small gantry mill whose control changes no tool, one
+/// file for each tool: the rough, the finish with another tool, and a second
+/// rough with the first tool again, written as three files in the order they
+/// are cut, listed under Writes. Then one file for the setup chosen instead,
+/// which its post cannot write, and the panel says why before Post is
+/// pressed.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn output_panel_per_tool() {
+    use crate::document::Selection;
+    use camcraft_core::job::Files;
+
+    let dir = output_dir().join("output-per-tool");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
+    job.models[0].path = repo("fixtures/step/hinge_jig.step").display().to_string();
+    job.machines.insert(
+        "gantry mill".into(),
+        camcraft_core::job::Machine::posting("cutcontrol"),
+    );
+    job.outputs[0].name = "mill".into();
+    job.outputs[0].machine = "gantry mill".into();
+    job.outputs[0].files = Files::PerTool;
+    let mut again = job.setups[0].operations[0].clone();
+    again.name = "rough again".into();
+    job.setups[0].operations.push(again);
+    let path = dir.join("output-per-tool.camcraft");
+    camcraft_session::write_job(&path, &job).unwrap();
+
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        assert_eq!(
+            doc.output_files("mill"),
+            ["top-01-T1.nc", "top-02-T2.nc", "top-03-T1.nc"]
+        );
+        doc.selection = Selection::Output("mill".into());
+    }
+    h.run_steps(4);
+    shoot(&mut h, "output_panel_per_tool");
+
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.output_mut("mill").unwrap().files = Files::PerSetup;
+        let blocker = doc.output_blocker("mill").unwrap_or_default();
+        assert!(blocker.contains("changes no tool"), "{blocker}");
+    }
+    h.run_steps(4);
+    shoot(&mut h, "output_panel_per_setup_no_tool_change");
+}
+
 /// Where the labels of the cards of an NC program's panel start, in the
 /// harness's window, the panel at its ordinary width.
 const PANEL_LABELS: f32 = 1042.0;

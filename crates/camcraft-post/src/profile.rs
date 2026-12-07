@@ -27,6 +27,12 @@ pub enum ToolChangeStyle {
     M6,
     /// A program pause with a comment, for changing by hand.
     Pause,
+    /// None at all, for a control that has no tool change: it takes no `T`
+    /// and does nothing at `M6`, and its user fits and zeroes each tool
+    /// before starting its own program. A program begins with a comment
+    /// saying which tool to fit, and one holding more than one tool cannot
+    /// be written.
+    None,
 }
 
 /// How arc centres are written.
@@ -108,6 +114,10 @@ fn one() -> u32 {
     1
 }
 
+fn yes() -> bool {
+    true
+}
+
 /// Modal behaviour.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -155,6 +165,18 @@ pub struct Profile {
     /// controller applies the offset itself, or has none.
     #[serde(default)]
     pub length_offset: bool,
+    /// Whether the controller cuts a helix, an arc whose third axis moves
+    /// too, as one block. Off, every helix is written as straight moves
+    /// along it, none straying more than 0.002 mm from it, as an arc too
+    /// short to write is.
+    #[serde(default = "yes")]
+    pub helical_arcs: bool,
+    /// Whether the program ends at the end of its file, with no `M2` or
+    /// `M30`, for a control that takes neither. Read back, the file's end
+    /// is the program's, and must find the spindle stopped and the coolant
+    /// off, as an `M30` must.
+    #[serde(default)]
+    pub ends_at_file_end: bool,
     /// Whether the controller takes canned drilling cycles (`G81`, `G82`, `G83`,
     /// `G80`). Off, a drilling operation is posted as its moves.
     #[serde(default)]
@@ -216,6 +238,11 @@ const BUILTIN: &[(&str, &str)] = &[
     (
         "centroid-avid-inch",
         include_str!("../profiles/centroid-avid-inch.toml"),
+    ),
+    ("cutcontrol", include_str!("../profiles/cutcontrol.toml")),
+    (
+        "cutcontrol-inch",
+        include_str!("../profiles/cutcontrol-inch.toml"),
     ),
 ];
 
@@ -447,6 +474,52 @@ mod tests {
             ..mm
         };
         assert_eq!(inch, expected);
+    }
+
+    /// The small gantry mill's own control in inches is its own file, and
+    /// the millimetre one in everything but its name, units and feed, written
+    /// to a tenth in inches: a whole inch a minute is too coarse for the slow
+    /// feeds of metal.
+    #[test]
+    fn cutcontrol_inch_is_cutcontrol_in_inches() {
+        let mm = Profile::builtin("cutcontrol").unwrap().unwrap();
+        let inch = Profile::builtin("cutcontrol-inch").unwrap().unwrap();
+        let expected = Profile {
+            name: "CutControl (inch)".into(),
+            units: ProgramUnits::Inch,
+            format: Format {
+                feed_decimals: 1,
+                ..mm.format.clone()
+            },
+            ..mm
+        };
+        assert_eq!(inch, expected);
+    }
+
+    /// The control changes no tool, cuts no helix as one block, takes no
+    /// canned cycle and no length offset, and its programs end without an
+    /// end word; every other built-in profile does as it always has.
+    #[test]
+    fn cutcontrol_says_what_its_control_cannot_do() {
+        for name in ["cutcontrol", "cutcontrol-inch"] {
+            let p = Profile::builtin(name).unwrap().unwrap();
+            assert_eq!(p.tool_change, ToolChangeStyle::None, "{name}");
+            assert!(!p.helical_arcs && p.ends_at_file_end, "{name}");
+            assert!(!p.drill_cycles && !p.length_offset, "{name}");
+            assert_eq!(p.arc_style, ArcStyle::Ij, "{name}");
+            assert!(
+                !p.footer
+                    .iter()
+                    .any(|l| l.contains("M30") || l.contains("M2")),
+                "{name}: {:?}",
+                p.footer
+            );
+        }
+        for name in Profile::builtin_names().filter(|n| !n.starts_with("cutcontrol")) {
+            let p = Profile::builtin(name).unwrap().unwrap();
+            assert!(p.helical_arcs && !p.ends_at_file_end, "{name}");
+            assert_ne!(p.tool_change, ToolChangeStyle::None, "{name}");
+        }
     }
 
     /// Avid as Avid's post writes it: no trailing zeros and no bare point, and

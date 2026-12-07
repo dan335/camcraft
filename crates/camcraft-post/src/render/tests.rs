@@ -442,6 +442,123 @@ fn a_helix_is_written_in_halves() {
     );
 }
 
+/// For a control that cuts no helix as one block, a helix entry is written
+/// as straight moves along it, each corner on the helix and each chord's
+/// middle within 0.002 mm of it, rounding aside; a level arc is still an arc.
+#[test]
+fn a_helix_is_written_straight_where_the_control_cuts_none() {
+    let p = Profile::builtin("cutcontrol").unwrap().unwrap();
+    let (centre, r) = (dvec3(0.0, 0.0, 5.0), 3.0);
+    let turn = Arc {
+        centre,
+        axis: DVec3::Z,
+        sweep: -std::f64::consts::TAU,
+    };
+    let level = Arc {
+        centre: dvec3(0.0, 0.0, 4.0),
+        axis: DVec3::Z,
+        sweep: std::f64::consts::PI,
+    };
+    let from = dvec3(r, 0.0, 5.0);
+    let g = arc_program(
+        &p,
+        from,
+        &[
+            (dvec3(r, 0.0, 4.0), Some(turn)),
+            (dvec3(-r, 0.0, 4.0), Some(level)),
+        ],
+    );
+    let lines: Vec<&str> = g.lines().collect();
+    let straight = lines.iter().take_while(|l| !l.contains("G3")).count();
+    assert!(
+        straight > 80 && lines[..straight].iter().all(|l| !l.contains("G2")),
+        "{g}"
+    );
+    assert_eq!(lines[straight], "G17 G3 X-3 Y0 I-3 J0", "{g}");
+    // Where each straight move ends, read back: on the helix, within
+    // rounding, its middle within 0.002 mm of it and rounding.
+    let steps = crate::readback::read(&format!("G21 G90\nG0 X3 Y0 Z5\n{g}")).unwrap();
+    let ends: Vec<DVec3> = steps
+        .iter()
+        .filter_map(|s| match &s.action {
+            crate::readback::Action::Move(m) => match m.to {
+                [Some(x), Some(y), Some(z)] => Some(dvec3(x, y, z)),
+                _ => None,
+            },
+            _ => None,
+        })
+        .take(straight + 1)
+        .collect();
+    let rounding = 0.0005 * 3.0_f64.sqrt();
+    let off_helix = |q: DVec3| {
+        let flat = (q - centre).truncate();
+        // The height the helix has at this angle round, clockwise from +X,
+        // in its one turn: at its start and its end, the angle is the same.
+        let mut turned = -flat.y.atan2(flat.x);
+        if turned < 0.0 {
+            turned += std::f64::consts::TAU;
+        }
+        let z = 5.0 - turned / std::f64::consts::TAU;
+        let dz = (q.z - z).abs().min((q.z - (z - 1.0)).abs());
+        (flat.length() - r).abs().max(dz)
+    };
+    for w in ends.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        assert!(off_helix(b) <= rounding + 1e-9, "{b} is off the helix");
+        let mid = (a + b) / 2.0;
+        assert!(
+            (mid - centre).truncate().length() >= r - STRAIGHTENED - rounding,
+            "the chord to {b} strays more than {STRAIGHTENED} mm inside the helix"
+        );
+    }
+}
+
+/// For a control with no tool change the tool change is a comment saying
+/// which tool to fit and zero, with no `T` word and no stop.
+#[test]
+fn no_tool_change_is_a_comment() {
+    let p = Profile::builtin("cutcontrol").unwrap().unwrap();
+    let ops = [
+        Op::Units(ProgramUnits::Mm),
+        Op::SpindleOff,
+        Op::SafeRetract,
+        Op::ToolChange {
+            tool: 3,
+            comment: "6mm flat (carbide)".into(),
+        },
+        Op::WorkOffset(54),
+        Op::SpindleOn {
+            rpm: 8000,
+            dir: SpindleDirection::Clockwise,
+        },
+        Op::Rapid {
+            to: dvec3(1.0, 2.0, 10.0),
+        },
+        Op::SpindleOff,
+        Op::SafeRetract,
+        Op::ProgramEnd,
+    ];
+    let (g, _) = render(&ops, &p, "t", BUILD);
+    let lines: Vec<&str> = g.lines().collect();
+    assert_eq!(
+        lines[3..],
+        [
+            "G21",
+            "M5",
+            "G53 G0 Z0",
+            "(fit tool 3 and zero it before starting: 6mm flat [carbide])",
+            "G54",
+            "S8000 M3",
+            "G0 X1 Y2",
+            "Z10",
+            "M5",
+            "G53 G0 Z0",
+            "M9",
+        ],
+        "{g}"
+    );
+}
+
 /// An arc about Y is in the XZ plane, and one that left another plane in
 /// force is put back to XY before the spindle stops.
 #[test]

@@ -523,6 +523,13 @@ impl Document {
         if self.path.is_none() && beside {
             return Some("save the job first: its programs are written beside it".into());
         }
+        if let Some((setup, tools)) = self.tools_it_cannot_change(o) {
+            return Some(format!(
+                "'{setup}' cuts with {tools}, and machine '{}' changes no tool: \
+                 write one file for each tool",
+                o.machine
+            ));
+        }
         let machine = Some(o.machine.as_str());
         let on = format!(" for machine '{}'", o.machine);
         o.setups.iter().find_map(|s| {
@@ -551,26 +558,14 @@ impl Document {
         let Some(o) = self.output(name) else {
             return Vec::new();
         };
-        let extension = self.job.post_of(o).ok().and_then(|post| {
-            let content = self
-                .profile_path(o)
-                .and_then(|p| match self.outputs.profiles.get(&p) {
-                    Some(ProfileFile::Read(content)) => Some(content.as_str()),
-                    _ => None,
-                });
-            camcraft_session::program_extension(post, content)
-        });
+        let extension =
+            self.job.post_of(o).ok().and_then(|post| {
+                camcraft_session::program_extension(post, self.profile_content(o))
+            });
         o.setups
             .iter()
             .filter_map(|entry| {
-                let setup = self.setup(&entry.name)?;
-                let made: Vec<(usize, &str)> = setup
-                    .operations
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, op)| op.enabled && entry.takes(&op.name))
-                    .map(|(k, op)| (k, op.name.as_str()))
-                    .collect();
+                let made = self.written_operations(entry)?;
                 Some(camcraft_session::program_names(o.files, entry, &made))
             })
             .flatten()
@@ -579,6 +574,67 @@ impl Document {
                 None => file,
             })
             .collect()
+    }
+
+    /// The content of the machine profile file NC program `o` posts with, as
+    /// the worker read it: none where its post is built in, or the file has
+    /// not been read.
+    fn profile_content(&self, o: &NcProgram) -> Option<&str> {
+        self.profile_path(o)
+            .and_then(|p| match self.outputs.profiles.get(&p) {
+                Some(ProfileFile::Read(content)) => Some(content.as_str()),
+                _ => None,
+            })
+    }
+
+    /// Where NC program `o` writes one file for each setup and its post's
+    /// control has no tool change: the first setup it writes whose operations
+    /// cut with more than one tool, and those tools, `T1, T3`. Posting would
+    /// refuse it.
+    fn tools_it_cannot_change(&self, o: &NcProgram) -> Option<(String, String)> {
+        if o.files != Files::PerSetup {
+            return None;
+        }
+        let post = self.job.post_of(o).ok()?;
+        if camcraft_session::changes_tools(post, self.profile_content(o))? {
+            return None;
+        }
+        o.setups.iter().find_map(|entry| {
+            let mut tools: Vec<u32> = Vec::new();
+            for m in self.written_operations(entry)? {
+                if !tools.contains(&m.tool) {
+                    tools.push(m.tool);
+                }
+            }
+            (tools.len() > 1).then(|| {
+                let tools: Vec<String> = tools.iter().map(|t| format!("T{t}")).collect();
+                (entry.name.clone(), tools.join(", "))
+            })
+        })
+    }
+
+    /// The operations of the setup NC program entry `entry` writes that it
+    /// takes and are turned on, in the setup's order, each with the number of
+    /// its tool, as a run numbers it: none where the setup is not the job's.
+    fn written_operations(&self, entry: &OutputSetup) -> Option<Vec<camcraft_session::Made<'_>>> {
+        let setup = self.setup(&entry.name)?;
+        Some(
+            setup
+                .operations
+                .iter()
+                .enumerate()
+                .filter(|(_, op)| op.enabled && entry.takes(&op.name))
+                .map(|(k, op)| camcraft_session::Made {
+                    place: k,
+                    name: op.name.as_str(),
+                    tool: op
+                        .tool
+                        .as_ref()
+                        .and_then(|t| self.job.tools.get(t))
+                        .map_or(0, |t| t.number),
+                })
+                .collect(),
+        )
     }
 
     /// The runs NC program `name` writes its setups from, each by the setup's

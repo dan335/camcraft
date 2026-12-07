@@ -40,6 +40,25 @@ the same notes at more length.
   speeds, the machine's spindle, power and the paths for metal come later.
   No program changes.
 
+- **One file for each tool.** An NC program's *Programs* can be *One for
+  each tool* (`files = "per-tool"` in the job file): a file for each run of
+  operations, one after another in the setup, that cut with one tool, named
+  `top-01-T1`, `top-02-T2` and so on in the order they are cut. The
+  operations keep their order: a tool used again later gets a file of its own
+  again. Each file is a whole program, from the spindle starting to the
+  spindle and coolant off and the tool raised. It is for a machine whose
+  tools are changed and zeroed by hand between programs. The panel lists the
+  names under *Writes*, and `camcraft job --post` and its JSON report follow.
+- **A post for the MR-1's own control, CutControl** (`cutcontrol`,
+  `cutcontrol-inch`), not yet run on the machine. The control has no tool
+  change, so a program says in a comment which tool to fit and zero, and one
+  file holding two tools is refused before anything is written, the app
+  saying so before Post is pressed: write one file for each tool or for each
+  operation. Helices are written as straight moves within 0.002 mm until the
+  control is seen to cut them; there are no canned cycles, no length offsets
+  and no `M30`, which the control was reported not to take. Its file lists
+  what is still to be confirmed at the machine. No other post's programs
+  change.
 - **An NC program's panel reads at a glance.** Under its name, where it
   stands in a sentence saying why, with Post and Show in folder, and, where
   Post cannot write it, the reason said under it rather than only on hover.

@@ -1681,6 +1681,6 @@ Adaptive2d {
 - Direction: x, y
 - BoxOf: stock, model
 - Along: min, center, max
-- Files: per-operation, per-setup
+- Files: per-operation, per-setup, per-tool
 - Snap: vertex, circle-center, edge-middle
 - Axis: +x, -x, +y, -y, +z, -z

@@ -145,6 +145,52 @@ fn the_files_an_nc_program_writes_are_named() {
     assert!(doc.output_files("none").is_empty());
 }
 
+/// One file for each tool: a file for each run of operations with one tool,
+/// in the setup's order, numbered in the order cut and named for the tool,
+/// as posting names them. For a machine whose post changes no tool, one file
+/// for a setup of two tools cannot be posted, and the panel says why before
+/// Post is pressed; one for each tool or each operation can.
+#[test]
+fn files_for_each_tool_are_named_and_one_file_is_refused_without_a_tool_change() {
+    let (mut doc, _) = quick_example();
+    let mut again = doc.job.setups[0].operations[0].clone();
+    again.name = "rough again".into();
+    doc.job.setups[0].operations.push(again);
+    let o = doc.output_mut("masso").unwrap();
+    o.files = camcraft_core::job::Files::PerTool;
+    assert_eq!(
+        doc.output_files("masso"),
+        ["top-01-T1.nc", "top-02-T2.nc", "top-03-T1.nc"]
+    );
+    doc.operation_mut("top", 1).unwrap().enabled = false;
+    assert_eq!(
+        doc.output_files("masso"),
+        ["top-01-T1.nc"],
+        "the rough and the rough again, one after the other once the finish is off"
+    );
+    doc.operation_mut("top", 1).unwrap().enabled = true;
+
+    let machine = doc.job.outputs[0].machine.clone();
+    doc.job.machines.get_mut(&machine).unwrap().post = "cutcontrol".into();
+    let blocked = |doc: &Document| {
+        doc.output_blocker("masso")
+            .is_some_and(|w| w.contains("changes no tool"))
+    };
+    for (files, refused) in [
+        (camcraft_core::job::Files::PerSetup, true),
+        (camcraft_core::job::Files::PerTool, false),
+        (camcraft_core::job::Files::PerOperation, false),
+    ] {
+        doc.output_mut("masso").unwrap().files = files;
+        assert_eq!(blocked(&doc), refused, "{files:?}");
+    }
+    // One tool in the setup: one file of it can be posted.
+    doc.output_mut("masso").unwrap().files = camcraft_core::job::Files::PerSetup;
+    doc.output_mut("masso").unwrap().setups[0].operations =
+        Some(vec!["rough".into(), "rough again".into()]);
+    assert!(!blocked(&doc));
+}
+
 /// Where an NC program stands is worked out from the job as it is loaded,
 /// reading nothing: what the command line records, from the file, is current
 /// once the model is loaded, and not known before; the model file changed on

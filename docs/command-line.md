@@ -135,8 +135,8 @@ What the app's Analyze tab and the checks CC238 to CC246 read
 | `machine` | The machine it is for, which an NC program always names ([decision 0081](decisions/0081-the-post-is-the-machines.md)); `null` for `post`'s. |
 | `setups` | The setups it writes, of those run. |
 | `written` | Whether its files were written. |
-| `reason` | Why not, in words; `null` where they were. |
-| `files` | Each file written: `path`, `setup`, `operations`, the `profile` rendered with, its `lines` and `motion_blocks`. |
+| `reason` | Why not, in words; `null` where they were. A setup of several tools asked of one file for a post whose control has no tool change, as `cutcontrol`'s, is one: nothing is written, and the reason says to write one file for each tool or each operation. |
+| `files` | Each file written, one for each setup, each operation or each tool's run of operations as the NC program's `files` says ([NC programs](jobs.md#nc-programs)): `path`, `setup`, `operations`, the operations it holds in the order cut, the `profile` rendered with, its `lines` and `motion_blocks`. |
 
 ### A comparison: `compared[]`
 
