@@ -289,9 +289,9 @@ impl<'m> PieceReach<'m> {
                     .collect();
                 let all = match at.as_slice() {
                     [(_, one)] => one.clone(),
-                    many => Region::union_all(
-                        &many.iter().map(|(_, r)| r.clone()).collect::<Vec<_>>(),
-                    )?,
+                    many => {
+                        Region::union_all(&many.iter().map(|(_, r)| r.clone()).collect::<Vec<_>>())?
+                    }
                 };
                 Ok(FixturesAt {
                     all,

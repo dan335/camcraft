@@ -35,5 +35,6 @@ camcraft-session golden::dish_programs
 camcraft-session golden::grain_programs
 camcraft-session golden::slotted_programs
 camcraft-session golden::two_sides_programs
+camcraft-session golden::clamped_programs
 camcraft-cli tests/picture.rs::the_rail_jig_is_drawn_the_same_on_one_thread_and_eight
 camcraft-cli tests/picture.rs::both_sides_of_the_two_sided_job_are_drawn

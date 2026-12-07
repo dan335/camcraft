@@ -1,8 +1,8 @@
 //! A picture of a setup, drawn by camcraft's own code with no window and no
 //! graphics card (`camcraft picture`, docs/command-line.md): the material as
-//! a run left it, the part, the paths and the stock's box, seen square-on
-//! from one side or from above the front right, with a legend and a scale
-//! bar under it.
+//! a run left it, the part, the paths, the stock's box and the setup's
+//! fixtures with their clearances, seen square-on from one side or from
+//! above the front right, with a legend and a scale bar under it.
 //!
 //! An orthographic picture needs only a depth for each pixel: everything is
 //! drawn as triangles and lines into a [`Canvas`], nearest first. The
@@ -22,6 +22,7 @@ mod tests;
 
 use camcraft_core::path::toolpath::{MoveRole, Toolpath};
 use camcraft_core::run::LEFTOVER_LIMIT;
+use camcraft_core::setup::PlacedFixture;
 use camcraft_geom::mesh::{Aabb, TriMesh};
 use camcraft_sim::stock::{Class, PartSurface, Stock, classify};
 use glam::{DVec2, DVec3, dvec3};
@@ -83,6 +84,9 @@ pub struct Shown {
     pub paths: bool,
     /// The stock's box, its edges.
     pub outline: bool,
+    /// The setup's fixtures, each solid with its clearance outlined at its
+    /// top.
+    pub fixtures: bool,
 }
 
 /// One thing `--show` takes.
@@ -96,6 +100,8 @@ pub enum Show {
     Paths,
     /// The stock's box.
     Outline,
+    /// The setup's fixtures and their clearances.
+    Fixtures,
 }
 
 impl Shown {
@@ -108,6 +114,7 @@ impl Shown {
                 Show::Stock => s.stock = true,
                 Show::Paths => s.paths = true,
                 Show::Outline => s.outline = true,
+                Show::Fixtures => s.fixtures = true,
             }
         }
         s
@@ -148,6 +155,8 @@ pub struct Scene<'a> {
     pub paths: &'a [&'a Toolpath],
     /// The box round the stock.
     pub stock_box: Option<Aabb>,
+    /// The setup's fixtures, where it stands each in its frame.
+    pub fixtures: &'a [PlacedFixture],
     /// The legend's first line: what the picture is of.
     pub caption: &'a str,
 }
@@ -173,6 +182,10 @@ const LEFTOVER_SATURATES: f64 = 5.0;
 const GOUGE: Rgb = [0xD0, 0x20, 0xB0];
 /// The stock's box.
 const OUTLINE: Rgb = [0x50, 0x56, 0x62];
+/// A fixture and its clearance: the app's fixture colour (its
+/// `theme::FIXTURE`), a muted violet that is neither the part's, the
+/// material's nor any move's.
+const FIXTURE: Rgb = [0x9A, 0x7C, 0xE0];
 /// How far behind what is drawn a line may be and still be seen, in
 /// millimetres: a path along a surface it cuts, or the box's edge along an
 /// uncut face, is not hidden by that surface.
@@ -298,6 +311,16 @@ fn extent(scene: &Scene<'_>, options: &Options, camera: &Camera) -> Option<(DVec
         if let Some(b) = scene.stock_box {
             points.extend(corners(&b));
         }
+        if options.shown.fixtures {
+            for f in scene.fixtures {
+                if let Some(b) = f.mesh.bounds() {
+                    points.extend(corners(&b));
+                }
+                for (ring, top) in f.clearance_outlines() {
+                    points.extend(ring.iter().map(|p| p.extend(top)));
+                }
+            }
+        }
         if options.shown.paths {
             // Each move's end, and an arc's chords a millimetre from it, so
             // a lead that bulges past the stock is in the picture.
@@ -375,6 +398,11 @@ pub fn draw(scene: &Scene<'_>, options: &Options) -> Canvas {
         let behind = if options.shown.stock { 0.05 } else { 0.0 };
         draw_part(&mut canvas, &frame, scene.part, behind, &shade);
     }
+    if options.shown.fixtures {
+        for f in scene.fixtures {
+            draw_solid(&mut canvas, &frame, &f.mesh, FIXTURE, 0.0, &shade);
+        }
+    }
     // Every edge where what is seen steps away by more than a few pixels'
     // worth, the outline round it included, drawn darker.
     canvas.edges((4.0 / scale).max(0.3), 0.55);
@@ -383,6 +411,9 @@ pub fn draw(scene: &Scene<'_>, options: &Options) -> Canvas {
         && let Some(b) = scene.stock_box
     {
         draw_outline(&mut canvas, &frame, &b, thin);
+    }
+    if options.shown.fixtures {
+        draw_clearances(&mut canvas, &frame, scene.fixtures, thin);
     }
     if options.shown.paths {
         // From above every path is seen; from anywhere else what is behind
@@ -590,9 +621,46 @@ fn draw_part(
     behind: f64,
     shade: &dyn Fn(Rgb, DVec3, DVec3) -> Rgb,
 ) {
+    draw_solid(canvas, frame, part, PART, behind, shade);
+}
+
+/// Each fixture's clearance, a closed line round its footprint grown by it
+/// at its top ([`PlacedFixture::clearance_outlines`]), hidden where the
+/// material, the part or a fixture stands in front of it, as the stock's box
+/// is.
+fn draw_clearances(canvas: &mut Canvas, frame: &Frame, fixtures: &[PlacedFixture], width: u32) {
+    let pen = Pen {
+        color: FIXTURE,
+        width,
+        hidden: Some(HIDDEN_BY),
+        dash: None,
+    };
+    for (ring, top) in fixtures.iter().flat_map(PlacedFixture::clearance_outlines) {
+        let next = ring.iter().cycle().skip(1);
+        for (a, b) in ring.iter().zip(next) {
+            canvas.line(
+                frame.screen(a.extend(top)),
+                frame.screen(b.extend(top)),
+                pen,
+                0.0,
+            );
+        }
+    }
+}
+
+/// `mesh`'s triangles in `color`, each shaded by its own normal, `behind`
+/// millimetres further from the eye than it is.
+fn draw_solid(
+    canvas: &mut Canvas,
+    frame: &Frame,
+    mesh: &TriMesh,
+    color: Rgb,
+    behind: f64,
+    shade: &dyn Fn(Rgb, DVec3, DVec3) -> Rgb,
+) {
     let d = frame.camera.d;
-    for i in 0..part.len() {
-        let Some([a, b, c]) = part.triangle(i) else {
+    for i in 0..mesh.len() {
+        let Some([a, b, c]) = mesh.triangle(i) else {
             continue;
         };
         let n = (b - a).cross(c - a);
@@ -606,7 +674,7 @@ fn draw_part(
         for s in [&mut sa, &mut sb, &mut sc] {
             s.z += behind;
         }
-        canvas.triangle([sa, sb, sc], shade(PART, n, a));
+        canvas.triangle([sa, sb, sc], shade(color, n, a));
     }
 }
 
@@ -706,7 +774,10 @@ fn draw_legend(canvas: &mut Canvas, frame: &Frame, scene: &Scene<'_>, options: &
         x = swatch(canvas, x, y, PART, "part");
     }
     if options.shown.outline {
-        swatch(canvas, x, y, OUTLINE, "stock box");
+        x = swatch(canvas, x, y, OUTLINE, "stock box");
+    }
+    if options.shown.fixtures && !scene.fixtures.is_empty() {
+        swatch(canvas, x, y, FIXTURE, "fixture, its clearance");
     }
 }
 

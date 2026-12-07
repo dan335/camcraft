@@ -125,9 +125,11 @@ struct PictureArgs {
     #[arg(long)]
     below: bool,
 
-    /// What to draw, any of part, stock (the material as cut), paths and
-    /// outline (the stock's box), joined by commas.
-    #[arg(long, value_enum, value_delimiter = ',', default_value = "stock,paths")]
+    /// What to draw, any of part, stock (the material as cut), paths,
+    /// outline (the stock's box) and fixtures (the setup's, each with its
+    /// clearance), joined by commas: stock and paths when not given, and
+    /// fixtures where the setup has some.
+    #[arg(long, value_enum, value_delimiter = ',')]
     show: Vec<picture::Show>,
 
     /// How large, in pixels: a width, or a width and height as `WxH`. As
@@ -1114,12 +1116,24 @@ fn picture(args: PictureArgs, threads: &Threads) -> Fallible<usize> {
         budget: ran.result.verify_budget,
         paths: &paths,
         stock_box: camcraft_geom::mesh::Aabb::union_all(&ran.result.stocks),
+        fixtures: &ran.prepared.fixtures,
         caption: &caption,
+    };
+    // Stock and paths when nothing is asked for, and the fixtures where the
+    // setup has some.
+    let show = if args.show.is_empty() {
+        let mut show = vec![picture::Show::Stock, picture::Show::Paths];
+        if !ran.prepared.fixtures.is_empty() {
+            show.push(picture::Show::Fixtures);
+        }
+        show
+    } else {
+        args.show.clone()
     };
     let options = picture::Options {
         view: args.view,
         below: args.below,
-        shown: picture::Shown::of(&args.show),
+        shown: picture::Shown::of(&show),
         width,
         height,
         fit: args.fit,

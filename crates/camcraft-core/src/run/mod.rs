@@ -127,8 +127,8 @@ pub use gouge::{Gouges, Incursion, gouges};
 pub use meant::{Declared, MeantPart, declared};
 pub use operation::{Planned, grain_shapes, machine_shapes, reaches_passes, reaches_paths};
 pub use result::{
-    LeftBy, Skipped,
-    Contact, Kept, Left, Made, OperationResult, Plan, Progress, SetupResult, Stage, StrategyDetail,
+    Contact, Kept, Left, LeftBy, Made, OperationResult, Plan, Progress, SetupResult, Skipped,
+    Stage, StrategyDetail,
 };
 pub(crate) use start::StartKey;
 

@@ -782,11 +782,14 @@ and do not stop a pick of the part or the stock; while something else is
 being picked they are not drawn. The moves between cuts go over them, and
 every move of every program is checked against them: a move that comes
 within a fixture's clearance fails CC117, listed in the Checks with the
-fixture's name and where, and the setup's program is not posted. Adaptive
-clearing, pocket clearing, contour, ramp, flat, a 2D pocket and 2D adaptive
-clearing plan their cuts round a fixture; the other operations do not yet,
-so a clamp standing where one of their toolpaths cuts fails the check; move
-the clamp, or the cut. A lift a fixture
+fixture's name and where, and the setup's program is not posted. Every
+operation is planned round them: adaptive clearing, pocket clearing,
+contour, ramp, flat, a 2D pocket and 2D adaptive clearing plan their cuts
+round a fixture; the other operations leave out what of their passes would
+come within a clearance; and drilling, bore, circular, thread, slot,
+engraving and a chamfer round a hole leave out a feature they cannot cut
+whole. The Checks say, as a note under each operation a fixture changed
+(CC249), what it left and where. A lift a fixture
 forced is not counted in the Analyze tab among the lifts that could have
 stayed down ([jobs.md](jobs.md#fixtures)).
 

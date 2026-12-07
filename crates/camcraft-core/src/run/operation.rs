@@ -877,7 +877,10 @@ fn reached_features(
             for s in shapes {
                 match blocked(&Target::Engravings(vec![s.clone()]))? {
                     Some(f) => {
-                        let at = s.loops.first().map_or(glam::DVec2::ZERO, |l| l.start.truncate());
+                        let at = s
+                            .loops
+                            .first()
+                            .map_or(glam::DVec2::ZERO, |l| l.start.truncate());
                         skip(f, "shape", at);
                     }
                     None => kept.push(s.clone()),
@@ -890,13 +893,17 @@ fn reached_features(
             let mut edges = Vec::new();
             for e in &chamfers.edges {
                 // Round a hole: closed, the part outside it.
-                let hole = e.curve.is_closed(tolerance)
-                    && (e.curve.signed_area() > 0.0) != e.part_on_left;
+                let hole =
+                    e.curve.is_closed(tolerance) && (e.curve.signed_area() > 0.0) != e.part_on_left;
                 let one = || Chamfers {
                     edges: vec![e.clone()],
                     others: chamfers.others.clone(),
                 };
-                match hole.then(|| blocked(&Target::Chamfers(one()))).transpose()?.flatten() {
+                match hole
+                    .then(|| blocked(&Target::Chamfers(one())))
+                    .transpose()?
+                    .flatten()
+                {
                     Some(f) => skip(f, "chamfer round a hole", e.curve.start.truncate()),
                     None => edges.push(e.clone()),
                 }
@@ -1010,12 +1017,7 @@ fn strategy_paths(
             direction,
             axial_offset,
             ..
-        } => project_paths(
-            work,
-            (direction, axial_offset),
-            (limit, curves),
-            warnings,
-        )?,
+        } => project_paths(work, (direction, axial_offset), (limit, curves), warnings)?,
         StrategySpec::Morph { direction, .. } => {
             morph_paths(work, direction, (limit, curves), warnings)?
         }
@@ -1055,14 +1057,7 @@ fn strategy_paths(
             min_ring_length,
             flat_areas,
             ..
-        } => pocket_clearing_paths(
-            work,
-            min_ring_length,
-            flat_areas,
-            limit,
-            stock,
-            warnings,
-        )?,
+        } => pocket_clearing_paths(work, min_ring_length, flat_areas, limit, stock, warnings)?,
         StrategySpec::Adaptive {
             direction,
             flat_areas,
@@ -1137,9 +1132,7 @@ fn strategy_paths(
             ),
             warnings,
         )?,
-        StrategySpec::Drill { peck, dwell } => {
-            drill_paths(work, peck, dwell, holes, warnings)?
-        }
+        StrategySpec::Drill { peck, dwell } => drill_paths(work, peck, dwell, holes, warnings)?,
         StrategySpec::Bore {
             use_ramp_angle,
             ramp_angle,

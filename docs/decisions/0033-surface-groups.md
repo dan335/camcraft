@@ -152,9 +152,10 @@ among them, and none cuts the part.
 - **2D operations and Drill take none.**
 - **A group is faces.** Avoiding a whole model means picking its faces.
 - **No Ignore** mode, no fixture surfaces (fixtures are a setup's, planned
-  on their own in [decision 0080](0080-fixtures.md), where so far they are
-  read and placed, and nothing keeps clear of them yet) and no machining
-  over holes.
+  on their own in [decision 0080](0080-fixtures.md): every operation keeps
+  clear of them, the clearings going round them and the rest leaving out
+  what would come within their clearance, so no group is needed for one)
+  and no machining over holes.
 - **No V-bit or chamfer mill** where anything is avoided.
 - **`camcraft post` cannot pick faces**: groups are set in job files and the
   app.

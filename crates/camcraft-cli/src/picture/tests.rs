@@ -73,6 +73,7 @@ fn each_view_puts_a_corner_where_it_should() {
         budget: 0.05,
         paths: &[],
         stock_box: Some(block()),
+        fixtures: &[],
         caption: "corner",
     };
     let shown = Shown {
@@ -167,6 +168,7 @@ fn material_is_drawn_as_the_verifier_judges_it() {
         budget: 0.05,
         paths: &paths,
         stock_box: Some(block()),
+        fixtures: &[],
         caption: "hollow",
     };
     let all = Shown::of(&[Show::Stock, Show::Paths, Show::Outline, Show::Part]);
@@ -192,6 +194,57 @@ fn material_is_drawn_as_the_verifier_judges_it() {
     let middle = below.pixel(w / 2, h / 2).unwrap();
     let edge = below.pixel(w / 2, h / 2 + h * 2 / 5).unwrap();
     assert!(middle[0] < edge[0], "{middle:?} not darker than {edge:?}");
+}
+
+/// A clamp over the stock's edge is drawn solid in the fixture's colour, and
+/// its clearance round it at its top, from above where nothing stands over
+/// it; behind a block taller than it, seen from the front, neither is seen;
+/// not asked for, neither is drawn.
+#[test]
+fn a_fixture_is_drawn_with_its_clearance_where_it_is_seen() {
+    let part = cube(dvec3(-40.0, -40.0, 0.0), dvec3(40.0, 40.0, 30.0));
+    let surface =
+        PartSurface::from_mesh(&part, dvec2(-50.0, -50.0), dvec2(50.0, 50.0), 1.0).unwrap();
+    let clamp = PlacedFixture {
+        name: "clamp".into(),
+        clearance: 5.0,
+        mesh: cube(dvec3(-10.0, 45.0, 0.0), dvec3(10.0, 60.0, 25.0)),
+    };
+    let fixtures = [clamp];
+    let scene = Scene {
+        material: None,
+        part: &part,
+        surface: &surface,
+        budget: 0.05,
+        paths: &[],
+        stock_box: Some(block()),
+        fixtures: &fixtures,
+        caption: "clamp",
+    };
+    // In the drawing, the legend's swatches left out.
+    let count = |c: &Canvas, f: &dyn Fn([u8; 3]) -> bool| {
+        (0..c.height() - legend_height(c.width()))
+            .flat_map(|y| (0..c.width()).map(move |x| (x, y)))
+            .filter_map(|(x, y)| c.pixel(x, y))
+            .filter(|p| f(*p))
+            .count()
+    };
+    // Violet: blue the most, red over green.
+    let violet = |[r, g, b]: [u8; 3]| b > r && r > g && b > 100;
+    let shown = Shown::of(&[Show::Part, Show::Fixtures]);
+    let top = draw(&scene, &options(View::Top, false, shown));
+    assert!(count(&top, &violet) > 500, "the clamp is drawn");
+    // Its clearance: the outline's own colour, beyond the clamp's sides.
+    let drawing = top.height() - legend_height(top.width());
+    let outline = (0..drawing)
+        .flat_map(|y| (0..top.width()).map(move |x| (x, y)))
+        .filter(|&(x, y)| top.pixel(x, y) == Some(FIXTURE))
+        .count();
+    assert!(outline > 50, "{outline} pixels of the clearance");
+    let front = draw(&scene, &options(View::Front, false, shown));
+    assert_eq!(count(&front, &violet), 0, "hidden behind the part");
+    let none = draw(&scene, &options(View::Top, false, Shown::of(&[Show::Part])));
+    assert_eq!(count(&none, &violet), 0, "not asked for");
 }
 
 /// A PNG written from a picture reads back as the same pixels.

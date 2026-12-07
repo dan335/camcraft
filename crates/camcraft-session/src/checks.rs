@@ -1393,7 +1393,10 @@ fn fixtures_left(op: &OperationResult) -> Option<Finding> {
                 said.push("went round it".to_string());
             }
             if l.left_out > 0.0 {
-                said.push(format!("left out {:.1} mm of passes within its clearance", l.left_out));
+                said.push(format!(
+                    "left out {:.1} mm of passes within its clearance",
+                    l.left_out
+                ));
             }
             if !l.skipped.is_empty() {
                 let where_: Vec<String> = l

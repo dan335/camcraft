@@ -47,9 +47,25 @@ the same notes at more length.
   CC117. What is left beside a fixture is only what the tool cannot reach.
   No finishing pass is laid along a fixture: contour and ramp leave out
   what is within a clearance, and a 2D pocket's finishing passes follow only
-  its walls. The other operations are not yet planned round a fixture, and
-  one standing where their toolpath cuts still fails CC117. Jobs without
-  fixtures post exactly as before.
+  its walls. Jobs without fixtures post exactly as before.
+- **Every other operation is cut short of a setup's fixtures, and what they
+  left is said.** Profile, facing, trace, a chamfer along an edge, and the
+  parallel, scallop, pencil, 3D spiral, grain, spiral, radial, morphed
+  spiral, project and morph finishes leave out what of their passes would
+  come within a fixture's clearance, asked exactly as CC117 asks it, and
+  join what is left as they join any pass cut short; drilling, bore,
+  circular, thread, slot, engraving and a chamfer round a hole leave out a
+  hole or feature they cannot cut whole, and cut the rest. A new note,
+  CC249, says for each operation a fixture changed which fixtures, how many
+  millimetres of passes were left out, which holes or features were not cut
+  and where, and which fixtures a clearing went round; what is left stands
+  in the simulation and in CC206. A job with a clamp where its toolpath cuts
+  no longer fails CC117 for it. `camcraft picture` draws a setup's fixtures
+  and their clearances (`--show fixtures`, shown unless `--show` says
+  otherwise where the setup has some). A new held job,
+  `fixtures/jobs/clamped.camcraft`, cuts the basic operations' block held by
+  a strap clamp, a screw and a vise. Jobs without fixtures post exactly as
+  before.
 - **Fixtures in the app.** A setup's Parts tab lists its fixtures under its
   models and stock, a card each: add a box clamp, a round post or one of
   the job's models, then set its size, where its middle stands against the

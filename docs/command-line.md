@@ -842,8 +842,10 @@ writes nothing else.
   from above the front right corner, square to neither.
 - `--below`: from underneath, with `--view top` (+X then runs to the left) or
   `iso`. A setup that starts from another has an underside worth seeing.
-- `--show part,stock,paths,outline`: any of the part, the material as cut,
-  the paths, and the stock's box; `stock,paths` when not given.
+- `--show part,stock,paths,outline,fixtures`: any of the part, the material
+  as cut, the paths, the stock's box, and the setup's fixtures with their
+  clearances; `stock,paths` when not given, and `fixtures` too where the
+  setup has some.
 - `--size W` or `WxH`: in pixels, 64 to 8192 a side; 1600 wide when not
   given, and as high as the setup's shape asks when no height is.
 - `--fit all|part`: fit everything shown (the default), or the part alone.
@@ -868,6 +870,12 @@ What it draws:
   else a path behind the material, by more than half a millimetre, is hidden.
 - **The stock's box**, its twelve edges in dark grey, hidden where the
   material or the part stands in front of them, as a path is.
+- **The fixtures**, the setup's clamps, screws and vises, each solid in
+  **violet**, the app's colour for them, and its clearance as a violet line
+  at its top round it: its footprint seen from above grown by the clearance,
+  as the app draws it (a model fixture's footprint is the outline that wraps
+  it). The line is hidden where the material, the part or a fixture stands
+  in front of it, as the stock's box is.
 - **A legend** under it: the job file's name, the setup, the machine, what is
   drawn and from where, each colour shown with its name, and a scale bar of a
   round number of millimetres, true across the picture in every view. Its

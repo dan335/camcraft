@@ -198,9 +198,9 @@ Roughly in the order they matter:
 9. **Fixtures on the setup**: clamps, screws, vises and jigs as a setup's
    own, which every move keeps clear of, rather than as surfaces each
    operation avoids
-   ([decision 0080](docs/decisions/0080-fixtures.md)). Stages 0 to 4 and 6
-   are done: a setup lists its fixtures in the job file, a box, a cylinder or
-   a model, each with a clearance; the job checks them, the setup places
+   ([decision 0080](docs/decisions/0080-fixtures.md)). Done, every stage:
+   a setup lists its fixtures in the job file, a box, a cylinder or a
+   model, each with a clearance; the job checks them, the setup places
    them in its frame apart from the part, and a changed fixture puts the
    setup and its NC programs out of date. CC117 fails a program any move of
    which brings the tool, its shank, holder or the spindle's nose within a
@@ -211,14 +211,18 @@ Roughly in the order they matter:
    comes and goes no lower than every fixture's top and clearance. Adaptive
    clearing, pocket clearing, contour, ramp, flat, 2D pocket and 2D
    adaptive plan their passes round them, the tool's shank, holder and nose
-   included, and lay no finishing pass along one. The app lists them on the
-   setup's Parts tab, adds, edits, copies and removes them, places a box or
-   a cylinder by a click on the stock, and draws each solid with its
-   clearance, in the setup and in playback. The other operations are not
-   planned round them yet: a job without fixtures posts as before, and one
-   with a clamp where a profile or a finish cuts fails CC117 and is not
-   posted. Next, every other path cut short of them with what was left
-   said.
+   included, and lay no finishing pass along one; every other operation
+   leaves out what of its passes would come within a clearance, asked as
+   CC117 asks it, and drilling, bore, circular, thread, slot, engraving and
+   a chamfer round a hole leave out a feature they cannot cut whole. CC249
+   notes what each fixture made each operation leave. The app lists them
+   on the setup's Parts tab, adds, edits, copies and removes them, places a
+   box or a cylinder by a click on the stock, and draws each solid with its
+   clearance, in the setup and in playback; `camcraft picture` draws them
+   too. `fixtures/jobs/clamped.camcraft` holds a job with a strap clamp, a
+   screw and a vise. A job without fixtures posts as before. Not yet: how
+   high the machine can lift, so a fixture taller than it can clear is
+   found only when run.
 10. **3D finishing's links past a face avoided**: the pieces a face avoided
    cuts are now plunged onto, and taken the nearest next by Parallel and
    Spiral
@@ -443,7 +447,7 @@ operations.
 | Feature                                  | Status      | Notes |
 |------------------------------------------|-------------|-------|
 | Windows and Linux builds                 | done        | On [Releases](https://github.com/dan335/camcraft/releases), no installer. |
-| The same programs on any core count      | done        | A run works on the threads it is given; the determinism gate's tests each work on one thread and on eight and hold that they did, and golden tests hold the rail jig's, the sheet's, an `ops_3d` job's, `fixtures/jobs/passes.camcraft`'s, a made-up dish's 3D spiral's (`fixtures/jobs/dish.camcraft`) and the lego brick cut from both sides (`fixtures/jobs/two-sides.camcraft`) whole programs to their SHA-256 both ways. Windows and Linux are recorded each on their own, their maths libraries rounding differently in the last bit; `scripts/golden-linux.ps1` runs Linux's in WSL ([0043](docs/decisions/0043-same-programs-on-any-core-count.md); the passes job, for tabs, corner feeds, the trims and ordering, [0046](docs/decisions/0046-passes-that-know-what-they-are.md)). |
+| The same programs on any core count      | done        | A run works on the threads it is given; the determinism gate's tests each work on one thread and on eight and hold that they did, and golden tests hold the rail jig's, the sheet's, an `ops_3d` job's, `fixtures/jobs/passes.camcraft`'s, a made-up dish's 3D spiral's (`fixtures/jobs/dish.camcraft`), the lego brick cut from both sides (`fixtures/jobs/two-sides.camcraft`) and the basic operations' block held by fixtures (`fixtures/jobs/clamped.camcraft`) whole programs to their SHA-256 both ways. Windows and Linux are recorded each on their own, their maths libraries rounding differently in the last bit; `scripts/golden-linux.ps1` runs Linux's in WSL ([0043](docs/decisions/0043-same-programs-on-any-core-count.md); the passes job, for tabs, corner feeds, the trims and ordering, [0046](docs/decisions/0046-passes-that-know-what-they-are.md)). |
 | A saved job keeps its meaning            | partial     | A file means its format's defaults where it leaves a setting out: format 1's are recorded, every setting of every strategy, and a test holds the code to them; an older format is read a step at a time, a newer one refused naming both; a saved job says which camcraft wrote it. |
 | The command line for programs and agents | done        | `--json` on `job`, `post` and `compare`: what was found as one JSON document on standard output, every check, operation, NC program and error, built from typed structs in the session, its keys held by a test; `camcraft picture`: a setup drawn as a PNG in software, with no window and no graphics card, the material coloured as the verifier judges it, the paths by what each move does, from above, a side, the corner or underneath, the same bytes on one thread as on eight ([0082](docs/decisions/0082-results-as-data-and-pictures-without-a-window.md), [docs/command-line.md](docs/command-line.md)). |
 | An everyday run and a full run           | done        | `scripts/check.sh` leaves to the full run (`--all`, `scripts/check.ps1`) the tests that take ten seconds or more on their own, ignored as slow, the golden ones among them; the full run runs every ignored test but `scripts/by-hand.txt`'s measurements, and its determinism gate reads the test gate's results rather than building every crate again to run its tests a second time. The full run also runs the examples in the API documentation. For a change to camcraft-core the everyday run took 375 to 477 s, from 1,205 to 1,221 s ([0068](docs/decisions/0068-an-everyday-run-and-a-full-run.md)). |

@@ -3,7 +3,7 @@
 
 topics! {
     FIXTURES: "Fixtures",
-        "Clamps, screws, fences and vises on the table in this setup. Moves between cuts go over them and the clearings go round them; a move within one's clearance fails CC117.";
+        "Clamps, screws, fences and vises on the table in this setup. Moves between cuts go over them, the clearings go round them, the other operations leave out what of their passes would come within a clearance and the holes they cannot reach, and CC249 says what each left; a move within one's clearance fails CC117.";
     NAME: "Name",
         "What the fixture is called, its own among this setup's.";
     SIZE: "Size",

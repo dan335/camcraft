@@ -7,6 +7,7 @@ comes from anyone's part.
 |---|---|---|---|---|
 | `dish.stl` | mm | 1,800 | 45.1×45.2×12.0 | the 3D spiral (`fixtures/jobs/dish.camcraft`, a held job): a dish whose floor is no circle, an inside wall from 87° to 59°, a flat rim between two sharp edges, a slope outside and an upright skirt |
 | `boss-pocket.stl` | mm | 1,440 | 50.0×30.0×12.0 | slot clearing (`fixtures/jobs/slotted.camcraft`, a held job): a boss, a rounded box, with an oval pocket 32×16 and 8 deep in its top; the tool kept to a band round it, so the channel round it and the pocket are each closed |
+| `vise-jaws.stl` | mm | 24 | 150.0×100.0×10.0 | a model fixture (`fixtures/jobs/clamped.camcraft`, a held job): a vise's two jaws, each a block 15×100×10, holding a stock 120 wide between them |
 
 ## How `dish.stl` is made
 
@@ -41,4 +42,14 @@ rings as the bowl is and written the same way. At an angle θ from +X its rings 
 
 `cargo test -p camcraft-core --lib run::tests_slotted::the_boss_fixture_is_this_boss`
 holds the file to the boss byte for byte, and with `CAMCRAFT_FIXTURE=write` set it
+writes the file again.
+
+## How `vise-jaws.stl` is made
+
+It is two boxes, X 60 to 75 and X -75 to -60, each Y -50 to 50 and Z 0 to 10
+(`crates/camcraft-session/src/fixtures_clamped.rs`, `jaws()`), written as the
+bowl is.
+
+`cargo test -p camcraft-session --lib fixtures_clamped::the_vise_fixture_is_these_jaws`
+holds the file to the jaws byte for byte, and with `CAMCRAFT_FIXTURE=write` set it
 writes the file again.
