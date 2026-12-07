@@ -142,7 +142,8 @@ fn started(op: &Operation, def: &Operation) -> Operation {
 fn metal_defaults(metal: &Metal, rough_conventional: bool, drilling: bool) -> String {
     if drilling {
         return format!(
-            "Its defaults are {}'s: each hole pecked as its depth needs, and a hole through              drilled past its far face.",
+            "Its defaults are {}'s: each hole pecked as its depth needs, and a hole through \
+             drilled past its far face.",
             named(metal.kind, metal.grade)
         );
     }

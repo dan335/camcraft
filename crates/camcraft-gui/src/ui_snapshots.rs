@@ -1085,6 +1085,7 @@ fn setup_panel() {
                 kind: camcraft_core::job::ToolKind::Drill,
                 diameter: 6.0,
                 angle: Some(118.0),
+                number: 9,
                 material: Some(camcraft_core::job::ToolMaterial::Hss),
                 ..camcraft_core::job::ToolSpec::default()
             },
