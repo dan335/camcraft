@@ -1,5 +1,6 @@
 use super::*;
 use crate::view::scene::{Chipped, Cut, OpChips};
+use camcraft_core::job::Material;
 use camcraft_core::load::{ByState, Window};
 use camcraft_core::path::toolpath::{MoveKind, MoveRole};
 use glam::DVec3;
@@ -21,7 +22,8 @@ fn seg(role: MoveRole, feed: Option<f64>, ends_at: f64, cut: Cut) -> Segment {
 /// A 3/8 in bit's chips, worked out.
 fn chips() -> Chipped {
     Some(Ok(OpChips {
-        window: Window::for_bit(camcraft_core::job::MaterialKind::Hardwood, 9.525).unwrap(),
+        window: Window::for_bit(MaterialKind::Hardwood, None, None, 9.525).unwrap(),
+        tool_assumed: false,
         machine: true,
         seconds: ByState::default(),
         length: ByState::default(),
@@ -116,9 +118,30 @@ fn a_cut_says_what_the_tool_does() {
     named.ops[0].tool = Some("rough-3/8-flat".into());
     let f = figures(&named, at, Measure::Metric).unwrap();
     assert_eq!(f.tool.as_deref(), Some("rough-3/8-flat, 9.525 mm across"));
-    named.material = Some(MaterialKind::Mdf);
+    named.material = Some(Material::of(MaterialKind::Mdf));
     let f = figures(&named, at, Measure::Metric).unwrap();
     assert_eq!(f.material, "MDF", "as the stock says");
+    // A steel by its grade, and what was taken where it or the tool does
+    // not say.
+    named.material = Some(Material::of(MaterialKind::Steel));
+    if let Some(Ok(c)) = named.ops[0].chips.as_mut() {
+        c.window = Window::for_bit(MaterialKind::Steel, None, None, 9.525).unwrap();
+        c.tool_assumed = true;
+    }
+    let f = figures(&named, at, Measure::Metric).unwrap();
+    assert_eq!(
+        f.material,
+        "mild steel, as the stock does not say its grade; the tool taken as carbide"
+    );
+    named.material = Some(Material {
+        grade: Some(camcraft_core::job::Grade::AlloyPreHardened),
+        ..Material::of(MaterialKind::Steel)
+    });
+    if let Some(Ok(c)) = named.ops[0].chips.as_mut() {
+        c.tool_assumed = false;
+    }
+    let f = figures(&named, at, Measure::Metric).unwrap();
+    assert_eq!(f.material, "pre-hardened alloy steel");
     // In inches, and at the feeds asked where no machine says how it moves.
     let plain = scene_without_machine();
     let f = figures(&plain, at, Measure::Imperial).unwrap();
@@ -197,7 +220,8 @@ fn a_chip_near_the_window_is_told_from_its_end() {
     let mut scene = scene(chips(), true, cut);
     scene.ops[0].diameter = 6.0;
     if let Some(Ok(c)) = &mut scene.ops[0].chips {
-        c.window = Window::for_bit(camcraft_core::job::MaterialKind::Hardwood, 6.0).unwrap();
+        c.window =
+            Window::for_bit(camcraft_core::job::MaterialKind::Hardwood, None, None, 6.0).unwrap();
     }
     let f = figures(&scene, Playhead::at(2), Measure::Metric).unwrap();
     let ChipFigure::Chip { text, .. } = &f.chip else {

@@ -1198,6 +1198,24 @@ fn stock_material() {
     h.run_steps(2);
     set(&mut h, Material::of(MaterialKind::SoftPlastic));
     shoot(&mut h, "stock_material_soft_plastic");
+    // A steel: its grade, no wood, density or grain rows; not said, mild.
+    set(&mut h, Material::of(MaterialKind::Steel));
+    shoot(&mut h, "stock_material_steel");
+    h.get_by(|n| {
+        n.role() == egui::accesskit::Role::ComboBox
+            && n.value().as_deref() == Some("not said: mild")
+    })
+    .click();
+    h.run_steps(3);
+    shoot(&mut h, "stock_material_steel_grades");
+    h.get_by_label("alloy, pre-hardened").click();
+    h.run_steps(3);
+    let picked = h.state_mut().doc_for_snapshot().unwrap().job.stocks[0].material;
+    assert_eq!(
+        picked.and_then(|m| m.grade),
+        Some(camcraft_core::job::Grade::AlloyPreHardened)
+    );
+    shoot(&mut h, "stock_material_steel_graded");
 }
 
 /// The Add menu's operations: the 3D group with only those reviewed, as the

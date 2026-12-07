@@ -187,6 +187,10 @@ Roughly in the order they matter:
    says what it is made of and which way its grain runs, the window is that
    kind of material's, and walls cut against the grain are noted (stage 2b's
    first half, [decision 0061](docs/decisions/0061-what-the-stock-is-made-of.md)).
+   A stock can be a metal, its chips held to the metal's own window
+   (stage 1 of [decision 0083](docs/decisions/0083-metals.md), whose plan
+   brings the machine's spindle, power, torque and bending, speeds from the
+   material and paths for metal).
    Next, what a roughing leaves; power and force from the stock's density;
    a user's own window, from test cuts where a user makes them; and
    pocket clearing's micron-long steps, which the planner takes for corners
@@ -386,6 +390,7 @@ operations.
 | Box stock                              | done        | Around models with margins, or a fixed box placed against them. |
 | Sheets that arrange their parts        | partial     | A sheet of a given size that lays its parts out on itself by their true shape seen from above, holes and all, laid again whenever a part, the sheet or a setting changes, never stored; every layout checked exactly. Spacing, border, rotation (none, half turn, quarter turns or a step), the corner packing starts from, the axis it is used up along, the face parts stand on; up to 1000 copies of a part and a grain of its own; parts in other parts' holes; a pick cuts every copy; CC109, CC110 and CC225 ([0031](docs/decisions/0031-arranged-sheets.md)). Parts may stand up to a quarter of the spacing further apart than asked. |
 | Stock material and grain               | done        | A stock's kind of material, its wood from a list of species or its density, and which way its grain runs, in the job (`material`) and on its panel's Material card; the grain drawn on the stock's underside in the view. Every run in the app, and the command line with `--chips`, holds the chips to that kind's chart and notes walls cut against the grain (CC240) ([0061](docs/decisions/0061-what-the-stock-is-made-of.md)). |
+| Metal stock                            | partial     | Steel of four grades, wrought aluminium and brass as a stock's kind; their chips held to a window from published figures for the grade and the tool's material ([0083](docs/decisions/0083-metals.md), stage 1 of 8). Speeds, power, the machine's spindle and metal paths are the later stages. |
 | Orientation                            | partial     | The 24 square ways a part sits. |
 
 ## Tools

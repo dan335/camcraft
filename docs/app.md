@@ -237,9 +237,13 @@ the tools in it.
   Every stock has a *Material* card under its fields
   ([decision 0061](decisions/0061-what-the-stock-is-made-of.md)). Not said,
   it says a run's chips are held to hardwood's chart, and offers the kinds to
-  start from. Said, it has the kind; for softwood and hardwood the wood, a
-  species from the list with its density beside it, or a density typed in,
-  and for the rest a density typed in or not; and the grain, not said, along
+  start from. The kinds drop down under four headings: wood, boards,
+  plastics and metals. Said, it has the kind; for softwood and hardwood the
+  wood, a species from the list with its density beside it, or a density
+  typed in; for a steel its grade, not said (taken as mild) or one from the
+  list ([decision 0083](decisions/0083-metals.md)); for a metal nothing more,
+  a change to one dropping its density and grain; for the rest a density
+  typed in or not; and but for a metal the grain, not said, along
   X, along Y or at an angle, with the angle's row when it is one. A line under
   them says what a run makes of it, and an ✕ in its header says nothing of
   the material again. A grain given is drawn on the stock's underside in the

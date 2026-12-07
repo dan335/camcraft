@@ -6,6 +6,19 @@ the same notes at more length.
 
 ## Unreleased
 
+- **A stock can be a metal.** A stock's material may be `steel`,
+  `aluminium` (wrought) or `brass`, and a steel a `grade`: `mild`,
+  `alloy-annealed`, `alloy-pre-hardened` or `tool-annealed`, mild where not
+  said. A metal takes no species, density or grain. Its chips are held to a
+  window of its own, for its grade and for what the tool is made of (carbide
+  where the tool does not say), from published figures gathered in decision
+  0083; the chips line, CC238 and CC239 say a metal and a tool in their own
+  words, and say what was taken where the stock or the tool does not say.
+  The Material card lists the kinds under wood, boards, plastics and metals,
+  with a Grade row for a steel. This is the first of the plan's stages: the
+  speeds, the machine's spindle, power and the paths for metal come later.
+  No program changes.
+
 - **An NC program's panel reads at a glance.** Under its name, where it
   stands in a sentence saying why, with Post and Show in folder, and, where
   Post cannot write it, the reason said under it rather than only on hover.

@@ -58,7 +58,9 @@ topics! {
     MATERIAL: "Material",
         "What the block is made of. The kind is enough: a run's chips are held to a chart for it. Not said, hardwood's is used, and the run says so.";
     KIND: "Kind",
-        "Softwood, hardwood, plywood, MDF or a plastic: it picks the chart of the chips a bit wants. Soft plastics have none, so their chips are not measured.";
+        "A wood, a board, a plastic or a metal: it picks the chart of the chips a tool wants. Soft plastics have none, so their chips are not measured.";
+    GRADE: "Grade",
+        "The steel as bought: mild, alloy annealed or pre-hardened, or tool steel annealed. It picks the steel's figures. Not said, mild is taken.";
     WOOD: "Wood",
         "The species, if it is on the list, or its density typed in. The force a cut takes follows the wood's density; the chips do not need it.";
     DENSITY: "Density",
