@@ -1072,10 +1072,10 @@ edited on the right, on tabs:
 - *General*: its *Post*, the controller that drives it, which every NC
   program on it writes its programs with: a built-in profile, or **File…**
   for a profile of your own, best kept in the library's folder, where it is
-  found from wherever the library is moved; its description, what its
-  spindle takes (ER20, ISO30), and whether its tools sit in holders of their
-  own, as on a tool changer. The System machines post for Masso: a spindle
-  says nothing of the controller of the machine it is on.
+  found from wherever the library is moved; its description, and whether its
+  tools sit in holders of their own, as on a tool changer. The System
+  machines post for Masso: a spindle says nothing of the controller of the
+  machine it is on.
 - *Nose*: what reaches down around a bit held in the spindle's own collet, as
   segments from the nut's face up, each a cylinder or a taper, as a tool's
   holder is; on a tool changer, the spindle's nose and body from the holder's
@@ -1085,6 +1085,17 @@ edited on the right, on tabs:
   and where its figures are from. Beside them it is drawn holding a bit (6 mm,
   25 mm out; 1/4 in, 1 in out in inches), on a tool changer in a built-in
   holder of its taper, for scale.
+- *Spindle*: what it *Takes tools in* (ER20, ISO30), and what it does, each
+  figure left *not said* until given and unchecked while it is: its
+  *Slowest speed* and *Fastest speed*, its *Power* and the speed it has
+  *Full power from* (left out, its fastest), with a line saying the torque
+  they give, whether it *Reverses*, the *Coolant* the machine has (flood,
+  mist, or neither), and whether it should *Rough conventional*, its screws
+  having play. **Start from…** puts a System mill's figures in their place:
+  the Langmuir MR-1's, or a benchtop mill's or a machining centre's, which
+  are starting points. A program asking a speed it does not turn at, or to
+  turn backwards where it cannot, fails its checks (CC118, CC119); coolant it
+  does not have is noted (CC250) ([jobs.md](jobs.md#what-its-spindle-does)).
 - *Motion*: how it moves. Until it is given, times are length over feed,
   and it is given by starting from a kind of machine. The kinds are laid out
   to compare, lightest built first: a light router driven by belts, a router
@@ -1096,7 +1107,9 @@ edited on the right, on tabs:
   *Junction deviation*, to be replaced with the machine's own, from its
   controller's axis settings ([jobs.md](jobs.md#how-a-machine-moves)); while
   they are still the kind's, the card says which kind they started from. The
-  cross takes it away again.
+  cross takes it away again. Under it, its *Fastest feed*, the fastest a
+  program may ask outside rapids, left out the slower of its X and Y top
+  speeds, and read only where it says how it moves.
 
 An NC program puts the machine it is cut on into its job, and the job's copy
 follows the library's from then on, every field, as a tool's does (see

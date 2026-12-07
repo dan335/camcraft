@@ -503,6 +503,13 @@ is reasoned from the code and wants a test or a measurement first.
     machine is an NC program's, not a setup's, a setup generated once for
     each machine that cuts it (0075). Not yet: travel, spindle limits, the
     table, fixtures.
+    State, 2026-12-07: a machine may say its spindle's slowest and fastest
+    speed, its power and the speed it has all of it from, whether it
+    reverses, the coolant it has and whether it roughs conventional; the
+    checks fail a speed outside its range (CC118) and a counter-clockwise
+    tool on a spindle that cannot reverse (CC119), and note coolant it lacks
+    (CC250); the app edits them on a Spindle tab. Fixtures are done (0080).
+    Not yet: travel, the table, a check that reads the spindle's torque.
 14. **A program for a setup, and controller differences as data.** One
     operation is one program, each with its own start and end; a controller
     that differs in more than formatting needs code. Sure: medium to high.
