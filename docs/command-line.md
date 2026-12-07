@@ -864,10 +864,13 @@ What it draws:
 - **The part**, in blue-grey, behind the material where both are shown, so
   it shows where the material is under it.
 - **The paths**, each move in its own colour: **green** cuts, **blue** leads,
-  ramps and links that stay down, **orange** plunges, **purple** retracts,
+  ramps and links that stay down, **orange** plunges, **brown** retracts,
   **red dashed** rapids, and **black** a link the linker left unresolved,
-  which no program may hold. From above every path is seen; from anywhere
-  else a path behind the material, by more than half a millimetre, is hidden.
+  which no program may hold: each line a pixel wide for every 800 pixels of
+  the picture's width, at least one, so two at the default and still seen
+  when the picture is shown at half its size. From above every
+  path is seen; from anywhere else a path behind the material, by more than
+  half a millimetre, is hidden.
 - **The stock's box**, its twelve edges in dark grey, hidden where the
   material or the part stands in front of them, as a path is.
 - **The fixtures**, the setup's clamps, screws and vises, each solid in

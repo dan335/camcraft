@@ -64,7 +64,10 @@ the same notes at more length.
   in the simulation and in CC206. A job with a clamp where its toolpath cuts
   no longer fails CC117 for it. `camcraft picture` draws a setup's fixtures
   and their clearances (`--show fixtures`, shown unless `--show` says
-  otherwise where the setup has some). A new held job,
+  otherwise where the setup has some); its retracts are now brown, apart
+  from a fixture's violet, and its lines two pixels wide at the default
+  size, so every row of a facing still shows when the picture is seen at
+  half its size. A new held job,
   `fixtures/jobs/clamped.camcraft`, cuts the basic operations' block held by
   a strap clamp, a screw and a vise. Jobs without fixtures post exactly as
   before.

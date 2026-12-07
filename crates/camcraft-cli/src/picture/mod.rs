@@ -192,11 +192,13 @@ const FIXTURE: Rgb = [0x9A, 0x7C, 0xE0];
 const HIDDEN_BY: f64 = 0.5;
 
 /// Each kind of move's colour and name, in the order the legend lists them.
+/// A retract is brown, a darker kin of the plunge's orange: the violet it was
+/// is too near a fixture's to be told from it at a glance.
 const ROLES: [(Rgb, &str); 6] = [
     ([0x16, 0x9C, 0x3A], "cut"),
     ([0x14, 0x86, 0xD0], "lead, ramp, link"),
     ([0xD8, 0x7A, 0x00], "plunge"),
-    ([0x86, 0x5C, 0xC8], "retract"),
+    ([0x8B, 0x57, 0x2A], "retract"),
     ([0xE0, 0x30, 0x30], "rapid, dashed"),
     ([0x10, 0x10, 0x10], "unlinked"),
 ];
@@ -406,7 +408,10 @@ pub fn draw(scene: &Scene<'_>, options: &Options) -> Canvas {
     // Every edge where what is seen steps away by more than a few pixels'
     // worth, the outline round it included, drawn darker.
     canvas.edges((4.0 / scale).max(0.3), 0.55);
-    let thin = (width / 1000).max(1);
+    // Two pixels wide at the default 1600, so a line is still seen when the
+    // picture is shown at half its size: one pixel wide, every other row of
+    // a facing fell between the pixels kept and was lost in the grey.
+    let thin = (width / 800).max(1);
     if options.shown.outline
         && let Some(b) = scene.stock_box
     {
