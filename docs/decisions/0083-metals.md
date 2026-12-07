@@ -1,7 +1,7 @@
 # 0083 — Metals
 
 **Status:** decided, 2026-12-07, the plan the owner approved that day; its
-stages 1, 2, 3, 5 and 6 built: a stock can be steel, aluminium or brass, and
+stages 1 to 6 built: a stock can be steel, aluminium or brass, and
 its chips are held to the metal's own figures; a machine says what its spindle
 does, and what it cannot do fails; a cut in a metal says the power and
 torque it asks and how far it bends its tool, and is noted past the
@@ -10,8 +10,12 @@ outside the metal's surface speed; an NC program writes one file for each
 tool, and the first mill's own control has a post, not yet run on the
 machine; what the app makes in a metal starts as the metal wants, a tool
 that cannot plunge fails a plunge into material, and 2D profile and contour
-have finishing and spring passes. No program moves. · **Milestone:** 0.18.0
-for the stages built
+have finishing and spring passes; a preset says its material, a new
+operation takes its tool's for the stock's, and where the tool has none for
+the stock's metal one is worked out from the metal, the tool and the
+machine's spindle; the System library has tools for metal. No program
+moves. · **Milestone:** 0.18.0 for stages 1, 2, 3, 5 and 6; stage 4 after
+it
 
 ## Question
 
@@ -645,7 +649,8 @@ What it leaves:
   down.
 - The bend limit, both figures, waits on the owner.
 - No check holds a preset's or a worked-out feed to the spindle or the bend
-  yet: stage 4.
+  yet: stage 4 works one out within them
+  ([below](#stage-4-as-built)).
 
 ## Stage 6, as built
 
@@ -804,9 +809,184 @@ What it changes: nothing a job already makes. The held programs post as
 recorded, and format 3's defaults are recorded again for the one key added,
 `centre_cutting`, which left out is not checked.
 
+## Stage 4, as built
+
+**A preset says its material.** `Preset::material`, one of a stock's kinds,
+and for steel `grade`, left out meaning mild, as a stock's is. The System
+library's own list of materials is gone: its bits' presets say the job's
+kinds, under the names they had (*MDF / plywood* is MDF, *Acrylic* hard
+plastic, *HDPE* soft plastic, *Aluminum* aluminium); *Sign foam / HDU* is no
+kind of the job's and says none. No bit's id, number or figure changed.
+
+**Which preset a new operation takes** (`camcraft_session::presets::choose`),
+in the app's Add, the tool picker, and what an operation's settings show as
+changed from:
+
+1. the tool's preset for the stock's material, a steel's grade as taken on
+   both sides;
+2. in a metal it has none for, one worked out (below);
+3. otherwise the first, as before; but in a metal, only a preset that says
+   no material: one that says it is for another is never taken for a metal.
+
+The stock is the setup's first, the machine the first NC program's that
+writes the setup. A plywood stock does not take *MDF / plywood*: a preset
+says one kind. The Tool tab says under the preset which it took and why
+(the tool's for the stock's material; its first, none being for it, or the
+stock not saying; one for another material; one the tool no longer has; or
+worked out, and from what).
+
+**A preset worked out** (`presets::work_out`), for an end mill, a bull nose,
+a ball or a chamfer mill, from the metal's table (stage 1), the tool and the
+machine:
+
+- **speed**: the least the sources give a tool of its material (carbide
+  where it does not say, and said) in the metal, held to the machine's
+  fastest and slowest where it says them, rounded down to a whole rev/min;
+- **width**: a tenth of the tool (`SIDE_SHARE`), the narrowest side cut a
+  source gives its chip at, the cobalt sheet's; camcraft's own choice;
+- **feed**: the least chip any source gives at the tool's diameter, never
+  under the thinnest an edge cuts, as the chip a tooth is to take; at a
+  tenth of the tool wide that is 0.6 of the chip load, so the chip load is
+  the chip over 0.6; times the flutes (one where the tool does not say, the
+  cautious end, and said) and the speed, rounded down to a whole mm/min.
+  Where one source alone gives a tool's chips in the metal, its figure is
+  the least;
+- **depth**, how deep a full-width cut may go (what a preset's stepdown is
+  to camcraft's operations): the metal's slot depth, no deeper than the
+  flutes, then cut back until a full-width cut that deep at that feed asks
+  no more than half (`TORQUE_SHARE`) the torque the spindle has at that
+  speed, where the machine says its power, and until it bends the tool no
+  more than the roughing limit, 0.025 mm (`bend_limit`, as stage 3 has it),
+  at its stick-out; rounded down to a hundredth;
+- **ramp feed** the feed at which a full-width cut takes the same chip, the
+  feed times 0.6; **plunge feed** a third of the feed, as a new operation's
+  is; **ramp angle** the metal's steepest (`Preset::ramp_angle`, which a
+  preset may now say and an operation takes as its `linking.ramp_angle`).
+
+A chamfer mill gets a speed at its full diameter and a feed at the chip,
+with no width or depth. Drills and thread mills are not worked out: a
+drill's feed by the revolution is stage 7's. A machine that says nothing of
+its spindle bounds nothing, and one that says its speeds and not its power
+bounds the speed alone; the preset says which.
+
+Its comment says what it was worked out from: the metal, what the tool is
+made of and its flutes, as said or as taken, the machine or none, the speed
+and what held it, the chip, the width and the depth and what cut it back.
+
+**Where it lives.** A preset worked out for a new operation is not kept in
+the job's tool: a job's tool follows its library's whole
+([decision 0077](0077-jobs-follow-their-libraries.md)), presets and all, so
+one written into it would be taken out at the next follow. The operation is
+given its values and names it `<Metal>, worked out` ("Mild steel, worked
+out"); a preset of that name is worked out again from the job where the app
+needs it (the picker, the Tool tab's list, the defaults an operation's
+settings show against), so it follows the job's machine. The tool library's
+editor has **Work out for &lt;metal&gt;** on a tool's Presets tab while a job in
+a metal is open: it keeps a preset worked out for the job's stock and
+machine in the tool, `worked_out = true`, tagged *worked out*, which a later
+one for the same metal replaces; changed by hand, it is no longer marked.
+A tool made new in the library while such a job is open takes the speed
+worked out for it, not 18 000 rev/min, so a default tool on the MR-1 in
+steel turns at 1 591 rev/min and no longer fails CC118.
+
+**What stands in where there is no preset.** A new operation with no preset
+took a full-width cut a quarter of the tool deep (hardwood's), roughing
+stepdowns of 2.5 tools and pocket stepdowns of a tenth; those are now the
+stock's material's own (`StandIn::of`): unchanged for wood, boards, plastics
+and a stock that does not say; in a metal, its slot depth for the full-width
+cut and the pocket's stepdown, and its first deeper cut's depth for
+roughing (1.5 tools in steel and brass, one in aluminium). The pocket's
+taking the slot depth is camcraft's own reading; the owner's to overrule.
+
+**Coating.** A tool may say its coating from a short list (uncoated, TiN,
+TiCN, TiAlN or AlTiN, AlCrN, ZrN, DLC). It is recorded and read by nothing
+that sets a speed or a feed: the sources' coated figures are higher ones,
+and a preset worked out starts at the least; and CC254 does not read it, no
+source found tying the coolant a metal wants to a tool's coating (the
+coolant course's reason, heat cycling cracking carbide, is the carbide's).
+
+**The System library's metal tools**, after the bits, T24 to T86: solid
+carbide end mills, centre cutting, 2, 3 and 4 flutes, metric 3 to 12 mm
+(short series, DIN 6527: 6 mm shanks to 6 mm, flutes 8 to 26 mm) and inch
+1/8 to 1/2 in (shanks their own size, flutes 1/2 to 1 in); bull nose, four
+flutes, 6 to 12 mm and 1/4 to 1/2 in; HSS twist drills, jobber length, 118°
+(DIN 338 metric 3 to 12 mm, inch 1/8 to 1/2 in); 90° chamfer mills, four
+flutes, not centre cutting, 6 and 12 mm, 1/4 and 1/2 in; each out of its
+holder 5 mm beyond its flutes. They carry **no presets**: a preset made at
+no machine would name speeds a machine cannot turn (10 126 rev/min for a
+1/8 in carbide tool in aluminium, past the MR-1's 8 000), and one made for
+one machine would be wrong on another, so each is worked out in the job for
+its stock's metal and machine. A tool's own speed is the least the sources
+give its material in mild steel. Spot drills wait for stage 7.
+
+**Checked against the first mill's chart** (built-in MR-1, coated carbide,
+the chart's flutes: four in mild steel, two in aluminium), by hand in the
+tests (`presets::tests`):
+
+| Tool | Chart: rev/min, wide, deep, mm/min | Worked out: rev/min, wide, deep, mm/min | Depth set by |
+|---|---|---|---|
+| 1/8 in, mild steel | 8 000, 0.51, 1.9, 380–760 | 3 007, 0.31, 1.82, 140 | bend |
+| 1/4 in, mild steel | 8 000, 0.76, 3.8, 510–1 270 | 1 503, 0.63, 1.84, 170 | bend |
+| 3/8 in, mild steel | 7 200, 1.27, 5.1, 760–1 780 | 1 002, 0.95, 1.58, 235 | bend |
+| 1/2 in, mild steel | 5 300, 1.27, 6.35, 635–1 270 | 751, 1.27, 1.09, 257 | torque |
+| 1/8 in, aluminium | 8 000, 0.76, 3.2, 380–760 | 8 000 (held), 0.31, 1.58, 666 | slot |
+| 1/4 in, aluminium | 8 000, 1.27, 6.35, 760–1 270 | 5 062, 0.63, 2.98, 860 | bend |
+| 3/8 in, aluminium | 8 000, 1.27, 9.5, 1 520–2 540 | 3 375, 0.95, 3.32, 855 | bend |
+| 1/2 in, aluminium | 8 000, 1.27, 12.7, 1 520–2 540 | 2 531, 1.27, 2.47, 860 | torque |
+
+Every figure is as cautious as the chart's or more, none bolder. In mild
+steel the speed is 2.7 to 7.2 times slower: the chart runs 160 m/min at
+1/4 in, the builder's figure, and camcraft starts at the least any source
+gives, 30 m/min, the tool maker's chart's; so its feed is 2.5 to 3.2 times
+under the chart's least. In aluminium the 1/8 in turns as the chart's and
+feeds within its range, the 1/4 in feeds within it, and the 3/8 and 1/2 in,
+at 0.42 and 0.32 of the chart's speed, feed at 0.56 and 0.57 of its least.
+The width is the chart's at 1/2 in and 0.41 to 0.83 of it below. The depth
+is of a full-width cut, the chart's of its narrow one, so it is 0.96 of the
+chart's at 1/8 in in steel down to 0.17 at 1/2 in, mostly held by the bend
+of a tool three diameters out.
+
+Against the first-hand cut on a converted benchtop mill (a 1/4 in coated
+carbide rougher, its metal not recorded), worked out on the built-in
+benchtop mill (80 to 5 000 rev/min, no power said) for a 1/4 in carbide
+tool:
+
+| | rev/min | mm/min | wide | deep | mm³/min |
+|---|---|---|---|---|---|
+| first-hand | 5 000 | 610 | 2 | 3.2 | 3 904 |
+| mild steel, 4 flutes | 1 503 | 170 | 0.63 | 1.84 | 197 |
+| aluminium, 2 flutes | 5 000 (held) | 850 | 0.63 | 2.98 | 1 596 |
+
+The aluminium preset feeds faster than that cut but a third as wide, its
+chip 0.051 mm against about 0.028 (calc, four flutes taken), and takes 0.41
+of its material a minute; the steel one, a twentieth.
+
+**Owner's to overrule**: half the spindle's torque (`TORQUE_SHARE`), the
+bend limit as stage 3 has it (0.025 mm roughing), a tenth of the tool as
+the width, one flute where a tool does not say, and the pocket's stepdown
+in a metal.
+
+What it changes: no program a job makes; a new operation in the app takes
+the preset for its stock's material where its tool has one, so in a wood
+job with the System library's bits a new operation in hardwood takes the
+*Hardwood* preset where it took *Softwood*, the first. Format 3's defaults
+are recorded again for the keys added (`coating`, a preset's `material`,
+`grade`, `worked_out` and `ramp_angle`), all left out by default.
+
 ## What is not done
 
-- Stages 4, 7 and 8.
+- Stages 7 and 8.
+- No check holds an operation's feed and depth to the spindle or the bend
+  as stage 3's notes read them: a preset worked out is, the operation's
+  own values after it are not.
+- A preset worked out is checked against one machine's chart and one
+  first-hand cut; none has been cut. Its depth is of a full-width cut;
+  adaptive's own width at that depth is decision 0064's.
+- A plywood stock takes no *MDF / plywood* preset: a preset says one kind.
+- A job whose tool follows a System library bit takes the bit's presets
+  with their materials at its next follow; the NC program's fingerprint
+  covers a tool's presets, so a program written before shows as not
+  current once (not tried).
 - A finishing pass on a held job: profile's and contour's are tested on
   shapes, and contour's was looked at once rendered, not cut.
 - A profile with finishing passes on the line (`side = "on"`) has none: it
@@ -825,6 +1005,7 @@ recorded, and format 3's defaults are recorded again for the one key added,
   **HSS coolant in steel** on none. A second source for each is wanted.
 - **The thinnest chip** rests on micro-milling studies, not on a tool
   maker's figure.
-- The mill's chart is not in the table: it is stage 4's check.
+- The mill's chart is not in the table: stage 4's presets are checked
+  against it.
 - Stainless, cast iron, copper, bronze, cast aluminium and titanium are
   recorded above where found and not offered.

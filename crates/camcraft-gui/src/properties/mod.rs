@@ -802,7 +802,13 @@ mod tests {
                         }
                         let id = ui.id().with("tool-page");
                         ui.data_mut(|d| d.insert_temp(id, page));
-                        crate::tools::editor::tool_fields(ui, tool, Measure::Metric, true);
+                        crate::tools::editor::tool_fields(
+                            ui,
+                            tool,
+                            Measure::Metric,
+                            true,
+                            &crate::tools::editor::WorkFor::default(),
+                        );
                     },
                     tool.clone(),
                 );

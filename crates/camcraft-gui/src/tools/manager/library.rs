@@ -477,14 +477,17 @@ impl ToolManager {
             return;
         };
         let name = free_name("tool", &here.tools);
-        here.tools.insert(
-            name.clone(),
-            ToolSpec {
-                id: Some(new_id()),
-                number,
-                ..ToolSpec::default()
-            },
-        );
+        let mut tool = ToolSpec {
+            id: Some(new_id()),
+            number,
+            ..ToolSpec::default()
+        };
+        // Made while a job in a metal is open, it turns as the metal wants
+        // on its machine, not at a router's speed.
+        if let Some(rpm) = self.work_for.work_out(&tool).and_then(|w| w.preset.rpm) {
+            tool.rpm = rpm;
+        }
+        here.tools.insert(name.clone(), tool);
         self.select(Some((self.folder.clone(), name)));
     }
 

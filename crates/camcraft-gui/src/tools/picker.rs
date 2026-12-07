@@ -4,11 +4,13 @@
 //! A library tool is put into the job when chosen, and the job's copy follows
 //! the library's tool from then on; a copy of it the job already holds is used
 //! again rather than put in twice. One of the tool's presets is chosen with it,
-//! its default to begin with, and its values are copied into the operation,
-//! where they stay the operation's.
+//! the one for the stock's material to begin with, or one worked out for its
+//! metal ([`camcraft_session::presets`]), and its values are copied into the
+//! operation, where they stay the operation's.
 
-use camcraft_core::job::{Job, ToolSpec};
+use camcraft_core::job::{Job, Material, ToolSpec};
 use camcraft_session::library::{Folder, FolderPath, folder_label, tool_matches};
+use camcraft_session::presets::{self, ForMachine};
 use eframe::egui;
 
 use crate::tools::drawing::{kind_name, paint_tool};
@@ -137,7 +139,7 @@ impl ToolPicker {
                                 paint_tool(ui, tool, None, m);
                                 ui.label(&tool.comment);
                                 ui.add_space(6.0);
-                                self.preset_choice(ui, tool);
+                                self.preset_choice(ui, tool, job);
                             } else {
                                 ui.label(hint_text("Choose a tool to see it."));
                             }
@@ -308,23 +310,35 @@ impl ToolPicker {
             });
         if let Some((sub, name)) = clicked {
             self.chosen = Some((self.source.clone(), sub, name));
+            let (material, machine) = self.made_in(job);
             self.preset = self
                 .chosen_tool(job, library)
-                .and_then(|t| t.presets.first())
-                .map(|p| p.name.clone());
+                .and_then(|t| presets::choose(t, material, machine))
+                .map(|t| t.preset.name.clone());
         }
     }
 
-    /// Which of the tool's presets to copy into the operation.
-    fn preset_choice(&mut self, ui: &mut egui::Ui, tool: &ToolSpec) {
+    /// The stock's material and the machine of the setup it is choosing for.
+    fn made_in<'a>(&self, job: &'a Job) -> (Option<Material>, ForMachine<'a>) {
+        job.setups
+            .iter()
+            .position(|s| s.name == self.target.1)
+            .map_or((None, None), |i| presets::made_in(job, i))
+    }
+
+    /// Which of the tool's presets to copy into the operation: its own, and
+    /// in a metal it has none for, the one worked out.
+    fn preset_choice(&mut self, ui: &mut egui::Ui, tool: &ToolSpec, job: &Job) {
+        let (material, machine) = self.made_in(job);
+        let offered = presets::offered(tool, material, machine);
         if self
             .preset
             .as_ref()
-            .is_some_and(|name| tool.preset(name).is_none())
+            .is_some_and(|name| !offered.iter().any(|p| p.name == *name))
         {
             self.preset = None;
         }
-        if tool.presets.is_empty() {
+        if offered.is_empty() {
             ui.label(hint_text(
                 "This tool has no presets; the operation keeps its speeds and feeds.",
             ));
@@ -332,8 +346,7 @@ impl ToolPicker {
         }
         ui.label("Preset");
         let none = "none: keep the operation's";
-        let choices: Vec<Option<String>> = tool
-            .presets
+        let choices: Vec<Option<String>> = offered
             .iter()
             .map(|p| Some(p.name.clone()))
             .chain([None])
@@ -344,7 +357,11 @@ impl ToolPicker {
                 p.as_deref().unwrap_or(none).to_string()
             });
         });
-        if let Some(p) = self.preset.as_ref().and_then(|n| tool.preset(n)) {
+        let chosen = self
+            .preset
+            .as_ref()
+            .and_then(|n| offered.iter().find(|p| p.name == *n));
+        if let Some(p) = chosen {
             if !p.comment.is_empty() {
                 ui.label(hint_text(&p.comment));
             }

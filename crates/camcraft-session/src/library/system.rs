@@ -1,5 +1,6 @@
 //! The System library: twenty-three common router bits that every library has,
-//! so a person can cut something before typing in a tool.
+//! so a person can cut something before typing in a tool, and the common
+//! tools for cutting metal on a mill.
 //!
 //! It is built here, not read from a file, and is never saved: the manager puts it
 //! into the library as the folder [`SYSTEM`] when it loads the user's tools, and
@@ -11,11 +12,22 @@
 //! The bits are inch bits, as sold for hobby routers. Up-cut, down-cut and
 //! compression bits are flat end mills, as tool makers' libraries have them;
 //! which way the flutes lift the chips is in the name and description. Each bit
-//! has a preset for each material it suits, its feed worked out from a
-//! conservative chip load, and a stepdown and stepover from its diameter.
+//! has a preset for each material it suits, saying the kind of material it is
+//! for, its feed worked out from a conservative chip load, and a stepdown and
+//! stepover from its diameter.
+//!
+//! The metal tools ([`metal_tools`]), solid carbide end mills, bull nose and
+//! chamfer mills and HSS twist drills, metric and inch, have what a real tool
+//! of the size has, and no presets: a preset for a metal is worked out in
+//! the job, for its stock's metal and the machine it names
+//! ([`crate::presets`]), so that no library tool says a speed a machine
+//! cannot turn or a depth its spindle cannot take ([decision 0083]).
+//!
+//! [decision 0083]: ../../../../docs/decisions/0083-metals.md
 
-use camcraft_core::cutter::cutting::feed_for;
-use camcraft_core::job::{Preset, ToolKind, ToolMaterial, ToolSpec};
+use camcraft_core::cutter::cutting::{feed_for, rpm_for};
+use camcraft_core::job::{MaterialKind, Preset, ToolKind, ToolMaterial, ToolSpec};
+use camcraft_core::load::metal::Metal;
 
 use super::{Folder, MM_PER_INCH, system_id};
 use crate::checks::thousands;
@@ -33,65 +45,86 @@ pub fn add_system(root: &mut Folder) {
     root.folders.insert(SYSTEM.into(), system_library());
 }
 
-/// What a bit is cut in: each a preset.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Material {
-    Softwood,
-    Hardwood,
-    Mdf,
-    Acrylic,
-    Hdpe,
-    Aluminum,
-    Foam,
+/// What a bit is cut in: each a preset, under its name, saying the kind of
+/// material it is for, a job's own; sign foam is none of a job's kinds, and
+/// its preset says none.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Cut {
+    name: &'static str,
+    kind: Option<MaterialKind>,
+    /// Chip load, in inches a tooth, for each size of bit, as [`Size`]
+    /// orders them.
+    chips: [f64; 4],
+    /// How deep a pass goes, as a share of the bit's diameter.
+    stepdown: f64,
 }
 
-use Material::{Acrylic, Aluminum, Foam, Hardwood, Hdpe, Mdf, Softwood};
+const SOFTWOOD: Cut = Cut {
+    name: "Softwood",
+    kind: Some(MaterialKind::Softwood),
+    chips: [0.0005, 0.0015, 0.0025, 0.004],
+    stepdown: 0.5,
+};
 
-const WOOD: [Material; 3] = [Softwood, Hardwood, Mdf];
+const HARDWOOD: Cut = Cut {
+    name: "Hardwood",
+    kind: Some(MaterialKind::Hardwood),
+    chips: [0.0004, 0.001, 0.002, 0.003],
+    stepdown: 0.25,
+};
 
-impl Material {
-    fn name(self) -> &'static str {
-        match self {
-            Softwood => "Softwood",
-            Hardwood => "Hardwood",
-            Mdf => "MDF / plywood",
-            Acrylic => "Acrylic",
-            Hdpe => "HDPE",
-            Aluminum => "Aluminum",
-            Foam => "Sign foam / HDU",
-        }
-    }
+const MDF: Cut = Cut {
+    name: "MDF / plywood",
+    kind: Some(MaterialKind::Mdf),
+    ..SOFTWOOD
+};
 
+const ACRYLIC: Cut = Cut {
+    name: "Acrylic",
+    kind: Some(MaterialKind::HardPlastic),
+    chips: [0.002, 0.002, 0.004, 0.004],
+    stepdown: 0.5,
+};
+
+const HDPE: Cut = Cut {
+    name: "HDPE",
+    kind: Some(MaterialKind::SoftPlastic),
+    chips: [0.003, 0.003, 0.006, 0.006],
+    stepdown: 0.5,
+};
+
+const ALUMINUM: Cut = Cut {
+    name: "Aluminum",
+    kind: Some(MaterialKind::Aluminium),
+    chips: [0.0005, 0.0005, 0.001, 0.001],
+    stepdown: 0.1,
+};
+
+/// Sign foam: half again softwood's chips, a pass the bit deep.
+const FOAM: Cut = Cut {
+    name: "Sign foam / HDU",
+    kind: None,
+    chips: [
+        SOFTWOOD.chips[0] * 1.5,
+        SOFTWOOD.chips[1] * 1.5,
+        SOFTWOOD.chips[2] * 1.5,
+        SOFTWOOD.chips[3] * 1.5,
+    ],
+    stepdown: 1.0,
+};
+
+const WOOD: [Cut; 3] = [SOFTWOOD, HARDWOOD, MDF];
+
+impl Cut {
     /// Chip load, in inches a tooth, for a bit of size `size`.
     fn chip_load(self, size: Size) -> f64 {
-        use Size::{Large, Quarter, Small, Tiny};
-        match (self, size) {
-            (Softwood | Mdf, Tiny) => 0.0005,
-            (Softwood | Mdf, Small) => 0.0015,
-            (Softwood | Mdf, Quarter) => 0.0025,
-            (Softwood | Mdf, Large) => 0.004,
-            (Hardwood, Tiny) => 0.0004,
-            (Hardwood, Small) => 0.001,
-            (Hardwood, Quarter) => 0.002,
-            (Hardwood, Large) => 0.003,
-            (Acrylic, Tiny | Small) => 0.002,
-            (Acrylic, Quarter | Large) => 0.004,
-            (Hdpe, Tiny | Small) => 0.003,
-            (Hdpe, Quarter | Large) => 0.006,
-            (Aluminum, Tiny | Small) => 0.0005,
-            (Aluminum, Quarter | Large) => 0.001,
-            (Foam, _) => Softwood.chip_load(size) * 1.5,
-        }
-    }
-
-    /// How deep a pass goes, as a share of the bit's diameter.
-    fn stepdown(self) -> f64 {
-        match self {
-            Softwood | Mdf | Acrylic | Hdpe => 0.5,
-            Hardwood => 0.25,
-            Foam => 1.0,
-            Aluminum => 0.1,
-        }
+        let i = match size {
+            Size::Tiny => 0,
+            Size::Small => 1,
+            Size::Quarter => 2,
+            Size::Large => 3,
+        };
+        self.chips.get(i).copied().unwrap_or_default()
     }
 }
 
@@ -139,7 +172,7 @@ struct Bit {
     rpm: u32,
     size: Size,
     passes: Passes,
-    materials: &'static [Material],
+    materials: &'static [Cut],
     comment: &'static str,
 }
 
@@ -148,10 +181,10 @@ const BALL: &str = "Ball";
 const V_BITS: &str = "V-bits";
 const SURFACING: &str = "Surfacing";
 
-const UPCUT_SMALL: &[Material] = &[Softwood, Hardwood, Mdf, Acrylic, Hdpe, Foam];
-const UPCUT: &[Material] = &[Softwood, Hardwood, Mdf, Foam];
-const O_FLUTE: &[Material] = &[Acrylic, Hdpe, Aluminum];
-const CARVING: &[Material] = &[Softwood, Hardwood, Mdf, Foam];
+const UPCUT_SMALL: &[Cut] = &[SOFTWOOD, HARDWOOD, MDF, ACRYLIC, HDPE, FOAM];
+const UPCUT: &[Cut] = &[SOFTWOOD, HARDWOOD, MDF, FOAM];
+const O_FLUTE: &[Cut] = &[ACRYLIC, HDPE, ALUMINUM];
+const CARVING: &[Cut] = &[SOFTWOOD, HARDWOOD, MDF, FOAM];
 
 /// A flat end mill.
 #[allow(clippy::too_many_arguments)]
@@ -163,7 +196,7 @@ const fn flat(
     flute_length: f64,
     overall: f64,
     size: Size,
-    materials: &'static [Material],
+    materials: &'static [Cut],
     comment: &'static str,
 ) -> Bit {
     Bit {
@@ -322,7 +355,8 @@ const BITS: [Bit; 23] = [
         "3/8\" ball nose, 2 flute, 3/8\" shank: 3D finishing of larger, deeper parts"),
 ];
 
-/// The System library: its folders of bits, numbered T1 to T23.
+/// The System library: its folders of bits, numbered T1 to T23, and of
+/// metal tools after them.
 pub fn system_library() -> Folder {
     let mut library = Folder::default();
     for (number, bit) in (1..).zip(&BITS) {
@@ -333,7 +367,275 @@ pub fn system_library() -> Folder {
             .tools
             .insert(bit.name.to_string(), tool(bit, number));
     }
+    let after = u32::try_from(BITS.len()).unwrap_or(u32::MAX);
+    for (number, metal) in (after + 1..).zip(metal_tools()) {
+        let tool = metal.spec(number);
+        library
+            .folders
+            .entry(metal.folder.to_string())
+            .or_default()
+            .tools
+            .insert(metal.name, tool);
+    }
     library
+}
+
+const METAL_END_MILLS: &str = "Metal end mills";
+const METAL_BULL_NOSE: &str = "Metal bull nose";
+const METAL_DRILLS: &str = "Metal drills";
+const METAL_CHAMFER: &str = "Metal chamfer mills";
+
+/// How far a metal tool stands out of its holder beyond its flutes, in
+/// millimetres: as short as it can be held, which is how a tool for metal
+/// is held.
+const METAL_CLEARANCE: f64 = 5.0;
+
+/// A tool for metal: as a real tool of its size is made.
+struct MetalTool {
+    name: String,
+    folder: &'static str,
+    kind: ToolKind,
+    /// In millimetres, as are the rest.
+    diameter: f64,
+    corner: f64,
+    angle: Option<f64>,
+    flutes: u32,
+    flute_length: f64,
+    shank: f64,
+    overall: f64,
+    material: ToolMaterial,
+    centre_cutting: bool,
+    comment: String,
+}
+
+/// A size of solid carbide end mill: across, flutes long, overall, shank,
+/// in millimetres, and its name's size.
+type MillSize = (f64, f64, f64, f64, &'static str);
+
+/// Metric end mills, short series as DIN 6527 has them: shanks of 6 mm up
+/// to 6 mm across, then of the tool's own size.
+const METRIC_MILLS: [MillSize; 7] = [
+    (3.0, 8.0, 57.0, 6.0, "3 mm"),
+    (4.0, 11.0, 57.0, 6.0, "4 mm"),
+    (5.0, 13.0, 57.0, 6.0, "5 mm"),
+    (6.0, 13.0, 57.0, 6.0, "6 mm"),
+    (8.0, 19.0, 63.0, 8.0, "8 mm"),
+    (10.0, 22.0, 72.0, 10.0, "10 mm"),
+    (12.0, 26.0, 83.0, 12.0, "12 mm"),
+];
+
+/// Inch end mills, as stocked: shanks of the tool's own size; in inches.
+const INCH_MILLS: [MillSize; 6] = [
+    (0.125, 0.5, 1.5, 0.125, "1/8 in"),
+    (0.1875, 0.625, 2.0, 0.1875, "3/16 in"),
+    (0.25, 0.75, 2.5, 0.25, "1/4 in"),
+    (0.3125, 0.8125, 2.5, 0.3125, "5/16 in"),
+    (0.375, 0.875, 2.5, 0.375, "3/8 in"),
+    (0.5, 1.0, 3.0, 0.5, "1/2 in"),
+];
+
+/// Jobber-length twist drills: across, flutes long and overall, metric as
+/// DIN 338 has them, in millimetres.
+const METRIC_DRILLS: [(f64, f64, f64, &str); 7] = [
+    (3.0, 33.0, 61.0, "3 mm"),
+    (4.0, 43.0, 75.0, "4 mm"),
+    (5.0, 52.0, 86.0, "5 mm"),
+    (6.0, 57.0, 93.0, "6 mm"),
+    (8.0, 75.0, 117.0, "8 mm"),
+    (10.0, 87.0, 133.0, "10 mm"),
+    (12.0, 101.0, 151.0, "12 mm"),
+];
+
+/// Inch jobber-length twist drills, in inches.
+const INCH_DRILLS: [(f64, f64, f64, &str); 6] = [
+    (0.125, 1.625, 2.75, "1/8 in"),
+    (0.1875, 2.3125, 3.5, "3/16 in"),
+    (0.25, 2.75, 4.0, "1/4 in"),
+    (0.3125, 3.1875, 4.5, "5/16 in"),
+    (0.375, 3.625, 5.0, "3/8 in"),
+    (0.5, 4.5, 6.0, "1/2 in"),
+];
+
+/// Bull nose end mills, four flutes: the end mill of the size, its corner
+/// in millimetres.
+const BULL_NOSE: [(MillSize, f64, &str); 7] = [
+    (METRIC_MILLS[3], 0.5, "r0.5"),
+    (METRIC_MILLS[4], 0.5, "r0.5"),
+    (METRIC_MILLS[5], 1.0, "r1"),
+    (METRIC_MILLS[6], 1.0, "r1"),
+    (INCH_MILLS[2], 0.02 * MM_PER_INCH, "r0.02 in"),
+    (INCH_MILLS[4], 0.03 * MM_PER_INCH, "r0.03 in"),
+    (INCH_MILLS[5], 0.03 * MM_PER_INCH, "r0.03 in"),
+];
+
+/// 90° chamfer mills, four flutes: across, shank, overall, in millimetres.
+const CHAMFER_MILLS: [(f64, f64, f64, &str); 4] = [
+    (6.0, 6.0, 50.0, "6 mm"),
+    (12.0, 12.0, 75.0, "12 mm"),
+    (
+        0.25 * MM_PER_INCH,
+        0.25 * MM_PER_INCH,
+        2.0 * MM_PER_INCH,
+        "1/4 in",
+    ),
+    (
+        0.5 * MM_PER_INCH,
+        0.5 * MM_PER_INCH,
+        2.5 * MM_PER_INCH,
+        "1/2 in",
+    ),
+];
+
+/// A size in millimetres as a comment says it.
+fn mm_text(v: f64) -> String {
+    let text = format!("{v:.2}");
+    text.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// The System library's tools for metal, in the order they are numbered.
+fn metal_tools() -> Vec<MetalTool> {
+    let mut out = Vec::new();
+    let mills = METRIC_MILLS
+        .iter()
+        .map(|&m| (m, 1.0))
+        .chain(INCH_MILLS.iter().map(|&m| (m, MM_PER_INCH)));
+    for ((d, flute, overall, shank, size), scale) in mills {
+        for flutes in [2, 3, 4] {
+            let (d, flute, overall, shank) =
+                (d * scale, flute * scale, overall * scale, shank * scale);
+            out.push(MetalTool {
+                name: format!("{size} {flutes}-flute end mill"),
+                folder: METAL_END_MILLS,
+                kind: ToolKind::Flat,
+                diameter: d,
+                corner: 0.0,
+                angle: None,
+                flutes,
+                flute_length: flute,
+                shank,
+                overall,
+                material: ToolMaterial::Carbide,
+                centre_cutting: true,
+                comment: format!(
+                    "{size} solid carbide end mill, {flutes} flutes, centre cutting: {} mm of \
+                     flute, {} mm shank, {} mm long. {}",
+                    mm_text(flute),
+                    mm_text(shank),
+                    mm_text(overall),
+                    match flutes {
+                        2 => "Two flutes for aluminium and brass: room for their chips.",
+                        3 => "Three flutes, for aluminium or steel.",
+                        _ => "Four flutes for steel: stiffer, and more teeth for its small chips.",
+                    }
+                ),
+            });
+        }
+    }
+    for ((d, flute, overall, shank, size), corner, r) in BULL_NOSE {
+        let scale = if size.ends_with("in") {
+            MM_PER_INCH
+        } else {
+            1.0
+        };
+        let (d, flute, overall, shank) = (d * scale, flute * scale, overall * scale, shank * scale);
+        out.push(MetalTool {
+            name: format!("{size} bull nose {r}"),
+            folder: METAL_BULL_NOSE,
+            kind: ToolKind::Bullnose,
+            diameter: d,
+            corner,
+            angle: None,
+            flutes: 4,
+            flute_length: flute,
+            shank,
+            overall,
+            material: ToolMaterial::Carbide,
+            centre_cutting: true,
+            comment: format!(
+                "{size} solid carbide bull nose end mill, 4 flutes, {} mm corner: roughing and \
+                 3D work in steel and aluminium, its corner kinder to the edge than a sharp one.",
+                mm_text(corner)
+            ),
+        });
+    }
+    let drills = METRIC_DRILLS
+        .iter()
+        .map(|&m| (m, 1.0))
+        .chain(INCH_DRILLS.iter().map(|&m| (m, MM_PER_INCH)));
+    for ((d, flute, overall, size), scale) in drills {
+        let (d, flute, overall) = (d * scale, flute * scale, overall * scale);
+        out.push(MetalTool {
+            name: format!("{size} drill"),
+            folder: METAL_DRILLS,
+            kind: ToolKind::Drill,
+            diameter: d,
+            corner: 0.0,
+            angle: Some(118.0),
+            flutes: 2,
+            flute_length: flute,
+            shank: d,
+            overall,
+            material: ToolMaterial::Hss,
+            centre_cutting: true,
+            comment: format!(
+                "{size} HSS twist drill, jobber length, 118° point: {} mm of flute, {} mm long.",
+                mm_text(flute),
+                mm_text(overall)
+            ),
+        });
+    }
+    for (d, shank, overall, size) in CHAMFER_MILLS {
+        out.push(MetalTool {
+            name: format!("{size} 90° chamfer mill"),
+            folder: METAL_CHAMFER,
+            kind: ToolKind::Cone,
+            diameter: d,
+            corner: 0.0,
+            angle: Some(90.0),
+            flutes: 4,
+            flute_length: d / 2.0,
+            shank,
+            overall,
+            material: ToolMaterial::Carbide,
+            centre_cutting: false,
+            comment: format!(
+                "{size} solid carbide 90° chamfer mill, 4 flutes: chamfers and deburring along \
+                 an edge. It does not cut at its centre: do not plunge it into material."
+            ),
+        });
+    }
+    out
+}
+
+impl MetalTool {
+    fn spec(&self, number: u32) -> ToolSpec {
+        // Its speed as it starts, before a job works one out: the least any
+        // source gives its material in mild steel, the most cautious.
+        let speed = Metal::of(MaterialKind::Steel, None)
+            .and_then(|m| m.for_tool(self.material).speed)
+            .map_or(0.0, |(least, _)| least);
+        // Rounded down to a whole rev/min.
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let rpm = rpm_for(self.diameter, speed).floor().clamp(1.0, 100_000.0) as u32;
+        ToolSpec {
+            id: Some(system_id(&self.name)),
+            kind: self.kind,
+            diameter: self.diameter,
+            corner: self.corner,
+            angle: self.angle,
+            number,
+            rpm,
+            comment: self.comment.clone(),
+            flutes: Some(self.flutes),
+            flute_length: Some(self.flute_length),
+            shank_diameter: Some(self.shank),
+            overall_length: Some(self.overall),
+            stickout: Some(self.flute_length + METAL_CLEARANCE),
+            material: Some(self.material),
+            centre_cutting: Some(self.centre_cutting),
+            ..ToolSpec::default()
+        }
+    }
 }
 
 fn tool(bit: &Bit, number: u32) -> ToolSpec {
@@ -364,17 +666,18 @@ fn tool(bit: &Bit, number: u32) -> ToolSpec {
     }
 }
 
-fn preset(bit: &Bit, material: Material) -> Preset {
+fn preset(bit: &Bit, material: Cut) -> Preset {
     let d = bit.diameter * MM_PER_INCH;
     let fz = material.chip_load(bit.size);
     let feed = feed_for(fz * MM_PER_INCH, f64::from(bit.rpm), bit.flutes);
     let (stepdown, stepover) = match bit.passes {
-        Passes::Across(over) => (Some(material.stepdown() * d), Some(over * d)),
+        Passes::Across(over) => (Some(material.stepdown * d), Some(over * d)),
         Passes::Skim(over, down) => (Some(down), Some(over * d)),
         Passes::Carve => (None, None),
     };
     Preset {
-        name: material.name().into(),
+        name: material.name.into(),
+        material: material.kind,
         comment: format!(
             "{} in/tooth at {} rev/min: a conservative start for a hobby router; \
              adjust to your machine",
@@ -387,7 +690,7 @@ fn preset(bit: &Bit, material: Material) -> Preset {
         ramp_feed: None,
         stepdown,
         stepover,
-        stock_to_leave: None,
+        ..Preset::default()
     }
 }
 
@@ -494,16 +797,118 @@ mod tests {
         }
     }
 
+    /// The twenty-three router bits keep their numbers, T1 to T23, and the
+    /// sixty-three metal tools come after them: 39 end mills, 7 bull nose,
+    /// 13 drills and 4 chamfer mills.
     #[test]
     fn twenty_three_bits_numbered_once_each() {
         let lib = system_library();
         let numbers: BTreeSet<u32> = lib.walk().iter().map(|(_, _, t)| t.number).collect();
-        assert_eq!(lib.count(), 23);
-        assert_eq!(numbers, (1..=23).collect());
+        assert_eq!(lib.count(), 23 + 63);
+        assert_eq!(numbers, (1..=86).collect());
+        for (folder, name, number) in [
+            (END_MILLS, "1/16 upcut", 1),
+            (SURFACING, "2-inch surfacing", 20),
+            (BALL, "3/8 ball", 23),
+            (METAL_END_MILLS, "3 mm 2-flute end mill", 24),
+            (METAL_CHAMFER, "1/2 in 90° chamfer mill", 86),
+        ] {
+            assert_eq!(bit(&lib, folder, name).number, number, "{name}");
+        }
         assert_eq!(
             lib.folders.keys().collect::<Vec<_>>(),
-            ["Ball", "End mills", "Surfacing", "V-bits"]
+            [
+                "Ball",
+                "End mills",
+                "Metal bull nose",
+                "Metal chamfer mills",
+                "Metal drills",
+                "Metal end mills",
+                "Surfacing",
+                "V-bits"
+            ]
         );
+        let count = |f: &str| lib.folders[f].tools.len();
+        assert_eq!(
+            [
+                METAL_END_MILLS,
+                METAL_BULL_NOSE,
+                METAL_DRILLS,
+                METAL_CHAMFER
+            ]
+            .map(count),
+            [39, 7, 13, 4]
+        );
+    }
+
+    /// Each router bit's preset says the kind of material it is for, the
+    /// job's own; sign foam's says none.
+    #[test]
+    fn each_preset_says_its_material() {
+        let lib = system_library();
+        let upcut = bit(&lib, END_MILLS, "1/4 upcut");
+        let kinds: Vec<_> = upcut.presets.iter().map(|p| p.material).collect();
+        assert_eq!(
+            kinds,
+            [
+                Some(MaterialKind::Softwood),
+                Some(MaterialKind::Hardwood),
+                Some(MaterialKind::Mdf),
+                Some(MaterialKind::HardPlastic),
+                Some(MaterialKind::SoftPlastic),
+                None
+            ]
+        );
+        let o = bit(&lib, END_MILLS, "1/8 O-flute");
+        assert_eq!(o.presets[2].material, Some(MaterialKind::Aluminium));
+        assert!(
+            lib.walk()
+                .iter()
+                .flat_map(|(_, _, t)| &t.presets)
+                .all(|p| !p.worked_out && p.grade.is_none() && p.ramp_angle.is_none())
+        );
+    }
+
+    /// The metal tools are as real tools of their size are made, and carry
+    /// no presets: a metal's is worked out in the job. A 1/4 in four-flute
+    /// end mill: 3/4 in of flute on a 1/4 in shank, 2 1/2 in long, centre
+    /// cutting, 5 mm beyond its flutes out of the holder, its speed as it
+    /// starts mild steel's least for carbide, 30 m/min, 1 503 rev/min.
+    #[test]
+    fn the_metal_tools_are_real_tools() {
+        let lib = system_library();
+        let t = bit(&lib, METAL_END_MILLS, "1/4 in 4-flute end mill");
+        assert!(close(t.diameter, 6.35));
+        assert!(close(t.flute_length.unwrap(), 19.05));
+        assert!(close(t.shank_diameter.unwrap(), 6.35));
+        assert!(close(t.overall_length.unwrap(), 63.5));
+        assert!(close(t.stickout.unwrap(), 24.05));
+        assert_eq!(t.centre_cutting, Some(true));
+        assert_eq!(t.material, Some(ToolMaterial::Carbide));
+        assert_eq!(t.rpm, 1503);
+        let m = bit(&lib, METAL_END_MILLS, "3 mm 2-flute end mill");
+        assert!(close(m.shank_diameter.unwrap(), 6.0));
+        let drill = bit(&lib, METAL_DRILLS, "6 mm drill");
+        assert_eq!(drill.kind, ToolKind::Drill);
+        assert_eq!(drill.material, Some(ToolMaterial::Hss));
+        assert_eq!(drill.angle, Some(118.0));
+        let chamfer = bit(&lib, METAL_CHAMFER, "12 mm 90° chamfer mill");
+        assert_eq!(chamfer.centre_cutting, Some(false));
+        assert!(close(chamfer.flute_length.unwrap(), 6.0));
+        let bull = bit(&lib, METAL_BULL_NOSE, "10 mm bull nose r1");
+        assert!(close(bull.corner, 1.0));
+        for f in [
+            METAL_END_MILLS,
+            METAL_BULL_NOSE,
+            METAL_DRILLS,
+            METAL_CHAMFER,
+        ] {
+            for (name, t) in &lib.folders[f].tools {
+                assert!(t.presets.is_empty(), "{name}");
+                assert!(t.rpm <= 4000, "{name}: {}", t.rpm);
+                assert!(t.build().is_ok(), "{name}");
+            }
+        }
     }
 
     /// A 1/4" two-flute bit at 0.002 in a tooth and 18,000 rev/min feeds at
@@ -603,7 +1008,7 @@ mod tests {
             assert_eq!(tool.id.as_deref(), Some(system_id(name).as_str()));
             assert!(ids.insert(name.to_string()), "two bits called {name}");
         }
-        assert_eq!(ids.len(), BITS.len());
+        assert_eq!(ids.len(), BITS.len() + metal_tools().len());
     }
 
     #[test]

@@ -1,0 +1,645 @@
+//! Presets by material ([decision 0083], stage 4): which of a tool's presets
+//! a new operation takes, and, where a tool has none for the stock's metal, a
+//! preset worked out from the metal's table, the tool and the machine.
+//!
+//! **Which preset.** The tool's preset for the stock's material, a steel's
+//! grade as taken on both sides ([`Preset::is_for`]); in a metal with none,
+//! one worked out; in anything else, or where none can be worked out, the
+//! tool's first as before, but in a metal only one that says no material:
+//! a preset that says it is for another material is never taken for a metal.
+//!
+//! **A preset worked out** ([`work_out`]), for an end mill, a bull nose, a
+//! ball or a chamfer mill:
+//!
+//! - **speed** from the least surface speed any source gives a tool of its
+//!   material in the metal, held to the machine's spindle range where it
+//!   says one;
+//! - **width** a tenth of the tool ([`SIDE_SHARE`]), the narrowest side cut
+//!   a source gives (the machine builder's cobalt sheet's);
+//! - **feed** from the least chip any source gives a tooth at the tool's
+//!   diameter, no thinner than an edge cuts ([`metal::THINNEST`]), thinned
+//!   for that width ([`metal::thinned`]): at a tenth of the tool a tooth's
+//!   chip is 0.6 of its chip load, so the chip load is the chip over 0.6;
+//! - **depth**, how deep a full-width cut may go (what a preset's stepdown
+//!   is), the metal's slot ([`metal::slot_depth`]) and no deeper than the
+//!   flutes, cut back until the torque a full-width cut that deep asks at
+//!   that feed is no more than [`TORQUE_SHARE`] of what the spindle has at
+//!   that speed, where the machine says its power, and until it bends the
+//!   tool no more than [`bend_limit`] for a cut that leaves stock;
+//! - **ramp feed** the feed at which a full-width cut takes the same chip
+//!   (the feed times the thinning), **plunge feed** a third of the feed, as
+//!   camcraft's other presets and new operations have it, and **ramp angle**
+//!   the metal's steepest ([`Metal::ramp`]).
+//!
+//! A tool that does not say what it is made of is taken as carbide, and one
+//! that does not say its flutes as having one, the cautious end: its feed is
+//! then no more than its chip for any number of flutes. Each is said.
+//!
+//! Drills and thread mills are not worked out: a drill's feed by the
+//! revolution is stage 7's, and a thread mill's is its thread's.
+//!
+//! [decision 0083]: ../../../docs/decisions/0083-metals.md
+
+use std::borrow::Cow;
+use std::f64::consts::PI;
+
+use camcraft_core::cutter::cutting::{feed_for, rpm_for, surface_speed};
+use camcraft_core::job::{Job, Machine, Material, Preset, ToolKind, ToolMaterial, ToolSpec};
+use camcraft_core::load::metal::{self, Metal, thinned};
+use camcraft_core::load::power::{Beam, Law, bend_limit, force, mean_chip, power, torque};
+
+/// The share of the torque the spindle has at a preset's speed that a
+/// worked-out preset's full-width cut may ask: half, leaving the rest for
+/// what the mean leaves out, the rise as each tooth comes in, a corner a
+/// pocket takes full width, and the force across the tool. camcraft's own
+/// figure; the owner's to overrule.
+pub const TORQUE_SHARE: f64 = 0.5;
+
+/// How wide a worked-out preset's side cut is, as a share of the tool's
+/// diameter: a tenth, the narrowest any source gives its chip at (the
+/// machine builder's sheet for cobalt HSS end mills; its carbide sheets side
+/// cut half the diameter wide).
+pub const SIDE_SHARE: f64 = 0.1;
+
+/// The machine a preset is worked out for: its name and what it says.
+pub type ForMachine<'a> = Option<(&'a str, &'a Machine)>;
+
+/// Why no preset can be worked out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotWorked {
+    /// The material is no metal: wood's presets come from charts, not from
+    /// a table.
+    NotMetal,
+    /// The tool is of a kind not worked out: a drill, whose feed is by the
+    /// revolution (stage 7), or a thread mill.
+    Kind(ToolKind),
+    /// The tool's diameter is not above zero.
+    Diameter,
+}
+
+impl std::fmt::Display for NotWorked {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotMetal => f.write_str("presets are worked out for metals only"),
+            Self::Kind(ToolKind::Drill) => f.write_str(
+                "a drill's preset is not worked out yet: its feed by the revolution is to come",
+            ),
+            Self::Kind(_) => f.write_str("a thread mill's preset is not worked out"),
+            Self::Diameter => f.write_str("the tool has no diameter"),
+        }
+    }
+}
+
+/// What held a worked-out preset's speed.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Held {
+    /// Nothing: the speed the metal wants, the machine turning it or not
+    /// saying.
+    No,
+    /// The machine's fastest, in rev/min.
+    Fastest(u32),
+    /// The machine's slowest, in rev/min.
+    Slowest(u32),
+}
+
+/// What set a worked-out preset's full-width depth.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum DepthBy {
+    /// The metal's slot, as deep as its sources slot.
+    Slot,
+    /// The tool's flutes, shorter than that.
+    Flutes,
+    /// The spindle's torque at its speed, in N·m: the depth asks no more
+    /// than [`TORQUE_SHARE`] of it.
+    Torque(f64),
+    /// The tool's bend: no more than the limit, in millimetres.
+    Bend(f64),
+}
+
+/// What the machine says that a worked-out preset is held to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Spindle {
+    /// No machine was given.
+    NoMachine,
+    /// It says nothing of its spindle: neither its speeds nor its power.
+    Silent,
+    /// It says its speeds but not its power: the depth is not held to its
+    /// torque.
+    NoPower,
+    /// It says its power, and its speeds or not.
+    Says,
+}
+
+/// A preset worked out, and from what.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WorkedOut {
+    /// The preset: its comment says from what.
+    pub preset: Preset,
+    /// The material it is for, its grade as taken.
+    pub material: Material,
+    /// What the tool is made of, as taken: carbide where it does not say.
+    pub tool: ToolMaterial,
+    /// Whether that was taken, the tool not saying.
+    pub tool_assumed: bool,
+    /// Its flutes, as taken: one where it does not say.
+    pub flutes: u32,
+    /// Whether that was taken, the tool not saying.
+    pub flutes_assumed: bool,
+    /// The surface speed the metal wants, in m/min: the least any source
+    /// gives.
+    pub speed: f64,
+    /// The spindle speed that gives it, in rev/min, before the machine
+    /// holds it.
+    pub wanted_rpm: f64,
+    /// What held the speed.
+    pub held: Held,
+    /// The chip a tooth is to take, in millimetres.
+    pub chip: f64,
+    /// How deep a full-width cut was to go before anything cut it back, in
+    /// millimetres; none for a chamfer mill.
+    pub depth_wanted: Option<f64>,
+    /// What set the depth; none for a chamfer mill.
+    pub depth_by: Option<DepthBy>,
+    /// What the machine says.
+    pub spindle: Spindle,
+}
+
+/// What a preset worked out for `material` is called, as a person says it:
+/// "Mild steel", "Aluminium".
+pub fn material_preset_name(material: &Material) -> String {
+    let name = material.name();
+    let mut chars = name.chars();
+    chars.next().map_or_else(String::new, |c| {
+        c.to_uppercase().collect::<String>() + chars.as_str()
+    })
+}
+
+/// What a preset worked out for a new operation, and never kept in the
+/// tool, is called: "Mild steel, worked out".
+pub fn worked_name(material: &Material) -> String {
+    format!("{}, worked out", material_preset_name(material))
+}
+
+/// `v` rounded down to a step of `step`.
+fn down_to(v: f64, step: f64) -> f64 {
+    (v / step + 1e-9).floor() * step
+}
+
+/// A whole number of rev/min, or of mm/min, rounded down.
+fn whole(v: f64) -> f64 {
+    (v + 1e-9).floor().max(0.0)
+}
+
+/// A whole spindle speed, rounded down and at least one.
+// Rounded down and held to what a u32 takes first.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn whole_rpm(v: f64) -> u32 {
+    whole(v).clamp(1.0, f64::from(u32::MAX)) as u32
+}
+
+/// Work out a preset for `tool` in `material`, on `machine` where one is
+/// given (the module says how).
+pub fn work_out(
+    tool: &ToolSpec,
+    material: Material,
+    machine: ForMachine<'_>,
+) -> Result<WorkedOut, NotWorked> {
+    let metal = Metal::of(material.kind, material.grade).ok_or(NotWorked::NotMetal)?;
+    if matches!(tool.kind, ToolKind::Drill | ToolKind::ThreadMill) {
+        return Err(NotWorked::Kind(tool.kind));
+    }
+    let d = tool.diameter;
+    if !(d.is_finite() && d > 0.0) {
+        return Err(NotWorked::Diameter);
+    }
+    let material = Material {
+        grade: material.grade_taken(),
+        ..Material::of(material.kind)
+    };
+    let made_of = tool.material.unwrap_or(ToolMaterial::Carbide);
+    let wants = metal.for_tool(made_of);
+    let flutes = tool.flutes.filter(|&z| z > 0);
+    let z = flutes.unwrap_or(1);
+    let m = machine.map(|(_, m)| m);
+
+    // Speed: the least the sources give, held to the spindle's range.
+    let speed = wants.speed.map_or(0.0, |(least, _)| least);
+    let wanted_rpm = rpm_for(d, speed);
+    let mut held = Held::No;
+    let mut n = wanted_rpm;
+    if let Some(most) = m.and_then(|m| m.max_rpm)
+        && n > f64::from(most)
+    {
+        n = f64::from(most);
+        held = Held::Fastest(most);
+    }
+    if let Some(least) = m.and_then(|m| m.min_rpm)
+        && n < f64::from(least)
+    {
+        n = f64::from(least);
+        held = Held::Slowest(least);
+    }
+    let rpm = whole_rpm(n);
+    let n = f64::from(rpm);
+
+    // Chip: the least the sources give, thinned for the width.
+    let chip = wants
+        .least(d)
+        .unwrap_or(metal::THINNEST)
+        .max(metal::THINNEST);
+    let chamfer = tool.kind == ToolKind::Cone;
+    let width = SIDE_SHARE * d;
+    let thinning = if chamfer { 1.0 } else { thinned(width, d) };
+    let feed = whole(feed_for(chip / thinning, n, z));
+
+    let spindle = match m {
+        None => Spindle::NoMachine,
+        Some(m) if m.power.is_some() && m.torque_at(n).is_some() => Spindle::Says,
+        Some(m) if m.min_rpm.is_some() || m.max_rpm.is_some() => Spindle::NoPower,
+        Some(_) => Spindle::Silent,
+    };
+
+    let (stepdown, stepover, depth_wanted, depth_by) = if chamfer {
+        (None, None, None, None)
+    } else {
+        // How deep a full-width cut may go: the metal's slot, no deeper
+        // than the flutes, and then what the spindle and the tool take.
+        let slot = metal::slot_depth(material.kind) * d;
+        let flute = tool.flute_length();
+        let (mut depth, mut by) = if flute < slot {
+            (flute, DepthBy::Flutes)
+        } else {
+            (slot, DepthBy::Slot)
+        };
+        // A full-width cut a millimetre deep at this feed: what it asks,
+        // and how far it bends the tool; both go as the depth.
+        let law = Law {
+            kc1: metal.kc1,
+            mc: metal.mc,
+        };
+        let fz = feed / (n * f64::from(z));
+        let asked = torque(power(d, 1.0, feed, law.kc(mean_chip(fz, PI))), n);
+        if let Some(has) = m.and_then(|m| m.torque_at(n))
+            && asked > 0.0
+        {
+            let most = TORQUE_SHARE * has / asked;
+            if most < depth {
+                depth = most;
+                by = DepthBy::Torque(has);
+            }
+        }
+        let limit = bend_limit(true, 0.0);
+        let bent = Beam::of(tool).bend(force(asked, d));
+        if bent > 0.0 && limit / bent < depth {
+            depth = limit / bent;
+            by = DepthBy::Bend(limit);
+        }
+        (
+            Some(down_to(depth, 0.01)),
+            Some(down_to(width, 0.01)),
+            Some(slot),
+            Some(by),
+        )
+    };
+
+    let mut worked = WorkedOut {
+        preset: Preset {
+            name: material_preset_name(&material),
+            comment: String::new(),
+            material: Some(material.kind),
+            grade: material.grade,
+            worked_out: true,
+            rpm: Some(rpm),
+            feed: Some(feed),
+            plunge_feed: Some(whole(feed / 3.0)),
+            ramp_feed: (!chamfer).then(|| whole(feed * thinning)),
+            ramp_angle: Some(metal.ramp),
+            stepdown,
+            stepover,
+            stock_to_leave: None,
+        },
+        material,
+        tool: made_of,
+        tool_assumed: tool.material.is_none(),
+        flutes: z,
+        flutes_assumed: flutes.is_none(),
+        speed,
+        wanted_rpm,
+        held,
+        chip,
+        depth_wanted,
+        depth_by,
+        spindle,
+    };
+    worked.preset.comment = worked.from(tool, machine.map(|(name, _)| name));
+    Ok(worked)
+}
+
+/// A length in millimetres as a line says it: to a hundredth, no trailing
+/// noughts.
+fn mm(v: f64) -> String {
+    let text = format!("{v:.3}");
+    let text = text.trim_end_matches('0').trim_end_matches('.');
+    format!("{text} mm")
+}
+
+impl WorkedOut {
+    /// What it was worked out from, in a few plain sentences: what a
+    /// worked-out preset's comment says.
+    fn from(&self, tool: &ToolSpec, machine: Option<&str>) -> String {
+        let d = tool.diameter;
+        let mut out = Vec::new();
+        let flutes = if self.flutes == 1 {
+            "one flute".to_string()
+        } else {
+            format!("{} flutes", self.flutes)
+        };
+        let on = match (machine, self.spindle) {
+            (None, _) | (_, Spindle::NoMachine) => {
+                "with no machine: the speed is not held to a spindle's range nor the depth to \
+                 its torque"
+                    .to_string()
+            }
+            (Some(m), Spindle::Silent) => format!(
+                "on machine '{m}', which says nothing of its spindle: the speed is not held to \
+                 its range nor the depth to its torque"
+            ),
+            (Some(m), Spindle::NoPower) => format!(
+                "on machine '{m}', which does not say its power: the depth is not held to its \
+                 torque"
+            ),
+            (Some(m), Spindle::Says) => format!("on machine '{m}'"),
+        };
+        out.push(format!(
+            "Worked out by camcraft for {} and a {} tool with {flutes}, {on}.",
+            self.material.name(),
+            self.tool.name()
+        ));
+        if self.tool_assumed {
+            out.push(format!(
+                "The tool does not say what it is made of: taken as {}.",
+                self.tool.name()
+            ));
+        }
+        if self.flutes_assumed {
+            out.push(
+                "It does not say its flutes: taken as one, so the feed is no more than the chip \
+                 whatever it has; say them for a feed that suits it."
+                    .into(),
+            );
+        }
+        let rpm = self.preset.rpm.unwrap_or(0);
+        let at = surface_speed(d, f64::from(rpm));
+        out.push(match self.held {
+            Held::No => format!(
+                "Speed {:.0} m/min, the least the sources give: {rpm} rev/min.",
+                self.speed
+            ),
+            Held::Fastest(most) => format!(
+                "Speed {:.0} m/min, the least the sources give, is {:.0} rev/min: held to the \
+                 machine's fastest, {most}, {at:.0} m/min.",
+                self.speed, self.wanted_rpm
+            ),
+            Held::Slowest(least) => format!(
+                "Speed {:.0} m/min, the least the sources give, is {:.0} rev/min: held to the \
+                 machine's slowest, {least}, {at:.0} m/min, faster than the metal wants.",
+                self.speed, self.wanted_rpm
+            ),
+        });
+        let feed = self.preset.feed.unwrap_or(0.0);
+        let fz = feed / (f64::from(rpm.max(1)) * f64::from(self.flutes));
+        match self.preset.stepover {
+            Some(width) => out.push(format!(
+                "Chip {}, the least the sources give at {}, at {} wide, a tenth of the tool: \
+                 {} a tooth.",
+                mm(self.chip),
+                mm(d),
+                mm(width),
+                mm(fz)
+            )),
+            None => out.push(format!(
+                "A chamfer mill: its speed at its full diameter, its chip {} a tooth, the least \
+                 the sources give at {}; no depth or width.",
+                mm(fz),
+                mm(d)
+            )),
+        }
+        if let (Some(depth), Some(wanted), Some(by)) =
+            (self.preset.stepdown, self.depth_wanted, self.depth_by)
+        {
+            out.push(match by {
+                DepthBy::Slot => format!(
+                    "A full-width cut {} deep, as deep as the sources slot {}.",
+                    mm(depth),
+                    self.material.name()
+                ),
+                DepthBy::Flutes => {
+                    format!("A full-width cut {} deep, the flutes' length.", mm(depth))
+                }
+                DepthBy::Torque(has) => format!(
+                    "A full-width cut {} deep, cut back from {} so it asks no more than half \
+                     the {has:.2} N·m the spindle has at that speed.",
+                    mm(depth),
+                    mm(wanted)
+                ),
+                DepthBy::Bend(limit) => format!(
+                    "A full-width cut {} deep, cut back from {} so it bends the tool, {} out of \
+                     its holder, no more than {}.",
+                    mm(depth),
+                    mm(wanted),
+                    mm(tool.stickout()),
+                    mm(limit)
+                ),
+            });
+        }
+        if let Some(angle) = self.preset.ramp_angle {
+            out.push(format!("Ramps at {angle:.0}° at most."));
+        }
+        out.join(" ")
+    }
+}
+
+/// Why a new operation took the preset it took.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Why {
+    /// It is the tool's preset for the stock's material.
+    ForMaterial,
+    /// It was worked out: the tool has none for the stock's metal.
+    WorkedOut(Box<WorkedOut>),
+    /// It is the tool's first: none is for the stock's material, or the
+    /// stock does not say its material.
+    First,
+}
+
+/// The preset a new operation takes, and why.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Took<'a> {
+    /// The preset.
+    pub preset: Cow<'a, Preset>,
+    /// Why.
+    pub why: Why,
+}
+
+/// The preset a new operation with `tool` in `material` on `machine` takes
+/// (the module says which), none where it takes none.
+pub fn choose<'a>(
+    tool: &'a ToolSpec,
+    material: Option<Material>,
+    machine: ForMachine<'_>,
+) -> Option<Took<'a>> {
+    if let Some(m) = material
+        && let Some(p) = tool.presets.iter().find(|p| p.is_for(&m))
+    {
+        return Some(Took {
+            preset: Cow::Borrowed(p),
+            why: Why::ForMaterial,
+        });
+    }
+    match material.filter(|m| m.kind.is_metal()) {
+        Some(m) => {
+            if let Ok(worked) = work_out(tool, m, machine) {
+                let mut preset = worked.preset.clone();
+                preset.name = worked_name(&m);
+                return Some(Took {
+                    preset: Cow::Owned(preset),
+                    why: Why::WorkedOut(Box::new(worked)),
+                });
+            }
+            // Never a preset that says it is for something else.
+            tool.presets
+                .iter()
+                .find(|p| p.material.is_none())
+                .map(|p| Took {
+                    preset: Cow::Borrowed(p),
+                    why: Why::First,
+                })
+        }
+        None => tool.presets.first().map(|p| Took {
+            preset: Cow::Borrowed(p),
+            why: Why::First,
+        }),
+    }
+}
+
+/// The preset of `tool` called `name`, in `material` on `machine`: the
+/// tool's own, or the one worked out for the stock's metal
+/// ([`worked_name`]), which no tool keeps.
+pub fn named<'a>(
+    tool: &'a ToolSpec,
+    name: &str,
+    material: Option<Material>,
+    machine: ForMachine<'_>,
+) -> Option<Cow<'a, Preset>> {
+    if let Some(p) = tool.preset(name) {
+        return Some(Cow::Borrowed(p));
+    }
+    let m = material.filter(|m| m.kind.is_metal())?;
+    (name == worked_name(&m))
+        .then(|| work_out(tool, m, machine).ok())
+        .flatten()
+        .map(|w| {
+            Cow::Owned(Preset {
+                name: name.to_string(),
+                ..w.preset
+            })
+        })
+}
+
+/// The presets of `tool` a person may choose from in `material` on
+/// `machine`: its own, and after them, in a metal it has none for, the one
+/// worked out.
+pub fn offered<'a>(
+    tool: &'a ToolSpec,
+    material: Option<Material>,
+    machine: ForMachine<'_>,
+) -> Vec<Cow<'a, Preset>> {
+    let mut out: Vec<Cow<'a, Preset>> = tool.presets.iter().map(Cow::Borrowed).collect();
+    if let Some(Took {
+        preset,
+        why: Why::WorkedOut(_),
+    }) = choose(tool, material, machine)
+    {
+        out.push(preset);
+    }
+    out
+}
+
+/// The material and the machine a new operation in setup `index` of `job`
+/// is made for: its first stock's material, and the machine of the first NC
+/// program that writes the setup.
+pub fn made_in(job: &Job, index: usize) -> (Option<Material>, ForMachine<'_>) {
+    let Some(setup) = job.setups.get(index) else {
+        return (None, None);
+    };
+    let material = setup
+        .stocks
+        .first()
+        .and_then(|s| job.stock(s))
+        .and_then(|s| s.material);
+    let machine = job
+        .first_machine(index)
+        .and_then(|name| job.machines.get_key_value(name))
+        .map(|(n, m)| (n.as_str(), m));
+    (material, machine)
+}
+
+/// What an operation's panel says of the preset it took, `name`, with
+/// `tool` in `material` on `machine`: which, and why. None where it names
+/// none.
+pub fn took_line(
+    tool: &ToolSpec,
+    name: Option<&str>,
+    material: Option<Material>,
+    machine: ForMachine<'_>,
+) -> Option<String> {
+    let name = name?;
+    let Some(p) = tool.preset(name) else {
+        if let Some(m) = material.filter(|m| m.kind.is_metal())
+            && name == worked_name(&m)
+        {
+            return Some(match work_out(tool, m, machine) {
+                Ok(w) => format!(
+                    "Its values were worked out for {}, the tool having no preset for it. {}",
+                    m.name(),
+                    w.preset.comment
+                ),
+                Err(why) => format!("Preset '{name}' cannot be worked out now: {why}."),
+            });
+        }
+        return Some(format!(
+            "Its values were copied from preset '{name}', which the tool no longer has."
+        ));
+    };
+    let first = tool.presets.first().is_some_and(|f| f.name == p.name);
+    Some(match (material, p.for_material()) {
+        (Some(m), _) if p.is_for(&m) => format!(
+            "Its values were copied from preset '{name}', the tool's for {}, the stock's \
+             material.",
+            m.name()
+        ),
+        (Some(m), Some(theirs)) => format!(
+            "Its values were copied from preset '{name}', which is for {}, not the stock's {}.",
+            theirs.name(),
+            m.name()
+        ),
+        (None, Some(theirs)) => format!(
+            "Its values were copied from preset '{name}', for {}: the stock does not say its \
+             material.",
+            theirs.name()
+        ),
+        (Some(m), None) if first && !tool.presets.iter().any(|q| q.is_for(&m)) => format!(
+            "Its values were copied from preset '{name}', the tool's first: none of its presets \
+             is for {}.",
+            m.name()
+        ),
+        (None, None) if first => format!(
+            "Its values were copied from preset '{name}', the tool's first: the stock does not \
+             say its material."
+        ),
+        _ => format!("Its values were copied from preset '{name}'."),
+    })
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+mod tests;

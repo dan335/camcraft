@@ -1051,6 +1051,34 @@ fn setup_panel() {
         shoot(&mut h, name);
     }
 
+    // The same operation in a stock of mild steel cut on the MR-1, its tool
+    // having no preset for steel: the Tool tab says its values were worked
+    // out, and from what. The job is put back as it was after.
+    let saved = h.state_mut().doc_for_snapshot().map(|doc| doc.job.clone());
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        let steel = camcraft_core::job::Material::of(camcraft_core::job::MaterialKind::Steel);
+        doc.job.stocks[0].material = Some(steel);
+        doc.job.machines.insert(
+            "MR-1".into(),
+            camcraft_session::builtin_machine("Langmuir MR-1").unwrap(),
+        );
+        doc.job.outputs[0].machine = "MR-1".into();
+        let tool = doc.job.setups[0].operations[1].tool.clone().unwrap();
+        let name = camcraft_session::presets::worked_name(&steel);
+        doc.use_tool("top", 1, tool, Some(&name));
+        assert_eq!(
+            doc.job.setups[0].operations[1].preset.as_deref(),
+            Some(name.as_str())
+        );
+    }
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 0_usize));
+    h.run_steps(3);
+    shoot(&mut h, "operation_tool_worked_out");
+    if let (Some(doc), Some(job)) = (h.state_mut().doc_for_snapshot(), saved) {
+        doc.job = job;
+    }
+    h.run_steps(2);
+
     // A roughing operation's heights: clearance, top and bottom, as planes.
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
         doc.selection = Selection::Operation("top".into(), 0);
@@ -1657,6 +1685,7 @@ fn tool_manager() {
         overall_length: Some(63.0),
         stickout: Some(32.0),
         material: Some(ToolMaterial::Carbide),
+        coating: Some(camcraft_core::job::Coating::Altin),
         centre_cutting: Some(true),
         vendor: Some("Amana".into()),
         product: Some("46260".into()),
@@ -1734,6 +1763,25 @@ fn tool_manager() {
     };
     manager.show_for_snapshot("vbit-60", Some(vbit));
     let mut manager = shoot_manager(manager, "tools_vbit");
+
+    // A 1/4 in four-flute carbide end mill with a preset worked out for mild
+    // steel on the MR-1, while a job in mild steel on it is open: the preset
+    // tagged, the line saying from what, and the way to work it out again.
+    let mr1 = camcraft_session::builtin_machine("Langmuir MR-1").unwrap();
+    manager.work_for = crate::tools::editor::WorkFor {
+        material: Some(camcraft_core::job::Material::of(
+            camcraft_core::job::MaterialKind::Steel,
+        )),
+        machine: Some(("MR-1".into(), mr1)),
+    };
+    let mut quarter = camcraft_session::library::system::system_library().folders["Metal end mills"]
+        .tools["1/4 in 4-flute end mill"]
+        .clone();
+    quarter.id = None;
+    quarter.presets = vec![manager.work_for.work_out(&quarter).unwrap().preset];
+    manager.show_for_snapshot("quarter-4f", Some(quarter));
+    let mut manager = shoot_tabs(manager, &[("tools_worked_out", Some("Presets"))]);
+    manager.work_for = crate::tools::editor::WorkFor::default();
 
     // Folders for two machines, the first open with the tools inside it.
     manager.folders_for_snapshot();

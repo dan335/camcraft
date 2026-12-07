@@ -1,8 +1,9 @@
 //! An operation's Tool tab: the tool it cuts with and its preset, where the
 //! tool follows the tool library, then the speeds and feeds it cuts at.
 
-use camcraft_core::job::Operation;
+use camcraft_core::job::{Operation, Preset};
 use camcraft_session::library::follow::{Libraries, Standing};
+use camcraft_session::presets;
 use eframe::egui;
 
 use crate::document::Document;
@@ -43,6 +44,9 @@ pub(super) fn tool(
             preset_row(ui, doc, setup, index, t);
         }
     });
+    if let Some(t) = tool_name {
+        preset_line(ui, doc, setup, index, t);
+    }
     let Some(t) = tool_name else {
         ui.add_space(theme::SPACE_3);
         widgets::diagnostic(ui, widgets::Level::Warn, "no tool yet", |_| {});
@@ -195,14 +199,34 @@ fn feed_speed(
     });
 }
 
+/// Which preset the operation's values came from, and why it was that one,
+/// in a line: the tool's for the stock's material, its first, or one worked
+/// out for the stock's metal ([`presets::took_line`]).
+fn preset_line(ui: &mut egui::Ui, doc: &Document, setup: &str, index: usize, tool: &str) {
+    let (Some(spec), Some(op)) = (doc.job.tools.get(tool), doc.operation(setup, index)) else {
+        return;
+    };
+    let (material, machine) = doc.made_in(setup);
+    if let Some(line) = presets::took_line(spec, op.preset.as_deref(), material, machine) {
+        ui.add_space(theme::SPACE_2);
+        hint(ui, &line);
+    }
+}
+
 /// Which of the tool's presets the operation's values came from: a row of the
-/// tool form.
+/// tool form. Its own, and in a metal it has none for, the one worked out.
 fn preset_row(ui: &mut egui::Ui, doc: &mut Document, setup: &str, index: usize, tool: &str) {
-    let presets = doc
+    let (material, machine) = doc.made_in(setup);
+    let presets: Vec<Preset> = doc
         .job
         .tools
         .get(tool)
-        .map(|t| t.presets.clone())
+        .map(|t| {
+            presets::offered(t, material, machine)
+                .into_iter()
+                .map(std::borrow::Cow::into_owned)
+                .collect()
+        })
         .unwrap_or_default();
     let Some(op) = doc.operation_mut(setup, index) else {
         return;

@@ -2076,6 +2076,69 @@ fn an_operations_defaults_are_a_new_one_with_its_tool() {
     );
 }
 
+/// A new operation takes its tool's preset for the stock's material, and in
+/// a metal the tool has none for, one worked out, which it names and its
+/// defaults are; with a stock that does not say, the first, as before.
+#[test]
+fn a_new_operation_takes_the_preset_for_its_stock() {
+    use camcraft_core::job::{Material, MaterialKind};
+    let (mut doc, setup) = with_plate();
+    let preset = |name: &str, kind: MaterialKind, feed: f64| Preset {
+        name: name.into(),
+        material: Some(kind),
+        feed: Some(feed),
+        ..Preset::default()
+    };
+    doc.job.tools.insert(
+        "quarter".into(),
+        ToolSpec {
+            diameter: 6.35,
+            flutes: Some(4),
+            presets: vec![
+                preset("soft", MaterialKind::Softwood, 2500.0),
+                preset("hard", MaterialKind::Hardwood, 1800.0),
+            ],
+            ..ToolSpec::default()
+        },
+    );
+    let first = doc
+        .add_operation(&setup, StrategySpec::named("adaptive").unwrap())
+        .unwrap();
+    doc.use_tool(&setup, first, "quarter".into(), Some("soft"));
+    let added = |doc: &mut Document| {
+        let i = doc
+            .add_operation(&setup, StrategySpec::named("adaptive").unwrap())
+            .unwrap();
+        doc.operation(&setup, i).unwrap().clone()
+    };
+    // The stock says nothing: the first.
+    assert_eq!(added(&mut doc).preset.as_deref(), Some("soft"));
+    let stock = doc.job.setups[0].stocks[0].clone();
+    let set = |doc: &mut Document, m: Material| {
+        doc.job
+            .stocks
+            .iter_mut()
+            .find(|s| s.name == stock)
+            .unwrap()
+            .material = Some(m);
+    };
+    set(&mut doc, Material::of(MaterialKind::Hardwood));
+    let hard = added(&mut doc);
+    assert_eq!(hard.preset.as_deref(), Some("hard"));
+    assert_eq!(hard.passes.feed, 1800.0);
+    // Mild steel, on no machine: worked out, 30 m/min at 6.35 mm.
+    set(&mut doc, Material::of(MaterialKind::Steel));
+    let steel = added(&mut doc);
+    assert_eq!(steel.preset.as_deref(), Some("Mild steel, worked out"));
+    assert_eq!(steel.passes.rpm, Some(1503));
+    assert_eq!(steel.passes.feed, 170.0);
+    let i = doc.job.setups[0].operations.len() - 1;
+    let def = doc.operation_defaults(&setup, i).unwrap();
+    assert_eq!(def.passes, steel.passes, "new, it is all defaults");
+    assert_eq!(def.linking, steel.linking);
+    assert_eq!(steel.linking.ramp_angle, 3.0);
+}
+
 /// A setup that can be generated and has not been wants a run, until it is
 /// running; stopped, it waits as it is until it changes; and one whose run
 /// failed is not tried again until it changes either.

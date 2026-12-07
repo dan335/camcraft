@@ -5,11 +5,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use camcraft_core::job::{
-    Job, LengthUnit, Machine, MadeFor, ModelDef, Operation, Origin, OutputSetup, Setup, StockDef,
-    StockSpec, StrategySpec, ToolSpec,
+    Job, LengthUnit, Machine, MadeFor, Material, ModelDef, Operation, Origin, OutputSetup, Setup,
+    StockDef, StockSpec, StrategySpec, ToolSpec,
 };
 use camcraft_geom::bvh::MeshBvh;
 use camcraft_session::fs::relative_path;
+use camcraft_session::presets::{self, ForMachine};
+
+use crate::tools::editor::WorkFor;
 use camcraft_session::{Model, SessionError};
 
 use super::{
@@ -573,7 +576,8 @@ impl Document {
     // ---- operations -----------------------------------------------------------
 
     /// Add an operation of `strategy` at the end of setup `setup`, with the tool
-    /// its last operation used.
+    /// its last operation used and the preset it takes in the setup's stock
+    /// ([`presets::choose`]).
     pub fn add_operation(&mut self, setup: &str, strategy: StrategySpec) -> Option<usize> {
         let s = self.setup(setup)?;
         let base = match strategy {
@@ -585,7 +589,9 @@ impl Document {
         let last = s.operations.last();
         let tool = last.and_then(|o| o.tool.clone());
         let spec = last.and_then(|o| self.job.tool_for(o));
-        let preset = spec.and_then(|t| t.presets.first());
+        let (material, machine) = self.made_in(setup);
+        let took = spec.and_then(|t| presets::choose(t, material, machine));
+        let preset = took.as_ref().map(|t| t.preset.as_ref());
         let made_for = self.made_for(setup);
         let op = Operation::fresh_for(name, strategy, (tool, spec, preset), made_for);
         let s = self.setup_mut(setup)?;
@@ -755,11 +761,16 @@ impl Document {
         let op = self.operation(setup, index)?;
         let strategy = StrategySpec::named(op.strategy.name()).unwrap_or(op.strategy);
         let spec = self.job.tool_for(op);
-        let preset = spec.and_then(|t| op.preset.as_deref().and_then(|p| t.preset(p)));
+        let (material, machine) = self.made_in(setup);
+        let preset = spec.and_then(|t| {
+            op.preset
+                .as_deref()
+                .and_then(|p| presets::named(t, p, material, machine))
+        });
         let mut fresh = Operation::fresh_for(
             op.name.clone(),
             strategy,
-            (op.tool.clone(), spec, preset),
+            (op.tool.clone(), spec, preset.as_deref()),
             self.made_for(setup),
         );
         // As one of the job's: its variables, its unit, the tool it names.
@@ -775,12 +786,41 @@ impl Document {
             .unwrap_or_default()
     }
 
+    /// The material a new operation in `setup` is cut in and the machine it
+    /// is cut on, as the presets it takes are chosen and worked out for
+    /// ([`presets::made_in`]).
+    pub fn made_in(&self, setup: &str) -> (Option<Material>, ForMachine<'_>) {
+        self.setup_index(setup)
+            .map_or((None, None), |i| presets::made_in(&self.job, i))
+    }
+
+    /// What the tool library works a preset out for while this job is open:
+    /// the stock and machine of its active setup, or of its first.
+    pub fn work_for(&self) -> WorkFor {
+        let setup = self
+            .active
+            .clone()
+            .or_else(|| self.job.setups.first().map(|s| s.name.clone()));
+        let Some(setup) = setup else {
+            return WorkFor::default();
+        };
+        let (material, machine) = self.made_in(&setup);
+        WorkFor {
+            material,
+            machine: machine.map(|(n, m)| (n.to_string(), m.clone())),
+        }
+    }
+
     /// Give operation `op` of `setup` the job's tool `tool`, and copy in the values
-    /// of its preset `preset`. Without one, the operation keeps its own values and
-    /// no longer names a preset.
+    /// of its preset `preset`, its own or the one worked out for the setup's
+    /// metal. Without one, the operation keeps its own values and no longer
+    /// names a preset.
     pub fn use_tool(&mut self, setup: &str, op: usize, tool: String, preset: Option<&str>) {
         let spec = self.job.tools.get(&tool).cloned();
-        let preset = preset.and_then(|p| spec.as_ref()?.preset(p).cloned());
+        let (material, machine) = self.made_in(setup);
+        let preset = preset.and_then(|p| {
+            presets::named(spec.as_ref()?, p, material, machine).map(std::borrow::Cow::into_owned)
+        });
         let Some(o) = self.operation_mut(setup, op) else {
             return;
         };

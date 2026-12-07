@@ -11,7 +11,9 @@ topics! {
     PRODUCT: "Product",
         "The maker's part number. An import uses it to find a tool the library already has.";
     MATERIAL: "Material",
-        "What the cutter is made of. For your records: speeds and feeds come from the presets.";
+        "What the cutter is made of. A preset worked out for a metal takes its speed from it, carbide where it is not said.";
+    COATING: "Coating",
+        "The coating on its edges, such as TiAlN or none. For your records: camcraft sets no speed or feed from it.";
     CENTRE_CUTTING: "Centre cutting",
         "Whether its end cuts to the middle, so it can go straight down. Said no, a run that plunges it into material fails.";
     KIND: "Type",
@@ -77,4 +79,12 @@ topics! {
         "How fast the tool feeds along a ramp or helix into material.";
     PRESET_STOCK_TO_LEAVE: "Stock to leave",
         "Material this preset leaves on walls and floors for a finishing pass.";
+    PRESET_FOR: "For",
+        "The material the preset is for. A new operation takes the tool's preset for its stock's material.";
+    PRESET_GRADE: "Grade",
+        "The steel the preset is for. Left empty, mild steel.";
+    PRESET_RAMP_ANGLE: "Ramp angle",
+        "The steepest the tool goes into material down a ramp or helix. Left empty, the operation's own.";
+    WORK_OUT: "Work out",
+        "A preset for the open job's stock metal and machine, from the metal's figures, the tool and the spindle. Check it.";
 }

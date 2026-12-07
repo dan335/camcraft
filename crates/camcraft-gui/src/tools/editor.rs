@@ -8,9 +8,11 @@
 
 use camcraft_core::cutter::cutting;
 use camcraft_core::job::{
-    Coolant, DRILL_POINT, Holder, HolderSegment, Leave, Preset, SpindleDirection, StockToLeave,
-    THREAD_PROFILE, ToolFieldError, ToolKind, ToolMaterial, ToolSpec, free_preset_name,
+    Coating, Coolant, DRILL_POINT, Grade, Holder, HolderSegment, Leave, Machine, Material,
+    MaterialKind, Preset, SpindleDirection, StockToLeave, THREAD_PROFILE, ToolFieldError, ToolKind,
+    ToolMaterial, ToolSpec, free_preset_name,
 };
+use camcraft_session::presets::{self, ForMachine};
 use eframe::egui;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -57,13 +59,44 @@ const PAGES: [Page; 5] = [
     Page::Post,
 ];
 
+/// What a tool's preset is worked out for in the tool library: the material
+/// of the open job's stock, in the setup showing, and the machine it is cut
+/// on ([`presets::made_in`]). Nothing where no job is open.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct WorkFor {
+    /// The stock's material.
+    pub material: Option<Material>,
+    /// The machine, by its name in the job, and what it says.
+    pub machine: Option<(String, Machine)>,
+}
+
+impl WorkFor {
+    /// The machine, as [`presets::work_out`] takes it.
+    pub fn machine(&self) -> ForMachine<'_> {
+        self.machine.as_ref().map(|(n, m)| (n.as_str(), m))
+    }
+
+    /// A preset for `tool`, worked out for the stock's metal: none where the
+    /// stock is no metal or the tool's preset cannot be worked out.
+    pub fn work_out(&self, tool: &ToolSpec) -> Option<presets::WorkedOut> {
+        presets::work_out(tool, self.material?, self.machine()).ok()
+    }
+}
+
 /// Every field of the tool, on tabs, edited in place. Lengths and feeds are shown
 /// in `m` and kept in millimetres. The tab showing is remembered per `ui` id, so
 /// call inside `ui.push_id` when more than one tool may be edited in the same
 /// window. The tool's picture is [`crate::tools::drawing::paint_tool`], drawn by the
 /// caller. A tool that is not `editable` shows its fields greyed, and its tabs and
-/// presets can still be looked through.
-pub fn tool_fields(ui: &mut egui::Ui, tool: &mut ToolSpec, m: Measure, editable: bool) {
+/// presets can still be looked through. A preset is worked out for what
+/// `work_for` says.
+pub fn tool_fields(
+    ui: &mut egui::Ui,
+    tool: &mut ToolSpec,
+    m: Measure,
+    editable: bool,
+    work_for: &WorkFor,
+) {
     let (errors, preset_errors): (Vec<_>, Vec<_>) =
         tool.check().into_iter().partition(|e| e.preset.is_none());
     let flagged = |fields: &[&str]| errors.iter().any(|e| fields.contains(&e.field));
@@ -92,7 +125,14 @@ pub fn tool_fields(ui: &mut egui::Ui, tool: &mut ToolSpec, m: Measure, editable:
     let mut d = Defaults::of(&*tool, &new);
     if page == Page::Presets {
         // Its list of presets is picked from even when nothing can be changed.
-        speeds(ui, &mut d, tool, m, &errors, &preset_errors, editable);
+        speeds(
+            ui,
+            &mut d,
+            tool,
+            m,
+            (&errors, &preset_errors),
+            (editable, work_for),
+        );
         d.apply(tool);
         return;
     }
@@ -148,6 +188,14 @@ fn general(ui: &mut egui::Ui, d: &mut Defaults<ToolSpec>, tool: &mut ToolSpec) {
                 Some(ToolMaterial::Hss) => "HSS",
             },
         );
+    });
+    d.row(ui, &lib::COATING, "coating", |ui| {
+        let choices: Vec<Option<Coating>> = std::iter::once(None)
+            .chain(Coating::ALL.map(Some))
+            .collect();
+        widgets::select(ui, "coating", &mut tool.coating, &choices, |c| {
+            c.map_or(NOT_GIVEN, Coating::name)
+        });
     });
     d.row(ui, &lib::CENTRE_CUTTING, "centre_cutting", |ui| {
         widgets::select(
@@ -422,9 +470,8 @@ fn speeds(
     d: &mut Defaults<ToolSpec>,
     tool: &mut ToolSpec,
     m: Measure,
-    errors: &[ToolFieldError],
-    preset_errors: &[ToolFieldError],
-    editable: bool,
+    (errors, preset_errors): (&[ToolFieldError], &[ToolFieldError]),
+    (editable, work_for): (bool, &WorkFor),
 ) {
     ui.add_enabled_ui(editable, |ui| {
         form(ui, "spindle", |ui| {
@@ -443,7 +490,7 @@ fn speeds(
         })
     });
     ui.add_space(theme::SPACE_5);
-    presets(ui, tool, m, preset_errors, editable);
+    presets(ui, tool, m, preset_errors, (editable, work_for));
 }
 
 fn post(ui: &mut egui::Ui, d: &mut Defaults<ToolSpec>, tool: &mut ToolSpec) {
@@ -486,14 +533,15 @@ fn post(ui: &mut egui::Ui, d: &mut Defaults<ToolSpec>, tool: &mut ToolSpec) {
 }
 
 /// The tool's presets: a list with a way to add, copy, reorder and remove them,
-/// and the one picked shown in full below. The first is the one a new operation
-/// gets.
+/// and to work one out for the open job's metal, and the one picked shown in
+/// full below. A new operation gets the one for its stock's material, and
+/// where none is, the first.
 fn presets(
     ui: &mut egui::Ui,
     tool: &mut ToolSpec,
     m: Measure,
     errors: &[ToolFieldError],
-    editable: bool,
+    (editable, work_for): (bool, &WorkFor),
 ) {
     let mut act = None;
     ui.horizontal(|ui| {
@@ -504,6 +552,26 @@ fn presets(
                     .clicked()
             {
                 act = Some(PresetAction::Add);
+            }
+            if editable && let Some(material) = work_for.material.filter(|m| m.kind.is_metal()) {
+                let worked = work_for.work_out(tool);
+                let label = format!("Work out for {}", material.name());
+                let r = ui
+                    .add_enabled_ui(worked.is_some(), |ui| {
+                        widgets::button(ui, Variant::Ghost, Size::Sm, None, &label)
+                    })
+                    .inner
+                    .help(&lib::WORK_OUT)
+                    .on_disabled_hover_text(
+                        presets::work_out(tool, material, work_for.machine())
+                            .err()
+                            .map_or_else(String::new, |e| e.to_string()),
+                    );
+                if r.clicked()
+                    && let Some(w) = worked
+                {
+                    act = Some(PresetAction::WorkedOut(Box::new(w.preset)));
+                }
             }
         });
     });
@@ -550,8 +618,15 @@ fn presets(
         };
         row.label(egui::RichText::new(name).color(color));
         if i == 0 {
-            widgets::tag(&mut row, "default")
-                .on_hover_text("A new operation with this tool gets this preset.");
+            widgets::tag(&mut row, "default").on_hover_text(
+                "A new operation with this tool gets this preset where none is for its stock's \
+                 material.",
+            );
+        }
+        // Picked, its row has its buttons, and its card says it was worked out.
+        if p.worked_out && !(on && editable) {
+            widgets::tag(&mut row, "worked out")
+                .on_hover_text("Worked out by camcraft, and not changed since.");
         }
         row.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if on && editable {
@@ -591,6 +666,10 @@ fn presets(
 /// Something done to the list of presets, applied once it is drawn.
 enum PresetAction {
     Add,
+    /// A preset worked out for the open job's metal: it takes the place of
+    /// one worked out before for that metal and not changed since, or is
+    /// added.
+    WorkedOut(Box<Preset>),
     Up(usize),
     Down(usize),
     Copy(usize),
@@ -623,11 +702,20 @@ fn preset_card(
                         name: p.name.clone(),
                         ..Preset::default()
                     };
+                    let before = p.clone();
                     let mut d = Defaults::of(&*p, &new);
                     form(ui, "preset-fields", |ui| {
                         preset_fields(ui, &mut d, p, (diameter, flutes, rpm), m, &mine);
                     });
                     d.apply(p);
+                    // Changed, it is no longer what camcraft worked out.
+                    if p.worked_out && !p.same_values(&before) {
+                        p.worked_out = false;
+                    }
+                    if p.worked_out && !p.comment.is_empty() {
+                        ui.add_space(theme::SPACE_2);
+                        widgets::hint(ui, &p.comment);
+                    }
                 },
             );
         });
@@ -645,6 +733,26 @@ fn apply_preset_action(tool: &mut ToolSpec, action: PresetAction, picked: &mut u
                 ..Preset::default()
             });
             *picked = tool.presets.len() - 1;
+        }
+        PresetAction::WorkedOut(p) => {
+            let mut p = *p;
+            let before = tool
+                .presets
+                .iter_mut()
+                .enumerate()
+                .find(|(_, q)| q.worked_out && q.material == p.material && q.grade == p.grade);
+            match before {
+                Some((i, q)) => {
+                    p.name = std::mem::take(&mut q.name);
+                    *q = p;
+                    *picked = i;
+                }
+                None => {
+                    p.name = free_preset_name(&tool.presets, &p.name);
+                    tool.presets.push(p);
+                    *picked = tool.presets.len() - 1;
+                }
+            }
         }
         PresetAction::Up(i) => {
             tool.presets.swap(i - 1, i);
@@ -700,6 +808,26 @@ fn preset_fields(
                 .desired_width(180.0),
         );
     });
+    d.row(ui, &lib::PRESET_FOR, "material", |ui| {
+        let choices: Vec<Option<MaterialKind>> = std::iter::once(None)
+            .chain(MaterialKind::ALL.map(Some))
+            .collect();
+        widgets::select(ui, "preset-for", &mut p.material, &choices, |k| {
+            k.map_or("any material", MaterialKind::name)
+        });
+    });
+    // A grade is a steel's.
+    if p.material != Some(MaterialKind::Steel) {
+        p.grade = None;
+    } else {
+        row(ui, d, &lib::PRESET_GRADE, errors, "presets.grade", |ui| {
+            let choices: Vec<Option<Grade>> =
+                std::iter::once(None).chain(Grade::ALL.map(Some)).collect();
+            widgets::select(ui, "preset-grade", &mut p.grade, &choices, |g| {
+                g.map_or("mild, as not said", Grade::name)
+            });
+        });
+    }
     row(ui, d, &lib::PRESET_SPINDLE, errors, "presets.rpm", |ui| {
         widgets::optional(ui, &mut p.rpm, tool_rpm, NOT_GIVEN, |ui, rpm| {
             ui.add(widgets::number(rpm).range(0..=60000).suffix(" rev/min"));
@@ -733,6 +861,23 @@ fn preset_fields(
         &mut p.ramp_feed,
         errors,
         "presets.ramp_feed",
+    );
+    row(
+        ui,
+        d,
+        &lib::PRESET_RAMP_ANGLE,
+        errors,
+        "presets.ramp_angle",
+        |ui| {
+            widgets::optional(ui, &mut p.ramp_angle, 3.0, NOT_GIVEN, |ui, a| {
+                ui.add(
+                    widgets::number(a)
+                        .range(0.1..=89.9)
+                        .max_decimals(1)
+                        .suffix("°"),
+                );
+            });
+        },
     );
     opt_length(
         ui,

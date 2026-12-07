@@ -41,7 +41,7 @@ use camcraft_session::library::{Folder, FolderPath, Library, folder_label, libra
 use eframe::egui;
 
 use crate::tools::drawing::paint_tool;
-use crate::tools::editor::tool_fields;
+use crate::tools::editor::{WorkFor, tool_fields};
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, Level, Size, Variant};
@@ -135,6 +135,9 @@ pub struct ToolManager {
     closing: bool,
     /// The person asked to import a tool library CSV; the app opens the dialog.
     pub import_requested: bool,
+    /// What a preset is worked out for, and a new tool's speed: the open
+    /// job's stock and machine, set by the app each frame.
+    pub work_for: WorkFor,
 }
 
 impl ToolManager {
@@ -183,6 +186,7 @@ impl ToolManager {
             message: None,
             closing: false,
             import_requested: false,
+            work_for: WorkFor::default(),
         };
         manager.say_repeated(&repeated);
         manager
@@ -598,7 +602,7 @@ impl ToolManager {
         ui.add_space(theme::SPACE_3);
 
         let mut tool = original.clone();
-        tool_fields(ui, &mut tool, self.measure, !locked);
+        tool_fields(ui, &mut tool, self.measure, !locked, &self.work_for);
         // The edit lands under whatever name the tool has now.
         if tool != original
             && !locked

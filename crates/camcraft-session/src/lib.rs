@@ -43,6 +43,7 @@ mod model;
 mod plunge;
 mod post;
 pub mod power;
+pub mod presets;
 #[cfg(test)]
 mod proof;
 #[cfg(test)]

@@ -1346,6 +1346,39 @@ diameter = 6.0
 
 A job whose used tools share a T number is refused.
 
+A tool's **presets** (`[[tools.<name>.presets]]`) are named sets of speeds
+and feeds that the app copies into an operation; an operation's own values
+are what it cuts at, and its `preset` only says where they came from. A
+preset may say the `material` it is for, a stock material's `kind`, with a
+`grade` for steel (left out, mild): a new operation in the app takes its
+tool's preset for its stock's material, and in a metal the tool has none
+for, one worked out ([decision 0083](decisions/0083-metals.md#stage-4-as-built)).
+`worked_out = true` marks a preset camcraft worked out and no one has
+changed since, its `comment` saying from what. `ramp_angle`, in degrees,
+over 0 and under 90, is copied into the operation's `linking.ramp_angle`. A
+`grade` on a preset that does not say it is for steel is refused. A tool may
+say its `coating`: `"uncoated"`, `"tin"`, `"ticn"`, `"altin"` (TiAlN or
+AlTiN), `"alcrn"`, `"zrn"` or `"dlc"`; it is for the person's records, and
+nothing sets a speed or a feed from it. Each is left out by default.
+
+```toml
+[tools.quarter-4f]
+kind = "flat"
+diameter = 6.35
+flutes = 4
+material = "carbide"
+coating = "altin"
+
+[[tools.quarter-4f.presets]]
+name = "Mild steel"
+material = "steel"
+rpm = 1503
+feed = 170.0
+stepdown = 1.84
+stepover = 0.63
+ramp_angle = 3.0
+```
+
 The tolerance is a job parameter, never a constant: it drives sampling, grid
 resolution, STEP tessellation and the gouge threshold alike. A job made in the app
 starts at 0.05 mm (0.01 mm once its stock is made a metal before it has an

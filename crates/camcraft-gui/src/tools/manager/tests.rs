@@ -252,7 +252,7 @@ fn an_unreadable_library_is_not_written_over() {
     assert!(m.library_error.is_some());
     assert_eq!(
         m.library.edited.at(&[SYSTEM.into()]).map(Folder::count),
-        Some(23),
+        Some(86),
         "the System library is there all the same"
     );
     m.library
@@ -276,7 +276,8 @@ fn system(sub: &str) -> FolderPath {
 #[test]
 fn a_new_library_has_the_system_bits() {
     let m = manager("fresh");
-    assert_eq!(m.library.edited.count(), 23);
+    // Twenty-three router bits and sixty-three tools for metal.
+    assert_eq!(m.library.edited.count(), 86);
     assert!(!m.dirty());
     assert_eq!(
         m.library.next_number(),
@@ -385,6 +386,39 @@ fn a_tool_made_here_has_an_id_of_its_own() {
     assert_eq!(id(&m, &folder, "six"), Some(first.clone()));
     let (at, name, _) = m.library.edited.find_id(&first).unwrap();
     assert_eq!((at, name), (folder, "six"));
+}
+
+/// A new tool made while a job in steel is open turns as mild steel wants
+/// on the job's machine, not at 18 000 rev/min: a 6 mm tool, carbide as it
+/// does not say, at 30 m/min, 1 591 rev/min on the MR-1. With no job open,
+/// or one in wood, as before.
+#[test]
+fn a_new_tool_in_a_steel_job_turns_as_steel_wants() {
+    use crate::tools::editor::WorkFor;
+    use camcraft_core::job::{Material, MaterialKind};
+    let rpm = |work_for: WorkFor| {
+        let name = format!("metal-rpm-{:?}", work_for.material.map(|m| m.kind));
+        let mut m = manager(&name);
+        m.work_for = work_for;
+        m.new_tool();
+        m.library.edited.at(&[]).unwrap().tools["tool"].rpm
+    };
+    assert_eq!(rpm(WorkFor::default()), 18000);
+    let mr1 = camcraft_session::builtin_machine("Langmuir MR-1").unwrap();
+    assert_eq!(
+        rpm(WorkFor {
+            material: Some(Material::of(MaterialKind::Steel)),
+            machine: Some(("MR-1".into(), mr1.clone())),
+        }),
+        1591
+    );
+    assert_eq!(
+        rpm(WorkFor {
+            material: Some(Material::of(MaterialKind::Hardwood)),
+            machine: Some(("MR-1".into(), mr1)),
+        }),
+        18000
+    );
 }
 
 /// An id given for a job to follow a tool is no edit to undo: undoing the

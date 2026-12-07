@@ -6,6 +6,27 @@ the same notes at more length.
 
 ## Unreleased
 
+- **Speeds and feeds from the stock's material.** A preset can say the
+  material it is for, and a new operation takes its tool's preset for the
+  stock's material rather than always the first: in a hardwood job the
+  System library bits' *Hardwood* preset, where it took *Softwood* before.
+  In a metal the tool has no preset for, the app works one out from the
+  metal's figures, the tool and the machine: the slowest speed the sources
+  give, held to what the spindle turns; a chip on the cautious side at a
+  tenth of the tool wide; and a depth held to half the spindle's torque and
+  to how far the tool bends. On the MR-1, a 1/4 in four-flute carbide end
+  mill in mild steel gets 1,503 rev/min, 170 mm/min, 0.63 mm wide and 1.84
+  mm deep, all within the mill's own chart. The operation's Tool tab says
+  which preset it took and why, and for one worked out, from what. The tool
+  editor can work one out and keep it (*Work out for*), and a new tool made
+  while a job in metal is open turns at the metal's speed, not 18,000
+  rev/min, so it no longer fails the spindle's speed check (CC118).
+- **Tools for metal in the System library**: solid carbide end mills with 2,
+  3 and 4 flutes, bull nose end mills, HSS drills and chamfer mills, metric
+  and inch, after the router bits, which keep their numbers and figures.
+- **A tool can say its coating** (*Coating* on the tool editor's General
+  tab), for your records; nothing sets a speed or feed from it.
+
 ## 0.18.0 — 2026-12-07
 
 Cutting metal begins: a stock can be steel, aluminium or brass, a machine

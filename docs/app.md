@@ -1053,9 +1053,15 @@ into the person's last folder under their next tool number, to change there.
 Up-cut, down-cut and compression are flat end mills, whose cutting geometry is the
 same; the flute direction is in the name and description. Each bit has a preset for each material
 it suits (softwood, hardwood, MDF / plywood, and acrylic, HDPE, aluminum or sign
-foam where they fit), its feed from a conservative chip load at 18,000 rev/min
+foam where they fit), each saying the stock material it is for (sign foam
+none), its feed from a conservative chip load at 18,000 rev/min
 (16,000 for 1/2" shanks and surfacing): a start for a hobby router, not a maker's
-chart.
+chart. After the bits, T24 to T86, come tools for metal, as real tools of
+their sizes are made: solid carbide end mills with 2, 3 and 4 flutes, 3 to
+12 mm and 1/8 to 1/2 in (*Metal end mills*), bull nose end mills (*Metal
+bull nose*), HSS jobber drills (*Metal drills*) and 90° chamfer mills, which
+do not cut at the centre (*Metal chamfer mills*). They have no presets: one
+is worked out in each job for its stock's metal and machine.
 
 Cutters: flat, ball and bullnose end mills; **V-bits and chamfer mills** (a cone:
 an included angle and an optional flat tip), which finish but are refused for
@@ -1067,9 +1073,22 @@ only mill threads. A thread mill's *Cutter* page has its *Thread pitch* and
 
 **Presets** are named sets of speeds and feeds on a tool ("Roughing", "MDF",
 whatever the person calls them), each with any of spindle speed, cutting, plunge
-and ramp feed, stepdown, stepover and stock to leave. Choosing a tool for an
-operation chooses one of its presets too and copies its values in; the operation
-then says what has changed since, and can be reset to the preset. The
+and ramp feed, ramp angle, stepdown, stepover and stock to leave, and
+optionally the material it is for (*For*, and a steel's *Grade*). Choosing a
+tool for an operation chooses one of its presets too and copies its values in:
+the tool's preset for the stock's material, or where none is, its first (in a
+metal, its first that says no material). In a metal the tool has no preset
+for, the picker and the Tool tab also offer one worked out, *Mild steel,
+worked out* say, from the metal's figures, the tool and the machine the
+setup is cut on: speed held to the spindle's range, depth to half its torque
+and to the tool's bend ([decision 0083](decisions/0083-metals.md#stage-4-as-built)).
+The Tool tab says under the preset which one the operation took and why, and
+for one worked out, from what. The operation then says what has changed
+since, and can be reset to the preset. While a job in a metal is open, a
+tool's Presets tab has **Work out for** the metal: it keeps such a preset in
+the tool, tagged *worked out* until it is changed by hand, and a new tool
+made then turns at the metal's speed, not a router's. A tool's *General*
+tab says its *Coating*, for the person's records. The
 operation's Tool tab names its tool with its tool number beside it, and says
 whether it follows the library ([What a job follows](#what-a-job-follows)). Beside each speed and feed the editor
 shows surface speed and chip load, and typing either sets the spindle speed or
