@@ -30,6 +30,7 @@ mod chips;
 mod cutting;
 mod engagement;
 mod grain;
+pub mod metal;
 pub mod score;
 pub mod sense;
 pub mod skin;
@@ -41,7 +42,7 @@ pub use chips::{
 pub use cutting::{PER_DENSITY, cutting_figure};
 pub use engagement::{Engagement, Met, Reading, Recorder, Walls, chip_known, deeper_than};
 pub use grain::{AGAINST, Stretch, TearOut, against, noted};
-pub use window::{SLOT_DEPTH, State, Window};
+pub use window::{SLOT_DEPTH, State, Window, slot_depth, taken};
 
 #[cfg(test)]
 #[allow(

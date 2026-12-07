@@ -106,9 +106,17 @@ material = { kind = "hardwood", species = "hard-maple", grain = "x" }
 ```
 
 - `kind`: `"softwood"`, `"hardwood"`, `"plywood"`, `"mdf"` (and
-  particleboard), `"hard-plastic"` (acrylic, polycarbonate) or
-  `"soft-plastic"` (HDPE, UHMW). It chooses the chart of the chips a bit
-  wants; soft plastics have none, so their chips are not measured.
+  particleboard), `"hard-plastic"` (acrylic, polycarbonate),
+  `"soft-plastic"` (HDPE, UHMW), `"steel"`, `"aluminium"` (wrought: plate
+  and bar) or `"brass"`. It chooses the chart of the chips a tool wants;
+  soft plastics have none, so their chips are not measured. A metal's
+  figures are its own ([decision 0083](decisions/0083-metals.md)), for the
+  tool's `material` (carbide where the tool does not say).
+- `grade`, a steel's only, as bought: `"mild"` (low-carbon, free-machining
+  with it), `"alloy-annealed"` (medium-carbon and low-alloy),
+  `"alloy-pre-hardened"` (about 28–32 HRC) or `"tool-annealed"`. Left out, a
+  steel is taken as mild, and what reads it says so. Written only where
+  given.
 - `species`, a wood of the stock's kind from a short list, whose density
   follows (the *Wood Handbook*'s specific gravity at 12% moisture, with the
   water it holds): hardwoods `"ash"` (672 kg/m³), `"basswood"` (414),
@@ -124,7 +132,12 @@ material = { kind = "hardwood", species = "hard-maple", grain = "x" }
   `"x"`, `"y"`, or an angle in degrees from X towards Y. Then the checks
   note walls cut against it (CC240).
 
-A setup's stocks must all say the same material.
+A metal takes no `species`, `density` or `grain`. A setup's stocks must all
+say the same material, of the same grade.
+
+```toml
+material = { kind = "steel", grade = "alloy-pre-hardened" }
+```
 
 ```toml
 [[stock]]
@@ -1985,6 +1998,26 @@ its line says its chips are not measured. Nothing else is entered: the tool's
 diameter and flutes and the spindle speed are the job's. A tool that does not
 say how many flutes it has is given no chips, and the run says so.
 
+In a metal ([decision 0083](decisions/0083-metals.md)) the window is the
+metal's own, for its grade and for what the tool is made of (`material`,
+carbide where the tool does not say, and the line says it was assumed): from
+the thinnest chip any published source gives a tool of that diameter, never
+under 0.007 mm, the chip an edge is found to cut at, to the thickest any
+gives. For carbide, in millimetres a tooth:
+
+| Metal | 1/8 in | 1/4 in | 3/8 in | 1/2 in |
+|---|---|---|---|---|
+| mild steel | 0.007–0.025 | 0.017–0.051 | 0.035–0.064 | 0.052–0.076 |
+| alloy steel, annealed or pre-hardened | 0.007–0.013 | 0.017–0.025 | 0.025–0.035 | 0.025–0.052 |
+| tool steel, annealed | 0.007–0.013 | 0.012–0.025 | 0.025–0.026 | 0.025–0.035 |
+| aluminium | 0.025–0.038 | 0.051–0.079 | 0.076–0.127 | 0.102–0.165 |
+| brass | 0.022–0.025 | 0.051–0.055 | 0.064–0.096 | 0.071–0.136 |
+
+and for HSS the decision gives them. A metal's most holds to one and a half
+diameters deep (one in aluminium) and is half at three; a full-width cut is
+noted past one diameter deep in steel and brass and half of one in
+aluminium. A metal has no grain, so CC240 is never raised for one.
+
 After each operation's line the run says what share of its time in material,
 and of its length, cuts a chip below, inside and above the window, and its
 largest chip and where (and, for an operation so long that its moves pass the
@@ -2111,7 +2144,7 @@ with.
 | CC110 | fail    | a part stands above or below its sheet                           |
 | CC111 | fail    | the tool comes within an avoided surface's clearance             |
 | CC112 | fail    | the tool cuts into the part, dropped onto the part itself        |
-| CC113 | fail    | a grain finish cut nothing: the stock does not say which way its grain runs |
+| CC113 | fail    | a grain finish cut nothing: the stock does not say which way its grain runs, or is a metal, which has none |
 | CC114 | fail    | a grain finish cut nothing: its steeper ground is no ring round gentler ground, saying where |
 | CC115 | fail    | adaptive clearing ended a level on a bound on its work: not to be run |
 | CC116 | fail    | the setup starts from a setup that did not pass                  |
@@ -2154,7 +2187,7 @@ with.
 | CC236 | note    | cuts well under the feed they ask for on the machine, and how much at under half of it |
 | CC237 | note    | feeds faster than the machine's axes go, timed at their top speed |
 | CC238 | note    | an operation clearing material more than a quarter of its time in material with a chip under the bit's window |
-| CC239 | note    | full-width cuts deeper than half the bit's diameter               |
+| CC239 | note    | full-width cuts deeper than half the bit's diameter (a metal's own depth: one diameter in steel and brass) |
 | CC240 | note    | walls cut conventional 20° to 80° against the stock's grain, the longest stretch at least the bit's width |
 | CC241 | note    | helix or ramp entries that took less than the tool's own body sunk as deep |
 | CC242 | note    | helix or ramp entries fed down more than the safe distance before they meet material |

@@ -629,7 +629,46 @@ fn a_stocks_material_reads_back_as_written() {
     assert_eq!(unsaid.material, None);
     assert!(!toml::to_string(&unsaid).unwrap().contains("material"));
     assert!(
-        toml::from_str::<StockDef>(&format!("{head}material = {{ kind = \"steel\" }}\n")).is_err()
+        toml::from_str::<StockDef>(&format!("{head}material = {{ kind = \"titanium\" }}\n"))
+            .is_err()
+    );
+    // A steel's grade is written only where it is given.
+    let steel = read("{ kind = \"steel\" }");
+    assert_eq!(steel.material, Some(Material::of(MaterialKind::Steel)));
+    let text = toml::to_string(&steel).unwrap();
+    assert!(!text.contains("grade"), "{text}");
+    let graded = read("{ kind = \"steel\", grade = \"alloy-pre-hardened\" }");
+    assert_eq!(
+        graded.material.unwrap().grade,
+        Some(Grade::AlloyPreHardened)
+    );
+    let text = toml::to_string(&graded).unwrap();
+    assert!(text.contains("grade = \"alloy-pre-hardened\""), "{text}");
+    assert_eq!(toml::from_str::<StockDef>(&text).unwrap(), graded);
+    for (kind, name) in [
+        (MaterialKind::Steel, "steel"),
+        (MaterialKind::Aluminium, "aluminium"),
+        (MaterialKind::Brass, "brass"),
+    ] {
+        let m = read(&format!("{{ kind = \"{name}\" }}")).material.unwrap();
+        assert_eq!(m.kind, kind);
+    }
+    for (grade, name) in [
+        (Grade::Mild, "mild"),
+        (Grade::AlloyAnnealed, "alloy-annealed"),
+        (Grade::AlloyPreHardened, "alloy-pre-hardened"),
+        (Grade::ToolAnnealed, "tool-annealed"),
+    ] {
+        let m = read(&format!("{{ kind = \"steel\", grade = \"{name}\" }}"))
+            .material
+            .unwrap();
+        assert_eq!(m.grade, Some(grade));
+    }
+    assert!(
+        toml::from_str::<StockDef>(&format!(
+            "{head}material = {{ kind = \"steel\", grade = \"stainless\" }}\n"
+        ))
+        .is_err()
     );
     assert!(
         toml::from_str::<StockDef>(&format!(
@@ -690,6 +729,74 @@ fn a_stocks_material_is_checked() {
     j.setups[0].stocks.push("board".into());
     assert!(matches!(j.validate(), Err(JobError::MixedMaterials { .. })));
     j.stocks[1].material = Some(maple);
+    assert!(j.validate().is_ok());
+}
+
+/// A metal takes no species, density or grain; a grade is a steel's only;
+/// and a setup's stocks agree in grade too.
+#[test]
+fn a_metal_stock_is_checked() {
+    let mut j = sample();
+    let mut with = |m: Material| {
+        j.stocks[0].material = Some(m);
+        j.validate()
+    };
+    let steel = Material::of(MaterialKind::Steel);
+    assert!(with(steel).is_ok());
+    let graded = Material {
+        grade: Some(Grade::ToolAnnealed),
+        ..steel
+    };
+    assert!(with(graded).is_ok());
+    for kind in [MaterialKind::Aluminium, MaterialKind::Brass] {
+        assert!(with(Material::of(kind)).is_ok(), "{kind:?}");
+    }
+    let wrong = [
+        Material {
+            species: Some(Species::HardMaple),
+            ..steel
+        },
+        Material {
+            density: Some(7850.0),
+            ..steel
+        },
+        Material {
+            density: Some(700.0),
+            ..Material::of(MaterialKind::Aluminium)
+        },
+        Material {
+            grain: Some(Grain::Along(GrainAxis::X)),
+            ..Material::of(MaterialKind::Brass)
+        },
+        Material {
+            grade: Some(Grade::Mild),
+            ..Material::of(MaterialKind::Aluminium)
+        },
+        Material {
+            grade: Some(Grade::Mild),
+            ..Material::of(MaterialKind::Hardwood)
+        },
+    ];
+    for m in wrong {
+        let found = with(m);
+        assert!(
+            matches!(found, Err(JobError::BadMaterial { .. })),
+            "{m:?}: {found:?}"
+        );
+        // Each says what to do.
+        let said = found.unwrap_err().to_string();
+        assert!(said.contains("leave"), "{said}");
+    }
+    j.stocks[0].material = Some(steel);
+    j.stocks.push(StockDef {
+        expressions: Default::default(),
+        name: "bar".into(),
+        material: Some(graded),
+        spec: StockSpec::FixedBox(FixedBox::centred([10.0, 10.0, 10.0])),
+    });
+    j.setups[0].stocks.push("bar".into());
+    assert!(matches!(j.validate(), Err(JobError::MixedMaterials { .. })));
+    j.stocks[1].material = Some(steel);
     assert!(j.validate().is_ok());
 }
 

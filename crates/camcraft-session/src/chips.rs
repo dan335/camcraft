@@ -14,8 +14,12 @@
 
 use std::sync::Arc;
 
-use camcraft_core::job::{Job, Material, MaterialKind, Motion, Setup, SpindleDirection};
-use camcraft_core::load::{AGAINST, Chips, Place, SLOT_DEPTH, State, TearOut, Unknown, slots};
+use camcraft_core::job::{
+    Job, Material, MaterialKind, Motion, Setup, SpindleDirection, ToolMaterial,
+};
+use camcraft_core::load::{
+    AGAINST, Chips, Place, Slots, State, TearOut, Unknown, slot_depth, slots,
+};
 use camcraft_core::path::motion::{Planned, plan};
 use camcraft_core::run::OperationResult;
 use camcraft_core::setup::frame::Frame;
@@ -42,6 +46,8 @@ pub struct Stock {
     pub grain: Option<DVec2>,
     /// Which way each operation's spindle turns, in order.
     pub spindles: Vec<SpindleDirection>,
+    /// What each operation's tool is made of, where it says, in order.
+    pub tools: Vec<Option<ToolMaterial>>,
 }
 
 impl Stock {
@@ -53,22 +59,21 @@ impl Stock {
             .and_then(|name| job.stock(name))
             .and_then(|stock| stock.material);
         // The grain lies in the stock's XY: level in a setup that looks at
-        // its top or its bottom, turned as the setup turns the part.
+        // its top or its bottom, turned as the setup turns the part. A metal
+        // has none.
         let grain = material
+            .filter(|m| !m.kind.is_metal())
             .and_then(|m| m.grain)
             .and_then(|g| frame.level(g.direction()));
-        let spindles = s
-            .operations
-            .iter()
-            .map(|op| {
-                job.tool_for(op)
-                    .map_or_else(Default::default, |t| t.spindle)
-            })
-            .collect();
+        let tools: Vec<_> = s.operations.iter().map(|op| job.tool_for(op)).collect();
         Self {
             material,
             grain,
-            spindles,
+            spindles: tools
+                .iter()
+                .map(|t| t.map_or_else(Default::default, |t| t.spindle))
+                .collect(),
+            tools: tools.iter().map(|t| t.and_then(|t| t.material)).collect(),
         }
     }
 
@@ -95,24 +100,35 @@ pub struct Worked {
     /// Its walls against the grain: nothing where the run did not read what
     /// its tool met, or the stock gives no grain level in the setup.
     pub tear_out: Option<TearOut>,
+    /// The kind of material it cut, where the stock says: hardwood where it
+    /// does not.
+    pub material: Option<MaterialKind>,
 }
 
 impl Worked {
-    /// `op`, cut from `stock`, on a machine that moves as `motion` says
-    /// where there is one: its path as the machine makes it and its chips,
-    /// not its walls, which need the material it leaves ([`Worked::all`]).
-    pub fn of(op: &OperationResult, motion: Option<&Motion>, stock: &Stock) -> Self {
+    /// `op`, operation `i` of its setup, cut from `stock`, on a machine
+    /// that moves as `motion` says where there is one: its path as the
+    /// machine makes it and its chips, not its walls, which need the
+    /// material it leaves ([`Worked::all`]).
+    pub fn of(op: &OperationResult, i: usize, motion: Option<&Motion>, stock: &Stock) -> Self {
         let planned = motion
             .filter(|_| op.made.has_paths())
             .map(|m| plan(&op.path, m));
-        let chips = op
-            .engagement
-            .as_deref()
-            .map(|met| Chips::of(&op.path, met, op.rpm, planned.as_ref(), stock.kind()));
+        let tool = stock.tools.get(i).copied().flatten();
+        let chips = op.engagement.as_deref().map(|met| {
+            Chips::of(
+                &op.path,
+                met,
+                op.rpm,
+                planned.as_ref(),
+                (stock.material, tool),
+            )
+        });
         Self {
             planned,
             chips,
             tear_out: None,
+            material: stock.kind(),
         }
     }
 
@@ -131,7 +147,8 @@ impl Worked {
     ) -> Vec<Self> {
         let mut out: Vec<Self> = operations
             .par_iter()
-            .map(|op| Self::of(op, motion, stock))
+            .enumerate()
+            .map(|(i, op)| Self::of(op, i, motion, stock))
             .collect();
         let Some(grain) = stock.grain else {
             return out;
@@ -171,15 +188,39 @@ fn speeds(chips: &Chips, machine: Option<&str>) -> String {
     }
 }
 
-/// The kind of material whose window `chips` were held to, as a report says
-/// it, saying where it was assumed.
+/// The material whose window `chips` were held to, as a report says it, a
+/// steel by its grade, saying where it or its grade was assumed.
 fn material(chips: &Chips) -> String {
-    let kind = chips.window.kind.name();
+    let name = chips.window.material();
     if chips.assumed {
-        format!("{kind}, assumed as the stock does not say what it is made of")
+        format!("{name}, assumed as the stock does not say what it is made of")
+    } else if chips.grade_assumed {
+        format!("{name}, assumed as the stock does not say its grade")
     } else {
-        kind.to_string()
+        name.to_string()
     }
+}
+
+/// The tool whose window `chips` were held to, as a report says it: in
+/// wood, a board or a plastic its bit; in a metal the tool, by what it is
+/// made of, saying where that was assumed.
+fn bit(chips: &Chips) -> String {
+    let w = chips.window;
+    match w.tool {
+        None => format!("{:.2} mm bit", w.diameter),
+        Some(t) if chips.tool_assumed => format!(
+            "{:.2} mm {} tool, assumed as the tool does not say what it is made of,",
+            w.diameter,
+            t.name()
+        ),
+        Some(t) => format!("{:.2} mm {} tool", w.diameter, t.name()),
+    }
+}
+
+/// What cuts, as a report says it: a bit in wood, a board or a plastic, a
+/// tool in a metal.
+fn cutter(metal: bool) -> &'static str {
+    if metal { "tool" } else { "bit" }
 }
 
 /// The run's line for `op`'s chips, `chips` ([`Worked::chips`]), where it
@@ -230,7 +271,7 @@ pub(crate) fn line(
     let w = chips.window;
     Some(format!(
         "{}: chips {}: in material {}, of that time {} below, {} inside and {} above the \
-         {:.3} to {:.3} mm window for a {:.2} mm bit in {}, of that length {}, {} and {}{}{unread}",
+         {:.3} to {:.3} mm window for a {} in {}, of that length {}, {} and {}{}{unread}",
         op.name,
         speeds(chips, machine),
         minutes(chips.in_material()),
@@ -239,7 +280,7 @@ pub(crate) fn line(
         pct(time.share(State::Above)),
         w.least,
         w.most,
-        w.diameter,
+        bit(chips),
         material(chips),
         pct(length.share(State::Below)),
         pct(length.share(State::Inside)),
@@ -276,27 +317,47 @@ pub(crate) fn findings(
     if let Some(tear) = &worked.tear_out {
         out.extend(tear_out(tear, met.diameter));
     }
-    let limit = SLOT_DEPTH * met.diameter;
-    let found = slots(&op.path, met, limit);
-    if let Some(deepest) = found.deepest {
-        out.push(Finding {
-            level: Level::Note,
-            code: "CC239",
-            message: format!(
-                "{} full-width cut(s), {:.0} mm of them, deeper than {limit:.2} mm, half the \
-                 bit's diameter, where chips have no way out but up; deepest {:.2} mm at {}",
-                found.moves,
-                found.length,
-                deepest.value,
-                at(&deepest)
-            ),
-            detail: "half a diameter is the rule for a downcut bit and one for an upcut; the \
-                     job does not say which way its bit lifts chips, so the stricter is used"
-                .into(),
-            at_move: Some(deepest.at),
-        });
-    }
+    let kind = worked.material.unwrap_or(MaterialKind::Hardwood);
+    let limit = slot_depth(kind) * met.diameter;
+    out.extend(slotted(kind, limit, &slots(&op.path, met, limit)));
     out
+}
+
+/// CC239, where `found` are full-width cuts in `kind` of material deeper
+/// than `limit` millimetres.
+fn slotted(kind: MaterialKind, limit: f64, found: &Slots) -> Option<Finding> {
+    let deepest = found.deepest?;
+    let (how_deep, detail) = if kind.is_metal() {
+        let share = if slot_depth(kind) < 1.0 { "half " } else { "" };
+        (
+            format!("{share}the tool's diameter"),
+            format!(
+                "the deepest a machine builder's sheets slot {} at the chips they give",
+                kind.name()
+            ),
+        )
+    } else {
+        (
+            "half the bit's diameter".to_string(),
+            "half a diameter is the rule for a downcut bit and one for an upcut; the job does \
+             not say which way its bit lifts chips, so the stricter is used"
+                .to_string(),
+        )
+    };
+    Some(Finding {
+        level: Level::Note,
+        code: "CC239",
+        message: format!(
+            "{} full-width cut(s), {:.0} mm of them, deeper than {limit:.2} mm, {how_deep}, \
+             where chips have no way out but up; deepest {:.2} mm at {}",
+            found.moves,
+            found.length,
+            deepest.value,
+            at(&deepest)
+        ),
+        detail,
+        at_move: Some(deepest.at),
+    })
 }
 
 /// CC238, where more than [`RUBBING`] of the time in material cuts a chip
@@ -312,12 +373,12 @@ fn rubbing(chips: &Chips, machine: Option<&str>) -> Option<Finding> {
         level: Level::Note,
         code: "CC238",
         message: format!(
-            "{:.0}% of its time in material cuts a chip thinner than the {:.3} mm its {:.2} mm \
-             bit wants in {}, {}, where an edge is likely to rub rather than cut; the move \
+            "{:.0}% of its time in material cuts a chip thinner than the {:.3} mm its {} \
+             wants in {}, {}, where an edge is likely to rub rather than cut; the move \
              longest so is at {}, its chip there {:.3} mm",
             100.0 * below / all,
             chips.window.least,
-            chips.window.diameter,
+            bit(chips),
             material(chips),
             speeds(chips, machine),
             at(&worst),
@@ -325,9 +386,10 @@ fn rubbing(chips: &Chips, machine: Option<&str>) -> Option<Finding> {
         ),
         detail: format!(
             "{} of {} in material; corners, reversals and plunges, where the feed falls and \
-             the spindle does not, and a feed low for the bit's chip load",
+             the spindle does not, and a feed low for the {}'s chip load",
             minutes(below),
-            minutes(all)
+            minutes(all),
+            cutter(chips.window.tool.is_some())
         ),
         at_move: Some(worst.at),
     })
@@ -401,13 +463,13 @@ mod tests {
     /// The run's line for `op` cut from `stock`, on machine 'router' moving
     /// as `motion` says where there is one.
     fn line_in(op: &OperationResult, motion: Option<&Motion>, stock: &Stock) -> Option<String> {
-        let worked = Worked::of(op, motion, stock);
+        let worked = Worked::of(op, 0, motion, stock);
         line(op, worked.chips.as_ref(), motion.map(|_| "router"))
     }
 
     /// What the checks note of `op`'s chips at the feeds asked.
     fn findings_of(op: &OperationResult, clears: bool) -> Vec<Finding> {
-        let worked = Worked::of(op, None, &Stock::default());
+        let worked = Worked::of(op, 0, None, &Stock::default());
         findings(op, &worked, None, clears)
     }
 
@@ -470,6 +532,108 @@ mod tests {
                 .unwrap()
                 .ends_with("it has no spindle speed")
         );
+    }
+
+    /// A steel stock's chips are held to steel's window for the tool, and
+    /// the line says which steel and which tool, and what it assumed of
+    /// either; a metal has no grain to read.
+    #[test]
+    fn a_steel_stocks_chips_are_held_to_steels_window() {
+        use camcraft_core::job::{Grade, Grain, GrainAxis};
+        use camcraft_core::load::Window;
+        let op = small_op(Some(2), 18000);
+        let steel = Stock {
+            material: Some(Material::of(MaterialKind::Steel)),
+            ..Stock::default()
+        };
+        let line = line_in(&op, None, &steel).unwrap();
+        assert!(
+            line.contains(
+                "the 0.015 to 0.048 mm window for a 6.00 mm carbide tool, assumed as the tool \
+                 does not say what it is made of, in mild steel, assumed as the stock does not \
+                 say its grade, of that length"
+            ),
+            "{line}"
+        );
+        let worked = Worked::of(&op, 0, None, &steel);
+        let Some(Ok(chips)) = &worked.chips else {
+            panic!("{:?}", worked.chips)
+        };
+        assert_eq!(
+            chips.window,
+            Window::for_bit(MaterialKind::Steel, None, None, 6.0).unwrap()
+        );
+        // The same pass held to hardwood's window is all under it; to
+        // steel's, whose least is far thinner, less of it.
+        let wood = Worked::of(&op, 0, None, &Stock::default());
+        let Some(Ok(wood)) = &wood.chips else {
+            panic!()
+        };
+        assert!(chips.seconds.share(State::Below) < wood.seconds.share(State::Below));
+        // Its grade and its tool said, the line says them.
+        let tool_steel = Stock {
+            material: Some(Material {
+                grade: Some(Grade::ToolAnnealed),
+                ..Material::of(MaterialKind::Steel)
+            }),
+            tools: vec![Some(ToolMaterial::Hss)],
+            ..Stock::default()
+        };
+        let line = line_in(&op, None, &tool_steel).unwrap();
+        assert!(
+            line.contains("mm window for a 6.00 mm HSS tool in annealed tool steel, of that"),
+            "{line}"
+        );
+        // A grain is not read for a metal, even where a job were to give one.
+        let mut job = crate::test_support::small_job();
+        let name = job.setups[0].stocks[0].clone();
+        let stock = job.stocks.iter_mut().find(|s| s.name == name).unwrap();
+        stock.material = Some(Material {
+            grain: Some(Grain::Along(GrainAxis::X)),
+            ..Material::of(MaterialKind::Aluminium)
+        });
+        assert_eq!(
+            Stock::of(&job, &job.setups[0], &Frame::default()).grain,
+            None
+        );
+    }
+
+    /// CC239 says a metal's slot depth as a tool's, from the machine
+    /// builder's sheets, and a wood's as before, by a downcut bit's rule.
+    #[test]
+    fn a_metals_slots_are_held_to_its_depth() {
+        let found = Slots {
+            moves: 3,
+            length: 22.0,
+            deepest: Some(Place {
+                at: 7,
+                point: DVec3::new(1.0, 2.0, -3.0),
+                value: 9.0,
+            }),
+        };
+        let steel = slotted(MaterialKind::Steel, 6.0, &found).unwrap();
+        assert_eq!(
+            steel.message,
+            "3 full-width cut(s), 22 mm of them, deeper than 6.00 mm, the tool's diameter, \
+             where chips have no way out but up; deepest 9.00 mm at X1.000 Y2.000 Z-3.000"
+        );
+        assert_eq!(
+            steel.detail,
+            "the deepest a machine builder's sheets slot steel at the chips they give"
+        );
+        let aluminium = slotted(MaterialKind::Aluminium, 3.0, &found).unwrap();
+        assert!(
+            aluminium
+                .message
+                .contains("3.00 mm, half the tool's diameter,")
+        );
+        let wood = slotted(MaterialKind::Hardwood, 3.0, &found).unwrap();
+        assert!(
+            wood.message.contains("3.00 mm, half the bit's diameter,")
+                && wood.detail.contains("downcut"),
+            "{wood:?}"
+        );
+        assert!(slotted(MaterialKind::Steel, 6.0, &Slots::default()).is_none());
     }
 
     /// 1200 mm/min at 18 000 rev/min on two flutes is 0.033 mm a tooth, under

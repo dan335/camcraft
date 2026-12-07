@@ -5,7 +5,7 @@ use glam::DVec3;
 
 use super::engagement::{Engagement, chip_known, deeper_than};
 use super::window::{State, Window};
-use crate::job::MaterialKind;
+use crate::job::{Material, MaterialKind, ToolMaterial};
 use crate::path::motion::Planned;
 use crate::path::toolpath::{Move, Toolpath};
 
@@ -138,6 +138,12 @@ pub struct Chips {
     /// Whether the window's kind of material is taken to be hardwood, the
     /// stock not saying what it is made of.
     pub assumed: bool,
+    /// Whether the window's grade is taken to be mild, the stock being a
+    /// steel that does not say its grade.
+    pub grade_assumed: bool,
+    /// Whether the window's tool is taken to be carbide, the stock being a
+    /// metal and the tool not saying what it is made of.
+    pub tool_assumed: bool,
     /// Whether the speeds are the machine's, as its motion says; else the
     /// feeds asked.
     pub machine: bool,
@@ -179,15 +185,15 @@ impl Chips {
     /// `rpm`, at the speeds a machine reaches along it as `planned`
     /// ([`plan`](crate::path::motion::plan)), or where none is given at the
     /// feeds asked, against the window for its bit in `material`, or in
-    /// hardwood where the stock does not say. A chip is `fz · (f · n)` at
-    /// its largest over the elements that cut, `fz = v / (rpm · flutes)` at
-    /// the speed `v` there.
+    /// hardwood where the stock does not say, the bit made of `tool` where
+    /// the job says. A chip is `fz · (f · n)` at its largest over the
+    /// elements that cut, `fz = v / (rpm · flutes)` at the speed `v` there.
     pub fn of(
         path: &Toolpath,
         met: &Engagement,
         rpm: u32,
         planned: Option<&Planned>,
-        material: Option<MaterialKind>,
+        (material, tool): (Option<Material>, Option<ToolMaterial>),
     ) -> Result<Self, Unknown> {
         let flutes = met.flutes.filter(|&f| f > 0).ok_or(Unknown::Flutes)?;
         if rpm == 0 {
@@ -197,11 +203,15 @@ impl Chips {
             per_minute: f64::from(rpm) * f64::from(flutes),
             planned,
         };
-        let kind = material.unwrap_or(MaterialKind::Hardwood);
-        let window = Window::for_bit(kind, met.diameter).ok_or(Unknown::Window(kind))?;
+        let kind = material.map_or(MaterialKind::Hardwood, |m| m.kind);
+        let grade = material.and_then(|m| m.grade);
+        let window =
+            Window::for_bit(kind, grade, tool, met.diameter).ok_or(Unknown::Window(kind))?;
         let mut out = Chips {
             window,
             assumed: material.is_none(),
+            grade_assumed: grade.is_none() && window.grade.is_some(),
+            tool_assumed: tool.is_none() && window.tool.is_some(),
             machine: planned.is_some(),
             moves: Vec::with_capacity(path.len()),
             seconds: ByState::default(),

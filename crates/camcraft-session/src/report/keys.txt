@@ -103,6 +103,8 @@ setups[].operations[].load.chips
 setups[].operations[].load.chips.assumed
 setups[].operations[].load.chips.at_machine_speeds
 setups[].operations[].load.chips.diameter_mm
+setups[].operations[].load.chips.grade
+setups[].operations[].load.chips.grade_assumed
 setups[].operations[].load.chips.largest_at
 setups[].operations[].load.chips.largest_at.x
 setups[].operations[].load.chips.largest_at.y
@@ -119,6 +121,8 @@ setups[].operations[].load.chips.seconds
 setups[].operations[].load.chips.seconds.above
 setups[].operations[].load.chips.seconds.below
 setups[].operations[].load.chips.seconds.inside
+setups[].operations[].load.chips.tool
+setups[].operations[].load.chips.tool_assumed
 setups[].operations[].load.deepest_mm
 setups[].operations[].load.full_width_deepest_mm
 setups[].operations[].load.full_width_mm

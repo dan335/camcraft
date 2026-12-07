@@ -126,7 +126,8 @@ impl std::fmt::Display for Refused {
             Refused::NoGrain => write!(
                 f,
                 "Grain finish cuts along the grain, and the stock does not say which way its \
-                 grain runs. Set the grain in the stock's material."
+                 grain runs. Set the grain in the stock's material; a metal has none, so \
+                 finish it with 3D spiral."
             ),
             Refused::NotRing {
                 within: (lo, hi),
