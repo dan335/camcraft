@@ -1014,7 +1014,7 @@ fn multiple_depths(
             .find(|(setting, _)| *setting == "passes.stepdown");
         match worked_out.filter(|_| on) {
             Some((setting, text)) => {
-                op.expressions.insert(setting.into(), text.into());
+                op.expressions.insert(setting.into(), text);
             }
             None => {
                 op.expressions.remove("passes.stepdown");
