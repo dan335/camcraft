@@ -158,6 +158,12 @@ pub fn program_spec(op: &OperationResult, wcs: u8, profile: &Profile) -> Program
             }),
             _ => None,
         },
+        // Where its holes are posted as their moves, a pause at the bottom of
+        // each, as asked.
+        hole_dwell: match &op.detail {
+            StrategyDetail::Drill(r) => r.dwell.filter(|&s| s > 0.0),
+            _ => None,
+        },
     }
 }
 

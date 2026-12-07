@@ -33,7 +33,7 @@ use camcraft_core::job::{Coolant, SpindleDirection};
 use camcraft_core::path::toolpath::{Move, MoveKind, Toolpath};
 use glam::{DVec2, DVec3, dvec3};
 
-use crate::op::{DrillCycles, Drilled, ProgramSpec, drilled};
+use crate::op::{DrillCycles, Drilled, ProgramSpec, drilled, hole_bottoms};
 use crate::profile::{Profile, ProgramUnits, ToolChangeStyle};
 
 use camcraft_geom::MM_PER_INCH;
@@ -893,6 +893,7 @@ pub fn check_all(
     let steps = read(text)?;
     let mut c = Checker::new(&steps, first, Tolerance::of(profile, first.units));
     c.end_word = !profile.ends_at_file_end;
+    c.dwell_per_second = profile.dwell_per_second();
     if profile.tool_change == ToolChangeStyle::None {
         if let Some(s) = steps
             .iter()
@@ -958,6 +959,8 @@ struct Checker<'a> {
     /// Whether the program must end with `M2` or `M30`; otherwise it ends at
     /// the end of its text, and may hold neither.
     end_word: bool,
+    /// How many of a dwell's `P` make a second.
+    dwell_per_second: f64,
 }
 
 impl<'a> Checker<'a> {
@@ -982,6 +985,7 @@ impl<'a> Checker<'a> {
             owed: Vec::new(),
             between: false,
             end_word: true,
+            dwell_per_second: 1.0,
         }
     }
 
@@ -995,10 +999,38 @@ impl<'a> Checker<'a> {
         } else if let Some(first) = path.moves().first() {
             self.arrive(first.to, first.feed.is_none())?;
             self.phase = Phase::Cutting;
+            // A drilling's holes, posted as their moves, pause at their
+            // bottoms where asked, and nothing else pauses.
+            let want = spec.hole_dwell;
+            let bottoms = want.map(|_| hole_bottoms(path)).unwrap_or_default();
+            let before = self.dwells.len();
             for (k, pair) in path.moves().windows(2).enumerate() {
-                if let [before, m] = pair {
-                    self.follow(before.to, m, k + 1)?;
+                if let [from, m] = pair {
+                    let had = self.dwells.len();
+                    self.follow(from.to, m, k + 1)?;
+                    // A pause after move k is read on the way to move k + 1.
+                    if let Some(s) = want
+                        && let Some(n) = bottoms.iter().position(|&b| b == k)
+                        && !self
+                            .dwells
+                            .get(had..)
+                            .unwrap_or_default()
+                            .iter()
+                            .any(|d| (d - s).abs() <= 5.0e-4)
+                    {
+                        return Err(Problem::whole(format!(
+                            "hole {} has no pause of {s} s at its bottom",
+                            n + 1
+                        )));
+                    }
                 }
+            }
+            let paused = self.dwells.len() - before;
+            if paused != bottoms.len() {
+                return Err(Problem::whole(format!(
+                    "has {paused} dwell(s) where the path pauses at the bottoms of {} hole(s)",
+                    bottoms.len()
+                )));
             }
         }
         Ok(())
@@ -1170,7 +1202,7 @@ impl<'a> Checker<'a> {
                 }
                 self.at[2] = None;
             }
-            Action::Dwell(s) => self.dwells.push(*s),
+            Action::Dwell(p) => self.dwells.push(*p / self.dwell_per_second),
             Action::End => {
                 if !self.end_word {
                     return Err(Problem::at(

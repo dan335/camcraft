@@ -113,7 +113,8 @@ fn chains(body: &Body, edges: &[u32]) -> Vec<Chain> {
         .collect()
 }
 
-fn bottom_of(body: &Body, edge: u32) -> Option<f64> {
+/// The bottom of the hole under `edge`, and whether it opens there.
+fn bottom_of(body: &Body, edge: u32) -> Option<(f64, bool)> {
     hole_bottom(edge, body, |p| p.z, 1e-3)
 }
 
@@ -126,18 +127,19 @@ fn a_hole_in_two_half_cylinders_is_one_hole() {
     assert_eq!(rims.len(), 2, "the rim in halves");
     for &rim in &rims {
         assert!(!body.topology().edge(rim).unwrap().circle().unwrap().full);
-        assert_eq!(bottom_of(&body, rim), Some(0.0), "rim {rim}");
+        assert_eq!(bottom_of(&body, rim), Some((0.0, true)), "rim {rim}");
     }
     let circle = |c: &Chain| {
         let circle = body.topology().edge(c.edge)?.circle()?;
         Some((circle.center, circle.radius))
     };
-    let bottom = |c: &Chain| bottom_of(&body, c.edge).unwrap_or(-99.0);
+    let bottom = |c: &Chain| bottom_of(&body, c.edge).unwrap_or((-99.0, false));
     let found = holes(&chains(&body, &rims), circle, bottom, 1e-3).unwrap();
     assert_eq!(found.len(), 1, "{found:?}");
     let hole = &found[0];
     assert!(hole.at.length() < 1e-9 && (hole.radius - RADIUS).abs() < 1e-9);
     assert_eq!((hole.top, hole.bottom), (THICK, 0.0));
+    assert!(hole.through, "out through the plate's underside");
 }
 
 /// A wall the file says is a cone is not a hole's wall to go down, though its
@@ -159,12 +161,16 @@ fn a_cone_is_not_walked_down_as_a_wall() {
         }
         let fitted = plate(halves);
         for rim in top_rims(&fitted) {
-            assert_eq!(bottom_of(&fitted, rim), Some(0.0), "halves {halves}");
+            assert_eq!(
+                bottom_of(&fitted, rim),
+                Some((0.0, true)),
+                "halves {halves}"
+            );
         }
     }
     let stl = Body::derived(synthetic::plate_with_hole(HALF, THICK, RADIUS, 32));
     for rim in top_rims(&stl) {
-        assert_eq!(bottom_of(&stl, rim), Some(0.0));
+        assert_eq!(bottom_of(&stl, rim), Some((0.0, true)));
     }
 }
 

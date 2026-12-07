@@ -85,6 +85,7 @@ pub fn spec() -> ProgramSpec {
         coolant: Coolant::Flood,
         units: ProgramUnits::Mm,
         drill: None,
+        hole_dwell: None,
     }
 }
 
@@ -95,6 +96,7 @@ pub fn holes() -> [Hole; 3] {
         top: 5.0,
         bottom: -1.5,
         radius: 3.0,
+        through: false,
     };
     [hole(10.0, 10.0), hole(30.0, 10.0), hole(-12.345, 40.0)]
 }
@@ -109,6 +111,7 @@ pub const CLEARANCE: f64 = 20.0;
 pub fn drilled(peck: Option<f64>) -> Toolpath {
     let params = DrillParams {
         peck,
+        by_depth: None,
         feed: 250.0,
         retract_feed: 900.0,
     };

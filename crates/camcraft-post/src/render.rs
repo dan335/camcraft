@@ -280,6 +280,10 @@ impl<'a> Writer<'a> {
                 self.level_plane();
                 self.cycle(*kind, *at, *depth, *retract, *peck, *dwell, *feed);
             }
+            Op::Dwell(seconds) => {
+                let block = format!("G4 P{}", self.p.seconds(*seconds));
+                self.raw(&block);
+            }
             Op::CycleStart => {
                 self.raw("G98");
                 // The cycles move the machine: nothing is suppressed against

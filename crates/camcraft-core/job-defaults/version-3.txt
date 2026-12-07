@@ -1,6 +1,6 @@
 # The defaults of job format 3
 
-What a job file of format 3 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 323 keys in all may be left out.
+What a job file of format 3 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 326 keys in all may be left out.
 
 Written by `CAMCRAFT_RECORD_DEFAULTS=1 cargo test -p camcraft-core --lib job::defaults`, and held to the code by that test. Never edited by hand: see `crates/camcraft-core/src/job/migrate.rs`.
 
@@ -1476,13 +1476,16 @@ The file:
     name = "o"
     strategy = "drill"
 
-Its keys: peck, dwell
+Its keys: peck, dwell, peck_by_depth, break_through, spot
 
 Reads as:
 
 Drill {
     peck: None,
     dwell: None,
+    peck_by_depth: false,
+    break_through: None,
+    spot: None,
 }
 
 ## Strategy bore

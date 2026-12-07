@@ -180,6 +180,17 @@ impl Operation {
         if drilling && !matches!(tool.kind, ToolKind::Drill | ToolKind::Flat) {
             return Some("drill holes with a drill, or a flat end mill that plunges");
         }
+        if let StrategySpec::Drill {
+            spot: Some(spot), ..
+        } = self.strategy
+        {
+            if tool.kind != ToolKind::Drill {
+                return Some("a spot is made by a drill's point: use a spot drill, or a drill");
+            }
+            if spot > tool.diameter {
+                return Some("the spot is wider than the tool: its point is no wider than it is");
+            }
+        }
         if matches!(self.strategy, StrategySpec::Face { .. }) && tool.kind == ToolKind::Ball {
             return Some("a ball end mill cannot face flat; use a flat or bull-nose end mill");
         }
@@ -346,10 +357,11 @@ impl Operation {
     /// written into it so that the file says it, whatever its stock: into
     /// material down a helix where its strategy offers one, else along a
     /// ramp where it offers that, at no steeper than the metal's ramp
-    /// angle; roughing, [`METAL_STOCK_TO_LEAVE`] left each way; and, on a
+    /// angle; roughing, [`METAL_STOCK_TO_LEAVE`] left each way; on a
     /// machine that roughs conventional (`rough_conventional`), what it
-    /// clears cut conventional ([`StrategySpec::cut_conventional`]). Tabs
-    /// are off in every new operation already.
+    /// clears cut conventional ([`StrategySpec::cut_conventional`]); and
+    /// drilling's pecks chosen by each hole's depth. Tabs are off in every
+    /// new operation already.
     ///
     /// [decision 0083]: ../../../../docs/decisions/0083-metals.md
     pub fn fit_metal(&mut self, metal: &Metal, rough_conventional: bool) {
@@ -368,6 +380,10 @@ impl Operation {
         }
         if rough_conventional && uses.clears {
             self.strategy.cut_conventional();
+        }
+        // A metal's chips are cleared as each hole's depth needs.
+        if let StrategySpec::Drill { peck_by_depth, .. } = &mut self.strategy {
+            *peck_by_depth = true;
         }
     }
 

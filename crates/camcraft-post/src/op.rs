@@ -120,6 +120,9 @@ pub enum Op {
         /// Feed in mm/min.
         feed: f64,
     },
+    /// Pause where the tool is, in seconds (`G4`): at the bottom of a hole
+    /// drilled as its moves.
+    Dwell(f64),
     /// Start of a run of canned cycles, each returning to the height it
     /// started from (`G98`).
     CycleStart,
@@ -161,6 +164,10 @@ pub struct ProgramSpec {
     /// path, and the whole path its moves where one is not exactly its cycle
     /// ([`drilled`]).
     pub drill: Option<DrillCycles>,
+    /// Seconds to pause at the bottom of each hole of a drilling's path
+    /// posted as its moves: a dwell after the move that reaches its bottom
+    /// ([`hole_bottoms`]).
+    pub hole_dwell: Option<f64>,
 }
 
 /// How a drilling operation's holes are written as canned cycles: the holes
@@ -190,6 +197,7 @@ impl Default for ProgramSpec {
             coolant: Coolant::Off,
             units: ProgramUnits::Mm,
             drill: None,
+            hole_dwell: None,
         }
     }
 }
@@ -313,7 +321,7 @@ pub fn lower_all(parts: &[(&Toolpath, &ProgramSpec)]) -> Result<Vec<Op>, LowerEr
             .and_then(|d| Some((d, drilled(path, d)?)))
         {
             Some((d, holes)) => cycles(d, &holes, &mut out),
-            None => moves(path, &mut out)?,
+            None => moves(path, spec.hole_dwell, &mut out)?,
         }
 
         if coolant {
@@ -387,7 +395,13 @@ const SAME: f64 = 1.0e-9;
 /// hole or a hole that is not its cycle, and the whole operation is posted as
 /// its moves: a program is one or the other, so its every hole is gone across
 /// to at one known height, and read back as one or the other.
+///
+/// A drilling that both pecks and pauses is posted as its moves: the peck
+/// cycle has no pause, and the pause is kept.
 pub fn drilled(path: &Toolpath, d: &DrillCycles) -> Option<Vec<Drilled>> {
+    if d.peck.is_some() && d.dwell.is_some() {
+        return None;
+    }
     let mut holes = Vec::new();
     for pass in path.pass_list() {
         let told = pass.facts.target.is_some() && pass.facts.lay == Some(Lay::Other);
@@ -422,9 +436,11 @@ fn as_cycle(join: &[Move], body: &[Move], d: &DrillCycles) -> Option<Drilled> {
         top: retract - RETRACT_GAP,
         bottom,
         radius: 0.0,
+        through: false,
     };
     let params = DrillParams {
         peck: d.peck,
+        by_depth: None,
         feed: d.feed,
         retract_feed: d.feed,
     };
@@ -509,8 +525,29 @@ fn cycles(d: &DrillCycles, holes: &[Drilled], out: &mut Vec<Op>) {
     out.push(Op::CycleEnd);
 }
 
-fn moves(path: &Toolpath, out: &mut Vec<Op>) -> Result<(), LowerError> {
-    for m in path.moves() {
+/// The moves at which the holes of `path`, a drilling's, reach their
+/// bottoms, by their index in it: in each pass told it is a hole
+/// ([`camcraft_core::strategy::drilling::hole_facts`]), the first of its
+/// moves to reach the lowest it goes.
+pub fn hole_bottoms(path: &Toolpath) -> Vec<usize> {
+    let moves = path.moves();
+    path.spans()
+        .iter()
+        .filter(|s| s.facts.target.is_some() && s.facts.lay == Some(Lay::Other))
+        .filter_map(|s| {
+            let body = moves.get(s.body.clone())?;
+            let low = body.iter().map(|m| m.to.z).fold(f64::INFINITY, f64::min);
+            let k = body.iter().position(|m| m.to.z <= low)?;
+            Some(s.body.start + k)
+        })
+        .collect()
+}
+
+/// `path` as its moves, a pause of `dwell` seconds, where given, at the
+/// bottom of each hole it drills.
+fn moves(path: &Toolpath, dwell: Option<f64>, out: &mut Vec<Op>) -> Result<(), LowerError> {
+    let bottoms = dwell.map(|_| hole_bottoms(path)).unwrap_or_default();
+    for (i, m) in path.moves().iter().enumerate() {
         match (m.kind, m.role, m.feed) {
             (MoveKind::Linear, MoveRole::Rapid, _) => out.push(Op::Rapid { to: m.to }),
             (MoveKind::Linear, role, Some(feed)) => out.push(Op::Feed {
@@ -527,6 +564,11 @@ fn moves(path: &Toolpath, out: &mut Vec<Op>) -> Result<(), LowerError> {
             // Toolpath::push refuses these, so a path never has one; were it
             // to, a rapid in its place would be the dangerous guess.
             (_, _, None) => return Err(LowerError::NoFeed(m.to)),
+        }
+        if let Some(s) = dwell
+            && bottoms.contains(&i)
+        {
+            out.push(Op::Dwell(s));
         }
     }
     Ok(())

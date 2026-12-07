@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::job::LeadSizes;
+use crate::strategy::StrategyError;
 use crate::strategy::adaptive::Speeds;
 
 /// Pocket clearing of the material as it stands, a level each stepdown and, with
@@ -590,24 +591,78 @@ pub(in crate::run) fn heights_of(
     })
 }
 
-/// Each of `holes` drilled straight down, pecking by `peck` if given; a hole the
-/// tool is not the size of is drilled, and said.
+/// What a drilling operation asks of its holes, besides its feeds: as
+/// [`StrategySpec::Drill`](crate::job::StrategySpec::Drill) says it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Drilling {
+    pub peck: Option<f64>,
+    pub dwell: Option<f64>,
+    pub peck_by_depth: bool,
+    pub break_through: Option<f64>,
+    pub spot: Option<f64>,
+}
+
+/// Each of `holes` drilled straight down, pecking as `how` says; a hole the
+/// tool is not the size of is drilled, and said. Spotted, each goes down only
+/// until the tool's point is the spot's width at its top; otherwise a hole
+/// through is drilled past its far face by the tool's point and the
+/// break-through asked, where asked, and said where that comes out under the
+/// stock.
 pub(super) fn drill_paths(
     work: &Work<'_>,
-    peck: Option<f64>,
-    dwell: Option<f64>,
+    how: Drilling,
     holes: &[Hole],
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let (job, op) = (work.job, work.op);
+    let (job, op, tool) = (work.job, work.op, work.spec);
+    let width = tool.diameter;
     let params = DrillParams {
-        peck,
+        peck: how.peck,
+        by_depth: how.peck_by_depth.then_some(width),
         feed: op.linking.plunge_feed,
         retract_feed: op.linking.retract_feed,
     };
-    let path = drill(holes, &params).map_err(in_op(op))?;
-    let width = work.spec.diameter;
-    for h in holes {
+    // How deep each is drilled: a spot's depth, or past a hole through.
+    let spot = match how.spot {
+        Some(s) => Some(
+            tool.point_angle()
+                .and_then(|a| point_depth(s, a))
+                .ok_or_else(|| {
+                    in_op(op)(StrategyError::BadParameter {
+                        name: "spot",
+                        value: s,
+                    })
+                })?,
+        ),
+        None => None,
+    };
+    let past = how
+        .break_through
+        .filter(|_| spot.is_none())
+        .map(|margin| break_through_depth(width, tool.point_angle(), margin));
+    let (holes, broken): (Vec<Hole>, Vec<bool>) = holes
+        .iter()
+        .map(|h| match (spot, past) {
+            (Some(depth), _) => (
+                Hole {
+                    bottom: h.top - depth,
+                    ..*h
+                },
+                false,
+            ),
+            (None, Some(past)) if h.through => (
+                Hole {
+                    bottom: h.bottom - past,
+                    ..*h
+                },
+                true,
+            ),
+            _ => (*h, false),
+        })
+        .unzip();
+    let path = drill(&holes, &params).map_err(in_op(op))?;
+    // A spot drill is not the size of the hole it spots.
+    for h in holes.iter().filter(|_| how.spot.is_none()) {
         if (2.0 * h.radius - width).abs() > job.tolerance.max(0.01) {
             warnings.push(format!(
                 "the hole at ({:.3}, {:.3}) is {:.3} mm across but the tool is {:.3} mm",
@@ -618,14 +673,33 @@ pub(super) fn drill_paths(
             ));
         }
     }
+    // Broken through out under the stock, into what it stands on.
+    let floor = work.heights.stock_bottom;
+    let under: Vec<&Hole> = holes
+        .iter()
+        .zip(&broken)
+        .filter(|(h, broke)| **broke && h.bottom < floor - job.tolerance.max(0.01))
+        .map(|(h, _)| h)
+        .collect();
+    if let Some(deepest) = under.iter().map(|h| floor - h.bottom).reduce(f64::max) {
+        warnings.push(format!(
+            "{} of its holes {} drilled up to {deepest:.2} mm below the stock's bottom, into \
+             what the stock stands on: stand it on a spoilboard, or on parallels clear of the \
+             holes",
+            under.len(),
+            if under.len() == 1 { "is" } else { "are" },
+        ));
+    }
     let report = DrillReport {
-        holes: holes.to_vec(),
+        holes,
         undrilled: Vec::new(),
-        peck,
-        dwell,
+        peck: how.peck,
+        peck_by_depth: how.peck_by_depth,
+        dwell: how.dwell,
         feed: params.feed,
     };
-    Ok((path, holes.len() as u64, StrategyDetail::Drill(report)))
+    let count = report.holes.len() as u64;
+    Ok((path, count, StrategyDetail::Drill(report)))
 }
 
 /// The round edges of every copy of the setup's models that lie level as the
@@ -693,9 +767,10 @@ pub(in crate::run) fn drill_holes(
     // the operation's default.
     let (_, op_bottom) = op.levels_3d(ctx);
     let set = op.heights.bottom.is_some();
+    // A hole drilled to the Bottom height set is not taken to open there.
     let bottom = |c: &Chain| {
         if set {
-            return op_bottom;
+            return (op_bottom, false);
         }
         on(c)
             .and_then(|(body, stand)| {
@@ -706,7 +781,7 @@ pub(in crate::run) fn drill_holes(
                     crate::setup::features::tolerance(job.tolerance, body),
                 )
             })
-            .unwrap_or(op_bottom)
+            .unwrap_or((op_bottom, false))
     };
     let found = holes(&chains, circle, bottom, job.tolerance.max(0.01)).map_err(in_op(op))?;
     Ok(nearest_first(&found))
@@ -726,6 +801,11 @@ pub(in crate::run) fn drill_holes(
 /// are the exact circles where the model carries its curves
 /// ([`Edge::circle`](camcraft_geom::topology::Edge::circle)).
 ///
+/// With the bottom, whether the hole opens there: whether a face the wall
+/// ends at is flat and looks down, out of the part, so that below it is no
+/// part but what the hole comes out into. A floor looks up and a drill point
+/// is no plane: a blind hole's do not open.
+///
 /// `None` where the rim is not round, or no wall runs down from it: the top
 /// rim of a boss, say.
 pub(in crate::run) fn hole_bottom(
@@ -733,7 +813,7 @@ pub(in crate::run) fn hole_bottom(
     body: &camcraft_geom::topology::Body,
     height: impl Fn(DVec3) -> f64,
     tol: f64,
-) -> Option<f64> {
+) -> Option<(f64, bool)> {
     use camcraft_geom::topology::{Circle, Face, FaceKind, FaceSurface};
     let t = body.topology();
     let rim = t.edge(edge)?.circle()?;
@@ -785,5 +865,20 @@ pub(in crate::run) fn hole_bottom(
         (at, z) = (next, lower);
         bottom = Some(lower);
     }
-    bottom
+    let bottom = bottom?;
+    // The faces at the last rim that are not the wall: a plane there is level,
+    // holding the rim's level circle, and opens the hole where it looks down.
+    let opens = t.edge(at).is_some_and(|e| {
+        e.faces.iter().any(|&f| {
+            !walls.contains(&f)
+                && t.face(f).is_some_and(|face| match face.kind {
+                    FaceKind::Plane { normal, .. } => {
+                        let c = rim.center;
+                        height(c + normal) < height(c) - 1e-9
+                    }
+                    FaceKind::Curved => false,
+                })
+        })
+    });
+    Some((bottom, opens))
 }

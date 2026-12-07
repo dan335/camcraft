@@ -1079,12 +1079,25 @@ impl Operation {
         if let StrategySpec::Project { axial_offset, .. } = self.strategy {
             finite(&field("axial_offset"), axial_offset)?;
         }
-        if let StrategySpec::Drill { peck, dwell } = self.strategy {
+        if let StrategySpec::Drill {
+            peck,
+            dwell,
+            break_through,
+            spot,
+            ..
+        } = self.strategy
+        {
             if let Some(p) = peck {
                 positive(&field("peck"), p)?;
             }
             if let Some(d) = dwell {
                 at_least_zero(&field("dwell"), d)?;
+            }
+            if let Some(b) = break_through {
+                at_least_zero(&field("break_through"), b)?;
+            }
+            if let Some(s) = spot {
+                positive(&field("spot"), s)?;
             }
         }
         if let StrategySpec::Bore {
