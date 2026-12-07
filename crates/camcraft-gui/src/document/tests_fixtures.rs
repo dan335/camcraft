@@ -52,6 +52,11 @@ fn generate(doc: &mut Document, name: &str) {
     doc.finished(seq, *ran);
 }
 
+/// The machine a new job's NC program is on, by name, as a run is for it.
+fn mine() -> Option<String> {
+    Some(super::NEW_MACHINE.to_string())
+}
+
 /// Setup `name`'s layout now.
 fn laid_out(doc: &mut Document, name: &str) -> Arc<camcraft_core::setup::Prepared> {
     doc.refresh_layout(name);
@@ -219,7 +224,7 @@ fn a_changed_fixture_remakes_the_setup() {
         "{:?}",
         doc.status(&setup)
     );
-    assert_eq!(doc.wanting_runs(), vec![(setup.clone(), None)]);
+    assert_eq!(doc.wanting_runs(), vec![(setup.clone(), mine())]);
     let p = laid_out(&mut doc, &setup);
     assert_eq!(p.fixtures.len(), 1);
     let clear = doc.setups[&setup]
@@ -248,11 +253,11 @@ fn a_changed_fixture_remakes_the_setup() {
 
     doc.setup_mut(&setup).unwrap().fixtures[0].clearance = 2.0;
     doc.invalidate_changed_operations();
-    assert_eq!(doc.wanting_runs(), vec![(setup.clone(), None)]);
+    assert_eq!(doc.wanting_runs(), vec![(setup.clone(), mine())]);
     generate(&mut doc, &setup);
     doc.remove_fixture(&setup, "clamp");
     doc.invalidate_changed_operations();
-    assert_eq!(doc.wanting_runs(), vec![(setup.clone(), None)]);
+    assert_eq!(doc.wanting_runs(), vec![(setup.clone(), mine())]);
     assert!(laid_out(&mut doc, &setup).fixtures.is_empty());
 }
 
