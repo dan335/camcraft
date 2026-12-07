@@ -103,6 +103,12 @@ or one no longer in the library, **Add to machine library**, after which it
 follows. An operation's Tool tab says the same of its tool, with **Show in
 tool library**.
 
+**Amended 2026-12-07: a machine is made in the library, not from a job.**
+*Add to machine library* is gone. Beside a machine of the job's own or one no
+longer in the library the panel has **Open machine library** instead: a
+machine is made there and then chosen on the panel, and the job follows it.
+The owner's choice: one way to make a machine, in the place it is edited.
+
 **The command line reads no library.** `camcraft job` reads the job file as it
 is: a job file is complete in itself, and is run where there is no library, as
 the held jobs are and as another computer may. Considered and kept so.

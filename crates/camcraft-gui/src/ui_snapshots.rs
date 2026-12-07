@@ -985,7 +985,7 @@ fn setup_panel() {
 
     // A machine of the job's own on its NC program's panel: no Motion card,
     // which is the machine library's; it says it is not from the library,
-    // with the way to add it there.
+    // with the way to the library, where a machine is made.
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
         doc.job
             .machines
@@ -998,7 +998,7 @@ fn setup_panel() {
         h.query_by_label("Start from these").is_none(),
         "no Motion card on an NC program's panel"
     );
-    h.get_by_label("Add to machine library");
+    h.get_by_label("Open machine library");
     shoot(&mut h, "output_machine_not_in_library");
 
     // The machines an NC program's is chosen from: the job's own, the

@@ -10,7 +10,8 @@
 //!   machine library, which the job's copy follows ([decision 0077]); its
 //!   post processor, which is the machine's ([decision 0081]), shown
 //!   read-only; and where the machine stands against the library, with a
-//!   way there, or, for one not in it, a way to add it;
+//!   way to it there, or, for one not in it, a way to the library, where a
+//!   machine is made;
 //! - Files: the folder, one program for each setup, for each operation or
 //!   for each tool, the names of the files it writes, as posting names them,
 //!   and whether it posts by itself;
@@ -550,8 +551,8 @@ fn file_rows(ui: &mut egui::Ui, written: &[String]) {
 }
 
 /// Where the job's machine `machine`, `standing`, stands against the machine
-/// library, in a line, with a way there, or a way to add it where it is not
-/// there.
+/// library, in a line, with a way to it there, or, where it is not there, a
+/// way to the library, where a machine is made.
 fn machine_line(
     ui: &mut egui::Ui,
     machine: &str,
@@ -593,12 +594,12 @@ fn machine_line(
                 Variant::Secondary,
                 Size::Sm,
                 None,
-                "Add to machine library",
+                "Open machine library",
             )
-            .on_hover_text("a machine of your own made of it, which the job then follows")
+            .on_hover_text("make a machine there, then choose it here: the job follows it")
             .clicked()
             {
-                actions.push(PropAction::AddMachine(machine.to_string()));
+                actions.push(PropAction::OpenMachines);
             }
         }
         Standing::NotRead => {

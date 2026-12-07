@@ -331,8 +331,9 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     under them a line says whether it follows the machine library's, with
     **Show in machine library**, where it is edited, its post processor and
     how it moves too; or, for a machine of the job's own or one no longer in
-    the library, **Add to machine library**, after which the job's copy
-    follows it ([decision 0077](decisions/0077-jobs-follow-their-libraries.md)).
+    the library, **Open machine library**, where a machine is made: chosen
+    here afterwards, the job follows it
+    ([decision 0077](decisions/0077-jobs-follow-their-libraries.md)).
   - *Files*: the *Folder*, beside the job file unless **Choose…** puts it
     elsewhere, shown cut in the middle where it is long, whole on hover, with
     **Beside the job** to put it back; its *Programs*, one for each setup

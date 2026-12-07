@@ -97,6 +97,11 @@ the same notes at more length.
   and no `M30`, which the control was reported not to take. Its file lists
   what is still to be confirmed at the machine. No other post's programs
   change.
+- **A machine is made in the machine library, not from a job.** Beside a
+  machine of the job's own, or one no longer in the library, an NC program's
+  panel had *Add to machine library*, which copied the job's machine there.
+  It now has *Open machine library*: a machine is made there and then chosen
+  on the panel, after which the job follows it. No program changes.
 - **An NC program's panel reads at a glance.** Under its name, where it
   stands in a sentence saying why, with Post and Show in folder, and, where
   Post cannot write it, the reason said under it rather than only on hover.
