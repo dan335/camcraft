@@ -1,6 +1,6 @@
 # Working on camcraft with Claude Code
 
-camcraft turns a STEP or STL model into G-code for a 3-axis router. Its
+camcraft turns a STEP or STL model into G-code for a 3-axis router or mill. Its
 G-code drives a machine that can destroy a part, a cutter or itself, so
 correctness comes before everything else.
 
@@ -18,6 +18,8 @@ This page adds only what an agent needs that a person would not be told.
   record before changing what it decided; write one for a decision worth
   keeping.
 - [docs/jobs.md](docs/jobs.md): the job file and every check code (CCnnn).
+  [docs/command-line.md](docs/command-line.md): the command line's JSON
+  report, key by key, and `camcraft picture`.
 - Tests sit beside their module in `tests.rs`. Jobs held to recorded hashes
   are in `fixtures/jobs/` and `examples/`.
 

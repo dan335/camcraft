@@ -10,8 +10,8 @@ outside the metal's surface speed; an NC program writes one file for each
 tool, and the first mill's own control has a post, not yet run on the
 machine; what the app makes in a metal starts as the metal wants, a tool
 that cannot plunge fails a plunge into material, and 2D profile and contour
-have finishing and spring passes. No program moves. · **Milestone:** after
-0.18.0
+have finishing and spring passes. No program moves. · **Milestone:** 0.18.0
+for the stages built
 
 ## Question
 
@@ -814,8 +814,8 @@ recorded, and format 3's defaults are recorded again for the one key added,
 - A job file of format 3 written by a build before this stage, whose
   profile or contour kept a `passes.finishing` from a strategy it was
   switched from, which was not read then, now cuts those passes. Format 3
-  has not been released, so such a file is the owner's own; none of the held
-  jobs has one. A file of format 2 or 1 cuts as it did: the step to format 3
+  was first released with this stage, in 0.18.0, so such a file is the
+  owner's own; none of the held jobs has one. A file of format 2 or 1 cuts as it did: the step to format 3
   takes the table out of a contour and a profile, where no released build
   read it.
 - **Brass's HSS chips** rest on the guide's one row, given for carbide and

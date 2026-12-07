@@ -69,7 +69,7 @@ enum Command {
     /// machine among the NC programs that write it, and once for no machine
     /// where none does. Every run is checked and the findings printed. With
     /// `--post`, each NC program writes its files into its own folder, as it
-    /// says: one for each setup or one for each operation, with its machine's
+    /// says: one for each setup, each operation or each tool, with its machine's
     /// post and its work offsets; with `--out`, all of them into one folder instead. No
     /// file is written unless every setup written passed its checks.
     Job(JobArgs),

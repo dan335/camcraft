@@ -140,8 +140,8 @@ pub enum MaterialKind {
     Steel,
     /// Wrought aluminium: plate and bar, not castings.
     Aluminium,
-    /// Brass. No chart of the chips a tool wants in it was found, so its
-    /// chips are not measured.
+    /// Brass, free-cutting. Its chips are held to the window the metal table
+    /// gives ([`crate::load::metal`]).
     Brass,
 }
 

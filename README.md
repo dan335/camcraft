@@ -26,7 +26,7 @@ material.*
 You give it a model and describe the job: the stock, the tools, how the part is
 held, and the operations to run. camcraft works out the toolpaths, simulates them
 cutting the stock, and writes the G-code: one program for each setup, the
-tool changed inside it, or one for each operation. There is a
+tool changed inside it, or one for each operation or each tool. There is a
 desktop app for doing this by hand and a command line for scripting it. Both run
 the same engine, so they always produce the same program.
 
@@ -51,25 +51,41 @@ the same engine, so they always produce the same program.
   presets. There is a built-in library of twenty-three common bits, and tool
   libraries exported as CSV, as tool makers publish them, import into it.
 - **Setups:** several per job, each with its own orientation and work zero.
-  A setup can be cut on any machine.
-- **NC programs:** one for each machine a job is cut on, each with its post,
-  its machine, the work offset each setup is cut at there and the folder its
+  A setup can be cut on any machine, and can start from the material another
+  setup left, as a part turned over does.
+- **Fixtures:** a setup lists the clamps, screws and vises standing on the
+  table; its toolpaths go round them or stop short, and a program that comes
+  within a fixture's clearance is refused.
+- **Machines:** a library of your own beside the built-in ones. A machine
+  says its post processor, the spindle nose and holders that are checked
+  against the part, how it moves, for run times, and what its spindle can
+  do: a program asking a speed it does not turn at is refused.
+- **NC programs:** one for each machine a job is cut on, each with its
+  machine, the work offset each setup is cut at there and the folder its
   programs go into. Each says whether its programs are still what the job
   makes.
 - **Stock:** a box around the models, a box of a fixed size, or a sheet that
   lays its parts out on itself, copies of a part too, by their true shape.
+  Its material is a wood, a board, a plastic or, newly, a metal (steel,
+  aluminium or brass: see Status), and the chip each tooth takes is held to
+  what that material wants.
 - **Checking:** every program is simulated against the stock. camcraft refuses
   to write one that gouges the part or fails another check, and says why.
 - **Playback:** watch the material come off, move by move, before posting.
 - **Posts:** Masso, Centroid CNC12 on an Avid CNC router (each in millimetres
-  or inches) and GRBL built in, or your own profile written in TOML.
+  or inches) and GRBL built in, with CutControl for the Langmuir MR-1 mill,
+  not yet run on the machine; or your own profile written in TOML.
 
 ## Status
 
-Version 0.17, pre-alpha. The app runs, checks, plays back and posts jobs.
+Version 0.18, pre-alpha. The app runs, checks, plays back and posts jobs.
 Since 2026-12-01 the owner has cut wood with its programs on his own hobby
 router, which has a Masso controller; no other machine or controller is
-known to have run one. The job file's format still changes: a newer
+known to have run one. Cutting metal has begun and is not finished: a stock
+can be a metal, a machine says what its spindle can do, and a cut in a metal
+says the power, torque and tool bend it asks, but speeds and feeds are not
+yet worked out from the material, and nothing camcraft writes has cut metal
+([decision 0083](docs/decisions/0083-metals.md)). The job file's format still changes: a newer
 camcraft reads a job saved by an older one, and an older one refuses a job
 saved in a newer format. [Releases](https://github.com/dan335/camcraft/releases)
 carry builds for Windows and Linux, with no installer; on macOS, build it from
@@ -165,8 +181,8 @@ build on it. The crates are not on crates.io yet, so depend on a release by
 its tag, each crate you use:
 
 ```toml
-camcraft-core    = { git = "https://github.com/dan335/camcraft", tag = "v0.17.0" }
-camcraft-session = { git = "https://github.com/dan335/camcraft", tag = "v0.17.0" }
+camcraft-core    = { git = "https://github.com/dan335/camcraft", tag = "v0.18.0" }
+camcraft-session = { git = "https://github.com/dan335/camcraft", tag = "v0.18.0" }
 ```
 
 Their interfaces still change from release to release, so move from tag to tag

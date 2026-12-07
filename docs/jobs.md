@@ -41,9 +41,9 @@ A job (`.camcraft`, TOML) has three groups, and its NC programs.
   list the clamps and vises standing on the table while it is cut
   ([Fixtures](#fixtures)).
 - **NC programs** (`[[output]]`, [NC programs](#nc-programs)): one for each
-  machine the job is cut on, each with its post, its machine, the work offset
-  each setup is cut at there, its folder and how its files are named, and the
-  setups and operations it writes.
+  machine the job is cut on, each naming its machine, whose post its programs
+  are written with, the work offset each setup is cut at there, its folder
+  and how its files are named, and the setups and operations it writes.
 
 A job may also have **variables** (`[variables]`, [Variables](#variables)),
 names given numbers or formulas that any of its settings' formulas read, and a
@@ -126,8 +126,9 @@ material = { kind = "hardwood", species = "hard-maple", grain = "x" }
   `"cedar"` (358), `"douglas-fir"` (538), `"white-pine"` (392),
   `"ponderosa-pine"` (448), `"yellow-pine"` (571). Or
 - `density`, in kg/m³, 50 to 2000, for a wood not on the list or a board; not
-  with a species. Nothing reads the density yet: it is kept for the power and
-  force a later stage works out.
+  with a species. Nothing reads the density: power and force are worked out
+  only in a metal ([What cutting a metal asks](#what-cutting-a-metal-asks)),
+  and a metal takes no density.
 - `grain`, which way the fibres run along the stock's top, seen from above:
   `"x"`, `"y"`, or an angle in degrees from X towards Y. Then the checks
   note walls cut against it (CC240).
@@ -147,9 +148,10 @@ file leaves out means what it always did, whatever its stock:
 - a new operation enters by helix where its strategy offers one, else by
   ramp, at a ramp angle no steeper than the metal's (3° in steel, 10° in
   aluminium and brass; the default 2° is already under both); roughing
-  (an operation that clears) leaves 0.2 mm each way, unless its tool's preset
-  says otherwise; on a machine with `rough_conventional = true` roughing cuts
-  conventional (adaptive, pocket clearing, a 2D pocket, facing); a finish is
+  (adaptive and 2D adaptive, pocket clearing, a 2D pocket) leaves 0.2 mm each
+  way, unless its tool's preset says otherwise; on a machine with
+  `rough_conventional = true` an operation that clears cuts conventional
+  (adaptive and 2D adaptive, pocket clearing, a 2D pocket, facing); a finish is
   made as in wood; tabs are off, as they are for any new operation;
 - a new job made with a metal stock, or a job with no operations whose stock
   is made a metal, takes a tolerance of 0.01 mm, unless it is finer already.
@@ -189,7 +191,7 @@ radial or morphed spiral finishing, adaptive clearing, pocket clearing, a 2D pro
 pocket, 2D adaptive clearing, facing, slot, trace, a 2D chamfer, engrave, bore,
 circular, thread or drilling, or the grain finish), a tool, heights, passes and
 linking. Every one of them is read, run and posted alike, but only adaptive
-clearing, the 3D spiral, the grain finish and facing have been reviewed so far; the others are being gone over one at a time, and
+clearing, the 3D spiral, the grain finish, contour and facing have been reviewed so far; the others are being gone over one at a time, and
 until then the app offers them only behind a setting
 ([the app](app.md)), and `camcraft post --strategy` marks them in its help. Scallop (`"scallop"`) cuts passes a stepover apart
 along the surface, offset in from the boundary, so the cusp is the same on a
@@ -1130,7 +1132,7 @@ and cuts with as much as its strategy uses: a drill none, a bore and a circular
 beside the wall and under the floor, a profile on the
 boundary, a slot and a trace on the curve only their floors', a 2D chamfer
 and a thread none. New adaptive, 2D adaptive, pocket clearing and 2D pockets start at 0.5 mm
-each way; everything else at none, which is not written. The 3D
+each way (0.2 mm in a metal stock); everything else at none, which is not written. The 3D
 strategies grow the tool by it (`camcraft_core::cutter::allowance`); a 2D one moves its
 cut out by it and raises its floors by it. The material is cut by the real
 tool, so what is left shows in the simulation, and what was cut past the part
@@ -1346,7 +1348,8 @@ A job whose used tools share a T number is refused.
 
 The tolerance is a job parameter, never a constant: it drives sampling, grid
 resolution, STEP tessellation and the gouge threshold alike. A job made in the app
-starts at 0.05 mm; a file that leaves it out gets 0.01 mm.
+starts at 0.05 mm (0.01 mm once its stock is made a metal before it has an
+operation); a file that leaves it out gets 0.01 mm.
 
 ### Where a setup's material starts
 
@@ -1827,6 +1830,10 @@ machine = "80 mm ER20 spindle"
 name = "top"
 ```
 
+A machine's `description` is for the person reading it, and its `spindle`
+says what the spindle takes a tool in (`ER20`, `ISO30`); neither changes what
+is cut.
+
 A machine's `post` (`masso` where left out) is the post every NC program on it
 writes its programs with, its controller's ([Posts](#posts),
 [decision 0081](decisions/0081-the-post-is-the-machines.md)). A machine that
@@ -1846,8 +1853,9 @@ been read off a drawing, and three mills with no nose, which say what their
 spindles do ([What its spindle does](#what-its-spindle-does)); the built-in holders are the ER11 to ER32 nuts, the BT30 ER25 and
 ER32 holders, and ISO30 ER16 to ER32 holders, their 50 mm flange drawn from a
 maker's drawing. A spindle says nothing of the controller of the machine it
-is on, so each built-in machine posts `masso`, and a machine copied out of one
-is given its own post; the MR-1, sold with one control, posts `cutcontrol`. What a tool
+is on, so every built-in machine but the MR-1 posts `masso`, and a machine
+copied out of one is given its own post; the MR-1, sold with one control,
+posts `cutcontrol`. What a tool
 leaves out (flute length, stickout, shank diameter) is assumed and said
 (CC216).
 
@@ -2018,7 +2026,10 @@ coolant = ["flood"]
   (`flood`, `mist`); `[]` says it has none.
 - `rough_conventional = true`: a machine whose screws have play, which
   climbing pulls into the cutter by the play, so it should rough
-  conventional. It is kept with the machine; nothing reads it yet.
+  conventional. In a metal stock, a new operation the app makes on such a
+  machine cuts conventional where it clears (adaptive and 2D adaptive, pocket
+  clearing, a 2D pocket, facing); nothing else reads it, and a run never
+  does.
 
 Each is optional, and one left out is not checked: a machine written before
 these keys reads and is checked as before. Given, the checks hold every
@@ -2569,11 +2580,12 @@ it, and once for no machine where none does, and checks each run. Options:
 - `--output NAME` keeps to that NC program: only the setups it writes are run,
   for its machine, and only its files written.
 - `--profile P` posts every NC program with `P` (a builtin name, or a TOML
-  profile's path) instead of each one's own post.
+  profile's path) instead of its machine's post.
 - `--post` writes each NC program's files into its own folder, as it says
-  ([NC programs](#nc-programs)): one for each setup, `<file>.<ext>`, or one for
-  each operation that was made, `<file>-NN-<operation>.<ext>`, each with its
-  post and the setup's work offset there. It records in the job file what it
+  ([NC programs](#nc-programs)): one for each setup, `<file>.<ext>`, one for
+  each operation that was made, `<file>-NN-<operation>.<ext>`, or one for
+  each run of operations with one tool, `<file>-NN-T<tool>.<ext>`, each with
+  its machine's post and the setup's work offset there. It records in the job file what it
   wrote (each setup's `posted`), saving the file in this build's format; a
   file written with `--profile` is not the NC program's own, and nothing is
   recorded.
@@ -2745,7 +2757,8 @@ known (`camcraft_session::fingerprint`).
 **A setup is generated for a machine.** The machine changes the moves where an
 operation keeps its shank and holder off the part (its holder mode is not
 `off`) and where adaptive clearing feeds from the cut, and always the holder
-and nose check, the times and the chips. So a setup is generated once for each
+and nose check, the times, the chips and what is checked against its spindle
+(CC118, CC119, CC250, CC251). So a setup is generated once for each
 machine among the NC programs that write it, and once for no machine where
 none does; two NC programs on one machine share one run, and an NC program is
 posted only from a run for its own machine. Two machines that each say nothing
@@ -2823,13 +2836,14 @@ what is not confirmed. What they do:
 
 Before the tool change the spindle
 stops and the tool goes straight up clear of everything (`safe_retract`: Masso's
-`G28 G91 Z0`, GRBL's and Avid's `G53 G0 Z0`); the first move then goes across
+`G28 G91 Z0`, GRBL's, CutControl's and Avid's `G53 G0 Z0`); the first move then goes across
 at that height and down to where the path starts, never diagonally from wherever
 the change left the tool. A profile without a safe retract rises (or falls) to the path's crossing
 height first and goes across there. After the last cut the spindle stops, the tool
 goes up again, and the machine goes home across (`end_home`: Masso's `G28 G91 X0
 Y0`; Avid's `G0 X0 Y0`, over the work origin; GRBL's
-stored `G28` position may be anywhere, so it has none).
+stored `G28` position may be anywhere, so it has none, and nor has
+CutControl).
 
 ### One program per setup, per operation or per tool
 

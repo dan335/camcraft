@@ -57,9 +57,10 @@ Worth knowing, because each was found by looking rather than by a test passing.
   derived class instead. `vendor/` held the crates.io sources with upstream PR #234
   applied, until STEP import moved to ogeom (decision 0001).
 - **An operation turned off was written at a version an older build would cut.**
-  `enabled = false` was given a version of its own, 4. (Since then a job file's
-  `version` is its format: a build reads its own and every older one, and
-  refuses a newer one.)
+  `enabled = false` was given a version of its own, 4, in the numbering of
+  that time. (Since then a job file's `version` is its format, counted again
+  from 1 and now 3: a build reads its own and every older one, and refuses a
+  newer one.)
 - **Posting could leave half a job.** The command line loaded each setup's profile
   inside its write loop, so a bad profile left earlier setups' programs on disk,
   and programs were not written atomically. Posting now renders everything, then

@@ -113,8 +113,8 @@ fn general(ui: &mut egui::Ui, machine: &mut Machine) -> bool {
     ui.add_space(theme::SPACE_5);
     hint(
         ui,
-        "A setup cut on this machine takes a copy of it into its job: a change here \
-         reaches a job when the machine is chosen for it again.",
+        "A job cut on this machine follows it: a change here reaches every such job, \
+         and its NC programs on the machine go out of date.",
     );
     profile
 }

@@ -5,6 +5,36 @@ Where a note below says "local main" or names a branch (`cut-analysis`,
 went out in a release by 0.15.0, and the history was begun again on
 2026-12-01 as one commit, so commits named before that date name nothing.
 
+## State, 2026-12-07, at release 0.18.0
+
+What went in since 0.17.0, none of it listed below before:
+
+- **Metals** ([decision 0083](docs/decisions/0083-metals.md)), asked for on
+  2026-12-07 for someone cutting steel on a small gantry mill. Built: a
+  stock can be steel, aluminium or brass (stage 1); a machine says what its
+  spindle does, with CC118, CC119 and CC250 (stage 2); power, torque and
+  tool bend in a metal, with CC251 to CC253 (stage 3); paths and defaults
+  for metal, CC120, CC254 and finishing passes on contour and 2D profile
+  (stage 5); one file a tool and the `cutcontrol` post (stage 6). Being
+  built: stage 4, speeds and feeds worked out from the material, a tool's
+  coating, metal tools in the System library. Not started: holes (7), a
+  held steel job (8).
+  - Waiting on Dan: the tool-bend limit (0.025 mm leaving stock, the job's
+    tolerance cutting to the part; camcraft's own figure, none is
+    published); the choices each stage's "as built" lists.
+  - Waiting on someone with the mill: the `cutcontrol` post has not been run
+    on its machine; decision 0083, stage 6, lists what to ask. Nothing
+    camcraft writes has cut metal.
+  - A steel part needs drilling, 2D profile, 2D pocket, bore, thread and
+    chamfer, none reviewed yet.
+- **The post is the machine's** ([decision 0081](docs/decisions/0081-the-post-is-the-machines.md)):
+  job format 3.
+- **Results as JSON and `camcraft picture`**
+  ([decision 0082](docs/decisions/0082-results-as-data-and-pictures-without-a-window.md)).
+- **Fixtures on the setup** ([decision 0080](docs/decisions/0080-fixtures.md)), every stage.
+- **A machine is made in the machine library**: the NC program panel's *Add
+  to machine library* became *Open machine library* (decision 0077, amended).
+
 ## Found 2026-12-01 to 2026-12-03, not yet planned
 
 The three things decision 0075 (NC programs) leaves unsolved.
@@ -219,6 +249,7 @@ is reasoned from the code and wants a test or a measurement first.
      has none, and a job that sets one cuts with the default. The test carve
      happened: the owner has cut wood with camcraft's programs on his router
      since 2026-12-01, and the first cut came out as intended.
+   - State, 2026-12-07: releases have followed to 0.18.0.
    - To do for Scallop, when Dan asks: he thinks it was at a good point a
      while ago and found it "very broken" on 2026-11-24. Its programs for his
      bowl from 0.10.0, 0.11.0 and 0.11.1 are posted and rendered (0.9.0
@@ -233,6 +264,9 @@ is reasoned from the code and wants a test or a measurement first.
      (`--chips`). Load model stage 2b's first half is in (0061); power and
      force are not. Not established: whether the bowl was measured before and
      after the helix fix.
+   - State, 2026-12-07: power, torque and tool bend are worked out in a
+     metal (decision 0083, stage 3; CC251 to CC253). Wood still has none:
+     its one figure is too loose to act on.
    - 2026-11-24, Dan's order of work from here: only operations he has gone
      over are offered (adaptive clearing and the 3D spiral; the list is
      `camcraft_core::job::REVIEWED`), the rest behind a setting until each
@@ -242,7 +276,8 @@ is reasoned from the code and wants a test or a measurement first.
      pass over what went in fast (an audit and a ranked list first, then the
      fixes with every held program unchanged). He will do a test carve on
      his machine soon. Drilling shows *Largest drop while cutting* though it
-     does nothing there: take it off that tab in the clean-up.
+     does nothing there: take it off that tab in the clean-up. (Both since
+     done: see the state of 2026-12-03 above.)
 
 ### Next: safety and the things everything else rests on
 
@@ -414,6 +449,12 @@ is reasoned from the code and wants a test or a measurement first.
      measured square to the surface.
    - Sure: high for the single height (read); the two models disagreeing is
      to confirm.
+   - State, 2026-12-07: built as
+     [decision 0079](docs/decisions/0079-material-beneath-the-top.md):
+     a column holds what lies beneath its top, and a setup can start from
+     the material another left (`starts_from`, 0.17.0; held by
+     `fixtures/jobs/two-sides.camcraft`). Not yet: undercut tools, and stock
+     left measured square to the surface for every reader.
 
 8. **Decide where a pass may run when it is laid, and plan moves between passes in one place.**
    - Today: a strategy lays its passes, then separate steps cut them for
@@ -478,6 +519,9 @@ is reasoned from the code and wants a test or a measurement first.
     State, 2026-12-03: the job file is format 2 (decision 0075, NC
     programs); a format-1 file is read through one step, and format 2's
     defaults are recorded beside format 1's.
+    State, 2026-12-07: the job file is format 3 (decision 0081, the post is
+    the machine's), read from format 2 through a second step, its defaults
+    recorded beside the others.
 11. **One description of each setting.** A setting is written by hand in about
     ten places (the file, defaults, validation twice, the engine's parameters,
     the panel, help, the docs). Change: one declared entry a setting, the rest
@@ -509,16 +553,23 @@ is reasoned from the code and wants a test or a measurement first.
     checks fail a speed outside its range (CC118) and a counter-clockwise
     tool on a spindle that cannot reverse (CC119), and note coolant it lacks
     (CC250); the app edits them on a Spindle tab. Fixtures are done (0080).
-    Not yet: travel, the table, a check that reads the spindle's torque.
+    The post is the machine's (0081). A cut in a metal that asks more torque
+    than the spindle has is noted (CC251, decision 0083). Not yet: travel,
+    the table.
 14. **A program for a setup, and controller differences as data.** One
     operation is one program, each with its own start and end; a controller
     that differs in more than formatting needs code. Sure: medium to high.
     State, 2026-12-03: a program for a setup is done, the tool changed inside
     it (decision 0074), and since 0075 it is an NC program's `files`.
     Controller differences as data: not established.
+    State, 2026-12-07: `files` can be one for each tool too (decision 0083,
+    stage 6). A control with no tool change, no end word and no helical
+    arcs was added as a profile, with three new switches in the post crate
+    and no code of its own: the differences so far are data.
 15. **Proof of identical output.** DONE on local main 2026-11-21 (decision
     0043): a run works on the threads it is given, each determinism test
-    really runs on one thread and on eight, whole programs of three jobs are
+    really runs on one thread and on eight, whole programs of three jobs
+    (nine by 2026-12-07) are
     held by checksum for Windows and for Linux, and `scripts/golden-linux.ps1`
     runs the Linux side in WSL. Found: output was already identical on any
     core count; Windows and Linux differ in five of eleven programs because
@@ -560,3 +611,6 @@ points their notes leave open; 1 is done another way for Scallop (decision
 0050); 5 has its answers built and readers to come; 13 and 14 are part
 done. 6, 7, 8, 9, 11 and 16 have no decision record yet, and engine
 warnings are still free text; how far 12 has gone is not established here.
+
+State, 2026-12-07: 7 is built as decision 0079, and 13 and 14 have moved on
+as their notes say. 6, 8, 9, 11 and 16 still have no decision record.

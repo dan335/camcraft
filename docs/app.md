@@ -243,8 +243,9 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   plastics and metals. Said, it has the kind; for softwood and hardwood the
   wood, a species from the list with its density beside it, or a density
   typed in; for a steel its grade, not said (taken as mild) or one from the
-  list ([decision 0083](decisions/0083-metals.md)); for a metal nothing more,
-  a change to one dropping its density and grain; for the rest a density
+  list ([decision 0083](decisions/0083-metals.md)); for aluminium or brass
+  nothing more, a change to any metal dropping its species, density and
+  grain; for the rest a density
   typed in or not; and but for a metal the grain, not said, along
   X, along Y or at an angle, with the angle's row when it is one. A line under
   them says what a run makes of it, and an ✕ in its header says nothing of
@@ -355,8 +356,9 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   A job made new in the app has one machine, *My machine*, which says
   nothing but that it posts for Masso, and one NC program on it, `masso`,
   one program for each setup, beside the job; an NC program added is put on
-  the machine of the job's first, or, in a job with none, on a new *My
-  machine*, and named after its post. A setup added is ticked in every NC
+  the machine of the job's first NC program, or with none its first machine,
+  or, in a job with no machine, on a new *My machine*, and named after its
+  post. A setup added is ticked in every NC
   program that writes every other setup, and in none else.
 - **Operation**, on tabs: *Tool* (the tool and its feeds and speeds), *Geometry*
   (the machining boundary: the stock, the part's bounding box or silhouette,
@@ -444,7 +446,9 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   its *Split*, the slope below which it cuts lines along the grain and above
   which spiral turns; it has no surfaces, and is refused where the stock
   gives no grain (CC113). Contour's has the same directions, by depth or by area, and
-  the slopes, and it has *Multiple depths*, Top and Bottom but no stepover;
+  the slopes, and it has *Multiple depths*, Top and Bottom but no stepover,
+  and *Finishing passes* (how many, their stepover, the last one's feed, and
+  *Repeat* for a spring pass);
   ramp's climb or conventional, *Flat areas* and the slopes, with *Multiple
   depths* (how far down each time round) and the ramp angle on *Linking*;
   pencil's both ways, one way or other way, its *Bitangency angle*,
@@ -474,7 +478,8 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   *Stay-down clearance* and *Lift height*; its *Geometry* has *Rest machining*
   and, ticked, *Ignore stock less than*; pocket clearing's climb or conventional, *Flat areas* and the
   shortest ring worth cutting. A 2D operation's *Passes* has climb
-  or conventional; a profile has no stepover. *Multiple depths*
+  or conventional; a profile has no stepover. A 2D pocket and a profile
+  beside its outline have *Finishing passes*, as contour has. *Multiple depths*
   is ticked to step down in levels, then the stepdown: unticked cuts the bottom
   in one pass. Profiles and pockets start ticked at 2 mm, facing unticked, and
   pocket and adaptive clearing always cut in levels, so cannot be unticked; parallel,
@@ -521,7 +526,7 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   unticked to start, with *Even stepdowns* under it; its *Linking* has the
   *Stay-down level*, *Stay-down clearance* and *Lift height*, and its *Geometry*
   a 2D pocket's outline. *Stock to
-  leave* is ticked to leave any (starting at 0.5 mm), then its
+  leave* is ticked to leave any (starting at 0.5 mm, 0.2 mm in a metal), then its
   wall and floor amounts, negative to cut past the part; the floor follows the
   wall until it is given its own. A drill has none, and a profile on the
   boundary only a floor. Every strategy but drilling, bore, circular and thread,
@@ -889,7 +894,7 @@ what the stock is made of, whose window the chip is held to, *hardwood, as
 the stock does not say* where it does not; in a metal, and only there, the
 power the move asks of the spindle, its torque and that torque's share of
 what the spindle has at its speed where the machine says its power (*1.07
-kW, 1.28 N·m, 43% of the spindle*), and how far it bends the tool at its tip
+kW, 1.26 N·m, 43% of the spindle*), and how far it bends the tool at its tip
 (*0.042 mm at the tip*), or why not: a move cutting with its end alone, not
 straight down, is *not worked out*, and one going straight down bends
 nothing ([jobs.md](jobs.md#what-cutting-a-metal-asks)); the time, *12:40 of 28:06*, on
@@ -1105,8 +1110,9 @@ edited on the right, on tabs:
   for a profile of your own, best kept in the library's folder, where it is
   found from wherever the library is moved; its description, and whether its
   tools sit in holders of their own, as on a tool changer. The System
-  machines post for Masso: a spindle says nothing of the controller of the
-  machine it is on.
+  machines post for Masso, a spindle or a kind of mill saying nothing of the
+  controller of the machine it is on, but for the Langmuir MR-1, sold with
+  one control, which posts `cutcontrol`.
 - *Nose*: what reaches down around a bit held in the spindle's own collet, as
   segments from the nut's face up, each a cylinder or a taper, as a tool's
   holder is; on a tool changer, the spindle's nose and body from the holder's

@@ -45,7 +45,7 @@ was given it. No other path of the computer it ran on is in it.
 | Key | What it is |
 |-----|------------|
 | `format` | The document's own format: `1`. Raised when a key changes meaning or is taken away; a key added is said in the changelog. |
-| `camcraft` | The build of camcraft that wrote it, as its programs' headers name it: its version and the commit it was built from (`0.17.0+a1b2c3d`), with `.dirty` after where tracked files differed from that commit, or the version alone where it was built with no git repository. |
+| `camcraft` | The build of camcraft that wrote it, as its programs' headers name it: its version and the commit it was built from (`0.18.0+a1b2c3d`), with `.dirty` after where tracked files differed from that commit, or the version alone where it was built with no git repository. |
 | `command` | `job`, `post` or `compare`. |
 | `file` | The job file, or for `post` the model, as it was given. |
 | `passed` | Whether nothing stopped the command and every setup asked for passed its checks. A program written with `--force` that failed one did not. |
@@ -132,7 +132,7 @@ What the app's Analyze tab and the checks CC238 to CC246 read
 | Key | What it is |
 |-----|------------|
 | `name` | Its name. |
-| `post` | The post it is written with: a built-in profile's name or a profile file's path, as the job gives it. |
+| `post` | The post it is written with: a built-in profile's name or a profile file's path, as its machine gives it. |
 | `machine` | The machine it is for, which an NC program always names ([decision 0081](decisions/0081-the-post-is-the-machines.md)); `null` for `post`'s. |
 | `setups` | The setups it writes, of those run. |
 | `written` | Whether its files were written. |
@@ -155,9 +155,11 @@ of them `alike`, `camcraft_lower` and `other_lower` with the most of each
 `camcraft job examples/rail-jig.camcraft --json --chips` wrote this, on
 Windows, on twelve threads. `camcraft` names the build that made it:
 `0.17.0+6ae0624`, version 0.17.0 built from that commit, with no changes
-beside it; a build of yours names your own. Its tools do not say how many
+beside it (a build made before 0.18.0, the first release with `--json`); a
+build of yours names your own. Its tools do not say how many
 flutes they have, so each `chips` is `null` and `no_chips` says why; its NC
-program names no machine, so the machine's times are `null` too; and nothing
+program's machine, `router`, does not say how it moves, so the machine's
+times are `null` too; and nothing
 was written for want of `--post` or `--out`. Its figures are not rounded.
 
 <details>

@@ -27,7 +27,9 @@ name of your branch and what has already been decided.
   that is meant to records the golden hashes anew, on Windows and on Linux,
   and says why in its commit.
 - Docs go with the code, in the same branch: a decision record where a
-  decision was made, docs/jobs.md for a key or a check code, CHANGELOG.md's
+  decision was made, docs/jobs.md for a key or a check code,
+  docs/command-line.md for a key of the JSON report or a change to
+  `camcraft picture`, CHANGELOG.md's
   unreleased notes for what a user will notice, PROGRESS.md where a row is now
   wrong.
 - Check with `cargo check` and the tests of the module you changed. Send every

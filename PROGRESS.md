@@ -1,9 +1,9 @@
 # Progress
 
-camcraft 0.17.0, updated 2026-12-06.
+camcraft 0.18.0, updated 2026-12-07.
 
 What camcraft does: each of its 3-axis milling operations, and the settings,
-tools, setups and posts a router job uses; then what comes next, what the
+tools, setups and posts a job on a router or a small mill uses; then what comes next, what the
 simulator cannot check, and the open questions.
 [CHANGELOG.md](CHANGELOG.md) says what each release brought.
 
@@ -16,7 +16,7 @@ simulator cannot check, and the open questions.
 > nothing of how it cuts on a machine. See
 > [What the simulator cannot check](#what-the-simulator-cannot-check).
 
-- **done**: does what it is for, with the settings a 3-axis router job uses.
+- **done**: does what it is for, with the settings a 3-axis job uses.
 - **partial**: works, with what is listed beside it.
 
 *Tested on* a part means a test runs the operation, as a new one starts and in
@@ -35,13 +35,13 @@ of work are [not planned](#not-planned).
 | [Shared settings](#shared-settings)           |   11 |       3 |
 | [Linking and entries](#linking-and-entries)   |    4 |       1 |
 | [Models](#models)                             |    4 |       2 |
-| [Setups and stock](#setups-and-stock)         |    5 |       2 |
+| [Setups and stock](#setups-and-stock)         |    6 |       3 |
 | [Tools](#tools)                               |    9 |       1 |
 | [Simulation and checks](#simulation-and-checks) |  7 |     1 |
 | [Posts and programs](#posts-and-programs)     |    7 |       2 |
 | [App](#app)                                   |    7 |       1 |
 | [Project](#project)                           |    4 |       1 |
-| **All**                                       |   63 |      40 |
+| **All**                                       |   64 |      41 |
 
 ## What is next
 
@@ -190,9 +190,13 @@ Roughly in the order they matter:
    A stock can be a metal, its chips held to the metal's own window, and a
    cut in it says the power and torque it asks of the spindle and how far it
    bends its tool, noting CC251 to CC253 (stages 1 and 3 of
-   [decision 0083](docs/decisions/0083-metals.md), whose plan brings speeds
-   from the material and paths for metal); wood has no power, its one
-   figure too loose to act on.
+   [decision 0083](docs/decisions/0083-metals.md); its stages 2, 5 and 6,
+   the machine's spindle, paths and defaults for metal and one file a tool,
+   are built too); wood has no power, its one figure too loose to act on.
+   Next for metal: stage 4, speeds and feeds worked out from the material,
+   a tool's coating and metal tools in the System library, which is being
+   built; then holes (stage 7) and a held steel job (stage 8). Nothing
+   camcraft writes has cut metal yet.
    Next, what a roughing leaves; power and force from the stock's density;
    a user's own window, from test cuts where a user makes them; and
    pocket clearing's micron-long steps, which the planner takes for corners
@@ -201,34 +205,11 @@ Roughly in the order they matter:
    Masso controller, since 2026-12-01; none yet on a machine with another
    controller, and no canned drilling cycle on any. See
    [What the simulator cannot check](#what-the-simulator-cannot-check).
-9. **Fixtures on the setup**: clamps, screws, vises and jigs as a setup's
-   own, which every move keeps clear of, rather than as surfaces each
-   operation avoids
-   ([decision 0080](docs/decisions/0080-fixtures.md)). Done, every stage:
-   a setup lists its fixtures in the job file, a box, a cylinder or a
-   model, each with a clearance; the job checks them, the setup places
-   them in its frame apart from the part, and a changed fixture puts the
-   setup and its NC programs out of date. CC117 fails a program any move of
-   which brings the tool, its shank, holder or the spindle's nose within a
-   fixture's clearance, or which starts or ends under the tallest's, asked
-   exactly. The moves between cuts keep clear of them: a link goes over a
-   fixture in its way, even above the clearance height, a stay-down link,
-   lead, helix or ramp within a clearance is not made, and each program
-   comes and goes no lower than every fixture's top and clearance. Adaptive
-   clearing, pocket clearing, contour, ramp, flat, 2D pocket and 2D
-   adaptive plan their passes round them, the tool's shank, holder and nose
-   included, and lay no finishing pass along one; every other operation
-   leaves out what of its passes would come within a clearance, asked as
-   CC117 asks it, and drilling, bore, circular, thread, slot, engraving and
-   a chamfer round a hole leave out a feature they cannot cut whole. CC249
-   notes what each fixture made each operation leave. The app lists them
-   on the setup's Parts tab, adds, edits, copies and removes them, places a
-   box or a cylinder by a click on the stock, and draws each solid with its
-   clearance, in the setup and in playback; `camcraft picture` draws them
-   too. `fixtures/jobs/clamped.camcraft` holds a job with a strap clamp, a
-   screw and a vise. A job without fixtures posts as before. Not yet: how
-   high the machine can lift, so a fixture taller than it can clear is
-   found only when run.
+9. **How high a machine can lift.** Fixtures on the setup are done
+   ([decision 0080](docs/decisions/0080-fixtures.md); see
+   [Setups and stock](#setups-and-stock)), but nothing knows a machine's
+   travel, so a fixture taller than the machine can clear is found only
+   when run.
 10. **3D finishing's links past a face avoided**: the pieces a face avoided
    cuts are now plunged onto, and taken the nearest next by Parallel and
    Spiral
@@ -283,7 +264,7 @@ Roughly in the order they matter:
    ([decision 0047](docs/decisions/0047-a-saved-job-keeps-its-meaning.md)):
    what a setting left out stands for when it is worked out from the tool,
    the strategy or another setting (the ramp feed, leads a tenth of the
-   tool), gathered into one place and held as format 1's other defaults are,
+   tool), gathered into one place and held as each format's other defaults are,
    with one description of each setting.
 17. The work offset manager in the toolbar; tool libraries that carry holders;
    tapered ball mills.
@@ -390,9 +371,10 @@ operations.
 | Work zero                              | done        | The model's, a point on the stock or model box, or picked; with an offset. |
 | Work offset                            | done        | Each NC program says the work offset each setup is cut at on its machine ([0075](docs/decisions/0075-nc-programs.md)). |
 | Box stock                              | done        | Around models with margins, or a fixed box placed against them. |
+| Fixtures on the setup                  | done        | A setup lists the clamps, screws, vises and jigs standing on the table, a box, a cylinder or one of the job's models, each with a clearance, in the job file and on the setup's Parts tab, placed by numbers or by a click on the stock and drawn with their clearance. The moves between cuts go over or round them; adaptive clearing, pocket clearing, contour, ramp, flat, a 2D pocket and 2D adaptive plan their passes round them, the shank, holder and spindle nose included; every other operation leaves out what would come within a clearance, or a hole or feature it cannot cut whole, and CC249 notes what was left; CC117 fails a program that comes within one ([0080](docs/decisions/0080-fixtures.md)). Held by `fixtures/jobs/clamped.camcraft`, a strap clamp, a screw and a vise. Not yet: how high the machine can lift. |
 | Sheets that arrange their parts        | partial     | A sheet of a given size that lays its parts out on itself by their true shape seen from above, holes and all, laid again whenever a part, the sheet or a setting changes, never stored; every layout checked exactly. Spacing, border, rotation (none, half turn, quarter turns or a step), the corner packing starts from, the axis it is used up along, the face parts stand on; up to 1000 copies of a part and a grain of its own; parts in other parts' holes; a pick cuts every copy; CC109, CC110 and CC225 ([0031](docs/decisions/0031-arranged-sheets.md)). Parts may stand up to a quarter of the spacing further apart than asked. |
 | Stock material and grain               | done        | A stock's kind of material, its wood from a list of species or its density, and which way its grain runs, in the job (`material`) and on its panel's Material card; the grain drawn on the stock's underside in the view. Every run in the app, and the command line with `--chips`, holds the chips to that kind's chart and notes walls cut against the grain (CC240) ([0061](docs/decisions/0061-what-the-stock-is-made-of.md)). |
-| Metal stock                            | partial     | Steel of four grades, wrought aluminium and brass as a stock's kind; their chips held to a window from published figures for the grade and the tool's material ([0083](docs/decisions/0083-metals.md), stage 1 of 8). The machine's spindle and its checks (stage 2) and one file a tool (stage 6). Each move's power, torque and the bend of its tool from the metal's cutting force (stage 3), in the log, the JSON report, the readout and the Analyze tab: torque over the spindle's (CC251), a bend past camcraft's limit, 0.025 mm roughing or the tolerance finishing, which waits on the owner (CC252), and a surface speed outside the metal's band (CC253) noted. Paths and defaults for metal (stage 5): new operations entering by helix or ramp at the metal's angle, roughing leaving 0.2 mm and conventional where the machine asks, a 0.01 mm tolerance, material left counted from 0.1 mm, a tool that cannot plunge failing a plunge into material (CC120), coolant the metal does not want noted (CC254), and finishing and spring passes on 2D profile and contour. Speeds from the material and holes are the later stages. |
+| Metal stock                            | partial     | Steel of four grades, wrought aluminium and brass as a stock's kind; their chips held to a window from published figures for the grade and the tool's material ([0083](docs/decisions/0083-metals.md), stage 1 of its stages 0 to 8). The machine's spindle and its checks (stage 2) and one file a tool (stage 6). Each move's power, torque and the bend of its tool from the metal's cutting force (stage 3), in the log, the JSON report, the readout and the Analyze tab: torque over the spindle's (CC251), a bend past camcraft's limit, 0.025 mm roughing or the tolerance finishing, which waits on the owner (CC252), and a surface speed outside the metal's band (CC253) noted. Paths and defaults for metal (stage 5): new operations entering by helix or ramp at the metal's angle, roughing leaving 0.2 mm and conventional where the machine asks, a 0.01 mm tolerance, material left counted from 0.1 mm, a tool that cannot plunge failing a plunge into material (CC120), coolant the metal does not want noted (CC254), and finishing and spring passes on 2D profile and contour. Stage 4, speeds and feeds worked out from the material, is being built; holes (stage 7) and a held steel job (stage 8) are not started. Nothing camcraft writes has cut metal yet. |
 | Orientation                            | partial     | The 24 square ways a part sits. |
 
 ## Tools
@@ -408,7 +390,7 @@ operations.
 | Tool library, in folders, with undo     | done        | Kept in a folder chosen in Settings, which several computers can share; never written over a file changed since it was read. A job's copy of a library tool follows it in the app, every field, by an id the two share; a job made before ids is linked by name as it opens ([0077](docs/decisions/0077-jobs-follow-their-libraries.md)). |
 | Tool libraries imported from CSV        | done        | As tool makers publish them. |
 | Thread mills                            | partial     | Single-profile: a tooth of its profile angle one pitch tall on a neck as narrow as its root; imported from a library's CSV with its pitch and profile. |
-| Machines of one's own                   | done        | A machine library beside the tool library, the built-in spindles as its read-only System machines, each machine its post, nose and motion, edited there only; an NC program puts the one it is cut on into the job, whose copy follows it ([0055](docs/decisions/0055-a-library-of-machines.md), [0075](docs/decisions/0075-nc-programs.md), [0077](docs/decisions/0077-jobs-follow-their-libraries.md)). A machine may give the fastest feed a program asks of it ([0070](docs/decisions/0070-feed-from-the-cut.md)), edited on its Motion tab. A machine may say what its spindle does, its slowest and fastest speed, its power and the speed it has all of it from, whether it reverses, the coolant it has and whether it roughs conventional, edited on its Spindle tab: a speed outside its range fails (CC118), a tool turning counter-clockwise on a spindle that cannot reverse fails (CC119), coolant it lacks is noted (CC250); a cut in a metal asking more torque than it has is noted (CC251). The System machines have the Langmuir MR-1 gantry mill with its maker's figures, and a benchtop mill and a machining centre to start from. Nothing reads `rough_conventional` yet. |
+| Machines of one's own                   | done        | A machine library beside the tool library, the built-in spindles as its read-only System machines, each machine its post, nose and motion, edited there only; an NC program puts the one it is cut on into the job, whose copy follows it ([0055](docs/decisions/0055-a-library-of-machines.md), [0075](docs/decisions/0075-nc-programs.md), [0077](docs/decisions/0077-jobs-follow-their-libraries.md)). A machine may give the fastest feed a program asks of it ([0070](docs/decisions/0070-feed-from-the-cut.md)), edited on its Motion tab. A machine may say what its spindle does, its slowest and fastest speed, its power and the speed it has all of it from, whether it reverses, the coolant it has and whether it roughs conventional, edited on its Spindle tab: a speed outside its range fails (CC118), a tool turning counter-clockwise on a spindle that cannot reverse fails (CC119), coolant it lacks is noted (CC250); a cut in a metal asking more torque than it has is noted (CC251). The System machines have the Langmuir MR-1 gantry mill with its maker's figures, and a benchtop mill and a machining centre to start from. |
 
 ## Simulation and checks
 
@@ -416,8 +398,8 @@ operations.
 |------------------------------------------|-------------|-------|
 | Material removal                         | done        | Every program simulated against the stock ([simulation.md](docs/simulation.md)). |
 | Gouge check                              | done        | Nothing is posted that cuts into the part: CC112 asks whether the cutter, shrunk by the tolerance, keeps out of the part itself along every move it feeds on, exactly, triangle by triangle, with no grid and nothing sampled, at any stock size; chamfers and threads cut into it as the job declares them; and what lays moves on the part asks the same question as it lays them ([0045](docs/decisions/0045-a-gouge-check-on-the-part-itself.md)). CC107, the material on its grid, is a second opinion ([simulation.md](docs/simulation.md#what-each-check-can-see)). The note of material left over (CC206) is read across as CC107 is, so the top of a steep wall is not counted as material left on its face (2026-12-03). |
-| Rapid, plunge and feed checks            | done        | CC101 to CC106, among the failures, which run CC101 to CC112; the warnings and notes run CC201 to CC246, and CC299 ([jobs.md](docs/jobs.md#checks)). CC111 fails a program inside an avoided face's clearance. |
-| Shank, holder and spindle nose check     | done        | CC108. |
+| Rapid, plunge and feed checks            | done        | CC101 to CC106, among the failures, which run CC101 to CC120; the warnings and notes run CC201 to CC254, and CC299 ([jobs.md](docs/jobs.md#checks)). CC111 fails a program inside an avoided face's clearance. |
+| Shank, holder and spindle nose check     | done        | CC108; against a setup's fixtures, each kept its clearance away, CC117. |
 | Playback                                 | done        | Move by move, with the cut stock and the whole tool; what the tool does under the playhead, on the panel's Info tab beside the selection's Properties, the path coloured by its chip, the speed reached or the depth of cut, and what the checks found marked on it ([0056](docs/decisions/0056-what-the-tool-did-in-the-app.md)). |
 | Cut stock while setting up               | done        | |
 | Machining time                           | done        | On the machine the setup is generated for, an NC program's, as its planner would move it, where the job says how it moves; otherwise length over feed, rapids at an assumed 5000 mm/min ([0053](docs/decisions/0053-how-a-machine-moves.md), [0075](docs/decisions/0075-nc-programs.md)). The app edits how a machine moves in the machine library ([0077](docs/decisions/0077-jobs-follow-their-libraries.md)). |
@@ -455,8 +437,8 @@ operations.
 | Feature                                  | Status      | Notes |
 |------------------------------------------|-------------|-------|
 | Windows and Linux builds                 | done        | On [Releases](https://github.com/dan335/camcraft/releases), no installer. |
-| The same programs on any core count      | done        | A run works on the threads it is given; the determinism gate's tests each work on one thread and on eight and hold that they did, and golden tests hold the rail jig's, the sheet's, an `ops_3d` job's, `fixtures/jobs/passes.camcraft`'s, a made-up dish's 3D spiral's (`fixtures/jobs/dish.camcraft`), the lego brick cut from both sides (`fixtures/jobs/two-sides.camcraft`) and the basic operations' block held by fixtures (`fixtures/jobs/clamped.camcraft`) whole programs to their SHA-256 both ways. Windows and Linux are recorded each on their own, their maths libraries rounding differently in the last bit; `scripts/golden-linux.ps1` runs Linux's in WSL ([0043](docs/decisions/0043-same-programs-on-any-core-count.md); the passes job, for tabs, corner feeds, the trims and ordering, [0046](docs/decisions/0046-passes-that-know-what-they-are.md)). |
-| A saved job keeps its meaning            | partial     | A file means its format's defaults where it leaves a setting out: format 1's are recorded, every setting of every strategy, and a test holds the code to them; an older format is read a step at a time, a newer one refused naming both; a saved job says which camcraft wrote it. |
+| The same programs on any core count      | done        | A run works on the threads it is given; the determinism gate's tests each work on one thread and on eight and hold that they did, and golden tests hold the rail jig's, the sheet's, an `ops_3d` job's, `fixtures/jobs/passes.camcraft`'s, a made-up dish's 3D spiral's (`fixtures/jobs/dish.camcraft`), the grain finish's (`fixtures/jobs/grain.camcraft`), slot clearing's (`fixtures/jobs/slotted.camcraft`), the lego brick cut from both sides (`fixtures/jobs/two-sides.camcraft`) and the basic operations' block held by fixtures (`fixtures/jobs/clamped.camcraft`) whole programs to their SHA-256 both ways. Windows and Linux are recorded each on their own, their maths libraries rounding differently in the last bit; `scripts/golden-linux.ps1` runs Linux's in WSL ([0043](docs/decisions/0043-same-programs-on-any-core-count.md); the passes job, for tabs, corner feeds, the trims and ordering, [0046](docs/decisions/0046-passes-that-know-what-they-are.md)). |
+| A saved job keeps its meaning            | partial     | A file means its format's defaults where it leaves a setting out: each format's, 1 to 3, are recorded, every setting of every strategy, and a test holds the code to the newest; an older format is read a step at a time, a newer one refused naming both; a saved job says which camcraft wrote it. |
 | The command line for programs and agents | done        | `--json` on `job`, `post` and `compare`: what was found as one JSON document on standard output, every check, operation, NC program and error, built from typed structs in the session, its keys held by a test; `camcraft picture`: a setup drawn as a PNG in software, with no window and no graphics card, the material coloured as the verifier judges it, the paths by what each move does, from above, a side, the corner or underneath, the same bytes on one thread as on eight ([0082](docs/decisions/0082-results-as-data-and-pictures-without-a-window.md), [docs/command-line.md](docs/command-line.md)). |
 | An everyday run and a full run           | done        | `scripts/check.sh` leaves to the full run (`--all`, `scripts/check.ps1`) the tests that take ten seconds or more on their own, ignored as slow, the golden ones among them; the full run runs every ignored test but `scripts/by-hand.txt`'s measurements, and its determinism gate reads the test gate's results rather than building every crate again to run its tests a second time. The full run also runs the examples in the API documentation. For a change to camcraft-core the everyday run took 375 to 477 s, from 1,205 to 1,221 s ([0068](docs/decisions/0068-an-everyday-run-and-a-full-run.md)). |
 

@@ -8,7 +8,9 @@ Windows machine with WSL's Ubuntu (glibc 2.39). macOS builds from source.
    "Version" line and the tags in its *Using the engine* example, and add the release to `CHANGELOG.md`. Bring
    `PROGRESS.md` up to date: its version and date, each row the release
    changed, and the summary's counts. Commit as "Release X.Y.Z".
-2. **Gates.** `scripts/check.sh` (or `.\scripts\check.ps1`), all green.
+2. **Gates.** The full run, `bash scripts/check.sh --all` (or
+   `.\scripts\check.ps1`), all green, and Linux's held programs
+   (`.\scripts\golden-linux.ps1` from Windows).
 3. **Licences.** With [cargo-about](https://github.com/EmbarkStudios/cargo-about)
    (`cargo install --locked cargo-about --features cli`), from the repository's
    root, once for each platform's target:

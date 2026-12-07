@@ -6,28 +6,26 @@ the same notes at more length.
 
 ## Unreleased
 
-- **What the app makes in a metal stock starts as the metal wants.** A new
-  operation enters by helix, or by ramp where it has no helix, no steeper
-  than the metal's ramp angle; roughing leaves 0.2 mm, and cuts conventional
-  where the machine says to rough so (facing too); a new job of metal, or a
-  stock made a metal before the job has operations, takes a tolerance of
-  0.01 mm. The app says where a default is the metal's, and writes each into
-  the job, so a file means what it says whatever its stock. Material left
-  (CC206) is counted in a metal from 0.1 mm, or two simulation cells where
-  they are coarser, rather than 1 mm.
-- **A tool can say it does not cut at its centre** (*Centre cutting* in the
-  tool editor, `centre_cutting = false`), and a run that takes it straight
-  down into material fails (CC120), saying where, how deep and to enter by
-  helix or ramp. Into air or a hole cut before is fine.
-- **Finishing passes on contour finishing**, as a 2D pocket has: passes a
-  stepover apart stepping in to the walls at each level, the last at the
-  finishing feed, and cut twice for a spring pass where asked. Off unless
-  asked for. The 2D profile has them too, for when it is offered.
-- **Coolant the metal does not want is noted** (CC254): flood or mist on a
-  carbide tool in steel, aluminium cut dry, each with the reason. The
-  program runs as written. None of this changes a program a job already
-  makes.
+## 0.18.0 — 2026-12-07
 
+Cutting metal begins: a stock can be steel, aluminium or brass, a machine
+says what its spindle can do, and a cut in a metal is measured against both.
+It is a first part, not the whole: speeds and feeds are not yet worked out
+from the material, so a tool's speed is still the one it is given, and the
+new post has not been run on its machine. Fixtures, the post on the machine,
+and results as JSON are the rest of the release.
+
+- **A stock can be a metal.** A stock's material may be `steel`,
+  `aluminium` (wrought) or `brass`, and a steel a `grade`: `mild`,
+  `alloy-annealed`, `alloy-pre-hardened` or `tool-annealed`, mild where not
+  said. A metal takes no species, density or grain. Its chips are held to a
+  window of its own, for its grade and for what the tool is made of (carbide
+  where the tool does not say), from published figures gathered in decision
+  0083; the chips line, CC238 and CC239 say a metal and a tool in their own
+  words, and say what was taken where the stock or the tool does not say.
+  The Material card lists the kinds under wood, boards, plastics and metals,
+  with a Grade row for a steel. Speeds and feeds worked out from the
+  material, and holes in metal, come later. No program changes.
 - **A machine can say what its spindle does.** In the machine library, a
   new *Spindle* tab gives its slowest and fastest speed, its power and the
   speed from which it has all of it (with the torque they give), whether it
@@ -47,8 +45,8 @@ the same notes at more length.
 - **Three mills among the System machines.** The Langmuir MR-1, a small
   gantry mill for steel, with its maker's figures: 0 to 8 000 rev/min,
   2.5 kW, no reverse, flood coolant, ER20, posting for its own control
-  (`cutcontrol`). And a benchtop mill and a
-  machining centre, starting points to put your own machine's figures into.
+  (`cutcontrol`). And a benchtop mill and a machining centre, starting
+  points to put your own machine's figures into.
   Each starts a machine's Spindle tab too (**Start from…**).
 - **A cut in a metal says what it asks of the spindle and the tool.** For
   each move, the power and torque it asks, from the metal's cutting force
@@ -65,19 +63,27 @@ the same notes at more length.
   outside what the metal wants, with the speeds that are inside it (CC253).
   A job in wood, a board or a plastic is given none of this and reads as
   before. No program changes.
-- **A stock can be a metal.** A stock's material may be `steel`,
-  `aluminium` (wrought) or `brass`, and a steel a `grade`: `mild`,
-  `alloy-annealed`, `alloy-pre-hardened` or `tool-annealed`, mild where not
-  said. A metal takes no species, density or grain. Its chips are held to a
-  window of its own, for its grade and for what the tool is made of (carbide
-  where the tool does not say), from published figures gathered in decision
-  0083; the chips line, CC238 and CC239 say a metal and a tool in their own
-  words, and say what was taken where the stock or the tool does not say.
-  The Material card lists the kinds under wood, boards, plastics and metals,
-  with a Grade row for a steel. This is the first of the plan's stages: the
-  speeds, the machine's spindle, power and the paths for metal come later.
-  No program changes.
-
+- **What the app makes in a metal stock starts as the metal wants.** A new
+  operation enters by helix, or by ramp where it has no helix, no steeper
+  than the metal's ramp angle; roughing leaves 0.2 mm, and cuts conventional
+  where the machine says to rough so (facing too); a new job of metal, or a
+  stock made a metal before the job has operations, takes a tolerance of
+  0.01 mm. The app says where a default is the metal's, and writes each into
+  the job, so a file means what it says whatever its stock. Material left
+  (CC206) is counted in a metal from 0.1 mm, or two simulation cells where
+  they are coarser, rather than 1 mm.
+- **A tool can say it does not cut at its centre** (*Centre cutting* in the
+  tool editor, `centre_cutting = false`), and a run that takes it straight
+  down into material fails (CC120), saying where, how deep and to enter by
+  helix or ramp. Into air or a hole cut before is fine.
+- **Coolant the metal does not want is noted** (CC254): flood or mist on a
+  carbide tool in steel, aluminium cut dry, each with the reason. The
+  program runs as written. None of this changes a program a job already
+  makes.
+- **Finishing passes on contour finishing**, as a 2D pocket has: passes a
+  stepover apart stepping in to the walls at each level, the last at the
+  finishing feed, and cut twice for a spring pass where asked. Off unless
+  asked for. The 2D profile has them too, for when it is offered.
 - **One file for each tool.** An NC program's *Programs* can be *One for
   each tool* (`files = "per-tool"` in the job file): a file for each run of
   operations, one after another in the setup, that cut with one tool, named
@@ -108,7 +114,7 @@ the same notes at more length.
   Then three cards: *Machine*, the machine and its post processor, shown
   read-only and named so, with where the machine stands against the machine
   library; *Files*, the folder, cut in the middle where it is long, one
-  program for each setup or each operation, the names of the files Post
+  program for each setup, each operation or each tool, the names of the files Post
   writes, and posting automatically; and *Setups*, each setup ticked or not,
   its operations listed only where not all are written. The dot beside an NC
   program in the tree says its state in the panel's words. A long machine name,
@@ -208,7 +214,8 @@ the same notes at more length.
   programs on one machine posted differently; every program posts byte for
   byte as before, and one recorded as posted stays green, but for one put on
   a copy of its machine, which goes amber once. Machines in the machine
-  library from before post for Masso, as do the System machines. A machine
+  library from before post for Masso, as do the System machines, but for the
+  MR-1, which posts for its own control. A machine
   library or job file with `post` on a machine cannot be read by 0.17.0 or
   earlier, which refuse a key they do not know. No program changes.
   ([decision 0081](docs/decisions/0081-the-post-is-the-machines.md))

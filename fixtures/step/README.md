@@ -7,6 +7,7 @@ Chosen to span what the importer actually has to survive, not what's convenient.
 |---|---|---|---|---|---|
 | `hinge_jig.step` | inch | 39 | planar | 25.4×31.8×33.3 | smallest sane case |
 | `lego_4x2_01.step` | inch | 76 | plane, cone | 100.6×49.8×38.1 | cylinders and fillets |
+| `lego_3_pins.step` | inch | 234 | plane, cylinder, cone | 129.5×164.1×47.6 | a larger part of the same kinds of face; read by the importer's sweep of this folder and counted in decision 0044's table of shapes, used by no job |
 | `door_handle_guide.step` | inch | 89 | plane, cone | 57.1×215.9×33.0 | a real router jig |
 | `rail_guide.step` | inch | 134 | plane, cone | 237.0×40.6×12.7 | many faces, all analytic |
 | `sled_base.step` | inch | 387 | plane, cone, **6 B-spline** | 237.0×227.0×76.2 | largest; mixed analytic + NURBS |
@@ -17,7 +18,7 @@ Chosen to span what the importer actually has to survive, not what's convenient.
 | `ops_block.step` | cm | 21 | plane, cylinder | 100.0×70.0×20.0 | camcraft's basic operations (facing, 2D profile, 2D pocket, drilling): a block with a pocket with R6 corners, a round pocket and two blind holes. In centimetres |
 | `ops_2d.step` | cm | 51 | plane, cylinder, cone | 140.0×100.0×20.0 | camcraft's 2D operations (bore, circular, slot, trace, 2D adaptive, 2D chamfer): a block centred on the origin with a through hole 16 across, a blind hole 14 across, a round pocket 30 across, two slots, two V grooves, a pocket with an island, an open notch and a chamfered rim. ogeom gives it four triangles whose corners coincide, one at the point of each V groove's end (gilbertorconde/ogeom-rs#982), which the weld drops. In centimetres |
 | `ops_engrave.step` | cm | 22 | plane | 80.0×50.0×10.0 | camcraft's engraving: a plate with a triangle, an L 4 mm wide and a rectangle sunk 3 mm into its top, deeper than the V goes, engraved all three together and each alone. In centimetres |
-| `ops_3d.step` | cm | 19 | plane, cylinder, sphere, torus | 60.0×40.0×20.0 | camcraft's 3D finishing (parallel, scallop, spiral, contour, flat, ramp, pencil, project and morph, with and without surface groups): a block with a pocket whose -X wall is drafted 15°, one corner R5 and three sharp, its floor's edges R4, a dome on its floor and its top edge at +X rounded R8. Pencil runs on it with a 12 mm and a 6 mm ball; project along the dome's foot, the floor's edge and the round's lower edge; morph between the dome's foot and the floor's edge and between the round's two edges. ogeom gives it one triangle whose corners coincide, which the weld drops. In centimetres |
+| `ops_3d.step` | cm | 19 | plane, cylinder, sphere, torus | 60.0×40.0×20.0 | camcraft's 3D finishing (parallel, scallop, 3D spiral, spiral, contour, flat, ramp, pencil, project and morph, with and without surface groups): a block with a pocket whose -X wall is drafted 15°, one corner R5 and three sharp, its floor's edges R4, a dome on its floor and its top edge at +X rounded R8. Pencil runs on it with a 12 mm and a 6 mm ball; project along the dome's foot, the floor's edge and the round's lower edge; morph between the dome's foot and the floor's edge and between the round's two edges. ogeom gives it one triangle whose corners coincide, which the weld drops. In centimetres |
 
 Sizes are the extent of each file's own B-rep vertices, read straight from the text,
 and `crates/camcraft-import/tests/step_fixtures.rs` holds the importer to them. An
@@ -27,7 +28,7 @@ read 242 mm deep instead of 40.6.
 
 ## Two things this set is designed to catch
 
-**Units.** Of the six shop parts, five are in inches (`CONVERSION_BASED_UNIT('inch')`). An importer
+**Units.** Of the seven shop parts, six are in inches (`CONVERSION_BASED_UNIT('inch')`). An importer
 that ignores the STEP unit context produces geometry 25.4x too small and a program
 that will happily drive a cutter through the spoilboard. `bowl_01` is in mm
 specifically so a hardcoded inch conversion fails just as loudly as a missing one.

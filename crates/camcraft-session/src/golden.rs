@@ -1,9 +1,10 @@
 //! Whole programs held byte for byte.
 //!
-//! Eight jobs, the two examples, `fixtures/jobs/ops-3d.camcraft`,
+//! Nine jobs, the two examples, `fixtures/jobs/ops-3d.camcraft`,
 //! `fixtures/jobs/passes.camcraft`, `fixtures/jobs/dish.camcraft`,
-//! `fixtures/jobs/grain.camcraft`, `fixtures/jobs/slotted.camcraft` and
-//! `fixtures/jobs/two-sides.camcraft`, are each loaded, run, checked and
+//! `fixtures/jobs/grain.camcraft`, `fixtures/jobs/slotted.camcraft`,
+//! `fixtures/jobs/two-sides.camcraft` and `fixtures/jobs/clamped.camcraft`,
+//! are each loaded, run, checked and
 //! posted as `camcraft job --out` posts them, each setup after those it
 //! starts from ([`run_setups`]), once on
 //! one thread and once on eight ([`Threads`]). The two must post the same

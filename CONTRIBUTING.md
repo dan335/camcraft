@@ -1,6 +1,6 @@
 # Contributing to camcraft
 
-camcraft turns a model into G-code for a 3-axis router, and that G-code drives a
+camcraft turns a model into G-code for a 3-axis router or mill, and that G-code drives a
 machine that can destroy a part, a cutter or itself. A change is welcome when it
 keeps to the rules on this page.
 
