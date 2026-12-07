@@ -1761,6 +1761,7 @@ fn machine_library() {
         &[
             ("machines_edit", None),
             ("machines_edit_nose", Some("Nose")),
+            ("machines_edit_spindle", Some("Spindle")),
             ("machines_edit_motion", Some("Motion")),
         ],
     );
@@ -1781,6 +1782,37 @@ fn machine_library() {
     // A tool changer's body, drawn standing on a bit's holder.
     manager.system_for_snapshot("4 HP ISO30 ATC spindle");
     let mut manager = shoot_tabs(manager, &[("machines_system_atc_nose", Some("Nose"))]);
+
+    // A mill with its maker's figures: its spindle, its torque from them,
+    // and its fastest feed beside a motion it does not say.
+    manager.system_for_snapshot("Langmuir MR-1");
+    let mut manager = shoot_tabs(
+        manager,
+        &[
+            ("machines_system_spindle", Some("Spindle")),
+            ("machines_system_mill_motion", Some("Motion")),
+        ],
+    );
+
+    // The spindles to start from: the System mills.
+    manager.show_for_snapshot("my router", Machine::default());
+    let mut h = machine_window(manager, egui::vec2(1080.0, 720.0));
+    h.get_by_label("Spindle").click();
+    h.run_steps(3);
+    h.get_by_label("Start from…").click();
+    h.run_steps(3);
+    shoot(&mut h, "machines_spindle_start_from");
+    // The menu's, drawn over the list, which names it too.
+    h.get_all_by_label("benchtop mill").last().unwrap().click();
+    h.run_steps(3);
+    shoot(&mut h, "machines_spindle_started");
+    let mut manager = h.into_state();
+    let started = &manager.library_for_snapshot()["my router"];
+    assert_eq!(
+        (started.min_rpm, started.max_rpm, started.rough_conventional),
+        (Some(80), Some(5000), true),
+        "started from the benchtop mill's figures"
+    );
 
     // The noses to start from, grouped: collet spindles, then tool changers.
     manager.show_for_snapshot("my router", Machine::default());
