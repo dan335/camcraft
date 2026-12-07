@@ -81,6 +81,40 @@ fn an_unchanged_job_keeps_its_fingerprint() {
     let _ = std::fs::remove_dir_all(&moved);
 }
 
+/// What a tool says that decides no move leaves the fingerprint as it was: its
+/// coating, and what each preset is for. So the System library's presets
+/// coming to say their materials put no posted program out of date. A
+/// preset's feed, which was always in it, still does.
+#[test]
+fn what_a_preset_is_for_does_not_decide_the_fingerprint() {
+    use camcraft_core::job::{Coating, Grade, MaterialKind, Preset};
+    let dir = scratch("preset-for");
+    let mut job = job_in(&dir);
+    let name = job.setups[0].operations[0].tool.clone().unwrap();
+    let preset: Preset = toml::from_str(
+        "name = \"Hardwood\"
+feed = 1500.0
+",
+    )
+    .unwrap();
+    job.tools.get_mut(&name).unwrap().presets = vec![preset];
+    let first = of(&job, &dir);
+
+    let mut said = job.clone();
+    let tool = said.tools.get_mut(&name).unwrap();
+    tool.coating = Some(Coating::Tin);
+    tool.presets[0].material = Some(MaterialKind::Steel);
+    tool.presets[0].grade = Some(Grade::Mild);
+    tool.presets[0].worked_out = true;
+    tool.presets[0].ramp_angle = Some(2.0);
+    assert_eq!(of(&said, &dir), first);
+
+    let mut faster = job.clone();
+    faster.tools.get_mut(&name).unwrap().presets[0].feed = Some(1600.0);
+    assert_ne!(of(&faster, &dir), first);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// An operation the NC program writes, changed, changes the fingerprint; so
 /// does one before it, which cuts the material it cuts, and its tool. One
 /// after the last it writes, which changes nothing it writes, does not.

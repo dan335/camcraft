@@ -22,7 +22,9 @@
 //!   date, a box by its size. Which
 //!   library tool or machine each is (its `id`) decides nothing written and
 //!   is left out, so a job merely linked to its libraries is as it was
-//!   posted. A file's
+//!   posted; so are a tool's coating and what each of its presets is for
+//!   ([`ToolSpec::as_cut`]), so a library that comes to say them puts no
+//!   program out of date. A file's
 //!   content is the SHA-256 of its bytes ([`content_of`]); a model's is taken
 //!   from the bytes read when it was loaded ([`crate::Model::content`]), so
 //!   what is recorded is of what the programs were made from, and a front end
@@ -250,7 +252,7 @@ fn what_it_uses<'a>(
         .iter()
         .filter_map(|op| op.tool.as_deref())
         .filter_map(|t| job.tools.get_key_value(t))
-        .map(|(name, spec)| (name.as_str(), spec.without_id()))
+        .map(|(name, spec)| (name.as_str(), spec.as_cut()))
         .collect();
     let stocks = setup.stocks.iter().filter_map(|s| job.stock(s)).collect();
     let models = job

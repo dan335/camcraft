@@ -106,7 +106,7 @@ impl SetupInputs {
             .iter()
             .filter_map(|op| {
                 let name = op.tool.as_ref()?;
-                Some((name.clone(), job.tools.get(name)?.without_id()))
+                Some((name.clone(), job.tools.get(name)?.as_cut()))
             })
             .collect();
         let stocks = setup

@@ -535,13 +535,28 @@ impl ToolSpec {
         mine == *other
     }
 
-    /// It, saying nothing of which library tool it is: as what is cut and
-    /// posted with it reads it.
-    pub fn without_id(&self) -> Self {
-        Self {
-            id: None,
-            ..self.clone()
+    /// It as what is cut and posted with it reads it: saying nothing of which
+    /// library tool it is, of its coating, or of what each preset is for (its
+    /// material, grade and ramp angle, and whether camcraft worked it out),
+    /// none of which decides a move. So a job is not made out of date by a
+    /// library that comes to say them, as the System library did of its
+    /// presets' materials ([decision 0083]). A preset's speeds, feeds and
+    /// depths decide no move either, a new operation only starting from
+    /// them, but they stay: leaving them out would make every program posted
+    /// before read as out of date.
+    ///
+    /// [decision 0083]: ../../../../docs/decisions/0083-metals.md
+    pub fn as_cut(&self) -> Self {
+        let mut it = self.clone();
+        it.id = None;
+        it.coating = None;
+        for preset in &mut it.presets {
+            preset.material = None;
+            preset.grade = None;
+            preset.worked_out = false;
+            preset.ramp_angle = None;
         }
+        it
     }
 
     /// The radius of its corner, an expression's `tool_cornerRadius`: a ball's is

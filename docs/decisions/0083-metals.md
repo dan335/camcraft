@@ -973,6 +973,20 @@ job with the System library's bits a new operation in hardwood takes the
 are recorded again for the keys added (`coating`, a preset's `material`,
 `grade`, `worked_out` and `ramp_angle`), all left out by default.
 
+### What a program's fingerprint leaves out
+
+A job whose tool follows a System library bit takes the bit's presets with
+their materials the next time it follows. An NC program's fingerprint covers
+the tools its operations name, presets and all, so every program posted on
+such a bit would have read as out of date once, though not a byte of it
+changed. What a preset is for (its material, grade and ramp angle, and
+whether camcraft worked it out) and a tool's coating decide no move, so the
+fingerprint, and the app's own record of what a setup was generated from,
+leave them out, as they leave out which library tool a tool is
+(`ToolSpec::as_cut`). A preset's speeds, feeds and depths decide no move
+either, but they were always in the fingerprint and stay: taking them out
+would put every posted program out of date, which is what this avoids.
+
 ## What is not done
 
 - Stages 7 and 8.
@@ -983,10 +997,6 @@ are recorded again for the keys added (`coating`, a preset's `material`,
   first-hand cut; none has been cut. Its depth is of a full-width cut;
   adaptive's own width at that depth is decision 0064's.
 - A plywood stock takes no *MDF / plywood* preset: a preset says one kind.
-- A job whose tool follows a System library bit takes the bit's presets
-  with their materials at its next follow; the NC program's fingerprint
-  covers a tool's presets, so a program written before shows as not
-  current once (not tried).
 - A finishing pass on a held job: profile's and contour's are tested on
   shapes, and contour's was looked at once rendered, not cut.
 - A profile with finishing passes on the line (`side = "on"`) has none: it
