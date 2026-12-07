@@ -6,8 +6,8 @@ use std::ops::RangeInclusive;
 use camcraft_core::job::{
     Compensation, ContourOrder, CutDirection, Depths, FaceDirection, FeedOptimization, Finishing,
     HolderClearance, HolderMode, Leave, Links, Operation, PassOrder, Passes, ProjectDirection,
-    RadialDirection, SpindleDirection, StockToLeave, StrategySpec, TabShape, Tabs, ThreadHand,
-    Uses,
+    RadialDirection, SpindleDirection, StandIn, StockToLeave, StrategySpec, TabShape, Tabs,
+    ThreadHand, Uses,
 };
 use eframe::egui;
 
@@ -26,7 +26,7 @@ pub(super) fn passes(
     m: Measure,
     op: &mut Operation,
     d: &mut Defaults<Operation>,
-    (least, diameter, spindle): (StockToLeave, Option<f64>, SpindleDirection),
+    (least, diameter, spindle, stand_in): (StockToLeave, Option<f64>, SpindleDirection, StandIn),
 ) {
     let uses = op.strategy.uses();
     form(ui, "passes", |ui| {
@@ -35,7 +35,7 @@ pub(super) fn passes(
     });
     if uses.depths != Depths::None {
         widgets::section(ui, "Multiple depths");
-        multiple_depths(ui, d, m, op);
+        multiple_depths(ui, d, m, op, stand_in);
     }
     if uses.stock_to_leave != Leave::None {
         widgets::section(ui, "Stock to leave");
@@ -975,7 +975,13 @@ pub(super) fn starting_stepdown(op: &Operation) -> f64 {
 /// Multiple depths, on the Passes tab: ticked to cut in levels,
 /// then the deepest each may be. Unticked is the bottom in one pass. A strategy
 /// that always cuts in levels, as roughing does, cannot be unticked.
-fn multiple_depths(ui: &mut egui::Ui, d: &mut Defaults<Operation>, m: Measure, op: &mut Operation) {
+fn multiple_depths(
+    ui: &mut egui::Ui,
+    d: &mut Defaults<Operation>,
+    m: Measure,
+    op: &mut Operation,
+    stand_in: StandIn,
+) {
     let required = op.strategy.uses().depths == Depths::Required;
     let mut on = op.passes.stepdown.is_some();
     let r = ui
@@ -1003,7 +1009,7 @@ fn multiple_depths(ui: &mut egui::Ui, d: &mut Defaults<Operation>, m: Measure, o
         // it would put them back.
         let worked_out = op
             .strategy
-            .default_expressions()
+            .default_expressions(stand_in)
             .into_iter()
             .find(|(setting, _)| *setting == "passes.stepdown");
         match worked_out.filter(|_| on) {
@@ -1616,7 +1622,7 @@ mod field_tests {
         let mut h = Harness::new_ui_state(
             move |ui, op: &mut Operation| {
                 let mut d = Defaults::of(&*op, &def);
-                multiple_depths(ui, &mut d, Measure::Metric, op);
+                multiple_depths(ui, &mut d, Measure::Metric, op, StandIn::WOOD);
                 d.apply(op);
             },
             op,

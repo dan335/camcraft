@@ -1899,14 +1899,8 @@ fn profiles_and_pockets_read_and_write_back() {
     };
     let deep = Preset {
         name: "Deep".into(),
-        comment: String::new(),
-        rpm: None,
-        feed: None,
-        plunge_feed: None,
-        ramp_feed: None,
         stepdown: Some(3.0),
-        stepover: None,
-        stock_to_leave: None,
+        ..Preset::default()
     };
     // Straight to the bottom stays so; multiple depths take the preset's.
     op.apply_preset(&deep);
@@ -2392,13 +2386,13 @@ fn bore_and_circular_read_and_write_back() {
     // Their stepover, half the tool, and straight leads a twentieth of it,
     // follow the tool.
     for s in [bore, circular] {
-        let e = s.default_expressions();
+        let e = s.default_expressions(StandIn::WOOD);
         assert!(
-            e.contains(&("passes.stepover", "tool_diameter * 0.5")),
+            e.contains(&("passes.stepover", "tool_diameter * 0.5".to_string())),
             "{e:?}"
         );
         assert!(
-            e.contains(&("linking.leads.straight", "tool_diameter * 0.05")),
+            e.contains(&("linking.leads.straight", "tool_diameter * 0.05".to_string())),
             "{e:?}"
         );
         let mut op = Operation::new("round", s);
@@ -3187,8 +3181,8 @@ slope_to = 80.0
     assert_eq!(uses.links, Links::OverPart);
     let parallel = StrategySpec::named("parallel").unwrap();
     assert!(
-        spec.default_expressions()
-            .contains(&parallel.default_expressions()[0])
+        spec.default_expressions(StandIn::WOOD)
+            .contains(&parallel.default_expressions(StandIn::WOOD)[0])
     );
     let fresh = Operation::fresh("m", spec, (None, None, None));
     assert_eq!(fresh.boundary.kind, Boundary::Silhouette);
@@ -4029,10 +4023,10 @@ fn a_fine_stepdown_is_checked_and_kept() {
 fn default_stepover(op: &Operation, tool: &ToolSpec, tolerance: f64) -> Option<f64> {
     let (_, text) = op
         .strategy
-        .default_expressions()
+        .default_expressions(StandIn::WOOD)
         .into_iter()
         .find(|(setting, _)| *setting == "passes.stepover")?;
-    crate::job::expr::evaluate(text, &|n| op.expression_value(n, Some(tool), tolerance)).ok()
+    crate::job::expr::evaluate(&text, &|n| op.expression_value(n, Some(tool), tolerance)).ok()
 }
 
 /// A setup is cut on one of the job's machines, by name, as the docs write

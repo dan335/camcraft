@@ -199,3 +199,175 @@ fn a_stock_made_a_metal_takes_a_metals_tolerance() {
     assert!(!job.fit_tolerance_to_metal());
     assert_eq!(job.starting_tolerance(), NEW_JOB_TOLERANCE);
 }
+
+/// The depths that stand in where no preset says are wood's, word for word
+/// as they always were, for wood, a board, a plastic or a stock that says
+/// nothing; in a metal, its table's: a full-width cut and a pocket's level
+/// a diameter deep in steel and brass and half of one in aluminium, and
+/// roughing one and a half diameters in steel and brass and one in
+/// aluminium ([decision 0083], stage 4).
+///
+/// [decision 0083]: ../../../../docs/decisions/0083-metals.md
+#[test]
+fn what_stands_in_for_a_preset_is_the_materials() {
+    let wood = |name: &str| {
+        StrategySpec::named(name)
+            .unwrap()
+            .default_expressions(StandIn::WOOD)
+    };
+    let has = |e: &[(&str, String)], setting: &str, text: &str| {
+        e.iter().any(|(s, t)| *s == setting && t == text)
+    };
+    let adaptive = wood("adaptive");
+    assert!(has(
+        &adaptive,
+        "passes.stepover",
+        "Math.min(tool_diameter * tool_diameter * 0.25 / maximumStepdown; tool_diameter * 0.4)"
+    ));
+    assert!(has(
+        &adaptive,
+        "passes.stepdown",
+        "Math.min(tool_fluteLength * 0.75; tool_diameter * 2.5)"
+    ));
+    assert!(has(
+        &adaptive,
+        "passes.fine_stepdown",
+        "Math.min(tool_diameter * 0.25; maximumStepdown / 2)"
+    ));
+    assert!(has(
+        &wood("pocket-clearing"),
+        "passes.stepdown",
+        "Math.min(tool_fluteLength * 0.75; tool_diameter * 0.1)"
+    ));
+    assert_eq!(StandIn::of(None), StandIn::WOOD);
+    // An operation made with no metal is made as before.
+    let plain = Operation::new("o", StrategySpec::named("adaptive").unwrap());
+    let made = Operation::fresh_for(
+        "o",
+        StrategySpec::named("adaptive").unwrap(),
+        (None, None, None),
+        MadeFor::default(),
+    );
+    assert_eq!(plain.expressions, made.expressions);
+
+    let of = |kind, grade| StandIn::of(Metal::of(kind, grade));
+    for grade in Grade::ALL {
+        assert_eq!(
+            of(MaterialKind::Steel, Some(grade)),
+            StandIn {
+                full_width: 1.0,
+                roughing: 1.5,
+                pocket: 1.0
+            }
+        );
+    }
+    assert_eq!(of(MaterialKind::Brass, None), of(MaterialKind::Steel, None));
+    assert_eq!(
+        of(MaterialKind::Aluminium, None),
+        StandIn {
+            full_width: 0.5,
+            roughing: 1.0,
+            pocket: 0.5
+        }
+    );
+    // A new adaptive operation in steel is written with steel's.
+    let op = fresh(&job(), "adaptive");
+    assert_eq!(
+        op.expressions["passes.stepdown"],
+        "Math.min(tool_fluteLength * 0.75; tool_diameter * 1.5)"
+    );
+    assert_eq!(
+        op.expressions["passes.stepover"],
+        "Math.min(tool_diameter * tool_diameter * 1 / maximumStepdown; tool_diameter * 0.4)"
+    );
+    assert_eq!(
+        op.expressions["passes.fine_stepdown"],
+        "Math.min(tool_diameter * 1; maximumStepdown / 2)"
+    );
+}
+
+/// A preset says the material it is for: a steel that does not say its
+/// grade is mild, on the preset's side as on the stock's; a grade is a
+/// steel's alone, and a ramp's angle is between 0 and 90 degrees.
+#[test]
+fn a_preset_says_its_material() {
+    let mild = Preset {
+        name: "Mild steel".into(),
+        material: Some(MaterialKind::Steel),
+        ..Preset::default()
+    };
+    let steel = Material::of(MaterialKind::Steel);
+    let graded = |g| Material {
+        grade: Some(g),
+        ..steel
+    };
+    assert!(mild.is_for(&steel));
+    assert!(mild.is_for(&graded(Grade::Mild)));
+    assert!(!mild.is_for(&graded(Grade::ToolAnnealed)));
+    assert!(!mild.is_for(&Material::of(MaterialKind::Aluminium)));
+    let tool = Preset {
+        grade: Some(Grade::ToolAnnealed),
+        ..mild.clone()
+    };
+    assert!(tool.is_for(&graded(Grade::ToolAnnealed)) && !tool.is_for(&steel));
+    assert!(!Preset::default().is_for(&steel));
+
+    let spec = |p: Preset| ToolSpec {
+        presets: vec![p],
+        ..ToolSpec::default()
+    };
+    assert!(spec(tool).check().is_empty());
+    let wrong = spec(Preset {
+        name: "w".into(),
+        material: Some(MaterialKind::Brass),
+        grade: Some(Grade::Mild),
+        ramp_angle: Some(90.0),
+        ..Preset::default()
+    });
+    let fields: Vec<&str> = wrong.check().iter().map(|e| e.field).collect();
+    assert_eq!(fields, ["presets.ramp_angle", "presets.grade"]);
+
+    // Written and read back, with the tool's coating.
+    let written = ToolSpec {
+        coating: Some(Coating::Altin),
+        presets: vec![Preset {
+            name: "Mild steel".into(),
+            material: Some(MaterialKind::Steel),
+            grade: Some(Grade::Mild),
+            worked_out: true,
+            ramp_angle: Some(3.0),
+            ..Preset::default()
+        }],
+        ..ToolSpec::default()
+    };
+    let text = toml::to_string(&written).unwrap();
+    assert!(text.contains("coating = \"altin\""), "{text}");
+    assert!(text.contains("worked_out = true"), "{text}");
+    let read: ToolSpec = toml::from_str(&text).unwrap();
+    assert_eq!(read, written);
+}
+
+/// A preset's ramp angle is the operation's when the preset is chosen, and
+/// only a value changed makes a worked-out preset's values another's.
+#[test]
+fn a_presets_ramp_angle_is_copied() {
+    let preset = Preset {
+        name: "p".into(),
+        ramp_angle: Some(3.0),
+        ..Preset::default()
+    };
+    let mut op = Operation::new("o", StrategySpec::named("adaptive").unwrap());
+    op.apply_preset(&preset);
+    assert_eq!(op.linking.ramp_angle, 3.0);
+    let renamed = Preset {
+        name: "q".into(),
+        comment: "said otherwise".into(),
+        worked_out: true,
+        ..preset.clone()
+    };
+    assert!(preset.same_values(&renamed));
+    assert!(!preset.same_values(&Preset {
+        feed: Some(100.0),
+        ..preset.clone()
+    }));
+}

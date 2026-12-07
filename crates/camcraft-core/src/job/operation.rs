@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     Boundary, Compensation, Depths, Entry, Heights, Job, Linking, MachiningBoundary, Outline,
-    Passes, Preset, ProfileSide, Selection, StockToLeave, StrategySpec, Surfaces, ToolKind,
-    ToolSpec, is_default, is_yes, yes,
+    Passes, Preset, ProfileSide, Selection, StandIn, StockToLeave, StrategySpec, Surfaces,
+    ToolKind, ToolSpec, is_default, is_yes, yes,
 };
 use crate::load::metal::Metal;
 
@@ -111,6 +111,12 @@ impl Operation {
     /// ([`StrategySpec::default_expressions`]), and the rest as a job file that
     /// gives none has it.
     pub fn new(name: impl Into<String>, strategy: StrategySpec) -> Self {
+        Self::new_in(name, strategy, StandIn::WOOD)
+    }
+
+    /// The same, its depths where no preset says them the material's,
+    /// `stand_in` ([`StandIn`]).
+    pub fn new_in(name: impl Into<String>, strategy: StrategySpec, stand_in: StandIn) -> Self {
         let strategy = strategy.fresh();
         let stepdown = strategy.default_stepdown();
         Self {
@@ -137,10 +143,10 @@ impl Operation {
             // The stepdown's expression comes with the levels: with none, it
             // would put them back.
             expressions: strategy
-                .default_expressions()
-                .iter()
+                .default_expressions(stand_in)
+                .into_iter()
                 .filter(|(setting, _)| *setting != "passes.stepdown" || stepdown.is_some())
-                .map(|(setting, text)| ((*setting).to_string(), (*text).to_string()))
+                .map(|(setting, text)| (setting.to_string(), text))
                 .collect(),
         }
     }
@@ -320,7 +326,7 @@ impl Operation {
     ) -> Self {
         let mut op = Self {
             tool,
-            ..Self::new(name, strategy)
+            ..Self::new_in(name, strategy, StandIn::of(made_for.metal))
         };
         if let Some(metal) = made_for.metal {
             op.fit_metal(metal, made_for.rough_conventional);
@@ -390,6 +396,7 @@ impl Operation {
             ("passes.feed", preset.feed.is_some()),
             ("linking.plunge_feed", preset.plunge_feed.is_some()),
             ("linking.ramp_feed", preset.ramp_feed.is_some()),
+            ("linking.ramp_angle", preset.ramp_angle.is_some()),
             (
                 "passes.stepdown",
                 preset.stepdown.is_some() && !self.strategy.uses().load,
@@ -426,6 +433,9 @@ impl Operation {
         }
         if let Some(ramp) = preset.ramp_feed {
             self.linking.ramp_feed = Some(ramp);
+        }
+        if let Some(angle) = preset.ramp_angle {
+            self.linking.ramp_angle = angle;
         }
         // A preset's stepover is a slotting or finishing one: an adaptive
         // operation's is its load, a fraction of it.

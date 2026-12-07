@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{StockToLeave, is_default};
+use super::{Grade, Material, MaterialKind, StockToLeave, is_default};
 use crate::cutter::tool::{Ball, Bullnose, Cone, Cutter, Flat, ToolError};
 use crate::is_positive;
 
@@ -74,6 +74,13 @@ pub struct ToolSpec {
     /// What the cutter is made of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub material: Option<ToolMaterial>,
+    /// What its edges are coated with, where it says: recorded for the
+    /// person, and read by nothing that sets a speed or a feed, as no source
+    /// found gives speeds by coating ([decision 0083]).
+    ///
+    /// [decision 0083]: ../../../../docs/decisions/0083-metals.md
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coating: Option<Coating>,
     /// Whether its end cuts to its centre, so that it can go straight down
     /// into material: a centre-cutting end mill can; one whose end teeth stop
     /// short of the middle cannot, and breaks if it is made to. Left out, not
@@ -109,6 +116,11 @@ pub struct ToolSpec {
 /// Every value is optional, and choosing a preset sets only the values it has,
 /// so a "Finishing" preset can hold a stepover and stock to leave and keep the
 /// operation's feeds.
+///
+/// A preset may say the material it is for: a new operation takes the
+/// tool's preset for its stock's material ([decision 0083]).
+///
+/// [decision 0083]: ../../../../docs/decisions/0083-metals.md
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Preset {
@@ -117,6 +129,18 @@ pub struct Preset {
     /// A note, e.g. where the numbers came from.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub comment: String,
+    /// The kind of material it is for, where it says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub material: Option<MaterialKind>,
+    /// The grade of steel it is for, where it is for a steel and says: a
+    /// preset for a steel that does not say is for mild steel, as a stock is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grade: Option<Grade>,
+    /// Whether camcraft worked it out from the material, the tool and the
+    /// machine rather than the person typing it in: its comment says from
+    /// what. Changing a value makes it the person's.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub worked_out: bool,
     /// Spindle speed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rpm: Option<u32>,
@@ -129,6 +153,9 @@ pub struct Preset {
     /// Ramp feed, in mm/min.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ramp_feed: Option<f64>,
+    /// The steepest a ramp or helix goes down, in degrees from level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ramp_angle: Option<f64>,
     /// Depth of each slice, in millimetres, for strategies that slice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stepdown: Option<f64>,
@@ -138,6 +165,37 @@ pub struct Preset {
     /// Material to leave.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock_to_leave: Option<StockToLeave>,
+}
+
+impl Preset {
+    /// The material it says it is for, as a stock's: none where it does not
+    /// say.
+    pub fn for_material(&self) -> Option<Material> {
+        self.material.map(|kind| Material {
+            grade: self.grade,
+            ..Material::of(kind)
+        })
+    }
+
+    /// Whether it is for `material`: of its kind, and for a steel of its
+    /// grade as taken, a steel that does not say being mild on either side.
+    pub fn is_for(&self, material: &Material) -> bool {
+        self.for_material().is_some_and(|mine| {
+            mine.kind == material.kind && mine.grade_taken() == material.grade_taken()
+        })
+    }
+
+    /// Whether `other` is it in every value it gives an operation: what makes
+    /// a worked-out preset the person's once one of them is changed.
+    pub fn same_values(&self, other: &Self) -> bool {
+        let values = |p: &Self| Self {
+            name: String::new(),
+            comment: String::new(),
+            worked_out: false,
+            ..p.clone()
+        };
+        values(self) == values(other)
+    }
 }
 
 /// `base`, or `base 2`, `base 3`… if one of `presets` already has that name.
@@ -173,6 +231,7 @@ impl Default for ToolSpec {
             overall_length: None,
             stickout: None,
             material: None,
+            coating: None,
             centre_cutting: None,
             vendor: None,
             product: None,
@@ -239,6 +298,54 @@ impl ToolMaterial {
         match self {
             ToolMaterial::Carbide => "carbide",
             ToolMaterial::Hss => "HSS",
+        }
+    }
+}
+
+/// What a cutter's edges are coated with: uncoated, or one of the common
+/// coatings, by the chemistry its makers name it by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Coating {
+    /// Bare: as the machine builder's and tool maker's sheets for aluminium
+    /// and copper alloys are for.
+    Uncoated,
+    /// Titanium nitride, gold in colour.
+    Tin,
+    /// Titanium carbonitride.
+    Ticn,
+    /// Titanium aluminium nitride, TiAlN or AlTiN.
+    Altin,
+    /// Aluminium chromium nitride.
+    Alcrn,
+    /// Zirconium nitride.
+    Zrn,
+    /// Diamond-like carbon.
+    Dlc,
+}
+
+impl Coating {
+    /// Every coating, in the order a list offers them.
+    pub const ALL: [Coating; 7] = [
+        Coating::Uncoated,
+        Coating::Tin,
+        Coating::Ticn,
+        Coating::Altin,
+        Coating::Alcrn,
+        Coating::Zrn,
+        Coating::Dlc,
+    ];
+
+    /// Its name, as a person says it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Coating::Uncoated => "uncoated",
+            Coating::Tin => "TiN",
+            Coating::Ticn => "TiCN",
+            Coating::Altin => "TiAlN or AlTiN",
+            Coating::Alcrn => "AlCrN",
+            Coating::Zrn => "ZrN",
+            Coating::Dlc => "DLC",
         }
     }
 }
@@ -648,6 +755,26 @@ impl ToolSpec {
                 {
                     bad(field, format!("must be greater than zero, got {v}"));
                 }
+            }
+            if let Some(a) = p.ramp_angle
+                && !(a.is_finite() && a > 0.0 && a < 90.0)
+            {
+                bad(
+                    "presets.ramp_angle",
+                    format!("a ramp's angle is between 0 and 90 degrees, got {a}"),
+                );
+            }
+            if let Some(g) = p.grade
+                && p.material != Some(g.kind())
+            {
+                bad(
+                    "presets.grade",
+                    format!(
+                        "a grade is a {}'s: say the preset is for {} or leave the grade out",
+                        g.kind().name(),
+                        g.kind().name()
+                    ),
+                );
             }
             if let Some(v) = p.stock_to_leave.and_then(|s| s.unusable()) {
                 bad(

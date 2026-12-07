@@ -210,10 +210,10 @@ pub use setup::{Along, BoxOf, Origin, Setup};
 pub use strategy_spec::{
     Compensation, ContourOrder, CutDirection, FaceDirection, GRAIN_FINISH, GRAIN_FINISH_SHOWN,
     GRAIN_SPLIT, NOT_REVIEWED, PassOrder, ProfileSide, ProjectDirection, REVIEWED, RadialDirection,
-    StrategySpec, ThreadHand,
+    StandIn, StrategySpec, ThreadHand,
 };
 pub use tool::{
-    Coolant, DRILL_POINT, Holder, HolderSegment, Preset, SpindleDirection, THREAD_PROFILE,
+    Coating, Coolant, DRILL_POINT, Holder, HolderSegment, Preset, SpindleDirection, THREAD_PROFILE,
     ToolFieldError, ToolKind, ToolMaterial, ToolSpec, free_preset_name,
 };
 pub use uses::{Curves, Depths, HelixSize, Holes, Leave, Links, Reach, Uses};

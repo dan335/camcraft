@@ -4,6 +4,8 @@
 use serde::de::value::MapDeserializer;
 use serde::{Deserialize, Serialize};
 
+use crate::load::metal::Metal;
+
 use super::{
     Containment, Depths, Entry, Retraction, StockToLeave, is_default, is_ninety, is_yes, ninety,
     yes,
@@ -999,7 +1001,11 @@ impl StrategySpec {
     }
 
     /// The expressions a new operation of this strategy works its settings out
-    /// from, so they follow its tool ([decision 0020]).
+    /// from, so they follow its tool ([decision 0020]). Where they stand in
+    /// for what a preset would say, how deep a full-width cut, a roughing
+    /// level and a pocket's level go, they are the stock's material's,
+    /// `stand_in` ([`StandIn`]): the figures below are wood's, and a stock
+    /// that says nothing or a board's or a plastic's.
     ///
     /// - **Stepover:** for parallel finishing and the patterns dropped onto
     ///   the part (scallop, 3D spiral, morph, spiral, radial, morphed
@@ -1035,21 +1041,31 @@ impl StrategySpec {
     ///
     /// [decision 0020]: ../../../../docs/decisions/0020-defaults.md
     /// [decision 0064]: ../../../../docs/decisions/0064-how-deep-and-how-wide-adaptive-cuts.md
-    pub fn default_expressions(&self) -> Vec<(&'static str, &'static str)> {
+    pub fn default_expressions(&self, stand_in: StandIn) -> Vec<(&'static str, String)> {
         const CUSP: &str = "tool_cornerRadius > tolerance \
             ? Math.roundto(Math.sqrt(2 * (tool_cornerRadius^2 - (tool_cornerRadius - tolerance)^2)); 0.001) \
             : Math.roundto(tool_diameter / 4; 0.001)";
-        const ROUGHING_STEPDOWN: &str = "Math.min(tool_fluteLength * 0.75; tool_diameter * 2.5)";
-        const POCKET_STEPDOWN: &str = "Math.min(tool_fluteLength * 0.75; tool_diameter * 0.1)";
-        // Where no preset says how deep a full-width cut may go, hardwood's: a
-        // quarter of the tool, as the System library's presets have it, and the
-        // material the chip reading takes a stock that does not say to be.
-        const HARDWOOD_LOAD: &str =
-            "Math.min(tool_diameter * tool_diameter * 0.25 / maximumStepdown; tool_diameter * 0.4)";
+        let StandIn {
+            full_width,
+            roughing,
+            pocket,
+        } = stand_in;
+        let roughing_stepdown =
+            format!("Math.min(tool_fluteLength * 0.75; tool_diameter * {roughing})");
+        let pocket_stepdown =
+            format!("Math.min(tool_fluteLength * 0.75; tool_diameter * {pocket})");
+        // Where no preset says how deep a full-width cut may go, the stock's
+        // material's: hardwood's quarter of the tool in wood, as the System
+        // library's presets have it, and the material the chip reading takes
+        // a stock that does not say to be.
+        let full_width_load = format!(
+            "Math.min(tool_diameter * tool_diameter * {full_width} / maximumStepdown; \
+             tool_diameter * 0.4)"
+        );
         // A new bore's and circular's.
         const ROUND_STEPOVER: &str = "tool_diameter * 0.5";
         const ROUND_LEAD: &str = "tool_diameter * 0.05";
-        let mut own: Vec<(&'static str, &'static str)> = match self {
+        let mut own: Vec<(&'static str, &str)> = match self {
             // A scallop pass is parallel's cusp, kept on a slope too; a
             // morph's Maximum Stepover is the same expression.
             StrategySpec::Parallel { .. }
@@ -1064,19 +1080,19 @@ impl StrategySpec {
             StrategySpec::Pencil { .. } => vec![("passes.stepover", "tool_diameter * 0.5")],
             StrategySpec::PocketClearing { .. } | StrategySpec::Pocket { .. } => vec![
                 ("passes.stepover", "tool_diameter * 0.6"),
-                ("passes.stepdown", POCKET_STEPDOWN),
+                ("passes.stepdown", &pocket_stepdown),
             ],
             StrategySpec::Flat { .. } => vec![("passes.stepover", "tool_diameter * 0.3")],
             StrategySpec::Adaptive { .. } | StrategySpec::Adaptive2d { .. } => vec![
                 (
                     "passes.stepover",
                     if matches!(self, StrategySpec::Adaptive { .. }) {
-                        HARDWOOD_LOAD
+                        &full_width_load
                     } else {
                         "tool_diameter * 0.4"
                     },
                 ),
-                ("passes.stepdown", ROUGHING_STEPDOWN),
+                ("passes.stepdown", &roughing_stepdown),
                 ("min_cutting_radius", "tool_diameter * 0.1"),
                 (
                     "stay_down_clearance",
@@ -1123,16 +1139,16 @@ impl StrategySpec {
             own.push(("linking.ramp_feed", "tool_feedPlunge"));
         }
         // Over a slope, 3D adaptive comes back up between its levels no
-        // further apart than a full-width cut may go, hardwood's quarter of
-        // the tool where no preset says, so what it leaves for a finish is no
-        // taller than that.
+        // further apart than a full-width cut may go, the material's where
+        // no preset says, so what it leaves for a finish is no taller than
+        // that.
+        let fine = format!("Math.min(tool_diameter * {full_width}; maximumStepdown / 2)");
         if matches!(self, StrategySpec::Adaptive { .. }) {
-            own.push((
-                "passes.fine_stepdown",
-                "Math.min(tool_diameter * 0.25; maximumStepdown / 2)",
-            ));
+            own.push(("passes.fine_stepdown", &fine));
         }
-        own
+        own.into_iter()
+            .map(|(setting, text)| (setting, text.to_string()))
+            .collect()
     }
 
     /// What a new operation of this strategy starts with that is not worked
@@ -1221,6 +1237,59 @@ impl StrategySpec {
                 Some(1.0)
             }
             _ => Some(2.0),
+        }
+    }
+}
+
+/// What a new operation's depths are worked out from where no preset says
+/// ([`StrategySpec::default_expressions`]), in the stock's material, as
+/// shares of the tool's diameter ([decision 0083]). In wood, a board, a
+/// plastic or a stock that says nothing, what they always were
+/// ([`StandIn::WOOD`]); in a metal, from its table ([`StandIn::of`]).
+///
+/// [decision 0083]: ../../../../docs/decisions/0083-metals.md
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StandIn {
+    /// How deep a full-width cut may go: what 3D adaptive's load and fine
+    /// stepdown are worked out from.
+    pub full_width: f64,
+    /// How deep roughing's levels go at most, beside three quarters of the
+    /// flutes.
+    pub roughing: f64,
+    /// How deep a pocket's levels go, beside three quarters of the flutes.
+    pub pocket: f64,
+}
+
+impl StandIn {
+    /// Wood's, and a board's, a plastic's and a stock's that says nothing: a
+    /// full-width cut hardwood's quarter of the tool deep, as the System
+    /// library's presets have it; roughing two and a half diameters; a
+    /// pocket a tenth of one.
+    pub const WOOD: Self = Self {
+        full_width: 0.25,
+        roughing: 2.5,
+        pocket: 0.1,
+    };
+
+    /// What stands in for a preset in `metal`, or in wood where it is none: a
+    /// full-width cut, and a pocket's level, which starts with one, as deep as
+    /// the metal's slot ([`crate::load::metal::slot_depth`]: a diameter in
+    /// steel and brass, half of one in aluminium); roughing as deep as its
+    /// sources give their chip side cutting at
+    /// ([`crate::load::metal::deeper`]: one and a half diameters in steel and
+    /// brass, one in aluminium).
+    pub fn of(metal: Option<&Metal>) -> Self {
+        let Some(metal) = metal else {
+            return Self::WOOD;
+        };
+        let slot = crate::load::metal::slot_depth(metal.kind);
+        let roughing = crate::load::metal::deeper(metal.kind)
+            .first()
+            .map_or(1.0, |(depth, _)| *depth);
+        Self {
+            full_width: slot,
+            roughing,
+            pocket: slot,
         }
     }
 }

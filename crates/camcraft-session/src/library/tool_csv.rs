@@ -282,6 +282,8 @@ impl Row<'_> {
                 Some(m) if m.contains("hss") || m.contains("high speed") => Some(ToolMaterial::Hss),
                 _ => None,
             },
+            // Not read: a tool's coating is said in camcraft, from a short list.
+            coating: None,
             // Not read: whether a tool cuts at its centre is said in camcraft.
             centre_cutting: None,
             vendor: self.text("tool_vendor"),
@@ -321,6 +323,8 @@ impl Row<'_> {
                 .then(|| self.scaled("tool_stepover"))
                 .flatten(),
             stock_to_leave: None,
+            // Not read: what a preset is for is said in camcraft.
+            ..Preset::default()
         }
     }
 }

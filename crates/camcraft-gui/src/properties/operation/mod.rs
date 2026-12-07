@@ -191,6 +191,8 @@ pub(super) fn show(
     }
     // In a metal, what its settings go back to is the metal's.
     let made_for = doc.made_for(setup);
+    // What stands in for a preset where the tool has none: the metal's.
+    let stand_in = camcraft_core::job::StandIn::of(made_for.metal);
     if let Some(metal) = made_for.metal {
         widgets::hint(ui, &metal_defaults(metal, made_for.rough_conventional));
     }
@@ -295,7 +297,7 @@ pub(super) fn show(
         OperationTab::Passes => {
             let op = doc.operation_mut(setup, index)?;
             let mut d = form(op);
-            passes::passes(ui, m, op, &mut d, (least, diameter, spindle));
+            passes::passes(ui, m, op, &mut d, (least, diameter, spindle, stand_in));
             d.apply(op);
         }
         OperationTab::Linking => {
