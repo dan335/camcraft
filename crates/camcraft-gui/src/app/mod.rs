@@ -925,11 +925,7 @@ impl App {
                         o.machine = name;
                     }
                 }
-                PropAction::AddMachine(name) => {
-                    if let Some(doc) = self.docs.iter_mut().find(|d| d.id == id) {
-                        libraries::add_machine(doc, &mut self.machines, &name);
-                    }
-                }
+                PropAction::OpenMachines => self.machines.open = true,
                 PropAction::ShowMachine(name) => {
                     if let Some(doc) = self.docs.iter().find(|d| d.id == id) {
                         libraries::show_machine(doc, &mut self.machines, &name);

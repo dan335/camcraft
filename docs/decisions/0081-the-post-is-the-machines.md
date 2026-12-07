@@ -117,8 +117,9 @@ programs into another controller's. Refused, the app says why.
 How the app shows a job's machine that differs from its library machine only
 by a post the step gave it: it cannot, because the step takes the id off such
 a machine. The job's copy shows as the job's own, not from the library, with
-*Add to machine library* beside it; choosing the library machine again, once
-it is given the post, makes the job follow it.
+*Add to machine library* beside it (since 2026-12-07 *Open machine library*,
+decision 0077's amendment); choosing the library machine again, once it is
+given the post, makes the job follow it.
 
 ### A new job, and the app
 

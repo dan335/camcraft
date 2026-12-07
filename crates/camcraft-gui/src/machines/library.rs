@@ -96,39 +96,6 @@ impl MachineManager {
         Some(id)
     }
 
-    /// Add `machine`, a job's, to the person's machines, as an edit of the
-    /// library, under its name `hint` or a free one, and save it: with its
-    /// own id where it has one no machine of the library has, so the job's
-    /// copy follows it as it is, or else a new one. Its name and id there;
-    /// none where the library could not be read.
-    pub fn add(&mut self, hint: &str, machine: &Machine) -> Option<(String, String)> {
-        if self.library_error.is_some() {
-            return None;
-        }
-        let taken = |id: &String| {
-            self.library
-                .edited
-                .values()
-                .chain(self.system.iter().map(|(_, m)| m))
-                .any(|m| m.id.as_ref() == Some(id))
-        };
-        let id = machine
-            .id
-            .clone()
-            .filter(|id| !taken(id))
-            .unwrap_or_else(new_id);
-        let name = free_name(hint, &self.library.edited);
-        let machine = Machine {
-            id: Some(id.clone()),
-            ..machine.clone()
-        };
-        self.library.edit().insert(name.clone(), machine);
-        self.library.checkpoint();
-        self.save_library();
-        self.message = Some(Said::ok(format!("added '{name}' from a job")));
-        Some((name, id))
-    }
-
     /// Open the window on the machine whose id is `id`. Whether there is one.
     pub fn show_id(&mut self, id: &str) -> bool {
         let mine = self

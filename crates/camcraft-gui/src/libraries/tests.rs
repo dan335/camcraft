@@ -394,16 +394,6 @@ fn machines_follow_their_library() {
     doc.follow_libraries(&libraries(&tools, &machines));
     assert_eq!(doc.job.machines["router"].motion, Some(motion));
 
-    add_machine(&mut doc, &mut machines, "shop");
-    let libs = libraries(&tools, &machines);
-    assert_eq!(
-        libs.machine_standing(&doc.job.machines["shop"]),
-        Standing::Follows(Place::Machine("shop".into()))
-    );
-    let saved = MachineLibrary::load(&dir.join("machines.toml")).unwrap();
-    assert_eq!(saved.machines["shop"].description, "the job's own");
-    assert_eq!(saved.machines["shop"].id, doc.job.machines["shop"].id);
-
     // Chosen from the library for an NC program: the job's copy of it.
     let other = scratch("machines-choose");
     let mut fresh = Document::opened(2, None, Job::default());

@@ -69,9 +69,8 @@ pub enum PropAction {
     /// Use machine `which` of the machine library or the System ones for NC
     /// program `name`: `(name, which)`.
     UseMachine(String, Which),
-    /// Add the job's machine `name`, which is not in the machine library, to
-    /// it, for the job's copy to follow it.
-    AddMachine(String),
+    /// Open the machine library, where a machine is made.
+    OpenMachines,
     /// Open the machine library on the job's machine `name`.
     ShowMachine(String),
     /// Open the tool library on the job's tool `name`.
