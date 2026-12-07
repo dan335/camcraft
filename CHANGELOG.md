@@ -28,6 +28,21 @@ the same notes at more length.
   (`cutcontrol`). And a benchtop mill and a
   machining centre, starting points to put your own machine's figures into.
   Each starts a machine's Spindle tab too (**Start from…**).
+- **A cut in a metal says what it asks of the spindle and the tool.** For
+  each move, the power and torque it asks, from the metal's cutting force
+  and the mean chip over its arc, and how far it bends the tool at the tip,
+  the tool taken as a cantilever of its stick-out. The run's log says each
+  operation's most and typical power, its share of the spindle's torque and
+  the most bend; the JSON report has them under `load.chips.power`; the app
+  shows a *power* and a *bend* row under the playhead and a power figure and
+  graph on the Analyze tab, the spindle's power dashed across it. Three
+  notes, which never fail a job: a cut asking more torque than the spindle
+  has at its speed (CC251), a tool bent more than 0.025 mm in a pass that
+  leaves stock or the job's tolerance in one that cuts to the part (CC252,
+  a limit of camcraft's own), and a spindle speed whose surface speed is
+  outside what the metal wants, with the speeds that are inside it (CC253).
+  A job in wood, a board or a plastic is given none of this and reads as
+  before. No program changes.
 - **A stock can be a metal.** A stock's material may be `steel`,
   `aluminium` (wrought) or `brass`, and a steel a `grade`: `mild`,
   `alloy-annealed`, `alloy-pre-hardened` or `tool-annealed`, mild where not

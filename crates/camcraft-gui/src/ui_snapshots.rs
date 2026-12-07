@@ -4247,3 +4247,119 @@ heights = {{ clearance = {{ ref = "stock-top", offset = 6.0 }} }}
         }
     }
 }
+
+/// The example job in mild steel, on a small mill of 2.5 kW from 5030
+/// rev/min that says how it moves: its roughing a four-flute tool at 6000
+/// rev/min and 600 mm/min, its finishing two flutes at 8000 rev/min and 800,
+/// written into `dir`.
+fn rail_jig_steel(dir: &Path) -> PathBuf {
+    std::fs::create_dir_all(dir).unwrap();
+    let example = std::fs::read_to_string(repo("examples/rail-jig.camcraft")).unwrap();
+    let model = repo("fixtures/step/sled_base.step");
+    let job = example
+        .replace("\r\n", "\n")
+        .replace(
+            "path = \"../fixtures/step/sled_base.step\"",
+            &format!("path = '{}'", model.display()),
+        )
+        .replace("rpm = 16000\n", "rpm = 6000\nflutes = 4\n")
+        .replace("rpm = 18000\n", "rpm = 8000\nflutes = 2\n")
+        .replace("feed = 2000.0", "feed = 600.0")
+        .replace("plunge_feed = 400.0", "plunge_feed = 150.0")
+        .replace("feed = 2400.0", "feed = 800.0")
+        .replace(
+            "margin = [2.0, 2.0, 3.0]\n",
+            "margin = [2.0, 2.0, 3.0]\nmaterial = { kind = \"steel\", grade = \"mild\" }\n",
+        )
+        .replace(
+            "post = \"masso\"\n",
+            "post = \"masso\"\nmin_rpm = 0\nmax_rpm = 8000\npower = 2.5\nrated_rpm = 5030\n\
+             motion = { top_speed = [2540.0, 2540.0, 1016.0], \
+             acceleration = [700.0, 700.0, 700.0], junction_deviation = 0.006 }\n",
+        );
+    assert!(
+        job.contains("flutes = 4")
+            && job.contains("kind = \"steel\"")
+            && job.contains("power = 2.5"),
+        "{job}"
+    );
+    let path = dir.join("rail-jig-steel.camcraft");
+    std::fs::write(&path, job).unwrap();
+    path
+}
+
+/// The example job in steel: the panel's Info tab on a roughing cut, saying
+/// the power it asks, its share of the spindle and the tool's bend; and the
+/// Analyze tab on the whole setup, its power figures, and its power graph
+/// with what the spindle has dashed, on the dark palette and a light one.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn metal_power() {
+    use crate::document::Selection;
+    use camcraft_core::path::toolpath::MoveRole;
+    let path = rail_jig_steel(&output_dir().join("metal-power"));
+    let mut h = harness();
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+    let notes = h.state().outcome().unwrap().notes.clone();
+    for n in notes
+        .iter()
+        .filter(|n| n.contains("power") || n.contains("chips"))
+    {
+        println!("{n}");
+    }
+
+    // On a roughing cut with its power worked out.
+    h.state_mut().playback_for_snapshot(true);
+    let cutting = |s: &crate::view::scene::Segment| {
+        s.op == 0
+            && s.ends_at > 120.0
+            && s.role == MoveRole::Cut
+            && s.cut.power.is_some()
+            && s.cut.bend.is_some_and(|b| b > 0.0)
+            && s.cut.depth > 2.0
+    };
+    let at = h.state_mut().stand_at_for_snapshot(cutting).unwrap();
+    println!("cutting at move {at}");
+    catch_up(&mut h, 60);
+    let _ = h.render();
+    shoot(&mut h, "playback_info_metal");
+
+    // The Analyze tab on the whole setup.
+    h.state_mut().playback_for_snapshot(false);
+    h.state_mut()
+        .select_for_snapshot(Selection::Setup("top".into()));
+    h.state_mut().analyze_for_snapshot();
+    h.run_steps(3);
+    catch_up(&mut h, 60);
+    let _ = h.render();
+    shoot(&mut h, "analyze_metal");
+
+    // Its power graph, scrolled into the middle of what is in sight.
+    let (view, top) = h
+        .ctx
+        .data(|d| d.get_temp::<(egui::Rect, f32)>(egui::Id::new("analyze-view")))
+        .unwrap();
+    let plot = h
+        .ctx
+        .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("analyze-plot").with("power")))
+        .unwrap();
+    println!("power graph at {plot:?}, the tab in sight {view:?}");
+    scroll_analyze(
+        &mut h,
+        (view.top() - top + plot.center().y - view.center().y).max(0.0),
+    );
+    shoot(&mut h, "analyze_metal_power");
+    let (_, colors) = crate::ui::themes::BUNDLED
+        .iter()
+        .find(|(n, _)| *n == "white")
+        .unwrap();
+    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
+    crate::ui::theme::set_palette(&ctx, light);
+    h.run_steps(3);
+    shoot(&mut h, "analyze_metal_power_light");
+    crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+}

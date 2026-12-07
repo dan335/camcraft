@@ -1,9 +1,12 @@
 # 0083 — Metals
 
 **Status:** decided, 2026-12-07, the plan the owner approved that day; its
-stages 1, 2 and 6 built: a stock can be steel, aluminium or brass, and its
+stages 1, 2, 3 and 6 built: a stock can be steel, aluminium or brass, and its
 chips are held to the metal's own figures; a machine says what its spindle
-does, and what it cannot do fails; an NC program writes one file for each
+does, and what it cannot do fails; a cut in a metal says the power and
+torque it asks and how far it bends its tool, and is noted past the
+spindle, past a bend limit of camcraft's own that waits on the owner, or
+outside the metal's surface speed; an NC program writes one file for each
 tool, and the first mill's own control has a post, not yet run on the
 machine. No program moves. · **Milestone:** after 0.18.0
 
@@ -144,9 +147,13 @@ out.
 
 - **The law.** The force a unit of edge takes rises as the chip thins:
   `kc = kc1 · h^(−mc)`, kc1 the specific cutting force for a chip 1 mm thick
-  and `h` the mean chip; the tangential force `Ft = ae · ap · kc` over the
-  arc (a tool maker's milling guide; DKI §3.2 gives the same law as
-  `Fc = kc1.1 · b · h^(1−mc)`).
+  and `h` the mean chip; the tangential force on a tooth `Ft = ap · h · kc`,
+  the chip's cross-section by the force a unit of it takes (a tool maker's
+  milling guide; DKI §3.2 gives the same law as `Fc = kc1.1 · b · h^(1−mc)`,
+  `b` the width of chip). This line first read `Ft = ae · ap · kc` over the
+  arc, which is not a force (in the worked case below it would be 124 kN):
+  corrected when stage 3 was built. Over the teeth in the cut, the mean
+  tangential force at the edge is `2 Mc / D`, `Mc` the torque below.
 - **The mean chip in milling** is the mean over the arc a tooth is in
   material, `hm = fz (1 − cos φs) / φs`, `cos φs = 1 − 2 ae / D` (DKI
   eqs. 25–26, as `(114.6° / φs°) · fz · ae / D`, which is the same (calc)).
@@ -220,7 +227,7 @@ evidence, and none of it a tool maker's. One page puts the rubbing chip in
   load; one feeds-and-speeds publisher, not a tool maker, takes 0.025 mm
   roughing and about 0.005 mm finishing as its own judgement. Twice the
   stick-out bends about eight times as far; twice the diameter a sixteenth.
-  Stage 3 records this; nothing is built on it here.
+  Stage 3 builds on it ([below](#stage-3-as-built)).
 
 ### Chip thinning
 
@@ -511,7 +518,8 @@ fastest feed.
 
 What it leaves:
 
-- Nothing reads the torque or `rough_conventional` yet: stages 3 and 5.
+- Nothing read the torque or `rough_conventional`: stage 3 now reads the
+  torque; `rough_conventional` waits on stage 5.
 - The two starting points have no power: the kinds' figures were found
   without a speed to go with a torque, and none is made up. Neither has a
   source of its own.
@@ -519,6 +527,122 @@ What it leaves:
   so its fastest feed is recorded and read by nothing, and its Z's slower
   top feed has nowhere to go.
 - A spindle figure changed in the machine library runs the setup again.
+
+## Stage 3, as built
+
+**What each move asks.** The load model's `power` module works out, for
+each move of an operation cutting a metal, from what the chip reading
+already holds (the side's arc of engagement, how deep the material stands
+over the tip, the speed along the move, the machine's where the job says
+how it moves):
+
+- the mean chip over the arc, `hm = fz (1 − cos φs) / φs`, and the cutting
+  force there, `kc = kc1 · hm^(−mc)`, from the metal's kc1 and mc (the table
+  above; a micron is the thinnest chip the law is read at);
+- the power `Pc = ae · ap · vf · kc / (60 · 10⁶)` kW, `ae = D (1 − cos φs) / 2`
+  the width the arc gives and `ap` the depth read, each the most over the
+  move, which is the cautious side; the torque `Pc · 30 000 / (π n)`;
+- the force on the tool's side, the mean tangential force at its edge,
+  `2 Mc / D`. The radial force is left out: no source here gives a ratio of
+  it to the tangential for end milling. The rise and fall about the mean as
+  each tooth comes in and goes out is left out too. Both make the bend
+  below an underestimate, and the note says the force it was worked from;
+- the bend at the tip, that force taken at the tip, as a stepped
+  cantilever: `δ = F / (3 E) · (Lf³ / I(0.7 D) + (L³ − Lf³) / I(ds))`,
+  `I(d) = π d⁴ / 64`, `L` the stick-out and `Lf` the thin part, the longer of
+  the flutes and the shoulder, no longer than the stick-out; `ds` the shank.
+  0.7 D is the cautious end of the course's 0.7 to 0.8. E is 600 000 N/mm²
+  for carbide and 207 000 for HSS; a tool that does not say its `material`
+  is taken as carbide, and the note says so, as it says a stick-out taken
+  (three diameters, or the flutes where longer) where the tool gives none.
+
+A move whose side meets no material cuts with its end alone. Straight
+down, a plunge, its power is the whole end, `π D² / 4`, at the speed down,
+the chip the feed along the end's normal, as the reading has it, and
+nothing bends the tool sideways. Any other, a ball or a corner taking a skin
+off a gentle slope, is not worked out: the report counts its time
+(`not_worked_s`).
+
+The power is worked from the geometry, `ae · ap · vf`, not from what the
+simulator took on the move. The two agree over a long cut, but a move of a
+few microseconds, as a corner makes, takes a cell or two of the simulator
+whole and reads as hundreds of cubic centimetres a minute (the app averages
+its removal rate over a quarter of a second for the same reason).
+
+**The worked case**, by hand in `load::tests::the_worked_case_by_hand`: the
+6 mm four-flute carbide tool in mild steel, 3 mm wide, 9 mm deep, 516 mm/min
+at 8 064 rev/min. `fz` = 516 / (4 · 8064) = 0.015997 mm; 3 mm of 6 is half
+the diameter, `φs` = π/2; `hm` = 0.015997 · 1 / (π/2) = 0.010184 mm; `kc` =
+1600 · 0.010184^(−0.23) = 4 595 N/mm²; `Pc` = 3 · 9 · 516 · 4595 / 6·10⁷ =
+1.067 kW; `Mc` = 1.067 · 30 000 / (π · 8064) = 1.2635 N·m; the mean force
+2000 · 1.2635 / 6 = 421.2 N. 18 mm out of its holder (three diameters), its
+flutes 12 mm (two), the bend is 0.0416 mm. This is the record's own worked
+case with table 2's figures. The figures first given for the plan, 0.8 kW
+and 0.96 N·m, were table 1's (1350 / 0.21) with the mean chip taken as
+`fz √(ae / D)`, 0.0113 mm: table 1 with the exact mean gives 0.821 kW and
+0.973 N·m. The 30% between is table 2's kc, taken as the cautious figure
+(4 595 against 3 537 N/mm²); the mean chip's form adds about 2%.
+
+A second check by hand (`the_mills_own_chart_is_inside_the_limits`): the
+first mill's maker's heaviest roughing of mild steel with a 1/4 in
+four-flute tool, 0.76 mm wide, 3.8 mm deep, 1 270 mm/min at 8 000 rev/min,
+asks 0.26 kW and 0.31 N·m against the 3.0 N·m the spindle has there, and
+bends the tool 0.009 mm: well inside each limit, as a maker's own chart
+should be.
+
+**The notes**, which never fail a job:
+
+- **CC251**, where the machine says its `power`: the most torque asked,
+  what the spindle has at the operation's speed (`Machine::torque_at`), how
+  long of the time in material it asks more, and the most power and where.
+- **CC252**: the tool bends at its tip more than a limit, `bend_limit`, one
+  function in core: **0.025 mm in an operation that leaves stock** (radial
+  or axial) for a later one, **the job's tolerance in one that cuts to the
+  part**. No tool maker's or handbook's limit was found; the 0.025 mm is
+  the one figure found, a feeds-and-speeds publisher's own judgement, and
+  the tolerance is the job's own word for what the part may be off by.
+  **Both are camcraft's choice and wait on the owner.** The note says how
+  the tool was taken and what bends it less: less stick-out, a shallower or
+  narrower cut, a slower feed.
+- **CC253**: the surface speed, `π D n / 1000` m/min, outside the band for
+  a tool of its material in the metal (the band runs from the least any
+  source gives to the most, as the table above has it): the speed, the
+  band, and the spindle speeds inside it, those the machine turns at where
+  it says; where the machine cannot reach the band at that diameter, it
+  says so rather than advise a speed. A drill is not held to a milling
+  cutter's band. Read on every run of a job in metal, as it needs no
+  reading of the material; CC251 and CC252 where the run read what the tool
+  met (the app's runs, and `--chips`).
+
+**Wood has no power.** `load::cutting_figure`, the one figure camcraft has
+for wood, spans three times from along the grain to across it, a half
+again between species, has no law for how the force rises as the chip
+thins, and needs a density most stocks do not give: a power from it would
+not be one a person could act on. So a job in wood, a board or a plastic
+reads and reports as before: its JSON's `chips.power` is `null`, and the
+app shows no power row and no power graph.
+
+**Where it shows.** The run's log, after each operation's chips: the most
+power and where, its torque and its share of the spindle's, the typical
+power (half the time asks this or less, to a hundredth of itself), and the
+most bend. The JSON report's `load.chips.power`. In the app, the readout
+under the playhead gains a *power* row (kW, N·m and the share of the
+spindle) and a *bend* row, and the Analyze tab a *power* figure and a
+*power* graph under the chip's, with what the spindle has at each
+operation's speed dashed across it, a column past it in the colour of a
+chip too thick: each only in a metal.
+
+What it leaves:
+
+- The radial force, and the swing about the mean as teeth come and go:
+  the bend is an underestimate by both, how much unknown without a source.
+- The holder's own give, and the machine's, are not in the bend.
+- A ball's or a bull nose's side is taken as a flat's: its arc and depth
+  are read from the material as for any tool, but its edge is shorter low
+  down.
+- The bend limit, both figures, waits on the owner.
+- No check holds a preset's or a worked-out feed to the spindle or the bend
+  yet: stage 4.
 
 ## Stage 6, as built
 
@@ -566,7 +690,7 @@ CC250) answer for a machine that says.
 
 ## What is not done
 
-- Stages 3 to 5, 7 and 8.
+- Stages 4, 5, 7 and 8.
 - **Brass's HSS chips** rest on the guide's one row, given for carbide and
   HSS alike; **HSS in the alloy and tool steels** on the cobalt sheet
   alone; **aluminium's kc1** on one table; **every ramp** on one guide;

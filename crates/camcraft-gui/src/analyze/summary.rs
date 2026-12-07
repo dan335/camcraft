@@ -1,6 +1,7 @@
 //! The figures at the head of the tab: what the operations read come to in
 //! all, added up over them.
 
+use camcraft_core::load::power::Law;
 use camcraft_core::load::sense::{Deep, KINDS, Sense};
 use camcraft_core::load::{ByState, Unknown, Window};
 use camcraft_core::path::toolpath::{MoveKind, MoveRole};
@@ -36,6 +37,27 @@ pub struct ChipTotals {
     pub windows: Vec<(Window, usize)>,
     /// Whether the speeds are the machine's, as its motion says.
     pub machine: bool,
+    /// The operations they are of, in order.
+    pub ops: Vec<usize>,
+}
+
+/// What the operations read ask of the spindle and their tools in a metal,
+/// added up: each on its own spindle speed and tool.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PowerTotals {
+    /// The most power asked, in kW, its torque, in N·m, its share of the
+    /// spindle's torque where the machine says its power, and its operation.
+    pub most: Option<(f64, f64, Option<f64>, usize)>,
+    /// The power half its time asks or less, in kW, where one operation is
+    /// read: a middle is not added up over several.
+    pub typical: Option<f64>,
+    /// How long they ask more torque than the spindle has, in seconds.
+    pub over_spindle: f64,
+    /// The most a tool bends at its tip, in millimetres, the limit it is
+    /// held to, and its operation.
+    pub most_bend: Option<(f64, f64, usize)>,
+    /// How long tools bend past their limits, in seconds.
+    pub over_bend: f64,
     /// The operations they are of, in order.
     pub ops: Vec<usize>,
 }
@@ -154,6 +176,14 @@ pub struct Summary {
     pub chips: Option<ChipTotals>,
     /// Each operation read whose chips are not known, and why.
     pub no_chips: Vec<(usize, String)>,
+    /// Whether the stock is a metal, where what a cut asks of the spindle
+    /// and the tool is worked out.
+    pub metal: bool,
+    /// What they ask of the spindle and their tools, where any operation's
+    /// is known.
+    pub power: Option<PowerTotals>,
+    /// In a metal, each operation read whose power is not known, and why.
+    pub no_power: Vec<(usize, String)>,
     /// The deepest cut, in millimetres, where any was read.
     pub deepest: Option<f64>,
     /// How far it cuts full width, in millimetres.
@@ -183,6 +213,7 @@ impl Summary {
     pub fn of(scene: &Scene, axis: &Axis) -> Self {
         let mut out = Self {
             time: axis.length,
+            metal: Law::of(scene.material).is_some(),
             asked: scene.machine.as_ref().map(|_| {
                 axis.sections
                     .iter()
@@ -192,6 +223,7 @@ impl Summary {
             ..Self::default()
         };
         let mut chips: Option<ChipTotals> = None;
+        let mut power: Option<PowerTotals> = None;
         let mut material = None::<f64>;
         for section in &axis.sections {
             let Some(span) = scene.ops.get(section.op) else {
@@ -214,6 +246,37 @@ impl Summary {
             out.entries_and_lifts(moves);
             if let Some(sense) = &span.sense {
                 out.sense.add(section.op, sense);
+            }
+            match &span.power {
+                Some(Ok(p)) => {
+                    let totals = power.get_or_insert_with(PowerTotals::default);
+                    totals.ops.push(section.op);
+                    totals.over_spindle += p.over_spindle;
+                    totals.over_bend += p.over_bend;
+                    if let Some(most) = p.most
+                        && totals.most.is_none_or(|(v, ..)| most.value > v)
+                    {
+                        let kw = most.value;
+                        totals.most = Some((kw, p.torque(kw), p.share(kw), section.op));
+                    }
+                    if let Some(b) = p.most_bend
+                        && totals.most_bend.is_none_or(|(v, ..)| b.value > v)
+                    {
+                        totals.most_bend = Some((b.value, p.bend_limit, section.op));
+                    }
+                    totals.typical = if totals.ops.len() == 1 {
+                        p.typical
+                    } else {
+                        None
+                    };
+                }
+                Some(Err(e)) if out.metal => {
+                    out.no_power.push((section.op, why(Some(*e)).into()));
+                }
+                None if out.metal => {
+                    out.no_power.push((section.op, why(None).into()));
+                }
+                _ => {}
             }
             match &span.chips {
                 Some(Ok(c)) => {
@@ -252,6 +315,7 @@ impl Summary {
             }
         }
         out.chips = chips;
+        out.power = power;
         out.material = material;
         out
     }

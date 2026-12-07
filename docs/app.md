@@ -878,7 +878,13 @@ how wide a share of the bit cut (*9.8 mm deep, 19% of the bit wide*, or *full
 width*), the width from the arc of the bit's side in material, `cos arc = 1 −
 2w`; what the simulation took on it a minute, its volume over its time; and
 what the stock is made of, whose window the chip is held to, *hardwood, as
-the stock does not say* where it does not; the time, *12:40 of 28:06*, on
+the stock does not say* where it does not; in a metal, and only there, the
+power the move asks of the spindle, its torque and that torque's share of
+what the spindle has at its speed where the machine says its power (*1.07
+kW, 1.28 N·m, 43% of the spindle*), and how far it bends the tool at its tip
+(*0.042 mm at the tip*), or why not: a move cutting with its end alone, not
+straight down, is *not worked out*, and one going straight down bends
+nothing ([jobs.md](jobs.md#what-cutting-a-metal-asks)); the time, *12:40 of 28:06*, on
 the machine or at the feeds asked; where the tool's tip is, *X12.40 Y-3.00 Z-6.20 mm*; and how many things the checks
 found at the move, each then shown under the rows as the checks window
 shows it. In air the cutting rows are a dash and the chip says *in air*; a
@@ -929,7 +935,11 @@ selected.* It reads top to bottom:
   deepest cut and how far it cuts full width; how it goes down into the
   material, down a helix, a ramp or straight down, and how many times it
   lifts; and what the simulation took. Several operations add up; one with
-  no chips says why, by name.
+  no chips says why, by name. In a metal a *power* row too: the most power
+  asked, its torque and its share of the spindle's, and in which operation;
+  the typical power where one operation is read; how long it asks more
+  torque than the spindle has; and the most a tool bends, against its limit
+  and for how long past it.
 - **Does the path make sense**: what each helix or ramp entry took against
   the tool's own body sunk as deep; how long and how far each kind of move
   is fed through air; how far entries are fed down before they meet
@@ -941,7 +951,9 @@ selected.* It reads top to bottom:
   and [the job guide](jobs.md#does-the-path-make-sense) for the notes).
 - **Over time**, on one time axis, the operations end to end with a line and
   a name where each starts: the chip per tooth, its bit's window shaded and
-  named; the speed the machine reaches, and the feed asked, dashed above it;
+  named; in a metal, the power each move asks, what the spindle has at each
+  operation's speed dashed and named across it, a column past it drawn as a
+  chip too thick is; the speed the machine reaches, and the feed asked, dashed above it;
   the depth of cut, half the bit dashed and named; the width of cut, a share
   of the bit; the removal a minute, over a quarter of a second of cutting at
   least; and the height of the tip. In each pixel the least to the most of

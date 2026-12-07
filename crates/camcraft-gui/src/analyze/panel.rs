@@ -18,7 +18,7 @@ use crate::playback::{go_to_move, thousands, transport};
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Size, Variant};
-use crate::view::scene::{OpSpan, Scene, clock};
+use crate::view::scene::{OpPower, OpSpan, Scene, clock};
 use crate::view::shading::{ColorBy, DEPTHS};
 
 /// Room on a graph's left for its scale.
@@ -452,6 +452,53 @@ pub(super) fn figure_rows(
         chips.push(format!("{}: none, {why}", name(*op)));
     }
     rows.push(("chips", chips, &app::AN_CHIPS));
+    // In a metal only, so a job in wood reads as it always has.
+    if s.metal {
+        let mut power = Vec::new();
+        if let Some(p) = &s.power {
+            if let Some((kw, nm, share, op)) = p.most {
+                let share = share.map_or(String::new(), |v| {
+                    format!(", {:.0}% of the spindle", 100.0 * v)
+                });
+                power.push(format!(
+                    "most {kw:.2} kW, {nm:.2} N·m{share}, in {}",
+                    name(op)
+                ));
+            }
+            if let Some(kw) = p.typical {
+                power.push(format!("typical {kw:.2} kW"));
+            }
+            if p.over_spindle > 0.0 {
+                power.push(format!(
+                    "more torque than the spindle has for {}",
+                    clock(p.over_spindle)
+                ));
+            }
+            if let Some((mm, limit, op)) = p.most_bend {
+                let over = if p.over_bend > 0.0 {
+                    format!(
+                        ", past the {} limit for {}",
+                        m.length(limit, 3),
+                        clock(p.over_bend)
+                    )
+                } else {
+                    String::new()
+                };
+                power.push(format!(
+                    "bends its tool up to {} at the tip, in {}{over}",
+                    m.length(mm, 3),
+                    name(op)
+                ));
+            }
+        }
+        for (op, why) in &s.no_power {
+            power.push(format!("{}: none, {why}", name(*op)));
+        }
+        if power.is_empty() {
+            power.push("none worked out".into());
+        }
+        rows.push(("power", power, &app::AN_POWER));
+    }
     let deepest = match s.deepest {
         None => vec!["not read on this run".into()],
         Some(d) if s.full_width > 0.0 => vec![
@@ -850,6 +897,14 @@ impl Frame<'_> {
         self.scene.ops.get(i)
     }
 
+    /// Operation `i`'s power in all, where it is known.
+    fn power(&self, i: usize) -> Option<&OpPower> {
+        match &self.op(i)?.power {
+            Some(Ok(p)) => Some(p),
+            _ => None,
+        }
+    }
+
     fn window(&self, i: usize) -> Option<Window> {
         match &self.op(i)?.chips {
             Some(Ok(c)) => Some(c.window),
@@ -864,6 +919,7 @@ impl Frame<'_> {
                 self.m.show(v)
             }
             Trace::Width => 100.0 * v,
+            Trace::Power => v,
             Trace::Removal => match self.m {
                 Measure::Metric => v / 1000.0,
                 Measure::Imperial => v / MM3_PER_IN3,
@@ -877,6 +933,7 @@ impl Frame<'_> {
             Trace::Chip | Trace::Depth | Trace::Height => self.m.unit(),
             Trace::Asked | Trace::Reached => self.m.feed_unit(),
             Trace::Width => "% of the bit",
+            Trace::Power => "kW",
             Trace::Removal => match self.m {
                 Measure::Metric => "cm³/min",
                 Measure::Imperial => "in³/min",
@@ -893,6 +950,8 @@ struct Graph {
     bars: Trace,
     /// Drawn as a dashed line at each column's most.
     line: Option<Trace>,
+    /// What its solid and dashed lines are, where it has two.
+    legend: Option<&'static str>,
     /// Its scale starts at nothing, rather than at its least.
     from_zero: bool,
     /// Its scale reaches at least this, shown.
@@ -937,12 +996,13 @@ fn graphs(ui: &mut egui::Ui, f: &Frame<'_>, cols: &Columns) -> Option<f64> {
     if let Some(o) = &f.other {
         legend(ui, o, f.share);
     }
-    let list = [
+    let mut list = vec![
         Graph {
             title: "chip per tooth",
             topic: &app::GRAPH_CHIP,
             bars: Trace::Chip,
             line: None,
+            legend: None,
             from_zero: true,
             at_least: f.summary.chips.as_ref().map_or(0.0, |c| {
                 c.windows
@@ -956,6 +1016,7 @@ fn graphs(ui: &mut egui::Ui, f: &Frame<'_>, cols: &Columns) -> Option<f64> {
             topic: &app::GRAPH_SPEED,
             bars: Trace::Reached,
             line: Some(Trace::Asked),
+            legend: Some("solid reached, dashed asked"),
             from_zero: true,
             at_least: 0.0,
         },
@@ -964,6 +1025,7 @@ fn graphs(ui: &mut egui::Ui, f: &Frame<'_>, cols: &Columns) -> Option<f64> {
             topic: &app::GRAPH_DEPTH,
             bars: Trace::Depth,
             line: None,
+            legend: None,
             from_zero: true,
             at_least: 0.0,
         },
@@ -972,6 +1034,7 @@ fn graphs(ui: &mut egui::Ui, f: &Frame<'_>, cols: &Columns) -> Option<f64> {
             topic: &app::GRAPH_WIDTH,
             bars: Trace::Width,
             line: None,
+            legend: None,
             from_zero: true,
             at_least: 100.0,
         },
@@ -980,6 +1043,7 @@ fn graphs(ui: &mut egui::Ui, f: &Frame<'_>, cols: &Columns) -> Option<f64> {
             topic: &app::GRAPH_REMOVAL,
             bars: Trace::Removal,
             line: None,
+            legend: None,
             from_zero: true,
             at_least: 0.0,
         },
@@ -988,10 +1052,33 @@ fn graphs(ui: &mut egui::Ui, f: &Frame<'_>, cols: &Columns) -> Option<f64> {
             topic: &app::GRAPH_HEIGHT,
             bars: Trace::Height,
             line: None,
+            legend: None,
             from_zero: false,
             at_least: f64::NEG_INFINITY,
         },
     ];
+    // In a metal only, under the chip's, so a job in wood shows what it
+    // always has.
+    if f.summary.metal {
+        list.insert(
+            1,
+            Graph {
+                title: "power",
+                topic: &app::GRAPH_POWER,
+                bars: Trace::Power,
+                line: None,
+                legend: Some("dashed: what the spindle has"),
+                from_zero: true,
+                // So what the spindle has is on the scale.
+                at_least: f
+                    .axis
+                    .sections
+                    .iter()
+                    .filter_map(|s| f.power(s.op)?.spindle_power())
+                    .fold(0.0, f64::max),
+            },
+        );
+    }
     let mut go = None;
     for g in &list {
         if let Some(t) = graph(ui, f, cols, g) {
@@ -1136,6 +1223,11 @@ fn bar_color(f: &Frame<'_>, g: &Graph, c: &Column, hi: f32) -> [u8; 3] {
             };
             ColorBy::Speed.shade_srgb(shade)
         }
+        // Past what the spindle has, in the colour of a chip too thick.
+        Trace::Power => match f.power(c.op).and_then(OpPower::spindle_power) {
+            Some(kw) if f64::from(hi) > kw => ColorBy::Chip.shade_srgb(4),
+            _ => neutral,
+        },
         _ => neutral,
     }
 }
@@ -1154,9 +1246,9 @@ fn graph(ui: &mut egui::Ui, f: &Frame<'_>, cols: &Columns, g: &Graph) -> Option<
                 .color(theme::egui_color(theme::text_2())),
         )
         .help(g.topic);
-        if g.line.is_some() {
+        if let Some(legend) = g.legend {
             ui.label(
-                egui::RichText::new("solid reached, dashed asked")
+                egui::RichText::new(legend)
                     .size(theme::TEXT_XS)
                     .color(theme::egui_color(theme::text_3())),
             );
@@ -1254,6 +1346,26 @@ fn graph(ui: &mut egui::Ui, f: &Frame<'_>, cols: &Columns, g: &Graph) -> Option<
                             egui::pos2(b - 3.0, band.top() + 1.0),
                             egui::Align2::RIGHT_TOP,
                             "window",
+                            egui::FontId::proportional(theme::TEXT_XS - 1.0),
+                            theme::egui_color(theme::text_2()),
+                        );
+                    }
+                }
+            }
+            Trace::Power => {
+                if let Some(kw) = f.power(s.op).and_then(OpPower::spindle_power) {
+                    let y = y_of(kw);
+                    painter.extend(egui::Shape::dashed_line(
+                        &[egui::pos2(a, y), egui::pos2(b, y)],
+                        egui::Stroke::new(1.0, theme::egui_color(theme::text_2())),
+                        4.0,
+                        3.0,
+                    ));
+                    if b - a > 60.0 {
+                        painter.text(
+                            egui::pos2(b - 3.0, y + 1.0),
+                            egui::Align2::RIGHT_TOP,
+                            "spindle",
                             egui::FontId::proportional(theme::TEXT_XS - 1.0),
                             theme::egui_color(theme::text_2()),
                         );
@@ -1368,6 +1480,12 @@ fn graph(ui: &mut egui::Ui, f: &Frame<'_>, cols: &Columns, g: &Graph) -> Option<
                 .iter()
                 .find(|(op, _)| *op == s.op)
                 .map(|(_, why)| format!("no chips: {why}")),
+            Trace::Power if f.power(s.op).is_none() => f
+                .summary
+                .no_power
+                .iter()
+                .find(|(op, _)| *op == s.op)
+                .map(|(_, why)| format!("no power: {why}")),
             _ if empty && k == 0 => Some(if g.bars == Trace::Reached {
                 "no machine says how it moves: only the feeds asked".into()
             } else {
@@ -1377,7 +1495,7 @@ fn graph(ui: &mut egui::Ui, f: &Frame<'_>, cols: &Columns, g: &Graph) -> Option<
         };
         let Some(why) = why else { continue };
         let a = x_of(f, plot, s.at);
-        let b = if empty && g.bars != Trace::Chip {
+        let b = if empty && !matches!(g.bars, Trace::Chip | Trace::Power) {
             plot.right()
         } else {
             f.axis
