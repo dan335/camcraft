@@ -63,8 +63,9 @@ pub use model::{
 };
 pub use post::{
     Posted, Posting, ProfileRead, Program, builtin_posts, load_profile, operation_program_name,
-    output_folder, output_profile, plan_posting, plan_posting_with, program, program_name,
-    program_spec, setup_post, setup_program, setup_program_name, write_posting,
+    output_folder, output_profile, plan_posting, plan_posting_with, program, program_extension,
+    program_name, program_names, program_spec, setup_post, setup_program, setup_program_name,
+    write_posting,
 };
 pub use run::{
     LaidOut, Passed, Ran, SetupRun, Underway, check_runnable, gate, run_setup, run_setup_from,
