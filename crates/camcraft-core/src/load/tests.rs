@@ -2092,3 +2092,37 @@ fn a_plunge_asks_its_whole_end() {
     assert_eq!(asked.most_bend, None);
     assert!(asked.seconds > 0.0 && asked.unworked == 0.0);
 }
+
+/// The first mill's maker's heaviest roughing of mild steel with a 1/4 in
+/// four-flute tool, 0.76 mm wide, 3.8 mm deep, 1270 mm/min at 8000 rev/min
+/// (decision 0083), is well inside what its spindle has and what camcraft
+/// holds a roughing tool's bend to: `fz = 0.0397` mm, its arc 40.5°, the
+/// mean chip 0.0134 mm, kc 4311 N/mm², 0.26 kW, 0.31 N·m against the 3.0
+/// N·m its spindle has at 8000 rev/min, and, the tool three diameters out,
+/// its flutes two, a bend of 0.009 mm.
+#[test]
+fn the_mills_own_chart_is_inside_the_limits() {
+    use crate::job::{Machine, ToolSpec};
+    let law = power::Law::of(Some(Material::of(MaterialKind::Steel))).unwrap();
+    let d: f64 = 6.35;
+    let fz = 1270.0 / (4.0 * 8000.0);
+    let arc = (1.0 - 2.0 * 0.76 / d).acos();
+    let p = power::power(0.76, 3.8, 1270.0, law.kc(power::mean_chip(fz, arc)));
+    assert!((p - 0.2635).abs() < 0.0005, "{p}");
+    let m = power::torque(p, 8000.0);
+    let mill = Machine {
+        max_rpm: Some(8000),
+        power: Some(2.5),
+        rated_rpm: Some(5030),
+        ..Machine::default()
+    };
+    let has = mill.torque_at(8000.0).unwrap();
+    assert!((has - 2.98).abs() < 0.01 && m < 0.11 * has, "{m} of {has}");
+    let bend = power::Beam::of(&ToolSpec {
+        diameter: d,
+        ..ToolSpec::default()
+    })
+    .bend(power::force(m, d));
+    assert!((bend - 0.0092).abs() < 0.0002, "{bend}");
+    assert!(bend < power::ROUGHING_BEND);
+}

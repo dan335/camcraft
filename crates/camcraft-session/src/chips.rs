@@ -17,6 +17,7 @@ use std::sync::Arc;
 use camcraft_core::job::{
     Job, Material, MaterialKind, Motion, Setup, SpindleDirection, ToolMaterial,
 };
+use camcraft_core::load::power::{Beam, Law, Power};
 use camcraft_core::load::{
     AGAINST, Chips, Place, Slots, State, TearOut, Unknown, slot_depth, slots,
 };
@@ -48,6 +49,9 @@ pub struct Stock {
     pub spindles: Vec<SpindleDirection>,
     /// What each operation's tool is made of, where it says, in order.
     pub tools: Vec<Option<ToolMaterial>>,
+    /// Each operation's tool as a beam its cut bends, in order: nothing
+    /// where it names no tool the job has.
+    pub beams: Vec<Option<Beam>>,
 }
 
 impl Stock {
@@ -74,6 +78,7 @@ impl Stock {
                 .map(|t| t.map_or_else(Default::default, |t| t.spindle))
                 .collect(),
             tools: tools.iter().map(|t| t.and_then(|t| t.material)).collect(),
+            beams: tools.iter().map(|t| t.map(Beam::of)).collect(),
         }
     }
 
@@ -87,7 +92,8 @@ impl Stock {
 /// its lines in the run's report and for the checks alike: its path as its
 /// machine makes it, where the job says how the machine moves; its chips, at
 /// the speeds that gives, against the window for its bit in the stock's
-/// material, where the run read what its tool met; and its walls cut against
+/// material, where the run read what its tool met; in a metal, the power and
+/// torque it asks and how far it bends its tool; and its walls cut against
 /// the grain, where the stock gives a grain.
 #[derive(Debug, Clone, Default)]
 pub struct Worked {
@@ -97,12 +103,15 @@ pub struct Worked {
     /// Its chips, or what they cannot be worked out without: nothing where
     /// the run did not read what its tool met.
     pub chips: Option<Result<Chips, Unknown>>,
+    /// What it asks of the spindle and its tool, or what that cannot be
+    /// worked out without: nothing where the run did not read what its tool
+    /// met, or the stock is not a metal (decision 0083).
+    pub power: Option<Result<Power, Unknown>>,
     /// Its walls against the grain: nothing where the run did not read what
     /// its tool met, or the stock gives no grain level in the setup.
     pub tear_out: Option<TearOut>,
-    /// The kind of material it cut, where the stock says: hardwood where it
-    /// does not.
-    pub material: Option<MaterialKind>,
+    /// What it cut, where the stock says: hardwood where it does not.
+    pub material: Option<Material>,
 }
 
 impl Worked {
@@ -115,7 +124,8 @@ impl Worked {
             .filter(|_| op.made.has_paths())
             .map(|m| plan(&op.path, m));
         let tool = stock.tools.get(i).copied().flatten();
-        let chips = op.engagement.as_deref().map(|met| {
+        let met = op.engagement.as_deref();
+        let chips = met.map(|met| {
             Chips::of(
                 &op.path,
                 met,
@@ -124,11 +134,16 @@ impl Worked {
                 (stock.material, tool),
             )
         });
+        let cutting = Law::of(stock.material).zip(stock.beams.get(i).copied().flatten());
+        let power = met
+            .zip(cutting)
+            .map(|(met, cutting)| Power::of(&op.path, met, op.rpm, planned.as_ref(), cutting));
         Self {
             planned,
             chips,
+            power,
             tear_out: None,
-            material: stock.kind(),
+            material: stock.material,
         }
     }
 
@@ -317,7 +332,7 @@ pub(crate) fn findings(
     if let Some(tear) = &worked.tear_out {
         out.extend(tear_out(tear, met.diameter));
     }
-    let kind = worked.material.unwrap_or(MaterialKind::Hardwood);
+    let kind = worked.material.map_or(MaterialKind::Hardwood, |m| m.kind);
     let limit = slot_depth(kind) * met.diameter;
     out.extend(slotted(kind, limit, &slots(&op.path, met, limit)));
     out

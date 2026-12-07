@@ -40,6 +40,7 @@ pub mod library;
 mod machines;
 mod model;
 mod post;
+pub mod power;
 #[cfg(test)]
 mod proof;
 #[cfg(test)]

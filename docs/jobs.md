@@ -1996,8 +1996,9 @@ says how it moves: a spindle speed, the operation's or its tool's, outside
 spindle with `reverses = false` fails (CC119); a tool asking for coolant the
 machine does not have is noted (CC250). A speed the machine has, and a tool
 turning clockwise on a spindle that cannot reverse, pass CC118 and CC119.
-The power and torque are worked out (`Machine::power_at`, `torque_at`) but no
-check reads them yet. A spindle slower at its fastest than at its slowest, a
+Where the machine says its power, a cut in a metal that asks more torque than
+the spindle has at its speed is noted (CC251,
+[What cutting a metal asks](#what-cutting-a-metal-asks)). A spindle slower at its fastest than at its slowest, a
 power not above zero, or a rated speed of nought or above `max_rpm` is
 refused, as a nose segment of no length is.
 
@@ -2122,6 +2123,82 @@ of the edge. It is a flag, not a prediction: a board's grain wanders. A
 surface a ball or flat finishes over a slope is not noted: its edge runs
 level round the tool however the tool travels, and nothing found says which
 way of travelling over a slope tears.
+
+### What cutting a metal asks
+
+In a metal ([decision 0083](decisions/0083-metals.md)), from the same
+reading, each move's power and torque are worked out, and how far it bends
+the tool, from the metal's cutting force: its `kc1`, the force a square
+millimetre of chip 1 mm thick takes, and `mc`, how fast that rises as the
+chip thins, from published tool makers' tables (mild steel 1600 N/mm² and
+0.23, annealed alloy steel 1775 and 0.24, pre-hardened 1800 and 0.24,
+annealed tool steel 2450 and 0.23, aluminium 800 and 0.25, brass 740 and
+0.26).
+
+- The mean chip over the arc a tooth is in material,
+  `hm = fz (1 − cos φs) / φs`, `φs` the side's arc read from the material
+  (`cos φs = 1 − 2 ae / D`), and the cutting force there,
+  `kc = kc1 · hm^(−mc)`.
+- The power `Pc = ae · ap · vf · kc / (60 · 10⁶)` kW, the width `ae` the arc
+  gives, the depth `ap` read, the speed `vf` there as the chips are (the
+  machine's where it says how it moves, else the feed asked); the torque
+  `Pc · 30 000 / (π n)` N·m.
+- The force on the tool's side, the mean force at its edge, `2 Mc / D`; the
+  radial force, for which no source gives a figure, is left out, and so is
+  the rise and fall as each tooth comes in and goes out.
+- The bend at the tip, that force taken at the tip, as a cantilever of the
+  tool's `stickout` (three diameters, or its flutes where longer, where it
+  does not say): its fluted part, to `flute_length` or its shoulder, a rod
+  0.7 of its diameter across, the shank above, carbide (600 GPa, as a tool
+  that does not say its `material` is taken) or HSS (207 GPa).
+
+A move whose side meets no material cuts with its end alone: straight down,
+its power is the tool's whole end at the speed down; any other, as a ball
+finishing a gentle slope, takes a skin and is not worked out, and the report
+says for how long. Wood, a board and a plastic are given none of this: the
+one figure for wood spans three times between along the grain and across it.
+A tool that does not say its flutes, or an operation with no spindle speed,
+has no power, as it has no chips.
+
+The worked case, a 6 mm four-flute carbide tool in mild steel 3 mm wide,
+9 mm deep, at 516 mm/min and 8 064 rev/min, asks 1.07 kW and 1.26 N·m, and
+pushes the tool's side with 421 N; 18 mm out of its holder, its flutes
+12 mm, it bends 0.042 mm.
+
+After each operation's chips the run says the most power and where, its
+torque and, where the machine says its power, its share of the spindle's
+there, the power half the time asks or less, and the most bend:
+
+```text
+rough: power at the feeds asked: most 1.70 kW, 2.71 N·m at 6000 rev/min, 68% of the spindle's torque there, at X8.690 Y-0.000 Z7.000; typical 0.30 kW; bends its tool up to 0.322 mm at X8.690 Y-0.000 Z7.000
+```
+
+(`fixtures/jobs/slotted.camcraft` in mild steel, its 6 mm tool given four
+carbide flutes, 6 000 rev/min and 900 mm/min, on a spindle of 2.5 kW from
+5 030 rev/min: the most is where its slot clearing cuts full width 5 mm
+deep, and the tool, 25 mm out of its holder, bends 0.32 mm there, so CC252
+notes it), and the checks note, never failing a job:
+
+- **CC251**: the cut asks more torque than the spindle has at its speed,
+  where the machine says its `power`: the most asked, what the spindle has,
+  for how long of the time in material, and the most power and where. There
+  the spindle is likely to slow or stall.
+- **CC252**: the tool bends more at its tip than camcraft's limit: 0.025 mm
+  in an operation that leaves stock for a later one (radial or axial), and
+  the job's `tolerance` in one that cuts to the part. No published limit was
+  found; the figure is camcraft's own and may change. It says how the tool
+  was taken, and what bends it less: less stick-out, a shallower or narrower
+  cut, a slower feed.
+- **CC253**: the surface speed at the tool's edge, `π D n / 1000` m/min, is
+  outside the band published sources give a tool of its material in the
+  metal (carbide in mild steel 30 to 168 m/min, HSS 30 to 37; the decision
+  gives every band). It says the speed, the band, and the spindle speeds
+  inside it, those the machine turns at where it says; where the machine
+  cannot reach the band at this diameter, it says so instead. A drill is not
+  held to a milling cutter's band.
+
+CC253 is checked on every run of a job in metal; CC251 and CC252 where the
+run read what the tool met (the app's runs, and `--chips`).
 
 ### Does the path make sense
 
@@ -2261,6 +2338,9 @@ with.
 | CC248 | note    | adaptive clearing left material the tool could reach, level by level, with where and why |
 | CC249 | note    | a setup's fixtures made an operation leave material: which went round, how much of its passes were left out within a clearance, which holes or features were not cut |
 | CC250 | note    | an operation's tool asks for coolant the machine does not have   |
+| CC251 | note    | a cut in a metal asks more torque than the machine's spindle has at its speed, and for how long |
+| CC252 | note    | a cut in a metal bends the tool at its tip more than 0.025 mm leaving stock, or the job's tolerance cutting to the part |
+| CC253 | note    | an operation's surface speed is outside what a tool of its material wants in the metal, and the spindle speeds inside it |
 | CC299 | warn    | a warning from reading the model                                 |
 
 **CC206** is the setup's: what material stands more than 1 mm over the part
@@ -2314,6 +2394,12 @@ CC119 fails a tool that turns counter-clockwise on a spindle with
 or on a machine that reverses. CC250 notes a tool asking for flood or mist
 coolant the machine does not have, and says what it has: the program still
 asks for it as written, and the tool cuts without it.
+
+**CC251**, **CC252** and **CC253** are what cutting a metal asks of the
+spindle and the tool ([What cutting a metal asks](#what-cutting-a-metal-asks)):
+notes, since each figure rests on published averages and on what the tool
+and machine say, and a person is better placed to judge the cut than a
+check. A job in wood, a board or a plastic is given none of them.
 
 **CC249** says, for each operation a setup's fixtures changed, what they
 made it leave ([decision 0080](decisions/0080-fixtures.md)): for each
@@ -2433,7 +2519,9 @@ it, and once for no machine where none does, and checks each run. Options:
 - `--force` writes even though a check failed, and says loudly that it did.
 - `--chips` reads the chip each tooth takes on every move and reports it, with
   CC238, CC239 and, where the stock gives its grain, CC240
-  ([The chip each tooth takes](#the-chip-each-tooth-takes)),
+  ([The chip each tooth takes](#the-chip-each-tooth-takes)), and in a metal
+  what each move asks of the spindle and the tool, CC251 and CC252
+  ([What cutting a metal asks](#what-cutting-a-metal-asks)),
   and whether each path makes sense, CC241 to CC246
   ([Does the path make sense](#does-the-path-make-sense)); it changes no
   program and makes the run longer.
