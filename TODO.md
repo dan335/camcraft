@@ -15,10 +15,10 @@ What went in since 0.17.0, none of it listed below before:
   spindle does, with CC118, CC119 and CC250 (stage 2); power, torque and
   tool bend in a metal, with CC251 to CC253 (stage 3); paths and defaults
   for metal, CC120, CC254 and finishing passes on contour and 2D profile
-  (stage 5); one file a tool and the `cutcontrol` post (stage 6). Being
-  built: stage 4, speeds and feeds worked out from the material, a tool's
-  coating, metal tools in the System library. Not started: holes (7), a
-  held steel job (8).
+  (stage 5); one file a tool and the `cutcontrol` post (stage 6). Built
+  after the release, the same day: stage 4, speeds and feeds worked out
+  from the material, a tool's coating, metal tools in the System library.
+  Not started: holes (7), a held steel job (8).
   - Waiting on Dan: the tool-bend limit (0.025 mm leaving stock, the job's
     tolerance cutting to the part; camcraft's own figure, none is
     published); the choices each stage's "as built" lists.

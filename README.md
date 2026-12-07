@@ -48,7 +48,8 @@ the same engine, so they always produce the same program.
   opens, runs and posts as before, and the command line runs them all.
 - **Tools:** flat, ball, bullnose, V-bit and chamfer cutters, drills and
   single-profile thread mills, with speed and feed
-  presets. There is a built-in library of twenty-three common bits, and tool
+  presets. There is a built-in library of twenty-three common router bits
+  and sixty-three tools for metal, and tool
   libraries exported as CSV, as tool makers publish them, import into it.
 - **Setups:** several per job, each with its own orientation and work zero.
   A setup can be cut on any machine, and can start from the material another
@@ -83,8 +84,10 @@ Since 2026-12-01 the owner has cut wood with its programs on his own hobby
 router, which has a Masso controller; no other machine or controller is
 known to have run one. Cutting metal has begun and is not finished: a stock
 can be a metal, a machine says what its spindle can do, and a cut in a metal
-says the power, torque and tool bend it asks, but speeds and feeds are not
-yet worked out from the material, and nothing camcraft writes has cut metal
+says the power, torque and tool bend it asks, and after 0.18.0 a tool's
+speeds and feeds in a metal are worked out from the metal, the tool and the
+machine; but holes in metal are not done, and nothing camcraft writes has
+cut metal
 ([decision 0083](docs/decisions/0083-metals.md)). The job file's format still changes: a newer
 camcraft reads a job saved by an older one, and an older one refuses a job
 saved in a newer format. [Releases](https://github.com/dan335/camcraft/releases)
