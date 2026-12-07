@@ -398,7 +398,7 @@ pub fn run_setup_from(
             (&prepared, &bodies, models.arrangement()),
             (&result.operations, &worked),
             (&result.verify, &result.leftover),
-            result.verify_budget,
+            (result.verify_budget, result.leftover_limit),
             &model_warnings,
         )
     });

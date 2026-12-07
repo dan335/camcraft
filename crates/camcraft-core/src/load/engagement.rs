@@ -92,6 +92,7 @@ use camcraft_sim::stock::{MoveCut, Stock, SweptTool, Watcher};
 use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
+use super::plunges::PlungeWatch;
 use super::sense::Lift;
 use crate::cutter::dropcutter::DropTest;
 use crate::cutter::tool::{Cutter, ToolProfile};
@@ -1390,6 +1391,9 @@ fn cells_across(
 /// does.
 pub struct Reading<'r, 'm> {
     recorder: Option<&'r mut Recorder>,
+    /// What reads which moves go straight down into material, where the
+    /// operation's tool does not cut at its centre ([`PlungeWatch`]).
+    plunges: Option<&'r mut PlungeWatch>,
     moves: &'m [Move],
     first: usize,
     /// The straight pieces the sweep cuts `moves` as, after the first, in
@@ -1405,11 +1409,19 @@ impl<'r, 'm> Reading<'r, 'm> {
     pub fn new(recorder: Option<&'r mut Recorder>, moves: &'m [Move], first: usize) -> Self {
         Self {
             recorder,
+            plunges: None,
             moves,
             first,
             pieces: Vec::new(),
             starts: Vec::new(),
         }
+    }
+
+    /// The same, reading too which moves go straight down into material,
+    /// where there is a watch for it.
+    #[must_use]
+    pub fn with_plunges(self, plunges: Option<&'r mut PlungeWatch>) -> Self {
+        Self { plunges, ..self }
     }
 
     /// The pieces of `moves`, in `stock`'s grid, found once: and what waits
@@ -1433,6 +1445,9 @@ impl<'r, 'm> Reading<'r, 'm> {
 
 impl Watcher for Reading<'_, '_> {
     fn before(&mut self, stock: &Stock, i: usize) {
+        if let Some(plunges) = self.plunges.as_deref_mut() {
+            plunges.read(stock, self.moves, self.first, i);
+        }
         if self.recorder.is_none() {
             return;
         }

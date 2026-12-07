@@ -177,7 +177,9 @@ finds its layout at once.
 The properties panel only edits; what the tree and its menus do is not repeated in
 it. With nothing selected it is the job's: its file, its tolerance, its unit
 (what a number without a unit means in a formula, millimetres or inches) and
-the tools in it.
+the tools in it. In a job whose stock is a metal the tolerance's hint says its
+default, 0.01 mm, is the metal's: a stock made a metal before the job has an
+operation takes it, unless the tolerance is finer, and the panel says so.
 
 - **Model**: its file, units for an STL, and its transform: position, rotation
   and scale, uniform unless unticked, with a reset back to where the file puts
@@ -409,7 +411,12 @@ the tools in it.
   `Math.min(tool_fluteLength * 0.75; tool_diameter * 0.1)`, a profile's three
   quarters of the flutes), its plunge feed a third of the cutting feed and its
   ramp feed the plunge feed; a tool with no flute length is taken to have two
-  diameters of flutes. A number typed over one, or
+  diameters of flutes. In a stock of metal it starts as the metal wants
+  ([decision 0083](decisions/0083-metals.md)), and a line under the
+  strategy says so: into material down a helix, or a ramp where it has no
+  helix, no steeper than the metal's ramp; 0.2 mm left by roughing; and
+  roughing conventional where the setup's machine says to rough so. These
+  are written into the job, as every default the app gives. A number typed over one, or
   a preset's, takes the expression's place; ↺ brings it back. A preset's
   stepdown is how deep its bit may cut full width: for adaptive it does not
   set the depth, which stays as deep as the flutes allow, but how deep a
@@ -1003,7 +1010,9 @@ beside the setting puts the library back in the app-data folder, where the
 file it had there still is. Tools are grouped in
 folders that nest (a folder per machine, say); drag a tool onto a folder, or use
 Move to. Tools carry the detail a cut needs: flutes, lengths, shank, stickout,
-holder, material and vendor, with a scale drawing and per-field checks. A value
+holder, material, whether it cuts at its centre (*Centre cutting*: said no, a
+run that plunges it into material fails, CC120) and vendor, with a scale
+drawing and per-field checks. A value
 left out reads "not given". A holder is segments from its face up, each a
 cylinder or a taper (*Ø* to *to Ø*); **Standard…** puts one of the built-in
 holders on the tool, to change there. The drawing is the whole tool as it is

@@ -25,6 +25,7 @@ mod build_name;
 pub mod checks;
 pub mod chips;
 pub mod compare;
+mod coolant;
 mod error;
 pub mod fingerprint;
 mod finish;
@@ -39,6 +40,7 @@ mod job_file;
 pub mod library;
 mod machines;
 mod model;
+mod plunge;
 mod post;
 #[cfg(test)]
 mod proof;

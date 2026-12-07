@@ -346,6 +346,9 @@ pub fn profile(
     let kept_left = side == ProfileSide::Outside;
     let reverse = kept_left == params.kept_on_right;
     let mut rings: Vec<(Ring, Vec<f64>, usize)> = Vec::new();
+    // Each ring's passes off its wall, where it has finishing passes.
+    let mut finishing: Vec<Option<OffWall>> = Vec::new();
+    let finish = params.finishing.filter(|_| side != ProfileSide::On);
     for (i, area) in areas.iter().enumerate() {
         let levels = levels(area.top, area.bottom, params.stepdown);
         if levels.is_empty() {
@@ -354,6 +357,14 @@ pub fn profile(
         }
         report.areas += 1;
         report.levels = report.levels.max(levels.len() as u64);
+        let mut off = match finish {
+            Some(f) => off_walls(area, side, &f, params, reverse)
+                .into_iter()
+                .map(Some)
+                .collect(),
+            None => vec![None; area.rings.len()],
+        };
+        finishing.append(&mut off);
         for ring in &area.rings {
             rings.push((wound(ring, reverse), levels.clone(), i));
         }
@@ -384,6 +395,20 @@ pub fn profile(
         let Some((ring, levels, area)) = rings.get(i) else {
             continue;
         };
+        if let (Some(Some(off)), Some(f)) = (finishing.get(i), finish) {
+            let asked = params.leads;
+            let fit = lead_fit(asked, params, |p| waste(*area, p));
+            let ring = Finished {
+                off,
+                levels,
+                area: *area,
+                hand,
+                repeat: f.repeat,
+                asked: asked.is_some(),
+            };
+            at = ring.cut(areas, params, &fit, at, &mut report, &mut path)?;
+            continue;
+        }
         let ring = at.map_or_else(|| ring.clone(), |p| ring.starting_near(p));
         report.rings += 1;
         // The waste is on the side away from what is kept: the left, when what
@@ -434,6 +459,217 @@ pub fn profile(
             .or(Some(ring.start()));
     }
     Ok((path, report))
+}
+
+/// A profile ring's passes off its wall, where it has finishing passes
+/// ([`WallFinish`]): what is cut first, all their stepovers out into the
+/// waste, then each finishing pass, the outermost first, with its feed, the
+/// last at the wall. Each may be several rings, or none, where moving the
+/// rings out into the waste joins or loses some.
+#[derive(Debug, Clone, Default)]
+struct OffWall {
+    rough: Vec<Ring>,
+    finish: Vec<(Vec<Ring>, f64)>,
+}
+
+/// The passes off the wall of each of `area`'s rings, a profile `side` of its
+/// outline with finishing passes `f`, each ring wound by `reverse`: the
+/// area's region moved out into the waste by each stepover, as a pocket's is
+/// moved in, so passes beside two walls never come nearer either than they
+/// are moved; each ring of it given to the wall ring it lies nearest.
+fn off_walls(
+    area: &Area,
+    side: ProfileSide,
+    f: &WallFinish,
+    params: &PlanarParams,
+    reverse: bool,
+) -> Vec<OffWall> {
+    // Outside the outline the waste is outward of the region; inside it,
+    // inward.
+    let out = if side == ProfileSide::Outside {
+        1.0
+    } else {
+        -1.0
+    };
+    let close = beside_ring(params.arc);
+    let mut walls = vec![OffWall::default(); area.rings.len()];
+    for k in (0..=f.passes).rev() {
+        let by_wall: Vec<Vec<Ring>> = if k == 0 {
+            area.rings.iter().map(|r| vec![wound(r, reverse)]).collect()
+        } else {
+            let d = out * f64::from(k) * f.stepover;
+            let region = area.region.offset(d, params.arc);
+            let mut by_wall = vec![Vec::new(); area.rings.len()];
+            for ring in exact_rings(&region, &moved(&area.rings, d), close) {
+                let start = ring.start();
+                let nearest = area
+                    .rings
+                    .iter()
+                    .map(|w| w.distance_to(start))
+                    .enumerate()
+                    .min_by(|a, b| a.1.total_cmp(&b.1))
+                    .map(|(j, _)| j);
+                if let Some(rings) = nearest.and_then(|j| by_wall.get_mut(j)) {
+                    rings.push(wound(&ring, reverse));
+                }
+            }
+            by_wall
+        };
+        for (wall, rings) in walls.iter_mut().zip(by_wall) {
+            if k == f.passes {
+                wall.rough = rings;
+            } else if !rings.is_empty() {
+                let feed = if k == 0 { f.feed } else { params.feed };
+                wall.finish.push((rings, feed));
+            }
+        }
+    }
+    walls
+}
+
+/// A profile ring with finishing passes, as it is cut: at each level its
+/// rough rings, then its finishing passes, the outermost first, the last at
+/// the wall at the finishing feed and twice where `repeat`; ramped into, its
+/// rough rings each in one spiral down, then the finishing passes at each
+/// level. Each ring is started, and its leads fitted, once, as a profile's
+/// ring is, and cut so at every level.
+struct Finished<'a> {
+    off: &'a OffWall,
+    levels: &'a [f64],
+    area: usize,
+    hand: Option<Hand>,
+    repeat: bool,
+    /// Whether leads were asked for.
+    asked: bool,
+}
+
+/// One ring of a profile's passes off its wall, started and its leads
+/// fitted, with its feed and whether it is cut twice.
+struct OffPass {
+    ring: Ring,
+    leads: Option<RingLeads>,
+    feed: f64,
+    twice: bool,
+}
+
+impl Finished<'_> {
+    /// Its passes cut into `path` from where the tool is, `at`: where the
+    /// tool is after.
+    fn cut(
+        &self,
+        areas: &[Area],
+        params: &PlanarParams,
+        fit: &impl Fn(&Ring) -> Option<RingLeads>,
+        at: Option<DVec2>,
+        report: &mut PlanarReport,
+        path: &mut Toolpath,
+    ) -> Result<Option<DVec2>, StrategyError> {
+        // Each ring started nearest where the one before it left the tool.
+        let mut from = at;
+        let mut pass = |ring: &Ring, feed: f64, twice: bool, report: &mut PlanarReport| {
+            let ring = from.map_or_else(|| ring.clone(), |p| ring.starting_near(p));
+            let (ring, leads) = fitted_leads(ring, self.asked, fit, report);
+            from = leads
+                .as_ref()
+                .and_then(RingLeads::end)
+                .or(Some(ring.start()));
+            report.rings += 1;
+            OffPass {
+                ring,
+                leads,
+                feed,
+                twice,
+            }
+        };
+        let rough: Vec<OffPass> = self
+            .off
+            .rough
+            .iter()
+            .map(|r| pass(r, params.feed, false, report))
+            .collect();
+        let count = self.off.finish.len();
+        let mut finish: Vec<OffPass> = Vec::new();
+        for (k, (rings, feed)) in self.off.finish.iter().enumerate() {
+            let twice = self.repeat && k + 1 == count;
+            finish.extend(rings.iter().map(|r| pass(r, *feed, twice, report)));
+        }
+        let mut at = at;
+        match (params.spiral, areas.get(self.area)) {
+            (Some(spiral), Some(area)) => {
+                let spiralled = Facts {
+                    lay: Some(Lay::Other),
+                    hand: self.hand,
+                    target: u32::try_from(self.area).ok(),
+                    ..Facts::none()
+                };
+                for p in &rough {
+                    let end = emit_spiral(
+                        &p.ring,
+                        area.top,
+                        self.levels,
+                        p.feed,
+                        &spiral,
+                        p.leads.as_ref(),
+                        fit,
+                        spiralled,
+                        path,
+                    )?;
+                    report.passes += self.levels.len() as u64;
+                    at = Some(end);
+                }
+                for &z in self.levels {
+                    at = self.round(&finish, z, report, path)?.or(at);
+                }
+            }
+            _ => {
+                for &z in self.levels {
+                    at = self.round(&rough, z, report, path)?.or(at);
+                    at = self.round(&finish, z, report, path)?.or(at);
+                }
+            }
+        }
+        Ok(at)
+    }
+
+    /// `passes` cut at level `z`, each once round, on and off along its
+    /// leads; one cut `twice` goes round again between, on before the first
+    /// time and off after the second. Where the last leaves the tool.
+    fn round(
+        &self,
+        passes: &[OffPass],
+        z: f64,
+        report: &mut PlanarReport,
+        path: &mut Toolpath,
+    ) -> Result<Option<DVec2>, StrategyError> {
+        let mut at = None;
+        for p in passes {
+            let times = if p.twice { 2 } else { 1 };
+            for time in 0..times {
+                let leads = p.leads.as_ref().map(|l| RingLeads {
+                    start: if time == 0 { l.start } else { p.ring.start() },
+                    lead_in: if time == 0 {
+                        l.lead_in.clone()
+                    } else {
+                        Vec::new()
+                    },
+                    lead_out: if time + 1 == times {
+                        l.lead_out.clone()
+                    } else {
+                        Vec::new()
+                    },
+                });
+                let facts = ring_facts(z, self.hand, self.area);
+                emit(&p.ring, z, p.feed, leads.as_ref(), facts, path)?;
+                report.passes += 1;
+            }
+            at = p
+                .leads
+                .as_ref()
+                .and_then(RingLeads::end)
+                .or(Some(p.ring.start()));
+        }
+        Ok(at)
+    }
 }
 
 /// Points along a lead's `span` from `from`, its end last, close enough

@@ -8,7 +8,7 @@
 //!
 //! Every cell is classified by the verifier's own rule, with the verifier's own
 //! lookup of the part and its own thresholds (the job's gouge budget and
-//! [`LEFTOVER_LIMIT`]). What is red here is exactly what the verdict counted as
+//! the run's leftover limit, [`Judge`]). What is red here is exactly what the verdict counted as
 //! gouged, and what is amber is what it counted as left over.
 //!
 //! The material is drawn plain, [`ColorMode::Material`], unless comparing is
@@ -17,7 +17,7 @@
 //! colour is chosen on the GPU from each cell's code, so switching redraws
 //! nothing.
 
-use camcraft_core::run::LEFTOVER_LIMIT;
+use camcraft_core::run::{LEFTOVER_LIMIT, SetupResult};
 use camcraft_geom::heightmap::narrow;
 pub use camcraft_sim::stock::Class;
 use camcraft_sim::stock::{CellRect, PartSurface, Stock};
@@ -50,9 +50,42 @@ const LEFTOVER_SATURATES: f64 = 5.0;
 /// part)`, as the part's lookup gives them ([`PartSurface::lookup`]): each looks
 /// across as well as down, so a wall's height is not a gouge beside it, nor the
 /// top of a steep wall material left above its face.
-/// By the verifier's own rule ([`camcraft_sim::stock::classify`]).
-pub fn classify(stock: f64, part: Option<(f64, f64)>, budget: f64) -> Class {
-    camcraft_sim::stock::classify(stock, part, budget, LEFTOVER_LIMIT)
+/// By the verifier's own rule ([`camcraft_sim::stock::classify`]), with its
+/// own thresholds, `judge`.
+pub fn classify(stock: f64, part: Option<(f64, f64)>, judge: Judge) -> Class {
+    camcraft_sim::stock::classify(stock, part, judge.budget, judge.leftover)
+}
+
+/// What the verifier judged a setup's material by: how far below the part
+/// it may be before it is cut into it, and how far above before it is left
+/// over, in millimetres.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Judge {
+    /// The gouge budget: the job's tolerance and the simulation's.
+    pub budget: f64,
+    /// The leftover limit: the stock's material's
+    /// ([`camcraft_core::run::leftover_limit`]).
+    pub leftover: f64,
+}
+
+impl Judge {
+    /// What `result`'s run judged its material by.
+    pub fn of(result: &SetupResult) -> Self {
+        Self {
+            budget: result.verify_budget,
+            leftover: result.leftover_limit,
+        }
+    }
+
+    /// `budget`, and the leftover limit of a stock that is no metal: for the
+    /// tests and the UI snapshots, which have no run to read it from.
+    #[cfg(any(test, feature = "ui-snapshots"))]
+    pub fn not_metal(budget: f64) -> Self {
+        Self {
+            budget,
+            leftover: LEFTOVER_LIMIT,
+        }
+    }
 }
 
 /// A class's name, for the legend.
@@ -157,13 +190,13 @@ impl Block {
         &self,
         stock: &Stock,
         part: &PartSurface,
-        budget: f64,
+        judge: Judge,
         held: &mut [f32],
         codes: &mut [u8],
     ) -> [isize; 4] {
         let field = stock.top();
         // The verifier's own lookup, so the counts are its counts.
-        let part_at = part.lookup(field, LEFTOVER_LIMIT);
+        let part_at = part.lookup(field, judge.leftover);
         let (w, at) = (self.w as usize, self.at);
         let rows = u32::try_from(held.len() / w.max(1)).unwrap_or(0);
         let mut gained = [0isize; 4];
@@ -195,8 +228,8 @@ impl Block {
                 let h = f64::from(*now);
                 let new = if h.is_finite() {
                     let p = DVec2::new(origin.x + f64::from(ix) * pitch, y);
-                    let near = part_at(ix, iy, p, h, budget);
-                    let class = classify(h, near, budget);
+                    let near = part_at(ix, iy, p, h, judge.budget);
+                    let class = classify(h, near, judge);
                     *held = *now;
                     code(class, near.map_or(0.0, |(t, _)| h - t))
                 } else {
@@ -260,14 +293,14 @@ impl StockImage {
         }
     }
 
-    /// Classify `stock` against `part`, with the job's gouge `budget`, and
+    /// Classify `stock` against `part`, by what the run judged it by, and
     /// shade it, with `beneath`, what lies beneath its tops as drawn
     /// ([`crate::stock::beneath::Kept::of`]); with what shaded it, to keep it
     /// shaded as it changes.
     pub fn build_shaded(
         stock: &Stock,
         part: &PartSurface,
-        budget: f64,
+        judge: Judge,
         beneath: Option<Arc<BeneathImage>>,
     ) -> (Self, Occluder) {
         let field = stock.top();
@@ -309,7 +342,7 @@ impl StockImage {
                         at: (0, y0),
                         all: true,
                     };
-                    block.classify(stock, part, budget, heights, codes)
+                    block.classify(stock, part, judge, heights, codes)
                 })
                 .reduce(
                     || [0; 4],
@@ -335,7 +368,7 @@ impl StockImage {
         &mut self,
         stock: &Stock,
         part: &PartSurface,
-        budget: f64,
+        judge: Judge,
         rect: CellRect,
         at: (u32, u32),
         all: bool,
@@ -351,7 +384,7 @@ impl StockImage {
             at,
             all,
         };
-        let gained = block.classify(stock, part, budget, &mut self.heights, &mut self.codes);
+        let gained = block.classify(stock, part, judge, &mut self.heights, &mut self.codes);
         for (count, g) in self.counts.iter_mut().zip(gained) {
             *count = count.wrapping_add_signed(g);
         }
@@ -364,7 +397,7 @@ impl StockImage {
         &mut self,
         stock: &Stock,
         part: &PartSurface,
-        budget: f64,
+        judge: Judge,
         rects: &[CellRect],
     ) {
         use rayon::prelude::*;
@@ -375,7 +408,7 @@ impl StockImage {
             .map(|&r| {
                 let mut piece = self.piece(r);
                 let local = CellRect::all(r.width(), r.height());
-                piece.classify_at(stock, part, budget, local, (r.x0, r.y0), false);
+                piece.classify_at(stock, part, judge, local, (r.x0, r.y0), false);
                 (r, piece)
             })
             .collect();

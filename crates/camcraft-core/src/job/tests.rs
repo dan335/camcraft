@@ -539,8 +539,15 @@ fn a_pocket_finishes_its_walls_only_when_asked() {
             "{bad}: {refused:?}"
         );
     }
+    // A profile beside its outline has them too; on the line, or facing, none.
     let mut profile = op.clone();
     profile.strategy = StrategySpec::named("profile").unwrap();
+    assert_eq!(profile.finishing(6.0), op.finishing(6.0));
+    if let StrategySpec::Profile { side, .. } = &mut profile.strategy {
+        *side = ProfileSide::On;
+    }
+    assert_eq!(profile.finishing(6.0), None);
+    profile.strategy = StrategySpec::named("face").unwrap();
     assert_eq!(profile.finishing(6.0), None);
 }
 

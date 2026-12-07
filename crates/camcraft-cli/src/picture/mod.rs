@@ -21,7 +21,6 @@ pub mod raster;
 mod tests;
 
 use camcraft_core::path::toolpath::{MoveRole, Toolpath};
-use camcraft_core::run::LEFTOVER_LIMIT;
 use camcraft_core::setup::PlacedFixture;
 use camcraft_geom::mesh::{Aabb, TriMesh};
 use camcraft_sim::stock::{Class, PartSurface, Stock, classify};
@@ -151,6 +150,9 @@ pub struct Scene<'a> {
     /// How far below the part material may be before it is cut into it, in
     /// millimetres.
     pub budget: f64,
+    /// How far above the part material is before it counts as left over, in
+    /// millimetres: the run's ([`camcraft_core::run::leftover_limit`]).
+    pub leftover: f64,
     /// The paths, in the order they are cut.
     pub paths: &'a [&'a Toolpath],
     /// The box round the stock.
@@ -445,7 +447,7 @@ fn draw_material(
     let (nx, ny, pitch, origin) = (field.nx(), field.ny(), field.pitch(), field.origin());
     let half = pitch / 2.0;
     let d = frame.camera.d;
-    let judge = scene.surface.lookup(field, LEFTOVER_LIMIT);
+    let judge = scene.surface.lookup(field, scene.leftover);
     let column = |ix: i64, iy: i64| -> Vec<(f64, f64)> {
         match (u32::try_from(ix), u32::try_from(iy)) {
             (Ok(x), Ok(y)) => stock.intervals(x, y).collect(),
@@ -486,8 +488,12 @@ fn draw_material(
                     highest,
                     scene.budget,
                 );
-                let class = classify(highest, near, scene.budget, LEFTOVER_LIMIT);
-                class_color(class, near.map_or(0.0, |(t, _)| highest - t))
+                let class = classify(highest, near, scene.budget, scene.leftover);
+                class_color(
+                    class,
+                    near.map_or(0.0, |(t, _)| highest - t),
+                    scene.leftover,
+                )
             };
             let slope = |a: Option<f64>, b: Option<f64>| {
                 let steep = 3.0 * pitch;
@@ -597,13 +603,12 @@ fn uncovered(here: &[(f64, f64)], beside: &[(f64, f64)]) -> Vec<(f64, f64)> {
 }
 
 /// A column's top's colour, as the verifier judges it: `class`, left over
-/// by `above` millimetres where it is.
-fn class_color(class: Class, above: f64) -> Rgb {
+/// by `above` millimetres where it is, more than `limit`.
+fn class_color(class: Class, above: f64, limit: f64) -> Rgb {
     match class {
         Class::Gouge => GOUGE,
         Class::Leftover => {
-            let t =
-                ((above - LEFTOVER_LIMIT) / (LEFTOVER_SATURATES - LEFTOVER_LIMIT)).clamp(0.0, 1.0);
+            let t = ((above - limit) / (LEFTOVER_SATURATES - limit)).clamp(0.0, 1.0);
             let mix = |a: u8, b: u8| {
                 // Between two bytes.
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]

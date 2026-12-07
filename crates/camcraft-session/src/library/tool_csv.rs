@@ -282,6 +282,8 @@ impl Row<'_> {
                 Some(m) if m.contains("hss") || m.contains("high speed") => Some(ToolMaterial::Hss),
                 _ => None,
             },
+            // Not read: whether a tool cuts at its centre is said in camcraft.
+            centre_cutting: None,
             vendor: self.text("tool_vendor"),
             product: self.text("tool_productId"),
             holder: None,

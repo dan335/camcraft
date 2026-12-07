@@ -10,7 +10,7 @@
 
 use camcraft_core::job::{FeatureRef, Job, Operation, Outline, StockToLeave, StrategySpec};
 use camcraft_core::path::toolpath::{MoveKind, MoveRole};
-use camcraft_core::run::{LEFTOVER_LIMIT, OperationResult, StrategyDetail};
+use camcraft_core::run::{OperationResult, StrategyDetail};
 use camcraft_post::readback::{self, Action, Motion, Step};
 use camcraft_sim::stock::Stock;
 
@@ -461,7 +461,7 @@ fn posted(job: &Job, ran: &Ran, op: &str) -> Vec<Step> {
 fn gouged_outside(ran: &Ran, material: &Stock, (at, radius): ([f64; 2], f64)) -> usize {
     let field = material.top();
     let budget = ran.result.verify_budget;
-    let part = ran.result.part.lookup(field, LEFTOVER_LIMIT);
+    let part = ran.result.part.lookup(field, ran.result.leftover_limit);
     let mut out = 0;
     for iy in 0..field.ny() {
         for ix in 0..field.nx() {

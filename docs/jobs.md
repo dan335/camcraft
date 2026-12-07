@@ -139,6 +139,24 @@ say the same material, of the same grade.
 material = { kind = "steel", grade = "alloy-pre-hardened" }
 ```
 
+**In a metal**, what the app makes starts as the metal wants
+([decision 0083](decisions/0083-metals.md), stage 5). These are what the app
+writes into the job when it makes the thing, so the file says them; what a
+file leaves out means what it always did, whatever its stock:
+
+- a new operation enters by helix where its strategy offers one, else by
+  ramp, at a ramp angle no steeper than the metal's (3° in steel, 10° in
+  aluminium and brass; the default 2° is already under both); roughing
+  (an operation that clears) leaves 0.2 mm each way, unless its tool's preset
+  says otherwise; on a machine with `rough_conventional = true` roughing cuts
+  conventional (adaptive, pocket clearing, a 2D pocket, facing); a finish is
+  made as in wood; tabs are off, as they are for any new operation;
+- a new job made with a metal stock, or a job with no operations whose stock
+  is made a metal, takes a tolerance of 0.01 mm, unless it is finer already.
+
+Material left (CC206) is counted in a metal from two simulation cells or
+0.1 mm, whichever is more, rather than wood's 1 mm.
+
 ```toml
 [[stock]]
 name = "sheet"
@@ -491,10 +509,19 @@ clipping, which decides what the shape is (where a narrow neck closes or a small
 hole vanishes), and a ring that is not the same shape, within twice the
 tolerance, follows the polygon instead.
 
-A pocket has **finishing passes** when asked for
-(`passes.finishing`; off without it): the clearing stops their
+A pocket, a 2D profile beside its outline and contour finishing have
+**finishing passes** when asked for (`passes.finishing`; off without it, and
+cutting exactly as before). A pocket's clearing stops their
 stepovers short of the walls, and once each level is cleared they go round the
 walls with the side of the tool, the innermost first, the last at the walls.
+A profile's ring is cut at each level all their stepovers out into the waste
+first, then each finishing pass nearer the wall, the last at it; ramped into,
+that first ring goes down in its one spiral and the finishing passes follow
+at each level, each on and off along its own leads. Contour finishing's, at
+each level, are the rings the tool grown by each stepover meets the part
+at, the outermost first, then the ring at the walls, each wall's together
+before the next wall's: a ring further off than the operation's boundary is
+cut only within it.
 `passes` says how many (one), `stepover` how far apart they are (a tenth of the
 tool), `feed` how fast the last goes (the cutting feed), and
 `repeat = true` cuts the last twice, for a tool that springs from the wall. The
@@ -2211,12 +2238,13 @@ with.
 | CC117 | fail    | the tool, its shank, holder or the spindle's nose comes within a fixture's clearance on some move, or the program starts or ends under the tallest fixture's clearance |
 | CC118 | fail    | an operation's spindle speed is outside the speeds the machine's spindle turns at |
 | CC119 | fail    | an operation's tool turns counter-clockwise on a spindle that cannot reverse |
+| CC120 | fail    | an operation goes straight down into material with a tool that says it does not cut at its centre: where first, how deep at most, what to change |
 | CC201 | warn    | spans hit the refinement limit                                   |
 | CC202 | warn    | plunges that do not start above the surface                      |
 | CC203 | note    | spans stopped at a surface discontinuity                         |
 | CC204 | note    | passes broken at a wall or steep face                            |
 | CC205 | warn    | roughing found nothing to clear                                  |
-| CC206 | note    | material left more than 1 mm above the part: how much, and the largest places, each where and how tall; beside a steep wall, above the highest the part comes within the check's reach |
+| CC206 | note    | material left more than 1 mm above the part (in a metal, two simulation cells or 0.1 mm): how much, and the largest places, each where and how tall; beside a steep wall, above the highest the part comes within the check's reach |
 | CC207 | warn    | a profile's or pocket's area not cut: its floor is not below the top |
 | CC208 | warn    | adaptive clearing left an area it had no room to go down into    |
 | CC209 | warn    | a finishing strategy found nothing to finish                     |
@@ -2261,10 +2289,12 @@ with.
 | CC248 | note    | adaptive clearing left material the tool could reach, level by level, with where and why |
 | CC249 | note    | a setup's fixtures made an operation leave material: which went round, how much of its passes were left out within a clearance, which holes or features were not cut |
 | CC250 | note    | an operation's tool asks for coolant the machine does not have   |
+| CC254 | note    | in a metal, an operation's tool asks for coolant other than the metal wants for a tool of its material, and why |
 | CC299 | warn    | a warning from reading the model                                 |
 
 **CC206** is the setup's: what material stands more than 1 mm over the part
-when its operations are done, whoever left it and why, as the simulator finds
+(in a metal, more than two simulation cells or 0.1 mm, whichever is more, and
+it says which) when its operations are done, whoever left it and why, as the simulator finds
 it. It counts stock an operation was to leave thicker than that, and the
 fillet a facing keeps in a corner between two held sides, as it counts a
 corner no cutter reached. It says how much in all, in square millimetres of
@@ -2314,6 +2344,34 @@ CC119 fails a tool that turns counter-clockwise on a spindle with
 or on a machine that reverses. CC250 notes a tool asking for flood or mist
 coolant the machine does not have, and says what it has: the program still
 asks for it as written, and the tool cuts without it.
+
+**CC120** fails an operation that goes straight down into material with a
+tool whose `centre_cutting = false`: such a tool has no edge at the middle of
+its end and breaks. It is read from the path as made: the run reads the
+material under the inner half of the tool's diameter as each move steeper
+than ten down to one across cuts, so a plunge into air, or into a hole an
+earlier operation cut, passes, and one less deep than the job's tolerance is
+not counted. It says where the first is, how deep the deepest went, and what
+to change: to enter by helix or ramp (Linking, Entry), or, where no helix or
+ramp had room, to clear room first with a smaller tool, or to cut with a tool
+that cuts at its centre. Checked again without a run, it cannot read the
+material, and takes every move straight down to be into it, saying so. A
+tool that does not say whether it cuts at its centre is not checked.
+
+```toml
+[tools.rough]
+kind = "flat"
+diameter = 10.0
+centre_cutting = false
+```
+
+**CC254** notes, in a metal, a tool asking for coolant other than the metal
+wants for a tool made of what it is (its `material`, carbide where it does
+not say, and the note says so): flood or mist on carbide in steel, where
+water on a hot edge cutting on and off cracks it; aluminium cut dry with
+carbide, or without flood with HSS, where it smears on the edge and clogs
+it. Brass takes anything, and HSS in steel, for which no source was found,
+is not checked. The program runs as written.
 
 **CC249** says, for each operation a setup's fixtures changed, what they
 made it leave ([decision 0080](decisions/0080-fixtures.md)): for each

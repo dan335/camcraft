@@ -1,11 +1,13 @@
 # 0083 — Metals
 
 **Status:** decided, 2026-12-07, the plan the owner approved that day; its
-stages 1, 2 and 6 built: a stock can be steel, aluminium or brass, and its
+stages 1, 2, 5 and 6 built: a stock can be steel, aluminium or brass, and its
 chips are held to the metal's own figures; a machine says what its spindle
 does, and what it cannot do fails; an NC program writes one file for each
 tool, and the first mill's own control has a post, not yet run on the
-machine. No program moves. · **Milestone:** after 0.18.0
+machine; what the app makes in a metal starts as the metal wants, a tool
+that cannot plunge fails a plunge into material, and 2D profile and contour
+have finishing and spring passes. No program moves. · **Milestone:** after 0.18.0
 
 ## Question
 
@@ -564,9 +566,129 @@ operation, so it can show a file more than is written; and nothing in the
 profile refuses `M4` or `M7`, which the machine's spindle checks (CC119,
 CC250) answer for a machine that says.
 
+## Stage 5, as built
+
+**Defaults in a metal.** Each is written into the job by the app when it
+makes the thing, as every default it gives is; what a file leaves out means
+what it always did, and reads the same with the stock changed to wood.
+`Operation::fresh_for` takes `MadeFor` (the setup's metal, if any, and
+whether its first machine says `rough_conventional`), and in a metal
+(`Operation::fit_metal`), before the tool's preset:
+
+- **Entry**: a helix where the strategy offers one, else a ramp where it
+  offers one, else as it was; the ramp angle the lesser of its own (2°) and
+  the metal's (3° steel, 10° aluminium and brass), so no new operation's
+  angle changes today.
+- **Stock to leave**: 0.2 mm each way on an operation that leaves any by
+  default (the roughing ones); a preset's own still wins.
+- **Conventional roughing**, on a machine that says to rough so, for an
+  operation that clears (`Uses::clears`): adaptive and 2D adaptive's
+  direction conventional, pocket clearing's and a 2D pocket's `conventional`,
+  and facing's direction conventional. Facing is past what the plan said: it
+  clears, and climbing it pulls the table by the screws' play as roughing
+  does. The owner's to overrule.
+- **Tabs**: off, as every new operation's are already.
+
+A finish is made as in wood. A new job made with a metal stock, or a job
+with no operations whose stock is made a metal in the app, takes a tolerance
+of 0.01 mm (`METAL_TOLERANCE`), unless it is finer: `Job::fit_tolerance_to_metal`.
+The app says so where it happens, the tolerance's hint says the default is
+the metal's, and a new operation's panel says its defaults are the metal's.
+
+**Entries of the offered operations**, as they are and what was done:
+
+- *3D adaptive*: helix, shrinking where it does not fit, then a ramp along
+  its pass; in the rare place none fits it goes straight down (its guard,
+  CC247). Helix chosen in a metal.
+- *Contour*: no entry of its own to choose; it comes down beside the wall
+  onto each level's lead, and ramps down the wall from level to level where
+  it stays down. Nothing changed.
+- *3D spiral* and *grain finish*: no entry choice; they come down onto their
+  first point along a vertical lead, on the surface left by roughing. Nothing
+  changed.
+- *Face*: starts outside the stock and goes in from the side. Its direction
+  is made conventional, as above.
+- *2D profile*, not yet offered: helix in a metal; where no helix fits
+  beside the ring it goes straight down, which CC120 catches for a tool
+  that says it cannot.
+
+No entry was added to an operation: where a path goes straight down into
+material, CC120 says so, for a tool that cannot take it.
+
+**CC120**, a failure. A tool may say `centre_cutting = false`. As the run
+cuts each move steeper than ten down to one across (`PLUNGE_RATIO`), not a
+rapid, it reads the material standing within the inner half of the tool's
+diameter (`load::plunges::CORE`, or a simulation cell's half-diagonal where
+that is wider) above the tool's end there (`load::plunges`). A move that
+meets more than the job's tolerance of material fails; one into air, into a
+hole an earlier operation cut, or onto the floor it cleared passes. The
+finding says where the first was, how deep the deepest went, and what to
+change: enter by helix or ramp; where the operation already does and none
+had room, clear room first with a smaller tool; where it has no such entry,
+clear the material first with one that has; or cut with a tool that cuts at
+its centre. It never says to drill first: entering at a drilled hole is not
+in this plan. A recheck without a run has no material to read and takes
+every move straight down to be into it, saying so. A tool that does not say
+is not checked; the check is not a metal's alone. *The inner half* is
+camcraft's own figure for where a tool with no centre edge has nothing
+cutting; the owner's to overrule.
+
+**Material left** (CC206) in a metal is counted from two simulation cells or
+0.1 mm, whichever is more (`run::leftover_limit`); wood and a stock that
+does not say, from 1 mm as before. The finding says the figure it counted
+from, and `SetupResult::leftover_limit` carries it to the picture, the app's
+stock colours and the regression reports.
+
+**Finishing passes on 2D profile and contour** (`passes.finishing`, as a
+pocket's: how many, the stepover, the last's feed, `repeat` for a spring
+pass; left out, nothing changes). A profile beside its outline (not on it)
+cuts its ring at each level all the stepovers out into the waste, then each
+pass nearer the wall, the outermost first, the last at it at the finishing
+feed, twice where repeated with the lead on only the first time and off only
+the last. The rings out in the waste are the area's region grown or shrunk
+by the distance, as the pocket's are, each given to the wall ring it lies
+nearest. Ramped into, the outermost ring spirals down as a profile's ring
+does, and the finishing passes follow at each level. Contour's are, at each
+level, where the tool grown by each distance meets the part, found and
+pulled as the walls' own rings are, then the rings at the walls at the
+finishing feed and, repeated, twice. Each wall's are cut together, the
+nearest wall's first, each pass off a wall given to the wall it starts
+nearest, so the tool goes from one wall to the next once a level, as it
+does without them: on the test part, rendered (`camcraft picture`), two
+finishing passes 0.4 mm apart and a spring pass took the contour from 18
+passes to 72 with 17 lifts in both, where cutting all the passes off the
+walls first and then all at them had lifted 32 times. A pass further out
+than the operation's boundary is cut only within it.
+
+**CC254**, a note: in a metal, a tool asking for coolant other than the
+metal wants for a tool of its material (carbide where the tool does not say,
+and the note says so), with the reason: on carbide in steel, flood or mist
+cracks a hot edge cutting on and off; aluminium without a fluid, or without
+flood with HSS, smears on the edge. HSS in steel, for which no source was
+found, is not checked; brass takes anything.
+
+**Air blast** is not added as a coolant. It would need: a `Coolant` kind a
+tool asks for; each post's controller code for it, which differs from
+control to control and is published for few (no built-in post knows one);
+the machine's `coolant` list taking it, so CC250 can say a machine without
+it; and CC254 asking for it where the metal wants dry or air. Until then
+"dry or air" asks for none, and the note says to blow chips clear where the
+machine can.
+
+What it changes: nothing a job already makes. The held programs post as
+recorded, and format 3's defaults are recorded again for the one key added,
+`centre_cutting`, which left out is not checked.
+
 ## What is not done
 
-- Stages 3 to 5, 7 and 8.
+- Stages 3, 4, 7 and 8.
+- A finishing pass on a held job: profile's and contour's are tested on
+  shapes, and contour's was looked at once rendered, not cut.
+- A profile with finishing passes on the line (`side = "on"`) has none: it
+  has no wall to step in to.
+- A job file of format 3 whose profile or contour kept a `passes.finishing`
+  from a strategy it was switched from, which was not read before, now cuts
+  those passes. None of the held jobs has one.
 - **Brass's HSS chips** rest on the guide's one row, given for carbide and
   HSS alike; **HSS in the alloy and tool steels** on the cobalt sheet
   alone; **aluminium's kc1** on one table; **every ramp** on one guide;

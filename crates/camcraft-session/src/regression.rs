@@ -20,7 +20,6 @@
 use std::path::Path;
 
 use camcraft_core::job::Job;
-use camcraft_core::run::LEFTOVER_LIMIT;
 use camcraft_post::readback;
 use camcraft_sim::stock::{Stock, VerifyReport};
 
@@ -85,7 +84,7 @@ pub(crate) fn passed(ran: &Ran) {
 fn left_on(ran: &Ran, material: &Stock) -> f64 {
     let field = material.top();
     let area = field.pitch() * field.pitch();
-    let part = ran.result.part.lookup(field, LEFTOVER_LIMIT);
+    let part = ran.result.part.lookup(field, ran.result.leftover_limit);
     let mut left = 0.0;
     for iy in 0..field.ny() {
         for ix in 0..field.nx() {
@@ -116,7 +115,11 @@ pub(crate) fn measure(job: &Job, ran: &Ran, op: &str) -> Measured {
     let (text, _) = program(made, wcs, &profile, op).unwrap();
     dump(job, op, &text);
     let posted = figures(&readback::read(&text).unwrap());
-    let verify = material.verify(&ran.result.part, ran.result.verify_budget, LEFTOVER_LIMIT);
+    let verify = material.verify(
+        &ran.result.part,
+        ran.result.verify_budget,
+        ran.result.leftover_limit,
+    );
     Measured {
         op: op.to_string(),
         figures: Recorded {

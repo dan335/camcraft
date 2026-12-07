@@ -149,6 +149,19 @@ fn general(ui: &mut egui::Ui, d: &mut Defaults<ToolSpec>, tool: &mut ToolSpec) {
             },
         );
     });
+    d.row(ui, &lib::CENTRE_CUTTING, "centre_cutting", |ui| {
+        widgets::select(
+            ui,
+            "centre_cutting",
+            &mut tool.centre_cutting,
+            &[None, Some(true), Some(false)],
+            |c| match c {
+                None => NOT_GIVEN,
+                Some(true) => "yes",
+                Some(false) => "no: it cannot plunge",
+            },
+        );
+    });
 }
 
 fn cutter(

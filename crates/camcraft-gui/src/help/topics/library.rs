@@ -12,6 +12,8 @@ topics! {
         "The maker's part number. An import uses it to find a tool the library already has.";
     MATERIAL: "Material",
         "What the cutter is made of. For your records: speeds and feeds come from the presets.";
+    CENTRE_CUTTING: "Centre cutting",
+        "Whether its end cuts to the middle, so it can go straight down. Said no, a run that plunges it into material fails.";
     KIND: "Type",
         "The cutter's shape: a flat, ball or bullnose end mill, a V-bit or chamfer mill, or a drill.",
         Figure::ToolKinds;

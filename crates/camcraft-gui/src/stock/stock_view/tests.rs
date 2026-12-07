@@ -4,7 +4,7 @@ use camcraft_core::job::Job;
 
 #[test]
 fn thresholds_sit_where_the_verifier_puts_them() {
-    let budget = 0.45;
+    let budget = Judge::not_metal(0.45);
     assert_eq!(classify(10.0, None, budget), Class::OffPart);
     assert_eq!(
         classify(10.0 - 0.45, Some((10.0, 0.45)), budget),
@@ -32,8 +32,14 @@ fn thresholds_sit_where_the_verifier_puts_them() {
 /// material is, not how far below the column's own height.
 #[test]
 fn beside_a_wall_the_floor_decides() {
-    assert_eq!(classify(0.0, Some((10.0, 0.0)), 0.45), Class::OnPart);
-    assert_eq!(classify(-0.5, Some((10.0, 0.5)), 0.45), Class::Gouge);
+    assert_eq!(
+        classify(0.0, Some((10.0, 0.0)), Judge::not_metal(0.45)),
+        Class::OnPart
+    );
+    assert_eq!(
+        classify(-0.5, Some((10.0, 0.5)), Judge::not_metal(0.45)),
+        Class::Gouge
+    );
 }
 
 #[test]
@@ -83,7 +89,7 @@ passes = { stepdown = 4.0, stepover = 3.0, feed = 1800.0, stock_to_leave = { rad
     let result = run_setup_zero(&job, &repo).result;
 
     let finished = result.keyframes.last().unwrap().unpack().unwrap();
-    let image = StockImage::build_shaded(&finished, &result.part, result.verify_budget, None).0;
+    let image = StockImage::build_shaded(&finished, &result.part, Judge::of(&result), None).0;
     assert_eq!(image.count(Class::Gouge) as u64, result.verify.gouged);
     assert_eq!(image.count(Class::Leftover) as u64, result.verify.leftover);
     assert!(
@@ -145,7 +151,7 @@ fn a_patch_is_a_rebuild_of_what_changed() {
     let part = PartSurface::from_mesh(&synthetic::plane(0.0, 12.0), lo, hi, 0.5).unwrap();
     {
         let mut stock = Stock::block(lo, hi, 5.0, -5.0, 0.5).unwrap();
-        let mut image = StockImage::build_shaded(&stock, &part, 0.1, None).0;
+        let mut image = StockImage::build_shaded(&stock, &part, Judge::not_metal(0.1), None).0;
         for (a, b, z) in [
             ((-8.0, -2.0), (8.0, -2.0), 1.0),
             ((0.0, -8.0), (0.0, 3.0), -1.0),
@@ -165,11 +171,11 @@ fn a_patch_is_a_rebuild_of_what_changed() {
             let rect = stock.sweep(&moves, &Flat(1.5)).touched.unwrap();
             // Once as one rectangle, once as tiles in parallel.
             let mut tiled = image.clone();
-            image.patch_many(&stock, &part, 0.1, &[rect]);
+            image.patch_many(&stock, &part, Judge::not_metal(0.1), &[rect]);
             let mut tiles = crate::stock::dirty::DirtyTiles::new(image.nx, image.ny);
             tiles.mark(rect);
-            tiled.patch_many(&stock, &part, 0.1, &tiles.rects());
-            let fresh = StockImage::build_shaded(&stock, &part, 0.1, None).0;
+            tiled.patch_many(&stock, &part, Judge::not_metal(0.1), &tiles.rects());
+            let fresh = StockImage::build_shaded(&stock, &part, Judge::not_metal(0.1), None).0;
             for got in [&image, &tiled] {
                 assert_eq!(got.heights, fresh.heights);
                 assert_eq!(got.codes, fresh.codes);

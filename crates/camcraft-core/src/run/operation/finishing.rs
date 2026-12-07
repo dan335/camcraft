@@ -415,7 +415,37 @@ pub(super) fn contour_paths(
         // stay down at all.
         ramp: (op.stay_down(work.spec.diameter) > 0.0).then(|| op.linking.ramp_angle.to_radians()),
     };
-    let (path, report) = waterline(&mut reach, &work.seat()?, &area, &params).map_err(in_op(op))?;
+    // Finishing passes, where asked: each a stepover further off the walls,
+    // the tool grown by as much to find it.
+    let finishing = match op.finishing(work.spec.diameter) {
+        Some(f) => {
+            let off = (1..=f.passes)
+                .rev()
+                .map(|k| {
+                    let d = f64::from(k) * f.stepover;
+                    let grown = EffectiveTool::of(
+                        work.tool.base(),
+                        *work.tool.allowance() + Allowance::new(d, 0.0)?,
+                    )?;
+                    Ok((d, work.surfaces.under(&grown)?))
+                })
+                .collect::<Result<Vec<_>, RunError>>()?;
+            Some(WallFinishing {
+                off,
+                feed: f.feed,
+                repeat: f.repeat,
+            })
+        }
+        None => None,
+    };
+    let (path, report) = finished_waterline(
+        &mut reach,
+        &work.seat()?,
+        &area,
+        &params,
+        finishing.as_ref(),
+    )
+    .map_err(in_op(op))?;
     if report.passes == 0 {
         warnings.push(
             "found nothing to finish: no wall within the boundary, heights and slopes".into(),
