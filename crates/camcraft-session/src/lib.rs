@@ -49,6 +49,7 @@ mod run;
 mod saved_picks;
 pub mod scorecard;
 pub mod sense;
+mod spindle;
 #[cfg(test)]
 mod test_support;
 pub mod timing;
