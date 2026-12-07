@@ -13,7 +13,7 @@ use super::material;
 use super::parts::{Names, all_model_bounds, model_sizes, names, size_text, used_by};
 use super::sheet::{self, on_other_sheets};
 use super::{ViewPicks, header, renamed};
-use crate::document::{Document, Selection};
+use crate::document::{Document, Level, Selection};
 use crate::help::Help;
 use crate::help::topics::stock as topics;
 use crate::ui::defaults::Defaults;
@@ -168,8 +168,22 @@ pub(super) fn stock(
     // Its sheet places a model put on it, with the same edit.
     doc.placed_by_sheets(&added);
     ui.add_space(theme::SPACE_5);
+    let mut made_metal = false;
     if let Some(stock) = doc.job.stocks.get_mut(i) {
+        let was_metal = stock.material.is_some_and(|m| m.kind.is_metal());
         material::card(ui, &mut stock.material);
+        made_metal = !was_metal && stock.material.is_some_and(|m| m.kind.is_metal());
+    }
+    // Made a metal before the job has operations, the job takes a metal's
+    // tolerance ([decision 0083]), and the log says so.
+    if made_metal && doc.job.fit_tolerance_to_metal() {
+        doc.note(
+            Level::Info,
+            format!(
+                "the job's tolerance is now {} mm, a metal's default",
+                camcraft_core::job::METAL_TOLERANCE
+            ),
+        );
     }
     ui.add_space(theme::SPACE_4);
     used_by(

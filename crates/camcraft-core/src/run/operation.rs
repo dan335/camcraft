@@ -22,6 +22,7 @@ use crate::job::{
     HolderMode, Job, Links, Machine, Operation, PassOrder, Picks, ProjectDirection,
     RadialDirection, Retraction, SpindleDirection, StrategySpec, ToolSpec,
 };
+use crate::load::plunges::PlungeWatch;
 use crate::load::{Reading, Recorder};
 use crate::path::avoid::machined_only;
 use crate::path::corners::{CornerParams, CornerReport, slow_corners};
@@ -1432,7 +1433,7 @@ pub(super) fn cut_operation(
     };
     let mut cutting = Cutting::new(
         stock,
-        (work.tool, work.spec.flutes),
+        (work.tool, work.spec),
         body.as_ref(),
         tolerance,
         watch.reads_chips(),
@@ -1461,6 +1462,7 @@ pub(super) fn cut_operation(
         deepest_rapid_contact_mm: cutting.deepest,
     };
     let engagement = cutting.recorder.take().map(|r| Arc::new(r.finish()));
+    let plunges = cutting.plunges.take().map(|w| Arc::new(w.finish()));
     let contacts = body
         .as_ref()
         .map_or_else(Vec::new, |b| contacts_of(b, &cutting.contacts));
@@ -1508,6 +1510,7 @@ pub(super) fn cut_operation(
         assembly,
         contacts,
         engagement,
+        plunges,
         fixtures: fixtures.clone(),
         ..not_made(op, Some(work.spec), Made::Generated)
     })
@@ -1582,8 +1585,10 @@ pub(super) fn held_anew(
     );
     let (assembly, body) = watched(job, op, spec, machine);
     let mut recorder = Recorder::if_read(chips, tool.base(), spec.flutes, stock);
+    let mut plunges = PlungeWatch::if_watched(spec, tool);
     let sim = sim_moves(&made.path);
-    let mut reading = Reading::new(recorder.as_mut(), made.path.moves(), 0);
+    let mut reading =
+        Reading::new(recorder.as_mut(), made.path.moves(), 0).with_plunges(plunges.as_mut());
     let before = stock.volume();
     let (swept, met) = match &body {
         Some(b) => {
@@ -1601,6 +1606,7 @@ pub(super) fn held_anew(
         deepest_rapid_contact_mm: swept.deepest_rapid_contact_mm,
     };
     made.engagement = recorder.map(|r| Arc::new(r.finish()));
+    made.plunges = plunges.map(|w| Arc::new(w.finish()));
     let contacts = body
         .as_ref()
         .map_or_else(Vec::new, |b| contacts_of(b, &met));
@@ -1683,6 +1689,7 @@ pub(super) fn not_made(op: &Operation, spec: Option<&ToolSpec>, made: Made) -> O
         assembly: None,
         contacts: Vec::new(),
         engagement: None,
+        plunges: None,
         fixtures: Vec::new(),
     }
 }

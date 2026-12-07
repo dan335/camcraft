@@ -1889,3 +1889,86 @@ fn a_species_has_its_density() {
     m.species = Some(Species::Walnut);
     assert!((m.density().unwrap() - 616.0).abs() < 1e-9);
 }
+
+/// Which moves of `path` go straight down into `s` as it is cut, for a tool
+/// R across in radius that says whether it cuts at its centre.
+fn plunges_of(
+    s: &mut Stock,
+    path: &Toolpath,
+    centre_cutting: Option<bool>,
+) -> Option<plunges::Plunges> {
+    use crate::cutter::allowance::{Allowance, EffectiveTool};
+    use crate::path::simadapt::sim_moves;
+    let tool = EffectiveTool::of(&flat(), Allowance::none()).unwrap();
+    let spec = crate::job::ToolSpec {
+        diameter: 2.0 * R,
+        centre_cutting,
+        ..crate::job::ToolSpec::default()
+    };
+    let mut watch = plunges::PlungeWatch::if_watched(&spec, &tool);
+    let mut read = Reading::new(None, path.moves(), 0).with_plunges(watch.as_mut());
+    s.sweep_watched(&sim_moves(path), &tool, &mut read);
+    watch.map(plunges::PlungeWatch::finish)
+}
+
+/// Straight down at `x`, from 5 mm above the block to 3 mm into it, and up.
+fn down_at(path: &mut Toolpath, x: f64) {
+    path.rapid_to(dvec3(x, 0.0, 5.0)).unwrap();
+    path.feed_to(dvec3(x, 0.0, -3.0), MoveRole::Plunge, 600.0)
+        .unwrap();
+    path.feed_to(dvec3(x, 0.0, 5.0), MoveRole::Retract, 3000.0)
+        .unwrap();
+}
+
+/// A tool that says it does not cut at its centre is watched: going
+/// straight down into the block is read as a plunge into material, as deep
+/// as it went into it; going down again into the hole it made, or into a
+/// pocket already cut, is not; a ramp down is not straight down at all. A
+/// tool that cuts at its centre, or does not say, is not watched.
+#[test]
+fn a_plunge_into_material_is_read_from_the_material() {
+    let mut path = Toolpath::new();
+    down_at(&mut path, -15.0);
+    down_at(&mut path, -15.0);
+    down_at(&mut path, 15.0);
+    // A ramp, 3 mm down over 20 mm.
+    path.rapid_to(dvec3(-20.0, 15.0, 0.5)).unwrap();
+    path.feed_to(dvec3(0.0, 15.0, -2.5), MoveRole::Ramp, 600.0)
+        .unwrap();
+    // A pocket already cut round x = 15, 4 mm deep.
+    let mut s = stock(0.2, |p| {
+        if p.distance(dvec2(15.0, 0.0)) < 8.0 {
+            -4.0
+        } else {
+            0.0
+        }
+    });
+    let read = plunges_of(&mut s, &path, Some(false)).unwrap();
+    assert_eq!(read.straight_down, 3, "{read:?}");
+    assert_eq!(read.into.len(), 1, "{read:?}");
+    let first = read.into[0];
+    assert_eq!(
+        first.at, 1,
+        "the first plunge, not the second into its hole"
+    );
+    assert!((first.depth - 3.0).abs() < 0.01, "{first:?}");
+    assert!(first.to.distance(dvec3(-15.0, 0.0, -3.0)) < 1e-9);
+    for said in [Some(true), None] {
+        let mut s = stock(0.2, |_| 0.0);
+        assert_eq!(plunges_of(&mut s, &path, said), None);
+    }
+}
+
+/// A plunge into a hole narrower than the tool still meets material under
+/// the middle of its end, across the inner half of its diameter; one into
+/// a hole wider than that meets none there.
+#[test]
+fn a_plunge_into_a_narrow_hole_meets_material() {
+    let mut path = Toolpath::new();
+    down_at(&mut path, 0.0);
+    for (hole, meets) in [(0.5, true), (R * plunges::CORE + 0.3, false)] {
+        let mut s = stock(0.1, |p| if p.length() < hole { -10.0 } else { 0.0 });
+        let read = plunges_of(&mut s, &path, Some(false)).unwrap();
+        assert_eq!(!read.into.is_empty(), meets, "hole {hole}: {read:?}");
+    }
+}

@@ -5,6 +5,7 @@ use super::*;
 use crate::cutter::keep_out::KeepOut;
 use crate::job::Uses;
 use crate::load::Reading;
+use crate::load::plunges::PlungeWatch;
 
 /// How `work`'s operation links: its own settings, with the strategy's defaults
 /// where it gives none.
@@ -139,22 +140,27 @@ pub(super) struct Cutting<'a> {
     pub(super) contacts: Vec<(usize, f64, f64)>,
     /// What of the tool is in material along each move, read before it cuts.
     pub(super) recorder: Option<Recorder>,
+    /// Which moves go straight down into material, where the tool does not
+    /// cut at its centre.
+    pub(super) plunges: Option<PlungeWatch>,
 }
 
 impl<'a> Cutting<'a> {
-    /// Cutting into `stock` with `tool`, watching `body`, the rest of the
-    /// tool, where it has one, to the job's `tolerance`, and, where `chips`,
-    /// reading what the tool meets as it goes; `flutes` are the tool's, where
-    /// the job says.
+    /// Cutting into `stock` with `tool`, as `spec` describes it, watching
+    /// `body`, the rest of the tool, where it has one, to the job's
+    /// `tolerance`, and, where `chips`, reading what the tool meets as it
+    /// goes; and, where `spec` says it does not cut at its centre, where it
+    /// goes straight down into material.
     pub(super) fn new(
         stock: &'a mut Stock,
-        (tool, flutes): (&'a EffectiveTool, Option<u32>),
+        (tool, spec): (&'a EffectiveTool, &ToolSpec),
         body: Option<&'a Body>,
         tolerance: f64,
         chips: bool,
     ) -> Self {
         let guard = body.map(|b| Guard::new(stock, b, tolerance));
-        let recorder = Recorder::if_read(chips, tool.base(), flutes, stock);
+        let recorder = Recorder::if_read(chips, tool.base(), spec.flutes, stock);
+        let plunges = PlungeWatch::if_watched(spec, tool);
         Self {
             stock,
             tool,
@@ -164,6 +170,7 @@ impl<'a> Cutting<'a> {
             next: 0,
             contacts: Vec::new(),
             recorder,
+            plunges,
         }
     }
 }
@@ -196,7 +203,8 @@ impl Material for Cutting<'_> {
 
     fn cut(&mut self, moves: &[Move]) {
         let sim = sim_moves_of(moves);
-        let mut watch = Reading::new(self.recorder.as_mut(), moves, self.next);
+        let mut watch = Reading::new(self.recorder.as_mut(), moves, self.next)
+            .with_plunges(self.plunges.as_mut());
         let swept = match &mut self.guard {
             Some(guard) => {
                 let (swept, met) = self.stock.sweep_guarded(&sim, self.tool, guard, &mut watch);

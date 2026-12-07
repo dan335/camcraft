@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use camcraft_core::job::{
-    Job, LengthUnit, Machine, ModelDef, Operation, Origin, OutputSetup, Setup, StockDef, StockSpec,
+    Job, LengthUnit, Machine, MadeFor, ModelDef, Operation, Origin, OutputSetup, Setup, StockDef, StockSpec,
     StrategySpec, ToolSpec,
 };
 use camcraft_geom::bvh::MeshBvh;
@@ -586,7 +586,8 @@ impl Document {
         let tool = last.and_then(|o| o.tool.clone());
         let spec = last.and_then(|o| self.job.tool_for(o));
         let preset = spec.and_then(|t| t.presets.first());
-        let op = Operation::fresh(name, strategy, (tool, spec, preset));
+        let made_for = self.made_for(setup);
+        let op = Operation::fresh_for(name, strategy, (tool, spec, preset), made_for);
         let s = self.setup_mut(setup)?;
         s.operations.push(op);
         let i = s.operations.len() - 1;
@@ -745,7 +746,9 @@ impl Document {
 
     /// What operation `index` of `setup` would be, new, with its tool and the
     /// preset it names: its strategy's own settings as a fresh one of it has
-    /// them, the preset's values, and what is fitted to the tool, as
+    /// them, fitted to the stock's metal where it is one
+    /// ([`Operation::fit_metal`]), the preset's values, and what is fitted
+    /// to the tool, as
     /// [`Document::add_operation`] and [`Document::use_tool`] give them. What
     /// each of its settings shows as changed from, and goes back to.
     pub fn operation_defaults(&self, setup: &str, index: usize) -> Option<Operation> {
@@ -753,11 +756,23 @@ impl Document {
         let strategy = StrategySpec::named(op.strategy.name()).unwrap_or(op.strategy);
         let spec = self.job.tool_for(op);
         let preset = spec.and_then(|t| op.preset.as_deref().and_then(|p| t.preset(p)));
-        let mut fresh =
-            Operation::fresh(op.name.clone(), strategy, (op.tool.clone(), spec, preset));
+        let mut fresh = Operation::fresh_for(
+            op.name.clone(),
+            strategy,
+            (op.tool.clone(), spec, preset),
+            self.made_for(setup),
+        );
         // As one of the job's: its variables, its unit, the tool it names.
         self.job.work_out_operation(&mut fresh);
         Some(fresh)
+    }
+
+    /// What a new operation in `setup` is made for: the metal its stock is,
+    /// where it is one, and whether its machine roughs conventional.
+    pub fn made_for(&self, setup: &str) -> MadeFor {
+        self.setup_index(setup)
+            .map(|i| MadeFor::of(&self.job, i))
+            .unwrap_or_default()
     }
 
     /// Give operation `op` of `setup` the job's tool `tool`, and copy in the values

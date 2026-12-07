@@ -1657,6 +1657,7 @@ fn tool_manager() {
         overall_length: Some(63.0),
         stickout: Some(32.0),
         material: Some(ToolMaterial::Carbide),
+        centre_cutting: Some(true),
         vendor: Some("Amana".into()),
         product: Some("46260".into()),
         holder: Some(Holder {
@@ -3563,10 +3564,10 @@ impl HandStock {
     fn with_part(
         cc: &eframe::CreationContext<'_>,
         stock: &camcraft_sim::stock::Stock,
-        part: Option<(&camcraft_sim::stock::PartSurface, f64)>,
+        part: Option<(&camcraft_sim::stock::PartSurface, crate::stock::stock_view::Judge)>,
         beneath: Option<std::sync::Arc<crate::stock::beneath::BeneathImage>>,
     ) -> Self {
-        use crate::stock::stock_view::StockImage;
+        use crate::stock::stock_view::{Judge, StockImage};
         use camcraft_sim::stock::PartSurface;
         use glam::{DVec3, dvec3};
         crate::ui::theme::apply(&cc.egui_ctx);
@@ -3581,8 +3582,8 @@ impl HandStock {
             top.pitch(),
         )
         .unwrap();
-        let (part, budget) = part.unwrap_or((&none, 0.1));
-        let (image, _) = StockImage::build_shaded(stock, part, budget, beneath);
+        let (part, judge) = part.unwrap_or((&none, Judge::not_metal(0.1)));
+        let (image, _) = StockImage::build_shaded(stock, part, judge, beneath);
         let z = stock.floor() + 1.0;
         let at = |x: f64, y: f64| dvec3(lo.x + x, lo.y + y, z);
         let speck = camcraft_geom::mesh::TriMesh::new(
@@ -3847,7 +3848,7 @@ fn material_beneath_two_sides() {
     let result = &ran.result;
     assert_eq!(result.started_from, ["top"]);
     let part = std::sync::Arc::clone(&result.part);
-    let budget = result.verify_budget;
+    let judge = crate::stock::stock_view::Judge::of(result);
     let start = result.keyframes.first().unwrap().unpack().unwrap();
     let end = result.keyframes.last().unwrap().unpack().unwrap();
     assert!(start.under().is_some() && end.under().is_some(), "carried");
@@ -3859,7 +3860,7 @@ fn material_beneath_two_sides() {
             .wgpu_setup(graphics())
             .build_eframe(move |cc| {
                 let beneath = crate::stock::beneath::Kept::default().of(&stock);
-                HandStock::with_part(cc, &stock, Some((&part, budget)), beneath)
+                HandStock::with_part(cc, &stock, Some((&part, judge)), beneath)
             });
         h.run_steps(4);
         h

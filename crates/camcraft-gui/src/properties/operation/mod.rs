@@ -13,7 +13,10 @@ mod tool;
 
 pub use heights::HeightPlanes;
 
-use camcraft_core::job::{Finishing, Leads, Operation, StockToLeave, Tabs};
+use camcraft_core::job::{
+    Finishing, Leads, METAL_STOCK_TO_LEAVE, Operation, StockToLeave, Tabs, named,
+};
+use camcraft_core::load::metal::Metal;
 use camcraft_session::library::follow::Libraries;
 use eframe::egui;
 
@@ -133,6 +136,24 @@ fn started(op: &Operation, def: &Operation) -> Operation {
     started
 }
 
+/// What a new operation starts with in `metal`, as its panel says it: the
+/// defaults its settings show as changed from, and go back to, are these
+/// ([`Operation::fit_metal`](camcraft_core::job::Operation::fit_metal)).
+fn metal_defaults(metal: &Metal, rough_conventional: bool) -> String {
+    let conventional = if rough_conventional {
+        ", roughing conventional, as its machine asks"
+    } else {
+        ""
+    };
+    format!(
+        "Its defaults are {}'s: into material down a helix, or a ramp, no steeper than {}°; \
+         {} mm left by roughing{conventional}.",
+        named(metal.kind, metal.grade),
+        metal.ramp,
+        METAL_STOCK_TO_LEAVE
+    )
+}
+
 /// Operation `index` of `setup`'s panel. Which of its tabs shows, if it has one to
 /// show.
 pub(super) fn show(
@@ -167,6 +188,11 @@ pub(super) fn show(
     // Offered only behind a setting, but opened, edited and run as any other.
     if !op.strategy.reviewed() {
         widgets::hint(ui, "This operation has not been reviewed yet.");
+    }
+    // In a metal, what its settings go back to is the metal's.
+    let made_for = doc.made_for(setup);
+    if let Some(metal) = made_for.metal {
+        widgets::hint(ui, &metal_defaults(metal, made_for.rough_conventional));
     }
     ui.add_space(theme::SPACE_3);
 

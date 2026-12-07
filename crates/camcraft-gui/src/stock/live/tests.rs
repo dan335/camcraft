@@ -193,7 +193,7 @@ fn a_cut_is_shaded_as_it_is_cut() {
     let scene = Scene::build(&job, setup, job.first_machine(0), (result, &[]));
     let replay = Replay::new(&job, setup, result).unwrap();
     let mut live = Live::new(&replay, CHECKPOINT_BYTES).unwrap();
-    let (part, budget) = (&result.part, result.verify_budget);
+    let (part, budget) = (&result.part, Judge::of(result));
     let image: Shared = Arc::new(Mutex::new(StockImage::empty()));
     let mut shading = Shading::default();
     let mut frame = |live: &mut Live, to: Playhead| {
@@ -268,7 +268,7 @@ fn what_is_beneath_is_laid_out_once_for_a_playback() {
     let replay = Replay::new(&job, setup, result).unwrap();
     let mut live = Live::new(&replay, CHECKPOINT_BYTES).unwrap();
     assert!(live.stock().under().is_some(), "carried");
-    let (part, budget) = (&result.part, result.verify_budget);
+    let (part, budget) = (&result.part, Judge::of(result));
     let image: Shared = Arc::new(Mutex::new(StockImage::empty()));
     let mut shading = Shading::default();
     let mut frame = |live: &mut Live, to: Playhead| {
@@ -347,7 +347,7 @@ fn keeps_up_on(job: &Job, dir: &std::path::Path) {
     let scene = Scene::build(&job, setup, job.first_machine(0), (result, &[]));
     let replay = Replay::new(&job, setup, result).unwrap();
     let mut live = Live::new(&replay, CHECKPOINT_BYTES).unwrap();
-    let (part, budget) = (&result.part, result.verify_budget);
+    let (part, budget) = (&result.part, Judge::of(result));
     let image: Shared = Arc::new(Mutex::new(StockImage::empty()));
     println!(
         "{} moves, {} of machining, {} x {} cells",

@@ -18,7 +18,9 @@
 //! in the stock's kind of material ([`Window`]); where the stock gives a
 //! grain, the walls cut against it are found ([`TearOut`]); and the cutting
 //! figure a later stage's power and force follow is kept here
-//! ([`cutting_figure`]). Nothing here changes a path or a feed: it gives
+//! ([`cutting_figure`]). Where a tool does not cut at its centre, which
+//! of its moves go straight down into material is read as it cuts
+//! ([`plunges`]). Nothing here changes a path or a feed: it gives
 //! risk flags, not predictions. What the tool met also says whether the
 //! path makes sense, measure by measure ([`sense`]); and an adaptive
 //! clearing path is measured against what it is for ([`score`], with the
@@ -31,6 +33,7 @@ mod cutting;
 mod engagement;
 mod grain;
 pub mod metal;
+pub mod plunges;
 pub mod score;
 pub mod sense;
 pub mod skin;

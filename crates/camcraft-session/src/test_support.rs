@@ -206,7 +206,7 @@ pub(crate) fn recheck_job(
         ),
         (&ops, &worked),
         (&ran.result.verify, &ran.result.leftover),
-        ran.result.verify_budget,
+        (ran.result.verify_budget, ran.result.leftover_limit),
         &[],
     )
 }
@@ -242,7 +242,7 @@ pub(crate) fn recheck_as(ran: &Ran, detail: camcraft_core::run::StrategyDetail) 
         ),
         (&ops, &worked),
         (&ran.result.verify, &ran.result.leftover),
-        ran.result.verify_budget,
+        (ran.result.verify_budget, ran.result.leftover_limit),
         &[],
     )
 }

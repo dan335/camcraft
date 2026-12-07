@@ -112,6 +112,7 @@ use crate::job::{
     Curves, HeightContext, Holes, Job, JobError, Machine, Operation, Setup, StrategySpec,
     SurfaceAction, ToolSpec,
 };
+use crate::load::plunges::PlungeWatch;
 use crate::load::{Reading, Recorder};
 use crate::path::simadapt::sim_moves;
 use crate::setup::features::{FeatureError, Picking, group_faces};
@@ -146,6 +147,26 @@ use pitch::sim_pitch;
 /// here so that anything drawing the material classifies it by the same rule the
 /// verifier counts it by.
 pub const LEFTOVER_LIMIT: f64 = 1.0;
+
+/// The least a metal's material left over is counted from, in millimetres
+/// ([`leftover_limit`]): a part in metal is held to tenths, not millimetres.
+pub const METAL_LEFTOVER_LEAST: f64 = 0.1;
+
+/// Material further above the part than this, in millimetres, counts as
+/// left over in `setup` of `job`, its material simulated `sim_pitch` apart:
+/// in a metal, two cells or [`METAL_LEFTOVER_LEAST`], whichever is more, as
+/// the simulation cannot tell less than two cells from the part's edge
+/// ([decision 0083]); in anything else, or where the stock does not say,
+/// [`LEFTOVER_LIMIT`].
+///
+/// [decision 0083]: ../../../../docs/decisions/0083-metals.md
+pub fn leftover_limit(job: &Job, setup: &Setup, sim_pitch: f64) -> f64 {
+    if job.metal_of(setup).is_some() {
+        (2.0 * sim_pitch).max(METAL_LEFTOVER_LEAST)
+    } else {
+        LEFTOVER_LIMIT
+    }
+}
 
 /// Check, lay out and run setup `index` of `job`, with its models by name, on
 /// every core.
@@ -526,14 +547,15 @@ pub fn run_prepared_from(
     // one cell plus the chordal tolerance the paths were built to; and that holds
     // across as well as down, or every vertical wall is a gouge beside it.
     progress(Progress::Stage(Stage::Verifying));
+    let limit = leftover_limit(job, setup, sim_pitch);
     let meant = declared(job, index, prepared, bodies, &operations)?;
     let (part, verify, leftover) = threads.install(|| {
         let part = cut_past(setup, &meant, base, &keyframes)?;
         let part = Arc::new(part.reaching(budget));
-        let verify = stock.verify(&part, budget, LEFTOVER_LIMIT);
+        let verify = stock.verify(&part, budget, limit);
         // Where, only where there is any.
         let leftover = if verify.leftover > 0 {
-            stock.leftover_places(&part, budget, LEFTOVER_LIMIT)
+            stock.leftover_places(&part, budget, limit)
         } else {
             Vec::new()
         };
@@ -548,6 +570,7 @@ pub fn run_prepared_from(
         verify,
         leftover,
         verify_budget: budget,
+        leftover_limit: limit,
         stocks: prepared.stocks.clone(),
         stock_min: lo,
         stock_max: hi,
@@ -835,6 +858,7 @@ impl<'a> Shared<'a> {
             verify: Default::default(),
             leftover: Vec::new(),
             verify_budget: budget,
+            leftover_limit: leftover_limit(job, setup, sim_pitch),
             stocks: self.prepared.stocks.clone(),
             stock_min: lo,
             stock_max: hi,
@@ -981,10 +1005,13 @@ fn keep(
             // Cut again into other material, it meets other material: what
             // it meets is read again as it cuts.
             let mut recorder = Recorder::if_read(chips, tool.base(), spec.flutes, stock);
+            let mut plunges = PlungeWatch::if_watched(spec, &tool);
             let sim = sim_moves(&made.path);
-            let mut reading = Reading::new(recorder.as_mut(), made.path.moves(), 0);
+            let mut reading = Reading::new(recorder.as_mut(), made.path.moves(), 0)
+                .with_plunges(plunges.as_mut());
             made.sim = stock.apply_watched(&sim, &tool, &mut reading);
             made.engagement = recorder.map(|r| Arc::new(r.finish()));
+            made.plunges = plunges.map(|w| Arc::new(w.finish()));
             Arc::new(PackedStock::pack(stock))
         }
     };

@@ -22,6 +22,7 @@
 
 #[cfg(test)]
 mod build_name;
+mod coolant;
 pub mod checks;
 pub mod chips;
 pub mod compare;
@@ -39,6 +40,7 @@ mod job_file;
 pub mod library;
 mod machines;
 mod model;
+mod plunge;
 mod post;
 #[cfg(test)]
 mod proof;

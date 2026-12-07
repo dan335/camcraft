@@ -6,6 +6,28 @@ the same notes at more length.
 
 ## Unreleased
 
+- **What the app makes in a metal stock starts as the metal wants.** A new
+  operation enters by helix, or by ramp where it has no helix, no steeper
+  than the metal's ramp angle; roughing leaves 0.2 mm, and cuts conventional
+  where the machine says to rough so (facing too); a new job of metal, or a
+  stock made a metal before the job has operations, takes a tolerance of
+  0.01 mm. The app says where a default is the metal's, and writes each into
+  the job, so a file means what it says whatever its stock. Material left
+  (CC206) is counted in a metal from 0.1 mm, or two simulation cells where
+  they are coarser, rather than 1 mm.
+- **A tool can say it does not cut at its centre** (*Centre cutting* in the
+  tool editor, `centre_cutting = false`), and a run that takes it straight
+  down into material fails (CC120), saying where, how deep and to enter by
+  helix or ramp. Into air or a hole cut before is fine.
+- **Finishing passes on contour finishing**, as a 2D pocket has: passes a
+  stepover apart stepping in to the walls at each level, the last at the
+  finishing feed, and cut twice for a spring pass where asked. Off unless
+  asked for. The 2D profile has them too, for when it is offered.
+- **Coolant the metal does not want is noted** (CC254): flood or mist on a
+  carbide tool in steel, aluminium cut dry, each with the reason. The
+  program runs as written. None of this changes a program a job already
+  makes.
+
 - **A machine can say what its spindle does.** In the machine library, a
   new *Spindle* tab gives its slowest and fastest speed, its power and the
   speed from which it has all of it (with the torque they give), whether it

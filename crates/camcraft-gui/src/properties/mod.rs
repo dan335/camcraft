@@ -369,7 +369,12 @@ fn cannot_generate(ui: &mut egui::Ui, doc: &Document, name: &str) {
 fn job(ui: &mut egui::Ui, doc: &mut Document, m: Measure) {
     ui.label(widgets::section_label("Job"));
     ui.add_space(theme::SPACE_2);
-    let new = camcraft_core::job::Job::default();
+    // A job of metal starts at a metal's tolerance, and goes back to it.
+    let new = camcraft_core::job::Job {
+        tolerance: doc.job.starting_tolerance(),
+        ..camcraft_core::job::Job::default()
+    };
+    let metal = doc.job.has_metal_stock();
     let unit_before = doc.job.unit;
     let mut d = Defaults::of(&doc.job, &new);
     form(ui, "job", |ui| {
@@ -388,6 +393,9 @@ fn job(ui: &mut egui::Ui, doc: &mut Document, m: Measure) {
         ui.end_row();
         d.row(ui, &app::TOLERANCE, "tolerance", |ui| {
             m.length_field(ui, &mut doc.job.tolerance, 0.001, 10.0, "");
+            if metal {
+                hint(ui, "a metal's default");
+            }
         });
         d.row(
             ui,
