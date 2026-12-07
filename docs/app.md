@@ -330,10 +330,15 @@ the tools in it.
   - *Files*: the *Folder*, beside the job file unless **Choose…** puts it
     elsewhere, shown cut in the middle where it is long, whole on hover, with
     **Beside the job** to put it back; its *Programs*, one for each setup
-    (every operation in one file with the tool changed inside it) or one for
-    each operation; *Writes*, the names of the files Post writes, named as
-    posting names them, the first four and how many more; and *Post
-    automatically*.
+    (every operation in one file with the tool changed inside it), one for
+    each operation, or one for each tool (a file for each run of operations
+    with one tool, in the setup's order, `top-01-T1`, `top-02-T2`, for a
+    machine whose tools are changed and zeroed by hand between programs);
+    *Writes*, the names of the files Post writes, named as posting names
+    them, the first four and how many more; and *Post automatically*. Where
+    the machine's post changes no tool (`cutcontrol`) and one file for each
+    setup would hold more than one tool, Post is greyed and the panel says
+    *Cannot post yet* and why: write one file for each tool.
   - *Setups*: each setup of the job, ticked where it writes it, and under a
     ticked one the *Work offset* it is cut at on this machine, its *File
     name* (letters, digits, `-` and `_`; left empty, the setup's own name)

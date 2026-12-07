@@ -2449,8 +2449,9 @@ posted = "9f2c…"
 - `folder`: where `camcraft job --post` writes its files, relative to the job
   file or absolute; the job file's folder where left out.
 - `files` (`"per-operation"`): `"per-operation"`, a file for each operation
-  that was made, or `"per-setup"`, one for the whole setup
-  ([One program per setup or per operation](#one-program-per-setup-or-per-operation)).
+  that was made, `"per-setup"`, one for the whole setup, or `"per-tool"`, one
+  for each run of operations with one tool
+  ([One program per setup, per operation or per tool](#one-program-per-setup-per-operation-or-per-tool)).
 - `auto` (off): whether the app posts it as soon as every setup it writes has
   been generated for its machine and passed its checks, and the job has
   changed since it was written, or it never was. Never where a check failed.
@@ -2495,7 +2496,8 @@ Tool numbers are the job's, one for each tool, whatever the machine.
 ## Posts
 
 A machine's `post` names a builtin profile (`masso`, `masso-inch`, `grbl`,
-`centroid-avid` or `centroid-avid-inch`, from `crates/camcraft-post/profiles/`)
+`centroid-avid`, `centroid-avid-inch`, `cutcontrol` or `cutcontrol-inch`, from
+`crates/camcraft-post/profiles/`)
 or a TOML profile file: in a job, found from the job's folder; in the machine
 library, from the library file's folder, where it is best kept, or by where it
 is on the computer. A machine taken from the library into a job names its
@@ -2532,6 +2534,33 @@ inches), and comments in capitals holding only letters, digits and ` .,=_-`
 measures the tool on the tool height setter, and the first move down after it
 takes up that length (`length_offset`: `G43 Z25 H3`).
 
+The CutControl profiles (`cutcontrol`, `cutcontrol-inch`) are for the
+control a small gantry mill, the MR-1, is sold with: a modified GRBL with no
+tool table, which takes no `T` and does nothing at `M6`, so each tool is
+fitted and zeroed by hand before its own program is started. **They have not
+yet been run on the machine**; each is written from the maker's published
+material and a user's 2023 list of the codes that work, and its file says
+what is not confirmed. What they do:
+
+- no tool change at all (`tool_change = "none"`): a program says in a
+  comment which tool to fit and zero, `(fit tool 3 and zero it before
+  starting: 6mm flat)`, and writes no `T`, `M6` or `M0`. A program holding
+  more than one tool cannot be written: one file for a setup of two tools is
+  refused before anything is written, saying to write one file for each tool
+  (`files = "per-tool"`) or each operation. Read back, the first operation's
+  tool is the one fitted, and a `T` or `M6` in the program is refused;
+- a helix written as straight moves along it, none straying more than
+  0.002 mm from it (`helical_arcs = false`), until someone has seen the
+  control cut one; level and upright arcs stay arcs, by `I J K`;
+- no canned cycles and no length offsets; flood coolant `M8`, off `M9`;
+- no `M2` or `M30`, which the control was listed as not taking: the program
+  ends with the spindle stopped (`M5`), the tool raised (`G53 G0 Z0`) and the
+  coolant off (`M9`, whether or not it was on), and nothing after
+  (`ends_at_file_end`). Read back, the end of the file is the program's end,
+  and must find the spindle stopped and the coolant off;
+- `.nc` files, comments in round brackets, no line numbers, numbers without
+  trailing zeros; in inches, feeds to a tenth.
+
 Before the tool change the spindle
 stops and the tool goes straight up clear of everything (`safe_retract`: Masso's
 `G28 G91 Z0`, GRBL's and Avid's `G53 G0 Z0`); the first move then goes across
@@ -2542,7 +2571,7 @@ goes up again, and the machine goes home across (`end_home`: Masso's `G28 G91 X0
 Y0`; Avid's `G0 X0 Y0`, over the work origin; GRBL's
 stored `G28` position may be anywhere, so it has none).
 
-### One program per setup or per operation
+### One program per setup, per operation or per tool
 
 An NC program's `files` says how each setup's programs are written, each
 named after the setup's `file`, by default its name:
@@ -2553,6 +2582,19 @@ named after the setup's `file`, by default its name:
 - `"per-setup"`: one program for the whole setup, named `<file>`, holding
   every operation that was made, in order, with the tool changes inside it.
   A job made new in the app says this.
+- `"per-tool"`: one program for each run of operations, one after another
+  in the setup, that cut with one tool, named `<file>-NN-T<tool>`, numbered
+  from `01` in the order they are cut: for a machine with no tool changer
+  whose operator changes and zeroes each tool between programs. The
+  operations are never put in another order to gather a tool's: five
+  operations with tools 1, 1, 2, 3, 1 are four files, `top-01-T1` (the first
+  two), `top-02-T2`, `top-03-T3` and `top-04-T1`. Each is whole by itself:
+  it begins as every program does (the tool, the work offset, the spindle,
+  the coolant, then across at the top and down to the first operation's
+  start) and ends as every program does, the spindle and coolant off and the
+  tool raised. Within one, its operations follow one another as in one
+  program of a setup, below, with the same tool, and a profile with no safe
+  retract cannot write a run of more than one.
 
 ```toml
 [[output]]

@@ -38,10 +38,10 @@ of work are [not planned](#not-planned).
 | [Setups and stock](#setups-and-stock)         |    5 |       2 |
 | [Tools](#tools)                               |    9 |       1 |
 | [Simulation and checks](#simulation-and-checks) |  7 |     1 |
-| [Posts and programs](#posts-and-programs)     |    7 |       1 |
+| [Posts and programs](#posts-and-programs)     |    7 |       2 |
 | [App](#app)                                   |    7 |       1 |
 | [Project](#project)                           |    4 |       1 |
-| **All**                                       |   63 |      39 |
+| **All**                                       |   63 |      40 |
 
 ## What is next
 
@@ -423,10 +423,11 @@ operations.
 | Masso                                    | done        | Millimetres or inches. |
 | Centroid CNC12 for an Avid router        | done        | Millimetres or inches. |
 | GRBL                                     | done        | |
+| CutControl, a small gantry mill's own control | partial | `cutcontrol`, `cutcontrol-inch`: no tool change (a program of two tools is refused; write one file for each tool), helices as straight moves within 0.002 mm, no canned cycles, no length offset, `M8`/`M9`, no `M2` or `M30`, the program ending at the file's end. Not yet run on the machine: the program end, helices, comments, the extension and `G53 G0 Z0` are not confirmed. |
 | A post of your own, in TOML              | done        | |
 | Arcs and helices in the program          | done        | `G2`/`G3` in `G17`, `G18` and `G19`. |
 | Every program read back before writing   | done        | Read as a controller would, and held to its path. |
-| Several operations in one program        | done        | An NC program's `files`: one per operation (what a file that does not say gets), or one for the whole setup with the tool changes inside it (what a job made new in the app gets). Between two operations the tool always goes straight up clear; the one program is read back as each operation's own is, and each operation's motion in it is held to its own program's ([0074](docs/decisions/0074-one-program-for-a-setup.md)). |
+| Several operations in one program        | done        | An NC program's `files`: one per operation (what a file that does not say gets), one for the whole setup with the tool changes inside it (what a job made new in the app gets), or one for each run of operations with one tool, in the setup's order (`per-tool`, for a machine whose tools are changed and zeroed by hand). Between two operations the tool always goes straight up clear; the one program is read back as each operation's own is, and each operation's motion in it is held to its own program's ([0074](docs/decisions/0074-one-program-for-a-setup.md)). |
 | NC programs                              | partial     | One for each machine a job is cut on (`[[output]]`, job format 3): its machine, always, whose post it writes with ([0081](docs/decisions/0081-the-post-is-the-machines.md)), each setup's work offset, folder and file names, the setups and operations it writes; a setup generated once for each machine among them; `camcraft job --post` writes each into its folder and records a fingerprint of what decided its files, `--out` all into one folder, `--output` one; a format-1 file read as NC programs, and a format-2 file's posts given to their machines, each posting what it posted. In the app, an Outputs group: each NC program's dot (current, out of date, not output, not known while a model loads), worked out from the job as loaded, reading no file, its panel (where it stands and why, then its machine and post processor, its folder and the files it writes by name, and its setups), posting that records what it wrote, posting by itself, and a setup generated for each machine ([0075](docs/decisions/0075-nc-programs.md)), what no machine changes worked out once and read anew for each, in the app and on the command line (0075, amended). Not yet: tool numbers for each machine. |
 
 ## App
@@ -464,7 +465,7 @@ actually break cutters on the day:
 - **Only one machine is known to have run camcraft's programs.** The owner's
   hobby router, with a Masso controller, has cut wood with them since
   2026-12-01. No machine with another controller is known to have run one,
-  so the Centroid and GRBL posts are untried. The Masso profiles were built from the controller's documented
+  so the Centroid, GRBL and CutControl posts are untried. The Masso profiles were built from the controller's documented
   G-code reference, the Centroid ones for an Avid router from the CNC12 post
   processor Avid publishes. Dry-run a post well above the work before it
   cuts on your machine. The tests read every program back as a controller
