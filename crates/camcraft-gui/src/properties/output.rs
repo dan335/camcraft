@@ -483,9 +483,18 @@ fn cut_in_the_middle(ui: &egui::Ui, text: &str, room: f32) -> String {
     kept(lo)
 }
 
-/// The rows of a form naming the files an NC program writes, `written`, a
-/// row each: the first few, each cut in the middle where it is too long, and
-/// how many more, all of them on hover; or that it writes none.
+/// The gap between the lines of the list of files an NC program writes: close,
+/// so they read as one list, not as settings.
+const FILE_GAP: f32 = theme::SPACE_1;
+
+/// The row of a form naming the files an NC program writes, `written`: one
+/// to a line, set close as one list beside its label, which stands level
+/// with the first, each cut in the middle where it is too long; the first
+/// few, and how many more, all of them on hover; or that it writes none.
+///
+/// Both cells are drawn as high as the list, so the form, which centres a
+/// cell in its row, has nothing to move: one line to a name, the list is as
+/// high in the frame the form is first sized in as in every frame after.
 fn file_rows(ui: &mut egui::Ui, written: &[String]) {
     if written.is_empty() {
         widgets::row(ui, &topics::WRITES, |ui| {
@@ -498,31 +507,46 @@ fn file_rows(ui: &mut egui::Ui, written: &[String]) {
     } else {
         written.len()
     };
-    let file_line = |ui: &mut egui::Ui, file: &str| {
-        let cut = cut_in_the_middle(ui, file, room(ui));
-        let r = ui.label(widgets::mono(&cut, theme::TEXT_SM));
-        if cut != file {
-            r.on_hover_text(file);
-        }
-    };
-    for (i, file) in written.iter().take(shown).enumerate() {
-        if i == 0 {
-            widgets::row(ui, &topics::WRITES, |ui| file_line(ui, file));
-        } else {
-            ui.label("");
-            file_line(ui, file);
-            ui.end_row();
-        }
-    }
-    if written.len() > shown {
-        ui.label("");
-        ui.label(widgets::hint_text(format!(
-            "and {} more",
-            written.len() - shown
-        )))
-        .on_hover_text(written.join("\n"));
-        ui.end_row();
-    }
+    let more = written.len() - shown;
+    let lines = shown + usize::from(more > 0);
+    let font = egui::FontId::monospace(theme::TEXT_SM);
+    let line = ui.ctx().fonts_mut(|f| f.row_height(&font));
+    #[allow(clippy::cast_precision_loss)]
+    let high = lines as f32 * line + (lines - 1) as f32 * FILE_GAP;
+    let label = ui
+        .vertical(|ui| {
+            let r = ui.label(widgets::hint_text(topics::WRITES.title));
+            ui.add_space((high - r.rect.height()).max(0.0));
+        })
+        .response
+        .rect;
+    let list = ui
+        .vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = FILE_GAP;
+            for file in written.iter().take(shown) {
+                let cut = cut_in_the_middle(ui, file, room(ui));
+                let r = ui.label(widgets::mono(&cut, theme::TEXT_SM));
+                if cut != *file {
+                    r.on_hover_text(file);
+                }
+            }
+            if more > 0 {
+                ui.label(
+                    widgets::mono(format!("and {more} more"), theme::TEXT_SM)
+                        .color(theme::egui_color(theme::text_3())),
+                )
+                .on_hover_text(written.join("\n"));
+            }
+        })
+        .response
+        .rect;
+    crate::help::over(
+        ui,
+        label.union(list),
+        ui.id().with("help-writes"),
+        &topics::WRITES,
+    );
+    ui.end_row();
 }
 
 /// Where the job's machine `machine`, `standing`, stands against the machine
@@ -586,11 +610,11 @@ fn machine_line(
     }
 }
 
-/// Where NC program `name` stands, in a sentence, and the Post and Show in
-/// folder buttons, with why Post cannot write it under them where it cannot.
-fn standing(ui: &mut egui::Ui, doc: &Document, name: &str, actions: &mut Vec<PropAction>) {
-    let state = doc.output_state(name);
-    let (text, why) = match &state {
+/// NC program state `state` in words, the one wording of it, on its panel
+/// and over its dot in the tree alike: its headline, and a sentence saying
+/// why, where that is known.
+pub fn state_words(state: &OutputState) -> (&'static str, Option<String>) {
+    match state {
         OutputState::Writing => ("Writing its programs", None),
         OutputState::NotOutput => ("Not output yet", None),
         OutputState::Current => (
@@ -604,7 +628,16 @@ fn standing(ui: &mut egui::Ui, doc: &Document, name: &str, actions: &mut Vec<Pro
                 "Output, but whether it is current is not known yet: {why}."
             )),
         ),
-    };
+    }
+}
+
+/// Where NC program `name` stands, in a sentence, and the Post and Show in
+/// folder buttons, with why Post cannot write it under them where it cannot
+/// and there is something to write: not while it is up to date, nor while it
+/// is being written.
+fn standing(ui: &mut egui::Ui, doc: &Document, name: &str, actions: &mut Vec<PropAction>) {
+    let state = doc.output_state(name);
+    let (text, why) = state_words(&state);
     ui.horizontal(|ui| {
         output_dot(ui, &state);
         ui.label(egui::RichText::new(text).strong());
@@ -629,7 +662,8 @@ fn standing(ui: &mut egui::Ui, doc: &Document, name: &str, actions: &mut Vec<Pro
             actions.push(PropAction::ShowOutputFolder(name.to_string()));
         }
     });
-    if let Some(blocker) = blocker {
+    let to_write = !matches!(state, OutputState::Current | OutputState::Writing);
+    if let Some(blocker) = blocker.filter(|_| to_write) {
         ui.add_space(theme::SPACE_2);
         hint(ui, &format!("Cannot post yet: {blocker}."));
     }
@@ -649,34 +683,23 @@ fn sentence(words: &str) -> String {
 /// output and current, hollow in the Warn colour where it is out of date,
 /// hollow in the border's where it is not output yet, hollow in the faint
 /// text's where whether it is current is not known yet, as a model's is that
-/// waits, and a spinner while it is written. Its hover says which.
+/// waits, and a spinner while it is written. Its hover says which, in the
+/// words its panel says it in ([`state_words`]).
 pub fn output_dot(ui: &mut egui::Ui, state: &OutputState) {
-    let (color, filled, text) = match state {
+    let (headline, why) = state_words(state);
+    let text = match why {
+        Some(why) => format!("{headline}. {why}"),
+        None => format!("{headline}."),
+    };
+    let (color, filled) = match state {
         OutputState::Writing => {
-            ui.add(egui::Spinner::new().size(10.0))
-                .on_hover_text("writing its programs");
+            ui.add(egui::Spinner::new().size(10.0)).on_hover_text(text);
             return;
         }
-        OutputState::Current => (
-            widgets::Level::Ok.color(),
-            true,
-            "output, and still what the job makes".to_string(),
-        ),
-        OutputState::OutOfDate(why) => (
-            widgets::Level::Warn.color(),
-            false,
-            format!("out of date: {why}"),
-        ),
-        OutputState::NotOutput => (
-            theme::egui_color(theme::border_strong()),
-            false,
-            "not output yet".to_string(),
-        ),
-        OutputState::NotKnown(why) => (
-            theme::egui_color(theme::text_3()),
-            false,
-            format!("output, but whether it is current is not known yet: {why}"),
-        ),
+        OutputState::Current => (widgets::Level::Ok.color(), true),
+        OutputState::OutOfDate(_) => (widgets::Level::Warn.color(), false),
+        OutputState::NotOutput => (theme::egui_color(theme::border_strong()), false),
+        OutputState::NotKnown(_) => (theme::egui_color(theme::text_3()), false),
     };
     widgets::status_dot(ui, color, filled).on_hover_text(text);
 }

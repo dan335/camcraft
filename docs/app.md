@@ -111,8 +111,9 @@ been output and the job still makes what was written, hollow in the Warn
 colour when the job has changed since, hollow in the border's colour when it
 has not been output yet, hollow in a faint grey while whether it is current is
 not known yet, and a spinner while its files are written. Under the pointer it
-says which, and, out of date, what changed where that can be told
-(*operation 'finish' of 'top' has changed since it was output*). It is about
+says which in the words its panel uses (*Up to date*, *Out of date*, *Not
+output yet*, *Not known yet*), and, out of date, what changed where that can be
+told (*Operation 'finish' of 'top' has changed since it was output.*). It is about
 the job as it is loaded, not the files on disk, and is kept in the job file,
 so it is still green when the job is opened again if nothing changed. Each
 model counts as its file was when it was loaded, and a machine profile file
@@ -307,9 +308,10 @@ the tools in it.
   app knows (not output yet; up to date; out of date, and what changed;
   not known yet, and what it waits for), with **Post**, which writes its
   programs into its folder, and **Show in folder**; where Post cannot write
-  them, it is greyed and the reason is said under it (a setup not generated
-  for its machine, or out of date; a job not saved, whose folder is found
-  from it). Under that three cards:
+  them, it is greyed, with the reason under the pointer, and, where there is
+  something to write (it is not up to date), said under it too (a setup not
+  generated for its machine, or out of date; a job not saved, whose folder is
+  found from it). Under that three cards:
   - *Machine*: the *Machine*, whose spindle nose holds a tool without a
     holder of its own and whose post its programs are written with
     ([decision 0081](decisions/0081-the-post-is-the-machines.md)); its list

@@ -14,7 +14,8 @@ the same notes at more length.
   library; *Files*, the folder, cut in the middle where it is long, one
   program for each setup or each operation, the names of the files Post
   writes, and posting automatically; and *Setups*, each setup ticked or not,
-  its operations listed only where not all are written. A long machine name,
+  its operations listed only where not all are written. The dot beside an NC
+  program in the tree says its state in the panel's words. A long machine name,
   folder or file name no longer widens the panel. Nothing an NC program
   writes, nor the job file, changes.
 - **A setup can list its fixtures.** In the job file, `[[setup.fixture]]`
