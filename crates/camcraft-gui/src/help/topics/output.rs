@@ -13,7 +13,7 @@ topics! {
     FOLDER: "Folder",
         "Where its programs are written: beside the job file unless Choose… puts them elsewhere.";
     FILES: "Programs",
-        "One file for each setup, every operation in it with the tools changed inside it; one file for each operation; or one file for each tool, for a machine with no tool changer whose tools are changed and zeroed by hand between programs: a file for each run of operations with one tool, in the setup's order, numbered in the order they are cut.";
+        "One file for each setup, the tools changed inside it; one for each operation; or one for each tool, for changing and zeroing tools by hand between files.";
     WRITES: "Writes",
         "The files Post writes into the folder, named as they will be. An operation turned off, or that cuts nothing, writes none.";
     AUTO: "Post automatically",
