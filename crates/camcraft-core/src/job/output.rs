@@ -44,7 +44,8 @@ pub struct NcProgram {
     /// absolute. Left out, the job file's own folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
-    /// One file for each setup, or one for each operation.
+    /// One file for each setup, for each operation, or for each run of
+    /// operations with one tool.
     #[serde(default, skip_serializing_if = "is_default")]
     pub files: Files,
     /// Whether it is written as soon as every setup it takes has been
@@ -95,8 +96,9 @@ pub struct OutputSetup {
     /// The work offset it is cut at on this machine, 54 for `G54`.
     #[serde(default = "default_wcs", skip_serializing_if = "is_default_wcs")]
     pub wcs: u8,
-    /// What its files are named after: its one file `<file>.<ext>`, or each
-    /// operation's `<file>-NN-<operation>.<ext>`. Letters, digits, `-` and `_`
+    /// What its files are named after: its one file `<file>.<ext>`, each
+    /// operation's `<file>-NN-<operation>.<ext>`, or each tool's run of
+    /// operations `<file>-NN-T<tool>.<ext>`. Letters, digits, `-` and `_`
     /// ([`is_file_name`]). Left out, the setup's name, made [`file_safe`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file: Option<String>,
@@ -162,6 +164,14 @@ pub enum Files {
     ///
     /// [decision 0074]: ../../../../docs/decisions/0074-one-program-for-a-setup.md
     PerSetup,
+    /// One program for each run of the setup's operations, one after another,
+    /// that cut with one tool, in the setup's order: for a machine whose
+    /// operator changes and zeroes each tool by hand between programs. Each is
+    /// whole by itself, as a program of one operation is, numbered in the
+    /// order it is cut and named for its tool. The operations are never put
+    /// in another order to gather a tool's: one used again later has a file
+    /// of its own again.
+    PerTool,
 }
 
 /// The work offset a setup that does not say is cut at.

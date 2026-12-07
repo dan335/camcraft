@@ -205,6 +205,21 @@ pub enum SessionError {
         /// The profile's name.
         profile: String,
     },
+    /// A program of operations with more than one tool asked of a profile
+    /// whose control has no tool change: nothing in the program can put the
+    /// next tool in, nor zero it.
+    #[error(
+        "program {name} would cut with {tools}, and the control of post {profile} has no tool \
+         change: write one file for each tool, or one for each operation"
+    )]
+    NoToolChange {
+        /// The program.
+        name: String,
+        /// The profile's name.
+        profile: String,
+        /// Its tools, `T1, T3`.
+        tools: String,
+    },
     /// A program, read back as a controller would, does not cut the path it
     /// was posted from: the post wrote something else.
     #[error("program {name} does not read back to its path: {problem}")]

@@ -11,13 +11,18 @@
 //! on this machine, speeding up and slowing down as it does, beside how long
 //! it would take at the feeds asked ([`crate::path::motion`]).
 //!
+//! So is what its spindle can do: the speeds it turns at, its power and the
+//! speed from which it has all of it, whether it reverses, which coolant the
+//! machine has, and whether it should rough conventional. Each figure given is
+//! checked against the programs written for it; one left out is not checked.
+//!
 //! [decision 0021]: ../../../../docs/decisions/0021-shank-and-holder.md
 //! [decision 0053]: ../../../../docs/decisions/0053-how-a-machine-moves.md
 //! [decision 0081]: ../../../../docs/decisions/0081-the-post-is-the-machines.md
 
 use serde::{Deserialize, Serialize};
 
-use super::{HolderSegment, is_default};
+use super::{Coolant, HolderSegment, is_default};
 use crate::is_positive;
 
 /// A machine a setup is cut on.
@@ -62,6 +67,37 @@ pub struct Machine {
     /// (decision 0070). Left out, the slower of its X and Y top speeds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fastest_feed: Option<f64>,
+    /// The slowest its spindle turns, in rev/min, where it says: a program
+    /// asking slower cannot run as written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_rpm: Option<u32>,
+    /// The fastest its spindle turns, in rev/min, where it says: a program
+    /// asking faster cannot run as written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_rpm: Option<u32>,
+    /// Its spindle's power, in kW, from [`Machine::rated_rpm`] up: what its
+    /// nameplate says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub power: Option<f64>,
+    /// The speed from which its spindle has all its power, in rev/min, the
+    /// nameplate's rated speed: below it, its torque is what it is there,
+    /// and its power falls with the speed; above it, its power is constant
+    /// and its torque falls. Left out, its [`Machine::max_rpm`], as a
+    /// router's spindle is rated at its top speed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rated_rpm: Option<u32>,
+    /// Whether its spindle turns counter-clockwise too, where it says: one
+    /// that cannot is asked in vain for a left-hand tool.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reverses: Option<bool>,
+    /// The coolant it has, of the kinds a tool asks for, where it says: none
+    /// is an empty list. Off is always to be had.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coolant: Option<Vec<Coolant>>,
+    /// Whether it should rough conventional, as a machine whose screws have
+    /// play should: climbing pulls the table into the cutter by the play.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub rough_conventional: bool,
 }
 
 /// The post processor a machine that does not say is written with.
@@ -87,6 +123,13 @@ impl Default for Machine {
             nose: Vec::new(),
             motion: None,
             fastest_feed: None,
+            min_rpm: None,
+            max_rpm: None,
+            power: None,
+            rated_rpm: None,
+            reverses: None,
+            coolant: None,
+            rough_conventional: false,
         }
     }
 }
@@ -103,9 +146,9 @@ impl Machine {
     }
 
     /// Whether it says nothing but its post, which library machine it is
-    /// aside: nothing it holds a tool in, nothing of how it moves, nothing for
-    /// the person. A run, its checks and its programs are what they are with
-    /// no machine.
+    /// aside: nothing it holds a tool in, nothing of how it moves or of its
+    /// spindle, nothing for the person. A run, its checks and its programs
+    /// are what they are with no machine.
     pub fn says_only_its_post(&self) -> bool {
         self.as_cut() == Self::default()
     }
@@ -145,6 +188,39 @@ impl Machine {
         (!self.nose.is_empty()).then_some(self.nose.as_slice())
     }
 
+    /// The speed from which its spindle has all its power, in rev/min: its
+    /// [`Machine::rated_rpm`], or else its [`Machine::max_rpm`].
+    fn full_power_from(&self) -> Option<f64> {
+        self.rated_rpm.or(self.max_rpm).map(f64::from)
+    }
+
+    /// The power its spindle has at `rpm`, in kW, where it says its power and
+    /// a speed to rate it at: all of it from its rated speed up, and below,
+    /// as much as a constant torque gives, falling with the speed to none at
+    /// rest.
+    pub fn power_at(&self, rpm: f64) -> Option<f64> {
+        let power = self.power?;
+        let rated = self.full_power_from()?;
+        Some(power * (rpm.max(0.0) / rated).min(1.0))
+    }
+
+    /// The torque its spindle has at `rpm`, in N·m, where it says its power
+    /// and a speed to rate it at: constant up to its rated speed, what its
+    /// power gives there, and above it falling as its power is spread over
+    /// more turns. `P [kW] · 30 000 / (π n)`.
+    pub fn torque_at(&self, rpm: f64) -> Option<f64> {
+        let power = self.power?;
+        let rated = self.full_power_from()?;
+        Some(power * 30_000.0 / (std::f64::consts::PI * rpm.max(rated)))
+    }
+
+    /// Whether it has coolant `coolant`, where it says what it has: off is
+    /// always had.
+    pub fn has_coolant(&self, coolant: Coolant) -> Option<bool> {
+        let had = self.coolant.as_ref()?;
+        Some(coolant == Coolant::Off || had.contains(&coolant))
+    }
+
     /// The first thing about it no machine can have, if there is one: what a
     /// job naming it refuses, and what a library of machines will not keep.
     pub fn fault(&self) -> Option<MachineFault> {
@@ -158,10 +234,67 @@ impl Machine {
         if self.fastest_feed.is_some_and(|f| !is_positive(f)) {
             return Some(MachineFault::FastestFeed);
         }
+        if let Some(fault) = self.spindle_fault() {
+            return Some(MachineFault::Spindle(fault));
+        }
         self.motion
             .as_ref()
             .and_then(Motion::fault)
             .map(MachineFault::Motion)
+    }
+
+    /// The first figure of its spindle's no spindle can have, if there is one.
+    fn spindle_fault(&self) -> Option<SpindleFault> {
+        if self.max_rpm == Some(0) {
+            return Some(SpindleFault::MaxRpm);
+        }
+        if let (Some(least), Some(most)) = (self.min_rpm, self.max_rpm)
+            && least > most
+        {
+            return Some(SpindleFault::Range);
+        }
+        if self.power.is_some_and(|p| !is_positive(p)) {
+            return Some(SpindleFault::Power);
+        }
+        if self.rated_rpm == Some(0) {
+            return Some(SpindleFault::RatedRpm);
+        }
+        if let (Some(rated), Some(most)) = (self.rated_rpm, self.max_rpm)
+            && rated > most
+        {
+            return Some(SpindleFault::RatedAboveMost);
+        }
+        None
+    }
+}
+
+/// Which of a [`Machine`]'s spindle figures is not one a spindle can have.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpindleFault {
+    /// The fastest it turns is nought.
+    MaxRpm,
+    /// The slowest it turns is above the fastest.
+    Range,
+    /// Its power is not above zero, or not finite.
+    Power,
+    /// The speed from which it has all its power is nought.
+    RatedRpm,
+    /// The speed from which it has all its power is above the fastest it
+    /// turns.
+    RatedAboveMost,
+}
+
+impl std::fmt::Display for SpindleFault {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::MaxRpm => "its spindle's fastest speed must be above zero",
+            Self::Range => "its spindle's slowest speed must not be above its fastest",
+            Self::Power => "its spindle's power must be above zero",
+            Self::RatedRpm => "the speed its spindle has all its power from must be above zero",
+            Self::RatedAboveMost => {
+                "the speed its spindle has all its power from must not be above its fastest"
+            }
+        })
     }
 }
 
@@ -173,6 +306,8 @@ pub enum MachineFault {
     Nose(usize),
     /// Its fastest feed is not above zero, or not finite.
     FastestFeed,
+    /// A figure of its spindle.
+    Spindle(SpindleFault),
     /// A figure of how it moves.
     Motion(MotionFault),
 }
@@ -185,6 +320,7 @@ impl std::fmt::Display for MachineFault {
                 "nose segment {segment} needs positive diameters and a length"
             ),
             Self::FastestFeed => write!(f, "its fastest feed must be above zero"),
+            Self::Spindle(fault) => fault.fmt(f),
             Self::Motion(fault) => fault.fmt(f),
         }
     }

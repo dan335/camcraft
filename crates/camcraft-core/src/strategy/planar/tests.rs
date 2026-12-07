@@ -283,6 +283,137 @@ fn conventional_reverses_a_profile() {
     assert!(signed_area(&passes(&path)[0]) > 0.0);
 }
 
+/// Two finishing passes half a millimetre apart, the last fed at 400 and
+/// cut twice.
+fn two_finishing_passes() -> PlanarParams {
+    PlanarParams {
+        finishing: Some(WallFinish {
+            passes: 2,
+            stepover: 0.5,
+            feed: 400.0,
+            repeat: true,
+        }),
+        ..params()
+    }
+}
+
+/// How far the passes of `path` keep from a 40 mm square at 0 to 40, outside
+/// it or inside, each with the feed it cuts at, in the order cut.
+fn off_square(path: &Toolpath) -> Vec<(f64, f64, f64)> {
+    let mut out: Vec<(f64, f64, f64)> = Vec::new();
+    for m in path.moves() {
+        let p = m.to;
+        // Square off the nearest side, as a pass along it is.
+        let off = [-p.x, p.x - 40.0, -p.y, p.y - 40.0]
+            .into_iter()
+            .fold(f64::MIN, f64::max)
+            .abs();
+        match m.role {
+            MoveRole::Link => out.push((p.z, f64::NAN, 0.0)),
+            MoveRole::Cut => {
+                if let Some(last) = out.last_mut() {
+                    last.2 = m.feed.unwrap_or(0.0);
+                    // The furthest of any point: along the sides, rounding
+                    // no corner, which is nearer each side than they are.
+                    if last.1.is_nan() || off > last.1 {
+                        last.1 = off;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// A profile with finishing passes cuts, at each level, its ring all their
+/// stepovers out into the waste, then each finishing pass in towards the
+/// wall, the last at it at the finishing feed and, repeated, twice; outside
+/// a part and inside a hole alike. On the line it has none.
+#[test]
+fn a_profile_finishes_its_wall_at_each_level() {
+    let part = Region::new(vec![square(0.0, 40.0)]);
+    for (side, offset) in [(ProfileSide::Outside, 1.5), (ProfileSide::Inside, -1.5)] {
+        let areas = areas(&part, &[], offset, 0.01, &[], &floor(-4.0)).unwrap();
+        let (path, report) = profile(&areas, side, &two_finishing_passes()).unwrap();
+        let (plain, plain_report) = profile(&areas, side, &params()).unwrap();
+        assert_eq!(plain_report.passes, 2);
+        assert_eq!(report.passes, 8, "{side:?}: {report:?}");
+        assert_eq!(report.levels, plain_report.levels);
+        let cuts = off_square(&path);
+        assert_eq!(cuts.len(), 8, "{side:?}: {cuts:?}");
+        let want = [(2.5, 1000.0), (2.0, 1000.0), (1.5, 400.0), (1.5, 400.0)];
+        for (level, z) in cuts.chunks(4).zip([-2.0, -4.0]) {
+            for (&(at, off, feed), (want_off, want_feed)) in level.iter().zip(want) {
+                assert_eq!(at, z, "{side:?}: {level:?}");
+                // To the region's arcs, drawn as chords a hair inside them,
+                // twice over: once for the area, once moved off its wall.
+                assert!((off - want_off).abs() < 0.03, "{side:?}: {level:?}");
+                assert_eq!(feed, want_feed, "{side:?}: {level:?}");
+            }
+        }
+        // The passes go round the way the profile's do, the last where the
+        // profile without finishing passes cuts.
+        let finished = passes(&path);
+        let alone = passes(&plain);
+        for (k, pass) in finished.iter().enumerate() {
+            assert_eq!(
+                signed_area(pass).signum(),
+                signed_area(&alone[0]).signum(),
+                "{side:?}: pass {k}"
+            );
+        }
+        let span = |p: &[DVec3]| p.iter().map(|q| q.x).fold(f64::MAX, f64::min);
+        assert!(
+            (span(&finished[2]) - span(&alone[0])).abs() < 0.02,
+            "{side:?}"
+        );
+    }
+    let part_on = areas(&part, &[], 0.0, 0.01, &[], &floor(-4.0)).unwrap();
+    let (path, _) = profile(&part_on, ProfileSide::On, &two_finishing_passes()).unwrap();
+    let (plain, _) = profile(&part_on, ProfileSide::On, &params()).unwrap();
+    assert!(
+        path.same_moves(&plain),
+        "on the line it has no wall to finish"
+    );
+}
+
+/// Ramped into, a profile with finishing passes goes down its ring out in
+/// the waste in one spiral, then at each level round its finishing passes.
+#[test]
+fn a_ramped_profile_spirals_its_rough_ring_then_finishes() {
+    let part = Region::new(vec![square(0.0, 40.0)]);
+    let areas = areas(&part, &[], 1.5, 0.01, &[], &floor(-4.0)).unwrap();
+    let p = PlanarParams {
+        spiral: Some(Spiral {
+            angle: 2f64.to_radians(),
+            feed: 300.0,
+            most: Some(2.0),
+            above: 1.0,
+        }),
+        ..two_finishing_passes()
+    };
+    let (path, report) = profile(&areas, ProfileSide::Outside, &p).unwrap();
+    // The spiral counts a pass a level; then three at each level.
+    assert_eq!(report.passes, 2 + 2 * 3, "{report:?}");
+    let first_link = path.moves().iter().position(|m| m.role == MoveRole::Link);
+    assert_eq!(first_link, Some(0));
+    let ramps = path
+        .moves()
+        .iter()
+        .filter(|m| m.role == MoveRole::Ramp)
+        .count();
+    assert!(ramps > 0);
+    let cuts = off_square(&path);
+    // The spiral, 2.5 off; then 2.0, 1.5 and 1.5 at each level.
+    assert!((cuts[0].1 - 2.5).abs() < 0.02, "{cuts:?}");
+    let offs: Vec<f64> = cuts[1..].iter().map(|c| c.1).collect();
+    assert_eq!(offs.len(), 6, "{cuts:?}");
+    for (off, want) in offs.iter().zip([2.0, 1.5, 1.5, 2.0, 1.5, 1.5]) {
+        assert!((off - want).abs() < 0.02, "{cuts:?}");
+    }
+}
+
 /// An area whose rings are its region's, straight lines all.
 fn area(region: Region, top: f64, bottom: f64) -> Area {
     let rings = region

@@ -235,6 +235,27 @@ fn an_nc_program_has_defaults() {
     assert_eq!(toml::to_string(&m).unwrap(), "");
 }
 
+/// The three ways an NC program's files are written, each by its name in a
+/// job file.
+#[test]
+fn files_are_named_in_a_job_file() {
+    for (files, name) in [
+        (Files::PerOperation, "per-operation"),
+        (Files::PerSetup, "per-setup"),
+        (Files::PerTool, "per-tool"),
+    ] {
+        let text = format!("name = \"n\"\nmachine = \"m\"\nfiles = \"{name}\"\n");
+        let o: NcProgram = toml::from_str(&text).unwrap();
+        assert_eq!(o.files, files, "{name}");
+        let written = toml::to_string(&o).unwrap();
+        assert_eq!(
+            written.contains(&format!("files = \"{name}\"")),
+            files != Files::PerOperation,
+            "{written}"
+        );
+    }
+}
+
 /// What an NC program writes is checked: its setups and their operations
 /// are the job's, each once; its work offsets are G54 to G59; a file name of
 /// its own is one as it is; two setups' files are not named alike in one
@@ -518,8 +539,15 @@ fn a_pocket_finishes_its_walls_only_when_asked() {
             "{bad}: {refused:?}"
         );
     }
+    // A profile beside its outline has them too; on the line, or facing, none.
     let mut profile = op.clone();
     profile.strategy = StrategySpec::named("profile").unwrap();
+    assert_eq!(profile.finishing(6.0), op.finishing(6.0));
+    if let StrategySpec::Profile { side, .. } = &mut profile.strategy {
+        *side = ProfileSide::On;
+    }
+    assert_eq!(profile.finishing(6.0), None);
+    profile.strategy = StrategySpec::named("face").unwrap();
     assert_eq!(profile.finishing(6.0), None);
 }
 
@@ -629,7 +657,46 @@ fn a_stocks_material_reads_back_as_written() {
     assert_eq!(unsaid.material, None);
     assert!(!toml::to_string(&unsaid).unwrap().contains("material"));
     assert!(
-        toml::from_str::<StockDef>(&format!("{head}material = {{ kind = \"steel\" }}\n")).is_err()
+        toml::from_str::<StockDef>(&format!("{head}material = {{ kind = \"titanium\" }}\n"))
+            .is_err()
+    );
+    // A steel's grade is written only where it is given.
+    let steel = read("{ kind = \"steel\" }");
+    assert_eq!(steel.material, Some(Material::of(MaterialKind::Steel)));
+    let text = toml::to_string(&steel).unwrap();
+    assert!(!text.contains("grade"), "{text}");
+    let graded = read("{ kind = \"steel\", grade = \"alloy-pre-hardened\" }");
+    assert_eq!(
+        graded.material.unwrap().grade,
+        Some(Grade::AlloyPreHardened)
+    );
+    let text = toml::to_string(&graded).unwrap();
+    assert!(text.contains("grade = \"alloy-pre-hardened\""), "{text}");
+    assert_eq!(toml::from_str::<StockDef>(&text).unwrap(), graded);
+    for (kind, name) in [
+        (MaterialKind::Steel, "steel"),
+        (MaterialKind::Aluminium, "aluminium"),
+        (MaterialKind::Brass, "brass"),
+    ] {
+        let m = read(&format!("{{ kind = \"{name}\" }}")).material.unwrap();
+        assert_eq!(m.kind, kind);
+    }
+    for (grade, name) in [
+        (Grade::Mild, "mild"),
+        (Grade::AlloyAnnealed, "alloy-annealed"),
+        (Grade::AlloyPreHardened, "alloy-pre-hardened"),
+        (Grade::ToolAnnealed, "tool-annealed"),
+    ] {
+        let m = read(&format!("{{ kind = \"steel\", grade = \"{name}\" }}"))
+            .material
+            .unwrap();
+        assert_eq!(m.grade, Some(grade));
+    }
+    assert!(
+        toml::from_str::<StockDef>(&format!(
+            "{head}material = {{ kind = \"steel\", grade = \"stainless\" }}\n"
+        ))
+        .is_err()
     );
     assert!(
         toml::from_str::<StockDef>(&format!(
@@ -690,6 +757,74 @@ fn a_stocks_material_is_checked() {
     j.setups[0].stocks.push("board".into());
     assert!(matches!(j.validate(), Err(JobError::MixedMaterials { .. })));
     j.stocks[1].material = Some(maple);
+    assert!(j.validate().is_ok());
+}
+
+/// A metal takes no species, density or grain; a grade is a steel's only;
+/// and a setup's stocks agree in grade too.
+#[test]
+fn a_metal_stock_is_checked() {
+    let mut j = sample();
+    let mut with = |m: Material| {
+        j.stocks[0].material = Some(m);
+        j.validate()
+    };
+    let steel = Material::of(MaterialKind::Steel);
+    assert!(with(steel).is_ok());
+    let graded = Material {
+        grade: Some(Grade::ToolAnnealed),
+        ..steel
+    };
+    assert!(with(graded).is_ok());
+    for kind in [MaterialKind::Aluminium, MaterialKind::Brass] {
+        assert!(with(Material::of(kind)).is_ok(), "{kind:?}");
+    }
+    let wrong = [
+        Material {
+            species: Some(Species::HardMaple),
+            ..steel
+        },
+        Material {
+            density: Some(7850.0),
+            ..steel
+        },
+        Material {
+            density: Some(700.0),
+            ..Material::of(MaterialKind::Aluminium)
+        },
+        Material {
+            grain: Some(Grain::Along(GrainAxis::X)),
+            ..Material::of(MaterialKind::Brass)
+        },
+        Material {
+            grade: Some(Grade::Mild),
+            ..Material::of(MaterialKind::Aluminium)
+        },
+        Material {
+            grade: Some(Grade::Mild),
+            ..Material::of(MaterialKind::Hardwood)
+        },
+    ];
+    for m in wrong {
+        let found = with(m);
+        assert!(
+            matches!(found, Err(JobError::BadMaterial { .. })),
+            "{m:?}: {found:?}"
+        );
+        // Each says what to do.
+        let said = found.unwrap_err().to_string();
+        assert!(said.contains("leave"), "{said}");
+    }
+    j.stocks[0].material = Some(steel);
+    j.stocks.push(StockDef {
+        expressions: Default::default(),
+        name: "bar".into(),
+        material: Some(graded),
+        spec: StockSpec::FixedBox(FixedBox::centred([10.0, 10.0, 10.0])),
+    });
+    j.setups[0].stocks.push("bar".into());
+    assert!(matches!(j.validate(), Err(JobError::MixedMaterials { .. })));
+    j.stocks[1].material = Some(steel);
     assert!(j.validate().is_ok());
 }
 
@@ -4001,6 +4136,139 @@ junction_deviation = 0.01
     let plain: Machine = toml::from_str("spindle = \"ER20\"").unwrap();
     assert_eq!(plain.motion, None);
     assert!(!toml::to_string(&plain).unwrap().contains("motion"));
+}
+
+/// A spindle's torque, worked by hand from its power and the speed from
+/// which it has all of it, `P [kW] · 30 000 / (π n)` with `n` no lower than
+/// that speed: a 2.5 kW spindle with all its power from 5 030 rev/min has
+/// 75 000 / (π · 5 030) = 4.746 N·m at 500 and 75 000 / (π · 8 000) =
+/// 2.984 N·m at 8 000, the gantry mill's published 4.7 and 3.0; a 2.2 kW
+/// router spindle rated at 24 000 has 66 000 / (π · 24 000) = 0.875 N·m at
+/// any speed below it. Its power below that speed falls with the speed.
+#[test]
+fn a_spindle_has_its_torque_from_its_nameplate() {
+    let close = |a: Option<f64>, b: f64| a.is_some_and(|a| (a - b).abs() < 5e-4);
+    let mill = Machine {
+        power: Some(2.5),
+        rated_rpm: Some(5030),
+        max_rpm: Some(8000),
+        ..Machine::default()
+    };
+    assert!(
+        close(mill.torque_at(500.0), 4.746),
+        "{:?}",
+        mill.torque_at(500.0)
+    );
+    assert!(
+        close(mill.torque_at(8000.0), 2.984),
+        "{:?}",
+        mill.torque_at(8000.0)
+    );
+    assert_eq!(format!("{:.1}", mill.torque_at(500.0).unwrap()), "4.7");
+    assert_eq!(format!("{:.1}", mill.torque_at(8000.0).unwrap()), "3.0");
+    assert!(close(mill.power_at(8000.0), 2.5));
+    assert!(close(mill.power_at(5030.0), 2.5));
+    assert!(close(mill.power_at(2515.0), 1.25));
+    assert!(close(mill.power_at(0.0), 0.0));
+    let router = Machine {
+        power: Some(2.2),
+        rated_rpm: Some(24000),
+        ..Machine::default()
+    };
+    for rpm in [0.0, 6000.0, 12000.0, 24000.0] {
+        assert!(close(router.torque_at(rpm), 0.875), "{rpm}");
+    }
+    // Rated nowhere, the fastest it turns is its rated speed, as a router's
+    // nameplate gives it.
+    let top_only = Machine {
+        rated_rpm: None,
+        max_rpm: Some(24000),
+        ..router.clone()
+    };
+    assert_eq!(top_only.torque_at(6000.0), router.torque_at(6000.0));
+    // Nothing said, nothing worked out.
+    assert_eq!(Machine::default().torque_at(1000.0), None);
+    let unrated = Machine {
+        power: Some(2.2),
+        ..Machine::default()
+    };
+    assert_eq!(unrated.power_at(1000.0), None);
+}
+
+/// A machine's spindle figures are each optional and written only when
+/// given, read back as they were; a machine written before them reads as it
+/// did; and a figure no spindle can have is refused, saying which.
+#[test]
+fn a_machine_says_what_its_spindle_does() {
+    let text = format!(
+        "{SAMPLE}\n{}",
+        r#"
+[machines.mill]
+spindle = "ER20"
+min_rpm = 0
+max_rpm = 8000
+power = 2.5
+rated_rpm = 5030
+reverses = false
+coolant = ["flood"]
+rough_conventional = true
+"#
+    );
+    let mut j: Job = toml::from_str(&text).unwrap();
+    j.outputs[0].machine = "mill".into();
+    j.validate().unwrap();
+    let mill = &j.machines["mill"];
+    assert_eq!((mill.min_rpm, mill.max_rpm), (Some(0), Some(8000)));
+    assert_eq!((mill.power, mill.rated_rpm), (Some(2.5), Some(5030)));
+    assert_eq!(mill.reverses, Some(false));
+    assert_eq!(mill.coolant, Some(vec![Coolant::Flood]));
+    assert!(mill.rough_conventional);
+    assert_eq!(mill.has_coolant(Coolant::Flood), Some(true));
+    assert_eq!(mill.has_coolant(Coolant::Mist), Some(false));
+    assert_eq!(mill.has_coolant(Coolant::Off), Some(true));
+    assert!(!mill.says_only_its_post());
+    let back: Job = toml::from_str(&toml::to_string(&j).unwrap()).unwrap();
+    assert_eq!(back, j);
+    // Each key written only when given: one alone writes only itself.
+    let alone: Machine = toml::from_str("coolant = []").unwrap();
+    assert_eq!(toml::to_string(&alone).unwrap(), "coolant = []\n");
+    assert_eq!(alone.has_coolant(Coolant::Mist), Some(false));
+    assert_eq!(Machine::default().has_coolant(Coolant::Mist), None);
+    let plain: Machine = toml::from_str("spindle = \"ER20\"").unwrap();
+    assert_eq!(toml::to_string(&plain).unwrap(), "spindle = \"ER20\"\n");
+    assert_eq!(
+        (plain.min_rpm, plain.max_rpm, plain.power, plain.rated_rpm),
+        (None, None, None, None)
+    );
+    assert_eq!((plain.reverses, &plain.coolant), (None, &None));
+    assert!(!plain.rough_conventional);
+
+    let refused = |f: &dyn Fn(&mut Machine)| {
+        let mut bad = j.clone();
+        f(bad.machines.get_mut("mill").unwrap());
+        bad.validate().unwrap_err().to_string()
+    };
+    assert_eq!(
+        refused(&|m| m.max_rpm = Some(0)),
+        "machine 'mill': its spindle's fastest speed must be above zero"
+    );
+    assert_eq!(
+        refused(&|m| m.min_rpm = Some(9000)),
+        "machine 'mill': its spindle's slowest speed must not be above its fastest"
+    );
+    assert_eq!(
+        refused(&|m| m.power = Some(f64::NAN)),
+        "machine 'mill': its spindle's power must be above zero"
+    );
+    assert_eq!(
+        refused(&|m| m.rated_rpm = Some(0)),
+        "machine 'mill': the speed its spindle has all its power from must be above zero"
+    );
+    assert_eq!(
+        refused(&|m| m.rated_rpm = Some(9000)),
+        "machine 'mill': the speed its spindle has all its power from must not be above \
+         its fastest"
+    );
 }
 
 /// A model is a file or a box. A box is read and written as `box`, with no

@@ -12,9 +12,9 @@
 //!   read-only; and where the machine stands against the library, with a
 //!   way to it there, or, for one not in it, a way to the library, where a
 //!   machine is made;
-//! - Files: the folder, one program for each setup or for each operation,
-//!   the names of the files it writes, as posting names them, and whether it
-//!   posts by itself;
+//! - Files: the folder, one program for each setup, for each operation or
+//!   for each tool, the names of the files it writes, as posting names them,
+//!   and whether it posts by itself;
 //! - Setups: each setup of the job, ticked where it writes it, with its work
 //!   offset and file name, and its operations where it does not take all.
 //!
@@ -186,7 +186,7 @@ pub(super) fn show(
                         ui,
                         "files",
                         &mut o.files,
-                        &[Files::PerSetup, Files::PerOperation],
+                        &[Files::PerSetup, Files::PerOperation, Files::PerTool],
                         |p| files_label(*p).to_string(),
                     );
                 });
@@ -740,5 +740,6 @@ pub fn files_label(p: Files) -> &'static str {
     match p {
         Files::PerSetup => "One for each setup",
         Files::PerOperation => "One for each operation",
+        Files::PerTool => "One for each tool",
     }
 }

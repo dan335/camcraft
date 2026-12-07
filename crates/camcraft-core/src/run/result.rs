@@ -12,6 +12,7 @@ use glam::DVec2;
 use super::Planned;
 use crate::job::{Coolant, HeightContext, SpindleDirection};
 use crate::load::Engagement;
+use crate::load::plunges::Plunges;
 use crate::path::linker::LinkReport;
 use crate::path::toolpath::Toolpath;
 use crate::setup::frame::Frame;
@@ -226,6 +227,11 @@ pub struct OperationResult {
     /// ([`crate::load`]): what the chip each tooth takes is worked out from.
     /// `None` where it was not cut.
     pub engagement: Option<Arc<Engagement>>,
+    /// Which of its moves went straight down into material, read as the
+    /// path was cut into it ([`crate::load::plunges`]): only where its tool
+    /// says it does not cut at its centre, `None` elsewhere and where it was
+    /// not cut.
+    pub plunges: Option<Arc<Plunges>>,
     /// What the setup's fixtures made it leave ([decision 0080]): one for
     /// each fixture that did, in the setup's order; none where none did.
     ///
@@ -332,6 +338,10 @@ pub struct SetupResult {
     pub leftover: Vec<LeftoverPlace>,
     /// Tolerance the comparison allowed.
     pub verify_budget: f64,
+    /// Material further above the part than this, in millimetres, was
+    /// counted as left over ([`super::leftover_limit`]): what anything
+    /// drawing the material classifies it by.
+    pub leftover_limit: f64,
     /// Each block of stock.
     pub stocks: Vec<Aabb>,
     /// Footprint of all the stock in XY, lower corner.

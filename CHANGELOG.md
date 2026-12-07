@@ -6,6 +6,97 @@ the same notes at more length.
 
 ## Unreleased
 
+- **What the app makes in a metal stock starts as the metal wants.** A new
+  operation enters by helix, or by ramp where it has no helix, no steeper
+  than the metal's ramp angle; roughing leaves 0.2 mm, and cuts conventional
+  where the machine says to rough so (facing too); a new job of metal, or a
+  stock made a metal before the job has operations, takes a tolerance of
+  0.01 mm. The app says where a default is the metal's, and writes each into
+  the job, so a file means what it says whatever its stock. Material left
+  (CC206) is counted in a metal from 0.1 mm, or two simulation cells where
+  they are coarser, rather than 1 mm.
+- **A tool can say it does not cut at its centre** (*Centre cutting* in the
+  tool editor, `centre_cutting = false`), and a run that takes it straight
+  down into material fails (CC120), saying where, how deep and to enter by
+  helix or ramp. Into air or a hole cut before is fine.
+- **Finishing passes on contour finishing**, as a 2D pocket has: passes a
+  stepover apart stepping in to the walls at each level, the last at the
+  finishing feed, and cut twice for a spring pass where asked. Off unless
+  asked for. The 2D profile has them too, for when it is offered.
+- **Coolant the metal does not want is noted** (CC254): flood or mist on a
+  carbide tool in steel, aluminium cut dry, each with the reason. The
+  program runs as written. None of this changes a program a job already
+  makes.
+
+- **A machine can say what its spindle does.** In the machine library, a
+  new *Spindle* tab gives its slowest and fastest speed, its power and the
+  speed from which it has all of it (with the torque they give), whether it
+  turns backwards too, the coolant the machine has, and whether it should
+  rough conventional, its screws having play; what the spindle takes a tool
+  in moves there from *General*. Each is left *not said* until given. In the
+  job file they are `min_rpm`, `max_rpm`, `power`, `rated_rpm`, `reverses`,
+  `coolant` and `rough_conventional`. A machine written before reads as it
+  did. The *Motion* tab now edits the machine's fastest feed too, which
+  only the file could say before.
+- **A program asking what the spindle cannot do fails its checks.** A
+  spindle speed outside the speeds the machine turns at fails (CC118), and
+  so does a tool turning counter-clockwise on a spindle that cannot
+  reverse (CC119); a tool asking for coolant the machine does not have is
+  noted (CC250). Each says what to change, and none is checked on a machine
+  that does not say.
+- **Three mills among the System machines.** The Langmuir MR-1, a small
+  gantry mill for steel, with its maker's figures: 0 to 8 000 rev/min,
+  2.5 kW, no reverse, flood coolant, ER20, posting for its own control
+  (`cutcontrol`). And a benchtop mill and a
+  machining centre, starting points to put your own machine's figures into.
+  Each starts a machine's Spindle tab too (**Start from…**).
+- **A cut in a metal says what it asks of the spindle and the tool.** For
+  each move, the power and torque it asks, from the metal's cutting force
+  and the mean chip over its arc, and how far it bends the tool at the tip,
+  the tool taken as a cantilever of its stick-out. The run's log says each
+  operation's most and typical power, its share of the spindle's torque and
+  the most bend; the JSON report has them under `load.chips.power`; the app
+  shows a *power* and a *bend* row under the playhead and a power figure and
+  graph on the Analyze tab, the spindle's power dashed across it. Three
+  notes, which never fail a job: a cut asking more torque than the spindle
+  has at its speed (CC251), a tool bent more than 0.025 mm in a pass that
+  leaves stock or the job's tolerance in one that cuts to the part (CC252,
+  a limit of camcraft's own), and a spindle speed whose surface speed is
+  outside what the metal wants, with the speeds that are inside it (CC253).
+  A job in wood, a board or a plastic is given none of this and reads as
+  before. No program changes.
+- **A stock can be a metal.** A stock's material may be `steel`,
+  `aluminium` (wrought) or `brass`, and a steel a `grade`: `mild`,
+  `alloy-annealed`, `alloy-pre-hardened` or `tool-annealed`, mild where not
+  said. A metal takes no species, density or grain. Its chips are held to a
+  window of its own, for its grade and for what the tool is made of (carbide
+  where the tool does not say), from published figures gathered in decision
+  0083; the chips line, CC238 and CC239 say a metal and a tool in their own
+  words, and say what was taken where the stock or the tool does not say.
+  The Material card lists the kinds under wood, boards, plastics and metals,
+  with a Grade row for a steel. This is the first of the plan's stages: the
+  speeds, the machine's spindle, power and the paths for metal come later.
+  No program changes.
+
+- **One file for each tool.** An NC program's *Programs* can be *One for
+  each tool* (`files = "per-tool"` in the job file): a file for each run of
+  operations, one after another in the setup, that cut with one tool, named
+  `top-01-T1`, `top-02-T2` and so on in the order they are cut. The
+  operations keep their order: a tool used again later gets a file of its own
+  again. Each file is a whole program, from the spindle starting to the
+  spindle and coolant off and the tool raised. It is for a machine whose
+  tools are changed and zeroed by hand between programs. The panel lists the
+  names under *Writes*, and `camcraft job --post` and its JSON report follow.
+- **A post for the MR-1's own control, CutControl** (`cutcontrol`,
+  `cutcontrol-inch`), not yet run on the machine. The control has no tool
+  change, so a program says in a comment which tool to fit and zero, and one
+  file holding two tools is refused before anything is written, the app
+  saying so before Post is pressed: write one file for each tool or for each
+  operation. Helices are written as straight moves within 0.002 mm until the
+  control is seen to cut them; there are no canned cycles, no length offsets
+  and no `M30`, which the control was reported not to take. Its file lists
+  what is still to be confirmed at the machine. No other post's programs
+  change.
 - **A machine is made in the machine library, not from a job.** Beside a
   machine of the job's own, or one no longer in the library, an NC program's
   panel had *Add to machine library*, which copied the job's machine there.

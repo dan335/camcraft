@@ -153,6 +153,14 @@ mod tests_fixtures;
     clippy::panic,
     clippy::indexing_slicing
 )]
+mod tests_metal;
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::float_cmp,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
 mod tests_sheets;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
@@ -182,13 +190,16 @@ pub use geometry::{
 };
 pub use heights::{Height, HeightContext, HeightRef, Heights, Picks};
 pub use linking::{Entry, LeadSizes, Leads, Linking, Retraction};
-pub use machine::{DEFAULT_POST, Machine, MachineFault, Motion, MotionFault};
-pub use material::{Grain, GrainAxis, Material, MaterialKind, Species};
+pub use machine::{DEFAULT_POST, Machine, MachineFault, Motion, MotionFault, SpindleFault};
+pub use material::{Family, Grade, Grain, GrainAxis, Material, MaterialKind, Species, named};
 pub use model::{
     Arranged, FixedBox, LengthUnit, MOST_COPIES, ModelDef, Place, Rotation, STEP_DEGREES, Seat,
     SheetPart, StockDef, StockSpec, Transform,
 };
-pub use operation::{Operation, chamfer_reach, engrave_depth, engrave_flank, full_width};
+pub use operation::{
+    METAL_STOCK_TO_LEAVE, MadeFor, Operation, chamfer_reach, engrave_depth, engrave_flank,
+    full_width,
+};
 pub use output::{DEFAULT_WCS, Files, NcProgram, OutputSetup, file_safe, is_file_name};
 pub use passes::{
     FeedOptimization, FeedOptimizationSizes, Finishing, FinishingSizes, HolderClearance,
@@ -311,6 +322,14 @@ impl Default for Job {
 /// The tolerance a job made in the app starts with: fine enough for router work,
 /// and quick to run. It is always written to the file.
 pub const NEW_JOB_TOLERANCE: f64 = 0.05;
+
+/// The tolerance a job made in the app with a stock of metal starts with, or
+/// takes when a stock is made a metal before it has operations
+/// ([`Job::fit_tolerance_to_metal`], [decision 0083]): parts in metal are
+/// held to hundredths.
+///
+/// [decision 0083]: ../../../../docs/decisions/0083-metals.md
+pub const METAL_TOLERANCE: f64 = 0.01;
 
 /// The tolerance of a job file that leaves it out: finer than a new job's, since
 /// a file written by hand said nothing, and finer is the safe side to err on.
@@ -620,6 +639,47 @@ impl Job {
     pub fn grain_of(&self, setup: &Setup) -> Option<Grain> {
         let stock = self.stock(setup.stocks.first()?)?;
         stock.material?.grain
+    }
+
+    /// The metal `setup`'s stock is, where its first stock says it is one
+    /// (a setup's stocks all say the same material): its figures, a steel
+    /// that gives no grade taken as mild ([`Metal::of`]).
+    ///
+    /// [`Metal::of`]: crate::load::metal::Metal::of
+    pub fn metal_of(&self, setup: &Setup) -> Option<&'static crate::load::metal::Metal> {
+        let material = self.stock(setup.stocks.first()?)?.material?;
+        crate::load::metal::Metal::of(material.kind, material.grade)
+    }
+
+    /// Whether any of its stocks is a metal.
+    pub fn has_metal_stock(&self) -> bool {
+        self.stocks
+            .iter()
+            .any(|s| s.material.is_some_and(|m| m.kind.is_metal()))
+    }
+
+    /// The tolerance a job starts with, as it is now: [`METAL_TOLERANCE`]
+    /// where a stock is a metal, else [`NEW_JOB_TOLERANCE`]. What the app
+    /// shows as the job's default.
+    pub fn starting_tolerance(&self) -> f64 {
+        if self.has_metal_stock() {
+            METAL_TOLERANCE
+        } else {
+            NEW_JOB_TOLERANCE
+        }
+    }
+
+    /// A stock having been made a metal: where no setup has an operation
+    /// yet, the job takes [`METAL_TOLERANCE`], or keeps a finer one it has.
+    /// Once there are operations, what they were made to is left as it is.
+    /// Whether it changed.
+    pub fn fit_tolerance_to_metal(&mut self) -> bool {
+        let empty = self.setups.iter().all(|s| s.operations.is_empty());
+        if !(empty && self.has_metal_stock() && self.tolerance > METAL_TOLERANCE) {
+            return false;
+        }
+        self.tolerance = METAL_TOLERANCE;
+        true
     }
 
     /// Every model setup `index` needs loaded: its own, those its stocks are

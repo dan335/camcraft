@@ -12,7 +12,7 @@
 //! against the part.
 
 use camcraft_core::job::Job;
-use camcraft_core::run::{LEFTOVER_LIMIT, cutting_tool};
+use camcraft_core::run::cutting_tool;
 use camcraft_geom::arc::Arc;
 use camcraft_post::readback::{self, Action, Convention, Motion, Problem, Step};
 use camcraft_sim::stock::{MoveClass, SimMove, SimReport, Stock, VerifyReport};
@@ -434,7 +434,7 @@ pub fn compare(
     })?;
 
     let part = &ran.result.part;
-    let check = |m: &Stock| m.verify(part, ran.result.verify_budget, LEFTOVER_LIMIT);
+    let check = |m: &Stock| m.verify(part, ran.result.verify_budget, ran.result.leftover_limit);
     let (ours_verify, theirs_verify) = (check(&ours), check(&cut));
     let difference = difference(
         &start,

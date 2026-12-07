@@ -9,7 +9,8 @@
 //! The machines are listed on the left, the person's own and under them the
 //! System machines, built in, which cannot be changed and are copied out of.
 //! The one selected is edited in place on the right ([`editor`]): what it is,
-//! its spindle's nose with a drawing of it holding a bit, and how it moves. The
+//! its spindle's nose with a drawing of it holding a bit, what its spindle
+//! does, and how it moves. The
 //! library saves itself whenever an edit is finished and every machine checks
 //! clean, to the user's app-data folder beside the tool library
 //! (`camcraft_session::library::machines`). What an edit does to the library,

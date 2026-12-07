@@ -1,5 +1,6 @@
 use super::*;
 use crate::view::scene::{Chipped, Cut, OpChips};
+use camcraft_core::job::Material;
 use camcraft_core::load::{ByState, Window};
 use camcraft_core::path::toolpath::{MoveKind, MoveRole};
 use glam::DVec3;
@@ -21,7 +22,8 @@ fn seg(role: MoveRole, feed: Option<f64>, ends_at: f64, cut: Cut) -> Segment {
 /// A 3/8 in bit's chips, worked out.
 fn chips() -> Chipped {
     Some(Ok(OpChips {
-        window: Window::for_bit(camcraft_core::job::MaterialKind::Hardwood, 9.525).unwrap(),
+        window: Window::for_bit(MaterialKind::Hardwood, None, None, 9.525).unwrap(),
+        tool_assumed: false,
         machine: true,
         seconds: ByState::default(),
         length: ByState::default(),
@@ -53,6 +55,7 @@ fn scene(chips: Chipped, machine: bool, cut: Cut) -> Scene {
             asked: None,
             diameter: 9.525,
             chips,
+            power: None,
             sense: None,
         }],
         machine: machine.then(|| "router".into()),
@@ -75,6 +78,8 @@ fn cutting() -> Cut {
         removed: 2000.0,
         share: 1.0,
         rate: 10_000.0,
+        power: None,
+        bend: None,
     }
 }
 
@@ -116,9 +121,30 @@ fn a_cut_says_what_the_tool_does() {
     named.ops[0].tool = Some("rough-3/8-flat".into());
     let f = figures(&named, at, Measure::Metric).unwrap();
     assert_eq!(f.tool.as_deref(), Some("rough-3/8-flat, 9.525 mm across"));
-    named.material = Some(MaterialKind::Mdf);
+    named.material = Some(Material::of(MaterialKind::Mdf));
     let f = figures(&named, at, Measure::Metric).unwrap();
     assert_eq!(f.material, "MDF", "as the stock says");
+    // A steel by its grade, and what was taken where it or the tool does
+    // not say.
+    named.material = Some(Material::of(MaterialKind::Steel));
+    if let Some(Ok(c)) = named.ops[0].chips.as_mut() {
+        c.window = Window::for_bit(MaterialKind::Steel, None, None, 9.525).unwrap();
+        c.tool_assumed = true;
+    }
+    let f = figures(&named, at, Measure::Metric).unwrap();
+    assert_eq!(
+        f.material,
+        "mild steel, as the stock does not say its grade; the tool taken as carbide"
+    );
+    named.material = Some(Material {
+        grade: Some(camcraft_core::job::Grade::AlloyPreHardened),
+        ..Material::of(MaterialKind::Steel)
+    });
+    if let Some(Ok(c)) = named.ops[0].chips.as_mut() {
+        c.tool_assumed = false;
+    }
+    let f = figures(&named, at, Measure::Metric).unwrap();
+    assert_eq!(f.material, "pre-hardened alloy steel");
     // In inches, and at the feeds asked where no machine says how it moves.
     let plain = scene_without_machine();
     let f = figures(&plain, at, Measure::Imperial).unwrap();
@@ -197,7 +223,8 @@ fn a_chip_near_the_window_is_told_from_its_end() {
     let mut scene = scene(chips(), true, cut);
     scene.ops[0].diameter = 6.0;
     if let Some(Ok(c)) = &mut scene.ops[0].chips {
-        c.window = Window::for_bit(camcraft_core::job::MaterialKind::Hardwood, 6.0).unwrap();
+        c.window =
+            Window::for_bit(camcraft_core::job::MaterialKind::Hardwood, None, None, 6.0).unwrap();
     }
     let f = figures(&scene, Playhead::at(2), Measure::Metric).unwrap();
     let ChipFigure::Chip { text, .. } = &f.chip else {
@@ -260,4 +287,113 @@ fn the_move_is_the_one_under_way() {
     assert_eq!(under(&scene, Playhead::at(2)), Some(2));
     assert_eq!(under(&scene, Playhead::at(3)), Some(2));
     assert_eq!(under(&Scene::default(), Playhead::default()), None);
+}
+
+/// What a 3/8 in tool asks at 8000 rev/min, on a spindle of `spindle` N·m
+/// there where given.
+fn op_power(spindle: Option<f64>) -> crate::view::scene::OpPower {
+    use camcraft_core::job::ToolSpec;
+    use camcraft_core::load::power::{Beam, Law};
+    crate::view::scene::OpPower {
+        rpm: 8000.0,
+        law: Law::of(Some(Material::of(MaterialKind::Steel))).unwrap(),
+        beam: Beam::of(&ToolSpec {
+            diameter: 9.525,
+            ..ToolSpec::default()
+        }),
+        spindle,
+        bend_limit: 0.025,
+        most: None,
+        typical: None,
+        most_bend: None,
+        seconds: 12.0,
+        unworked: 0.0,
+        over_spindle: 0.0,
+        over_bend: 0.0,
+    }
+}
+
+/// In a metal, the panel says the power a move asks, its torque and its
+/// share of the spindle's, and how far it bends the tool: 1.07 kW at 8000
+/// rev/min is 1.07 · 30 000 / (π · 8000) = 1.28 N·m, 43% of the 2.98 N·m a
+/// spindle of 2.5 kW has there. In wood the rows are left out; in air they
+/// are blank; where it is not worked out, the panel says why.
+#[test]
+fn a_cut_in_a_metal_says_what_it_asks() {
+    let at = Playhead {
+        shown: 1,
+        fraction: 0.5,
+    };
+    let metal = |cut: Cut, power: crate::view::scene::Powered| {
+        let mut s = scene(chips(), true, cut);
+        s.material = Some(Material::of(MaterialKind::Steel));
+        s.ops[0].power = power;
+        s
+    };
+    let asked = Cut {
+        power: Some(1.07),
+        bend: Some(0.042),
+        ..cutting()
+    };
+    let mill = 2.5 * 30_000.0 / (std::f64::consts::PI * 8000.0);
+    let f = figures(
+        &metal(asked, Some(Ok(op_power(Some(mill))))),
+        at,
+        Measure::Metric,
+    )
+    .unwrap();
+    assert_eq!(
+        f.power,
+        Some(PowerFigure {
+            power: Some("1.07 kW, 1.28 N·m, 43% of the spindle".into()),
+            bend: Some("0.042 mm at the tip".into()),
+        })
+    );
+    // A machine that does not say its power: no share.
+    let f = figures(&metal(asked, Some(Ok(op_power(None)))), at, Measure::Metric).unwrap();
+    assert_eq!(f.power.unwrap().power.as_deref(), Some("1.07 kW, 1.28 N·m"));
+    // Straight down, nothing bends it.
+    let down = Cut {
+        bend: Some(0.0),
+        ..asked
+    };
+    let f = figures(&metal(down, Some(Ok(op_power(None)))), at, Measure::Metric).unwrap();
+    assert_eq!(
+        f.power.unwrap().bend.as_deref(),
+        Some("none: straight down")
+    );
+    // Its end alone, not worked out; a tool that does not say its flutes;
+    // not read.
+    let said = |cut: Cut, power| {
+        figures(&metal(cut, power), at, Measure::Metric)
+            .unwrap()
+            .power
+            .unwrap()
+            .power
+            .unwrap()
+    };
+    assert_eq!(
+        said(cutting(), Some(Ok(op_power(None)))),
+        "its end alone, not worked out"
+    );
+    assert_eq!(
+        said(asked, Some(Err(Unknown::Flutes))),
+        "none: the tool does not say its flutes"
+    );
+    assert_eq!(said(asked, None), "not read on this run");
+    // In air, blank.
+    let s = metal(asked, Some(Ok(op_power(None))));
+    let f = figures(&s, Playhead::at(0), Measure::Metric).unwrap();
+    assert_eq!(
+        f.power,
+        Some(PowerFigure {
+            power: None,
+            bend: None
+        })
+    );
+    // In wood, or a stock that does not say, no rows at all.
+    let mut wood = scene(chips(), true, asked);
+    assert_eq!(figures(&wood, at, Measure::Metric).unwrap().power, None);
+    wood.material = Some(Material::of(MaterialKind::Hardwood));
+    assert_eq!(figures(&wood, at, Measure::Metric).unwrap().power, None);
 }

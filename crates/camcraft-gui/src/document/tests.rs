@@ -1531,6 +1531,46 @@ fn operations_are_added_moved_and_removed() {
     assert_eq!(doc.job.setups[0].operations.len(), 2);
 }
 
+/// In a job whose stock is steel, an operation the app makes starts as
+/// steel wants, and what its settings show as changed from is the same:
+/// down a helix, 0.2 mm left; on a machine that roughs conventional,
+/// conventional. In wood it starts as it always has.
+#[test]
+fn a_new_operation_in_a_metal_starts_as_the_metal_wants() {
+    use camcraft_core::job::{CutDirection, Entry, Material, MaterialKind};
+    let mut doc = example();
+    for t in doc.job.tools.values_mut() {
+        t.presets.clear();
+    }
+    let adaptive = || StrategySpec::named("adaptive").unwrap();
+    let wood = doc.add_operation("top", adaptive()).unwrap();
+    let wood = doc.job.setups[0].operations[wood].clone();
+    assert_eq!(wood.linking.entry, None);
+    assert_eq!(wood.passes.stock_to_leave.radial, 0.5);
+    for s in &mut doc.job.stocks {
+        s.material = Some(Material::of(MaterialKind::Steel));
+    }
+    for m in doc.job.machines.values_mut() {
+        m.rough_conventional = true;
+    }
+    let i = doc.add_operation("top", adaptive()).unwrap();
+    let op = doc.job.setups[0].operations[i].clone();
+    assert_eq!(op.linking.entry, Some(Entry::Helix));
+    assert_eq!(op.passes.stock_to_leave.radial, 0.2);
+    assert_eq!(op.passes.stock_to_leave.axial, 0.2);
+    let machined = doc.job.first_machine(0).is_some();
+    let way = op.strategy.direction();
+    assert_eq!(
+        way == Some(CutDirection::Conventional),
+        machined,
+        "conventional where its machine says: {way:?}"
+    );
+    let def = doc.operation_defaults("top", i).unwrap();
+    assert_eq!(def.linking, op.linking);
+    assert_eq!(def.passes.stock_to_leave, op.passes.stock_to_leave);
+    assert_eq!(def.strategy, op.strategy);
+}
+
 /// A new operation starts on the part's silhouette: finishing with the tool's
 /// centre inside it, roughing reaching in from outside with a channel a tool wide,
 /// set once the tool is known. A 2D one cuts round the silhouette.
@@ -1887,7 +1927,7 @@ fn results_know_when_they_are_out_of_date() {
     let files = doc.job.outputs[0].files;
     doc.job.outputs[0].files = match files {
         Files::PerSetup => Files::PerOperation,
-        Files::PerOperation => Files::PerSetup,
+        Files::PerOperation | Files::PerTool => Files::PerSetup,
     };
     assert!(same(&doc));
     doc.job.outputs[0].setups[0].wcs = 54;

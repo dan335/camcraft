@@ -82,7 +82,7 @@ fn scored(mut s: Stock, path: &Toolpath) -> (Engagement, Chips, Scorecard) {
     let mut read = Reading::new(Some(&mut rec), path.moves(), 0);
     s.sweep_watched(&sim_moves(path), &tool, &mut read);
     let met = rec.finish();
-    let chips = Chips::of(path, &met, 18000, None, None).unwrap();
+    let chips = Chips::of(path, &met, 18000, None, (None, None)).unwrap();
     let asked = sense::seconds_of(path, None);
     let report = AdaptiveReport::default();
     let inputs = Inputs {

@@ -106,9 +106,17 @@ material = { kind = "hardwood", species = "hard-maple", grain = "x" }
 ```
 
 - `kind`: `"softwood"`, `"hardwood"`, `"plywood"`, `"mdf"` (and
-  particleboard), `"hard-plastic"` (acrylic, polycarbonate) or
-  `"soft-plastic"` (HDPE, UHMW). It chooses the chart of the chips a bit
-  wants; soft plastics have none, so their chips are not measured.
+  particleboard), `"hard-plastic"` (acrylic, polycarbonate),
+  `"soft-plastic"` (HDPE, UHMW), `"steel"`, `"aluminium"` (wrought: plate
+  and bar) or `"brass"`. It chooses the chart of the chips a tool wants;
+  soft plastics have none, so their chips are not measured. A metal's
+  figures are its own ([decision 0083](decisions/0083-metals.md)), for the
+  tool's `material` (carbide where the tool does not say).
+- `grade`, a steel's only, as bought: `"mild"` (low-carbon, free-machining
+  with it), `"alloy-annealed"` (medium-carbon and low-alloy),
+  `"alloy-pre-hardened"` (about 28–32 HRC) or `"tool-annealed"`. Left out, a
+  steel is taken as mild, and what reads it says so. Written only where
+  given.
 - `species`, a wood of the stock's kind from a short list, whose density
   follows (the *Wood Handbook*'s specific gravity at 12% moisture, with the
   water it holds): hardwoods `"ash"` (672 kg/m³), `"basswood"` (414),
@@ -124,7 +132,30 @@ material = { kind = "hardwood", species = "hard-maple", grain = "x" }
   `"x"`, `"y"`, or an angle in degrees from X towards Y. Then the checks
   note walls cut against it (CC240).
 
-A setup's stocks must all say the same material.
+A metal takes no `species`, `density` or `grain`. A setup's stocks must all
+say the same material, of the same grade.
+
+```toml
+material = { kind = "steel", grade = "alloy-pre-hardened" }
+```
+
+**In a metal**, what the app makes starts as the metal wants
+([decision 0083](decisions/0083-metals.md), stage 5). These are what the app
+writes into the job when it makes the thing, so the file says them; what a
+file leaves out means what it always did, whatever its stock:
+
+- a new operation enters by helix where its strategy offers one, else by
+  ramp, at a ramp angle no steeper than the metal's (3° in steel, 10° in
+  aluminium and brass; the default 2° is already under both); roughing
+  (an operation that clears) leaves 0.2 mm each way, unless its tool's preset
+  says otherwise; on a machine with `rough_conventional = true` roughing cuts
+  conventional (adaptive, pocket clearing, a 2D pocket, facing); a finish is
+  made as in wood; tabs are off, as they are for any new operation;
+- a new job made with a metal stock, or a job with no operations whose stock
+  is made a metal, takes a tolerance of 0.01 mm, unless it is finer already.
+
+Material left (CC206) is counted in a metal from two simulation cells or
+0.1 mm, whichever is more, rather than wood's 1 mm.
 
 ```toml
 [[stock]]
@@ -478,10 +509,19 @@ clipping, which decides what the shape is (where a narrow neck closes or a small
 hole vanishes), and a ring that is not the same shape, within twice the
 tolerance, follows the polygon instead.
 
-A pocket has **finishing passes** when asked for
-(`passes.finishing`; off without it): the clearing stops their
+A pocket, a 2D profile beside its outline and contour finishing have
+**finishing passes** when asked for (`passes.finishing`; off without it, and
+cutting exactly as before). A pocket's clearing stops their
 stepovers short of the walls, and once each level is cleared they go round the
 walls with the side of the tool, the innermost first, the last at the walls.
+A profile's ring is cut at each level all their stepovers out into the waste
+first, then each finishing pass nearer the wall, the last at it; ramped into,
+that first ring goes down in its one spiral and the finishing passes follow
+at each level, each on and off along its own leads. Contour finishing's, at
+each level, are the rings the tool grown by each stepover meets the part
+at, the outermost first, then the ring at the walls, each wall's together
+before the next wall's: a ring further off than the operation's boundary is
+cut only within it.
 `passes` says how many (one), `stepover` how far apart they are (a tenth of the
 tool), `feed` how fast the last goes (the cutting feed), and
 `repeat = true` cuts the last twice, for a tool that springs from the wall. The
@@ -1714,6 +1754,11 @@ format-2 file posted is posted again byte for byte, and one recorded as posted
 still reads as posted, but for an NC program put on a copy of its machine,
 which reads out of date once.
 
+Format 3 also reads finishing passes (`passes.finishing`) on a contour and
+on a 2D profile, where format 2 read them only on a 2D pocket. A format-2
+contour or profile that had the table, which did nothing there, is read
+without it, and cuts as it did.
+
 A saved job says which camcraft wrote it, on the line after its format:
 
 ```toml
@@ -1796,12 +1841,13 @@ no nose has only each tool's holder checked, nothing above it. The built-in
 machines are an 80 mm ER20 spindle (its nose from the GDK80's drawing), a
 4 HP ISO30 ATC spindle (its body from the 3D model its seller publishes of
 the AV40S, the parts of the body that are not round drawn as wide as they
-reach), and ISO20, ISO30 and BT30 ATC spindles with no nose, none having
-been read off a drawing; the built-in holders are the ER11 to ER32 nuts, the BT30 ER25 and
+reach), ISO20, ISO30 and BT30 ATC spindles with no nose, none having
+been read off a drawing, and three mills with no nose, which say what their
+spindles do ([What its spindle does](#what-its-spindle-does)); the built-in holders are the ER11 to ER32 nuts, the BT30 ER25 and
 ER32 holders, and ISO30 ER16 to ER32 holders, their 50 mm flange drawn from a
 maker's drawing. A spindle says nothing of the controller of the machine it
 is on, so each built-in machine posts `masso`, and a machine copied out of one
-is given its own post. What a tool
+is given its own post; the MR-1, sold with one control, posts `cutcontrol`. What a tool
 leaves out (flute length, stickout, shank diameter) is assumed and said
 (CC216).
 
@@ -1901,7 +1947,9 @@ adaptive clearing fed from the cut goes at through air, and its thin cuts no
 faster (`feed_from_cut`, [decision 0070](decisions/0070-feed-from-the-cut.md));
 each axis's share of such a move is held to that axis's top speed too, so a
 move down goes no faster than Z does. A machine that is not rigid enough to
-move at its top speed and stop without a jolt lowers it.
+move at its top speed and stop without a jolt lowers it. It is read only
+where the machine says how it moves; the app edits it on the machine's
+*Motion* tab, under its motion.
 
 Given it, the run times every operation as the machine makes it, the way a
 motion controller's planner does: each move speeds up and slows down at the
@@ -1938,6 +1986,64 @@ The app's machining times are the machine's then too, with the time at the
 feeds asked in their hover. The app edits a machine's motion on its *Motion*
 tab in the machine library, which the job's copy follows
 ([app.md](app.md#machine-library)).
+
+### What its spindle does
+
+A machine may say what its spindle can do, each figure on its own, from its
+nameplate or its maker's sheet:
+
+```toml
+[machines."Langmuir MR-1"]
+spindle = "ER20"
+min_rpm = 0
+max_rpm = 8000
+power = 2.5
+rated_rpm = 5030
+reverses = false
+coolant = ["flood"]
+```
+
+- `min_rpm` and `max_rpm`, in rev/min: the slowest and the fastest the
+  spindle turns.
+- `power`, in kW, and `rated_rpm`, in rev/min, the speed from which the
+  spindle has all of it: its nameplate's rated speed. Below it the spindle's
+  torque stays what it is there and its power falls with the speed; above it
+  its power stays and its torque falls, `P · 30 000 / (π n)` N·m. Left out,
+  `rated_rpm` is `max_rpm`, as a router's spindle is rated at its top speed:
+  a 2.2 kW spindle rated at 24 000 rev/min has about 0.88 N·m at any speed
+  below it. The figures above, 2.5 kW from 5 030 rev/min, give the 4.7 N·m
+  at 500 rev/min and 3.0 N·m at 8 000 its maker publishes.
+- `reverses`: whether it turns counter-clockwise too.
+- `coolant`: the coolant the machine has, of the kinds a tool asks for
+  (`flood`, `mist`); `[]` says it has none.
+- `rough_conventional = true`: a machine whose screws have play, which
+  climbing pulls into the cutter by the play, so it should rough
+  conventional. It is kept with the machine; nothing reads it yet.
+
+Each is optional, and one left out is not checked: a machine written before
+these keys reads and is checked as before. Given, the checks hold every
+operation of a setup cut on the machine to them, whether or not the machine
+says how it moves: a spindle speed, the operation's or its tool's, outside
+`min_rpm` to `max_rpm` fails (CC118); a tool turning counter-clockwise on a
+spindle with `reverses = false` fails (CC119); a tool asking for coolant the
+machine does not have is noted (CC250). A speed the machine has, and a tool
+turning clockwise on a spindle that cannot reverse, pass CC118 and CC119.
+Where the machine says its power, a cut in a metal that asks more torque than
+the spindle has at its speed is noted (CC251,
+[What cutting a metal asks](#what-cutting-a-metal-asks)). A spindle slower at its fastest than at its slowest, a
+power not above zero, or a rated speed of nought or above `max_rpm` is
+refused, as a nose segment of no length is.
+
+The built-in machines have the Langmuir MR-1, a small gantry mill for steel,
+with the figures above from its maker's brochure, and its top feed across,
+2 540 mm/min, as its `fastest_feed`: no acceleration is published for it, so
+it says nothing of how it moves (its Z's top feed, 1 016 mm/min, has nowhere
+to go without one). It posts `cutcontrol`, for the control it is sold with
+([its profile](#posts) is not yet run on the machine). Two more are starting points, not machines: a
+*benchtop mill*, 80 to 5 000 rev/min, its screws with play
+(`rough_conventional`), and a *machining centre*, to 10 000 rev/min, its tools
+in holders. Each is to be given the machine's own figures. The app edits all
+of these on a machine's *Spindle* tab ([app.md](app.md#machine-library)).
 
 ### The chip each tooth takes
 
@@ -1985,6 +2091,26 @@ its line says its chips are not measured. Nothing else is entered: the tool's
 diameter and flutes and the spindle speed are the job's. A tool that does not
 say how many flutes it has is given no chips, and the run says so.
 
+In a metal ([decision 0083](decisions/0083-metals.md)) the window is the
+metal's own, for its grade and for what the tool is made of (`material`,
+carbide where the tool does not say, and the line says it was assumed): from
+the thinnest chip any published source gives a tool of that diameter, never
+under 0.007 mm, the chip an edge is found to cut at, to the thickest any
+gives. For carbide, in millimetres a tooth:
+
+| Metal | 1/8 in | 1/4 in | 3/8 in | 1/2 in |
+|---|---|---|---|---|
+| mild steel | 0.007–0.025 | 0.017–0.051 | 0.035–0.064 | 0.052–0.076 |
+| alloy steel, annealed or pre-hardened | 0.007–0.013 | 0.017–0.025 | 0.025–0.035 | 0.025–0.052 |
+| tool steel, annealed | 0.007–0.013 | 0.012–0.025 | 0.025–0.026 | 0.025–0.035 |
+| aluminium | 0.025–0.038 | 0.051–0.079 | 0.076–0.127 | 0.102–0.165 |
+| brass | 0.022–0.025 | 0.051–0.055 | 0.064–0.096 | 0.071–0.136 |
+
+and for HSS the decision gives them. A metal's most holds to one and a half
+diameters deep (one in aluminium) and is half at three; a full-width cut is
+noted past one diameter deep in steel and brass and half of one in
+aluminium. A metal has no grain, so CC240 is never raised for one.
+
 After each operation's line the run says what share of its time in material,
 and of its length, cuts a chip below, inside and above the window, and its
 largest chip and where (and, for an operation so long that its moves pass the
@@ -2029,6 +2155,82 @@ of the edge. It is a flag, not a prediction: a board's grain wanders. A
 surface a ball or flat finishes over a slope is not noted: its edge runs
 level round the tool however the tool travels, and nothing found says which
 way of travelling over a slope tears.
+
+### What cutting a metal asks
+
+In a metal ([decision 0083](decisions/0083-metals.md)), from the same
+reading, each move's power and torque are worked out, and how far it bends
+the tool, from the metal's cutting force: its `kc1`, the force a square
+millimetre of chip 1 mm thick takes, and `mc`, how fast that rises as the
+chip thins, from published tool makers' tables (mild steel 1600 N/mm² and
+0.23, annealed alloy steel 1775 and 0.24, pre-hardened 1800 and 0.24,
+annealed tool steel 2450 and 0.23, aluminium 800 and 0.25, brass 740 and
+0.26).
+
+- The mean chip over the arc a tooth is in material,
+  `hm = fz (1 − cos φs) / φs`, `φs` the side's arc read from the material
+  (`cos φs = 1 − 2 ae / D`), and the cutting force there,
+  `kc = kc1 · hm^(−mc)`.
+- The power `Pc = ae · ap · vf · kc / (60 · 10⁶)` kW, the width `ae` the arc
+  gives, the depth `ap` read, the speed `vf` there as the chips are (the
+  machine's where it says how it moves, else the feed asked); the torque
+  `Pc · 30 000 / (π n)` N·m.
+- The force on the tool's side, the mean force at its edge, `2 Mc / D`; the
+  radial force, for which no source gives a figure, is left out, and so is
+  the rise and fall as each tooth comes in and goes out.
+- The bend at the tip, that force taken at the tip, as a cantilever of the
+  tool's `stickout` (three diameters, or its flutes where longer, where it
+  does not say): its fluted part, to `flute_length` or its shoulder, a rod
+  0.7 of its diameter across, the shank above, carbide (600 GPa, as a tool
+  that does not say its `material` is taken) or HSS (207 GPa).
+
+A move whose side meets no material cuts with its end alone: straight down,
+its power is the tool's whole end at the speed down; any other, as a ball
+finishing a gentle slope, takes a skin and is not worked out, and the report
+says for how long. Wood, a board and a plastic are given none of this: the
+one figure for wood spans three times between along the grain and across it.
+A tool that does not say its flutes, or an operation with no spindle speed,
+has no power, as it has no chips.
+
+The worked case, a 6 mm four-flute carbide tool in mild steel 3 mm wide,
+9 mm deep, at 516 mm/min and 8 064 rev/min, asks 1.07 kW and 1.26 N·m, and
+pushes the tool's side with 421 N; 18 mm out of its holder, its flutes
+12 mm, it bends 0.042 mm.
+
+After each operation's chips the run says the most power and where, its
+torque and, where the machine says its power, its share of the spindle's
+there, the power half the time asks or less, and the most bend:
+
+```text
+rough: power at the feeds asked: most 1.70 kW, 2.71 N·m at 6000 rev/min, 68% of the spindle's torque there, at X8.690 Y-0.000 Z7.000; typical 0.30 kW; bends its tool up to 0.322 mm at X8.690 Y-0.000 Z7.000
+```
+
+(`fixtures/jobs/slotted.camcraft` in mild steel, its 6 mm tool given four
+carbide flutes, 6 000 rev/min and 900 mm/min, on a spindle of 2.5 kW from
+5 030 rev/min: the most is where its slot clearing cuts full width 5 mm
+deep, and the tool, 25 mm out of its holder, bends 0.32 mm there, so CC252
+notes it), and the checks note, never failing a job:
+
+- **CC251**: the cut asks more torque than the spindle has at its speed,
+  where the machine says its `power`: the most asked, what the spindle has,
+  for how long of the time in material, and the most power and where. There
+  the spindle is likely to slow or stall.
+- **CC252**: the tool bends more at its tip than camcraft's limit: 0.025 mm
+  in an operation that leaves stock for a later one (radial or axial), and
+  the job's `tolerance` in one that cuts to the part. No published limit was
+  found; the figure is camcraft's own and may change. It says how the tool
+  was taken, and what bends it less: less stick-out, a shallower or narrower
+  cut, a slower feed.
+- **CC253**: the surface speed at the tool's edge, `π D n / 1000` m/min, is
+  outside the band published sources give a tool of its material in the
+  metal (carbide in mild steel 30 to 168 m/min, HSS 30 to 37; the decision
+  gives every band). It says the speed, the band, and the spindle speeds
+  inside it, those the machine turns at where it says; where the machine
+  cannot reach the band at this diameter, it says so instead. A drill is not
+  held to a milling cutter's band.
+
+CC253 is checked on every run of a job in metal; CC251 and CC252 where the
+run read what the tool met (the app's runs, and `--chips`).
 
 ### Does the path make sense
 
@@ -2111,17 +2313,20 @@ with.
 | CC110 | fail    | a part stands above or below its sheet                           |
 | CC111 | fail    | the tool comes within an avoided surface's clearance             |
 | CC112 | fail    | the tool cuts into the part, dropped onto the part itself        |
-| CC113 | fail    | a grain finish cut nothing: the stock does not say which way its grain runs |
+| CC113 | fail    | a grain finish cut nothing: the stock does not say which way its grain runs, or is a metal, which has none |
 | CC114 | fail    | a grain finish cut nothing: its steeper ground is no ring round gentler ground, saying where |
 | CC115 | fail    | adaptive clearing ended a level on a bound on its work: not to be run |
 | CC116 | fail    | the setup starts from a setup that did not pass                  |
 | CC117 | fail    | the tool, its shank, holder or the spindle's nose comes within a fixture's clearance on some move, or the program starts or ends under the tallest fixture's clearance |
+| CC118 | fail    | an operation's spindle speed is outside the speeds the machine's spindle turns at |
+| CC119 | fail    | an operation's tool turns counter-clockwise on a spindle that cannot reverse |
+| CC120 | fail    | an operation goes straight down into material with a tool that says it does not cut at its centre: where first, how deep at most, what to change |
 | CC201 | warn    | spans hit the refinement limit                                   |
 | CC202 | warn    | plunges that do not start above the surface                      |
 | CC203 | note    | spans stopped at a surface discontinuity                         |
 | CC204 | note    | passes broken at a wall or steep face                            |
 | CC205 | warn    | roughing found nothing to clear                                  |
-| CC206 | note    | material left more than 1 mm above the part: how much, and the largest places, each where and how tall; beside a steep wall, above the highest the part comes within the check's reach |
+| CC206 | note    | material left more than 1 mm above the part (in a metal, two simulation cells or 0.1 mm): how much, and the largest places, each where and how tall; beside a steep wall, above the highest the part comes within the check's reach |
 | CC207 | warn    | a profile's or pocket's area not cut: its floor is not below the top |
 | CC208 | warn    | adaptive clearing left an area it had no room to go down into    |
 | CC209 | warn    | a finishing strategy found nothing to finish                     |
@@ -2154,7 +2359,7 @@ with.
 | CC236 | note    | cuts well under the feed they ask for on the machine, and how much at under half of it |
 | CC237 | note    | feeds faster than the machine's axes go, timed at their top speed |
 | CC238 | note    | an operation clearing material more than a quarter of its time in material with a chip under the bit's window |
-| CC239 | note    | full-width cuts deeper than half the bit's diameter               |
+| CC239 | note    | full-width cuts deeper than half the bit's diameter (a metal's own depth: one diameter in steel and brass) |
 | CC240 | note    | walls cut conventional 20° to 80° against the stock's grain, the longest stretch at least the bit's width |
 | CC241 | note    | helix or ramp entries that took less than the tool's own body sunk as deep |
 | CC242 | note    | helix or ramp entries fed down more than the safe distance before they meet material |
@@ -2165,10 +2370,16 @@ with.
 | CC247 | note    | adaptive clearing fell back on a guard, cap or fallback that changed its path |
 | CC248 | note    | adaptive clearing left material the tool could reach, level by level, with where and why |
 | CC249 | note    | a setup's fixtures made an operation leave material: which went round, how much of its passes were left out within a clearance, which holes or features were not cut |
+| CC250 | note    | an operation's tool asks for coolant the machine does not have   |
+| CC251 | note    | a cut in a metal asks more torque than the machine's spindle has at its speed, and for how long |
+| CC252 | note    | a cut in a metal bends the tool at its tip more than 0.025 mm leaving stock, or the job's tolerance cutting to the part |
+| CC253 | note    | an operation's surface speed is outside what a tool of its material wants in the metal, and the spindle speeds inside it |
+| CC254 | note    | in a metal, an operation's tool asks for coolant other than the metal wants for a tool of its material, and why |
 | CC299 | warn    | a warning from reading the model                                 |
 
 **CC206** is the setup's: what material stands more than 1 mm over the part
-when its operations are done, whoever left it and why, as the simulator finds
+(in a metal, more than two simulation cells or 0.1 mm, whichever is more, and
+it says which) when its operations are done, whoever left it and why, as the simulator finds
 it. It counts stock an operation was to leave thicker than that, and the
 fillet a facing keeps in a corner between two held sides, as it counts a
 corner no cutter reached. It says how much in all, in square millimetres of
@@ -2205,6 +2416,53 @@ it, cavities not machined, or a bound on the level's work reached. The pieces
 it left no thicker than that stock, which the finish is asked to take off the
 part anyway, are told apart, how many and how much, and are not counted as
 left. Neither fails a job.
+
+**CC118**, **CC119** and **CC250** hold each operation to what the machine
+its setup is cut on says of its spindle
+([What its spindle does](#what-its-spindle-does)), and are only run where it
+says. CC118 fails a spindle speed, the operation's own or else its tool's,
+faster than `max_rpm` or slower than `min_rpm`: the machine cannot turn as
+the program asks, so it is not to be run; it says the speed asked and the
+speeds the machine turns at, to give the operation or its tool one of them.
+CC119 fails a tool that turns counter-clockwise on a spindle with
+`reverses = false`, and says to cut with a right-hand tool turning clockwise
+or on a machine that reverses. CC250 notes a tool asking for flood or mist
+coolant the machine does not have, and says what it has: the program still
+asks for it as written, and the tool cuts without it.
+
+**CC120** fails an operation that goes straight down into material with a
+tool whose `centre_cutting = false`: such a tool has no edge at the middle of
+its end and breaks. It is read from the path as made: the run reads the
+material under the inner half of the tool's diameter as each move steeper
+than ten down to one across cuts, so a plunge into air, or into a hole an
+earlier operation cut, passes, and one less deep than the job's tolerance is
+not counted. It says where the first is, how deep the deepest went, and what
+to change: to enter by helix or ramp (Linking, Entry), or, where no helix or
+ramp had room, to clear room first with a smaller tool, or to cut with a tool
+that cuts at its centre. Checked again without a run, it cannot read the
+material, and takes every move straight down to be into it, saying so. A
+tool that does not say whether it cuts at its centre is not checked.
+
+```toml
+[tools.rough]
+kind = "flat"
+diameter = 10.0
+centre_cutting = false
+```
+
+**CC254** notes, in a metal, a tool asking for coolant other than the metal
+wants for a tool made of what it is (its `material`, carbide where it does
+not say, and the note says so): flood or mist on carbide in steel, where
+water on a hot edge cutting on and off cracks it; aluminium cut dry with
+carbide, or without flood with HSS, where it smears on the edge and clogs
+it. Brass takes anything, and HSS in steel, for which no source was found,
+is not checked. The program runs as written.
+
+**CC251**, **CC252** and **CC253** are what cutting a metal asks of the
+spindle and the tool ([What cutting a metal asks](#what-cutting-a-metal-asks)):
+notes, since each figure rests on published averages and on what the tool
+and machine say, and a person is better placed to judge the cut than a
+check. A job in wood, a board or a plastic is given none of them.
 
 **CC249** says, for each operation a setup's fixtures changed, what they
 made it leave ([decision 0080](decisions/0080-fixtures.md)): for each
@@ -2324,7 +2582,9 @@ it, and once for no machine where none does, and checks each run. Options:
 - `--force` writes even though a check failed, and says loudly that it did.
 - `--chips` reads the chip each tooth takes on every move and reports it, with
   CC238, CC239 and, where the stock gives its grain, CC240
-  ([The chip each tooth takes](#the-chip-each-tooth-takes)),
+  ([The chip each tooth takes](#the-chip-each-tooth-takes)), and in a metal
+  what each move asks of the spindle and the tool, CC251 and CC252
+  ([What cutting a metal asks](#what-cutting-a-metal-asks)),
   and whether each path makes sense, CC241 to CC246
   ([Does the path make sense](#does-the-path-make-sense)); it changes no
   program and makes the run longer.
@@ -2449,8 +2709,9 @@ posted = "9f2c…"
 - `folder`: where `camcraft job --post` writes its files, relative to the job
   file or absolute; the job file's folder where left out.
 - `files` (`"per-operation"`): `"per-operation"`, a file for each operation
-  that was made, or `"per-setup"`, one for the whole setup
-  ([One program per setup or per operation](#one-program-per-setup-or-per-operation)).
+  that was made, `"per-setup"`, one for the whole setup, or `"per-tool"`, one
+  for each run of operations with one tool
+  ([One program per setup, per operation or per tool](#one-program-per-setup-per-operation-or-per-tool)).
 - `auto` (off): whether the app posts it as soon as every setup it writes has
   been generated for its machine and passed its checks, and the job has
   changed since it was written, or it never was. Never where a check failed.
@@ -2495,7 +2756,8 @@ Tool numbers are the job's, one for each tool, whatever the machine.
 ## Posts
 
 A machine's `post` names a builtin profile (`masso`, `masso-inch`, `grbl`,
-`centroid-avid` or `centroid-avid-inch`, from `crates/camcraft-post/profiles/`)
+`centroid-avid`, `centroid-avid-inch`, `cutcontrol` or `cutcontrol-inch`, from
+`crates/camcraft-post/profiles/`)
 or a TOML profile file: in a job, found from the job's folder; in the machine
 library, from the library file's folder, where it is best kept, or by where it
 is on the computer. A machine taken from the library into a job names its
@@ -2532,6 +2794,33 @@ inches), and comments in capitals holding only letters, digits and ` .,=_-`
 measures the tool on the tool height setter, and the first move down after it
 takes up that length (`length_offset`: `G43 Z25 H3`).
 
+The CutControl profiles (`cutcontrol`, `cutcontrol-inch`) are for the
+control a small gantry mill, the MR-1, is sold with: a modified GRBL with no
+tool table, which takes no `T` and does nothing at `M6`, so each tool is
+fitted and zeroed by hand before its own program is started. **They have not
+yet been run on the machine**; each is written from the maker's published
+material and a user's 2023 list of the codes that work, and its file says
+what is not confirmed. What they do:
+
+- no tool change at all (`tool_change = "none"`): a program says in a
+  comment which tool to fit and zero, `(fit tool 3 and zero it before
+  starting: 6mm flat)`, and writes no `T`, `M6` or `M0`. A program holding
+  more than one tool cannot be written: one file for a setup of two tools is
+  refused before anything is written, saying to write one file for each tool
+  (`files = "per-tool"`) or each operation. Read back, the first operation's
+  tool is the one fitted, and a `T` or `M6` in the program is refused;
+- a helix written as straight moves along it, none straying more than
+  0.002 mm from it (`helical_arcs = false`), until someone has seen the
+  control cut one; level and upright arcs stay arcs, by `I J K`;
+- no canned cycles and no length offsets; flood coolant `M8`, off `M9`;
+- no `M2` or `M30`, which the control was listed as not taking: the program
+  ends with the spindle stopped (`M5`), the tool raised (`G53 G0 Z0`) and the
+  coolant off (`M9`, whether or not it was on), and nothing after
+  (`ends_at_file_end`). Read back, the end of the file is the program's end,
+  and must find the spindle stopped and the coolant off;
+- `.nc` files, comments in round brackets, no line numbers, numbers without
+  trailing zeros; in inches, feeds to a tenth.
+
 Before the tool change the spindle
 stops and the tool goes straight up clear of everything (`safe_retract`: Masso's
 `G28 G91 Z0`, GRBL's and Avid's `G53 G0 Z0`); the first move then goes across
@@ -2542,7 +2831,7 @@ goes up again, and the machine goes home across (`end_home`: Masso's `G28 G91 X0
 Y0`; Avid's `G0 X0 Y0`, over the work origin; GRBL's
 stored `G28` position may be anywhere, so it has none).
 
-### One program per setup or per operation
+### One program per setup, per operation or per tool
 
 An NC program's `files` says how each setup's programs are written, each
 named after the setup's `file`, by default its name:
@@ -2553,6 +2842,19 @@ named after the setup's `file`, by default its name:
 - `"per-setup"`: one program for the whole setup, named `<file>`, holding
   every operation that was made, in order, with the tool changes inside it.
   A job made new in the app says this.
+- `"per-tool"`: one program for each run of operations, one after another
+  in the setup, that cut with one tool, named `<file>-NN-T<tool>`, numbered
+  from `01` in the order they are cut: for a machine with no tool changer
+  whose operator changes and zeroes each tool between programs. The
+  operations are never put in another order to gather a tool's: five
+  operations with tools 1, 1, 2, 3, 1 are four files, `top-01-T1` (the first
+  two), `top-02-T2`, `top-03-T3` and `top-04-T1`. Each is whole by itself:
+  it begins as every program does (the tool, the work offset, the spindle,
+  the coolant, then across at the top and down to the first operation's
+  start) and ends as every program does, the spindle and coolant off and the
+  tool raised. Within one, its operations follow one another as in one
+  program of a setup, below, with the same tool, and a profile with no safe
+  retract cannot write a run of more than one.
 
 ```toml
 [[output]]

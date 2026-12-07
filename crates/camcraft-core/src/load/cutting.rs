@@ -1,6 +1,8 @@
 //! The force a chip takes in wood, from the wood's density
-//! ([decision 0061]): the home of the cutting figure the power and force of a
-//! later stage are worked out from. Nothing reads it yet.
+//! ([decision 0061]). Nothing reads it: a metal's power is worked out from
+//! its own cutting force ([`super::power`]), and wood is given none, this
+//! figure spanning three times between along the grain and across it, with
+//! no law for how it rises as the chip thins (decision 0083).
 //!
 //! [decision 0061]: ../../../../docs/decisions/0061-what-the-stock-is-made-of.md
 

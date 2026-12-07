@@ -74,6 +74,15 @@ pub struct ToolSpec {
     /// What the cutter is made of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub material: Option<ToolMaterial>,
+    /// Whether its end cuts to its centre, so that it can go straight down
+    /// into material: a centre-cutting end mill can; one whose end teeth stop
+    /// short of the middle cannot, and breaks if it is made to. Left out, not
+    /// said, and nothing is checked; said `false`, a run that plunges it into
+    /// material fails (CC120, [decision 0083]).
+    ///
+    /// [decision 0083]: ../../../../docs/decisions/0083-metals.md
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub centre_cutting: Option<bool>,
     /// Maker.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vendor: Option<String>,
@@ -164,6 +173,7 @@ impl Default for ToolSpec {
             overall_length: None,
             stickout: None,
             material: None,
+            centre_cutting: None,
             vendor: None,
             product: None,
             holder: None,
@@ -221,6 +231,16 @@ pub enum ToolMaterial {
     Carbide,
     /// High-speed steel.
     Hss,
+}
+
+impl ToolMaterial {
+    /// Its name, as a person says it.
+    pub fn name(self) -> &'static str {
+        match self {
+            ToolMaterial::Carbide => "carbide",
+            ToolMaterial::Hss => "HSS",
+        }
+    }
 }
 
 /// A tool holder, or a spindle's nose, as a stack of segments from the face

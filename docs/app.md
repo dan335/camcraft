@@ -177,7 +177,9 @@ finds its layout at once.
 The properties panel only edits; what the tree and its menus do is not repeated in
 it. With nothing selected it is the job's: its file, its tolerance, its unit
 (what a number without a unit means in a formula, millimetres or inches) and
-the tools in it.
+the tools in it. In a job whose stock is a metal the tolerance's hint says its
+default, 0.01 mm, is the metal's: a stock made a metal before the job has an
+operation takes it, unless the tolerance is finer, and the panel says so.
 
 - **Model**: its file, units for an STL, and its transform: position, rotation
   and scale, uniform unless unticked, with a reset back to where the file puts
@@ -237,9 +239,13 @@ the tools in it.
   Every stock has a *Material* card under its fields
   ([decision 0061](decisions/0061-what-the-stock-is-made-of.md)). Not said,
   it says a run's chips are held to hardwood's chart, and offers the kinds to
-  start from. Said, it has the kind; for softwood and hardwood the wood, a
-  species from the list with its density beside it, or a density typed in,
-  and for the rest a density typed in or not; and the grain, not said, along
+  start from. The kinds drop down under four headings: wood, boards,
+  plastics and metals. Said, it has the kind; for softwood and hardwood the
+  wood, a species from the list with its density beside it, or a density
+  typed in; for a steel its grade, not said (taken as mild) or one from the
+  list ([decision 0083](decisions/0083-metals.md)); for a metal nothing more,
+  a change to one dropping its density and grain; for the rest a density
+  typed in or not; and but for a metal the grain, not said, along
   X, along Y or at an angle, with the angle's row when it is one. A line under
   them says what a run makes of it, and an ✕ in its header says nothing of
   the material again. A grain given is drawn on the stock's underside in the
@@ -331,10 +337,15 @@ the tools in it.
   - *Files*: the *Folder*, beside the job file unless **Choose…** puts it
     elsewhere, shown cut in the middle where it is long, whole on hover, with
     **Beside the job** to put it back; its *Programs*, one for each setup
-    (every operation in one file with the tool changed inside it) or one for
-    each operation; *Writes*, the names of the files Post writes, named as
-    posting names them, the first four and how many more; and *Post
-    automatically*.
+    (every operation in one file with the tool changed inside it), one for
+    each operation, or one for each tool (a file for each run of operations
+    with one tool, in the setup's order, `top-01-T1`, `top-02-T2`, for a
+    machine whose tools are changed and zeroed by hand between programs);
+    *Writes*, the names of the files Post writes, named as posting names
+    them, the first four and how many more; and *Post automatically*. Where
+    the machine's post changes no tool (`cutcontrol`) and one file for each
+    setup would hold more than one tool, Post is greyed and the panel says
+    *Cannot post yet* and why: write one file for each tool.
   - *Setups*: each setup of the job, ticked where it writes it, and under a
     ticked one the *Work offset* it is cut at on this machine, its *File
     name* (letters, digits, `-` and `_`; left empty, the setup's own name)
@@ -401,7 +412,12 @@ the tools in it.
   `Math.min(tool_fluteLength * 0.75; tool_diameter * 0.1)`, a profile's three
   quarters of the flutes), its plunge feed a third of the cutting feed and its
   ramp feed the plunge feed; a tool with no flute length is taken to have two
-  diameters of flutes. A number typed over one, or
+  diameters of flutes. In a stock of metal it starts as the metal wants
+  ([decision 0083](decisions/0083-metals.md)), and a line under the
+  strategy says so: into material down a helix, or a ramp where it has no
+  helix, no steeper than the metal's ramp; 0.2 mm left by roughing; and
+  roughing conventional where the setup's machine says to rough so. These
+  are written into the job, as every default the app gives. A number typed over one, or
   a preset's, takes the expression's place; ↺ brings it back. A preset's
   stepdown is how deep its bit may cut full width: for adaptive it does not
   set the depth, which stays as deep as the flutes allow, but how deep a
@@ -870,7 +886,13 @@ how wide a share of the bit cut (*9.8 mm deep, 19% of the bit wide*, or *full
 width*), the width from the arc of the bit's side in material, `cos arc = 1 −
 2w`; what the simulation took on it a minute, its volume over its time; and
 what the stock is made of, whose window the chip is held to, *hardwood, as
-the stock does not say* where it does not; the time, *12:40 of 28:06*, on
+the stock does not say* where it does not; in a metal, and only there, the
+power the move asks of the spindle, its torque and that torque's share of
+what the spindle has at its speed where the machine says its power (*1.07
+kW, 1.28 N·m, 43% of the spindle*), and how far it bends the tool at its tip
+(*0.042 mm at the tip*), or why not: a move cutting with its end alone, not
+straight down, is *not worked out*, and one going straight down bends
+nothing ([jobs.md](jobs.md#what-cutting-a-metal-asks)); the time, *12:40 of 28:06*, on
 the machine or at the feeds asked; where the tool's tip is, *X12.40 Y-3.00 Z-6.20 mm*; and how many things the checks
 found at the move, each then shown under the rows as the checks window
 shows it. In air the cutting rows are a dash and the chip says *in air*; a
@@ -921,7 +943,11 @@ selected.* It reads top to bottom:
   deepest cut and how far it cuts full width; how it goes down into the
   material, down a helix, a ramp or straight down, and how many times it
   lifts; and what the simulation took. Several operations add up; one with
-  no chips says why, by name.
+  no chips says why, by name. In a metal a *power* row too: the most power
+  asked, its torque and its share of the spindle's, and in which operation;
+  the typical power where one operation is read; how long it asks more
+  torque than the spindle has; and the most a tool bends, against its limit
+  and for how long past it.
 - **Does the path make sense**: what each helix or ramp entry took against
   the tool's own body sunk as deep; how long and how far each kind of move
   is fed through air; how far entries are fed down before they meet
@@ -933,7 +959,9 @@ selected.* It reads top to bottom:
   and [the job guide](jobs.md#does-the-path-make-sense) for the notes).
 - **Over time**, on one time axis, the operations end to end with a line and
   a name where each starts: the chip per tooth, its bit's window shaded and
-  named; the speed the machine reaches, and the feed asked, dashed above it;
+  named; in a metal, the power each move asks, what the spindle has at each
+  operation's speed dashed and named across it, a column past it drawn as a
+  chip too thick is; the speed the machine reaches, and the feed asked, dashed above it;
   the depth of cut, half the bit dashed and named; the width of cut, a share
   of the bit; the removal a minute, over a quarter of a second of cutting at
   least; and the height of the tip. In each pixel the least to the most of
@@ -995,7 +1023,9 @@ beside the setting puts the library back in the app-data folder, where the
 file it had there still is. Tools are grouped in
 folders that nest (a folder per machine, say); drag a tool onto a folder, or use
 Move to. Tools carry the detail a cut needs: flutes, lengths, shank, stickout,
-holder, material and vendor, with a scale drawing and per-field checks. A value
+holder, material, whether it cuts at its centre (*Centre cutting*: said no, a
+run that plunges it into material fails, CC120) and vendor, with a scale
+drawing and per-field checks. A value
 left out reads "not given". A holder is segments from its face up, each a
 cylinder or a taper (*Ø* to *to Ø*); **Standard…** puts one of the built-in
 holders on the tool, to change there. The drawing is the whole tool as it is
@@ -1073,10 +1103,10 @@ edited on the right, on tabs:
 - *General*: its *Post*, the controller that drives it, which every NC
   program on it writes its programs with: a built-in profile, or **File…**
   for a profile of your own, best kept in the library's folder, where it is
-  found from wherever the library is moved; its description, what its
-  spindle takes (ER20, ISO30), and whether its tools sit in holders of their
-  own, as on a tool changer. The System machines post for Masso: a spindle
-  says nothing of the controller of the machine it is on.
+  found from wherever the library is moved; its description, and whether its
+  tools sit in holders of their own, as on a tool changer. The System
+  machines post for Masso: a spindle says nothing of the controller of the
+  machine it is on.
 - *Nose*: what reaches down around a bit held in the spindle's own collet, as
   segments from the nut's face up, each a cylinder or a taper, as a tool's
   holder is; on a tool changer, the spindle's nose and body from the holder's
@@ -1086,6 +1116,17 @@ edited on the right, on tabs:
   and where its figures are from. Beside them it is drawn holding a bit (6 mm,
   25 mm out; 1/4 in, 1 in out in inches), on a tool changer in a built-in
   holder of its taper, for scale.
+- *Spindle*: what it *Takes tools in* (ER20, ISO30), and what it does, each
+  figure left *not said* until given and unchecked while it is: its
+  *Slowest speed* and *Fastest speed*, its *Power* and the speed it has
+  *Full power from* (left out, its fastest), with a line saying the torque
+  they give, whether it *Reverses*, the *Coolant* the machine has (flood,
+  mist, or neither), and whether it should *Rough conventional*, its screws
+  having play. **Start from…** puts a System mill's figures in their place:
+  the Langmuir MR-1's, or a benchtop mill's or a machining centre's, which
+  are starting points. A program asking a speed it does not turn at, or to
+  turn backwards where it cannot, fails its checks (CC118, CC119); coolant it
+  does not have is noted (CC250) ([jobs.md](jobs.md#what-its-spindle-does)).
 - *Motion*: how it moves. Until it is given, times are length over feed,
   and it is given by starting from a kind of machine. The kinds are laid out
   to compare, lightest built first: a light router driven by belts, a router
@@ -1097,7 +1138,9 @@ edited on the right, on tabs:
   *Junction deviation*, to be replaced with the machine's own, from its
   controller's axis settings ([jobs.md](jobs.md#how-a-machine-moves)); while
   they are still the kind's, the card says which kind they started from. The
-  cross takes it away again.
+  cross takes it away again. Under it, its *Fastest feed*, the fastest a
+  program may ask outside rapids, left out the slower of its X and Y top
+  speeds, and read only where it says how it moves.
 
 An NC program puts the machine it is cut on into its job, and the job's copy
 follows the library's from then on, every field, as a tool's does (see

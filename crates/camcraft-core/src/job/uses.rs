@@ -212,6 +212,8 @@ impl StrategySpec {
                 // it grows it, and cut out where they touch only one avoided:
                 // a ring at a wall's foot, touching a floor machined, stays.
                 surfaces: true,
+                // Passes a stepover apart off each wall, the last at it.
+                finishing: true,
                 ..cuts_loops
             },
             // Contour's rings, gone down wall by wall: no stepover, its
@@ -314,6 +316,9 @@ impl StrategySpec {
                 tabs: true,
                 leads: true,
                 entries: &[Entry::Helix, Entry::Plunge, Entry::Ramp],
+                // Passes a stepover apart off its wall, the last at it; on
+                // the line it has no wall to finish.
+                finishing: side != ProfileSide::On,
                 ..cuts_loops
             },
             // Straight passes across the stock, in its own order, with only the
@@ -606,7 +611,9 @@ pub struct Uses {
     pub fine_stepdown: bool,
     /// Tabs across the deepest cut of the loops it cuts.
     pub tabs: bool,
-    /// Finishing passes along a pocket's walls, as a 2D pocket has.
+    /// Finishing passes along the walls, a stepover apart, the last at them,
+    /// and a spring pass: a 2D pocket's, a 2D profile's beside its outline,
+    /// and contour finishing's round each level ([`Passes::finishing`](super::Passes::finishing)).
     pub finishing: bool,
     /// How the links it leaves to the linker are made.
     pub links: Links,

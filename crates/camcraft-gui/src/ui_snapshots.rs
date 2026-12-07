@@ -561,6 +561,59 @@ fn nc_programs() {
     shoot(&mut h, "nc_programs_setup_line");
 }
 
+/// An NC program for a small gantry mill whose control changes no tool, one
+/// file for each tool: the rough, the finish with another tool, and a second
+/// rough with the first tool again, written as three files in the order they
+/// are cut, listed under Writes. Then one file for the setup chosen instead,
+/// which its post cannot write, and the panel says why before Post is
+/// pressed.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn output_panel_per_tool() {
+    use crate::document::Selection;
+    use camcraft_core::job::Files;
+
+    let dir = output_dir().join("output-per-tool");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
+    job.models[0].path = repo("fixtures/step/hinge_jig.step").display().to_string();
+    job.machines.insert(
+        "gantry mill".into(),
+        camcraft_core::job::Machine::posting("cutcontrol"),
+    );
+    job.outputs[0].name = "mill".into();
+    job.outputs[0].machine = "gantry mill".into();
+    job.outputs[0].files = Files::PerTool;
+    let mut again = job.setups[0].operations[0].clone();
+    again.name = "rough again".into();
+    job.setups[0].operations.push(again);
+    let path = dir.join("output-per-tool.camcraft");
+    camcraft_session::write_job(&path, &job).unwrap();
+
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        assert_eq!(
+            doc.output_files("mill"),
+            ["top-01-T1.nc", "top-02-T2.nc", "top-03-T1.nc"]
+        );
+        doc.selection = Selection::Output("mill".into());
+    }
+    h.run_steps(4);
+    shoot(&mut h, "output_panel_per_tool");
+
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.output_mut("mill").unwrap().files = Files::PerSetup;
+        let blocker = doc.output_blocker("mill").unwrap_or_default();
+        assert!(blocker.contains("changes no tool"), "{blocker}");
+    }
+    h.run_steps(4);
+    shoot(&mut h, "output_panel_per_setup_no_tool_change");
+}
+
 /// Where the labels of the cards of an NC program's panel start, in the
 /// harness's window, the panel at its ordinary width.
 const PANEL_LABELS: f32 = 1042.0;
@@ -1198,6 +1251,24 @@ fn stock_material() {
     h.run_steps(2);
     set(&mut h, Material::of(MaterialKind::SoftPlastic));
     shoot(&mut h, "stock_material_soft_plastic");
+    // A steel: its grade, no wood, density or grain rows; not said, mild.
+    set(&mut h, Material::of(MaterialKind::Steel));
+    shoot(&mut h, "stock_material_steel");
+    h.get_by(|n| {
+        n.role() == egui::accesskit::Role::ComboBox
+            && n.value().as_deref() == Some("not said: mild")
+    })
+    .click();
+    h.run_steps(3);
+    shoot(&mut h, "stock_material_steel_grades");
+    h.get_by_label("alloy, pre-hardened").click();
+    h.run_steps(3);
+    let picked = h.state_mut().doc_for_snapshot().unwrap().job.stocks[0].material;
+    assert_eq!(
+        picked.and_then(|m| m.grade),
+        Some(camcraft_core::job::Grade::AlloyPreHardened)
+    );
+    shoot(&mut h, "stock_material_steel_graded");
 }
 
 /// The Add menu's operations: the 3D group with only those reviewed, as the
@@ -1586,6 +1657,7 @@ fn tool_manager() {
         overall_length: Some(63.0),
         stickout: Some(32.0),
         material: Some(ToolMaterial::Carbide),
+        centre_cutting: Some(true),
         vendor: Some("Amana".into()),
         product: Some("46260".into()),
         holder: Some(Holder {
@@ -1753,7 +1825,7 @@ fn machine_library() {
             HolderSegment::cylinder(70.0, 110.0),
         ],
         motion: Some(camcraft_session::motion_kinds()[1].motion),
-        fastest_feed: None,
+        ..Machine::default()
     };
     manager.show_for_snapshot("my router", router);
     let mut manager = shoot_tabs(
@@ -1761,6 +1833,7 @@ fn machine_library() {
         &[
             ("machines_edit", None),
             ("machines_edit_nose", Some("Nose")),
+            ("machines_edit_spindle", Some("Spindle")),
             ("machines_edit_motion", Some("Motion")),
         ],
     );
@@ -1781,6 +1854,37 @@ fn machine_library() {
     // A tool changer's body, drawn standing on a bit's holder.
     manager.system_for_snapshot("4 HP ISO30 ATC spindle");
     let mut manager = shoot_tabs(manager, &[("machines_system_atc_nose", Some("Nose"))]);
+
+    // A mill with its maker's figures: its spindle, its torque from them,
+    // and its fastest feed beside a motion it does not say.
+    manager.system_for_snapshot("Langmuir MR-1");
+    let mut manager = shoot_tabs(
+        manager,
+        &[
+            ("machines_system_spindle", Some("Spindle")),
+            ("machines_system_mill_motion", Some("Motion")),
+        ],
+    );
+
+    // The spindles to start from: the System mills.
+    manager.show_for_snapshot("my router", Machine::default());
+    let mut h = machine_window(manager, egui::vec2(1080.0, 720.0));
+    h.get_by_label("Spindle").click();
+    h.run_steps(3);
+    h.get_by_label("Start from…").click();
+    h.run_steps(3);
+    shoot(&mut h, "machines_spindle_start_from");
+    // The menu's, drawn over the list, which names it too.
+    h.get_all_by_label("benchtop mill").last().unwrap().click();
+    h.run_steps(3);
+    shoot(&mut h, "machines_spindle_started");
+    let mut manager = h.into_state();
+    let started = &manager.library_for_snapshot()["my router"];
+    assert_eq!(
+        (started.min_rpm, started.max_rpm, started.rough_conventional),
+        (Some(80), Some(5000), true),
+        "started from the benchtop mill's figures"
+    );
 
     // The noses to start from, grouped: collet spindles, then tool changers.
     manager.show_for_snapshot("my router", Machine::default());
@@ -3460,10 +3564,13 @@ impl HandStock {
     fn with_part(
         cc: &eframe::CreationContext<'_>,
         stock: &camcraft_sim::stock::Stock,
-        part: Option<(&camcraft_sim::stock::PartSurface, f64)>,
+        part: Option<(
+            &camcraft_sim::stock::PartSurface,
+            crate::stock::stock_view::Judge,
+        )>,
         beneath: Option<std::sync::Arc<crate::stock::beneath::BeneathImage>>,
     ) -> Self {
-        use crate::stock::stock_view::StockImage;
+        use crate::stock::stock_view::{Judge, StockImage};
         use camcraft_sim::stock::PartSurface;
         use glam::{DVec3, dvec3};
         crate::ui::theme::apply(&cc.egui_ctx);
@@ -3478,8 +3585,8 @@ impl HandStock {
             top.pitch(),
         )
         .unwrap();
-        let (part, budget) = part.unwrap_or((&none, 0.1));
-        let (image, _) = StockImage::build_shaded(stock, part, budget, beneath);
+        let (part, judge) = part.unwrap_or((&none, Judge::not_metal(0.1)));
+        let (image, _) = StockImage::build_shaded(stock, part, judge, beneath);
         let z = stock.floor() + 1.0;
         let at = |x: f64, y: f64| dvec3(lo.x + x, lo.y + y, z);
         let speck = camcraft_geom::mesh::TriMesh::new(
@@ -3744,7 +3851,7 @@ fn material_beneath_two_sides() {
     let result = &ran.result;
     assert_eq!(result.started_from, ["top"]);
     let part = std::sync::Arc::clone(&result.part);
-    let budget = result.verify_budget;
+    let judge = crate::stock::stock_view::Judge::of(result);
     let start = result.keyframes.first().unwrap().unpack().unwrap();
     let end = result.keyframes.last().unwrap().unpack().unwrap();
     assert!(start.under().is_some() && end.under().is_some(), "carried");
@@ -3756,7 +3863,7 @@ fn material_beneath_two_sides() {
             .wgpu_setup(graphics())
             .build_eframe(move |cc| {
                 let beneath = crate::stock::beneath::Kept::default().of(&stock);
-                HandStock::with_part(cc, &stock, Some((&part, budget)), beneath)
+                HandStock::with_part(cc, &stock, Some((&part, judge)), beneath)
             });
         h.run_steps(4);
         h
@@ -4143,4 +4250,120 @@ heights = {{ clearance = {{ ref = "stock-top", offset = 6.0 }} }}
             shoot(&mut h, "fixtures_clear_links_front");
         }
     }
+}
+
+/// The example job in mild steel, on a small mill of 2.5 kW from 5030
+/// rev/min that says how it moves: its roughing a four-flute tool at 6000
+/// rev/min and 600 mm/min, its finishing two flutes at 8000 rev/min and 800,
+/// written into `dir`.
+fn rail_jig_steel(dir: &Path) -> PathBuf {
+    std::fs::create_dir_all(dir).unwrap();
+    let example = std::fs::read_to_string(repo("examples/rail-jig.camcraft")).unwrap();
+    let model = repo("fixtures/step/sled_base.step");
+    let job = example
+        .replace("\r\n", "\n")
+        .replace(
+            "path = \"../fixtures/step/sled_base.step\"",
+            &format!("path = '{}'", model.display()),
+        )
+        .replace("rpm = 16000\n", "rpm = 6000\nflutes = 4\n")
+        .replace("rpm = 18000\n", "rpm = 8000\nflutes = 2\n")
+        .replace("feed = 2000.0", "feed = 600.0")
+        .replace("plunge_feed = 400.0", "plunge_feed = 150.0")
+        .replace("feed = 2400.0", "feed = 800.0")
+        .replace(
+            "margin = [2.0, 2.0, 3.0]\n",
+            "margin = [2.0, 2.0, 3.0]\nmaterial = { kind = \"steel\", grade = \"mild\" }\n",
+        )
+        .replace(
+            "post = \"masso\"\n",
+            "post = \"masso\"\nmin_rpm = 0\nmax_rpm = 8000\npower = 2.5\nrated_rpm = 5030\n\
+             motion = { top_speed = [2540.0, 2540.0, 1016.0], \
+             acceleration = [700.0, 700.0, 700.0], junction_deviation = 0.006 }\n",
+        );
+    assert!(
+        job.contains("flutes = 4")
+            && job.contains("kind = \"steel\"")
+            && job.contains("power = 2.5"),
+        "{job}"
+    );
+    let path = dir.join("rail-jig-steel.camcraft");
+    std::fs::write(&path, job).unwrap();
+    path
+}
+
+/// The example job in steel: the panel's Info tab on a roughing cut, saying
+/// the power it asks, its share of the spindle and the tool's bend; and the
+/// Analyze tab on the whole setup, its power figures, and its power graph
+/// with what the spindle has dashed, on the dark palette and a light one.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn metal_power() {
+    use crate::document::Selection;
+    use camcraft_core::path::toolpath::MoveRole;
+    let path = rail_jig_steel(&output_dir().join("metal-power"));
+    let mut h = harness();
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+    let notes = h.state().outcome().unwrap().notes.clone();
+    for n in notes
+        .iter()
+        .filter(|n| n.contains("power") || n.contains("chips"))
+    {
+        println!("{n}");
+    }
+
+    // On a roughing cut with its power worked out.
+    h.state_mut().playback_for_snapshot(true);
+    let cutting = |s: &crate::view::scene::Segment| {
+        s.op == 0
+            && s.ends_at > 120.0
+            && s.role == MoveRole::Cut
+            && s.cut.power.is_some()
+            && s.cut.bend.is_some_and(|b| b > 0.0)
+            && s.cut.depth > 2.0
+    };
+    let at = h.state_mut().stand_at_for_snapshot(cutting).unwrap();
+    println!("cutting at move {at}");
+    catch_up(&mut h, 60);
+    let _ = h.render();
+    shoot(&mut h, "playback_info_metal");
+
+    // The Analyze tab on the whole setup.
+    h.state_mut().playback_for_snapshot(false);
+    h.state_mut()
+        .select_for_snapshot(Selection::Setup("top".into()));
+    h.state_mut().analyze_for_snapshot();
+    h.run_steps(3);
+    catch_up(&mut h, 60);
+    let _ = h.render();
+    shoot(&mut h, "analyze_metal");
+
+    // Its power graph, scrolled into the middle of what is in sight.
+    let (view, top) = h
+        .ctx
+        .data(|d| d.get_temp::<(egui::Rect, f32)>(egui::Id::new("analyze-view")))
+        .unwrap();
+    let plot = h
+        .ctx
+        .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("analyze-plot").with("power")))
+        .unwrap();
+    println!("power graph at {plot:?}, the tab in sight {view:?}");
+    scroll_analyze(
+        &mut h,
+        (view.top() - top + plot.center().y - view.center().y).max(0.0),
+    );
+    shoot(&mut h, "analyze_metal_power");
+    let (_, colors) = crate::ui::themes::BUNDLED
+        .iter()
+        .find(|(n, _)| *n == "white")
+        .unwrap();
+    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
+    crate::ui::theme::set_palette(&ctx, light);
+    h.run_steps(3);
+    shoot(&mut h, "analyze_metal_power_light");
+    crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
 }

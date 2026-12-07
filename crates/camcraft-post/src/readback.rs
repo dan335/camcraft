@@ -34,7 +34,7 @@ use camcraft_core::path::toolpath::{Move, MoveKind, Toolpath};
 use glam::{DVec2, DVec3, dvec3};
 
 use crate::op::{DrillCycles, Drilled, ProgramSpec, drilled};
-use crate::profile::{Profile, ProgramUnits};
+use crate::profile::{Profile, ProgramUnits, ToolChangeStyle};
 
 use camcraft_geom::MM_PER_INCH;
 
@@ -874,6 +874,14 @@ pub fn check(
 /// spindle and coolant included, and between two of them, the tool raised to
 /// the top of its travel before it moves at all, and across only while it is
 /// there, down only to the next path's start.
+///
+/// For a profile whose control has no tool change
+/// ([`ToolChangeStyle::None`]), the first path's tool is the one fitted
+/// before the program is started, and the program may neither select nor
+/// change one: a path of another tool in it would be cut with the wrong one.
+/// For a profile whose programs end at the file's end
+/// ([`Profile::ends_at_file_end`]), the file's end is the program's, and an
+/// `M2` or `M30` is a word its control does not take.
 pub fn check_all(
     text: &str,
     parts: &[(&Toolpath, &ProgramSpec)],
@@ -884,6 +892,19 @@ pub fn check_all(
     };
     let steps = read(text)?;
     let mut c = Checker::new(&steps, first, Tolerance::of(profile, first.units));
+    c.end_word = !profile.ends_at_file_end;
+    if profile.tool_change == ToolChangeStyle::None {
+        if let Some(s) = steps
+            .iter()
+            .find(|s| matches!(s.action, Action::Select(_) | Action::Change(_)))
+        {
+            return Err(Problem::at(
+                s.line,
+                "selects or changes a tool on a control that has no tool change",
+            ));
+        }
+        c.tool = Some(first.tool);
+    }
     for (n, (path, spec)) in parts.iter().enumerate() {
         if n > 0 {
             c.next_path(spec);
@@ -934,6 +955,9 @@ struct Checker<'a> {
     /// Whether the tool is between one path of a program and the next: from
     /// the end of the one until it comes to the start of the other.
     between: bool,
+    /// Whether the program must end with `M2` or `M30`; otherwise it ends at
+    /// the end of its text, and may hold neither.
+    end_word: bool,
 }
 
 impl<'a> Checker<'a> {
@@ -957,6 +981,7 @@ impl<'a> Checker<'a> {
             ended: false,
             owed: Vec::new(),
             between: false,
+            end_word: true,
         }
     }
 
@@ -1147,18 +1172,36 @@ impl<'a> Checker<'a> {
             }
             Action::Dwell(s) => self.dwells.push(*s),
             Action::End => {
-                if self.phase != Phase::After {
-                    return Err(Problem::at(line, "the program ends before the path does"));
+                if !self.end_word {
+                    return Err(Problem::at(
+                        line,
+                        "ends with M2 or M30, which the profile says its control does not take",
+                    ));
                 }
-                if self.spindle != Spindle::Off {
-                    return Err(Problem::at(line, "the program ends with the spindle on"));
-                }
-                if self.coolant.is_some_and(|c| c != Coolant::Off) {
-                    return Err(Problem::at(line, "the program ends with the coolant on"));
-                }
-                self.ended = true;
+                self.end(Some(line))?;
             }
         }
+        Ok(())
+    }
+
+    /// The program ends, on `line` or, where that is `None`, at the end of
+    /// its text: only after the last path, with the spindle stopped and the
+    /// coolant off.
+    fn end(&mut self, line: Option<usize>) -> Result<(), Problem> {
+        let problem = |what: &str| match line {
+            Some(line) => Problem::at(line, what),
+            None => Problem::whole(format!("{what}, at the end of the file")),
+        };
+        if self.phase != Phase::After {
+            return Err(problem("the program ends before the path does"));
+        }
+        if self.spindle != Spindle::Off {
+            return Err(problem("the program ends with the spindle on"));
+        }
+        if self.coolant.is_some_and(|c| c != Coolant::Off) {
+            return Err(problem("the program ends with the coolant on"));
+        }
+        self.ended = true;
         Ok(())
     }
 
@@ -1276,6 +1319,14 @@ impl<'a> Checker<'a> {
         };
         let sweep = source.map(|a| a.sweep.abs());
         let tol = self.tol.at;
+        // The most lines one move of the path is written in: a straight move
+        // in one; an arc in a few blocks, or, straightened, in as many
+        // straight moves as keep within STRAIGHTENED of it, as a helix is for
+        // a control that cuts none as a block.
+        let limit = match source {
+            Some(a) => 64.max(a.chords(from, m.to, STRAIGHTENED).len() + 16),
+            None => 1,
+        };
         let mut group: Vec<(usize, &'a Motion)> = Vec::new();
         loop {
             let Some(at) = known(&self.at) else {
@@ -1304,7 +1355,6 @@ impl<'a> Checker<'a> {
                 Some(s) if reached && begun && swept > s - 0.5 => break,
                 _ => {}
             }
-            let limit = if sweep.is_some() { 64 } else { 1 };
             if group.len() >= limit {
                 let line = group.last().map_or(0, |(l, _)| *l);
                 return Err(Problem::at(
@@ -1571,6 +1621,9 @@ impl<'a> Checker<'a> {
                 return Err(Problem::at(line, "goes across before the tool is clear"));
             }
             self.at = m.to;
+        }
+        if !self.end_word {
+            return self.end(None);
         }
         if !self.ended {
             return Err(Problem::whole("the program has no end (M2 or M30)"));

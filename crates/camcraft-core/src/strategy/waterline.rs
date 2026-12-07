@@ -62,7 +62,7 @@ use crate::job::{ContourOrder, CutDirection};
 use crate::path::toolpath::{Facts, Hand, Lay, Toolpath};
 use crate::strategy::emit::{Emit, Run, start_distance};
 use crate::strategy::levels::{slabs, sort_levels};
-use crate::strategy::nesting::nearest;
+use crate::strategy::nesting::{nearest, take_nearest};
 use crate::strategy::reach::LevelReach;
 use crate::strategy::slope::{self, SlopeCounts};
 use crate::strategy::{StrategyError, check, with_edge};
@@ -151,6 +151,26 @@ pub struct WaterlineReport {
     pub fragments: u64,
 }
 
+/// Contour finishing's finishing passes round the walls
+/// ([`Passes::finishing`](crate::job::Passes::finishing)): at each level,
+/// passes a stepover apart off each wall, the outermost first, each cut with
+/// the tool as it is held grown by how far off the wall it is, at the cutting
+/// feed; then the pass at the wall at `feed`, twice where `repeat`.
+///
+/// A tool grown wider all round meets the part where the tool would a
+/// distance off, so each pass is where the tool grown by it touches the
+/// part: the region the tool may not be in, grown by as much, its rings
+/// pulled onto the part as the grown tool meets it.
+pub struct WallFinishing<'s> {
+    /// How far off the walls each pass before the last is, in millimetres,
+    /// and the tool held grown by that: the outermost first.
+    pub off: Vec<(f64, Seat<'s>)>,
+    /// The feed along the last, at the walls, in mm/min.
+    pub feed: f64,
+    /// Whether the last is cut twice.
+    pub repeat: bool,
+}
+
 /// Contour passes over `area`, where the tool's centre may go.
 ///
 /// The path holds [`crate::path::toolpath::MoveRole::Cut`] passes separated by
@@ -161,6 +181,19 @@ pub fn waterline(
     seat: &Seat<'_>,
     area: &Region,
     params: &WaterlineParams,
+) -> Result<(Toolpath, WaterlineReport), StrategyError> {
+    finished_waterline(reach, seat, area, params, None)
+}
+
+/// Contour passes over `area`, as [`waterline`] lays them, and at each level,
+/// where there are `finishing` passes, those off the walls before the passes
+/// at them ([`WallFinishing`]).
+pub fn finished_waterline(
+    reach: &mut LevelReach<'_>,
+    seat: &Seat<'_>,
+    area: &Region,
+    params: &WaterlineParams,
+    finishing: Option<&WallFinishing<'_>>,
 ) -> Result<(Toolpath, WaterlineReport), StrategyError> {
     check("stepdown", params.stepdown)?;
     check("tolerance", params.tolerance)?;
@@ -181,21 +214,32 @@ pub fn waterline(
         });
     }
     let mut report = WaterlineReport::default();
-    let Found {
-        levels,
-        passes: worked,
-    } = passes_at_levels(reach, seat, area, params)?;
+    // The tool off the walls by each finishing pass's distance, the
+    // outermost first, and last at them.
+    let mut widths: Vec<(f64, &Seat<'_>)> = finishing
+        .map(|f| f.off.iter().map(|(d, s)| (*d, s)).collect())
+        .unwrap_or_default();
+    widths.push((0.0, seat));
+    let (levels, worked) = found_at(reach, &widths, area, params)?;
     report.levels = levels.len() as u64;
 
-    // Each level's passes, each with the piece of the footprint it is in.
-    let mut by_level: Vec<Vec<(usize, Run)>> = Vec::with_capacity(worked.len());
-    for level in worked {
-        report.rings += level.rings;
-        report.pulled += level.pulled;
-        report.unpulled += level.unpulled;
-        report.outside_slope += level.slopes.outside_slope + level.slopes.too_steep;
-        report.fragments += level.fragments;
-        by_level.push(level.runs);
+    // Each level's passes, off the walls and at them, each with the piece of
+    // the footprint it is in. The rings counted are the walls'.
+    let mut by_level: Vec<Vec<Vec<(usize, Run)>>> = Vec::with_capacity(worked.len());
+    for groups in worked {
+        let walls = groups.len().saturating_sub(1);
+        let mut runs = Vec::with_capacity(groups.len());
+        for (w, level) in groups.into_iter().enumerate() {
+            if w == walls {
+                report.rings += level.rings;
+            }
+            report.pulled += level.pulled;
+            report.unpulled += level.unpulled;
+            report.outside_slope += level.slopes.outside_slope + level.slopes.too_steep;
+            report.fragments += level.fragments;
+            runs.push(level.runs);
+        }
+        by_level.push(runs);
     }
 
     let mut emit = Emit::new(params.feed);
@@ -205,6 +249,45 @@ pub fn waterline(
         .map(|angle| (angle, 0.5 * seat.tool().max_radius()));
     let both_ways = params.direction == CutDirection::BothWays;
     let runs = |passes: Vec<(usize, Run)>| passes.into_iter().map(|(_, run)| run).collect();
+    // One level's passes, off the walls and then at them: those at the
+    // walls at the finishing feed, and each twice, where asked.
+    // One level's passes. With finishing passes, each wall's are cut
+    // together, the nearest wall's first: those off it, the outermost first,
+    // then the one at it at the finishing feed, and twice where asked; so the
+    // tool goes from one wall to the next once a level, as it does without.
+    let cut = |emit: &mut Emit, mut groups: Vec<Vec<Run>>| -> Result<(), StrategyError> {
+        let Some(f) = finishing else {
+            for passes in groups {
+                emit.nearest_first(passes, both_ways)?;
+            }
+            return Ok(());
+        };
+        let walls = groups.pop().unwrap_or_default();
+        let mut bundles = by_wall(groups, walls);
+        loop {
+            let at = emit.at;
+            let Some((off, wall)) = take_nearest(&mut bundles, |(off, wall)| {
+                let first = off.iter().flatten().next().or(wall.as_ref());
+                match (at, first) {
+                    (Some(a), Some(run)) => start_distance(run, a, both_ways),
+                    _ => 0.0,
+                }
+            }) else {
+                return Ok(());
+            };
+            for passes in off {
+                emit.nearest_first(passes, both_ways)?;
+            }
+            if let Some(wall) = wall {
+                emit.feed = f.feed;
+                let times = if f.repeat { 2 } else { 1 };
+                for _ in 0..times {
+                    emit.nearest_first(vec![wall.clone()], both_ways)?;
+                }
+                emit.feed = params.feed;
+            }
+        }
+    };
     // Each ring round the part at its level. Every ring has the part on its
     // left as laid, and is turned to cut against that where asked, so the part
     // it cuts is on its right; both ways, an open one is taken from its nearer
@@ -221,26 +304,102 @@ pub fn waterline(
     };
     match params.order {
         ContourOrder::ByDepth => {
-            for (passes, &z) in by_level.into_iter().zip(&levels) {
+            for (groups, &z) in by_level.into_iter().zip(&levels) {
                 emit.told = at(z);
-                emit.nearest_first(runs(passes), both_ways)?;
+                cut(&mut emit, groups.into_iter().map(runs).collect())?;
             }
         }
         ContourOrder::ByArea => {
             while let Some(island) = nearest_island(&by_level, emit.at, both_ways) {
-                for (passes, &z) in by_level.iter_mut().zip(&levels) {
-                    let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(passes)
-                        .into_iter()
-                        .partition(|p| p.0 == island);
-                    *passes = rest;
+                for (groups, &z) in by_level.iter_mut().zip(&levels) {
+                    let mine = groups
+                        .iter_mut()
+                        .map(|passes| {
+                            let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(passes)
+                                .into_iter()
+                                .partition(|p| p.0 == island);
+                            *passes = rest;
+                            runs(mine)
+                        })
+                        .collect();
                     emit.told = at(z);
-                    emit.nearest_first(runs(mine), both_ways)?;
+                    cut(&mut emit, mine)?;
                 }
             }
         }
     }
     report.passes = emit.passes;
     Ok((emit.path, report))
+}
+
+/// One level's passes off the walls, `off`, a group for each distance, the
+/// outermost first, given each to the pass at a wall, of `walls`, it starts
+/// nearest: for each wall its passes off it, by distance, and the wall's
+/// own. Passes off a wall with none at it at this level are one bundle of
+/// their own each.
+fn by_wall(off: Vec<Vec<Run>>, walls: Vec<Run>) -> Vec<(Vec<Vec<Run>>, Option<Run>)> {
+    let groups = off.len();
+    let mut bundles: Vec<(Vec<Vec<Run>>, Option<Run>)> = walls
+        .into_iter()
+        .map(|w| (vec![Vec::new(); groups], Some(w)))
+        .collect();
+    let walled = bundles.len();
+    for (g, passes) in off.into_iter().enumerate() {
+        for run in passes {
+            let start = run.points.first().map(|p| p.truncate());
+            let nearest = start.and_then(|s| {
+                bundles
+                    .iter()
+                    .take(walled)
+                    .enumerate()
+                    .filter_map(|(i, (_, w))| w.as_ref().map(|w| (i, run_distance(w, s))))
+                    .min_by(|a, b| a.1.total_cmp(&b.1))
+                    .map(|(i, _)| i)
+            });
+            match nearest.and_then(|i| bundles.get_mut(i)) {
+                Some((mine, _)) => {
+                    if let Some(group) = mine.get_mut(g) {
+                        group.push(run);
+                    }
+                }
+                None => {
+                    let mut own = vec![Vec::new(); groups];
+                    if let Some(group) = own.get_mut(g) {
+                        group.push(run);
+                    }
+                    bundles.push((own, None));
+                }
+            }
+        }
+    }
+    bundles
+}
+
+/// How far `p` is from `run`, seen from above: from the nearest point of
+/// its stretches, the closing one too where it is closed.
+fn run_distance(run: &Run, p: DVec2) -> f64 {
+    let points: Vec<DVec2> = run.points.iter().map(|q| q.truncate()).collect();
+    let closing = run
+        .closed
+        .then(|| points.last().copied().zip(points.first().copied()))
+        .flatten();
+    points
+        .windows(2)
+        .filter_map(|w| w.first().copied().zip(w.get(1).copied()))
+        .chain(closing)
+        .map(|(a, b)| {
+            let ab = b - a;
+            let t = if ab.length_squared() > 0.0 {
+                ((p - a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            p.distance(a + ab * t)
+        })
+        .fold(
+            points.first().map_or(f64::INFINITY, |q| q.distance(p)),
+            f64::min,
+        )
 }
 
 /// Whether a ring, which has the part on its left as laid, is turned to cut
@@ -268,12 +427,27 @@ pub(crate) fn passes_at_levels(
     area: &Region,
     params: &WaterlineParams,
 ) -> Result<Found, StrategyError> {
+    let (levels, worked) = found_at(reach, &[(0.0, seat)], area, params)?;
+    let passes = worked
+        .into_iter()
+        .map(|mut groups| groups.pop().unwrap_or_default())
+        .collect();
+    Ok(Found { levels, passes })
+}
+
+/// The levels `params` asks for, and at each the passes round the part, as
+/// [`passes_at_levels`] finds them, for each of `widths`: a distance off the
+/// walls and the tool held grown by it, the passes where it touches the
+/// part. Each level's, a group for each width, in their order.
+fn found_at(
+    reach: &mut LevelReach<'_>,
+    widths: &[(f64, &Seat<'_>)],
+    area: &Region,
+    params: &WaterlineParams,
+) -> Result<(Vec<f64>, Vec<Vec<Level>>), StrategyError> {
     let levels = levels(params);
     if levels.is_empty() || area.is_empty() {
-        return Ok(Found {
-            levels,
-            passes: Vec::new(),
-        });
+        return Ok((levels, Vec::new()));
     }
 
     // Where the tool may not be at each, all at once: the shadows are built
@@ -286,7 +460,6 @@ pub(crate) fn passes_at_levels(
         ContourOrder::ByDepth => Vec::new(),
     };
 
-    let pitch = (seat.tool().max_radius() / 2.0).max(params.tolerance);
     // The region overstates by its bands and the arcs it is drawn to: twice
     // both, and at least a tolerance, is well past them.
     let reach_by = params.tolerance.max(2.0 * reach.overstates());
@@ -308,7 +481,7 @@ pub(crate) fn passes_at_levels(
 
     // Each level's passes, in parallel.
     let share = share(1, levels.len());
-    let worked: Vec<Result<Level, StrategyError>> = levels
+    let worked: Vec<Result<Vec<Level>, StrategyError>> = levels
         .par_iter()
         .zip(&forbidden)
         .enumerate()
@@ -322,75 +495,94 @@ pub(crate) fn passes_at_levels(
                 }
                 _ => &within,
             };
-            let mut level = Level::default();
-            for ring in region.rings() {
-                let island = island_of(ring.points(), &footprint);
-                let mut stretches = Vec::new();
-                for (points, closed) in near.clip_lines(&[(ring.points().to_vec(), true)])? {
-                    // Thinned first: the region's rings carry every facet of
-                    // the part's shadow, and each point costs a dozen drops.
-                    // Pulling puts back what the part needs between.
-                    let points = simplify(&points, closed, thin);
-                    let pulled = pull(seat, (&points, closed), z, reach_by, params.tolerance);
-                    level.pulled += pulled.pulled;
-                    level.unpulled += pulled.unpulled;
-                    let points = simplify(&pulled.points, closed, thin);
-                    stretches.extend(within.clip_lines(&[(points, closed)])?);
-                }
-                if !stretches.is_empty() {
-                    level.rings += 1;
-                }
-                for (points, closed) in stretches {
-                    let kept = slope::keep(seat, (points, closed), pitch, range, &mut level.slopes);
-                    for (mut points, closed) in kept {
-                        let length = polyline_length(&points)
-                            + if closed {
-                                points
-                                    .first()
-                                    .zip(points.last())
-                                    .map_or(0.0, |(a, b)| a.distance(*b))
-                            } else {
-                                0.0
-                            };
-                        if length < 2.0 * pitch {
-                            level.fragments += 1;
-                            continue;
+            let mut groups = Vec::with_capacity(widths.len());
+            for &(off, seat) in widths {
+                // Off the walls, the region grown by as much, which the tool grown
+                // by it may not be in.
+                let grown;
+                let region = if off > 0.0 {
+                    grown = region.offset(off, params.tolerance);
+                    &grown
+                } else {
+                    region
+                };
+                let pitch = (seat.tool().max_radius() / 2.0).max(params.tolerance);
+                let mut level = Level::default();
+                for ring in region.rings() {
+                    let island = island_of(ring.points(), &footprint, off);
+                    let mut stretches = Vec::new();
+                    for (points, closed) in near.clip_lines(&[(ring.points().to_vec(), true)])? {
+                        // Thinned first: the region's rings carry every facet of
+                        // the part's shadow, and each point costs a dozen drops.
+                        // Pulling puts back what the part needs between.
+                        let points = simplify(&points, closed, thin);
+                        let pulled = pull(seat, (&points, closed), z, reach_by, params.tolerance);
+                        level.pulled += pulled.pulled;
+                        level.unpulled += pulled.unpulled;
+                        let points = simplify(&pulled.points, closed, thin);
+                        stretches.extend(within.clip_lines(&[(points, closed)])?);
+                    }
+                    if !stretches.is_empty() {
+                        level.rings += 1;
+                    }
+                    for (points, closed) in stretches {
+                        let kept =
+                            slope::keep(seat, (points, closed), pitch, range, &mut level.slopes);
+                        for (mut points, closed) in kept {
+                            let length = polyline_length(&points)
+                                + if closed {
+                                    points
+                                        .first()
+                                        .zip(points.last())
+                                        .map_or(0.0, |(a, b)| a.distance(*b))
+                                } else {
+                                    0.0
+                                };
+                            if length < 2.0 * pitch {
+                                level.fragments += 1;
+                                continue;
+                            }
+                            if cut_against {
+                                points.reverse();
+                            }
+                            level.runs.push((
+                                island,
+                                Run {
+                                    points: points.iter().map(|p| p.extend(z)).collect(),
+                                    closed,
+                                },
+                            ));
                         }
-                        if cut_against {
-                            points.reverse();
-                        }
-                        level.runs.push((
-                            island,
-                            Run {
-                                points: points.iter().map(|p| p.extend(z)).collect(),
-                                closed,
-                            },
-                        ));
                     }
                 }
+                groups.push(level);
             }
             if params.watch.showing() {
-                params
-                    .watch
-                    .show(level.runs.iter().map(|(_, run)| run.shown()));
+                params.watch.show(
+                    groups
+                        .iter()
+                        .flat_map(|level| level.runs.iter().map(|(_, run)| run.shown())),
+                );
             }
             params.watch.add(share);
-            Ok(level)
+            Ok(groups)
         })
         .collect();
     let passes = worked.into_iter().collect::<Result<Vec<_>, _>>()?;
-    Ok(Found { levels, passes })
+    Ok((levels, passes))
 }
 
-/// The piece of the footprint whose highest pass starts nearest `at`, an open
-/// one only from its first point unless `both_ways`: `None` once every pass is
-/// cut.
+/// The piece of the footprint whose highest pass, the first cut at its
+/// level, starts nearest `at`, an open one only from its first point unless
+/// `both_ways`: `None` once every pass is cut.
 fn nearest_island(
-    by_level: &[Vec<(usize, Run)>],
+    by_level: &[Vec<Vec<(usize, Run)>>],
     at: Option<DVec2>,
     both_ways: bool,
 ) -> Option<usize> {
-    let top = by_level.iter().find(|passes| !passes.is_empty())?;
+    let top = by_level
+        .iter()
+        .find_map(|groups| groups.iter().find(|passes| !passes.is_empty()))?;
     let first = nearest(top, |(_, run)| {
         at.map_or(0.0, |a| start_distance(run, a, both_ways))
     });
@@ -432,14 +624,15 @@ pub(crate) struct Level {
 }
 
 /// Which of `footprint` the ring `points` lies in, by a point just to its left,
-/// in the part: its index, or one past the last if none.
-fn island_of(points: &[DVec2], footprint: &[Region]) -> usize {
+/// in the part, `off` further where the ring is that far off the walls: its
+/// index, or one past the last if none.
+fn island_of(points: &[DVec2], footprint: &[Region], off: f64) -> usize {
     let probe = points
         .iter()
         .zip(points.iter().cycle().skip(1))
         .take(points.len())
         .find(|(a, b)| a.distance(**b) > 1e-6)
-        .map(|(a, b)| a.midpoint(*b) + (*b - *a).normalize().perp() * 1e-4);
+        .map(|(a, b)| a.midpoint(*b) + (*b - *a).normalize().perp() * (1e-4 + off));
     probe
         .and_then(|p| footprint.iter().position(|piece| piece.contains(p)))
         .unwrap_or(footprint.len())

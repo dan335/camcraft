@@ -22,7 +22,7 @@ use crate::document::{RanSetup, next_key};
 use crate::stock::beneath::Kept;
 use crate::stock::dirty::DirtyTiles;
 use crate::stock::stock_ao::{self, Occluder};
-use crate::stock::stock_view::{Class, StockImage, count_of};
+use crate::stock::stock_view::{Class, Judge, StockImage, count_of};
 use crate::view::viewport::StockChange;
 
 /// Memory the checkpoints of one setup's playback may take. Going back costs at
@@ -129,7 +129,7 @@ impl LiveStock {
         // take a while.
         let source = ReplaySource::new(&ran.job, setup, result).ok()?;
         let part = Arc::clone(&result.part);
-        let budget = result.verify_budget;
+        let judge = Judge::of(result);
         let (to_thread, rx) = channel();
         let (tx, from_thread) = channel();
         let image: Shared = Arc::new(Mutex::new(StockImage::empty()));
@@ -137,7 +137,7 @@ impl LiveStock {
         let ctx = ctx.clone();
         std::thread::Builder::new()
             .name("camcraft playback".into())
-            .spawn(move || run(&source.replay(), &part, budget, &shared, &rx, &tx, &ctx))
+            .spawn(move || run(&source.replay(), &part, judge, &shared, &rx, &tx, &ctx))
             .ok()?;
         Some(Self {
             scene_key: ran.scene_key,
@@ -325,7 +325,7 @@ fn merge(a: Option<Change>, b: Option<Change>) -> Option<Change> {
 fn work(
     live: &mut Live,
     replay: &Replay,
-    (part, budget): (&PartSurface, f64),
+    (part, judge): (&PartSurface, Judge),
     (shared, shading): (&Shared, &mut Shading),
     t: Goal,
     until: Instant,
@@ -350,7 +350,7 @@ fn work(
     if all || fresh || shading.occluder.is_none() {
         // Built unlocked, so the UI can draw the old one meanwhile.
         let beneath = shading.beneath.of(live.stock());
-        let (image, occluder) = StockImage::build_shaded(live.stock(), part, budget, beneath);
+        let (image, occluder) = StockImage::build_shaded(live.stock(), part, judge, beneath);
         shading.occluder = Some(occluder);
         shading.pending = Some(DirtyTiles::new(nx, ny));
         *lock(shared) = image;
@@ -365,7 +365,7 @@ fn work(
     let rects = tiles.rects();
     {
         let mut image = lock(shared);
-        image.patch_many(live.stock(), part, budget, &rects);
+        image.patch_many(live.stock(), part, judge, &rects);
         occluder.update(&image, &rects);
         // The cells just cut are shaded with them: left for later, a fresh
         // cut would show the shade of the surface it took away until playing
@@ -389,7 +389,7 @@ fn at_an_end(replay: &Replay, t: Goal) -> bool {
 fn run(
     replay: &Replay,
     part: &PartSurface,
-    budget: f64,
+    judge: Judge,
     shared: &Shared,
     rx: &Receiver<Goal>,
     tx: &Sender<Update>,
@@ -479,7 +479,7 @@ fn run(
         let (change, reached) = work(
             &mut live,
             replay,
-            (part, budget),
+            (part, judge),
             (shared, &mut shading),
             t,
             until,

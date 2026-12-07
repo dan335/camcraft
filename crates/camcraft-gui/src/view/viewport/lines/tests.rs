@@ -264,6 +264,7 @@ fn a_moves_classes_go_with_it_to_the_shader() {
             asked: None,
             diameter: 6.0,
             chips: None,
+            power: None,
             sense: None,
         }],
         ..Scene::default()

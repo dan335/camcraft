@@ -1,5 +1,5 @@
 use super::*;
-use crate::cutter::allowance::EffectiveTool;
+use crate::cutter::allowance::{Allowance, EffectiveTool};
 use crate::cutter::dropcutter::DropCutter;
 use crate::cutter::surfaces::PartSurfaces;
 use crate::path::toolpath::MoveRole;
@@ -84,6 +84,146 @@ fn a_boss_has_a_ring_at_every_level_on_its_wall() {
                 "{p} is {off} off the boss, not 1.5"
             );
         }
+    }
+}
+
+/// How far `p` is off the 10 mm boss's side, seen from above.
+fn off_boss(p: DVec3) -> f64 {
+    let corner = (dvec2(p.x.abs(), p.y.abs()) - dvec2(5.0, 5.0)).max(DVec2::ZERO);
+    if corner.x > 0.0 && corner.y > 0.0 {
+        corner.length()
+    } else {
+        p.x.abs().max(p.y.abs()) - 5.0
+    }
+}
+
+/// With two finishing passes half a millimetre apart and a spring pass, each
+/// level has a ring a millimetre off the wall, then half a millimetre off,
+/// both at the cutting feed, then the ring at the wall twice at the
+/// finishing feed; without, the passes are as they were.
+#[test]
+fn finishing_passes_step_in_to_the_wall_at_each_level() {
+    let mesh = boss();
+    let tool = flat(1.5);
+    let part = PartSurfaces::whole(DropCutter::new(&mesh));
+    let params = WaterlineParams {
+        feed: 1000.0,
+        ..params(5.0, 0.0, 2.5)
+    };
+    let off = [1.0, 0.5]
+        .into_iter()
+        .map(|d| {
+            let grown = EffectiveTool::of(
+                tool.base(),
+                *tool.allowance() + Allowance::new(d, 0.0).unwrap(),
+            )
+            .unwrap();
+            (d, part.under(&grown).unwrap())
+        })
+        .collect();
+    let finishing = WallFinishing {
+        off,
+        feed: 400.0,
+        repeat: true,
+    };
+    let mut reach = LevelReach::new(&mesh, &tool, TOLERANCE).unwrap();
+    let area = Region::rectangle(dvec2(-30.0, -30.0), dvec2(30.0, 30.0));
+    let seat = part.under(&tool).unwrap();
+    let (path, report) =
+        finished_waterline(&mut reach, &seat, &area, &params, Some(&finishing)).unwrap();
+    let (plain, plain_report) = waterline(&mut reach, &seat, &area, &params).unwrap();
+    assert_eq!(report.levels, plain_report.levels);
+    assert_eq!(report.rings, plain_report.rings);
+    assert_eq!(report.passes, 4 * plain_report.passes, "{report:?}");
+
+    // Each pass's distance off the wall and its feed, in the order cut.
+    let cut: Vec<(f64, f64, f64)> = {
+        let mut out = Vec::new();
+        for m in path.moves() {
+            if m.role == MoveRole::Link {
+                out.push((m.to.z, off_boss(m.to), 0.0));
+            } else if m.role == MoveRole::Cut
+                && let Some(last) = out.last_mut()
+            {
+                last.2 = m.feed.unwrap_or(0.0);
+            }
+        }
+        out
+    };
+    let levels = usize::try_from(plain_report.levels).unwrap();
+    assert_eq!(cut.len(), 4 * levels, "{cut:?}");
+    for (i, level) in cut.chunks(4).enumerate() {
+        let z = level[0].0;
+        let want = [
+            (1.5 + 1.0, 1000.0),
+            (1.5 + 0.5, 1000.0),
+            (1.5, 400.0),
+            (1.5, 400.0),
+        ];
+        for (&(at, off, feed), (want_off, want_feed)) in level.iter().zip(want) {
+            assert_eq!(at, z, "level {i}: {level:?}");
+            assert!((off - want_off).abs() <= TOLERANCE, "level {i}: {level:?}");
+            assert_eq!(feed, want_feed, "level {i}: {level:?}");
+        }
+    }
+    // Every point of every pass is as far off the wall as its pass's start.
+    let wants = [2.5, 2.0, 1.5, 1.5];
+    for (k, pass) in passes(&path).iter().enumerate() {
+        for &p in pass {
+            assert!(
+                (off_boss(p) - wants[k % 4]).abs() <= TOLERANCE,
+                "pass {k}: {p} is {} off",
+                off_boss(p)
+            );
+        }
+    }
+    assert!(
+        passes(&plain)
+            .iter()
+            .flatten()
+            .all(|&p| (off_boss(p) - 1.5).abs() <= TOLERANCE)
+    );
+}
+
+/// Round two bosses, each boss's finishing passes are cut together, those
+/// off its wall and then the one at it, before the tool goes to the other:
+/// once from one to the other at each level, as without them.
+#[test]
+fn each_walls_finishing_passes_are_cut_together() {
+    let a = synthetic::cuboid(DVec3::new(-15.0, -5.0, 0.0), DVec3::new(-5.0, 5.0, 5.0));
+    let b = synthetic::cuboid(DVec3::new(5.0, -5.0, 0.0), DVec3::new(15.0, 5.0, 5.0));
+    let mesh = TriMesh::merged(&[&a, &b]).unwrap();
+    let tool = flat(1.5);
+    let part = PartSurfaces::whole(DropCutter::new(&mesh));
+    let params = params(5.0, 0.0, 2.5);
+    let grown = EffectiveTool::of(
+        tool.base(),
+        *tool.allowance() + Allowance::new(0.5, 0.0).unwrap(),
+    )
+    .unwrap();
+    let finishing = WallFinishing {
+        off: vec![(0.5, part.under(&grown).unwrap())],
+        feed: 400.0,
+        repeat: false,
+    };
+    let mut reach = LevelReach::new(&mesh, &tool, TOLERANCE).unwrap();
+    let area = Region::rectangle(dvec2(-30.0, -30.0), dvec2(30.0, 30.0));
+    let seat = part.under(&tool).unwrap();
+    let (path, report) =
+        finished_waterline(&mut reach, &seat, &area, &params, Some(&finishing)).unwrap();
+    // Which boss each pass goes round, in the order cut.
+    let sides: Vec<bool> = passes(&path).iter().map(|p| p[0].x < 0.0).collect();
+    let levels = usize::try_from(report.levels).unwrap();
+    assert_eq!(sides.len() as u64, report.passes);
+    assert_eq!(sides.len(), 4 * levels, "{sides:?}");
+    let crossings = sides.windows(2).filter(|w| w[0] != w[1]).count();
+    assert!(
+        crossings < 2 * levels,
+        "{crossings} crossings in {} levels: {sides:?}",
+        report.levels
+    );
+    for pair in sides.chunks(2) {
+        assert_eq!(pair[0], pair[1], "a boss's two passes together: {sides:?}");
     }
 }
 
@@ -248,17 +388,18 @@ fn by_area_goes_to_the_piece_whose_pass_starts_nearest() {
         points: vec![a.extend(0.0), b.extend(0.0)],
         closed: false,
     };
+    // Each level's passes, one group, at the walls.
     let by_level = vec![
-        Vec::new(),
-        vec![
+        vec![Vec::new()],
+        vec![vec![
             (0, open(dvec2(10.0, 0.0), dvec2(0.0, 0.0))),
             (1, open(dvec2(4.0, 0.0), dvec2(5.0, 0.0))),
-        ],
+        ]],
     ];
     let at = Some(DVec2::ZERO);
     assert_eq!(nearest_island(&by_level, at, false), Some(1));
     assert_eq!(nearest_island(&by_level, at, true), Some(0));
-    assert_eq!(nearest_island(&[Vec::new()], at, true), None);
+    assert_eq!(nearest_island(&[vec![Vec::new()]], at, true), None);
 }
 
 /// A boundary across a straight wall leaves a stretch of two points, one

@@ -416,6 +416,16 @@ pub struct ChipsReport {
     pub material: String,
     /// Whether that kind was assumed, the stock not saying what it is made of.
     pub assumed: bool,
+    /// A steel's grade whose figures the window is from: `null` for any
+    /// other kind.
+    pub grade: Option<String>,
+    /// Whether that grade was assumed, the steel not saying its grade.
+    pub grade_assumed: bool,
+    /// In a metal, what the tool the window is for is made of: `null` in
+    /// wood, a board or a plastic, whose charts are for carbide bits.
+    pub tool: Option<String>,
+    /// Whether that was assumed, the tool not saying what it is made of.
+    pub tool_assumed: bool,
     /// The bit's diameter the window is for, in millimetres.
     pub diameter_mm: f64,
     /// The thinnest chip that cuts rather than rubs, in millimetres.
@@ -433,6 +443,53 @@ pub struct ChipsReport {
     pub largest_mm: Option<f64>,
     /// Where.
     pub largest_at: Option<Point>,
+    /// In a metal, what it asks of the spindle and how far it bends its tool
+    /// (decision 0083): `null` in wood, a board or a plastic, where none is
+    /// worked out.
+    pub power: Option<PowerReport>,
+}
+
+/// What an operation in a metal asks of the spindle and of its tool
+/// (decision 0083).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PowerReport {
+    /// The metal's specific cutting force for a chip 1 mm thick, in N/mm².
+    pub kc1: f64,
+    /// How fast it rises as the chip thins: `kc = kc1 · h^(−mc)`.
+    pub mc: f64,
+    /// How long it is in material with its power worked out, in seconds.
+    pub worked_s: f64,
+    /// How long it cuts with its end alone, not going straight down, where
+    /// its power is not worked out, in seconds.
+    pub not_worked_s: f64,
+    /// The most power it asks, in kW.
+    pub most_kw: Option<f64>,
+    /// Where.
+    pub most_at: Option<Point>,
+    /// The power half its time worked out asks or less, in kW.
+    pub typical_kw: Option<f64>,
+    /// The most torque it asks, in N·m.
+    pub most_torque_nm: Option<f64>,
+    /// The torque the spindle has at its speed, in N·m: `null` where the
+    /// machine does not say its power.
+    pub spindle_torque_nm: Option<f64>,
+    /// The most it asks as a share of that, from 0: `null` likewise.
+    pub torque_share: Option<f64>,
+    /// How long it asks more than that, in seconds: `null` likewise.
+    pub over_spindle_s: Option<f64>,
+    /// The most its tool bends at the tip, in millimetres.
+    pub most_bend_mm: Option<f64>,
+    /// Where.
+    pub most_bend_at: Option<Point>,
+    /// How far it may bend: camcraft's own figure where it leaves stock for
+    /// a later operation, else the job's tolerance, in millimetres.
+    pub bend_limit_mm: f64,
+    /// How long it bends further, in seconds.
+    pub over_bend_s: f64,
+    /// How far the tool is taken to stick out of its holder, in millimetres.
+    pub stickout_mm: f64,
+    /// Whether that was taken, the tool not saying.
+    pub stickout_assumed: bool,
 }
 
 /// Seconds and millimetres.
@@ -786,7 +843,7 @@ fn operation_report(
         .map(|s| Stock::of(job, s, frame))
         .unwrap_or_default();
     let motion = crate::timing::motion_of(job, machine).map(|(_, m)| m);
-    let worked = Worked::of(op, motion, &stock);
+    let worked = Worked::of(op, i, motion, &stock);
     let path = &op.path;
     let time = Time {
         asked_s: worked.planned.as_ref().map_or_else(
@@ -820,8 +877,22 @@ fn operation_report(
                 full_width_deepest = full_width_deepest.max(f64::from(read.full_width_depth));
             }
         }
+        let power = match &worked.power {
+            Some(Ok(p)) => Some(power_report(
+                p,
+                crate::power::spindle_torque(job.machine(machine), op.rpm),
+                crate::power::bend_limit_of(job, spec),
+            )),
+            _ => None,
+        };
         let (chips, no_chips) = match &worked.chips {
-            Some(Ok(c)) => (Some(chips_report(c)), None),
+            Some(Ok(c)) => (
+                Some(ChipsReport {
+                    power,
+                    ..chips_report(c)
+                }),
+                None,
+            ),
             Some(Err(e)) => (None, Some(why(*e))),
             None => (None, Some("not read on this run".to_string())),
         };
@@ -954,6 +1025,10 @@ fn chips_report(c: &Chips) -> ChipsReport {
     ChipsReport {
         material: c.window.kind.name().to_string(),
         assumed: c.assumed,
+        grade: c.window.grade.map(|g| g.name().to_string()),
+        grade_assumed: c.grade_assumed,
+        tool: c.window.tool.map(|t| t.name().to_string()),
+        tool_assumed: c.tool_assumed,
         diameter_mm: c.window.diameter,
         least_mm: c.window.least,
         most_mm: c.window.most,
@@ -962,6 +1037,39 @@ fn chips_report(c: &Chips) -> ChipsReport {
         length_mm: c.length.into(),
         largest_mm: c.largest.map(|p| p.value),
         largest_at: c.largest.map(|p| p.point.into()),
+        power: None,
+    }
+}
+
+/// What `p` asks, on a spindle that has `spindle` N·m at its speed where the
+/// machine says, its tool held to bending `bend_limit` millimetres.
+fn power_report(
+    p: &camcraft_core::load::power::Power,
+    spindle: Option<f64>,
+    bend_limit: f64,
+) -> PowerReport {
+    let torque = p.most_torque();
+    PowerReport {
+        kc1: p.law.kc1,
+        mc: p.law.mc,
+        worked_s: p.seconds,
+        not_worked_s: p.unworked,
+        most_kw: p.most.map(|m| m.value),
+        most_at: p.most.map(|m| m.point.into()),
+        typical_kw: p.typical(),
+        most_torque_nm: torque,
+        spindle_torque_nm: spindle,
+        torque_share: spindle
+            .filter(|s| *s > 0.0)
+            .and_then(|s| torque.map(|t| t / s)),
+        over_spindle_s: spindle
+            .map(|s| p.seconds_over(s * std::f64::consts::PI * p.rpm / 30_000.0)),
+        most_bend_mm: p.most_bend.map(|b| b.value),
+        most_bend_at: p.most_bend.map(|b| b.point.into()),
+        bend_limit_mm: bend_limit,
+        over_bend_s: p.seconds_bent_over(bend_limit),
+        stickout_mm: p.beam.stickout,
+        stickout_assumed: p.beam.stickout_assumed,
     }
 }
 

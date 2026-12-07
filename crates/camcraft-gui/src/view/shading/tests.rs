@@ -136,6 +136,7 @@ fn classes_are_named_packed_and_counted() {
             asked: None,
             diameter: 6.0,
             chips: None,
+            power: None,
             sense: None,
         }],
         ..Scene::default()

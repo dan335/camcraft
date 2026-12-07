@@ -1,9 +1,10 @@
 //! What the tool does under the playhead, in the panel on the right while
 //! the setup is played back (its Info tab, and at the top of the Analyze
 //! tab): which operation and tool, the kind of move and which it is, how fast
-//! the machine goes, the chip against its bit's window, how deep and wide it
-//! cuts, what it takes a minute, the time, where the tool is, and what the
-//! checks found at the move ([decision 0056]). Nothing of it is drawn over
+//! the machine goes, the chip against its bit's window, in a metal the power
+//! it asks of the spindle and how far it bends the tool (decision 0083), how
+//! deep and wide it cuts, what it takes a minute, the time, where the tool
+//! is, and what the checks found at the move ([decision 0056]). Nothing of it is drawn over
 //! the view, where it hid what it spoke of.
 //!
 //! The figures are worked out here, as text, from the move the playhead is on
@@ -14,6 +15,7 @@
 //! [decision 0056]: ../../../../docs/decisions/0056-what-the-tool-did-in-the-app.md
 
 use camcraft_core::job::MaterialKind;
+use camcraft_core::load::power::Law;
 use camcraft_core::load::{State, Unknown, chip_known};
 use eframe::egui;
 
@@ -50,6 +52,17 @@ pub enum ChipFigure {
     },
 }
 
+/// What a move asks of the spindle and the tool, in a metal, as the panel
+/// says it: each `None` where there is nothing to say, in air.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PowerFigure {
+    /// The power, its torque and its share of the spindle's, or why there
+    /// is none.
+    pub power: Option<String>,
+    /// How far it bends the tool at the tip, or why it does not.
+    pub bend: Option<String>,
+}
+
 /// What the panel says of one move, as text.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Figures {
@@ -70,6 +83,9 @@ pub struct Figures {
     pub speed: String,
     /// The chip.
     pub chip: ChipFigure,
+    /// What it asks of the spindle and the tool: `None` where the stock is
+    /// not a metal, and the rows are left out.
+    pub power: Option<PowerFigure>,
     /// How deep and how wide it cuts: `None` in air or where not read.
     pub cut: Option<String>,
     /// What it takes a minute: `None` in air or where not read.
@@ -136,13 +152,7 @@ pub fn figures(scene: &Scene, at: Playhead, m: Measure) -> Option<Figures> {
     Some(Figures {
         operation: op.name.clone(),
         tool,
-        material: match scene.material {
-            Some(kind) => kind.name().to_string(),
-            None => format!(
-                "{}, as the stock does not say",
-                MaterialKind::Hardwood.name()
-            ),
-        },
+        material: material(scene, op),
         step: format!(
             "{} of {}",
             thousands(index + 1),
@@ -158,10 +168,33 @@ pub fn figures(scene: &Scene, at: Playhead, m: Measure) -> Option<Figures> {
         kind: (capital(theme::role_name(s.role)), theme::role_srgb(s.role)),
         speed,
         chip: chip(s, op, m),
+        power: Law::of(scene.material).map(|_| power(s, op, m)),
         cut: cut_text,
         removal,
         time,
     })
+}
+
+/// What the stock is made of, as the panel says it, `op`'s chips held to its
+/// window: a steel by its grade, and what was taken where the stock or the
+/// tool does not say.
+fn material(scene: &Scene, op: &OpSpan) -> String {
+    let Some(m) = scene.material else {
+        return format!(
+            "{}, as the stock does not say",
+            MaterialKind::Hardwood.name()
+        );
+    };
+    let mut text = m.name().to_string();
+    if m.grade.is_none() && m.grade_taken().is_some() {
+        text.push_str(", as the stock does not say its grade");
+    }
+    if let Some(Ok(c)) = &op.chips
+        && let Some(tool) = c.window.tool.filter(|_| c.tool_assumed)
+    {
+        text.push_str(&format!("; the tool taken as {}", tool.name()));
+    }
+    text
 }
 
 /// How deep and wide move `s` of `op` cuts: `9.8 mm deep, 19% of the bit wide`,
@@ -247,6 +280,50 @@ fn chip(s: &Segment, op: &OpSpan, m: Measure) -> ChipFigure {
         text,
         state,
         shares,
+    }
+}
+
+/// What move `s` of `op` asks of the spindle and the tool, in a metal:
+/// `1.07 kW, 1.26 N·m, 27% of the spindle`, and `0.042 mm at the tip`.
+fn power(s: &Segment, op: &OpSpan, m: Measure) -> PowerFigure {
+    let cut = &s.cut;
+    let none = |why: &str| PowerFigure {
+        power: Some(why.into()),
+        bend: None,
+    };
+    match cut.contact {
+        Contact::Air => {
+            return PowerFigure {
+                power: None,
+                bend: None,
+            };
+        }
+        Contact::Unread => return none("not read on this run"),
+        Contact::Material => {}
+    }
+    let p = match &op.power {
+        None => return none("not read on this run"),
+        Some(Err(Unknown::Flutes)) => return none("none: the tool does not say its flutes"),
+        Some(Err(Unknown::Spindle)) => {
+            return none("none: the operation has no spindle speed");
+        }
+        Some(Err(Unknown::Window(_))) => return none("none worked out"),
+        Some(Ok(p)) => p,
+    };
+    let Some(kw) = cut.power.map(f64::from) else {
+        return none("its end alone, not worked out");
+    };
+    let mut text = format!("{kw:.2} kW, {:.2} N·m", p.torque(kw));
+    if let Some(share) = p.share(kw) {
+        text.push_str(&format!(", {:.0}% of the spindle", 100.0 * share));
+    }
+    let bend = match cut.bend.map(f64::from) {
+        Some(b) if b > 0.0 => format!("{} at the tip", m.length(b, 3)),
+        _ => "none: straight down".into(),
+    };
+    PowerFigure {
+        power: Some(text),
+        bend: Some(bend),
     }
 }
 
@@ -393,6 +470,23 @@ fn rows(ui: &mut egui::Ui, f: &Figures, found: usize) {
             label(ui, "material").help(&app::READ_MATERIAL);
             ui.add(egui::Label::new(value(&f.material)).truncate());
             ui.end_row();
+
+            // In a metal only, so a job in wood reads as it always has.
+            if let Some(p) = &f.power {
+                label(ui, "power").help(&app::READ_POWER);
+                match &p.power {
+                    Some(text) => ui.add(egui::Label::new(value(text)).truncate()),
+                    None => ui.label(blank()),
+                };
+                ui.end_row();
+
+                label(ui, "bend").help(&app::READ_BEND);
+                match &p.bend {
+                    Some(text) => ui.label(value(text)),
+                    None => ui.label(blank()),
+                };
+                ui.end_row();
+            }
 
             label(ui, "cut").help(&app::READ_CUT);
             match &f.cut {

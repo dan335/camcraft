@@ -15,7 +15,7 @@ use super::engagement::Sample;
 use super::window::{HARDWOOD, THINNEST};
 use super::*;
 use crate::cutter::tool::{Ball, Cutter, Flat};
-use crate::job::{MaterialKind, Motion, Species, SpindleDirection};
+use crate::job::{Grade, Material, MaterialKind, Motion, Species, SpindleDirection, ToolMaterial};
 use crate::path::motion::plan;
 use crate::path::toolpath::{MoveRole, Toolpath};
 
@@ -738,7 +738,7 @@ fn a_moves_chips_are_at_the_speed_reached() {
     assert!(met.met(1).engaged() && !met.met(0).engaged());
     let phi = (1.0 - width / R).acos();
     let fz = 5842.0 / (18000.0 * 2.0);
-    let asked = Chips::of(&path, &met, 18000, None, None).unwrap();
+    let asked = Chips::of(&path, &met, 18000, None, (None, None)).unwrap();
     assert!(!asked.machine);
     let largest = asked.largest.unwrap();
     assert_eq!(largest.at, 1);
@@ -768,14 +768,14 @@ fn a_moves_chips_are_at_the_speed_reached() {
         junction_deviation: 0.006,
     };
     let planned = plan(&path, &slow);
-    let reached = Chips::of(&path, &met, 18000, Some(&planned), None).unwrap();
+    let reached = Chips::of(&path, &met, 18000, Some(&planned), (None, None)).unwrap();
     assert!(reached.machine);
     let r = reached.moves()[1];
     assert!(r.seconds > m.seconds, "{r:?}");
     assert!((r.largest - m.largest).abs() < 1e-9 * m.largest);
     // Spun slower, the same move cuts inside the window but where it is
     // getting going and slowing.
-    let inside = Chips::of(&path, &met, 13000, Some(&planned), None).unwrap();
+    let inside = Chips::of(&path, &met, 13000, Some(&planned), (None, None)).unwrap();
     let (time, length) = inside.share(State::Below);
     assert!(
         time > 0.05 && time < 0.95 && length < time,
@@ -789,10 +789,13 @@ fn a_moves_chips_are_at_the_speed_reached() {
     let mut unsaid = met.clone();
     unsaid.flutes = None;
     assert_eq!(
-        Chips::of(&path, &unsaid, 18000, None, None),
+        Chips::of(&path, &unsaid, 18000, None, (None, None)),
         Err(Unknown::Flutes)
     );
-    assert_eq!(Chips::of(&path, &met, 0, None, None), Err(Unknown::Spindle));
+    assert_eq!(
+        Chips::of(&path, &met, 0, None, (None, None)),
+        Err(Unknown::Spindle)
+    );
 }
 
 /// A move along a slot deeper than half the tool is found as such; along a
@@ -841,26 +844,30 @@ fn close(a: f64, b: f64) -> bool {
 #[test]
 fn the_window_is_the_charts() {
     for (d, least, most) in HARDWOOD {
-        let w = Window::for_bit(MaterialKind::Hardwood, d).unwrap();
+        let w = Window::for_bit(MaterialKind::Hardwood, None, None, d).unwrap();
         assert!(close(w.least, least) && close(w.most, most), "{w:?}");
     }
-    let w = Window::for_bit(MaterialKind::Hardwood, 8.0).unwrap();
+    let w = Window::for_bit(MaterialKind::Hardwood, None, None, 8.0).unwrap();
     assert!(w.least > 0.13 && w.least < 0.15 && w.most > 0.18 && w.most < 0.20);
-    let small = Window::for_bit(MaterialKind::Hardwood, 1.5875).unwrap();
+    let small = Window::for_bit(MaterialKind::Hardwood, None, None, 1.5875).unwrap();
     assert!(
         close(small.least, 0.055) && close(small.most, 0.105),
         "{small:?}"
     );
     // The chart's first two rows meet the thinnest at no diameter at all.
     assert!(close(
-        Window::for_bit(MaterialKind::Hardwood, 0.0).unwrap().least,
+        Window::for_bit(MaterialKind::Hardwood, None, None, 0.0)
+            .unwrap()
+            .least,
         THINNEST
     ));
     assert_eq!(
-        Window::for_bit(MaterialKind::Hardwood, -1.0).unwrap().least,
+        Window::for_bit(MaterialKind::Hardwood, None, None, -1.0)
+            .unwrap()
+            .least,
         THINNEST
     );
-    let big = Window::for_bit(MaterialKind::Hardwood, 19.05).unwrap();
+    let big = Window::for_bit(MaterialKind::Hardwood, None, None, 19.05).unwrap();
     assert!(close(big.least, 0.24) && close(big.most, 0.29), "{big:?}");
 }
 
@@ -869,11 +876,11 @@ fn the_window_is_the_charts() {
 /// the least, so the window never closes.
 #[test]
 fn deeper_cuts_want_thinner_chips() {
-    let w = Window::for_bit(MaterialKind::Hardwood, 6.35).unwrap();
+    let w = Window::for_bit(MaterialKind::Hardwood, None, None, 6.35).unwrap();
     assert_eq!(w.most_at(3.0), 0.18);
     assert_eq!(w.most_at(6.35), 0.18);
     assert!(close(w.most_at(12.7), 0.135));
-    let wide = Window::for_bit(MaterialKind::Hardwood, 12.7).unwrap();
+    let wide = Window::for_bit(MaterialKind::Hardwood, None, None, 12.7).unwrap();
     assert!(close(wide.most_at(19.05), 0.23 * 0.875));
     assert!(close(wide.most_at(38.1), 0.18), "half is under the least");
     assert!(close(w.most_at(40.0), 0.13), "never under the least");
@@ -1275,23 +1282,443 @@ fn each_kind_has_its_chart() {
     ];
     for (kind, least, most) in rows {
         for (k, d) in [3.175, 6.35, 9.525, 12.7].into_iter().enumerate() {
-            let w = Window::for_bit(kind, d).unwrap();
+            let w = Window::for_bit(kind, None, None, d).unwrap();
             assert!(close(w.least, least[k]) && close(w.most, most[k]), "{w:?}");
             assert_eq!(w.kind, kind);
         }
     }
-    assert_eq!(Window::for_bit(MaterialKind::SoftPlastic, 6.35), None);
+    assert_eq!(
+        Window::for_bit(MaterialKind::SoftPlastic, None, None, 6.35),
+        None
+    );
+
+    // A wood's, a board's and a plastic's charts are for carbide bits and
+    // read neither a grade nor the tool's material: an HSS bit, or a grade
+    // that is not theirs, changes nothing.
+    for kind in MaterialKind::ALL.into_iter().filter(|k| !k.is_metal()) {
+        for d in [1.5875, 6.35, 19.05] {
+            let plain = Window::for_bit(kind, None, None, d);
+            for tool in [Some(ToolMaterial::Carbide), Some(ToolMaterial::Hss)] {
+                assert_eq!(Window::for_bit(kind, Some(Grade::Mild), tool, d), plain);
+            }
+        }
+    }
 
     let (path, met, _) = along_a_side_cut(5842.0);
-    let unsaid = Chips::of(&path, &met, 18000, None, None).unwrap();
+    let unsaid = Chips::of(&path, &met, 18000, None, (None, None)).unwrap();
     assert!(unsaid.assumed && unsaid.window.kind == MaterialKind::Hardwood);
-    let soft = Chips::of(&path, &met, 18000, None, Some(MaterialKind::Softwood)).unwrap();
+    assert!(!unsaid.grade_assumed && !unsaid.tool_assumed);
+    let of = |kind| Some(Material::of(kind));
+    let soft = Chips::of(&path, &met, 18000, None, (of(MaterialKind::Softwood), None)).unwrap();
     assert!(!soft.assumed && soft.window.kind == MaterialKind::Softwood);
     assert!(soft.window.least > unsaid.window.least);
     assert_eq!(
-        Chips::of(&path, &met, 18000, None, Some(MaterialKind::SoftPlastic)),
+        Chips::of(
+            &path,
+            &met,
+            18000,
+            None,
+            (of(MaterialKind::SoftPlastic), None)
+        ),
         Err(Unknown::Window(MaterialKind::SoftPlastic))
     );
+}
+
+/// Each metal's figures are those decision 0083 gives: its surface speeds,
+/// its sources' chip charts row by row, its cutting force, its steepest ramp
+/// and its coolant.
+#[test]
+fn the_metal_table_is_the_decisions() {
+    use super::metal::{Metal, Row, Wants};
+    let metal = |kind, grade| Metal::of(kind, grade).unwrap();
+    let steel = |grade| metal(MaterialKind::Steel, Some(grade));
+    // (grade, carbide's speeds, HSS's, kc1, mc)
+    let steels = [
+        (Grade::Mild, (30.0, 168.0), (30.0, 37.0), 1600.0, 0.23),
+        (
+            Grade::AlloyAnnealed,
+            (15.0, 168.0),
+            (27.0, 32.0),
+            1775.0,
+            0.24,
+        ),
+        (
+            Grade::AlloyPreHardened,
+            (15.0, 117.0),
+            (14.0, 15.0),
+            1800.0,
+            0.24,
+        ),
+        (
+            Grade::ToolAnnealed,
+            (15.0, 76.0),
+            (27.0, 32.0),
+            2450.0,
+            0.23,
+        ),
+    ];
+    for (grade, carbide, hss, kc1, mc) in steels {
+        let m = steel(grade);
+        assert_eq!(
+            (m.carbide.speed, m.hss.speed, m.kc1, m.mc, m.ramp),
+            (Some(carbide), Some(hss), kc1, mc, 3.0),
+            "{grade:?}"
+        );
+        assert_eq!(
+            (m.carbide.coolant, m.hss.coolant),
+            (Some(Wants::DryOrAir), None)
+        );
+    }
+    // A steel that does not say is mild.
+    assert_eq!(
+        Metal::of(MaterialKind::Steel, None),
+        Some(steel(Grade::Mild))
+    );
+    let aluminium = metal(MaterialKind::Aluminium, None);
+    assert_eq!(
+        (
+            aluminium.carbide.speed,
+            aluminium.hss.speed,
+            aluminium.kc1,
+            aluminium.mc,
+            aluminium.ramp
+        ),
+        (Some((101.0, 701.0)), Some((76.0, 111.0)), 800.0, 0.25, 10.0)
+    );
+    assert_eq!(
+        (aluminium.carbide.coolant, aluminium.hss.coolant),
+        (Some(Wants::MistOrFlood), Some(Wants::Flood))
+    );
+    let brass = metal(MaterialKind::Brass, None);
+    assert_eq!(
+        (
+            brass.carbide.speed,
+            brass.hss.speed,
+            brass.kc1,
+            brass.mc,
+            brass.ramp
+        ),
+        (Some((91.0, 457.0)), Some((45.0, 80.0)), 740.0, 0.26, 10.0)
+    );
+    assert_eq!(
+        (brass.carbide.coolant, brass.hss.coolant),
+        (Some(Wants::Any), Some(Wants::Any))
+    );
+    assert_eq!(Metal::of(MaterialKind::Hardwood, None), None);
+    assert_eq!(Metal::of(MaterialKind::Aluminium, Some(Grade::Mild)), None);
+
+    // The sources' rows, as the decision lists them: (diameter, chip load,
+    // width cut where it is under half the diameter).
+    type Rows = Vec<(f64, f64, Option<f64>)>;
+    let rows_of = |sources: &[&[Row]]| -> Vec<Rows> {
+        sources
+            .iter()
+            .map(|rows| rows.iter().map(|r| (r.diameter, r.fz, r.width)).collect())
+            .collect()
+    };
+    let inch = [3.175, 6.35, 9.525, 12.7];
+    let mm = [3.0, 6.0, 10.0, 12.0];
+    let at = |ds: &[f64], fz: &[f64]| -> Rows {
+        ds.iter().zip(fz).map(|(&d, &f)| (d, f, None)).collect()
+    };
+    let tenth = |ds: &[f64], fz: &[f64]| -> Rows {
+        ds.iter()
+            .zip(fz)
+            .map(|(&d, &f)| (d, f, Some(d / 10.0)))
+            .collect()
+    };
+    let guide = [3.175, 6.35, 12.7];
+    let tough = at(&inch, &[0.013, 0.025, 0.025, 0.025]);
+    let builder = at(&mm, &[0.005, 0.015, 0.038, 0.048]);
+    let cobalt_annealed = tenth(&mm[1..], &[0.023, 0.043, 0.056]);
+    let expected: [(Grade, Vec<Rows>, Vec<Rows>); 4] = [
+        (
+            Grade::Mild,
+            vec![
+                at(&inch, &[0.013, 0.038, 0.051, 0.076]),
+                builder.clone(),
+                at(&guide, &[0.025, 0.051, 0.076]),
+            ],
+            vec![
+                tenth(&mm[1..], &[0.025, 0.046, 0.064]),
+                at(&guide, &[0.013, 0.025, 0.051]),
+            ],
+        ),
+        (
+            Grade::AlloyAnnealed,
+            vec![tough.clone(), builder.clone()],
+            vec![cobalt_annealed.clone()],
+        ),
+        (
+            Grade::AlloyPreHardened,
+            vec![tough.clone(), builder],
+            vec![tenth(&mm[1..], &[0.015, 0.043, 0.048])],
+        ),
+        (
+            Grade::ToolAnnealed,
+            vec![tough, at(&mm, &[0.0025, 0.010, 0.028, 0.033])],
+            vec![cobalt_annealed],
+        ),
+    ];
+    for (grade, carbide, hss) in expected {
+        let m = steel(grade);
+        assert_eq!(rows_of(m.carbide.sources), carbide, "{grade:?}");
+        assert_eq!(rows_of(m.hss.sources), hss, "{grade:?}");
+    }
+    assert_eq!(
+        rows_of(aluminium.carbide.sources),
+        [
+            at(&mm, &[0.036, 0.061, 0.107, 0.132]),
+            at(&mm, &[0.025, 0.076, 0.114, 0.152]),
+            at(&inch, &[0.025, 0.051, 0.076, 0.102]),
+            at(&inch, &[0.038, 0.076, 0.127, 0.152]),
+            at(&guide, &[0.025, 0.051, 0.102]),
+        ]
+    );
+    assert_eq!(
+        rows_of(aluminium.hss.sources),
+        [
+            tenth(&inch[1..], &[0.020, 0.048, 0.056]),
+            at(&guide, &[0.025, 0.038, 0.051]),
+        ]
+    );
+    let brass_guide = at(&guide, &[0.025, 0.051, 0.076]);
+    assert_eq!(
+        rows_of(brass.carbide.sources),
+        [
+            at(&mm, &[0.020, 0.051, 0.102, 0.127]),
+            at(&inch, &[0.025, 0.051, 0.064, 0.076]),
+            at(&inch, &[0.025, 0.051, 0.066, 0.071]),
+            brass_guide.clone(),
+        ]
+    );
+    assert_eq!(rows_of(brass.hss.sources), [brass_guide]);
+}
+
+/// A metal's window expected at the charts' diameters: its kind, grade and
+/// tool's material, and the least and most at 1/8, 1/4, 3/8 and 1/2 in.
+type Expected = (
+    MaterialKind,
+    Option<Grade>,
+    Option<ToolMaterial>,
+    [f64; 4],
+    [f64; 4],
+);
+
+/// A metal's window at the diameters its sources give: from the thinnest
+/// chip any of them gives there, no thinner than an edge cuts, to the
+/// thickest any gives, each thinned where its source cuts narrower than half
+/// the diameter, and from the thinnest an edge cuts where one source alone
+/// gives it; a steel that does not say is mild, a tool that does not say
+/// carbide.
+#[test]
+fn metal_windows_at_the_charts_diameters() {
+    use super::metal::THINNEST as EDGE;
+    let near = |a: f64, b: f64| (a - b).abs() < 5e-6;
+    let (steel, aluminium, brass) = (
+        MaterialKind::Steel,
+        MaterialKind::Aluminium,
+        MaterialKind::Brass,
+    );
+    let (carbide, hss) = (Some(ToolMaterial::Carbide), Some(ToolMaterial::Hss));
+    let one_source = [EDGE; 4];
+    // (kind, grade, tool, least and most at 1/8, 1/4, 3/8 and 1/2 in)
+    let windows: [Expected; 11] = [
+        (
+            steel,
+            Some(Grade::Mild),
+            carbide,
+            [EDGE, 0.017_012, 0.035_269, 0.0515],
+            [0.025, 0.051, 0.0635, 0.076],
+        ),
+        (
+            steel,
+            Some(Grade::Mild),
+            hss,
+            [EDGE, 0.016_102, 0.026_104, 0.042_18],
+            [0.013, 0.025, 0.038, 0.051],
+        ),
+        (
+            steel,
+            Some(Grade::AlloyAnnealed),
+            carbide,
+            [EDGE, 0.017_012, 0.025, 0.025],
+            [0.013, 0.025, 0.035_269, 0.0515],
+        ),
+        (
+            steel,
+            Some(Grade::AlloyAnnealed),
+            hss,
+            one_source,
+            [EDGE, 0.014_85, 0.024_375, 0.036_33],
+        ),
+        (
+            steel,
+            Some(Grade::AlloyPreHardened),
+            carbide,
+            [EDGE, 0.017_012, 0.025, 0.025],
+            [0.013, 0.025, 0.035_269, 0.0515],
+        ),
+        (
+            steel,
+            Some(Grade::AlloyPreHardened),
+            hss,
+            one_source,
+            [EDGE, 0.010_47, 0.023_805, 0.029_85],
+        ),
+        (
+            steel,
+            Some(Grade::ToolAnnealed),
+            carbide,
+            [EDGE, 0.011_575, 0.025, 0.025],
+            [0.013, 0.025, 0.025_863, 0.034_75],
+        ),
+        (
+            steel,
+            Some(Grade::ToolAnnealed),
+            hss,
+            one_source,
+            [EDGE, 0.014_85, 0.024_375, 0.036_33],
+        ),
+        (
+            aluminium,
+            None,
+            carbide,
+            [0.025, 0.051, 0.076, 0.102],
+            [0.038, 0.079_325, 0.127, 0.1653],
+        ),
+        (
+            aluminium,
+            None,
+            hss,
+            [EDGE, 0.012, 0.0288, 0.0336],
+            [0.025, 0.038, 0.0445, 0.051],
+        ),
+        (
+            brass,
+            None,
+            carbide,
+            [0.021_808, 0.051, 0.0635, 0.071],
+            [0.025, 0.055_462, 0.095_944, 0.135_75],
+        ),
+    ];
+    for (kind, grade, tool, least, most) in windows {
+        for (k, d) in [3.175, 6.35, 9.525, 12.7].into_iter().enumerate() {
+            let w = Window::for_bit(kind, grade, tool, d).unwrap();
+            assert!(
+                near(w.least, least[k]) && near(w.most, most[k]),
+                "{kind:?} {grade:?} {tool:?} {d}: {w:?}"
+            );
+            assert_eq!((w.kind, w.grade, w.tool), (kind, grade, tool));
+        }
+    }
+    // Brass with HSS rests on one source.
+    let brass_hss = Window::for_bit(brass, None, hss, 6.35).unwrap();
+    assert!(
+        near(brass_hss.least, EDGE) && near(brass_hss.most, 0.051),
+        "{brass_hss:?}"
+    );
+    // Taken where not said: a steel as mild, a tool as carbide.
+    let unsaid = Window::for_bit(steel, None, None, 6.35).unwrap();
+    assert_eq!(
+        unsaid,
+        Window::for_bit(steel, Some(Grade::Mild), carbide, 6.35).unwrap()
+    );
+    assert_eq!(unsaid.material(), "mild steel");
+    assert_eq!(
+        Window::for_bit(aluminium, None, None, 6.35)
+            .unwrap()
+            .material(),
+        "aluminium"
+    );
+    // A grade not of its kind is not read.
+    assert_eq!(
+        Window::for_bit(aluminium, Some(Grade::ToolAnnealed), None, 6.35),
+        Window::for_bit(aluminium, None, None, 6.35)
+    );
+    // Past the sources' smallest rows the least holds at what an edge cuts,
+    // and the most never under it.
+    let tiny = Window::for_bit(steel, None, None, 1.0).unwrap();
+    assert!(
+        near(tiny.least, EDGE) && tiny.most >= tiny.least,
+        "{tiny:?}"
+    );
+}
+
+/// A steel's most holds to one and a half diameters deep, is half at three,
+/// straight between, never under the least, as wood's; aluminium's from one;
+/// a full-width cut may go one diameter deep in steel and brass, half of one
+/// in aluminium, as in wood.
+#[test]
+fn a_metals_deeper_cut_and_slot() {
+    let w = Window::for_bit(MaterialKind::Steel, None, None, 12.7).unwrap();
+    assert!(close(w.most_at(12.7 * 1.5), 0.076));
+    assert!(close(w.most_at(12.7 * 2.25), 0.076 * 0.75));
+    assert!(close(w.most_at(12.7 * 3.0), w.least) && w.least > 0.038);
+    let h = Window::for_bit(MaterialKind::Brass, None, Some(ToolMaterial::Hss), 6.35).unwrap();
+    assert!(close(h.most_at(6.35 * 3.0), h.most * 0.5), "{h:?}");
+    assert!(close(h.most_at(6.35 * 9.0), h.most * 0.5));
+    let a = Window::for_bit(MaterialKind::Aluminium, None, None, 12.7).unwrap();
+    assert!(close(a.most_at(12.7), a.most));
+    assert!(close(a.most_at(12.7 * 2.0), a.most * 0.75));
+    assert_eq!(super::slot_depth(MaterialKind::Steel), 1.0);
+    assert_eq!(super::slot_depth(MaterialKind::Brass), 1.0);
+    assert_eq!(super::slot_depth(MaterialKind::Aluminium), 0.5);
+    assert_eq!(super::slot_depth(MaterialKind::Hardwood), SLOT_DEPTH);
+    assert_eq!(SLOT_DEPTH, 0.5);
+}
+
+/// A steel stock's chips are held to its grade's window for its tool, a
+/// grade and a tool not said taken as mild and carbide and said so.
+#[test]
+fn a_metal_stocks_chips_are_held_to_its_window() {
+    let (path, met, _) = along_a_side_cut(1000.0);
+    let steel = Some(Material::of(MaterialKind::Steel));
+    let unsaid = Chips::of(&path, &met, 8000, None, (steel, None)).unwrap();
+    assert_eq!(
+        (unsaid.window.kind, unsaid.window.grade, unsaid.window.tool),
+        (
+            MaterialKind::Steel,
+            Some(Grade::Mild),
+            Some(ToolMaterial::Carbide)
+        )
+    );
+    assert!(!unsaid.assumed && unsaid.grade_assumed && unsaid.tool_assumed);
+    assert_eq!(
+        unsaid.window,
+        Window::for_bit(MaterialKind::Steel, Some(Grade::Mild), None, met.diameter).unwrap()
+    );
+    let said = Material {
+        grade: Some(Grade::ToolAnnealed),
+        ..Material::of(MaterialKind::Steel)
+    };
+    let hss = Chips::of(
+        &path,
+        &met,
+        8000,
+        None,
+        (Some(said), Some(ToolMaterial::Hss)),
+    )
+    .unwrap();
+    assert!(!hss.grade_assumed && !hss.tool_assumed);
+    assert_eq!(hss.window.material(), "annealed tool steel");
+    assert!(hss.window.most < unsaid.window.most);
+    // 1000 mm/min at 8000 rev/min on two flutes is 0.0625 mm a tooth, and on
+    // this 3/8 in tool's side 1.778 mm wide 0.049 mm, by chip thinning:
+    // inside mild steel's 0.035 to 0.064 mm, where hardwood's would have it
+    // far under.
+    let largest = unsaid.largest.unwrap().value;
+    assert!(
+        (largest - 0.0625 * side_lead((1.0 - 2.0 * 1.778 / (2.0 * R)).acos())).abs() < 0.003,
+        "{largest}"
+    );
+    assert!(
+        unsaid.seconds.share(State::Inside) > 0.9,
+        "{:?}",
+        unsaid.seconds
+    );
+    let wood = Chips::of(&path, &met, 8000, None, (None, None)).unwrap();
+    assert!(wood.seconds.share(State::Below) > 0.9, "{:?}", wood.seconds);
 }
 
 /// A flat cutter's path from X−10 to X10 at Z−3, at `feed`, along a side cut
@@ -1461,4 +1888,324 @@ fn a_species_has_its_density() {
     assert_eq!(m.density(), None);
     m.species = Some(Species::Walnut);
     assert!((m.density().unwrap() - 616.0).abs() < 1e-9);
+}
+
+/// Which moves of `path` go straight down into `s` as it is cut, for a tool
+/// R across in radius that says whether it cuts at its centre.
+fn plunges_of(
+    s: &mut Stock,
+    path: &Toolpath,
+    centre_cutting: Option<bool>,
+) -> Option<plunges::Plunges> {
+    use crate::cutter::allowance::{Allowance, EffectiveTool};
+    use crate::path::simadapt::sim_moves;
+    let tool = EffectiveTool::of(&flat(), Allowance::none()).unwrap();
+    let spec = crate::job::ToolSpec {
+        diameter: 2.0 * R,
+        centre_cutting,
+        ..crate::job::ToolSpec::default()
+    };
+    let mut watch = plunges::PlungeWatch::if_watched(&spec, &tool);
+    let mut read = Reading::new(None, path.moves(), 0).with_plunges(watch.as_mut());
+    s.sweep_watched(&sim_moves(path), &tool, &mut read);
+    watch.map(plunges::PlungeWatch::finish)
+}
+
+/// Straight down at `x`, from 5 mm above the block to 3 mm into it, and up.
+fn down_at(path: &mut Toolpath, x: f64) {
+    path.rapid_to(dvec3(x, 0.0, 5.0)).unwrap();
+    path.feed_to(dvec3(x, 0.0, -3.0), MoveRole::Plunge, 600.0)
+        .unwrap();
+    path.feed_to(dvec3(x, 0.0, 5.0), MoveRole::Retract, 3000.0)
+        .unwrap();
+}
+
+/// A tool that says it does not cut at its centre is watched: going
+/// straight down into the block is read as a plunge into material, as deep
+/// as it went into it; going down again into the hole it made, or into a
+/// pocket already cut, is not; a ramp down is not straight down at all. A
+/// tool that cuts at its centre, or does not say, is not watched.
+#[test]
+fn a_plunge_into_material_is_read_from_the_material() {
+    let mut path = Toolpath::new();
+    down_at(&mut path, -15.0);
+    down_at(&mut path, -15.0);
+    down_at(&mut path, 15.0);
+    // A ramp, 3 mm down over 20 mm.
+    path.rapid_to(dvec3(-20.0, 15.0, 0.5)).unwrap();
+    path.feed_to(dvec3(0.0, 15.0, -2.5), MoveRole::Ramp, 600.0)
+        .unwrap();
+    // A pocket already cut round x = 15, 4 mm deep.
+    let mut s = stock(0.2, |p| {
+        if p.distance(dvec2(15.0, 0.0)) < 8.0 {
+            -4.0
+        } else {
+            0.0
+        }
+    });
+    let read = plunges_of(&mut s, &path, Some(false)).unwrap();
+    assert_eq!(read.straight_down, 3, "{read:?}");
+    assert_eq!(read.into.len(), 1, "{read:?}");
+    let first = read.into[0];
+    assert_eq!(
+        first.at, 1,
+        "the first plunge, not the second into its hole"
+    );
+    assert!((first.depth - 3.0).abs() < 0.01, "{first:?}");
+    assert!(first.to.distance(dvec3(-15.0, 0.0, -3.0)) < 1e-9);
+    for said in [Some(true), None] {
+        let mut s = stock(0.2, |_| 0.0);
+        assert_eq!(plunges_of(&mut s, &path, said), None);
+    }
+}
+
+/// A plunge into a hole narrower than the tool still meets material under
+/// the middle of its end, across the inner half of its diameter; one into
+/// a hole wider than that meets none there.
+#[test]
+fn a_plunge_into_a_narrow_hole_meets_material() {
+    let mut path = Toolpath::new();
+    down_at(&mut path, 0.0);
+    for (hole, meets) in [(0.5, true), (R * plunges::CORE + 0.3, false)] {
+        let mut s = stock(0.1, |p| if p.length() < hole { -10.0 } else { 0.0 });
+        let read = plunges_of(&mut s, &path, Some(false)).unwrap();
+        assert_eq!(!read.into.is_empty(), meets, "hole {hole}: {read:?}");
+    }
+}
+
+/// The worked case of decision 0083, by hand: a 6 mm four-flute carbide
+/// tool in mild steel, 3 mm wide, 9 mm deep, 516 mm/min at 8 064 rev/min.
+///
+/// - `fz = 516 / (4 · 8064) = 0.015997` mm;
+/// - `cos φs = 1 − 2 · 3 / 6 = 0`, so `φs = π/2`, and the mean chip over the
+///   arc `hm = fz (1 − 0) / (π/2) = 0.010184` mm;
+/// - mild steel's `kc1 = 1600`, `mc = 0.23`: `kc = 1600 · 0.010184^−0.23 =
+///   1600 · e^(0.23 · 4.5869) = 1600 · 2.8719 = 4595` N/mm²;
+/// - `Pc = 3 · 9 · 516 · 4595 / (60 · 10⁶) = 13 932 · 4595 / 6·10⁷ = 1.067` kW;
+/// - `Mc = 1.067 · 30 000 / (π · 8064) = 32 010 / 25 334 = 1.264` N·m;
+/// - the force at the edge `2 Mc / D = 2000 · 1.264 / 6 = 421` N.
+///
+/// The plan's "about 0.8 kW and 0.96 N·m" was worked with the first kc
+/// table's 1350 / 0.21 and a mean chip of `fz √(ae/D) = 0.0113` mm: kc 3460,
+/// 0.80 kW, 0.95 N·m. The second table's figures, taken as the cautious
+/// pair, ask 30% more at this chip (4595 against 3537 with the first table
+/// and the exact mean), and the exact mean over the arc, thinner than
+/// `fz √(ae/D)`, 2% more again: 1.07 kW and 1.26 N·m, as the decision's own
+/// worked case says.
+#[test]
+fn the_worked_case_by_hand() {
+    let law = power::Law::of(Some(Material::of(MaterialKind::Steel))).unwrap();
+    assert_eq!((law.kc1, law.mc), (1600.0, 0.23));
+    let fz = 516.0 / (4.0 * 8064.0);
+    let arc = (1.0 - 2.0 * 3.0 / 6.0_f64).acos();
+    assert!((arc - FRAC_PI_2).abs() < 1e-12);
+    let hm = power::mean_chip(fz, arc);
+    assert!((hm - 0.010_184).abs() < 1e-6, "{hm}");
+    assert!((power::width(arc, 6.0) - 3.0).abs() < 1e-12);
+    let kc = law.kc(hm);
+    assert!((kc - 4595.1).abs() < 0.5, "{kc}");
+    let p = power::power(3.0, 9.0, 516.0, kc);
+    assert!((p - 1.067).abs() < 0.001, "{p}");
+    let m = power::torque(p, 8064.0);
+    assert!((m - 1.2635).abs() < 0.0005, "{m}");
+    let f = power::force(m, 6.0);
+    assert!((f - 421.2).abs() < 0.1, "{f}");
+    // With the first table's figures, the same chip: 0.82 kW and 0.97 N·m,
+    // as the decision says.
+    let first = power::Law {
+        kc1: 1350.0,
+        mc: 0.21,
+    };
+    let p1 = power::power(3.0, 9.0, 516.0, first.kc(hm));
+    assert!((p1 - 0.821).abs() < 0.001 && (power::torque(p1, 8064.0) - 0.973).abs() < 0.001);
+    // The mean chip a tenth of the diameter wide is 0.31 of the chip load,
+    // half 0.64, a slot 2/π; nothing where the side is in none.
+    let share = |w: f64| power::mean_chip(1.0, (1.0 - 2.0 * w).acos());
+    assert!((share(0.1) - 0.311).abs() < 1e-3, "{}", share(0.1));
+    assert!((share(0.5) - 2.0 / PI).abs() < 1e-12);
+    assert!((share(1.0) - 2.0 / PI).abs() < 1e-12);
+    assert_eq!(power::mean_chip(1.0, 0.0), 0.0);
+    // Wood, a board, a plastic and a stock that does not say have no law.
+    assert_eq!(power::Law::of(None), None);
+    assert_eq!(
+        power::Law::of(Some(Material::of(MaterialKind::Hardwood))),
+        None
+    );
+    let tool = power::Law::of(Some(Material {
+        grade: Some(Grade::ToolAnnealed),
+        ..Material::of(MaterialKind::Steel)
+    }))
+    .unwrap();
+    assert_eq!((tool.kc1, tool.mc), (2450.0, 0.23));
+}
+
+/// A tool bends as a cantilever: one rod `F L³ / (3 E I)`, `I = π d⁴ / 64`;
+/// its fluted part thinner than its shank, each stretch as its own rod.
+///
+/// A 6 mm carbide tool 20 mm out, all of it fluted, taken as a rod 4.2 mm
+/// across: `I = π · 4.2⁴ / 64 = 15.27` mm⁴, and 100 N at its tip bends it
+/// `100 · 20³ / (3 · 600 000 · 15.27) = 0.0291` mm; HSS, 207 000 N/mm²,
+/// 0.0843 mm, 2.9 times as far. The worked case's 421 N on the same tool
+/// 18 mm out, its flutes 12 mm (as one that does not say is taken: two
+/// diameters) and a 6 mm shank above: `421 / 1 800 000 · (12³ / 15.27 +
+/// (18³ − 12³) / 63.62) = 2.34·10⁻⁴ · (113.1 + 64.5) = 0.0416` mm, more
+/// than the 0.025 mm a roughing pass is held to.
+#[test]
+fn a_tool_bends_as_a_cantilever() {
+    use crate::job::ToolSpec;
+    let rod = power::Beam::of(&ToolSpec {
+        stickout: Some(20.0),
+        flute_length: Some(25.0),
+        material: Some(ToolMaterial::Carbide),
+        ..ToolSpec::default()
+    });
+    assert_eq!((rod.stickout, rod.fluted, rod.shank), (20.0, 20.0, 6.0));
+    assert!((rod.core - 4.2).abs() < 1e-12);
+    assert!(!rod.stickout_assumed && !rod.material_assumed);
+    let i = PI * 4.2_f64.powi(4) / 64.0;
+    assert!((i - 15.2745).abs() < 1e-4);
+    let by_hand = 100.0 * 20.0_f64.powi(3) / (3.0 * 600_000.0 * i);
+    assert!((rod.bend(100.0) - by_hand).abs() < 1e-12 && (by_hand - 0.0291).abs() < 1e-4);
+    let hss = power::Beam {
+        material: ToolMaterial::Hss,
+        ..rod
+    };
+    assert!((hss.bend(100.0) - 0.0843).abs() < 1e-4);
+    assert!((hss.bend(100.0) / rod.bend(100.0) - 600.0 / 207.0).abs() < 1e-9);
+    // Twice as far out, eight times the bend.
+    let longer = power::Beam {
+        stickout: 40.0,
+        fluted: 40.0,
+        ..rod
+    };
+    assert!((longer.bend(100.0) / rod.bend(100.0) - 8.0).abs() < 1e-9);
+    // A tool that says nothing: its flutes two diameters, out three, carbide,
+    // each said to be taken.
+    let unsaid = power::Beam::of(&ToolSpec::default());
+    assert_eq!((unsaid.stickout, unsaid.fluted), (18.0, 12.0));
+    assert!(unsaid.stickout_assumed && unsaid.material_assumed);
+    assert_eq!(unsaid.material, ToolMaterial::Carbide);
+    let bend = unsaid.bend(421.17);
+    assert!((bend - 0.04157).abs() < 1e-4, "{bend}");
+    assert!(bend > power::bend_limit(true, 0.01));
+    assert_eq!(power::bend_limit(true, 0.01), power::ROUGHING_BEND);
+    assert_eq!(power::bend_limit(false, 0.01), 0.01);
+}
+
+/// What a side cut asks, read from the material, is the hand figure at the
+/// width and depth read: the 3/8 in two-flute tool's side 1.778 mm wide,
+/// 3 mm deep, at 1000 mm/min and 8000 rev/min in mild steel, `fz =
+/// 0.0625` mm; its arc `acos(1 − 2 · 1.778 / 9.525) = acos 0.6267 = 51.2°`,
+/// 0.894 rad, its mean chip `0.0625 · (1 − 0.6267) / 0.894 = 0.0261` mm,
+/// `kc = 1600 · 0.0261^−0.23 = 3700` N/mm², and `1.778 · 3 · 1000 · 3700 /
+/// 6·10⁷ = 0.329` kW, 0.393 N·m, to within what a cell's width moves the
+/// width read.
+#[test]
+fn a_side_cuts_power_is_read_from_the_material() {
+    use crate::job::ToolSpec;
+    let (path, met, _) = along_a_side_cut(1000.0);
+    let law = power::Law::of(Some(Material::of(MaterialKind::Steel))).unwrap();
+    let beam = power::Beam::of(&ToolSpec {
+        diameter: 2.0 * R,
+        ..ToolSpec::default()
+    });
+    let asked = power::Power::of(&path, &met, 8000, None, (law, beam)).unwrap();
+    let fz = 1000.0 / (8000.0 * 2.0);
+    let arc = (1.0 - 2.0 * 1.778 / (2.0 * R)).acos();
+    let by_hand = power::power(1.778, 3.0, 1000.0, law.kc(power::mean_chip(fz, arc)));
+    assert!((by_hand - 0.329).abs() < 0.001, "{by_hand}");
+    let most = asked.most.unwrap().value;
+    assert!(
+        (most / by_hand - 1.0).abs() < 0.1,
+        "{most} against {by_hand}"
+    );
+    let typical = asked.typical().unwrap();
+    assert!(
+        typical <= most * 1.01 && typical > 0.8 * by_hand,
+        "{typical}"
+    );
+    assert!((asked.most_torque().unwrap() - power::torque(most, 8000.0)).abs() < 1e-12);
+    // All of its time in material is worked out, and none of it over twice
+    // the most; all of it over half the hand figure.
+    assert!(asked.seconds > 0.0 && asked.unworked == 0.0);
+    assert_eq!(asked.seconds_over(2.0 * most), 0.0);
+    assert!(asked.seconds_over(0.5 * by_hand) > 0.9 * asked.seconds);
+    // It bends the tool as the force at its edge bends the beam.
+    let bend = asked.most_bend.unwrap().value;
+    let force = power::force(power::torque(most, 8000.0), 2.0 * R);
+    assert!((bend - beam.bend(force)).abs() < 1e-12);
+    assert!(asked.seconds_bent_over(0.5 * bend) > 0.9 * asked.seconds);
+    assert_eq!(asked.moves().len(), path.len());
+    // No flutes said, no power worked out; nor with no spindle.
+    let mut unsaid = met.clone();
+    unsaid.flutes = None;
+    assert_eq!(
+        power::Power::of(&path, &unsaid, 8000, None, (law, beam)),
+        Err(Unknown::Flutes)
+    );
+    assert_eq!(
+        power::Power::of(&path, &met, 0, None, (law, beam)),
+        Err(Unknown::Spindle)
+    );
+}
+
+/// A flat tool plunging straight down into a block cuts with its whole end:
+/// `π D² / 4 · vf · kc(fz) / 6·10⁷`, and nothing pushes it sideways. At 300
+/// mm/min and 8000 rev/min on two flutes, `fz = 0.01875` mm, `kc = 1600 ·
+/// 0.01875^−0.23 = 3993` N/mm², and the 9.525 mm tool's end, 71.26 mm², asks
+/// `71.26 · 300 · 3993 / 6·10⁷ = 1.42` kW.
+#[test]
+fn a_plunge_asks_its_whole_end() {
+    use crate::job::ToolSpec;
+    let mut path = Toolpath::new();
+    path.rapid_to(dvec3(0.0, 0.0, 1.0)).unwrap();
+    path.feed_to(dvec3(0.0, 0.0, -3.0), MoveRole::Plunge, 300.0)
+        .unwrap();
+    let (met, _) = swept(stock(0.132, |_| 0.0), &path, 1);
+    let law = power::Law::of(Some(Material::of(MaterialKind::Steel))).unwrap();
+    let beam = power::Beam::of(&ToolSpec {
+        diameter: 2.0 * R,
+        ..ToolSpec::default()
+    });
+    let asked = power::Power::of(&path, &met, 8000, None, (law, beam)).unwrap();
+    let by_hand = PI * R * R * 300.0 * law.kc(300.0 / 16000.0) / 60.0e6;
+    assert!((by_hand - 1.423).abs() < 0.001, "{by_hand}");
+    let most = asked.most.unwrap().value;
+    assert!((most - by_hand).abs() < 1e-9, "{most} against {by_hand}");
+    assert_eq!(asked.most_bend, None);
+    assert!(asked.seconds > 0.0 && asked.unworked == 0.0);
+}
+
+/// The first mill's maker's heaviest roughing of mild steel with a 1/4 in
+/// four-flute tool, 0.76 mm wide, 3.8 mm deep, 1270 mm/min at 8000 rev/min
+/// (decision 0083), is well inside what its spindle has and what camcraft
+/// holds a roughing tool's bend to: `fz = 0.0397` mm, its arc 40.5°, the
+/// mean chip 0.0134 mm, kc 4311 N/mm², 0.26 kW, 0.31 N·m against the 3.0
+/// N·m its spindle has at 8000 rev/min, and, the tool three diameters out,
+/// its flutes two, a bend of 0.009 mm.
+#[test]
+fn the_mills_own_chart_is_inside_the_limits() {
+    use crate::job::{Machine, ToolSpec};
+    let law = power::Law::of(Some(Material::of(MaterialKind::Steel))).unwrap();
+    let d: f64 = 6.35;
+    let fz = 1270.0 / (4.0 * 8000.0);
+    let arc = (1.0 - 2.0 * 0.76 / d).acos();
+    let p = power::power(0.76, 3.8, 1270.0, law.kc(power::mean_chip(fz, arc)));
+    assert!((p - 0.2635).abs() < 0.0005, "{p}");
+    let m = power::torque(p, 8000.0);
+    let mill = Machine {
+        max_rpm: Some(8000),
+        power: Some(2.5),
+        rated_rpm: Some(5030),
+        ..Machine::default()
+    };
+    let has = mill.torque_at(8000.0).unwrap();
+    assert!((has - 2.98).abs() < 0.01 && m < 0.11 * has, "{m} of {has}");
+    let bend = power::Beam::of(&ToolSpec {
+        diameter: d,
+        ..ToolSpec::default()
+    })
+    .bend(power::force(m, d));
+    assert!((bend - 0.0092).abs() < 0.0002, "{bend}");
+    assert!(bend < power::ROUGHING_BEND);
 }

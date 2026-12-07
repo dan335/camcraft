@@ -62,6 +62,21 @@ fn profiles() -> Vec<(String, Profile)> {
         variant("changing by M6", &|v| v.tool_change = ToolChangeStyle::M6);
         variant("with a length offset", &|v| v.length_offset = true);
         variant("without a length offset", &|v| v.length_offset = false);
+        variant("with helices straightened", &|v| v.helical_arcs = false);
+        variant("with helices as arcs", &|v| v.helical_arcs = true);
+        variant("changing no tool", &|v| {
+            v.tool_change = ToolChangeStyle::None
+        });
+        variant("ending at the file's end", &|v| {
+            v.ends_at_file_end = true;
+            v.footer.retain(|l| l != "M30");
+        });
+        variant("ending with M30", &|v| {
+            v.ends_at_file_end = false;
+            if !v.footer.iter().any(|l| l == "M30") {
+                v.footer.push("M30".into());
+            }
+        });
     }
     out
 }
@@ -287,6 +302,30 @@ fn faults_are_caught() {
         ),
         // No end at all.
         ("masso", Mm, "N155 M30\n", "", "no end"),
+        // For a control with no tool change and no end word: a tool selected
+        // and changed, an end word it does not take, and the file ending with
+        // the spindle on.
+        (
+            "cutcontrol",
+            Mm,
+            "(fit tool 3",
+            "T3 M6\n(fit tool 3",
+            "changes a tool on a control that has no tool change",
+        ),
+        (
+            "cutcontrol",
+            Mm,
+            "G53 G0 Z0\nM9\n",
+            "G53 G0 Z0\nM9\nM30\n",
+            "does not take",
+        ),
+        (
+            "cutcontrol",
+            Mm,
+            "M5\nG53 G0 Z0\nM9\n",
+            "G53 G0 Z0\nM9\n",
+            "ends with the spindle on, at the end of the file",
+        ),
         // Something the reader does not know.
         (
             "grbl",
@@ -627,7 +666,9 @@ fn check_one(text: &str, ops: &[(Toolpath, ProgramSpec)], profile: &Profile) -> 
 /// One program of several operations, other tools and the same, reads back to
 /// each of them, for every profile set every way, in both units: but for a
 /// profile with no safe retract, which has nothing to take the tool clear
-/// between two operations, and is refused for it.
+/// between two operations, and is refused for it; and for a profile with no
+/// tool change, where the second tool is never put in, and only the
+/// operations of one tool read back.
 #[test]
 fn one_program_of_several_reads_back_to_each() {
     for (name, profile) in profiles() {
@@ -635,7 +676,21 @@ fn one_program_of_several_reads_back_to_each() {
             let ops = several(units);
             let text = one(&ops, &profile);
             let read = check_one(&text, &ops, &profile);
-            if profile.safe_retract.is_empty() {
+            if profile.tool_change == ToolChangeStyle::None {
+                let Err(p) = read else {
+                    panic!("one program of two tools for {name} read back:\n{text}");
+                };
+                assert!(p.contains("before tool 5 is in"), "{name}: {p}\n{text}");
+                // The four of tool 5 alone.
+                let same = &ops[1..5];
+                let text = one(same, &profile);
+                let read = check_one(&text, same, &profile);
+                assert_eq!(
+                    read.is_ok(),
+                    !profile.safe_retract.is_empty(),
+                    "one program of one tool for {name} in {units:?}: {read:?}\n{text}"
+                );
+            } else if profile.safe_retract.is_empty() {
                 let Err(p) = read else {
                     panic!("one program for {name} with no safe retract read back:\n{text}");
                 };

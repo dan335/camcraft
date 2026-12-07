@@ -7,9 +7,47 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Boundary, Compensation, Depths, Heights, Linking, MachiningBoundary, Outline, Passes, Preset,
-    ProfileSide, Selection, StrategySpec, Surfaces, ToolKind, ToolSpec, is_default, is_yes, yes,
+    Boundary, Compensation, Depths, Entry, Heights, Job, Linking, MachiningBoundary, Outline,
+    Passes, Preset, ProfileSide, Selection, StockToLeave, StrategySpec, Surfaces, ToolKind,
+    ToolSpec, is_default, is_yes, yes,
 };
+use crate::load::metal::Metal;
+
+/// What a new operation's roughing leaves on the part each way, in
+/// millimetres, in a metal ([`Operation::fit_metal`]): a finishing pass in
+/// metal takes a few tenths ([decision 0083]).
+///
+/// [decision 0083]: ../../../../docs/decisions/0083-metals.md
+pub const METAL_STOCK_TO_LEAVE: f64 = 0.2;
+
+/// What a new operation is made for beyond its tool: the metal its setup's
+/// stock is, and whether the machine it is first written for roughs
+/// conventional ([`Operation::fresh_for`]). Made for nothing, it starts as
+/// in wood.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct MadeFor {
+    /// The metal its setup's stock is, where it is one.
+    pub metal: Option<&'static Metal>,
+    /// Whether the machine roughs conventional ([`Machine::rough_conventional`](super::Machine::rough_conventional)).
+    pub rough_conventional: bool,
+}
+
+impl MadeFor {
+    /// What a new operation in setup `index` of `job` is made for: the
+    /// metal of the setup's first stock, where it is one, and the
+    /// machine of the first NC program that writes the setup
+    /// ([`Job::first_machine`]).
+    pub fn of(job: &Job, index: usize) -> Self {
+        let metal = job.setups.get(index).and_then(|s| job.metal_of(s));
+        let rough_conventional = job
+            .machine(job.first_machine(index))
+            .is_some_and(|m| m.rough_conventional);
+        Self {
+            metal,
+            rough_conventional,
+        }
+    }
+}
 
 /// One operation.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
@@ -266,12 +304,27 @@ impl Operation {
     pub fn fresh(
         name: impl Into<String>,
         strategy: StrategySpec,
+        tool: (Option<String>, Option<&ToolSpec>, Option<&Preset>),
+    ) -> Self {
+        Self::fresh_for(name, strategy, tool, MadeFor::default())
+    }
+
+    /// The same, made for what `made_for` says: in a metal, fitted to it
+    /// ([`Operation::fit_metal`]) before the preset's values are copied in,
+    /// so that a preset's own stock to leave still wins.
+    pub fn fresh_for(
+        name: impl Into<String>,
+        strategy: StrategySpec,
         (tool, spec, preset): (Option<String>, Option<&ToolSpec>, Option<&Preset>),
+        made_for: MadeFor,
     ) -> Self {
         let mut op = Self {
             tool,
             ..Self::new(name, strategy)
         };
+        if let Some(metal) = made_for.metal {
+            op.fit_metal(metal, made_for.rough_conventional);
+        }
         if let Some(p) = preset {
             op.apply_preset(p);
         }
@@ -281,6 +334,35 @@ impl Operation {
         }
         op.fit_channel(spec);
         op
+    }
+
+    /// What a new operation starts with in `metal` ([decision 0083]),
+    /// written into it so that the file says it, whatever its stock: into
+    /// material down a helix where its strategy offers one, else along a
+    /// ramp where it offers that, at no steeper than the metal's ramp
+    /// angle; roughing, [`METAL_STOCK_TO_LEAVE`] left each way; and, on a
+    /// machine that roughs conventional (`rough_conventional`), what it
+    /// clears cut conventional ([`StrategySpec::cut_conventional`]). Tabs
+    /// are off in every new operation already.
+    ///
+    /// [decision 0083]: ../../../../docs/decisions/0083-metals.md
+    pub fn fit_metal(&mut self, metal: &Metal, rough_conventional: bool) {
+        let uses = self.strategy.uses();
+        self.linking.entry = [Entry::Helix, Entry::Ramp]
+            .into_iter()
+            .find(|e| uses.entries.contains(e))
+            .or(self.linking.entry);
+        self.linking.ramp_angle = self.linking.ramp_angle.min(metal.ramp);
+        let leave = &mut self.passes.stock_to_leave;
+        if leave.radial > 0.0 || leave.axial > 0.0 {
+            *leave = StockToLeave {
+                radial: METAL_STOCK_TO_LEAVE,
+                axial: METAL_STOCK_TO_LEAVE,
+            };
+        }
+        if rough_conventional && uses.clears {
+            self.strategy.cut_conventional();
+        }
     }
 
     /// Room for `tool` round the part, as the Geometry tab gives it: a 3D

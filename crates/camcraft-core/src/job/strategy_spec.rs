@@ -884,6 +884,24 @@ impl StrategySpec {
         self.direction() == Some(CutDirection::Conventional)
     }
 
+    /// Set to cut conventional, as a machine that roughs conventional asks
+    /// of what clears ([`Operation::fit_metal`](super::Operation::fit_metal)):
+    /// adaptive clearing, 2D or 3D, and a pocket, 2D or 3D, every pass
+    /// conventional; facing every pass conventional, not back and forth.
+    /// Any other strategy is left as it is.
+    pub fn cut_conventional(&mut self) {
+        match self {
+            StrategySpec::Adaptive { direction, .. }
+            | StrategySpec::Adaptive2d { direction, .. } => {
+                *direction = CutDirection::Conventional;
+            }
+            StrategySpec::Pocket { conventional }
+            | StrategySpec::PocketClearing { conventional, .. } => *conventional = true,
+            StrategySpec::Face { direction, .. } => *direction = FaceDirection::Conventional,
+            _ => {}
+        }
+    }
+
     /// Whether every pass cuts the same way, climbing or conventional, so the
     /// material is on the same side of each: not where they cut both ways, or
     /// where which way is not a setting.

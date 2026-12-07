@@ -1,13 +1,17 @@
 //! What a stock is made of: the kind of material, the wood where it is one,
-//! and which way its grain runs ([decision 0061]).
+//! which way its grain runs ([decision 0061]), and a steel's grade
+//! ([decision 0083]).
 //!
 //! The kind alone is enough for the chip reading: it chooses the window of
 //! chips a bit wants ([`crate::load::Window`]). A species, or a density
 //! typed in, gives the density the force and power of a cut follow
 //! ([`crate::load::cutting_figure`]); a grain direction lets a run flag walls
-//! cut against the grain. Nothing here changes a path or a program.
+//! cut against the grain. A metal takes none of those, and a steel may say
+//! its grade, which picks its figures ([`crate::load::metal`]). Nothing here
+//! changes a path or a program.
 //!
 //! [decision 0061]: ../../../../docs/decisions/0061-what-the-stock-is-made-of.md
+//! [decision 0083]: ../../../../docs/decisions/0083-metals.md
 
 use glam::DVec2;
 use serde::{Deserialize, Serialize};
@@ -31,6 +35,10 @@ pub struct Material {
     /// Which way its grain runs, in the stock's XY.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grain: Option<Grain>,
+    /// A steel's grade, from a short list: a steel that does not say is
+    /// taken to be mild, and what reads it says so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grade: Option<Grade>,
 }
 
 impl Material {
@@ -41,6 +49,7 @@ impl Material {
             species: None,
             density: None,
             grain: None,
+            grade: None,
         }
     }
 
@@ -49,10 +58,66 @@ impl Material {
     pub fn density(&self) -> Option<f64> {
         self.density.or_else(|| self.species.map(Species::density))
     }
+
+    /// Its grade as it is taken: the one it gives, or for a steel that gives
+    /// none, mild; none for a kind that has no grades.
+    pub fn grade_taken(&self) -> Option<Grade> {
+        self.grade.or_else(|| self.kind.unsaid_grade())
+    }
+
+    /// Its name, as a person says it: the kind, or for a steel its grade's
+    /// name, as it is taken (`"mild steel"` for a steel that does not say).
+    pub fn name(&self) -> &'static str {
+        named(self.kind, self.grade_taken())
+    }
 }
 
-/// The kinds of material a stock may be: each chooses a bit maker's chip
-/// window, where one is published ([`crate::load::Window::for_bit`]).
+/// The name of `kind` of `grade`, as a person says it: a steel by its grade,
+/// any other by its kind.
+pub fn named(kind: MaterialKind, grade: Option<Grade>) -> &'static str {
+    match grade {
+        Some(g) if g.kind() == kind => g.material_name(),
+        _ => kind.name(),
+    }
+}
+
+/// The families of material a list offers its kinds in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Family {
+    /// Solid wood.
+    Wood,
+    /// Boards made of wood.
+    Board,
+    /// Plastics.
+    Plastic,
+    /// Metals.
+    Metal,
+}
+
+impl Family {
+    /// Every family, in the order a list offers them.
+    pub const ALL: [Family; 4] = [Family::Wood, Family::Board, Family::Plastic, Family::Metal];
+
+    /// Its name, as a list's heading says it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Family::Wood => "Wood",
+            Family::Board => "Boards",
+            Family::Plastic => "Plastics",
+            Family::Metal => "Metals",
+        }
+    }
+
+    /// Its kinds, in the order a list offers them.
+    pub fn kinds(self) -> impl Iterator<Item = MaterialKind> {
+        MaterialKind::ALL
+            .into_iter()
+            .filter(move |k| k.family() == self)
+    }
+}
+
+/// The kinds of material a stock may be: each chooses a chart of the chips a
+/// tool wants, where one is published ([`crate::load::Window::for_bit`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum MaterialKind {
@@ -70,17 +135,28 @@ pub enum MaterialKind {
     /// Soft plastics: HDPE, UHMW and the like. No chart for them was found
     /// on the same footing as the rest, so their chips are not measured.
     SoftPlastic,
+    /// Steel, of a grade from a short list ([`Grade`]); mild where it does
+    /// not say.
+    Steel,
+    /// Wrought aluminium: plate and bar, not castings.
+    Aluminium,
+    /// Brass. No chart of the chips a tool wants in it was found, so its
+    /// chips are not measured.
+    Brass,
 }
 
 impl MaterialKind {
     /// Every kind, in the order a list offers them.
-    pub const ALL: [MaterialKind; 6] = [
+    pub const ALL: [MaterialKind; 9] = [
         MaterialKind::Softwood,
         MaterialKind::Hardwood,
         MaterialKind::Plywood,
         MaterialKind::Mdf,
         MaterialKind::HardPlastic,
         MaterialKind::SoftPlastic,
+        MaterialKind::Steel,
+        MaterialKind::Aluminium,
+        MaterialKind::Brass,
     ];
 
     /// Its name, as a person says it.
@@ -92,17 +168,99 @@ impl MaterialKind {
             MaterialKind::Mdf => "MDF",
             MaterialKind::HardPlastic => "hard plastic",
             MaterialKind::SoftPlastic => "soft plastic",
+            MaterialKind::Steel => "steel",
+            MaterialKind::Aluminium => "aluminium",
+            MaterialKind::Brass => "brass",
+        }
+    }
+
+    /// The family a list offers it in.
+    pub fn family(self) -> Family {
+        match self {
+            MaterialKind::Softwood | MaterialKind::Hardwood => Family::Wood,
+            MaterialKind::Plywood | MaterialKind::Mdf => Family::Board,
+            MaterialKind::HardPlastic | MaterialKind::SoftPlastic => Family::Plastic,
+            MaterialKind::Steel | MaterialKind::Aluminium | MaterialKind::Brass => Family::Metal,
         }
     }
 
     /// Whether it is solid wood, whose species may be given.
     pub fn is_wood(self) -> bool {
-        matches!(self, MaterialKind::Softwood | MaterialKind::Hardwood)
+        self.family() == Family::Wood
+    }
+
+    /// Whether it is a metal: it takes no species, density or grain, and its
+    /// chips are held to its own figures ([`crate::load::metal`]).
+    pub fn is_metal(self) -> bool {
+        self.family() == Family::Metal
     }
 
     /// The species of its kind, in the order a list offers them.
     pub fn species(self) -> impl Iterator<Item = Species> {
         Species::ALL.into_iter().filter(move |s| s.kind() == self)
+    }
+
+    /// The grades of its kind, in the order a list offers them: none for a
+    /// kind that has no grades.
+    pub fn grades(self) -> impl Iterator<Item = Grade> {
+        Grade::ALL.into_iter().filter(move |g| g.kind() == self)
+    }
+
+    /// The grade a stock of this kind that does not say is taken to be: mild
+    /// for a steel, none for a kind that has no grades.
+    pub fn unsaid_grade(self) -> Option<Grade> {
+        (self == MaterialKind::Steel).then_some(Grade::Mild)
+    }
+}
+
+/// A steel's grade, as a person who bought it knows it: no hardness to
+/// measure. Each picks its own figures ([`crate::load::metal`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Grade {
+    /// Mild steel: low-carbon, under about 0.25% carbon, free-machining with
+    /// it. What a steel that does not say is taken to be.
+    Mild,
+    /// Medium-carbon and low-alloy steel, annealed: as bought, soft.
+    AlloyAnnealed,
+    /// Low-alloy steel bought pre-hardened, about 28 to 32 HRC.
+    AlloyPreHardened,
+    /// Tool steel, annealed: as bought, before it is hardened.
+    ToolAnnealed,
+}
+
+impl Grade {
+    /// Every grade, in the order a list offers them.
+    pub const ALL: [Grade; 4] = [
+        Grade::Mild,
+        Grade::AlloyAnnealed,
+        Grade::AlloyPreHardened,
+        Grade::ToolAnnealed,
+    ];
+
+    /// The kind it is a grade of.
+    pub fn kind(self) -> MaterialKind {
+        MaterialKind::Steel
+    }
+
+    /// Its name, as a list offers it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Grade::Mild => "mild",
+            Grade::AlloyAnnealed => "alloy, annealed",
+            Grade::AlloyPreHardened => "alloy, pre-hardened",
+            Grade::ToolAnnealed => "tool steel, annealed",
+        }
+    }
+
+    /// The material's name, as a person says it: "mild steel".
+    pub fn material_name(self) -> &'static str {
+        match self {
+            Grade::Mild => "mild steel",
+            Grade::AlloyAnnealed => "annealed alloy steel",
+            Grade::AlloyPreHardened => "pre-hardened alloy steel",
+            Grade::ToolAnnealed => "annealed tool steel",
+        }
     }
 }
 

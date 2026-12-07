@@ -186,7 +186,8 @@ impl Finding {
 /// `job`, generated for `machine`, by name, where it was for one;
 /// `operations` are what the run made, with what was `worked` out of each, one
 /// for each in order ([`Worked::all`]); `verify` is the simulator's verdict on
-/// the material, with the places it found left over the part; `model_warnings`
+/// the material, with the places it found left over the part, judged by
+/// `verify_budget` below it and `leftover_limit` above it; `model_warnings`
 /// are the models' own, reported as they are.
 #[allow(clippy::too_many_arguments)]
 pub fn check(
@@ -196,12 +197,12 @@ pub fn check(
     (prepared, bodies, arrangement): (&Prepared, &Bodies<'_>, &Arrangement),
     (operations, worked): (&[OperationResult], &[Worked]),
     verify: (&VerifyReport, &[LeftoverPlace]),
-    verify_budget: f64,
+    (verify_budget, leftover_limit): (f64, f64),
     model_warnings: &[String],
 ) -> Checks {
     debug_assert_eq!(operations.len(), worked.len(), "one worked out for each");
     let mut groups = Vec::with_capacity(operations.len() + 1);
-    let mut findings = setup_findings(verify, verify_budget, model_warnings);
+    let mut findings = setup_findings(verify, (verify_budget, leftover_limit), model_warnings);
     if let Some(s) = job.setups.get(setup) {
         findings.extend(sheet_findings(job, s, arrangement));
     }
@@ -222,6 +223,11 @@ pub fn check(
     // The machine, where the job says how it moves: CC236 and CC237, and the
     // speeds the chips are worked out at.
     let resolution = crate::sense::resolution_of(job, setup, machine);
+    // The machine as it is, whether or not it says how it moves: CC118,
+    // CC119 and CC250, where it says what its spindle does.
+    let spindle = machine.and_then(|name| Some((name, job.machines.get(name)?)));
+    // The metal the setup's stock is, where it is one: CC254.
+    let metal = job.setups.get(setup).and_then(|s| job.metal_of(s));
     let machine = crate::timing::motion_of(job, machine).map(|(name, _)| name);
     // Only what has paths: an operation left out of the run has nothing to check.
     let per_op: Vec<Group> = operations
@@ -253,10 +259,30 @@ pub fn check(
             if let (Some(name), Some(planned)) = (machine, &worked.planned) {
                 findings.extend(crate::timing::findings(name, planned));
             }
+            if let Some((name, def)) = spindle {
+                findings.extend(crate::spindle::findings(name, def, op));
+            }
+            // CC120, where its tool says it does not cut at its centre, and
+            // CC254, in a metal.
+            if let Some((spec, tool)) = spec.and_then(|s| Some((s, job.tool_for(s)?))) {
+                findings.extend(crate::plunge::finding(spec, tool, op, job.tolerance));
+                if let Some(metal) = metal {
+                    findings.extend(crate::coolant::finding(metal, tool, op.coolant));
+                }
+            }
             // The chips: CC238 where it clears material, CC239, and CC240
             // where the stock gives a grain.
             let clears = spec.is_some_and(|s| s.strategy.uses().clears);
             findings.extend(crate::chips::findings(op, worked, machine, clears));
+            // What cutting a metal asks of the spindle and the tool: CC251 to
+            // CC253.
+            findings.extend(crate::power::findings(
+                job,
+                spec,
+                op,
+                worked,
+                (machine, spindle),
+            ));
             // Whether the path makes sense: CC241 to CC246; a lift that went
             // over a fixture, its tool held as the moves between cuts are
             // planned, all of each clearance kept, not one that could have
@@ -427,16 +453,24 @@ fn finding(level: Level, code: &'static str, message: String, detail: String) ->
     }
 }
 
+/// `mm` as a check says a length it was given: to the hundredth, without the
+/// zeros that end it (`1`, `0.1`, `0.16`).
+fn millimetres(mm: f64) -> String {
+    let text = format!("{mm:.2}");
+    text.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
 /// How many places CC206 says where they are, the largest.
 const PLACES_SAID: usize = 4;
 
-/// CC206: material the setup leaves more than 1 mm above the part, whoever
-/// left it and why, as the simulator finds it: how much and how tall, and,
+/// CC206: material the setup leaves more than `limit` above the part (1 mm,
+/// or in a metal a tenth of one or two simulation cells,
+/// [`camcraft_core::run::leftover_limit`]), whoever left it and why, as the simulator finds it: how much and how tall, and,
 /// place by place, the largest, each with how much, where and how tall, so a
 /// person can find it on the part. A note: a cutter cannot reach everywhere,
 /// a round one into a square corner among them, and an operation may be told
 /// to leave material, as a facing held back from a side.
-fn leftover(verify: &VerifyReport, places: &[LeftoverPlace]) -> Option<Finding> {
+fn leftover(verify: &VerifyReport, places: &[LeftoverPlace], limit: f64) -> Option<Finding> {
     if verify.leftover == 0 {
         return None;
     }
@@ -458,8 +492,9 @@ fn leftover(verify: &VerifyReport, places: &[LeftoverPlace]) -> Option<Finding> 
         Level::Note,
         "CC206",
         format!(
-            "material left more than 1 mm above the part in {} place(s), {area:.1} mm² in all, \
-             up to {:.2} mm",
+            "material left more than {} mm above the part in {} place(s), {area:.1} mm² in \
+             all, up to {:.2} mm",
+            millimetres(limit),
             places.len(),
             verify.tallest_leftover_mm
         ),
@@ -473,7 +508,7 @@ fn leftover(verify: &VerifyReport, places: &[LeftoverPlace]) -> Option<Finding> 
 
 fn setup_findings(
     (verify, places): (&VerifyReport, &[LeftoverPlace]),
-    budget: f64,
+    (budget, limit): (f64, f64),
     model_warnings: &[String],
 ) -> Vec<Finding> {
     let mut out = Vec::new();
@@ -498,7 +533,7 @@ fn setup_findings(
             format!("deepest {:.3} mm", verify.deepest_gouge_mm),
         )
     });
-    out.extend(leftover(verify, places));
+    out.extend(leftover(verify, places, limit));
     for w in model_warnings {
         out.push(finding(Level::Warn, "CC299", w.clone(), String::new()));
     }
@@ -1956,6 +1991,31 @@ mod tests {
 
     fn failed(checks: &Checks) -> Vec<&'static str> {
         checks.failures().map(|(_, f)| f.code).collect()
+    }
+
+    /// CC206 says the limit it counted material left from: 1 mm in wood,
+    /// as it always said, and a metal's own.
+    #[test]
+    fn material_left_is_said_from_its_limit() {
+        let verify = VerifyReport {
+            leftover: 12,
+            tallest_leftover_mm: 0.4,
+            ..VerifyReport::default()
+        };
+        let places = [LeftoverPlace {
+            area_mm2: 3.0,
+            lo: glam::DVec2::new(1.0, 2.0),
+            hi: glam::DVec2::new(3.0, 4.0),
+            tallest_mm: 0.4,
+        }];
+        let said = |limit: f64| leftover(&verify, &places, limit).unwrap().message;
+        assert_eq!(
+            said(1.0),
+            "material left more than 1 mm above the part in 1 place(s), 3.0 mm² in all, up to \
+             0.40 mm"
+        );
+        assert!(said(0.1).starts_with("material left more than 0.1 mm above"));
+        assert!(said(0.16).starts_with("material left more than 0.16 mm above"));
     }
 
     /// A grain finish that refused fails its checks with the code for why,

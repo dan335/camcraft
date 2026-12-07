@@ -43,6 +43,10 @@ impl Job {
             Some(super::MachineFault::FastestFeed) => {
                 Err(JobError::BadFastestFeed(name.to_string()))
             }
+            Some(super::MachineFault::Spindle(fault)) => Err(JobError::BadSpindle {
+                machine: name.to_string(),
+                fault,
+            }),
             Some(super::MachineFault::Motion(fault)) => Err(JobError::BadMotion {
                 machine: name.to_string(),
                 fault,
@@ -306,7 +310,7 @@ impl Job {
         }
         self.check_starts(index)?;
         self.check_fixtures(index)?;
-        // Its chips are read against one material.
+        // Its chips are read against one material, of one grade.
         let mut stocks = setup.stocks.iter().filter_map(|s| self.stock(s));
         if let Some(first) = stocks.next()
             && let Some(other) = stocks.find(|s| s.material != first.material)
@@ -528,7 +532,8 @@ const DENSITY: (f64, f64) = (50.0, 2000.0);
 
 /// Check stock `stock`'s `material` says what can be, `field` naming each of
 /// its settings: a species of its own kind, or a density, not both, and a
-/// grain at an angle a number.
+/// grain at an angle a number; a metal none of those; a grade only of its
+/// own kind.
 fn check_material(
     stock: &str,
     material: &Material,
@@ -538,6 +543,30 @@ fn check_material(
         stock: stock.to_string(),
         why,
     };
+    if material.kind.is_metal() {
+        if material.species.is_some() {
+            return Err(bad_material(
+                "it is a metal and gives a wood's species: leave the species out",
+            ));
+        }
+        if material.density.is_some() {
+            return Err(bad_material(
+                "it is a metal and gives a density: leave it out, a metal's figures follow its kind and grade",
+            ));
+        }
+        if material.grain.is_some() {
+            return Err(bad_material(
+                "it is a metal and gives a grain: leave it out, a metal has none",
+            ));
+        }
+    }
+    if let Some(grade) = material.grade
+        && grade.kind() != material.kind
+    {
+        return Err(bad_material(
+            "its grade is not of its kind: only a steel has a grade; leave it out, or make it a steel",
+        ));
+    }
     if material.species.is_some() && material.density.is_some() {
         return Err(bad_material(
             "it gives a species and a density: give one, the species' density being known",

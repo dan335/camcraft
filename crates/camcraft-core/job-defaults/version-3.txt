@@ -1,6 +1,6 @@
 # The defaults of job format 3
 
-What a job file of format 3 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 309 keys in all may be left out.
+What a job file of format 3 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 318 keys in all may be left out.
 
 Written by `CAMCRAFT_RECORD_DEFAULTS=1 cargo test -p camcraft-core --lib job::defaults`, and held to the code by that test. Never edited by hand: see `crates/camcraft-core/src/job/migrate.rs`.
 
@@ -128,7 +128,7 @@ The file:
 
     kind = "hardwood"
 
-Its keys: kind, species, density, grain
+Its keys: kind, species, density, grain, grade
 
 Reads as:
 
@@ -137,6 +137,7 @@ Material {
     species: None,
     density: None,
     grain: None,
+    grade: None,
 }
 
 ## stock kind around-models
@@ -550,7 +551,7 @@ The file:
     kind = "flat"
     diameter = 6.0
 
-Its keys: id, kind, diameter, corner, angle, tip_diameter, pitch, number, rpm, comment, flutes, flute_length, shoulder_length, shank_diameter, overall_length, stickout, material, vendor, product, holder, spindle, coolant, presets
+Its keys: id, kind, diameter, corner, angle, tip_diameter, pitch, number, rpm, comment, flutes, flute_length, shoulder_length, shank_diameter, overall_length, stickout, material, centre_cutting, vendor, product, holder, spindle, coolant, presets
 
 Reads as:
 
@@ -572,6 +573,7 @@ ToolSpec {
     overall_length: None,
     stickout: None,
     material: None,
+    centre_cutting: None,
     vendor: None,
     product: None,
     holder: None,
@@ -661,7 +663,7 @@ The file:
 
     (nothing)
 
-Its keys: id, description, post, spindle, holders, nose, motion, fastest_feed
+Its keys: id, description, post, spindle, holders, nose, motion, fastest_feed, min_rpm, max_rpm, power, rated_rpm, reverses, coolant, rough_conventional
 
 Reads as:
 
@@ -674,6 +676,13 @@ Machine {
     nose: [],
     motion: None,
     fastest_feed: None,
+    min_rpm: None,
+    max_rpm: None,
+    power: None,
+    rated_rpm: None,
+    reverses: None,
+    coolant: None,
+    rough_conventional: false,
 }
 
 ## A machine's motion
@@ -1674,6 +1683,6 @@ Adaptive2d {
 - Direction: x, y
 - BoxOf: stock, model
 - Along: min, center, max
-- Files: per-operation, per-setup
+- Files: per-operation, per-setup, per-tool
 - Snap: vertex, circle-center, edge-middle
 - Axis: +x, -x, +y, -y, +z, -z
