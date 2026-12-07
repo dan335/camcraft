@@ -115,7 +115,11 @@ pub(crate) fn measure(job: &Job, ran: &Ran, op: &str) -> Measured {
     let (text, _) = program(made, wcs, &profile, op).unwrap();
     dump(job, op, &text);
     let posted = figures(&readback::read(&text).unwrap());
-    let verify = material.verify(&ran.result.part, ran.result.verify_budget, ran.result.leftover_limit);
+    let verify = material.verify(
+        &ran.result.part,
+        ran.result.verify_budget,
+        ran.result.leftover_limit,
+    );
     Measured {
         op: op.to_string(),
         figures: Recorded {

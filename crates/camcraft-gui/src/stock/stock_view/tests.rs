@@ -32,8 +32,14 @@ fn thresholds_sit_where_the_verifier_puts_them() {
 /// material is, not how far below the column's own height.
 #[test]
 fn beside_a_wall_the_floor_decides() {
-    assert_eq!(classify(0.0, Some((10.0, 0.0)), Judge::not_metal(0.45)), Class::OnPart);
-    assert_eq!(classify(-0.5, Some((10.0, 0.5)), Judge::not_metal(0.45)), Class::Gouge);
+    assert_eq!(
+        classify(0.0, Some((10.0, 0.0)), Judge::not_metal(0.45)),
+        Class::OnPart
+    );
+    assert_eq!(
+        classify(-0.5, Some((10.0, 0.5)), Judge::not_metal(0.45)),
+        Class::Gouge
+    );
 }
 
 #[test]

@@ -96,7 +96,9 @@ pub(crate) fn finding(
 /// found none; and where it offers neither, the material cleared first.
 fn what_to_change(op: &Operation) -> String {
     let offered = op.strategy.uses().entries;
-    let ramps = offered.iter().any(|e| matches!(e, Entry::Helix | Entry::Ramp));
+    let ramps = offered
+        .iter()
+        .any(|e| matches!(e, Entry::Helix | Entry::Ramp));
     let centre = "or cut with a tool that cuts at its centre";
     match op.entry() {
         Some(Entry::Plunge) if ramps => {

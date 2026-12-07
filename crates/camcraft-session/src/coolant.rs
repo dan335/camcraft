@@ -108,7 +108,10 @@ mod tests {
         assert!(noted(Steel, Some(Carbide), Off).is_none());
         assert!(noted(Steel, Some(Hss), Flood).is_none());
         let dry = noted(Aluminium, Some(Carbide), Off).unwrap();
-        assert!(dry.message.starts_with("its carbide tool asks for no coolant"));
+        assert!(
+            dry.message
+                .starts_with("its carbide tool asks for no coolant")
+        );
         assert!(dry.message.contains("it wants mist or flood"));
         assert!(noted(Aluminium, Some(Carbide), Mist).is_none());
         assert!(noted(Aluminium, Some(Hss), Mist).is_some());

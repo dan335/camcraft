@@ -114,16 +114,16 @@ impl PlungeWatch {
         // The cells within the core, by their indices along an axis, from
         // the nearest to the axis out: the one under it always, however
         // narrow the core.
-        let cells = |v: f64, o: f64, n: u32| -> std::ops::RangeInclusive<u32> {
+        let cells = |v: f64, o: f64, n: u32| -> std::ops::Range<u32> {
             let last = f64::from(n) - 1.0;
             let near = ((v - o) / pitch).round();
             let lo = ((v - self.core - o) / pitch).ceil().min(near).max(0.0);
             let hi = ((v + self.core - o) / pitch).floor().max(near).min(last);
             if n == 0 || hi < lo {
-                return 1..=0;
+                return 0..0;
             }
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let range = (lo as u32)..=(hi as u32);
+            let range = (lo as u32)..(hi as u32).saturating_add(1);
             range
         };
         let reach = self.core.max(pitch * std::f64::consts::FRAC_1_SQRT_2);

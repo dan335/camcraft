@@ -489,7 +489,11 @@ fn draw_material(
                     scene.budget,
                 );
                 let class = classify(highest, near, scene.budget, scene.leftover);
-                class_color(class, near.map_or(0.0, |(t, _)| highest - t), scene.leftover)
+                class_color(
+                    class,
+                    near.map_or(0.0, |(t, _)| highest - t),
+                    scene.leftover,
+                )
             };
             let slope = |a: Option<f64>, b: Option<f64>| {
                 let steep = 3.0 * pitch;
@@ -604,8 +608,7 @@ fn class_color(class: Class, above: f64, limit: f64) -> Rgb {
     match class {
         Class::Gouge => GOUGE,
         Class::Leftover => {
-            let t =
-                ((above - limit) / (LEFTOVER_SATURATES - limit)).clamp(0.0, 1.0);
+            let t = ((above - limit) / (LEFTOVER_SATURATES - limit)).clamp(0.0, 1.0);
             let mix = |a: u8, b: u8| {
                 // Between two bytes.
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]

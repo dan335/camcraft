@@ -22,10 +22,10 @@
 
 #[cfg(test)]
 mod build_name;
-mod coolant;
 pub mod checks;
 pub mod chips;
 pub mod compare;
+mod coolant;
 mod error;
 pub mod fingerprint;
 mod finish;

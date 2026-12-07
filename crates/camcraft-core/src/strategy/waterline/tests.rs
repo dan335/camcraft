@@ -150,7 +150,7 @@ fn finishing_passes_step_in_to_the_wall_at_each_level() {
         }
         out
     };
-    let levels = plain_report.levels as usize;
+    let levels = usize::try_from(plain_report.levels).unwrap();
     assert_eq!(cut.len(), 4 * levels, "{cut:?}");
     for (i, level) in cut.chunks(4).enumerate() {
         let z = level[0].0;
@@ -213,11 +213,12 @@ fn each_walls_finishing_passes_are_cut_together() {
         finished_waterline(&mut reach, &seat, &area, &params, Some(&finishing)).unwrap();
     // Which boss each pass goes round, in the order cut.
     let sides: Vec<bool> = passes(&path).iter().map(|p| p[0].x < 0.0).collect();
+    let levels = usize::try_from(report.levels).unwrap();
     assert_eq!(sides.len() as u64, report.passes);
-    assert_eq!(sides.len(), 4 * report.levels as usize, "{sides:?}");
+    assert_eq!(sides.len(), 4 * levels, "{sides:?}");
     let crossings = sides.windows(2).filter(|w| w[0] != w[1]).count();
     assert!(
-        crossings < 2 * report.levels as usize,
+        crossings < 2 * levels,
         "{crossings} crossings in {} levels: {sides:?}",
         report.levels
     );

@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use camcraft_core::job::{
-    Job, LengthUnit, Machine, MadeFor, ModelDef, Operation, Origin, OutputSetup, Setup, StockDef, StockSpec,
-    StrategySpec, ToolSpec,
+    Job, LengthUnit, Machine, MadeFor, ModelDef, Operation, Origin, OutputSetup, Setup, StockDef,
+    StockSpec, StrategySpec, ToolSpec,
 };
 use camcraft_geom::bvh::MeshBvh;
 use camcraft_session::fs::relative_path;

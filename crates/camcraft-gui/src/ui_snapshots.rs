@@ -3564,7 +3564,10 @@ impl HandStock {
     fn with_part(
         cc: &eframe::CreationContext<'_>,
         stock: &camcraft_sim::stock::Stock,
-        part: Option<(&camcraft_sim::stock::PartSurface, crate::stock::stock_view::Judge)>,
+        part: Option<(
+            &camcraft_sim::stock::PartSurface,
+            crate::stock::stock_view::Judge,
+        )>,
         beneath: Option<std::sync::Arc<crate::stock::beneath::BeneathImage>>,
     ) -> Self {
         use crate::stock::stock_view::{Judge, StockImage};
