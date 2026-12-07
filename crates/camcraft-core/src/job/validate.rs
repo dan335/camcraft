@@ -43,6 +43,10 @@ impl Job {
             Some(super::MachineFault::FastestFeed) => {
                 Err(JobError::BadFastestFeed(name.to_string()))
             }
+            Some(super::MachineFault::Spindle(fault)) => Err(JobError::BadSpindle {
+                machine: name.to_string(),
+                fault,
+            }),
             Some(super::MachineFault::Motion(fault)) => Err(JobError::BadMotion {
                 machine: name.to_string(),
                 fault,

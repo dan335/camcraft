@@ -1796,8 +1796,9 @@ no nose has only each tool's holder checked, nothing above it. The built-in
 machines are an 80 mm ER20 spindle (its nose from the GDK80's drawing), a
 4 HP ISO30 ATC spindle (its body from the 3D model its seller publishes of
 the AV40S, the parts of the body that are not round drawn as wide as they
-reach), and ISO20, ISO30 and BT30 ATC spindles with no nose, none having
-been read off a drawing; the built-in holders are the ER11 to ER32 nuts, the BT30 ER25 and
+reach), ISO20, ISO30 and BT30 ATC spindles with no nose, none having
+been read off a drawing, and three mills with no nose, which say what their
+spindles do ([What its spindle does](#what-its-spindle-does)); the built-in holders are the ER11 to ER32 nuts, the BT30 ER25 and
 ER32 holders, and ISO30 ER16 to ER32 holders, their 50 mm flange drawn from a
 maker's drawing. A spindle says nothing of the controller of the machine it
 is on, so each built-in machine posts `masso`, and a machine copied out of one
@@ -1901,7 +1902,9 @@ adaptive clearing fed from the cut goes at through air, and its thin cuts no
 faster (`feed_from_cut`, [decision 0070](decisions/0070-feed-from-the-cut.md));
 each axis's share of such a move is held to that axis's top speed too, so a
 move down goes no faster than Z does. A machine that is not rigid enough to
-move at its top speed and stop without a jolt lowers it.
+move at its top speed and stop without a jolt lowers it. It is read only
+where the machine says how it moves; the app edits it on the machine's
+*Motion* tab, under its motion.
 
 Given it, the run times every operation as the machine makes it, the way a
 motion controller's planner does: each move speeds up and slows down at the
@@ -1938,6 +1941,62 @@ The app's machining times are the machine's then too, with the time at the
 feeds asked in their hover. The app edits a machine's motion on its *Motion*
 tab in the machine library, which the job's copy follows
 ([app.md](app.md#machine-library)).
+
+### What its spindle does
+
+A machine may say what its spindle can do, each figure on its own, from its
+nameplate or its maker's sheet:
+
+```toml
+[machines."Langmuir MR-1"]
+spindle = "ER20"
+min_rpm = 0
+max_rpm = 8000
+power = 2.5
+rated_rpm = 5030
+reverses = false
+coolant = ["flood"]
+```
+
+- `min_rpm` and `max_rpm`, in rev/min: the slowest and the fastest the
+  spindle turns.
+- `power`, in kW, and `rated_rpm`, in rev/min, the speed from which the
+  spindle has all of it: its nameplate's rated speed. Below it the spindle's
+  torque stays what it is there and its power falls with the speed; above it
+  its power stays and its torque falls, `P · 30 000 / (π n)` N·m. Left out,
+  `rated_rpm` is `max_rpm`, as a router's spindle is rated at its top speed:
+  a 2.2 kW spindle rated at 24 000 rev/min has about 0.88 N·m at any speed
+  below it. The figures above, 2.5 kW from 5 030 rev/min, give the 4.7 N·m
+  at 500 rev/min and 3.0 N·m at 8 000 its maker publishes.
+- `reverses`: whether it turns counter-clockwise too.
+- `coolant`: the coolant the machine has, of the kinds a tool asks for
+  (`flood`, `mist`); `[]` says it has none.
+- `rough_conventional = true`: a machine whose screws have play, which
+  climbing pulls into the cutter by the play, so it should rough
+  conventional. It is kept with the machine; nothing reads it yet.
+
+Each is optional, and one left out is not checked: a machine written before
+these keys reads and is checked as before. Given, the checks hold every
+operation of a setup cut on the machine to them, whether or not the machine
+says how it moves: a spindle speed, the operation's or its tool's, outside
+`min_rpm` to `max_rpm` fails (CC118); a tool turning counter-clockwise on a
+spindle with `reverses = false` fails (CC119); a tool asking for coolant the
+machine does not have is noted (CC250). A speed the machine has, and a tool
+turning clockwise on a spindle that cannot reverse, pass CC118 and CC119.
+The power and torque are worked out (`Machine::power_at`, `torque_at`) but no
+check reads them yet. A spindle slower at its fastest than at its slowest, a
+power not above zero, or a rated speed of nought or above `max_rpm` is
+refused, as a nose segment of no length is.
+
+The built-in machines have the Langmuir MR-1, a small gantry mill for steel,
+with the figures above from its maker's brochure, and its top feed across,
+2 540 mm/min, as its `fastest_feed`: no acceleration is published for it, so
+it says nothing of how it moves (its Z's top feed, 1 016 mm/min, has nowhere
+to go without one). Two more are starting points, not machines: a
+*benchtop mill*, 80 to 5 000 rev/min, its screws with play
+(`rough_conventional`), and a *machining centre*, to 10 000 rev/min, its tools
+in holders. Each is to be given the machine's own figures. The app edits all
+of these on a machine's *Spindle* tab ([app.md](app.md#machine-library)).
 
 ### The chip each tooth takes
 
@@ -2116,6 +2175,8 @@ with.
 | CC115 | fail    | adaptive clearing ended a level on a bound on its work: not to be run |
 | CC116 | fail    | the setup starts from a setup that did not pass                  |
 | CC117 | fail    | the tool, its shank, holder or the spindle's nose comes within a fixture's clearance on some move, or the program starts or ends under the tallest fixture's clearance |
+| CC118 | fail    | an operation's spindle speed is outside the speeds the machine's spindle turns at |
+| CC119 | fail    | an operation's tool turns counter-clockwise on a spindle that cannot reverse |
 | CC201 | warn    | spans hit the refinement limit                                   |
 | CC202 | warn    | plunges that do not start above the surface                      |
 | CC203 | note    | spans stopped at a surface discontinuity                         |
@@ -2165,6 +2226,7 @@ with.
 | CC247 | note    | adaptive clearing fell back on a guard, cap or fallback that changed its path |
 | CC248 | note    | adaptive clearing left material the tool could reach, level by level, with where and why |
 | CC249 | note    | a setup's fixtures made an operation leave material: which went round, how much of its passes were left out within a clearance, which holes or features were not cut |
+| CC250 | note    | an operation's tool asks for coolant the machine does not have   |
 | CC299 | warn    | a warning from reading the model                                 |
 
 **CC206** is the setup's: what material stands more than 1 mm over the part
@@ -2205,6 +2267,19 @@ it, cavities not machined, or a bound on the level's work reached. The pieces
 it left no thicker than that stock, which the finish is asked to take off the
 part anyway, are told apart, how many and how much, and are not counted as
 left. Neither fails a job.
+
+**CC118**, **CC119** and **CC250** hold each operation to what the machine
+its setup is cut on says of its spindle
+([What its spindle does](#what-its-spindle-does)), and are only run where it
+says. CC118 fails a spindle speed, the operation's own or else its tool's,
+faster than `max_rpm` or slower than `min_rpm`: the machine cannot turn as
+the program asks, so it is not to be run; it says the speed asked and the
+speeds the machine turns at, to give the operation or its tool one of them.
+CC119 fails a tool that turns counter-clockwise on a spindle with
+`reverses = false`, and says to cut with a right-hand tool turning clockwise
+or on a machine that reverses. CC250 notes a tool asking for flood or mist
+coolant the machine does not have, and says what it has: the program still
+asks for it as written, and the tool cuts without it.
 
 **CC249** says, for each operation a setup's fixtures changed, what they
 made it leave ([decision 0080](decisions/0080-fixtures.md)): for each

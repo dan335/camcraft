@@ -132,6 +132,14 @@ pub enum JobError {
     /// A machine's fastest feed is not above zero.
     #[error("machine '{0}': its fastest feed must be above zero")]
     BadFastestFeed(String),
+    /// A machine's spindle has a figure no spindle can have.
+    #[error("machine '{machine}': {fault}")]
+    BadSpindle {
+        /// Which machine.
+        machine: String,
+        /// Which figure.
+        fault: super::SpindleFault,
+    },
     /// A machine's motion has a figure no machine can have.
     #[error("machine '{machine}': {fault}")]
     BadMotion {

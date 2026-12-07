@@ -53,6 +53,60 @@ fn the_library_saves_itself() {
     assert_eq!(again.library.edited["machine"].spindle, "ER11");
 }
 
+/// A machine's spindle figures are saved with it and read back as they were,
+/// each written only when given; a spindle slower at its fastest than at its
+/// slowest holds the save back, saying why.
+#[test]
+fn the_spindle_is_saved_with_the_machine() {
+    let path = fresh("spindle");
+    let mut m = MachineManager::with_library(path.clone());
+    let mill = camcraft_session::builtin_machine("Langmuir MR-1").unwrap();
+    let mine = Machine { id: None, ..mill };
+    m.library.edit().insert("mill".into(), mine.clone());
+    m.save_library();
+    let text = std::fs::read_to_string(&path).unwrap();
+    for key in [
+        "max_rpm = 8000",
+        "power = 2.5",
+        "rated_rpm = 5030",
+        "reverses = false",
+    ] {
+        assert!(text.contains(key), "{key}: {text}");
+    }
+    assert!(text.contains("coolant = [\"flood\"]"), "{text}");
+    assert!(!text.contains("rough_conventional"), "{text}");
+    let again = MachineManager::with_library(path.clone());
+    assert_eq!(again.library.edited["mill"], mine);
+    m.library.edit().get_mut("mill").unwrap().min_rpm = Some(9000);
+    m.save_library();
+    assert_eq!(
+        m.library_unsaved.as_deref(),
+        Some("machine 'mill': its spindle's slowest speed must not be above its fastest")
+    );
+}
+
+/// What the Spindle tab says of the torque its figures give: constant to the
+/// speed it has all its power from, then falling, or the same at every speed
+/// where that is its fastest; nothing where it says no power.
+#[test]
+fn the_spindle_tab_says_its_torque() {
+    let mill = camcraft_session::builtin_machine("Langmuir MR-1").unwrap();
+    assert_eq!(
+        super::editor::torque_said(&mill).as_deref(),
+        Some("Torque 4.75 N·m up to 5030 rev/min, then falling to 2.98 N·m at 8000.")
+    );
+    let router = Machine {
+        power: Some(2.2),
+        max_rpm: Some(24000),
+        ..Machine::default()
+    };
+    assert_eq!(
+        super::editor::torque_said(&router).as_deref(),
+        Some("Torque 0.88 N·m at every speed up to 24000 rev/min.")
+    );
+    assert_eq!(super::editor::torque_said(&Machine::default()), None);
+}
+
 /// A machine no job would take holds the save back, and says why, until it
 /// is fixed.
 #[test]

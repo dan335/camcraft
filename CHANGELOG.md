@@ -6,6 +6,28 @@ the same notes at more length.
 
 ## Unreleased
 
+- **A machine can say what its spindle does.** In the machine library, a
+  new *Spindle* tab gives its slowest and fastest speed, its power and the
+  speed from which it has all of it (with the torque they give), whether it
+  turns backwards too, the coolant the machine has, and whether it should
+  rough conventional, its screws having play; what the spindle takes a tool
+  in moves there from *General*. Each is left *not said* until given. In the
+  job file they are `min_rpm`, `max_rpm`, `power`, `rated_rpm`, `reverses`,
+  `coolant` and `rough_conventional`. A machine written before reads as it
+  did. The *Motion* tab now edits the machine's fastest feed too, which
+  only the file could say before.
+- **A program asking what the spindle cannot do fails its checks.** A
+  spindle speed outside the speeds the machine turns at fails (CC118), and
+  so does a tool turning counter-clockwise on a spindle that cannot
+  reverse (CC119); a tool asking for coolant the machine does not have is
+  noted (CC250). Each says what to change, and none is checked on a machine
+  that does not say.
+- **Three mills among the System machines.** The Langmuir MR-1, a small
+  gantry mill for steel, with its maker's figures: 0 to 8 000 rev/min,
+  2.5 kW, no reverse, flood coolant, ER20. And a benchtop mill and a
+  machining centre, starting points to put your own machine's figures into.
+  Each starts a machine's Spindle tab too (**Start from…**).
+
 - **An NC program's panel reads at a glance.** Under its name, where it
   stands in a sentence saying why, with Post and Show in folder, and, where
   Post cannot write it, the reason said under it rather than only on hover.

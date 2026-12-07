@@ -222,6 +222,9 @@ pub fn check(
     // The machine, where the job says how it moves: CC236 and CC237, and the
     // speeds the chips are worked out at.
     let resolution = crate::sense::resolution_of(job, setup, machine);
+    // The machine as it is, whether or not it says how it moves: CC118,
+    // CC119 and CC250, where it says what its spindle does.
+    let spindle = machine.and_then(|name| Some((name, job.machines.get(name)?)));
     let machine = crate::timing::motion_of(job, machine).map(|(name, _)| name);
     // Only what has paths: an operation left out of the run has nothing to check.
     let per_op: Vec<Group> = operations
@@ -252,6 +255,9 @@ pub fn check(
             findings.extend(fixtures_left(op));
             if let (Some(name), Some(planned)) = (machine, &worked.planned) {
                 findings.extend(crate::timing::findings(name, planned));
+            }
+            if let Some((name, def)) = spindle {
+                findings.extend(crate::spindle::findings(name, def, op));
             }
             // The chips: CC238 where it clears material, CC239, and CC240
             // where the stock gives a grain.

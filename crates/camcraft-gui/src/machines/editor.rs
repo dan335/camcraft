@@ -3,10 +3,10 @@
 //! place a machine is edited, which every job that has it follows.
 //!
 //! The fields are on tabs, as a tool's are: what it is, its nose with a
-//! drawing of it holding a bit, and how it moves. A tab with something wrong on
-//! it carries a red dot.
+//! drawing of it holding a bit, what its spindle does, and how it moves. A tab
+//! with something wrong on it carries a red dot.
 
-use camcraft_core::job::{Machine, MachineFault, Motion, ToolKind, ToolSpec};
+use camcraft_core::job::{Coolant, Machine, MachineFault, Motion, ToolKind, ToolSpec};
 use eframe::egui;
 
 use crate::help::Help;
@@ -20,7 +20,8 @@ use crate::ui::widgets::{self, Icon, Size, Tab, Variant, form, hint};
 /// The tabs, in order.
 const GENERAL: usize = 0;
 const NOSE: usize = 1;
-const MOTION: usize = 2;
+const SPINDLE: usize = 2;
+const MOTION: usize = 3;
 
 /// How wide the drawing of the nose is, beside its segments.
 const PICTURE: f32 = 280.0;
@@ -44,7 +45,11 @@ pub fn machine_fields(
         Tab::new("Nose")
             .count(machine.nose.len())
             .flagged(matches!(fault, Some(MachineFault::Nose(_)))),
-        Tab::new("Motion").flagged(matches!(fault, Some(MachineFault::Motion(_)))),
+        Tab::new("Spindle").flagged(matches!(fault, Some(MachineFault::Spindle(_)))),
+        Tab::new("Motion").flagged(matches!(
+            fault,
+            Some(MachineFault::Motion(_) | MachineFault::FastestFeed)
+        )),
     ];
     let page = widgets::remembered_tabs(ui, ui.id().with("machine-page"), &tabs, GENERAL, None);
     if let Some(fault) = fault {
@@ -53,12 +58,17 @@ pub fn machine_fields(
     }
     ui.add_enabled_ui(editable, |ui| match page {
         NOSE => nose(ui, machine, system, m),
-        MOTION => motion_card(
-            ui,
-            m,
-            &mut machine.motion,
-            "Every job it is chosen for follows these.",
-        ),
+        SPINDLE => spindle(ui, machine, system),
+        MOTION => {
+            motion_card(
+                ui,
+                m,
+                &mut machine.motion,
+                "Every job it is chosen for follows these.",
+            );
+            ui.add_space(theme::SPACE_4);
+            fastest_feed(ui, machine, m);
+        }
         _ => profile = general(ui, machine),
     });
     profile
@@ -93,13 +103,6 @@ fn general(ui: &mut egui::Ui, machine: &mut Machine) -> bool {
                     .desired_width(360.0),
             );
         });
-        widgets::row(ui, &topics::SPINDLE, |ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut machine.spindle)
-                    .hint_text("e.g. ER20")
-                    .desired_width(160.0),
-            );
-        });
         widgets::row(ui, &topics::HOLDERS, |ui| {
             ui.checkbox(
                 &mut machine.holders,
@@ -114,6 +117,182 @@ fn general(ui: &mut egui::Ui, machine: &mut Machine) -> bool {
          reaches a job when the machine is chosen for it again.",
     );
     profile
+}
+
+/// What the spindle takes a tool in and what it does: the speeds it turns
+/// at, its power and the speed it has all of it from, with the torque they
+/// give, whether it reverses; and the machine's coolant, and whether it
+/// roughs conventional. Each may be left out, and is then not checked. A
+/// System mill's figures can be started from.
+fn spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)]) {
+    let rpm = |ui: &mut egui::Ui, v: &mut u32| {
+        ui.add(
+            widgets::number(v)
+                .range(0..=200_000)
+                .speed(50.0)
+                .suffix(" rev/min"),
+        );
+    };
+    form(ui, "machine-spindle", |ui| {
+        widgets::row(ui, &topics::SPINDLE, |ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut machine.spindle)
+                    .hint_text("e.g. ER20")
+                    .desired_width(160.0),
+            );
+        });
+        widgets::row(ui, &topics::SLOWEST, |ui| {
+            widgets::optional(ui, &mut machine.min_rpm, 0, "not said", rpm);
+        });
+        widgets::row(ui, &topics::FASTEST, |ui| {
+            widgets::optional(ui, &mut machine.max_rpm, 24_000, "not said", rpm);
+        });
+        widgets::row(ui, &topics::POWER, |ui| {
+            widgets::optional(ui, &mut machine.power, 2.2, "not said", |ui, kw| {
+                ui.add(
+                    widgets::number(kw)
+                        .range(0.01..=1000.0)
+                        .speed(0.05)
+                        .max_decimals(2)
+                        .suffix(" kW"),
+                );
+            });
+        });
+        let rated_absent = match machine.max_rpm {
+            Some(most) => format!("its fastest, {most} rev/min"),
+            None => "not said".to_string(),
+        };
+        let rated_start = machine.max_rpm.unwrap_or(24_000);
+        widgets::row(ui, &topics::RATED, |ui| {
+            widgets::optional(ui, &mut machine.rated_rpm, rated_start, &rated_absent, rpm);
+        });
+        widgets::row(ui, &topics::REVERSES, |ui| {
+            widgets::segmented(
+                ui,
+                &mut machine.reverses,
+                &[(None, "Not said"), (Some(true), "Yes"), (Some(false), "No")],
+            );
+        });
+        widgets::row(ui, &topics::COOLANT, |ui| {
+            widgets::optional(
+                ui,
+                &mut machine.coolant,
+                Vec::new(),
+                "not said",
+                |ui, had| {
+                    for (kind, name) in [(Coolant::Flood, "Flood"), (Coolant::Mist, "Mist")] {
+                        let mut has = had.contains(&kind);
+                        if ui.checkbox(&mut has, name).changed() {
+                            had.retain(|c| *c != kind);
+                            if has {
+                                had.push(kind);
+                            }
+                        }
+                    }
+                },
+            );
+        });
+        widgets::row(ui, &topics::CONVENTIONAL, |ui| {
+            ui.checkbox(
+                &mut machine.rough_conventional,
+                "its screws have play: rough conventional",
+            );
+        });
+    });
+    ui.add_space(theme::SPACE_3);
+    if let Some(torque) = torque_said(machine) {
+        ui.label(
+            egui::RichText::new(torque)
+                .size(theme::TEXT_SM)
+                .color(theme::egui_color(theme::text_2())),
+        );
+        ui.add_space(theme::SPACE_2);
+    }
+    start_spindle(ui, machine, system);
+    ui.add_space(theme::SPACE_4);
+    hint(
+        ui,
+        "From its nameplate or its maker's sheet. A program asking a speed it does not turn \
+         at, or to turn backwards on a spindle that cannot, fails its checks; a figure not \
+         said is not checked.",
+    );
+}
+
+/// What a spindle's torque is, as its figures give it, in a sentence: where
+/// it says its power and a speed to rate it at.
+pub(super) fn torque_said(machine: &Machine) -> Option<String> {
+    let rated = machine.rated_rpm.or(machine.max_rpm)?;
+    let low = machine.torque_at(0.0)?;
+    let at = |rpm: u32| machine.torque_at(f64::from(rpm)).unwrap_or(low);
+    Some(match machine.max_rpm.filter(|most| *most > rated) {
+        Some(most) => format!(
+            "Torque {low:.2} N·m up to {rated} rev/min, then falling to {:.2} N·m at {most}.",
+            at(most)
+        ),
+        None => format!("Torque {low:.2} N·m at every speed up to {rated} rev/min."),
+    })
+}
+
+/// A menu of the System machines that say what their spindle does, one
+/// chosen put in place of every figure on the tab but what the spindle takes
+/// a tool in, each saying on hover what it is.
+fn start_spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)]) {
+    let says: Vec<&(&str, Machine)> = system
+        .iter()
+        .filter(|(_, m)| m.max_rpm.is_some() || m.power.is_some())
+        .collect();
+    if says.is_empty() {
+        return;
+    }
+    ui.menu_button("Start from…", |ui| {
+        ui.set_min_width(240.0);
+        for (name, from) in says {
+            if ui.button(*name).on_hover_text(&from.description).clicked() {
+                *machine = Machine {
+                    min_rpm: from.min_rpm,
+                    max_rpm: from.max_rpm,
+                    power: from.power,
+                    rated_rpm: from.rated_rpm,
+                    reverses: from.reverses,
+                    coolant: from.coolant.clone(),
+                    rough_conventional: from.rough_conventional,
+                    ..machine.clone()
+                };
+                ui.close();
+            }
+        }
+    })
+    .response
+    .on_hover_text("a System mill's spindle figures, in place of these, to change here");
+}
+
+/// The fastest feed a program may ask of it outside rapids, where it says.
+fn fastest_feed(ui: &mut egui::Ui, machine: &mut Machine, m: Measure) {
+    let slower = machine
+        .motion
+        .as_ref()
+        .map(|motion| motion.top_speed[0].min(motion.top_speed[1]));
+    let absent = match slower {
+        Some(v) => format!(
+            "the slower of its X and Y top speeds, {} {}",
+            m.speed_number(v),
+            m.feed_unit()
+        ),
+        None => "not said".to_string(),
+    };
+    form(ui, "machine-fastest-feed", |ui| {
+        widgets::row(ui, &topics::FASTEST_FEED, |ui| {
+            widgets::optional(
+                ui,
+                &mut machine.fastest_feed,
+                slower.unwrap_or(5000.0),
+                &absent,
+                |ui, v| {
+                    m.feed_field(ui, v, 100_000.0);
+                },
+            );
+        });
+    });
 }
 
 /// The nose: a drawing of it holding a bit, beside its segments.
