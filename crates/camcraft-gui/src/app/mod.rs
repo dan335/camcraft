@@ -741,12 +741,11 @@ impl App {
     fn left(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let m = self.measure();
-        let unreviewed = self.settings.unreviewed;
         let Some(doc) = self.docs.get_mut(self.active) else {
             return;
         };
         let id = doc.id;
-        let actions = side::tree_above(ui, |ui| browser::show(ui, doc, unreviewed, m));
+        let actions = side::tree_above(ui, |ui| browser::show(ui, doc, m));
         let mut focus = None;
         egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {

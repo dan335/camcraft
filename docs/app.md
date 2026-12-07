@@ -57,15 +57,19 @@ profile, slot, trace, thread, bore, circular, engrave, 2D chamfer), 3D
 (adaptive clearing, pocket clearing, then parallel, scallop, 3D spiral,
 grain finish, contour, ramp, flat, pencil, project, morph, spiral, radial and morphed
 spiral) and drilling.
-Only the operations reviewed so far, facing, adaptive clearing, the 3D spiral,
-the grain finish and contour, are offered unless *Show operations not yet reviewed* is ticked in Settings
-(remembered, as the other settings are): the operations are being gone over
-closely one at a time, and until one has been, the menus list it only then,
-in its usual place, *(not yet reviewed)* after its name. A job that already
-has one opens, shows, edits, runs and posts as before, its panel saying
-quietly under its strategy that it has not been reviewed yet; nothing is
-refused and no check fails for it. Which are reviewed is one list in the
-engine, `camcraft_core::job::REVIEWED`.
+The operations are being gone over closely one at a time
+([decision 0084](decisions/0084-untested-operations.md)). Those reviewed so
+far, facing, adaptive clearing, the 3D spiral, the grain finish and contour,
+are in their groups as listed; every other is *untested* and is in the last
+submenu, *Untested*, by its plain name, under a small heading naming the
+group it comes from (2D, 3D, Drilling), in that group's order with a line
+between 3D's roughing and its finishing. A group with no reviewed operation,
+Drilling today, is only there. An untested operation shows a dim *untested*
+after its name in the tree, and its panel says under its strategy that it has
+not been gone over closely yet, so its program wants checking with extra
+care. It opens, shows, edits, runs and posts as any other; nothing is refused
+and no check fails for it. Which are reviewed is one list in the engine,
+`camcraft_core::job::REVIEWED`.
 Every operation that was planned is built. One planned would be listed
 in `browser::PLANNED`, after the rest of its group, greyed, saying *Not
 implemented yet* under the pointer; nothing is there now.

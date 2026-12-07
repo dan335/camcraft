@@ -6,6 +6,16 @@ the same notes at more length.
 
 ## Unreleased
 
+- **Every operation is offered, the untested ones in a group of their own.**
+  The operations not yet gone over closely are no longer hidden behind
+  *Show operations not yet reviewed*, which is gone from Settings: they are
+  in a last group, *Untested*, in the Add menu and a setup's menu, under the
+  names of the groups they come from (2D, 3D, Drilling). The reviewed ones,
+  facing, adaptive clearing, the 3D spiral, the grain finish and contour,
+  stay where they were. In the tree an untested operation shows a dim
+  *untested* after its name, and its panel says to check its program with
+  extra care. `camcraft post --strategy`'s help marks them *(untested)*. An
+  untested operation runs and posts as before.
 - **Speeds and feeds from the stock's material.** A preset can say the
   material it is for, and a new operation takes its tool's preset for the
   stock's material rather than always the first: in a hardwood job the

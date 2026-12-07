@@ -192,8 +192,9 @@ pocket, 2D adaptive clearing, facing, slot, trace, a 2D chamfer, engrave, bore,
 circular, thread or drilling, or the grain finish), a tool, heights, passes and
 linking. Every one of them is read, run and posted alike, but only adaptive
 clearing, the 3D spiral, the grain finish, contour and facing have been reviewed so far; the others are being gone over one at a time, and
-until then the app offers them only behind a setting
-([the app](app.md)), and `camcraft post --strategy` marks them in its help. Scallop (`"scallop"`) cuts passes a stepover apart
+until then they are *untested*: the app offers them under its Untested group
+and marks them so ([the app](app.md)), and `camcraft post --strategy` marks them
+in its help. Scallop (`"scallop"`) cuts passes a stepover apart
 along the surface, offset in from the boundary, so the cusp is the same on a
 slope as on the flat
 ([decision 0009](decisions/0009-scallop-distance-field.md)). That surface is
@@ -2677,7 +2678,7 @@ folder, and record what was written as `--post` does.
 any 3D finishing strategy that needs no picks, `--strategy parallel` unless another
 is named as a job names it (`scallop`, `3d-spiral`, `contour`, `ramp`, `flat`, `pencil`,
 `spiral`, `radial`, `morphed-spiral`; its help lists `3d-spiral` and `contour`, the two reviewed, first
-and marks the rest *not yet reviewed*, every one taken alike; not the grain finish, which
+and marks the rest *(untested)*, every one taken alike; not the grain finish, which
 needs a stock's grain), each with its own defaults, and a ball, flat or bullnose cutter
 (`--tool bullnose --corner 0.5`); `--stepdown` sets contour's and ramp's levels,
 1 mm apart unless given.

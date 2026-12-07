@@ -209,8 +209,8 @@ pub use pick::{FeatureRef, PointRef, Snap};
 pub use setup::{Along, BoxOf, Origin, Setup};
 pub use strategy_spec::{
     Compensation, ContourOrder, CutDirection, FaceDirection, GRAIN_FINISH, GRAIN_FINISH_SHOWN,
-    GRAIN_SPLIT, NOT_REVIEWED, PassOrder, ProfileSide, ProjectDirection, REVIEWED, RadialDirection,
-    StandIn, StrategySpec, ThreadHand,
+    GRAIN_SPLIT, PassOrder, ProfileSide, ProjectDirection, REVIEWED, RadialDirection, StandIn,
+    StrategySpec, ThreadHand, UNTESTED,
 };
 pub use tool::{
     Coating, Coolant, DRILL_POINT, Holder, HolderSegment, Preset, SpindleDirection, THREAD_PROFILE,

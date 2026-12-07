@@ -1100,8 +1100,8 @@ fn stock_to_leave_is_what_the_strategy_uses() {
 }
 
 /// Each strategy said to be reviewed is one a job file can name, so one
-/// misspelt there cannot quietly leave it unoffered; and one not reviewed
-/// validates as before.
+/// misspelt there cannot quietly leave it marked untested; and one not
+/// reviewed validates as before.
 #[test]
 fn the_reviewed_strategies_are_strategies() {
     for name in REVIEWED {

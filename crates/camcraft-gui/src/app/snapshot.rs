@@ -29,13 +29,6 @@ impl App {
         self.settings.generate = on;
     }
 
-    /// Whether the menus offer the operations not yet reviewed, as Settings
-    /// sets it. Only the snapshot harness asks.
-    #[cfg(all(test, feature = "ui-snapshots"))]
-    pub fn show_unreviewed_for_snapshot(&mut self, on: bool) {
-        self.settings.unreviewed = on;
-    }
-
     /// Whether the showing setup is being generated. Only the snapshot harness
     /// asks.
     #[cfg(all(test, feature = "ui-snapshots"))]

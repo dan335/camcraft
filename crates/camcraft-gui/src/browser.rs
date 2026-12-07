@@ -322,10 +322,8 @@ fn drag_label(ui: &egui::Ui) {
     }
 }
 
-/// The tree for `doc`, its setups' menus offering the operations not yet
-/// reviewed too where `unreviewed` says so, its variables' values shown in
-/// `m`.
-pub fn show(ui: &mut egui::Ui, doc: &mut Document, unreviewed: bool, m: Measure) -> Tree {
+/// The tree for `doc`, its variables' values shown in `m`.
+pub fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure) -> Tree {
     // Both halves of each branch add to these, so they are shared, not borrowed.
     let actions = RefCell::new(Vec::new());
     let edits = RefCell::new(Vec::new());
@@ -335,7 +333,7 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, unreviewed: bool, m: Measure)
     variables(ui, d, &edits, m);
     models(ui, d, &edits, &actions);
     stocks(ui, d, &edits);
-    setups(ui, d, (&edits, &actions), unreviewed);
+    setups(ui, d, (&edits, &actions));
     outputs(ui, d, &edits, &actions);
     // The rows, the space before the next thing laid out, and the least of
     // the empty space.
@@ -521,7 +519,6 @@ fn setups(
     ui: &mut egui::Ui,
     d: &Document,
     (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
-    unreviewed: bool,
 ) {
     branch(
         ui,
@@ -534,7 +531,7 @@ fn setups(
         },
         |ui| {
             for s in &d.job.setups {
-                setup(ui, d, s, (edits, actions), unreviewed);
+                setup(ui, d, s, (edits, actions));
             }
         },
     );
@@ -547,7 +544,6 @@ fn setup(
     d: &Document,
     s: &Setup,
     (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
-    unreviewed: bool,
 ) {
     let name = s.name.clone();
     branch(
@@ -565,7 +561,7 @@ fn setup(
             if let Some(why) = fault {
                 r = r.on_hover_text(why);
             }
-            r.context_menu(|ui| setup_menu(ui, d, &name, (edits, actions), unreviewed));
+            r.context_menu(|ui| setup_menu(ui, d, &name, (edits, actions)));
             let line = egui::Rect::from_x_y_ranges(ui.max_rect().x_range(), r.rect.y_range());
             if let Some(edit) = setup_drop(ui, &name, s.operations.len(), line) {
                 edits.borrow_mut().push(edit);
@@ -713,9 +709,10 @@ fn op_time(d: &Document, name: &str, i: usize, status: OpStatus) -> Option<(f64,
     Some((scene.op_time(i)?, scene.time_hover(asked)))
 }
 
-/// Operation `i` of setup `name`, `op`: where it stands, `status`, its name, a
-/// warning when it has no tool, its machining time, `time`, once it is made,
-/// and its menu. It drags to a new place. Returns where its row is.
+/// Operation `i` of setup `name`, `op`: where it stands, `status`, its name,
+/// a tag when it is untested, a warning when it has no tool, its machining
+/// time, `time`, once it is made, and its menu. It drags to a new place.
+/// Returns where its row is.
 fn operation_row(
     ui: &mut egui::Ui,
     d: &Document,
@@ -757,6 +754,9 @@ fn operation_row(
             index: i,
             label: text,
         });
+        if !op.strategy.reviewed() {
+            beside(ui, UNTESTED_TAG).on_hover_text(UNTESTED_HOVER);
+        }
         if op.tool.is_none() {
             widgets::badge(ui, widgets::Level::Warn, "no tool");
         }
@@ -946,9 +946,16 @@ pub const PLANNED: &[(&str, usize, &str)] = &[];
 /// What a planned operation's item says under the pointer.
 pub const NOT_YET: &str = "Not implemented yet";
 
-/// What an operation not yet reviewed says after its name in the menus that
-/// add operations, and on its panel.
-pub use camcraft_core::job::NOT_REVIEWED;
+/// The group the menus that add operations end with: every operation not
+/// reviewed yet ([`StrategySpec::reviewed`]), so untested.
+pub const UNTESTED_GROUP: &str = "Untested";
+
+/// What an untested operation's row in the tree says after its name.
+pub const UNTESTED_TAG: &str = "untested";
+
+/// What the Untested group and an untested operation's tag say under the
+/// pointer.
+pub const UNTESTED_HOVER: &str = "not gone over closely yet: check its program with extra care";
 
 /// One item of a menu that adds an operation.
 #[derive(Debug, Clone, PartialEq)]
@@ -956,19 +963,15 @@ pub enum MenuItem {
     /// An operation there is, reviewed: its name and what a new one starts
     /// from.
     Operation(NewOperation),
-    /// One there is that has not been reviewed yet
-    /// ([`StrategySpec::reviewed`]), offered only where asked for, its name
-    /// marked so.
-    Unreviewed(NewOperation),
     /// One planned, by its name: shown, greyed, and not to be clicked.
     Planned(&'static str),
 }
 
-/// The menus that add operations, group by group and section by section:
-/// [`operation_groups`]' operations, each section's planned ones
-/// ([`PLANNED`]) after them. Those not yet reviewed are there only with
-/// `unreviewed`, marked; a section or group left with nothing is left out.
-pub fn operation_menu_items(unreviewed: bool) -> Vec<(&'static str, Vec<Vec<MenuItem>>)> {
+/// The groups of the menus that add operations, before Untested, section by
+/// section: [`operation_groups`]' reviewed operations, each section's planned
+/// ones ([`PLANNED`]) after them. A section or group left with nothing is
+/// left out.
+pub fn operation_menu_items() -> Vec<(&'static str, Vec<Vec<MenuItem>>)> {
     operation_groups()
         .into_iter()
         .map(|(group, sections)| {
@@ -982,10 +985,8 @@ pub fn operation_menu_items(unreviewed: bool) -> Vec<(&'static str, Vec<Vec<Menu
                         .map(|(_, _, label)| MenuItem::Planned(label));
                     section
                         .into_iter()
-                        .filter_map(|(label, s)| match s.reviewed() {
-                            true => Some(MenuItem::Operation((label, s))),
-                            false => unreviewed.then_some(MenuItem::Unreviewed((label, s))),
-                        })
+                        .filter(|(_, s)| s.reviewed())
+                        .map(MenuItem::Operation)
                         .chain(planned)
                         .collect()
                 })
@@ -997,11 +998,35 @@ pub fn operation_menu_items(unreviewed: bool) -> Vec<(&'static str, Vec<Vec<Menu
         .collect()
 }
 
-/// A submenu for each group of operations, `add` called with what the one
-/// picked starts from. The Add menu and a setup's menu both show them, the
-/// planned ones greyed, and those not yet reviewed only with `unreviewed`.
-pub fn operation_menus(ui: &mut egui::Ui, unreviewed: bool, mut add: impl FnMut(StrategySpec)) {
-    for (group, sections) in operation_menu_items(unreviewed) {
+/// The Untested group ([`UNTESTED_GROUP`]): [`operation_groups`]' operations
+/// not reviewed yet, under the name of the group they come from, in its
+/// sections and order. A section or group left with none is left out.
+pub fn untested_menu_items() -> Vec<(&'static str, Vec<Vec<NewOperation>>)> {
+    operation_groups()
+        .into_iter()
+        .map(|(group, sections)| {
+            let sections: Vec<Vec<NewOperation>> = sections
+                .into_iter()
+                .map(|section| section.into_iter().filter(|(_, s)| !s.reviewed()).collect())
+                .filter(|section: &Vec<NewOperation>| !section.is_empty())
+                .collect();
+            (group, sections)
+        })
+        .filter(|(_, sections)| !sections.is_empty())
+        .collect()
+}
+
+/// A submenu for each group of operations, the planned ones greyed, then the
+/// Untested one, `add` called with what the one picked starts from. The Add
+/// menu and a setup's menu both show them.
+pub fn operation_menus(ui: &mut egui::Ui, mut add: impl FnMut(StrategySpec)) {
+    let mut button = |ui: &mut egui::Ui, (label, strategy): NewOperation| {
+        if ui.button(label).clicked() {
+            add(strategy);
+            ui.close();
+        }
+    };
+    for (group, sections) in operation_menu_items() {
         ui.menu_button(group, |ui| {
             for (i, section) in sections.into_iter().enumerate() {
                 if i > 0 {
@@ -1009,18 +1034,7 @@ pub fn operation_menus(ui: &mut egui::Ui, unreviewed: bool, mut add: impl FnMut(
                 }
                 for item in section {
                     match item {
-                        MenuItem::Operation((label, strategy)) => {
-                            if ui.button(label).clicked() {
-                                add(strategy);
-                                ui.close();
-                            }
-                        }
-                        MenuItem::Unreviewed((label, strategy)) => {
-                            if ui.button(format!("{label} {NOT_REVIEWED}")).clicked() {
-                                add(strategy);
-                                ui.close();
-                            }
-                        }
+                        MenuItem::Operation(op) => button(ui, op),
                         MenuItem::Planned(label) => {
                             ui.add_enabled(false, egui::Button::new(label))
                                 .on_disabled_hover_text(NOT_YET);
@@ -1030,6 +1044,30 @@ pub fn operation_menus(ui: &mut egui::Ui, unreviewed: bool, mut add: impl FnMut(
             }
         });
     }
+    let untested = untested_menu_items();
+    if untested.is_empty() {
+        return;
+    }
+    ui.separator();
+    ui.menu_button(UNTESTED_GROUP, |ui| {
+        for (g, (group, sections)) in untested.into_iter().enumerate() {
+            if g > 0 {
+                ui.separator();
+            }
+            // Which group each came from, quieter than what it heads.
+            ui.label(hint_text(group).size(theme::TEXT_SM));
+            for (i, section) in sections.into_iter().enumerate() {
+                if i > 0 {
+                    ui.separator();
+                }
+                for op in section {
+                    button(ui, op);
+                }
+            }
+        }
+    })
+    .response
+    .on_hover_text(UNTESTED_HOVER);
 }
 
 fn setup_menu(
@@ -1037,11 +1075,10 @@ fn setup_menu(
     doc: &Document,
     name: &str,
     (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
-    unreviewed: bool,
 ) {
     generate_item(ui, doc, name, actions);
     ui.separator();
-    operation_menus(ui, unreviewed, |strategy| {
+    operation_menus(ui, |strategy| {
         edits
             .borrow_mut()
             .push(Edit::AddOperation(name.to_string(), strategy));
@@ -1167,7 +1204,7 @@ mod tests {
     fn planned_operations_are_greyed_in_the_menus() {
         let mut h = Harness::new_ui_state(
             |ui, added: &mut Vec<StrategySpec>| {
-                operation_menus(ui, true, |s| added.push(s));
+                operation_menus(ui, |s| added.push(s));
             },
             Vec::new(),
         );
@@ -1186,25 +1223,24 @@ mod tests {
             h.key_press(egui::Key::Escape);
             h.run();
         }
-        h.get_by_label("2D").click();
+        h.get_by_label(UNTESTED_GROUP).click();
         h.run();
-        h.get_by_label(&format!("Bore {NOT_REVIEWED}")).click();
+        h.get_by_label("Bore").click();
         h.run();
         assert_eq!(h.state().len(), 1);
         assert_eq!(h.state()[0].name(), "bore");
-        // Built since they were planned: offered, and added.
-        for (group, label, name) in [
-            ("2D", "2D adaptive clearing", "adaptive-2d"),
-            ("2D", "2D chamfer", "chamfer-2d"),
-            ("2D", "Engrave", "engrave"),
-            ("2D", "Thread", "thread"),
-            ("3D", "Project", "project"),
-            ("3D", "Morph", "morph"),
+        // Built since they were planned: offered, untested, and added.
+        for (label, name) in [
+            ("2D adaptive clearing", "adaptive-2d"),
+            ("2D chamfer", "chamfer-2d"),
+            ("Engrave", "engrave"),
+            ("Thread", "thread"),
+            ("Project", "project"),
+            ("Morph", "morph"),
         ] {
-            h.get_by_label(group).click();
+            h.get_by_label(UNTESTED_GROUP).click();
             h.run();
-            let marked = format!("{label} {NOT_REVIEWED}");
-            let item = h.get_by_label(&marked);
+            let item = h.get_by_label(label);
             assert!(!item.accesskit_node().is_disabled(), "{label} is greyed");
             item.click();
             h.run();
@@ -1212,35 +1248,40 @@ mod tests {
         }
     }
 
-    /// Unless asked, the menus offer only the operations reviewed, in 2D and
-    /// 3D, and not the Drilling group, which has none; asked, the rest are
-    /// there, marked, and added as the others are.
+    /// The groups offer the operations reviewed, in 2D and 3D, and there is
+    /// no Drilling group, which has none; the rest are under Untested, each
+    /// under the name of its group, by its plain name, and added as the
+    /// others are.
     #[test]
-    fn the_menus_offer_the_reviewed_operations_unless_asked() {
-        for unreviewed in [false, true] {
-            let mut h = Harness::new_ui_state(
-                move |ui, added: &mut Vec<StrategySpec>| {
-                    operation_menus(ui, unreviewed, |s| added.push(s));
-                },
-                Vec::new(),
-            );
-            h.run();
-            assert!(h.query_by_label("2D").is_some(), "facing is reviewed");
-            assert_eq!(h.query_by_label("Drilling").is_some(), unreviewed);
-            h.get_by_label("3D").click();
-            h.run();
-            for label in ["Adaptive clearing", "3D spiral", "Contour"] {
-                assert!(h.query_by_label(label).is_some(), "{label}");
-            }
-            let parallel = format!("Parallel {NOT_REVIEWED}");
-            assert!(h.query_by_label("Parallel").is_none());
-            assert_eq!(h.query_by_label(&parallel).is_some(), unreviewed);
-            if unreviewed {
-                h.get_by_label(&parallel).click();
-                h.run();
-                assert_eq!(h.state().last().map(StrategySpec::name), Some("parallel"));
-            }
+    fn the_untested_operations_are_offered_in_a_group_of_their_own() {
+        let mut h = Harness::new_ui_state(
+            |ui, added: &mut Vec<StrategySpec>| {
+                operation_menus(ui, |s| added.push(s));
+            },
+            Vec::new(),
+        );
+        h.run();
+        assert!(h.query_by_label("2D").is_some(), "facing is reviewed");
+        assert!(h.query_by_label("Drilling").is_none());
+        h.get_by_label("3D").click();
+        h.run();
+        for label in ["Adaptive clearing", "3D spiral", "Contour"] {
+            assert!(h.query_by_label(label).is_some(), "{label}");
         }
+        assert!(h.query_by_label("Parallel").is_none());
+        h.key_press(egui::Key::Escape);
+        h.run();
+        h.get_by_label(UNTESTED_GROUP).click();
+        h.run();
+        // Each group's name over its own, beside the group itself.
+        assert_eq!(h.get_all_by_label("2D").count(), 2);
+        assert_eq!(h.get_all_by_label("3D").count(), 2);
+        assert!(h.query_by_label("Drilling").is_some());
+        // The reviewed are not there again.
+        assert!(h.query_by_label("Adaptive clearing").is_none());
+        h.get_by_label("Parallel").click();
+        h.run();
+        assert_eq!(h.state().last().map(StrategySpec::name), Some("parallel"));
     }
 
     /// Dragging an operation's row onto the top half of another's puts it
@@ -1255,7 +1296,7 @@ mod tests {
         assert_eq!(names(&doc), ["rough", "finish", "finish copy"]);
         let mut h = Harness::new_ui_state(
             |ui, doc: &mut Document| {
-                show(ui, doc, false, Measure::Metric);
+                show(ui, doc, Measure::Metric);
             },
             doc,
         );
@@ -1349,31 +1390,23 @@ mod menu_tests {
         assert_eq!(offered, 27, "{names:?}");
     }
 
-    /// Unless asked, the menus offer exactly the strategies reviewed
+    /// The groups offer exactly the strategies reviewed
     /// ([`StrategySpec::reviewed`]): facing, adaptive clearing, the 3D spiral,
-    /// the grain finish and contour today;
-    /// asked, every strategy, each not reviewed marked.
+    /// the grain finish and contour today. The Untested group offers every
+    /// other, each once, under the group it comes from, in that group's
+    /// sections and order.
     #[test]
-    fn only_reviewed_operations_are_offered_unless_asked() {
-        let offered = |unreviewed: bool| -> Vec<(&str, bool)> {
-            operation_menu_items(unreviewed)
-                .into_iter()
-                .flat_map(|(_, sections)| sections.into_iter().flatten())
-                .filter_map(|m| match m {
-                    MenuItem::Operation((_, s)) => Some((s.name(), true)),
-                    MenuItem::Unreviewed((_, s)) => Some((s.name(), false)),
-                    MenuItem::Planned(_) => None,
-                })
-                .collect()
-        };
-        let reviewed: Vec<&str> = operation_groups()
+    fn the_reviewed_are_in_their_groups_and_the_rest_under_untested() {
+        let offered: Vec<&str> = operation_menu_items()
             .into_iter()
             .flat_map(|(_, sections)| sections.into_iter().flatten())
-            .filter(|(_, s)| s.reviewed())
-            .map(|(_, s)| s.name())
+            .filter_map(|m| match m {
+                MenuItem::Operation((_, s)) => Some(s.name()),
+                MenuItem::Planned(_) => None,
+            })
             .collect();
         assert_eq!(
-            reviewed,
+            offered,
             [
                 "face",
                 "adaptive",
@@ -1382,21 +1415,40 @@ mod menu_tests {
                 "contour"
             ]
         );
-        let shown: Vec<&str> = offered(false).iter().map(|(n, _)| *n).collect();
-        assert_eq!(shown, reviewed);
-        assert!(offered(false).iter().all(|(_, r)| *r));
-        // 2D has facing; 3D has its roughing and its finishing.
-        let groups: Vec<(&str, usize)> = operation_menu_items(false)
+        assert!(
+            offered
+                .iter()
+                .all(|n| StrategySpec::named(n).is_some_and(|s| s.reviewed()))
+        );
+        // 2D has facing; 3D has its roughing and its finishing; Drilling,
+        // with none reviewed, is not there.
+        let groups: Vec<(&str, usize)> = operation_menu_items()
             .into_iter()
             .map(|(g, s)| (g, s.len()))
             .collect();
         assert_eq!(groups, [("2D", 1), ("3D", 2)]);
-        let all = offered(true);
-        assert_eq!(all.len(), 27);
-        for (name, marked_reviewed) in all {
-            let reviewed = StrategySpec::named(name).is_some_and(|s| s.reviewed());
-            assert_eq!(marked_reviewed, reviewed, "{name}");
-        }
+        let untested = untested_menu_items();
+        let shape: Vec<(&str, Vec<usize>)> = untested
+            .iter()
+            .map(|(g, s)| (*g, s.iter().map(Vec::len).collect()))
+            .collect();
+        assert_eq!(
+            shape,
+            [("2D", vec![10]), ("3D", vec![1, 10]), ("Drilling", vec![1])]
+        );
+        let under_untested: Vec<&str> = untested
+            .into_iter()
+            .flat_map(|(_, sections)| sections.into_iter().flatten())
+            .map(|(_, s)| s.name())
+            .collect();
+        let the_rest: Vec<&str> = operation_groups()
+            .into_iter()
+            .flat_map(|(_, sections)| sections.into_iter().flatten())
+            .filter(|(_, s)| !s.reviewed())
+            .map(|(_, s)| s.name())
+            .collect();
+        assert_eq!(under_untested, the_rest);
+        assert_eq!(offered.len() + under_untested.len(), 27);
     }
 
     /// The planned operations are listed after their section's own, in the
@@ -1423,7 +1475,7 @@ mod menu_tests {
                 "{label}: no section {section} of {group}"
             );
         }
-        for (group, sections) in operation_menu_items(true) {
+        for (group, sections) in operation_menu_items() {
             for (i, section) in sections.iter().enumerate() {
                 // Every planned one after every one there is.
                 let first_planned = section
@@ -1440,7 +1492,7 @@ mod menu_tests {
                     .iter()
                     .filter_map(|m| match m {
                         MenuItem::Planned(l) => Some(*l),
-                        MenuItem::Operation(_) | MenuItem::Unreviewed(_) => None,
+                        MenuItem::Operation(_) => None,
                     })
                     .collect();
                 let asked: Vec<&str> = PLANNED
@@ -1454,13 +1506,7 @@ mod menu_tests {
         // 2D: 2D adaptive clearing before the pocket, Slot,
         // Trace, Thread, Bore, Circular and Engrave after the profile, and 2D
         // chamfer last. Nothing of 2D is planned now.
-        let two_d: Vec<String> = operation_menu_items(true)[0].1[0]
-            .iter()
-            .map(|m| match m {
-                MenuItem::Operation((l, _)) | MenuItem::Unreviewed((l, _)) => (*l).to_string(),
-                MenuItem::Planned(l) => format!("({l})"),
-            })
-            .collect();
+        let two_d: Vec<&str> = operation_groups()[0].1[0].iter().map(|(l, _)| *l).collect();
         assert_eq!(
             two_d,
             [
@@ -1480,13 +1526,7 @@ mod menu_tests {
         // 3D finishing: the 3D spiral after Scallop, both laid along the
         // surface; Project after Pencil, and Morph after it. Nothing of 3D is
         // planned now.
-        let finishing: Vec<String> = operation_menu_items(true)[1].1[1]
-            .iter()
-            .map(|m| match m {
-                MenuItem::Operation((l, _)) | MenuItem::Unreviewed((l, _)) => (*l).to_string(),
-                MenuItem::Planned(l) => format!("({l})"),
-            })
-            .collect();
+        let finishing: Vec<&str> = operation_groups()[1].1[1].iter().map(|(l, _)| *l).collect();
         assert_eq!(
             finishing,
             [

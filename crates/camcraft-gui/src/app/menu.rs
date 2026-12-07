@@ -162,7 +162,6 @@ impl App {
     /// Add to the showing job: models, a box, a stock, a setup, or an operation to the
     /// selected setup (or the one showing), from its group: 2D, 3D or drilling.
     fn add_menu(&mut self, ui: &mut egui::Ui) {
-        let unreviewed = self.settings.unreviewed;
         let Some(doc) = self.docs.get_mut(self.active) else {
             ui.label(widgets::hint_text("Open or start a job first."));
             return;
@@ -191,7 +190,7 @@ impl App {
         };
         ui.separator();
         let menu = ui.add_enabled_ui(target.is_some(), |ui| {
-            browser::operation_menus(ui, unreviewed, |strategy| {
+            browser::operation_menus(ui, |strategy| {
                 if let Some(setup) = &target {
                     doc.add_operation(setup, strategy);
                 }

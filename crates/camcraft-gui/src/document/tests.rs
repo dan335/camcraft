@@ -2306,12 +2306,12 @@ fn passes_show_as_they_are_found_until_their_operation_is_made() {
     assert_eq!(preview(&doc).0, 0);
 }
 
-/// A job with operations not yet reviewed opens and runs as any other: the
+/// A job with untested operations opens and runs as any other: the
 /// example's are pocket clearing and parallel, and its setup
 /// runs to the end, each making its toolpath, and is kept as the setup's
-/// run; nothing about one not reviewed is refused.
+/// run; nothing about an untested one is refused.
 #[test]
-fn a_job_with_an_operation_not_yet_reviewed_opens_and_runs() {
+fn a_job_with_an_untested_operation_opens_and_runs() {
     let (mut doc, dir) = quick_example();
     let ops = &doc.job.setups[0].operations;
     assert!(ops.iter().all(|o| !o.strategy.reviewed()), "{ops:?}");
