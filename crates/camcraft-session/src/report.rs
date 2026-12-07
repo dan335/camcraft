@@ -416,6 +416,16 @@ pub struct ChipsReport {
     pub material: String,
     /// Whether that kind was assumed, the stock not saying what it is made of.
     pub assumed: bool,
+    /// A steel's grade whose figures the window is from: `null` for any
+    /// other kind.
+    pub grade: Option<String>,
+    /// Whether that grade was assumed, the steel not saying its grade.
+    pub grade_assumed: bool,
+    /// In a metal, what the tool the window is for is made of: `null` in
+    /// wood, a board or a plastic, whose charts are for carbide bits.
+    pub tool: Option<String>,
+    /// Whether that was assumed, the tool not saying what it is made of.
+    pub tool_assumed: bool,
     /// The bit's diameter the window is for, in millimetres.
     pub diameter_mm: f64,
     /// The thinnest chip that cuts rather than rubs, in millimetres.
@@ -786,7 +796,7 @@ fn operation_report(
         .map(|s| Stock::of(job, s, frame))
         .unwrap_or_default();
     let motion = crate::timing::motion_of(job, machine).map(|(_, m)| m);
-    let worked = Worked::of(op, motion, &stock);
+    let worked = Worked::of(op, i, motion, &stock);
     let path = &op.path;
     let time = Time {
         asked_s: worked.planned.as_ref().map_or_else(
@@ -954,6 +964,10 @@ fn chips_report(c: &Chips) -> ChipsReport {
     ChipsReport {
         material: c.window.kind.name().to_string(),
         assumed: c.assumed,
+        grade: c.window.grade.map(|g| g.name().to_string()),
+        grade_assumed: c.grade_assumed,
+        tool: c.window.tool.map(|t| t.name().to_string()),
+        tool_assumed: c.tool_assumed,
         diameter_mm: c.window.diameter,
         least_mm: c.window.least,
         most_mm: c.window.most,

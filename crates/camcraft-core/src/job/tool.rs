@@ -223,6 +223,16 @@ pub enum ToolMaterial {
     Hss,
 }
 
+impl ToolMaterial {
+    /// Its name, as a person says it.
+    pub fn name(self) -> &'static str {
+        match self {
+            ToolMaterial::Carbide => "carbide",
+            ToolMaterial::Hss => "HSS",
+        }
+    }
+}
+
 /// A tool holder, or a spindle's nose, as a stack of segments from the face
 /// the tool comes out of upward.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]

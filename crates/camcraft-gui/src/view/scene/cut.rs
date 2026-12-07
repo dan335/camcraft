@@ -203,6 +203,9 @@ impl Cut {
 pub struct OpChips {
     /// The window its bit wants.
     pub window: Window,
+    /// Whether the window's tool is taken to be carbide, the tool cutting a
+    /// metal and not saying what it is made of.
+    pub tool_assumed: bool,
     /// Whether the speeds are the machine's, as its motion says; else the
     /// feeds asked.
     pub machine: bool,
@@ -223,6 +226,7 @@ impl OpChips {
     pub fn of(chips: &Chips) -> Self {
         Self {
             window: chips.window,
+            tool_assumed: chips.tool_assumed,
             machine: chips.machine,
             seconds: chips.seconds,
             length: chips.length,

@@ -183,7 +183,7 @@ pub use geometry::{
 pub use heights::{Height, HeightContext, HeightRef, Heights, Picks};
 pub use linking::{Entry, LeadSizes, Leads, Linking, Retraction};
 pub use machine::{DEFAULT_POST, Machine, MachineFault, Motion, MotionFault, SpindleFault};
-pub use material::{Grain, GrainAxis, Material, MaterialKind, Species};
+pub use material::{Family, Grade, Grain, GrainAxis, Material, MaterialKind, Species, named};
 pub use model::{
     Arranged, FixedBox, LengthUnit, MOST_COPIES, ModelDef, Place, Rotation, STEP_DEGREES, Seat,
     SheetPart, StockDef, StockSpec, Transform,

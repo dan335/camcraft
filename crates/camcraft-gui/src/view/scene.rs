@@ -18,7 +18,7 @@ mod cut;
 
 use camcraft_core::cutter::assembly::Assembly;
 use camcraft_core::fixtures::{Fixtures, Held};
-use camcraft_core::job::{Job, Machine, MaterialKind, Motion, Setup, ToolSpec};
+use camcraft_core::job::{Job, Machine, Material, Motion, Setup, ToolSpec};
 use camcraft_core::load::sense::{Asked, Sense};
 use camcraft_core::load::{Chips, Engagement};
 use camcraft_core::path::motion::{Planned, Reached, plan};
@@ -164,10 +164,11 @@ pub(crate) struct Made<'a> {
     /// What the operation asks that the sense measures hold it to.
     pub asked: Option<Asked>,
     /// What the stock is made of, where it says: the chips are held to its
-    /// kind's window, or hardwood's ([decision 0061]).
+    /// kind's window, a metal's for its grade and the tool's material, or
+    /// hardwood's ([decision 0061], decision 0083).
     ///
     /// [decision 0061]: ../../../../docs/decisions/0061-what-the-stock-is-made-of.md
-    pub material: Option<MaterialKind>,
+    pub material: Option<Material>,
     /// Its tool held over the setup's fixtures as the moves between cuts are
     /// planned round them, where it has some: a lift a fixture forced is not
     /// one that could have stayed down
@@ -194,7 +195,7 @@ pub struct Scene {
     pub machine: Option<String>,
     /// What the stock is made of, where it says: what the chips are held to
     /// the window of, hardwood's where it does not.
-    pub material: Option<MaterialKind>,
+    pub material: Option<Material>,
     /// Segments in each class of each measure the path can be coloured by
     /// ([`shading`]).
     pub shade_counts: ShadeCounts,
@@ -245,7 +246,7 @@ impl Scene {
         let fixtures = Fixtures::of(fixtures);
         let timed = camcraft_session::timing::motion_of(job, machine);
         let machine = job.machine(machine);
-        let material = camcraft_session::chips::Stock::of(job, setup, &result.frame).kind();
+        let material = camcraft_session::chips::Stock::of(job, setup, &result.frame).material;
         let mut scene = Self {
             machine: timed.map(|(name, _)| name.to_string()),
             material,
@@ -291,7 +292,16 @@ impl Scene {
         // The chips at the speeds the machine reaches, where the job says
         // how it moves, as the run's report works them out.
         let met = made.met;
-        let chips = met.map(|m| Chips::of(made.path, m, made.rpm, planned.as_ref(), made.material));
+        let tool = made.tool.and_then(|t| t.material);
+        let chips = met.map(|m| {
+            Chips::of(
+                made.path,
+                m,
+                made.rpm,
+                planned.as_ref(),
+                (made.material, tool),
+            )
+        });
         let worked = chips.as_ref().and_then(|c| c.as_ref().ok());
         for (k, pair) in made.path.moves().windows(2).enumerate() {
             let [from, to] = pair else { continue };

@@ -117,6 +117,10 @@ fn full() -> Document {
             chips: Some(ChipsReport {
                 material: "hardwood".into(),
                 assumed: true,
+                grade: None,
+                grade_assumed: false,
+                tool: None,
+                tool_assumed: false,
                 diameter_mm: 6.0,
                 least_mm: 0.1,
                 most_mm: 0.2,

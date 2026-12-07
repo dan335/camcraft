@@ -136,13 +136,7 @@ pub fn figures(scene: &Scene, at: Playhead, m: Measure) -> Option<Figures> {
     Some(Figures {
         operation: op.name.clone(),
         tool,
-        material: match scene.material {
-            Some(kind) => kind.name().to_string(),
-            None => format!(
-                "{}, as the stock does not say",
-                MaterialKind::Hardwood.name()
-            ),
-        },
+        material: material(scene, op),
         step: format!(
             "{} of {}",
             thousands(index + 1),
@@ -162,6 +156,28 @@ pub fn figures(scene: &Scene, at: Playhead, m: Measure) -> Option<Figures> {
         removal,
         time,
     })
+}
+
+/// What the stock is made of, as the panel says it, `op`'s chips held to its
+/// window: a steel by its grade, and what was taken where the stock or the
+/// tool does not say.
+fn material(scene: &Scene, op: &OpSpan) -> String {
+    let Some(m) = scene.material else {
+        return format!(
+            "{}, as the stock does not say",
+            MaterialKind::Hardwood.name()
+        );
+    };
+    let mut text = m.name().to_string();
+    if m.grade.is_none() && m.grade_taken().is_some() {
+        text.push_str(", as the stock does not say its grade");
+    }
+    if let Some(Ok(c)) = &op.chips
+        && let Some(tool) = c.window.tool.filter(|_| c.tool_assumed)
+    {
+        text.push_str(&format!("; the tool taken as {}", tool.name()));
+    }
+    text
 }
 
 /// How deep and wide move `s` of `op` cuts: `9.8 mm deep, 19% of the bit wide`,

@@ -1,0 +1,494 @@
+# 0083 — Metals
+
+**Status:** decided, 2026-12-07, the plan the owner approved that day; its
+stage 1 built: a stock can be steel, aluminium or brass, and its chips are
+held to the metal's own figures. No program moves. · **Milestone:** after
+0.18.0
+
+## Question
+
+Someone cuts steel with camcraft on a small gantry mill. camcraft was made
+for wood on a router and says so: a stock could only be wood, a board or a
+plastic; a new tool turns at 18 000 rev/min; nothing knows a spindle's speed
+range or its power; the chip reading holds every tool to a router-bit
+maker's chart for wood. Steel forgives none of it: the wrong speed burns a
+cutter in seconds, a plunge with a tool that cannot plunge breaks it, and a
+part is held to hundredths of a millimetre. What does a stock, a tool and a
+machine have to say for camcraft to cut metal, what figures does it work
+from, and where do they come from?
+
+The owner settled on 2026-12-07 that camcraft serves benchtop and hobby
+mills and industrial mills alike, and that the first real machine is a
+small gantry mill with its maker's own control.
+
+## What was known
+
+All of it gathered from public pages on 2026-12-07, in camcraft's words,
+inch figures turned (1 ft/min = 0.3048 m/min, 0.001 in = 0.0254 mm).
+"(calc)" is camcraft's own arithmetic. Makers are not named; public
+handbooks, standards, institutes and papers are.
+
+### The sources
+
+| Name here | What it is | Conditions it gives |
+|---|---|---|
+| **chart** | a tool maker's general machining chart for solid carbide end mills | no width, depth or coating |
+| **builder** | a machine builder's speeds-and-feeds sheets for its solid carbide end mills | four flutes in steel: side cutting 0.5 D wide by 1.5 D deep, slotting 1 D by 1 D, the same speed and chip for both, the feed halved where the flutes are longer than 3 D, finishing at most 2% of D wide; two flutes, uncoated, 45° helix, in aluminium: slotting 1 D wide by 0.5 D deep, side cutting 0.25 D wide to 3/8 in and 0.5 D from 1/2 in, 1 D deep; three flutes, uncoated, in aluminium and copper alloys: slotting 1 D by 1 D, side cutting 0.5 D by 1.5 D, the same chip for both |
+| **cobalt** | the same builder's sheet for uncoated 8% cobalt HSS end mills, four flutes | side cutting only, 0.1 D wide by 1.5 D deep |
+| **catalogue** | a second tool maker's catalogue page for two-flute 45° helix end mills, uncoated | none given |
+| **guide** | a university's machine-shop guide to feeds and speeds | none given |
+| **lab notes** | another university's lab notes on milling and drilling | none given |
+| **DKI** | the German Copper Institute's monograph i.18, *Recommended machining parameters for copper and copper alloys* | tool life to a wide wear land |
+| **kc table 1** | a tool maker's table of material groups to ISO 513 and VDI 3323, with kc1 and mc | |
+| **kc table 2** | a second tool maker's milling catalogue, with kc1 and mc | |
+| **entry guide** | a tool maker's guide to how a tool enters the material | |
+| **coolant course** | a tool maker's course on coolant, and its pages on milling each material and on milling dry | |
+| **the mill** | the first machine's maker: its brochure, its cutting guide, and a user's list of the codes its control takes, on its forum (2023) | coated carbide, four flutes in steel, two in aluminium |
+
+### Carbide end mills in steel
+
+Surface speed `Vc` in m/min; the chip load a tooth `fz` in mm, at the
+diameters each source gives.
+
+| Source | Steel | Vc | 1/8 in or 3 mm | 1/4 in or 6 mm | 3/8 in or 10 mm | 1/2 in or 12 mm |
+|---|---|---|---|---|---|---|
+| chart | low-carbon and free-machining (it names 1018, 1045, 12L14) | 30–91 | 0.013 | 0.038 | 0.051 | 0.076 |
+| chart | tool steel and the tougher alloy steels (it names A2, O1, 4340, H13) | 15–76 | 0.013 | 0.025 | 0.025 | 0.025 |
+| builder | non-alloy and low-alloy, to about 275 HB | 152 (3–8 mm), 168 (10–25 mm) | 0.005 | 0.015 | 0.038 | 0.048 |
+| builder | low-alloy, 300–350 HB | 107, 117 | 0.005 | 0.015 | 0.038 | 0.048 |
+| builder | high-alloy and tool steel | 64, 70 | 0.0025 | 0.010 | 0.028 | 0.033 |
+| builder | ferritic and martensitic stainless | 148 | 0.005 | 0.013 | 0.033 | 0.038 |
+| builder | austenitic stainless | 107 | 0.005 | 0.018 | 0.048 | 0.056 |
+| guide | mild steel | 76 | 0.025 | 0.051 | | 0.076 |
+| guide | stainless | 61 | | | | |
+
+The chart also gives austenitic stainless 30–76 m/min (0.0025, 0.013, 0.025,
+0.038) and 410/416 stainless the same speed (0.0025, 0.013, 0.013, 0.025).
+
+### HSS end mills in steel
+
+| Source | Steel | Vc | 1/8 in | 6 mm or 1/4 in | 10 mm | 12 mm or 1/2 in |
+|---|---|---|---|---|---|---|
+| cobalt | about 0.15% carbon, annealed | 34–37 | | 0.025 | 0.046 | 0.064 |
+| cobalt | about 0.45% carbon, low-alloy and tool steel, annealed | 27–32 | | 0.023 | 0.043 | 0.056 |
+| cobalt | quenched and tempered, 250–275 HB | 24 | | 0.020 | 0.041 | 0.051 |
+| cobalt | 300–350 HB | 14–15 | | 0.015 | 0.043 | 0.048 |
+| guide | mild steel | 30 | 0.013 | 0.025 | | 0.051 |
+| guide | stainless | 24 | | | | |
+
+The cobalt sheet's figures are for a cut a tenth of the diameter wide, where
+a tooth's chip is thinner than its chip load (below): 0.6 of it (calc).
+
+### Wrought aluminium (6061, 7075)
+
+| Source | Tool, cut | Vc | 3 mm or 1/8 in | 6 mm or 1/4 in | 10 mm or 3/8 in | 12 mm or 1/2 in |
+|---|---|---|---|---|---|---|
+| builder | 2 flutes, side | 101, 201, 238, 317, rising with D | 0.046 | 0.076 | 0.132 | 0.163 |
+| builder | 2 flutes, slot | the same | 0.036 | 0.061 | 0.107 | 0.132 |
+| builder | 3 flutes, side and slot | 610 side, 488 slot | 0.025 | 0.076 | 0.114 | 0.152 |
+| chart | carbide | 244–457 | 0.025 | 0.051 | 0.076 | 0.102 |
+| catalogue | 2 flutes | 244–701 | 0.038 | 0.076 | 0.127 | 0.152 |
+| guide | carbide | 183 or more | 0.025 | 0.051 | | 0.102 |
+| cobalt | HSS, 4 flutes, 0.1 D wide | 111 at 1/4 in, 93 at 3/8, 99 at 1/2 | | 0.020 | 0.048 | 0.056 |
+| guide | HSS | 91 | 0.025 | 0.038 | | 0.051 |
+| lab notes | HSS, with flood | 76 | | | | |
+
+The builder's two-flute side cut, thinned at its 0.25 D width, comes to
+0.040 and 0.066 mm at 3 and 6 mm (calc), about its slotting figures (0.036,
+0.061); the slotting row, which needs no width, is the one taken. The mill's
+maker's chart for aluminium (coated, two flutes, 8 000 rev/min, at most
+0.76 mm wide at 1/8 in and 1.27 mm from 1/4 in, 380–760, 760–1 270 and
+1 520–2 540 mm/min) comes to a chip of 0.020–0.041, 0.038–0.064,
+0.065–0.108 and 0.057–0.095 mm (calc), within the others'; it is kept to
+check stage 4's presets against, not taken into the table. On a small mill
+aluminium's speed is set by the spindle, not the tool.
+
+### Free-cutting brass
+
+| Source | Tool, cut | Vc | 3 mm or 1/8 in | 6 mm or 1/4 in | 10 mm or 3/8 in | 12 mm or 1/2 in |
+|---|---|---|---|---|---|---|
+| builder | 3 flutes, copper alloys, slot and side | 268 slot, 351 side | 0.020 | 0.051 | 0.102 | 0.127 |
+| chart | carbide, yellow, leaded and red brass | 244–457 | 0.025 | 0.051 | 0.064 | 0.076 |
+| catalogue | 2 flutes, brass and bronze | 91–122 | 0.025 | 0.051 | 0.066 | 0.071 |
+| guide | carbide and HSS, one row for both | 91 carbide, 46 HSS | 0.025 | 0.051 | | 0.076 |
+| DKI | free-cutting brass | HSS 45 uncoated, 80 coated; carbide 140 uncoated, 280 coated | | 0.01–0.02 | | 0.04–0.05 |
+
+The chart gives naval brass and silicon bronze 183–305 m/min and
+oxygen-free copper 213–305 at the same chips. DKI's chips are three to five
+times under the four others, which give 0.051 mm at 6 mm alike: DKI sets
+its figures for a tool life to a wide wear land, another footing, and is
+recorded and not taken, as decision 0061 kept a second family of wood charts
+out.
+
+### Where the sources disagree
+
+- **Speed.** Carbide in low-carbon steel: 30–91 (chart), 76 (guide),
+  152–168 (builder) m/min, the typical figures a factor of two apart, the
+  ends more than five. In aluminium 101 to 701, in brass 91 to 457. HSS in
+  steel agrees: 30 and 34–37 m/min.
+- **Chip, carbide in steel.** Within 1.6 times at 12 mm (0.048 to 0.076),
+  3.4 times at 6 mm (0.015 to 0.051), 5 times at 3 mm (0.005 to 0.025): the
+  builder's the lowest. In tool steel 2.5 times at 1/4 in (0.010 to 0.025).
+- **Chip, HSS in mild steel.** The cobalt sheet's chip, thinned, against
+  the guide's: 0.015 to 0.025 mm at 6 mm, 1.7 times.
+- **Chip in aluminium.** 1.5 to 1.7 times: the chart and the guide lowest
+  (0.025, 0.051, 0.076, 0.102 mm at 1/8 to 1/2 in), the builder's three
+  flutes and the catalogue highest (to 0.152 at 12 mm). HSS: the cobalt
+  sheet thinned 0.012 against the guide's 0.038 at 1/4 in, 3.2 times.
+- **Chip in brass.** At 6 mm four sources give 0.051; at 12 mm 0.071 to
+  0.127, 1.8 times.
+
+### The cutting force, power and torque
+
+- **The law.** The force a unit of edge takes rises as the chip thins:
+  `kc = kc1 · h^(−mc)`, kc1 the specific cutting force for a chip 1 mm thick
+  and `h` the mean chip; the tangential force `Ft = ae · ap · kc` over the
+  arc (a tool maker's milling guide; DKI §3.2 gives the same law as
+  `Fc = kc1.1 · b · h^(1−mc)`).
+- **The mean chip in milling** is the mean over the arc a tooth is in
+  material, `hm = fz (1 − cos φs) / φs`, `cos φs = 1 − 2 ae / D` (DKI
+  eqs. 25–26, as `(114.6° / φs°) · fz · ae / D`, which is the same (calc)).
+  A tool maker's guide uses `fz · sin(φs / 2)`, and `fz` in a slot: the two
+  agree at a tenth of the diameter wide (0.31 fz) and part at half (0.64
+  against 0.71 fz) and in a slot (0.64 against 1.0 fz). kc1 and mc are
+  fitted with the mean over the arc in DKI's form: **stage 3 uses it.**
+- **Power and torque**: `Pc = ae · ap · vf · kc / (60 · 10⁶)` kW, with
+  `ae`, `ap` in mm and `vf` in mm/min, and `Mc = Pc · 30 000 / (π n)` N·m
+  (a tool maker's page of milling formulas).
+- **kc1 and mc**, and kc at a 0.1 mm chip (calc):
+
+| Material | kc table 1 | kc table 2 | quoted on an encyclopaedia page | Taken |
+|---|---|---|---|---|
+| mild steel | 1350 / 0.21 → 2190 | 1600 / 0.23 → 2720 | 1500 / 0.25 → 2670 | 1600 / 0.23 |
+| steel of 0.25% carbon and over, annealed | 1500 / 0.22 | | | |
+| low-alloy, annealed | 1775 / 0.24 → 3085 | 2000 / 0.15 → 2830; 2020 / 0.18 → 3060 | 1700 / 0.25 → 3020 | 1775 / 0.24 |
+| low-alloy, quenched and tempered | 1675–1800 / 0.24 | | | 1800 / 0.24 |
+| high-alloy and tool steel, annealed | 2450 / 0.23 → 4160 | 2400 / 0.20 → 3800 | 2900 / 0.25 → 5160 | 2450 / 0.23 |
+| ferritic and martensitic stainless | 1875 / 0.21 | | | |
+| austenitic stainless | 2150 / 0.20 | | | |
+| grey cast iron | 1150–1350 / 0.20–0.28 | | | |
+| wrought aluminium, not hardenable / hardenable | 700 / 800, 0.25 → 1245–1420 | none | pure aluminium only, 350 / 0.25 | 800 / 0.25 |
+| brass | 700 / 0.27 → 1300 | 740 / 0.26 → 1350 | DKI, leaded brass, turning: 450–500 / 0.32 | 740 / 0.26 |
+| titanium | 1700–2110 / 0.22–0.23 | | | |
+
+  The cautious figure is the one that asks more of the spindle. Mild steel's
+  first table is 10 to 20% under the others, and the second's is taken. The
+  low-alloy steels agree within 2%. Tool steel spreads 3800 to 5160 at
+  0.1 mm; the higher of the two tool makers' tables is taken, the
+  encyclopaedia's higher still. Aluminium alloys rest on one table.
+- **A worked case** (calc): a 6 mm four-flute carbide tool in mild steel,
+  3 mm wide, 9 mm deep, 516 mm/min at 8 064 rev/min: `fz` 0.016 mm, the
+  mean chip 0.0102 mm; with table 1's figures kc about 3 540 N/mm², 0.82 kW
+  and 0.97 N·m; with table 2's, taken, about 4 590 N/mm², 1.07 kW and
+  1.26 N·m.
+
+### The thinnest chip an edge cuts
+
+No tool maker gives a figure. Micro-milling studies find an edge begins to
+cut, rather than plough, at a chip of 5% to 38% of its rounding across
+materials: 0.20 (pearlite) to 0.35 (ferrite) in steel, about 0.3 in 6061,
+0.17 in copper (Ducobu and colleagues, a CIRP conference paper on the
+minimum chip thickness; and a 2020 open study of micro end milling). A
+coated two-flute micro end mill's edge measured 4.4 µm (the same study);
+12 mm end mills after edge preparation and coating, 18 to 25 µm (a study
+of edge preparation, *J. Manuf. Mater. Process.* 5(3), 77, 2021). So
+(calc) an edge of about 20 µm in steel cuts from a chip of 4 to 7 µm. Weak
+evidence, and none of it a tool maker's. One page puts the rubbing chip in
+304 stainless near 0.013 mm: kept for stainless, a later group.
+
+### Entry, coolant, bending
+
+- **Entry** (the entry guide): a pre-drilled hole is safest; ramp at 1° to
+  3° in ferrous metals, 3° to 10° in non-ferrous; a plunge needs a
+  centre-cutting tool and is the least liked. No second maker gives an
+  angle. The mill's chart enters every material by a helix at 1.8°.
+- **Coolant** (the coolant course): water-based coolant in interrupted
+  milling cracks carbide by heat cycling; carbon, alloy and hardened steel
+  are roughed dry or with an air blast; stainless and titanium want coolant;
+  finishing stainless and aluminium are the exceptions to milling dry.
+  Aluminium always wants a fluid, to stop it smearing on the edge. Copper
+  alloys run dry, with mist or flood alike (DKI §7). The lab notes cut
+  aluminium with HSS under flood. Never let an edge rub in stainless: it
+  hardens the surface (a stainless trade body's guide).
+- **Bending.** A tool bends as a cantilever, `δ = F · L³ / (3 E I)`,
+  `I = π d⁴ / 64`, the fluted part taken as a rod 0.7 to 0.8 D across (a
+  tool maker's course, with an example of 25 µm and no limit); carbide
+  about 600 GPa, HSS about 207 GPa. **No tool maker's or handbook's limit
+  was found**, for roughing or finishing, nor a share of a tool's breaking
+  load; one feeds-and-speeds publisher, not a tool maker, takes 0.025 mm
+  roughing and about 0.005 mm finishing as its own judgement. Twice the
+  stick-out bends about eight times as far; twice the diameter a sixteenth.
+  Stage 3 records this; nothing is built on it here.
+
+### Chip thinning
+
+A tooth cutting `ae` wide with a tool `D` across takes at its thickest
+`h = 2 fz √(r (1 − r))`, `r = ae / D`, under half the diameter, and `fz`
+from half on (the same factor decision 0054 reads from the material and
+decision 0070 feeds by). A source that gives its chip load for a narrow cut
+gives a thinner chip than its figure: the cobalt sheet's, at a tenth of the
+diameter, 0.6 of it.
+
+### Small machines and the first one
+
+- **The mill** (its maker's brochure and cutting guide): spindle 0 to
+  8 000 rev/min under program control, 2.5 kW, 4.7 N·m at 500 rev/min and
+  3.0 N·m at 8 000; it cannot reverse; ER20. X and Y feed to 2 540 mm/min, Z
+  to 1 016; ball screws on X and Y with at most 0.025 mm of backlash, an Acme
+  screw on Z, 0.05 mm. Flood coolant on M8 and M9. Manual tool change with
+  no tool table and no length offsets: T is ignored and M6 does nothing, so
+  users post one file a tool and zero each tool.
+- **Its control** (a user's list, 2023): a modified GRBL. Takes G0 to G3
+  with I J K, G4 (P in seconds), G17 to G21, G28, G30, G53 to G59, G90/G91,
+  G94, M0, M3, M5, M8, M9, S. Refuses or stalls on arcs by R, G40 to G42,
+  every canned cycle, M1, M4 and L; M2 and M30 were listed as not working.
+  Not found: comment style, line length, extension, helical arcs, header.
+- **Its chart** (coated carbide): mild steel roughing, climbing, 1/8 in at
+  8 000 rev/min 0.51 mm wide, 1.9 deep, 380–760 mm/min; 1/4 in at 8 000,
+  0.76 wide, 3.8 deep, 510–1 270; 3/8 in at 7 200, 1.27 wide, 5.1 deep,
+  760–1 780; 1/2 in at 5 300, 1.27 wide, 6.35 deep, 635–1 270. Stainless,
+  alloy and titanium: 1/4 in at 5 000, 0.76 wide, 1.8 deep, 250–510; 3/8 in
+  at 3 700, 1.0 wide, 2.5 deep, 250–760. Entry by a 1.8° helix at 1 016
+  mm/min in aluminium, 508 in mild steel, 254 in hard materials. Finishing
+  climbs, at most 0.13 mm left. Its 1/4 in in mild steel runs at 160 m/min
+  (calc), within the builder's figure.
+- **Others**: a 2.2 kW router spindle has about 0.88 N·m, constant below
+  its rated 24 000 rev/min (calc), and is not run below 6 000 to 10 000.
+  Benchtop mills run about 80 to 5 000 rev/min; small machining centres to
+  10 000, about 30 N·m. Climb milling pulls the table into the cutter, and
+  with play in the screws it jumps by the play: hobbyists are told to rough
+  conventional and climb only on light finishing passes. First-hand: a
+  converted benchtop mill, a 1/4 in coated carbide rougher at 5 000 rev/min
+  and 610 mm/min, 2 mm wide by 3.2 deep, about 0.6 kW.
+
+## Decision
+
+One rule runs through it: **the stock's material, the tool and the machine
+between them say how fast and how hard to cut, and the user picks all three
+from lists.** No hardness to measure, no rigidity to test. Every change is
+keyed on a metal stock or a field a job does not have today: a job that
+says wood or nothing runs as before.
+
+### Which figure where the sources disagree
+
+- **What camcraft will set** (a speed and a chip for a preset worked out,
+  stage 4) starts at the cautious end, the low one, and says so.
+- **The chip window**, what a run's chips are held to, runs from the least
+  any source gives at the tool's diameter, the cautious rows, to the most
+  any gives: a chip inside it is one some source cuts at. Each source's
+  chip is its chip load, thinned where it cuts narrower than half the
+  diameter, straight between its own rows and along its first two or last
+  two past them, as decision 0054 reads a chart. The least is never under
+  the thinnest chip an edge cuts, below. Where **one source alone** gives a
+  tool's chips in a metal (HSS in the alloy and tool steels, HSS in brass),
+  it gives one figure and no second says how much lighter a tool cuts well:
+  the window runs from the thinnest an edge cuts to that figure, rather than
+  closing on it.
+- **The speed band** likewise runs from the least any source gives to the
+  most; stage 4 starts from its least.
+- **A single figure** takes the cautious end: kc1 and mc the pair that asks
+  more of the spindle, the slot depth and the depth the chip holds to the
+  shallower.
+
+### The design, in brief
+
+1. **A stock can be a metal.** Steel, of a grade picked from a list (mild;
+   alloy, annealed; alloy, pre-hardened; tool steel, annealed), wrought
+   aluminium and brass. A metal takes no species, density or grain; grain
+   finish refuses one. Each kind and grade carries, in one table in core,
+   the surface speed a carbide and an HSS tool want, their chip window by
+   diameter, the thinnest chip, kc1 and mc, the steepest ramp, and the
+   coolant it wants.
+2. **A machine has a spindle**: speed least and most, power and the speed
+   above which it has all of it, whether it reverses, its coolant, whether
+   it roughs conventional. Optional; checks only what the program cannot
+   run as written (a speed outside the range, M4 on a spindle that cannot
+   reverse); built-in, the first mill by its figures, and two starting
+   points, a benchtop mill and a machining centre.
+3. **Power, torque and bending**, the load model's unbuilt stage, from kc
+   and the mean chip over the arc; notes (never failures) where a cut asks
+   more torque than the spindle has, a tool bends more than a limit, or the
+   speed is outside what the tool wants.
+4. **Speeds and feeds from the material**: a preset has a material; where a
+   tool has none for the stock's metal, one is worked out, held to the
+   spindle's range, torque and bending, shown as worked out. Tools gain a
+   coating and whether they cut at the centre; the system library gains
+   metal-cutting tools.
+5. **Paths and defaults for metal**: a plunge with a tool that cannot
+   plunge fails; new operations enter by helix or ramp at the material's
+   angle, rough conventional where the machine says so; tolerance 0.01 mm,
+   roughing leaves 0.2 mm, no tabs; finishing and spring passes.
+6. **Holes**: a drill's feed a revolution, pecks by depth, through holes
+   past the point, spot drills, dwell as a move.
+7. **One file a tool** and a profile for the mill's control.
+8. **The app**: the Material card, the machine's Spindle tab, the tool
+   editor's coating and presets by material.
+
+| # | Stage | Depends on |
+|---|---|---|
+| 0 | This record | |
+| 1 | Metals as stock kinds and grades; validation; the window; the Material card | 0 |
+| 2 | The machine's spindle, its checks, the built-in mills, the Spindle tab | |
+| 3 | Power, torque and bending in the load model; the new notes | 1, 2 |
+| 4 | Presets by material; presets worked out; coating, centre-cutting; the metal tools in the library | 3 |
+| 5 | Paths and defaults for metal; the plunge check; finishing passes | 1 |
+| 6 | One file a tool and the mill's profile | |
+| 7 | Holes | 4 |
+| 8 | A held steel job, a vise as its fixture; hashes on Windows and Linux | 4, 5 |
+
+Not in this plan: a post for a machining centre's canned cycles, rigid
+tapping and wear compensation; round bar as a stock; entering at a drilled
+hole; reaming, tapping, external threads, face mills; a machine's travel;
+stainless, cast iron, copper and bronze, cast aluminium, titanium, the
+plastics and boards still missing, which follow as rows of sourced figures
+once the first version has cut metal.
+
+## Stage 1, as built
+
+### A stock's material
+
+`MaterialKind` gains `steel`, `aluminium` (wrought) and `brass`;
+`MaterialKind::is_metal`, and `Family` (wood, boards, plastics, metals) for
+the lists. `Material` gains `grade`, a `Grade` of steel (`mild`,
+`alloy-annealed`, `alloy-pre-hardened`, `tool-annealed`), written only where
+given. A steel that does not say its grade is taken as mild
+(`Material::grade_taken`), and every line that reads it says so, as
+hardwood is said for a stock that does not say its kind.
+
+A metal giving a species, a density or a grain, or a grade given to any but
+a steel, fails validation with a sentence saying what to leave out. A
+setup's stocks must agree in grade too (`MixedMaterials`, which compares the
+whole material). The typed density's range stays 50 to 2 000 kg/m³, for
+woods and boards. Grain finish on a metal is refused as on a stock without a
+grain (CC113), its sentence now saying a metal has none and to finish it
+with 3D spiral.
+
+### The table
+
+`camcraft_core::load::metal`: `Metal::of(kind, grade)` for each kind and
+grade, its carbide and HSS `ForTool` (speed band, each source's chip rows as
+given, coolant), kc1, mc and the steepest ramp; `THINNEST`; `deeper` and
+`slot_depth` by kind. Unit tests hold each figure to this record
+(`load::tests::the_metal_table_is_the_decisions`).
+
+| Kind, grade | Carbide Vc | Carbide chip sources | HSS Vc | HSS chip sources | kc1 / mc | Ramp | Coolant, carbide / HSS |
+|---|---|---|---|---|---|---|---|
+| mild steel | 30–168 | chart (low-carbon), builder, guide | 30–37 | cobalt (0.15% C), guide | 1600 / 0.23 | 3° | dry or air / none found |
+| alloy steel, annealed | 15–168 | chart (tough), builder (to 275 HB) | 27–32 | cobalt (0.45% C) **one source** | 1775 / 0.24 | 3° | dry or air / none found |
+| alloy steel, pre-hardened | 15–117 | chart (tough), builder (300–350 HB) | 14–15 | cobalt (300–350 HB) **one source** | 1800 / 0.24 | 3° | dry or air / none found |
+| tool steel, annealed | 15–76 | chart (tough), builder (tool) | 27–32 | cobalt (0.45% C) **one source** | 2450 / 0.23 | 3° | dry or air / none found |
+| aluminium | 101–701 | builder 2 flutes (slot), builder 3 flutes, chart, catalogue, guide | 76–111 | cobalt, guide | 800 / 0.25 **one table** | 10° | mist or flood / flood (**lab notes, one source**) |
+| brass | 91–457 | builder 3 flutes, chart, catalogue, guide | 45–80 | guide **one source** | 740 / 0.26 | 10° | any / any (**DKI, one source**) |
+
+Grades and sources. Medium-carbon and low-alloy steel, annealed, takes the
+chart's row for the tougher steels, the lower of the two rows that name
+such steels (its first names 1045, its second 4340), and the builder's row
+to 275 HB. Pre-hardened, about 28 to 32 HRC, reaches 300 HB at its top, and
+takes the builder's and the cobalt sheet's rows for 300 to 350 HB, the
+harder. The ramp rests on the entry guide alone, every row.
+
+**The thinnest chip** an edge cuts in any metal, `THINNEST`, is 0.007 mm:
+the top of the 4 to 7 µm the studies give for steel, so that no chip is
+taken to cut where any of them says it may not, and above aluminium's
+(about 6 µm) and copper's. It is not wood's 0.03 mm, three times a wood bit's
+edge, which would put the builder's own figures for small tools in steel
+under the window. It binds only past a source's smallest row and where one
+source alone gives the chips; the builder's 0.005 mm at 3 mm in mild steel
+and 0.0025 mm in tool steel are under it, and its least there is 0.007.
+
+**Deeper cuts.** The builder gives its chip side cutting 1.5 D deep in steel
+and in copper alloys, and halves the feed for flutes longer than 3 D, which a
+cut that deep needs: a metal's most holds to 1.5 D deep and is half at 3 D,
+straight between (wood's: one diameter, and three quarters at two). In
+aluminium its two-flute sheet side cuts 1 D deep, and that, the shallower,
+holds there. One source, read so by camcraft.
+
+**Slots** (CC239): the builder slots steel and copper alloys 1 D deep at its
+chip, aluminium 1 D with three flutes and 0.5 D with two; the shallower is
+taken. So a full-width cut is noted deeper than one diameter in steel and
+brass and half of one in aluminium (wood's half a diameter, a downcut bit's
+rule, as before).
+
+**The windows** this gives, in mm, least to most, at the charts' diameters
+(`load::tests::metal_windows_at_the_charts_diameters`):
+
+| Kind, grade, tool | 1/8 in | 1/4 in | 3/8 in | 1/2 in |
+|---|---|---|---|---|
+| mild steel, carbide | 0.007–0.025 | 0.017–0.051 | 0.035–0.064 | 0.052–0.076 |
+| mild steel, HSS | 0.007–0.013 | 0.016–0.025 | 0.026–0.038 | 0.042–0.051 |
+| alloy steel, annealed or pre-hardened, carbide | 0.007–0.013 | 0.017–0.025 | 0.025–0.035 | 0.025–0.052 |
+| alloy steel annealed, or tool steel, HSS | 0.007 | 0.007–0.015 | 0.007–0.024 | 0.007–0.036 |
+| alloy steel pre-hardened, HSS | 0.007 | 0.007–0.010 | 0.007–0.024 | 0.007–0.030 |
+| tool steel, carbide | 0.007–0.013 | 0.012–0.025 | 0.025–0.026 | 0.025–0.035 |
+| aluminium, carbide | 0.025–0.038 | 0.051–0.079 | 0.076–0.127 | 0.102–0.165 |
+| aluminium, HSS | 0.007–0.025 | 0.012–0.038 | 0.029–0.045 | 0.034–0.051 |
+| brass, carbide | 0.022–0.025 | 0.051–0.055 | 0.064–0.096 | 0.071–0.136 |
+| brass, HSS | 0.007–0.025 | 0.007–0.051 | 0.007–0.064 | 0.007–0.076 |
+
+At 1/8 in the cobalt sheet, which starts at 6 mm, is carried down along its
+first two rows under the thinnest, so the HSS windows in the alloy and tool
+steels close there at 0.007 mm: extrapolated, as decision 0054 says of a
+chart's ends. Brass's least at 1/8 in is the builder's 0.020 at 3 mm,
+carried; the chart, the catalogue and the guide give 0.025.
+
+### The chip reading
+
+`Window::for_bit(kind, grade, tool, diameter)`: a wood's, a board's and a
+plastic's charts read neither the grade nor the tool's material and return
+exactly what they did; a metal's reads the grade (mild where not said,
+`load::taken`) and what the tool is made of (`ToolSpec::material`; carbide
+where not said). `Chips::of` takes the stock's material and the tool's, and
+says what it took: `assumed` (hardwood), `grade_assumed` (mild),
+`tool_assumed` (carbide). The window's rules are the material's own:
+`THINNEST` and the cut deeper for wood, `metal::THINNEST` and
+`metal::deeper` for a metal; `slot_depth(kind)`.
+
+Every metal has a window for both tools, so a metal's chips are always
+measured.
+
+**What a run says.** The chips line names the tool and the metal, and what
+was taken:
+
+```text
+finish: chips at the feeds asked: in material …, of that time …% below, …% inside and …% above the 0.015 to 0.048 mm window for a 6.00 mm carbide tool, assumed as the tool does not say what it is made of, in mild steel, assumed as the stock does not say its grade, of that length …
+```
+
+and for wood exactly as before (`for a 6.00 mm bit in hardwood`). CC238
+names the tool and the steel in the same words; CC239 says a metal's depth
+as the tool's diameter, or half of it in aluminium, from the builder's
+sheets, with no word of a bit's flutes; CC240 is never raised for a metal,
+which has no grain (the chip reading takes none from one even if a job file
+were to give it). The JSON report's chips gain `grade`, `grade_assumed`,
+`tool` and `tool_assumed`.
+
+### In the app
+
+The Material card offers the kinds in a list under four headings, wood,
+boards, plastics, metals; a steel has a Grade row (not said: mild); a metal
+no wood, density or grain row, and changing to a metal drops them; its line
+says the run holds the chips to published charts for the metal and grade,
+for a tool of the material it says, carbide where it does not. The readout's
+material says the steel's grade, that mild was taken where not said, and
+that the tool was taken as carbide. A material changed reads the run again
+as decision 0061 says; the tool's material is the tool's, and a tool
+changed runs its operations again as before.
+
+### What it changes
+
+Nothing a run makes: the material and the tool's material are read by the
+chip reading, after the paths are made. A job that says wood or nothing
+reads and runs as before, and the held programs post as recorded.
+
+## What is not done
+
+- Stages 2 to 8.
+- **Brass's HSS chips** rest on the guide's one row, given for carbide and
+  HSS alike; **HSS in the alloy and tool steels** on the cobalt sheet
+  alone; **aluminium's kc1** on one table; **every ramp** on one guide;
+  **the coolant** for aluminium with HSS and for brass on one source each;
+  **HSS coolant in steel** on none. A second source for each is wanted.
+- **The thinnest chip** rests on micro-milling studies, not on a tool
+  maker's figure.
+- The mill's chart is not in the table: it is stage 4's check.
+- Stainless, cast iron, copper, bronze, cast aluminium and titanium are
+  recorded above where found and not offered.

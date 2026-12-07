@@ -15,7 +15,7 @@ use super::engagement::Sample;
 use super::window::{HARDWOOD, THINNEST};
 use super::*;
 use crate::cutter::tool::{Ball, Cutter, Flat};
-use crate::job::{MaterialKind, Motion, Species, SpindleDirection};
+use crate::job::{Grade, Material, MaterialKind, Motion, Species, SpindleDirection, ToolMaterial};
 use crate::path::motion::plan;
 use crate::path::toolpath::{MoveRole, Toolpath};
 
@@ -738,7 +738,7 @@ fn a_moves_chips_are_at_the_speed_reached() {
     assert!(met.met(1).engaged() && !met.met(0).engaged());
     let phi = (1.0 - width / R).acos();
     let fz = 5842.0 / (18000.0 * 2.0);
-    let asked = Chips::of(&path, &met, 18000, None, None).unwrap();
+    let asked = Chips::of(&path, &met, 18000, None, (None, None)).unwrap();
     assert!(!asked.machine);
     let largest = asked.largest.unwrap();
     assert_eq!(largest.at, 1);
@@ -768,14 +768,14 @@ fn a_moves_chips_are_at_the_speed_reached() {
         junction_deviation: 0.006,
     };
     let planned = plan(&path, &slow);
-    let reached = Chips::of(&path, &met, 18000, Some(&planned), None).unwrap();
+    let reached = Chips::of(&path, &met, 18000, Some(&planned), (None, None)).unwrap();
     assert!(reached.machine);
     let r = reached.moves()[1];
     assert!(r.seconds > m.seconds, "{r:?}");
     assert!((r.largest - m.largest).abs() < 1e-9 * m.largest);
     // Spun slower, the same move cuts inside the window but where it is
     // getting going and slowing.
-    let inside = Chips::of(&path, &met, 13000, Some(&planned), None).unwrap();
+    let inside = Chips::of(&path, &met, 13000, Some(&planned), (None, None)).unwrap();
     let (time, length) = inside.share(State::Below);
     assert!(
         time > 0.05 && time < 0.95 && length < time,
@@ -789,10 +789,13 @@ fn a_moves_chips_are_at_the_speed_reached() {
     let mut unsaid = met.clone();
     unsaid.flutes = None;
     assert_eq!(
-        Chips::of(&path, &unsaid, 18000, None, None),
+        Chips::of(&path, &unsaid, 18000, None, (None, None)),
         Err(Unknown::Flutes)
     );
-    assert_eq!(Chips::of(&path, &met, 0, None, None), Err(Unknown::Spindle));
+    assert_eq!(
+        Chips::of(&path, &met, 0, None, (None, None)),
+        Err(Unknown::Spindle)
+    );
 }
 
 /// A move along a slot deeper than half the tool is found as such; along a
@@ -841,26 +844,30 @@ fn close(a: f64, b: f64) -> bool {
 #[test]
 fn the_window_is_the_charts() {
     for (d, least, most) in HARDWOOD {
-        let w = Window::for_bit(MaterialKind::Hardwood, d).unwrap();
+        let w = Window::for_bit(MaterialKind::Hardwood, None, None, d).unwrap();
         assert!(close(w.least, least) && close(w.most, most), "{w:?}");
     }
-    let w = Window::for_bit(MaterialKind::Hardwood, 8.0).unwrap();
+    let w = Window::for_bit(MaterialKind::Hardwood, None, None, 8.0).unwrap();
     assert!(w.least > 0.13 && w.least < 0.15 && w.most > 0.18 && w.most < 0.20);
-    let small = Window::for_bit(MaterialKind::Hardwood, 1.5875).unwrap();
+    let small = Window::for_bit(MaterialKind::Hardwood, None, None, 1.5875).unwrap();
     assert!(
         close(small.least, 0.055) && close(small.most, 0.105),
         "{small:?}"
     );
     // The chart's first two rows meet the thinnest at no diameter at all.
     assert!(close(
-        Window::for_bit(MaterialKind::Hardwood, 0.0).unwrap().least,
+        Window::for_bit(MaterialKind::Hardwood, None, None, 0.0)
+            .unwrap()
+            .least,
         THINNEST
     ));
     assert_eq!(
-        Window::for_bit(MaterialKind::Hardwood, -1.0).unwrap().least,
+        Window::for_bit(MaterialKind::Hardwood, None, None, -1.0)
+            .unwrap()
+            .least,
         THINNEST
     );
-    let big = Window::for_bit(MaterialKind::Hardwood, 19.05).unwrap();
+    let big = Window::for_bit(MaterialKind::Hardwood, None, None, 19.05).unwrap();
     assert!(close(big.least, 0.24) && close(big.most, 0.29), "{big:?}");
 }
 
@@ -869,11 +876,11 @@ fn the_window_is_the_charts() {
 /// the least, so the window never closes.
 #[test]
 fn deeper_cuts_want_thinner_chips() {
-    let w = Window::for_bit(MaterialKind::Hardwood, 6.35).unwrap();
+    let w = Window::for_bit(MaterialKind::Hardwood, None, None, 6.35).unwrap();
     assert_eq!(w.most_at(3.0), 0.18);
     assert_eq!(w.most_at(6.35), 0.18);
     assert!(close(w.most_at(12.7), 0.135));
-    let wide = Window::for_bit(MaterialKind::Hardwood, 12.7).unwrap();
+    let wide = Window::for_bit(MaterialKind::Hardwood, None, None, 12.7).unwrap();
     assert!(close(wide.most_at(19.05), 0.23 * 0.875));
     assert!(close(wide.most_at(38.1), 0.18), "half is under the least");
     assert!(close(w.most_at(40.0), 0.13), "never under the least");
@@ -1275,23 +1282,433 @@ fn each_kind_has_its_chart() {
     ];
     for (kind, least, most) in rows {
         for (k, d) in [3.175, 6.35, 9.525, 12.7].into_iter().enumerate() {
-            let w = Window::for_bit(kind, d).unwrap();
+            let w = Window::for_bit(kind, None, None, d).unwrap();
             assert!(close(w.least, least[k]) && close(w.most, most[k]), "{w:?}");
             assert_eq!(w.kind, kind);
         }
     }
-    assert_eq!(Window::for_bit(MaterialKind::SoftPlastic, 6.35), None);
+    assert_eq!(
+        Window::for_bit(MaterialKind::SoftPlastic, None, None, 6.35),
+        None
+    );
+
+    // A wood's, a board's and a plastic's charts are for carbide bits and
+    // read neither a grade nor the tool's material: an HSS bit, or a grade
+    // that is not theirs, changes nothing.
+    for kind in MaterialKind::ALL.into_iter().filter(|k| !k.is_metal()) {
+        for d in [1.5875, 6.35, 19.05] {
+            let plain = Window::for_bit(kind, None, None, d);
+            for tool in [Some(ToolMaterial::Carbide), Some(ToolMaterial::Hss)] {
+                assert_eq!(Window::for_bit(kind, Some(Grade::Mild), tool, d), plain);
+            }
+        }
+    }
 
     let (path, met, _) = along_a_side_cut(5842.0);
-    let unsaid = Chips::of(&path, &met, 18000, None, None).unwrap();
+    let unsaid = Chips::of(&path, &met, 18000, None, (None, None)).unwrap();
     assert!(unsaid.assumed && unsaid.window.kind == MaterialKind::Hardwood);
-    let soft = Chips::of(&path, &met, 18000, None, Some(MaterialKind::Softwood)).unwrap();
+    assert!(!unsaid.grade_assumed && !unsaid.tool_assumed);
+    let of = |kind| Some(Material::of(kind));
+    let soft = Chips::of(&path, &met, 18000, None, (of(MaterialKind::Softwood), None)).unwrap();
     assert!(!soft.assumed && soft.window.kind == MaterialKind::Softwood);
     assert!(soft.window.least > unsaid.window.least);
     assert_eq!(
-        Chips::of(&path, &met, 18000, None, Some(MaterialKind::SoftPlastic)),
+        Chips::of(
+            &path,
+            &met,
+            18000,
+            None,
+            (of(MaterialKind::SoftPlastic), None)
+        ),
         Err(Unknown::Window(MaterialKind::SoftPlastic))
     );
+}
+
+/// Each metal's figures are those decision 0083 gives: its surface speeds,
+/// its sources' chip charts row by row, its cutting force, its steepest ramp
+/// and its coolant.
+#[test]
+fn the_metal_table_is_the_decisions() {
+    use super::metal::{Metal, Row, Wants};
+    let metal = |kind, grade| Metal::of(kind, grade).unwrap();
+    let steel = |grade| metal(MaterialKind::Steel, Some(grade));
+    // (grade, carbide's speeds, HSS's, kc1, mc)
+    let steels = [
+        (Grade::Mild, (30.0, 168.0), (30.0, 37.0), 1600.0, 0.23),
+        (
+            Grade::AlloyAnnealed,
+            (15.0, 168.0),
+            (27.0, 32.0),
+            1775.0,
+            0.24,
+        ),
+        (
+            Grade::AlloyPreHardened,
+            (15.0, 117.0),
+            (14.0, 15.0),
+            1800.0,
+            0.24,
+        ),
+        (
+            Grade::ToolAnnealed,
+            (15.0, 76.0),
+            (27.0, 32.0),
+            2450.0,
+            0.23,
+        ),
+    ];
+    for (grade, carbide, hss, kc1, mc) in steels {
+        let m = steel(grade);
+        assert_eq!(
+            (m.carbide.speed, m.hss.speed, m.kc1, m.mc, m.ramp),
+            (Some(carbide), Some(hss), kc1, mc, 3.0),
+            "{grade:?}"
+        );
+        assert_eq!(
+            (m.carbide.coolant, m.hss.coolant),
+            (Some(Wants::DryOrAir), None)
+        );
+    }
+    // A steel that does not say is mild.
+    assert_eq!(
+        Metal::of(MaterialKind::Steel, None),
+        Some(steel(Grade::Mild))
+    );
+    let aluminium = metal(MaterialKind::Aluminium, None);
+    assert_eq!(
+        (
+            aluminium.carbide.speed,
+            aluminium.hss.speed,
+            aluminium.kc1,
+            aluminium.mc,
+            aluminium.ramp
+        ),
+        (Some((101.0, 701.0)), Some((76.0, 111.0)), 800.0, 0.25, 10.0)
+    );
+    assert_eq!(
+        (aluminium.carbide.coolant, aluminium.hss.coolant),
+        (Some(Wants::MistOrFlood), Some(Wants::Flood))
+    );
+    let brass = metal(MaterialKind::Brass, None);
+    assert_eq!(
+        (
+            brass.carbide.speed,
+            brass.hss.speed,
+            brass.kc1,
+            brass.mc,
+            brass.ramp
+        ),
+        (Some((91.0, 457.0)), Some((45.0, 80.0)), 740.0, 0.26, 10.0)
+    );
+    assert_eq!(
+        (brass.carbide.coolant, brass.hss.coolant),
+        (Some(Wants::Any), Some(Wants::Any))
+    );
+    assert_eq!(Metal::of(MaterialKind::Hardwood, None), None);
+    assert_eq!(Metal::of(MaterialKind::Aluminium, Some(Grade::Mild)), None);
+
+    // The sources' rows, as the decision lists them: (diameter, chip load,
+    // width cut where it is under half the diameter).
+    type Rows = Vec<(f64, f64, Option<f64>)>;
+    let rows_of = |sources: &[&[Row]]| -> Vec<Rows> {
+        sources
+            .iter()
+            .map(|rows| rows.iter().map(|r| (r.diameter, r.fz, r.width)).collect())
+            .collect()
+    };
+    let inch = [3.175, 6.35, 9.525, 12.7];
+    let mm = [3.0, 6.0, 10.0, 12.0];
+    let at = |ds: &[f64], fz: &[f64]| -> Rows {
+        ds.iter().zip(fz).map(|(&d, &f)| (d, f, None)).collect()
+    };
+    let tenth = |ds: &[f64], fz: &[f64]| -> Rows {
+        ds.iter()
+            .zip(fz)
+            .map(|(&d, &f)| (d, f, Some(d / 10.0)))
+            .collect()
+    };
+    let guide = [3.175, 6.35, 12.7];
+    let tough = at(&inch, &[0.013, 0.025, 0.025, 0.025]);
+    let builder = at(&mm, &[0.005, 0.015, 0.038, 0.048]);
+    let cobalt_annealed = tenth(&mm[1..], &[0.023, 0.043, 0.056]);
+    let expected: [(Grade, Vec<Rows>, Vec<Rows>); 4] = [
+        (
+            Grade::Mild,
+            vec![
+                at(&inch, &[0.013, 0.038, 0.051, 0.076]),
+                builder.clone(),
+                at(&guide, &[0.025, 0.051, 0.076]),
+            ],
+            vec![
+                tenth(&mm[1..], &[0.025, 0.046, 0.064]),
+                at(&guide, &[0.013, 0.025, 0.051]),
+            ],
+        ),
+        (
+            Grade::AlloyAnnealed,
+            vec![tough.clone(), builder.clone()],
+            vec![cobalt_annealed.clone()],
+        ),
+        (
+            Grade::AlloyPreHardened,
+            vec![tough.clone(), builder],
+            vec![tenth(&mm[1..], &[0.015, 0.043, 0.048])],
+        ),
+        (
+            Grade::ToolAnnealed,
+            vec![tough, at(&mm, &[0.0025, 0.010, 0.028, 0.033])],
+            vec![cobalt_annealed],
+        ),
+    ];
+    for (grade, carbide, hss) in expected {
+        let m = steel(grade);
+        assert_eq!(rows_of(m.carbide.sources), carbide, "{grade:?}");
+        assert_eq!(rows_of(m.hss.sources), hss, "{grade:?}");
+    }
+    assert_eq!(
+        rows_of(aluminium.carbide.sources),
+        [
+            at(&mm, &[0.036, 0.061, 0.107, 0.132]),
+            at(&mm, &[0.025, 0.076, 0.114, 0.152]),
+            at(&inch, &[0.025, 0.051, 0.076, 0.102]),
+            at(&inch, &[0.038, 0.076, 0.127, 0.152]),
+            at(&guide, &[0.025, 0.051, 0.102]),
+        ]
+    );
+    assert_eq!(
+        rows_of(aluminium.hss.sources),
+        [
+            tenth(&inch[1..], &[0.020, 0.048, 0.056]),
+            at(&guide, &[0.025, 0.038, 0.051]),
+        ]
+    );
+    let brass_guide = at(&guide, &[0.025, 0.051, 0.076]);
+    assert_eq!(
+        rows_of(brass.carbide.sources),
+        [
+            at(&mm, &[0.020, 0.051, 0.102, 0.127]),
+            at(&inch, &[0.025, 0.051, 0.064, 0.076]),
+            at(&inch, &[0.025, 0.051, 0.066, 0.071]),
+            brass_guide.clone(),
+        ]
+    );
+    assert_eq!(rows_of(brass.hss.sources), [brass_guide]);
+}
+
+/// A metal's window at the diameters its sources give: from the thinnest
+/// chip any of them gives there, no thinner than an edge cuts, to the
+/// thickest any gives, each thinned where its source cuts narrower than half
+/// the diameter, and from the thinnest an edge cuts where one source alone
+/// gives it; a steel that does not say is mild, a tool that does not say
+/// carbide.
+#[test]
+fn metal_windows_at_the_charts_diameters() {
+    use super::metal::THINNEST as EDGE;
+    let near = |a: f64, b: f64| (a - b).abs() < 5e-6;
+    let (steel, aluminium, brass) = (
+        MaterialKind::Steel,
+        MaterialKind::Aluminium,
+        MaterialKind::Brass,
+    );
+    let (carbide, hss) = (Some(ToolMaterial::Carbide), Some(ToolMaterial::Hss));
+    let one_source = [EDGE; 4];
+    // (kind, grade, tool, least and most at 1/8, 1/4, 3/8 and 1/2 in)
+    let windows: [(MaterialKind, Option<Grade>, _, [f64; 4], [f64; 4]); 11] = [
+        (
+            steel,
+            Some(Grade::Mild),
+            carbide,
+            [EDGE, 0.017_012, 0.035_269, 0.0515],
+            [0.025, 0.051, 0.0635, 0.076],
+        ),
+        (
+            steel,
+            Some(Grade::Mild),
+            hss,
+            [EDGE, 0.016_102, 0.026_104, 0.042_18],
+            [0.013, 0.025, 0.038, 0.051],
+        ),
+        (
+            steel,
+            Some(Grade::AlloyAnnealed),
+            carbide,
+            [EDGE, 0.017_012, 0.025, 0.025],
+            [0.013, 0.025, 0.035_269, 0.0515],
+        ),
+        (
+            steel,
+            Some(Grade::AlloyAnnealed),
+            hss,
+            one_source,
+            [EDGE, 0.014_85, 0.024_375, 0.036_33],
+        ),
+        (
+            steel,
+            Some(Grade::AlloyPreHardened),
+            carbide,
+            [EDGE, 0.017_012, 0.025, 0.025],
+            [0.013, 0.025, 0.035_269, 0.0515],
+        ),
+        (
+            steel,
+            Some(Grade::AlloyPreHardened),
+            hss,
+            one_source,
+            [EDGE, 0.010_47, 0.023_805, 0.029_85],
+        ),
+        (
+            steel,
+            Some(Grade::ToolAnnealed),
+            carbide,
+            [EDGE, 0.011_575, 0.025, 0.025],
+            [0.013, 0.025, 0.025_863, 0.034_75],
+        ),
+        (
+            steel,
+            Some(Grade::ToolAnnealed),
+            hss,
+            one_source,
+            [EDGE, 0.014_85, 0.024_375, 0.036_33],
+        ),
+        (
+            aluminium,
+            None,
+            carbide,
+            [0.025, 0.051, 0.076, 0.102],
+            [0.038, 0.079_325, 0.127, 0.1653],
+        ),
+        (
+            aluminium,
+            None,
+            hss,
+            [EDGE, 0.012, 0.0288, 0.0336],
+            [0.025, 0.038, 0.0445, 0.051],
+        ),
+        (
+            brass,
+            None,
+            carbide,
+            [0.021_808, 0.051, 0.0635, 0.071],
+            [0.025, 0.055_462, 0.095_944, 0.135_75],
+        ),
+    ];
+    for (kind, grade, tool, least, most) in windows {
+        for (k, d) in [3.175, 6.35, 9.525, 12.7].into_iter().enumerate() {
+            let w = Window::for_bit(kind, grade, tool, d).unwrap();
+            assert!(
+                near(w.least, least[k]) && near(w.most, most[k]),
+                "{kind:?} {grade:?} {tool:?} {d}: {w:?}"
+            );
+            assert_eq!((w.kind, w.grade, w.tool), (kind, grade, tool));
+        }
+    }
+    // Brass with HSS rests on one source.
+    let brass_hss = Window::for_bit(brass, None, hss, 6.35).unwrap();
+    assert!(
+        near(brass_hss.least, EDGE) && near(brass_hss.most, 0.051),
+        "{brass_hss:?}"
+    );
+    // Taken where not said: a steel as mild, a tool as carbide.
+    let unsaid = Window::for_bit(steel, None, None, 6.35).unwrap();
+    assert_eq!(
+        unsaid,
+        Window::for_bit(steel, Some(Grade::Mild), carbide, 6.35).unwrap()
+    );
+    assert_eq!(unsaid.material(), "mild steel");
+    assert_eq!(
+        Window::for_bit(aluminium, None, None, 6.35)
+            .unwrap()
+            .material(),
+        "aluminium"
+    );
+    // A grade not of its kind is not read.
+    assert_eq!(
+        Window::for_bit(aluminium, Some(Grade::ToolAnnealed), None, 6.35),
+        Window::for_bit(aluminium, None, None, 6.35)
+    );
+    // Past the sources' smallest rows the least holds at what an edge cuts,
+    // and the most never under it.
+    let tiny = Window::for_bit(steel, None, None, 1.0).unwrap();
+    assert!(
+        near(tiny.least, EDGE) && tiny.most >= tiny.least,
+        "{tiny:?}"
+    );
+}
+
+/// A steel's most holds to one and a half diameters deep, is half at three,
+/// straight between, never under the least, as wood's; aluminium's from one;
+/// a full-width cut may go one diameter deep in steel and brass, half of one
+/// in aluminium, as in wood.
+#[test]
+fn a_metals_deeper_cut_and_slot() {
+    let w = Window::for_bit(MaterialKind::Steel, None, None, 12.7).unwrap();
+    assert!(close(w.most_at(12.7 * 1.5), 0.076));
+    assert!(close(w.most_at(12.7 * 2.25), 0.076 * 0.75));
+    assert!(close(w.most_at(12.7 * 3.0), w.least) && w.least > 0.038);
+    let h = Window::for_bit(MaterialKind::Brass, None, Some(ToolMaterial::Hss), 6.35).unwrap();
+    assert!(close(h.most_at(6.35 * 3.0), h.most * 0.5), "{h:?}");
+    assert!(close(h.most_at(6.35 * 9.0), h.most * 0.5));
+    let a = Window::for_bit(MaterialKind::Aluminium, None, None, 12.7).unwrap();
+    assert!(close(a.most_at(12.7), a.most));
+    assert!(close(a.most_at(12.7 * 2.0), a.most * 0.75));
+    assert_eq!(super::slot_depth(MaterialKind::Steel), 1.0);
+    assert_eq!(super::slot_depth(MaterialKind::Brass), 1.0);
+    assert_eq!(super::slot_depth(MaterialKind::Aluminium), 0.5);
+    assert_eq!(super::slot_depth(MaterialKind::Hardwood), SLOT_DEPTH);
+    assert_eq!(SLOT_DEPTH, 0.5);
+}
+
+/// A steel stock's chips are held to its grade's window for its tool, a
+/// grade and a tool not said taken as mild and carbide and said so.
+#[test]
+fn a_metal_stocks_chips_are_held_to_its_window() {
+    let (path, met, _) = along_a_side_cut(1000.0);
+    let steel = Some(Material::of(MaterialKind::Steel));
+    let unsaid = Chips::of(&path, &met, 8000, None, (steel, None)).unwrap();
+    assert_eq!(
+        (unsaid.window.kind, unsaid.window.grade, unsaid.window.tool),
+        (
+            MaterialKind::Steel,
+            Some(Grade::Mild),
+            Some(ToolMaterial::Carbide)
+        )
+    );
+    assert!(!unsaid.assumed && unsaid.grade_assumed && unsaid.tool_assumed);
+    assert_eq!(
+        unsaid.window,
+        Window::for_bit(MaterialKind::Steel, Some(Grade::Mild), None, met.diameter).unwrap()
+    );
+    let said = Material {
+        grade: Some(Grade::ToolAnnealed),
+        ..Material::of(MaterialKind::Steel)
+    };
+    let hss = Chips::of(
+        &path,
+        &met,
+        8000,
+        None,
+        (Some(said), Some(ToolMaterial::Hss)),
+    )
+    .unwrap();
+    assert!(!hss.grade_assumed && !hss.tool_assumed);
+    assert_eq!(hss.window.material(), "annealed tool steel");
+    assert!(hss.window.most < unsaid.window.most);
+    // 1000 mm/min at 8000 rev/min on two flutes is 0.0625 mm a tooth, and on
+    // this 3/8 in tool's side 1.778 mm wide 0.049 mm, by chip thinning:
+    // inside mild steel's 0.035 to 0.064 mm, where hardwood's would have it
+    // far under.
+    let largest = unsaid.largest.unwrap().value;
+    assert!(
+        (largest - 0.0625 * side_lead((1.0 - 2.0 * 1.778 / (2.0 * R)).acos())).abs() < 0.003,
+        "{largest}"
+    );
+    assert!(
+        unsaid.seconds.share(State::Inside) > 0.9,
+        "{:?}",
+        unsaid.seconds
+    );
+    let wood = Chips::of(&path, &met, 8000, None, (None, None)).unwrap();
+    assert!(wood.seconds.share(State::Below) > 0.9, "{:?}", wood.seconds);
 }
 
 /// A flat cutter's path from X−10 to X10 at Z−3, at `feed`, along a side cut

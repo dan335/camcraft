@@ -221,7 +221,7 @@ fn the_roughing_meets_what_it_steers_by() {
     assert_eq!((bare, slotted), ((0.0, 0.0), (0.0, 0.0)));
     let found = slots(&with.path, with.engagement.as_deref().unwrap(), limit);
     assert!(found.moves == 0 && found.deepest.is_none(), "{found:?}");
-    let chips = Chips::of(&without.path, met, without.rpm, None, None).unwrap();
+    let chips = Chips::of(&without.path, met, without.rpm, None, (None, None)).unwrap();
     let largest = chips.largest.unwrap();
     // No chip thicker than the feed a tooth: 1500 mm/min at 18 000 × 2.
     assert!(largest.value <= 1500.0 / 36000.0 + 1e-9, "{largest:?}");

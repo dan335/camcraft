@@ -1,11 +1,13 @@
 //! A stock's Material card ([decision 0061]): what it is made of, picked from
-//! lists, the wood where it is one, and which way its grain runs. Nothing on
-//! it is a measurement a person has to make: the kind alone is enough, and
-//! the rest sharpens what a run says.
+//! lists by family, the wood where it is one, which way its grain runs, and
+//! a steel's grade ([decision 0083]). Nothing on it is a measurement a person
+//! has to make: the kind alone is enough, and the rest sharpens what a run
+//! says.
 //!
 //! [decision 0061]: ../../../../docs/decisions/0061-what-the-stock-is-made-of.md
+//! [decision 0083]: ../../../../docs/decisions/0083-metals.md
 
-use camcraft_core::job::{Grain, GrainAxis, Material, MaterialKind, Species};
+use camcraft_core::job::{Family, Grade, Grain, GrainAxis, Material, MaterialKind, Species};
 use eframe::egui;
 
 use crate::help::topics::stock as topics;
@@ -61,14 +63,7 @@ pub(super) fn card(ui: &mut egui::Ui, material: &mut Option<Material>) {
                 ui.add_space(theme::SPACE_3);
                 form(ui, "material-start", |ui| {
                     widgets::row_as(ui, "Made of", &topics::KIND, |ui| {
-                        let mut picked: Option<MaterialKind> = None;
-                        let options: Vec<Option<MaterialKind>> = std::iter::once(None)
-                            .chain(MaterialKind::ALL.map(Some))
-                            .collect();
-                        widgets::select(ui, "material-start", &mut picked, &options, |k| {
-                            k.map_or("a kind of material…", MaterialKind::name)
-                        });
-                        if let Some(kind) = picked {
+                        if let Some(kind) = kind_select(ui, "material-start", None) {
                             *material = Some(Material::of(kind));
                         }
                     });
@@ -79,6 +74,10 @@ pub(super) fn card(ui: &mut egui::Ui, material: &mut Option<Material>) {
                 widgets::row(ui, &topics::KIND, |ui| kind_choice(ui, given));
                 if given.kind.is_wood() {
                     widgets::row(ui, &topics::WOOD, |ui| wood_choice(ui, given));
+                } else if given.kind.is_metal() {
+                    if given.kind.grades().next().is_some() {
+                        widgets::row(ui, &topics::GRADE, |ui| grade_choice(ui, given));
+                    }
                 } else {
                     widgets::row(ui, &topics::DENSITY, |ui| density_choice(ui, given));
                 }
@@ -100,7 +99,9 @@ pub(super) fn card(ui: &mut egui::Ui, material: &mut Option<Material>) {
                         }
                     });
                 }
-                widgets::row(ui, &topics::GRAIN_RUNS, |ui| grain_choice(ui, given));
+                if !given.kind.is_metal() {
+                    widgets::row(ui, &topics::GRAIN_RUNS, |ui| grain_choice(ui, given));
+                }
                 if let Some(Grain::Angle(a)) = given.grain.as_mut() {
                     widgets::row(ui, &topics::GRAIN_ANGLE, |ui| {
                         ui.add(
@@ -127,6 +128,17 @@ fn what_it_does(m: &Material) -> String {
         "No chart of the chips a bit wants was found for soft plastic, so a run does not measure \
          its chips."
             .to_string()
+    } else if m.kind.is_metal() {
+        let taken = if m.grade.is_none() && m.grade_taken().is_some() {
+            ", as its grade is not said"
+        } else {
+            ""
+        };
+        format!(
+            "A run's chips are held to published charts for {}{taken}, for a tool of the \
+             material it says, carbide where it does not.",
+            m.name()
+        )
     } else {
         format!(
             "A run's chips are held to a bit maker's chart for {}.",
@@ -145,18 +157,61 @@ fn what_it_does(m: &Material) -> String {
     format!("{chips}{density}{grain}")
 }
 
-/// The kind of material. A species of another kind goes with a change.
+/// The kinds of material in a list that drops, by family under a heading
+/// each, `current` chosen where there is one, or else a word asking for
+/// one: the kind picked, where another is.
+fn kind_select(ui: &mut egui::Ui, id: &str, current: Option<MaterialKind>) -> Option<MaterialKind> {
+    let mut picked = None;
+    egui::ComboBox::from_id_salt(id)
+        .selected_text(current.map_or("a kind of material…", MaterialKind::name))
+        .height(480.0)
+        .show_ui(ui, |ui| {
+            for family in Family::ALL {
+                ui.add_space(theme::SPACE_1);
+                ui.label(widgets::section_label(family.name()));
+                for kind in family.kinds() {
+                    if ui
+                        .selectable_label(current == Some(kind), kind.name())
+                        .clicked()
+                    {
+                        picked = Some(kind);
+                    }
+                }
+            }
+        });
+    picked.filter(|&k| Some(k) != current)
+}
+
+/// The kind of material. What does not fit the new kind goes with a change:
+/// a species of another kind, a grade of another, and for a metal a density
+/// and a grain.
 fn kind_choice(ui: &mut egui::Ui, m: &mut Material) {
-    let mut kind = m.kind;
-    widgets::select(ui, "material-kind", &mut kind, &MaterialKind::ALL, |k| {
-        k.name()
-    });
-    if kind != m.kind {
-        m.kind = kind;
-        if m.species.is_some_and(|s| s.kind() != kind) {
-            m.species = None;
-        }
+    let Some(kind) = kind_select(ui, "material-kind", Some(m.kind)) else {
+        return;
+    };
+    m.kind = kind;
+    if m.species.is_some_and(|s| s.kind() != kind) {
+        m.species = None;
     }
+    if m.grade.is_some_and(|g| g.kind() != kind) {
+        m.grade = None;
+    }
+    if kind.is_metal() {
+        (m.density, m.grain) = (None, None);
+    }
+}
+
+/// A steel's grade from its list, or not said: mild is then taken.
+fn grade_choice(ui: &mut egui::Ui, m: &mut Material) {
+    let options: Vec<Option<Grade>> = std::iter::once(None)
+        .chain(m.kind.grades().map(Some))
+        .collect();
+    let mut picked = m.grade;
+    widgets::select(ui, "material-grade", &mut picked, &options, |g| match g {
+        None => "not said: mild".to_string(),
+        Some(g) => g.name().to_string(),
+    });
+    m.grade = picked;
 }
 
 /// A wood's species from the list of its kind's, or its density typed in.
