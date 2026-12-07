@@ -4019,8 +4019,16 @@ fn a_spindle_has_its_torque_from_its_nameplate() {
         max_rpm: Some(8000),
         ..Machine::default()
     };
-    assert!(close(mill.torque_at(500.0), 4.746), "{:?}", mill.torque_at(500.0));
-    assert!(close(mill.torque_at(8000.0), 2.984), "{:?}", mill.torque_at(8000.0));
+    assert!(
+        close(mill.torque_at(500.0), 4.746),
+        "{:?}",
+        mill.torque_at(500.0)
+    );
+    assert!(
+        close(mill.torque_at(8000.0), 2.984),
+        "{:?}",
+        mill.torque_at(8000.0)
+    );
     assert_eq!(format!("{:.1}", mill.torque_at(500.0).unwrap()), "4.7");
     assert_eq!(format!("{:.1}", mill.torque_at(8000.0).unwrap()), "3.0");
     assert!(close(mill.power_at(8000.0), 2.5));

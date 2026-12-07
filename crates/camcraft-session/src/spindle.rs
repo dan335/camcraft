@@ -127,7 +127,10 @@ fn coolant(machine: &str, def: &Machine, asked: Coolant) -> Option<Finding> {
     } else {
         format!(
             "it has {}",
-            had.iter().map(|c| name(*c)).collect::<Vec<_>>().join(" and ")
+            had.iter()
+                .map(|c| name(*c))
+                .collect::<Vec<_>>()
+                .join(" and ")
         )
     };
     Some(finding(
@@ -137,8 +140,7 @@ fn coolant(machine: &str, def: &Machine, asked: Coolant) -> Option<Finding> {
             "its tool asks for {} coolant, which machine '{machine}' does not have: {has}",
             name(asked)
         ),
-        "the program asks for it as written; give the tool coolant the machine has, or none"
-            .into(),
+        "the program asks for it as written; give the tool coolant the machine has, or none".into(),
     ))
 }
 
@@ -202,7 +204,11 @@ mod tests {
             ..Machine::default()
         };
         assert_eq!(found(&slow, &op), [("CC118", Level::Fail)]);
-        assert!(findings("mill", &slow, &op)[0].message.contains("8000 at least"));
+        assert!(
+            findings("mill", &slow, &op)[0]
+                .message
+                .contains("8000 at least")
+        );
         assert!(found(&Machine::default(), &op).is_empty());
     }
 
@@ -248,7 +254,11 @@ mod tests {
             coolant: Some(Vec::new()),
             ..Machine::default()
         };
-        assert!(findings("mill", &none, &op)[0].message.ends_with("it has none"));
+        assert!(
+            findings("mill", &none, &op)[0]
+                .message
+                .ends_with("it has none")
+        );
         op.coolant = Coolant::Flood;
         assert!(found(&flood, &op).is_empty());
         op.coolant = Coolant::Off;
