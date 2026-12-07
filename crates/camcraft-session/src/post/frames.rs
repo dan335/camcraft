@@ -105,6 +105,17 @@ fn frame(profile: &Profile, a: &ProgramSpec, b: &ProgramSpec, plane: &str) -> Ve
                 f.push(format!("T{}", b.tool));
                 f.push("M0".to_string());
             }
+            ToolChangeStyle::None => {
+                let fit = if b.tool_comment.is_empty() {
+                    format!("fit tool {} and zero it before starting", b.tool)
+                } else {
+                    format!(
+                        "fit tool {} and zero it before starting: {}",
+                        b.tool, b.tool_comment
+                    )
+                };
+                f.push(profile.comment(&fit));
+            }
         }
     }
     if change || a.wcs != b.wcs {
@@ -232,7 +243,7 @@ pub(crate) fn one_program_is_its_operations(
         // across.
         let same_tool = n > 0 && specs[n - 1].tool == specs[n].tool;
         let same_way = |a: &Motion, b: &Motion| a.to == b.to && a.feed == b.feed && a.arc == b.arc;
-        if !same_tool || profile.tool_change == ToolChangeStyle::M6 {
+        if !same_tool || profile.tool_change != ToolChangeStyle::Pause {
             for ((la, a), (lb, b)) in mine.iter().zip(&theirs).take(came) {
                 assert!(
                     same_way(a, b),

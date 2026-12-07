@@ -235,6 +235,27 @@ fn an_nc_program_has_defaults() {
     assert_eq!(toml::to_string(&m).unwrap(), "");
 }
 
+/// The three ways an NC program's files are written, each by its name in a
+/// job file.
+#[test]
+fn files_are_named_in_a_job_file() {
+    for (files, name) in [
+        (Files::PerOperation, "per-operation"),
+        (Files::PerSetup, "per-setup"),
+        (Files::PerTool, "per-tool"),
+    ] {
+        let text = format!("name = \"n\"\nmachine = \"m\"\nfiles = \"{name}\"\n");
+        let o: NcProgram = toml::from_str(&text).unwrap();
+        assert_eq!(o.files, files, "{name}");
+        let written = toml::to_string(&o).unwrap();
+        assert_eq!(
+            written.contains(&format!("files = \"{name}\"")),
+            files != Files::PerOperation,
+            "{written}"
+        );
+    }
+}
+
 /// What an NC program writes is checked: its setups and their operations
 /// are the job's, each once; its work offsets are G54 to G59; a file name of
 /// its own is one as it is; two setups' files are not named alike in one

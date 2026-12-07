@@ -19,7 +19,7 @@ use camcraft_core::job::{
 };
 use camcraft_core::run::{OperationResult, StrategyDetail};
 use camcraft_post::op::{DrillCycles, ProgramSpec, lower, lower_all};
-use camcraft_post::profile::{Profile, ProfileError};
+use camcraft_post::profile::{Profile, ProfileError, ToolChangeStyle};
 use camcraft_post::readback;
 use camcraft_post::render::{RenderReport, render};
 
@@ -195,6 +195,9 @@ pub fn setup_program_name(setup: &str) -> String {
 ///
 /// Refused for a profile with no safe retract: between two operations the tool
 /// goes straight up clear of everything, and without one nothing says how.
+/// Refused, too, where the operations cut with more than one tool and the
+/// profile's control has no tool change ([`ToolChangeStyle::None`]): nothing
+/// in a program can put the second tool in and zero it.
 ///
 /// [decision 0074]: ../../../docs/decisions/0074-one-program-for-a-setup.md
 pub fn setup_program(
@@ -203,6 +206,25 @@ pub fn setup_program(
     profile: &Profile,
     name: &str,
 ) -> Result<(String, RenderReport), SessionError> {
+    if profile.tool_change == ToolChangeStyle::None {
+        let mut tools: Vec<u32> = Vec::new();
+        for op in ops {
+            if !tools.contains(&op.tool_number) {
+                tools.push(op.tool_number);
+            }
+        }
+        if tools.len() > 1 {
+            return Err(SessionError::NoToolChange {
+                name: name.to_string(),
+                profile: profile.name.clone(),
+                tools: tools
+                    .iter()
+                    .map(|t| format!("T{t}"))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            });
+        }
+    }
     if profile.safe_retract.is_empty() {
         return Err(SessionError::NoSafeRetract {
             profile: profile.name.clone(),
@@ -235,8 +257,9 @@ pub struct Program {
     pub output: String,
     /// The setup it cuts.
     pub setup: String,
-    /// The operation it cuts; for one program of a whole setup, each of its
-    /// operations, in order, joined by `, `.
+    /// The operation it cuts; for one program of several, of a whole setup
+    /// or of a tool's run of them, each of its operations, in order, joined
+    /// by `, `.
     pub op: String,
     /// The machine profile it was rendered for.
     pub profile: String,
@@ -422,8 +445,11 @@ pub fn plan_posting_with<'r>(
                 out.refused.push((setup.name.clone(), why));
             }
             for (name, whose, ops) in setup_programs(output.files, setup, entry, ran) {
+                // A program of one operation is that operation's own, but for
+                // the one program of a whole setup, which is held to what one
+                // program of several is held to whatever it holds.
                 let (text, report) = match ops.as_slice() {
-                    [op] if output.files == Files::PerOperation => {
+                    [op] if output.files != Files::PerSetup => {
                         program(op, entry.wcs, &loaded, &name)
                     }
                     _ => setup_program(&ops, entry.wcs, &loaded, &name),
@@ -486,7 +512,14 @@ fn setup_programs<'r>(
         .enumerate()
         .filter(|(k, op)| taken.contains(k) && op.made.has_paths())
         .collect();
-    let named: Vec<(usize, &str)> = made.iter().map(|&(k, op)| (k, op.name.as_str())).collect();
+    let named: Vec<Made<'_>> = made
+        .iter()
+        .map(|&(k, op)| Made {
+            place: k,
+            name: op.name.as_str(),
+            tool: op.tool_number,
+        })
+        .collect();
     program_names(files, entry, &named)
         .into_iter()
         .map(|(name, places)| {
@@ -499,6 +532,15 @@ fn setup_programs<'r>(
                 (Files::PerOperation, [op]) => {
                     format!("setup '{}' operation '{}'", setup.name, op.name)
                 }
+                (Files::PerTool, [op, ..]) => format!(
+                    "setup '{}' operations '{}' with tool {}",
+                    setup.name,
+                    ops.iter()
+                        .map(|op| op.name.as_str())
+                        .collect::<Vec<_>>()
+                        .join("', '"),
+                    op.tool_number
+                ),
                 _ => format!("setup '{}'", setup.name),
             };
             (name, whose, ops)
@@ -506,27 +548,66 @@ fn setup_programs<'r>(
         .collect()
 }
 
+/// An operation of a setup that is written and makes paths, as its programs
+/// are named from it ([`program_names`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Made<'a> {
+    /// Its place in the setup, from zero.
+    pub place: usize,
+    /// Its name.
+    pub name: &'a str,
+    /// The number of the tool it cuts with.
+    pub tool: u32,
+}
+
 /// The names of the programs `files` asks for of a setup as NC program entry
-/// `entry` writes it, `made` the operations written that make paths, each by
-/// its place in the setup and its name, in the setup's order: each program's
-/// name, without its extension, and the places of its operations. One for the
-/// setup, named after its file name, or one for each operation, numbered by
-/// its place in the setup; none where nothing is made. Posting names its
-/// files so, and the app shows them so before they are written.
+/// `entry` writes it, `made` the operations written that make paths, in the
+/// setup's order: each program's name, without its extension, and the places
+/// of its operations. One for the setup, named after its file name; one for
+/// each operation, numbered by its place in the setup; or one for each run of
+/// operations one after another with one tool, numbered from 1 in the order
+/// they are cut and named for the tool ([`tool_program_name`]). None where
+/// nothing is made. Posting names its files so, and the app shows them so
+/// before they are written.
 pub fn program_names(
     files: Files,
     entry: &OutputSetup,
-    made: &[(usize, &str)],
+    made: &[Made<'_>],
 ) -> Vec<(String, Vec<usize>)> {
     let file = entry.file_name();
     match files {
         Files::PerOperation => made
             .iter()
-            .map(|&(k, op)| (operation_program_name(&file, k, op), vec![k]))
+            .map(|m| {
+                (
+                    operation_program_name(&file, m.place, m.name),
+                    vec![m.place],
+                )
+            })
             .collect(),
         Files::PerSetup if made.is_empty() => Vec::new(),
-        Files::PerSetup => vec![(file, made.iter().map(|&(k, _)| k).collect())],
+        Files::PerSetup => vec![(file, made.iter().map(|m| m.place).collect())],
+        Files::PerTool => {
+            let mut runs: Vec<(u32, Vec<usize>)> = Vec::new();
+            for m in made {
+                match runs.last_mut() {
+                    Some((tool, places)) if *tool == m.tool => places.push(m.place),
+                    _ => runs.push((m.tool, vec![m.place])),
+                }
+            }
+            runs.into_iter()
+                .enumerate()
+                .map(|(n, (tool, places))| (tool_program_name(&file, n, tool), places))
+                .collect()
+        }
     }
+}
+
+/// The program name for the `index`-th run of operations with one tool
+/// (from zero) of a setup whose files are named `file`, that tool numbered
+/// `tool`: `top-01-T3`, so a setup's files sort in the order they are cut.
+pub fn tool_program_name(file: &str, index: usize, tool: u32) -> String {
+    format!("{file}-{:02}-T{tool}", index + 1)
 }
 
 /// The extension the programs of machine profile `post` are written with:
@@ -534,11 +615,25 @@ pub fn program_names(
 /// its text as read. None where it is a file not read, or does not read as
 /// a profile.
 pub fn program_extension(post: &str, content: Option<&str>) -> Option<String> {
-    let profile = match Profile::builtin(post) {
-        Some(p) => p.ok()?,
-        None => Profile::from_toml(content?).ok()?,
-    };
-    Some(profile.extension)
+    Some(post_profile(post, content)?.extension)
+}
+
+/// Whether the control machine profile `post` is for changes tools inside a
+/// program, by a changer or by stopping for the operator: false for one that
+/// has no tool change, whose programs hold one tool each. `post` and
+/// `content` as [`program_extension`] takes them; none where that is not
+/// known.
+pub fn changes_tools(post: &str, content: Option<&str>) -> Option<bool> {
+    Some(post_profile(post, content)?.tool_change != ToolChangeStyle::None)
+}
+
+/// Machine profile `post`: a built-in one, or, where it names a file, the
+/// profile `content` reads as.
+fn post_profile(post: &str, content: Option<&str>) -> Option<Profile> {
+    match Profile::builtin(post) {
+        Some(p) => p.ok(),
+        None => Profile::from_toml(content?).ok(),
+    }
 }
 
 /// Write every program in `posting`: each beside its place first, and only once

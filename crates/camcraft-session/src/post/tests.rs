@@ -582,10 +582,188 @@ fn one_program_is_its_operations_for_every_post() {
             ("one tool", &one_tool),
             ("one tool at two speeds", &two_speeds),
         ] {
+            // A control with no tool change cannot hold two tools in one
+            // program: refused, as the next test says.
+            if what == "other tools" && profile.tool_change == ToolChangeStyle::None {
+                continue;
+            }
             let moves = frames::one_program_is_its_operations("top", 54, ran, &profile);
             assert!(moves > 1000, "{what} for {name}: {moves} moves compared");
         }
     }
+}
+
+/// The example job's two operations with a tool each, posted for the small
+/// gantry mill's control, which has no tool change: as one program of the
+/// setup, refused before anything is written, saying what to do instead; as
+/// one file for each tool or for each operation, written, two files, each
+/// read back to its own path with its own tool fitted before it starts.
+#[test]
+fn a_control_with_no_tool_change_gets_a_file_for_each_tool() {
+    let (job, job_dir, mut ran) = example();
+    ran.result.operations[1].tool_number = ran.result.operations[0].tool_number + 1;
+    let dir = scratch("no-tool-change");
+    let mut job = into(job, &dir);
+    let m = job.outputs[0].machine.clone();
+    job.machines.get_mut(&m).unwrap().post = "cutcontrol".into();
+    job.outputs[0].files = Files::PerSetup;
+    let err = plan(&job, &ran, &job_dir).unwrap_err();
+    assert!(matches!(err, SessionError::InOutput { .. }), "{err}");
+    let said = err.to_string();
+    assert!(
+        said.contains("T1, T2") && said.contains("one file for each tool"),
+        "{said}"
+    );
+    assert!(!dir.exists(), "planning writes nothing");
+
+    let profile = load_profile("cutcontrol", None).unwrap();
+    for (files, want) in [
+        (Files::PerTool, ["top-01-T1.nc", "top-02-T2.nc"]),
+        (Files::PerOperation, ["top-01-rough.nc", "top-02-finish.nc"]),
+    ] {
+        job.outputs[0].files = files;
+        let p = plan(&job, &ran, &job_dir).unwrap();
+        assert_eq!(names(&p), want, "{files:?}");
+        for (g, op) in p.programs.iter().zip(&ran.result.operations) {
+            let spec = program_spec(op, 54, &profile);
+            readback::check(&g.text, &op.path, &spec, &profile)
+                .unwrap_or_else(|e| panic!("{} does not read back: {e}", g.path.display()));
+            assert!(
+                !g.text.contains("M30") && !g.text.contains("M6"),
+                "{}",
+                g.text
+            );
+        }
+    }
+}
+
+/// `n` operations made of the example job's two, each a copy of the rough
+/// (`r`) or the finish (`f`) with a tool number of its own, in order: the job
+/// with them as its setup's operations, and its run with their results.
+fn copies(of: &[(char, u32)]) -> (Job, PathBuf, Ran) {
+    let (mut job, job_dir, mut ran) = example();
+    let ops = job.setups[0].operations.clone();
+    let results = ran.result.operations.clone();
+    job.setups[0].operations.clear();
+    ran.result.operations.clear();
+    for (k, &(which, tool)) in of.iter().enumerate() {
+        let i = usize::from(which == 'f');
+        let mut op = ops[i].clone();
+        op.name = format!("{}-{}", ops[i].name, k + 1);
+        let mut result = results[i].clone();
+        result.name = op.name.clone();
+        result.tool_number = tool;
+        job.setups[0].operations.push(op);
+        ran.result.operations.push(result);
+    }
+    (job, job_dir, ran)
+}
+
+/// A setup of five operations on three tools, one of them used again after
+/// the others, written one file for each tool: four files, in the order they
+/// are cut, each named for its place and its tool and holding its tool's run
+/// of operations in the setup's order, never gathered; each whole by itself,
+/// from the spindle starting and the first approach from the top to the
+/// spindle and coolant off and the tool raised, and each read back, each
+/// operation against its own path. Its helices are straight moves, its arcs
+/// level.
+#[test]
+fn a_file_for_each_tool_keeps_the_setups_order() {
+    let (job, job_dir, ran) = copies(&[('r', 1), ('r', 1), ('f', 2), ('r', 3), ('f', 1)]);
+    let dir = scratch("per-tool");
+    let mut job = into(job, &dir);
+    let m = job.outputs[0].machine.clone();
+    job.machines.get_mut(&m).unwrap().post = "cutcontrol".into();
+    job.outputs[0].files = Files::PerTool;
+    let p = plan(&job, &ran, &job_dir).unwrap();
+    assert_eq!(
+        names(&p),
+        [
+            "top-01-T1.nc",
+            "top-02-T2.nc",
+            "top-03-T3.nc",
+            "top-04-T1.nc"
+        ]
+    );
+    let held: Vec<&str> = p.programs.iter().map(|g| g.op.as_str()).collect();
+    assert_eq!(
+        held,
+        ["rough-1, rough-2", "finish-3", "rough-4", "finish-5"]
+    );
+    let profile = load_profile("cutcontrol", None).unwrap();
+    let by_name = |n: &str| {
+        ran.result
+            .operations
+            .iter()
+            .find(|op| op.name == n)
+            .unwrap()
+    };
+    for g in &p.programs {
+        let ops: Vec<&OperationResult> = g.op.split(", ").map(by_name).collect();
+        let specs: Vec<ProgramSpec> = ops
+            .iter()
+            .map(|op| program_spec(op, 54, &profile))
+            .collect();
+        let parts: Vec<_> = ops.iter().map(|op| &*op.path).zip(&specs).collect();
+        readback::check_all(&g.text, &parts, &profile)
+            .unwrap_or_else(|e| panic!("{} does not read back: {e}", g.path.display()));
+        // Whole by itself: its own name, its one tool said, the spindle
+        // started before the first move, which goes across at the top; and
+        // at its end the spindle stopped, the tool raised, the coolant off.
+        let stem = g.path.file_stem().unwrap().to_string_lossy();
+        let lines: Vec<&str> = g.text.lines().collect();
+        assert_eq!(lines[0], format!("({stem})"), "{}", g.text);
+        let tool = ops[0].tool_number;
+        assert_eq!(
+            g.text
+                .matches(&format!("(fit tool {tool} and zero it"))
+                .count(),
+            1,
+            "{}",
+            g.text
+        );
+        let moves = |l: &&str| {
+            ["G0 ", "G1 ", "G2 ", "G3 ", "X", "Y", "Z"]
+                .iter()
+                .any(|w| l.starts_with(w))
+        };
+        let spindle = lines.iter().position(|l| l.ends_with(" M3")).unwrap();
+        let first_move = lines.iter().position(moves).unwrap();
+        assert!(spindle < first_move, "{}", g.text);
+        assert!(lines[first_move].starts_with("G0 X"), "{}", g.text);
+        assert_eq!(
+            lines[lines.len() - 3..],
+            ["M5", "G53 G0 Z0", "M9"],
+            "{}",
+            g.text
+        );
+        assert!(
+            !g.text.contains("M30") && !g.text.contains("M6"),
+            "{}",
+            g.text
+        );
+        // A helix only as straight moves: every arc read back is level.
+        for s in readback::read(&g.text).unwrap() {
+            if let readback::Action::Move(m) = &s.action
+                && let Some(turn) = m.arc
+            {
+                let along = |p: &readback::Position| {
+                    p.iter()
+                        .zip(turn.normal.to_array())
+                        .map(|(v, n)| v.unwrap_or(0.0) * n)
+                        .sum::<f64>()
+                };
+                assert!(
+                    (along(&m.to) - along(&m.from)).abs() < 1e-9,
+                    "line {}: a helix in {}",
+                    s.line,
+                    g.path.display()
+                );
+            }
+        }
+    }
+    assert_eq!(write_posting(&p).unwrap(), 4);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A profile with nothing to take the tool clear between two operations
