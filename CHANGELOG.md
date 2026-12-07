@@ -24,7 +24,8 @@ the same notes at more length.
   that does not say.
 - **Three mills among the System machines.** The Langmuir MR-1, a small
   gantry mill for steel, with its maker's figures: 0 to 8 000 rev/min,
-  2.5 kW, no reverse, flood coolant, ER20. And a benchtop mill and a
+  2.5 kW, no reverse, flood coolant, ER20, posting for its own control
+  (`cutcontrol`). And a benchtop mill and a
   machining centre, starting points to put your own machine's figures into.
   Each starts a machine's Spindle tab too (**Start from…**).
 - **A stock can be a metal.** A stock's material may be `steel`,

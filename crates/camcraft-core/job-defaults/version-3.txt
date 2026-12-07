@@ -1,6 +1,6 @@
 # The defaults of job format 3
 
-What a job file of format 3 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 316 keys in all may be left out.
+What a job file of format 3 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 317 keys in all may be left out.
 
 Written by `CAMCRAFT_RECORD_DEFAULTS=1 cargo test -p camcraft-core --lib job::defaults`, and held to the code by that test. Never edited by hand: see `crates/camcraft-core/src/job/migrate.rs`.
 
@@ -128,7 +128,7 @@ The file:
 
     kind = "hardwood"
 
-Its keys: kind, species, density, grain
+Its keys: kind, species, density, grain, grade
 
 Reads as:
 
@@ -137,6 +137,7 @@ Material {
     species: None,
     density: None,
     grain: None,
+    grade: None,
 }
 
 ## stock kind around-models

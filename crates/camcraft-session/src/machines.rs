@@ -21,9 +21,10 @@ use camcraft_core::job::{Coolant, DEFAULT_POST, Holder, HolderSegment, Machine, 
 /// figures are from, or, where they are a kind's, for the kind, and says it is
 /// a starting point. Each has a fixed id made from its name
 /// ([`crate::library::system_id`]), so a job that took one follows it. Each
-/// posts with [`DEFAULT_POST`]: a spindle says nothing of the controller that
-/// drives the machine it is on, whose post it is, so a machine copied out of
-/// one is given its own.
+/// posts with [`DEFAULT_POST`] but the MR-1, which is sold with one control
+/// and posts for it: a spindle, or a kind of mill, says nothing of the
+/// controller that drives the machine, whose post it is, so a machine copied
+/// out of one is given its own.
 pub fn builtin_machines() -> Vec<(&'static str, Machine)> {
     let mut machines = spindles();
     machines.extend(mills());
@@ -147,15 +148,16 @@ fn mills() -> Vec<(&'static str, Machine)> {
         // acceleration published they are no motion, and the fastest feed
         // asked of it is its X and Y's (Z's has nowhere to go). Its X and Y
         // are ball screws, the play at most 0.025 mm, and its maker's chart
-        // roughs steel climbing, so it does not rough conventional. Its post
-        // is left as every built-in machine's until its controller's is
-        // written.
+        // roughs steel climbing, so it does not rough conventional. It is
+        // sold with one control, so it posts for it: no tool change, a file
+        // for each tool.
         (
             "Langmuir MR-1",
             Machine {
                 description: "Langmuir Systems' MR-1, a small gantry mill for steel, its \
                               figures from its maker's brochure"
                     .into(),
+                post: "cutcontrol".into(),
                 spindle: "ER20".into(),
                 fastest_feed: Some(2540.0),
                 min_rpm: Some(0),
@@ -377,7 +379,17 @@ mod tests {
             assert_eq!(builtin_machine(name).as_ref(), Some(machine));
             assert_eq!(machine.motion, None, "{name}");
             assert!(!machine.description.is_empty(), "{name}");
-            assert_eq!(machine.post, DEFAULT_POST, "{name}");
+            let post = if *name == "Langmuir MR-1" {
+                "cutcontrol"
+            } else {
+                DEFAULT_POST
+            };
+            assert_eq!(machine.post, post, "{name}");
+            assert!(
+                camcraft_post::profile::Profile::builtin_names().any(|p| p == machine.post),
+                "{name} posts {}, which is no built-in profile",
+                machine.post
+            );
         }
         let names: std::collections::BTreeSet<_> = machines.iter().map(|(n, _)| *n).collect();
         assert_eq!(

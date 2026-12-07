@@ -107,7 +107,9 @@ there again, so a library and its profiles move together.
 A library machine saved before has no post, and is read as posting `masso`.
 The built-in machines are spindles and tool changers, which say nothing of the
 controller that drives the machine they are on, so each posts `masso`; a
-machine copied out of one is given its own.
+machine copied out of one is given its own. (Since 2026-12-07 one built-in
+machine is a whole mill sold with one control, and posts for it,
+`cutcontrol`: decision 0083.)
 
 A job's machine with no id is linked to the library machine of its name when
 the job is opened (decision 0077) only where the two post alike: followed, the

@@ -1815,7 +1815,7 @@ spindles do ([What its spindle does](#what-its-spindle-does)); the built-in hold
 ER32 holders, and ISO30 ER16 to ER32 holders, their 50 mm flange drawn from a
 maker's drawing. A spindle says nothing of the controller of the machine it
 is on, so each built-in machine posts `masso`, and a machine copied out of one
-is given its own post. What a tool
+is given its own post; the MR-1, sold with one control, posts `cutcontrol`. What a tool
 leaves out (flute length, stickout, shank diameter) is assumed and said
 (CC216).
 
@@ -2005,7 +2005,8 @@ The built-in machines have the Langmuir MR-1, a small gantry mill for steel,
 with the figures above from its maker's brochure, and its top feed across,
 2 540 mm/min, as its `fastest_feed`: no acceleration is published for it, so
 it says nothing of how it moves (its Z's top feed, 1 016 mm/min, has nowhere
-to go without one). Two more are starting points, not machines: a
+to go without one). It posts `cutcontrol`, for the control it is sold with
+([its profile](#posts) is not yet run on the machine). Two more are starting points, not machines: a
 *benchtop mill*, 80 to 5 000 rev/min, its screws with play
 (`rough_conventional`), and a *machining centre*, to 10 000 rev/min, its tools
 in holders. Each is to be given the machine's own figures. The app edits all

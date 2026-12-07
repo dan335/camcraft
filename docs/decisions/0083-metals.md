@@ -1,9 +1,11 @@
 # 0083 — Metals
 
 **Status:** decided, 2026-12-07, the plan the owner approved that day; its
-stage 1 built: a stock can be steel, aluminium or brass, and its chips are
-held to the metal's own figures. No program moves. · **Milestone:** after
-0.18.0
+stages 1, 2 and 6 built: a stock can be steel, aluminium or brass, and its
+chips are held to the metal's own figures; a machine says what its spindle
+does, and what it cannot do fails; an NC program writes one file for each
+tool, and the first mill's own control has a post, not yet run on the
+machine. No program moves. · **Milestone:** after 0.18.0
 
 ## Question
 
@@ -479,9 +481,92 @@ Nothing a run makes: the material and the tool's material are read by the
 chip reading, after the paths are made. A job that says wood or nothing
 reads and runs as before, and the held programs post as recorded.
 
+## Stage 2, as built
+
+A machine may say what its spindle does, each key optional and one left out
+not checked: `min_rpm` and `max_rpm`; `power` in kW and `rated_rpm`, the
+speed from which it has all of it (left out, its fastest, as a router is
+rated at its top speed); `reverses`; `coolant`, a list of the kinds it has,
+an empty list for none; and `rough_conventional`. Up to the rated speed the
+torque is constant, `P · 30 000 / (π · rated)`, and the power `P · n /
+rated`; above it the power is `P` and the torque `P · 30 000 / (π · n)`. Two
+figures off a nameplate, and they fit the first mill's published points: 2.5
+kW from 5 030 rev/min gives 4.7 N·m at 500 and 3.0 at 8 000.
+
+Three checks read what an operation is posted with, its speed, its direction
+and its coolant, wherever the machine says the figure, with or without
+motion:
+
+- **CC118** fails a spindle speed outside the machine's;
+- **CC119** fails a tool turning counter-clockwise on a spindle that cannot
+  reverse;
+- **CC250** notes coolant the machine does not have.
+
+The built-in machines gain the first mill, the MR-1, with its maker's
+figures, and two starting points said to be such, a benchtop mill (80 to
+5 000 rev/min, roughing conventional) and a machining centre (to 10 000
+rev/min, tools in holders). The machine library has a Spindle tab, where
+what the spindle takes a tool in now sits too, and its Motion tab edits the
+fastest feed.
+
+What it leaves:
+
+- Nothing reads the torque or `rough_conventional` yet: stages 3 and 5.
+- The two starting points have no power: the kinds' figures were found
+  without a speed to go with a torque, and none is made up. Neither has a
+  source of its own.
+- The MR-1 says nothing of how it moves, no acceleration being published,
+  so its fastest feed is recorded and read by nothing, and its Z's slower
+  top feed has nowhere to go.
+- A spindle figure changed in the machine library runs the setup again.
+
+## Stage 6, as built
+
+**One file for each tool** (`files = "per-tool"` on an NC program): a file
+for each run of a setup's operations, one after another, that share a tool,
+named `<file>-NN-T<tool>` in the order cut, each a whole program that ends
+with the spindle stopped and the tool raised. Operations are never put in
+another order to gather a tool's: a tool used again later has a file of its
+own again. The name has the tool's number, not its name, which often holds
+characters a file name cannot; the file's comment says what the tool is.
+
+**A post for the first mill's own control**, `cutcontrol` and
+`cutcontrol-inch`, which the built-in MR-1 posts with (the one built-in
+machine that is a whole mill sold with one control; decision 0081's rule
+stands for the rest). It is written from the maker's published material and
+one user's 2023 list of the codes that work, and **has not been run on the
+machine**:
+
+- no tool change (`tool_change = "none"`): the control takes no `T` and does
+  nothing at `M6`, so a program says in a comment which tool to fit and
+  zero, and a program of more than one tool is refused before anything is
+  written, saying to write one file for each tool or each operation;
+- arcs by `I J K`; a helix as straight moves within 0.002 mm of it
+  (`helical_arcs = false`) until someone has seen the control cut one;
+- no canned cycles, no length offsets, flood on `M8` and off on `M9`;
+- no `M2` or `M30`, listed as not working: a program ends at its file's end
+  (`ends_at_file_end`), and is read back so.
+
+To ask of someone with the machine before the profile is called tested:
+whether a file with no `M2` or `M30` runs to its end and stops cleanly, and
+what an `M30` does; whether helical arcs cut, and arcs in an upright plane;
+whether comments in round brackets are taken, with a colon inside, and how
+long a line may be; the file extensions it opens (`nc` is written); whether
+`G53 G0 Z0` raises the tool to the top of Z once homed, and what it does
+unhomed; whether `M7` does anything; whether the control waits for the
+spindle to reach speed after `M3` (no program pauses for it); whether the
+work offset's X and Y are kept from one file to the next; whether a number
+may have no decimal point; and the machine's accelerations, for its times.
+
+What it leaves: the panel's list of the files an NC program writes counts
+an operation that turns out to cut nothing, as it did for one file an
+operation, so it can show a file more than is written; and nothing in the
+profile refuses `M4` or `M7`, which the machine's spindle checks (CC119,
+CC250) answer for a machine that says.
+
 ## What is not done
 
-- Stages 2 to 8.
+- Stages 3 to 5, 7 and 8.
 - **Brass's HSS chips** rest on the guide's one row, given for carbide and
   HSS alike; **HSS in the alloy and tool steels** on the cobalt sheet
   alone; **aluminium's kc1** on one table; **every ramp** on one guide;
