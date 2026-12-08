@@ -79,6 +79,24 @@ pub(super) fn chip_bars(ui: &mut egui::Ui, f: &Frame<'_>) {
     }
     #[allow(clippy::cast_possible_truncation)]
     let x_of = |mm: f64| plot.left() + plot.width() * (mm / bars.reach).clamp(0.0, 1.0) as f32;
+    window_bands(&painter, c, plot, &x_of);
+    let width = plot.width() / f32_of(bars.shares.len().max(1));
+    shares(&painter, c, &bars, plot, (width, hi));
+    if let Some(o) = &other {
+        their_shares(&painter, o, plot, (width, hi));
+    }
+    thickness(&painter, f, &bars, plot, &x_of);
+    ui.add_space(16.0);
+    hover(f, c, (&bars, other.as_ref()), (plot, width), response);
+}
+
+/// Each window, a band across the bars from its least to its most.
+fn window_bands(
+    painter: &egui::Painter,
+    c: &ChipTotals,
+    plot: egui::Rect,
+    x_of: &impl Fn(f64) -> f32,
+) {
     for (w, _) in &c.windows {
         let band = egui::Rect::from_x_y_ranges(x_of(w.least)..=x_of(w.most), plot.y_range());
         let green = ColorBy::Chip.shade_srgb(3);
@@ -95,10 +113,20 @@ pub(super) fn chip_bars(ui: &mut egui::Ui, f: &Frame<'_>) {
             theme::egui_color(theme::text_2()),
         );
     }
+}
+
+/// Each bar, `width` points wide and as tall as its share against `hi` per
+/// cent, in the colour of the window it falls in where there is one.
+fn shares(
+    painter: &egui::Painter,
+    c: &ChipTotals,
+    bars: &Bars,
+    plot: egui::Rect,
+    (width, hi): (f32, f64),
+) {
     let single = (c.windows.len() == 1)
         .then(|| c.windows.first().map(|(w, _)| *w))
         .flatten();
-    let width = plot.width() / f32_of(bars.shares.len().max(1));
     for (i, share) in bars.shares.iter().enumerate() {
         if *share <= 0.0 {
             continue;
@@ -121,28 +149,39 @@ pub(super) fn chip_bars(ui: &mut egui::Ui, f: &Frame<'_>) {
             theme::egui_color(ColorBy::Chip.shade_srgb(shade)),
         );
     }
-    // What it is set against: each bar an outline, in its colour.
-    if let Some(o) = &other {
-        let stroke = egui::Stroke::new(1.5, theme::egui_color(other_color()));
-        for (i, share) in o.shares.iter().enumerate() {
-            if *share <= 0.0 {
-                continue;
-            }
-            #[allow(clippy::cast_possible_truncation)]
-            let h = plot.height() * (100.0 * share / hi).clamp(0.0, 1.0) as f32;
-            let x = plot.left() + width * f32_of(i);
-            painter.rect_stroke(
-                egui::Rect::from_min_max(
-                    egui::pos2(x + 1.0, plot.bottom() - h.max(1.0)),
-                    egui::pos2(x + width - 1.0, plot.bottom()),
-                ),
-                0.0,
-                stroke,
-                egui::StrokeKind::Inside,
-            );
+}
+
+/// What it is set against, `o`: each bar an outline, in its colour.
+fn their_shares(painter: &egui::Painter, o: &Bars, plot: egui::Rect, (width, hi): (f32, f64)) {
+    let stroke = egui::Stroke::new(1.5, theme::egui_color(other_color()));
+    for (i, share) in o.shares.iter().enumerate() {
+        if *share <= 0.0 {
+            continue;
         }
+        #[allow(clippy::cast_possible_truncation)]
+        let h = plot.height() * (100.0 * share / hi).clamp(0.0, 1.0) as f32;
+        let x = plot.left() + width * f32_of(i);
+        painter.rect_stroke(
+            egui::Rect::from_min_max(
+                egui::pos2(x + 1.0, plot.bottom() - h.max(1.0)),
+                egui::pos2(x + width - 1.0, plot.bottom()),
+            ),
+            0.0,
+            stroke,
+            egui::StrokeKind::Inside,
+        );
     }
-    // The thickness under them.
+}
+
+/// The thickness under the bars.
+fn thickness(
+    painter: &egui::Painter,
+    f: &Frame<'_>,
+    bars: &Bars,
+    plot: egui::Rect,
+    x_of: &impl Fn(f64) -> f32,
+) {
+    let quiet = theme::egui_color(theme::text_3());
     for (mm, align) in [
         (0.0, egui::Align2::LEFT_TOP),
         (bars.reach / 2.0, egui::Align2::CENTER_TOP),
@@ -156,7 +195,17 @@ pub(super) fn chip_bars(ui: &mut egui::Ui, f: &Frame<'_>) {
             quiet,
         );
     }
-    ui.add_space(16.0);
+}
+
+/// Under the pointer: the bar's thickness and its share of the time, and
+/// what it is set against has there.
+fn hover(
+    f: &Frame<'_>,
+    c: &ChipTotals,
+    (bars, other): (&Bars, Option<&Bars>),
+    (plot, width): (egui::Rect, f32),
+    response: egui::Response,
+) {
     if let Some(pos) = response.hover_pos().filter(|p| plot.contains(*p)) {
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let i = ((pos.x - plot.left()) / width).floor().max(0.0) as usize;
@@ -171,7 +220,7 @@ pub(super) fn chip_bars(ui: &mut egui::Ui, f: &Frame<'_>) {
                 100.0 * share,
                 clock(share * total)
             );
-            if let (Some(o), Some(theirs)) = (&f.other, other.as_ref()) {
+            if let (Some(o), Some(theirs)) = (&f.other, other) {
                 let s = theirs.shares.get(i).copied().unwrap_or(0.0);
                 text = format!("{text} ({})\n{}: {:.0}%", o.now, o.label, 100.0 * s);
             }

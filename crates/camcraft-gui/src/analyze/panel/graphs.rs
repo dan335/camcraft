@@ -312,6 +312,36 @@ fn bar_color(f: &Frame<'_>, g: &Graph, c: &Column, hi: f32) -> [u8; 3] {
 /// each column, the playhead, and what it reads under the pointer. Returns
 /// the program's time clicked or dragged to.
 fn graph(ui: &mut egui::Ui, f: &Frame<'_>, cols: &Columns, g: &Graph) -> Option<f64> {
+    heading(ui, f, g);
+    let (plot, response) = plot_rect(ui, PLOT, egui::Sense::click_and_drag());
+    // Where it was drawn, for the pictures to point at.
+    #[cfg(all(test, feature = "ui-snapshots"))]
+    ui.data_mut(|d| d.insert_temp(egui::Id::new("analyze-plot").with(g.title), plot));
+    let painter = ui.painter_at(plot.expand2(egui::vec2(GUTTER, 2.0)));
+    painter.rect_filled(
+        plot,
+        theme::RADIUS_SM,
+        theme::egui_color(theme::surface_2()),
+    );
+
+    let (lo, hi) = scale(&painter, f, cols, g, plot);
+    #[allow(clippy::cast_possible_truncation)]
+    let y_of = |v: f64| {
+        let share = ((v - lo) / (hi - lo)).clamp(0.0, 1.0) as f32;
+        plot.bottom() - plot.height() * share
+    };
+    bit_lines(&painter, f, g, plot, &y_of);
+    let step = plot.width() / f32_of(f.total.max(1));
+    columns(&painter, f, cols, g, (plot, step), &y_of);
+    theirs(&painter, f, g, (plot, step), &y_of);
+    asked(&painter, f, cols, g, (plot, step), &y_of);
+    playhead(&painter, f, plot);
+    nothing_to_show(ui, &painter, f, (cols, g), plot);
+    pointer(&painter, f, cols, g, (plot, &response))
+}
+
+/// A graph's title and unit, and what its lines are, where it says.
+fn heading(ui: &mut egui::Ui, f: &Frame<'_>, g: &Graph) {
     let unit = f.unit(g.bars);
     ui.add_space(theme::SPACE_2);
     ui.horizontal(|ui| {
@@ -330,18 +360,17 @@ fn graph(ui: &mut egui::Ui, f: &Frame<'_>, cols: &Columns, g: &Graph) -> Option<
             );
         }
     });
-    let (plot, response) = plot_rect(ui, PLOT, egui::Sense::click_and_drag());
-    // Where it was drawn, for the pictures to point at.
-    #[cfg(all(test, feature = "ui-snapshots"))]
-    ui.data_mut(|d| d.insert_temp(egui::Id::new("analyze-plot").with(g.title), plot));
-    let painter = ui.painter_at(plot.expand2(egui::vec2(GUTTER, 2.0)));
-    painter.rect_filled(
-        plot,
-        theme::RADIUS_SM,
-        theme::egui_color(theme::surface_2()),
-    );
+}
 
-    // The scale.
+/// A graph's scale, from its least to its most and what it is set against
+/// on the same scale, its figures written in the gutter: its bottom and top.
+fn scale(
+    painter: &egui::Painter,
+    f: &Frame<'_>,
+    cols: &Columns,
+    g: &Graph,
+    plot: egui::Rect,
+) -> (f64, f64) {
     let most = [Some(g.bars), g.line]
         .into_iter()
         .flatten()
@@ -371,11 +400,6 @@ fn graph(ui: &mut egui::Ui, f: &Frame<'_>, cols: &Columns, g: &Graph) -> Option<
     } else {
         (least - 1.0, least + 1.0)
     };
-    #[allow(clippy::cast_possible_truncation)]
-    let y_of = |v: f64| {
-        let share = ((v - lo) / (hi - lo)).clamp(0.0, 1.0) as f32;
-        plot.bottom() - plot.height() * share
-    };
     let quiet = theme::egui_color(theme::text_3());
     let scale = |v: f64, y: f32, align: egui::Align2| {
         painter.text(
@@ -388,9 +412,19 @@ fn graph(ui: &mut egui::Ui, f: &Frame<'_>, cols: &Columns, g: &Graph) -> Option<
     };
     scale(hi, plot.top(), egui::Align2::RIGHT_TOP);
     scale(lo, plot.bottom(), egui::Align2::RIGHT_BOTTOM);
+    (lo, hi)
+}
 
-    let empty = cols.most(g.bars).is_none();
-    // Lines each operation's bit draws: the chip's window, half the bit.
+/// The lines each operation's bit draws across its stretch: the chip's
+/// window, what the spindle has, half the bit; and where each operation
+/// after the first begins.
+fn bit_lines(
+    painter: &egui::Painter,
+    f: &Frame<'_>,
+    g: &Graph,
+    plot: egui::Rect,
+    y_of: &impl Fn(f64) -> f32,
+) {
     for (k, s) in f.axis.sections.iter().enumerate() {
         let a = x_of(f, plot, s.at);
         let b = f
@@ -473,10 +507,19 @@ fn graph(ui: &mut egui::Ui, f: &Frame<'_>, cols: &Columns, g: &Graph) -> Option<
             _ => {}
         }
     }
+}
 
-    // Each column's least to most, faint, so a one-move peak shows; and its
-    // mean over the time in it, at full strength, so the level reads.
-    let step = plot.width() / f32_of(f.total.max(1));
+/// Each column's least to most, faint, so a one-move peak shows; and its
+/// mean over the time in it, at full strength, so the level reads; the
+/// columns `step` points wide.
+fn columns(
+    painter: &egui::Painter,
+    f: &Frame<'_>,
+    cols: &Columns,
+    g: &Graph,
+    (plot, step): (egui::Rect, f32),
+    y_of: &impl Fn(f64) -> f32,
+) {
     let surface = theme::surface_2();
     for (i, c) in cols.columns.iter().enumerate() {
         let Some((a, b)) = c.of(g.bars) else { continue };
@@ -507,8 +550,17 @@ fn graph(ui: &mut egui::Ui, f: &Frame<'_>, cols: &Columns, g: &Graph) -> Option<
         painter.line_segment([from, p], egui::Stroke::new(1.5, color));
         last = Some(p);
     }
-    // What it is set against: its mean only, dotted, in a colour of its
-    // own.
+}
+
+/// What the reading is set against: its mean only, dotted, in a colour of
+/// its own.
+fn theirs(
+    painter: &egui::Painter,
+    f: &Frame<'_>,
+    g: &Graph,
+    (plot, step): (egui::Rect, f32),
+    y_of: &impl Fn(f64) -> f32,
+) {
     if let Some(o) = &f.other {
         let color = theme::egui_color(other_color());
         let mut last: Option<egui::Pos2> = None;
@@ -528,9 +580,19 @@ fn graph(ui: &mut egui::Ui, f: &Frame<'_>, cols: &Columns, g: &Graph) -> Option<
             last = Some(p);
         }
     }
-    // The feed asked, dashed, at each column's most: a line of its own in
-    // the strongest text, over the speed reached where the two are the same,
-    // and a pixel above it so it is not hidden there.
+}
+
+/// The feed asked, dashed, at each column's most: a line of its own in the
+/// strongest text, over the speed reached where the two are the same, and a
+/// pixel above it so it is not hidden there.
+fn asked(
+    painter: &egui::Painter,
+    f: &Frame<'_>,
+    cols: &Columns,
+    g: &Graph,
+    (plot, step): (egui::Rect, f32),
+    y_of: &impl Fn(f64) -> f32,
+) {
     if let Some(line) = g.line {
         let stroke = egui::Stroke::new(1.5, theme::egui_color(theme::text_1()));
         for (i, c) in cols.columns.iter().enumerate() {
@@ -546,8 +608,17 @@ fn graph(ui: &mut egui::Ui, f: &Frame<'_>, cols: &Columns, g: &Graph) -> Option<
             painter.line_segment([egui::pos2(x, y), egui::pos2(x + step.max(1.0), y)], stroke);
         }
     }
-    playhead(&painter, f, plot);
-    // Where a stretch has nothing to show, why, written in it.
+}
+
+/// Where a stretch of a graph has nothing to show, why, written in it.
+fn nothing_to_show(
+    ui: &egui::Ui,
+    painter: &egui::Painter,
+    f: &Frame<'_>,
+    (cols, g): (&Columns, &Graph),
+    plot: egui::Rect,
+) {
+    let empty = cols.most(g.bars).is_none();
     for (k, s) in f.axis.sections.iter().enumerate() {
         let why = match g.bars {
             Trace::Chip if f.window(s.op).is_none() => f
@@ -603,8 +674,17 @@ fn graph(ui: &mut egui::Ui, f: &Frame<'_>, cols: &Columns, g: &Graph) -> Option<
         );
         painter.galley(at, galley, theme::egui_color(theme::text_2()));
     }
+}
 
-    // Under the pointer: the time, and what the column reads.
+/// Under the pointer: the time, and what the column reads. Returns the
+/// program's time clicked or dragged to.
+fn pointer(
+    painter: &egui::Painter,
+    f: &Frame<'_>,
+    cols: &Columns,
+    g: &Graph,
+    (plot, response): (egui::Rect, &egui::Response),
+) -> Option<f64> {
     let mut go = None;
     if let Some(pos) = response.hover_pos().filter(|p| plot.contains(*p)) {
         painter.line_segment(
