@@ -1,6 +1,6 @@
 //! `camcraft job`: a job file's setups run, checked and, asked, written.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use camcraft_core::job::{Job as JobSpec, NcProgram};
 use camcraft_core::threads::Threads;
@@ -148,13 +148,14 @@ pub fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fall
     }
 
     let mut programs: Vec<Program> = Vec::new();
+    let mut removed: Vec<(String, PathBuf)> = Vec::new();
     let posted = if writing {
         write_programs(
             &args,
             (&mut job, &job_dir),
             (&written, &runs),
             &loaded,
-            &mut programs,
+            (&mut programs, &mut removed),
         )
     } else {
         Ok(())
@@ -174,7 +175,7 @@ pub fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fall
                 &job,
                 o,
                 names.clone(),
-                &programs,
+                (&programs, &removed),
                 &job_dir,
                 why,
                 args.profile.as_deref(),
@@ -194,14 +195,15 @@ pub fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fall
 /// Write the NC programs `written` of `job`, read from `job_dir`, from the
 /// setups' `runs`, with the models as `loaded` to run them, as `args` say:
 /// every setup written passes, or nothing is; each program written is added
-/// to `programs`; and with `--post` what was written is recorded in the job
-/// file.
+/// to `programs`, and each file an earlier posting wrote that this one did
+/// not, removed, to `removed` with its NC program's name; and with `--post`
+/// what was written is recorded in the job file.
 fn write_programs(
     args: &JobArgs,
     (job, job_dir): (&mut JobSpec, &Path),
     (written, runs): (&[NcProgram], &[SetupRun]),
     loaded: &camcraft_session::Loaded,
-    programs: &mut Vec<Program>,
+    (programs, removed): (&mut Vec<Program>, &mut Vec<(String, PathBuf)>),
 ) -> Fallible<()> {
     // Every setup written passes, or no program is written: half a job's
     // programs are a trap on the machine.
@@ -237,9 +239,19 @@ fn write_programs(
         (args.out.as_deref(), args.profile.as_deref()),
         &mut known(&contents),
     )?;
-    write_posting(&posting)?;
+    let done = write_posting(&posting)?;
     posting.programs.iter().for_each(report_program);
     programs.extend(posting.programs.iter().cloned());
+    for (output, path) in &done.removed {
+        tracing::info!(
+            "removed {}, which NC program '{output}' no longer writes",
+            path.display()
+        );
+    }
+    for warning in &done.warnings {
+        tracing::warn!("{warning}");
+    }
+    removed.extend(done.removed);
     // What was written, recorded where it was the NC programs' own.
     if args.post {
         if posting.record(job) {

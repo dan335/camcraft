@@ -238,6 +238,7 @@ fn full() -> Document {
                 lines: 1,
                 motion_blocks: 1,
             }],
+            removed: vec!["top-02-T2.nc".into()],
         }],
         compared: vec![ComparedReport {
             setup: "top".into(),

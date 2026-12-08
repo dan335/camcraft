@@ -267,7 +267,7 @@ fn a_posting_writes_a_program_per_operation() {
             .iter()
             .all(|g| g.path.parent() == Some(dir.as_path()))
     );
-    assert_eq!(write_posting(&p).unwrap(), 2);
+    assert_eq!(write_posting(&p).unwrap().programs, 2);
     let text = std::fs::read_to_string(&p.programs[0].path).unwrap();
     assert!(text.contains("G55") && !text.contains("G54"), "{text}");
 
@@ -286,7 +286,7 @@ fn a_posting_writes_a_program_per_operation() {
 
     let again = plan(&job, &ran, &job_dir).unwrap();
     assert!(!again.needs_confirming());
-    assert_eq!(write_posting(&again).unwrap(), 2);
+    assert_eq!(write_posting(&again).unwrap().programs, 2);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -374,7 +374,7 @@ fn a_posting_writes_one_program_for_a_setup_that_asks() {
         2
     };
     assert_eq!(text.matches(" M6").count(), changes, "{text}");
-    assert_eq!(write_posting(&p).unwrap(), 1);
+    assert_eq!(write_posting(&p).unwrap().programs, 1);
     assert_eq!(std::fs::read_to_string(&p.programs[0].path).unwrap(), *text);
 
     job.outputs[0].setups[0].file = Some("sled_top".into());
@@ -470,7 +470,7 @@ fn two_nc_programs_of_two_posts_write_into_one_folder() {
         ["masso", "grbl"]
     );
     assert_ne!(p.programs[0].profile, p.programs[1].profile);
-    assert_eq!(write_posting(&p).unwrap(), 2);
+    assert_eq!(write_posting(&p).unwrap().programs, 2);
     assert!(
         p.programs
             .iter()
@@ -652,6 +652,96 @@ fn a_control_with_no_tool_change_gets_a_file_for_each_tool() {
     }
 }
 
+/// A posting removes the programs an earlier one of its setup wrote that it
+/// does not: one file for each tool, and the second operation's tool
+/// renumbered from T2 to T3, leaves `top-02-T3.nc` and not `top-02-T2.nc`
+/// beside it, nor `top.nc`, a program of the setup as one file wrote. What
+/// it did not write is left: a file named as its programs are that does
+/// not begin as camcraft's, which it says it left; one of another setup's
+/// files, `bottom-01-T1.nc`; one another NC program in the folder names its
+/// own, `top-05-side.nc`, though it is named as this setup's might be; one
+/// of another extension. Posted again as it is, nothing is removed.
+#[test]
+fn a_posting_removes_its_own_programs_it_no_longer_writes() {
+    let (job, job_dir, mut ran) = example();
+    let first = ran.result.operations[0].tool_number;
+    ran.result.operations[1].tool_number = first + 1;
+    let dir = scratch("stale");
+    let mut job = into(job, &dir);
+    job.outputs[0].files = Files::PerTool;
+    let mut other = job.outputs[0].clone();
+    other.name = "other".into();
+    other.files = Files::PerSetup;
+    other.setups[0].file = Some("top-05-side".into());
+    job.outputs.push(other);
+    let post = |job: &Job, ran: &Ran| {
+        let machine = ran.machine.as_deref();
+        plan_posting(
+            job,
+            &[&job.outputs[0]],
+            &|i, m| (i == 0 && m == machine).then_some(ran),
+            &job_dir,
+            None,
+            None,
+        )
+        .unwrap()
+    };
+    let p = post(&job, &ran);
+    let t = |n: u32| format!("top-02-T{n}.nc");
+    assert_eq!(names(&p), [format!("top-01-T{first}.nc"), t(first + 1)]);
+    let w = write_posting(&p).unwrap();
+    assert_eq!((w.programs, w.removed.len()), (2, 0), "{w:?}");
+    assert!(w.warnings.is_empty(), "{:?}", w.warnings);
+
+    let file = |name: &str, text: &str| std::fs::write(dir.join(name), text).unwrap();
+    file("top.nc", "(top)\n(camcraft 0.18.0+0123abc)\nN10 G90 G94 G17\n");
+    file("top-03-T9.nc", "(by hand)\nG0 X0 Y0\n");
+    file("bottom-01-T1.nc", "(bottom-01-T1)\n(camcraft 0.19.1)\n");
+    file("top-05-side.nc", "(top-05-side)\n(camcraft 0.19.1)\n");
+    let old = dir.join(t(first + 1)).with_extension("tap");
+    std::fs::copy(dir.join(t(first + 1)), &old).unwrap();
+
+    ran.result.operations[1].tool_number = first + 2;
+    let p = post(&job, &ran);
+    assert_eq!(names(&p), [format!("top-01-T{first}.nc"), t(first + 2)]);
+    let w = write_posting(&p).unwrap();
+    assert_eq!(w.programs, 2);
+    let removed: Vec<(&str, String)> = w
+        .removed
+        .iter()
+        .map(|(o, p)| (o.as_str(), p.file_name().unwrap().to_string_lossy().into_owned()))
+        .collect();
+    assert_eq!(
+        removed,
+        [("masso", t(first + 1)), ("masso", "top.nc".to_string())]
+    );
+    assert_eq!(w.warnings.len(), 1, "{:?}", w.warnings);
+    assert!(
+        w.warnings[0].contains("top-03-T9.nc is not this posting's and was left"),
+        "{}",
+        w.warnings[0]
+    );
+    let mut left: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    left.sort();
+    let mut want = vec![
+        "bottom-01-T1.nc".to_string(),
+        format!("top-01-T{first}.nc"),
+        t(first + 2),
+        old.file_name().unwrap().to_string_lossy().into_owned(),
+        "top-03-T9.nc".into(),
+        "top-05-side.nc".into(),
+    ];
+    want.sort();
+    assert_eq!(left, want);
+
+    let w = write_posting(&post(&job, &ran)).unwrap();
+    assert!(w.removed.is_empty(), "{w:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// `n` operations made of the example job's two, each a copy of the rough
 /// (`r`) or the finish (`f`) with a tool number of its own, in order: the job
 /// with them as its setup's operations, and its run with their results.
@@ -782,7 +872,7 @@ fn a_file_for_each_tool_keeps_the_setups_order() {
             }
         }
     }
-    assert_eq!(write_posting(&p).unwrap(), 4);
+    assert_eq!(write_posting(&p).unwrap().programs, 4);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

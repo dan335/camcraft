@@ -22,6 +22,15 @@ the same notes at more length.
   their feed words, so a setup posted with one by an earlier build is shown
   as wanting posting again. Every other post is at 1, and what was posted
   with it reads as it did. No program changes.
+- **Posting removes the programs of its own it no longer writes.** After a
+  tool or an order changed, an NC program writing one file for each tool
+  left the old file beside the new, `top-02-T2.nc` beside `top-02-T3.nc`,
+  where it could be run by mistake. Now, once the new files are written, a
+  file named as the NC program names that setup's files that begins as a
+  program camcraft wrote and was not written this time is removed, and the
+  log says so; `camcraft job --json` lists them under `removed`. A file named
+  alike that camcraft did not write is left, with a warning. No program
+  changes.
 
 ## 0.19.1 — 2026-12-08
 

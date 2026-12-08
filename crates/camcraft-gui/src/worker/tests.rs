@@ -190,7 +190,7 @@ fn a_run_through_the_worker_matches_the_session_directly() {
     let (_, _, Reply::Written(written)) = wait(&mut worker) else {
         panic!("expected programs written");
     };
-    assert_eq!(written.unwrap(), files.len());
+    assert_eq!(written.unwrap().programs, files.len());
     for (path, text) in &files {
         assert_eq!(&std::fs::read_to_string(path).unwrap(), text);
     }

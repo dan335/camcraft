@@ -2976,6 +2976,23 @@ named after the setup's `file`, by default its name:
   program of a setup, below, with the same tool, and a profile with no safe
   retract cannot write a run of more than one.
 
+**A posting removes its own programs it no longer writes.** Once every new
+file is in place, each folder a setup's files were written into is looked
+through for files an earlier posting of it wrote that this one did not:
+after a tool or an order changed, `top-02-T2.nc` beside the new
+`top-02-T3.nc`, which could be run by mistake. A file is removed only where
+it is all three of: not one of this posting's; named as the NC program names
+that setup's files, `<file>.<ext>` or `<file>-NN-<anything>.<ext>` with its
+own `file` and its post's extension, and as no other setup's entry of the
+job in that folder names its own; and camcraft's, its first lines, as many
+as the post's header has, naming it (its name without the extension) and
+camcraft, in the post's comment style, as every program camcraft writes
+begins. Nothing else is ever removed. A file that is the first two and not
+the third, one a person wrote and named alike, is left and said so as a
+warning; a removal that fails is a warning too, never a failure of the
+posting. What was removed is said: in the log, and in the command line's
+`--json` report (`removed`).
+
 ```toml
 [[output]]
 name = "masso"

@@ -880,3 +880,28 @@ fn the_build_line_is_found_where_the_profile_puts_it() {
     let (text, _) = render(&[], &p, "{build}", "9 (x)").unwrap();
     assert_eq!(text, "({build} 9 [x])\n");
 }
+
+/// A program camcraft wrote is known as its own by its head, for the name it
+/// was written under, whichever build wrote it and in each built-in
+/// profile's comment style; another name, a file without the line naming
+/// camcraft, or one a person wrote with only the name, is not.
+#[test]
+fn a_program_is_known_as_camcrafts_by_its_head() {
+    for name in Profile::builtin_names() {
+        let p = Profile::builtin(name).unwrap().unwrap();
+        let (text, _) = render(&[], &p, "top-02-T2", BUILD).unwrap();
+        assert!(written_by_camcraft(&p, "top-02-T2", &text), "{name}: {text}");
+        let (older, _) = render(&[], &p, "top-02-T2", "0.9.0").unwrap();
+        assert!(written_by_camcraft(&p, "top-02-T2", &older), "{name}");
+        assert!(!written_by_camcraft(&p, "top-02-T3", &text), "{name}");
+        let crlf = text.replace('\n', "\r\n");
+        assert!(written_by_camcraft(&p, "top-02-T2", &crlf), "{name}");
+    }
+    let p = Profile::builtin("masso").unwrap().unwrap();
+    assert!(!written_by_camcraft(&p, "top", "(top)\nG0 X0\n"));
+    // Past the header's lines, not its head.
+    let late = "G0 X0\nG1 X1\nG1 X2\n(top)\n(camcraft 0.19.1)\n";
+    assert!(!written_by_camcraft(&p, "top", late));
+    assert!(!written_by_camcraft(&p, "top", ""));
+    assert!(written_by_camcraft(&p, "top", "(top)\n(camcraft 0.19.1)\nN10 G90\n"));
+}

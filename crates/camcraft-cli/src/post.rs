@@ -109,6 +109,7 @@ pub fn post(args: PostArgs, threads: &Threads, doc: &mut Option<Document>) -> Fa
                 .as_ref()
                 .map(|p| vec![report::file_report(p, Path::new("."))])
                 .unwrap_or_default(),
+            removed: Vec::new(),
         });
     }
     written?;

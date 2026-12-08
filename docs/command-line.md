@@ -156,6 +156,7 @@ What the app's Analyze tab and the checks CC238 to CC246 read
 | `written` | Whether its files were written. |
 | `reason` | Why not, in words; `null` where they were. A setup of several tools asked of one file for a post whose control has no tool change, as `cutcontrol`'s, is one: nothing is written, and the reason says to write one file for each tool or each operation. |
 | `files` | Each file written, one for each setup, each operation or each tool's run of operations as the NC program's `files` says ([NC programs](jobs.md#nc-programs)): `path`, `setup`, `operations`, the operations it holds in the order cut, the `profile` rendered with, its `lines` and `motion_blocks`. |
+| `removed` | Each file an earlier posting of it wrote that this one did not, removed, by its path as `files` gives one ([A posting removes its own programs it no longer writes](jobs.md#one-program-per-setup-per-operation-or-per-tool)); empty where none was, or nothing was written. Added after 0.19.1. |
 
 ### A comparison: `compared[]`
 

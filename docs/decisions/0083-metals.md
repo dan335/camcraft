@@ -1269,6 +1269,19 @@ reads as out of date, as it is; every other starts at 1. 0.19.0's dwell came
 before, and is not told. A profile file has none: its content is
 fingerprinted already.
 
+**A posting removes its own programs it no longer writes** (decided with the
+owner). After a tool or an order changes, a file for each tool's run of
+operations is named anew (`top-02-T3.nc`), and the old one (`top-02-T2.nc`)
+was left beside it, which on a machine taking one file a tool could be run
+by mistake. Once every new file is in place, each folder written into is
+looked through, and a file is removed only where it is not this posting's,
+is named as the NC program names that setup's files (and as no other
+entry's in the folder), and begins as a program camcraft wrote: its first
+lines name it and camcraft in the post's comment style. Only the head is
+read. A file named alike that does not begin so is left with a warning, and
+a removal that fails is a warning, not a failure. The log and the command
+line's report say what was removed.
+
 ## What is not done
 
 - Stage 8.
@@ -1311,8 +1324,3 @@ fingerprinted already.
   against it.
 - Stainless, cast iron, copper, bronze, cast aluminium and titanium are
   recorded above where found and not offered.
-- A program a posting no longer writes stays in its folder: after a tool or
-  an order changes, a file for each tool's run of operations is named anew
-  (`top-02-T3.nc`), and the old one (`top-02-T2.nc`) is left beside it,
-  which can be run by mistake. Posting deletes no file of the user's; the
-  owner's to decide what it should do.

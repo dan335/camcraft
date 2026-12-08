@@ -9,7 +9,7 @@
 //! [decision 0075]: ../../../../docs/decisions/0075-nc-programs.md
 
 use camcraft_core::job::NcProgram;
-use camcraft_session::{Posted, Posting, SessionError, output_folder};
+use camcraft_session::{Posted, Posting, SessionError, Written, output_folder};
 use eframe::egui;
 
 use super::App;
@@ -169,7 +169,7 @@ impl App {
         id: DocId,
         (names, auto): (&[String], bool),
         (refused, posted): (&[String], &[Posted]),
-        written: Result<usize, SessionError>,
+        written: Result<Written, SessionError>,
     ) {
         let Some(doc) = self.find(id) else {
             return;
@@ -178,7 +178,7 @@ impl App {
             doc.writing_output(name, false);
         }
         match written {
-            Ok(n) => {
+            Ok(written) => {
                 doc.record_posted(posted);
                 for setup in refused {
                     doc.note(
@@ -201,8 +201,24 @@ impl App {
                 let how = if auto { " by itself" } else { "" };
                 doc.note(
                     Level::Info,
-                    format!("posted {n} program(s){how}: NC program {}", into.join(", ")),
+                    format!(
+                        "posted {} program(s){how}: NC program {}",
+                        written.programs,
+                        into.join(", ")
+                    ),
                 );
+                for (output, path) in &written.removed {
+                    doc.note(
+                        Level::Info,
+                        format!(
+                            "removed {}, which NC program '{output}' no longer writes",
+                            path.display()
+                        ),
+                    );
+                }
+                for warning in written.warnings {
+                    doc.note(Level::Warn, warning);
+                }
             }
             Err(e) => {
                 if auto {

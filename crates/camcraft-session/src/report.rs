@@ -13,7 +13,7 @@
 //! or is a decision recorded with the test that holds the keys
 //! (`report/tests.rs`).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use camcraft_core::fixtures::Fixtures;
 use camcraft_core::job::{Job, NcProgram};
@@ -445,14 +445,15 @@ fn sense_report(s: &Sense) -> SenseReport {
 
 /// NC program `output` of `job` as it is reported: kept to the setups it
 /// writes that ran, `setups`; with the files of `written` that are its own,
-/// each named from `job_dir` ([`shown`]), or, where none were written,
+/// and those of `removed`, files an earlier posting wrote that this one did
+/// not, each named from `job_dir` ([`shown`]), or, where none were written,
 /// `reason`; its post the `profile` it was written with where one was given
 /// in place of its machine's.
 pub fn program_report(
     job: &Job,
     output: &NcProgram,
     setups: Vec<String>,
-    written: &[Program],
+    (written, removed): (&[Program], &[(String, PathBuf)]),
     job_dir: &Path,
     reason: Option<String>,
     profile: Option<&str>,
@@ -470,6 +471,11 @@ pub fn program_report(
         written: reason.is_none(),
         reason,
         files,
+        removed: removed
+            .iter()
+            .filter(|(o, _)| *o == output.name)
+            .map(|(_, path)| shown(path, job_dir))
+            .collect(),
     }
 }
 

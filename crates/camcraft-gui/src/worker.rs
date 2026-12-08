@@ -31,7 +31,7 @@ use camcraft_geom::topology::Body;
 use camcraft_session::fingerprint::{file_content, known};
 use camcraft_session::{
     JobFile, LaidOut, Model, Models, Posting, Ran, SessionError, Underway, load_job_model,
-    open_job, plan_posting_with, run_setup_from, write_posting,
+    Written, open_job, plan_posting_with, run_setup_from, write_posting,
 };
 use eframe::egui;
 
@@ -214,7 +214,7 @@ pub enum Reply {
     /// Programs rendered, and not written yet.
     Planned(Box<Result<Posting, SessionError>>),
     /// Programs written: how many.
-    Written(Result<usize, SessionError>),
+    Written(Result<Written, SessionError>),
     /// A machine profile file read: what it says, as the fingerprint takes
     /// it.
     ProfileRead(Result<String, SessionError>),

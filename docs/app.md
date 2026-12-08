@@ -765,7 +765,11 @@ Programs are written by NC program, from the Outputs group: an NC program's
 Each writes the same programs, under the same names, into its own folder, as
 `camcraft job --post` does, from each setup's run for its machine, which must be
 generated and up to date: all of an NC program's setups or none. An NC program
-replaces its own files without asking; a setup that failed a check is posted
+replaces its own files without asking, and removes those of its own it no
+longer writes, as after a tool or an order changed, each said in the log
+([NC programs](jobs.md#one-program-per-setup-per-operation-or-per-tool)); a
+file named alike that camcraft did not write is left, and the log says so. A
+setup that failed a check is posted
 only after ticking "I know why" and pressing Post anyway. What was written is
 recorded in the job (each setup's `posted`), which turns its dot green: the job
 then wants saving, but recording is no edit to undo, and no result goes out of
