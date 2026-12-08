@@ -478,7 +478,7 @@ fn speeds(
             row(ui, d, &lib::TOOL_SPINDLE, errors, "rpm", |ui| {
                 ui.add(
                     widgets::number(&mut tool.rpm)
-                        .range(0..=60000)
+                        .range(0..=FASTEST_RPM)
                         .suffix(" rev/min"),
                 );
             });
@@ -831,7 +831,7 @@ fn preset_fields(
     }
     row(ui, d, &lib::PRESET_SPINDLE, errors, "presets.rpm", |ui| {
         widgets::optional(ui, &mut p.rpm, tool_rpm, NOT_GIVEN, |ui, rpm| {
-            ui.add(widgets::number(rpm).range(0..=60000).suffix(" rev/min"));
+            ui.add(widgets::number(rpm).range(0..=FASTEST_RPM).suffix(" rev/min"));
         });
     });
     surface_speed_row(ui, (d, "rpm"), &mut p.rpm, diameter, m);
@@ -944,7 +944,12 @@ pub fn surface_speed_row<T: Serialize + DeserializeOwned>(
             let response = ui.add(
                 widgets::number(&mut shown)
                     .speed(1.0)
-                    .range(0.0..=m.show_surface(cutting::surface_speed(diameter, 60000.0)))
+                    .range(
+                        0.0..=m.show_surface(cutting::surface_speed(
+                            diameter,
+                            f64::from(FASTEST_RPM),
+                        )),
+                    )
                     .max_decimals(1)
                     .suffix(format!(" {}", m.surface_unit())),
             );
@@ -1025,12 +1030,24 @@ pub fn feed_per_rev_row<T: Serialize + DeserializeOwned>(
     });
 }
 
+/// The fastest any spindle speed field takes, in rev/min: a tool's, a
+/// preset's, an operation's and a machine's. A spindle for small cutters may
+/// turn past 100 000; none turns past this.
+///
+/// The least each takes is its own. A tool's, a preset's and a machine's
+/// take nought: one read from a library or a job is shown as it is, and its
+/// check says why it is wrong, where a field that took no less than one
+/// would quietly make it one; and a machine's slowest may truly be from
+/// standing still. An operation's own takes one: a job whose operation
+/// turns at nought does not open, so none is ever shown.
+pub const FASTEST_RPM: u32 = 200_000;
+
 /// A spindle speed worked out from a surface speed, to the nearest rev/min and
 /// within what a field takes.
 fn whole_rpm(rpm: f64) -> u32 {
-    // Rounded and clamped to 1..=60000 first, so it fits.
+    // Rounded and clamped to 1..=FASTEST_RPM first, so it fits.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let whole = rpm.round().clamp(1.0, 60000.0) as u32;
+    let whole = rpm.round().clamp(1.0, f64::from(FASTEST_RPM)) as u32;
     whole
 }
 

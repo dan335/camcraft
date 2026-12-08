@@ -12,7 +12,7 @@ use eframe::egui;
 use crate::help::Help;
 use crate::help::topics::machine as topics;
 use crate::tools::drawing::paint_tool;
-use crate::tools::editor::segments;
+use crate::tools::editor::{FASTEST_RPM, segments};
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, Size, Tab, Variant, form, hint};
@@ -125,10 +125,11 @@ fn general(ui: &mut egui::Ui, machine: &mut Machine) -> bool {
 /// roughs conventional. Each may be left out, and is then not checked. A
 /// System mill's figures can be started from.
 fn spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)]) {
+    // From nought: a nought where one must turn is shown, and said wrong.
     let rpm = |ui: &mut egui::Ui, v: &mut u32| {
         ui.add(
             widgets::number(v)
-                .range(0..=200_000)
+                .range(0..=FASTEST_RPM)
                 .speed(50.0)
                 .suffix(" rev/min"),
         );

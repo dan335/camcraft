@@ -10,7 +10,7 @@ use crate::document::Document;
 use crate::help::topics::feeds;
 use crate::properties::PropAction;
 use crate::tools::drawing::paint_tool;
-use crate::tools::editor::{chip_load_row, feed_per_rev_row, surface_speed_row};
+use crate::tools::editor::{FASTEST_RPM, chip_load_row, feed_per_rev_row, surface_speed_row};
 use crate::ui::defaults::Defaults;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
@@ -166,7 +166,7 @@ fn feed_speed(
     let absent = format!("the tool's, {tool_rpm} rev/min");
     d.row(ui, &feeds::SPINDLE, "passes.rpm", |ui| {
         widgets::optional(ui, &mut op.passes.rpm, tool_rpm, &absent, |ui, rpm| {
-            ui.add(widgets::number(rpm).range(1..=60000).suffix(" rev/min"));
+            ui.add(widgets::number(rpm).range(1..=FASTEST_RPM).suffix(" rev/min"));
         });
     });
     // What the spindle turns at, the operation's own or the tool's.
