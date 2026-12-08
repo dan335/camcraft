@@ -18,9 +18,9 @@
 //! in the stock's kind of material ([`Window`]); where the stock gives a
 //! grain, the walls cut against it are found ([`TearOut`]); in a metal, the
 //! power and torque each move asks of the spindle and how far it bends the
-//! tool are worked out from the metal's cutting force ([`power`]); and the
-//! cutting figure fitted to wood is kept here ([`cutting_figure`]), which
-//! nothing reads. Where a tool does not cut at its centre, which of its
+//! tool are worked out from the metal's cutting force ([`power`]), wood
+//! having no figure a power could be read from (decision 0083). Where a
+//! tool does not cut at its centre, which of its
 //! moves go straight down into material is read as it cuts ([`plunges`]).
 //! Nothing here changes a path or a feed: it gives risk flags, not
 //! predictions. What the tool met also says whether the
@@ -31,7 +31,6 @@
 //! [decision 0054]: ../../../../docs/decisions/0054-the-chip-a-tooth-takes.md
 
 mod chips;
-mod cutting;
 mod engagement;
 mod grain;
 pub mod metal;
@@ -45,7 +44,6 @@ mod window;
 pub use chips::{
     ByState, Chips, MoveChip, Place, STATES, Slots, THICKNESS_STEP, Unknown, side_lead, slots,
 };
-pub use cutting::{PER_DENSITY, cutting_figure};
 pub use engagement::{Engagement, Met, Reading, Recorder, Walls, chip_known, deeper_than};
 pub use grain::{AGAINST, Stretch, TearOut, against, noted};
 pub use window::{SLOT_DEPTH, State, Window, slot_depth, taken};

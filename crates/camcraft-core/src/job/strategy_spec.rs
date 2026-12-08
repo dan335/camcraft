@@ -770,18 +770,6 @@ pub const GRAIN_SPLIT: f64 = 22.5;
 pub const UNTESTED: &str = "(untested)";
 
 impl StrategySpec {
-    /// Drilling pecking by `peck` and pausing by `dwell`, the rest as a job
-    /// file that gives none has it.
-    pub const fn drill(peck: Option<f64>, dwell: Option<f64>) -> Self {
-        StrategySpec::Drill {
-            peck,
-            dwell,
-            peck_by_depth: false,
-            break_through: None,
-            spot: None,
-        }
-    }
-
     /// Whether it has been reviewed ([`REVIEWED`]); one that has not is
     /// untested ([`UNTESTED`]).
     pub fn reviewed(&self) -> bool {

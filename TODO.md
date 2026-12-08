@@ -225,7 +225,9 @@ is reasoned from the code and wants a test or a measurement first.
      window, hardwood's where it does not say; CC240 notes walls kept by an
      operation cut conventional against the grain; and a material changed
      in the app reads the run again keeping every path. Left of 2b: power
-     and force from the density (stage 4 takes `load::cutting_figure`). Cut analysis in the app, asked for 2026-11-26 ("analyze", always
+     and force from the density, which decision 0083 found no figure for
+     that a person could act on (wood has no power; the unused wood figure
+     was taken out 2026-12-07). Cut analysis in the app, asked for 2026-11-26 ("analyze", always
      on, never failing a job): stage 1 is in on branch `cut-analysis`
      (decision 0056): every app run reads the chips; each move keeps what the
      tool did on it, and the simulator says what each move took; a block at

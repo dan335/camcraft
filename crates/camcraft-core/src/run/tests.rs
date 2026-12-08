@@ -354,7 +354,7 @@ fn drilled(peck: Option<f64>) -> (SetupResult, Job) {
     let op = &mut job.setups[0].operations[0];
     op.name = "holes".into();
     op.tool = Some("drill".into());
-    op.strategy = StrategySpec::drill(peck, None);
+    op.strategy = crate::testing::drilling(peck);
     let pick = FeatureRef {
         model: "dome".into(),
         index: 0,

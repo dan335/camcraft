@@ -26,8 +26,8 @@
 //! speed down, with no force to the side; any other, as a ball's finishing a
 //! gentle slope, takes a skin, and is not worked out ([`Power::unworked`]).
 //!
-//! Wood has no power here. The one figure camcraft has for wood
-//! ([`super::cutting_figure`]) spans three times from along the grain to
+//! Wood has no power here. The one figure found for wood, its cutting force
+//! from its density (decision 0061), spans three times from along the grain to
 //! across it, a factor of one and a half more between species, holds no law
 //! for how the force rises as the chip thins, and needs a density most
 //! stocks do not give: a power from it would not be one a person could act

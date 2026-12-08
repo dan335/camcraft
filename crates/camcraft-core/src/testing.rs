@@ -7,7 +7,20 @@ use glam::{DVec3, dvec2};
 
 use crate::cutter::allowance::{Allowance, EffectiveTool};
 use crate::cutter::tool::{Ball, Flat};
+use crate::job::StrategySpec;
 use crate::path::toolpath::{Facts, Hand, Lay, MoveRole, PassRef, Toolpath};
+
+/// Drilling pecking by `peck`, the rest as a job file that gives none has
+/// it.
+pub(crate) const fn drilling(peck: Option<f64>) -> StrategySpec {
+    StrategySpec::Drill {
+        peck,
+        dwell: None,
+        peck_by_depth: false,
+        break_through: None,
+        spot: None,
+    }
+}
 
 /// `path` with each pass told what `facts` says of it by its place, from
 /// zero: for a test of what a transform keeps of each.

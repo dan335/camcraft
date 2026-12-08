@@ -4,9 +4,8 @@
 //!
 //! The kind alone is enough for the chip reading: it chooses the window of
 //! chips a bit wants ([`crate::load::Window`]). A species, or a density
-//! typed in, gives the density the force and power of a cut follow
-//! ([`crate::load::cutting_figure`]); a grain direction lets a run flag walls
-//! cut against the grain. A metal takes none of those, and a steel may say
+//! typed in, gives its density; a grain direction lets a run flag walls cut
+//! against the grain. A metal takes none of those, and a steel may say
 //! its grade, which picks its figures ([`crate::load::metal`]). Nothing here
 //! changes a path or a program.
 //!
