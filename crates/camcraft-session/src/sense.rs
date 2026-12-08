@@ -66,7 +66,7 @@ pub fn held_over<'a>(
     if fixtures.is_empty() {
         return None;
     }
-    let (cutter, assembly) = crate::checks::fixture_tool(job, spec, op).ok()?;
+    let (cutter, assembly) = crate::fixtures::tool(job, spec, op).ok()?;
     fixtures
         .held(&cutter, &assembly.body(0.0, 0.0), 0.0, job.tolerance)
         .ok()
