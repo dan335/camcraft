@@ -262,17 +262,14 @@ pub fn finished_waterline(
         };
         let walls = groups.pop().unwrap_or_default();
         let mut bundles = by_wall(groups, walls);
-        loop {
-            let at = emit.at;
-            let Some((off, wall)) = take_nearest(&mut bundles, |(off, wall)| {
-                let first = off.iter().flatten().next().or(wall.as_ref());
-                match (at, first) {
-                    (Some(a), Some(run)) => start_distance(run, a, both_ways),
-                    _ => 0.0,
-                }
-            }) else {
-                return Ok(());
-            };
+        // A wall's bundle taken each time round, until there are none.
+        while let Some((off, wall)) = take_nearest(&mut bundles, |(off, wall)| {
+            let first = off.iter().flatten().next().or(wall.as_ref());
+            match (emit.at, first) {
+                (Some(a), Some(run)) => start_distance(run, a, both_ways),
+                _ => 0.0,
+            }
+        }) {
             for passes in off {
                 emit.nearest_first(passes, both_ways)?;
             }
@@ -285,6 +282,7 @@ pub fn finished_waterline(
                 emit.feed = params.feed;
             }
         }
+        Ok(())
     };
     // Each ring round the part at its level. Every ring has the part on its
     // left as laid, and is turned to cut against that where asked, so the part

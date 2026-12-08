@@ -658,7 +658,8 @@ fn bands(profile: &(impl ToolProfile + ?Sized), step: f64) -> Result<Vec<Band>, 
     let mut out = Vec::new();
     let mut height = 0.0;
     let mut reach = profile.radius_at(0.0) + step;
-    loop {
+    // No more than so many bands, and refused past that.
+    for _ in 0..MAX_BANDS {
         if reach >= full {
             out.push(Band {
                 height,
@@ -672,15 +673,13 @@ fn bands(profile: &(impl ToolProfile + ?Sized), step: f64) -> Result<Vec<Band>, 
             radius: reach,
             slack: 0.0,
         });
-        if out.len() >= MAX_BANDS {
-            return Err(ReachError::Profile { step });
-        }
         height = profile
             .height_at(reach)
             .filter(|h| h.is_finite() && *h >= height)
             .ok_or(ReachError::Profile { step })?;
         reach += step;
     }
+    Err(ReachError::Profile { step })
 }
 
 #[cfg(test)]
