@@ -10,7 +10,7 @@ fn an_operation_is_named_once_or_refused() {
     let mut setup = Setup::new("top");
     let face = StrategySpec::named("face").unwrap();
     for name in ["face", "rough", "finish", "rough"] {
-        setup.operations.push(Operation::new(name, face.clone()));
+        setup.operations.push(Operation::new(name, face));
     }
     assert_eq!(operation_named(&setup, "finish").unwrap(), 2);
     let two = operation_named(&setup, "rough").unwrap_err().to_string();
