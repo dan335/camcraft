@@ -878,14 +878,12 @@ pub(in crate::run) fn hole_bottom(
     let widens = |face: &Face| {
         face.edges.iter().any(|&e| {
             e != at
-                && t.edge(e)
-                    .and_then(|edge| edge.circle())
-                    .is_some_and(|c| {
-                        c.normal.cross(rim.normal).length() <= 1e-6
-                            && (c.center - rim.center).cross(rim.normal).length() <= tol
-                            && c.radius > rim.radius + tol
-                            && height(c.center) < bottom - tol
-                    })
+                && t.edge(e).and_then(|edge| edge.circle()).is_some_and(|c| {
+                    c.normal.cross(rim.normal).length() <= 1e-6
+                        && (c.center - rim.center).cross(rim.normal).length() <= tol
+                        && c.radius > rim.radius + tol
+                        && height(c.center) < bottom - tol
+                })
         })
     };
     let opens = t.edge(at).is_some_and(|e| {

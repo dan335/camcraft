@@ -268,33 +268,40 @@ pub fn holes(
     }
     let near = tol.max(1e-6);
     axes.into_iter()
-        .map(|Axis { at, heights: zs, radius, downs }| {
-            let top = zs.iter().copied().fold(f64::MIN, f64::max);
-            let low = zs.iter().copied().fold(f64::MAX, f64::min);
-            let (bottom, through) = if top - low > near {
-                let opens = downs
-                    .iter()
-                    .any(|&(z, opens)| opens && (z - low).abs() <= near);
-                (low, opens)
-            } else {
-                // The lowest a rim alone goes, the first where two agree.
-                downs
-                    .iter()
-                    .copied()
-                    .reduce(|a, b| if b.0 < a.0 { b } else { a })
-                    .unwrap_or((low, false))
-            };
-            if bottom >= top {
-                return Err(HoleError::NoDepth { x: at.x, y: at.y });
-            }
-            Ok(Hole {
-                at,
-                top,
-                bottom,
-                radius,
-                through,
-            })
-        })
+        .map(
+            |Axis {
+                 at,
+                 heights: zs,
+                 radius,
+                 downs,
+             }| {
+                let top = zs.iter().copied().fold(f64::MIN, f64::max);
+                let low = zs.iter().copied().fold(f64::MAX, f64::min);
+                let (bottom, through) = if top - low > near {
+                    let opens = downs
+                        .iter()
+                        .any(|&(z, opens)| opens && (z - low).abs() <= near);
+                    (low, opens)
+                } else {
+                    // The lowest a rim alone goes, the first where two agree.
+                    downs
+                        .iter()
+                        .copied()
+                        .reduce(|a, b| if b.0 < a.0 { b } else { a })
+                        .unwrap_or((low, false))
+                };
+                if bottom >= top {
+                    return Err(HoleError::NoDepth { x: at.x, y: at.y });
+                }
+                Ok(Hole {
+                    at,
+                    top,
+                    bottom,
+                    radius,
+                    through,
+                })
+            },
+        )
         .collect()
 }
 

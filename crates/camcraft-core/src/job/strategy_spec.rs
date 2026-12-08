@@ -1075,9 +1075,8 @@ impl StrategySpec {
             pocket,
         } = stand_in;
         // Each stand-in written only for the strategies that read it.
-        let stepdown = |share: f64| {
-            format!("Math.min(tool_fluteLength * 0.75; tool_diameter * {share})")
-        };
+        let stepdown =
+            |share: f64| format!("Math.min(tool_fluteLength * 0.75; tool_diameter * {share})");
         // A new bore's and circular's.
         const ROUND_STEPOVER: &str = "tool_diameter * 0.5";
         const ROUND_LEAD: &str = "tool_diameter * 0.05";

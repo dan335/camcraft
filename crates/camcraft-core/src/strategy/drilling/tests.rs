@@ -209,7 +209,10 @@ fn pecks_that_divide_the_depth_make_no_more() {
             pecks.iter().all(|&d| (d - peck).abs() < 1e-9),
             "{depth} at {peck}: {pecks:?}"
         );
-        assert!(plunged(&path).iter().all(|&d| d > 1e-6), "{depth} at {peck}");
+        assert!(
+            plunged(&path).iter().all(|&d| d > 1e-6),
+            "{depth} at {peck}"
+        );
     }
 }
 
