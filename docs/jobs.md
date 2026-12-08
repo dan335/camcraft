@@ -408,7 +408,8 @@ boundary's shape into its `centre`, the point furthest inside unless given, its
 laps no more than a stepover apart, its `direction` and `order` a spiral's. Pocket clearing (`"pocket-clearing"`) clears each
 level in rings a stepover apart in from its edges, cut from the middle out so the
 ring along the walls is last, climbing unless `conventional = true`, with a level
-on each flat face unless `flat_areas = false`. An
+on each flat face unless `flat_areas = false`, and skips a ring shorter than
+`min_ring_length`, 3 mm unless given. An
 operation's geometry is four settings, each read only by the strategies
 `StrategySpec::uses` says: `selection`, the faces and edges picked on the
 models; a 3D operation's `boundary`, which keeps
@@ -1985,13 +1986,13 @@ to it ([decision 0085](decisions/0085-an-operation-resolved.md)).
 | `linking.ramp_stepdown` | all but slot | a length, mm; finite and greater than zero | the stepdown, else the tool's diameter | Most per lap (Linking) |
 | `linking.ramp_stepdown` | slot | a length, mm; finite and greater than zero | the stepdown, else a tenth of the tool or 0.75 of its flutes if less | Maximum ramp stepdown (Linking) |
 | `angle` | face | an angle, degrees; finite | 0 | Pass angle (Passes) |
-| `slope_from` | contour | an angle, degrees; at least 0 and less than 90 degrees | 0 | Slopes (Passes) |
-| `slope_to` | contour | an angle, degrees; greater than slope_from and at most 90 degrees | 90 | Slopes (Passes) |
-| `direction` | adaptive | `"both-ways"`, `"climb"`, `"conventional"` | `"climb"` | Direction (Passes) |
-| `flat_areas` | adaptive | `true` or `false` | `true` | Flat areas (Passes) |
+| `slope_from` | scallop, contour, ramp, project, morph, spiral, radial, morphed-spiral | an angle, degrees; at least 0 and less than 90 degrees | 0 | Slopes (Passes) |
+| `slope_to` | scallop, contour, ramp, project, morph, spiral, radial, morphed-spiral | an angle, degrees; greater than slope_from and at most 90 degrees | 90 | Slopes (Passes) |
+| `direction` | adaptive, adaptive-2d | `"both-ways"`, `"climb"`, `"conventional"` | `"climb"` | Direction (Passes) |
+| `flat_areas` | adaptive, pocket-clearing | `true` or `false` | `true` | Flat areas (Passes) |
 | `machine_cavities` | adaptive | `true` or `false` | `true` | Machine cavities (Passes) |
-| `min_cutting_radius` | adaptive | a length, mm; finite and at least zero | 0: none: into every corner | Minimum cutting radius (Passes) |
-| `order` | adaptive | `"by-depth"`, `"by-area"` | `"by-depth"` | Order (Passes) |
+| `min_cutting_radius` | adaptive, adaptive-2d | a length, mm; finite and at least zero | 0: none: into every corner | Minimum cutting radius (Passes) |
+| `order` | adaptive, adaptive-2d | `"by-depth"`, `"by-area"` | `"by-depth"` | Order (Passes) |
 | `rest_machining` | adaptive | `true` or `false` | `false` | (Geometry) |
 | `ignore_stock_less_than` | adaptive | a length, mm; finite and at least zero | 0 | Ignore stock less than (Geometry) |
 | `min_flat_stepdown` | adaptive | a length, mm; finite and at least zero | 0: none | Minimum stepdown (Passes) |
@@ -1999,12 +2000,13 @@ to it ([decision 0085](decisions/0085-an-operation-resolved.md)).
 | `shallow_areas` | adaptive | `true` or `false` | `false` | Shallow areas (Passes) |
 | `min_shallow_stepdown` | adaptive | a length, mm; finite and greater than zero | 0.5 | Minimum shallow stepdown (Passes) |
 | `max_shallow_stepover` | adaptive | a length, mm; finite and greater than zero | 2 | Maximum shallow stepover (Passes) |
-| `slot_clearing` | adaptive | `true` or `false` | `false` | Slot clearing (Passes) |
-| `slot_width` | adaptive | a length, mm; any | 0: the tool's width |  |
+| `slot_clearing` | adaptive, adaptive-2d | `true` or `false` | `false` | Slot clearing (Passes) |
+| `slot_width` | adaptive, adaptive-2d | a length, mm; any | 0: the tool's width |  |
 | `stay_down_level` | adaptive | a percentage; a percentage from 0 to 100 | 100 | Stay-down level (Linking) |
-| `stay_down_clearance` | adaptive | a length, mm; finite and at least zero | 0 | Stay-down clearance (Linking) |
-| `lift_height` | adaptive | a length, mm; finite and at least zero | 0 | Lift height (Linking) |
-| `feed_from_cut` | adaptive | `true` or `false` | `false` |  |
+| `stay_down_level` | adaptive-2d | a percentage; a percentage from 0 to 100 | 0 | Stay-down level (Linking) |
+| `stay_down_clearance` | adaptive, adaptive-2d | a length, mm; finite and at least zero | 0 | Stay-down clearance (Linking) |
+| `lift_height` | adaptive, adaptive-2d | a length, mm; finite and at least zero | 0 | Lift height (Linking) |
+| `feed_from_cut` | adaptive, adaptive-2d | `true` or `false` | `false` |  |
 | `direction` | 3d-spiral, grain-finish | `"both-ways"`, `"climb"`, `"conventional"` | `"climb"` | Direction (Passes) |
 | `order` | 3d-spiral | `"outside-in"`, `"inside-out"` | `"inside-out"` | Order (Passes) |
 | `split` | grain-finish | an angle, degrees; between 0 and 90 degrees | 22.5 | Split (Passes) |
@@ -2017,6 +2019,73 @@ to it ([decision 0085](decisions/0085-an-operation-resolved.md)).
 | `padding_right` | face | a length, mm; finite | 0 | Right padding (Geometry) |
 | `padding_front` | face | a length, mm; finite | 0 | Front padding (Geometry) |
 | `padding_back` | face | a length, mm; finite | 0 | Back padding (Geometry) |
+| `angle` | parallel | an angle, degrees; any | 0 | Pass angle (Passes) |
+| `direction` | scallop | `"both-ways"`, `"climb"`, `"conventional"` | `"both-ways"` | Direction (Passes) |
+| `order` | scallop, flat | `"outside-in"`, `"inside-out"` | `"outside-in"` | Order (Passes) |
+| `direction` | flat, ramp | `"both-ways"`, `"climb"`, `"conventional"` | `"climb"` | Direction (Passes) |
+| `flat_areas` | ramp | `true` or `false` | `true` | Flat areas (Passes) |
+| `direction` | pencil | `"both-ways"`, `"climb"`, `"conventional"` | `"both-ways"` | Direction (Passes) |
+| `bitangency_angle` | pencil | an angle, degrees; greater than 0 and less than 180 degrees | 20 | Bitangency angle (Passes) |
+| `overthickness` | pencil | a length, mm; finite and at least zero | 0 | Overthickness (Passes) |
+| `stepovers` | pencil | a count; any | 0 | Number of stepovers (Passes) |
+| `direction` | project | `"both-ways"`, `"one-way"`, `"other-way"` | `"both-ways"` | Direction (Passes) |
+| `axial_offset` | project | a length, mm; finite | 0 | Axial offset (Passes) |
+| `direction` | morph | `"both-ways"`, `"one-way"`, `"other-way"` | `"both-ways"` | Direction (Passes) |
+| `centre` | spiral, radial | a length, mm; finite | the boundary's middle | Centre (Passes) |
+| `centre` | morphed-spiral | a length, mm; finite | the point furthest inside | Centre (Passes) |
+| `inner_radius` | spiral, radial | a length, mm; finite and at least zero | 0 | Inner radius (Passes) |
+| `outer_radius` | spiral, radial | a length, mm; zero, or finite and greater than inner_radius | 0: all of the boundary | Outer radius (Passes) |
+| `direction` | spiral, morphed-spiral | `"both-ways"`, `"climb"`, `"conventional"` | `"climb"` | Direction (Passes) |
+| `order` | spiral, morphed-spiral | `"outside-in"`, `"inside-out"` | `"outside-in"` | Order (Passes) |
+| `angle_from` | radial | an angle, degrees; finite | 0 | Angles (Passes) |
+| `angle_to` | radial | an angle, degrees; greater than angle_from and at most a turn past it | 360 | Angles (Passes) |
+| `direction` | radial | `"both-ways"`, `"outward"`, `"inward"` | `"both-ways"` | Direction (Passes) |
+| `min_ring_length` | pocket-clearing | a length, mm; any | 3 | Shortest ring (Passes) |
+| `conventional` | pocket-clearing, profile, pocket | `true` or `false` | `false` | Direction (Passes) |
+| `side` | profile | `"outside"`, `"inside"`, `"on"` | `"outside"` | Cut (Geometry) |
+| `peck` | drill | a length, mm; finite and greater than zero | in one go; pecking by depth, one diameter of the tool | Peck or Peck (Passes) |
+| `dwell` | drill | a time, seconds; finite and at least zero | none | Dwell (Passes) |
+| `peck_by_depth` | drill | `true` or `false` | `false` | Pecks by depth (Passes) |
+| `break_through` | drill | a length, mm; finite and at least zero | to the far face | Break through (Passes) |
+| `spot` | drill | a length, mm; finite and greater than zero | drilled, not spotted | Spot (Passes) |
+| `use_ramp_angle` | bore | `true` or `false` | `true` | Use ramp angle (Passes) |
+| `ramp_angle` | bore | an angle, degrees; greater than 0 and less than 90 degrees | 2 | Angle (Passes) |
+| `pitch` | bore | a length, mm; finite and greater than zero | 1 | Pitch (Passes) |
+| `multiple_passes` | bore, circular | `true` or `false` | `false` | Multiple passes (Passes) |
+| `stepovers` | bore, circular | a count; from 1 to 1000 | 2 | Number of stepovers (Passes) |
+| `conventional` | bore, circular | `true` or `false` | `false` | Direction (Passes) |
+| `repeat` | bore, circular | `true` or `false` | `false` | Repeat passes (Passes) |
+| `lead_to_center` | bore, circular | `true` or `false` | `false` | Lead to center (Linking) |
+| `even_stepdowns` | circular, adaptive-2d | `true` or `false` | `false` | Even stepdowns (Passes) |
+| `pitch` | thread | a length, mm; finite and greater than zero | 1 | Pitch (Passes) |
+| `pitch_diameter_offset` | thread | a length, mm; finite | 0 | Pitch diameter offset (Passes) |
+| `hand` | thread | `"right"`, `"left"` | `"right"` | Threading hand (Passes) |
+| `conventional` | thread | `true` or `false` | `false` | Direction (Passes) |
+| `multiple_passes` | thread | `true` or `false` | `false` | Multiple passes (Passes) |
+| `stepovers` | thread | a count; from 1 to 1000 | 2 | Number of stepovers (Passes) |
+| `helical_leads` | thread | `true` or `false` | `true` | Helical leads (Linking) |
+| `lead_to_center` | thread | `true` or `false` | `true` | Lead to center (Linking) |
+| `backoff_distance` | slot | a length, mm; finite and at least zero | 0 | Backoff distance (Passes) |
+| `ramp_clearance_height` | slot | a length, mm; finite and at least zero | 2.5 | Ramp clearance height (Linking) |
+| `repeat` | slot | `true` or `false` | `false` | Repeat finishing pass (Passes) |
+| `preserve_order` | slot, trace, chamfer-2d | `true` or `false` | `false` | Preserve order (Passes) |
+| `compensation` | trace | `"center"`, `"left"`, `"right"` | `"center"` | Sideways compensation (Passes) |
+| `axial_offset` | trace | a length, mm; finite | 0 | Axial offset (Passes) |
+| `pass_extension` | trace | a length, mm; finite and at least zero | 0 | Pass extension (Passes) |
+| `max_angle` | trace | an angle, degrees; greater than 0 and at most 90 degrees | 90 | Maximum angle (Passes) |
+| `stepdowns` | trace | a count; from 1 to 1000 | 1 | Number of stepdowns (Passes) |
+| `order` | trace | `"by-depth"`, `"by-area"` | `"by-depth"` | Order (Passes) |
+| `both_ways` | trace | `true` or `false` | `false` | Both ways (Passes) |
+| `repeat` | trace | `true` or `false` | `false` | Repeat passes (Passes) |
+| `keep_tool_down` | trace | `true` or `false` | `false` | Keep tool down (Linking) |
+| `lead_in` | trace | `true` or `false` | `false` | Lead-in (Linking) |
+| `lead_out` | trace | `true` or `false` | `false` | Lead-out (Linking) |
+| `width` | chamfer-2d | a length, mm; finite and at least zero | 0 | Chamfer width (Passes) |
+| `tip_offset` | chamfer-2d | a length, mm; finite and at least zero | 1 | Chamfer tip offset (Passes) |
+| `clearance` | chamfer-2d | a length, mm; finite and at least zero | 0 | Chamfer clearance (Passes) |
+| `finishing_overlap` | chamfer-2d | a length, mm; finite and at least zero | 0 | Finishing overlap (Passes) |
+| `depth` | engrave | a length, mm; finite and greater than zero | 0.95 of how deep its flank reaches | Depth (Passes) |
+| `sharp_corner_angle` | engrave | an angle, degrees; from 0 to 180 degrees | 165 | Sharp corner angle (Passes) |
 
 A new operation, in wood, starts with these formulas, each kept with it ([Expressions](#expressions)):
 

@@ -49,7 +49,7 @@ topics! {
     GRAIN_SPLIT: "Split",
         "Ground gentler than this slope is cut by lines along the stock's grain, back and forth; steeper ground by turns going round it, as a 3D spiral's.";
     CENTRE: "Centre",
-        "Where the pattern turns about, from the work zero. Left empty, the middle of the boundary.";
+        "Where the pattern turns about, from the work zero. Left empty, the boundary's middle.";
     MORPH_CENTRE: "Centre",
         "Where the spiral turns into, from the work zero. Left empty, the point furthest inside the boundary.";
     INNER_RADIUS: "Inner radius",
@@ -131,10 +131,10 @@ topics! {
         "How far the tool's centre runs past the faced area. Half the tool and the tolerance just clears it; left empty, the tool's radius.",
         Figure::Facing(Facing::PassExtension);
     PECK: "Peck",
-        "How deep to drill before backing out to clear chips. Left empty, each hole is drilled in one go.",
+        "How deep to drill before backing out to clear chips. Left empty, in one go; pecking by depth, one diameter of the tool.",
         Figure::Peck;
     DWELL: "Dwell",
-        "Seconds to pause at the bottom of each hole, to clean up its floor. Left empty, no pause.";
+        "Seconds to pause at the bottom of each hole, to clean up its floor. Left empty, none.";
     PECK_BY_DEPTH: "Pecks by depth",
         "Each hole as its depth needs: in one go to 3 diameters, backing off to break the chip to 5, out of the hole to clear it past that.",
         Figure::Peck;
@@ -142,9 +142,9 @@ topics! {
         "How deep each peck goes, where a hole is pecked. Left empty, one diameter of the tool.",
         Figure::Peck;
     BREAK_THROUGH: "Break through",
-        "A hole through the part is drilled past its far face by the drill's point and this much more, so the whole diameter comes out.";
+        "A hole through the part is drilled past its far face by the drill's point and this much more, so the whole diameter comes out. Left empty, to the far face.";
     SPOT: "Spot",
-        "Only spots each hole: down until the point is this wide at the hole's top, to start a drill true. Wider than the hole, it also chamfers it.";
+        "Only spots each hole, down until the point is this wide, to start a drill true; wider than the hole, it chamfers it. Left empty, drilled, not spotted.";
     STEPOVER: "Stepover",
         "The distance between side-by-side passes. Smaller leaves a smoother finish but takes longer.",
         Figure::Stepover;
@@ -260,7 +260,7 @@ topics! {
     THREAD_STEPOVERS: "Number of stepovers",
         "How many passes out to the thread, the last at it, each a whole pass from the centre and back.";
     ENGRAVE_DEPTH: "Depth",
-        "The deepest the V goes below each shape's top, where the shape is wide. Unset, 0.95 of how deep its flank reaches.";
+        "The deepest the V goes below each shape's top, where the shape is wide. Left empty, 0.95 of how deep its flank reaches.";
     SHARP_CORNER_ANGLE: "Sharp corner angle",
         "Corners whose edges meet at less than this are run into, up to the corner at the surface. Blunter ones are gone round.";
 }

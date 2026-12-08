@@ -114,7 +114,7 @@ pub const PASS_EXTENSION: &str = "the tool's radius";
 /// An engraving's depth left out: of how deep its tool's flank reaches.
 pub const ENGRAVE_DEPTH: Share = Share {
     part: 0.95,
-    words: "0.95 of the flank's",
+    words: "0.95 of how deep its flank reaches",
 };
 
 /// Every value an operation's run uses, resolved against its tool, its job

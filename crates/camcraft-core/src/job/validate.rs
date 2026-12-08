@@ -415,10 +415,6 @@ impl Job {
     }
 }
 
-/// The most passes out to a round wall a bore, circular or thread may make,
-/// and the most a trace may make above each curve.
-const MOST_STEPOVERS: u32 = 1000;
-
 fn unique<'a>(what: &'static str, names: impl Iterator<Item = &'a str>) -> Result<(), JobError> {
     let mut seen = BTreeSet::new();
     for n in names {
@@ -954,7 +950,9 @@ impl Operation {
         }
         if let StrategySpec::MorphedSpiral { centre, .. } = self.strategy {
             // Its centre alone: it has no radii.
-            check_centred(field, centre, 0.0, 0.0)?;
+            for v in centre.into_iter().flatten() {
+                within(field, &entries::MORPH_CENTRE, v)?;
+            }
         }
         if let StrategySpec::Radial {
             angle_from,
@@ -962,12 +960,13 @@ impl Operation {
             ..
         } = self.strategy
         {
-            finite(&field("angle_from"), angle_from)?;
+            within(field, &entries::ANGLE_FROM, angle_from)?;
+            // Past the angle from, which its range alone cannot say.
             if !(angle_to.is_finite() && angle_from < angle_to && angle_to <= angle_from + 360.0) {
                 return Err(bad(
-                    field("angle_to"),
+                    field(entries::ANGLE_TO.path),
                     angle_to,
-                    "greater than angle_from and at most a turn past it",
+                    entries::ANGLE_TO.range().map_or(FINITE, |r| r.words),
                 ));
             }
         }
@@ -1014,16 +1013,14 @@ impl Operation {
             ..
         } = self.strategy
         {
-            at_least_zero(&field("min_cutting_radius"), min_cutting_radius)?;
-            if !(0.0..=100.0).contains(&stay_down_level) {
-                return Err(bad(
-                    field("stay_down_level"),
-                    stay_down_level,
-                    "a percentage from 0 to 100",
-                ));
-            }
-            at_least_zero(&field("stay_down_clearance"), stay_down_clearance)?;
-            at_least_zero(&field("lift_height"), lift_height)?;
+            within(field, &entries::MIN_CUTTING_RADIUS, min_cutting_radius)?;
+            within(
+                field,
+                &entries::ADAPTIVE_2D_STAY_DOWN_LEVEL,
+                stay_down_level,
+            )?;
+            within(field, &entries::STAY_DOWN_CLEARANCE, stay_down_clearance)?;
+            within(field, &entries::LIFT_HEIGHT, lift_height)?;
         }
         if let StrategySpec::Chamfer2d {
             width,
@@ -1033,10 +1030,10 @@ impl Operation {
             ..
         } = self.strategy
         {
-            at_least_zero(&field("width"), width)?;
-            at_least_zero(&field("tip_offset"), tip_offset)?;
-            at_least_zero(&field("clearance"), clearance)?;
-            at_least_zero(&field("finishing_overlap"), finishing_overlap)?;
+            within(field, &entries::CHAMFER_WIDTH, width)?;
+            within(field, &entries::TIP_OFFSET, tip_offset)?;
+            within(field, &entries::CHAMFER_CLEARANCE, clearance)?;
+            within(field, &entries::FINISHING_OVERLAP, finishing_overlap)?;
         }
         if let StrategySpec::Engrave {
             depth,
@@ -1044,15 +1041,9 @@ impl Operation {
         } = self.strategy
         {
             if let Some(d) = depth {
-                positive(&field("depth"), d)?;
+                within(field, &entries::DEPTH, d)?;
             }
-            if !(0.0..=180.0).contains(&sharp_corner_angle) {
-                return Err(bad(
-                    field("sharp_corner_angle"),
-                    sharp_corner_angle,
-                    "from 0 to 180 degrees",
-                ));
-            }
+            within(field, &entries::SHARP_CORNER_ANGLE, sharp_corner_angle)?;
         }
         if let StrategySpec::Pencil {
             bitangency_angle,
@@ -1060,17 +1051,11 @@ impl Operation {
             ..
         } = self.strategy
         {
-            if !(bitangency_angle > 0.0 && bitangency_angle < 180.0) {
-                return Err(bad(
-                    field("bitangency_angle"),
-                    bitangency_angle,
-                    "greater than 0 and less than 180 degrees",
-                ));
-            }
-            at_least_zero(&field("overthickness"), overthickness)?;
+            within(field, &entries::BITANGENCY_ANGLE, bitangency_angle)?;
+            within(field, &entries::OVERTHICKNESS, overthickness)?;
         }
         if let StrategySpec::Project { axial_offset, .. } = self.strategy {
-            finite(&field("axial_offset"), axial_offset)?;
+            within(field, &entries::PROJECT_AXIAL_OFFSET, axial_offset)?;
         }
         if let StrategySpec::Drill {
             peck,
@@ -1080,17 +1065,15 @@ impl Operation {
             ..
         } = self.strategy
         {
-            if let Some(p) = peck {
-                positive(&field("peck"), p)?;
-            }
-            if let Some(d) = dwell {
-                at_least_zero(&field("dwell"), d)?;
-            }
-            if let Some(b) = break_through {
-                at_least_zero(&field("break_through"), b)?;
-            }
-            if let Some(s) = spot {
-                positive(&field("spot"), s)?;
+            for (entry, value) in [
+                (&entries::PECK, peck),
+                (&entries::DWELL, dwell),
+                (&entries::BREAK_THROUGH, break_through),
+                (&entries::SPOT, spot),
+            ] {
+                if let Some(v) = value {
+                    within(field, entry, v)?;
+                }
             }
         }
         if let StrategySpec::Bore {
@@ -1103,15 +1086,9 @@ impl Operation {
             // The angle is what it goes down by, or the pitch: the other is
             // not read.
             if use_ramp_angle {
-                if !(ramp_angle > 0.0 && ramp_angle < 90.0) {
-                    return Err(bad(
-                        field("ramp_angle"),
-                        ramp_angle,
-                        "greater than 0 and less than 90 degrees",
-                    ));
-                }
+                within(field, &entries::BORE_RAMP_ANGLE, ramp_angle)?;
             } else {
-                positive(&field("pitch"), pitch)?;
+                within(field, &entries::BORE_PITCH, pitch)?;
             }
         }
         if let StrategySpec::Thread {
@@ -1120,8 +1097,12 @@ impl Operation {
             ..
         } = self.strategy
         {
-            positive(&field("pitch"), pitch)?;
-            finite(&field("pitch_diameter_offset"), pitch_diameter_offset)?;
+            within(field, &entries::THREAD_PITCH, pitch)?;
+            within(
+                field,
+                &entries::PITCH_DIAMETER_OFFSET,
+                pitch_diameter_offset,
+            )?;
         }
         if let StrategySpec::Bore {
             multiple_passes: true,
@@ -1132,19 +1113,17 @@ impl Operation {
             multiple_passes: true,
             stepovers,
             ..
+        } = self.strategy
+        {
+            within(field, &entries::STEPOVERS, f64::from(stepovers))?;
         }
-        | StrategySpec::Thread {
+        if let StrategySpec::Thread {
             multiple_passes: true,
             stepovers,
             ..
         } = self.strategy
-            && !(1..=MOST_STEPOVERS).contains(&stepovers)
         {
-            return Err(bad(
-                field("stepovers"),
-                f64::from(stepovers),
-                "from 1 to 1000",
-            ));
+            within(field, &entries::THREAD_STEPOVERS, f64::from(stepovers))?;
         }
         if let StrategySpec::Slot {
             backoff_distance,
@@ -1152,8 +1131,12 @@ impl Operation {
             ..
         } = self.strategy
         {
-            at_least_zero(&field("backoff_distance"), backoff_distance)?;
-            at_least_zero(&field("ramp_clearance_height"), ramp_clearance_height)?;
+            within(field, &entries::BACKOFF_DISTANCE, backoff_distance)?;
+            within(
+                field,
+                &entries::RAMP_CLEARANCE_HEIGHT,
+                ramp_clearance_height,
+            )?;
         }
         if let StrategySpec::Trace {
             axial_offset,
@@ -1163,31 +1146,21 @@ impl Operation {
             ..
         } = self.strategy
         {
-            finite(&field("axial_offset"), axial_offset)?;
-            at_least_zero(&field("pass_extension"), pass_extension)?;
-            if !(max_angle > 0.0 && max_angle <= 90.0) {
-                return Err(bad(
-                    field("max_angle"),
-                    max_angle,
-                    "greater than 0 and at most 90 degrees",
-                ));
-            }
+            within(field, &entries::TRACE_AXIAL_OFFSET, axial_offset)?;
+            within(field, &entries::TRACE_PASS_EXTENSION, pass_extension)?;
+            within(field, &entries::MAX_ANGLE, max_angle)?;
             // Read only with multiple depths.
-            if self.passes.stepdown.is_some() && !(1..=MOST_STEPOVERS).contains(&stepdowns) {
-                return Err(bad(
-                    field("stepdowns"),
-                    f64::from(stepdowns),
-                    "from 1 to 1000",
-                ));
+            if self.passes.stepdown.is_some() {
+                within(field, &entries::STEPDOWNS, f64::from(stepdowns))?;
             }
         }
         Ok(())
     }
 }
 
-/// Check a pattern about a centre's centre and radii, `field` naming each: a
-/// finite centre, and radii from zero with the inner inside the outer where the
-/// outer is given.
+/// Check a spiral's or a radial's centre and radii, `field` naming each: a
+/// finite centre, and radii from zero with the inner inside the outer where
+/// the outer is given.
 fn check_centred(
     field: &dyn Fn(&str) -> String,
     centre: Option<[f64; 2]>,
@@ -1195,14 +1168,15 @@ fn check_centred(
     outer: f64,
 ) -> Result<(), JobError> {
     for v in centre.into_iter().flatten() {
-        finite(&field("centre"), v)?;
+        within(field, &entries::CENTRE, v)?;
     }
-    at_least_zero(&field("inner_radius"), inner)?;
+    within(field, &entries::INNER_RADIUS, inner)?;
+    // Beyond the inner, which its range alone cannot say.
     if !(outer.is_finite() && outer >= 0.0 && (outer == 0.0 || inner < outer)) {
         return Err(bad(
-            field("outer_radius"),
+            field(entries::OUTER_RADIUS.path),
             outer,
-            "zero, or finite and greater than inner_radius",
+            entries::OUTER_RADIUS.range().map_or(FINITE, |r| r.words),
         ));
     }
     Ok(())

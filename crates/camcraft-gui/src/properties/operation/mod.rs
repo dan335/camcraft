@@ -111,40 +111,15 @@ const TABS: [OperationTab; 5] = [
 
 /// The tab an operation's setting is on, by its place (`passes.stepover`), as
 /// its entry says ([`entries::tab_of`]): the feeds and speeds on Tool, what
-/// it is kept to on Geometry, and so on.
+/// it is kept to on Geometry, and so on. One no tab draws (its name, its
+/// strategy, whether it is on) is taken to Passes.
 pub fn tab_of(setting: &str) -> OperationTab {
     match entries::tab_of(setting) {
         Some(entries::Tab::Tool) => OperationTab::Tool,
         Some(entries::Tab::Geometry) => OperationTab::Geometry,
         Some(entries::Tab::Heights) => OperationTab::Heights,
-        Some(entries::Tab::Passes) => OperationTab::Passes,
         Some(entries::Tab::Linking) => OperationTab::Linking,
-        None => undeclared_tab_of(setting),
-    }
-}
-
-/// The tab of a setting no entry places: a strategy's own, of one not yet
-/// declared ([`entries::UNDECLARED`]), by its section.
-fn undeclared_tab_of(setting: &str) -> OperationTab {
-    let section = setting.split('.').next().unwrap_or(setting);
-    match (section, setting) {
-        (_, "tool" | "preset" | "passes.feed" | "passes.rpm" | "linking.plunge_feed") => {
-            OperationTab::Tool
-        }
-        (
-            "selection"
-            | "boundary"
-            | "outline"
-            | "surfaces"
-            | "rest_machining"
-            | "ignore_stock_less_than",
-            _,
-        ) => OperationTab::Geometry,
-        ("heights", _) => OperationTab::Heights,
-        ("linking" | "stay_down_level" | "stay_down_clearance" | "lift_height", _) => {
-            OperationTab::Linking
-        }
-        _ => OperationTab::Passes,
+        Some(entries::Tab::Passes) | None => OperationTab::Passes,
     }
 }
 

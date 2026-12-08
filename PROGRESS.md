@@ -271,9 +271,12 @@ Roughly in the order they matter:
    `Operation::resolve`, recorded for each strategy and held as each
    format's defaults are; the run, the session's checks and the app's
    operation panels read it, in place of their own copies of the rules, and
-   the run's steps are given nothing else of an operation's settings. Next:
-   one declared entry a setting that the panel, the help and the docs are
-   made or checked from.
+   the run's steps are given nothing else of an operation's settings. Stage
+   2 is done too: each setting, of every strategy, is one declared entry
+   (`job::entries`) that the formulas' table, the range checks, the panels'
+   words for an empty value, the tab a check opens and docs/jobs.md's table
+   of every setting are read from, and the help, the panels and the docs are
+   held to by test.
 17. **One tool, described once**
    ([decision 0087](docs/decisions/0087-one-tool-described-once.md)): a
    tool as one convex profile of lines and arcs, today's four forms kept bit

@@ -86,18 +86,10 @@ fn split(path: &str) -> (String, &str) {
     }
 }
 
-/// The strategies whose own settings are declared.
-fn declared() -> Vec<String> {
-    strategy_names()
-        .into_iter()
-        .filter(|s| !UNDECLARED.contains(&s.as_str()))
-        .collect()
-}
-
 /// Every key the record's probes of an operation's parts may have is a
 /// setting with one entry for each strategy, and the entries have no other:
-/// those every operation has, for every strategy; each declared strategy's
-/// own, for it. A strategy not yet declared has no entry of its own.
+/// those every operation has, for every strategy; each strategy's own, for
+/// it.
 #[test]
 fn the_entries_are_the_formats_keys() {
     let record = record();
@@ -121,7 +113,7 @@ fn the_entries_are_the_formats_keys() {
             );
         }
     }
-    for strategy in declared() {
+    for strategy in strategy_names() {
         let title = format!("Strategy {strategy}");
         let want: BTreeSet<&str> = record[&title].keys.iter().map(String::as_str).collect();
         let have: BTreeSet<&str> = own::ALL
@@ -133,18 +125,6 @@ fn the_entries_are_the_formats_keys() {
             have, want,
             "{strategy}'s own entries in job/entries/own.rs are not the keys the record of \
              format {JOB_VERSION} has for it: give each one entry"
-        );
-    }
-    for strategy in UNDECLARED {
-        let some: Vec<&str> = own::ALL
-            .iter()
-            .filter(|e| e.of.has(strategy))
-            .map(|e| e.path)
-            .collect();
-        assert!(
-            some.is_empty(),
-            "{strategy} is not declared (job/entries/own.rs, UNDECLARED) but has entries for \
-             {some:?}: declare all of it and take it off the list, or none"
         );
     }
     for strategy in strategy_names() {
@@ -225,14 +205,14 @@ fn reads_as(value: Value, debug: &str) -> bool {
 #[test]
 fn the_entries_say_the_formats_defaults() {
     let record = record();
-    let declared = declared();
+    let strategies = strategy_names();
     let every = shared::ALL.iter().map(|e| (e, true));
     for (e, shared) in every.chain(own::ALL.iter().map(|e| (e, false))) {
         let (prefix, key) = split(e.path);
         let titles: Vec<String> = if shared {
             vec![probe_of(&prefix).to_string()]
         } else {
-            declared
+            strategies
                 .iter()
                 .filter(|s| e.of.has(s))
                 .map(|s| format!("Strategy {s}"))
@@ -257,68 +237,71 @@ fn the_entries_say_the_formats_defaults() {
     }
 }
 
-/// Each choice's names are those serde reads there, in its order.
+/// Each choice's names are those serde reads there, in its order, for every
+/// strategy that has it.
 #[test]
 fn each_choice_has_the_names_serde_reads() {
     for e in all() {
         let Kind::Choice(names) = e.kind else {
             continue;
         };
-        let strategy = strategy_names().into_iter().find(|s| e.of.has(s)).unwrap();
-        let read = if e.path == "strategy" {
-            strategy_names()
-        } else {
-            let mut table: toml::Table =
-                toml::from_str(&format!("name = \"o\"\nstrategy = \"{strategy}\"")).unwrap();
-            // A group of surfaces is a place in their list.
-            let path = match e.path.strip_prefix("surfaces.group.") {
-                Some(key) => {
-                    crate::job::settings::put(
-                        &mut table,
-                        "surfaces",
-                        Some(toml::from_str("group = [{ action = \"machine\" }]").unwrap()),
-                    );
-                    format!("surfaces.group.0.{key}")
+        for strategy in strategy_names().into_iter().filter(|s| e.of.has(s)) {
+            let read = if e.path == "strategy" {
+                strategy_names()
+            } else {
+                let mut table: toml::Table =
+                    toml::from_str(&format!("name = \"o\"\nstrategy = \"{strategy}\"")).unwrap();
+                // A group of surfaces is a place in their list.
+                let path = match e.path.strip_prefix("surfaces.group.") {
+                    Some(key) => {
+                        crate::job::settings::put(
+                            &mut table,
+                            "surfaces",
+                            Some(toml::from_str("group = [{ action = \"machine\" }]").unwrap()),
+                        );
+                        format!("surfaces.group.0.{key}")
+                    }
+                    None => e.path.to_string(),
+                };
+                crate::job::settings::put(
+                    &mut table,
+                    &path,
+                    Some(toml::Value::String("no-such-name".into())),
+                );
+                match toml::Value::Table(table).try_into::<Operation>() {
+                    Ok(_) => panic!("{strategy}: `{}` read a name it has not", e.path),
+                    // What it expected, not the key it names after.
+                    Err(err) => expected(&err.to_string())
+                        .into_iter()
+                        .filter(|n| !n.contains('.') && !path.ends_with(n.as_str()))
+                        .collect(),
                 }
-                None => e.path.to_string(),
             };
-            crate::job::settings::put(
-                &mut table,
-                &path,
-                Some(toml::Value::String("no-such-name".into())),
+            assert_eq!(
+                names.iter().map(|n| (*n).to_string()).collect::<Vec<_>>(),
+                read,
+                "{strategy}: `{}`'s entry in job/entries/ names other choices than a job file \
+                 may give: bring it up to date",
+                e.path
             );
-            match toml::Value::Table(table).try_into::<Operation>() {
-                Ok(_) => panic!("`{}` read a name it has not", e.path),
-                // What it expected, not the key it names after.
-                Err(err) => expected(&err.to_string())
-                    .into_iter()
-                    .filter(|n| !n.contains('.') && !path.ends_with(n.as_str()))
-                    .collect(),
-            }
-        };
-        assert_eq!(
-            names.iter().map(|n| (*n).to_string()).collect::<Vec<_>>(),
-            read,
-            "`{}`'s entry names other choices than a job file may give: bring it up to date",
-            e.path
-        );
+        }
     }
 }
 
-/// A setting measures the same whichever strategy's entry is read, is held
-/// to the same range, and is on one tab: its range is checked the same for
-/// every strategy that reads it.
+/// A setting measures the same whichever strategy's entry is read, as a
+/// formula sets it by its name alone, and is on one tab, as the panel puts
+/// it by its name. Its range may differ: a count of passes of one strategy
+/// is not another's.
 #[test]
 fn one_name_measures_one_thing_and_is_on_one_tab() {
-    type Seen = (Option<Quantity>, Option<Range>, Option<Tab>);
+    type Seen = (Option<Quantity>, Option<Tab>);
     let mut seen: BTreeMap<&str, Seen> = BTreeMap::new();
     for e in all() {
-        let now = (e.quantity(), e.range(), e.tab);
+        let now = (e.quantity(), e.tab);
         let first = *seen.entry(e.path).or_insert(now);
         assert_eq!(
             first, now,
-            "`{}`'s entries measure different things, are held to different ranges or are on \
-             different tabs",
+            "`{}`'s entries in job/entries/ measure different things or are on different tabs",
             e.path
         );
     }

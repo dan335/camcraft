@@ -206,8 +206,10 @@ cone.
 
 ## Stage 2: one entry for each setting
 
-Built 2026-12-08 (branch `settings-entries`). Each of an operation's
-settings is one constant in `camcraft_core::job::entries`: `shared.rs` for
+Built 2026-12-08 (branch `settings-entries`), for every strategy: the
+settings every operation has and the five reviewed strategies' own first,
+then the rest strategy by strategy. Each of an operation's settings is one
+constant in `camcraft_core::job::entries`: `shared.rs` for
 those every operation has (its name, picks, boundary, heights, passes and
 linking), `own.rs` for each strategy's own. An entry holds the setting's
 place (`passes.stepover`); which strategies have it, one entry for each
@@ -231,7 +233,8 @@ camcraft-core --lib job::entries`) and held by it.
 Held to it by tests: the entries are the format record's keys for every
 strategy, and say its defaults (`job-defaults/version-3.txt`); each
 choice's names are serde's; one place measures one thing and is on one
-tab; every row of every operation tab, for every strategy and with every
+tab, though its range may differ by strategy (a bore's count of stepovers
+is held from 1 to 1000, a pencil's to nothing, as before); every row of every operation tab, for every strategy and with every
 optional group on, is shown by a label and help its entry has, on its tab,
 saying the entry's words for a value left empty; each label is its help
 topic's title; the help of a setting worked out by a rule says the rule's

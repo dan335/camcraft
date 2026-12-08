@@ -572,7 +572,12 @@ is reasoned from the code and wants a test or a measurement first.
     the gouge check, the holder's watch and a result not made read
     `Resolved` too, and the accessors are private to `job` but the stock to
     leave and the least stock to leave, which the app reads without a tool.
-    Stage 2, one declared entry a setting, is not begun.
+    Stage 2 is in (branch `settings-entries`): each of an operation's
+    settings, for every strategy, is one entry in `job::entries`, which the
+    quantity table, the simple range checks, the panels' words for an empty
+    value, the tab a check opens and a reference table in docs/jobs.md are
+    read from; tests hold the format record, serde's names, the panels'
+    labels and help, and the docs to it.
 12. **Regeneration decided in the session, stage by stage.** What is worked
     out again lives in the app and compares whole operations, so a feed
     change recomputes passes and a small tool added anywhere re-cuts

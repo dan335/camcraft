@@ -28,6 +28,19 @@ the same notes at more length.
   were ticked, which the run does not read, and kept the app redrawing**
   without end. Only a pocket's finishing passes have leads, and only a
   pocket shows them.
+- **Fixed: a check on some settings opened the wrong tab.** A profile's
+  side, a facing's stock offset and paddings opened Passes, where they are
+  on Geometry; a slot's ramp clearance height, a trace's keep-down and
+  leads, and a bore's, circular's or thread's lead to centre and a thread's
+  helical leads opened Passes, where they are on Linking. Each now opens
+  the tab it is on.
+- **Help and panel words for drilling, spirals and engraving say what an
+  empty value is.** A drill's peck says in one go, or one diameter of the
+  tool pecking by depth; its break-through, to the far face; its spot,
+  drilled, not spotted (the panel said "no: drilled"); its dwell, none. A
+  spiral's centre says the boundary's middle, and an engraving's depth
+  0.95 of how deep its flank reaches, in the panel as in the help (the
+  panel said "0.95 of the flank's").
 
 - **A V-bit or chamfer mill may keep clear of faces avoided.** A 3D finish
   that avoids faces was refused with one, as a cone grown by a clearance is

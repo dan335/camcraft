@@ -624,27 +624,22 @@ mod tests {
     /// entry's ([`camcraft_core::job::entries`]): shown by a label and help
     /// the entry has, on the tab it says, saying what a value left out is as
     /// it says, with the help saying the rule a value left out is worked out
-    /// by. Each of a declared strategy's settings the entries show is drawn.
+    /// by. Each of a strategy's settings the entries show is drawn.
     #[test]
     fn every_operation_row_is_its_settings_entry() {
-        use camcraft_core::job::entries::{self, UNDECLARED};
+        use camcraft_core::job::entries;
         let mut wrong: Vec<String> = Vec::new();
         let mut drawn: std::collections::BTreeSet<(String, &'static str)> =
             std::collections::BTreeSet::new();
         for (name, op, k, rows) in operation_rows() {
-            let declared = !UNDECLARED.contains(&name.as_str());
             for row in rows {
                 for path in row.path.split(',') {
                     let Some(entry) = entries::of(path, &name) else {
-                        if declared
-                            || entries::all().any(|e| e.path == path && e.of_every_operation())
-                        {
-                            wrong.push(format!(
-                                "{name}: `{path}` (\"{}\") has no entry: declare it in \
-                                 camcraft-core's job/entries/",
-                                row.label
-                            ));
-                        }
+                        wrong.push(format!(
+                            "{name}: `{path}` (\"{}\") has no entry: declare it in \
+                             camcraft-core's job/entries/",
+                            row.label
+                        ));
                         continue;
                     };
                     drawn.insert((name.clone(), entry.path));
@@ -686,13 +681,12 @@ mod tests {
                 }
             }
         }
-        // Each of a declared strategy's own settings with a row is drawn: those
-        // every operation has are drawn only where its strategy reads them.
+        // Each of a strategy's own settings with a row is drawn: those every
+        // operation has are drawn only where its strategy reads them.
         for name in crate::browser::operation_groups()
             .into_iter()
             .flat_map(|(_, sections)| sections.into_iter().flatten())
             .map(|(_, s)| s.name().to_string())
-            .filter(|n| !UNDECLARED.contains(&n.as_str()))
         {
             for e in entries::all().filter(|e| {
                 e.of.has(&name) && e.shown().next().is_some() && !e.of_every_operation()

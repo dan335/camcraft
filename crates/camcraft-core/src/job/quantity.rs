@@ -55,7 +55,7 @@ pub enum Scope {
     Operation,
 }
 
-use Quantity::{Angle, Count, Length, Ratio, Time};
+use Quantity::{Angle, Count, Length, Ratio};
 
 /// A model's.
 const MODEL: &[(&str, Quantity)] = &[
@@ -95,48 +95,6 @@ const SETUP: &[(&str, Quantity)] = &[
 /// in the list of a face's or an edge's, and the point picked on it.
 const PICKED: &[(&str, Quantity)] = &[("index", Count), ("at", Length)];
 
-/// The number settings of the strategies whose own settings have no entry
-/// yet ([`super::entries::UNDECLARED`]): each goes as its strategies are
-/// declared, and the list with the last.
-const UNDECLARED: &[(&str, Quantity)] = &[
-    ("angle", Angle),
-    ("angle_from", Angle),
-    ("angle_to", Angle),
-    ("axial_offset", Length),
-    ("backoff_distance", Length),
-    ("bitangency_angle", Angle),
-    ("break_through", Length),
-    ("centre", Length),
-    ("clearance", Length),
-    ("depth", Length),
-    ("dwell", Time),
-    ("finishing_overlap", Length),
-    ("inner_radius", Length),
-    ("lift_height", Length),
-    ("max_angle", Angle),
-    ("min_cutting_radius", Length),
-    ("min_ring_length", Length),
-    ("outer_radius", Length),
-    ("overthickness", Length),
-    ("pass_extension", Length),
-    ("peck", Length),
-    ("pitch", Length),
-    ("pitch_diameter_offset", Length),
-    ("ramp_angle", Angle),
-    ("ramp_clearance_height", Length),
-    ("sharp_corner_angle", Angle),
-    ("slope_from", Angle),
-    ("slope_to", Angle),
-    ("slot_width", Length),
-    ("spot", Length),
-    ("stay_down_clearance", Length),
-    ("stay_down_level", Ratio),
-    ("stepdowns", Count),
-    ("stepovers", Count),
-    ("tip_offset", Length),
-    ("width", Length),
-];
-
 /// What the operation's setting at `key`, each place in a list left out,
 /// measures: as its entry says ([`super::entries`]), or the part of a pick
 /// it is.
@@ -152,7 +110,7 @@ fn operation(key: &str) -> Option<Quantity> {
     {
         return PICKED.iter().find(|(p, _)| *p == part).map(|(_, q)| *q);
     }
-    UNDECLARED.iter().find(|(p, _)| *p == key).map(|(_, q)| *q)
+    None
 }
 
 /// Every operation's setting a formula may set, by its place, and what it
@@ -173,9 +131,6 @@ fn operation_settings() -> Vec<(String, Quantity)> {
                 add(format!("{}.{part}", e.path), *q);
             }
         }
-    }
-    for (path, q) in UNDECLARED {
-        add((*path).to_string(), *q);
     }
     out
 }

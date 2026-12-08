@@ -5,10 +5,10 @@ use std::ops::RangeInclusive;
 
 use camcraft_core::job::entries;
 use camcraft_core::job::{
-    Compensation, ContourOrder, CutDirection, Depths, ENGRAVE_DEPTH, FINISHING_PASSES,
-    FaceDirection, HolderClearance, HolderMode, Leave, Links, Operation, Own, PassOrder, Passes,
-    ProjectDirection, RadialDirection, Resolved, SpindleDirection, StandIn, StockToLeave,
-    StrategySpec, TabShape, Tabs, ThreadHand, Uses,
+    Compensation, ContourOrder, CutDirection, Depths, FINISHING_PASSES, FaceDirection,
+    HolderClearance, HolderMode, Leave, Links, Operation, Own, PassOrder, Passes, ProjectDirection,
+    RadialDirection, Resolved, SpindleDirection, StandIn, StockToLeave, StrategySpec, TabShape,
+    Tabs, ThreadHand, Uses,
 };
 use camcraft_core::strategy::drilling::BREAK_THROUGH;
 use eframe::egui;
@@ -88,6 +88,8 @@ fn strategy_rows(
     (op, r): (&mut Operation, &Resolved),
     spindle: SpindleDirection,
 ) {
+    // A drilling's peck left out, which depends on how it pecks.
+    let peck = super::said(&entries::PECK, op);
     match &mut op.strategy {
         StrategySpec::Parallel { angle } => angle_row(ui, d, angle),
         // One way round, never both: climbing or not on a wall round a
@@ -238,7 +240,7 @@ fn strategy_rows(
             slope_to,
         } => {
             d.row(ui, &pass::MORPH_CENTRE, "centre", |ui| {
-                centre_field(ui, m, centre, "the point furthest inside");
+                centre_field(ui, m, centre, words_of(&entries::MORPH_CENTRE));
             });
             direction_row(
                 ui,
@@ -339,7 +341,7 @@ fn strategy_rows(
                     Own::Engrave { depth, .. } => depth.unwrap_or_default(),
                     _ => 0.0,
                 };
-                widgets::optional(ui, depth, start, ENGRAVE_DEPTH.words, |ui, v| {
+                widgets::optional(ui, depth, start, words_of(&entries::DEPTH), |ui, v| {
                     m.length_field(ui, v, 0.05, 100.0, "");
                 });
             });
@@ -439,7 +441,9 @@ fn strategy_rows(
             preserve_order_row(ui, d, preserve_order);
         }
         trace @ StrategySpec::Trace { .. } => trace_rows(ui, d, m, trace),
-        drill @ StrategySpec::Drill { .. } => drill_rows(ui, d, m, drill, r.tool.diameter),
+        drill @ StrategySpec::Drill { .. } => {
+            drill_rows(ui, d, m, drill, (r.tool.diameter, &peck));
+        }
     }
 }
 
@@ -544,15 +548,16 @@ fn trace_rows(
     preserve_order_row(ui, d, preserve_order);
 }
 
-/// A drilling's own rows, `strategy` being one: its pecks, how far through
-/// a hole is drilled, a spot in place of a hole, from half the tool's
-/// `diameter` (or its stand-in's), and a dwell at the bottom.
+/// A drilling's own rows, `strategy` being one: its pecks, `peck` saying
+/// what one left out is, how far through a hole is drilled, a spot in place
+/// of a hole, from half the tool's `diameter` (or its stand-in's), and a
+/// dwell at the bottom.
 fn drill_rows(
     ui: &mut egui::Ui,
     d: &mut Defaults<Operation>,
     m: Measure,
     strategy: &mut StrategySpec,
-    diameter: f64,
+    (diameter, peck_said): (f64, &str),
 ) {
     let StrategySpec::Drill {
         peck,
@@ -568,13 +573,13 @@ fn drill_rows(
         ui.checkbox(peck_by_depth, "by each hole's depth");
     });
     // By depth, the peck is how deep each goes: a diameter unless set.
-    let (topic, absent) = if *peck_by_depth {
-        (&pass::PECK_DEPTH, "one diameter")
+    let topic = if *peck_by_depth {
+        &pass::PECK_DEPTH
     } else {
-        (&pass::PECK, "all the way at once")
+        &pass::PECK
     };
     d.row(ui, topic, "peck", |ui| {
-        widgets::optional(ui, peck, 2.0, absent, |ui, p| {
+        widgets::optional(ui, peck, 2.0, peck_said, |ui, p| {
             m.length_field(ui, p, 0.05, 100.0, "");
         });
     });
@@ -587,7 +592,7 @@ fn drill_rows(
                 ui,
                 break_through,
                 BREAK_THROUGH,
-                "to the far face",
+                words_of(&entries::BREAK_THROUGH),
                 |ui, b| {
                     m.length_field(ui, b, 0.05, 20.0, "point +");
                 },
@@ -598,12 +603,12 @@ fn drill_rows(
     });
     d.row(ui, &pass::SPOT, "spot", |ui| {
         let start = (diameter / 2.0).max(0.1);
-        widgets::optional(ui, spot, start, "no: drilled", |ui, s| {
+        widgets::optional(ui, spot, start, words_of(&entries::SPOT), |ui, s| {
             m.length_field(ui, s, 0.05, 100.0, "Ø");
         });
     });
     d.row(ui, &pass::DWELL, "dwell", |ui| {
-        widgets::optional(ui, dwell, 0.5, "none", |ui, d| {
+        widgets::optional(ui, dwell, 0.5, words_of(&entries::DWELL), |ui, d| {
             ui.add(
                 widgets::number(d)
                     .speed(0.05)
@@ -1644,7 +1649,7 @@ fn centred(
     outer: &mut f64,
 ) {
     d.row(ui, &pass::CENTRE, "centre", |ui| {
-        centre_field(ui, m, centre, "the boundary's middle");
+        centre_field(ui, m, centre, words_of(&entries::CENTRE));
     });
     d.row(ui, &pass::INNER_RADIUS, "inner_radius", |ui| {
         m.length_field(ui, inner, 0.1, 10_000.0, "");
@@ -1656,7 +1661,7 @@ fn centred(
             ui,
             &mut given,
             *inner + 10.0,
-            "all of the boundary",
+            words_of(&entries::OUTER_RADIUS),
             |ui, r| {
                 m.length_field(ui, r, 0.1, 10_000.0, "");
             },

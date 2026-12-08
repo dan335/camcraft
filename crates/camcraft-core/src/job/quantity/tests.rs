@@ -380,25 +380,6 @@ fn the_tables_have_every_number_setting() {
     assert!(found.len() > 100, "{}", found.len());
 }
 
-/// A number listed by hand for the strategies not yet declared is one of
-/// theirs: a strategy declared, a number only it had goes from the list.
-#[test]
-fn the_numbers_listed_by_hand_are_undeclared_strategies() {
-    let record = record();
-    for (path, _) in UNDECLARED {
-        let theirs = crate::job::entries::UNDECLARED.iter().any(|s| {
-            record.iter().any(|(title, keys)| {
-                *title == format!("Strategy {s}") && keys.iter().any(|k| k == path)
-            })
-        });
-        assert!(
-            theirs,
-            "`{path}` is listed by hand in job/quantity.rs, but no strategy not yet declared has \
-             it: take it out, its entry says what it measures"
-        );
-    }
-}
-
 /// A formula kept for each of them, in a job in inches, is worked out into
 /// it: a bare 3 is three inches in a length or a feed (a feed, inches a
 /// minute), three in anything else; a whole number where it is one.
