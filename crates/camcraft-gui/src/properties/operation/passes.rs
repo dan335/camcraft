@@ -501,16 +501,23 @@ fn strategy_rows(
                     m.length_field(ui, p, 0.05, 100.0, "");
                 });
             });
+            // A spot goes down only as far as its width: no hole is drilled
+            // through, so none breaks through.
+            let spotting = spot.is_some();
             d.row(ui, &pass::BREAK_THROUGH, "break_through", |ui| {
-                widgets::optional(
-                    ui,
-                    break_through,
-                    BREAK_THROUGH,
-                    "to the far face",
-                    |ui, b| {
-                        m.length_field(ui, b, 0.05, 20.0, "point +");
-                    },
-                );
+                ui.add_enabled_ui(!spotting, |ui| {
+                    widgets::optional(
+                        ui,
+                        break_through,
+                        BREAK_THROUGH,
+                        "to the far face",
+                        |ui, b| {
+                            m.length_field(ui, b, 0.05, 20.0, "point +");
+                        },
+                    );
+                })
+                .response
+                .on_disabled_hover_text("Spotting goes down only as far as the spot's width.");
             });
             d.row(ui, &pass::SPOT, "spot", |ui| {
                 let start = diameter.map_or(3.0, |t| (t / 2.0).max(0.1));
@@ -1683,5 +1690,35 @@ mod field_tests {
         h.key_press(egui::Key::Enter);
         h.run();
         assert_eq!(h.state().passes.fine_stepdown, Some(2.54));
+    }
+
+    /// A drilling's break-through is dimmed while it spots, which drills no
+    /// hole through, and given while it drills.
+    #[test]
+    fn break_through_is_dimmed_while_spotting() {
+        for spot in [None, Some(3.0)] {
+            let mut op = Operation::new("drill", StrategySpec::named("drill").unwrap());
+            if let StrategySpec::Drill { spot: s, .. } = &mut op.strategy {
+                *s = spot;
+            }
+            let def = op.clone();
+            let mut h = Harness::new_ui_state(
+                move |ui, op: &mut Operation| {
+                    let mut d = Defaults::of(&*op, &def);
+                    strategy_rows(
+                        ui,
+                        &mut d,
+                        Measure::Metric,
+                        op,
+                        (Some(6.0), SpindleDirection::Clockwise),
+                    );
+                    d.apply(op);
+                },
+                op,
+            );
+            h.run();
+            let given = h.get_by_label("to the far face");
+            assert_eq!(given.is_disabled(), spot.is_some(), "spot {spot:?}");
+        }
     }
 }
