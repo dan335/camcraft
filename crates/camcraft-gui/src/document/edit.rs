@@ -832,14 +832,19 @@ impl Document {
 
     /// Another tool the job's operations use with the same number as tool `name`,
     /// when `name` is used too: the machine would load one and cut with the other.
+    /// Not one every machine the job posts for numbers apart from it
+    /// ([`camcraft_core::job::Job::numbers_apart`]), as the job's check has it.
     pub fn number_clash(&self, name: &str) -> Option<String> {
         let number = self.job.tools.get(name)?.number;
         let used = self.used_tools();
         if !used.iter().any(|n| n == name) {
             return None;
         }
-        used.into_iter()
-            .find(|n| n != name && self.job.tools.get(n).is_some_and(|t| t.number == number))
+        used.into_iter().find(|n| {
+            n != name
+                && self.job.tools.get(n).is_some_and(|t| t.number == number)
+                && !self.job.numbers_apart(name, n)
+        })
     }
 
     /// A tool number no tool in the job has.

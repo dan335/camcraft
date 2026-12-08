@@ -485,7 +485,8 @@ impl Document {
     // ---- saving and undo ------------------------------------------------------
 
     /// Save to `path`, as it is named: model paths made relative to it, tools no
-    /// operation uses dropped, written whole or not at all. A name chosen
+    /// operation uses dropped, and the numbers machines give them with them,
+    /// written whole or not at all. A name chosen
     /// without the job extension is given it before this, where the person can
     /// be asked about a file of that name ([`crate::file_dialog::save_target`]).
     pub fn save_to(&mut self, path: &Path) -> Result<(), SessionError> {
@@ -496,6 +497,9 @@ impl Document {
         rebase(&mut job, &old_dir, &new_dir);
         let used = self.used_tools();
         job.tools.retain(|name, _| used.contains(name));
+        for m in job.machines.values_mut() {
+            m.tool_numbers.retain(|name, _| used.contains(name));
+        }
         write_job(&path, &job)?;
         // Everything kept from before finds its files from the new folder too:
         // the edits to undo and redo, and the jobs each setup ran from. What

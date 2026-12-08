@@ -6,6 +6,22 @@ the same notes at more length.
 
 ## Unreleased
 
+- **A machine can number the job's tools as its tool changer keeps them.**
+  A job posted for two machines whose changers hold the same cutter under
+  different numbers was right on one of them at most. A machine's
+  `tool_numbers` now give a tool its number on that machine, and every NC
+  program on it posts the tool under it: the tool change, the length offset,
+  the tool list and a file named for the tool. A tool not listed keeps its
+  own number. In the app, an NC program's panel has a *Tool numbers* card
+  listing each tool it writes, its number typed there, or left empty for the
+  tool's own. Changing them puts only that machine's programs out of date,
+  and generates nothing again. Two tools that come to one number on a
+  machine are refused, as is a number for a tool the job does not have; two
+  tools of one number of the job's own may now both be used where every
+  machine the job is posted for numbers them apart. A job whose machines
+  give no numbers reads, saves, posts and is checked as before: no program
+  changes.
+
 - **A change to only what is read off a run, what the stock is made of, the
   machine's motion or spindle, or the post, reads the last run again without
   linking or simulating anything**: the chips, the scorecards, the times and

@@ -614,6 +614,43 @@ fn output_panel_per_tool() {
     shoot(&mut h, "output_panel_per_setup_no_tool_change");
 }
 
+/// An NC program's panel with its Tool numbers card: the machine gives the
+/// rough the number its changer keeps it under, 7, its label amber with ↺;
+/// the finish is left empty, its own number greyed in the field. One file for
+/// each tool, so Writes names the rough's file for its number on the machine.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn output_panel_tool_numbers() {
+    use crate::document::Selection;
+    use camcraft_core::job::Files;
+
+    let dir = output_dir().join("output-tool-numbers");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
+    job.models[0].path = repo("fixtures/step/hinge_jig.step").display().to_string();
+    job.outputs[0].files = Files::PerTool;
+    let machine = job.outputs[0].machine.clone();
+    job.machines
+        .get_mut(&machine)
+        .unwrap()
+        .tool_numbers
+        .insert("rough-6-flat".into(), 7);
+    let path = dir.join("output-tool-numbers.camcraft");
+    camcraft_session::write_job(&path, &job).unwrap();
+
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        assert_eq!(doc.output_files("masso"), ["top-01-T7.nc", "top-02-T2.nc"]);
+        doc.selection = Selection::Output("masso".into());
+    }
+    h.run_steps(4);
+    shoot(&mut h, "output_panel_tool_numbers");
+}
+
 /// Where the labels of the cards of an NC program's panel start, in the
 /// harness's window, the panel at its ordinary width.
 const PANEL_LABELS: f32 = 1042.0;

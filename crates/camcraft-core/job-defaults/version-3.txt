@@ -1,6 +1,6 @@
 # The defaults of job format 3
 
-What a job file of format 3 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 327 keys in all may be left out.
+What a job file of format 3 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 328 keys in all may be left out.
 
 Written by `CAMCRAFT_RECORD_DEFAULTS=1 cargo test -p camcraft-core --lib job::defaults`, and held to the code by that test. Never edited by hand: see `crates/camcraft-core/src/job/migrate.rs`.
 
@@ -669,7 +669,7 @@ The file:
 
     (nothing)
 
-Its keys: id, description, post, spindle, holders, nose, motion, fastest_feed, min_rpm, max_rpm, power, rated_rpm, reverses, coolant, rough_conventional
+Its keys: id, description, post, spindle, holders, nose, motion, fastest_feed, min_rpm, max_rpm, power, rated_rpm, reverses, coolant, rough_conventional, tool_numbers
 
 Reads as:
 
@@ -689,6 +689,7 @@ Machine {
     reverses: None,
     coolant: None,
     rough_conventional: false,
+    tool_numbers: {},
 }
 
 ## A machine's motion

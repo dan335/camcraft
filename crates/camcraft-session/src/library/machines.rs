@@ -239,6 +239,7 @@ mod tests {
             reverses: Some(false),
             coolant: Some(Vec::new()),
             rough_conventional: false,
+            tool_numbers: BTreeMap::new(),
         }
     }
 

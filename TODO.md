@@ -50,11 +50,8 @@ of it listed below before:
 
 ## Found 2026-12-01 to 2026-12-03, not yet planned
 
-The two things decision 0075 (NC programs) left unsolved that are still so.
+The one thing decision 0075 (NC programs) left unsolved that is still so.
 
-- **Tool numbers are one per job.** A tool's number is the job's, the same on
-  every machine an NC program posts for. A tool table for each machine, the
-  numbers that machine's changer keeps its tools under, is not designed.
 - **An NC program's folder that differs between computers.** The folder is
   saved in the job file, relative to it or absolute. Two computers sharing a
   job whose folders differ need one relative to the job; nothing helps where

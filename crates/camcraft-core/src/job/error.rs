@@ -552,6 +552,41 @@ pub enum JobError {
         /// The other.
         second: String,
     },
+    /// Two different tools the NC programs on one machine write share one
+    /// number as that machine numbers them ([`crate::job::Job::tool_number_on`]).
+    #[error(
+        "on machine '{machine}', tools '{first}' and '{second}' are both T{number}; the \
+         machine would load one and cut with the other's program"
+    )]
+    DuplicateToolNumberOn {
+        /// The machine.
+        machine: String,
+        /// The number.
+        number: u32,
+        /// One tool.
+        first: String,
+        /// The other.
+        second: String,
+    },
+    /// A machine's tool numbers name a tool the job does not have.
+    #[error("machine '{machine}' gives tool '{tool}' a number, and the job has no such tool")]
+    UnknownNumberedTool {
+        /// The machine.
+        machine: String,
+        /// The tool it names.
+        tool: String,
+    },
+    /// A machine's tool numbers give a tool the number nought.
+    #[error(
+        "machine '{machine}' gives tool '{tool}' the number 0: tool numbers start at 1, T0 is no \
+         tool"
+    )]
+    ZeroToolNumberOn {
+        /// The machine.
+        machine: String,
+        /// The tool.
+        tool: String,
+    },
 }
 
 /// What [`JobError::StartLoop`] says of the loop `setups`, each starting from

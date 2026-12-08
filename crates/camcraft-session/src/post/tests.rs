@@ -291,6 +291,42 @@ fn a_posting_writes_a_program_per_operation() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A tool is posted under the number its NC program's machine gives it: its
+/// tool change and length offset, and the file named for it; a tool the
+/// machine does not list, under its own. The run is the same.
+#[test]
+fn a_tool_is_posted_under_its_machines_number() {
+    let (job, job_dir, ran) = example();
+    let dir = scratch("machine-numbers");
+    let mut job = into(job, &dir);
+    job.outputs[0].files = Files::PerTool;
+    let machine = job.outputs[0].machine.clone();
+    job.machines
+        .get_mut(&machine)
+        .unwrap()
+        .tool_numbers
+        .insert("rough-6-flat".into(), 7);
+    job.validate().unwrap();
+    assert_eq!(ran.result.operations[0].tool_number, 1, "the run's own");
+    let p = plan(&job, &ran, &job_dir).unwrap();
+    assert_eq!(names(&p), ["top-01-T7.nc", "top-02-T2.nc"]);
+    // Every tool word, in the tool change and the comment naming the
+    // operation's tool, and every length offset (Masso's post writes none).
+    let words = |text: &str| -> Vec<String> {
+        text.lines()
+            .flat_map(|l| l.split(|c: char| c.is_whitespace() || c == '(' || c == ')'))
+            .filter(|w| w.starts_with('T') || w.starts_with('H'))
+            .filter(|w| w.len() > 1 && w[1..].chars().all(|c| c.is_ascii_digit()))
+            .map(str::to_string)
+            .collect()
+    };
+    let (rough, finish) = (&p.programs[0].text, &p.programs[1].text);
+    assert_eq!(words(rough), ["T7", "T7"], "{rough}");
+    assert!(rough.contains("T7 M6"), "{rough}");
+    assert_eq!(words(finish), ["T2", "T2"], "{finish}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// What is recorded as posted is of what the programs were made from: each
 /// model as it was loaded, as it is given, not its file read again; and the
 /// machine profile file as it was read to render with, which the posting

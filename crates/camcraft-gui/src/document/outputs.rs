@@ -582,7 +582,7 @@ impl Document {
         o.setups
             .iter()
             .filter_map(|entry| {
-                let made = self.written_operations(entry)?;
+                let made = self.written_operations(&o.machine, entry)?;
                 Some(camcraft_session::program_names(o.files, entry, &made))
             })
             .flatten()
@@ -618,7 +618,7 @@ impl Document {
         }
         o.setups.iter().find_map(|entry| {
             let mut tools: Vec<u32> = Vec::new();
-            for m in self.written_operations(entry)? {
+            for m in self.written_operations(&o.machine, entry)? {
                 if !tools.contains(&m.tool) {
                     tools.push(m.tool);
                 }
@@ -632,8 +632,14 @@ impl Document {
 
     /// The operations of the setup NC program entry `entry` writes that it
     /// takes and are turned on, in the setup's order, each with the number of
-    /// its tool, as a run numbers it: none where the setup is not the job's.
-    fn written_operations(&self, entry: &OutputSetup) -> Option<Vec<camcraft_session::Made<'_>>> {
+    /// its tool as machine `machine` numbers it, as posting numbers it
+    /// ([`camcraft_core::job::Job::tool_number_on`]): none where the setup is
+    /// not the job's.
+    fn written_operations(
+        &self,
+        machine: &str,
+        entry: &OutputSetup,
+    ) -> Option<Vec<camcraft_session::Made<'_>>> {
         let setup = self.setup(&entry.name)?;
         Some(
             setup
@@ -646,9 +652,9 @@ impl Document {
                     name: op.name.as_str(),
                     tool: op
                         .tool
-                        .as_ref()
-                        .and_then(|t| self.job.tools.get(t))
-                        .map_or(0, |t| t.number),
+                        .as_deref()
+                        .and_then(|t| self.job.tool_number_on(machine, t))
+                        .unwrap_or(0),
                 })
                 .collect(),
         )

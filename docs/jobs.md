@@ -1405,7 +1405,9 @@ kind = "flat"
 diameter = 6.0
 ```
 
-A job whose used tools share a T number is refused.
+A job whose used tools share a T number is refused, unless every machine
+its NC programs post for numbers them apart
+([Tool numbers on each machine](#tool-numbers-on-each-machine)).
 
 A tool's **presets** (`[[tools.<name>.presets]]`) are named sets of speeds
 and feeds that the app copies into an operation; an operation's own values
@@ -2208,7 +2210,9 @@ name = "top"
 
 A machine's `description` is for the person reading it, and its `spindle`
 says what the spindle takes a tool in (`ER20`, `ISO30`); neither changes what
-is cut.
+is cut. Its `tool_numbers` give the job's tools the numbers its changer keeps
+them under, where those are not their own; they change what is posted, not
+what is cut ([Tool numbers on each machine](#tool-numbers-on-each-machine)).
 
 A machine's `post` (`masso` where left out) is the post every NC program on it
 writes its programs with, its controller's ([Posts](#posts),
@@ -3107,7 +3111,9 @@ posted = "9f2c…"
   setups are cut on and the post its programs are written with
   ([Shank, holder and machine](#shank-holder-and-machine), [Posts](#posts)).
   A machine that says nothing but its `post` is, to a run, its checks and its
-  programs, no machine at all.
+  programs, no machine at all; one that says nothing else but its
+  `tool_numbers` is no machine to a run and its checks, and its programs
+  differ only in the numbers they post.
 - `folder`: where `camcraft job --post` writes its files, relative to the job
   file or absolute; the job file's folder where left out.
 - `files` (`"per-operation"`): `"per-operation"`, a file for each operation
@@ -3142,11 +3148,12 @@ posted = "9f2c…"
 **What decides a setup's files** is fingerprinted, a SHA-256 over it written
 out canonically: its machine's post (a built-in by its name and, above 1, its
 [revision](#posts); a profile file by its content), its
-machine (by name and as it is, but for its post; one that says nothing but its
-post as no machine, whatever its name) and `files`; its entry for the setup, `wcs`,
+machine (by name and as it is, but for its post and its `tool_numbers`; one
+that says nothing else but its post as no machine, whatever its name) and `files`; its entry for the setup, `wcs`,
 `file` and `operations`; the job's tolerance; the setup with its operations up to the last
 one written (each one before it cuts the material it cuts), the tools they
-name, the stocks it starts from, and each model by its file's content as it
+name, each under the number the machine gives it
+([Tool numbers on each machine](#tool-numbers-on-each-machine)), the stocks it starts from, and each model by its file's content as it
 was loaded, not its path or date, a box by its size. Not the camcraft that
 posted it. An NC program is current when every setup it writes has the
 fingerprint `posted` says, out of date when any has another, and not output
@@ -3164,7 +3171,52 @@ none does; two NC programs on one machine share one run, and an NC program is
 posted only from a run for its own machine. Two machines that each say nothing
 but their post cut alike, but are two runs.
 
-Tool numbers are the job's, one for each tool, whatever the machine.
+### Tool numbers on each machine
+
+A tool's `number` is the job's, and the one it is posted under on a machine
+that says nothing else of it. Where a machine's tool changer keeps the same
+cutter under another number, the machine says so in its `tool_numbers`, the
+job's tool by name, then its number there:
+
+```toml
+[machines.mill]
+post = "masso"
+
+[machines.mill.tool_numbers]
+flat-6 = 5
+drill-6 = 12
+```
+
+Every NC program on that machine posts the tool under that number: its tool
+change and length offset (`T5 M6`, `H5`), the tool list in a program's head,
+and a file named for the tool (`top-01-T5`). A tool not listed keeps its own
+number; a machine with no `tool_numbers` posts every tool under its own, as
+every job did before machines could number them. Nothing is generated again
+for a number: a run is the same on either machine, and only what is posted
+differs. A setup's fingerprint takes each tool under the number its NC
+program's machine gives it, so changing a machine's numbers puts only the NC
+programs on that machine out of date, and only where they write the tool.
+
+The numbers are the job's, not the machine library's: a machine that follows
+the library keeps them, and the library's machines have none. The app saves
+no number for a tool the job no longer uses.
+
+A job is refused where:
+
+- a machine's `tool_numbers` names a tool the job does not have, or gives
+  one the number 0 (T0 is no tool);
+- on one machine, two tools that its NC programs write come to one number
+  as it numbers them: it would load one cutter and cut with the other's
+  program;
+- two tools the operations use share a number of the job's own, as ever,
+  unless the job has NC programs and every machine they post for numbers
+  the two apart. So a job may keep two tools of one number of its own where
+  every machine it is cut on keeps them apart; where one machine does not,
+  or where the job has no NC program, it is refused as before. A job whose
+  machines give no numbers is checked exactly as it always was.
+
+These are refusals of the job, as the job-wide one always was, not checks
+of a run: none has a check code.
 
 ## Posts
 

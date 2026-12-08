@@ -5,7 +5,9 @@
 //! in itself and `camcraft job` runs it with no library. In the app, a copy
 //! that knows which library item it is of, by its `id`, is made equal to that
 //! item, every field, whenever the job or the library changes: what the
-//! library says is what the job cuts with. A copy whose item is no longer in
+//! library says is what the job cuts with; but for a machine's
+//! `tool_numbers`, which number the job's own tools and stay the job's. A
+//! copy whose item is no longer in
 //! the library stays as it is. A copy with no id, from a job made before ids,
 //! is linked to the library item of its name once, as the job is opened
 //! ([`links_by_name`]).
@@ -166,8 +168,9 @@ impl Followed {
 }
 
 /// Make every tool and machine of `job` that is of a library item there
-/// equal to it, every field; those of an item not there, or of a library not
-/// read, are left. What was changed, item by item.
+/// equal to it, every field but a machine's `tool_numbers`, which are the
+/// job's; those of an item not there, or of a library not read, are left.
+/// What was changed, item by item.
 pub fn follow(job: &mut Job, libs: &Libraries<'_>) -> Vec<Followed> {
     let mut out = Vec::new();
     for (name, tool) in &mut job.tools {
@@ -187,13 +190,18 @@ pub fn follow(job: &mut Job, libs: &Libraries<'_>) -> Vec<Followed> {
         let Some((_, there)) = machine.id.as_deref().and_then(|id| libs.machine(id)) else {
             continue;
         };
-        if there != machine {
+        // The numbers it gives the job's tools are the job's own: kept.
+        let there = Machine {
+            tool_numbers: machine.tool_numbers.clone(),
+            ..there.clone()
+        };
+        if there != *machine {
             out.push(Followed {
                 what: "machine",
                 name: name.clone(),
-                changes: differences(machine, there),
+                changes: differences(machine, &there),
             });
-            machine.clone_from(there);
+            *machine = there;
         }
     }
     out
