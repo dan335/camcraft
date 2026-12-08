@@ -48,7 +48,7 @@ fn check(profile_name: &str) {
 fn check_against(profile: &Profile, path: &Toolpath, spec: &ProgramSpec, file: &str) {
     let profile_name = file;
     let ops = lower(path, spec).unwrap();
-    let (got, report) = render(&ops, profile, "golden", BUILD);
+    let (got, report) = render(&ops, profile, "golden", BUILD).unwrap();
 
     assert!(report.lines > 10, "suspiciously short program");
     // Read back as a controller would, it cuts the path it was posted from.
@@ -176,7 +176,7 @@ fn one_fixture_serves_every_profile() {
     let mut seen = Vec::new();
     for name in Profile::builtin_names() {
         let p = Profile::builtin(name).unwrap().unwrap();
-        let (text, _) = render(&ops, &p, "golden", BUILD);
+        let (text, _) = render(&ops, &p, "golden", BUILD).unwrap();
         assert!(!text.is_empty());
         seen.push(text);
     }

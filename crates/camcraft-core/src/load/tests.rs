@@ -288,11 +288,16 @@ fn read_along(s: Stock, path: &Toolpath, chunk: usize) -> Engagement {
 
 /// What a flat tool meets along `path` in `s`, read as a run reads it, cut
 /// `chunk` moves at a time, and the material it leaves.
-fn swept(mut s: Stock, path: &Toolpath, chunk: usize) -> (Engagement, Stock) {
+fn swept(s: Stock, path: &Toolpath, chunk: usize) -> (Engagement, Stock) {
+    swept_by(flat(), s, path, chunk)
+}
+
+/// [`swept`], by `cutter`, two-fluted.
+fn swept_by(cutter: Cutter, mut s: Stock, path: &Toolpath, chunk: usize) -> (Engagement, Stock) {
     use crate::cutter::allowance::{Allowance, EffectiveTool};
     use crate::path::simadapt::sim_moves_of;
-    let tool = EffectiveTool::of(&flat(), Allowance::none()).unwrap();
-    let mut rec = Recorder::new(&flat(), Some(2), &s).unwrap();
+    let tool = EffectiveTool::of(&cutter, Allowance::none()).unwrap();
+    let mut rec = Recorder::new(&cutter, Some(2), &s).unwrap();
     let moves = path.moves();
     let mut next = 0;
     while next + 1 < moves.len() {
@@ -2213,11 +2218,16 @@ fn a_side_cuts_power_is_read_from_the_material() {
     assert!(asked.seconds > 0.0 && asked.unworked == 0.0);
     assert_eq!(asked.seconds_over(2.0 * most), 0.0);
     assert!(asked.seconds_over(0.5 * by_hand) > 0.9 * asked.seconds);
+    // A limit the most does not pass is passed for no time, though it falls
+    // in the step the most is in.
+    assert_eq!(asked.seconds_over(most), 0.0);
+    assert_eq!(asked.seconds_over(most * 1.001), 0.0);
     // It bends the tool as the force at its edge bends the beam.
     let bend = asked.most_bend.unwrap().value;
     let force = power::force(power::torque(most, 8000.0), 2.0 * R);
     assert!((bend - beam.bend(force)).abs() < 1e-12);
     assert!(asked.seconds_bent_over(0.5 * bend) > 0.9 * asked.seconds);
+    assert_eq!(asked.seconds_bent_over(bend), 0.0);
     assert_eq!(asked.moves().len(), path.len());
     // No flutes said, no power worked out; nor with no spindle.
     let mut unsaid = met.clone();
@@ -2257,6 +2267,59 @@ fn a_plunge_asks_its_whole_end() {
     assert!((most - by_hand).abs() < 1e-9, "{most} against {by_hand}");
     assert_eq!(asked.most_bend, None);
     assert!(asked.seconds > 0.0 && asked.unworked == 0.0);
+}
+
+/// A point plunging asks only what of its end is in the cut. A 12.7 mm 90°
+/// spot drill spotting a hole 6.5 mm wide, its point 3.25 mm into the
+/// block, at 100 mm/min and 1000 rev/min in mild steel, two lips, `f` = 0.1
+/// mm a revolution: as a drill 6.5 mm across, `kc · f · 6.5² / 8000`, with
+/// `kc` read at the chip the reading gives the end, and not the (12.7 /
+/// 6.5)², 3.8, times as much its whole end would ask. By hand, at each lip's
+/// `f / 2 · sin 45°`, 0.0354 mm, `kc` = 3 445 N/mm² and the torque 1.82 N·m;
+/// the reading takes the chip at the largest `f · n` over what cuts, nearer
+/// `f / 2`, so `kc` and the torque come out some 8% under that.
+#[test]
+fn a_spotting_asks_what_a_drill_its_width_asks() {
+    use crate::cutter::tool::Cone;
+    use crate::job::ToolSpec;
+    let mut path = Toolpath::new();
+    path.rapid_to(dvec3(0.0, 0.0, 1.0)).unwrap();
+    path.feed_to(dvec3(0.0, 0.0, -3.25), MoveRole::Plunge, 100.0)
+        .unwrap();
+    let spot: Cutter = Cone::new(6.35, 0.0, 45.0_f64.to_radians()).unwrap().into();
+    let (met, _) = swept_by(spot, stock(0.05, |_| 0.0), &path, 1);
+    let law = power::Law::of(Some(Material::of(MaterialKind::Steel))).unwrap();
+    let beam = power::Beam::of(&ToolSpec {
+        diameter: 12.7,
+        ..ToolSpec::default()
+    });
+    let asked = power::Power::of(&path, &met, 1000, None, (law, beam)).unwrap();
+    let f = 100.0 / 1000.0;
+    // The chip as the reading gives it, at its largest.
+    let lead = met.leads(1).flatten().fold(0.0, f64::max);
+    let kc = law.kc(f / 2.0 * lead);
+    let drill = |d: f64| kc * f * d * d / 8000.0;
+    let most = asked.most_torque().unwrap();
+    assert!(
+        (most / drill(6.5) - 1.0).abs() < 0.02,
+        "{most} against {} at lead {lead}",
+        drill(6.5)
+    );
+    // The whole end would ask (12.7 / 6.5)² as much.
+    let whole = power::torque(
+        power::plunge_power(PI * 12.7 * 12.7 / 4.0, 100.0, kc),
+        1000.0,
+    );
+    assert!((whole / drill(6.5) - (12.7_f64 / 6.5).powi(2)).abs() < 1e-9);
+    assert!(whole > 3.5 * most, "{whole} against {most}");
+    // By hand, at each lip's chip thinned by the point.
+    let by_hand = law.kc(f / 2.0 * 45.0_f64.to_radians().sin()) * f * 6.5 * 6.5 / 8000.0;
+    assert!((by_hand - 1.82).abs() < 0.01, "{by_hand}");
+    assert!(
+        (most / by_hand - 1.0).abs() < 0.1,
+        "{most} against {by_hand}"
+    );
+    assert_eq!(asked.most_bend, None);
 }
 
 /// The first mill's maker's heaviest roughing of mild steel with a 1/4 in

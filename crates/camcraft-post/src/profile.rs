@@ -452,7 +452,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn both_builtins_parse() {
+    fn every_builtin_parses() {
         for name in Profile::builtin_names() {
             let p = Profile::builtin(name).unwrap().unwrap();
             assert!(!p.name.is_empty());
@@ -462,7 +462,7 @@ mod tests {
     }
 
     /// Masso in inches is its own file, and the Masso profile in everything but
-    /// its name and units.
+    /// its name, units and feed, written to a hundredth of an inch a minute.
     #[test]
     fn masso_inch_is_masso_in_inches() {
         let masso = Profile::builtin("masso").unwrap().unwrap();
@@ -470,14 +470,18 @@ mod tests {
         let expected = Profile {
             name: "Masso (inch)".into(),
             units: ProgramUnits::Inch,
+            format: Format {
+                feed_decimals: 2,
+                ..masso.format.clone()
+            },
             ..masso
         };
         assert_eq!(inch, expected);
     }
 
     /// The Avid profile in inches is its own file, and the millimetre one in
-    /// everything but its name, units and feed, which Avid's post writes to a
-    /// tenth in inches and to a whole number in millimetres.
+    /// everything but its name, units and feed, written to a whole number in
+    /// millimetres and to a hundredth in inches.
     #[test]
     fn centroid_avid_inch_is_centroid_avid_in_inches() {
         let mm = Profile::builtin("centroid-avid").unwrap().unwrap();
@@ -486,7 +490,7 @@ mod tests {
             name: "Centroid CNC12 (Avid CNC, inch)".into(),
             units: ProgramUnits::Inch,
             format: Format {
-                feed_decimals: 1,
+                feed_decimals: 2,
                 ..mm.format.clone()
             },
             ..mm
@@ -496,8 +500,10 @@ mod tests {
 
     /// The small gantry mill's own control in inches is its own file, and
     /// the millimetre one in everything but its name, units and feed, written
-    /// to a tenth in inches: a whole inch a minute is too coarse for the slow
-    /// feeds of metal.
+    /// to a hundredth in inches: a whole inch a minute is too coarse for the
+    /// slow feeds of metal, and a tenth posts 4 mm/min as F0.2, 5.08 mm/min,
+    /// a quarter too fast, and 3 mm/min as F0.1, 2.54; to a hundredth, F0.12,
+    /// 3.05 mm/min, is 1.6% off.
     #[test]
     fn cutcontrol_inch_is_cutcontrol_in_inches() {
         let mm = Profile::builtin("cutcontrol").unwrap().unwrap();
@@ -506,12 +512,14 @@ mod tests {
             name: "CutControl (inch)".into(),
             units: ProgramUnits::Inch,
             format: Format {
-                feed_decimals: 1,
+                feed_decimals: 2,
                 ..mm.format.clone()
             },
             ..mm
         };
         assert_eq!(inch, expected);
+        assert_eq!(inch.feed_in(4.0, true), "0.16");
+        assert_eq!(inch.feed_in(3.0, true), "0.12");
     }
 
     /// The control changes no tool, cuts no helix as one block, takes no

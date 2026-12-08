@@ -31,6 +31,7 @@ use camcraft_core::load::metal::Metal;
 
 use super::{Folder, MM_PER_INCH, system_id};
 use crate::checks::thousands;
+use crate::say::trimmed;
 
 /// The System library's folder, at the top of the library.
 pub const SYSTEM: &str = "System library";
@@ -413,6 +414,22 @@ struct MetalTool {
 /// in millimetres, and its name's size.
 type MillSize = (f64, f64, f64, f64, &'static str);
 
+/// `v` inches in millimetres: every table here is in millimetres, an inch
+/// tool's figures given in inches through this.
+const fn in_mm(v: f64) -> f64 {
+    v * MM_PER_INCH
+}
+
+/// An inch end mill's size, given in inches.
+const fn inch_mill(d: f64, flute: f64, overall: f64, shank: f64, size: &'static str) -> MillSize {
+    (in_mm(d), in_mm(flute), in_mm(overall), in_mm(shank), size)
+}
+
+/// An inch drill's size, given in inches.
+const fn inch_drill(d: f64, flute: f64, overall: f64, size: &'static str) -> DrillSize {
+    (in_mm(d), in_mm(flute), in_mm(overall), size)
+}
+
 /// Metric end mills, short series as DIN 6527 has them: shanks of 6 mm up
 /// to 6 mm across, then of the tool's own size.
 const METRIC_MILLS: [MillSize; 7] = [
@@ -425,19 +442,22 @@ const METRIC_MILLS: [MillSize; 7] = [
     (12.0, 26.0, 83.0, 12.0, "12 mm"),
 ];
 
-/// Inch end mills, as stocked: shanks of the tool's own size; in inches.
+/// Inch end mills, as stocked: shanks of the tool's own size.
 const INCH_MILLS: [MillSize; 6] = [
-    (0.125, 0.5, 1.5, 0.125, "1/8 in"),
-    (0.1875, 0.625, 2.0, 0.1875, "3/16 in"),
-    (0.25, 0.75, 2.5, 0.25, "1/4 in"),
-    (0.3125, 0.8125, 2.5, 0.3125, "5/16 in"),
-    (0.375, 0.875, 2.5, 0.375, "3/8 in"),
-    (0.5, 1.0, 3.0, 0.5, "1/2 in"),
+    inch_mill(0.125, 0.5, 1.5, 0.125, "1/8 in"),
+    inch_mill(0.1875, 0.625, 2.0, 0.1875, "3/16 in"),
+    inch_mill(0.25, 0.75, 2.5, 0.25, "1/4 in"),
+    inch_mill(0.3125, 0.8125, 2.5, 0.3125, "5/16 in"),
+    inch_mill(0.375, 0.875, 2.5, 0.375, "3/8 in"),
+    inch_mill(0.5, 1.0, 3.0, 0.5, "1/2 in"),
 ];
 
-/// Jobber-length twist drills: across, flutes long and overall, metric as
-/// DIN 338 has them, in millimetres.
-const METRIC_DRILLS: [(f64, f64, f64, &str); 7] = [
+/// A size of twist drill: across, flutes long and overall, in millimetres,
+/// and its name's size.
+type DrillSize = (f64, f64, f64, &'static str);
+
+/// Jobber-length twist drills, metric as DIN 338 has them.
+const METRIC_DRILLS: [DrillSize; 7] = [
     (3.0, 33.0, 61.0, "3 mm"),
     (4.0, 43.0, 75.0, "4 mm"),
     (5.0, 52.0, 86.0, "5 mm"),
@@ -447,44 +467,33 @@ const METRIC_DRILLS: [(f64, f64, f64, &str); 7] = [
     (12.0, 101.0, 151.0, "12 mm"),
 ];
 
-/// Inch jobber-length twist drills, in inches.
-const INCH_DRILLS: [(f64, f64, f64, &str); 6] = [
-    (0.125, 1.625, 2.75, "1/8 in"),
-    (0.1875, 2.3125, 3.5, "3/16 in"),
-    (0.25, 2.75, 4.0, "1/4 in"),
-    (0.3125, 3.1875, 4.5, "5/16 in"),
-    (0.375, 3.625, 5.0, "3/8 in"),
-    (0.5, 4.5, 6.0, "1/2 in"),
+/// Inch jobber-length twist drills.
+const INCH_DRILLS: [DrillSize; 6] = [
+    inch_drill(0.125, 1.625, 2.75, "1/8 in"),
+    inch_drill(0.1875, 2.3125, 3.5, "3/16 in"),
+    inch_drill(0.25, 2.75, 4.0, "1/4 in"),
+    inch_drill(0.3125, 3.1875, 4.5, "5/16 in"),
+    inch_drill(0.375, 3.625, 5.0, "3/8 in"),
+    inch_drill(0.5, 4.5, 6.0, "1/2 in"),
 ];
 
-/// Bull nose end mills, four flutes: the end mill of the size, its corner
-/// in millimetres.
+/// Bull nose end mills, four flutes: the end mill of the size, its corner.
 const BULL_NOSE: [(MillSize, f64, &str); 7] = [
     (METRIC_MILLS[3], 0.5, "r0.5"),
     (METRIC_MILLS[4], 0.5, "r0.5"),
     (METRIC_MILLS[5], 1.0, "r1"),
     (METRIC_MILLS[6], 1.0, "r1"),
-    (INCH_MILLS[2], 0.02 * MM_PER_INCH, "r0.02 in"),
-    (INCH_MILLS[4], 0.03 * MM_PER_INCH, "r0.03 in"),
-    (INCH_MILLS[5], 0.03 * MM_PER_INCH, "r0.03 in"),
+    (INCH_MILLS[2], in_mm(0.02), "r0.02 in"),
+    (INCH_MILLS[4], in_mm(0.03), "r0.03 in"),
+    (INCH_MILLS[5], in_mm(0.03), "r0.03 in"),
 ];
 
-/// 90° chamfer mills, four flutes: across, shank, overall, in millimetres.
+/// 90° chamfer mills, four flutes: across, shank, overall.
 const CHAMFER_MILLS: [(f64, f64, f64, &str); 4] = [
     (6.0, 6.0, 50.0, "6 mm"),
     (12.0, 12.0, 75.0, "12 mm"),
-    (
-        0.25 * MM_PER_INCH,
-        0.25 * MM_PER_INCH,
-        2.0 * MM_PER_INCH,
-        "1/4 in",
-    ),
-    (
-        0.5 * MM_PER_INCH,
-        0.5 * MM_PER_INCH,
-        2.5 * MM_PER_INCH,
-        "1/2 in",
-    ),
+    (in_mm(0.25), in_mm(0.25), in_mm(2.0), "1/4 in"),
+    (in_mm(0.5), in_mm(0.5), in_mm(2.5), "1/2 in"),
 ];
 
 /// Spot drills ([decision 0083] stage 7): across, point angle, flutes long
@@ -506,23 +515,11 @@ const SPOT_DRILLS: [(f64, f64, f64, f64, ToolMaterial, &str); 8] = [
     (6.35, 90.0, 17.0, 70.1, ToolMaterial::Carbide, "1/4 in"),
 ];
 
-/// A size in millimetres as a comment says it.
-fn mm_text(v: f64) -> String {
-    let text = format!("{v:.2}");
-    text.trim_end_matches('0').trim_end_matches('.').to_string()
-}
-
 /// The System library's tools for metal, in the order they are numbered.
 fn metal_tools() -> Vec<MetalTool> {
     let mut out = Vec::new();
-    let mills = METRIC_MILLS
-        .iter()
-        .map(|&m| (m, 1.0))
-        .chain(INCH_MILLS.iter().map(|&m| (m, MM_PER_INCH)));
-    for ((d, flute, overall, shank, size), scale) in mills {
+    for (d, flute, overall, shank, size) in METRIC_MILLS.into_iter().chain(INCH_MILLS) {
         for flutes in [2, 3, 4] {
-            let (d, flute, overall, shank) =
-                (d * scale, flute * scale, overall * scale, shank * scale);
             out.push(MetalTool {
                 name: format!("{size} {flutes}-flute end mill"),
                 folder: METAL_END_MILLS,
@@ -539,9 +536,9 @@ fn metal_tools() -> Vec<MetalTool> {
                 comment: format!(
                     "{size} solid carbide end mill, {flutes} flutes, centre cutting: {} mm of \
                      flute, {} mm shank, {} mm long. {}",
-                    mm_text(flute),
-                    mm_text(shank),
-                    mm_text(overall),
+                    trimmed(flute, 2),
+                    trimmed(shank, 2),
+                    trimmed(overall, 2),
                     match flutes {
                         2 => "Two flutes for aluminium and brass: room for their chips.",
                         3 => "Three flutes, for aluminium or steel.",
@@ -552,12 +549,6 @@ fn metal_tools() -> Vec<MetalTool> {
         }
     }
     for ((d, flute, overall, shank, size), corner, r) in BULL_NOSE {
-        let scale = if size.ends_with("in") {
-            MM_PER_INCH
-        } else {
-            1.0
-        };
-        let (d, flute, overall, shank) = (d * scale, flute * scale, overall * scale, shank * scale);
         out.push(MetalTool {
             name: format!("{size} bull nose {r}"),
             folder: METAL_BULL_NOSE,
@@ -574,16 +565,11 @@ fn metal_tools() -> Vec<MetalTool> {
             comment: format!(
                 "{size} solid carbide bull nose end mill, 4 flutes, {} mm corner: roughing and \
                  3D work in steel and aluminium, its corner kinder to the edge than a sharp one.",
-                mm_text(corner)
+                trimmed(corner, 2)
             ),
         });
     }
-    let drills = METRIC_DRILLS
-        .iter()
-        .map(|&m| (m, 1.0))
-        .chain(INCH_DRILLS.iter().map(|&m| (m, MM_PER_INCH)));
-    for ((d, flute, overall, size), scale) in drills {
-        let (d, flute, overall) = (d * scale, flute * scale, overall * scale);
+    for (d, flute, overall, size) in METRIC_DRILLS.into_iter().chain(INCH_DRILLS) {
         out.push(MetalTool {
             name: format!("{size} drill"),
             folder: METAL_DRILLS,
@@ -599,8 +585,8 @@ fn metal_tools() -> Vec<MetalTool> {
             centre_cutting: true,
             comment: format!(
                 "{size} HSS twist drill, jobber length, 118° point: {} mm of flute, {} mm long.",
-                mm_text(flute),
-                mm_text(overall)
+                trimmed(flute, 2),
+                trimmed(overall, 2)
             ),
         });
     }
@@ -648,8 +634,8 @@ fn metal_tools() -> Vec<MetalTool> {
                  drill or a little wider to chamfer the hole too. Stiff and short, it is not for \
                  drilling deep. One maker runs its spot drills at about half its drills' speed \
                  and feed.",
-                mm_text(flute),
-                mm_text(overall)
+                trimmed(flute, 2),
+                trimmed(overall, 2)
             ),
         });
     }

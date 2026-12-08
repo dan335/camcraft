@@ -35,15 +35,35 @@ pub struct RenderReport {
     pub motion_blocks: u64,
 }
 
+/// Why a stream cannot be rendered for a profile.
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+pub enum RenderError {
+    /// A cutting feed so slow that its word, to the places the profile
+    /// writes a feed to, is nought: `F0`, at which a control does not move.
+    #[error(
+        "a feed of {feed} mm/min is written F0 to the places this profile writes a feed to, and \
+         no control moves at F0: feed faster, or post with a profile that writes more places"
+    )]
+    ZeroFeed {
+        /// The feed, in mm/min.
+        feed: f64,
+    },
+}
+
 /// Render a stream into G-code: program `program_name`, posted by build
 /// `build` (such as `0.11.1+a1b2c3d`), each named where the profile's header
 /// and footer say `{name}` and `{build}`.
+///
+/// Refused where a cutting feed's word would be nought ([`RenderError::ZeroFeed`]).
 pub fn render(
     ops: &[Op],
     profile: &Profile,
     program_name: &str,
     build: &str,
-) -> (String, RenderReport) {
+) -> Result<(String, RenderReport), RenderError> {
+    if let Some(feed) = zero_feed(ops, profile) {
+        return Err(RenderError::ZeroFeed { feed });
+    }
     let mut w = Writer::new(profile);
     let fill = Fill::new(profile, program_name, build);
     for line in &profile.header {
@@ -55,7 +75,29 @@ pub fn render(
     for line in &profile.footer {
         w.raw(&fill.line(line));
     }
-    (w.out, w.report)
+    Ok((w.out, w.report))
+}
+
+/// The first cutting feed of `ops`, in mm/min, whose word `profile` writes
+/// as nought, in the units it is written in: none where every feed's word
+/// says a feed.
+fn zero_feed(ops: &[Op], profile: &Profile) -> Option<f64> {
+    let mut inches = false;
+    for op in ops {
+        let feed = match op {
+            Op::Units(u) => {
+                inches = *u == ProgramUnits::Inch;
+                continue;
+            }
+            Op::Feed { feed, .. } | Op::Arc { feed, .. } | Op::Cycle { feed, .. } => *feed,
+            _ => continue,
+        };
+        let word = profile.feed_in(feed, inches);
+        if word.parse::<f64>().is_ok_and(|f| f == 0.0) {
+            return Some(feed);
+        }
+    }
+    None
 }
 
 /// The header's line naming the build, as [`render`] writes it for
@@ -636,7 +678,8 @@ impl<'a> Writer<'a> {
             let _ = write!(block, " Q{}", self.p.length(q, self.inches));
         }
         if let Some(p) = dwell {
-            // Seconds, whatever the units.
+            // Seconds, or milliseconds where the control reads them,
+            // whatever the units.
             let _ = write!(block, " P{}", self.p.seconds(p));
         }
         let _ = write!(block, " F{}", self.p.feed_in(feed, self.inches));

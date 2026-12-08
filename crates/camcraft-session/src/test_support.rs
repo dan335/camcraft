@@ -6,6 +6,9 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use camcraft_core::job::{Job, ModelDef, StrategySpec, ToolKind};
+use camcraft_core::path::toolpath::{MoveRole, Toolpath};
+use camcraft_core::run::OperationResult;
+use glam::DVec3;
 
 use crate::checks::{self, Checks};
 use camcraft_core::control::Control;
@@ -14,6 +17,46 @@ use camcraft_core::threads::Threads;
 use crate::{
     FinishSpec, LaidOut, Models, Ran, load_job_model, run_setup_watched, single_operation,
 };
+
+/// A file of the repository, from its root.
+pub(crate) fn repo(path: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(path)
+}
+
+/// The cutting moves of `path`, each from where the one before it ended.
+pub(crate) fn cuts(path: &Toolpath) -> Vec<(DVec3, DVec3)> {
+    path.steps()
+        .filter(|(_, m)| matches!(m.role, MoveRole::Cut | MoveRole::Ramp))
+        .filter_map(|(from, m)| Some((from?, m.to)))
+        .collect()
+}
+
+/// How far `p` is from the nearest of `moves`.
+pub(crate) fn off(p: DVec3, moves: &[(DVec3, DVec3)]) -> f64 {
+    moves
+        .iter()
+        .map(|&(a, b)| {
+            let ab = b - a;
+            let t = if ab.length_squared() > 0.0 {
+                ((p - a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            p.distance(a + ab * t)
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// The small job's finishing pass, a 6 mm ball at 1200 mm/min, its tool
+/// given `flutes`, its spindle at `rpm`.
+pub(crate) fn small_op(flutes: Option<u32>, rpm: u32) -> OperationResult {
+    let mut op = run_small().result.operations[0].clone();
+    std::sync::Arc::make_mut(op.engagement.as_mut().unwrap()).flutes = flutes;
+    op.rpm = rpm;
+    op
+}
 
 /// A STEP file from the repository's fixtures.
 pub(crate) fn fixture(name: &str) -> PathBuf {

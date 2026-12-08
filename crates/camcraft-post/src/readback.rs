@@ -33,8 +33,9 @@ use camcraft_core::job::{Coolant, SpindleDirection};
 use camcraft_core::path::toolpath::{Move, MoveKind, Toolpath};
 use glam::{DVec2, DVec3, dvec3};
 
-use crate::op::{DrillCycles, Drilled, ProgramSpec, drilled, hole_bottoms};
+use crate::op::{DrillCycles, Drilled, ProgramSpec, drilled};
 use crate::profile::{Profile, ProgramUnits, ToolChangeStyle};
+use camcraft_core::strategy::drilling::hole_bottoms;
 
 use camcraft_geom::MM_PER_INCH;
 
@@ -1003,14 +1004,19 @@ impl<'a> Checker<'a> {
             // bottoms where asked, and nothing else pauses.
             let want = spec.hole_dwell;
             let bottoms = want.map(|_| hole_bottoms(path)).unwrap_or_default();
+            // The next hole to reach its bottom: they are in order.
+            let mut hole = 0;
             let before = self.dwells.len();
             for (k, pair) in path.moves().windows(2).enumerate() {
                 if let [from, m] = pair {
                     let had = self.dwells.len();
                     self.follow(from.to, m, k + 1)?;
                     // A pause after move k is read on the way to move k + 1.
+                    if bottoms.get(hole) != Some(&k) {
+                        continue;
+                    }
+                    hole += 1;
                     if let Some(s) = want
-                        && let Some(n) = bottoms.iter().position(|&b| b == k)
                         && !self
                             .dwells
                             .get(had..)
@@ -1019,8 +1025,7 @@ impl<'a> Checker<'a> {
                             .any(|d| (d - s).abs() <= 5.0e-4)
                     {
                         return Err(Problem::whole(format!(
-                            "hole {} has no pause of {s} s at its bottom",
-                            n + 1
+                            "hole {hole} has no pause of {s} s at its bottom"
                         )));
                     }
                 }
@@ -1356,7 +1361,7 @@ impl<'a> Checker<'a> {
         // straight moves as keep within STRAIGHTENED of it, as a helix is for
         // a control that cuts none as a block.
         let limit = match source {
-            Some(a) => 64.max(a.chords(from, m.to, STRAIGHTENED).len() + 16),
+            Some(a) => 64.max(a.chord_count(from, STRAIGHTENED) as usize + 16),
             None => 1,
         };
         let mut group: Vec<(usize, &'a Motion)> = Vec::new();

@@ -9,7 +9,8 @@
 //!   machine itself but for its post, which is taken as the post; a machine
 //!   that says nothing but its post as no machine, as an NC program that
 //!   named none was before every NC program named one, decision 0081), and
-//!   whether it writes a file for each setup or for each operation;
+//!   whether it writes a file for each setup, for each operation or for each
+//!   tool's run of operations;
 //! - of its entry for the setup: the work offset, the name its files are
 //!   named after, and the operations it takes;
 //! - of the job: the tolerance; the setup itself, its fixtures among it
@@ -36,8 +37,13 @@
 //!   setup that starts from fresh blocks has none, and its fingerprint is
 //!   what it was before setups could start from others.
 //!
-//! Not the camcraft that wrote it: a program posted again by another build is
-//! the same program but for the line naming the build. When a setup's files
+//! Not the camcraft that wrote it, and a built-in post by its name alone: a
+//! program posted again by another build is the same program but for the
+//! line naming the build only where that build's built-in post writes as
+//! the last one did. Where it does not, as 0.19.0's drilling dwell and the
+//! inch profiles' feed words after it, the programs written differ while the
+//! fingerprint, and so the NC program's standing, is the same (decision
+//! 0083, "What is not done"). When a setup's files
 //! are written, its fingerprint is recorded in the NC program's entry for it
 //! (`posted`); the NC program is current when every setup it writes has the
 //! fingerprint recorded, out of date when any has another, and not output when

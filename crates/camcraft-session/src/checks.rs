@@ -24,8 +24,8 @@ use camcraft_core::arrange::{Arrangement, Laid, PartLaid};
 use camcraft_core::cutter::allowance::{Allowance, EffectiveTool};
 use camcraft_core::cutter::assembly::Assembly;
 use camcraft_core::cutter::dropcutter::{DropCutter, DropTest};
-use camcraft_core::cutter::tool::{Cutter, ToolProfile};
-use camcraft_core::fixtures::{Fixtures, Inside};
+use camcraft_core::cutter::tool::ToolProfile;
+use camcraft_core::fixtures::Fixtures;
 use camcraft_core::job::{Job, Operation, Setup, StockSpec};
 use camcraft_core::path::toolpath::{MoveRole, PLUNGE_RATIO, Toolpath};
 use camcraft_core::run::{
@@ -43,6 +43,7 @@ use rayon::prelude::*;
 
 use crate::chips::Worked;
 use crate::model::quoted;
+use crate::say::{trimmed, xyz};
 
 /// How serious a finding is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -171,7 +172,7 @@ impl Finding {
     }
 
     /// It, at move `i` of its operation's path.
-    fn at(self, i: usize) -> Self {
+    pub(crate) fn at(self, i: usize) -> Self {
         Self {
             at_move: Some(i),
             ..self
@@ -228,7 +229,8 @@ pub fn check(
     let spindle = machine.and_then(|name| Some((name, job.machines.get(name)?)));
     // The metal the setup's stock is, where it is one: CC254.
     let metal = job.setups.get(setup).and_then(|s| job.metal_of(s));
-    let machine = crate::timing::motion_of(job, machine).map(|(name, _)| name);
+    // The machine where it says how it moves: its name.
+    let moving = crate::timing::motion_of(job, machine).map(|(name, _)| name);
     // Only what has paths: an operation left out of the run has nothing to check.
     let per_op: Vec<Group> = operations
         .par_iter()
@@ -253,10 +255,10 @@ pub fn check(
             // CC117, where the setup has fixtures, and CC249, what they made
             // it leave.
             if !fixtures.is_empty() {
-                findings.push(fixtures_kept(job, spec, op, &fixtures));
+                findings.push(crate::fixtures::kept(job, spec, op, &fixtures));
             }
-            findings.extend(fixtures_left(op));
-            if let (Some(name), Some(planned)) = (machine, &worked.planned) {
+            findings.extend(crate::fixtures::left(op));
+            if let (Some(name), Some(planned)) = (moving, &worked.planned) {
                 findings.extend(crate::timing::findings(name, planned));
             }
             if let Some((name, def)) = spindle {
@@ -273,15 +275,11 @@ pub fn check(
             // The chips: CC238 where it clears material, CC239, and CC240
             // where the stock gives a grain.
             let clears = spec.is_some_and(|s| s.strategy.uses().clears);
-            findings.extend(crate::chips::findings(op, worked, machine, clears));
+            findings.extend(crate::chips::findings(op, worked, moving, clears));
             // What cutting a metal asks of the spindle and the tool: CC251 to
             // CC253.
             findings.extend(crate::power::findings(
-                job,
-                spec,
-                op,
-                worked,
-                (machine, spindle),
+                job, spec, op, worked, moving, spindle,
             ));
             // Whether the path makes sense: CC241 to CC246; a lift that went
             // over a fixture, its tool held as the moves between cuts are
@@ -307,11 +305,6 @@ pub fn check(
         .collect();
     groups.extend(per_op);
     Checks { groups }
-}
-
-/// `X… Y… Z…`, as a note says where.
-fn xyz(p: DVec3) -> String {
-    format!("X{:.3} Y{:.3} Z{:.3}", p.x, p.y, p.z)
 }
 
 /// CC247: the guards, caps and fallbacks of adaptive clearing that changed
@@ -443,7 +436,12 @@ fn sorted(mut findings: Vec<Finding>) -> Vec<Finding> {
     findings
 }
 
-fn finding(level: Level, code: &'static str, message: String, detail: String) -> Finding {
+pub(crate) fn finding(
+    level: Level,
+    code: &'static str,
+    message: String,
+    detail: String,
+) -> Finding {
     Finding {
         level,
         code,
@@ -451,13 +449,6 @@ fn finding(level: Level, code: &'static str, message: String, detail: String) ->
         detail,
         at_move: None,
     }
-}
-
-/// `mm` as a check says a length it was given: to the hundredth, without the
-/// zeros that end it (`1`, `0.1`, `0.16`).
-fn millimetres(mm: f64) -> String {
-    let text = format!("{mm:.2}");
-    text.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
 /// How many places CC206 says where they are, the largest.
@@ -494,7 +485,7 @@ fn leftover(verify: &VerifyReport, places: &[LeftoverPlace], limit: f64) -> Opti
         format!(
             "material left more than {} mm above the part in {} place(s), {area:.1} mm² in \
              all, up to {:.2} mm",
-            millimetres(limit),
+            trimmed(limit, 2),
             places.len(),
             verify.tallest_leftover_mm
         ),
@@ -1384,248 +1375,6 @@ fn clearances_kept(
             )
         }
     }
-}
-
-/// The tool operation `spec` cuts `op` with, as the fixtures are asked of
-/// it: its cutter as the job gives it, and its assembly as the run held it,
-/// or as the tool alone gives it where the run held none. Why not, where it
-/// cannot be built.
-pub(crate) fn fixture_tool(
-    job: &Job,
-    spec: &Operation,
-    op: &OperationResult,
-) -> Result<(Cutter, Assembly), String> {
-    let tool = job
-        .tool_for(spec)
-        .ok_or_else(|| "the operation has no tool".to_string())?;
-    let cutter = tool.build().map_err(|e| e.to_string())?;
-    let assembly = op
-        .assembly
-        .clone()
-        .unwrap_or_else(|| Assembly::of(tool, None));
-    Ok((cutter, assembly))
-}
-
-/// CC249: what the setup's fixtures made the operation leave
-/// ([decision 0080]), a note for each fixture that made it leave anything:
-/// that a clearing went round it, how long a stretch of passes was cut out
-/// within its clearance, and the features not cut for it, each where it is.
-/// The material left stands in the simulation and in CC206 as any other;
-/// this says why it was left. It never fails a job: a fixture in the way
-/// that nothing could keep out of fails CC117.
-///
-/// [decision 0080]: ../../../docs/decisions/0080-fixtures.md
-fn fixtures_left(op: &OperationResult) -> Option<Finding> {
-    if op.fixtures.is_empty() {
-        return None;
-    }
-    let each: Vec<String> = op
-        .fixtures
-        .iter()
-        .map(|l| {
-            let mut said = Vec::new();
-            if l.went_round {
-                said.push("went round it".to_string());
-            }
-            if l.left_out > 0.0 {
-                said.push(format!(
-                    "left out {:.1} mm of passes within its clearance",
-                    l.left_out
-                ));
-            }
-            if !l.skipped.is_empty() {
-                let where_: Vec<String> = l
-                    .skipped
-                    .iter()
-                    .map(|s| format!("the {} at X{:.3} Y{:.3}", s.what, s.at[0], s.at[1]))
-                    .collect();
-                said.push(format!("did not cut {}", where_.join(", ")));
-            }
-            format!("{}: {}", quoted([l.name.as_str()]), said.join(", "))
-        })
-        .collect();
-    let skipped: usize = op.fixtures.iter().map(|l| l.skipped.len()).sum();
-    let left_out: f64 = op.fixtures.iter().map(|l| l.left_out).sum();
-    let round = op.fixtures.iter().filter(|l| l.went_round).count();
-    let mut what = Vec::new();
-    if round > 0 {
-        what.push(match (round, op.fixtures.len()) {
-            (1, 1) => "went round it".to_string(),
-            (r, n) if r == n => "went round them".to_string(),
-            (r, _) => format!("went round {r} of them"),
-        });
-    }
-    if left_out > 0.0 {
-        what.push(format!("left out {left_out:.1} mm of passes"));
-    }
-    if skipped > 0 {
-        what.push(format!("did not cut {skipped} feature(s)"));
-    }
-    let what = match what.split_last() {
-        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
-        _ => what.concat(),
-    };
-    Some(finding(
-        Level::Note,
-        "CC249",
-        format!(
-            "{} made it leave material: it {what}",
-            quoted(op.fixtures.iter().map(|l| l.name.as_str()))
-        ),
-        format!(
-            "{}; what is left there stands in the simulation and in CC206",
-            each.join("; ")
-        ),
-    ))
-}
-
-/// CC117. Nothing of the tool, the cutter, its shank, its holder or the
-/// spindle's nose as its assembly gives them, may come within a fixture's
-/// clearance, less the tolerance and the smoothing tolerance, as CC112
-/// shrinks the cutter, on any move the program makes: every move from where
-/// the one before it ended, rapids, links, leads and plunges with the cuts,
-/// exactly along a straight move, and along an arc as CC112 asks one
-/// ([`Fixtures::held`]). The program's first move comes from wherever the
-/// machine was, and after its last it goes on to wherever it goes next,
-/// across at the height it is at: so the first and the last are held no
-/// lower than every fixture's top and its clearance above it
-/// ([`Fixtures::above_all`]), less the same.
-///
-/// Re-derived, as the others are: the fixtures as the setup placed them, the
-/// tool as the job gives it, held as the operation's assembly says it was,
-/// with the lengths it assumed where the tool gives none (CC216), and the
-/// program as it is posted. It asks nothing of how the moves were made, so it
-/// holds whatever made them.
-fn fixtures_kept(
-    job: &Job,
-    spec: Option<&Operation>,
-    op: &OperationResult,
-    fixtures: &Fixtures,
-) -> Finding {
-    let cannot = |why: String| {
-        finding(
-            Level::Fail,
-            "CC117",
-            "the tool could not be held over the fixtures, so the program cannot be checked \
-             against them"
-                .into(),
-            why,
-        )
-    };
-    let Some(spec) = spec else {
-        return cannot("the operation has no tool".into());
-    };
-    let (cutter, assembly) = match fixture_tool(job, spec, op) {
-        Ok(tool) => tool,
-        Err(why) => return cannot(why),
-    };
-    let slack = job.tolerance + spec.smoothing(job.tolerance).unwrap_or(0.0);
-    let held = match fixtures.held(&cutter, &assembly.body(0.0, 0.0), slack, slack) {
-        Ok(held) => held,
-        Err(e) => return cannot(e.to_string()),
-    };
-    let moves = op.path.moves();
-    // Each move from where the one before it ended.
-    let mut inside: Vec<(usize, Inside)> = moves
-        .par_iter()
-        .enumerate()
-        .skip(1)
-        .filter_map(|(i, m)| {
-            let from = moves.get(i - 1)?.to;
-            Some((i, held.along(from, m)?))
-        })
-        .collect();
-    // The first and the last, gone across from and to anywhere at their
-    // height: under every fixture's clearance, in by as much as they are
-    // under it, into the tallest's.
-    let above = |k: usize| {
-        fixtures
-            .get(k)
-            .map_or(f64::NEG_INFINITY, |f| f.top() + f.clearance())
-    };
-    let tallest = (0..fixtures.len())
-        .max_by(|&a, &b| above(a).total_cmp(&above(b)))
-        .unwrap_or(0);
-    let lowest = above(tallest) - slack;
-    let last = moves.len().saturating_sub(1);
-    for i in [0, last] {
-        let Some(p) = moves.get(i).map(|m| m.to) else {
-            continue;
-        };
-        if p.z < lowest && !inside.iter().any(|(k, _)| *k == i) {
-            inside.push((
-                i,
-                Inside {
-                    fixture: tallest,
-                    depth: lowest - p.z,
-                    at: p,
-                },
-            ));
-        }
-    }
-    inside.sort_by_key(|(i, _)| *i);
-    let name = |k: usize| quoted([fixtures.get(k).map_or("", |f| f.name())]);
-    let Some(&(first, at)) = inside.first() else {
-        let what = if assembly.is_held() {
-            "its shank and holder"
-        } else {
-            "its shank"
-        };
-        return finding(
-            Level::Pass,
-            "CC117",
-            format!(
-                "the tool keeps the clearance of {}",
-                quoted(fixtures.iter().map(|f| f.name()))
-            ),
-            format!(
-                "cutter ⌀{:.2} mm and {what} shown clear along each move to {slack:.3} mm; it \
-                 comes and goes at Z{:.3} or higher",
-                2.0 * cutter.max_radius(),
-                lowest + slack
-            ),
-        );
-    };
-    let deepest = inside
-        .iter()
-        .map(|(_, i)| *i)
-        .max_by(|a, b| a.depth.total_cmp(&b.depth))
-        .unwrap_or(at);
-    // An end under where it may go across from or to anywhere, but in no
-    // fixture where it is.
-    let low_end = (first == 0 || first == last) && held.inside_at(at.at).is_none();
-    let how = if low_end {
-        format!(
-            "it {} at Z{:.3}, where nothing knows where it goes across from or to, under the \
-             Z{:.3} that clears every fixture",
-            if first == 0 { "starts" } else { "ends" },
-            at.at.z,
-            lowest + slack
-        )
-    } else {
-        format!(
-            "first {:.3} mm inside the {:.2} mm clearance of {} at {}",
-            at.depth,
-            fixtures.get(at.fixture).map_or(0.0, |f| f.clearance()),
-            name(at.fixture),
-            xyz(at.at)
-        )
-    };
-    finding(
-        Level::Fail,
-        "CC117",
-        format!(
-            "the tool comes within a fixture's clearance on {} move(s), first that of {}",
-            thousands(u64::try_from(inside.len()).unwrap_or(u64::MAX)),
-            name(at.fixture)
-        ),
-        format!(
-            "{how}; deepest {:.3} mm, into {}, past the {slack:.3} mm tolerance",
-            deepest.depth,
-            name(deepest.fixture)
-        ),
-    )
-    .at(first)
 }
 
 /// CC112 and CC226. The cutting tool, shrunk all round by the tolerance and

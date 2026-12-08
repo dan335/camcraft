@@ -8,7 +8,7 @@ const BUILD: &str = "1.2.3+0123abc";
 #[test]
 fn a_program_name_stays_inside_its_comment() {
     let p = Profile::builtin("masso").unwrap().unwrap();
-    let (text, _) = render(&[], &p, "bracket (rev B)\nM3", BUILD);
+    let (text, _) = render(&[], &p, "bracket (rev B)\nM3", BUILD).unwrap();
     let first = text.lines().find(|l| l.contains("bracket")).unwrap();
     assert!(first.contains("bracket [rev B] M3"), "{first}");
     assert!(!text.lines().any(|l| l.trim() == "M3"), "{text}");
@@ -103,7 +103,7 @@ fn a_length_offset_rides_on_the_first_z() {
     t.feed_to(dvec3(1.0, 2.0, 0.0), MoveRole::Plunge, 300.0)
         .unwrap();
     let ops = crate::op::lower(&t, &ProgramSpec::default()).unwrap();
-    let (g, _) = render(&ops, &p, "t", BUILD);
+    let (g, _) = render(&ops, &p, "t", BUILD).unwrap();
     assert!(g.contains("\nG1 G43 X1 Y2 Z3 H1 F300\nZ0\n"), "{g}");
 
     assert!(!program(&masso()).contains("G43"));
@@ -133,11 +133,52 @@ fn inches_convert_every_length_and_feed() {
     )
     .unwrap();
     let ops = crate::op::lower(&t, &spec).unwrap();
-    let (g, _) = render(&ops, &p, "t", BUILD);
+    let (g, _) = render(&ops, &p, "t", BUILD).unwrap();
     assert!(g.contains(" G20\n"), "{g}");
     assert!(g.contains("G0 X1. Y2."), "{g}");
     assert!(g.contains("G1 Z0. F10."), "{g}");
     assert!(g.contains("G3 X1.5 Y2.5 I0. J0.5 F150."), "{g}");
+}
+
+/// A cutting feed whose word would be nought is refused, not written as F0,
+/// in every profile: 0.4 mm/min to GRBL's whole mm/min, and 0.1 mm/min,
+/// 0.0039 in/min, to an inch profile's hundredth of an inch a minute. 0.6
+/// mm/min to GRBL is F1; in inches 1 mm/min is F0.04 and 3 mm/min F0.12.
+#[test]
+fn a_feed_written_as_nought_is_refused() {
+    let feed = |mm_per_min: f64, profile: &str, units: ProgramUnits| {
+        let spec = ProgramSpec {
+            units,
+            ..ProgramSpec::default()
+        };
+        let mut t = Toolpath::new();
+        t.rapid_to(dvec3(0.0, 0.0, 10.0)).unwrap();
+        t.feed_to(dvec3(0.0, 0.0, 0.0), MoveRole::Plunge, mm_per_min)
+            .unwrap();
+        let ops = crate::op::lower(&t, &spec).unwrap();
+        let p = Profile::builtin(profile).unwrap().unwrap();
+        render(&ops, &p, "t", BUILD).map(|(g, _)| g)
+    };
+    assert_eq!(
+        feed(0.4, "grbl", ProgramUnits::Mm),
+        Err(RenderError::ZeroFeed { feed: 0.4 })
+    );
+    assert!(
+        feed(0.6, "grbl", ProgramUnits::Mm)
+            .unwrap()
+            .contains(" F1\n")
+    );
+    for inch in ["masso-inch", "cutcontrol-inch", "centroid-avid-inch"] {
+        assert_eq!(
+            feed(0.1, inch, ProgramUnits::Inch),
+            Err(RenderError::ZeroFeed { feed: 0.1 }),
+            "{inch}"
+        );
+        let g = feed(1.0, inch, ProgramUnits::Inch).unwrap();
+        assert!(g.contains(" F0.04"), "{inch}: {g}");
+        let g = feed(3.0, inch, ProgramUnits::Inch).unwrap();
+        assert!(g.contains(" F0.12"), "{inch}: {g}");
+    }
 }
 
 fn path() -> Toolpath {
@@ -154,7 +195,7 @@ fn path() -> Toolpath {
 
 fn program(p: &Profile) -> String {
     let ops = crate::op::lower(&path(), &ProgramSpec::default()).unwrap();
-    render(&ops, p, "test", BUILD).0
+    render(&ops, p, "test", BUILD).unwrap().0
 }
 
 #[test]
@@ -294,7 +335,7 @@ fn cycles_render() {
             feed: 200.0,
         },
     ];
-    let (g, _) = render(&ops, &masso(), "t", BUILD);
+    let (g, _) = render(&ops, &masso(), "t", BUILD).unwrap();
     assert!(g.contains("G83"), "peck cycle missing:\n{g}");
     assert!(g.contains("Q1.000"));
     assert!(
@@ -325,10 +366,10 @@ fn a_dwell_is_to_the_millisecond() {
     ];
     let mut p = Profile::builtin("masso").unwrap().unwrap();
     p.drill_cycles = true;
-    let (g, _) = render(&ops, &p, "t", BUILD);
+    let (g, _) = render(&ops, &p, "t", BUILD).unwrap();
     assert!(g.contains(" P250 F200."), "{g}");
     p.dwell_in_milliseconds = false;
-    let (g, _) = render(&ops, &p, "t", BUILD);
+    let (g, _) = render(&ops, &p, "t", BUILD).unwrap();
     assert!(g.contains(" P0.25 F200."), "{g}");
 }
 
@@ -371,7 +412,7 @@ fn arc_program(p: &Profile, from: DVec3, arcs: &[(DVec3, Option<Arc>)]) -> Strin
         });
     }
     ops.push(Op::SpindleOff);
-    let (g, _) = render(&ops, p, "t", BUILD);
+    let (g, _) = render(&ops, p, "t", BUILD).unwrap();
     g.lines()
         .skip_while(|l| !l.starts_with("G0"))
         .skip(2)
@@ -560,7 +601,7 @@ fn no_tool_change_is_a_comment() {
         Op::SafeRetract,
         Op::ProgramEnd,
     ];
-    let (g, _) = render(&ops, &p, "t", BUILD);
+    let (g, _) = render(&ops, &p, "t", BUILD).unwrap();
     let lines: Vec<&str> = g.lines().collect();
     assert_eq!(
         lines[3..],
@@ -642,7 +683,7 @@ fn raw_text_resets_modal_state() {
             to: dvec3(1.0, 2.0, 3.0),
         },
     ];
-    let (g, _) = render(&ops, &masso(), "t", BUILD);
+    let (g, _) = render(&ops, &masso(), "t", BUILD).unwrap();
     let after: String = g
         .lines()
         .skip_while(|l| *l != "G53 G0 Z0")
@@ -664,7 +705,7 @@ fn a_move_to_the_current_position_emits_nothing() {
             to: dvec3(1.0, 2.0, 3.0),
         },
     ];
-    let (g, report) = render(&ops, &masso(), "t", BUILD);
+    let (g, report) = render(&ops, &masso(), "t", BUILD).unwrap();
     // The first, from nowhere known, is two blocks: down, then across.
     assert_eq!(report.motion_blocks, 2, "the second move is a no-op:\n{g}");
 }
@@ -693,7 +734,7 @@ fn masso_block_numbers_start_again_after_n99995() {
             role: MoveRole::Cut,
         });
     }
-    let (text, _) = render(&ops, &numbered, "t", BUILD);
+    let (text, _) = render(&ops, &numbered, "t", BUILD).unwrap();
     let numbers: Vec<u32> = text
         .lines()
         .filter_map(|l| l.strip_prefix('N')?.split(' ').next()?.parse().ok())
@@ -718,7 +759,7 @@ fn masso_block_numbers_start_again_after_n99995() {
             })
             .collect()
     };
-    let (unnumbered, _) = render(&ops, &plain, "t", BUILD);
+    let (unnumbered, _) = render(&ops, &plain, "t", BUILD).unwrap();
     let (a, b) = (moves(&text), moves(&unnumbered));
     assert!(a.len() > 25_000);
     assert_eq!(a, b, "read back otherwise numbered");
@@ -772,7 +813,7 @@ fn a_move_of_no_length_after_an_arc_writes_no_block() {
             role,
         },
     ];
-    let (g, _) = render(&ops, &p, "t", BUILD);
+    let (g, _) = render(&ops, &p, "t", BUILD).unwrap();
     let after: Vec<&str> = g.lines().skip_while(|l| !l.contains("G2 ")).collect();
     assert_eq!(after[1], "G1 Y20.000 F900.0", "{g}");
     assert!(
@@ -791,7 +832,7 @@ fn a_move_of_no_length_after_an_arc_writes_no_block() {
 fn the_header_names_the_build() {
     for name in Profile::builtin_names() {
         let p = Profile::builtin(name).unwrap().unwrap();
-        let (text, _) = render(&[], &p, "t", "0.11.1+a1b2c3d.dirty");
+        let (text, _) = render(&[], &p, "t", "0.11.1+a1b2c3d.dirty").unwrap();
         let want = if p.comment_upper {
             "(CAMCRAFT 0.11.1 A1B2C3D.DIRTY)"
         } else {
@@ -804,7 +845,7 @@ fn the_header_names_the_build() {
             "{name}"
         );
         // Without the commit, the version alone.
-        let (text, _) = render(&[], &p, "t", "0.11.1");
+        let (text, _) = render(&[], &p, "t", "0.11.1").unwrap();
         assert_eq!(
             text.lines().nth(1).map(str::to_lowercase).as_deref(),
             Some("(camcraft 0.11.1)"),
@@ -827,7 +868,7 @@ fn the_build_line_is_found_where_the_profile_puts_it() {
         Some((0, "(made by 1.2.3+0123abc)".into()))
     );
     p.header = vec![String::new(), "G90".into(), "({build})".into()];
-    let (text, _) = render(&[], &p, "t", BUILD);
+    let (text, _) = render(&[], &p, "t", BUILD).unwrap();
     assert_eq!(text, "N10 G90\n(1.2.3+0123abc)\n");
     assert_eq!(
         build_line(&p, "t", BUILD),
@@ -836,6 +877,6 @@ fn the_build_line_is_found_where_the_profile_puts_it() {
     p.header = vec!["({name})".into()];
     assert_eq!(build_line(&p, "t", BUILD), None);
     p.header = vec!["({name} {build})".into()];
-    let (text, _) = render(&[], &p, "{build}", "9 (x)");
+    let (text, _) = render(&[], &p, "{build}", "9 (x)").unwrap();
     assert_eq!(text, "({build} 9 [x])\n");
 }

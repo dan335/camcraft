@@ -468,7 +468,7 @@ measured.
 was taken:
 
 ```text
-finish: chips at the feeds asked: in material …, of that time …% below, …% inside and …% above the 0.015 to 0.048 mm window for a 6.00 mm carbide tool, assumed as the tool does not say what it is made of, in mild steel, assumed as the stock does not say its grade, of that length …
+finish: chips at the feeds asked: in material …, of that time …% below, …% inside and …% above the 0.015 to 0.048 mm window for a 6.00 mm carbide tool, taken as the tool does not say what it is made of, in mild steel, taken as the stock does not say its grade, of that length …
 ```
 
 and for wood exactly as before (`for a 6.00 mm bit in hardwood`). CC238
@@ -566,9 +566,14 @@ how it moves):
   (three diameters, or the flutes where longer) where the tool gives none.
 
 A move whose side meets no material cuts with its end alone. Straight
-down, a plunge, its power is the whole end, `π D² / 4`, at the speed down,
-the chip the feed along the end's normal, as the reading has it, and
-nothing bends the tool sideways. Any other, a ball or a corner taking a skin
+down, a plunge, its power is that of the end, at the speed down, the chip
+the feed along the end's normal, as the reading has it, and nothing bends
+the tool sideways. A flat end cuts with all of it, `π D² / 4`; a point or a
+ball only with as much as the material reaches up it, read from how high
+the tool's underside stands at each ring of it (`Engagement::end_in_cut`):
+a 12.7 mm 90° spot drill spotting 6.5 mm wide asks what a 6.5 mm drill
+asks, not the (12.7 / 6.5)², 3.8, times as much of its whole end, as it did
+until the cleanup after 0.19.0. Any other, a ball or a corner taking a skin
 off a gentle slope, is not worked out: the report counts its time
 (`not_worked_s`).
 
@@ -679,7 +684,12 @@ machine**:
   (`helical_arcs = false`) until someone has seen the control cut one;
 - no canned cycles, no length offsets, flood on `M8` and off on `M9`;
 - no `M2` or `M30`, listed as not working: a program ends at its file's end
-  (`ends_at_file_end`), and is read back so.
+  (`ends_at_file_end`), and is read back so;
+- in inches, a feed to a hundredth of an inch a minute, as the other inch
+  profiles since the cleanup after 0.19.0: to a tenth, a step was 2.54
+  mm/min, so the 16 mm drill's 3 mm/min (Stage 7) was written `F0.1`, 2.54, and
+  a feed under 1.27 mm/min `F0`, which no control moves at. A post now
+  refuses any cutting feed it would write as `F0`, in any profile.
 
 To ask of someone with the machine before the profile is called tested:
 whether a file with no `M2` or `M30` runs to its end and stops cleanly, and
@@ -844,32 +854,41 @@ machine:
 - **speed**: the least the sources give a tool of its material (carbide
   where it does not say, and said) in the metal, held to the machine's
   fastest and slowest where it says them, rounded down to a whole rev/min;
+  where the slowest turns the tool past the most any source gives, as a
+  router's 6 000 rev/min turns a 6 mm HSS end mill at 113 m/min in mild
+  steel against 37 at most, the preset says the tool will not last there;
 - **width**: a tenth of the tool (`SIDE_SHARE`), the narrowest side cut a
   source gives its chip at, the cobalt sheet's; camcraft's own choice;
 - **feed**: the least chip any source gives at the tool's diameter, never
   under the thinnest an edge cuts, as the chip a tooth is to take; at a
   tenth of the tool wide that is 0.6 of the chip load, so the chip load is
   the chip over 0.6; times the flutes (one where the tool does not say, the
-  cautious end, and said) and the speed, rounded down to a whole mm/min.
-  Where one source alone gives a tool's chips in the metal, its figure is
-  the least;
+  cautious end, and said) and the speed, rounded down to a whole mm/min, and
+  held to the machine's fastest feed (its `fastest_feed`, or the slower of
+  its X and Y top speeds), which the comment says. Where one source alone
+  gives a tool's chips in the metal, its figure is the least; where the
+  sources give less than an edge cuts, the comment says the chip is the
+  thinnest;
 - **depth**, how deep a full-width cut may go (what a preset's stepdown is
   to camcraft's operations): the metal's slot depth, no deeper than the
   flutes, then cut back until a full-width cut that deep at that feed asks
   no more than half (`TORQUE_SHARE`) the torque the spindle has at that
   speed, where the machine says its power, and until it bends the tool no
   more than the roughing limit, 0.025 mm (`bend_limit`, as stage 3 has it),
-  at its stick-out; rounded down to a hundredth;
+  at its stick-out; rounded down to a hundredth. A tool that could not take
+  a hundredth, held far out, is given no preset: the reason is said;
 - **ramp feed** the feed at which a full-width cut takes the same chip, the
   feed times 0.6; **plunge feed** a third of the feed, as a new operation's
   is; **ramp angle** the metal's steepest (`Preset::ramp_angle`, which a
   preset may now say and an operation takes as its `linking.ramp_angle`).
 
 A chamfer mill gets a speed at its full diameter and a feed at the chip,
-with no width or depth. Thread mills are not worked out; drills were not
-at this stage and are since (Stage 7, below). A machine that says nothing of
-its spindle bounds nothing, and one that says its speeds and not its power
-bounds the speed alone; the preset says which.
+with no width, depth or ramp angle. Thread mills are not worked out; drills
+were not at this stage and are since (Stage 7, below). A machine that says
+nothing of its spindle bounds nothing, one that says its speeds and not its
+power bounds the speed alone, and one that says its power but neither its
+`rated_rpm` nor its `max_rpm` has no speed to rate it at, so bounds the
+speed where it says one and nothing by its torque; the preset says which.
 
 Its comment says what it was worked out from: the metal, what the tool is
 made of and its flutes, as said or as taken, the machine or none, the speed
@@ -1010,8 +1029,14 @@ A drill with no preset for the stock's metal gets one worked out
   be, the feed is held there and the preset's comment says what drilling
   then asks and that a smaller drill first is kinder to the spindle;
 - the **feed down**, the feed a drilling drills at, that feed a revolution
-  times the speed, rounded down to a whole mm/min, and the preset's feed the
-  same; no stepdown (a hole's pecks are by its depth, below) and no ramp.
+  times the speed, rounded down to a whole mm/min but never under the
+  thinnest chip, and held to the machine's fastest feed; the preset's feed
+  the same; no stepdown (a hole's pecks are by its depth, below) and no
+  ramp. A feed cut back for the torque that rounding down would take under
+  the thinnest chip is taken up to it instead, and then asks a little more
+  than half: the comment says so, as for a feed held at the thinnest (on
+  the MR-1, 44 of the drills from 1 to 25 mm by tenths, among them 15 mm
+  HSS in mild steel, now 6 mm/min where 5 gave a chip of 0.0067 mm).
 
 Its comment says what it was worked out from: the drill's material and
 point, the machine, the speed and what held it, the feed a revolution and
@@ -1260,3 +1285,13 @@ peck to come back down to.
   out, though stage 7 gave them speed figures.
 - The app's machining time and its playback clock do not count a
   drilling's dwell; the run's report, its log and its JSON do.
+- A program a posting no longer writes stays in its folder: after a tool or
+  an order changes, a file for each tool's run of operations is named anew
+  (`top-02-T3.nc`), and the old one (`top-02-T2.nc`) is left beside it,
+  which can be run by mistake. Posting deletes no file of the user's; the
+  owner's to decide what it should do.
+- A program's fingerprint names a built-in post by its name only, so a
+  build whose built-in post writes otherwise (0.19.0's dwell; the inch
+  profiles' feed words after it) leaves an NC program posted by the last
+  build reading as current. A revision for each built-in post is the
+  owner's to decide.

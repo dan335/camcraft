@@ -267,6 +267,27 @@ impl Engagement {
             .sum()
     }
 
+    /// How much of the tool's end, seen from below, stands within `depth` of
+    /// its tip, in square millimetres: what of it is in the cut going
+    /// straight down with material `depth` above the tip. A flat end's all
+    /// of it at any depth; a point's or a ball's only as wide as the material
+    /// reaches up it, a 90° point 3.25 mm in a circle 6.5 mm across.
+    pub fn end_in_cut(&self, depth: f64) -> f64 {
+        let r = self.diameter / 2.0;
+        let whole = std::f64::consts::PI * r * r;
+        if self.underside.is_empty() {
+            return whole;
+        }
+        let under = self
+            .underside
+            .iter()
+            .filter(|&&h| f64::from(h) < depth)
+            .count();
+        #[allow(clippy::cast_precision_loss)]
+        let share = under as f64 / self.underside.len() as f64;
+        whole * share
+    }
+
     /// What move `i` of the path met: nothing past the last that met any.
     pub fn met(&self, i: usize) -> Met {
         self.moves.get(i).copied().unwrap_or_default()

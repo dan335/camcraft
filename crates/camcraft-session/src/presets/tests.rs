@@ -273,6 +273,29 @@ fn a_machine_that_says_nothing_bounds_nothing() {
     assert!(none.preset.comment.contains("with no machine"));
 }
 
+/// A machine that says its power but neither the speed it has it from nor
+/// its fastest gives no torque to hold anything to, and a preset worked out
+/// on it says so, for an end mill and a drill alike, not that the machine
+/// does not say its power.
+#[test]
+fn a_power_with_no_speed_to_rate_it_at_is_said() {
+    let unrated = Machine {
+        power: Some(2.2),
+        ..Machine::default()
+    };
+    let on = Some(("spindle", &unrated));
+    let said = "on machine 'spindle', which says its power but not the speed it has it from, so \
+                nothing is held to its torque.";
+    let w = work_out(&end_mill(INCH / 4.0, 4), steel(), on).unwrap();
+    assert_eq!(w.spindle, Spindle::PowerNoSpeed);
+    assert_eq!(w.depth_by, Some(DepthBy::Bend(0.025)));
+    assert!(w.preset.comment.contains(said), "{}", w.preset.comment);
+    let d = work_out(&drill(10.0, ToolMaterial::Hss), steel(), on).unwrap();
+    assert_eq!(d.spindle, Spindle::PowerNoSpeed);
+    assert_eq!(d.drill.unwrap().by, FeedBy::Sources);
+    assert!(d.preset.comment.contains(said), "{}", d.preset.comment);
+}
+
 /// On the benchtop mill, 80 to 5 000 rev/min and no power said: a 1/4 in
 /// two-flute tool in aluminium wants 5 063 rev/min and is held to 5 000,
 /// 99.7 m/min; its feed `0.051 / 0.6 · 2 · 5000` = 850; its depth not held
@@ -302,6 +325,121 @@ fn on_the_benchtop_mill() {
     )
     .unwrap();
     assert_eq!((s.held, figures(&s).0), (Held::No, 1503));
+}
+
+/// A machine whose slowest speed is past the most the sources give says so:
+/// a 6 mm HSS end mill in mild steel wants 30 m/min, 1 591 rev/min; on a
+/// spindle of 6 000 to 24 000 rev/min it turns at 6 000, π · 6 · 6 000 /
+/// 1 000 = 113 m/min, past the 37 m/min the sources give HSS at most, and
+/// the preset says the tool will not last there. A 6 mm HSS drill, 15.2
+/// m/min, the same. Held up to a slowest still inside the band, it is not
+/// past it.
+#[test]
+fn a_slowest_speed_past_the_band_is_said() {
+    let router = Machine {
+        min_rpm: Some(6000),
+        max_rpm: Some(24_000),
+        ..Machine::default()
+    };
+    let on = Some(("router", &router));
+    let hss = ToolSpec {
+        material: Some(ToolMaterial::Hss),
+        ..end_mill(6.0, 4)
+    };
+    let w = work_out(&hss, steel(), on).unwrap();
+    assert_eq!(w.preset.rpm, Some(6000));
+    assert_eq!(
+        w.held,
+        Held::Slowest {
+            rpm: 6000,
+            past_most: Some(37.0)
+        }
+    );
+    assert!(
+        w.preset.comment.contains(
+            "is 1592 rev/min: held to the machine's slowest, 6000, 113 m/min, past the most the \
+             sources give, 37 m/min: a HSS tool will not last in mild steel at this machine's \
+             slowest speed."
+        ),
+        "{}",
+        w.preset.comment
+    );
+    let drill = work_out(&drill(6.0, ToolMaterial::Hss), steel(), on).unwrap();
+    assert!(
+        matches!(drill.held, Held::Slowest { rpm: 6000, past_most: Some(most) } if most > 40.0),
+        "{:?}",
+        drill.held
+    );
+    assert!(
+        drill
+            .preset
+            .comment
+            .contains("a HSS drill will not last in mild steel at this machine's slowest speed."),
+        "{}",
+        drill.preset.comment
+    );
+    // Held up to 1 700 rev/min, 32 m/min: inside the band.
+    let slow = Machine {
+        min_rpm: Some(1700),
+        ..router
+    };
+    let w = work_out(&hss, steel(), Some(("slow", &slow))).unwrap();
+    assert_eq!(
+        w.held,
+        Held::Slowest {
+            rpm: 1700,
+            past_most: None
+        }
+    );
+}
+
+/// A feed is held to the fastest the machine may be asked for. On an MR-1
+/// told 500 mm/min at most, the 1/8 in two-flute tool in aluminium, 666
+/// mm/min at its chip, feeds at 500, ramps at 300 and plunges at 166, and
+/// says so; told nothing but its top speeds, 400 mm/min across, it is held
+/// to the slower of X and Y, 400. A 3 mm carbide drill in mild steel, 480
+/// mm/min, is held to 400 too: 0.05 mm a revolution at 8 000 rev/min.
+#[test]
+fn a_feed_is_held_to_the_machines_fastest() {
+    let slow = Machine {
+        fastest_feed: Some(500.0),
+        ..mr1()
+    };
+    let on = Some(("slow", &slow));
+    let w = work_out(&end_mill(INCH / 8.0, 2), aluminium(), on).unwrap();
+    let got = figures(&w);
+    assert_eq!((got.1, got.4, got.5), (500.0, 300.0, 166.0), "{got:?}");
+    assert_eq!(w.feed_held, Some((666.0, 500.0)));
+    assert!(
+        w.preset.comment.contains(
+            "Its feed, 666 mm/min, is held to the machine's fastest feed, 500 mm/min, so each \
+             edge takes a thinner chip than that."
+        ),
+        "{}",
+        w.preset.comment
+    );
+    let moving = Machine {
+        fastest_feed: None,
+        motion: Some(camcraft_core::job::Motion {
+            top_speed: [400.0, 600.0, 200.0],
+            acceleration: [500.0; 3],
+            junction_deviation: 0.01,
+        }),
+        ..mr1()
+    };
+    let on = Some(("moving", &moving));
+    let w = work_out(&end_mill(INCH / 8.0, 2), aluminium(), on).unwrap();
+    assert_eq!(w.preset.feed, Some(400.0));
+    let d = work_out(&drill(3.0, ToolMaterial::Carbide), steel(), on).unwrap();
+    assert_eq!((d.preset.rpm, d.preset.feed), (Some(8000), Some(400.0)));
+    assert_eq!(d.feed_held, Some((480.0, 400.0)));
+    assert!(close(d.drill.unwrap().per_rev, 0.05, 1e-12));
+    // The MR-1's own 2 540 mm/min holds none of the chart's.
+    let mr1 = mr1();
+    for d in [INCH / 8.0, INCH / 4.0, INCH * 3.0 / 8.0, INCH / 2.0] {
+        let w = work_out(&end_mill(d, 2), aluminium(), Some(("MR-1", &mr1))).unwrap();
+        assert_eq!(w.feed_held, None, "{d}");
+    }
 }
 
 /// A tool far out of its holder is held by its bend. A 6 mm four-flute
@@ -335,6 +473,99 @@ fn a_long_stickout_is_cut_back_by_the_bend() {
     );
     let short = work_out(&end_mill(6.0, 4), steel(), None).unwrap();
     assert!(close(figures(&short).3, 1.92, 1e-9));
+}
+
+/// A preset's comment says what set each figure. A 3 mm carbide tool in
+/// mild steel: the sources' least at 3 mm, the builder's 0.005 mm, is under
+/// the 0.007 an edge cuts, so the chip is the thinnest, and said so. A 6 mm
+/// tool whose flutes, 4 mm, are shorter than mild steel's slot, 6 mm, 40 mm
+/// out of its holder: its depth starts at its flutes and is cut back from
+/// there by the bend. A chamfer mill, which takes no depth, has no ramp.
+#[test]
+fn a_comment_says_what_set_each_figure() {
+    let small = work_out(&end_mill(3.0, 4), steel(), None).unwrap();
+    assert_eq!(small.chip_by, FeedBy::Thinnest);
+    assert!(close(small.chip, metal::THINNEST, 1e-12));
+    assert!(
+        small.preset.comment.contains(
+            "Chip 0.007 mm, the thinnest at which its edges cut, the sources giving less at 3 \
+             mm, at 0.3 mm wide"
+        ),
+        "{}",
+        small.preset.comment
+    );
+    let six = work_out(&end_mill(6.0, 4), steel(), None).unwrap();
+    assert_eq!(six.chip_by, FeedBy::Sources);
+    assert!(
+        six.preset
+            .comment
+            .contains("Chip 0.015 mm, the least the sources give at 6 mm, at 0.6 mm wide"),
+        "{}",
+        six.preset.comment
+    );
+    let short = ToolSpec {
+        flute_length: Some(4.0),
+        stickout: Some(40.0),
+        ..end_mill(6.0, 4)
+    };
+    let w = work_out(&short, steel(), None).unwrap();
+    assert_eq!(w.depth_wanted, Some(4.0));
+    assert_eq!(w.depth_by, Some(DepthBy::Bend(0.025)));
+    assert!(
+        w.preset
+            .comment
+            .contains("cut back from 4 mm so it bends the tool"),
+        "{}",
+        w.preset.comment
+    );
+    let chamfer = ToolSpec {
+        kind: ToolKind::Cone,
+        angle: Some(90.0),
+        ..end_mill(12.0, 4)
+    };
+    let c = work_out(&chamfer, steel(), None).unwrap();
+    assert_eq!(c.preset.ramp_angle, None);
+    assert!(
+        c.preset.comment.ends_with("; no depth or width."),
+        "{}",
+        c.preset.comment
+    );
+}
+
+/// What cannot be worked out is said, never given as a figure: a drill
+/// whose point is 0° or 180°, which would feed without end; and an end mill
+/// so far out of its holder, 150 mm, that even 0.01 mm deep bends it past
+/// the limit, which would be a depth of nothing.
+#[test]
+fn what_cannot_be_worked_out_is_refused() {
+    for angle in [0.0, 180.0, f64::NAN] {
+        let flat = ToolSpec {
+            angle: Some(angle),
+            ..drill(6.0, ToolMaterial::Hss)
+        };
+        assert_eq!(
+            work_out(&flat, steel(), None),
+            Err(NotWorked::Point),
+            "{angle}"
+        );
+    }
+    let far = ToolSpec {
+        flute_length: Some(12.0),
+        stickout: Some(150.0),
+        ..end_mill(6.0, 4)
+    };
+    let refused = work_out(&far, steel(), None).unwrap_err();
+    assert_eq!(refused, NotWorked::Depth(DepthBy::Bend(0.025)));
+    assert_eq!(
+        refused.to_string(),
+        "it cannot cut the metal: even a full-width cut 0.01 mm deep would bend it more than \
+         0.025 mm at its stick-out: hold it shorter"
+    );
+    let near = ToolSpec {
+        stickout: Some(40.0),
+        ..far
+    };
+    assert!(work_out(&near, steel(), None).is_ok());
 }
 
 /// A tool that says neither what it is made of nor its flutes is taken as
@@ -430,6 +661,11 @@ fn drill(d: f64, material: ToolMaterial) -> ToolSpec {
 /// - **3 mm carbide in mild steel, held by the spindle**: 80 m/min is
 ///   8 488 rev/min, held to 8 000; the builder's 0.06 mm at 3 mm; 480
 ///   mm/min.
+/// - **12 mm HSS in tool steel, cut back by torque**: 9.1 m/min, 9 100 /
+///   (12π) = 241 rev/min; least the sources' 0.145 mm at 12 mm; half the
+///   torque wants 0.0167 mm a revolution, 0.0167 · 241 = 4.03, 4 mm/min,
+///   0.0166 mm a revolution, a chip of 0.0071 mm, just over the thinnest,
+///   which asks 2.28 N·m.
 /// - **16 mm HSS in tool steel, at the thinnest chip**: 9.1 m/min, 181
 ///   rev/min; half the torque would want under 2 · 0.007 / sin 59° = 0.01633
 ///   mm a revolution, thinner than an edge cuts: held there, 0.01633 · 181 =
@@ -464,6 +700,7 @@ fn drills_worked_out_on_the_mr1_by_hand() {
             0.06,
         ),
         (drill(16.0, ToolMaterial::Hss), alloy_tool, 181, 3.0, 0.181),
+        (drill(12.0, ToolMaterial::Hss), alloy_tool, 241, 4.0, 0.145),
     ];
     let mut asks = Vec::new();
     for (tool, material, rpm, feed, wanted) in cases {
@@ -493,6 +730,8 @@ fn drills_worked_out_on_the_mr1_by_hand() {
     assert_eq!(asks[3].0, FeedBy::Sources);
     assert!(close(asks[4].1, 4.0543, 1e-3), "{asks:?}");
     assert!(matches!(asks[4].0, FeedBy::ThinnestOverTorque { has: h } if close(h, has, 1e-9)));
+    assert!(close(asks[5].1, 2.283, 1e-3), "{asks:?}");
+    assert!(matches!(asks[5].0, FeedBy::Torque(h) if close(h, has, 1e-9)));
 
     // What the comments say.
     let six = work_out(&drill(6.0, ToolMaterial::Hss), steel(), on).unwrap();
@@ -536,7 +775,16 @@ fn drills_worked_out_on_the_mr1_by_hand() {
     let kc = 1600.0 * drill_chip(f, 118.0).powf(-0.23);
     let pc = f * (PI * d * n / 1000.0) * d * kc / 240_000.0;
     assert!(close(
-        drill_torque(d, f, 118.0, 1600.0, 0.23),
+        drill_torque(
+            d,
+            f,
+            118.0,
+            n,
+            Law {
+                kc1: 1600.0,
+                mc: 0.23
+            }
+        ),
         pc * 30_000.0 / (PI * n),
         1e-12
     ));
@@ -558,6 +806,64 @@ fn drills_worked_out_on_the_mr1_by_hand() {
         "{}",
         w.preset.comment
     );
+}
+
+/// No drill is fed thinner than an edge cuts, its feed rounded down to a
+/// whole mm/min or not: every metal and grade, HSS and carbide, 1 to 25 mm
+/// by tenths, on the MR-1. A 12.2 mm HSS drill in annealed tool steel, cut
+/// back for the torque to 0.0167 mm a revolution at 237 rev/min, 3.96
+/// mm/min, would round down to 3, 0.0127 mm a revolution, its chip 0.0054
+/// mm; it is fed at 4, the thinnest, asking 2.39 N·m, more than half the
+/// spindle's 4.75, which it says. A 15 mm HSS drill in mild steel likewise:
+/// 0.0170 mm a revolution at 322 rev/min is 5.47 mm/min, at 5 its chip
+/// would be 0.0067 mm; at 6 it asks 2.55 N·m. (By the arithmetic of its own,
+/// 44 of the sweep's drills are fed 1 mm/min faster than they were, each so.)
+#[test]
+fn no_drill_is_fed_thinner_than_an_edge_cuts() {
+    let mr1 = mr1();
+    let on = Some(("MR-1", &mr1));
+    let mut materials: Vec<Material> = Grade::ALL
+        .iter()
+        .map(|&g| Material {
+            grade: Some(g),
+            ..steel()
+        })
+        .collect();
+    materials.extend([aluminium(), Material::of(MaterialKind::Brass)]);
+    for material in materials {
+        for made in [ToolMaterial::Hss, ToolMaterial::Carbide] {
+            for tenths in 10..=250 {
+                let d = f64::from(tenths) / 10.0;
+                let w = work_out(&drill(d, made), material, on).unwrap();
+                assert!(
+                    w.chip >= metal::THINNEST - 1e-9,
+                    "{d} mm {made:?} in {material:?}: {} mm, {}",
+                    w.chip,
+                    w.preset.comment
+                );
+            }
+        }
+    }
+    let tool_steel = Material {
+        grade: Some(Grade::ToolAnnealed),
+        ..steel()
+    };
+    for (d, material, feed) in [(12.2, tool_steel, 4.0), (15.0, steel(), 6.0)] {
+        let w = work_out(&drill(d, ToolMaterial::Hss), material, on).unwrap();
+        assert_eq!(w.preset.feed, Some(feed), "{d}: {}", w.preset.comment);
+        assert!(
+            matches!(w.chip_by, FeedBy::ThinnestOverTorque { .. }),
+            "{d}: {:?}",
+            w.chip_by
+        );
+        assert!(
+            w.preset
+                .comment
+                .contains(", more than half: a smaller drill first"),
+            "{d}: {}",
+            w.preset.comment
+        );
+    }
 }
 
 /// A new operation takes the tool's preset for the stock's material; in a

@@ -22,9 +22,12 @@
 //!   and its shank above, its stiffness carbide's or HSS's.
 //!
 //! A move whose side met no material cuts with its end alone: going straight
-//! down, a plunge, its power is the tool's end across, `π D² / 4`, at the
-//! speed down, with no force to the side; any other, as a ball's finishing a
-//! gentle slope, takes a skin, and is not worked out ([`Power::unworked`]).
+//! down, a plunge, its power is that of as much of the tool's end as is in
+//! the cut ([`plunge_power`]), at the speed down, with no force to the side:
+//! a flat end's whole, `π D² / 4`, and a point's or a ball's only as wide as
+//! the material reaches up it, so a spot drill spotting narrower than itself
+//! asks what a drill the spot's width asks; any other, as a ball's finishing
+//! a gentle slope, takes a skin, and is not worked out ([`Power::unworked`]).
 //!
 //! Wood has no power here. The one figure found for wood, its cutting force
 //! from its density (decision 0061), spans three times from along the grain to
@@ -104,6 +107,15 @@ pub fn width(arc: f64, diameter: f64) -> f64 {
 /// kW: `ae · ap · vf · kc / (60 · 10⁶)`.
 pub fn power(ae: f64, ap: f64, vf: f64, kc: f64) -> f64 {
     ae * ap * vf * kc / 60.0e6
+}
+
+/// The power a tool's end takes going straight down at `vf` mm/min with
+/// `area` square millimetres of it in the cut, where the specific cutting
+/// force there is `kc` N/mm², in kW: `A · vf · kc / (60 · 10⁶)`. A drill's
+/// whole end, `π D² / 4`, fed `f` a revolution at `n` rev/min, asks a tool
+/// maker's drilling power, `f · vc · D · kc / 240 000`.
+pub fn plunge_power(area: f64, vf: f64, kc: f64) -> f64 {
+    area * vf * kc / 60.0e6
 }
 
 /// The torque `power` kW takes at `rpm`, in N·m: `P · 30 000 / (π n)`.
@@ -374,7 +386,6 @@ impl Power {
         let n = f64::from(rpm);
         let teeth = n * f64::from(flutes);
         let d = met.diameter;
-        let end = PI * d * d / 4.0;
         let mut out = Self {
             law,
             beam,
@@ -419,8 +430,9 @@ impl Power {
                     (p, beam.bend(force(torque(p, n), d)))
                 } else if plunge {
                     // The end's chip is the feed along its normal, the
-                    // reading's.
-                    (end * v * law.kc(fz * lead) / 60.0e6, 0.0)
+                    // reading's; of the end, only what the material reaches.
+                    let kc = law.kc(fz * lead);
+                    (plunge_power(met.end_in_cut(depth), v, kc), 0.0)
                 } else {
                     out.unworked += seconds;
                     continue;
@@ -474,14 +486,20 @@ impl Power {
     }
 
     /// How long it asks more power than `power` kW, in seconds, to a
-    /// hundredth of it.
+    /// hundredth of it: none where it never asks more.
     pub fn seconds_over(&self, power: f64) -> f64 {
+        if self.most.is_none_or(|m| m.value <= power) {
+            return 0.0;
+        }
         self.by_power.over(power)
     }
 
     /// How long its tool bends more than `bend` millimetres, in seconds, to
-    /// a hundredth of it.
+    /// a hundredth of it: none where it never bends further.
     pub fn seconds_bent_over(&self, bend: f64) -> f64 {
+        if self.most_bend.is_none_or(|m| m.value <= bend) {
+            return 0.0;
+        }
         self.by_bend.over(bend)
     }
 }

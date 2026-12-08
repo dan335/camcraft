@@ -29,6 +29,7 @@ mod coolant;
 mod error;
 pub mod fingerprint;
 mod finish;
+mod fixtures;
 #[cfg(test)]
 mod fixtures_clamped;
 #[cfg(test)]
@@ -52,6 +53,7 @@ pub mod report;
 mod run;
 #[cfg(test)]
 mod saved_picks;
+mod say;
 pub mod scorecard;
 pub mod sense;
 mod spindle;

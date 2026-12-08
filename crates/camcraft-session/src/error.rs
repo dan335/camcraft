@@ -8,6 +8,7 @@ use camcraft_import::step::StepError;
 use camcraft_import::stl::ImportError;
 use camcraft_post::op::LowerError;
 use camcraft_post::profile::ProfileError;
+use camcraft_post::render::RenderError;
 
 /// Something that stopped a session before it produced anything.
 #[derive(Debug, thiserror::Error)]
@@ -141,6 +142,9 @@ pub enum SessionError {
     /// A path could not be lowered to instructions.
     #[error(transparent)]
     Lower(#[from] LowerError),
+    /// Instructions could not be written for a profile.
+    #[error(transparent)]
+    Render(#[from] RenderError),
     /// Something went wrong posting one setup.
     #[error("setup '{setup}': {source}")]
     InSetup {

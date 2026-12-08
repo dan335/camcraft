@@ -488,7 +488,13 @@ fn main() -> ExitCode {
     // wrong is in it too, in the sentence logged.
     if let Some(mut doc) = doc {
         doc.close(outcome.as_ref().err().map(ToString::to_string));
-        print!("{}", doc.to_json());
+        match doc.to_json() {
+            Ok(text) => print!("{text}"),
+            Err(e) => {
+                tracing::error!("the JSON report could not be written: {e}");
+                return ExitCode::FAILURE;
+            }
+        }
     }
     match outcome {
         Ok(0) => ExitCode::SUCCESS,
@@ -641,7 +647,7 @@ fn report_checks(title: &str, checks: &Checks) {
 fn report_program(p: &Program) {
     tracing::info!(
         "{}: {} lines, {} motion blocks for {} -> {}",
-        p.op,
+        p.ops.join(", "),
         p.report.lines,
         p.report.motion_blocks,
         p.profile,
@@ -1292,7 +1298,7 @@ fn post(args: PostArgs, threads: &Threads, doc: &mut Option<Document>) -> Fallib
         let written = Program {
             path: out.clone(),
             text,
-            op: op.name.clone(),
+            ops: vec![op.name.clone()],
             profile: profile.name.clone(),
             report,
             output: "post".into(),

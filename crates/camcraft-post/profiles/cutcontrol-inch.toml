@@ -1,8 +1,9 @@
 # CutControl, the control a small gantry mill (the MR-1) is sold with: a
 # modified GRBL on a PC over USB. Programs written in inches: the cutcontrol
 # profile with `units = "inch"`, which writes G20 and converts every length and
-# feed, feeds to a tenth of an inch a minute. Kept the same as cutcontrol.toml
-# in everything else (a test in src/profile.rs checks it).
+# feed, feeds to a hundredth of an inch a minute: a tenth posts a metal's slow
+# feed a quarter off (4 mm/min as F0.2, 5.08 mm/min). Kept the same as
+# cutcontrol.toml in everything else (a test in src/profile.rs checks it).
 #
 # NOT YET RUN ON THE MACHINE. Written from the maker's published material and
 # a user's 2023 list of the codes that work on it (control version 22.1.1).
@@ -68,7 +69,7 @@ footer = [
 [format]
 axis_decimals        = 3
 inch_axis_decimals   = 4
-feed_decimals        = 1
+feed_decimals        = 2
 strip_trailing_zeros = true
 
 [numbering]

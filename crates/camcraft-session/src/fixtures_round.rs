@@ -41,12 +41,13 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use camcraft_core::path::toolpath::{MoveRole, Toolpath};
+use camcraft_core::path::toolpath::MoveRole;
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::synthetic::cuboid;
 use glam::{DVec2, DVec3, dvec2, dvec3};
 
 use crate::checks::Level;
+use crate::test_support::cuts;
 use crate::{Ran, load_models, models_of, parse_job};
 
 /// The tools, the part, its stock and the setup, without fixtures or an
@@ -254,15 +255,6 @@ fn passed(ran: &Ran, fixtures: bool) {
     }
 }
 
-/// The cutting moves of the run's one operation, each from where the one
-/// before it ended.
-fn cuts(path: &Toolpath) -> Vec<(DVec3, DVec3)> {
-    path.steps()
-        .filter(|(_, m)| matches!(m.role, MoveRole::Cut | MoveRole::Ramp))
-        .filter_map(|(from, m)| Some((from?, m.to)))
-        .collect()
-}
-
 /// Points along `moves` no more than `step` apart.
 fn along(moves: &[(DVec3, DVec3)], step: f64) -> Vec<DVec3> {
     let mut out = Vec::new();
@@ -272,22 +264,6 @@ fn along(moves: &[(DVec3, DVec3)], step: f64) -> Vec<DVec3> {
         out.extend(steps.map(|k| a.lerp(b, k / n)));
     }
     out
-}
-
-/// How far `p` is from the nearest of `moves`.
-fn off_moves(p: DVec3, moves: &[(DVec3, DVec3)]) -> f64 {
-    moves
-        .iter()
-        .map(|&(a, b)| {
-            let ab = b - a;
-            let t = if ab.length_squared() > 0.0 {
-                ((p - a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-            p.distance(a + ab * t)
-        })
-        .fold(f64::INFINITY, f64::min)
 }
 
 /// What a clearing left that the same job without the fixtures did not, its
@@ -378,7 +354,7 @@ fn finishes_round(op: &str, near: f64) {
     let length = |c: &[(DVec3, DVec3)]| c.iter().map(|(a, b)| a.distance(*b)).sum::<f64>();
     assert!(length(&cw) < length(&cp), "{} {}", length(&cw), length(&cp));
     for p in along(&cw, 0.5) {
-        let off = off_moves(p, &cp);
+        let off = crate::test_support::off(p, &cp);
         assert!(
             off <= near,
             "{p}: {off:.3} mm off every pass cut without the fixtures"

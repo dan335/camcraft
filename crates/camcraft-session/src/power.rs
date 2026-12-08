@@ -15,17 +15,15 @@
 //!
 //! [decision 0083]: ../../../docs/decisions/0083-metals.md
 
-use std::f64::consts::PI;
-
+use crate::checks::{Finding, Level};
+use crate::chips::Worked;
+use crate::say::{self, made_of, turns, xyz};
+use crate::timing::minutes;
+use camcraft_core::cutter::cutting::{rpm_for, surface_speed};
 use camcraft_core::job::{Job, Machine, Material, Operation, ToolKind, ToolMaterial};
 use camcraft_core::load::metal::Metal;
 use camcraft_core::load::power::{Power, bend_limit};
 use camcraft_core::run::OperationResult;
-use glam::DVec3;
-
-use crate::checks::{Finding, Level};
-use crate::chips::Worked;
-use crate::timing::minutes;
 
 /// A time, as a note says it: seconds under a minute, else minutes.
 fn span(seconds: f64) -> String {
@@ -36,30 +34,20 @@ fn span(seconds: f64) -> String {
     }
 }
 
-/// A point, as a note says it.
-fn at(p: DVec3) -> String {
-    format!("X{:.3} Y{:.3} Z{:.3}", p.x, p.y, p.z)
-}
-
 /// What a stock is made of, as a note says it, a steel's grade said to be
 /// taken where it is.
 fn material(m: Material) -> String {
-    if m.grade.is_none() && m.grade_taken().is_some() {
-        format!("{}, taken as the stock does not say its grade", m.name())
-    } else {
-        m.name().to_string()
-    }
+    made_of(
+        m.name(),
+        false,
+        m.grade.is_none() && m.grade_taken().is_some(),
+    )
 }
 
 /// At what speeds the figures are worked out, on `machine` where there is
 /// one that says how it moves.
 fn speeds(worked: &Worked, machine: Option<&str>) -> String {
-    match machine {
-        Some(name) if worked.planned.is_some() => {
-            format!("at the speeds reached on machine '{name}'")
-        }
-        _ => "at the feeds asked".into(),
-    }
+    say::speeds(worked.planned.is_some(), machine)
 }
 
 /// The torque machine `def`'s spindle has at `rpm`, where it says its power.
@@ -67,16 +55,21 @@ pub fn spindle_torque(def: Option<&Machine>, rpm: u32) -> Option<f64> {
     def?.torque_at(f64::from(rpm))
 }
 
+/// Whether operation `spec` leaves stock beside or below the part, for a
+/// later one to take.
+fn leaves_stock(spec: Option<&Operation>) -> bool {
+    spec.is_some_and(|s| {
+        let leave = s.stock_to_leave();
+        leave.radial > 0.0 || leave.axial > 0.0
+    })
+}
+
 /// How far operation `spec` of `job` may bend its tool at the tip, in
 /// millimetres ([`bend_limit`]): a pass that leaves stock beside or below
 /// the part, for a later one to take, or one that cuts to it, held to the
 /// job's tolerance.
 pub fn bend_limit_of(job: &Job, spec: Option<&Operation>) -> f64 {
-    let leaves = spec.is_some_and(|s| {
-        let leave = s.stock_to_leave();
-        leave.radial > 0.0 || leave.axial > 0.0
-    });
-    bend_limit(leaves, job.tolerance)
+    bend_limit(leaves_stock(spec), job.tolerance)
 }
 
 /// The run's line for `op`'s power, `worked` out of it, where it cut a metal
@@ -97,41 +90,48 @@ pub(crate) fn line(
     let share = spindle_torque(def, op.rpm)
         .map(|t| format!(", {:.0}% of the spindle's torque there", 100.0 * torque / t))
         .unwrap_or_default();
+    // A machine that says its power with nothing to rate it at: said, as
+    // nothing is held to it.
+    let unrated = def
+        .filter(|d| d.power.is_some() && d.torque_at(f64::from(op.rpm)).is_none())
+        .map_or(String::new(), |_| {
+            format!("; the machine {}", crate::presets::POWER_NO_SPEED)
+        });
     let bend = p.most_bend.map_or(String::new(), |b| {
         format!(
             "; bends its tool up to {:.3} mm at {}",
             b.value,
-            at(b.point)
+            xyz(b.point)
         )
     });
     Some(format!(
-        "{}: power {}: most {:.2} kW, {:.2} N·m at {} rev/min{share}, at {}; typical {:.2} kW{bend}",
+        "{}: power {}: most {:.2} kW, {:.2} N·m at {} rev/min{share}, at {}; typical {:.2} kW{bend}{unrated}",
         op.name,
         speeds(worked, machine),
         most.value,
         torque,
         op.rpm,
-        at(most.point),
+        xyz(most.point),
         p.typical().unwrap_or(0.0)
     ))
 }
 
 /// What the checks note of what `op`, operation `spec` of `job`, asks of
-/// spindle `def` of machine `name` and of its tool, `worked` out of it, on
-/// `machine` where the job says how it moves: CC251, CC252 and CC253.
+/// the machine's `spindle`, its name and what it says, and of its tool,
+/// `worked` out of it on machine `moving` where the job says how it moves:
+/// CC251, CC252 and CC253.
 pub(crate) fn findings(
     job: &Job,
     spec: Option<&Operation>,
     op: &OperationResult,
     worked: &Worked,
-    (machine, spindle): (Option<&str>, Option<(&str, &Machine)>),
+    moving: Option<&str>,
+    spindle: Option<(&str, &Machine)>,
 ) -> Vec<Finding> {
     let mut out = Vec::new();
     if let (Some(Ok(p)), Some(m)) = (&worked.power, worked.material) {
-        if let Some((name, def)) = spindle
-            && let Some(has) = spindle_torque(Some(def), op.rpm)
-        {
-            out.extend(torque(p, (name, has), m, speeds(worked, machine)));
+        if let Some(spindle) = spindle {
+            out.extend(torque(p, spindle, m, speeds(worked, moving)));
         }
         out.extend(bent(p, bend_limit_of(job, spec), spec));
     }
@@ -142,16 +142,21 @@ pub(crate) fn findings(
     out
 }
 
-/// CC251, where `p` asks more torque than spindle `name` has at its speed,
-/// `has` N·m, cutting `m`, at `speeds`.
-fn torque(p: &Power, (name, has): (&str, f64), m: Material, speeds: String) -> Option<Finding> {
+/// CC251, where `p` asks more torque than the spindle of machine `name`,
+/// `def`, has at its speed, where it says, cutting `m`, at `speeds`.
+fn torque(
+    p: &Power,
+    (name, def): (&str, &Machine),
+    m: Material,
+    speeds: String,
+) -> Option<Finding> {
     let most = p.most?;
     let asked = p.torque(most.value);
+    let has = def.torque_at(p.rpm)?;
     if asked <= has {
         return None;
     }
-    // The power the spindle has at its speed: the torque it has, turned.
-    let power = has * PI * p.rpm / 30_000.0;
+    let power = def.power_at(p.rpm)?;
     Some(Finding {
         level: Level::Note,
         code: "CC251",
@@ -163,7 +168,7 @@ fn torque(p: &Power, (name, has): (&str, f64), m: Material, speeds: String) -> O
             span(p.seconds_over(power)),
             span(p.seconds),
             most.value,
-            at(most.point)
+            xyz(most.point)
         ),
         detail: format!(
             "worked out {speeds} from {}'s cutting force, kc1 {:.0} N/mm² and mc {:.2}; there the \
@@ -181,11 +186,7 @@ fn torque(p: &Power, (name, has): (&str, f64), m: Material, speeds: String) -> O
 /// tip, operation `spec` leaving stock for a later one or not.
 fn bent(p: &Power, limit: f64, spec: Option<&Operation>) -> Option<Finding> {
     let most = p.most_bend.filter(|b| b.value > limit)?;
-    let leaves = spec.is_some_and(|s| {
-        let leave = s.stock_to_leave();
-        leave.radial > 0.0 || leave.axial > 0.0
-    });
-    let what = if leaves {
+    let what = if leaves_stock(spec) {
         "camcraft holds a pass that leaves stock for a later one to"
     } else {
         "the job's tolerance, which a pass that cuts to the part is held to, is"
@@ -213,7 +214,7 @@ fn bent(p: &Power, limit: f64, spec: Option<&Operation>) -> Option<Finding> {
             most.value,
             span(p.seconds_bent_over(limit)),
             span(p.seconds),
-            at(most.point)
+            xyz(most.point)
         ),
         detail: format!(
             "the tool taken as a beam {out}, its fluted part {:.1} mm long a rod {:.2} mm \
@@ -224,16 +225,6 @@ fn bent(p: &Power, limit: f64, spec: Option<&Operation>) -> Option<Finding> {
         ),
         at_move: Some(most.at),
     })
-}
-
-/// The speeds machine `def` turns at, as a note says them.
-fn turns(def: &Machine) -> String {
-    match (def.min_rpm, def.max_rpm) {
-        (Some(least), Some(most)) => format!("{least} to {most} rev/min"),
-        (None, Some(most)) => format!("{most} rev/min at most"),
-        (Some(least), None) => format!("{least} rev/min at least"),
-        (None, None) => String::new(),
-    }
 }
 
 /// CC253, where `tool` turning at `rpm` cuts `m`, a metal, outside the
@@ -254,14 +245,13 @@ fn speed(
     }
     let made = tool.material.unwrap_or(ToolMaterial::Carbide);
     let (lo, hi) = metal.for_tool(made).speed?;
-    let vc = PI * d * f64::from(rpm) / 1000.0;
+    let vc = surface_speed(d, f64::from(rpm));
     if vc >= lo && vc <= hi {
         return None;
     }
     // The spindle speeds the band asks of a tool this size, and of them
     // those the machine turns at.
-    let rpm_at = |v: f64| v * 1000.0 / (PI * d);
-    let (want_lo, want_hi) = (rpm_at(lo), rpm_at(hi));
+    let (want_lo, want_hi) = (rpm_for(d, lo), rpm_for(d, hi));
     let (least, most) = def.map_or((0.0, f64::INFINITY), |(_, def)| {
         (
             def.min_rpm.map_or(0.0, f64::from),
@@ -278,14 +268,18 @@ fn speed(
     let fix = if from <= to {
         let on = def.map_or(String::new(), |(name, _)| format!(" on machine '{name}'"));
         format!("{from:.0} to {to:.0} rev/min{on} is inside it")
-    } else {
-        let (name, def) = def?;
+    } else if let Some((name, def)) = def {
         format!(
             "machine '{name}' cannot turn it inside it: the band asks {:.0} to {:.0} rev/min of \
              a {d:.2} mm tool, and it turns {}",
             want_lo.ceil(),
             want_hi.floor(),
             turns(def)
+        )
+    } else {
+        format!(
+            "no whole spindle speed is inside it: the band asks {want_lo:.1} to {want_hi:.1} \
+             rev/min of a {d:.2} mm tool"
         )
     };
     Some(Finding {
@@ -307,22 +301,11 @@ fn speed(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
-    use std::sync::Arc;
-
     use camcraft_core::job::MaterialKind;
 
     use super::*;
     use crate::chips::Stock;
-    use crate::test_support::{recheck_job, run_small, small_job};
-
-    /// The small job's finishing pass, a 6 mm ball at 1200 mm/min, its tool
-    /// given two flutes and its spindle `rpm`.
-    fn small_op(rpm: u32) -> OperationResult {
-        let mut op = run_small().result.operations[0].clone();
-        Arc::make_mut(op.engagement.as_mut().unwrap()).flutes = Some(2);
-        op.rpm = rpm;
-        op
-    }
+    use crate::test_support::{recheck_job, run_small, small_job, small_op};
 
     /// The small job, its stock `kind`, its tool two flutes and `stickout`
     /// out of its holder where given.
@@ -344,7 +327,7 @@ mod tests {
         let stock = Stock::of(job, &job.setups[0], &Default::default());
         let worked = Worked::of(op, 0, None, &stock);
         let spec = job.setups[0].operations.first();
-        findings(job, spec, op, &worked, (None, def.map(|d| ("mill", d))))
+        findings(job, spec, op, &worked, None, def.map(|d| ("mill", d)))
     }
 
     /// Codes, in order.
@@ -378,7 +361,7 @@ mod tests {
     #[test]
     fn a_cut_asking_more_torque_than_the_spindle_has_is_noted() {
         let job = job_of(MaterialKind::Steel, None);
-        let op = small_op(5000);
+        let op = small_op(Some(2), 5000);
         let weak = Machine {
             power: Some(0.01),
             ..mill()
@@ -422,7 +405,7 @@ mod tests {
     /// 0.084 mm at most; 8 mm out it bends a fifth as far, and is not noted.
     #[test]
     fn a_tool_bent_past_its_limit_is_noted() {
-        let op = small_op(5000);
+        let op = small_op(Some(2), 5000);
         let long = job_of(MaterialKind::Steel, Some(150.0));
         let found = noted(&long, &op, None);
         assert_eq!(codes(&found), ["CC252"]);
@@ -474,7 +457,7 @@ mod tests {
     #[test]
     fn a_surface_speed_outside_the_metals_band_is_noted() {
         let steel = job_of(MaterialKind::Steel, None);
-        let op = small_op(18_000);
+        let op = small_op(Some(2), 18_000);
         let found = noted(&steel, &op, None);
         let f = of(&found, "CC253").unwrap();
         assert_eq!(
@@ -494,20 +477,47 @@ mod tests {
             f.message
         );
         // Inside the band, nothing.
-        assert!(of(&noted(&steel, &small_op(5000), Some(&mill())), "CC253").is_none());
+        assert!(
+            of(
+                &noted(&steel, &small_op(Some(2), 5000), Some(&mill())),
+                "CC253"
+            )
+            .is_none()
+        );
         // A tool too small for the mill to turn fast enough in aluminium.
         let mut tiny = job_of(MaterialKind::Aluminium, None);
         tiny.tools.values_mut().next().unwrap().diameter = 1.0;
-        let found = noted(&tiny, &small_op(8000), Some(&mill()));
-        let speed: Vec<_> = found.iter().filter(|f| f.code == "CC253").collect();
+        let found = noted(&tiny, &small_op(Some(2), 8000), Some(&mill()));
+        let slow: Vec<_> = found.iter().filter(|f| f.code == "CC253").collect();
         assert!(
-            speed[0].message.contains(
+            slow[0].message.contains(
                 "slower than the 101 to 701 m/min published sources give such a tool in \
                  aluminium; machine 'mill' cannot turn it inside it: the band asks 32150 to \
                  223135 rev/min of a 1.00 mm tool, and it turns 0 to 8000 rev/min"
             ),
             "{}",
-            speed[0].message
+            slow[0].message
+        );
+        // With no machine, a band too narrow to hold a whole rev/min is
+        // still noted: HSS in pre-hardened alloy steel, 14 to 15 m/min, is
+        // 11.1 to 11.9 rev/min for a 400 mm tool.
+        let hard = Material {
+            grade: Some(camcraft_core::job::Grade::AlloyPreHardened),
+            ..Material::of(MaterialKind::Steel)
+        };
+        let wide = camcraft_core::job::ToolSpec {
+            diameter: 400.0,
+            material: Some(ToolMaterial::Hss),
+            ..Default::default()
+        };
+        let f = speed(hard, &wide, 100, None).unwrap();
+        assert!(
+            f.message.ends_with(
+                "no whole spindle speed is inside it: the band asks 11.1 to 11.9 rev/min of a \
+                 400.00 mm tool"
+            ),
+            "{}",
+            f.message
         );
         // Wood is given none of this, at any speed.
         let weak = Machine {
@@ -515,7 +525,7 @@ mod tests {
             ..mill()
         };
         let wood = job_of(MaterialKind::Hardwood, Some(150.0));
-        assert!(noted(&wood, &small_op(18_000), Some(&weak)).is_empty());
+        assert!(noted(&wood, &small_op(Some(2), 18_000), Some(&weak)).is_empty());
         // Nor is a drill held to a milling cutter's speed.
         let mut drill = job_of(MaterialKind::Steel, None);
         drill.tools.values_mut().next().unwrap().kind = ToolKind::Drill;
@@ -557,7 +567,7 @@ mod tests {
     #[test]
     fn the_report_says_the_power() {
         let job = job_of(MaterialKind::Steel, None);
-        let op = small_op(5000);
+        let op = small_op(Some(2), 5000);
         let stock = Stock::of(&job, &job.setups[0], &Default::default());
         let worked = Worked::of(&op, 0, None, &stock);
         let said = line(&op, &worked, (None, Some(&mill()))).unwrap();
@@ -567,6 +577,21 @@ mod tests {
                 && said.contains("% of the spindle's torque there, at X")
                 && said.contains("; typical ")
                 && said.contains("; bends its tool up to "),
+            "{said}"
+        );
+        // A machine that says its power with no speed to rate it at says
+        // why it gives no share.
+        let unrated = Machine {
+            power: Some(2.2),
+            ..Machine::default()
+        };
+        let said = line(&op, &worked, (None, Some(&unrated))).unwrap();
+        assert!(
+            !said.contains("% of the spindle's torque")
+                && said.ends_with(
+                    "; the machine says its power but not the speed it has it from, so nothing \
+                     is held to its torque"
+                ),
             "{said}"
         );
         let wood = job_of(MaterialKind::Hardwood, None);

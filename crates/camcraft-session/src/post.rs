@@ -148,11 +148,11 @@ pub fn program_spec(op: &OperationResult, wcs: u8, profile: &Profile) -> Program
         coolant: op.coolant,
         units: profile.units,
         // How its holes are drilled, for cycles: the holes are the path's
-        // passes, never the report's.
+        // passes, never the report's. A dwell of nothing is none, as below.
         drill: match &op.detail {
             StrategyDetail::Drill(r) if profile.drill_cycles => Some(DrillCycles {
                 peck: r.peck,
-                dwell: r.dwell,
+                dwell: r.dwell.filter(|&s| s > 0.0),
                 feed: r.feed,
                 clearance: op.clearance_z,
             }),
@@ -178,7 +178,7 @@ pub fn program(
 ) -> Result<(String, RenderReport), SessionError> {
     let spec = program_spec(op, wcs, profile);
     let ops = lower(&op.path, &spec)?;
-    let (text, report) = render(&ops, profile, name, crate::BUILD_NAME);
+    let (text, report) = render(&ops, profile, name, crate::BUILD_NAME)?;
     readback::check(&text, &op.path, &spec, profile).map_err(|problem| {
         SessionError::ReadsBackWrong {
             name: name.to_string(),
@@ -242,7 +242,7 @@ pub fn setup_program(
         .collect();
     let parts: Vec<_> = ops.iter().map(|op| &*op.path).zip(&specs).collect();
     let ops = lower_all(&parts)?;
-    let (text, report) = render(&ops, profile, name, crate::BUILD_NAME);
+    let (text, report) = render(&ops, profile, name, crate::BUILD_NAME)?;
     readback::check_all(&text, &parts, profile).map_err(|problem| {
         SessionError::ReadsBackWrong {
             name: name.to_string(),
@@ -263,10 +263,9 @@ pub struct Program {
     pub output: String,
     /// The setup it cuts.
     pub setup: String,
-    /// The operation it cuts; for one program of several, of a whole setup
-    /// or of a tool's run of them, each of its operations, in order, joined
-    /// by `, `.
-    pub op: String,
+    /// The operations it cuts, in order: one, or for one program of
+    /// several, of a whole setup or of a tool's run of them, each.
+    pub ops: Vec<String>,
     /// The machine profile it was rendered for.
     pub profile: String,
     /// What rendering it wrote.
@@ -471,17 +470,12 @@ pub fn plan_posting_with<'r>(
                         second: whose,
                     });
                 }
-                let op = ops
-                    .iter()
-                    .map(|op| op.name.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ");
                 out.programs.push(Program {
                     path,
                     text,
                     output: output.name.clone(),
                     setup: setup.name.clone(),
-                    op,
+                    ops: ops.iter().map(|op| op.name.clone()).collect(),
                     profile: loaded.name.clone(),
                     report,
                 });

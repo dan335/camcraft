@@ -15,7 +15,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use camcraft_core::job::Job;
 use camcraft_core::path::toolpath::MoveRole;
@@ -25,6 +25,7 @@ use glam::{DVec2, DVec3, dvec3};
 
 use crate::Ran;
 use crate::checks::{Finding, Level};
+use crate::test_support::{cuts, off, repo};
 
 /// The vise's two jaws, holding the stock's left and right sides: each a
 /// block 15 mm thick, 100 mm long and 10 mm high, against the stock's side.
@@ -67,13 +68,6 @@ fn the_vise_fixture_is_these_jaws() {
         "{} is not the jaws as written: write it again with CAMCRAFT_FIXTURE=write",
         path.display()
     );
-}
-
-/// A file of the repository, from its root.
-fn repo(path: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .join(path)
 }
 
 /// The clamped job with only the operations named `ops` and the fixtures
@@ -151,33 +145,6 @@ fn the_hole_under_the_clamp_is_not_drilled() {
     );
 }
 
-/// The cutting moves of the run's one operation, each from where the one
-/// before it ended.
-fn cuts(ran: &Ran) -> Vec<(DVec3, DVec3)> {
-    ran.result.operations[0]
-        .path
-        .steps()
-        .filter(|(_, m)| matches!(m.role, MoveRole::Cut | MoveRole::Ramp))
-        .filter_map(|(from, m)| Some((from?, m.to)))
-        .collect()
-}
-
-/// How far `p` is from the nearest of `moves`.
-fn off(p: DVec3, moves: &[(DVec3, DVec3)]) -> f64 {
-    moves
-        .iter()
-        .map(|&(a, b)| {
-            let ab = b - a;
-            let t = if ab.length_squared() > 0.0 {
-                ((p - a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-            p.distance(a + ab * t)
-        })
-        .fold(f64::INFINITY, f64::min)
-}
-
 /// The profile round the part cannot keep off the strap clamp, which stands
 /// on its outline: it leaves out what of its passes would come within the
 /// clamp's and the screw's clearances, every move it keeps on a pass it cuts
@@ -188,7 +155,10 @@ fn a_profile_a_clamp_stands_on_is_cut_short_of_it() {
     let with = run(&["profile"], &["strap clamp", "screw", "vise"]);
     passed_clear(&with);
     let plain = run(&["profile"], &[]);
-    let (cw, cp) = (cuts(&with), cuts(&plain));
+    let (cw, cp) = (
+        cuts(&with.result.operations[0].path),
+        cuts(&plain.result.operations[0].path),
+    );
     let length = |c: &[(DVec3, DVec3)]| c.iter().map(|(a, b)| a.distance(*b)).sum::<f64>();
     let (lw, lp) = (length(&cw), length(&cp));
     // The clamp's 16 mm and its clearance and the tool each side, at each

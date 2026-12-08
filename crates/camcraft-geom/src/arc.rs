@@ -154,12 +154,18 @@ impl Arc {
     pub fn chords(&self, from: DVec3, to: DVec3, tolerance: f64) -> Vec<DVec3> {
         let (r0, a0) = self.frame(from);
         let (_, a1) = self.frame(to);
-        let n = chord_count(r0.length(), self.sweep, tolerance);
+        let n = self.chord_count(from, tolerance);
         let mut out: Vec<DVec3> = (1..n)
             .map(|k| self.point_in(r0, a0, a1, f64::from(k) / f64::from(n)))
             .collect();
         out.push(to);
         out
+    }
+
+    /// How many chords [`Arc::chords`] gives from `from`, within
+    /// `tolerance`, worked out without making them.
+    pub fn chord_count(&self, from: DVec3, tolerance: f64) -> u32 {
+        chord_count(self.frame(from).0.length(), self.sweep, tolerance)
     }
 
     /// The same arc run backwards: from `to` back to `from`.

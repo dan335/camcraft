@@ -21,7 +21,9 @@ use common::{BUILD, drilled, drilled_as, drilling, fixture, spec};
 use glam::{DVec3, dvec3};
 
 fn post(path: &Toolpath, spec: &ProgramSpec, profile: &Profile) -> String {
-    render(&lower(path, spec).unwrap(), profile, "readback", BUILD).0
+    render(&lower(path, spec).unwrap(), profile, "readback", BUILD)
+        .unwrap()
+        .0
 }
 
 fn reads_back(path: &Toolpath, spec: &ProgramSpec, profile: &Profile, what: &str) {
@@ -331,6 +333,15 @@ fn faults_are_caught() {
         ),
         // The wrong feed.
         ("grbl", Mm, "X10 F1200", "X10 F1300", "feeds at 1300.000"),
+        // A feed in inches off by two of its last place, 0.5 mm/min: half its
+        // last place, 0.005 in/min, is all the rounding allows.
+        (
+            "masso-inch",
+            Inch,
+            "X0.3937 F47.24",
+            "X0.3937 F47.26",
+            "feeds at 1200.404",
+        ),
         // A cut left out.
         (
             "masso-inch",
@@ -761,7 +772,9 @@ fn several(units: ProgramUnits) -> Vec<(Toolpath, ProgramSpec)> {
 /// `ops` as one program for `profile`.
 fn one(ops: &[(Toolpath, ProgramSpec)], profile: &Profile) -> String {
     let parts: Vec<(&Toolpath, &ProgramSpec)> = ops.iter().map(|(p, s)| (p, s)).collect();
-    render(&lower_all(&parts).unwrap(), profile, "one", BUILD).0
+    render(&lower_all(&parts).unwrap(), profile, "one", BUILD)
+        .unwrap()
+        .0
 }
 
 /// `text` read back against `ops`, as one program.

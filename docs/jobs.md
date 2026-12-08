@@ -2100,7 +2100,10 @@ coolant = ["flood"]
   `rated_rpm` is `max_rpm`, as a router's spindle is rated at its top speed:
   a 2.2 kW spindle rated at 24 000 rev/min has about 0.88 N·m at any speed
   below it. The figures above, 2.5 kW from 5 030 rev/min, give the 4.7 N·m
-  at 500 rev/min and 3.0 N·m at 8 000 its maker publishes.
+  at 500 rev/min and 3.0 N·m at 8 000 its maker publishes. A `power` with
+  neither `rated_rpm` nor `max_rpm` has no speed to rate it at: it is kept,
+  but nothing is held to the spindle's torque, and the run's power line and a
+  preset worked out on the machine say so.
 - `reverses`: whether it turns counter-clockwise too.
 - `coolant`: the coolant the machine has, of the kinds a tool asks for
   (`flood`, `mist`); `[]` says it has none.
@@ -2119,8 +2122,8 @@ says how it moves: a spindle speed, the operation's or its tool's, outside
 spindle with `reverses = false` fails (CC119); a tool asking for coolant the
 machine does not have is noted (CC250). A speed the machine has, and a tool
 turning clockwise on a spindle that cannot reverse, pass CC118 and CC119.
-Where the machine says its power, a cut in a metal that asks more torque than
-the spindle has at its speed is noted (CC251,
+Where the machine says its power and a speed to rate it at, a cut in a metal
+that asks more torque than the spindle has at its speed is noted (CC251,
 [What cutting a metal asks](#what-cutting-a-metal-asks)). A spindle slower at its fastest than at its slowest, a
 power not above zero, or a rated speed of nought or above `max_rpm` is
 refused, as a nose segment of no length is.
@@ -2208,7 +2211,7 @@ largest chip and where (and, for an operation so long that its moves pass the
 4 294 967 295 samples a reading holds, how many moves past that were not read):
 
 ```text
-rough: chips at the feeds asked: in material 3.3 min, of that time 100% below, 0% inside and 0% above the 0.124 to 0.174 mm window for a 6.00 mm bit in hardwood, assumed as the stock does not say what it is made of, of that length 100%, 0% and 0%; largest 0.042 mm at X-8.578 Y2.946 Z7.000
+rough: chips at the feeds asked: in material 3.3 min, of that time 100% below, 0% inside and 0% above the 0.124 to 0.174 mm window for a 6.00 mm bit in hardwood, taken as the stock does not say what it is made of, of that length 100%, 0% and 0%; largest 0.042 mm at X-8.578 Y2.946 Z7.000
 ```
 
 (`fixtures/jobs/slotted.camcraft`, its tool given two flutes, at the feed
@@ -2317,8 +2320,9 @@ notes it), and the checks note, never failing a job:
   metal (carbide in mild steel 30 to 168 m/min, HSS 30 to 37; the decision
   gives every band). It says the speed, the band, and the spindle speeds
   inside it, those the machine turns at where it says; where the machine
-  cannot reach the band at this diameter, it says so instead. A drill is not
-  held to a milling cutter's band.
+  cannot reach the band at this diameter, or, with no machine, no whole
+  rev/min lies inside it, it says so instead. A drill is not held to a
+  milling cutter's band.
 
 CC253 is checked on every run of a job in metal; CC251 and CC252 where the
 run read what the tool met (the app's runs, and `--chips`).
@@ -2863,7 +2867,11 @@ feed, as `masso-inch` does), line numbers, and whether drilling is posted as
 canned cycles (`drill_cycles`, off in
 every built-in profile until cycles have been dry-run on the machine), and
 whether its control reads a dwell's `P` as whole milliseconds
-(`dwell_in_milliseconds`, on in the two Masso profiles; off, seconds). Golden files
+(`dwell_in_milliseconds`, on in the two Masso profiles; off, seconds). The
+three inch profiles write a feed to a hundredth of an inch a minute
+(`feed_decimals = 2`). A cutting feed whose `F` word would read nought at a
+profile's places (under half of its last place, 0.5 mm/min where it writes
+whole millimetres) is refused, saying so: no control moves at `F0`. Golden files
 in `crates/camcraft-post/tests/golden/` hold the output.
 
 Every built-in profile's program begins with its name and, on the second line,
