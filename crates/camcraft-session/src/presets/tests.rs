@@ -761,7 +761,16 @@ fn drills_worked_out_on_the_mr1_by_hand() {
     let kc = 1600.0 * drill_chip(f, 118.0).powf(-0.23);
     let pc = f * (PI * d * n / 1000.0) * d * kc / 240_000.0;
     assert!(close(
-        drill_torque(d, f, 118.0, 1600.0, 0.23),
+        drill_torque(
+            d,
+            f,
+            118.0,
+            n,
+            Law {
+                kc1: 1600.0,
+                mc: 0.23
+            }
+        ),
         pc * 30_000.0 / (PI * n),
         1e-12
     ));

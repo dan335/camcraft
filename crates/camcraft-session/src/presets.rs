@@ -63,7 +63,9 @@ use camcraft_core::job::{
     DRILL_POINT, Job, Machine, Material, Preset, ToolKind, ToolMaterial, ToolSpec,
 };
 use camcraft_core::load::metal::{self, Metal, thinned};
-use camcraft_core::load::power::{Beam, Law, bend_limit, force, mean_chip, power, torque};
+use camcraft_core::load::power::{
+    Beam, Law, bend_limit, force, mean_chip, plunge_power, power, torque,
+};
 
 /// The share of the torque the spindle has at a preset's speed that a
 /// worked-out preset's full-width cut may ask: half, leaving the rest for
@@ -204,17 +206,18 @@ pub fn drill_chip(per_rev: f64, point: f64) -> f64 {
 }
 
 /// The torque, in N·m, a drill `d` millimetres across with a point of
-/// `point` degrees asks drilling at `per_rev` millimetres a revolution in a
-/// metal of `kc1` and `mc`: `kc · f · d² / 8000`, each lip cutting a chip
-/// `f / 2` by `d / 2` at a mean radius `d / 4`, with `kc = kc1 · h^(−mc)` at
-/// the chip [`drill_chip`]. The point's chisel edge, which pushes rather
-/// than cuts, is left out: it asks thrust, not torque.
-pub fn drill_torque(d: f64, per_rev: f64, point: f64, kc1: f64, mc: f64) -> f64 {
-    let h = drill_chip(per_rev, point);
-    if h <= 0.0 {
-        return 0.0;
-    }
-    kc1 * h.powf(-mc) * per_rev * d * d / 8000.0
+/// `point` degrees asks drilling at `per_rev` millimetres a revolution at
+/// `rpm` in a metal of cutting force `law`: as the run works out a plunge
+/// (CC251), the power of its whole end, `π d² / 4`, going down at
+/// `per_rev · rpm` mm/min with `kc` read at the chip [`drill_chip`], turned
+/// at `rpm`. That is `kc · f · d² / 8000` at any speed, each lip cutting a
+/// chip `f / 2` by `d / 2` at a mean radius `d / 4`. The point's chisel
+/// edge, which pushes rather than cuts, is left out: it asks thrust, not
+/// torque.
+pub fn drill_torque(d: f64, per_rev: f64, point: f64, rpm: f64, law: Law) -> f64 {
+    let end = PI * d * d / 4.0;
+    let kc = law.kc(drill_chip(per_rev, point));
+    torque(plunge_power(end, per_rev * rpm, kc), rpm)
 }
 
 /// What the machine says that a worked-out preset is held to.
@@ -519,6 +522,10 @@ fn work_out_drill(
     let (wanted_rpm, held, rpm) = turning(d, wants.speed, m);
     let n = f64::from(rpm);
     let spindle = says(m, n);
+    let law = Law {
+        kc1: metal.kc1,
+        mc: metal.mc,
+    };
 
     // The thinnest feed a revolution at which each lip still cuts.
     let thinnest = metal::THINNEST / drill_chip(1.0, point);
@@ -528,7 +535,7 @@ fn work_out_drill(
     } else {
         (wanted, FeedBy::Sources)
     };
-    let asked = drill_torque(d, per_rev, point, metal.kc1, metal.mc);
+    let asked = drill_torque(d, per_rev, point, n, law);
     if let Some(has) = m.and_then(|m| m.torque_at(n))
         && asked > TORQUE_SHARE * has
     {
@@ -546,7 +553,7 @@ fn work_out_drill(
     // it from a feed cut back for the torque, it asks more than the share.
     let down = whole(per_rev * n);
     let feed = down.max((thinnest * n - 1e-9).ceil());
-    let asks = drill_torque(d, feed / n, point, metal.kc1, metal.mc);
+    let asks = drill_torque(d, feed / n, point, n, law);
     if feed > down
         && let Some(has) = m.and_then(|m| m.torque_at(n))
         && asks > TORQUE_SHARE * has
@@ -555,7 +562,7 @@ fn work_out_drill(
     }
     let (feed, feed_held) = hold_feed(feed, m);
     let per_rev = feed / n;
-    let asks = drill_torque(d, per_rev, point, metal.kc1, metal.mc);
+    let asks = drill_torque(d, per_rev, point, n, law);
 
     let mut worked = WorkedOut {
         preset: Preset {
