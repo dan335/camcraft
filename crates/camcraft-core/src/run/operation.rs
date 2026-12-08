@@ -585,8 +585,8 @@ fn held_clear(
     stock: &Stock,
     warnings: &mut Vec<String>,
 ) -> Result<Option<(Toolpath, u64)>, RunError> {
-    let op = work.op;
-    let mode = op.passes.holder.mode;
+    let (op, r) = (work.op, work.resolved);
+    let mode = r.passes.holder.mode;
     let Some(body) = work.held_body() else {
         return Ok(None);
     };
@@ -596,29 +596,29 @@ fn held_clear(
     // level may clear ([`Work::held`]), and is trimmed here where the levels
     // above it left material over it that it would meet. Failing, any of
     // them that would meet it stops.
-    let how = match op.strategy {
+    let how = match r.own {
         // Slot, Trace, 2D Adaptive, Engrave and Thread have no shaft and
         // holder settings: the checks still sweep the whole tool.
-        StrategySpec::Slot { .. }
-        | StrategySpec::Trace { .. }
-        | StrategySpec::Adaptive2d { .. }
-        | StrategySpec::Engrave { .. }
-        | StrategySpec::Thread { .. } => {
+        Own::Slot { .. }
+        | Own::Trace { .. }
+        | Own::Adaptive2d { .. }
+        | Own::Engrave { .. }
+        | Own::Thread { .. } => {
             return Ok(None);
         }
         _ if mode == HolderMode::Fail => Some(Clear::Trim),
         // 2D Chamfer has one, and is linked over the part: its passes
         // are lifted or trimmed as a finishing pass's are.
-        _ if op.strategy.uses().links == Links::OverPart => Some(match mode {
+        _ if r.uses.links == Links::OverPart => Some(match mode {
             HolderMode::PullAway => Clear::PullAway,
             _ => Clear::Trim,
         }),
-        StrategySpec::Contour { .. }
-        | StrategySpec::Ramp { .. }
-        | StrategySpec::Flat { .. }
-        | StrategySpec::Adaptive { .. }
-        | StrategySpec::PocketClearing { .. } => Some(Clear::Trim),
-        StrategySpec::Drill { .. } => None,
+        Own::Contour { .. }
+        | Own::Ramp { .. }
+        | Own::Flat { .. }
+        | Own::Adaptive { .. }
+        | Own::PocketClearing { .. } => Some(Clear::Trim),
+        Own::Drill { .. } => None,
         _ => return Ok(None),
     };
     let tolerance = work.job.tolerance;
@@ -724,19 +724,19 @@ fn within_top_and_bottom(
     (raw, passes): (Toolpath, u64),
     warnings: &mut Vec<String>,
 ) -> Result<(Toolpath, u64), RunError> {
-    let op = work.op;
-    let uses = op.strategy.uses();
+    let (op, r) = (work.op, work.resolved);
+    let (uses, heights) = (r.uses, r.heights);
     if !(uses.links == Links::OverPart
-        && ((op.heights.top.is_some() && uses.top.is_some())
-            || (op.heights.bottom.is_some() && uses.bottom.is_some())))
+        && ((heights.top.is_given() && uses.top.is_some())
+            || (heights.bottom.is_given() && uses.bottom.is_some())))
     {
         return Ok((raw, passes));
     }
-    let (top, bottom) = op.levels_3d(work.heights);
+    let (top, bottom) = heights.levels_3d(work.heights);
     let (trimmed, report) = within_heights(
         &raw,
-        op.heights.top.map(|_| top),
-        op.heights.bottom.map(|_| bottom),
+        heights.top.is_given().then_some(top),
+        heights.bottom.is_given().then_some(bottom),
         work.job.tolerance,
     )
     .map_err(in_op(op))?;
@@ -1471,7 +1471,12 @@ pub(super) fn cut_operation(
     let contacts = body
         .as_ref()
         .map_or_else(Vec::new, |b| contacts_of(b, &cutting.contacts));
-    let (steep, deepest) = cut_warnings(op, &path, (&links, &sim, &contacts), &mut warnings);
+    let (steep, deepest) = cut_warnings(
+        work.resolved.passes.max_cut_step,
+        &path,
+        (&links, &sim, &contacts),
+        &mut warnings,
+    );
 
     Ok(OperationResult {
         path: Arc::new(path),
@@ -1546,14 +1551,15 @@ fn traverses(
     Ok((clearance, parts, (arrive_z, retract_z)))
 }
 
-/// What operation `op`'s `path` is worth a person's attention for once cut,
+/// What an operation's `path` is worth a person's attention for once cut,
 /// added to `warnings`: where the rest of the tool met the material
 /// (`contacts`), plunges the linker (`links`) did not start above the
 /// surface, links left unresolved, rapids the simulator (`sim`) found in
 /// material, and a steep descent at cutting feed deeper than the operation
-/// allows. How many steep descents it has, and the deepest, in millimetres.
+/// allows, `max_cut_step`. How many steep descents it has, and the deepest,
+/// in millimetres.
 fn cut_warnings(
-    op: &Operation,
+    max_cut_step: f64,
     path: &Toolpath,
     (links, sim, contacts): (&LinkReport, &SimReport, &[Contact]),
     warnings: &mut Vec<String>,
@@ -1576,11 +1582,10 @@ fn cut_warnings(
     }
     let start = path.moves().first().map_or(glam::DVec3::ZERO, |m| m.to);
     let (steep, deepest) = path.steep_cut_descents(start, PLUNGE_RATIO);
-    if deepest > op.max_cut_step() {
+    if deepest > max_cut_step {
         warnings.push(format!(
-            "a steep cutting descent of {deepest:.2} mm exceeds the {:.2} mm \
-             allowance: a plunge at cutting feed ({steep} steep descent(s))",
-            op.max_cut_step()
+            "a steep cutting descent of {deepest:.2} mm exceeds the {max_cut_step:.2} mm \
+             allowance: a plunge at cutting feed ({steep} steep descent(s))"
         ));
     }
     (steep, deepest)
