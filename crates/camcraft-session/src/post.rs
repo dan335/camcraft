@@ -12,6 +12,7 @@
 //! job's programs are a trap on the machine. The command line and the app both
 //! come through here, so they write the same files under the same names.
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 use camcraft_core::job::{
@@ -542,7 +543,8 @@ pub fn plan_posting_with<'r>(
                 }
                 out.refused.push((setup.name.clone(), why));
             }
-            for (name, whose, ops) in setup_programs(output.files, setup, entry, ran) {
+            let numbered = numbered_on(job, &output.machine, setup, ran);
+            for (name, whose, ops) in setup_programs(output.files, setup, entry, &numbered) {
                 // A program of one operation is that operation's own, but for
                 // the one program of a whole setup, which is held to what one
                 // program of several is held to whatever it holds.
@@ -596,22 +598,60 @@ pub fn plan_posting_with<'r>(
     Ok(out)
 }
 
+/// The operations `ran` made of `setup` of `job`, each its tool numbered as
+/// machine `machine` numbers it ([`Job::tool_number_on`]), in the setup's
+/// order. A run carries each tool's own number, the job's: what a machine
+/// numbers it is no stage's, so a machine's numbers make nothing again, and
+/// are put on the operations only here, as they are posted for it. Only a
+/// tool the machine numbers otherwise than the job is renumbered: the others
+/// keep the run's number, so a job whose machines number nothing posts
+/// exactly what its run says. One not renumbered is not copied.
+fn numbered_on<'r>(
+    job: &Job,
+    machine: &str,
+    setup: &Setup,
+    ran: &'r Ran,
+) -> Vec<Cow<'r, OperationResult>> {
+    ran.result
+        .operations
+        .iter()
+        .enumerate()
+        .map(|(k, op)| {
+            let number = setup
+                .operations
+                .get(k)
+                .and_then(|o| o.tool.as_deref())
+                .and_then(|t| {
+                    let on = job.tool_number_on(machine, t)?;
+                    (job.tools.get(t)?.number != on).then_some(on)
+                });
+            match number {
+                Some(n) if n != op.tool_number => Cow::Owned(OperationResult {
+                    tool_number: n,
+                    ..op.clone()
+                }),
+                _ => Cow::Borrowed(op),
+            }
+        })
+        .collect()
+}
+
 /// The programs `files` asks for of `setup`, as NC program entry `entry`
-/// writes it from `ran`: each one's name, whose it is, and its operations.
-/// Only the operations it takes; one turned off or left out of the run has
-/// no program, nor a place in its setup's one. Each operation's program is
-/// numbered by its place in the setup.
+/// writes it from `made`, the operations of its run as the NC program's
+/// machine numbers their tools ([`numbered_on`]): each one's name, whose it
+/// is, and its operations. Only the operations it takes; one turned off or
+/// left out of the run has no program, nor a place in its setup's one. Each
+/// operation's program is numbered by its place in the setup.
 fn setup_programs<'r>(
     files: Files,
     setup: &Setup,
     entry: &OutputSetup,
-    ran: &'r Ran,
+    made: &'r [Cow<'r, OperationResult>],
 ) -> Vec<(String, String, Vec<&'r OperationResult>)> {
     let taken = entry.taken(setup);
-    let made: Vec<(usize, &OperationResult)> = ran
-        .result
-        .operations
+    let made: Vec<(usize, &OperationResult)> = made
         .iter()
+        .map(AsRef::as_ref)
         .enumerate()
         .filter(|(k, op)| taken.contains(k) && op.made.has_paths())
         .collect();
@@ -659,7 +699,8 @@ pub struct Made<'a> {
     pub place: usize,
     /// Its name.
     pub name: &'a str,
-    /// The number of the tool it cuts with.
+    /// The number of the tool it cuts with, as the NC program's machine
+    /// numbers it ([`Job::tool_number_on`]).
     pub tool: u32,
 }
 

@@ -267,6 +267,15 @@ fn table() -> Vec<(&'static str, Edit, &'static [&'static str])> {
             |j| router(j).id = Some("system:x".into()),
             NOTHING,
         ),
+        // The numbers it gives tools are posted, never cut or read: nothing
+        // is made again for them.
+        (
+            "machine tool numbers",
+            |j| {
+                router(j).tool_numbers.insert("rough-6-flat".into(), 7);
+            },
+            NOTHING,
+        ),
         (
             "machine description",
             |j| router(j).description = "other".into(),

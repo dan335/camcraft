@@ -263,6 +263,49 @@ fn what_is_written_decides_the_fingerprint() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A tool's number on a machine is in the fingerprint as that machine
+/// numbers it: a machine's table changed moves its own NC programs'
+/// fingerprints and no other machine's; a number the same as the tool's own,
+/// or given a tool the setup does not use, moves nothing.
+#[test]
+fn a_machines_tool_numbers_move_only_its_own_programs() {
+    let dir = scratch("tool-numbers");
+    let mut job = job_in(&dir);
+    job.machines.insert("mill".into(), job.machines["router"].clone());
+    let mut second = job.outputs[0].clone();
+    second.name = "mill".into();
+    second.folder = Some("mill".into());
+    second.machine = "mill".into();
+    job.outputs.push(second);
+    job.tools
+        .insert("spare".into(), job.tools["rough-6-flat"].clone());
+    job.tools.get_mut("spare").unwrap().number = 9;
+    let both = |j: &Job| {
+        j.outputs
+            .iter()
+            .map(|o| fingerprint(j, o, &o.setups[0], &dir).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let first = both(&job);
+    assert_eq!(first[0], of(&job_in(&dir), &dir), "as before tables");
+    let numbered = |tool: &str, n: u32| {
+        let mut j = job.clone();
+        j.machines
+            .get_mut("router")
+            .unwrap()
+            .tool_numbers
+            .insert(tool.into(), n);
+        j.validate().unwrap();
+        both(&j)
+    };
+    let moved = numbered("finish-6-ball", 7);
+    assert_ne!(moved[0], first[0], "the router's NC program");
+    assert_eq!(moved[1], first[1], "the mill's");
+    assert_eq!(numbered("finish-6-ball", 2), first, "its own number");
+    assert_eq!(numbered("spare", 3), first, "a tool not used");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A model's file changed on disk changes the fingerprint, though the job
 /// is the same; one that cannot be read has none.
 #[test]

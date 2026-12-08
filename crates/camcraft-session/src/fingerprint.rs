@@ -18,7 +18,9 @@
 //!   (written only where it has some, so a setup without is fingerprinted as
 //!   before fixtures, decision 0080), and its operations up to the last one
 //!   written, since each cuts the material the next one cuts and none after
-//!   it changes it; the tools those operations name; the stocks the setup
+//!   it changes it; the tools those operations name, each under the number
+//!   the NC program's machine gives it ([`Job::tool_number_on`]), so a
+//!   machine's numbers put only its own NC programs out of date; the stocks the setup
 //!   starts from; and each model it is made from or a fixture of it is
 //!   ([`Job::models_for`]), by its file's content, not its path or the file's
 //!   date, a box by its size. Which
@@ -196,13 +198,20 @@ pub fn fingerprint_with(
     // material it cuts, and none after it changes what it writes.
     let last = entry.taken(&setup).last().map_or(0, |&i| i + 1);
     setup.operations.truncate(last);
-    let (tools, stocks, models) = what_it_uses(job, index, &setup, job_dir, contents)?;
+    let (tools, stocks, models) = what_it_uses(
+        job,
+        (index, &setup),
+        Some(&output.machine),
+        job_dir,
+        contents,
+    )?;
     let starts_from = job
         .starts(index)?
         .into_iter()
         .filter_map(|e| Some((e, job.setups.get(e)?)))
         .map(|(e, earlier)| {
-            let (tools, stocks, models) = what_it_uses(job, e, earlier, job_dir, contents)?;
+            let (tools, stocks, models) =
+                what_it_uses(job, (e, earlier), None, job_dir, contents)?;
             let machine = crate::start_machine(job, e, Some(&output.machine));
             Ok(Earlier {
                 machine: named_machine(job, machine),
@@ -468,13 +477,16 @@ fn named_machine<'a>(job: &'a Job, name: Option<&'a str>) -> Option<Named<'a, Ma
 
 /// What setup `setup`, at `index` in `job`, uses as it decides a program:
 /// the tools its operations name, by name, each but for which library tool
-/// it is; its stocks; and its models, each by its file's content from
-/// `contents`.
+/// it is, and numbered as machine `machine` numbers it where one is given
+/// ([`Job::tool_number_on`]), its own number else; its stocks; and its
+/// models, each by its file's content from `contents`. A tool numbered as
+/// its own is written as it always was, so a job whose machines give no
+/// numbers is fingerprinted as before they could.
 #[allow(clippy::type_complexity)]
 fn what_it_uses<'a>(
     job: &'a Job,
-    index: usize,
-    setup: &Setup,
+    (index, setup): (usize, &Setup),
+    machine: Option<&str>,
     job_dir: &Path,
     contents: &mut Contents<'_>,
 ) -> Result<
@@ -490,7 +502,13 @@ fn what_it_uses<'a>(
         .iter()
         .filter_map(|op| op.tool.as_deref())
         .filter_map(|t| job.tools.get_key_value(t))
-        .map(|(name, spec)| (name.as_str(), spec.as_cut()))
+        .map(|(name, spec)| {
+            let mut it = spec.as_cut();
+            if let Some(n) = machine.and_then(|m| job.tool_number_on(m, name)) {
+                it.number = n;
+            }
+            (name.as_str(), it)
+        })
         .collect();
     let stocks = setup.stocks.iter().filter_map(|s| job.stock(s)).collect();
     let models = job
