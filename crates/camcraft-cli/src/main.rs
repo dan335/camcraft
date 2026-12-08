@@ -837,6 +837,7 @@ fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fallible
                 &programs,
                 &job_dir,
                 why,
+                args.profile.as_deref(),
             ));
         }
     }

@@ -132,7 +132,7 @@ What the app's Analyze tab and the checks CC238 to CC246 read
 | Key | What it is |
 |-----|------------|
 | `name` | Its name. |
-| `post` | The post it is written with: a built-in profile's name or a profile file's path, as its machine gives it. |
+| `post` | The post it is written with: a built-in profile's name or a profile file's path, as its machine gives it, or as `--profile` gave it in its place. |
 | `machine` | The machine it is for, which an NC program always names ([decision 0081](decisions/0081-the-post-is-the-machines.md)); `null` for `post`'s. |
 | `setups` | The setups it writes, of those run. |
 | `written` | Whether its files were written. |
