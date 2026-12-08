@@ -128,19 +128,21 @@ pub(crate) fn line(
 }
 
 /// What the checks note of what `op`, operation `spec` of `job`, asks of
-/// spindle `def` of machine `name` and of its tool, `worked` out of it, on
-/// `machine` where the job says how it moves: CC251, CC252 and CC253.
+/// the machine's `spindle`, its name and what it says, and of its tool,
+/// `worked` out of it on machine `moving` where the job says how it moves:
+/// CC251, CC252 and CC253.
 pub(crate) fn findings(
     job: &Job,
     spec: Option<&Operation>,
     op: &OperationResult,
     worked: &Worked,
-    (machine, spindle): (Option<&str>, Option<(&str, &Machine)>),
+    moving: Option<&str>,
+    spindle: Option<(&str, &Machine)>,
 ) -> Vec<Finding> {
     let mut out = Vec::new();
     if let (Some(Ok(p)), Some(m)) = (&worked.power, worked.material) {
         if let Some(spindle) = spindle {
-            out.extend(torque(p, spindle, m, speeds(worked, machine)));
+            out.extend(torque(p, spindle, m, speeds(worked, moving)));
         }
         out.extend(bent(p, bend_limit_of(job, spec), spec));
     }
@@ -352,7 +354,7 @@ mod tests {
         let stock = Stock::of(job, &job.setups[0], &Default::default());
         let worked = Worked::of(op, 0, None, &stock);
         let spec = job.setups[0].operations.first();
-        findings(job, spec, op, &worked, (None, def.map(|d| ("mill", d))))
+        findings(job, spec, op, &worked, None, def.map(|d| ("mill", d)))
     }
 
     /// Codes, in order.

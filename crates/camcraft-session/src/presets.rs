@@ -606,7 +606,7 @@ fn work_out_drill(
     worked
 }
 
-/// A length in millimetres as a line says it: to a hundredth, no trailing
+/// A length in millimetres as a line says it: to a thousandth, no trailing
 /// noughts.
 fn mm(v: f64) -> String {
     let text = format!("{v:.3}");

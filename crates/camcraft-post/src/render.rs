@@ -678,7 +678,8 @@ impl<'a> Writer<'a> {
             let _ = write!(block, " Q{}", self.p.length(q, self.inches));
         }
         if let Some(p) = dwell {
-            // Seconds, whatever the units.
+            // Seconds, or milliseconds where the control reads them,
+            // whatever the units.
             let _ = write!(block, " P{}", self.p.seconds(p));
         }
         let _ = write!(block, " F{}", self.p.feed_in(feed, self.inches));

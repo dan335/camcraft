@@ -228,7 +228,8 @@ pub fn check(
     let spindle = machine.and_then(|name| Some((name, job.machines.get(name)?)));
     // The metal the setup's stock is, where it is one: CC254.
     let metal = job.setups.get(setup).and_then(|s| job.metal_of(s));
-    let machine = crate::timing::motion_of(job, machine).map(|(name, _)| name);
+    // The machine where it says how it moves: its name.
+    let moving = crate::timing::motion_of(job, machine).map(|(name, _)| name);
     // Only what has paths: an operation left out of the run has nothing to check.
     let per_op: Vec<Group> = operations
         .par_iter()
@@ -256,7 +257,7 @@ pub fn check(
                 findings.push(fixtures_kept(job, spec, op, &fixtures));
             }
             findings.extend(fixtures_left(op));
-            if let (Some(name), Some(planned)) = (machine, &worked.planned) {
+            if let (Some(name), Some(planned)) = (moving, &worked.planned) {
                 findings.extend(crate::timing::findings(name, planned));
             }
             if let Some((name, def)) = spindle {
@@ -273,16 +274,10 @@ pub fn check(
             // The chips: CC238 where it clears material, CC239, and CC240
             // where the stock gives a grain.
             let clears = spec.is_some_and(|s| s.strategy.uses().clears);
-            findings.extend(crate::chips::findings(op, worked, machine, clears));
+            findings.extend(crate::chips::findings(op, worked, moving, clears));
             // What cutting a metal asks of the spindle and the tool: CC251 to
             // CC253.
-            findings.extend(crate::power::findings(
-                job,
-                spec,
-                op,
-                worked,
-                (machine, spindle),
-            ));
+            findings.extend(crate::power::findings(job, spec, op, worked, moving, spindle));
             // Whether the path makes sense: CC241 to CC246; a lift that went
             // over a fixture, its tool held as the moves between cuts are
             // planned, all of each clearance kept, not one that could have

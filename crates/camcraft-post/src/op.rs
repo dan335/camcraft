@@ -389,7 +389,8 @@ const SAME: f64 = 1.0e-9;
 /// hole it is, [`camcraft_core::strategy::drilling::hole_facts`]). Each such
 /// pass must be what the drilling writes for one hole: straight down and up
 /// its axis, from its R plane to its bottom and back, pecking as `d` pecks,
-/// each peck back down the hole at its feed or at rapid, at `d`'s feed; come to at rapid down to its R plane, as the cycle comes to it;
+/// each peck back down the hole at its feed or at rapid, at `d`'s feed. It
+/// must be come to at rapid down to its R plane, as the cycle comes to it,
 /// and nothing on the way to it may go higher than the clearance height, at
 /// which the cycles go across. Anything else that feeds, a pass that is no
 /// hole or a hole that is not its cycle, and the whole operation is posted as

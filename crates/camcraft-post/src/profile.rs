@@ -452,7 +452,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn both_builtins_parse() {
+    fn every_builtin_parses() {
         for name in Profile::builtin_names() {
             let p = Profile::builtin(name).unwrap().unwrap();
             assert!(!p.name.is_empty());
