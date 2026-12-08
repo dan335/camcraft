@@ -566,9 +566,14 @@ how it moves):
   (three diameters, or the flutes where longer) where the tool gives none.
 
 A move whose side meets no material cuts with its end alone. Straight
-down, a plunge, its power is the whole end, `π D² / 4`, at the speed down,
-the chip the feed along the end's normal, as the reading has it, and
-nothing bends the tool sideways. Any other, a ball or a corner taking a skin
+down, a plunge, its power is that of the end, at the speed down, the chip
+the feed along the end's normal, as the reading has it, and nothing bends
+the tool sideways. A flat end cuts with all of it, `π D² / 4`; a point or a
+ball only with as much as the material reaches up it, read from how high
+the tool's underside stands at each ring of it (`Engagement::end_in_cut`):
+a 12.7 mm 90° spot drill spotting 6.5 mm wide asks what a 6.5 mm drill
+asks, not the (12.7 / 6.5)², 3.8, times as much of its whole end, as it did
+until the cleanup after 0.19.0. Any other, a ball or a corner taking a skin
 off a gentle slope, is not worked out: the report counts its time
 (`not_worked_s`).
 
