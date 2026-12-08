@@ -530,6 +530,38 @@ fn a_comment_says_what_set_each_figure() {
     );
 }
 
+/// What cannot be worked out is said, never given as a figure: a drill
+/// whose point is 0° or 180°, which would feed without end; and an end mill
+/// so far out of its holder, 150 mm, that even 0.01 mm deep bends it past
+/// the limit, which would be a depth of nothing.
+#[test]
+fn what_cannot_be_worked_out_is_refused() {
+    for angle in [0.0, 180.0, f64::NAN] {
+        let flat = ToolSpec {
+            angle: Some(angle),
+            ..drill(6.0, ToolMaterial::Hss)
+        };
+        assert_eq!(work_out(&flat, steel(), None), Err(NotWorked::Point), "{angle}");
+    }
+    let far = ToolSpec {
+        flute_length: Some(12.0),
+        stickout: Some(150.0),
+        ..end_mill(6.0, 4)
+    };
+    let refused = work_out(&far, steel(), None).unwrap_err();
+    assert_eq!(refused, NotWorked::Depth(DepthBy::Bend(0.025)));
+    assert_eq!(
+        refused.to_string(),
+        "it cannot cut the metal: even a full-width cut 0.01 mm deep would bend it more than \
+         0.025 mm at its stick-out: hold it shorter"
+    );
+    let near = ToolSpec {
+        stickout: Some(40.0),
+        ..far
+    };
+    assert!(work_out(&near, steel(), None).is_ok());
+}
+
 /// A tool that says neither what it is made of nor its flutes is taken as
 /// carbide with one flute, its feed no more than its chip whatever it has,
 /// and the preset says both; an HSS tool takes HSS's speed; a chamfer mill

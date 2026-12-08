@@ -285,14 +285,18 @@ fn speed(
     let fix = if from <= to {
         let on = def.map_or(String::new(), |(name, _)| format!(" on machine '{name}'"));
         format!("{from:.0} to {to:.0} rev/min{on} is inside it")
-    } else {
-        let (name, def) = def?;
+    } else if let Some((name, def)) = def {
         format!(
             "machine '{name}' cannot turn it inside it: the band asks {:.0} to {:.0} rev/min of \
              a {d:.2} mm tool, and it turns {}",
             want_lo.ceil(),
             want_hi.floor(),
             turns(def)
+        )
+    } else {
+        format!(
+            "no whole spindle speed is inside it: the band asks {want_lo:.1} to {want_hi:.1} \
+             rev/min of a {d:.2} mm tool"
         )
     };
     Some(Finding {
@@ -506,15 +510,36 @@ mod tests {
         let mut tiny = job_of(MaterialKind::Aluminium, None);
         tiny.tools.values_mut().next().unwrap().diameter = 1.0;
         let found = noted(&tiny, &small_op(8000), Some(&mill()));
-        let speed: Vec<_> = found.iter().filter(|f| f.code == "CC253").collect();
+        let slow: Vec<_> = found.iter().filter(|f| f.code == "CC253").collect();
         assert!(
-            speed[0].message.contains(
+            slow[0].message.contains(
                 "slower than the 101 to 701 m/min published sources give such a tool in \
                  aluminium; machine 'mill' cannot turn it inside it: the band asks 32150 to \
                  223135 rev/min of a 1.00 mm tool, and it turns 0 to 8000 rev/min"
             ),
             "{}",
-            speed[0].message
+            slow[0].message
+        );
+        // With no machine, a band too narrow to hold a whole rev/min is
+        // still noted: HSS in pre-hardened alloy steel, 14 to 15 m/min, is
+        // 11.1 to 11.9 rev/min for a 400 mm tool.
+        let hard = Material {
+            grade: Some(camcraft_core::job::Grade::AlloyPreHardened),
+            ..Material::of(MaterialKind::Steel)
+        };
+        let wide = camcraft_core::job::ToolSpec {
+            diameter: 400.0,
+            material: Some(ToolMaterial::Hss),
+            ..Default::default()
+        };
+        let f = speed(hard, &wide, 100, None).unwrap();
+        assert!(
+            f.message.ends_with(
+                "no whole spindle speed is inside it: the band asks 11.1 to 11.9 rev/min of a \
+                 400.00 mm tool"
+            ),
+            "{}",
+            f.message
         );
         // Wood is given none of this, at any speed.
         let weak = Machine {

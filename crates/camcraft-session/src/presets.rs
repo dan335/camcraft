@@ -87,7 +87,7 @@ pub const POWER_NO_SPEED: &str =
 pub type ForMachine<'a> = Option<(&'a str, &'a Machine)>;
 
 /// Why no preset can be worked out.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum NotWorked {
     /// The material is no metal: wood's presets come from charts, not from
     /// a table.
@@ -96,6 +96,11 @@ pub enum NotWorked {
     Kind(ToolKind),
     /// The tool's diameter is not above zero.
     Diameter,
+    /// A drill's point angle is not between 0° and 180°.
+    Point,
+    /// Not even a full-width cut a hundredth of a millimetre deep is held
+    /// to what set the depth: the tool cannot cut the metal as it is held.
+    Depth(DepthBy),
 }
 
 impl std::fmt::Display for NotWorked {
@@ -104,6 +109,21 @@ impl std::fmt::Display for NotWorked {
             Self::NotMetal => f.write_str("presets are worked out for metals only"),
             Self::Kind(_) => f.write_str("a thread mill's preset is not worked out"),
             Self::Diameter => f.write_str("the tool has no diameter"),
+            Self::Point => f.write_str("the drill's point angle is not between 0° and 180°"),
+            Self::Depth(by) => {
+                f.write_str("it cannot cut the metal: even a full-width cut 0.01 mm deep would ")?;
+                match by {
+                    DepthBy::Slot | DepthBy::Flutes => f.write_str("be deeper than its flutes"),
+                    DepthBy::Torque(has) => write!(
+                        f,
+                        "ask more than half the {has:.2} N·m the spindle has at its speed"
+                    ),
+                    DepthBy::Bend(limit) => write!(
+                        f,
+                        "bend it more than {limit} mm at its stick-out: hold it shorter"
+                    ),
+                }
+            }
         }
     }
 }
@@ -328,7 +348,10 @@ pub fn work_out(
         ..Material::of(material.kind)
     };
     let made_of = tool.material.unwrap_or(ToolMaterial::Carbide);
-    if tool.kind == ToolKind::Drill {
+    if let Some(point) = tool.point_angle() {
+        if !(point.is_finite() && point > 0.0 && point < 180.0) {
+            return Err(NotWorked::Point);
+        }
         return Ok(work_out_drill(tool, metal, material, made_of, machine));
     }
     let wants = metal.for_tool(made_of);
@@ -391,8 +414,14 @@ pub fn work_out(
             depth = limit / bent;
             by = DepthBy::Bend(limit);
         }
+        // Never a depth of nothing: a tool that cannot take a hundredth
+        // cannot cut the metal so.
+        let depth = down_to(depth, 0.01);
+        if depth <= 0.0 {
+            return Err(NotWorked::Depth(by));
+        }
         (
-            Some(down_to(depth, 0.01)),
+            Some(depth),
             Some(down_to(width, 0.01)),
             Some(started),
             Some(by),

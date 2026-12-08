@@ -864,7 +864,8 @@ machine:
   no more than half (`TORQUE_SHARE`) the torque the spindle has at that
   speed, where the machine says its power, and until it bends the tool no
   more than the roughing limit, 0.025 mm (`bend_limit`, as stage 3 has it),
-  at its stick-out; rounded down to a hundredth;
+  at its stick-out; rounded down to a hundredth. A tool that could not take
+  a hundredth, held far out, is given no preset: the reason is said;
 - **ramp feed** the feed at which a full-width cut takes the same chip, the
   feed times 0.6; **plunge feed** a third of the feed, as a new operation's
   is; **ramp angle** the metal's steepest (`Preset::ramp_angle`, which a

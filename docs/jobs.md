@@ -2320,8 +2320,9 @@ notes it), and the checks note, never failing a job:
   metal (carbide in mild steel 30 to 168 m/min, HSS 30 to 37; the decision
   gives every band). It says the speed, the band, and the spindle speeds
   inside it, those the machine turns at where it says; where the machine
-  cannot reach the band at this diameter, it says so instead. A drill is not
-  held to a milling cutter's band.
+  cannot reach the band at this diameter, or, with no machine, no whole
+  rev/min lies inside it, it says so instead. A drill is not held to a
+  milling cutter's band.
 
 CC253 is checked on every run of a job in metal; CC251 and CC252 where the
 run read what the tool met (the app's runs, and `--chips`).
