@@ -1167,6 +1167,15 @@ fn strategy_paths(
             limit,
             warnings,
         ),
+        Own::Project {
+            direction,
+            axial_offset,
+        } => project_paths(
+            work,
+            (direction, axial_offset),
+            (limit, target.curves()),
+            warnings,
+        ),
         _ => operation_paths(work, target, stock, warnings),
     }
 }
@@ -1182,11 +1191,6 @@ fn operation_paths(
     let op = work.op;
     let (limit, curves) = (target.limit(), target.curves());
     match op.strategy {
-        StrategySpec::Project {
-            direction,
-            axial_offset,
-            ..
-        } => project_paths(work, (direction, axial_offset), (limit, curves), warnings),
         StrategySpec::Morph { direction, .. } => {
             morph_paths(work, direction, (limit, curves), warnings)
         }
