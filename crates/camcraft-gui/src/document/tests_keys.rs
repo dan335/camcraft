@@ -54,7 +54,7 @@ fn keys_before_and_after(
     machine: Option<&str>,
 ) -> (Arc<SetupKeys>, SetupKeys) {
     let name = doc.job.setups[index].name.clone();
-    let before = doc.keys_now(index, machine).expect("keys before");
+    let before = doc.keys_now(index, machine).unwrap();
     let operations = doc.job.setups[index].operations.len();
     let plans = vec![Plan::Skip; operations];
     let control = Control::new(operations);
@@ -62,11 +62,11 @@ fn keys_before_and_after(
         job: Box::new(doc.job.clone()),
         setup: index,
         machine: machine.map(str::to_string),
-        models: doc.models_for_run(index).expect("models"),
-        arrangement: doc.arrangement_for(index).expect("arranged"),
+        models: doc.models_for_run(index).unwrap(),
+        arrangement: doc.arrangement_for(index).unwrap(),
         plans: plans.clone(),
         laid_out: doc.laid_out_for_run(index),
-        from: doc.start_runs(index, machine).expect("starts run"),
+        from: doc.start_runs(index, machine).unwrap(),
         control: control.clone(),
     };
     let seq = doc.started_for(&name, machine, control, &plans);

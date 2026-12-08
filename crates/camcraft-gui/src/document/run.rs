@@ -148,6 +148,7 @@ impl Document {
 
     /// The keys of what setup `index` is made from now, for the machine it
     /// is shown as generated for ([`Document::shown_machine`]).
+    #[cfg(test)]
     pub(super) fn keys_shown(&self, index: usize) -> Option<Arc<SetupKeys>> {
         self.keys_now(index, self.shown_machine(index))
     }
