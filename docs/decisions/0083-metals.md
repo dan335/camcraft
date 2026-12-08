@@ -1131,8 +1131,8 @@ stock). Each hole as its depth needs, in drill diameters:
   retract feed, and on down from there, staying in the hole. Controls'
   chip-breaking cycles back off between 0.25 and 2.5 mm; only stopping the
   feed breaks the chip, so a short one;
-- deeper, **pecks out of the hole**, as `peck` always pecked: out to the
-  retract plane, back down at the feed to 0.5 mm over the last peck.
+- deeper, **pecks out of the hole**: out to the retract plane, back down at
+  rapid to 0.5 mm over the last peck (below), and on at the feed.
 
 Each peck `peck` deep where the operation gives one, else **one diameter**:
 the least the trade association gives after its first peck (1 to 1.5), a
@@ -1176,13 +1176,30 @@ no cycle does, is posted as moves even where cycles are on. A profile says
 how its control reads a dwell's `P` (`dwell_in_milliseconds`): Masso's
 reference reads milliseconds in `G04` and `G82` (`G04 P2000` is two
 seconds), so its two profiles write whole milliseconds; GRBL, CutControl
-(its user list: `G4`, `P` in seconds) and Centroid's CNC12 (a user's
-`G4 P45` spindle wait; its own manual not found) write seconds. Read back,
-each bottom must have its pause and nothing else may pause.
+(its user list: `G4`, `P` in seconds) and Centroid's CNC12 write seconds.
+Centroid's unit is unconfirmed: it rests on one user's `G4 P45` spindle
+wait, and its own manual was not found. Read back, each bottom must have
+its pause and nothing else may pause. A run's times count the pauses, a
+drilling's `dwell` at each hole it drills (`Planned::paused`).
+
+**Pecks out of the hole come back at rapid** where pecks are chosen by depth.
+A peck that backs out of the hole to its R plane comes back down the hole
+already drilled, to `PECK_GAP` (0.5 mm) above where it had got to, then
+feeds on. Pecks asked by their depth alone have always come back down at
+the drilling's feed, and still do, so no program held moves; chosen by
+depth, in a metal, that fed return was minutes of air in a deep hole. They
+come back at rapid, as a peck cycle (`G83`) does. In a trial job's 3.5 mm
+pilot drilled 22 mm deep through a 20 mm plate at 96 mm/min, measured from its
+program, the air fed down holes already drilled went from 85.5 mm (53 s) to
+3.0 mm, the six 0.5 mm gaps; its feeds from 247.1 to 164.6 mm; its time at
+the feeds asked from 81.4 to 30.8 s. One control's peck
+cycle leaves 0.25 mm unless set; 0.5 mm, camcraft's gap since its first
+pecks, is kept, a little more room for chips fallen back into the hole. A
+hole of such pecks matches a `G83` as before, where cycles are on.
 
 **What it changes.** No held program moves but the post crate's own
 `masso-dwell` program, a `G82` posted with cycles turned on, whose `P0.5`
-becomes `P500`: a Masso read `P0.5` as half a millisecond. Format 3's
+becomes `P500`, recorded anew: a Masso read `P0.5` as half a millisecond. Format 3's
 defaults are recorded again for `peck_by_depth`, `break_through` and
 `spot`, all left out by default. A new drilling breaks through, and in a
 metal pecks by depth.
@@ -1191,7 +1208,8 @@ metal pecks by depth.
 read at its largest diameter; the lab's generic feeds left out; half the
 spindle's torque; the thinnest chip as the floor; 3 and 5 diameters; one
 diameter a peck; a 0.5 mm back-off; 1 mm past the point; the spot drills
-chosen; Centroid's dwell in seconds.
+chosen; Centroid's dwell in seconds, unconfirmed; 0.5 mm over the last
+peck to come back down to.
 
 ## What is not done
 
@@ -1202,7 +1220,6 @@ chosen; Centroid's dwell in seconds.
   preset is a drill's of its size, not the half one maker runs them at.
 - No drilling slows its feed as the drill comes out of a hole through, as a
   tool maker advises for the burr.
-- A run's time leaves out a dwell's pauses.
 - Pecks by depth are by a hole's depth to its bottom as drilled; a hole
   already piloted is pecked as if it were not.
 - Centroid CNC12's dwell unit rests on one user's program; its manual was
