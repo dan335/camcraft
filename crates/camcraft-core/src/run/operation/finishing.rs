@@ -397,29 +397,30 @@ pub(super) fn contour_paths(
         .max(job.tolerance);
     let mut reach = work.round_fixtures(work.reach(coarse)?)?;
     let area = finish_area(work, limit, false)?;
-    let (top, bottom) = op.levels_3d(work.heights);
-    let (slope_from, slope_to) = work.slopes();
+    let r = work.resolved;
+    let (top, bottom) = r.heights.levels_3d(work.heights);
+    let [slope_from, slope_to] = r.slopes;
     let params = WaterlineParams {
         watch: work.watch.clone(),
         // Checked with the job: it always has one.
-        stepdown: op.stepdown().unwrap_or(f64::NAN),
+        stepdown: r.passes.stepdown.unwrap_or(f64::NAN),
         top,
         bottom,
         flats: work.flat_levels(Flats::All),
         tolerance: job.tolerance,
-        feed: op.passes.feed,
+        feed: r.feeds.feed,
         direction,
-        climb_right: work.clockwise(),
+        climb_right: r.tool.clockwise,
         order,
-        slope_from,
-        slope_to,
+        slope_from: slope_from.to_radians(),
+        slope_to: slope_to.to_radians(),
         // Down the wall from level to level, a smooth transition, where it may
         // stay down at all.
-        ramp: (op.stay_down(work.spec.diameter) > 0.0).then(|| op.linking.ramp_angle.to_radians()),
+        ramp: (r.linking.stay_down > 0.0).then(|| r.linking.ramp_angle.to_radians()),
     };
     // Finishing passes, where asked: each a stepover further off the walls,
     // the tool grown by as much to find it.
-    let finishing = match op.finishing(work.spec.diameter) {
+    let finishing = match r.passes.finishing {
         Some(f) => {
             let off = (1..=f.passes)
                 .rev()
