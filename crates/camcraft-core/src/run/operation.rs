@@ -19,8 +19,8 @@ use crate::cutter::tool::{ToolError, ToolProfile};
 use crate::fixtures::{ClearOfFixtures, Fixtures, Held as FixturesHeld};
 use crate::job::{
     Compensation, ContourOrder, CutDirection, Depths, Entry, FaceDirection, HeightContext,
-    HolderMode, Job, Links, Machine, Operation, Own, PassOrder, Picks, ProjectDirection,
-    RadialDirection, Resolved, Retraction, StrategySpec, ToolSpec,
+    HolderMode, Job, Links, Machine, Operation, Own, PassOrder, Passes, Pecks, Picks,
+    ProjectDirection, RadialDirection, Resolved, Retraction, Selection, StrategySpec, ToolSpec,
 };
 use crate::load::plunges::PlungeWatch;
 use crate::load::{Reading, Recorder};
@@ -108,8 +108,20 @@ use round::{RoundAsked, ThreadAsked, bore_paths, circular_paths, thread_paths};
 pub(super) struct Work<'a> {
     /// The job it is in.
     pub(super) job: &'a Job,
-    /// The operation.
-    pub(super) op: &'a Operation,
+    /// The operation's name, which every fault its work meets names it by.
+    /// Nothing else of the operation as given is here: what its settings
+    /// come to is [`Work::resolved`], so a setting is read nowhere else.
+    pub(super) name: &'a str,
+    /// Its strategy's name.
+    pub(super) strategy: &'static str,
+    /// The name its tool has in the job.
+    pub(super) tool_name: &'a str,
+    /// Whether the machine it is generated for can change its moves
+    /// ([`machine_shapes`]): read only through [`Work::machine`].
+    pub(super) machine_shapes: bool,
+    /// Whether the stock's grain can change its moves ([`grain_shapes`]):
+    /// read only through [`Work::grain`].
+    pub(super) grain_shapes: bool,
     /// Its tool, as the job describes it.
     pub(super) spec: &'a ToolSpec,
     /// Its tool as it cuts: grown by the stock to leave.
@@ -158,6 +170,27 @@ pub(super) struct Work<'a> {
     /// region at a level took something out of where a clearing would have
     /// gone: the operation went round it.
     pub(super) went_round: Arc<[std::sync::atomic::AtomicBool]>,
+}
+
+/// An operation as the run reads it itself, beside what it resolves to
+/// ([`Resolved`]): its name, which every fault names it by, and what it
+/// picks on the part. What the target finders are given.
+#[derive(Clone, Copy)]
+pub(super) struct Named<'a> {
+    /// Its name.
+    pub(super) name: &'a str,
+    /// Its picks.
+    pub(super) selection: &'a Selection,
+}
+
+impl<'a> Named<'a> {
+    /// `op`'s name and picks.
+    pub(super) fn of(op: &'a Operation) -> Self {
+        Self {
+            name: &op.name,
+            selection: &op.selection,
+        }
+    }
 }
 
 /// Whether the machine an operation is generated for can change its moves,
@@ -248,7 +281,7 @@ impl<'a> Work<'a> {
     /// generated for, where it can change them ([`machine_shapes`]); else
     /// none, so nothing of the machine reaches them.
     fn machine(&self) -> Option<&'a Machine> {
-        self.generated_for.filter(|_| machine_shapes(self.op))
+        self.generated_for.filter(|_| self.machine_shapes)
     }
 
     /// The machine the tool is held on, as what is read of its moves takes
@@ -260,7 +293,7 @@ impl<'a> Work<'a> {
     /// The grain as the operation's moves may read it: along the stock's,
     /// where they follow it ([`grain_shapes`]); else none.
     fn grain(&self) -> Option<DVec2> {
-        self.stock_grain.filter(|_| grain_shapes(self.op))
+        self.stock_grain.filter(|_| self.grain_shapes)
     }
 
     /// Its tool held over the part as it meets it, to drop onto it.
@@ -273,7 +306,7 @@ impl<'a> Work<'a> {
     fn reach(&self, tolerance: f64) -> Result<LevelReach<'a>, RunError> {
         self.surfaces
             .reach(self.tool, tolerance)
-            .map_err(in_op(self.op))
+            .map_err(in_op(self.name))
     }
 
     /// The widest its tool is grown to meet any of the part: how far from the
@@ -285,10 +318,10 @@ impl<'a> Work<'a> {
     /// Where its tool touches the part, seen from above, as each group of
     /// it is met ([`PartSurfaces::contact`]).
     fn contact(&self) -> Result<Region, RunError> {
-        let shadow = self.prepared.shadow().map_err(in_op(self.op))?;
+        let shadow = self.prepared.shadow().map_err(in_op(self.name))?;
         self.surfaces
             .contact(shadow, self.tool, self.job.tolerance)
-            .map_err(in_op(self.op))
+            .map_err(in_op(self.name))
     }
 
     /// The rest of its tool, the shank and what holds it, grown by the
@@ -337,7 +370,7 @@ impl<'a> Work<'a> {
         Ok(self
             .fixtures
             .reach(self.tool.base(), &self.fixture_body(), self.job.tolerance)
-            .map_err(in_op(self.op))?
+            .map_err(in_op(self.name))?
             .map(|r| r.logging_to(Arc::clone(&self.went_round))))
     }
 
@@ -602,7 +635,7 @@ fn held_clear(
     stock: &Stock,
     warnings: &mut Vec<String>,
 ) -> Result<Option<(Toolpath, u64)>, RunError> {
-    let (op, r) = (work.op, work.resolved);
+    let (name, r) = (work.name, work.resolved);
     let mode = r.passes.holder.mode;
     let Some(body) = work.held_body() else {
         return Ok(None);
@@ -652,7 +685,7 @@ fn held_clear(
     };
     if mode == HolderMode::Fail {
         return Err(RunError::Held {
-            op: op.name.clone(),
+            op: name.to_owned(),
             at,
         });
     }
@@ -683,8 +716,7 @@ pub(super) fn plan_operation(
     target: &Target,
     stock: &Stock,
 ) -> Result<Planned, RunError> {
-    let op = work.op;
-    let uses = op.strategy.uses();
+    let (name, uses) = (work.name, work.resolved.uses);
     let mut warnings = Vec::new();
 
     // What the setup's fixtures leave of it: a feature none of whose
@@ -719,7 +751,7 @@ pub(super) fn plan_operation(
     let ordered = tabbed(work, ordered, &mut warnings)?;
     let (ordered, smoothing) = smoothed(work, ordered)?;
     let (ordered, corners) = corners_slowed(work, ordered)?;
-    indexed(op, &ordered)?;
+    indexed(name, &ordered)?;
     Ok(Planned {
         ordered,
         passes,
@@ -741,7 +773,7 @@ fn within_top_and_bottom(
     (raw, passes): (Toolpath, u64),
     warnings: &mut Vec<String>,
 ) -> Result<(Toolpath, u64), RunError> {
-    let (op, r) = (work.op, work.resolved);
+    let (name, r) = (work.name, work.resolved);
     let (uses, heights) = (r.uses, r.heights);
     if !(uses.links == Links::OverPart
         && ((heights.top.is_given() && uses.top.is_some())
@@ -756,7 +788,7 @@ fn within_top_and_bottom(
         heights.bottom.is_given().then_some(bottom),
         work.job.tolerance,
     )
-    .map_err(in_op(op))?;
+    .map_err(in_op(name))?;
     if report.after == 0 && report.before > 0 {
         warnings.push("found nothing to finish between the Top and Bottom".into());
     }
@@ -775,7 +807,7 @@ fn on_faces_machined(
         return Ok((raw, passes));
     }
     let (kept, report) =
-        machined_only(&raw, &work.seat()?, work.job.tolerance).map_err(in_op(work.op))?;
+        machined_only(&raw, &work.seat()?, work.job.tolerance).map_err(in_op(work.name))?;
     if report.after == 0 && report.before > 0 {
         warnings.push("found nothing to finish on the faces machined".into());
     }
@@ -797,8 +829,8 @@ fn clear_of_the_fixtures(
 ) -> Result<(Toolpath, u64), RunError> {
     let step = FIXTURE_STEP * work.tool.cutter_radius();
     let reach = FIXTURE_REACH * work.tool.cutter_radius();
-    let (kept, report, lengths) =
-        clear_of_fixtures(&raw, held, (step, reach), work.job.tolerance).map_err(in_op(work.op))?;
+    let (kept, report, lengths) = clear_of_fixtures(&raw, held, (step, reach), work.job.tolerance)
+        .map_err(in_op(work.name))?;
     if report.after == 0 && report.before > 0 {
         warnings.push("found nothing to cut clear of the fixtures".into());
     }
@@ -817,13 +849,13 @@ fn clear_of_the_fixtures(
 /// One that keeps its own order, and cuts both ways, still takes each piece
 /// from its nearer end, as cut pieces go back and forth.
 fn in_order(work: &Work<'_>, raw: Toolpath) -> Result<(Toolpath, OrderReport), RunError> {
-    let (op, r) = (work.op, work.resolved);
+    let (name, r) = (work.name, work.resolved);
     let (uses, reverses) = (r.uses, r.linking.reverses);
     Ok(if r.linking.reorders {
         let by_level = uses.depths != Depths::None;
-        order_passes(&raw, reverses, by_level).map_err(in_op(op))?
+        order_passes(&raw, reverses, by_level).map_err(in_op(name))?
     } else if uses.nearer_ends && reverses {
-        nearer_ends(&raw).map_err(in_op(op))?
+        nearer_ends(&raw).map_err(in_op(name))?
     } else {
         (raw, OrderReport::default())
     })
@@ -839,7 +871,7 @@ fn tabbed(
     ordered: Toolpath,
     warnings: &mut Vec<String>,
 ) -> Result<Toolpath, RunError> {
-    let (op, r) = (work.op, work.resolved);
+    let (name, r) = (work.name, work.resolved);
     let Some(tabs) = r.passes.tabs else {
         return Ok(ordered);
     };
@@ -848,7 +880,7 @@ fn tabbed(
         tool_radius: work.tool.cutter_radius(),
         plunge_feed: r.feeds.plunge,
     };
-    let (tabbed, report) = add_tabs(&ordered, &params).map_err(in_op(op))?;
+    let (tabbed, report) = add_tabs(&ordered, &params).map_err(in_op(name))?;
     if report.tabs == 0 {
         warnings.push("no tabs: no closed loop at the deepest level has room for one".into());
     } else if report.too_short > 0 {
@@ -866,7 +898,7 @@ fn tabbed(
 /// is verified is the program. A strategy whose arcs must join tangentially
 /// has them fitted so.
 fn smoothed(work: &Work<'_>, ordered: Toolpath) -> Result<(Toolpath, Option<FitReport>), RunError> {
-    let (op, r) = (work.op, work.resolved);
+    let (name, r) = (work.name, work.resolved);
     let Some(tolerance) = r.passes.smoothing else {
         return Ok((ordered, None));
     };
@@ -875,7 +907,7 @@ fn smoothed(work: &Work<'_>, ordered: Toolpath) -> Result<(Toolpath, Option<FitR
     } else {
         fit_arcs
     };
-    let (fitted, report) = fit(&ordered, tolerance).map_err(in_op(op))?;
+    let (fitted, report) = fit(&ordered, tolerance).map_err(in_op(name))?;
     Ok((fitted, Some(report)))
 }
 
@@ -886,7 +918,7 @@ fn corners_slowed(
     work: &Work<'_>,
     ordered: Toolpath,
 ) -> Result<(Toolpath, Option<CornerReport>), RunError> {
-    let (op, r) = (work.op, work.resolved);
+    let (name, r) = (work.name, work.resolved);
     let Some(f) = r.passes.feed_optimization else {
         return Ok((ordered, None));
     };
@@ -898,7 +930,7 @@ fn corners_slowed(
         only_inner: f.only_inner_corners,
         material_on_right: r.one_way.then_some(r.kept_on_right),
     };
-    let (slowed, report) = slow_corners(&ordered, &params).map_err(in_op(op))?;
+    let (slowed, report) = slow_corners(&ordered, &params).map_err(in_op(name))?;
     Ok((slowed, Some(report)))
 }
 
@@ -1349,7 +1381,7 @@ fn strategy_paths(
                 lead,
             },
             target.chamfers().ok_or_else(|| {
-                in_op(work.op)(crate::strategy::chamfer::ChamferError::NothingPicked)
+                in_op(work.name)(crate::strategy::chamfer::ChamferError::NothingPicked)
             })?,
             warnings,
         ),
@@ -1363,7 +1395,7 @@ fn strategy_paths(
                 sharp_corner_angle,
             },
             target.engravings().ok_or_else(|| {
-                in_op(work.op)(crate::strategy::engrave::EngraveError::NothingPicked)
+                in_op(work.name)(crate::strategy::engrave::EngraveError::NothingPicked)
             })?,
             warnings,
         ),
@@ -1371,12 +1403,12 @@ fn strategy_paths(
 }
 
 /// In a debug build, that the index of `path`'s passes fits its moves
-/// ([`Toolpath::check`]): where operation `op`'s path is planned, kept clear
+/// ([`Toolpath::check`]): where operation `name`'s path is planned, kept clear
 /// of the holder and linked, so every test that runs an operation holds it.
 /// A release build leaves it to the tests.
-fn indexed(op: &Operation, path: &Toolpath) -> Result<(), RunError> {
+fn indexed(name: &str, path: &Toolpath) -> Result<(), RunError> {
     if cfg!(debug_assertions) {
-        path.check().map_err(in_op(op))?;
+        path.check().map_err(in_op(name))?;
     }
     Ok(())
 }
@@ -1390,7 +1422,7 @@ pub(super) fn cut_operation(
     stock: &mut Stock,
     watch: &Watch,
 ) -> Result<OperationResult, RunError> {
-    let op = work.op;
+    let name = work.name;
     let Planned {
         ordered,
         passes,
@@ -1415,7 +1447,7 @@ pub(super) fn cut_operation(
         Some((kept, after)) => (kept, *after),
         None => (ordered, passes),
     };
-    indexed(op, ordered)?;
+    indexed(name, ordered)?;
 
     // Traverses clear the material as it stood before the operation, and go
     // from one part of the setup to another as its retraction says.
@@ -1430,7 +1462,7 @@ pub(super) fn cut_operation(
     let before = stock.volume();
     let surface = OnPart::new(work.surfaces, work.tool, work.job.tolerance)?;
     let tolerance = work.job.tolerance;
-    let (assembly, body) = watched(work.job, op, work.spec, work.held_on());
+    let (assembly, body) = watched(work.job, work.resolved, work.spec, work.held_on());
     let assembly = Some(assembly);
     // Links lift over the material by the rest of the tool too, where the
     // operation keeps it clear: the material as it stood before it, as the
@@ -1468,8 +1500,8 @@ pub(super) fn cut_operation(
         &link_params(work, arrive_z),
         watch,
     )
-    .map_err(in_op(op))?;
-    indexed(op, &path)?;
+    .map_err(in_op(name))?;
+    indexed(name, &path)?;
     // Adaptive clearing makes its own links at the level, and its own helixes
     // and ramps: they are the operation's as much as the linker's are.
     if let StrategyDetail::Adaptive(r) | StrategyDetail::Adaptive2d(r) = &detail {
@@ -1500,7 +1532,6 @@ pub(super) fn cut_operation(
         sim,
         passes,
         travel_saved,
-        detail,
         links,
         clearance_z: arrive_z,
         steep_cut_descents: steep,
@@ -1509,13 +1540,18 @@ pub(super) fn cut_operation(
         corners,
         warnings,
         planned: Some(Arc::clone(planned)),
-        // The rest is the operation's own: its name, strategy and tool.
         assembly,
         contacts,
         engagement,
         plunges,
         fixtures: fixtures.clone(),
-        ..not_made(op, Some(work.spec), Made::Generated)
+        // The rest is the operation's own: its name, strategy, tool and what
+        // it resolved to.
+        ..result_of(
+            (name, work.strategy, detail),
+            (Some(work.resolved), Some(work.spec)),
+            Made::Generated,
+        )
     })
 }
 
@@ -1546,7 +1582,7 @@ fn traverses(
     work: &Work<'_>,
     stock: &Stock,
 ) -> Result<(ClearanceField, Parts, (f64, f64)), RunError> {
-    let (op, ctx, r) = (work.op, work.heights, work.resolved);
+    let (name, ctx, r) = (work.name, work.heights, work.resolved);
     let clearance_z = r.heights.clearance.resolve(ctx);
     let arrive_z = work
         .fixtures
@@ -1554,14 +1590,14 @@ fn traverses(
         .map_or(clearance_z, |z| clearance_z.max(z));
     let retract_z = r.heights.retract.resolve(ctx);
     let clearance = ClearanceField::new(stock.top().clone(), r.linking.safe_distance, clearance_z)
-        .map_err(in_op(op))?;
+        .map_err(in_op(name))?;
     // With a minimum retraction, from one part of the setup to another at
     // the retract height or higher, lifting first; a full one is at it
     // everywhere already.
     let (clearance, parts) = match r.linking.retraction {
         Retraction::Minimum => (
             clearance,
-            Parts::of(work.prepared.shadow().map_err(in_op(op))?.area()),
+            Parts::of(work.prepared.shadow().map_err(in_op(name))?.area()),
         ),
         Retraction::Full => (clearance.at_least(retract_z), Parts::default()),
     };
@@ -1609,8 +1645,9 @@ fn cut_warnings(
 }
 
 /// The whole tool `spec` as it is held on `machine`, and the rest of it,
-/// above the flutes, as it is watched for meeting the material as operation
-/// `op` cuts: `None` where there is nothing above the flutes.
+/// above the flutes, as it is watched for meeting the material as an
+/// operation that resolved to `r` cuts: `None` where there is nothing above
+/// the flutes.
 ///
 /// Narrower by twice its tolerance, the job's and smoothing's together: the
 /// wall one pass left and the tool on another are each where they should be
@@ -1619,12 +1656,12 @@ fn cut_warnings(
 /// other left without, past what the job allows, meeting it.
 fn watched(
     job: &Job,
-    op: &Operation,
+    r: &Resolved,
     spec: &ToolSpec,
     machine: Option<&Machine>,
 ) -> (Assembly, Option<Body>) {
     let assembly = Assembly::of(spec, machine);
-    let shrink = -2.0 * op.total_tolerance(job.tolerance);
+    let shrink = -2.0 * r.total_tolerance(job.tolerance);
     let body = Some(assembly.body(shrink, shrink)).filter(|b| !b.is_empty());
     (assembly, body)
 }
@@ -1652,8 +1689,9 @@ fn contact_warning(contacts: &[Contact]) -> Option<String> {
     ))
 }
 
-/// `made`, operation `op`'s result kept from a run for another machine, its
-/// tool `spec` cutting as `tool`, with what is read of the rest of the tool
+/// `made`, the result of an operation that resolves to `r`, kept from a run
+/// for another machine, its tool `spec` cutting as `tool`, with what is read
+/// of the rest of the tool
 /// read anew as it is held on `machine`: its path cut again into `stock`,
 /// the material before it, the rest of the tool watched as it goes, what the
 /// tool meets read again where the run reads it (`chips`). Its path is as it
@@ -1662,18 +1700,13 @@ fn contact_warning(contacts: &[Contact]) -> Option<String> {
 /// warning of its Shaft and Holder settings, and the one of what the rest of
 /// the tool met is the first after those of its passes.
 pub(super) fn held_anew(
-    (job, op): (&Job, &Operation),
+    (job, r): (&Job, &Resolved),
     (spec, tool): (&ToolSpec, &EffectiveTool),
     machine: Option<&Machine>,
     made: &mut OperationResult,
     (stock, chips): (&mut Stock, bool),
 ) {
-    debug_assert!(
-        !machine_shapes(op),
-        "'{}' is kept from a run for another machine, which shapes its moves",
-        op.name
-    );
-    let (assembly, body) = watched(job, op, spec, machine);
+    let (assembly, body) = watched(job, r, spec, machine);
     let mut recorder = Recorder::if_read(chips, tool.base(), spec.flutes, stock);
     let mut plunges = PlungeWatch::if_watched(spec, tool);
     let sim = sim_moves(&made.path);
@@ -1712,12 +1745,15 @@ pub(super) fn held_anew(
     made.assembly = Some(assembly);
 }
 
-/// What stands for an operation left out of a run: no paths, nothing cut. `spec`
-/// is its tool, if it names one the job has.
-///
-/// Its name, strategy and tool are what any result of the operation carries, so
-/// a result worked out takes them from here too.
-pub(super) fn not_made(op: &Operation, spec: Option<&ToolSpec>, made: Made) -> OperationResult {
+/// What stands for operation `op` left out of a run: no paths, nothing cut.
+/// `spec` is its tool, if it names one the job has, and `r` what it resolves
+/// to with it, as a run of it would. Of `op` itself it reads only its name
+/// and which strategy it is.
+pub(super) fn not_made(
+    op: &Operation,
+    (r, spec): (Option<&Resolved>, Option<&ToolSpec>),
+    made: Made,
+) -> OperationResult {
     let detail = match op.strategy {
         StrategySpec::Parallel { .. } => StrategyDetail::Parallel(Default::default()),
         StrategySpec::Scallop { .. } => StrategyDetail::Scallop(Default::default()),
@@ -1737,19 +1773,7 @@ pub(super) fn not_made(op: &Operation, spec: Option<&ToolSpec>, made: Made) -> O
         StrategySpec::Profile { .. } => StrategyDetail::Profile(Default::default()),
         StrategySpec::Pocket { .. } => StrategyDetail::Pocket(Default::default()),
         StrategySpec::Face { .. } => StrategyDetail::Face(Default::default()),
-        StrategySpec::Drill {
-            peck,
-            dwell,
-            peck_by_depth,
-            ..
-        } => StrategyDetail::Drill(DrillReport {
-            holes: Vec::new(),
-            undrilled: Vec::new(),
-            peck,
-            peck_by_depth,
-            dwell,
-            feed: op.linking.plunge_feed,
-        }),
+        StrategySpec::Drill { .. } => StrategyDetail::Drill(no_holes(r)),
         StrategySpec::Bore { .. } => StrategyDetail::Bore(RoundReport::default()),
         StrategySpec::Circular { .. } => StrategyDetail::Circular(RoundReport::default()),
         StrategySpec::Thread { .. } => StrategyDetail::Thread(Default::default()),
@@ -1759,12 +1783,53 @@ pub(super) fn not_made(op: &Operation, spec: Option<&ToolSpec>, made: Made) -> O
         StrategySpec::Engrave { .. } => StrategyDetail::Engrave(Default::default()),
         StrategySpec::Adaptive2d { .. } => StrategyDetail::Adaptive2d(Default::default()),
     };
+    result_of((&op.name, op.strategy.name(), detail), (r, spec), made)
+}
+
+/// A drilling's report before it drills a hole: its pecks, its dwell and its
+/// feed down as its run would use them, `r`; none without a tool.
+fn no_holes(r: Option<&Resolved>) -> DrillReport {
+    let mut report = DrillReport {
+        holes: Vec::new(),
+        undrilled: Vec::new(),
+        peck: None,
+        peck_by_depth: false,
+        dwell: None,
+        feed: 0.0,
+    };
+    if let Some(r) = r
+        && let Own::Drill {
+            pecks,
+            peck_given,
+            dwell,
+            ..
+        } = r.own
+    {
+        report.peck = peck_given;
+        report.peck_by_depth = matches!(pecks, Pecks::ByDepth { .. });
+        report.dwell = dwell;
+        report.feed = r.feeds.plunge;
+    }
+    report
+}
+
+/// An operation's result with no paths, nothing cut: operation `name`, of
+/// `strategy`, its report `detail`, made as `made`, with tool `spec` and
+/// what it resolved to with it, `r`, where it names one the job has.
+///
+/// Its name, strategy, tool and what it resolved to are what any result of
+/// the operation carries, so a result worked out takes them from here too.
+fn result_of(
+    (name, strategy, detail): (&str, &'static str, StrategyDetail),
+    (r, spec): (Option<&Resolved>, Option<&ToolSpec>),
+    made: Made,
+) -> OperationResult {
     OperationResult {
-        name: op.name.clone(),
-        strategy: op.strategy.name(),
+        name: name.to_owned(),
+        strategy,
         path: Arc::new(Toolpath::new()),
         tool_number: spec.map_or(0, |t| t.number),
-        rpm: op.passes.rpm.or(spec.map(|t| t.rpm)).unwrap_or(0),
+        rpm: r.map_or(0, |r| r.feeds.rpm),
         tool_comment: spec.map(|t| t.comment.clone()).unwrap_or_default(),
         spindle: spec.map(|t| t.spindle).unwrap_or_default(),
         coolant: spec.map(|t| t.coolant).unwrap_or_default(),
@@ -1778,7 +1843,8 @@ pub(super) fn not_made(op: &Operation, spec: Option<&ToolSpec>, made: Made) -> O
         clearance_z: 0.0,
         steep_cut_descents: 0,
         deepest_cut_descent_mm: 0.0,
-        max_cut_step: op.max_cut_step(),
+        // Without a tool, the cut step of a strategy that has none.
+        max_cut_step: r.map_or(Passes::default().max_cut_step, |r| r.passes.max_cut_step),
         warnings: Vec::new(),
         made,
         planned: None,
@@ -1787,5 +1853,6 @@ pub(super) fn not_made(op: &Operation, spec: Option<&ToolSpec>, made: Made) -> O
         engagement: None,
         plunges: None,
         fixtures: Vec::new(),
+        resolved: r.cloned(),
     }
 }

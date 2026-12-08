@@ -560,25 +560,18 @@ is reasoned from the code and wants a test or a measurement first.
     steps (traverses, tabs, smoothing, corners, order, the holder, slopes,
     sweep) and every strategy's paths read it. The smoothing slack is one
     function (`job::total_tolerance`), the session's two copies calling it.
-    Left: the raw operation taken out of `Work` (the target finders, the
-    gouge and holder checks, the drill report's skeleton, `cut_warnings` and
-    `not_made` still read it), and its accessors made private, which waits
-    on the session and the app reading `Resolved`: about 22 calls there
-    (`ramp_feed`, `leads`, `entry`, `levels_3d` and others). Then the app's
-    and the session's own copies of rules go; those that disagree with
-    core's today:
-    - the app's engraving depth, where it is first turned on, is 0.95 of the
-      tool's radius, a 90° V with no tip; core's is 0.95 of the flank of the
-      cone the tool is, so it differs for any other angle or a V with a tip;
-    - the app's ramp stepdown shown for a slot with no stepdown is "a tenth
-      of the tool", its number the linker's rule; a slot's ramp goes by
-      `min(0.75 flute, 0.1 diameter)`, which is less for flutes shorter than
-      0.13 of the diameter;
-    - the session's scorecard reads `passes.stepdown` as the operation gives
-      it, not as its strategy uses it (`Operation::stepdown`), so a stepdown
-      left in a strategy without levels counts there and nowhere else;
-    - the help's optimal load says "a tenth of the diameter is a safe start",
-      not the default it gets.
+    State, 2026-12-08 (branch `settings-readers`): the session's readers
+    and the app's operation panels read `Resolved`, the session from the
+    run's result (`OperationResult::resolved`), a panel resolving once a
+    frame; the words a panel says a rule in are kept beside the rule. The
+    four places that disagreed with core are set right: the app's engraving
+    depth, its slot ramp stepdown, the scorecard's stepdown (no figure
+    moves) and the help's optimal load.
+    Then the raw operation is taken out of the run's `Work`, which keeps
+    its name and reads every setting as it resolves; the target finders,
+    the gouge check, the holder's watch and a result not made read
+    `Resolved` too, and the accessors are private to `job` but the stock to
+    leave and the least stock to leave, which the app reads without a tool.
     Stage 2, one declared entry a setting, is not begun.
 12. **Regeneration decided in the session, stage by stage.** What is worked
     out again lives in the app and compares whole operations, so a feed

@@ -346,20 +346,19 @@ fn steep(ui: &mut egui::Ui, ran: &RanSetup, m: Measure) -> Option<Steep> {
         ui.label(hint_text(
             "cutting descents that drop further than allowed while barely advancing",
         ));
-        let setup = ran
-            .job
-            .setups
-            .iter()
-            .find(|s| s.name == ran.ran.result.setup);
         for (i, op) in scene.ops.iter().enumerate() {
             let mine: Vec<&Steep> = scene.steep.iter().filter(|s| s.op == i).collect();
             if mine.is_empty() {
                 continue;
             }
             let deepest = mine.iter().map(|s| s.drop).fold(0.0, f64::max);
-            let allowance = setup
-                .and_then(|s| s.operations.get(i))
-                .map_or(0.0, |o| o.max_cut_step());
+            // What the run allowed it.
+            let allowance = ran
+                .ran
+                .result
+                .operations
+                .get(i)
+                .map_or(0.0, |o| o.max_cut_step);
             ui.label(format!(
                 "{}. {}: {} descent(s), deepest {} of {} allowed",
                 i + 1,

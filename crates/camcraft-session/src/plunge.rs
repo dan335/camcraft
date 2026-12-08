@@ -12,22 +12,17 @@
 //!
 //! [decision 0083]: ../../../docs/decisions/0083-metals.md
 
-use camcraft_core::job::{Entry, Operation, ToolSpec};
+use camcraft_core::job::{Entry, Resolved, ToolSpec};
 use camcraft_core::path::toolpath::{MoveRole, PLUNGE_RATIO, starting_at};
 use camcraft_core::run::OperationResult;
 use glam::DVec3;
 
 use crate::checks::{Finding, Level};
 
-/// CC120 of operation `op`, as the run made it, `made`, cut with `tool`;
+/// CC120 of an operation as the run made it, `made`, cut with `tool`;
 /// `tolerance` the job's, the least material counted. None where the tool
 /// does not say it cannot cut at its centre.
-pub(crate) fn finding(
-    op: &Operation,
-    tool: &ToolSpec,
-    made: &OperationResult,
-    tolerance: f64,
-) -> Option<Finding> {
+pub(crate) fn finding(tool: &ToolSpec, made: &OperationResult, tolerance: f64) -> Option<Finding> {
     if tool.centre_cutting != Some(false) {
         return None;
     }
@@ -85,21 +80,25 @@ pub(crate) fn finding(
              cut at its centre, which breaks it: {how_far}; do not run this program",
             crate::say::xyz(to)
         ),
-        detail: what_to_change(op),
+        detail: made
+            .resolved
+            .as_ref()
+            .map_or_else(String::new, what_to_change),
         at_move: Some(at),
     })
 }
 
-/// What to change, for `op`: its entry, where its strategy offers a helix
-/// or a ramp and it asks for neither; room for one, where it does and
-/// found none; and where it offers neither, the material cleared first.
-fn what_to_change(op: &Operation) -> String {
-    let offered = op.strategy.uses().entries;
+/// What to change, for an operation its run resolved as `r`: its entry,
+/// where its strategy offers a helix or a ramp and it asks for neither; room
+/// for one, where it does and found none; and where it offers neither, the
+/// material cleared first.
+fn what_to_change(r: &Resolved) -> String {
+    let offered = r.uses.entries;
     let ramps = offered
         .iter()
         .any(|e| matches!(e, Entry::Helix | Entry::Ramp));
     let centre = "or cut with a tool that cuts at its centre";
-    match op.entry() {
+    match r.linking.entry {
         Some(Entry::Plunge) if ramps => {
             format!("enter by helix or ramp (Linking, Entry), {centre}")
         }
@@ -137,7 +136,7 @@ mod tests {
     use super::*;
     use crate::test_support::{run_reading_chips, run_small, small_job};
     use crate::{Models, load_job_model};
-    use camcraft_core::job::{Job, StrategySpec};
+    use camcraft_core::job::{Job, Operation, StrategySpec};
     use camcraft_core::load::plunges::{Plunged, Plunges};
     use camcraft_core::path::toolpath::Toolpath;
     use glam::dvec3;
@@ -160,7 +159,7 @@ mod tests {
         let op = &job.setups[0].operations[0];
         let mut made = run_small().result.operations[0].clone();
         made.plunges = read.map(Arc::new);
-        finding(op, job.tool_for(op).unwrap(), &made, job.tolerance)
+        finding(job.tool_for(op).unwrap(), &made, job.tolerance)
     }
 
     /// A tool that cuts at its centre, or does not say, is not checked; one
@@ -222,7 +221,7 @@ mod tests {
         path.feed_to(dvec3(20.0, 0.0, -1.0), MoveRole::Cut, 1000.0)
             .unwrap();
         made.path = Arc::new(path);
-        let failed = finding(op, spec, &made, job.tolerance).unwrap();
+        let failed = finding(spec, &made, job.tolerance).unwrap();
         assert_eq!((failed.level, failed.at_move), (Level::Fail, Some(1)));
         assert!(failed.message.contains("the run did not read the material"));
         let mut level = Toolpath::new();
@@ -231,7 +230,7 @@ mod tests {
             .feed_to(dvec3(20.0, 0.0, 4.0), MoveRole::Ramp, 300.0)
             .unwrap();
         made.path = Arc::new(level);
-        let passed = finding(op, spec, &made, job.tolerance).unwrap();
+        let passed = finding(spec, &made, job.tolerance).unwrap();
         assert_eq!(passed.level, Level::Pass);
         assert!(passed.message.ends_with("never goes straight down"));
     }
@@ -241,13 +240,16 @@ mod tests {
     /// helix had room; one with no entry, to clear the material first.
     #[test]
     fn what_to_change_follows_the_entries_offered() {
+        let said = |op: &Operation| {
+            what_to_change(&op.resolve(&ToolSpec::default(), &Job::default(), None))
+        };
         let mut op = Operation::new("a", StrategySpec::named("adaptive").unwrap());
         op.linking.entry = Some(Entry::Plunge);
-        assert!(what_to_change(&op).starts_with("enter by helix or ramp"));
+        assert!(said(&op).starts_with("enter by helix or ramp"));
         op.linking.entry = None;
-        assert!(what_to_change(&op).starts_with("where it went straight down no helix"));
+        assert!(said(&op).starts_with("where it went straight down no helix"));
         let contour = Operation::new("c", StrategySpec::named("contour").unwrap());
-        assert!(what_to_change(&contour).starts_with("this operation has no helix"));
+        assert!(said(&contour).starts_with("this operation has no helix"));
     }
 
     /// A run reads the plunges of an operation whose tool says it does not
@@ -265,7 +267,7 @@ mod tests {
         let read = made.plunges.as_deref().unwrap();
         assert!(read.straight_down > 0, "{read:?}");
         let op = &job.setups[0].operations[0];
-        let found = finding(op, job.tool_for(op).unwrap(), made, job.tolerance).unwrap();
+        let found = finding(job.tool_for(op).unwrap(), made, job.tolerance).unwrap();
         let into = read.into.iter().any(|p| p.depth > job.tolerance);
         assert_eq!(found.level == Level::Fail, into, "{found:?} {read:?}");
         assert!(run_small().result.operations[0].plunges.is_none());

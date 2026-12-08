@@ -494,7 +494,8 @@ fn a_hole_picked_once_is_drilled_in_every_copy() {
     assert_eq!(result.verify.gouged, 0);
 
     let prepared = crate::setup::prepare(&job, 0, &bodies).unwrap();
-    let curves = curves_picked(&job, &job.setups[0].operations[0], &prepared, &bodies).unwrap();
+    let named = Named::of(&job.setups[0].operations[0]);
+    let curves = curves_picked(&job, named, &prepared, &bodies).unwrap();
     assert_eq!(curves.len(), 3);
     for (curve, want) in curves.iter().zip(holes) {
         let crate::strategy::curve::Piece::Arc { centre, sweep, .. } = curve.pieces[0] else {
@@ -565,7 +566,8 @@ fn picked_curves_are_taken_copy_by_copy() {
         picks_at(&body, &[], &[[4.0, 0.0, 5.0], [4.0, 0.0, 0.0]]);
     let bodies = Bodies::standing([("dome", &body, &stands[..])]);
     let prepared = crate::setup::prepare(&job, 0, &bodies).unwrap();
-    let curves = curves_picked(&job, &job.setups[0].operations[0], &prepared, &bodies).unwrap();
+    let named = Named::of(&job.setups[0].operations[0]);
+    let curves = curves_picked(&job, named, &prepared, &bodies).unwrap();
     let found: Vec<(usize, f64)> = curves
         .iter()
         .map(|c| {

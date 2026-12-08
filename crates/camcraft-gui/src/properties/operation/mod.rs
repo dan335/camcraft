@@ -14,7 +14,8 @@ mod tool;
 pub use heights::HeightPlanes;
 
 use camcraft_core::job::{
-    Finishing, Leads, METAL_STOCK_TO_LEAVE, Operation, StockToLeave, StrategySpec, Tabs, named,
+    Finishing, Leads, METAL_STOCK_TO_LEAVE, Operation, Resolved, StockToLeave, StrategySpec, Tabs,
+    ToolKind, ToolSpec, named,
 };
 use camcraft_core::load::metal::Metal;
 use camcraft_session::library::follow::Libraries;
@@ -37,17 +38,44 @@ const TAB: &str = "operation-tab";
 /// usual router bit's, 6 mm.
 const ASSUMED_DIAMETER: f64 = 6.0;
 
-/// The tool's diameter, or [`ASSUMED_DIAMETER`] before one is chosen.
-fn across(diameter: Option<f64>) -> f64 {
-    diameter.unwrap_or(ASSUMED_DIAMETER)
+/// What stands in for `op`'s tool before one is chosen: a usual router
+/// bit's size, [`ASSUMED_DIAMETER`] across, of a kind its strategy cuts
+/// with: a 90° V for an engraving or a 2D chamfer, a thread mill for a
+/// thread, and a flat for the rest.
+fn stand_in_tool(op: &Operation) -> ToolSpec {
+    let kind = match op.strategy {
+        StrategySpec::Engrave { .. } | StrategySpec::Chamfer2d { .. } => ToolKind::Cone,
+        StrategySpec::Thread { .. } => ToolKind::ThreadMill,
+        _ => ToolKind::Flat,
+    };
+    ToolSpec {
+        kind,
+        diameter: ASSUMED_DIAMETER,
+        angle: (kind == ToolKind::Cone).then_some(90.0),
+        ..ToolSpec::default()
+    }
 }
 
-/// What a value left out comes to, as said beside its field: `what` and,
-/// with a tool chosen, the `length` it is for that tool.
-fn left_out(m: Measure, diameter: Option<f64>, length: f64, what: &str) -> String {
-    match diameter {
-        Some(_) => format!("{what}: {}", m.length(length, 2)),
-        None => what.to_string(),
+/// Every value `op`'s run would use, as the panel shows what a setting left
+/// out comes to: resolved for its tool, `spec`, or before one is chosen for
+/// [`stand_in_tool`]'s, on the machine `setup` is made for.
+fn resolve_for(doc: &Document, setup: &str, op: &Operation, spec: Option<&ToolSpec>) -> Resolved {
+    let (_, machine) = doc.made_in(setup);
+    let machine = machine.map(|(_, m)| m);
+    match spec {
+        Some(tool) => op.resolve(tool, &doc.job, machine),
+        None => op.resolve(&stand_in_tool(op), &doc.job, machine),
+    }
+}
+
+/// What a value left out comes to, as said beside its field: `what`, its
+/// rule in words, and where it is `shown`, with a tool chosen, the `length`
+/// it comes to.
+fn left_out(m: Measure, shown: bool, length: f64, what: &str) -> String {
+    if shown {
+        format!("{what}: {}", m.length(length, 2))
+    } else {
+        what.to_string()
     }
 }
 
@@ -218,7 +246,6 @@ pub(super) fn show(
     let diameter = spec.map(|t| t.diameter);
     // Which way the spindle turns, clockwise before a tool is chosen.
     let spindle = spec.map(|t| t.spindle).unwrap_or_default();
-    let corner = spec.map_or(0.0, |t| t.corner_radius());
     // How far below zero its stock to leave may go: the tool's to say.
     let least = spec.map_or(
         StockToLeave {
@@ -262,6 +289,10 @@ pub(super) fn show(
         actions.push(PropAction::Disarm);
     }
     let page = TABS.get(page).copied().unwrap_or(OperationTab::Linking);
+    // What each value comes to as the run would use it, worked out once.
+    let resolved = doc
+        .operation(setup, index)
+        .map(|op| resolve_for(doc, setup, op, doc.job.tool_for(op)))?;
     // What each setting shows as changed from, and goes back to: a new
     // operation's, and inside each optional group it has given, what giving
     // it starts it as.
@@ -283,7 +314,14 @@ pub(super) fn show(
     match page {
         OperationTab::Tool => {
             let tool_name = tool_name.as_deref();
-            tool::tool(ui, doc, (m, libraries), (setup, index), tool_name, actions);
+            tool::tool(
+                ui,
+                doc,
+                (m, libraries),
+                (setup, index),
+                (tool_name, &resolved),
+                actions,
+            );
         }
         OperationTab::Geometry => {
             let op = doc.operation_mut(setup, index)?;
@@ -308,13 +346,19 @@ pub(super) fn show(
         OperationTab::Passes => {
             let op = doc.operation_mut(setup, index)?;
             let mut d = form(op);
-            passes::passes(ui, m, op, &mut d, (least, diameter, spindle, stand_in));
+            passes::passes(
+                ui,
+                m,
+                (op, &resolved),
+                &mut d,
+                (least, diameter, spindle, stand_in),
+            );
             d.apply(op);
         }
         OperationTab::Linking => {
             let op = doc.operation_mut(setup, index)?;
             let mut d = form(op);
-            linking::linking(ui, m, op, &mut d, diameter, corner);
+            linking::linking(ui, m, (op, &resolved), &mut d, diameter);
             d.apply(op);
         }
     }

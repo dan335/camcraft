@@ -80,10 +80,14 @@ pub fn gouges(
     part: &MeantPart<'_>,
     (prepared, bodies): (&Prepared, &Bodies<'_>),
 ) -> Result<Gouges, RunError> {
-    let slack = spec.total_tolerance(job.tolerance);
-    let (_, cutting) = tool_of(job, spec)?;
+    let (tool, cutting) = tool_of(job, spec)?;
+    // As the job means it now, as its tool is built: a result made before it
+    // changed is checked against it. No machine reaches the slack or the
+    // stock to leave.
+    let r = spec.resolve(tool, job, None);
+    let slack = r.total_tolerance(job.tolerance);
     let base = cutting.base();
-    let leave = spec.stock_to_leave();
+    let leave = r.passes.stock_to_leave;
     // Into the part: the cutter, cut past the part only as asked.
     let into = Allowance::new(leave.radial.min(0.0), leave.axial.min(0.0))?;
     let tool = EffectiveTool::of(base, into)?;

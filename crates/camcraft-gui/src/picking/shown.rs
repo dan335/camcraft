@@ -13,7 +13,7 @@ use camcraft_core::cutter::allowance::EffectiveTool;
 use camcraft_core::cutter::tool::ToolProfile;
 use camcraft_core::job::{
     self, Boundary, Curves, FeatureRef, MachiningBoundary, Operation, Origin, Outline as Cut,
-    StrategySpec, SurfaceAction, Surfaces,
+    Resolved, StrategySpec, SurfaceAction, Surfaces,
 };
 use camcraft_core::run::cutting_tool;
 use camcraft_core::setup::features::{self, FeatureError};
@@ -362,6 +362,11 @@ fn boundary(
     // What is drawn from the part's silhouette waits for it to be cast,
     // elsewhere, rather than casting it while a frame is drawn.
     let tool = cutting_tool(&doc.job, operation).ok();
+    // What its run would use with its tool, where it has one.
+    let resolved = doc
+        .job
+        .tool_for(operation)
+        .map(|t| operation.resolve(t, &doc.job, None));
     let b = &operation.boundary;
     let needs_silhouette = if uses.outline {
         operation.outline == Cut::Silhouette
@@ -386,9 +391,16 @@ fn boundary(
     if uses.outline {
         if found {
             out.boundary = Some(
-                outline_lines(operation, tool.as_ref(), prepared, bodies, tolerance, z)
-                    .map(|lines| out.highlight.lines.extend(lines))
-                    .map_err(|e| e.to_string()),
+                outline_lines(
+                    operation,
+                    (tool.as_ref(), resolved.as_ref()),
+                    prepared,
+                    bodies,
+                    tolerance,
+                    z,
+                )
+                .map(|lines| out.highlight.lines.extend(lines))
+                .map_err(|e| e.to_string()),
             );
         }
         return;
@@ -480,10 +492,11 @@ fn loop_size(scene: &PickScene, pm: &PickModel, round: &[u32], m: Measure) -> Op
 /// it: a band along it for a profile, all inside it for a pocket. Each piece of it
 /// is drawn at the lowest of the picks in it, so it lies on them; with nothing
 /// picked in it, at `top`, the stock's top. The stock's footprint when that is the
-/// boundary. Nothing is hatched without a tool.
+/// boundary. Nothing is hatched without a tool, `tool` as it cuts, with what
+/// the operation resolves to with it.
 fn outline_lines(
     op: &Operation,
-    tool: Option<&EffectiveTool>,
+    (tool, resolved): (Option<&EffectiveTool>, Option<&Resolved>),
     prepared: &Prepared,
     bodies: &Bodies<'_>,
     tolerance: f64,
@@ -497,7 +510,7 @@ fn outline_lines(
     });
     let arc = tolerance / 2.0;
     let radius = tool.map_or(0.0, EffectiveTool::cutter_radius);
-    let offset = centre_offset(op, radius);
+    let offset = resolved.map_or(0.0, |r| centre_offset(r, radius));
     let pocket = matches!(
         op.strategy,
         StrategySpec::Pocket { .. } | StrategySpec::Adaptive2d { .. }

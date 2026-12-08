@@ -137,8 +137,9 @@ pub(crate) use start::StartKey;
 
 use error::in_op;
 use operation::{
-    Target, Work, chamfers_picked, curves_picked, cut_operation, drill_holes, engravings_picked,
-    heights_of, not_made, plan_operation, planar_areas, round_walls, slots_picked,
+    Named, Target, Work, chamfers_picked, curves_picked, cut_operation, drill_holes,
+    engravings_picked, heights_of, not_made, plan_operation, planar_areas, round_walls,
+    slots_picked,
 };
 pub use pitch::narrowest_tool;
 use pitch::sim_pitch;
@@ -640,7 +641,11 @@ impl<'a> Shared<'a> {
         Work {
             before,
             job: self.job,
-            op,
+            name: &op.name,
+            strategy: op.strategy.name(),
+            tool_name: op.tool.as_deref().unwrap_or_default(),
+            machine_shapes: machine_shapes(op),
+            grain_shapes: grain_shapes(op),
             spec: tooled.spec,
             tool: &tooled.tool,
             surfaces: &tooled.surfaces,
@@ -674,7 +679,7 @@ impl<'a> Shared<'a> {
         // A pick on a model with no copy placed finds nothing: every pick on
         // one is said to be, rather than left to read as nothing picked.
         if let Some(model) = self.only_unplaced(op) {
-            return Err(in_op(op)(FeatureError::NotPlaced(model.to_string())));
+            return Err(in_op(&op.name)(FeatureError::NotPlaced(model.to_string())));
         }
         // A morph is between two curves, and a pick on a model of several
         // copies is on each: said, rather than left to read as more than two.
@@ -684,7 +689,7 @@ impl<'a> Shared<'a> {
                 (n > 1).then(|| (r.model.clone(), n))
             })
         {
-            return Err(in_op(op)(MorphError::Copies { model, copies }));
+            return Err(in_op(&op.name)(MorphError::Copies { model, copies }));
         }
         // Its picks, found once, however many of its settings read them.
         let picking = self.picking(op);
@@ -696,18 +701,20 @@ impl<'a> Shared<'a> {
             resolved,
         } = self.tooled(op, &picking)?;
         // A drilling operation's picked edges are its holes, and a 2D one's
-        // outline is what it cuts round or clears, not a limit.
-        let uses = op.strategy.uses();
+        // outline is what it cuts round or clears, not a limit. What it picks
+        // and the area it is kept to are read of the operation itself; every
+        // value of its settings, as it resolves.
+        let (named, r, uses) = (Named::of(op), &resolved, resolved.uses);
         let target = if uses.boundary {
             let limit = picking
                 .machining_boundary(&op.boundary, tool.cutter_radius())
-                .map_err(in_op(op))?;
+                .map_err(in_op(&op.name))?;
             // A project's picks are the curves it runs along, and a morph's
             // those its passes are laid between, within its boundary.
             if uses.curves == Some(Curves::Traced) {
                 Target::Along(
                     limit,
-                    curves_picked(self.job, op, self.prepared, self.bodies)?,
+                    curves_picked(self.job, named, self.prepared, self.bodies)?,
                 )
             } else {
                 Target::Limit(limit)
@@ -715,16 +722,15 @@ impl<'a> Shared<'a> {
         } else if uses.outline {
             Target::Areas(planar_areas(
                 self.job,
-                op,
-                &picking,
-                self.bodies,
+                (named, r, op.outline),
+                (&picking, self.bodies),
                 &heights,
                 &tool,
             )?)
         } else if uses.holes == Some(Holes::Rims) {
             Target::Holes(drill_holes(
                 self.job,
-                op,
+                (named, r),
                 self.prepared,
                 self.bodies,
                 &heights,
@@ -732,7 +738,7 @@ impl<'a> Shared<'a> {
         } else if uses.holes == Some(Holes::Walls) {
             Target::Rounds(round_walls(
                 self.job,
-                op,
+                (named, r),
                 self.prepared,
                 self.bodies,
                 &heights,
@@ -740,17 +746,27 @@ impl<'a> Shared<'a> {
         } else if uses.curves == Some(Curves::Slots) {
             Target::Slots(slots_picked(
                 self.job,
-                op,
+                (named, r),
                 self.prepared,
                 self.bodies,
                 &heights,
             )?)
         } else if uses.curves == Some(Curves::Traced) {
-            Target::Curves(curves_picked(self.job, op, self.prepared, self.bodies)?)
+            Target::Curves(curves_picked(self.job, named, self.prepared, self.bodies)?)
         } else if uses.curves == Some(Curves::Chamfered) {
-            Target::Chamfers(chamfers_picked(self.job, op, self.prepared, self.bodies)?)
+            Target::Chamfers(chamfers_picked(
+                self.job,
+                named,
+                self.prepared,
+                self.bodies,
+            )?)
         } else if uses.curves == Some(Curves::Engraved) {
-            Target::Engravings(engravings_picked(self.job, op, self.prepared, self.bodies)?)
+            Target::Engravings(engravings_picked(
+                self.job,
+                named,
+                self.prepared,
+                self.bodies,
+            )?)
         } else {
             // Facing works from the stock alone.
             Target::Limit(None)
@@ -821,13 +837,14 @@ impl<'a> Shared<'a> {
     /// every value its run uses, resolved for its tool on the machine.
     fn tooled(&self, op: &Operation, picking: &Picking<'_>) -> Result<Tooled<'a>, RunError> {
         let (spec, tool) = tool_of(self.job, op)?;
-        let heights = heights_of(op, picking, self.heights)?;
+        let resolved = op.resolve(spec, self.job, self.machine);
+        let heights = heights_of((&op.name, &resolved.heights), picking, self.heights)?;
         Ok(Tooled {
             spec,
             tool,
             surfaces: part_surfaces(self.job, op, self.prepared, self.bodies)?,
             heights,
-            resolved: op.resolve(spec, self.job, self.machine),
+            resolved,
         })
     }
 
@@ -891,7 +908,11 @@ impl<'a> Shared<'a> {
                     } else {
                         Made::Disabled
                     };
-                    operations.push(not_made(op, job.tool_for(op), made));
+                    // What it would have cut with, resolved as a run of it
+                    // would: what a figure of it reads.
+                    let spec = job.tool_for(op);
+                    let resolved = spec.map(|t| op.resolve(t, job, self.machine));
+                    operations.push(not_made(op, (resolved.as_ref(), spec), made));
                     // Nothing cut: the material is as it was, and so is its
                     // keyframe; but not as it was when it was made.
                     let same = match keyframes.last() {
@@ -992,6 +1013,11 @@ fn keep(
     (as_before, chips): (bool, bool),
     stock: &mut Stock,
 ) -> Result<(OperationResult, Arc<PackedStock>), RunError> {
+    debug_assert!(
+        !machine_shapes(op),
+        "'{}' is kept from a run for another machine, which shapes its moves",
+        op.name
+    );
     let mut made = kept.result.clone();
     made.made = Made::Kept;
     let (spec, tool) = tool_of(job, op)?;
@@ -1003,7 +1029,11 @@ fn keep(
     let after = match put_back {
         Some(after) => Arc::clone(after),
         None if !held_alike => {
-            operation::held_anew((job, op), (spec, &tool), machine, &mut made, (stock, chips));
+            // As this run resolves it, which is as the run it was kept from
+            // did: the machine reaches what it resolves to only where it
+            // shapes its moves.
+            let r = op.resolve(spec, job, machine);
+            operation::held_anew((job, &r), (spec, &tool), machine, &mut made, (stock, chips));
             Arc::new(PackedStock::pack(stock))
         }
         None => {
@@ -1121,7 +1151,7 @@ pub fn part_surfaces<'p>(
     if surfaces.is_whole() {
         return Ok(PartSurfaces::whole(prepared.drop_cutter()));
     }
-    let found = group_faces(surfaces, bodies, job.tolerance).map_err(in_op(op))?;
+    let found = group_faces(surfaces, bodies, job.tolerance).map_err(in_op(&op.name))?;
     let group_of: BTreeMap<(&str, u32), usize> = found
         .iter()
         .enumerate()

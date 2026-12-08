@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Operation, StrategySpec, is_default, is_ninety, ninety, yes};
+use super::{LEAD_SIZE, Operation, RAMP_FEED, StrategySpec, is_default, is_ninety, ninety, yes};
 
 /// How the tool moves between cuts.
 ///
@@ -216,8 +216,8 @@ mod leads_setting {
 impl Leads {
     /// The leads for a tool `diameter` across, each size its own or a tenth of
     /// the diameter.
-    pub fn sizes(&self, diameter: f64) -> LeadSizes {
-        let tenth = 0.1 * diameter;
+    pub(super) fn sizes(&self, diameter: f64) -> LeadSizes {
+        let tenth = LEAD_SIZE.of(diameter);
         LeadSizes {
             radius: self.radius.unwrap_or(tenth),
             sweep: self.sweep,
@@ -261,9 +261,6 @@ impl Default for Linking {
     }
 }
 
-/// The share of the cutting feed a ramp goes at unless told otherwise.
-const RAMP_SHARE: f64 = 0.6;
-
 default_number!(default_safe_distance, is_default_safe_distance = 2.0);
 
 default_number!(default_ramp_angle, is_default_ramp_angle = 2.0);
@@ -276,22 +273,26 @@ fn default_plunge_feed() -> f64 {
     300.0
 }
 
+/// [`Operation::slot_ramp_stepdown`]'s rule where the ramp stepdown is left
+/// out, in words, as a panel says it beside what it comes to.
+pub const SLOT_RAMP_STEPDOWN: &str = "a third of the tool down a slot";
+
 // Each setting as given, or its strategy's default for the tool: the one place
 // the defaults are, so the panel says what the run does.
 impl Operation {
     /// The feed along a ramp or a helix, in mm/min: as given, or 60% of the
     /// cutting feed.
-    pub fn ramp_feed(&self) -> f64 {
+    pub(super) fn ramp_feed(&self) -> f64 {
         self.linking
             .ramp_feed
-            .unwrap_or(RAMP_SHARE * self.passes.feed)
+            .unwrap_or(RAMP_FEED.of(self.passes.feed))
     }
 
     /// The longest link it makes without lifting clear, in millimetres, with a
     /// tool `diameter` across: as given, or its strategy's own
     /// ([`Uses::reach`](super::Uses::reach)). Zero, always lifting, for one
     /// that never stays down, and a trace that does not keep the tool down.
-    pub fn stay_down(&self, diameter: f64) -> f64 {
+    pub(super) fn stay_down(&self, diameter: f64) -> f64 {
         let uses = self.strategy.uses();
         // A trace keeps the tool down only when asked.
         let kept_down = !matches!(
@@ -314,16 +315,16 @@ impl Operation {
     /// tool, for a strategy that has them
     /// ([`Uses::lead_radius`](super::Uses::lead_radius)); zero for one that has
     /// not.
-    pub fn lead_radius(&self, diameter: f64) -> f64 {
+    pub(super) fn lead_radius(&self, diameter: f64) -> f64 {
         if !self.strategy.uses().lead_radius {
             return 0.0;
         }
-        self.linking.lead_radius.unwrap_or(0.1 * diameter)
+        self.linking.lead_radius.unwrap_or(LEAD_SIZE.of(diameter))
     }
 
     /// Its leads, sized for a tool `diameter` across, when they are on and its
     /// strategy has them ([`Uses::leads`](super::Uses::leads)).
-    pub fn leads(&self, diameter: f64) -> Option<LeadSizes> {
+    pub(super) fn leads(&self, diameter: f64) -> Option<LeadSizes> {
         self.linking
             .leads
             .filter(|_| self.strategy.uses().leads)
@@ -334,7 +335,7 @@ impl Operation {
     /// a choice ([`Uses::entries`](super::Uses::entries)): as given, or the
     /// first it offers, down a helix for all but flat finishing, which ramps
     /// along its ring.
-    pub fn entry(&self) -> Option<Entry> {
+    pub(super) fn entry(&self) -> Option<Entry> {
         let offered = self.strategy.uses().entries;
         offered
             .first()
@@ -346,7 +347,7 @@ impl Operation {
     /// ([`StrategySpec::cuts_both_ways`]), since either way round is what it
     /// was asked, and otherwise only where reversing is allowed
     /// ([`Linking::allow_reverse`]). A closed ring is never turned round.
-    pub fn reverses(&self) -> bool {
+    pub(super) fn reverses(&self) -> bool {
         self.linking.allow_reverse || self.strategy.cuts_both_ways()
     }
 
@@ -355,7 +356,7 @@ impl Operation {
     /// `corner`: as given, or its strategy's own
     /// ([`Uses::helix`](super::Uses::helix)). Where there is no room for it,
     /// the helix is made smaller, down to [`Operation::least_helix_diameter`].
-    pub fn helix_diameter(&self, diameter: f64, corner: f64) -> f64 {
+    pub(super) fn helix_diameter(&self, diameter: f64, corner: f64) -> f64 {
         self.linking
             .helix_diameter
             .unwrap_or_else(|| self.strategy.uses().helix.diameter(diameter, corner))
@@ -363,7 +364,7 @@ impl Operation {
 
     /// The smallest a helical entry is made where there is no room for
     /// [`Operation::helix_diameter`]'s, for the same tool.
-    pub fn least_helix_diameter(&self, diameter: f64, corner: f64) -> f64 {
+    pub(super) fn least_helix_diameter(&self, diameter: f64, corner: f64) -> f64 {
         let largest = self.helix_diameter(diameter, corner);
         self.strategy.uses().helix.least(largest, diameter, corner)
     }
@@ -373,7 +374,7 @@ impl Operation {
     /// the tool's diameter without one. A slot's is the most its ramp falls
     /// there and back along it ([`Operation::ramp_stepdown_for`]); this is it
     /// for a tool whose flutes are no shorter than two diameters.
-    pub fn ramp_stepdown(&self, diameter: f64) -> f64 {
+    pub(super) fn ramp_stepdown(&self, diameter: f64) -> f64 {
         self.ramp_stepdown_for(diameter, 2.0 * diameter)
     }
 
@@ -382,17 +383,17 @@ impl Operation {
     /// across: the ramp stepdown as given, or a third of the tool's diameter.
     /// The whole tool is in the material, so it never goes by the stepdown,
     /// as a helix does, which would take a whole level in one lap of a long
-    /// ring ([decision 0052]).
+    /// ring ([decision 0052]). Its rule, in words: [`SLOT_RAMP_STEPDOWN`].
     ///
     /// [decision 0052]: ../../../../docs/decisions/0052-open-an-area-along-its-middle.md
-    pub fn slot_ramp_stepdown(&self, diameter: f64) -> f64 {
+    pub(super) fn slot_ramp_stepdown(&self, diameter: f64) -> f64 {
         self.linking.ramp_stepdown.unwrap_or(diameter / 3.0)
     }
 
     /// [`Operation::ramp_stepdown`] for a tool `diameter` across whose flutes
     /// are `flute_length` long. A slot's, without a stepdown, is
     /// `Math.min(tool_fluteLength * 0.75; tool_diameter * 0.1)`.
-    pub fn ramp_stepdown_for(&self, diameter: f64, flute_length: f64) -> f64 {
+    pub(super) fn ramp_stepdown_for(&self, diameter: f64, flute_length: f64) -> f64 {
         let without = if matches!(self.strategy, StrategySpec::Slot { .. }) {
             (0.75 * flute_length).min(0.1 * diameter)
         } else {
@@ -402,5 +403,17 @@ impl Operation {
             .ramp_stepdown
             .or(self.stepdown())
             .unwrap_or(without)
+    }
+
+    /// [`Operation::ramp_stepdown_for`]'s rule where the ramp stepdown is
+    /// left out, in words, as a panel says it beside what it comes to.
+    pub fn ramp_stepdown_words(&self) -> &'static str {
+        match (self.stepdown(), &self.strategy) {
+            (Some(_), _) => "the stepdown",
+            (None, StrategySpec::Slot { .. }) => {
+                "a tenth of the tool, or 0.75 of its flutes if less"
+            }
+            (None, _) => "the tool's diameter",
+        }
     }
 }

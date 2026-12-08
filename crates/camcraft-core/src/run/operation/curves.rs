@@ -215,15 +215,16 @@ fn exact_curve(
     })
 }
 
-/// The body `model` names, which `op` picked on, and where its copies stand.
+/// The body `model` names, which operation `name` picked on, and where its
+/// copies stand.
 pub(super) fn copies_of<'b>(
-    op: &Operation,
+    name: &str,
     bodies: &Bodies<'b>,
     model: &str,
 ) -> Result<Copies<'b>, RunError> {
     bodies
         .get(model)
-        .ok_or_else(|| in_op(op)(FeatureError::NotLoaded(model.to_string())))
+        .ok_or_else(|| in_op(name)(FeatureError::NotLoaded(model.to_string())))
 }
 
 /// The tolerance the strategies that run along what is picked work to, and
@@ -238,25 +239,25 @@ fn cone_of(work: &Work<'_>, why: &str) -> Result<Cone, RunError> {
     match *work.tool.base() {
         Cutter::Cone(cone) => Ok(cone),
         _ => Err(JobError::WrongTool {
-            op: work.op.name.clone(),
-            tool: work.op.tool.clone().unwrap_or_default(),
+            op: work.name.to_owned(),
+            tool: work.tool_name.to_owned(),
             why: why.into(),
         }
         .into()),
     }
 }
 
-/// `op`'s picked edges, each once, as pieces of curve in the setup's frame,
+/// The picked edges of `named`, each once, as pieces of curve in the setup's frame,
 /// and, where `faces`, the edges round each picked face: copy by copy, each
 /// copy's in the order picked ([`most_copies`]).
 fn picked_edges(
     job: &Job,
-    op: &Operation,
+    named: Named<'_>,
     prepared: &Prepared,
     bodies: &Bodies<'_>,
     faces: bool,
 ) -> Result<Vec<Edge>, RunError> {
-    Ok(picked_edge_ids(job, op, prepared, bodies, faces)?
+    Ok(picked_edge_ids(job, named, prepared, bodies, faces)?
         .into_iter()
         .map(|(_, edge)| edge)
         .collect())
@@ -271,19 +272,20 @@ type PickedEdge = (OnCopy, Edge);
 /// the frame for every copy, copy by copy ([`most_copies`]).
 fn picked_edge_ids(
     job: &Job,
-    op: &Operation,
+    named: Named<'_>,
     prepared: &Prepared,
     bodies: &Bodies<'_>,
     faces: bool,
 ) -> Result<Vec<PickedEdge>, RunError> {
+    let name = named.name;
     let frame = &prepared.frame;
     let tol = curve_tolerance(job);
     let mut found: Vec<(String, u32)> = Vec::new();
     if faces {
-        for pick in &op.selection.faces {
-            let body = copies_of(op, bodies, &pick.model)?.body;
+        for pick in &named.selection.faces {
+            let body = copies_of(name, bodies, &pick.model)?.body;
             let face = find_face(body, pick, features::tolerance(job.tolerance, body))
-                .map_err(in_op(op))?;
+                .map_err(in_op(name))?;
             for &e in body
                 .topology()
                 .face(face.index)
@@ -293,10 +295,10 @@ fn picked_edge_ids(
             }
         }
     }
-    for pick in &op.selection.edges {
-        let body = copies_of(op, bodies, &pick.model)?.body;
+    for pick in &named.selection.edges {
+        let body = copies_of(name, bodies, &pick.model)?.body;
         let edge =
-            find_edge(body, pick, features::tolerance(job.tolerance, body)).map_err(in_op(op))?;
+            find_edge(body, pick, features::tolerance(job.tolerance, body)).map_err(in_op(name))?;
         found.push((pick.model.clone(), edge.index));
     }
     // An edge is on every copy or none, so each is seen once for them all.
@@ -308,7 +310,7 @@ fn picked_edge_ids(
     }
     let mut picked: Vec<(&str, u32, Copies<'_>)> = Vec::with_capacity(seen.len());
     for (model, e) in &seen {
-        picked.push((model, *e, copies_of(op, bodies, model)?));
+        picked.push((model, *e, copies_of(name, bodies, model)?));
     }
     let mut out: Vec<PickedEdge> = Vec::with_capacity(seen.len());
     for copy in 0..most_copies(picked.iter().map(|(.., c)| c)) {
@@ -343,30 +345,31 @@ fn most_copies<'c, 'b: 'c>(copies: impl Iterator<Item = &'c Copies<'b>>) -> usiz
 /// cut first, then always the one starting nearest where the last ended.
 pub(in crate::run) fn slots_picked(
     job: &Job,
-    op: &Operation,
+    (named, r): (Named<'_>, &Resolved),
     prepared: &Prepared,
     bodies: &Bodies<'_>,
     ctx: &HeightContext,
 ) -> Result<Vec<Slot>, RunError> {
-    let edges = picked_edges(job, op, prepared, bodies, true)?;
+    let name = named.name;
+    let edges = picked_edges(job, named, prepared, bodies, true)?;
     if edges.is_empty() {
-        return Err(in_op(op)(SlotError::NothingPicked));
+        return Err(in_op(name)(SlotError::NothingPicked));
     }
     let tol = curve_tolerance(job);
-    let (top, bottom) = op.levels_3d(ctx);
-    let axial = op.stock_to_leave().axial;
+    let (top, bottom) = r.heights.levels_3d(ctx);
+    let axial = r.passes.stock_to_leave.axial;
     let mut found = Vec::new();
     for boundary in join(&edges) {
         if !boundary.is_closed(tol) {
-            return Err(in_op(op)(SlotError::Open {
+            return Err(in_op(name)(SlotError::Open {
                 at: boundary.end().to_array(),
             }));
         }
-        let (middle, radius) = slot_of(&boundary, tol).map_err(in_op(op))?;
+        let (middle, radius) = slot_of(&boundary, tol).map_err(in_op(name))?;
         let (a, b) = (middle.start, middle.end());
         let lower = (b.x, b.y) < (a.x, a.y);
         let middle = if lower { middle.reversed() } else { middle };
-        let floor = if op.heights.bottom.is_some() {
+        let floor = if r.heights.bottom.is_given() {
             bottom
         } else {
             middle.start.z
@@ -379,8 +382,8 @@ pub(in crate::run) fn slots_picked(
         });
     }
     let preserve = matches!(
-        op.strategy,
-        StrategySpec::Slot {
+        r.own,
+        Own::Slot {
             preserve_order: true,
             ..
         }
@@ -400,16 +403,17 @@ pub(in crate::run) fn slots_picked(
 /// picked ([`most_copies`]).
 pub(in crate::run) fn curves_picked(
     job: &Job,
-    op: &Operation,
+    named: Named<'_>,
     prepared: &Prepared,
     bodies: &Bodies<'_>,
 ) -> Result<Vec<Curve>, RunError> {
-    if !op.selection.faces.is_empty() {
-        return Err(in_op(op)(TraceError::FacesPicked));
+    let name = named.name;
+    if !named.selection.faces.is_empty() {
+        return Err(in_op(name)(TraceError::FacesPicked));
     }
-    let edges = picked_edges(job, op, prepared, bodies, false)?;
+    let edges = picked_edges(job, named, prepared, bodies, false)?;
     if edges.is_empty() {
-        return Err(in_op(op)(TraceError::NothingPicked));
+        return Err(in_op(name)(TraceError::NothingPicked));
     }
     Ok(join(&edges))
 }
@@ -423,7 +427,7 @@ pub(super) fn slot_paths(
     ramp_stepdown: f64,
     slots: &[Slot],
 ) -> Result<Paths, RunError> {
-    let op = work.op;
+    let name = work.name;
     let params = SlotParams {
         radius: work.tool.cutter_radius(),
         stepdown: work.resolved.passes.stepdown,
@@ -436,7 +440,7 @@ pub(super) fn slot_paths(
         repeat,
         tolerance: curve_tolerance(work.job),
     };
-    let (path, report) = slot(slots, &params).map_err(in_op(op))?;
+    let (path, report) = slot(slots, &params).map_err(in_op(name))?;
     Ok((path, report.passes, StrategyDetail::Slot(report)))
 }
 
@@ -461,7 +465,7 @@ pub(super) fn trace_paths(
     curves: &[Curve],
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let op = work.op;
+    let name = work.name;
     let leave = work.resolved.passes.stock_to_leave;
     let params = TraceParams {
         beside: asked.beside,
@@ -477,7 +481,7 @@ pub(super) fn trace_paths(
         feed: work.resolved.feeds.feed,
         tolerance: curve_tolerance(work.job),
     };
-    let (path, report) = trace(curves, &params).map_err(in_op(op))?;
+    let (path, report) = trace(curves, &params).map_err(in_op(name))?;
     if report.steep > 0 {
         warnings.push(format!(
             "{} stretch(es) steeper than the maximum angle left out",
@@ -501,20 +505,21 @@ pub(in crate::run) struct Chamfers {
 /// they do not join.
 pub(in crate::run) fn chamfers_picked(
     job: &Job,
-    op: &Operation,
+    named: Named<'_>,
     prepared: &Prepared,
     bodies: &Bodies<'_>,
 ) -> Result<Chamfers, RunError> {
-    let picked = picked_edge_ids(job, op, prepared, bodies, true)?;
+    let name = named.name;
+    let picked = picked_edge_ids(job, named, prepared, bodies, true)?;
     if picked.is_empty() {
-        return Err(in_op(op)(ChamferError::NothingPicked));
+        return Err(in_op(name)(ChamferError::NothingPicked));
     }
     let tol = curve_tolerance(job);
     let cutter = prepared.drop_cutter();
     let edges: Vec<Edge> = picked.iter().map(|(_, e)| e.clone()).collect();
     let mut found = Vec::new();
     for curve in join(&edges) {
-        let part_on_left = part_side(&curve, &cutter, tol).map_err(in_op(op))?;
+        let part_on_left = part_side(&curve, &cutter, tol).map_err(in_op(name))?;
         found.push(ChamferEdge {
             curve,
             part_on_left,
@@ -523,7 +528,7 @@ pub(in crate::run) fn chamfers_picked(
     // The faces the chamfered edges join, by model and copy.
     let mut joined: Vec<OnCopy> = Vec::new();
     for ((model, copy, e), _) in &picked {
-        let body = copies_of(op, bodies, model)?.body;
+        let body = copies_of(name, bodies, model)?.body;
         for &f in body
             .topology()
             .edge(*e)
@@ -600,10 +605,11 @@ fn face_top(body: &Model, f: u32, frame: &Frame, stand: &Stand) -> Option<f64> {
 /// their islands ([`engrave::shapes`]).
 pub(in crate::run) fn engravings_picked(
     job: &Job,
-    op: &Operation,
+    named: Named<'_>,
     prepared: &Prepared,
     bodies: &Bodies<'_>,
 ) -> Result<Vec<Shape>, RunError> {
+    let name = named.name;
     let frame = &prepared.frame;
     let tol = curve_tolerance(job);
     let mut loops: Vec<(Curve, f64)> = Vec::new();
@@ -620,25 +626,25 @@ pub(in crate::run) fn engravings_picked(
     };
     // Each pick found once, on its model's body.
     let mut faces: Vec<(&str, Copies<'_>, u32)> = Vec::new();
-    for pick in &op.selection.faces {
-        let copies = copies_of(op, bodies, &pick.model)?;
+    for pick in &named.selection.faces {
+        let copies = copies_of(name, bodies, &pick.model)?;
         let face = find_face(
             copies.body,
             pick,
             features::tolerance(job.tolerance, copies.body),
         )
-        .map_err(in_op(op))?;
+        .map_err(in_op(name))?;
         faces.push((&pick.model, copies, face.index));
     }
     let mut picked_edges: Vec<(&str, Copies<'_>, u32)> = Vec::new();
-    for pick in &op.selection.edges {
-        let copies = copies_of(op, bodies, &pick.model)?;
+    for pick in &named.selection.edges {
+        let copies = copies_of(name, bodies, &pick.model)?;
         let edge = find_edge(
             copies.body,
             pick,
             features::tolerance(job.tolerance, copies.body),
         )
-        .map_err(in_op(op))?;
+        .map_err(in_op(name))?;
         picked_edges.push((&pick.model, copies, edge.index));
     }
     let most = most_copies(faces.iter().chain(&picked_edges).map(|(_, c, _)| c));
@@ -676,7 +682,7 @@ pub(in crate::run) fn engravings_picked(
             loops.push((c, top));
         }
     }
-    engrave::shapes(&loops, tol).map_err(in_op(op))
+    engrave::shapes(&loops, tol).map_err(in_op(name))
 }
 
 /// What an engraving asks, beyond its operation's passes.
@@ -693,7 +699,7 @@ pub(super) fn engrave_paths(
     shapes: &[Shape],
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let op = work.op;
+    let name = work.name;
     let cone = cone_of(
         work,
         "an engraving cuts with a cone: use a V-bit or chamfer mill",
@@ -712,11 +718,11 @@ pub(super) fn engrave_paths(
     // As resolved: as given, or 0.95 of how deep the flank reaches. None only
     // for a tool that is no cone, turned away above.
     params.depth = asked.depth.ok_or_else(|| {
-        in_op(op)(crate::strategy::StrategyError::Fault(
+        in_op(name)(crate::strategy::StrategyError::Fault(
             "an engraving's depth resolved for a tool that is no cone".into(),
         ))
     })?;
-    let (path, mut report) = engrave::engrave(shapes, &params).map_err(in_op(op))?;
+    let (path, mut report) = engrave::engrave(shapes, &params).map_err(in_op(name))?;
     // Where the V would go below what the part lets it: a shape sunk less deep
     // than the V goes, or a face with nothing sunk into it. The run's check
     // finds it as a gouge; here it is said why.
@@ -787,7 +793,7 @@ pub(super) fn chamfer_paths(
     chamfers: &Chamfers,
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let op = work.op;
+    let name = work.name;
     let cone = cone_of(
         work,
         "a 2D chamfer cuts with a cone: use a chamfer mill or V-bit",
@@ -830,7 +836,7 @@ pub(super) fn chamfer_paths(
             .is_some()
             .then_some(&lift as &(dyn Fn(DVec2) -> Option<f64> + Sync)),
     };
-    let (path, report) = chamfer(&chamfers.edges, &params).map_err(in_op(op))?;
+    let (path, report) = chamfer(&chamfers.edges, &params).map_err(in_op(name))?;
     if report.lifted > 0 {
         warnings.push(format!(
             "the tool was lifted on {} stretch(es) to keep the chamfer clearance off the \

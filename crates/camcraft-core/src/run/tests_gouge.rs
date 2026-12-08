@@ -163,7 +163,9 @@ fn cut_by_hand(block: Block, (part, top): (TriMesh, f64), path: Toolpath) -> Che
     let _one = (block == Block::Sheet).then(|| SHEET.lock().unwrap_or_else(|e| e.into_inner()));
     let job = job(block, top);
     let op = &job.setups[0].operations[0];
-    let mut made = not_made(op, job.tool_for(op), Made::Kept);
+    let spec = job.tool_for(op);
+    let resolved = spec.map(|t| op.resolve(t, &job, None));
+    let mut made = not_made(op, (resolved.as_ref(), spec), Made::Kept);
     made.path = Arc::new(path);
     let kept = Plan::Keep(Box::new(Kept {
         result: made,
@@ -448,7 +450,9 @@ fn a_cut_into_a_through_holes_wall_is_a_gouge() {
         path.push(m).unwrap();
     }
     let op = &job.setups[0].operations[0];
-    let mut made = not_made(op, job.tool_for(op), Made::Kept);
+    let spec = job.tool_for(op);
+    let resolved = spec.map(|t| op.resolve(t, &job, None));
+    let mut made = not_made(op, (resolved.as_ref(), spec), Made::Kept);
     made.path = Arc::new(path);
     let kept = Plan::Keep(Box::new(Kept {
         result: made,

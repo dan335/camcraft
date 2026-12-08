@@ -269,10 +269,11 @@ Roughly in the order they matter:
    setting left out stands for when it is worked out from the tool, the
    strategy or another setting is now worked out in one place,
    `Operation::resolve`, recorded for each strategy and held as each
-   format's defaults are, and the run reads it. Next: the raw operation
-   taken out of the run, the session and the app reading what it resolves
-   to in place of their own copies of the rules, then one declared entry a
-   setting that the panel, the help and the docs are made or checked from.
+   format's defaults are; the run, the session's checks and the app's
+   operation panels read it, in place of their own copies of the rules, and
+   the run's steps are given nothing else of an operation's settings. Next:
+   one declared entry a setting that the panel, the help and the docs are
+   made or checked from.
 17. **One tool, described once**
    ([decision 0087](docs/decisions/0087-one-tool-described-once.md)): a
    tool as one convex profile of lines and arcs, today's four forms kept bit

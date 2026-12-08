@@ -13,7 +13,7 @@ pub(super) fn parallel_paths(
     limit: Option<&Region>,
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let (job, op) = (work.job, work.op);
+    let (job, name) = (work.job, work.name);
     let (sweep_lo, sweep_hi) = work.sweep();
     let (_, slope_to) = work.slopes();
     let band = steep_band_of(work, limit, slope_to)?;
@@ -23,7 +23,7 @@ pub(super) fn parallel_paths(
                 .cloned()
                 .unwrap_or_else(|| Region::rectangle(sweep_lo, sweep_hi))
                 .difference(band)
-                .map_err(in_op(op))?,
+                .map_err(in_op(name))?,
         ),
         None => limit.cloned(),
     };
@@ -39,7 +39,7 @@ pub(super) fn parallel_paths(
     };
     let (mut path, mut report) =
         parallel_finish_within(&work.seat()?, sweep_lo, sweep_hi, kept.as_ref(), &params)
-            .map_err(in_op(op))?;
+            .map_err(in_op(name))?;
     report.walls = with_walls(work, limit, band.as_ref(), slope_to, &mut path)?;
     report.passes += report.walls;
     sampling_warnings(&report, warnings);
@@ -79,7 +79,7 @@ fn steep_band_of(
         &work.watch.part(0.0, BAND_SHARE),
     )
     .map(Some)
-    .map_err(in_op(work.op))
+    .map_err(in_op(work.name))
 }
 
 /// Rings round the walls of `band` ([`steep_walls`]) after `path`, up to
@@ -95,7 +95,7 @@ fn with_walls(
         return Ok(0);
     };
     let (walls, rings) = steep_walls(work, limit, band, (CutDirection::Climb, slope_to))?;
-    path.append_path(&walls).map_err(in_op(work.op))?;
+    path.append_path(&walls).map_err(in_op(work.name))?;
     Ok(rings)
 }
 
@@ -124,14 +124,14 @@ pub(super) fn finish_area(
     limit: Option<&Region>,
     contact: bool,
 ) -> Result<Region, RunError> {
-    let op = work.op;
+    let name = work.name;
     let (sweep_lo, sweep_hi) = work.sweep();
     let mut area = Region::rectangle(sweep_lo, sweep_hi);
     if contact {
-        area = area.intersection(&work.contact()?).map_err(in_op(op))?;
+        area = area.intersection(&work.contact()?).map_err(in_op(name))?;
     }
     if let Some(l) = limit {
-        area = area.intersection(l).map_err(in_op(op))?;
+        area = area.intersection(l).map_err(in_op(name))?;
     }
     Ok(area)
 }
@@ -144,17 +144,17 @@ pub(super) fn scallop_paths(
     limit: Option<&Region>,
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let (job, op) = (work.job, work.op);
+    let (job, name) = (work.job, work.name);
     // Up to a tolerance past where the tool leaves the part: its field finds
     // that line itself.
-    let shadow = work.prepared.shadow().map_err(in_op(op))?;
+    let shadow = work.prepared.shadow().map_err(in_op(name))?;
     let past = work
         .surfaces
         .past_contact(shadow, work.tool, job.tolerance)
-        .map_err(in_op(op))?;
+        .map_err(in_op(name))?;
     let area = finish_area(work, limit, false)?
         .intersection(&past)
-        .map_err(in_op(op))?;
+        .map_err(in_op(name))?;
     let (slope_from, slope_to) = work.slopes();
     let (_, bottom) = work.resolved.heights.levels_3d(work.heights);
     let params = ScallopParams {
@@ -180,7 +180,7 @@ pub(super) fn scallop_paths(
     // surface the field runs over goes on down the flank beside the part to
     // the Bottom, where it is cut, so its rings go on down there too.
     let seat = work.seat()?;
-    let (path, report) = scallop_finish(&seat, &area, &params).map_err(in_op(op))?;
+    let (path, report) = scallop_finish(&seat, &area, &params).map_err(in_op(name))?;
     if report.passes == 0 {
         warnings.push("found nothing to finish: nothing within the boundary and slopes".into());
     }
@@ -205,17 +205,17 @@ pub(super) fn spiral_3d_paths(
     limit: Option<&Region>,
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let (job, op) = (work.job, work.op);
+    let (job, name) = (work.job, work.name);
     // Up to a tolerance past where the tool leaves the part, as Scallop's:
     // the surface's own edge, cut at the Bottom, is found exactly.
-    let shadow = work.prepared.shadow().map_err(in_op(op))?;
+    let shadow = work.prepared.shadow().map_err(in_op(name))?;
     let past = work
         .surfaces
         .past_contact(shadow, work.tool, job.tolerance)
-        .map_err(in_op(op))?;
+        .map_err(in_op(name))?;
     let area = finish_area(work, limit, false)?
         .intersection(&past)
-        .map_err(in_op(op))?;
+        .map_err(in_op(name))?;
     let r = work.resolved;
     let (_, bottom) = r.heights.levels_3d(work.heights);
     let params = Spiral3dParams {
@@ -232,7 +232,7 @@ pub(super) fn spiral_3d_paths(
         ..Default::default()
     };
     let seat = work.seat()?;
-    let (path, report) = spiral_3d_finish(&seat, &area, &params).map_err(in_op(op))?;
+    let (path, report) = spiral_3d_finish(&seat, &area, &params).map_err(in_op(name))?;
     if report.passes == 0 {
         warnings.push("found nothing to finish: nothing within the boundary".into());
     }
@@ -256,7 +256,7 @@ pub(super) fn grain_paths(
     limit: Option<&Region>,
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let (job, op) = (work.job, work.op);
+    let (job, name) = (work.job, work.name);
     let Some(grain) = work.grain() else {
         let report = crate::strategy::grain_finish::GrainFinishReport {
             refused: Some(Refused::NoGrain),
@@ -266,14 +266,14 @@ pub(super) fn grain_paths(
     };
     // Up to a tolerance past where the tool leaves the part, as the 3D
     // spiral's, whose rings it cuts.
-    let shadow = work.prepared.shadow().map_err(in_op(op))?;
+    let shadow = work.prepared.shadow().map_err(in_op(name))?;
     let past = work
         .surfaces
         .past_contact(shadow, work.tool, job.tolerance)
-        .map_err(in_op(op))?;
+        .map_err(in_op(name))?;
     let area = finish_area(work, limit, false)?
         .intersection(&past)
-        .map_err(in_op(op))?;
+        .map_err(in_op(name))?;
     let r = work.resolved;
     let (_, bottom) = r.heights.levels_3d(work.heights);
     let params = GrainFinishParams {
@@ -291,7 +291,7 @@ pub(super) fn grain_paths(
         ..Default::default()
     };
     let seat = work.seat()?;
-    let (path, report) = grain_finish(&seat, &area, &params).map_err(in_op(op))?;
+    let (path, report) = grain_finish(&seat, &area, &params).map_err(in_op(name))?;
     if report.passes == 0 && report.refused.is_none() {
         warnings.push("found nothing to finish: nothing within the boundary".into());
     }
@@ -330,7 +330,7 @@ fn steep_walls(
     band: &Region,
     (direction, slope_to): (CutDirection, f64),
 ) -> Result<(Toolpath, u64), RunError> {
-    let (job, op) = (work.job, work.op);
+    let (job, name) = (work.job, work.name);
     let steep = PLUNGE_RATIO.atan();
     if slope_to <= steep {
         return Ok((Toolpath::new(), 0));
@@ -352,10 +352,10 @@ fn steep_walls(
     let edge = touched
         .offset(2.0 * job.tolerance, 0.1 * job.tolerance)
         .difference(&touched.offset(-2.0 * radius, job.tolerance))
-        .map_err(in_op(op))?;
+        .map_err(in_op(name))?;
     let area = finish_area(work, limit, false)?
-        .intersection(&overlap.union(&edge).map_err(in_op(op))?)
-        .map_err(in_op(op))?;
+        .intersection(&overlap.union(&edge).map_err(in_op(name))?)
+        .map_err(in_op(name))?;
     let (top, bottom) = work.resolved.heights.levels_3d(work.heights);
     let params = WaterlineParams {
         watch: work.watch.part(PASSES_SHARE, 1.0),
@@ -376,7 +376,8 @@ fn steep_walls(
         slope_to,
         ramp: None,
     };
-    let (path, report) = waterline(&mut reach, &work.seat()?, &area, &params).map_err(in_op(op))?;
+    let (path, report) =
+        waterline(&mut reach, &work.seat()?, &area, &params).map_err(in_op(name))?;
     Ok((path, report.passes))
 }
 
@@ -388,7 +389,7 @@ pub(super) fn contour_paths(
     limit: Option<&Region>,
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let (job, op) = (work.job, work.op);
+    let (job, name) = (work.job, work.name);
     // The region need only find the walls: every point of a pass is pulled onto
     // the part exactly. Coarser bands, ten tolerances or a quarter of the tool,
     // make it an order of magnitude cheaper, and miss only gaps narrower than
@@ -449,7 +450,7 @@ pub(super) fn contour_paths(
         &params,
         finishing.as_ref(),
     )
-    .map_err(in_op(op))?;
+    .map_err(in_op(name))?;
     if report.passes == 0 {
         warnings.push(
             "found nothing to finish: no wall within the boundary, heights and slopes".into(),
@@ -469,7 +470,7 @@ pub(super) fn ramp_paths(
     limit: Option<&Region>,
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let (job, op) = (work.job, work.op);
+    let (job, name) = (work.job, work.name);
     // Drawn at three tolerances, not contour finishing's ten: every point of
     // a ring is pulled onto the part either way, but which rings there are
     // says where a wall goes on down, and the coarser region closes gaps the
@@ -502,7 +503,7 @@ pub(super) fn ramp_paths(
         // steeper.
         ramp: work.resolved.linking.ramp_angle.to_radians(),
     };
-    let (path, report) = ramp(&mut reach, &work.seat()?, &area, &params).map_err(in_op(op))?;
+    let (path, report) = ramp(&mut reach, &work.seat()?, &area, &params).map_err(in_op(name))?;
     if report.passes == 0 {
         warnings.push(
             "found nothing to finish: no wall within the boundary, heights and slopes".into(),
@@ -531,7 +532,7 @@ pub(super) fn pencil_paths(
     limit: Option<&Region>,
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let (job, op) = (work.job, work.op);
+    let (job, name) = (work.job, work.name);
     let area = finish_area(work, limit, true)?;
     // The lines are found for the tool grown all round by the overthickness,
     // on top of its stock to leave, and cut with the tool as it cuts.
@@ -556,7 +557,7 @@ pub(super) fn pencil_paths(
         max_cut_step: work.resolved.passes.max_cut_step,
         ..Default::default()
     };
-    let (path, report) = pencil(&work.seat()?, &finder, &area, &params).map_err(in_op(op))?;
+    let (path, report) = pencil(&work.seat()?, &finder, &area, &params).map_err(in_op(name))?;
     if report.passes == 0 {
         warnings.push(
             "found nothing to finish: the tool touches the part in two places nowhere \
@@ -576,7 +577,7 @@ pub(super) fn flat_paths(
     limit: Option<&Region>,
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let (job, op) = (work.job, work.op);
+    let (job, name) = (work.job, work.name);
     let mut reach = work.round_fixtures(work.reach(job.tolerance)?)?;
     let area = finish_area(work, limit, false)?;
     let (top, bottom) = work.resolved.heights.levels_3d(work.heights);
@@ -595,7 +596,7 @@ pub(super) fn flat_paths(
         order,
         min_ring_length: 2.0 * job.tolerance,
     };
-    let (path, report) = flat_finish(&mut reach, &area, &params).map_err(in_op(op))?;
+    let (path, report) = flat_finish(&mut reach, &area, &params).map_err(in_op(name))?;
     if report.passes == 0 {
         warnings.push(if report.flats == 0 {
             "found nothing to finish: the part has no flat face it machines between the \
@@ -656,7 +657,7 @@ pub(super) fn project_paths(
     (limit, curves): (Option<&Region>, &[Picked]),
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let op = work.op;
+    let name = work.name;
     let area = finish_area(work, limit, true)?;
     let params = ProjectCurvesParams {
         drop: ProjectParams {
@@ -670,7 +671,7 @@ pub(super) fn project_paths(
         way: direction,
     };
     let (path, report) =
-        project_curves(&work.seat()?, &area, curves, &params).map_err(in_op(op))?;
+        project_curves(&work.seat()?, &area, curves, &params).map_err(in_op(name))?;
     if report.passes == 0 {
         warnings.push(
             "found nothing to finish: no picked curve passes over the part within the boundary \
@@ -693,13 +694,14 @@ pub(super) fn morph_paths(
     (limit, curves): (Option<&Region>, &[Picked]),
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let op = work.op;
+    let name = work.name;
     let area = finish_area(work, limit, true)?;
     let params = MorphCurvesParams {
         drop: project_params(work),
         way: direction,
     };
-    let (path, report) = morph_curves(&work.seat()?, &area, curves, &params).map_err(in_op(op))?;
+    let (path, report) =
+        morph_curves(&work.seat()?, &area, curves, &params).map_err(in_op(name))?;
     if report.cut.passes == 0 {
         warnings.push(
             "found nothing to finish: no pass between the picked curves passes over the part \
@@ -720,11 +722,11 @@ pub(super) fn projected(
     curves: &[Curve],
     warnings: &mut Vec<String>,
 ) -> Result<(Toolpath, ProjectReport), RunError> {
-    let op = work.op;
+    let name = work.name;
     let (_, slope_to) = work.slopes();
     let band = steep_band_of(work, limit, slope_to)?;
     let kept = match &band {
-        Some(band) => area.difference(band).map_err(in_op(op))?,
+        Some(band) => area.difference(band).map_err(in_op(name))?,
         None => area.clone(),
     };
     let params = ProjectParams {
@@ -732,7 +734,7 @@ pub(super) fn projected(
         ..project_params(work)
     };
     let (mut path, mut report) =
-        project(&work.seat()?, &kept, curves, &params).map_err(in_op(op))?;
+        project(&work.seat()?, &kept, curves, &params).map_err(in_op(name))?;
     report.walls = with_walls(work, limit, band.as_ref(), slope_to, &mut path)?;
     report.passes += report.walls;
     if report.passes == 0 {
@@ -751,7 +753,7 @@ pub(super) fn spiral_paths(
     limit: Option<&Region>,
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let op = work.op;
+    let name = work.name;
     let area = finish_area(work, limit, true)?;
     let curves = match centred(&area, circle) {
         Some(on) => {
@@ -763,7 +765,7 @@ pub(super) fn spiral_paths(
                 outward,
                 ccw,
             )
-            .map_err(in_op(op))?
+            .map_err(in_op(name))?
         }
         None => Vec::new(),
     };
@@ -780,7 +782,7 @@ pub(super) fn radial_paths(
     limit: Option<&Region>,
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let op = work.op;
+    let name = work.name;
     let area = finish_area(work, limit, true)?;
     let curves = match centred(&area, circle) {
         Some(on) => radial(
@@ -789,7 +791,7 @@ pub(super) fn radial_paths(
             (angle_from.to_radians(), angle_to.to_radians()),
             direction,
         )
-        .map_err(in_op(op))?,
+        .map_err(in_op(name))?,
         None => Vec::new(),
     };
     let (path, report) = projected(work, (&area, limit), &curves, warnings)?;
@@ -805,7 +807,7 @@ pub(super) fn morphed_spiral_paths(
     limit: Option<&Region>,
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let op = work.op;
+    let name = work.name;
     let area = finish_area(work, limit, true)?;
     let (outward, ccw) = work.turning(order);
     let params = MorphParams {
@@ -818,7 +820,7 @@ pub(super) fn morphed_spiral_paths(
         ccw,
         ..Default::default()
     };
-    let (curves, pattern) = morphed_spiral(&area, &params).map_err(in_op(op))?;
+    let (curves, pattern) = morphed_spiral(&area, &params).map_err(in_op(name))?;
     if pattern.uneven() {
         warnings.push(format!(
             "the laps are up to {:.3} mm apart, more than the stepover: the boundary \

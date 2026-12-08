@@ -2,10 +2,11 @@
 //! them.
 
 use camcraft_core::job::{
-    Entry, HelixSize, Leads, Operation, Reach, Retraction, StrategySpec, Uses,
+    Entry, LEAD_SIZE, LeadSizes, Leads, Operation, Own, RAMP_FEED, Reach, Resolved, Retraction,
+    SLOT_RAMP_STEPDOWN, StrategySpec,
 };
 
-use super::{across, left_out};
+use super::left_out;
 
 use crate::ui::defaults::Defaults;
 use eframe::egui;
@@ -15,15 +16,14 @@ use crate::ui::measure::Measure;
 use crate::ui::widgets::{self, form};
 
 /// How the operation moves between cuts. A value left out is the strategy's own,
-/// and says what that comes to for the tool chosen, whose corners
-/// are of radius `corner`.
+/// and says what that comes to for the tool chosen, `diameter` across, as
+/// the run would use it, `r`.
 pub(super) fn linking(
     ui: &mut egui::Ui,
     m: Measure,
-    op: &mut Operation,
+    (op, r): (&mut Operation, &Resolved),
     d: &mut Defaults<Operation>,
     diameter: Option<f64>,
-    corner: f64,
 ) {
     let uses = op.strategy.uses();
     form(ui, "linking", |ui| {
@@ -47,25 +47,18 @@ pub(super) fn linking(
         d.row(ui, &link::SAFE_DISTANCE, "linking.safe_distance", |ui| {
             m.length_field(ui, &mut op.linking.safe_distance, 0.1, 1_000.0, "");
         });
-        stay_down(ui, d, m, op, uses, diameter);
+        stay_down(ui, d, m, (op, r), diameter);
         adaptive_stay_down(ui, d, m, &mut op.strategy);
-        lead_radius(ui, d, m, op, uses, diameter);
+        lead_radius(ui, d, m, (op, r), diameter);
         if uses.ramp {
-            ramp(ui, d, m, op, diameter);
+            ramp(ui, d, m, (op, r), diameter);
         }
-        entry(ui, d, m, op, uses, (diameter, corner));
-        leads(ui, d, m, op, uses, diameter);
+        entry(ui, d, m, (op, r), diameter);
+        leads(ui, d, m, (op, r), diameter);
         if uses.reorder {
             reorder(ui, d, op);
         }
     });
-}
-
-/// Where a value is left out, the strategy's own for the tool, `part` of
-/// its diameter, or for a tool of a usual size before one is chosen: said as
-/// `what`.
-fn of_tool(m: Measure, diameter: Option<f64>, part: f64, what: &str) -> String {
-    left_out(m, diameter, part * across(diameter), what)
 }
 
 /// How far the tool may go between cuts without lifting: a trace's only when
@@ -74,31 +67,42 @@ fn stay_down(
     ui: &mut egui::Ui,
     d: &mut Defaults<Operation>,
     m: Measure,
-    op: &mut Operation,
-    uses: Uses,
+    (op, r): (&mut Operation, &Resolved),
     diameter: Option<f64>,
 ) {
+    let uses = r.uses;
     // A trace stays down only when it keeps the tool down.
     let mut kept_down = true;
+    // What it was resolved with, before this frame's click.
+    let mut as_resolved = true;
     if let StrategySpec::Trace { keep_tool_down, .. } = &mut op.strategy {
+        as_resolved = *keep_tool_down;
         d.row(ui, &link::KEEP_TOOL_DOWN, "keep_tool_down", |ui| {
             ui.checkbox(keep_tool_down, "between passes, where they are near");
         });
         kept_down = *keep_tool_down;
     }
+    if kept_down != as_resolved {
+        ui.ctx().request_repaint();
+    }
     if !uses.stay_down {
         return;
     }
-    // The strategy's own: a length, or a multiple of the tool.
-    let absent = match uses.reach {
-        Reach::Mm(mm) => format!("up to {}", m.length(f64::from(mm), 0)),
-        Reach::Tools(k) => of_tool(m, diameter, f64::from(k), &format!("up to {k} × the tool")),
+    // The strategy's own: a length, or a multiple of the tool, as the run
+    // would use it: none, always lifting, for a trace that does not keep the
+    // tool down, so its number is said only where it does.
+    let start = r.linking.stay_down;
+    let absent = match (uses.reach, uses.reach.words()) {
+        // A length, the same for every tool, said as it is whether the tool
+        // is kept down or not.
+        (Reach::Mm(mm), _) => format!("up to {}", m.length(f64::from(mm), 0)),
+        (Reach::Tools(_), words) => left_out(
+            m,
+            diameter.is_some() && kept_down && as_resolved,
+            start,
+            &words.unwrap_or_default(),
+        ),
     };
-    // What it comes to kept down, for a trace that is not yet.
-    let start = op
-        .linking
-        .stay_down
-        .unwrap_or_else(|| uses.reach.of(across(diameter)));
     widgets::dependent(ui, kept_down, |ui| {
         d.row(ui, &link::STAY_DOWN, "linking.stay_down", |ui| {
             widgets::optional(ui, &mut op.linking.stay_down, start, &absent, |ui, v| {
@@ -168,16 +172,19 @@ fn lead_radius(
     ui: &mut egui::Ui,
     d: &mut Defaults<Operation>,
     m: Measure,
-    op: &mut Operation,
-    uses: Uses,
+    (op, r): (&mut Operation, &Resolved),
     diameter: Option<f64>,
 ) {
+    let uses = r.uses;
     // A trace's vertical leads are each on or off, the radius the same.
     let mut leads_on = true;
+    // What it was resolved with, before this frame's click.
+    let mut as_resolved = true;
     if let StrategySpec::Trace {
         lead_in, lead_out, ..
     } = &mut op.strategy
     {
+        let was = (*lead_in, *lead_out);
         d.row(ui, &link::LEAD_IN, "lead_in", |ui| {
             ui.checkbox(lead_in, "down onto each pass along an arc");
         });
@@ -185,12 +192,23 @@ fn lead_radius(
             ui.checkbox(lead_out, "up off each pass along an arc");
         });
         leads_on = *lead_in || *lead_out;
+        as_resolved = was == (*lead_in, *lead_out);
+    }
+    if !as_resolved {
+        ui.ctx().request_repaint();
     }
     if !uses.lead_radius {
         return;
     }
-    let absent = of_tool(m, diameter, 0.1, "a tenth of the tool");
-    let start = op.lead_radius(across(diameter));
+    // The same in as out, as the run would use it: none for one turned off,
+    // so its number is said only where one is on.
+    let start = r.linking.lead_in.max(r.linking.lead_out);
+    let absent = left_out(
+        m,
+        diameter.is_some() && leads_on && as_resolved,
+        start,
+        LEAD_SIZE.words,
+    );
     widgets::dependent(ui, leads_on, |ui| {
         d.row(ui, &link::LEAD_RADIUS, "linking.lead_radius", |ui| {
             widgets::optional(ui, &mut op.linking.lead_radius, start, &absent, |ui, v| {
@@ -206,7 +224,7 @@ fn ramp(
     ui: &mut egui::Ui,
     d: &mut Defaults<Operation>,
     m: Measure,
-    op: &mut Operation,
+    (op, r): (&mut Operation, &Resolved),
     diameter: Option<f64>,
 ) {
     d.row(ui, &link::RAMP_ANGLE, "linking.ramp_angle", |ui| {
@@ -217,27 +235,47 @@ fn ramp(
                 .suffix("°"),
         );
     });
+    let start = r.feeds.ramp;
     let absent = format!(
-        "60% of cutting: {} {}",
-        m.feed_number(op.ramp_feed()),
+        "{}: {} {}",
+        RAMP_FEED.words,
+        m.feed_number(start),
         m.feed_unit()
     );
-    let start = op.ramp_feed();
     d.row(ui, &link::RAMP_FEED, "linking.ramp_feed", |ui| {
         widgets::optional(ui, &mut op.linking.ramp_feed, start, &absent, |ui, v| {
             m.feed_field(ui, v, 50_000.0);
         });
     });
-    let stepdown = op.stepdown();
     // A slot's ramp goes back and forth along it: its most is there
-    // and back, half of it each leg.
-    let slot = matches!(op.strategy, StrategySpec::Slot { .. });
-    let absent = match (stepdown, slot) {
-        (Some(d), _) => format!("the stepdown: {}", m.length(d, 2)),
-        (None, true) => of_tool(m, diameter, 0.1, "a tenth of the tool"),
-        (None, false) => of_tool(m, diameter, 1.0, "the tool's diameter"),
+    // and back, half of it each leg, by its own rule.
+    let (slot, start) = match r.own {
+        Own::Slot { ramp_stepdown, .. } => (true, ramp_stepdown),
+        _ => (false, r.linking.ramp_stepdown),
     };
-    let start = op.ramp_stepdown(across(diameter));
+    // The stepdown is the same whatever the tool, so it is said without
+    // one.
+    let shown = diameter.is_some() || r.passes.stepdown.is_some();
+    let mut absent = left_out(m, shown, start, op.ramp_stepdown_words());
+    // Adaptive clearing's slot down an area's middle goes by a rule of its
+    // own.
+    if let Own::Adaptive {
+        slot_clearing: true,
+        ..
+    }
+    | Own::Adaptive2d {
+        slot_clearing: true,
+        ..
+    } = r.own
+    {
+        let down_a_slot = left_out(
+            m,
+            diameter.is_some(),
+            r.linking.slot_ramp_stepdown,
+            SLOT_RAMP_STEPDOWN,
+        );
+        absent = format!("{absent}; {down_a_slot}");
+    }
     let topic = if slot {
         &link::MOST_PER_LEG
     } else {
@@ -266,16 +304,16 @@ fn ramp(
 }
 
 /// How it goes down into the material, for a strategy that offers a choice,
-/// and a helix's diameter. The tool's corners are of radius `corner`.
+/// and a helix's diameter.
 fn entry(
     ui: &mut egui::Ui,
     d: &mut Defaults<Operation>,
     m: Measure,
-    op: &mut Operation,
-    uses: Uses,
-    (diameter, corner): (Option<f64>, f64),
+    (op, r): (&mut Operation, &Resolved),
+    diameter: Option<f64>,
 ) {
-    let (Some(mut entry), Some(&first)) = (op.entry(), uses.entries.first()) else {
+    let uses = r.uses;
+    let (Some(mut entry), Some(&first)) = (r.linking.entry, uses.entries.first()) else {
         return;
     };
     d.row(ui, &link::ENTRY, "linking.entry", |ui| {
@@ -294,17 +332,9 @@ fn entry(
     // The strategy's own, the first it offers, is written only when
     // changed.
     op.linking.entry = (entry != first).then_some(entry);
-    let across = across(diameter);
     widgets::dependent(ui, entry == Entry::Helix, |ui| {
-        let absent = match (uses.helix, diameter) {
-            (HelixSize::Tool, _) => of_tool(m, diameter, 0.9, "0.9 × the tool"),
-            (HelixSize::Flat, Some(_)) => format!(
-                "0.95 × the tool less its corners: {}",
-                m.length(op.helix_diameter(across, corner), 2)
-            ),
-            (HelixSize::Flat, None) => "0.95 × the tool less its corners".to_string(),
-        };
-        let start = op.helix_diameter(across, corner);
+        let start = r.linking.helix_diameter;
+        let absent = left_out(m, diameter.is_some(), start, uses.helix.words());
         d.row(ui, &link::HELIX_DIAMETER, "linking.helix_diameter", |ui| {
             widgets::optional(
                 ui,
@@ -325,10 +355,10 @@ fn leads(
     ui: &mut egui::Ui,
     d: &mut Defaults<Operation>,
     m: Measure,
-    op: &mut Operation,
-    uses: Uses,
+    (op, r): (&mut Operation, &Resolved),
     diameter: Option<f64>,
 ) {
+    let uses = r.uses;
     // A pocket's leads take the tool onto its finishing passes and off.
     let pocket_leads = uses.finishing && op.passes.finishing.is_some();
     // A thread comes straight down its hole's centre and up from it: its
@@ -353,26 +383,46 @@ fn leads(
         (false, true) => op.linking.leads = None,
         _ => {}
     }
-    if let Some(l) = &mut op.linking.leads {
+    // What each size left out comes to, as the run would use it: none for
+    // leads just turned on, which the next frame has.
+    let sizes = r.linking.leads.or(match r.own {
+        Own::Pocket { leads, .. } => leads,
+        _ => None,
+    });
+    if op.linking.leads.is_some() && sizes.is_none() {
+        ui.ctx().request_repaint();
+    }
+    if let (Some(l), Some(sizes)) = (&mut op.linking.leads, sizes) {
         widgets::dependent(ui, true, |ui| {
-            // What each value left out comes to, as the engine has it.
-            let start = Leads::default().sizes(across(diameter)).straight;
-            let tenth = of_tool(m, diameter, 0.1, "a tenth of the tool");
             // A pocket's finishing passes are entered level, beside the
             // wall: their leads have no vertical arc, nor a thread's.
+            let LeadSizes {
+                radius,
+                straight,
+                vertical: upright,
+                ..
+            } = sizes;
             let vertical = (uses.leads && !threading).then_some((
                 &link::LEAD_VERTICAL,
                 "linking.leads.vertical",
                 &mut l.vertical,
+                upright,
             ));
-            for (topic, path, v) in vertical.into_iter().chain([
+            for (topic, path, v, start) in vertical.into_iter().chain([
                 (
                     &link::LEAD_STRAIGHT,
                     "linking.leads.straight",
                     &mut l.straight,
+                    straight,
                 ),
-                (&link::LEAD_ARC, "linking.leads.radius", &mut l.radius),
+                (
+                    &link::LEAD_ARC,
+                    "linking.leads.radius",
+                    &mut l.radius,
+                    radius,
+                ),
             ]) {
+                let tenth = left_out(m, diameter.is_some(), start, LEAD_SIZE.words);
                 d.row(ui, topic, path, |ui| {
                     widgets::optional(ui, v, start, &tenth, |ui, v| {
                         m.length_field(ui, v, 0.05, 1000.0, "");

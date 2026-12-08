@@ -5,7 +5,7 @@ use camcraft_sim::stock::StockError;
 
 use crate::cutter::allowance::AllowanceError;
 use crate::cutter::tool::ToolError;
-use crate::job::{JobError, Operation};
+use crate::job::JobError;
 use crate::path::linker::LinkError;
 use crate::path::toolpath::ToolpathError;
 use crate::setup::PrepareError;
@@ -339,7 +339,7 @@ impl OperationError for ToolpathError {
     }
 }
 
-/// Name `op` in whatever its work failed with, for `map_err`.
-pub(super) fn in_op<E: OperationError>(op: &Operation) -> impl Fn(E) -> RunError + '_ {
-    move |source| source.named(op.name.clone())
+/// Name operation `name` in whatever its work failed with, for `map_err`.
+pub(super) fn in_op<E: OperationError>(name: &str) -> impl Fn(E) -> RunError + '_ {
+    move |source| source.named(name.to_owned())
 }

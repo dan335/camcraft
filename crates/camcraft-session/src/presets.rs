@@ -60,7 +60,7 @@ use std::f64::consts::PI;
 
 use camcraft_core::cutter::cutting::{feed_for, rpm_for, surface_speed};
 use camcraft_core::job::{
-    DRILL_POINT, Job, Machine, Material, Preset, ToolKind, ToolMaterial, ToolSpec,
+    DRILL_POINT, Feeds, Job, Machine, Material, Preset, ToolKind, ToolMaterial, ToolSpec,
 };
 use camcraft_core::load::metal::{self, Metal, thinned};
 use camcraft_core::load::power::{
@@ -1006,18 +1006,18 @@ pub fn made_in(job: &Job, index: usize) -> (Option<Material>, ForMachine<'_>) {
     (material, machine)
 }
 
-/// What an operation's panel says of the preset operation `op` took, with
-/// `tool` in `material` on `machine`: which, and why. Of one worked out, it
-/// is worked out again for the tool, the stock and the machine as they are
-/// now, and where the operation's own spindle speed or feeds differ from
-/// that, it says so. None where it names none.
+/// What an operation's panel says of the preset an operation took, `name`,
+/// with `tool` in `material` on `machine`: which, and why. Of one worked
+/// out, it is worked out again for the tool, the stock and the machine as
+/// they are now, and where the spindle speed or feeds the operation resolves
+/// to, `feeds`, differ from that, it says so. None where it names none.
 pub fn took_line(
     tool: &ToolSpec,
-    op: &camcraft_core::job::Operation,
+    (name, feeds): (Option<&str>, &Feeds),
     material: Option<Material>,
     machine: ForMachine<'_>,
 ) -> Option<String> {
-    let name = op.preset.as_deref()?;
+    let name = name?;
     let Some(p) = tool.preset(name) else {
         if let Some(m) = material.filter(|m| m.kind.is_metal())
             && name == worked_name(&m)
@@ -1025,15 +1025,10 @@ pub fn took_line(
             return Some(match work_out(tool, m, machine) {
                 Ok(w) => {
                     let now = &w.preset;
-                    let speed = now
-                        .rpm
-                        .is_some_and(|r| r != op.passes.rpm.unwrap_or(tool.rpm));
-                    let feeds = [
-                        (now.feed, op.passes.feed),
-                        (now.plunge_feed, op.linking.plunge_feed),
-                    ]
-                    .into_iter()
-                    .any(|(now, own)| now.is_some_and(|f| (f - own).abs() > 0.01));
+                    let speed = now.rpm.is_some_and(|r| r != feeds.rpm);
+                    let feeds = [(now.feed, feeds.feed), (now.plunge_feed, feeds.plunge)]
+                        .into_iter()
+                        .any(|(now, own)| now.is_some_and(|f| (f - own).abs() > 0.01));
                     let differs = match (speed, feeds) {
                         (false, false) => "",
                         (true, false) => ", but the operation's own spindle speed differs",
