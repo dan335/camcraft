@@ -692,8 +692,7 @@ fn moved(path: &str, from: &Path, to: &Path) -> String {
 /// in or a file by where it is on the computer, as a machine of the machine
 /// library does, which the job's copy keeps as the library has it.
 fn moved_post(post: &str, from: &Path, to: &Path) -> String {
-    let builtin = camcraft_session::builtin_posts().any(|b| b.eq_ignore_ascii_case(post));
-    if builtin || post.is_empty() || Path::new(post).is_absolute() {
+    if camcraft_session::is_builtin_post(post) || post.is_empty() || Path::new(post).is_absolute() {
         post.to_string()
     } else {
         moved(post, from, to)

@@ -325,8 +325,7 @@ impl Document {
     /// from the job's folder.
     fn profile_path(&self, output: &NcProgram) -> Option<PathBuf> {
         let post = self.job.post_of(output).ok()?;
-        let builtin = camcraft_session::builtin_posts().any(|b| b.eq_ignore_ascii_case(post));
-        (!builtin).then(|| resolve(&self.dir(), post))
+        (!camcraft_session::is_builtin_post(post)).then(|| resolve(&self.dir(), post))
     }
 
     /// The machine profile files the NC programs post with that have not
