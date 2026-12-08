@@ -198,6 +198,10 @@ golden programs did not move.
   Gathering them is the work of one description a setting (item 11 of the
   list), and is left for it rather than recorded from a list kept by hand,
   which would miss the next rule as surely as the defaults would have.
+  (2026-12-08: built, [0085](0085-an-operation-resolved.md); `Resolved`
+  keeps the options that mean off, and holds the rules that need the part
+  by name. The list above lacked the drilling rules, the facing pass
+  extension and the linker's lead rules, which 0085 lists.)
 - **What an expression means is code.** An operation's expressions are in
   the file, so they are kept; the language they are written in, and the
   names they read, are not part of the record.

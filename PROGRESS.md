@@ -264,12 +264,15 @@ Roughly in the order they matter:
     cut's own faces added to the part as meant, so a cut below the middle of a
     wide chamfer is found too
     ([decision 0045](docs/decisions/0045-a-gouge-check-on-the-part-itself.md)).
-16. **The defaults worked out as a job runs, recorded**
-   ([decision 0047](docs/decisions/0047-a-saved-job-keeps-its-meaning.md)):
-   what a setting left out stands for when it is worked out from the tool,
-   the strategy or another setting (the ramp feed, leads a tenth of the
-   tool), gathered into one place and held as each format's other defaults are,
-   with one description of each setting.
+16. **One description of each setting**
+   ([decision 0085](docs/decisions/0085-an-operation-resolved.md)): what a
+   setting left out stands for when it is worked out from the tool, the
+   strategy or another setting is now worked out in one place,
+   `Operation::resolve`, recorded for each strategy and held as each
+   format's defaults are, and the run reads it. Next: the raw operation
+   taken out of the run, the session and the app reading what it resolves
+   to in place of their own copies of the rules, then one declared entry a
+   setting that the panel, the help and the docs are made or checked from.
 17. The work offset manager in the toolbar; tool libraries that carry holders;
    tapered ball mills.
 
