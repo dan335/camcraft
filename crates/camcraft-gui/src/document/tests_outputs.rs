@@ -192,6 +192,59 @@ fn files_for_each_tool_are_named_and_one_file_is_refused_without_a_tool_change()
     assert!(!blocked(&doc));
 }
 
+/// The numbers the machine of `doc`'s first NC program gives tools.
+fn numbers(doc: &mut Document) -> &mut std::collections::BTreeMap<String, u32> {
+    let machine = doc.job.outputs[0].machine.clone();
+    &mut doc.job.machines.get_mut(&machine).unwrap().tool_numbers
+}
+
+/// The numbers an NC program's machine gives tools: the files named for a
+/// tool take the machine's number; an edit of them is one undo, named for
+/// the machine and shown in its NC program; two tools of one number of the
+/// job's own that the machine numbers apart are no clash in the Tool tab;
+/// and saved, a machine keeps no number for a tool the job no longer uses.
+#[test]
+fn a_machines_tool_numbers_name_files_and_are_undone() {
+    let (mut doc, _) = quick_example();
+    doc.output_mut("masso").unwrap().files = camcraft_core::job::Files::PerTool;
+    doc.checkpoint();
+    let machine = doc.job.outputs[0].machine.clone();
+    numbers(&mut doc).insert("finish-6-ball".into(), 12);
+    assert_eq!(
+        doc.output_files("masso"),
+        ["top-01-T1.nc", "top-02-T12.nc"]
+    );
+    doc.checkpoint();
+    assert_eq!(
+        doc.undo_name().as_deref(),
+        Some(format!("tool numbers of machine {machine}").as_str())
+    );
+    doc.selection = Selection::Job;
+    doc.undo();
+    assert!(numbers(&mut doc).is_empty(), "undone");
+    assert_eq!(doc.selection, Selection::Output("masso".into()), "and shown");
+    doc.redo();
+
+    doc.job.tools.get_mut("finish-6-ball").unwrap().number = 1;
+    assert_eq!(doc.number_clash("rough-6-flat"), None, "numbered apart");
+    numbers(&mut doc).clear();
+    assert_eq!(
+        doc.number_clash("rough-6-flat").as_deref(),
+        Some("finish-6-ball")
+    );
+
+    let dir = std::env::temp_dir().join(format!("camcraft-doc-numbers-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    doc.job.tools.get_mut("finish-6-ball").unwrap().number = 2;
+    numbers(&mut doc).insert("finish-6-ball".into(), 12);
+    doc.job.setups[0].operations.pop();
+    doc.save_to(&dir.join("job.camcraft")).unwrap();
+    let saved = camcraft_session::read_job(&dir.join("job.camcraft")).unwrap();
+    assert!(saved.machines[&machine].tool_numbers.is_empty(), "the finish is gone");
+    saved.validate().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Where an NC program stands is worked out from the job as it is loaded,
 /// reading nothing: what the command line records, from the file, is current
 /// once the model is loaded, and not known before; the model file changed on

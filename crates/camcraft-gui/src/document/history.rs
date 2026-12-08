@@ -112,6 +112,27 @@ pub fn change(before: &Job, after: &Job) -> Change {
             }),
         });
     }
+    // The numbers a machine gives tools, edited in an NC program's panel: seen
+    // in the first NC program on the machine.
+    for (name, a) in &after.machines {
+        if before
+            .machines
+            .get(name)
+            .is_some_and(|b| b.tool_numbers != a.tool_numbers)
+        {
+            found.push(Change {
+                what: format!("tool numbers of machine {name}"),
+                at: after
+                    .outputs
+                    .iter()
+                    .find(|o| o.machine == *name)
+                    .map(|o| Place {
+                        selection: Selection::Output(o.name.clone()),
+                        setting: None,
+                    }),
+            });
+        }
+    }
     // Models and stocks edited in place, each by its setting: one worked out
     // from a formula is not what was edited.
     if found.is_empty() {

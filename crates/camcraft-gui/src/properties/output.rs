@@ -12,6 +12,9 @@
 //!   read-only; and where the machine stands against the library, with a
 //!   way to it there, or, for one not in it, a way to the library, where a
 //!   machine is made;
+//! - Tool numbers, where its machine is the job's: each tool it writes, with
+//!   its number on the machine, typed where the machine's changer keeps it
+//!   under another than its own, which is shown greyed where none is;
 //! - Files: the folder, one program for each setup, for each operation or
 //!   for each tool, the names of the files it writes, as posting names them,
 //!   and whether it posts by itself;
@@ -111,6 +114,21 @@ pub(super) fn show(
         .output(name)
         .and_then(|o| doc.job.post_of(o).ok())
         .map(str::to_string);
+    // Its machine, where the job has it, and each tool it writes: its own
+    // number, and the one the machine gives it where it gives one.
+    let numbering = doc.output(name).and_then(|o| {
+        let m = doc.job.machines.get(&o.machine)?;
+        let tools: Vec<(String, u32, Option<u32>)> = doc
+            .job
+            .tools_written_by(o)
+            .into_iter()
+            .map(|t| {
+                let own = doc.job.tools.get(t).map_or(0, |s| s.number);
+                (t.to_string(), own, m.tool_numbers.get(t).copied())
+            })
+            .collect();
+        Some((o.machine.clone(), tools))
+    });
     let written = doc.output_files(name);
     // The folder its programs are written into, where that is known: the
     // job is saved, or the folder is given in full.
@@ -154,6 +172,12 @@ pub(super) fn show(
         },
     );
     ui.add_space(theme::SPACE_3);
+
+    let mut renumbered: Vec<(String, Option<u32>)> = Vec::new();
+    if let Some((machine, tools)) = &numbering {
+        renumbered = tool_numbers(ui, machine, tools);
+        ui.add_space(theme::SPACE_3);
+    }
 
     widgets::topic_card(
         ui,
@@ -236,6 +260,16 @@ pub(super) fn show(
     for (setup, on) in ticks {
         doc.write_setup(name, &setup, on);
     }
+    if let Some((machine, _)) = &numbering
+        && let Some(m) = doc.job.machines.get_mut(machine)
+    {
+        for (tool, number) in renumbered {
+            match number {
+                Some(n) => m.tool_numbers.insert(tool, n),
+                None => m.tool_numbers.remove(&tool),
+            };
+        }
+    }
 
     // A machine of the library or the System ones is put into the job by
     // the app, which gives it an id to follow where it has none.
@@ -249,6 +283,88 @@ pub(super) fn show(
     };
     if let (Some(machine), Some(o)) = (machine, doc.output_mut(name)) {
         o.machine = machine;
+    }
+}
+
+/// The card of the numbers machine `machine` gives `tools`, each a tool the
+/// NC program writes with its own number and the machine's for it, where it
+/// gives one: a row a tool, its number typed, or left empty for its own,
+/// shown greyed. What was typed or emptied: each tool whose number on the
+/// machine is now another, with it, or none for its own.
+fn tool_numbers(
+    ui: &mut egui::Ui,
+    machine: &str,
+    tools: &[(String, u32, Option<u32>)],
+) -> Vec<(String, Option<u32>)> {
+    let mut out = Vec::new();
+    widgets::topic_card(
+        ui,
+        &topics::TOOL_NUMBERS,
+        |_| {},
+        |ui| {
+            if tools.is_empty() {
+                hint(ui, "It writes no tool yet.");
+                return;
+            }
+            form(ui, "output-tool-numbers", |ui| {
+                for (tool, own, given) in tools {
+                    let (now, reset) = widgets::setting_row(
+                        ui,
+                        tool,
+                        &topics::TOOL_NUMBERS,
+                        given.is_some(),
+                        |ui| number_field(ui, (machine, tool), *own, *given),
+                    );
+                    let now = if reset { None } else { now };
+                    if now != *given {
+                        out.push((tool.clone(), now));
+                    }
+                }
+            });
+        },
+    );
+    out
+}
+
+/// The number machine `machine` gives tool `tool`, `given`, typed: left
+/// empty, none, and the tool's own, `own`, shown greyed; one that is not a
+/// whole number from 1 is kept in the field, said so, and not taken. The
+/// number as it now stands.
+fn number_field(
+    ui: &mut egui::Ui,
+    (machine, tool): (&str, &str),
+    own: u32,
+    given: Option<u32>,
+) -> Option<u32> {
+    let id = egui::Id::new(("output-tool-number", machine, tool));
+    let mut text = ui
+        .data(|d| d.get_temp::<String>(id))
+        .unwrap_or_else(|| given.map(|n| n.to_string()).unwrap_or_default());
+    ui.label(widgets::hint_text("T"));
+    let r = ui
+        .add(
+            egui::TextEdit::singleline(&mut text)
+                .hint_text(own.to_string())
+                .desired_width(48.0),
+        )
+        .help(&topics::TOOL_NUMBERS);
+    let typed = text.trim();
+    match typed.parse::<u32>() {
+        _ if typed.is_empty() => {
+            ui.data_mut(|d| d.remove::<String>(id));
+            None
+        }
+        Ok(n) if n > 0 => {
+            ui.data_mut(|d| d.remove::<String>(id));
+            Some(n)
+        }
+        _ => {
+            if r.has_focus() || r.lost_focus() {
+                ui.data_mut(|d| d.insert_temp(id, text.clone()));
+            }
+            ui.label(widgets::error_text("a whole number, 1 or more"));
+            given
+        }
     }
 }
 

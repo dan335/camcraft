@@ -8,6 +8,8 @@ topics! {
         "The machine its setups are cut on, from the job, your machine library or the System ones; the job follows the library's. Edit it there.";
     POST_PROCESSOR: "Post processor",
         "The controller its programs are written for. It is the machine's: change it on the machine, in the machine library.";
+    TOOL_NUMBERS: "Tool numbers",
+        "Each tool's number in this machine's changer, for every NC program on it. Left empty, the tool's own number.";
     FILES_CARD: "Files",
         "What Post writes, and where: the folder, one file for each setup, each operation or each tool, and the names they get.";
     FOLDER: "Folder",
