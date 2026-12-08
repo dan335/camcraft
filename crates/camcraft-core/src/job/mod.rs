@@ -217,7 +217,7 @@ pub use tool::{
     Coating, Coolant, DRILL_POINT, Holder, HolderSegment, Preset, SpindleDirection, THREAD_PROFILE,
     ToolFieldError, ToolKind, ToolMaterial, ToolSpec, free_preset_name,
 };
-pub use uses::{Curves, Depths, HelixSize, Holes, Leave, Links, Reach, Uses};
+pub use uses::{Curves, Depths, HelixSize, Holes, KeepsClear, Leave, Links, Reach, Uses};
 
 /// The job file format this build writes. It reads every one before it too,
 /// each as this one ([`migrate`]).

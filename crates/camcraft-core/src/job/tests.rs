@@ -1220,6 +1220,84 @@ fn roughing_leaves_stock_to_start_and_none_is_not_written() {
     assert_eq!(again, j);
 }
 
+/// Every strategy says how it keeps clear of a setup's fixtures, as decision
+/// 0080 has it: the clearings planned round them, each feature whole or not
+/// at all, a 2D chamfer's round a hole whole and the rest of its edges
+/// trimmed, and every other trimmed. The match names every strategy, so a new
+/// one is not built until it is given an answer here.
+#[test]
+fn every_strategy_says_how_it_keeps_clear_of_fixtures() {
+    use crate::job::KeepsClear;
+    let stated = |s: &StrategySpec| match s {
+        StrategySpec::Adaptive { .. }
+        | StrategySpec::PocketClearing { .. }
+        | StrategySpec::Contour { .. }
+        | StrategySpec::Ramp { .. }
+        | StrategySpec::Flat { .. }
+        | StrategySpec::Pocket { .. }
+        | StrategySpec::Adaptive2d { .. } => KeepsClear::Planned,
+        StrategySpec::Drill { .. }
+        | StrategySpec::Bore { .. }
+        | StrategySpec::Circular { .. }
+        | StrategySpec::Thread { .. }
+        | StrategySpec::Slot { .. }
+        | StrategySpec::Engrave { .. } => KeepsClear::Whole,
+        StrategySpec::Chamfer2d { .. } => KeepsClear::WholeRoundHoles,
+        StrategySpec::Profile { .. }
+        | StrategySpec::Face { .. }
+        | StrategySpec::Trace { .. }
+        | StrategySpec::Parallel { .. }
+        | StrategySpec::Scallop { .. }
+        | StrategySpec::Spiral3d { .. }
+        | StrategySpec::GrainFinish { .. }
+        | StrategySpec::Pencil { .. }
+        | StrategySpec::Project { .. }
+        | StrategySpec::Morph { .. }
+        | StrategySpec::Spiral { .. }
+        | StrategySpec::Radial { .. }
+        | StrategySpec::MorphedSpiral { .. } => KeepsClear::Trimmed,
+    };
+    let names = [
+        "parallel",
+        "scallop",
+        "3d-spiral",
+        crate::job::GRAIN_FINISH,
+        "contour",
+        "ramp",
+        "pencil",
+        "project",
+        "morph",
+        "flat",
+        "spiral",
+        "radial",
+        "morphed-spiral",
+        "pocket-clearing",
+        "adaptive",
+        "profile",
+        "pocket",
+        "face",
+        "drill",
+        "bore",
+        "circular",
+        "slot",
+        "trace",
+        "chamfer-2d",
+        "engrave",
+        "adaptive-2d",
+        "thread",
+    ];
+    for name in names {
+        let spec = StrategySpec::named(name).unwrap_or_else(|| panic!("{name}"));
+        assert_eq!(spec.uses().fixtures, stated(&spec), "{name}");
+    }
+    // Each way: trimmed, whole, or both.
+    assert!(KeepsClear::Trimmed.trims() && !KeepsClear::Trimmed.whole_features());
+    assert!(!KeepsClear::Whole.trims() && KeepsClear::Whole.whole_features());
+    assert!(!KeepsClear::Planned.trims() && !KeepsClear::Planned.whole_features());
+    let chamfer = KeepsClear::WholeRoundHoles;
+    assert!(chamfer.trims() && chamfer.whole_features());
+}
+
 /// What each strategy uses of the settings every operation has.
 #[test]
 fn each_strategy_says_what_it_uses() {
