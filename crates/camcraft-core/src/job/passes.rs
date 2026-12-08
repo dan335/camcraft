@@ -178,7 +178,7 @@ impl Finishing {
 
 /// A pocket's finishing passes, every value its own or its default for the
 /// tool.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct FinishingSizes {
     /// How many.
     pub passes: u32,
@@ -245,7 +245,7 @@ impl FeedOptimization {
 
 /// Feed optimisation, every value its own or its default for the tool and the
 /// cutting feed.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct FeedOptimizationSizes {
     /// The most a cut may turn without slowing, in degrees.
     pub max_directional_change: f64,
@@ -343,6 +343,13 @@ impl StockToLeave {
     }
 }
 
+/// What an operation's passes are held to in a job of `tolerance`, smoothed
+/// to `smoothing` where they are: smoothing strays from the passes by up to
+/// its tolerance, on top of the job's, so the total is the two together.
+pub fn total_tolerance(tolerance: f64, smoothing: Option<f64>) -> f64 {
+    tolerance + smoothing.unwrap_or(0.0)
+}
+
 impl Operation {
     /// Its finishing passes along the walls, sized for a tool `diameter`
     /// across, when they are asked for and its strategy has them.
@@ -379,6 +386,13 @@ impl Operation {
     pub fn smoothing(&self, tolerance: f64) -> Option<f64> {
         (self.passes.smoothing && self.strategy.uses().smoothing)
             .then(|| self.passes.smoothing_tolerance.unwrap_or(tolerance))
+    }
+
+    /// What its passes are held to in a job of `tolerance`: the job's
+    /// tolerance, and its smoothing's on top where it is smoothed
+    /// ([`total_tolerance`]).
+    pub fn total_tolerance(&self, tolerance: f64) -> f64 {
+        total_tolerance(tolerance, self.smoothing(tolerance))
     }
 
     /// Its feed optimisation, sized for a tool of `radius`, when it is asked

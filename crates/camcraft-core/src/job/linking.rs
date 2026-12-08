@@ -228,7 +228,7 @@ impl Leads {
 }
 
 /// A profile's leads, sized for its tool.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct LeadSizes {
     /// The level arc's radius, in millimetres.
     pub radius: f64,

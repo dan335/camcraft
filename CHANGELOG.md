@@ -59,6 +59,18 @@ the same notes at more length.
   taken out or put in another order, or says none of them changed, in a later
   session too. A job posted before says only that the setup changed, as it
   did. No program changes.
+- **What a setting left out of a job file is worked out to is now worked
+  out in one place, and recorded.** A ramp feed of 60% of the cutting feed,
+  leads a tenth of the tool, a drill's peck of one diameter, a facing pass
+  run on by the tool's radius and every other such rule are gathered into
+  one function that resolves an operation with its tool, its job and its
+  machine, which the run now reads for the linker, its own steps and every
+  strategy. What it gives for each strategy, with a set of reference tools,
+  is kept in `crates/camcraft-core/job-resolved/` and held by a test, as the
+  defaults of each job format are, so a rule cannot change what job files
+  already written cut unnoticed
+  ([decision 0085](docs/decisions/0085-an-operation-resolved.md)). No
+  program changes.
 
 ## 0.19.1 — 2026-12-08
 

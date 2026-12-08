@@ -181,6 +181,11 @@ fn tagged_by<T: DeserializeOwned + Debug>(tag: &str) -> Vec<String> {
     }
 }
 
+/// Every strategy's name in a job file, in serde's order.
+pub(super) fn strategy_names() -> Vec<String> {
+    tagged_by::<StrategySpec>("strategy")
+}
+
 /// A probe for each variant of an enum tagged by `tag`, each `(variant,
 /// file)`; the test fails for a variant serde lists with no probe here, or
 /// a probe for one it does not.

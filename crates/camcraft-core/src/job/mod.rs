@@ -120,6 +120,7 @@ mod output;
 mod passes;
 mod pick;
 pub mod quantity;
+mod resolve;
 pub mod settings;
 mod setup;
 mod starts;
@@ -198,17 +199,20 @@ pub use model::{
     SheetPart, StockDef, StockSpec, Transform,
 };
 pub use operation::{
-    METAL_STOCK_TO_LEAVE, MadeFor, Operation, chamfer_reach, engrave_depth, engrave_flank,
-    full_width,
+    METAL_STOCK_TO_LEAVE, MadeFor, Operation, chamfer_reach, engrave_flank, full_width,
 };
 pub use output::{
     DEFAULT_WCS, Files, NcProgram, OutputSetup, PostedOperation, file_safe, is_file_name,
 };
 pub use passes::{
     FeedOptimization, FeedOptimizationSizes, Finishing, FinishingSizes, HolderClearance,
-    HolderMode, Passes, StockToLeave, TabShape, Tabs,
+    HolderMode, Passes, StockToLeave, TabShape, Tabs, total_tolerance,
 };
 pub use pick::{FeatureRef, PointRef, Snap};
+pub use resolve::{
+    BoreDown, Bound, Centre, Feeds, HeightsUsed, LinkingUsed, MachineSpeeds, Own, PassesUsed,
+    Pecks, Reaching, Resolved, Spot, ToolUsed, engrave_depth,
+};
 pub use setup::{Along, BoxOf, Origin, Setup};
 pub use strategy_spec::{
     Compensation, ContourOrder, CutDirection, FaceDirection, GRAIN_FINISH, GRAIN_FINISH_SHOWN,

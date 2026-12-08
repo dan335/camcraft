@@ -528,13 +528,6 @@ pub fn engrave_flank(tool: &ToolSpec) -> Option<f64> {
         .then(|| (tool.diameter - tool.tip_diameter) / 2.0 / half.tan())
 }
 
-/// How deep an engraving with `tool` goes when its depth is not given: 0.95
-/// of how deep its flank reaches, as a new engraving's bottom starts,
-/// `0.95*((tool_diameter-tool_tipDiameter)/2)*tan(90 - tool_taperAngle)`.
-pub fn engrave_depth(tool: &ToolSpec) -> Option<f64> {
-    engrave_flank(tool).map(|f| 0.95 * f)
-}
-
 /// How far out from a 2D chamfer's tool's axis the top of a chamfer `width`
 /// across reaches, its tip `tip_offset` below the chamfer, with `tool`'s cone:
 /// its tip's radius, what the tip offset moves it out, and the width. More

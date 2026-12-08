@@ -109,7 +109,7 @@ use crate::cutter::assembly::Assembly;
 use crate::cutter::surfaces::{Group, PartSurfaces};
 use crate::fixtures::Fixtures;
 use crate::job::{
-    Curves, HeightContext, Holes, Job, JobError, Machine, Operation, Setup, StrategySpec,
+    Curves, HeightContext, Holes, Job, JobError, Machine, Operation, Resolved, Setup, StrategySpec,
     SurfaceAction, ToolSpec,
 };
 use crate::load::plunges::PlungeWatch;
@@ -585,13 +585,15 @@ pub fn run_prepared_from(
 type Planning<'j> = Result<(Tooled<'j>, Planned), RunError>;
 
 /// What an operation is worked out and cut with, found once for it: its tool,
-/// as the job describes it and as it cuts, the part as its tool meets it, and
-/// what its heights resolve against.
+/// as the job describes it and as it cuts, the part as its tool meets it,
+/// what its heights resolve against, and every value its run uses
+/// ([`Operation::resolve`]).
 struct Tooled<'j> {
     spec: &'j ToolSpec,
     tool: EffectiveTool,
     surfaces: PartSurfaces<'j>,
     heights: HeightContext,
+    resolved: Resolved,
 }
 
 /// What a setup's operations share while it runs.
@@ -645,6 +647,7 @@ impl<'a> Shared<'a> {
             tool: &tooled.tool,
             surfaces: &tooled.surfaces,
             heights: &tooled.heights,
+            resolved: &tooled.resolved,
             prepared: self.prepared,
             bounds: self.bounds,
             blocks: self.blocks,
@@ -692,6 +695,7 @@ impl<'a> Shared<'a> {
             tool,
             surfaces,
             heights,
+            resolved,
         } = self.tooled(op, &picking)?;
         // A drilling operation's picked edges are its holes, and a 2D one's
         // outline is what it cuts round or clears, not a limit.
@@ -758,6 +762,7 @@ impl<'a> Shared<'a> {
             tool,
             surfaces,
             heights,
+            resolved,
         };
         let planned = plan_operation(&self.work(op, &tooled, before, watch), &target, stock)?;
         Ok((tooled, planned))
@@ -814,7 +819,8 @@ impl<'a> Shared<'a> {
     }
 
     /// What `op` is worked out and cut with: its tool, the part as it meets
-    /// it ([`part_surfaces`]), and its heights, resolved against its picks.
+    /// it ([`part_surfaces`]), its heights, resolved against its picks, and
+    /// every value its run uses, resolved for its tool on the machine.
     fn tooled(&self, op: &Operation, picking: &Picking<'_>) -> Result<Tooled<'a>, RunError> {
         let (spec, tool) = tool_of(self.job, op)?;
         let heights = heights_of(op, picking, self.heights)?;
@@ -823,6 +829,7 @@ impl<'a> Shared<'a> {
             tool,
             surfaces: part_surfaces(self.job, op, self.prepared, self.bodies)?,
             heights,
+            resolved: op.resolve(spec, self.job, self.machine),
         })
     }
 

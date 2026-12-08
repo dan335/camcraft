@@ -7,6 +7,7 @@ use super::clearing::level_leads;
 use super::curves::copies_of;
 use super::*;
 use crate::arrange::Stand;
+use crate::job::BoreDown;
 use crate::job::ThreadHand;
 use crate::setup::Copies;
 use crate::setup::features::{self, find_face};
@@ -27,25 +28,23 @@ pub(super) struct RoundAsked {
 
 /// How `work`'s passes round each wall are laid out.
 fn round_params(work: &Work<'_>, asked: RoundAsked) -> RoundParams {
-    let op = work.op;
-    let diameter = work.spec.diameter;
     RoundParams {
         radius: work.tool.cutter_radius(),
-        leave: op.stock_to_leave().radial,
+        leave: work.resolved.passes.stock_to_leave.radial,
         stepovers: asked.stepovers,
-        stepover: op.passes.stepover,
+        stepover: work.resolved.passes.stepover,
         // A bore has one finishing pass, at the cutting feed: its stepover is
         // all it is given.
-        finishing: op.finishing(diameter).map(|f| WallFinish {
+        finishing: work.resolved.passes.finishing.map(|f| WallFinish {
             passes: 1,
             stepover: f.stepover,
-            feed: op.passes.feed,
+            feed: work.resolved.feeds.feed,
             repeat: false,
         }),
         repeat: asked.repeat,
-        feed: op.passes.feed,
+        feed: work.resolved.feeds.feed,
         kept_on_right: work.kept_on_right(),
-        leads: op.leads(diameter).map(level_leads),
+        leads: work.resolved.linking.leads.map(level_leads),
         to_centre: asked.lead_to_center,
     }
 }
@@ -85,15 +84,15 @@ fn tell_dropped(dropped: u64, warnings: &mut Vec<String>) {
 /// or else `pitch`.
 pub(super) fn bore_paths(
     work: &Work<'_>,
-    (ramp_angle, pitch): (Option<f64>, f64),
+    down: BoreDown,
     asked: RoundAsked,
     walls: &[Round],
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
     let op = work.op;
-    let down = match ramp_angle {
-        Some(a) => Down::Angle(a.to_radians()),
-        None => Down::Pitch(pitch),
+    let down = match down {
+        BoreDown::Angle(a) => Down::Angle(a.to_radians()),
+        BoreDown::Pitch(pitch) => Down::Pitch(pitch),
     };
     let (path, report) = bore(walls, down, &round_params(work, asked)).map_err(in_op(op))?;
     tell(&report, warnings);
@@ -110,7 +109,7 @@ pub(super) fn circular_paths(
 ) -> Result<Paths, RunError> {
     let op = work.op;
     let levels = Levels {
-        stepdown: op.stepdown(),
+        stepdown: work.resolved.passes.stepdown,
         even,
     };
     let (path, report) = circular(walls, levels, &round_params(work, asked)).map_err(in_op(op))?;
@@ -140,7 +139,6 @@ pub(super) fn thread_paths(
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
     let op = work.op;
-    let diameter = work.spec.diameter;
     let p = ThreadParams {
         radius: work.tool.cutter_radius(),
         pitch: asked.pitch,
@@ -148,11 +146,11 @@ pub(super) fn thread_paths(
         right_hand: asked.hand == ThreadHand::Right,
         kept_on_right: work.kept_on_right(),
         stepovers: asked.stepovers,
-        stepover: op.passes.stepover,
-        leads: op.leads(diameter).map(level_leads),
+        stepover: work.resolved.passes.stepover,
+        leads: work.resolved.linking.leads.map(level_leads),
         helical: asked.helical,
         to_centre: asked.lead_to_center,
-        feed: op.passes.feed,
+        feed: work.resolved.feeds.feed,
     };
     let (path, mut report) = thread(walls, &p).map_err(in_op(op))?;
     // The floor under each hole's middle, where it has one, against the

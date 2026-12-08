@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Operation, Outline};
+use super::{HeightsUsed, Operation};
 
 /// Where the tool travels, and the levels it cuts between.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
@@ -165,7 +165,7 @@ impl Picks {
 
 impl HeightContext {
     /// How high `reference` is, with the picks at `picked`.
-    fn at(&self, reference: HeightRef, picked: f64) -> f64 {
+    pub(super) fn at(&self, reference: HeightRef, picked: f64) -> f64 {
         match reference {
             HeightRef::StockTop => self.stock_top,
             HeightRef::StockBottom => self.stock_bottom,
@@ -214,36 +214,14 @@ impl Operation {
     /// top, the stock's; without a bottom, the piece's lowest pick when the picks
     /// are the outline, or else the models' bottom.
     pub fn levels_2d(&self, ctx: &HeightContext, picks: Option<Picks>) -> (f64, f64) {
-        let own = HeightContext {
-            picked: picks.or(ctx.picked),
-            ..*ctx
-        };
-        let h = &self.heights;
-        let top = h.top.map_or(ctx.stock_top, |h| h.resolve_top(&own));
-        let bottom = match h.bottom {
-            Some(h) => h.resolve_bottom(&own),
-            None if self.outline == Outline::Selection => {
-                picks.map_or(ctx.model_bottom, |p| p.lowest)
-            }
-            None => ctx.model_bottom,
-        };
-        (top, bottom)
+        HeightsUsed::of(self).levels_2d(ctx, picks)
     }
 
     /// A 3D operation's top and bottom: its own, or where its strategy has them
     /// without ([`Uses::top`](super::Uses::top), [`Uses::bottom`](super::Uses::bottom));
     /// the models' where it has none.
     pub fn levels_3d(&self, ctx: &HeightContext) -> (f64, f64) {
-        let uses = self.strategy.uses();
-        let h = &self.heights;
-        let top = uses.top.map_or(ctx.model_top, |r| ctx.at(r, ctx.model_top));
-        let bottom = uses
-            .bottom
-            .map_or(ctx.model_bottom, |r| ctx.at(r, ctx.model_bottom));
-        (
-            h.top.map_or(top, |h| h.resolve_top(ctx)),
-            h.bottom.map_or(bottom, |h| h.resolve_bottom(ctx)),
-        )
+        HeightsUsed::of(self).levels_3d(ctx)
     }
 
     /// Whether its top or bottom can be measured from its picks: it has some,

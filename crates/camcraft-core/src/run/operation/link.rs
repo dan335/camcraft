@@ -3,123 +3,57 @@
 
 use super::*;
 use crate::cutter::keep_out::KeepOut;
-use crate::job::Uses;
 use crate::load::Reading;
 use crate::load::plunges::PlungeWatch;
 
-/// How `work`'s operation links: its own settings, with the strategy's defaults
-/// where it gives none.
+/// How `work`'s operation links, as it is resolved ([`Resolved::linking`]),
+/// arriving and leaving at `clearance_z`.
+///
+/// [`Resolved::linking`]: crate::job::Resolved::linking
 pub(super) fn link_params(work: &Work<'_>, clearance_z: f64) -> LinkParams {
-    let (op, linking) = (work.op, &work.op.linking);
-    let diameter = work.spec.diameter;
-    let uses = op.strategy.uses();
-    let (lead_radius, lead_out_radius) = vertical_leads(op, uses, diameter);
-    // A profile's ramp is its own path, a spiral down each ring
-    // (`planar_paths`): the linker only brings the tool onto its lead.
-    let profile = matches!(op.strategy, StrategySpec::Profile { .. });
-    let entry = match op.entry() {
-        Some(Entry::Helix) => EntryKind::Helix,
-        Some(Entry::Plunge) => EntryKind::Plunge,
-        Some(Entry::Ramp) if profile => EntryKind::Plunge,
-        Some(Entry::Ramp) | None => EntryKind::Ramp,
-    };
-    let corner = work.spec.corner_radius();
+    let r = work.resolved;
+    let linking = &r.linking;
     LinkParams {
-        retract_feed: linking.retract_feed,
-        plunge_feed: linking.plunge_feed,
+        retract_feed: r.feeds.retract,
+        plunge_feed: r.feeds.plunge,
         tool_radius: work.tool.cutter_radius(),
         safe_distance: linking.safe_distance,
-        stay_down: stay_down(op, uses.links, diameter),
-        lead_radius,
-        lead_out_radius,
-        ramp: ramp(op, uses),
-        entry,
-        helix_radius: op.helix_diameter(diameter, corner) / 2.0,
-        helix_min_radius: op.least_helix_diameter(diameter, corner) / 2.0,
-        // A pocket with no room for a helix ramps along its ring; a profile
-        // goes straight down beside its lead.
-        ramp_where_no_helix: !profile,
+        stay_down: match r.uses.links {
+            // Adaptive clearing stays down itself, at the level, only where
+            // it has cleared the way: a link it leaves is one to lift for.
+            Links::Own => StayDown::Never,
+            Links::OverPart => StayDown::OverPart {
+                max: linking.stay_down,
+            },
+            Links::Level => StayDown::Level {
+                max: linking.stay_down,
+            },
+        },
+        lead_radius: linking.lead_in,
+        lead_out_radius: Some(linking.lead_out),
+        // A ramp moves mostly sideways, so it goes nearer the cutting feed
+        // than a straight plunge's.
+        ramp: linking.linker_ramps.then(|| Ramp {
+            angle: linking.ramp_angle.to_radians(),
+            feed: r.feeds.ramp,
+        }),
+        entry: match linking.linker_entry {
+            Entry::Helix => EntryKind::Helix,
+            Entry::Plunge => EntryKind::Plunge,
+            Entry::Ramp => EntryKind::Ramp,
+        },
+        helix_radius: linking.helix_diameter / 2.0,
+        helix_min_radius: linking.least_helix_diameter / 2.0,
+        ramp_where_no_helix: linking.ramp_where_no_helix,
         // A helix climbs as the cut does.
-        helix_ccw: work.kept_on_right(),
-        ramp_stepdown: Some(op.ramp_stepdown(diameter)),
-        lead_in_material: op.leads(diameter).is_some(),
-        // A finish over the part leaves its passes, and comes onto them,
-        // along the part's normal. A trace follows its curve at the curve's
-        // own height, as a 2D operation does, and keeps the upright lead.
-        leads_off_the_part: uses.lead_radius && !matches!(op.strategy, StrategySpec::Trace { .. }),
-        max_cut_step: op.max_cut_step(),
+        helix_ccw: r.kept_on_right,
+        ramp_stepdown: Some(linking.ramp_stepdown),
+        lead_in_material: linking.leads.is_some(),
+        leads_off_the_part: linking.leads_off_the_part,
+        max_cut_step: r.passes.max_cut_step,
         tolerance: work.job.tolerance,
         end_z: Some(clearance_z),
         start_z: Some(clearance_z),
-    }
-}
-
-/// When `op`'s links stay down, as its strategy's passes are linked
-/// (`links`), with a tool `diameter` across.
-fn stay_down(op: &Operation, links: Links, diameter: f64) -> StayDown {
-    match links {
-        // Adaptive clearing stays down itself, at the level, only where it has
-        // cleared the way: a link it leaves is one to lift for.
-        Links::Own => StayDown::Never,
-        Links::OverPart => StayDown::OverPart {
-            max: op.stay_down(diameter),
-        },
-        Links::Level => StayDown::Level {
-            max: op.stay_down(diameter),
-        },
-    }
-}
-
-/// The ramp the linker goes down into a pass that starts in material along,
-/// where `op`'s strategy has one, as it `uses` its settings, and does not make
-/// it itself.
-fn ramp(op: &Operation, uses: Uses) -> Option<Ramp> {
-    // Adaptive clearing goes down its own helixes: a link it leaves is into
-    // what it has cleared, straight down. Contour's ramp is its own, down the
-    // wall between levels: its leads come down beside the wall, where the
-    // linker's test for material, under the tool's whole width, would see the
-    // wall's stock and go down a helix for nothing. A ramp's is its own, down
-    // each wall; a slot's too, back and forth along it.
-    let own = uses.links == Links::Own
-        || matches!(
-            op.strategy,
-            StrategySpec::Contour { .. } | StrategySpec::Ramp { .. } | StrategySpec::Slot { .. }
-        );
-    (uses.ramp && !own).then(|| Ramp {
-        angle: op.linking.ramp_angle.to_radians(),
-        // A ramp moves mostly sideways, so it goes nearer the cutting feed
-        // than a straight plunge's.
-        feed: op.ramp_feed(),
-    })
-}
-
-/// The radii of the vertical arcs `op`'s passes are entered and left along,
-/// as its strategy `uses` its settings, with a tool `diameter` across: the
-/// lead-in's, and the lead-out's where it is not the same.
-fn vertical_leads(op: &Operation, uses: Uses, diameter: f64) -> (f64, Option<f64>) {
-    // Adaptive clearing's links go straight down into what it has cleared. A
-    // profile's vertical lead is part of its leads; a finishing pass's is its
-    // own setting. A thread has none: it comes straight down its hole's centre
-    // onto its own leads, and goes straight up from it.
-    let radius = if uses.links == Links::Own {
-        0.0
-    } else if uses.lead_radius {
-        op.lead_radius(diameter)
-    } else if matches!(op.strategy, StrategySpec::Thread { .. }) {
-        0.0
-    } else {
-        op.leads(diameter).map_or(0.0, |l| l.vertical)
-    };
-    match op.strategy {
-        // A trace's vertical leads, in and out, are each on or off, the radius
-        // the same.
-        StrategySpec::Trace {
-            lead_in, lead_out, ..
-        } => (
-            if lead_in { radius } else { 0.0 },
-            Some(if lead_out { radius } else { 0.0 }),
-        ),
-        _ => (radius, None),
     }
 }
 

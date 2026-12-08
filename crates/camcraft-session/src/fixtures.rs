@@ -148,7 +148,7 @@ pub(crate) fn kept(
         Ok(tool) => tool,
         Err(why) => return cannot(why),
     };
-    let slack = job.tolerance + spec.smoothing(job.tolerance).unwrap_or(0.0);
+    let slack = spec.total_tolerance(job.tolerance);
     let held = match fixtures.held(&cutter, &assembly.body(0.0, 0.0), slack, slack) {
         Ok(held) => held,
         Err(e) => return cannot(e.to_string()),

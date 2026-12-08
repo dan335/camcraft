@@ -420,17 +420,17 @@ pub(in crate::run) fn curves_picked(
 pub(super) fn slot_paths(
     work: &Work<'_>,
     (backoff, ramp_clearance, repeat): (f64, f64, bool),
+    ramp_stepdown: f64,
     slots: &[Slot],
 ) -> Result<Paths, RunError> {
     let op = work.op;
-    let spec = work.spec;
     let params = SlotParams {
         radius: work.tool.cutter_radius(),
-        stepdown: op.stepdown(),
-        feed: op.passes.feed,
-        ramp_feed: op.ramp_feed(),
-        ramp_angle: op.linking.ramp_angle.to_radians(),
-        ramp_stepdown: op.ramp_stepdown_for(spec.diameter, spec.flute_length()),
+        stepdown: work.resolved.passes.stepdown,
+        feed: work.resolved.feeds.feed,
+        ramp_feed: work.resolved.feeds.ramp,
+        ramp_angle: work.resolved.linking.ramp_angle.to_radians(),
+        ramp_stepdown,
         ramp_clearance,
         backoff,
         repeat,
@@ -462,19 +462,19 @@ pub(super) fn trace_paths(
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
     let op = work.op;
-    let leave = op.stock_to_leave();
+    let leave = work.resolved.passes.stock_to_leave;
     let params = TraceParams {
         beside: asked.beside,
         offset: work.tool.cutter_radius() + leave.radial,
         raise: asked.axial_offset + leave.axial,
         extension: asked.pass_extension,
         max_angle: asked.max_angle.to_radians(),
-        levels: op.stepdown().map(|d| (d, asked.stepdowns)),
+        levels: work.resolved.passes.stepdown.map(|d| (d, asked.stepdowns)),
         by_depth: asked.by_depth,
         both_ways: asked.both_ways,
         repeat: asked.repeat,
         preserve_order: asked.preserve_order,
-        feed: op.passes.feed,
+        feed: work.resolved.feeds.feed,
         tolerance: curve_tolerance(work.job),
     };
     let (path, report) = trace(curves, &params).map_err(in_op(op))?;
@@ -705,12 +705,17 @@ pub(super) fn engrave_paths(
         radius: cone.max_radius(),
         depth: 0.0,
         sharp_corner: asked.sharp_corner_angle.to_radians(),
-        stepdown: op.stepdown(),
-        feed: op.passes.feed,
+        stepdown: work.resolved.passes.stepdown,
+        feed: work.resolved.feeds.feed,
         tolerance,
     };
-    // The default is 0.95 of how deep the flank reaches.
-    params.depth = asked.depth.unwrap_or(0.95 * params.flank());
+    // As resolved: as given, or 0.95 of how deep the flank reaches. None only
+    // for a tool that is no cone, turned away above.
+    params.depth = asked.depth.ok_or_else(|| {
+        in_op(op)(crate::strategy::StrategyError::Fault(
+            "an engraving's depth resolved for a tool that is no cone".into(),
+        ))
+    })?;
     let (path, mut report) = engrave::engrave(shapes, &params).map_err(in_op(op))?;
     // Where the V would go below what the part lets it: a shape sunk less deep
     // than the V goes, or a face with nothing sunk into it. The run's check
@@ -770,6 +775,9 @@ pub(super) struct ChamferAsked {
     pub(super) clearance: f64,
     pub(super) finishing_overlap: f64,
     pub(super) preserve_order: bool,
+    /// How far onto and off each pass its straight leads go
+    /// ([`Own::Chamfer2d`](crate::job::Own::Chamfer2d)).
+    pub(super) lead: f64,
 }
 
 /// `chamfers` chamfered, with `work`'s tool, which must be a cone.
@@ -813,10 +821,10 @@ pub(super) fn chamfer_paths(
         width: asked.width,
         tip_offset: asked.tip_offset,
         overlap: asked.finishing_overlap,
-        lead: 0.1 * work.spec.diameter,
+        lead: asked.lead,
         preserve_order: asked.preserve_order,
         kept_on_right: work.kept_on_right(),
-        feed: op.passes.feed,
+        feed: work.resolved.feeds.feed,
         tolerance,
         lift: grown
             .is_some()

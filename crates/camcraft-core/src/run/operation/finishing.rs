@@ -2,6 +2,7 @@
 //! tool may go.
 
 use super::*;
+use crate::job::{Centre, Reaching};
 
 /// Raster finishing, with the tool's centre kept to `limit` as well as the
 /// sweep, and off the steep ground, which rings round the walls finish
@@ -28,11 +29,11 @@ pub(super) fn parallel_paths(
     };
     let params = ParallelParams {
         angle: angle.to_radians(),
-        feed: op.passes.feed,
+        feed: work.resolved.feeds.feed,
         lay: LayParams {
-            seed: op.passes.stepover,
+            seed: work.resolved.passes.stepover,
             tolerance: job.tolerance,
-            max_cut_step: op.max_cut_step(),
+            max_cut_step: work.resolved.passes.max_cut_step,
         },
         watch: work.watch.part(BAND_SHARE, PASSES_SHARE),
     };
@@ -73,7 +74,7 @@ fn steep_band_of(
     steep_ground(
         &work.seat()?,
         &area,
-        work.op.passes.stepover,
+        work.resolved.passes.stepover,
         ScallopParams::default().max_nodes,
         &work.watch.part(0.0, BAND_SHARE),
     )
@@ -155,16 +156,16 @@ pub(super) fn scallop_paths(
         .intersection(&past)
         .map_err(in_op(op))?;
     let (slope_from, slope_to) = work.slopes();
-    let (_, bottom) = op.levels_3d(work.heights);
+    let (_, bottom) = work.resolved.heights.levels_3d(work.heights);
     let params = ScallopParams {
         watch: work.watch.part(0.0, 1.0),
         // The linking's default, as contour finishing ramps from level to
         // level: a scallop takes no ramp setting (decision 0034).
         ramp: crate::job::Linking::default().ramp_angle.to_radians(),
-        stepover: op.passes.stepover,
+        stepover: work.resolved.passes.stepover,
         tolerance: job.tolerance,
-        feed: op.passes.feed,
-        max_cut_step: op.max_cut_step(),
+        feed: work.resolved.feeds.feed,
+        max_cut_step: work.resolved.passes.max_cut_step,
         order,
         direction,
         climb_right: work.clockwise(),
@@ -215,17 +216,18 @@ pub(super) fn spiral_3d_paths(
     let area = finish_area(work, limit, false)?
         .intersection(&past)
         .map_err(in_op(op))?;
-    let (_, bottom) = op.levels_3d(work.heights);
+    let r = work.resolved;
+    let (_, bottom) = r.heights.levels_3d(work.heights);
     let params = Spiral3dParams {
         watch: work.watch.part(0.0, 1.0),
-        stepover: op.passes.stepover,
+        stepover: r.passes.stepover,
         tolerance: job.tolerance,
-        feed: op.passes.feed,
-        max_cut_step: op.max_cut_step(),
+        feed: r.feeds.feed,
+        max_cut_step: r.passes.max_cut_step,
         outward: order == PassOrder::InsideOut,
         // Round an inside wall the wall is outside the tool: on its right,
         // to climb with a clockwise spindle, going anticlockwise.
-        anticlockwise: work.kept_on_right(),
+        anticlockwise: r.kept_on_right,
         bottom,
         ..Default::default()
     };
@@ -272,18 +274,19 @@ pub(super) fn grain_paths(
     let area = finish_area(work, limit, false)?
         .intersection(&past)
         .map_err(in_op(op))?;
-    let (_, bottom) = op.levels_3d(work.heights);
+    let r = work.resolved;
+    let (_, bottom) = r.heights.levels_3d(work.heights);
     let params = GrainFinishParams {
         watch: work.watch.part(0.0, 1.0),
-        stepover: op.passes.stepover,
+        stepover: r.passes.stepover,
         tolerance: job.tolerance,
-        feed: op.passes.feed,
-        max_cut_step: op.max_cut_step(),
+        feed: r.feeds.feed,
+        max_cut_step: r.passes.max_cut_step,
         split: split.to_radians(),
         grain,
         // Round an inside wall the wall is outside the tool, as a 3D
         // spiral's.
-        anticlockwise: work.kept_on_right(),
+        anticlockwise: r.kept_on_right,
         bottom,
         ..Default::default()
     };
@@ -353,10 +356,10 @@ fn steep_walls(
     let area = finish_area(work, limit, false)?
         .intersection(&overlap.union(&edge).map_err(in_op(op))?)
         .map_err(in_op(op))?;
-    let (top, bottom) = op.levels_3d(work.heights);
+    let (top, bottom) = work.resolved.heights.levels_3d(work.heights);
     let params = WaterlineParams {
         watch: work.watch.part(PASSES_SHARE, 1.0),
-        stepdown: op.passes.stepover * steep.sin(),
+        stepdown: work.resolved.passes.stepover * steep.sin(),
         top,
         bottom,
         // A ring at each flat face as well, as contour finishing has: the
@@ -365,7 +368,7 @@ fn steep_walls(
         // level above it leaves a step on it.
         flats: work.flat_levels(Flats::All),
         tolerance: job.tolerance,
-        feed: op.passes.feed,
+        feed: work.resolved.feeds.feed,
         direction,
         climb_right: work.clockwise(),
         order: ContourOrder::ByDepth,
@@ -395,29 +398,30 @@ pub(super) fn contour_paths(
         .max(job.tolerance);
     let mut reach = work.round_fixtures(work.reach(coarse)?)?;
     let area = finish_area(work, limit, false)?;
-    let (top, bottom) = op.levels_3d(work.heights);
-    let (slope_from, slope_to) = work.slopes();
+    let r = work.resolved;
+    let (top, bottom) = r.heights.levels_3d(work.heights);
+    let [slope_from, slope_to] = r.slopes;
     let params = WaterlineParams {
         watch: work.watch.clone(),
         // Checked with the job: it always has one.
-        stepdown: op.stepdown().unwrap_or(f64::NAN),
+        stepdown: r.passes.stepdown.unwrap_or(f64::NAN),
         top,
         bottom,
         flats: work.flat_levels(Flats::All),
         tolerance: job.tolerance,
-        feed: op.passes.feed,
+        feed: r.feeds.feed,
         direction,
-        climb_right: work.clockwise(),
+        climb_right: r.tool.clockwise,
         order,
-        slope_from,
-        slope_to,
+        slope_from: slope_from.to_radians(),
+        slope_to: slope_to.to_radians(),
         // Down the wall from level to level, a smooth transition, where it may
         // stay down at all.
-        ramp: (op.stay_down(work.spec.diameter) > 0.0).then(|| op.linking.ramp_angle.to_radians()),
+        ramp: (r.linking.stay_down > 0.0).then(|| r.linking.ramp_angle.to_radians()),
     };
     // Finishing passes, where asked: each a stepover further off the walls,
     // the tool grown by as much to find it.
-    let finishing = match op.finishing(work.spec.diameter) {
+    let finishing = match r.passes.finishing {
         Some(f) => {
             let off = (1..=f.passes)
                 .rev()
@@ -478,17 +482,17 @@ pub(super) fn ramp_paths(
         .max(job.tolerance);
     let mut reach = work.round_fixtures(work.reach(fine)?)?;
     let area = finish_area(work, limit, false)?;
-    let (top, bottom) = op.levels_3d(work.heights);
+    let (top, bottom) = work.resolved.heights.levels_3d(work.heights);
     let (slope_from, slope_to) = work.slopes();
     let params = RampParams {
         watch: work.watch.clone(),
         // Checked with the job: it always has one.
-        stepdown: op.stepdown().unwrap_or(f64::NAN),
+        stepdown: work.resolved.passes.stepdown.unwrap_or(f64::NAN),
         top,
         bottom,
         flats: work.flat_levels(Flats::all_if(flat_areas)),
         tolerance: job.tolerance,
-        feed: op.passes.feed,
+        feed: work.resolved.feeds.feed,
         direction,
         climb_right: work.clockwise(),
         slope_from,
@@ -496,7 +500,7 @@ pub(super) fn ramp_paths(
         // The linking's ramp angle: the steepest the tool
         // goes down a wall, where a stepdown each time round would be
         // steeper.
-        ramp: op.linking.ramp_angle.to_radians(),
+        ramp: work.resolved.linking.ramp_angle.to_radians(),
     };
     let (path, report) = ramp(&mut reach, &work.seat()?, &area, &params).map_err(in_op(op))?;
     if report.passes == 0 {
@@ -543,13 +547,13 @@ pub(super) fn pencil_paths(
     let params = PencilParams {
         watch: work.watch.clone(),
         tolerance: job.tolerance,
-        feed: op.passes.feed,
+        feed: work.resolved.feeds.feed,
         bitangency: asked.bitangency_angle.to_radians(),
         direction: asked.direction,
         climb_right: work.clockwise(),
         stepovers: asked.stepovers,
-        stepover: op.passes.stepover,
-        max_cut_step: op.max_cut_step(),
+        stepover: work.resolved.passes.stepover,
+        max_cut_step: work.resolved.passes.max_cut_step,
         ..Default::default()
     };
     let (path, report) = pencil(&work.seat()?, &finder, &area, &params).map_err(in_op(op))?;
@@ -575,13 +579,13 @@ pub(super) fn flat_paths(
     let (job, op) = (work.job, work.op);
     let mut reach = work.round_fixtures(work.reach(job.tolerance)?)?;
     let area = finish_area(work, limit, false)?;
-    let (top, bottom) = op.levels_3d(work.heights);
+    let (top, bottom) = work.resolved.heights.levels_3d(work.heights);
     let slack = job.tolerance;
     let params = FlatParams {
         watch: work.watch.clone(),
-        stepover: op.passes.stepover,
+        stepover: work.resolved.passes.stepover,
         tolerance: job.tolerance,
-        feed: op.passes.feed,
+        feed: work.resolved.feeds.feed,
         flats: work
             .flat_levels(Flats::Machined)
             .into_iter()
@@ -604,18 +608,20 @@ pub(super) fn flat_paths(
     Ok((path, report.passes, StrategyDetail::Flat(report)))
 }
 
-/// A pattern about a centre's centre, and its inner and outer radii: as given,
-/// or the middle of `area` and out to all of it.
+/// A pattern about a centre's centre, and its inner and outer radii, as they
+/// resolve: as given, or the middle of `area` and out to all of it.
 pub(super) fn centred(
     area: &Region,
-    (centre, inner, outer): (Option<[f64; 2]>, f64, f64),
+    (centre, inner, outer): (Centre, f64, Reaching),
 ) -> Option<Centred> {
     let bounds = area.bounds()?;
-    let centre = centre.map_or((bounds.0 + bounds.1) / 2.0, |[x, y]| dvec2(x, y));
-    let outer = if outer > 0.0 {
-        outer
-    } else {
-        reaching(centre, bounds)
+    let centre = match centre {
+        Centre::Given([x, y]) => dvec2(x, y),
+        Centre::AreasMiddle | Centre::FurthestInside => (bounds.0 + bounds.1) / 2.0,
+    };
+    let outer = match outer {
+        Reaching::Given(outer) => outer,
+        Reaching::WholeArea => reaching(centre, bounds),
     };
     (outer > inner).then_some(Centred {
         centre,
@@ -629,10 +635,10 @@ pub(super) fn project_params(work: &Work<'_>) -> ProjectParams {
     let (slope_from, slope_to) = work.slopes();
     ProjectParams {
         watch: work.watch.clone(),
-        stepover: work.op.passes.stepover,
+        stepover: work.resolved.passes.stepover,
         tolerance: work.job.tolerance,
-        feed: work.op.passes.feed,
-        max_cut_step: work.op.max_cut_step(),
+        feed: work.resolved.feeds.feed,
+        max_cut_step: work.resolved.passes.max_cut_step,
         slope_from,
         slope_to,
         raise: 0.0,
@@ -740,7 +746,7 @@ pub(super) fn projected(
 /// part.
 pub(super) fn spiral_paths(
     work: &Work<'_>,
-    circle: (Option<[f64; 2]>, f64, f64),
+    circle: (Centre, f64, Reaching),
     order: PassOrder,
     limit: Option<&Region>,
     warnings: &mut Vec<String>,
@@ -750,7 +756,14 @@ pub(super) fn spiral_paths(
     let curves = match centred(&area, circle) {
         Some(on) => {
             let (outward, ccw) = work.turning(order);
-            spiral(&on, op.passes.stepover, work.job.tolerance, outward, ccw).map_err(in_op(op))?
+            spiral(
+                &on,
+                work.resolved.passes.stepover,
+                work.job.tolerance,
+                outward,
+                ccw,
+            )
+            .map_err(in_op(op))?
         }
         None => Vec::new(),
     };
@@ -762,7 +775,7 @@ pub(super) fn spiral_paths(
 /// part.
 pub(super) fn radial_paths(
     work: &Work<'_>,
-    circle: (Option<[f64; 2]>, f64, f64),
+    circle: (Centre, f64, Reaching),
     (angle_from, angle_to, direction): (f64, f64, RadialDirection),
     limit: Option<&Region>,
     warnings: &mut Vec<String>,
@@ -772,7 +785,7 @@ pub(super) fn radial_paths(
     let curves = match centred(&area, circle) {
         Some(on) => radial(
             &on,
-            op.passes.stepover,
+            work.resolved.passes.stepover,
             (angle_from.to_radians(), angle_to.to_radians()),
             direction,
         )
@@ -787,7 +800,7 @@ pub(super) fn radial_paths(
 /// touches the part.
 pub(super) fn morphed_spiral_paths(
     work: &Work<'_>,
-    centre: Option<[f64; 2]>,
+    centre: Centre,
     order: PassOrder,
     limit: Option<&Region>,
     warnings: &mut Vec<String>,
@@ -796,8 +809,11 @@ pub(super) fn morphed_spiral_paths(
     let area = finish_area(work, limit, true)?;
     let (outward, ccw) = work.turning(order);
     let params = MorphParams {
-        stepover: op.passes.stepover,
-        centre: centre.map(|[x, y]| dvec2(x, y)),
+        stepover: work.resolved.passes.stepover,
+        centre: match centre {
+            Centre::Given([x, y]) => Some(dvec2(x, y)),
+            Centre::AreasMiddle | Centre::FurthestInside => None,
+        },
         outward,
         ccw,
         ..Default::default()

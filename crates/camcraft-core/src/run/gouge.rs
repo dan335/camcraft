@@ -80,7 +80,7 @@ pub fn gouges(
     part: &MeantPart<'_>,
     (prepared, bodies): (&Prepared, &Bodies<'_>),
 ) -> Result<Gouges, RunError> {
-    let slack = job.tolerance + spec.smoothing(job.tolerance).unwrap_or(0.0);
+    let slack = spec.total_tolerance(job.tolerance);
     let (_, cutting) = tool_of(job, spec)?;
     let base = cutting.base();
     let leave = spec.stock_to_leave();
