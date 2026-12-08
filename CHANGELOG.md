@@ -4,7 +4,22 @@ What changed in each release, newest first. Each release's page
 ([Releases](https://github.com/dan335/camcraft/releases)) has the downloads and
 the same notes at more length.
 
-## Unreleased
+## 0.20.0 — 2026-12-08
+
+A machine can number the job's tools as its tool changer keeps them, and a
+V-bit or chamfer mill keeps clear of faces avoided. Under them, three things
+are now written once where they were written several times: what each
+setting of an operation is and what leaving it out means, what each stage of
+a run is made from and so what an edit keeps, and, as a first stage, the
+shape of a tool grown by a clearance. Three faults in what the app kept
+after an edit are fixed, one of which posted a sheet with paths round only
+some of its parts. No held program moves. Programs that can change: one the
+app posted after a model was added to a setup from its sheet, after a setup
+another starts from was changed, or after an operation with a narrower tool
+was added, which are now as a fresh run makes them; and one posted from the
+command line for two machines where a setup starts from one the two cut
+differently. A job posted by this build is not read by 0.19.1 or a build
+before it.
 
 - **Fixed: in the app, a model added to a setup from its sheet could be left
   out of every silhouette boundary.** The app keeps a setup's silhouette and

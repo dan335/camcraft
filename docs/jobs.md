@@ -3142,7 +3142,7 @@ posted = "9f2c…"
     they tell which operations changed, were added, were taken out or were put
     in another order, or that none of them did, after the job is opened again
     too. A job posted before they were recorded has none, and says only that
-    the setup changed. Added after 0.19.1, in format 3: 0.19.1 and the builds
+    the setup changed. Added in 0.20.0, in format 3: 0.19.1 and the builds
     before it do not read a job that holds them.
 
 **What decides a setup's files** is fingerprinted, a SHA-256 over it written

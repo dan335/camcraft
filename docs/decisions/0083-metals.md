@@ -570,7 +570,7 @@ down, a plunge, its power is that of the end, at the speed down, the chip
 the feed along the end's normal, as the reading has it, and nothing bends
 the tool sideways. A point's chip is `fz · sin(point / 2)`, the drilling
 torque's `h` below: its apex is where its flank meets the axis, not a flat
-of its own. Until the cleanup after 0.19.1 the reading took the apex as
+of its own. Until 0.20.0 the reading took the apex as
 level, and where the axis fell exactly on a cell's centre, as a hole at
 round figures on a stock laid out from round figures does, read the whole
 feed there: `kc` some 3.5% low for a 118° drill and 8% low for a 90° spot
@@ -1251,7 +1251,7 @@ diameter a peck; a 0.5 mm back-off; 1 mm past the point; the spot drills
 chosen; Centroid's dwell in seconds, unconfirmed; 0.5 mm over the last
 peck to come back down to.
 
-## Left at 0.19.0, as built after 0.19.1
+## Left at 0.19.0, as built in 0.20.0
 
 **A spot drill from a maker's file is a drill.** A tool library's `spot
 drill` row comes in as a drill (`kind = "drill"`) with its tip angle as its

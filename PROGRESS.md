@@ -1,6 +1,6 @@
 # Progress
 
-camcraft 0.19.1, updated 2026-12-08.
+camcraft 0.20.0, updated 2026-12-08.
 
 What camcraft does: each of its 3-axis milling operations, and the settings,
 tools, setups and posts a job on a router or a small mill uses; then what comes next, what the
@@ -32,7 +32,7 @@ of work are [not planned](#not-planned).
 | [3D roughing](#3d-roughing)                   |    0 |       2 |
 | [3D finishing](#3d-finishing)                 |    0 |      13 |
 | [Drilling](#drilling)                         |    5 |       1 |
-| [Shared settings](#shared-settings)           |   11 |       3 |
+| [Shared settings](#shared-settings)           |   12 |       3 |
 | [Linking and entries](#linking-and-entries)   |    4 |       1 |
 | [Models](#models)                             |    4 |       2 |
 | [Setups and stock](#setups-and-stock)         |    6 |       3 |
@@ -41,7 +41,7 @@ of work are [not planned](#not-planned).
 | [Posts and programs](#posts-and-programs)     |    7 |       2 |
 | [App](#app)                                   |    7 |       1 |
 | [Project](#project)                           |    4 |       1 |
-| **All**                                       |   65 |      41 |
+| **All**                                       |   66 |      41 |
 
 ## What is next
 
@@ -264,19 +264,12 @@ Roughly in the order they matter:
     cut's own faces added to the part as meant, so a cut below the middle of a
     wide chamfer is found too
     ([decision 0045](docs/decisions/0045-a-gouge-check-on-the-part-itself.md)).
-16. **One description of each setting**
-   ([decision 0085](docs/decisions/0085-an-operation-resolved.md)): what a
-   setting left out stands for when it is worked out from the tool, the
-   strategy or another setting is now worked out in one place,
-   `Operation::resolve`, recorded for each strategy and held as each
-   format's defaults are; the run, the session's checks and the app's
-   operation panels read it, in place of their own copies of the rules, and
-   the run's steps are given nothing else of an operation's settings. Stage
-   2 is done too: each setting, of every strategy, is one declared entry
-   (`job::entries`) that the formulas' table, the range checks, the panels'
-   words for an empty value, the tab a check opens and docs/jobs.md's table
-   of every setting are read from, and the help, the panels and the docs are
-   held to by test.
+16. **A feed change that keeps its passes**
+   ([decision 0086](docs/decisions/0086-a-run-is-kept-by-what-each-stage-is-made-from.md),
+   stage 5): an operation's settings split by what reads them, its passes,
+   its links and its feeds, so a change to a feed links again without
+   working the passes out again, and a setup that starts from another is
+   read again alone when only what its stock is made of changes.
 17. **One tool, described once**
    ([decision 0087](docs/decisions/0087-one-tool-described-once.md)): a
    tool as one convex profile of lines and arcs, today's four forms kept bit
@@ -350,6 +343,7 @@ operations.
 | Faces and edges picked on the model    | done        | Picks survive a model re-exported ([0002](docs/decisions/0002-feature-references.md)). |
 | Heights                                | done        | Clearance, retract, top and bottom, from the stock, model or selection. |
 | Multiple depths                        | done        | |
+| Each setting described once            | done        | What a setting left out is worked out to, in one place the run, the checks and the panels read (`Operation::resolve`), recorded for each strategy; and one declared entry a setting (`job::entries`) that the range checks, the formulas' table, the panels' words and docs/jobs.md's table of every setting are read from, and the help and the docs are held to ([0085](docs/decisions/0085-an-operation-resolved.md)). |
 | Stock to leave, radial and axial       | done        | Negative included. |
 | Smoothing                              | done        | Every strategy but drilling, bore, circular and thread ([0015](docs/decisions/0015-smoothing.md)). |
 | Feed optimisation                      | done        | Every strategy but drilling, bore, circular, thread, engrave, adaptive clearing, 3D and 2D, and the 3D spiral ([0016](docs/decisions/0016-feed-optimisation.md)). |
