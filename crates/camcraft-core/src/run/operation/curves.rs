@@ -705,12 +705,17 @@ pub(super) fn engrave_paths(
         radius: cone.max_radius(),
         depth: 0.0,
         sharp_corner: asked.sharp_corner_angle.to_radians(),
-        stepdown: op.stepdown(),
-        feed: op.passes.feed,
+        stepdown: work.resolved.passes.stepdown,
+        feed: work.resolved.feeds.feed,
         tolerance,
     };
-    // The default is 0.95 of how deep the flank reaches.
-    params.depth = asked.depth.unwrap_or(0.95 * params.flank());
+    // As resolved: as given, or 0.95 of how deep the flank reaches. None only
+    // for a tool that is no cone, turned away above.
+    params.depth = asked.depth.ok_or_else(|| {
+        in_op(op)(crate::strategy::StrategyError::Fault(
+            "an engraving's depth resolved for a tool that is no cone".into(),
+        ))
+    })?;
     let (path, mut report) = engrave::engrave(shapes, &params).map_err(in_op(op))?;
     // Where the V would go below what the part lets it: a shape sunk less deep
     // than the V goes, or a face with nothing sunk into it. The run's check

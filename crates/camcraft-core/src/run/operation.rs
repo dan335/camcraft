@@ -1336,20 +1336,7 @@ fn strategy_paths(
             })?,
             warnings,
         ),
-        _ => operation_paths(work, target, warnings),
-    }
-}
-
-/// The paths of a strategy that still reads its operation, not yet what it
-/// resolves to: as [`strategy_paths`].
-fn operation_paths(
-    work: &Work<'_>,
-    target: &Target,
-    warnings: &mut Vec<String>,
-) -> Result<Paths, RunError> {
-    let op = work.op;
-    match op.strategy {
-        StrategySpec::Engrave {
+        Own::Engrave {
             depth,
             sharp_corner_angle,
         } => engrave_paths(
@@ -1358,15 +1345,11 @@ fn operation_paths(
                 depth,
                 sharp_corner_angle,
             },
-            target
-                .engravings()
-                .ok_or_else(|| in_op(op)(crate::strategy::engrave::EngraveError::NothingPicked))?,
+            target.engravings().ok_or_else(|| {
+                in_op(work.op)(crate::strategy::engrave::EngraveError::NothingPicked)
+            })?,
             warnings,
         ),
-        // Moved onto what the operation resolves to, in `strategy_paths`.
-        _ => Err(in_op(op)(crate::strategy::StrategyError::Fault(
-            "its strategy's paths read what its operation resolves to".into(),
-        ))),
     }
 }
 
