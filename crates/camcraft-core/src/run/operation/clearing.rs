@@ -805,8 +805,10 @@ pub(in crate::run) fn drill_holes(
 ///
 /// With the bottom, whether the hole opens there: whether a face the wall
 /// ends at is flat and looks down, out of the part, so that below it is no
-/// part but what the hole comes out into. A floor looks up and a drill point
-/// is no plane: a blind hole's do not open.
+/// part but what the hole comes out into; or is curved and widens out below
+/// round the hole's axis, a chamfer or a countersink on the far face, so that
+/// a drill is out of the wall there. A floor looks up and a drill point
+/// closes: a blind hole's do not open.
 ///
 /// `None` where the rim is not round, or no wall runs down from it: the top
 /// rim of a boss, say.
@@ -869,7 +871,23 @@ pub(in crate::run) fn hole_bottom(
     }
     let bottom = bottom?;
     // The faces at the last rim that are not the wall: a plane there is level,
-    // holding the rim's level circle, and opens the hole where it looks down.
+    // holding the rim's level circle, and opens the hole where it looks down;
+    // a curved face opens it where it widens out below, round the same axis,
+    // as a chamfer, a countersink or a round underneath does. A drill point
+    // or a ball's end closes to a point, and widens nowhere.
+    let widens = |face: &Face| {
+        face.edges.iter().any(|&e| {
+            e != at
+                && t.edge(e)
+                    .and_then(|edge| edge.circle())
+                    .is_some_and(|c| {
+                        c.normal.cross(rim.normal).length() <= 1e-6
+                            && (c.center - rim.center).cross(rim.normal).length() <= tol
+                            && c.radius > rim.radius + tol
+                            && height(c.center) < bottom - tol
+                    })
+        })
+    };
     let opens = t.edge(at).is_some_and(|e| {
         e.faces.iter().any(|&f| {
             !walls.contains(&f)
@@ -878,7 +896,7 @@ pub(in crate::run) fn hole_bottom(
                         let c = rim.center;
                         height(c + normal) < height(c) - 1e-9
                     }
-                    FaceKind::Curved => false,
+                    FaceKind::Curved => widens(face),
                 })
         })
     });

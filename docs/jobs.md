@@ -741,7 +741,8 @@ rim or a Bottom height. Its keys
   is `peck` deep where given, and one diameter of the drill where not.
   A new drilling in a metal stock has it on.
 - `break_through`: a hole through the part (its wall ends at a face looking
-  down) is drilled past its far face by the drill's point,
+  down, or at a chamfer, countersink or round on the far face that widens
+  out below it) is drilled past where its wall ends by the drill's point,
   `(d / 2) / tan(point / 2)`, 1.80 mm for a 6 mm drill at 118°, and this many
   millimetres more, so its whole diameter comes out. Left out, a hole through
   is drilled to its far face, as before. A new drilling has it at 1 mm. Where

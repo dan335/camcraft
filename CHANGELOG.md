@@ -13,6 +13,11 @@ the same notes at more length.
   whole hole back down in the air to make it. It makes ten now. A
   hole of the most pecks allowed, 10,000, could stop short of its bottom; it
   is drilled to it.
+- **Fixed: a hole chamfered or countersunk underneath was not taken to go
+  through**, so *Break through* left its drill at the foot of the wall
+  instead of taking it past. A face that widens out below the wall, a
+  chamfer, a countersink or a round on the far face, opens the hole as a
+  flat face looking down does.
 
 ## 0.19.0 — 2026-12-07
 
