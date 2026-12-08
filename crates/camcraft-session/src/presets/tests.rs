@@ -370,6 +370,55 @@ fn a_slowest_speed_past_the_band_is_said() {
     );
 }
 
+/// A feed is held to the fastest the machine may be asked for. On an MR-1
+/// told 500 mm/min at most, the 1/8 in two-flute tool in aluminium, 666
+/// mm/min at its chip, feeds at 500, ramps at 300 and plunges at 166, and
+/// says so; told nothing but its top speeds, 400 mm/min across, it is held
+/// to the slower of X and Y, 400. A 3 mm carbide drill in mild steel, 480
+/// mm/min, is held to 400 too: 0.05 mm a revolution at 8 000 rev/min.
+#[test]
+fn a_feed_is_held_to_the_machines_fastest() {
+    let slow = Machine {
+        fastest_feed: Some(500.0),
+        ..mr1()
+    };
+    let on = Some(("slow", &slow));
+    let w = work_out(&end_mill(INCH / 8.0, 2), aluminium(), on).unwrap();
+    let got = figures(&w);
+    assert_eq!((got.1, got.4, got.5), (500.0, 300.0, 166.0), "{got:?}");
+    assert_eq!(w.feed_held, Some((666.0, 500.0)));
+    assert!(
+        w.preset.comment.contains(
+            "Its feed, 666 mm/min, is held to the machine's fastest feed, 500 mm/min, so each \
+             edge takes a thinner chip than that."
+        ),
+        "{}",
+        w.preset.comment
+    );
+    let moving = Machine {
+        fastest_feed: None,
+        motion: Some(camcraft_core::job::Motion {
+            top_speed: [400.0, 600.0, 200.0],
+            acceleration: [500.0; 3],
+            junction_deviation: 0.01,
+        }),
+        ..mr1()
+    };
+    let on = Some(("moving", &moving));
+    let w = work_out(&end_mill(INCH / 8.0, 2), aluminium(), on).unwrap();
+    assert_eq!(w.preset.feed, Some(400.0));
+    let d = work_out(&drill(3.0, ToolMaterial::Carbide), steel(), on).unwrap();
+    assert_eq!((d.preset.rpm, d.preset.feed), (Some(8000), Some(400.0)));
+    assert_eq!(d.feed_held, Some((480.0, 400.0)));
+    assert!(close(d.drill.unwrap().per_rev, 0.05, 1e-12));
+    // The MR-1's own 2 540 mm/min holds none of the chart's.
+    let mr1 = mr1();
+    for d in [INCH / 8.0, INCH / 4.0, INCH * 3.0 / 8.0, INCH / 2.0] {
+        let w = work_out(&end_mill(d, 2), aluminium(), Some(("MR-1", &mr1))).unwrap();
+        assert_eq!(w.feed_held, None, "{d}");
+    }
+}
+
 /// A tool far out of its holder is held by its bend. A 6 mm four-flute
 /// carbide tool, flutes 12 mm, 40 mm out, in mild steel with no machine:
 /// 30 m/min is 1 591 rev/min; the chip 0.015 mm (the builder's at 6 mm) over

@@ -242,6 +242,9 @@ pub struct WorkedOut {
     pub depth_by: Option<DepthBy>,
     /// What the machine says.
     pub spindle: Spindle,
+    /// Where the machine's fastest feed held the feed: the feed wanted and
+    /// that fastest, in mm/min.
+    pub feed_held: Option<(f64, f64)>,
     /// For a drill, how its feed came about.
     pub drill: Option<DrillFeed>,
 }
@@ -270,6 +273,23 @@ fn down_to(v: f64, step: f64) -> f64 {
 /// A whole number of rev/min, or of mm/min, rounded down.
 fn whole(v: f64) -> f64 {
     (v + 1e-9).floor().max(0.0)
+}
+
+/// The fastest feed machine `m` may be asked for, in mm/min, where it says:
+/// its own, or the slower of its X and Y top speeds ([`Machine::fastest_feed`]).
+fn fastest_feed(m: Option<&Machine>) -> Option<f64> {
+    let m = m?;
+    m.fastest_feed
+        .or_else(|| m.motion.as_ref().map(|s| s.top_speed[0].min(s.top_speed[1])))
+}
+
+/// `feed`, in mm/min, held to the fastest machine `m` may be asked for: the
+/// feed taken, and where it was held, the feed wanted and that fastest.
+fn hold_feed(feed: f64, m: Option<&Machine>) -> (f64, Option<(f64, f64)>) {
+    match fastest_feed(m) {
+        Some(most) if feed > most => (whole(most), Some((feed, most))),
+        _ => (feed, None),
+    }
 }
 
 /// A whole spindle speed, rounded down and at least one.
@@ -322,7 +342,7 @@ pub fn work_out(
     let chamfer = tool.kind == ToolKind::Cone;
     let width = SIDE_SHARE * d;
     let thinning = if chamfer { 1.0 } else { thinned(width, d) };
-    let feed = whole(feed_for(chip / thinning, n, z));
+    let (feed, feed_held) = hold_feed(whole(feed_for(chip / thinning, n, z)), m);
 
     let spindle = says(m, n);
 
@@ -400,6 +420,7 @@ pub fn work_out(
         depth_wanted,
         depth_by,
         spindle,
+        feed_held,
         drill: None,
     };
     worked.preset.comment = worked.from(tool, machine.map(|(name, _)| name));
@@ -488,6 +509,7 @@ fn work_out_drill(
     } else {
         whole(per_rev * n)
     };
+    let (feed, feed_held) = hold_feed(feed, m);
     let per_rev = feed / n;
     let asks = drill_torque(d, per_rev, point, metal.kc1, metal.mc);
 
@@ -520,6 +542,7 @@ fn work_out_drill(
         depth_wanted: None,
         depth_by: None,
         spindle,
+        feed_held,
         drill: Some(DrillFeed {
             point,
             wanted,
@@ -613,6 +636,7 @@ impl WorkedOut {
                 mm(fz)
             )),
         }
+        out.extend(self.feed_held_line());
         if let (Some(depth), Some(wanted), Some(by)) =
             (self.preset.stepdown, self.depth_wanted, self.depth_by)
         {
@@ -686,6 +710,16 @@ impl WorkedOut {
         }
     }
 
+    /// What held its feed to the machine's fastest, in a sentence, where it
+    /// was.
+    fn feed_held_line(&self) -> Option<String> {
+        let (wanted, most) = self.feed_held?;
+        Some(format!(
+            "Its feed, {wanted:.0} mm/min, is held to the machine's fastest feed, {most:.0} \
+             mm/min, so each edge takes a thinner chip than that."
+        ))
+    }
+
     /// What a worked-out drill's preset was worked out from.
     fn drill_comment(&self, drill: &DrillFeed, d: f64, machine: Option<&str>) -> String {
         let mut out = Vec::new();
@@ -749,6 +783,7 @@ impl WorkedOut {
                 drill.asks
             ),
         });
+        out.extend(self.feed_held_line());
         if !matches!(drill.by, FeedBy::ThinnestOverTorque { .. }) && self.spindle == Spindle::Says {
             out.push(format!("Drilling asks {:.2} N·m.", drill.asks));
         }
