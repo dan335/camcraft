@@ -2,7 +2,7 @@
 //! clearing, 2D cutting, facing and drilling, and what they are cut to.
 
 use super::*;
-use crate::job::{LeadSizes, MachineSpeeds};
+use crate::job::{LeadSizes, MachineSpeeds, Own, Pecks};
 use crate::strategy::StrategyError;
 use crate::strategy::adaptive::Speeds;
 
@@ -596,43 +596,41 @@ pub(super) fn drill_paths(
     holes: &[Hole],
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let (job, op, tool) = (work.job, work.op, work.spec);
-    let StrategySpec::Drill {
-        peck,
+    let (job, op, r) = (work.job, work.op, work.resolved);
+    let Own::Drill {
+        pecks,
+        peck_given,
         dwell,
-        peck_by_depth,
-        break_through,
+        past_far_face: past,
         spot,
-    } = op.strategy
+    } = r.own
     else {
         return Err(in_op(op)(StrategyError::Fault(
             "holes drilled for an operation that is not a drilling".into(),
         )));
     };
-    let width = tool.diameter;
+    let width = r.tool.diameter;
+    let (peck, by_depth) = match pecks {
+        Pecks::Off => (None, None),
+        Pecks::Each(p) => (Some(p), None),
+        Pecks::ByDepth { peck, diameter } => (Some(peck), Some(diameter)),
+    };
     let params = DrillParams {
         peck,
-        by_depth: peck_by_depth.then_some(width),
-        feed: op.linking.plunge_feed,
-        retract_feed: op.linking.retract_feed,
+        by_depth,
+        feed: r.feeds.plunge,
+        retract_feed: r.feeds.retract,
     };
     // How deep each is drilled: a spot's depth, or past a hole through.
     let spot_depth = match spot {
-        Some(s) => Some(
-            tool.point_angle()
-                .and_then(|a| point_depth(s, a))
-                .ok_or_else(|| {
-                    in_op(op)(StrategyError::BadParameter {
-                        name: "spot",
-                        value: s,
-                    })
-                })?,
-        ),
+        Some(s) => Some(s.depth.ok_or_else(|| {
+            in_op(op)(StrategyError::BadParameter {
+                name: "spot",
+                value: s.across,
+            })
+        })?),
         None => None,
     };
-    let past = break_through
-        .filter(|_| spot_depth.is_none())
-        .map(|margin| break_through_depth(width, tool.point_angle(), margin));
     let (holes, broken): (Vec<Hole>, Vec<bool>) = holes
         .iter()
         .map(|h| match (spot_depth, past) {
@@ -688,8 +686,9 @@ pub(super) fn drill_paths(
     let report = DrillReport {
         holes,
         undrilled: Vec::new(),
-        peck,
-        peck_by_depth,
+        // As the operation gives it, which a program's peck cycle writes.
+        peck: peck_given,
+        peck_by_depth: by_depth.is_some(),
         dwell,
         feed: params.feed,
     };
