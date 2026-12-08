@@ -101,6 +101,10 @@ fn new_operation(job: &Job, name: &str, tool: &str, metal: Option<&'static Metal
     op
 }
 
+/// How one kind of operation the record shows is made, with the tool it
+/// names: its job, and it.
+type Made<'a> = Box<dyn Fn(&str) -> (Job, Operation) + 'a>;
+
 /// The record of strategy `name`.
 fn record_of(name: &str) -> String {
     let probe = StrategySpec::named(name).unwrap();
@@ -115,7 +119,7 @@ fn record_of(name: &str) -> String {
     );
     let aluminium = Metal::of(MaterialKind::Aluminium, None);
     let steel = Metal::of(MaterialKind::Steel, None);
-    let kinds: [(&str, Box<dyn Fn(&str) -> (Job, Operation) + '_>); 4] = [
+    let kinds: [(&str, Made<'_>); 4] = [
         (
             "Named by its strategy and a tool alone, as a job file may",
             Box::new(|tool: &str| {
