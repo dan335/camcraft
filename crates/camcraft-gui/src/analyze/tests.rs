@@ -8,7 +8,9 @@ use camcraft_core::path::toolpath::{MoveKind, MoveRole, Toolpath};
 use camcraft_sim::stock::Stock;
 use glam::{DVec3, dvec2, dvec3};
 
-use super::panel::{bars, figure_rows, nice};
+use super::panel::bars::bars;
+use super::panel::figures::figure_rows;
+use super::panel::graphs::nice;
 use super::series::{Axis, Columns, Trace};
 use super::summary::Summary;
 use super::*;
@@ -975,7 +977,7 @@ fn sense_of_a_job() {
     for (i, span) in scene.ops.iter().enumerate() {
         println!("== {}. {}", i + 1, span.name);
         let s = Summary::of(&scene, &Axis::of(&scene, &[i]));
-        for (label, lines, _) in super::panel::sense_rows(&s, &scene, Measure::Metric) {
+        for (label, lines, _) in super::panel::figures::sense_rows(&s, &scene, Measure::Metric) {
             println!("  {label}: {}", lines.join("; "));
         }
         if let Some(sense) = &span.sense {
