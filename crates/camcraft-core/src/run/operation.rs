@@ -20,7 +20,7 @@ use crate::fixtures::{ClearOfFixtures, Fixtures, Held as FixturesHeld};
 use crate::job::{
     Compensation, ContourOrder, CutDirection, Depths, Entry, FaceDirection, HeightContext,
     HolderMode, Job, Links, Machine, Operation, Own, PassOrder, Picks, ProjectDirection,
-    RadialDirection, Resolved, Retraction, SpindleDirection, StrategySpec, ToolSpec,
+    RadialDirection, Resolved, Retraction, StrategySpec, ToolSpec,
 };
 use crate::load::plunges::PlungeWatch;
 use crate::load::{Reading, Recorder};
@@ -278,7 +278,7 @@ impl<'a> Work<'a> {
     /// clearances its Shaft and Holder asks for, as what must keep off the
     /// material; `None` where it asks nothing, or there is nothing to it.
     fn held_body(&self) -> Option<Body> {
-        let asked = &self.op.passes.holder;
+        let asked = &self.resolved.passes.holder;
         (asked.mode != HolderMode::Off)
             .then(|| {
                 Assembly::of(self.spec, self.machine())
@@ -294,7 +294,7 @@ impl<'a> Work<'a> {
     ///
     /// [decision 0021]: ../../../../docs/decisions/0021-shank-and-holder.md
     fn held<'m>(&self, reach: LevelReach<'m>) -> LevelReach<'m> {
-        let asked = &self.op.passes.holder;
+        let asked = &self.resolved.passes.holder;
         // Kept clear by its clearance, and by a quarter of it more at most.
         let slack = 0.25 * asked.shank_clearance.min(asked.holder_clearance);
         match self.held_body() {
@@ -350,15 +350,13 @@ impl<'a> Work<'a> {
     /// Whether its tool's spindle turns clockwise, seen from above: a pass
     /// climbs with what it cuts on its right.
     fn clockwise(&self) -> bool {
-        self.spec.spindle == SpindleDirection::Clockwise
+        self.resolved.tool.clockwise
     }
 
     /// Whether the material being cut is on the tool's right: climbing with a
     /// clockwise spindle, or conventional with the other.
     fn kept_on_right(&self) -> bool {
-        self.spec
-            .spindle
-            .keeps_on_right(self.op.strategy.conventional())
+        self.resolved.kept_on_right
     }
 
     /// The heights of the part's flat faces, `which` of them, raised by the
@@ -371,7 +369,7 @@ impl<'a> Work<'a> {
             Flats::Machined => (false, false),
             Flats::AllAndTops => (true, true),
         };
-        let axial = self.op.stock_to_leave().axial;
+        let axial = self.resolved.passes.stock_to_leave.axial;
         let tolerance = self.job.tolerance;
         match self.surfaces.flat_heights(tolerance, avoided, tops) {
             Some(grouped) => grouped.iter().map(|z| z + axial).collect(),
@@ -387,7 +385,7 @@ impl<'a> Work<'a> {
     /// The range of slopes its strategy keeps to, in radians from level: every
     /// slope where it has none.
     fn slopes(&self) -> (f64, f64) {
-        let (from, to) = self.op.strategy.slopes().unwrap_or((0.0, 90.0));
+        let [from, to] = self.resolved.slopes;
         (from.to_radians(), to.to_radians())
     }
 
@@ -403,7 +401,7 @@ impl<'a> Work<'a> {
     /// plus whatever extra was asked for.
     fn sweep(&self) -> (DVec2, DVec2) {
         let (lo, hi) = self.bounds;
-        let reach = self.tool.max_radius() + self.op.boundary.margin;
+        let reach = self.tool.max_radius() + self.resolved.margin;
         (
             dvec2(lo.x - reach, lo.y - reach),
             dvec2(hi.x + reach, hi.y + reach),

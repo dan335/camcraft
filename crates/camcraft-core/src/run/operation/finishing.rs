@@ -73,7 +73,7 @@ fn steep_band_of(
     steep_ground(
         &work.seat()?,
         &area,
-        work.op.passes.stepover,
+        work.resolved.passes.stepover,
         ScallopParams::default().max_nodes,
         &work.watch.part(0.0, BAND_SHARE),
     )
@@ -355,10 +355,10 @@ fn steep_walls(
     let area = finish_area(work, limit, false)?
         .intersection(&overlap.union(&edge).map_err(in_op(op))?)
         .map_err(in_op(op))?;
-    let (top, bottom) = op.levels_3d(work.heights);
+    let (top, bottom) = work.resolved.heights.levels_3d(work.heights);
     let params = WaterlineParams {
         watch: work.watch.part(PASSES_SHARE, 1.0),
-        stepdown: op.passes.stepover * steep.sin(),
+        stepdown: work.resolved.passes.stepover * steep.sin(),
         top,
         bottom,
         // A ring at each flat face as well, as contour finishing has: the
@@ -367,7 +367,7 @@ fn steep_walls(
         // level above it leaves a step on it.
         flats: work.flat_levels(Flats::All),
         tolerance: job.tolerance,
-        feed: op.passes.feed,
+        feed: work.resolved.feeds.feed,
         direction,
         climb_right: work.clockwise(),
         order: ContourOrder::ByDepth,
@@ -632,10 +632,10 @@ pub(super) fn project_params(work: &Work<'_>) -> ProjectParams {
     let (slope_from, slope_to) = work.slopes();
     ProjectParams {
         watch: work.watch.clone(),
-        stepover: work.op.passes.stepover,
+        stepover: work.resolved.passes.stepover,
         tolerance: work.job.tolerance,
-        feed: work.op.passes.feed,
-        max_cut_step: work.op.max_cut_step(),
+        feed: work.resolved.feeds.feed,
+        max_cut_step: work.resolved.passes.max_cut_step,
         slope_from,
         slope_to,
         raise: 0.0,
