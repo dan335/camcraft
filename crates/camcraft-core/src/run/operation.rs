@@ -1207,6 +1207,9 @@ fn strategy_paths(
             limit,
             warnings,
         ),
+        Own::MorphedSpiral { centre, order, .. } => {
+            morphed_spiral_paths(work, centre, order, limit, warnings)
+        }
         _ => operation_paths(work, target, stock, warnings),
     }
 }
@@ -1222,9 +1225,6 @@ fn operation_paths(
     let op = work.op;
     let (limit, curves) = (target.limit(), target.curves());
     match op.strategy {
-        StrategySpec::MorphedSpiral { centre, order, .. } => {
-            morphed_spiral_paths(work, centre, order, limit, warnings)
-        }
         StrategySpec::PocketClearing {
             min_ring_length,
             flat_areas,

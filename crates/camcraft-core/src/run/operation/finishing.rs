@@ -800,7 +800,7 @@ pub(super) fn radial_paths(
 /// touches the part.
 pub(super) fn morphed_spiral_paths(
     work: &Work<'_>,
-    centre: Option<[f64; 2]>,
+    centre: Centre,
     order: PassOrder,
     limit: Option<&Region>,
     warnings: &mut Vec<String>,
@@ -809,8 +809,11 @@ pub(super) fn morphed_spiral_paths(
     let area = finish_area(work, limit, true)?;
     let (outward, ccw) = work.turning(order);
     let params = MorphParams {
-        stepover: op.passes.stepover,
-        centre: centre.map(|[x, y]| dvec2(x, y)),
+        stepover: work.resolved.passes.stepover,
+        centre: match centre {
+            Centre::Given([x, y]) => Some(dvec2(x, y)),
+            Centre::AreasMiddle | Centre::FurthestInside => None,
+        },
         outward,
         ccw,
         ..Default::default()
