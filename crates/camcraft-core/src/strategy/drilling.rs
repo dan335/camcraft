@@ -137,6 +137,20 @@ pub enum Back {
 }
 
 impl DrillParams {
+    /// Whether every figure it gives is usable: finite and more than
+    /// nothing.
+    fn check(&self) -> Result<(), StrategyError> {
+        check("feed", self.feed)?;
+        check("retract feed", self.retract_feed)?;
+        if let Some(p) = self.peck {
+            check("peck", p)?;
+        }
+        if let Some(d) = self.by_depth {
+            check("tool diameter", d)?;
+        }
+        Ok(())
+    }
+
     /// How `hole` is pecked.
     pub fn pecks(&self, hole: &Hole) -> Pecks {
         let Some(d) = self.by_depth else {
@@ -186,6 +200,18 @@ pub enum HoleError {
     },
 }
 
+/// One hole's axis as its picked rims gather on it ([`holes`]).
+struct Axis {
+    /// Where it is.
+    at: DVec2,
+    /// The heights of its rims.
+    heights: Vec<f64>,
+    /// The widest of their radii.
+    radius: f64,
+    /// How far down each rim of it alone goes, and whether it opens there.
+    downs: Vec<(f64, bool)>,
+}
+
 /// The holes picked rims make, in the order first picked: one per axis, from its
 /// highest rim to its lowest, or, when the rims picked of it are all at one
 /// height, as both edges of a counterbore's floor are, to the lowest `bottom`
@@ -206,10 +232,7 @@ pub fn holes(
     if chains.is_empty() {
         return Err(HoleError::NothingPicked);
     }
-    // Each axis, with the heights of its rims, the widest radius, and the lowest
-    // a rim of it alone goes down to, and whether it opens there.
-    #[allow(clippy::type_complexity)]
-    let mut axes: Vec<(DVec2, Vec<f64>, f64, Vec<(f64, bool)>)> = Vec::new();
+    let mut axes: Vec<Axis> = Vec::new();
     for chain in chains {
         let Some((centre, radius)) = circle(chain) else {
             return Err(HoleError::NotRound {
@@ -229,18 +252,23 @@ pub fn holes(
         }
         let at = centre.truncate();
         let down = bottom(chain);
-        match axes.iter_mut().find(|(a, _, _, _)| a.distance(at) <= tol) {
-            Some((_, zs, r, downs)) => {
-                zs.push(centre.z);
-                *r = r.max(radius);
-                downs.push(down);
+        match axes.iter_mut().find(|a| a.at.distance(at) <= tol) {
+            Some(axis) => {
+                axis.heights.push(centre.z);
+                axis.radius = axis.radius.max(radius);
+                axis.downs.push(down);
             }
-            None => axes.push((at, vec![centre.z], radius, vec![down])),
+            None => axes.push(Axis {
+                at,
+                heights: vec![centre.z],
+                radius,
+                downs: vec![down],
+            }),
         }
     }
     let near = tol.max(1e-6);
     axes.into_iter()
-        .map(|(at, zs, radius, downs)| {
+        .map(|Axis { at, heights: zs, radius, downs }| {
             let top = zs.iter().copied().fold(f64::MIN, f64::max);
             let low = zs.iter().copied().fold(f64::MAX, f64::min);
             let (bottom, through) = if top - low > near {
@@ -326,18 +354,10 @@ pub fn hole_facts(i: usize) -> Facts {
 /// A plunge down each hole, in order, each a pass the linker joins, told
 /// which hole it is ([`hole_facts`]).
 pub fn drill(holes: &[Hole], params: &DrillParams) -> Result<Toolpath, StrategyError> {
-    for (name, v) in [("feed", params.feed), ("retract feed", params.retract_feed)] {
-        check(name, v)?;
-    }
-    if let Some(p) = params.peck {
-        check("peck", p)?;
-    }
-    if let Some(d) = params.by_depth {
-        check("tool diameter", d)?;
-    }
+    params.check()?;
     let mut path = Toolpath::new();
     for (i, h) in holes.iter().enumerate() {
-        drill_hole(&mut path, i, h, params.pecks(h), params)?;
+        pass_down(&mut path, i, h, params.pecks(h), params)?;
     }
     Ok(path)
 }
@@ -352,9 +372,18 @@ pub fn drill_hole(
     pecks: Pecks,
     params: &DrillParams,
 ) -> Result<(), StrategyError> {
-    for (name, v) in [("feed", params.feed), ("retract feed", params.retract_feed)] {
-        check(name, v)?;
-    }
+    params.check()?;
+    pass_down(path, i, h, pecks, params)
+}
+
+/// [`drill_hole`], `params` already checked.
+fn pass_down(
+    path: &mut Toolpath,
+    i: usize,
+    h: &Hole,
+    pecks: Pecks,
+    params: &DrillParams,
+) -> Result<(), StrategyError> {
     let (x, y) = (h.at.x, h.at.y);
     let r = h.retract();
     let (step, back) = match pecks {
