@@ -1216,6 +1216,23 @@ fn strategy_paths(
             ..
         } => pocket_clearing_paths(work, min_ring_length, flat_areas, limit, stock, warnings),
         Own::Profile { .. } | Own::Pocket { .. } => planar_paths(work, target.areas(), warnings),
+        Own::Bore {
+            down,
+            stepovers,
+            repeat,
+            lead_to_center,
+            ..
+        } => bore_paths(
+            work,
+            down,
+            RoundAsked {
+                stepovers,
+                repeat,
+                lead_to_center,
+            },
+            target.rounds(),
+            warnings,
+        ),
         _ => operation_paths(work, target, warnings),
     }
 }
@@ -1230,26 +1247,6 @@ fn operation_paths(
     let op = work.op;
     let curves = target.curves();
     match op.strategy {
-        StrategySpec::Bore {
-            use_ramp_angle,
-            ramp_angle,
-            pitch,
-            multiple_passes,
-            stepovers,
-            repeat,
-            lead_to_center,
-            ..
-        } => bore_paths(
-            work,
-            (use_ramp_angle.then_some(ramp_angle), pitch),
-            RoundAsked {
-                stepovers: if multiple_passes { stepovers } else { 1 },
-                repeat,
-                lead_to_center,
-            },
-            target.rounds(),
-            warnings,
-        ),
         StrategySpec::Circular {
             multiple_passes,
             stepovers,

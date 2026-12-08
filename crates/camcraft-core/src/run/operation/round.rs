@@ -7,6 +7,7 @@ use super::clearing::level_leads;
 use super::curves::copies_of;
 use super::*;
 use crate::arrange::Stand;
+use crate::job::BoreDown;
 use crate::job::ThreadHand;
 use crate::setup::Copies;
 use crate::setup::features::{self, find_face};
@@ -27,25 +28,23 @@ pub(super) struct RoundAsked {
 
 /// How `work`'s passes round each wall are laid out.
 fn round_params(work: &Work<'_>, asked: RoundAsked) -> RoundParams {
-    let op = work.op;
-    let diameter = work.spec.diameter;
     RoundParams {
         radius: work.tool.cutter_radius(),
-        leave: op.stock_to_leave().radial,
+        leave: work.resolved.passes.stock_to_leave.radial,
         stepovers: asked.stepovers,
-        stepover: op.passes.stepover,
+        stepover: work.resolved.passes.stepover,
         // A bore has one finishing pass, at the cutting feed: its stepover is
         // all it is given.
-        finishing: op.finishing(diameter).map(|f| WallFinish {
+        finishing: work.resolved.passes.finishing.map(|f| WallFinish {
             passes: 1,
             stepover: f.stepover,
-            feed: op.passes.feed,
+            feed: work.resolved.feeds.feed,
             repeat: false,
         }),
         repeat: asked.repeat,
-        feed: op.passes.feed,
+        feed: work.resolved.feeds.feed,
         kept_on_right: work.kept_on_right(),
-        leads: op.leads(diameter).map(level_leads),
+        leads: work.resolved.linking.leads.map(level_leads),
         to_centre: asked.lead_to_center,
     }
 }
@@ -85,15 +84,15 @@ fn tell_dropped(dropped: u64, warnings: &mut Vec<String>) {
 /// or else `pitch`.
 pub(super) fn bore_paths(
     work: &Work<'_>,
-    (ramp_angle, pitch): (Option<f64>, f64),
+    down: BoreDown,
     asked: RoundAsked,
     walls: &[Round],
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
     let op = work.op;
-    let down = match ramp_angle {
-        Some(a) => Down::Angle(a.to_radians()),
-        None => Down::Pitch(pitch),
+    let down = match down {
+        BoreDown::Angle(a) => Down::Angle(a.to_radians()),
+        BoreDown::Pitch(pitch) => Down::Pitch(pitch),
     };
     let (path, report) = bore(walls, down, &round_params(work, asked)).map_err(in_op(op))?;
     tell(&report, warnings);
