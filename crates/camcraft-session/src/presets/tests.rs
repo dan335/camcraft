@@ -655,6 +655,11 @@ fn drill(d: f64, material: ToolMaterial) -> ToolSpec {
 /// - **3 mm carbide in mild steel, held by the spindle**: 80 m/min is
 ///   8 488 rev/min, held to 8 000; the builder's 0.06 mm at 3 mm; 480
 ///   mm/min.
+/// - **12 mm HSS in tool steel, cut back by torque**: 9.1 m/min, 9 100 /
+///   (12π) = 241 rev/min; least the sources' 0.145 mm at 12 mm; half the
+///   torque wants 0.0167 mm a revolution, 0.0167 · 241 = 4.03, 4 mm/min,
+///   0.0166 mm a revolution, a chip of 0.0071 mm, just over the thinnest,
+///   which asks 2.28 N·m.
 /// - **16 mm HSS in tool steel, at the thinnest chip**: 9.1 m/min, 181
 ///   rev/min; half the torque would want under 2 · 0.007 / sin 59° = 0.01633
 ///   mm a revolution, thinner than an edge cuts: held there, 0.01633 · 181 =
@@ -689,6 +694,7 @@ fn drills_worked_out_on_the_mr1_by_hand() {
             0.06,
         ),
         (drill(16.0, ToolMaterial::Hss), alloy_tool, 181, 3.0, 0.181),
+        (drill(12.0, ToolMaterial::Hss), alloy_tool, 241, 4.0, 0.145),
     ];
     let mut asks = Vec::new();
     for (tool, material, rpm, feed, wanted) in cases {
@@ -718,6 +724,8 @@ fn drills_worked_out_on_the_mr1_by_hand() {
     assert_eq!(asks[3].0, FeedBy::Sources);
     assert!(close(asks[4].1, 4.0543, 1e-3), "{asks:?}");
     assert!(matches!(asks[4].0, FeedBy::ThinnestOverTorque { has: h } if close(h, has, 1e-9)));
+    assert!(close(asks[5].1, 2.283, 1e-3), "{asks:?}");
+    assert!(matches!(asks[5].0, FeedBy::Torque(h) if close(h, has, 1e-9)));
 
     // What the comments say.
     let six = work_out(&drill(6.0, ToolMaterial::Hss), steel(), on).unwrap();
