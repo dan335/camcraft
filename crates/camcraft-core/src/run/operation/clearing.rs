@@ -432,31 +432,31 @@ fn fixtures_at_floors(work: &Work<'_>, areas: &[Area]) -> Result<Vec<Region>, Ru
 /// side's padding ([`faced_area`]), from the top down to the bottom, the
 /// model's top unless another is asked for, raised by the stock to leave down;
 /// the passes at `angle`, cut the way `direction` says, and their tool centre
-/// run on `pass_extension` past the faced area, or the tool's radius, just
-/// clear, without one.
+/// run on `pass_extension` past the faced area (as resolved: the tool's
+/// radius, just clear, where the operation gives none).
 pub(super) fn face_paths(
     work: &Work<'_>,
     (angle, direction): (f64, FaceDirection),
-    (pass_extension, stock_offset, padding): (Option<f64>, f64, Padding),
+    (pass_extension, stock_offset, padding): (f64, f64, Padding),
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let op = work.op;
+    let (op, r) = (work.op, work.resolved);
     let area = faced_area(work.bounds, stock_offset, &padding).map_err(in_op(op))?;
-    let (top, bottom) = op.levels_3d(work.heights);
+    let (top, bottom) = r.heights.levels_3d(work.heights);
     let params = FaceParams {
         area,
         angle: angle.to_radians(),
-        stepover: op.passes.stepover,
-        extension: pass_extension.unwrap_or_else(|| work.tool.cutter_radius()),
+        stepover: r.passes.stepover,
+        extension: pass_extension,
         radius: work.tool.cutter_radius(),
         levels: LevelsAsked {
             top,
-            bottom: bottom + op.stock_to_leave().axial,
-            stepdown: op.stepdown(),
+            bottom: bottom + r.passes.stock_to_leave.axial,
+            stepdown: r.passes.stepdown,
         },
         direction,
-        clockwise: work.clockwise(),
-        feed: op.passes.feed,
+        clockwise: r.tool.clockwise,
+        feed: r.feeds.feed,
         held: Held::of(&padding),
     };
     let (path, report) = face(&params).map_err(in_op(op))?;

@@ -1122,6 +1122,30 @@ fn strategy_paths(
         Own::Contour { direction, order } => {
             contour_paths(work, (direction, order), limit, warnings)
         }
+        Own::Face {
+            angle,
+            direction,
+            pass_extension,
+            stock_offset,
+            padding_left,
+            padding_right,
+            padding_front,
+            padding_back,
+        } => face_paths(
+            work,
+            (angle, direction),
+            (
+                pass_extension,
+                stock_offset,
+                Padding {
+                    left: padding_left,
+                    right: padding_right,
+                    front: padding_front,
+                    back: padding_back,
+                },
+            ),
+            warnings,
+        ),
         _ => operation_paths(work, target, stock, warnings),
     }
 }
@@ -1210,30 +1234,6 @@ fn operation_paths(
         StrategySpec::Profile { .. } | StrategySpec::Pocket { .. } => {
             planar_paths(work, target.areas(), warnings)
         }
-        StrategySpec::Face {
-            angle,
-            direction,
-            pass_extension,
-            stock_offset,
-            padding_left,
-            padding_right,
-            padding_front,
-            padding_back,
-        } => face_paths(
-            work,
-            (angle, direction),
-            (
-                pass_extension,
-                stock_offset,
-                Padding {
-                    left: padding_left,
-                    right: padding_right,
-                    front: padding_front,
-                    back: padding_back,
-                },
-            ),
-            warnings,
-        ),
         StrategySpec::Drill { .. } => drill_paths(work, target.holes(), warnings),
         StrategySpec::Bore {
             use_ramp_angle,
