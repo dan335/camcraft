@@ -6,6 +6,16 @@ the same notes at more length.
 
 ## Unreleased
 
+- **A V-bit or chamfer mill may keep clear of faces avoided.** A 3D finish
+  that avoids faces was refused with one, as a cone grown by a clearance is
+  no longer a cone. It is now held as the three shapes it then is, its
+  rounded tip, its flank moved out and its rounded rim, each dropped exactly,
+  as a setup's fixtures already held it, and CC111 checks it. A group of
+  faces machined with stock of its own is refused with a V-bit, in plain
+  words, when the job is read, where the run refused it before. No program
+  a job could make before changes; a new held job,
+  `fixtures/jobs/v-bit-avoid.camcraft`, finishes the 3D test part with a
+  V-bit round its dome (decision 0087).
 - **In a metal, the app's amber for material left deepens from where the
   check of material left (CC206) begins counting**, two cells of the
   simulation or 0.1 mm over the part, as the command line's picture already
