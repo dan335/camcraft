@@ -194,10 +194,7 @@ pub(super) fn show(
     });
     // Offered under Untested, and opened, edited and run as any other.
     if !op.strategy.reviewed() {
-        widgets::hint(
-            ui,
-            "This operation is untested: it has not been gone over closely yet, so check its program with extra care.",
-        );
+        widgets::hint(ui, &crate::browser::untested_note());
     }
     // In a metal, what its settings go back to is the metal's.
     let made_for = doc.made_for(setup);

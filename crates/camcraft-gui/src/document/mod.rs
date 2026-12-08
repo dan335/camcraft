@@ -83,7 +83,7 @@ use camcraft_session::{Model, SessionError, write_job};
 use crate::worker::DocId;
 
 pub use arrange::{ArrangeKey, SheetNow};
-pub use edit::{Wanted, is_stl};
+pub use edit::{Wanted, is_stl, made_in};
 pub use fixtures::{NEW_ABOVE, NEW_BOX, NEW_CYLINDER, NewFixture, fixture_default};
 use history::Step;
 
