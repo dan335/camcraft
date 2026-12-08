@@ -881,7 +881,7 @@ fn operation_report(
         let power = match &worked.power {
             Some(Ok(p)) => Some(power_report(
                 p,
-                crate::power::spindle_torque(job.machine(machine), op.rpm),
+                job.machine(machine),
                 crate::power::bend_limit_of(job, spec),
             )),
             _ => None,
@@ -1042,14 +1042,15 @@ fn chips_report(c: &Chips) -> ChipsReport {
     }
 }
 
-/// What `p` asks, on a spindle that has `spindle` N·m at its speed where the
-/// machine says, its tool held to bending `bend_limit` millimetres.
+/// What `p` asks, on machine `def`'s spindle where the job names one, its
+/// tool held to bending `bend_limit` millimetres.
 fn power_report(
     p: &camcraft_core::load::power::Power,
-    spindle: Option<f64>,
+    def: Option<&camcraft_core::job::Machine>,
     bend_limit: f64,
 ) -> PowerReport {
     let torque = p.most_torque();
+    let spindle = def.and_then(|d| d.torque_at(p.rpm));
     PowerReport {
         kc1: p.law.kc1,
         mc: p.law.mc,
@@ -1063,8 +1064,9 @@ fn power_report(
         torque_share: spindle
             .filter(|s| *s > 0.0)
             .and_then(|s| torque.map(|t| t / s)),
-        over_spindle_s: spindle
-            .map(|s| p.seconds_over(s * std::f64::consts::PI * p.rpm / 30_000.0)),
+        over_spindle_s: def
+            .and_then(|d| d.power_at(p.rpm))
+            .map(|has| p.seconds_over(has)),
         most_bend_mm: p.most_bend.map(|b| b.value),
         most_bend_at: p.most_bend.map(|b| b.point.into()),
         bend_limit_mm: bend_limit,

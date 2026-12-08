@@ -15,8 +15,7 @@
 //!
 //! [decision 0083]: ../../../docs/decisions/0083-metals.md
 
-use std::f64::consts::PI;
-
+use camcraft_core::cutter::cutting::{rpm_for, surface_speed};
 use camcraft_core::job::{Job, Machine, Material, Operation, ToolKind, ToolMaterial};
 use camcraft_core::load::metal::Metal;
 use camcraft_core::load::power::{Power, bend_limit};
@@ -67,16 +66,21 @@ pub fn spindle_torque(def: Option<&Machine>, rpm: u32) -> Option<f64> {
     def?.torque_at(f64::from(rpm))
 }
 
+/// Whether operation `spec` leaves stock beside or below the part, for a
+/// later one to take.
+fn leaves_stock(spec: Option<&Operation>) -> bool {
+    spec.is_some_and(|s| {
+        let leave = s.stock_to_leave();
+        leave.radial > 0.0 || leave.axial > 0.0
+    })
+}
+
 /// How far operation `spec` of `job` may bend its tool at the tip, in
 /// millimetres ([`bend_limit`]): a pass that leaves stock beside or below
 /// the part, for a later one to take, or one that cuts to it, held to the
 /// job's tolerance.
 pub fn bend_limit_of(job: &Job, spec: Option<&Operation>) -> f64 {
-    let leaves = spec.is_some_and(|s| {
-        let leave = s.stock_to_leave();
-        leave.radial > 0.0 || leave.axial > 0.0
-    });
-    bend_limit(leaves, job.tolerance)
+    bend_limit(leaves_stock(spec), job.tolerance)
 }
 
 /// The run's line for `op`'s power, `worked` out of it, where it cut a metal
@@ -135,10 +139,8 @@ pub(crate) fn findings(
 ) -> Vec<Finding> {
     let mut out = Vec::new();
     if let (Some(Ok(p)), Some(m)) = (&worked.power, worked.material) {
-        if let Some((name, def)) = spindle
-            && let Some(has) = spindle_torque(Some(def), op.rpm)
-        {
-            out.extend(torque(p, (name, has), m, speeds(worked, machine)));
+        if let Some(spindle) = spindle {
+            out.extend(torque(p, spindle, m, speeds(worked, machine)));
         }
         out.extend(bent(p, bend_limit_of(job, spec), spec));
     }
@@ -149,16 +151,16 @@ pub(crate) fn findings(
     out
 }
 
-/// CC251, where `p` asks more torque than spindle `name` has at its speed,
-/// `has` N·m, cutting `m`, at `speeds`.
-fn torque(p: &Power, (name, has): (&str, f64), m: Material, speeds: String) -> Option<Finding> {
+/// CC251, where `p` asks more torque than the spindle of machine `name`,
+/// `def`, has at its speed, where it says, cutting `m`, at `speeds`.
+fn torque(p: &Power, (name, def): (&str, &Machine), m: Material, speeds: String) -> Option<Finding> {
     let most = p.most?;
     let asked = p.torque(most.value);
+    let has = def.torque_at(p.rpm)?;
     if asked <= has {
         return None;
     }
-    // The power the spindle has at its speed: the torque it has, turned.
-    let power = has * PI * p.rpm / 30_000.0;
+    let power = def.power_at(p.rpm)?;
     Some(Finding {
         level: Level::Note,
         code: "CC251",
@@ -188,11 +190,7 @@ fn torque(p: &Power, (name, has): (&str, f64), m: Material, speeds: String) -> O
 /// tip, operation `spec` leaving stock for a later one or not.
 fn bent(p: &Power, limit: f64, spec: Option<&Operation>) -> Option<Finding> {
     let most = p.most_bend.filter(|b| b.value > limit)?;
-    let leaves = spec.is_some_and(|s| {
-        let leave = s.stock_to_leave();
-        leave.radial > 0.0 || leave.axial > 0.0
-    });
-    let what = if leaves {
+    let what = if leaves_stock(spec) {
         "camcraft holds a pass that leaves stock for a later one to"
     } else {
         "the job's tolerance, which a pass that cuts to the part is held to, is"
@@ -261,14 +259,13 @@ fn speed(
     }
     let made = tool.material.unwrap_or(ToolMaterial::Carbide);
     let (lo, hi) = metal.for_tool(made).speed?;
-    let vc = PI * d * f64::from(rpm) / 1000.0;
+    let vc = surface_speed(d, f64::from(rpm));
     if vc >= lo && vc <= hi {
         return None;
     }
     // The spindle speeds the band asks of a tool this size, and of them
     // those the machine turns at.
-    let rpm_at = |v: f64| v * 1000.0 / (PI * d);
-    let (want_lo, want_hi) = (rpm_at(lo), rpm_at(hi));
+    let (want_lo, want_hi) = (rpm_for(d, lo), rpm_for(d, hi));
     let (least, most) = def.map_or((0.0, f64::INFINITY), |(_, def)| {
         (
             def.min_rpm.map_or(0.0, f64::from),
