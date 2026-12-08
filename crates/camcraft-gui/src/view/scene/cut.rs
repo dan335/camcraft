@@ -84,7 +84,7 @@ pub fn stretches(moves: &[crate::view::scene::Segment], start: f64) -> Vec<(Vec<
     let mut open: (Vec<usize>, f64, f64) = (Vec::new(), 0.0, 0.0);
     let mut at = start;
     for (k, s) in moves.iter().enumerate() {
-        let seconds = s.ends_at - at;
+        let seconds = s.moving(at);
         at = s.ends_at;
         if s.cut.contact != Contact::Material {
             continue;

@@ -294,8 +294,10 @@ impl Columns {
                 .unwrap_or_default();
             let mut start = section.start;
             for s in moves {
+                // Its pause at its end, where it stands still, reads
+                // nothing.
                 let a = section.at + (start - section.start);
-                let b = section.at + (s.ends_at - section.start);
+                let b = section.at + (s.ends_at - s.paused - section.start);
                 start = s.ends_at;
                 let values = TRACES.map(|t| t.of(s));
                 let (first, last) = (column(a), column(b));

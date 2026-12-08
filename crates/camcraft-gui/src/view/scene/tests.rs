@@ -308,6 +308,63 @@ fn a_drillings_pauses_are_in_the_apps_time() {
     assert!((paused.asked_time().unwrap() - asked).abs() < 1e-9 * asked);
 }
 
+/// A drilling's pause is spent where it happens, at the bottom of each
+/// hole: the move that reaches a bottom takes its own time and the pause,
+/// every other move its own; through the pause the playhead's tool stands at
+/// the bottom, and the material is cut to it; before, it is on its way down.
+#[test]
+fn a_drillings_pause_is_spent_at_each_holes_bottom() {
+    let scene_of = |dwell: &str| {
+        let (job, ran) = drilled(dwell);
+        let scene = Scene::build(
+            &job,
+            &job.setups[0],
+            ran.machine.as_deref(),
+            (&ran.result, &ran.prepared.fixtures),
+        );
+        (scene, ran)
+    };
+    let (plain, _) = scene_of("");
+    let (paused, ran) = scene_of("dwell = 0.5");
+    let bottoms = camcraft_core::strategy::drilling::hole_bottoms(&ran.result.operations[0].path);
+    assert_eq!(bottoms.len(), 2);
+    assert_eq!(plain.segments.len(), paused.segments.len());
+    let starts = |s: &Scene, i: usize| i.checked_sub(1).map_or(0.0, |j| s.segments[j].ends_at);
+    let took = |s: &Scene, i: usize| s.segments[i].ends_at - starts(s, i);
+    let first = paused.ops[0].first;
+    // Segment `k` of an operation ends at its move `k + 1`.
+    let at_bottom: Vec<usize> = bottoms.iter().map(|b| first + b - 1).collect();
+    for i in 0..paused.segments.len() {
+        let pause = if at_bottom.contains(&i) { 0.5 } else { 0.0 };
+        assert_eq!(paused.segments[i].paused, pause, "{i}");
+        assert!(
+            (took(&paused, i) - took(&plain, i) - pause).abs() < 1e-9,
+            "segment {i}: {} against {}",
+            took(&paused, i),
+            took(&plain, i)
+        );
+    }
+    for &i in &at_bottom {
+        let s = paused.segments[i];
+        let bottom = s.b;
+        // Through the pause, the tool stands at the bottom, and the
+        // material is cut to it: the whole move made.
+        for t in [s.ends_at - 0.45, s.ends_at - 0.25, s.ends_at - 0.05] {
+            let p = paused.locate(t);
+            assert_eq!(p.shown, i, "{t}");
+            let (_, tip) = paused.cutter_at(p).unwrap();
+            assert!(tip.distance(bottom) < 1e-9, "{t}: {tip} against {bottom}");
+            assert_eq!(paused.target(p), (paused.position(i + 1), 0.0), "{t}");
+        }
+        // Half way through its moving time, it is half way down.
+        let moving = took(&plain, i);
+        let p = paused.locate(starts(&paused, i) + moving / 2.0);
+        let (_, tip) = paused.cutter_at(p).unwrap();
+        assert!(tip.distance(s.point_at(0.5)) < 1e-6, "{tip}");
+        assert!(tip.distance(bottom) > 1e-3, "{tip}");
+    }
+}
+
 /// [`JOB`], its tools giving their flutes and spindle speeds, on a machine
 /// that says how it moves: the chips are worked out, at the speeds it reaches.
 const JOB_CHIPS: &str = r#"

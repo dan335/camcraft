@@ -12,7 +12,11 @@ the same notes at more length.
   did; it stayed at its faintest up to 1 mm whatever the stock. The app and
   the picture now colour by one rule, the run's own limit. Wood, boards and
   plastics look as they did. No program changes.
-
+- **Playback stops at the bottom of each hole for a drilling's dwell**, the
+  clock running, where it ran through every hole and spent all the pauses
+  on the drilling's last move. The time in all is as it was, the run
+  report's. The Analyze graphs show each pause as a gap at its hole. No
+  program changes.
 - **Fixed: a drill or a spot drill going straight down into a metal read
   its chip as the whole feed, where each lip takes the feed times the sine
   of half its point**, when the hole's centre fell exactly on a simulation

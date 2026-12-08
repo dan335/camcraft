@@ -880,8 +880,11 @@ Machining time is length over feed, rapids at an assumed 5000 mm/min, unless
 the machine its run is generated for, its NC program's, says how it moves
 ([jobs.md](jobs.md#how-a-machine-moves)): then every time shown, in the
 tree and on the clock, is the machine's, speeding up and slowing down as it
-does, and its hover gives the time at the feeds asked beside it. How the
-material keeps up is in [simulation.md](simulation.md).
+does, and its hover gives the time at the feeds asked beside it. A
+drilling's *Dwell* is in its time where it happens: the tool stands at the
+bottom of each hole for it, the clock running, and the Analyze graphs read
+nothing there, as nothing moves. How the material keeps up is in
+[simulation.md](simulation.md).
 
 Every run in the app reads what each tool meets as it cuts, as `camcraft job
 --chips` does ([jobs.md](jobs.md#the-chip-each-tooth-takes)), and each move

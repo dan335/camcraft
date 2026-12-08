@@ -15,6 +15,7 @@ fn an_arc_is_drawn_as_lines_along_it() {
         op: 0,
         feed: Some(600.0),
         ends_at: 0.0,
+        paused: 0.0,
         cut: crate::view::scene::Cut::default(),
     };
     let half = Segment {
@@ -64,6 +65,7 @@ fn line_instances_keep_machine_order_and_roles() {
         op,
         feed: None,
         ends_at: 0.0,
+        paused: 0.0,
         cut: crate::view::scene::Cut::default(),
     };
     let scene = Scene {
@@ -251,6 +253,7 @@ fn a_moves_classes_go_with_it_to_the_shader() {
         op: 0,
         feed: Some(1000.0),
         ends_at: 0.0,
+        paused: 0.0,
         cut,
     };
     let scene = Scene {
