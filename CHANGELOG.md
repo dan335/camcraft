@@ -10,11 +10,12 @@ the same notes at more length.
   its chip as the whole feed, where each lip takes the feed times the sine
   of half its point**, when the hole's centre fell exactly on a simulation
   cell's, as a hole at round figures does. The point's tip was read as a
-  flat. Its cutting force was then taken too low, and its power, torque and
-  the note of a cut asking more torque than the spindle has (CC251) with
-  it: by about 3.5% for a 118° drill and 8% for a 90° spot drill. They now
-  agree with the drilling torque a preset is worked out from. No program
-  changes.
+  flat. Such a drilling's chips now read 14% thinner at 118° and 29% at
+  90°; its cutting force, taken too low from the thicker chip, rises, and
+  its power, torque and the note of a cut asking more torque than the
+  spindle has (CC251) with it: by about 3.5% for a 118° drill and 8% for a
+  90° spot drill. They now agree with the drilling torque a preset is worked
+  out from. No program changes.
 
 ## 0.19.1 — 2026-12-08
 
