@@ -112,7 +112,14 @@ pub enum Held {
     /// The machine's fastest, in rev/min.
     Fastest(u32),
     /// The machine's slowest, in rev/min.
-    Slowest(u32),
+    Slowest {
+        /// The machine's slowest, in rev/min.
+        rpm: u32,
+        /// Where that turns the tool faster than the most any source gives
+        /// a tool of its material in the metal, that most, in m/min: the
+        /// tool will not last.
+        past_most: Option<f64>,
+    },
 }
 
 /// What set a worked-out preset's full-width depth.
@@ -297,8 +304,9 @@ pub fn work_out(
     let m = machine.map(|(_, m)| m);
 
     // Speed: the least the sources give, held to the spindle's range.
-    let speed = wants.speed.map_or(0.0, |(least, _)| least);
-    let (wanted_rpm, held, rpm) = turning(d, speed, m);
+    let band = wants.speed.unwrap_or((0.0, f64::INFINITY));
+    let speed = band.0;
+    let (wanted_rpm, held, rpm) = turning(d, band, m);
     let n = f64::from(rpm);
 
     // Chip: the least the sources give, thinned for the width.
@@ -390,9 +398,10 @@ pub fn work_out(
     Ok(worked)
 }
 
-/// The spindle speed for a tool `d` across at `speed` m/min on machine `m`:
-/// the speed wanted, in rev/min, what held it, and the whole speed taken.
-fn turning(d: f64, speed: f64, m: Option<&Machine>) -> (f64, Held, u32) {
+/// The spindle speed for a tool `d` across at `speed` m/min, the least of
+/// its band, `most` the band's most, on machine `m`: the speed wanted, in
+/// rev/min, what held it, and the whole speed taken.
+fn turning(d: f64, (speed, most_speed): (f64, f64), m: Option<&Machine>) -> (f64, Held, u32) {
     let wanted_rpm = rpm_for(d, speed);
     let mut held = Held::No;
     let mut n = wanted_rpm;
@@ -406,7 +415,10 @@ fn turning(d: f64, speed: f64, m: Option<&Machine>) -> (f64, Held, u32) {
         && n < f64::from(least)
     {
         n = f64::from(least);
-        held = Held::Slowest(least);
+        held = Held::Slowest {
+            rpm: least,
+            past_most: (surface_speed(d, n) > most_speed).then_some(most_speed),
+        };
     }
     (wanted_rpm, held, whole_rpm(n))
 }
@@ -436,7 +448,7 @@ fn work_out_drill(
     let point = tool.point_angle().unwrap_or(DRILL_POINT);
 
     let speed = wants.speed.0;
-    let (wanted_rpm, held, rpm) = turning(d, speed, m);
+    let (wanted_rpm, held, rpm) = turning(d, wants.speed, m);
     let n = f64::from(rpm);
     let spindle = says(m, n);
 
@@ -567,7 +579,7 @@ impl WorkedOut {
                     .into(),
             );
         }
-        out.push(self.speed_line(d));
+        out.push(self.speed_line(d, "tool"));
         let rpm = self.preset.rpm.unwrap_or(0);
         let feed = self.preset.feed.unwrap_or(0.0);
         let fz = feed / (f64::from(rpm.max(1)) * f64::from(self.flutes));
@@ -621,8 +633,9 @@ impl WorkedOut {
         out.join(" ")
     }
 
-    /// What its speed is and what held it, in a sentence.
-    fn speed_line(&self, d: f64) -> String {
+    /// What its speed is and what held it, in a sentence, the tool called
+    /// `what`: a tool or a drill.
+    fn speed_line(&self, d: f64, what: &str) -> String {
         let rpm = self.preset.rpm.unwrap_or(0);
         let at = surface_speed(d, f64::from(rpm));
         match self.held {
@@ -635,10 +648,26 @@ impl WorkedOut {
                  machine's fastest, {most}, {at:.0} m/min.",
                 self.speed, self.wanted_rpm
             ),
-            Held::Slowest(least) => format!(
+            Held::Slowest {
+                rpm: least,
+                past_most: None,
+            } => format!(
                 "Speed {:.0} m/min, the least the sources give, is {:.0} rev/min: held to the \
                  machine's slowest, {least}, {at:.0} m/min, faster than the metal wants.",
                 self.speed, self.wanted_rpm
+            ),
+            Held::Slowest {
+                rpm: least,
+                past_most: Some(most),
+            } => format!(
+                "Speed {:.0} m/min, the least the sources give, is {:.0} rev/min: held to the \
+                 machine's slowest, {least}, {at:.0} m/min, past the most the sources give, \
+                 {most:.0} m/min: a {} {what} will not last in {} at this machine's slowest \
+                 speed.",
+                self.speed,
+                self.wanted_rpm,
+                self.tool.name(),
+                self.material.name()
             ),
         }
     }
@@ -674,7 +703,7 @@ impl WorkedOut {
                 self.tool.name()
             ));
         }
-        out.push(self.speed_line(d));
+        out.push(self.speed_line(d, "drill"));
         let feed = self.preset.plunge_feed.unwrap_or(0.0);
         let per_rev = |v: f64| format!("{v:.3} mm a revolution");
         out.push(match drill.by {

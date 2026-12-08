@@ -304,6 +304,72 @@ fn on_the_benchtop_mill() {
     assert_eq!((s.held, figures(&s).0), (Held::No, 1503));
 }
 
+/// A machine whose slowest speed is past the most the sources give says so:
+/// a 6 mm HSS end mill in mild steel wants 30 m/min, 1 591 rev/min; on a
+/// spindle of 6 000 to 24 000 rev/min it turns at 6 000, π · 6 · 6 000 /
+/// 1 000 = 113 m/min, past the 37 m/min the sources give HSS at most, and
+/// the preset says the tool will not last there. A 6 mm HSS drill, 15.2
+/// m/min, the same. Held up to a slowest still inside the band, it is not
+/// past it.
+#[test]
+fn a_slowest_speed_past_the_band_is_said() {
+    let router = Machine {
+        min_rpm: Some(6000),
+        max_rpm: Some(24_000),
+        ..Machine::default()
+    };
+    let on = Some(("router", &router));
+    let hss = ToolSpec {
+        material: Some(ToolMaterial::Hss),
+        ..end_mill(6.0, 4)
+    };
+    let w = work_out(&hss, steel(), on).unwrap();
+    assert_eq!(w.preset.rpm, Some(6000));
+    assert_eq!(
+        w.held,
+        Held::Slowest {
+            rpm: 6000,
+            past_most: Some(37.0)
+        }
+    );
+    assert!(
+        w.preset.comment.contains(
+            "is 1592 rev/min: held to the machine's slowest, 6000, 113 m/min, past the most the \
+             sources give, 37 m/min: a HSS tool will not last in mild steel at this machine's \
+             slowest speed."
+        ),
+        "{}",
+        w.preset.comment
+    );
+    let drill = work_out(&drill(6.0, ToolMaterial::Hss), steel(), on).unwrap();
+    assert!(
+        matches!(drill.held, Held::Slowest { rpm: 6000, past_most: Some(most) } if most > 40.0),
+        "{:?}",
+        drill.held
+    );
+    assert!(
+        drill
+            .preset
+            .comment
+            .contains("a HSS drill will not last in mild steel at this machine's slowest speed."),
+        "{}",
+        drill.preset.comment
+    );
+    // Held up to 1 700 rev/min, 32 m/min: inside the band.
+    let slow = Machine {
+        min_rpm: Some(1700),
+        ..router
+    };
+    let w = work_out(&hss, steel(), Some(("slow", &slow))).unwrap();
+    assert_eq!(
+        w.held,
+        Held::Slowest {
+            rpm: 1700,
+            past_most: None
+        }
+    );
+}
+
 /// A tool far out of its holder is held by its bend. A 6 mm four-flute
 /// carbide tool, flutes 12 mm, 40 mm out, in mild steel with no machine:
 /// 30 m/min is 1 591 rev/min; the chip 0.015 mm (the builder's at 6 mm) over
