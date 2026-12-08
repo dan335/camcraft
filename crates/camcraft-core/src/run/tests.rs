@@ -401,6 +401,27 @@ fn a_hole_is_drilled_through_in_pecks() {
     assert!(result.verify.gouged == 0);
 }
 
+/// The plate's hole goes through it, and drilled it is reported so; spotted,
+/// only its top is touched, and a spot is no hole through.
+#[test]
+fn a_spotted_hole_is_not_through() {
+    let (result, mut job) = drilled(None);
+    let through = |result: &SetupResult| {
+        let StrategyDetail::Drill(report) = &result.operations[0].detail else {
+            panic!("reported {:?}", result.operations[0].detail);
+        };
+        report.holes.iter().map(|h| h.through).collect::<Vec<_>>()
+    };
+    assert_eq!(through(&result), [true]);
+    let StrategySpec::Drill { spot, .. } = &mut job.setups[0].operations[0].strategy else {
+        panic!("a drilling");
+    };
+    *spot = Some(4.0);
+    let body = Body::derived(synthetic::plate_with_hole(20.0, 5.0, 4.0, 48));
+    let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
+    assert_eq!(through(&run_setup(&job, 0, &bodies).unwrap()), [false]);
+}
+
 /// A drill too small for its hole is drilled, and said.
 #[test]
 fn a_drill_the_wrong_size_is_said() {

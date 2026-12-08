@@ -643,9 +643,11 @@ pub(super) fn drill_paths(
     let (holes, broken): (Vec<Hole>, Vec<bool>) = holes
         .iter()
         .map(|h| match (spot, past) {
+            // A spot is a dent at the top, opening nowhere.
             (Some(depth), _) => (
                 Hole {
                     bottom: h.top - depth,
+                    through: false,
                     ..*h
                 },
                 false,
