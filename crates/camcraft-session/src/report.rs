@@ -739,14 +739,18 @@ pub fn post_of<'a>(job: &'a Job, output: &'a NcProgram) -> &'a str {
 pub fn setup_report(job: &Job, index: usize, ran: &Ran, asked: bool) -> SetupReport {
     let machine = ran.machine.as_deref();
     let fixtures = Fixtures::of(&ran.prepared.fixtures);
+    // What the setup's stocks are, once for all its operations.
+    let stock = job
+        .setups
+        .get(index)
+        .map(|s| Stock::of(job, s, &ran.result.frame))
+        .unwrap_or_default();
     let operations: Vec<OperationReport> = ran
         .result
         .operations
         .iter()
         .enumerate()
-        .map(|(i, op)| {
-            operation_report(job, (index, machine), i, op, (&ran.result.frame, &fixtures))
-        })
+        .map(|(i, op)| operation_report(job, (index, machine), i, op, (&stock, &fixtures)))
         .collect();
     let time = Time {
         asked_s: operations.iter().map(|o| o.time.asked_s).sum(),
@@ -831,23 +835,18 @@ fn checks_of(checks: &checks::Checks, ran: &Ran) -> (Vec<Check>, Counts) {
 }
 
 /// Operation `i` of setup `setup` of `job`, generated for `machine`, as
-/// `op` made it, in the setup's `frame` among its `fixtures`.
+/// `op` made it, from the setup's `stock` among its `fixtures`.
 fn operation_report(
     job: &Job,
     (setup, machine): (usize, Option<&str>),
     i: usize,
     op: &OperationResult,
-    (frame, fixtures): (&camcraft_core::setup::frame::Frame, &Fixtures),
+    (stock, fixtures): (&Stock, &Fixtures),
 ) -> OperationReport {
     let spec = job.setups.get(setup).and_then(|s| s.operations.get(i));
     let tool = spec.and_then(|s| job.tool_for(s));
-    let stock = job
-        .setups
-        .get(setup)
-        .map(|s| Stock::of(job, s, frame))
-        .unwrap_or_default();
     let motion = crate::timing::motion_of(job, machine).map(|(_, m)| m);
-    let worked = Worked::of(op, i, motion, &stock);
+    let worked = Worked::of(op, i, motion, stock);
     let path = &op.path;
     let time = Time {
         asked_s: worked.planned.as_ref().map_or_else(
