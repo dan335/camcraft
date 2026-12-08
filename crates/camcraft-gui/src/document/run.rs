@@ -2,12 +2,12 @@
 //! with each operation, where each setup and operation stands, and each setup laid
 //! out for drawing.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
-use camcraft_core::arrange::Stand;
+use camcraft_core::arrange::{Arrangement, Stand};
 use camcraft_core::control::{Control, share};
 use camcraft_core::job::{
     FixtureDef, Grain, Job, JobError, Machine, ModelDef, Operation, Origin, Setup, StockDef,
@@ -21,7 +21,8 @@ use camcraft_core::setup::frame::{Frame, Orientation};
 use camcraft_core::setup::{PrepareError, Prepared, prepare};
 use camcraft_geom::mesh::Aabb;
 use camcraft_geom::shadow::Shadow;
-use camcraft_session::{LaidOut, Model, Ran, SessionError, check_runnable, start_machine};
+use camcraft_session::stage::{self, Key, SetupKeys};
+use camcraft_session::{LaidOut, Model, Models, Ran, SessionError, check_runnable, start_machine};
 use camcraft_sim::stock::PackedStock;
 use glam::{DVec2, DVec3};
 
@@ -43,6 +44,191 @@ impl Document {
     /// What model `name` was loaded as, if it has been asked for.
     fn model_key(&self, name: &str) -> Option<&ModelKey> {
         self.models.get(name).map(ModelSlot::key)
+    }
+}
+
+/// The keys of what each setup is made from now ([`camcraft_session::stage`]),
+/// for each machine asked for, and of what each is laid out from: made once
+/// for each state of the job, its folder, its models as loaded and its
+/// sheets' arrangements, as each is first asked for, and kept until one of
+/// those changes. The tree asks for them every frame; a frame in which
+/// nothing changed makes none.
+#[derive(Debug, Default)]
+pub struct StageMemo {
+    /// What they were made from: none before any was.
+    made_from: Option<MadeFrom>,
+    keys: HashMap<(usize, Option<String>), Option<Arc<SetupKeys>>>,
+    layouts: HashMap<usize, Option<Key>>,
+    /// How many keys have been made: for a test to tell that none was.
+    made: usize,
+}
+
+/// What the keys [`StageMemo`] keeps were made from: the job, where it is
+/// saved, each model's slot (each loaded one kept, so another can never be
+/// taken for it by where it was), and each arrangement kept.
+#[derive(Debug)]
+struct MadeFrom {
+    job: Job,
+    path: Option<std::path::PathBuf>,
+    models: Vec<(String, ModelKey, Option<Arc<Model>>)>,
+    arrangements: Vec<Option<Arc<Arrangement>>>,
+}
+
+impl MadeFrom {
+    fn of(doc: &Document) -> Self {
+        Self {
+            job: doc.job.clone(),
+            path: doc.path.clone(),
+            models: doc
+                .models
+                .iter()
+                .map(|(n, s)| (n.clone(), s.key().clone(), s.model().cloned()))
+                .collect(),
+            arrangements: doc
+                .arrangements
+                .iter()
+                .map(|(_, r)| r.as_ref().ok().cloned())
+                .collect(),
+        }
+    }
+
+    /// Whether `doc` is as these were taken from it, asked without copying.
+    fn is_of(&self, doc: &Document) -> bool {
+        self.job == doc.job
+            && self.path == doc.path
+            && self.models.len() == doc.models.len()
+            && self
+                .models
+                .iter()
+                .zip(&doc.models)
+                .all(|((n, k, m), (name, slot))| {
+                    n == name && k == slot.key() && same_shared(m.as_ref(), slot.model())
+                })
+            && self.arrangements.len() == doc.arrangements.len()
+            && self
+                .arrangements
+                .iter()
+                .zip(&doc.arrangements)
+                .all(|(a, (_, b))| same_shared(a.as_ref(), b.as_ref().ok()))
+    }
+}
+
+/// Whether `a` and `b` are the same thing shared, or both nothing.
+fn same_shared<T>(a: Option<&Arc<T>>, b: Option<&Arc<T>>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+        (a, b) => a.is_none() && b.is_none(),
+    }
+}
+
+impl Document {
+    /// The memo, made to hold keys of the job as it is now: emptied where
+    /// anything they are made from has changed since.
+    fn stage_memo(&self) -> std::sync::MutexGuard<'_, StageMemo> {
+        let mut memo = self
+            .stages
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !memo.made_from.as_ref().is_some_and(|m| m.is_of(self)) {
+            memo.made_from = Some(MadeFrom::of(self));
+            memo.keys.clear();
+            memo.layouts.clear();
+        }
+        memo
+    }
+
+    /// The keys of what setup `index` is made from now, generated for
+    /// machine `machine`, by name, or for none: `None` for a setup there is
+    /// not, or while the arrangement of a sheet it, or a setup it starts
+    /// from, uses is being worked out. Made once until something they are
+    /// made from changes ([`StageMemo`]).
+    pub(super) fn keys_now(&self, index: usize, machine: Option<&str>) -> Option<Arc<SetupKeys>> {
+        let wanted = (index, machine.map(str::to_string));
+        if let Some(kept) = self.stage_memo().keys.get(&wanted) {
+            return kept.clone();
+        }
+        // Made with the memo let go: the setups it starts from are asked
+        // for through it.
+        let made = self.keys_made(index, machine).map(Arc::new);
+        let mut memo = self.stage_memo();
+        memo.made += 1;
+        memo.keys.insert(wanted, made.clone());
+        made
+    }
+
+    /// The keys of what setup `index` is made from now, for the machine it
+    /// is shown as generated for ([`Document::shown_machine`]).
+    pub(super) fn keys_shown(&self, index: usize) -> Option<Arc<SetupKeys>> {
+        self.keys_now(index, self.shown_machine(index))
+    }
+
+    /// How many keys of what setups are made from have been made so far.
+    #[cfg(test)]
+    pub(super) fn keys_made_so_far(&self) -> usize {
+        self.stage_memo().made
+    }
+
+    /// What setup `index` is laid out from now ([`stage::layout`]), as
+    /// [`Document::keys_now`] keeps its keys.
+    fn layout_key(&self, index: usize) -> Option<Key> {
+        if let Some(kept) = self.stage_memo().layouts.get(&index) {
+            return *kept;
+        }
+        let made = self.arrangement_for(index).and_then(|arrangement| {
+            let models = self.models_given(index);
+            stage::layout(
+                &self.job,
+                index,
+                &Models::arranged(models.iter().map(|(n, m)| (*n, &***m)), &arrangement),
+            )
+        });
+        let mut memo = self.stage_memo();
+        memo.made += 1;
+        memo.layouts.insert(index, made);
+        made
+    }
+
+    /// The keys of what setup `index` is made from now, for machine
+    /// `machine`, made afresh: of its models as a run of it is given them,
+    /// those loaded from the files the job names, standing where the
+    /// arrangement a run of it takes stands them; and of each setup it starts
+    /// from, for the machine its run is taken for.
+    fn keys_made(&self, index: usize, machine: Option<&str>) -> Option<SetupKeys> {
+        let job = &self.job;
+        let starts = job
+            .starts(index)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|earlier| self.keys_now(earlier, start_machine(job, earlier, machine)))
+            .collect::<Option<Vec<_>>>()?;
+        let starts: Vec<&SetupKeys> = starts.iter().map(|k| &**k).collect();
+        let arrangement = self.arrangement_for(index)?;
+        let models = self.models_given(index);
+        stage::keys(
+            job,
+            index,
+            machine,
+            &Models::arranged(models.iter().map(|(n, m)| (*n, &***m)), &arrangement),
+            &starts,
+        )
+    }
+
+    /// The models of setup `index` a run of it is given, by name: each
+    /// loaded from the file the job names now.
+    fn models_given(&self, index: usize) -> Vec<(&str, &Arc<Model>)> {
+        let dir = self.dir();
+        self.job
+            .models_for(index)
+            .into_iter()
+            .filter_map(|def| match self.models.get(&def.name) {
+                Some(ModelSlot::Ready(key, model, _))
+                    if key.path == ModelKey::of(&dir, def, self.job.tolerance).path =>
+                {
+                    Some((def.name.as_str(), model))
+                }
+                _ => None,
+            })
+            .collect()
     }
 }
 
@@ -1997,3 +2183,7 @@ fn outline(p: &Prepared, found: bool, grain: Option<DVec2>) -> Vec<Outline> {
     }
     out
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+mod then_and_now;

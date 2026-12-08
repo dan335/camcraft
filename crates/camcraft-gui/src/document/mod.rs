@@ -316,6 +316,9 @@ pub struct Document {
     /// A question waiting on an answer before an edit is made: deleting a
     /// variable formulas read.
     pub asking: Option<Asking>,
+    /// The keys of what each setup is made from now, made once until
+    /// something they are made from changes ([`run::StageMemo`]).
+    stages: std::sync::Mutex<run::StageMemo>,
 }
 
 impl Document {
@@ -395,6 +398,7 @@ impl Document {
             outputs: outputs::Outputs::default(),
             unread: follow::Unread::default(),
             asking: None,
+            stages: std::sync::Mutex::default(),
         }
     }
 
