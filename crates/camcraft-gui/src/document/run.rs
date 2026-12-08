@@ -1761,15 +1761,17 @@ impl Document {
     /// What setup `index`'s part's shadow would be cast from now.
     fn shadow_key(&self, index: usize) -> Option<ShadowKey> {
         let setup = self.job.setups.get(index)?;
+        // The models the part is merged from, and only those: a model its
+        // stock or a fixture names but it does not machine casts nothing, so
+        // one added to the setup from its sheet changes the key.
         Some(ShadowKey {
             orientation: setup.orientation,
-            models: self
-                .job
-                .models_for(index)
+            models: setup
+                .models
                 .iter()
-                .map(|m| {
-                    let stands = self.stands_now(&m.name).map(<[Stand]>::to_vec);
-                    (self.model_key(&m.name).cloned(), stands)
+                .map(|name| {
+                    let stands = self.stands_now(name).map(<[Stand]>::to_vec);
+                    (self.model_key(name).cloned(), stands)
                 })
                 .collect(),
         })
