@@ -5,9 +5,10 @@ Where a note below says "local main" or names a branch (`cut-analysis`,
 went out in a release by 0.15.0, and the history was begun again on
 2026-12-01 as one commit, so commits named before that date name nothing.
 
-## State, 2026-12-07, at release 0.18.0
+## State, 2026-12-07, at release 0.19.0
 
-What went in since 0.17.0, none of it listed below before:
+What went in since 0.17.0 (releases 0.18.0 and 0.19.0, the same day), none
+of it listed below before:
 
 - **Metals** ([decision 0083](docs/decisions/0083-metals.md)), asked for on
   2026-12-07 for someone cutting steel on a small gantry mill. Built: a
@@ -16,9 +17,11 @@ What went in since 0.17.0, none of it listed below before:
   tool bend in a metal, with CC251 to CC253 (stage 3); paths and defaults
   for metal, CC120, CC254 and finishing passes on contour and 2D profile
   (stage 5); one file a tool and the `cutcontrol` post (stage 6). Built
-  after the release, the same day: stage 4, speeds and feeds worked out
-  from the material, a tool's coating, metal tools in the System library.
-  Not started: holes (7), a held steel job (8).
+  for 0.19.0: stage 4, speeds and feeds worked out from the material, a
+  tool's coating, metal tools in the System library; and stage 7, holes: a
+  drill's preset by the revolution, pecks by depth, holes drilled through,
+  spotting and eight spot drills, a dwell posted as a pause. Not started:
+  a held steel job (8).
   - Waiting on Dan: the tool-bend limit (0.025 mm leaving stock, the job's
     tolerance cutting to the part; camcraft's own figure, none is
     published); the choices each stage's "as built" lists.
@@ -26,7 +29,15 @@ What went in since 0.17.0, none of it listed below before:
     on its machine; decision 0083, stage 6, lists what to ask. Nothing
     camcraft writes has cut metal.
   - A steel part needs drilling, 2D profile, 2D pocket, bore, thread and
-    chamfer, none reviewed yet.
+    chamfer, none reviewed yet, all offered as untested.
+  - Found at 0.19.0 and left: a spot drill from a maker's file comes in as
+    a cone, which a drilling does not take; the app's machining time and
+    playback do not count a drilling's dwell, though the run's report
+    does; a drill's speed is not checked against its band (CC253 skips
+    drills).
+- **Every operation is offered** ([decision 0084](docs/decisions/0084-untested-operations.md)):
+  those not in `REVIEWED` under an Untested group and tagged untested; the
+  setting that hid them is gone.
 - **The post is the machine's** ([decision 0081](docs/decisions/0081-the-post-is-the-machines.md)):
   job format 3.
 - **Results as JSON and `camcraft picture`**

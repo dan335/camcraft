@@ -752,7 +752,8 @@ rim or a Bottom height. Its keys
   this wide at the hole's top, `(spot / 2) / tan(point / 2)` deep, to start a
   drill true; wider than the hole it chamfers it, which the checks find cut
   into the part unless the model has the chamfer. Its tool must be
-  a drill no narrower than the spot. Left out, the hole is drilled.
+  a drill no narrower than the spot. `break_through` is not read where the
+  drilling only spots. Left out, the hole is drilled.
 - `dwell` (seconds): pause at the bottom of each hole. Posted as the drill's
   moves, a `G4` after the move to each bottom, written as the profile's
   control reads it (Masso in whole milliseconds, the rest in seconds); with

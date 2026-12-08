@@ -6,6 +6,15 @@ the same notes at more length.
 
 ## Unreleased
 
+## 0.19.0 — 2026-12-07
+
+Speeds and feeds in a metal are worked out from the metal, the tool and the
+machine, drilling is made fit for metal, a drilling's dwell is fixed, and
+every operation is offered, the untested ones in a group of their own.
+Nothing camcraft writes has cut metal yet. Two programs change: a drilling
+with a dwell now pauses at each hole's bottom, and a dwell in a Masso
+drilling cycle is written in milliseconds; no other program moves.
+
 - **Every operation is offered, the untested ones in a group of their own.**
   The operations not yet gone over closely are no longer hidden behind
   *Show operations not yet reviewed*, which is gone from Settings: they are
@@ -31,9 +40,11 @@ the same notes at more length.
   editor can work one out and keep it (*Work out for*), and a new tool made
   while a job in metal is open turns at the metal's speed, not 18,000
   rev/min, so it no longer fails the spindle's speed check (CC118).
-- **Tools for metal in the System library**: solid carbide end mills with 2,
-  3 and 4 flutes, bull nose end mills, HSS drills and chamfer mills, metric
-  and inch, after the router bits, which keep their numbers and figures.
+- **Tools for metal in the System library**: seventy-one, T24 to T94, solid
+  carbide end mills with 2, 3 and 4 flutes, bull nose end mills, HSS
+  drills, chamfer mills and HSS and carbide spot drills at 90° and 120°,
+  metric and inch, after the router bits, which keep their numbers and
+  figures.
 - **A tool can say its coating** (*Coating* on the tool editor's General
   tab), for your records; nothing sets a speed or feed from it.
 - **Drilling in metal.** A drill with no preset for the stock's metal gets
@@ -49,16 +60,26 @@ the same notes at more length.
   by the drill's point and 1 mm, so the whole diameter comes out; on in a
   new drilling. Where that goes below the stock, the run says so.
 - **Spotting** (*Spot*): a drilling can only spot its holes, to a width at
-  the top. The System library gains eight spot drills, 90° and 120°, HSS
-  and carbide; its drills now start at a drill's speed.
-- **Fixed: a drilling's dwell on a Masso.** A drilling's *Dwell* was lost
+  the top, with a spot drill or a drill. A spot drill read from a tool
+  maker's file comes in as a cone, which a drilling does not take: change
+  its type to drill to spot with it.
+- **Fixed: a drilling's dwell.** A drilling's *Dwell* was lost
   where the drilling is written as moves, as every built-in post writes it:
   it is now a `G4` at each hole's bottom, in every post. And where drilling
   cycles are turned on, a Masso program's dwell was a thousandth as long as
   asked: Masso reads a dwell's `P` in milliseconds and camcraft wrote
   seconds, so half a second was half a millisecond. Masso's two posts now
   write milliseconds, `P500` for half a second, in `G4` and in `G82`.
-- **A drilling's run time counts its dwell** at each hole's bottom.
+- **A drilling's run time counts its dwell** at each hole's bottom, in the
+  run's report, its log and `--json`. The app's machining time and playback
+  do not count it yet.
+- **New in the job file**, each left out unless set, so a job from 0.18.0
+  reads and posts as it did: a drilling's `peck_by_depth`, `break_through`
+  and `spot`; a preset's `material`, `grade`, `worked_out` and `ramp_angle`;
+  a tool's `coating`. 0.18.0 does not read a job that has one.
+- **New in a post profile**: `dwell_in_milliseconds`, for a control that
+  reads a dwell's `P` in milliseconds. A profile of your own for such a
+  control must set it.
 
 ## 0.18.0 — 2026-12-07
 

@@ -79,15 +79,16 @@ the same engine, so they always produce the same program.
 
 ## Status
 
-Version 0.18, pre-alpha. The app runs, checks, plays back and posts jobs.
+Version 0.19, pre-alpha. The app runs, checks, plays back and posts jobs.
 Since 2026-12-01 the owner has cut wood with its programs on his own hobby
 router, which has a Masso controller; no other machine or controller is
 known to have run one. Cutting metal has begun and is not finished: a stock
 can be a metal, a machine says what its spindle can do, and a cut in a metal
-says the power, torque and tool bend it asks, and after 0.18.0 a tool's
-speeds and feeds in a metal are worked out from the metal, the tool and the
-machine; but holes in metal are not done, and nothing camcraft writes has
-cut metal
+says the power, torque and tool bend it asks; a tool's speeds and feeds in
+a metal, a drill's too, are worked out from the metal, the tool and the
+machine, and holes are pecked by their depth, drilled through and spotted.
+But no steel job is yet held to recorded programs, and nothing camcraft
+writes has cut metal
 ([decision 0083](docs/decisions/0083-metals.md)). The job file's format still changes: a newer
 camcraft reads a job saved by an older one, and an older one refuses a job
 saved in a newer format. [Releases](https://github.com/dan335/camcraft/releases)
@@ -184,8 +185,8 @@ build on it. The crates are not on crates.io yet, so depend on a release by
 its tag, each crate you use:
 
 ```toml
-camcraft-core    = { git = "https://github.com/dan335/camcraft", tag = "v0.18.0" }
-camcraft-session = { git = "https://github.com/dan335/camcraft", tag = "v0.18.0" }
+camcraft-core    = { git = "https://github.com/dan335/camcraft", tag = "v0.19.0" }
+camcraft-session = { git = "https://github.com/dan335/camcraft", tag = "v0.19.0" }
 ```
 
 Their interfaces still change from release to release, so move from tag to tag

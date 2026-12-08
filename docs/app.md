@@ -1090,11 +1090,11 @@ whatever the person calls them), each with any of spindle speed, cutting, plunge
 and ramp feed, ramp angle, stepdown, stepover and stock to leave, and
 optionally the material it is for (*For*, and a steel's *Grade*). Choosing a
 tool for an operation chooses one of its presets too and copies its values in:
-the tool's preset for the stock's material, or where none is, its first (in a
-metal, its first that says no material). In a metal the tool has no preset
-for, the picker and the Tool tab also offer one worked out, *Mild steel,
-worked out* say, from the metal's figures, the tool and the machine the
-setup is cut on: speed held to the spindle's range, depth to half its torque
+the tool's preset for the stock's material; in a metal it has none for, one
+worked out, *Mild steel, worked out* say; otherwise its first, and in a metal
+where none can be worked out (a thread mill), its first that says no
+material. One worked out comes from the metal's figures, the tool and the
+machine the setup is cut on: speed held to the spindle's range, depth to half its torque
 and to the tool's bend ([decision 0083](decisions/0083-metals.md#stage-4-as-built));
 for a drill, its feed a revolution, held to half the spindle's torque
 ([stage 7](decisions/0083-metals.md#stage-7-as-built)). A drill's feed down
@@ -1121,7 +1121,9 @@ showing; the file dialog starts where the last was imported from.
 Each tool's rows become one tool with a preset per row, in millimetres; columns
 are found by their key, not their place. A tool the folder already has (same
 product and diameter) gets the file's presets beside its own instead of a twin.
-Chamfer mills and spot drills come in as cones, drills as drills, thread mills
+Chamfer mills and spot drills come in as cones (a drilling does not take a
+cone: to spot with such a spot drill, change its type to drill), drills as
+drills, thread mills
 as thread mills with their pitch and profile angle; types this build cannot cut
 with are skipped, and the manager says which and why.
 

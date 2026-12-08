@@ -2,7 +2,7 @@
 
 **Status:** decided, 2026-12-07: the owner asked for the operations not yet
 reviewed to be shown, marked untested, perhaps gathered in one group; built
-that way. No program moves. · **Milestone:** after 0.18.0
+that way. No program moves. · **Milestone:** 0.19.0
 
 ## Question
 

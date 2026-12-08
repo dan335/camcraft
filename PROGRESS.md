@@ -1,6 +1,6 @@
 # Progress
 
-camcraft 0.18.0, updated 2026-12-07.
+camcraft 0.19.0, updated 2026-12-07.
 
 What camcraft does: each of its 3-axis milling operations, and the settings,
 tools, setups and posts a job on a router or a small mill uses; then what comes next, what the
@@ -197,7 +197,8 @@ Roughly in the order they matter:
    for a metal is worked out within the spindle and the bend where it has
    none, and the System library has tools for metal; a drill's is worked
    out by the revolution, holes are pecked by their depth, holes through
-   drilled through, and a dwell is posted as a pause); wood has no power,
+   drilled through, holes spotted, and a dwell is posted as a pause); wood
+   has no power,
    its one figure too loose to act on. Next for metal: a held steel job
    (stage 8). Nothing camcraft writes has cut metal yet.
    Next, what a roughing leaves; power and force from the stock's density;
@@ -390,7 +391,7 @@ operations.
 | Drills                                  | done        | |
 | Shank, neck and holder                  | done        | Built-in ER, BT30 and ISO30 holders; five built-in spindles, a tool changer's body checked above each holder. |
 | Speed and feed presets                  | done        | Surface speed and chip load shown beside them. A preset may say the material it is for, and a new operation takes the one for its stock's; in a metal the tool has none for, one is worked out from the metal, the tool and the machine's spindle ([0083](docs/decisions/0083-metals.md), stage 4). A tool may say its coating. |
-| System library                          | done        | Twenty-three common inch router bits, 1/32" to 2", with presets per material, each saying its material; and seventy-one tools for metal, carbide end mills and bull noses, HSS drills, chamfer mills and HSS and carbide spot drills, metric and inch, whose presets are worked out in the job. |
+| System library                          | done        | Twenty-three common inch router bits, 1/32" to 2", with presets per material, each but sign foam's saying its material; and seventy-one tools for metal, carbide end mills and bull noses, HSS drills, chamfer mills and HSS and carbide spot drills, metric and inch, whose presets are worked out in the job. |
 | Tool library, in folders, with undo     | done        | Kept in a folder chosen in Settings, which several computers can share; never written over a file changed since it was read. A job's copy of a library tool follows it in the app, every field, by an id the two share; a job made before ids is linked by name as it opens ([0077](docs/decisions/0077-jobs-follow-their-libraries.md)). |
 | Tool libraries imported from CSV        | done        | As tool makers publish them. |
 | Thread mills                            | partial     | Single-profile: a tooth of its profile angle one pitch tall on a neck as narrow as its root; imported from a library's CSV with its pitch and profile. |

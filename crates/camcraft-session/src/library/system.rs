@@ -17,7 +17,7 @@
 //! stepover from its diameter.
 //!
 //! The metal tools, solid carbide end mills, bull nose and
-//! chamfer mills and HSS twist drills, metric and inch, have what a real tool
+//! chamfer mills, HSS twist drills and spot drills, metric and inch, have what a real tool
 //! of the size has, and no presets: a preset for a metal is worked out in
 //! the job, for its stock's metal and the machine it names
 //! ([`crate::presets`]), so that no library tool says a speed a machine

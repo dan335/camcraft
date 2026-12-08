@@ -17,8 +17,7 @@ machine's spindle; the System library has tools for metal; a drill's
 preset is worked out by the revolution and held to the spindle's torque,
 holes are pecked by their depth, holes through are drilled through, a hole
 can be spotted, and a dwell is posted as a pause. No program moves but one
-held to show a Masso dwell, now in milliseconds. · **Milestone:** 0.18.0 for stages 1, 2, 3, 5 and 6; stage 4 after
-it
+held to show a Masso dwell, now in milliseconds. · **Milestone:** 0.18.0 for stages 1, 2, 3, 5 and 6; 0.19.0 for stages 4 and 7
 
 ## Question
 
@@ -867,8 +866,8 @@ machine:
   preset may now say and an operation takes as its `linking.ramp_angle`).
 
 A chamfer mill gets a speed at its full diameter and a feed at the chip,
-with no width or depth. Drills and thread mills are not worked out: a
-drill's feed by the revolution is stage 7's. A machine that says nothing of
+with no width or depth. Thread mills are not worked out; drills were not
+at this stage and are since (Stage 7, below). A machine that says nothing of
 its spindle bounds nothing, and one that says its speeds and not its power
 bounds the speed alone; the preset says which.
 
@@ -920,7 +919,7 @@ no machine would name speeds a machine cannot turn (10 126 rev/min for a
 1/8 in carbide tool in aluminium, past the MR-1's 8 000), and one made for
 one machine would be wrong on another, so each is worked out in the job for
 its stock's metal and machine. A tool's own speed is the least the sources
-give its material in mild steel. Spot drills wait for stage 7.
+give its material in mild steel. Spot drills came with stage 7.
 
 **Checked against the first mill's chart** (built-in MR-1, coated carbide,
 the chart's flutes: four in mild steel, two in aluminium), by hand in the
@@ -1253,3 +1252,11 @@ peck to come back down to.
   against it.
 - Stainless, cast iron, copper, bronze, cast aluminium and titanium are
   recorded above where found and not offered.
+- A spot drill read from a maker's file comes in as a cone, as it did
+  before a drilling could spot, so that it can chamfer; a drilling takes
+  only a drill for a spot, so such a tool must be made a drill by hand to
+  spot with. The System library's spot drills are drills.
+- A drill's surface speed is not held to its band: CC253 leaves drills
+  out, though stage 7 gave them speed figures.
+- The app's machining time and its playback clock do not count a
+  drilling's dwell; the run's report, its log and its JSON do.

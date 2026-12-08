@@ -105,7 +105,8 @@ pub struct ToolSpec {
     /// Coolant while it cuts.
     #[serde(default, skip_serializing_if = "is_default")]
     pub coolant: Coolant,
-    /// Named speeds and feeds, the first being the one a new operation gets.
+    /// Named speeds and feeds. A new operation gets the one for its stock's
+    /// material, or the first where none says it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub presets: Vec<Preset>,
 }

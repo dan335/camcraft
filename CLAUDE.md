@@ -29,8 +29,9 @@ This page adds only what an agent needs that a person would not be told.
   symptom, no aliases left behind to dodge a rename.
 - Research before designing. Judge a toolpath by a rendered picture of it on a
   real part, not only by counts.
-- Only operations the owner has reviewed are offered
-  (`camcraft_core::job::REVIEWED`). The rest are gone over one at a time.
+- Every operation is offered; those the owner has not reviewed (not in
+  `camcraft_core::job::REVIEWED`) are under *Untested* and marked so. They
+  are gone over one at a time.
 - Everything must be usable by an ordinary user: nothing may depend on a
   measurement a hobbyist cannot or will not make.
 - Write for a reader who was not there: plain words, what changed and why.
