@@ -85,12 +85,15 @@ impl Document {
     }
 
     /// The document as JSON, laid out to be read, ending in a new line.
-    pub fn to_json(&self) -> String {
-        // Every field is a plain struct, string, number or list: nothing in
-        // it can fail to serialise.
-        let mut text = serde_json::to_string_pretty(self).unwrap_or_default();
+    ///
+    /// # Errors
+    ///
+    /// Where it cannot be written as JSON, which a document of plain
+    /// structs, strings, numbers and lists never is.
+    pub fn to_json(&self) -> Result<String, serde_json::Error> {
+        let mut text = serde_json::to_string_pretty(self)?;
         text.push('\n');
-        text
+        Ok(text)
     }
 }
 

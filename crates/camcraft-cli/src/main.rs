@@ -488,7 +488,13 @@ fn main() -> ExitCode {
     // wrong is in it too, in the sentence logged.
     if let Some(mut doc) = doc {
         doc.close(outcome.as_ref().err().map(ToString::to_string));
-        print!("{}", doc.to_json());
+        match doc.to_json() {
+            Ok(text) => print!("{text}"),
+            Err(e) => {
+                tracing::error!("the JSON report could not be written: {e}");
+                return ExitCode::FAILURE;
+            }
+        }
     }
     match outcome {
         Ok(0) => ExitCode::SUCCESS,

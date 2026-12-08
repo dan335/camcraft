@@ -260,7 +260,7 @@ fn full() -> Document {
 /// list anew (the failure prints it) and saying so in docs/command-line.md.
 #[test]
 fn the_documents_keys_are_held() {
-    let value: serde_json::Value = serde_json::from_str(&full().to_json()).unwrap();
+    let value: serde_json::Value = serde_json::from_str(&full().to_json().unwrap()).unwrap();
     let mut found = BTreeSet::new();
     keys(&value, "", &mut found);
     let found: Vec<String> = found.into_iter().collect();
@@ -307,7 +307,7 @@ fn a_runs_document_holds_every_check() {
     doc.setups.push(setup);
     doc.close(None);
     assert_eq!(doc.passed, ran.passed());
-    let back: serde_json::Value = serde_json::from_str(&doc.to_json()).unwrap();
+    let back: serde_json::Value = serde_json::from_str(&doc.to_json().unwrap()).unwrap();
     assert_eq!(back["format"], FORMAT);
     assert_eq!(
         back["setups"][0]["checks"].as_array().unwrap().len(),
