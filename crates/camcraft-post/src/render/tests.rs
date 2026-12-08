@@ -890,7 +890,10 @@ fn a_program_is_known_as_camcrafts_by_its_head() {
     for name in Profile::builtin_names() {
         let p = Profile::builtin(name).unwrap().unwrap();
         let (text, _) = render(&[], &p, "top-02-T2", BUILD).unwrap();
-        assert!(written_by_camcraft(&p, "top-02-T2", &text), "{name}: {text}");
+        assert!(
+            written_by_camcraft(&p, "top-02-T2", &text),
+            "{name}: {text}"
+        );
         let (older, _) = render(&[], &p, "top-02-T2", "0.9.0").unwrap();
         assert!(written_by_camcraft(&p, "top-02-T2", &older), "{name}");
         assert!(!written_by_camcraft(&p, "top-02-T3", &text), "{name}");
@@ -903,5 +906,9 @@ fn a_program_is_known_as_camcrafts_by_its_head() {
     let late = "G0 X0\nG1 X1\nG1 X2\n(top)\n(camcraft 0.19.1)\n";
     assert!(!written_by_camcraft(&p, "top", late));
     assert!(!written_by_camcraft(&p, "top", ""));
-    assert!(written_by_camcraft(&p, "top", "(top)\n(camcraft 0.19.1)\nN10 G90\n"));
+    assert!(written_by_camcraft(
+        &p,
+        "top",
+        "(top)\n(camcraft 0.19.1)\nN10 G90\n"
+    ));
 }

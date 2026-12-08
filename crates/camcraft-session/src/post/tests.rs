@@ -694,7 +694,10 @@ fn a_posting_removes_its_own_programs_it_no_longer_writes() {
     assert!(w.warnings.is_empty(), "{:?}", w.warnings);
 
     let file = |name: &str, text: &str| std::fs::write(dir.join(name), text).unwrap();
-    file("top.nc", "(top)\n(camcraft 0.18.0+0123abc)\nN10 G90 G94 G17\n");
+    file(
+        "top.nc",
+        "(top)\n(camcraft 0.18.0+0123abc)\nN10 G90 G94 G17\n",
+    );
     file("top-03-T9.nc", "(by hand)\nG0 X0 Y0\n");
     file("bottom-01-T1.nc", "(bottom-01-T1)\n(camcraft 0.19.1)\n");
     file("top-05-side.nc", "(top-05-side)\n(camcraft 0.19.1)\n");
@@ -709,7 +712,12 @@ fn a_posting_removes_its_own_programs_it_no_longer_writes() {
     let removed: Vec<(&str, String)> = w
         .removed
         .iter()
-        .map(|(o, p)| (o.as_str(), p.file_name().unwrap().to_string_lossy().into_owned()))
+        .map(|(o, p)| {
+            (
+                o.as_str(),
+                p.file_name().unwrap().to_string_lossy().into_owned(),
+            )
+        })
         .collect();
     assert_eq!(
         removed,

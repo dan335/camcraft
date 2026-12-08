@@ -30,8 +30,8 @@ use camcraft_geom::shadow::Shadow;
 use camcraft_geom::topology::Body;
 use camcraft_session::fingerprint::{file_content, known};
 use camcraft_session::{
-    JobFile, LaidOut, Model, Models, Posting, Ran, SessionError, Underway, load_job_model,
-    Written, open_job, plan_posting_with, run_setup_from, write_posting,
+    JobFile, LaidOut, Model, Models, Posting, Ran, SessionError, Underway, Written, load_job_model,
+    open_job, plan_posting_with, run_setup_from, write_posting,
 };
 use eframe::egui;
 
