@@ -44,8 +44,13 @@ fn beside_a_wall_the_floor_decides() {
 
 #[test]
 fn leftover_deepens_with_what_is_left() {
-    let faint = cell_color(ColorMode::Compare, Class::Leftover, LEFTOVER_LIMIT + 0.01);
-    let strong = cell_color(ColorMode::Compare, Class::Leftover, 50.0);
+    let shade = |left| leftover_shade(left, LEFTOVER_LIMIT);
+    let faint = cell_color(
+        ColorMode::Compare,
+        Class::Leftover,
+        shade(LEFTOVER_LIMIT + 0.01),
+    );
+    let strong = cell_color(ColorMode::Compare, Class::Leftover, shade(50.0));
     assert_eq!(
         strong,
         theme::AMBER_5,
@@ -53,6 +58,51 @@ fn leftover_deepens_with_what_is_left() {
     );
     let brightness = |c: [u8; 3]| c.iter().map(|v| u32::from(*v)).sum::<u32>();
     assert!(brightness(faint) < brightness(strong));
+}
+
+/// The app judges material left by the run's own limit, as the verifier
+/// counts it (CC206) and the command line's picture colours it: in a steel
+/// stock 0.3 mm left over the part is left, and drawn deeper than the
+/// faintest leftover; in a wood stock it is on the part.
+#[test]
+fn a_metal_counts_finer_leftover_than_wood() {
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for (material, left) in [("steel", true), ("hardwood", false)] {
+        let job: Job = toml::from_str(&format!(
+            r#"
+version = 3
+[tools.flat]
+kind = "flat"
+diameter = 6.0
+[[model]]
+name = "part"
+box = [20.0, 20.0, 5.0]
+[[stock]]
+name = "block"
+kind = "around-models"
+material = {{ kind = "{material}" }}
+[[setup]]
+name = "top"
+models = ["part"]
+stocks = ["block"]
+[[setup.operation]]
+name = "face"
+strategy = "face"
+tool = "flat"
+"#
+        ))
+        .unwrap();
+        let judge = Judge::of(&run_setup_zero(&job, &repo).result);
+        let class = classify(10.3, Some((10.0, -0.3)), judge);
+        if left {
+            assert!(judge.leftover < 0.3, "{material}: {}", judge.leftover);
+            assert_eq!(class, Class::Leftover, "{material}");
+            assert!(code(class, 0.3, judge.leftover) > code(class, 0.0, judge.leftover));
+        } else {
+            assert_eq!(judge.leftover, LEFTOVER_LIMIT, "{material}");
+            assert_eq!(class, Class::OnPart, "{material}");
+        }
+    }
 }
 
 /// The picture agrees with the verdict: on a real run, the cells drawn red and
@@ -109,12 +159,15 @@ passes = { stepdown = 4.0, stepover = 3.0, feed = 1800.0, stock_to_leave = { rad
 fn a_code_is_a_class_and_a_shade() {
     for class in CLASSES {
         for delta in [0.0, 0.5, 2.0, 50.0] {
-            let c = code(class, delta);
+            let c = code(class, delta, LEFTOVER_LIMIT);
             assert_eq!(class_of(c), Some(class), "{class:?} {delta}");
             assert_ne!(c, NO_CELL);
         }
     }
-    assert!(code(Class::Leftover, 50.0) > code(Class::Leftover, LEFTOVER_LIMIT + 0.1));
+    assert!(
+        code(Class::Leftover, 50.0, LEFTOVER_LIMIT)
+            > code(Class::Leftover, LEFTOVER_LIMIT + 0.1, LEFTOVER_LIMIT)
+    );
     assert_eq!(class_of(NO_CELL), None);
 }
 

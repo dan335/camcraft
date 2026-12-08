@@ -24,7 +24,7 @@ mod tests;
 use camcraft_core::path::toolpath::{MoveRole, Toolpath};
 use camcraft_core::setup::PlacedFixture;
 use camcraft_geom::mesh::{Aabb, TriMesh};
-use camcraft_sim::stock::{Class, PartSurface, Stock, classify};
+use camcraft_sim::stock::{Class, PartSurface, Stock, classify, leftover_shade};
 use glam::{DVec2, DVec3, dvec3};
 
 use raster::{Canvas, Pen, Rgb, Screen};
@@ -176,10 +176,8 @@ const MATERIAL: Rgb = [0xB4, 0xB8, 0xC2];
 const PART: Rgb = [0x7E, 0x9C, 0xC8];
 /// Material left above the part by just over the limit...
 const LEFTOVER_LOW: Rgb = [0xC8, 0xA8, 0x00];
-/// ...and by [`LEFTOVER_SATURATES`] or more.
+/// ...and by [`camcraft_sim::stock::LEFTOVER_SATURATES`] or more.
 const LEFTOVER_HIGH: Rgb = [0xFF, 0xE0, 0x40];
-/// Where the leftover's colour is strongest, in millimetres above the part.
-const LEFTOVER_SATURATES: f64 = 5.0;
 /// Material cut below the part: magenta, so neither is taken for a rapid's
 /// red or a plunge's orange.
 const GOUGE: Rgb = [0xD0, 0x20, 0xB0];
@@ -642,7 +640,7 @@ fn class_color(class: Class, above: f64, limit: f64) -> Rgb {
     match class {
         Class::Gouge => GOUGE,
         Class::Leftover => {
-            let t = ((above - limit) / (LEFTOVER_SATURATES - limit)).clamp(0.0, 1.0);
+            let t = leftover_shade(above, limit);
             let mix = |a: u8, b: u8| {
                 // Between two bytes.
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]

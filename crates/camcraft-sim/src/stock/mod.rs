@@ -385,6 +385,19 @@ pub fn classify(stock: f64, part: Option<(f64, f64)>, budget: f64, leftover_limi
     }
 }
 
+/// Where the colour of material left over is at its strongest, in
+/// millimetres above the part ([`leftover_shade`]).
+pub const LEFTOVER_SATURATES: f64 = 5.0;
+
+/// How far into the colour of material left over a column `above`
+/// millimetres over the part is drawn: 0 just over `leftover_limit`, the
+/// run's, where [`classify`] begins to call it left over, rising to 1 at
+/// [`LEFTOVER_SATURATES`] or more. The one ramp the app and the command
+/// line's picture both colour by.
+pub fn leftover_shade(above: f64, leftover_limit: f64) -> f64 {
+    ((above - leftover_limit) / (LEFTOVER_SATURATES - leftover_limit)).clamp(0.0, 1.0)
+}
+
 /// The cells along one axis a block from `lo` to `hi` is laid on, on a grid
 /// whose first cell is at `o`, `pitch` apart, `n` of them: from the one at or
 /// below its low edge to the one at or beyond its high edge, so that a lone

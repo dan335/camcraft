@@ -42,11 +42,7 @@ of it listed below before:
     findings are warnings ends `0`: should a warning finding end `2`? A
     usage error also ends `2`, the status `2` has for "warnings, programs
     written": keep it (a script may read it), or give usage errors their
-    own? The colours a run's material is judged in differ between the
-    command line's picture (its yellow ramps from the run's leftover limit,
-    in a metal two cells of the simulation or 0.1 mm) and the app's (from
-    the constant 1 mm, `stock_view.rs`): one rule for both would move held
-    pictures or the app's colours.
+    own?
 - **Every operation is offered** ([decision 0084](docs/decisions/0084-untested-operations.md)):
   those not in `REVIEWED` under an Untested group and tagged untested; the
   setting that hid them is gone.

@@ -6,6 +6,13 @@ the same notes at more length.
 
 ## Unreleased
 
+- **In a metal, the app's amber for material left deepens from where the
+  check of material left (CC206) begins counting**, two cells of the
+  simulation or 0.1 mm over the part, as the command line's picture already
+  did; it stayed at its faintest up to 1 mm whatever the stock. The app and
+  the picture now colour by one rule, the run's own limit. Wood, boards and
+  plastics look as they did. No program changes.
+
 - **Fixed: a drill or a spot drill going straight down into a metal read
   its chip as the whole feed, where each lip takes the feed times the sine
   of half its point**, when the hole's centre fell exactly on a simulation
