@@ -42,10 +42,10 @@ the same engine, so they always produce the same program.
   chamfer, engraving, bore, circular, thread milling and drilling.
 - **Reviewed so far:** adaptive clearing, the 3D spiral, the grain finish,
   contour and facing. The operations
-  are being gone over closely one at a time; until one has been, the app
-  offers it only with *Show operations not yet reviewed* turned on in
-  Settings, marked so. Every operation is still there: a job that has one
-  opens, runs and posts as before, and the command line runs them all.
+  are being gone over closely one at a time; until one has been, it is
+  *untested*: the app offers it under the Add menu's *Untested* group and
+  marks it so in the tree and on its panel. Every operation runs and posts
+  alike, and the command line runs them all.
 - **Tools:** flat, ball, bullnose, V-bit and chamfer cutters, drills and
   single-profile thread mills, with speed and feed
   presets. There is a built-in library of twenty-three common router bits

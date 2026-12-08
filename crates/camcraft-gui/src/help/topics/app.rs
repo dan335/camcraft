@@ -11,8 +11,6 @@ topics! {
         "The window's colours: the desktop's theme, camcraft's own, one Omarchy ships, or a colors.toml palette of your own in the themes folder.";
     GENERATE: "Generate",
         "Works out each setup's toolpaths by itself as soon as an edit settles, keeping what still stands. Off, a setup is generated only when asked.";
-    UNREVIEWED: "Show operations not yet reviewed",
-        "Offers every operation, those not yet gone over closely marked so. Off, only the reviewed ones are offered; a job's own operations are kept either way.";
     TOOL_LIBRARY: "Tool library",
         "The folder tools.toml is kept in. One that several computers share gives each the same tools; a library already there is used. The arrow puts it back.";
     STOP_AT_PROBLEMS: "Stop at problems",

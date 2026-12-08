@@ -28,9 +28,6 @@ pub struct Settings {
     /// The window's colours: the desktop's, the design system's, or a
     /// palette file's.
     pub theme: Choice,
-    /// Offer the operations not yet reviewed in the menus that add
-    /// operations, each marked so: off unless turned on.
-    pub unreviewed: bool,
     /// The folder the tool library is kept in, as `tools.toml`, where one is
     /// chosen: one several computers share, say. Not chosen, it is in the
     /// person's app-data folder.
@@ -47,7 +44,6 @@ impl Default for Settings {
             measure: Measure::default(),
             generate: true,
             theme: Choice::default(),
-            unreviewed: false,
             tool_library: None,
             choose_tool_library: false,
         }
@@ -89,10 +85,6 @@ impl Settings {
                     });
                     widgets::form_break(ui);
                     d.row(ui, &app::THEME, "theme", |ui| self.theme_choice(ui));
-                    widgets::form_break(ui);
-                    d.row(ui, &app::UNREVIEWED, "unreviewed", |ui| {
-                        ui.checkbox(&mut self.unreviewed, "in the menus that add them");
-                    });
                     widgets::form_break(ui);
                     d.row(ui, &app::TOOL_LIBRARY, "tool_library", |ui| {
                         // Somewhere else is over a folder chosen here.
@@ -141,6 +133,8 @@ impl Settings {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    use eframe::Storage as _;
+
     use super::*;
 
     /// A choice survives being stored, and storage from before a setting existed
@@ -151,16 +145,50 @@ mod tests {
             measure: Measure::Imperial,
             generate: false,
             theme: Choice::File("tokyo-night".into()),
-            unreviewed: true,
             tool_library: Some(PathBuf::from("/shared/tools")),
             choose_tool_library: false,
         };
         let stored = toml::to_string(&imperial).unwrap();
         assert_eq!(toml::from_str::<Settings>(&stored).unwrap(), imperial);
         assert_eq!(toml::from_str::<Settings>("").unwrap(), Settings::default());
-        // Stored before it was a setting, operations not yet reviewed are
-        // not offered.
-        let before = "generate = false\n";
-        assert!(!toml::from_str::<Settings>(before).unwrap().unreviewed);
+    }
+
+    /// Where the app keeps its settings: eframe's storage, by key.
+    #[derive(Default)]
+    struct Kept(std::collections::HashMap<String, String>);
+
+    impl eframe::Storage for Kept {
+        fn get_string(&self, key: &str) -> Option<String> {
+            self.0.get(key).cloned()
+        }
+        fn set_string(&mut self, key: &str, value: String) {
+            self.0.insert(key.to_string(), value);
+        }
+        fn remove_string(&mut self, key: &str) {
+            self.0.remove(key);
+        }
+        fn flush(&mut self) {}
+    }
+
+    /// Settings kept by an older camcraft, with a setting since taken out
+    /// (`unreviewed`, which offered the operations not yet reviewed), read as
+    /// they were, the key ignored, from where the app keeps them.
+    #[test]
+    fn a_setting_taken_out_is_ignored() {
+        let imperial = Settings {
+            measure: Measure::Imperial,
+            generate: false,
+            ..Settings::default()
+        };
+        let mut kept = Kept::default();
+        eframe::set_value(&mut kept, "settings", &imperial);
+        let stored = kept.get_string("settings").unwrap();
+        let older = stored.replacen('(', "(unreviewed:true,", 1);
+        assert_ne!(older, stored);
+        kept.set_string("settings", older);
+        assert_eq!(eframe::get_value(&kept, "settings"), Some(imperial.clone()));
+        let older = "unreviewed = true\nmeasure = \"Imperial\"\ngenerate = false\n";
+        let read: Settings = toml::from_str(older).unwrap();
+        assert_eq!(read, imperial);
     }
 }

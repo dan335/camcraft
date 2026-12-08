@@ -1299,10 +1299,10 @@ fn stock_material() {
     shoot(&mut h, "stock_material_steel_graded");
 }
 
-/// The Add menu's operations: the 3D group with only those reviewed, as the
-/// app starts; then with *Show operations not yet reviewed* on, the 3D and 2D
-/// groups with the rest marked; and the example's parallel finish, not
-/// reviewed, its panel saying so.
+/// The Add menu's operations: the 3D group, with only those reviewed; the
+/// Untested group, with the rest under the names of their groups; and the
+/// example's parallel finish, untested, its panel and its row in the tree
+/// saying so.
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn add_operation_menus() {
@@ -1331,14 +1331,12 @@ fn add_operation_menus() {
         h.run_steps(2);
     };
     open(&mut h, "3D", "add_menu_3d_reviewed");
-    h.state_mut().show_unreviewed_for_snapshot(true);
-    open(&mut h, "3D", "add_menu_3d_all");
-    open(&mut h, "2D", "add_menu_2d_all");
+    open(&mut h, crate::browser::UNTESTED_GROUP, "add_menu_untested");
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
         doc.selection = Selection::Operation("top".into(), 1);
     }
     h.run_steps(3);
-    shoot(&mut h, "operation_not_reviewed");
+    shoot(&mut h, "operation_untested");
 
     // Its Geometry on the part's silhouette: where the tool goes against it.
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
@@ -3272,7 +3270,6 @@ fn settings_window() {
         measure: Measure::Imperial,
         generate: false,
         theme: Choice::Bundled(BUNDLED[0].0.to_owned()),
-        unreviewed: true,
         tool_library: None,
         choose_tool_library: false,
     };

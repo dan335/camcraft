@@ -722,11 +722,12 @@ pub enum StrategySpec {
     },
 }
 
-/// The strategies whose operations have been gone over closely, by the name a
-/// job file gives them: adaptive clearing, the 3D spiral, the grain finish,
-/// contour and facing so far, the others to follow one at a time. Only these are
-/// offered where an operation is added, unless the app is asked to show the
-/// rest; every strategy opens, runs and posts alike whether here or not.
+/// The strategies whose operations the owner has gone over closely, by the
+/// name a job file gives them: adaptive clearing, the 3D spiral, the grain
+/// finish, contour and facing so far, the others to follow one at a time. A
+/// strategy is *untested* ([`UNTESTED`]) until it is reviewed and named here:
+/// the app offers it under its Untested group and marks it so. Every strategy
+/// opens, runs and posts alike whether here or not.
 pub const REVIEWED: &[&str] = &["adaptive", "3d-spiral", GRAIN_FINISH, "contour", "face"];
 
 /// The grain finish's name in a job file, [`StrategySpec::GrainFinish`]'s:
@@ -742,12 +743,13 @@ pub const GRAIN_FINISH_SHOWN: &str = "Grain finish";
 /// lines.
 pub const GRAIN_SPLIT: f64 = 22.5;
 
-/// What a strategy not yet reviewed ([`REVIEWED`]) says after its name or
-/// help, wherever one is offered.
-pub const NOT_REVIEWED: &str = "(not yet reviewed)";
+/// What a strategy not reviewed ([`REVIEWED`]), so untested, says after its
+/// name or help where it is listed among reviewed ones.
+pub const UNTESTED: &str = "(untested)";
 
 impl StrategySpec {
-    /// Whether it has been reviewed ([`REVIEWED`]).
+    /// Whether it has been reviewed ([`REVIEWED`]); one that has not is
+    /// untested ([`UNTESTED`]).
     pub fn reviewed(&self) -> bool {
         REVIEWED.contains(&self.name())
     }

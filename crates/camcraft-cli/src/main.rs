@@ -411,7 +411,7 @@ const STRATEGY_ARGS: [(StrategyArg, &str, &str); 10] = [
 ];
 
 /// Listed with those reviewed first ([`StrategySpec::reviewed`]), each other
-/// marked as not yet reviewed; every one is taken alike.
+/// marked untested; every one is taken alike.
 impl ValueEnum for StrategyArg {
     fn value_variants<'a>() -> &'a [Self] {
         static LISTED: std::sync::LazyLock<Vec<StrategyArg>> = std::sync::LazyLock::new(|| {
@@ -427,7 +427,7 @@ impl ValueEnum for StrategyArg {
         let help = if self.reviewed() {
             (*help).to_string()
         } else {
-            format!("{help} {}", camcraft_core::job::NOT_REVIEWED)
+            format!("{help} {}", camcraft_core::job::UNTESTED)
         };
         Some(clap::builder::PossibleValue::new(*name).help(help))
     }
@@ -1366,8 +1366,8 @@ mod tests {
     }
 
     /// `--strategy`'s help lists the strategies reviewed first, the 3D
-    /// spiral and contour today, and marks each of the rest, every one of
-    /// which it still takes.
+    /// spiral and contour today, and marks each of the rest untested, every
+    /// one of which it still takes.
     #[test]
     fn the_strategy_flag_lists_the_reviewed_first() {
         let listed: Vec<(String, bool)> = StrategyArg::value_variants()
@@ -1378,7 +1378,7 @@ mod tests {
                     .get_help()
                     .unwrap()
                     .to_string()
-                    .ends_with(camcraft_core::job::NOT_REVIEWED);
+                    .ends_with(camcraft_core::job::UNTESTED);
                 assert_eq!(marked, !a.spec().unwrap().reviewed(), "{}", v.get_name());
                 (v.get_name().to_string(), marked)
             })
