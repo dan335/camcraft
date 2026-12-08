@@ -849,15 +849,21 @@ machine:
 - **speed**: the least the sources give a tool of its material (carbide
   where it does not say, and said) in the metal, held to the machine's
   fastest and slowest where it says them, rounded down to a whole rev/min;
+  where the slowest turns the tool past the most any source gives, as a
+  router's 6 000 rev/min turns a 6 mm HSS end mill at 113 m/min in mild
+  steel against 37 at most, the preset says the tool will not last there;
 - **width**: a tenth of the tool (`SIDE_SHARE`), the narrowest side cut a
   source gives its chip at, the cobalt sheet's; camcraft's own choice;
 - **feed**: the least chip any source gives at the tool's diameter, never
   under the thinnest an edge cuts, as the chip a tooth is to take; at a
   tenth of the tool wide that is 0.6 of the chip load, so the chip load is
   the chip over 0.6; times the flutes (one where the tool does not say, the
-  cautious end, and said) and the speed, rounded down to a whole mm/min.
-  Where one source alone gives a tool's chips in the metal, its figure is
-  the least;
+  cautious end, and said) and the speed, rounded down to a whole mm/min, and
+  held to the machine's fastest feed (its `fastest_feed`, or the slower of
+  its X and Y top speeds), which the comment says. Where one source alone
+  gives a tool's chips in the metal, its figure is the least; where the
+  sources give less than an edge cuts, the comment says the chip is the
+  thinnest;
 - **depth**, how deep a full-width cut may go (what a preset's stepdown is
   to camcraft's operations): the metal's slot depth, no deeper than the
   flutes, then cut back until a full-width cut that deep at that feed asks
