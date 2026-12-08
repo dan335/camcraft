@@ -155,16 +155,16 @@ pub(super) fn scallop_paths(
         .intersection(&past)
         .map_err(in_op(op))?;
     let (slope_from, slope_to) = work.slopes();
-    let (_, bottom) = op.levels_3d(work.heights);
+    let (_, bottom) = work.resolved.heights.levels_3d(work.heights);
     let params = ScallopParams {
         watch: work.watch.part(0.0, 1.0),
         // The linking's default, as contour finishing ramps from level to
         // level: a scallop takes no ramp setting (decision 0034).
         ramp: crate::job::Linking::default().ramp_angle.to_radians(),
-        stepover: op.passes.stepover,
+        stepover: work.resolved.passes.stepover,
         tolerance: job.tolerance,
-        feed: op.passes.feed,
-        max_cut_step: op.max_cut_step(),
+        feed: work.resolved.feeds.feed,
+        max_cut_step: work.resolved.passes.max_cut_step,
         order,
         direction,
         climb_right: work.clockwise(),
