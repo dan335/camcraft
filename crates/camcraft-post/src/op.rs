@@ -19,7 +19,9 @@
 
 use camcraft_core::job::{Coolant, SpindleDirection};
 use camcraft_core::path::toolpath::{Arc, Lay, Move, MoveKind, MoveRole, Toolpath, principal};
-use camcraft_core::strategy::drilling::{Back, DrillParams, Hole, Pecks, RETRACT_GAP, drill_hole};
+use camcraft_core::strategy::drilling::{
+    Back, DrillParams, Hole, Pecks, RETRACT_GAP, drill_hole, hole_bottoms,
+};
 use glam::{DVec2, DVec3, dvec3};
 
 use crate::profile::ProgramUnits;
@@ -166,7 +168,7 @@ pub struct ProgramSpec {
     pub drill: Option<DrillCycles>,
     /// Seconds to pause at the bottom of each hole of a drilling's path
     /// posted as its moves: a dwell after the move that reaches its bottom
-    /// ([`hole_bottoms`]).
+    /// ([`camcraft_core::strategy::drilling::hole_bottoms`]).
     pub hole_dwell: Option<f64>,
 }
 
@@ -540,28 +542,15 @@ fn cycles(d: &DrillCycles, holes: &[Drilled], out: &mut Vec<Op>) {
     out.push(Op::CycleEnd);
 }
 
-/// The moves at which the holes of `path`, a drilling's, reach their
-/// bottoms, by their index in it: in each pass told it is a hole
-/// ([`camcraft_core::strategy::drilling::hole_facts`]), the first of its
-/// moves to reach the lowest it goes.
-pub fn hole_bottoms(path: &Toolpath) -> Vec<usize> {
-    let moves = path.moves();
-    path.spans()
-        .iter()
-        .filter(|s| s.facts.target.is_some() && s.facts.lay == Some(Lay::Other))
-        .filter_map(|s| {
-            let body = moves.get(s.body.clone())?;
-            let low = body.iter().map(|m| m.to.z).fold(f64::INFINITY, f64::min);
-            let k = body.iter().position(|m| m.to.z <= low)?;
-            Some(s.body.start + k)
-        })
-        .collect()
-}
-
 /// `path` as its moves, a pause of `dwell` seconds, where given, at the
 /// bottom of each hole it drills.
 fn moves(path: &Toolpath, dwell: Option<f64>, out: &mut Vec<Op>) -> Result<(), LowerError> {
-    let bottoms = dwell.map(|_| hole_bottoms(path)).unwrap_or_default();
+    // In order, so the next is the only one the move can be.
+    let mut bottoms = dwell
+        .map(|_| hole_bottoms(path))
+        .unwrap_or_default()
+        .into_iter()
+        .peekable();
     for (i, m) in path.moves().iter().enumerate() {
         match (m.kind, m.role, m.feed) {
             (MoveKind::Linear, MoveRole::Rapid, _) => out.push(Op::Rapid { to: m.to }),
@@ -581,7 +570,7 @@ fn moves(path: &Toolpath, dwell: Option<f64>, out: &mut Vec<Op>) -> Result<(), L
             (_, _, None) => return Err(LowerError::NoFeed(m.to)),
         }
         if let Some(s) = dwell
-            && bottoms.contains(&i)
+            && bottoms.next_if_eq(&i).is_some()
         {
             out.push(Op::Dwell(s));
         }

@@ -358,6 +358,23 @@ pub fn hole_facts(i: usize) -> Facts {
     }
 }
 
+/// The moves at which the holes of `path`, a drilling's, reach their
+/// bottoms, by their index in it, in order: in each pass told it is a hole
+/// ([`hole_facts`]), the first of its moves to reach the lowest it goes.
+pub fn hole_bottoms(path: &Toolpath) -> Vec<usize> {
+    let moves = path.moves();
+    path.spans()
+        .iter()
+        .filter(|s| s.facts.target.is_some() && s.facts.lay == Some(Lay::Other))
+        .filter_map(|s| {
+            let body = moves.get(s.body.clone())?;
+            let low = body.iter().map(|m| m.to.z).fold(f64::INFINITY, f64::min);
+            let k = body.iter().position(|m| m.to.z <= low)?;
+            Some(s.body.start + k)
+        })
+        .collect()
+}
+
 /// A plunge down each hole, in order, each a pass the linker joins, told
 /// which hole it is ([`hole_facts`]).
 pub fn drill(holes: &[Hole], params: &DrillParams) -> Result<Toolpath, StrategyError> {
