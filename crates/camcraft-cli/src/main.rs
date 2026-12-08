@@ -17,7 +17,6 @@
 //!
 //! `picture` runs a setup the same way and draws it, in software ([`mod@picture`]).
 
-
 mod args;
 mod compare;
 mod job;

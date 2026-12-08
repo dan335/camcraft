@@ -13,8 +13,8 @@ use camcraft_session::{
 
 use crate::args::{PostArgs, ToolArg, UnitArg};
 use crate::{
-    Fallible, check_gate, explain, log_notes, log_run, report_checks, report_program,
-    writable, write_to,
+    Fallible, check_gate, explain, log_notes, log_run, report_checks, report_program, writable,
+    write_to,
 };
 
 /// The model at `path`, in `units` where it does not say its own, its notes

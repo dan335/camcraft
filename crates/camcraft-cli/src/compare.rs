@@ -13,7 +13,11 @@ use crate::{
 
 /// Run the setup `args` name, cut each program given from the material
 /// before its operation, and print or add to `doc` how the two compare.
-pub fn compare(args: CompareArgs, threads: &Threads, doc: &mut Option<Document>) -> Fallible<usize> {
+pub fn compare(
+    args: CompareArgs,
+    threads: &Threads,
+    doc: &mut Option<Document>,
+) -> Fallible<usize> {
     let job = read_job_saying(&args.job)?;
     let job_dir = job_dir(&args.job);
     let setup = setup_named(&job, args.setup.as_deref())?;

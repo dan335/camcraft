@@ -964,7 +964,8 @@ fn the_panel_says_which_preset_and_why() {
         op.preset = name.map(str::to_string);
         op
     };
-    let line = |name: &str, m: Option<Material>| took_line(&tool, &took(Some(name)), m, None).unwrap();
+    let line =
+        |name: &str, m: Option<Material>| took_line(&tool, &took(Some(name)), m, None).unwrap();
     assert_eq!(
         line("Softwood", Some(Material::of(MaterialKind::Softwood))),
         "Its values were copied from preset 'Softwood', the tool's for softwood, the stock's \

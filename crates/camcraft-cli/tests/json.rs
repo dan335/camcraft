@@ -323,7 +323,10 @@ fn compares_document_says_whether_its_setup_passed() {
         let compared = doc["compared"].as_array().unwrap();
         assert_eq!(compared.len(), 1, "{op}");
         assert_eq!(compared[0]["operation"], op);
-        assert!(compared[0]["camcraft"]["moves"].as_u64().unwrap() > 0, "{op}");
+        assert!(
+            compared[0]["camcraft"]["moves"].as_u64().unwrap() > 0,
+            "{op}"
+        );
     }
 }
 

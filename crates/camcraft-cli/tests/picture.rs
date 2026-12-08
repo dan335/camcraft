@@ -179,7 +179,10 @@ fn a_wrong_name_is_refused_with_the_names_there_are() {
     let err = refused(&["--size", "10x10"]);
     assert!(err.contains("from 64 to 8192"), "{err}");
     let err = refused(&["--size", "1600x190"]);
-    assert!(err.contains("1600 pixels wide is at least 254 high"), "{err}");
+    assert!(
+        err.contains("1600 pixels wide is at least 254 high"),
+        "{err}"
+    );
 }
 
 /// A picture to be written into a folder that is not there is refused

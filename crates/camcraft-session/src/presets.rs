@@ -978,7 +978,9 @@ pub fn took_line(
             return Some(match work_out(tool, m, machine) {
                 Ok(w) => {
                     let now = &w.preset;
-                    let speed = now.rpm.is_some_and(|r| r != op.passes.rpm.unwrap_or(tool.rpm));
+                    let speed = now
+                        .rpm
+                        .is_some_and(|r| r != op.passes.rpm.unwrap_or(tool.rpm));
                     let feeds = [
                         (now.feed, op.passes.feed),
                         (now.plunge_feed, op.linking.plunge_feed),

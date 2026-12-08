@@ -166,7 +166,11 @@ fn feed_speed(
     let absent = format!("the tool's, {tool_rpm} rev/min");
     d.row(ui, &feeds::SPINDLE, "passes.rpm", |ui| {
         widgets::optional(ui, &mut op.passes.rpm, tool_rpm, &absent, |ui, rpm| {
-            ui.add(widgets::number(rpm).range(1..=FASTEST_RPM).suffix(" rev/min"));
+            ui.add(
+                widgets::number(rpm)
+                    .range(1..=FASTEST_RPM)
+                    .suffix(" rev/min"),
+            );
         });
     });
     // What the spindle turns at, the operation's own or the tool's.
