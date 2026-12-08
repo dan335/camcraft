@@ -1282,6 +1282,21 @@ read. A file named alike that does not begin so is left with a warning, and
 a removal that fails is a warning, not a failure. The log and the command
 line's report say what was removed.
 
+**Which operation changed is told after the job is opened again** (left by
+[0075](0075-nc-programs.md)). The setup's fingerprint says that something
+changed, not what, and the app named the operation only by comparing with
+the job as it was when posted in the same session. Now, when a setup is
+posted, each operation written is fingerprinted by itself as well, the
+operation and the tool it names as the setup's fingerprint takes it, and
+recorded by name beside the setup's (`posted_operation`). Where the setup's
+differs later, these tell which operations changed, were added, taken out or
+put in another order, or that none did and something else changed (the
+stock, a model, the machine). They are only for saying what changed: whether
+the program is current is still the setup's fingerprint alone. The field is
+optional, so the job format stays 3; a job posted before has none and says
+only that the setup changed. The command line reports no standing, so it is
+not told.
+
 ## What is not done
 
 - Stage 8.

@@ -21,6 +21,14 @@
 //! file = "bowl-top"
 //! operations = ["adaptive", "3d-spiral"]
 //! posted = "9f2c…"
+//!
+//! [[output.setup.posted_operation]]
+//! name = "adaptive"
+//! fingerprint = "41d0…"
+//!
+//! [[output.setup.posted_operation]]
+//! name = "3d-spiral"
+//! fingerprint = "7a3e…"
 //! ```
 //!
 //! [decision 0081]: ../../../../docs/decisions/0081-the-post-is-the-machines.md
@@ -110,6 +118,28 @@ pub struct OutputSetup {
     /// by this NC program: none where they have not been.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub posted: Option<String>,
+    /// The fingerprint of each operation its files held when they were last
+    /// written, in the setup's order: of the operation alone and the tool it
+    /// names, so that where `posted` differs later, which operation changed
+    /// can be told. Empty where they have not been written, or were by a
+    /// build before these were recorded.
+    #[serde(
+        default,
+        rename = "posted_operation",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub posted_operations: Vec<PostedOperation>,
+}
+
+/// An operation as an NC program last wrote it: its name and its own
+/// fingerprint then.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PostedOperation {
+    /// The operation, by name.
+    pub name: String,
+    /// Its fingerprint.
+    pub fingerprint: String,
 }
 
 impl OutputSetup {
@@ -121,6 +151,7 @@ impl OutputSetup {
             file: None,
             operations: None,
             posted: None,
+            posted_operations: Vec::new(),
         }
     }
 

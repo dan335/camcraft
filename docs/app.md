@@ -115,7 +115,9 @@ has not been output yet, hollow in a faint grey while whether it is current is
 not known yet, and a spinner while its files are written. Under the pointer it
 says which in the words its panel uses (*Up to date*, *Out of date*, *Not
 output yet*, *Not known yet*), and, out of date, what changed where that can be
-told (*Operation 'finish' of 'top' has changed since it was output.*). It is about
+told (*Operation 'finish' of 'top' has changed since it was output.*), after
+the job is opened again too, from what was recorded of each operation when it
+was posted. It is about
 the job as it is loaded, not the files on disk, and is kept in the job file,
 so it is still green when the job is opened again if nothing changed. Each
 model counts as its file was when it was loaded, and a machine profile file

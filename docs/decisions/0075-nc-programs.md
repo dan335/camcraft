@@ -226,8 +226,9 @@ results as they were.
   relative to the job or absolute; a job shared between computers whose
   folders differ needs one relative to it.
 - **What changed, across sessions.** The fingerprint says that a setup
-  changed, not what: the app names the operation only for what was written in
-  the same session.
+  changed, not what: the app named the operation only for what was written in
+  the same session. Solved after 0.19.1 by a fingerprint of each operation
+  written, recorded beside the setup's ([0083](0083-metals.md#left-at-0190-as-built-after-0191)).
 
 Amends [0074](0074-one-program-for-a-setup.md) (one file or one for each
 operation is an NC program's `files`, not a setup's `programs`) and

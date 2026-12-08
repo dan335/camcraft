@@ -182,6 +182,10 @@ fn a_job_round_trips() {
             file: Some("bottom-side".into()),
             operations: Some(vec!["finish".into()]),
             posted: Some("9f2c".into()),
+            posted_operations: vec![PostedOperation {
+                name: "finish".into(),
+                fingerprint: "41d0".into(),
+            }],
         }],
         ..NcProgram::new("mine", "router")
     });
@@ -190,6 +194,10 @@ fn a_job_round_trips() {
     let again: Job = toml::from_str(&text).unwrap();
     assert_eq!(again, j, "{text}");
     assert!(text.contains("starts_from = \"top\""), "{text}");
+    assert!(
+        text.contains("[[output.setup.posted_operation]]\nname = \"finish\""),
+        "{text}"
+    );
     assert!(text.contains("post = \"profiles/mine.toml\""), "{text}");
     // Defaults are not written out.
     let plain = toml::to_string(&sample()).unwrap();

@@ -31,6 +31,13 @@ the same notes at more length.
   log says so; `camcraft job --json` lists them under `removed`. A file named
   alike that camcraft did not write is left, with a warning. No program
   changes.
+- **An out-of-date NC program says which operation changed after the job is
+  opened again.** When a setup is posted, each operation it writes is
+  fingerprinted by itself as well and kept in the job file
+  (`posted_operation`), so the app's tip names the operations changed, added,
+  taken out or put in another order, or says none of them changed, in a later
+  session too. A job posted before says only that the setup changed, as it
+  did. No program changes.
 
 ## 0.19.1 — 2026-12-08
 

@@ -2829,7 +2829,15 @@ posted = "9f2c…"
     whatever the order here; every operation where left out, those added later
     too;
   - `posted`, written by `camcraft job --post` and the app's Post: the
-    fingerprint of what decided its files when they were written.
+    fingerprint of what decided its files when they were written;
+  - `[[output.setup.posted_operation]]`, written with `posted`: for each
+    operation its files held then, in the setup's order, its `name` and its
+    own `fingerprint`, of the operation alone and the tool it names (but for
+    which library tool that is). Where the setup's fingerprint differs later,
+    they tell which operations changed, were added, were taken out or were put
+    in another order, or that none of them did, after the job is opened again
+    too. A job posted before they were recorded has none, and says only that
+    the setup changed. Added after 0.19.1, in format 3.
 
 **What decides a setup's files** is fingerprinted, a SHA-256 over it written
 out canonically: its machine's post (a built-in by its name and, above 1, its

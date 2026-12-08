@@ -56,12 +56,21 @@
 //! is read and its models loaded.
 //! It is the same on every system, and from one session to the next, for the
 //! same job and files.
+//!
+//! With a setup's fingerprint, each operation it writes is fingerprinted by
+//! itself when it is posted ([`operation_fingerprints`]): the operation and
+//! the tool it names, as [`ToolSpec::as_cut`] reads it, recorded by name in
+//! the entry's `posted_operation`. Where the setup's fingerprint differs
+//! later, after the job is opened again too, these say which operations
+//! changed, were added, taken out or put in another order, or that none of
+//! them did and something else changed ([`operations_changed`]).
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use camcraft_core::job::{
-    Files, Job, Machine, ModelDef, NcProgram, OutputSetup, Setup, StockDef, ToolSpec,
+    Files, Job, Machine, ModelDef, NcProgram, Operation, OutputSetup, PostedOperation, Setup,
+    StockDef, ToolSpec,
 };
 use camcraft_post::profile::Profile;
 use serde::Serialize;
@@ -116,7 +125,10 @@ enum Post<'a> {
     /// still at 1 reads as it did.
     Builtin(&'a str),
     /// A built-in post at a revision above 1.
-    Revised { name: &'a str, revision: u32 },
+    Revised {
+        name: &'a str,
+        revision: u32,
+    },
     File(String),
 }
 
@@ -231,6 +243,212 @@ pub fn fingerprint_with(
     };
     let text = toml::to_string(&decides)?;
     Ok(hex(&Sha256::digest(text.as_bytes())))
+}
+
+/// What an operation's own fingerprint is taken over: the operation as the
+/// job has it and the tool it names, but for which library tool it is
+/// ([`ToolSpec::as_cut`]).
+#[derive(Serialize)]
+struct OperationDecides<'a> {
+    /// What kind of fingerprint this is, so none other is ever taken for one.
+    what: &'static str,
+    operation: &'a Operation,
+    tool: Option<Named<'a, ToolSpec>>,
+}
+
+/// Version of [`OperationDecides`], as [`WHAT`] is of a setup's.
+const OPERATION_WHAT: &str = "camcraft NC program operation, 1";
+
+/// The fingerprint of each operation NC program entry `entry` writes of
+/// `job`'s setup, by name, in the setup's order: of the operation alone and
+/// the tool it names, as [`ToolSpec::as_cut`] reads it, the SHA-256, in hex,
+/// of both written out canonically. Recorded with the setup's own when it is
+/// posted, so that where the setup's differs later, which operation changed
+/// can be told ([`operations_changed`]). Empty where the job has no such
+/// setup; an error where one cannot be written out.
+pub fn operation_fingerprints(
+    job: &Job,
+    entry: &OutputSetup,
+) -> Result<Vec<PostedOperation>, SessionError> {
+    let Some(setup) = job.setups.iter().find(|s| s.name == entry.name) else {
+        return Ok(Vec::new());
+    };
+    entry
+        .taken(setup)
+        .into_iter()
+        .filter_map(|i| setup.operations.get(i))
+        .map(|op| -> Result<PostedOperation, SessionError> {
+            let tool = op
+                .tool
+                .as_deref()
+                .and_then(|t| job.tools.get_key_value(t))
+                .map(|(name, spec)| Named {
+                    name: name.as_str(),
+                    it: spec.as_cut(),
+                });
+            let decides = OperationDecides {
+                what: OPERATION_WHAT,
+                operation: op,
+                tool,
+            };
+            let text = toml::to_string(&decides)?;
+            Ok(PostedOperation {
+                name: op.name.clone(),
+                fingerprint: hex(&Sha256::digest(text.as_bytes())),
+            })
+        })
+        .collect()
+}
+
+/// What changed of a setup an NC program wrote, since it was posted, as its
+/// operations' own fingerprints tell it ([`operations_changed`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Changed {
+    /// Its operations, by name: those whose own fingerprint differs, those
+    /// written now that were not then, those written then that are not now,
+    /// and those written both times in another order, each in the setup's
+    /// order (`removed` in the order they were written).
+    Operations {
+        /// Changed, in themselves or in the tool they name.
+        changed: Vec<String>,
+        /// Written now, not then.
+        added: Vec<String>,
+        /// Written then, not now.
+        removed: Vec<String>,
+        /// Written both times, in another order.
+        moved: Vec<String>,
+    },
+    /// None of the operations it writes: something else, as the stock, a
+    /// model, the machine, the NC program's settings, the tolerance or
+    /// another operation of the setup that it does not write.
+    SomethingElse,
+    /// Not known: no operation's fingerprint was recorded when it was
+    /// posted, as by a build before they were.
+    NotRecorded,
+}
+
+impl Changed {
+    /// Why NC program's setup `setup` is out of date, in words, as
+    /// "operation 'finish' of 'top' has changed since it was output".
+    pub fn said(&self, setup: &str) -> String {
+        let named = |names: &[String]| {
+            names
+                .iter()
+                .map(|n| format!("'{n}'"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let some = |names: &[String], one: &str, more: &str| match names.len() {
+            0 => None,
+            1 => Some(format!("operation {} {one}", named(names))),
+            _ => Some(format!("operations {} {more}", named(names))),
+        };
+        match self {
+            Self::Operations {
+                changed,
+                added,
+                removed,
+                moved,
+            } => {
+                let said: Vec<String> = [
+                    some(
+                        changed,
+                        &format!("of '{setup}' has changed"),
+                        &format!("of '{setup}' have changed"),
+                    ),
+                    some(
+                        added,
+                        &format!("has been added to '{setup}'"),
+                        &format!("have been added to '{setup}'"),
+                    ),
+                    some(
+                        removed,
+                        &format!("has been taken out of '{setup}'"),
+                        &format!("have been taken out of '{setup}'"),
+                    ),
+                    some(
+                        moved,
+                        &format!("of '{setup}' has moved"),
+                        &format!("of '{setup}' have been put in another order"),
+                    ),
+                ]
+                .into_iter()
+                .flatten()
+                .collect();
+                format!("{} since it was output", said.join(", and "))
+            }
+            Self::SomethingElse => format!(
+                "setup '{setup}' has changed since it was output, but none of the operations it \
+                 writes: something else, as its stock, a model, the machine, the NC program's \
+                 settings or the tolerance"
+            ),
+            Self::NotRecorded => format!("setup '{setup}' has changed since it was output"),
+        }
+    }
+}
+
+/// What changed of the setup NC program entry `entry` of `job` writes,
+/// since it was posted, by the fingerprints recorded of its operations then
+/// against theirs now ([`operation_fingerprints`]): which of them changed,
+/// were added, taken out or put in another order, or none of them. For an
+/// entry whose setup's own fingerprint differs from the one recorded: where
+/// it does not, nothing changed, and this says nothing of it.
+pub fn operations_changed(job: &Job, entry: &OutputSetup) -> Changed {
+    let then = &entry.posted_operations;
+    if then.is_empty() {
+        return Changed::NotRecorded;
+    }
+    let Ok(now) = operation_fingerprints(job, entry) else {
+        return Changed::NotRecorded;
+    };
+    let was = |name: &str| then.iter().find(|p| p.name == name);
+    let is = |name: &str| now.iter().find(|p| p.name == name);
+    let changed: Vec<String> = now
+        .iter()
+        .filter(|p| was(&p.name).is_some_and(|w| w.fingerprint != p.fingerprint))
+        .map(|p| p.name.clone())
+        .collect();
+    let added: Vec<String> = now
+        .iter()
+        .filter(|p| was(&p.name).is_none())
+        .map(|p| p.name.clone())
+        .collect();
+    let removed: Vec<String> = then
+        .iter()
+        .filter(|p| is(&p.name).is_none())
+        .map(|p| p.name.clone())
+        .collect();
+    // Those written both times, each in the order it was written then and
+    // now: one whose place among them differs has moved.
+    let both_then: Vec<&str> = then
+        .iter()
+        .map(|p| p.name.as_str())
+        .filter(|n| is(n).is_some())
+        .collect();
+    let both_now: Vec<&str> = now
+        .iter()
+        .map(|p| p.name.as_str())
+        .filter(|n| was(n).is_some())
+        .collect();
+    let moved: Vec<String> = both_now
+        .iter()
+        .zip(&both_then)
+        .filter(|(a, b)| a != b)
+        .map(|(a, _)| (*a).to_string())
+        .collect();
+    if [&changed, &added, &removed, &moved]
+        .iter()
+        .all(|v| v.is_empty())
+    {
+        Changed::SomethingElse
+    } else {
+        Changed::Operations {
+            changed,
+            added,
+            removed,
+            moved,
+        }
+    }
 }
 
 /// Machine `name` of `job`, with its name, as it decides a program: but for

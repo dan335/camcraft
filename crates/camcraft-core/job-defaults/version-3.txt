@@ -1,6 +1,6 @@
 # The defaults of job format 3
 
-What a job file of format 3 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 326 keys in all may be left out.
+What a job file of format 3 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 327 keys in all may be left out.
 
 Written by `CAMCRAFT_RECORD_DEFAULTS=1 cargo test -p camcraft-core --lib job::defaults`, and held to the code by that test. Never edited by hand: see `crates/camcraft-core/src/job/migrate.rs`.
 
@@ -650,7 +650,7 @@ The file:
 
     name = "s"
 
-Its keys: name, wcs, file, operations, posted
+Its keys: name, wcs, file, operations, posted, posted_operation
 
 Reads as:
 
@@ -660,6 +660,7 @@ OutputSetup {
     file: None,
     operations: None,
     posted: None,
+    posted_operations: [],
 }
 
 ## A machine, given empty

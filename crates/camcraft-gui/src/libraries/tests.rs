@@ -218,6 +218,8 @@ fn linking_alone_changes_nothing() {
                 setup: s.name.clone(),
                 fingerprint: camcraft_session::fingerprint::fingerprint(&doc.job, o, s, &doc.dir())
                     .unwrap(),
+                operations: camcraft_session::fingerprint::operation_fingerprints(&doc.job, s)
+                    .unwrap(),
             })
             .collect()
     };

@@ -15,7 +15,8 @@
 use std::path::{Path, PathBuf};
 
 use camcraft_core::job::{
-    DEFAULT_POST, DEFAULT_WCS, Files, Job, NcProgram, OutputSetup, Setup, file_safe,
+    DEFAULT_POST, DEFAULT_WCS, Files, Job, NcProgram, OutputSetup, PostedOperation, Setup,
+    file_safe,
 };
 use camcraft_core::run::{OperationResult, StrategyDetail};
 use camcraft_post::op::{DrillCycles, ProgramSpec, lower, lower_all};
@@ -23,7 +24,9 @@ use camcraft_post::profile::{Profile, ProfileError, ToolChangeStyle};
 use camcraft_post::readback;
 use camcraft_post::render::{RenderReport, render, written_by_camcraft};
 
-use crate::fingerprint::{Contents, content_of, file_content, fingerprint_with};
+use crate::fingerprint::{
+    Contents, content_of, file_content, fingerprint_with, operation_fingerprints,
+};
 use crate::{Ran, SessionError, fs};
 
 /// A builtin machine profile by name, or a TOML profile by path. A relative path
@@ -361,6 +364,21 @@ pub struct Posted {
     pub setup: String,
     /// Its fingerprint.
     pub fingerprint: String,
+    /// The fingerprint of each operation it writes, by name, in the setup's
+    /// order ([`crate::fingerprint::operation_fingerprints`]).
+    pub operations: Vec<PostedOperation>,
+}
+
+impl Posted {
+    /// Record it in NC program entry `entry`, the entry for its setup: the
+    /// setup's fingerprint and each operation's. Whether anything changed.
+    pub fn record_in(&self, entry: &mut OutputSetup) -> bool {
+        let changed = entry.posted.as_deref() != Some(self.fingerprint.as_str())
+            || entry.posted_operations != self.operations;
+        entry.posted = Some(self.fingerprint.clone());
+        entry.posted_operations.clone_from(&self.operations);
+        changed
+    }
 }
 
 impl Posting {
@@ -373,7 +391,8 @@ impl Posting {
 
     /// Record in `job` that its setups were posted as this says: each NC
     /// program's entry for each setup given the fingerprint it was posted
-    /// at. Whether anything changed.
+    /// at, and its operations' ([`Posted::record_in`]). Whether anything
+    /// changed.
     pub fn record(&self, job: &mut Job) -> bool {
         let mut changed = false;
         for p in &self.posted {
@@ -382,10 +401,8 @@ impl Posting {
                 .iter_mut()
                 .find(|o| o.name == p.output)
                 .and_then(|o| o.setup_mut(&p.setup))
-                && entry.posted.as_deref() != Some(p.fingerprint.as_str())
             {
-                entry.posted = Some(p.fingerprint.clone());
-                changed = true;
+                changed |= p.record_in(entry);
             }
         }
         changed
@@ -571,6 +588,7 @@ pub fn plan_posting_with<'r>(
                     setup: setup.name.clone(),
                     fingerprint: fingerprint_with(job, output, entry, job_dir, &mut contents)
                         .map_err(in_setup)?,
+                    operations: operation_fingerprints(job, entry).map_err(in_setup)?,
                 });
             }
         }
