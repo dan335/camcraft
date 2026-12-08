@@ -628,23 +628,7 @@ impl WorkedOut {
         } else {
             format!("{} flutes", self.flutes)
         };
-        let on = match (machine, self.spindle) {
-            (None, _) | (_, Spindle::NoMachine) => {
-                "with no machine: the speed is not held to a spindle's range nor the depth to \
-                 its torque"
-                    .to_string()
-            }
-            (Some(m), Spindle::Silent) => format!(
-                "on machine '{m}', which says nothing of its spindle: the speed is not held to \
-                 its range nor the depth to its torque"
-            ),
-            (Some(m), Spindle::NoPower) => format!(
-                "on machine '{m}', which does not say its power: the depth is not held to its \
-                 torque"
-            ),
-            (Some(m), Spindle::PowerNoSpeed) => format!("on machine '{m}', which {POWER_NO_SPEED}"),
-            (Some(m), Spindle::Says) => format!("on machine '{m}'"),
-        };
+        let on = self.on_machine(machine, "depth");
         out.push(format!(
             "Worked out by camcraft for {} and a {} tool with {flutes}, {on}.",
             self.material.name(),
@@ -723,6 +707,28 @@ impl WorkedOut {
         out.join(" ")
     }
 
+    /// On what machine it was worked out, and what of the machine held
+    /// nothing, as the comment's first sentence ends: `bounded` is what the
+    /// spindle's torque holds, an end mill's depth or a drill's feed.
+    fn on_machine(&self, machine: Option<&str>, bounded: &str) -> String {
+        match (machine, self.spindle) {
+            (None, _) | (_, Spindle::NoMachine) => format!(
+                "with no machine: the speed is not held to a spindle's range nor the {bounded} \
+                 to its torque"
+            ),
+            (Some(m), Spindle::Silent) => format!(
+                "on machine '{m}', which says nothing of its spindle: the speed is not held to \
+                 its range nor the {bounded} to its torque"
+            ),
+            (Some(m), Spindle::NoPower) => format!(
+                "on machine '{m}', which does not say its power: the {bounded} is not held to \
+                 its torque"
+            ),
+            (Some(m), Spindle::PowerNoSpeed) => format!("on machine '{m}', which {POWER_NO_SPEED}"),
+            (Some(m), Spindle::Says) => format!("on machine '{m}'"),
+        }
+    }
+
     /// What its speed is and what held it, in a sentence, the tool called
     /// `what`: a tool or a drill.
     fn speed_line(&self, d: f64, what: &str) -> String {
@@ -775,23 +781,7 @@ impl WorkedOut {
     /// What a worked-out drill's preset was worked out from.
     fn drill_comment(&self, drill: &DrillFeed, d: f64, machine: Option<&str>) -> String {
         let mut out = Vec::new();
-        let on = match (machine, self.spindle) {
-            (None, _) | (_, Spindle::NoMachine) => {
-                "with no machine: the speed is not held to a spindle's range nor the feed to \
-                 its torque"
-                    .to_string()
-            }
-            (Some(m), Spindle::Silent) => format!(
-                "on machine '{m}', which says nothing of its spindle: the speed is not held to \
-                 its range nor the feed to its torque"
-            ),
-            (Some(m), Spindle::NoPower) => format!(
-                "on machine '{m}', which does not say its power: the feed is not held to its \
-                 torque"
-            ),
-            (Some(m), Spindle::PowerNoSpeed) => format!("on machine '{m}', which {POWER_NO_SPEED}"),
-            (Some(m), Spindle::Says) => format!("on machine '{m}'"),
-        };
+        let on = self.on_machine(machine, "feed");
         out.push(format!(
             "Worked out by camcraft for {} and a {} drill with a {:.0}° point, {on}.",
             self.material.name(),
