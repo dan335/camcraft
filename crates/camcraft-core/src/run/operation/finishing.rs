@@ -578,13 +578,13 @@ pub(super) fn flat_paths(
     let (job, op) = (work.job, work.op);
     let mut reach = work.round_fixtures(work.reach(job.tolerance)?)?;
     let area = finish_area(work, limit, false)?;
-    let (top, bottom) = op.levels_3d(work.heights);
+    let (top, bottom) = work.resolved.heights.levels_3d(work.heights);
     let slack = job.tolerance;
     let params = FlatParams {
         watch: work.watch.clone(),
-        stepover: op.passes.stepover,
+        stepover: work.resolved.passes.stepover,
         tolerance: job.tolerance,
-        feed: op.passes.feed,
+        feed: work.resolved.feeds.feed,
         flats: work
             .flat_levels(Flats::Machined)
             .into_iter()
