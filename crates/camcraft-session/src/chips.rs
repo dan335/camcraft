@@ -29,6 +29,7 @@ use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
 use crate::checks::{Finding, Level};
+use crate::say::{self, made_of, xyz};
 use crate::timing::minutes;
 
 /// What a setup's chips are read against: what its stocks are made of, the
@@ -203,31 +204,16 @@ impl Worked {
 /// the note means something when it is raised.
 pub const RUBBING: f64 = 0.25;
 
-/// Where a place is, as a report says it.
-fn at(p: &Place) -> String {
-    at3(p.point)
-}
-
 /// At what speeds the chips are worked out, on `machine` where there is
 /// one, as a report says it.
 fn speeds(chips: &Chips, machine: Option<&str>) -> String {
-    match machine {
-        Some(name) if chips.machine => format!("at the speeds reached on machine '{name}'"),
-        _ => "at the feeds asked".into(),
-    }
+    say::speeds(chips.machine, machine)
 }
 
 /// The material whose window `chips` were held to, as a report says it, a
-/// steel by its grade, saying where it or its grade was assumed.
+/// steel by its grade, saying where it or its grade was taken.
 fn material(chips: &Chips) -> String {
-    let name = chips.window.material();
-    if chips.assumed {
-        format!("{name}, assumed as the stock does not say what it is made of")
-    } else if chips.grade_assumed {
-        format!("{name}, assumed as the stock does not say its grade")
-    } else {
-        name.to_string()
-    }
+    made_of(chips.window.material(), chips.assumed, chips.grade_assumed)
 }
 
 /// The tool whose window `chips` were held to, as a report says it: in
@@ -238,7 +224,7 @@ fn bit(chips: &Chips) -> String {
     match w.tool {
         None => format!("{:.2} mm bit", w.diameter),
         Some(t) if chips.tool_assumed => format!(
-            "{:.2} mm {} tool, assumed as the tool does not say what it is made of,",
+            "{:.2} mm {} tool, taken as the tool does not say what it is made of,",
             w.diameter,
             t.name()
         ),
@@ -317,7 +303,7 @@ pub(crate) fn line(
         chips.largest.map_or(String::new(), |p| format!(
             "; largest {:.3} mm at {}",
             p.value,
-            at(&p)
+            xyz(p.point)
         ))
     ))
 }
@@ -382,7 +368,7 @@ fn slotted(kind: MaterialKind, limit: f64, found: &Slots) -> Option<Finding> {
             found.moves,
             found.length,
             deepest.value,
-            at(&deepest)
+            xyz(deepest.point)
         ),
         detail,
         at_move: Some(deepest.at),
@@ -410,7 +396,7 @@ fn rubbing(chips: &Chips, machine: Option<&str>) -> Option<Finding> {
             bit(chips),
             material(chips),
             speeds(chips, machine),
-            at(&worst),
+            xyz(worst.point),
             worst.value
         ),
         detail: format!(
@@ -449,8 +435,8 @@ fn tear_out(tear: &TearOut, diameter: f64) -> Option<Finding> {
             AGAINST.0,
             AGAINST.1,
             longest.length,
-            at3(longest.from),
-            at3(longest.to)
+            xyz(longest.from),
+            xyz(longest.to)
         ),
         detail: format!(
             "a flag, not a prediction: the grain is taken to run as the stock says, and a \
@@ -461,10 +447,6 @@ fn tear_out(tear: &TearOut, diameter: f64) -> Option<Finding> {
     })
 }
 
-/// A point, as a report says it.
-fn at3(p: DVec3) -> String {
-    format!("X{:.3} Y{:.3} Z{:.3}", p.x, p.y, p.z)
-}
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
@@ -520,7 +502,7 @@ mod tests {
                     "of that time 100% below, 0% inside and 0% above the 0.124 to 0.174 mm"
                 )
                 && said.contains(
-                    "window for a 6.00 mm bit in hardwood, assumed as the stock does not say \
+                    "window for a 6.00 mm bit in hardwood, taken as the stock does not say \
                      what it is made of, of that length"
                 )
                 && said.contains("; largest "),
@@ -578,8 +560,8 @@ mod tests {
         let line = line_in(&op, None, &steel).unwrap();
         assert!(
             line.contains(
-                "the 0.015 to 0.048 mm window for a 6.00 mm carbide tool, assumed as the tool \
-                 does not say what it is made of, in mild steel, assumed as the stock does not \
+                "the 0.015 to 0.048 mm window for a 6.00 mm carbide tool, taken as the tool \
+                 does not say what it is made of, in mild steel, taken as the stock does not \
                  say its grade, of that length"
             ),
             "{line}"

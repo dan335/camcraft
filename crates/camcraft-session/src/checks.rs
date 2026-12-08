@@ -43,6 +43,7 @@ use rayon::prelude::*;
 
 use crate::chips::Worked;
 use crate::model::quoted;
+use crate::say::{trimmed, xyz};
 
 /// How serious a finding is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -304,11 +305,6 @@ pub fn check(
     Checks { groups }
 }
 
-/// `X… Y… Z…`, as a note says where.
-fn xyz(p: DVec3) -> String {
-    format!("X{:.3} Y{:.3} Z{:.3}", p.x, p.y, p.z)
-}
-
 /// CC247: the guards, caps and fallbacks of adaptive clearing that changed
 /// its path, each with how often and where it was first hit (decision 0066).
 /// A note: the path is checked as any other; what it says is where the
@@ -448,13 +444,6 @@ fn finding(level: Level, code: &'static str, message: String, detail: String) ->
     }
 }
 
-/// `mm` as a check says a length it was given: to the hundredth, without the
-/// zeros that end it (`1`, `0.1`, `0.16`).
-fn millimetres(mm: f64) -> String {
-    let text = format!("{mm:.2}");
-    text.trim_end_matches('0').trim_end_matches('.').to_string()
-}
-
 /// How many places CC206 says where they are, the largest.
 const PLACES_SAID: usize = 4;
 
@@ -489,7 +478,7 @@ fn leftover(verify: &VerifyReport, places: &[LeftoverPlace], limit: f64) -> Opti
         format!(
             "material left more than {} mm above the part in {} place(s), {area:.1} mm² in \
              all, up to {:.2} mm",
-            millimetres(limit),
+            trimmed(limit, 2),
             places.len(),
             verify.tallest_leftover_mm
         ),

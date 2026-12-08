@@ -609,9 +609,7 @@ fn work_out_drill(
 /// A length in millimetres as a line says it: to a thousandth, no trailing
 /// noughts.
 fn mm(v: f64) -> String {
-    let text = format!("{v:.3}");
-    let text = text.trim_end_matches('0').trim_end_matches('.');
-    format!("{text} mm")
+    format!("{} mm", crate::say::trimmed(v, 3))
 }
 
 impl WorkedOut {

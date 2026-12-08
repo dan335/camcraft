@@ -2211,7 +2211,7 @@ largest chip and where (and, for an operation so long that its moves pass the
 4 294 967 295 samples a reading holds, how many moves past that were not read):
 
 ```text
-rough: chips at the feeds asked: in material 3.3 min, of that time 100% below, 0% inside and 0% above the 0.124 to 0.174 mm window for a 6.00 mm bit in hardwood, assumed as the stock does not say what it is made of, of that length 100%, 0% and 0%; largest 0.042 mm at X-8.578 Y2.946 Z7.000
+rough: chips at the feeds asked: in material 3.3 min, of that time 100% below, 0% inside and 0% above the 0.124 to 0.174 mm window for a 6.00 mm bit in hardwood, taken as the stock does not say what it is made of, of that length 100%, 0% and 0%; largest 0.042 mm at X-8.578 Y2.946 Z7.000
 ```
 
 (`fixtures/jobs/slotted.camcraft`, its tool given two flutes, at the feed

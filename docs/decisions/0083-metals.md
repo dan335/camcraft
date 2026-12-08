@@ -468,7 +468,7 @@ measured.
 was taken:
 
 ```text
-finish: chips at the feeds asked: in material …, of that time …% below, …% inside and …% above the 0.015 to 0.048 mm window for a 6.00 mm carbide tool, assumed as the tool does not say what it is made of, in mild steel, assumed as the stock does not say its grade, of that length …
+finish: chips at the feeds asked: in material …, of that time …% below, …% inside and …% above the 0.015 to 0.048 mm window for a 6.00 mm carbide tool, taken as the tool does not say what it is made of, in mild steel, taken as the stock does not say its grade, of that length …
 ```
 
 and for wood exactly as before (`for a 6.00 mm bit in hardwood`). CC238

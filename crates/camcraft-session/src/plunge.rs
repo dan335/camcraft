@@ -81,10 +81,9 @@ pub(crate) fn finding(
         level: Level::Fail,
         code: "CC120",
         message: format!(
-            "goes straight down into material {times}, first at X{:.3} Y{:.3} Z{:.3}, with a \
-             tool that does not cut at its centre, which breaks it: {how_far}; do not run this \
-             program",
-            to.x, to.y, to.z
+            "goes straight down into material {times}, first at {}, with a tool that does not \
+             cut at its centre, which breaks it: {how_far}; do not run this program",
+            crate::say::xyz(to)
         ),
         detail: what_to_change(op),
         at_move: Some(at),

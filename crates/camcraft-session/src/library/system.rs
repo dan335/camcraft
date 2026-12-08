@@ -31,6 +31,7 @@ use camcraft_core::load::metal::Metal;
 
 use super::{Folder, MM_PER_INCH, system_id};
 use crate::checks::thousands;
+use crate::say::trimmed;
 
 /// The System library's folder, at the top of the library.
 pub const SYSTEM: &str = "System library";
@@ -506,12 +507,6 @@ const SPOT_DRILLS: [(f64, f64, f64, f64, ToolMaterial, &str); 8] = [
     (6.35, 90.0, 17.0, 70.1, ToolMaterial::Carbide, "1/4 in"),
 ];
 
-/// A size in millimetres as a comment says it.
-fn mm_text(v: f64) -> String {
-    let text = format!("{v:.2}");
-    text.trim_end_matches('0').trim_end_matches('.').to_string()
-}
-
 /// The System library's tools for metal, in the order they are numbered.
 fn metal_tools() -> Vec<MetalTool> {
     let mut out = Vec::new();
@@ -539,9 +534,9 @@ fn metal_tools() -> Vec<MetalTool> {
                 comment: format!(
                     "{size} solid carbide end mill, {flutes} flutes, centre cutting: {} mm of \
                      flute, {} mm shank, {} mm long. {}",
-                    mm_text(flute),
-                    mm_text(shank),
-                    mm_text(overall),
+                    trimmed(flute, 2),
+                    trimmed(shank, 2),
+                    trimmed(overall, 2),
                     match flutes {
                         2 => "Two flutes for aluminium and brass: room for their chips.",
                         3 => "Three flutes, for aluminium or steel.",
@@ -574,7 +569,7 @@ fn metal_tools() -> Vec<MetalTool> {
             comment: format!(
                 "{size} solid carbide bull nose end mill, 4 flutes, {} mm corner: roughing and \
                  3D work in steel and aluminium, its corner kinder to the edge than a sharp one.",
-                mm_text(corner)
+                trimmed(corner, 2)
             ),
         });
     }
@@ -599,8 +594,8 @@ fn metal_tools() -> Vec<MetalTool> {
             centre_cutting: true,
             comment: format!(
                 "{size} HSS twist drill, jobber length, 118° point: {} mm of flute, {} mm long.",
-                mm_text(flute),
-                mm_text(overall)
+                trimmed(flute, 2),
+                trimmed(overall, 2)
             ),
         });
     }
@@ -648,8 +643,8 @@ fn metal_tools() -> Vec<MetalTool> {
                  drill or a little wider to chamfer the hole too. Stiff and short, it is not for \
                  drilling deep. One maker runs its spot drills at about half its drills' speed \
                  and feed.",
-                mm_text(flute),
-                mm_text(overall)
+                trimmed(flute, 2),
+                trimmed(overall, 2)
             ),
         });
     }

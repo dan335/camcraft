@@ -20,10 +20,9 @@ use camcraft_core::job::{Job, Machine, Material, Operation, ToolKind, ToolMateri
 use camcraft_core::load::metal::Metal;
 use camcraft_core::load::power::{Power, bend_limit};
 use camcraft_core::run::OperationResult;
-use glam::DVec3;
-
 use crate::checks::{Finding, Level};
 use crate::chips::Worked;
+use crate::say::{self, made_of, turns, xyz};
 use crate::timing::minutes;
 
 /// A time, as a note says it: seconds under a minute, else minutes.
@@ -35,30 +34,16 @@ fn span(seconds: f64) -> String {
     }
 }
 
-/// A point, as a note says it.
-fn at(p: DVec3) -> String {
-    format!("X{:.3} Y{:.3} Z{:.3}", p.x, p.y, p.z)
-}
-
 /// What a stock is made of, as a note says it, a steel's grade said to be
 /// taken where it is.
 fn material(m: Material) -> String {
-    if m.grade.is_none() && m.grade_taken().is_some() {
-        format!("{}, taken as the stock does not say its grade", m.name())
-    } else {
-        m.name().to_string()
-    }
+    made_of(m.name(), false, m.grade.is_none() && m.grade_taken().is_some())
 }
 
 /// At what speeds the figures are worked out, on `machine` where there is
 /// one that says how it moves.
 fn speeds(worked: &Worked, machine: Option<&str>) -> String {
-    match machine {
-        Some(name) if worked.planned.is_some() => {
-            format!("at the speeds reached on machine '{name}'")
-        }
-        _ => "at the feeds asked".into(),
-    }
+    say::speeds(worked.planned.is_some(), machine)
 }
 
 /// The torque machine `def`'s spindle has at `rpm`, where it says its power.
@@ -112,7 +97,7 @@ pub(crate) fn line(
         format!(
             "; bends its tool up to {:.3} mm at {}",
             b.value,
-            at(b.point)
+            xyz(b.point)
         )
     });
     Some(format!(
@@ -122,7 +107,7 @@ pub(crate) fn line(
         most.value,
         torque,
         op.rpm,
-        at(most.point),
+        xyz(most.point),
         p.typical().unwrap_or(0.0)
     ))
 }
@@ -174,7 +159,7 @@ fn torque(p: &Power, (name, def): (&str, &Machine), m: Material, speeds: String)
             span(p.seconds_over(power)),
             span(p.seconds),
             most.value,
-            at(most.point)
+            xyz(most.point)
         ),
         detail: format!(
             "worked out {speeds} from {}'s cutting force, kc1 {:.0} N/mm² and mc {:.2}; there the \
@@ -220,7 +205,7 @@ fn bent(p: &Power, limit: f64, spec: Option<&Operation>) -> Option<Finding> {
             most.value,
             span(p.seconds_bent_over(limit)),
             span(p.seconds),
-            at(most.point)
+            xyz(most.point)
         ),
         detail: format!(
             "the tool taken as a beam {out}, its fluted part {:.1} mm long a rod {:.2} mm \
@@ -231,16 +216,6 @@ fn bent(p: &Power, limit: f64, spec: Option<&Operation>) -> Option<Finding> {
         ),
         at_move: Some(most.at),
     })
-}
-
-/// The speeds machine `def` turns at, as a note says them.
-fn turns(def: &Machine) -> String {
-    match (def.min_rpm, def.max_rpm) {
-        (Some(least), Some(most)) => format!("{least} to {most} rev/min"),
-        (None, Some(most)) => format!("{most} rev/min at most"),
-        (Some(least), None) => format!("{least} rev/min at least"),
-        (None, None) => String::new(),
-    }
 }
 
 /// CC253, where `tool` turning at `rpm` cuts `m`, a metal, outside the

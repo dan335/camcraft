@@ -34,24 +34,13 @@ fn finding(level: Level, code: &'static str, message: String, detail: String) ->
     }
 }
 
-/// The speeds `def`'s spindle turns at, as a check says them: `80 to 5000
-/// rev/min`, `5000 rev/min at most`, `80 rev/min at least`.
-fn range(def: &Machine) -> String {
-    match (def.min_rpm, def.max_rpm) {
-        (Some(least), Some(most)) => format!("{least} to {most} rev/min"),
-        (None, Some(most)) => format!("{most} rev/min at most"),
-        (Some(least), None) => format!("{least} rev/min at least"),
-        (None, None) => String::new(),
-    }
-}
-
 /// CC118: the operation's spindle speed, `rpm`, against the speeds `def`'s
 /// spindle turns at, where it says any.
 fn speed(machine: &str, def: &Machine, rpm: u32) -> Option<Finding> {
     if def.min_rpm.is_none() && def.max_rpm.is_none() {
         return None;
     }
-    let range = range(def);
+    let range = crate::say::turns(def);
     let fix = format!(
         "give the operation, or its tool, a spindle speed machine '{machine}' turns at: {range}"
     );
