@@ -4,7 +4,17 @@ What changed in each release, newest first. Each release's page
 ([Releases](https://github.com/dan335/camcraft/releases)) has the downloads and
 the same notes at more length.
 
-## Unreleased
+## 0.19.1 — 2026-12-08
+
+Fixes, the first of them to the app: since 0.19.0 a setup whose tool came
+from the System library never finished generating. The rest were found
+going back over what went into 0.18.0 and 0.19.0. Programs that change: one
+posted in inches by the Masso, Centroid (Avid) or CutControl inch profile,
+in its feed words; a drilling whose peck divides its hole's depth, which
+loses a wasted peck; a drilling through a hole chamfered or countersunk
+underneath with *Break through* set, which now goes through; and a
+drilling given a dwell of nothing where the post writes drilling cycles. No
+other program moves.
 
 - **Fixed: in the app, a setup never finished generating where a tool had a
   coating or a preset that says what it is for**, as every bit of the System
@@ -53,6 +63,13 @@ the same notes at more length.
   inch profiles change in their feed words only.
 - **Fixed: an operation named with a comma.** The command line's report named
   an operation called "rough, top" as two; it is one.
+- **Fixed: a drilling with a dwell of nothing.** Where the post writes
+  drilling cycles, a `dwell` of 0 posted a `G82` with `P0`, or a pecked
+  hole as plain moves; it posts as a drilling with no dwell does.
+- **Fixed: a tool nothing can be worked out for says why.** A drill whose
+  point is not between 0° and 180°, or an end mill that cannot take a
+  hundredth of a millimetre, gets no worked-out preset, and the reason is
+  said.
 - **Fixed: a worked-out end mill's comment** says where its chip is the
   thinnest an edge cuts, rather than calling it the sources' least; gives the
   depth it started at where its flutes cut it back; and a chamfer mill's
@@ -106,6 +123,15 @@ the same notes at more length.
 - **Fixed: a tool's point angle carried over when its kind changed**, so a
   cone's 90° became a new drill's point angle, which decides how deep a
   hole drilled through and a spot go. A new kind starts from its own angle.
+- **Fixed: spindle speed fields that stopped at 60,000 rev/min.** A tool's,
+  a preset's and an operation's now take what the machine editor's does,
+  up to 200,000.
+- **Fixed: an NC program renamed or removed in the app** kept, or left
+  behind, whether its last writing failed or was under way; both follow a
+  rename and go with a removal, as what it was written from does.
+- **Fixed: a preset's steel grade was cleared by looking at it.** Drawing a
+  preset that is not for steel, a read-only tool's included, cleared its
+  grade each frame; it is cleared where the material is chosen.
 - **Fixed: two NC programs writing the same setup shared its fields' state
   in the app**: a file name being typed and whether the operations list was
   open carried from one program to the other.

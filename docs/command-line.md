@@ -881,7 +881,8 @@ What it draws:
   with every piece of material in it, so a hollow cut from the other side of
   the block shows from below. Its top is coloured as the checks judge it,
   by the verifier's own rule: **grey** as it should be (on the part, or off
-  it), **yellow** where material is left more than 1 mm above the part
+  it), **yellow** where material is left more than 1 mm above the part, in a
+  metal 0.1 mm or two cells of the simulation if that is more
   (CC206), the brighter the more, up to 5 mm, and **magenta** where it is cut
   into the part (CC107). Shapes read by light from above the eye's right, a
   darkening with distance, and a darker line wherever what is seen steps

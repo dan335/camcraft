@@ -1,6 +1,6 @@
 # Progress
 
-camcraft 0.19.0, updated 2026-12-07.
+camcraft 0.19.1, updated 2026-12-08.
 
 What camcraft does: each of its 3-axis milling operations, and the settings,
 tools, setups and posts a job on a router or a small mill uses; then what comes next, what the
@@ -199,9 +199,9 @@ Roughly in the order they matter:
    out by the revolution, holes are pecked by their depth, holes through
    drilled through, holes spotted, and a dwell is posted as a pause); wood
    has no power,
-   its one figure too loose to act on. Next for metal: a held steel job
+   the one figure found for it too loose to act on. Next for metal: a held steel job
    (stage 8). Nothing camcraft writes has cut metal yet.
-   Next, what a roughing leaves; power and force from the stock's density;
+   Next, what a roughing leaves;
    a user's own window, from test cuts where a user makes them; and
    pocket clearing's micron-long steps, which the planner takes for corners
    and the chips for stops.

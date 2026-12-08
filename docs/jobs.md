@@ -2035,8 +2035,9 @@ adaptive clearing fed from the cut goes at through air, and its thin cuts no
 faster (`feed_from_cut`, [decision 0070](decisions/0070-feed-from-the-cut.md));
 each axis's share of such a move is held to that axis's top speed too, so a
 move down goes no faster than Z does. A machine that is not rigid enough to
-move at its top speed and stop without a jolt lowers it. It is read only
-where the machine says how it moves; the app edits it on the machine's
+move at its top speed and stop without a jolt lowers it. Adaptive clearing
+reads it only where the machine says how it moves. A preset worked out for
+a metal holds its feed to it too; the app edits it on the machine's
 *Motion* tab, under its motion.
 
 Given it, the run times every operation as the machine makes it, the way a
@@ -2279,7 +2280,8 @@ annealed tool steel 2450 and 0.23, aluminium 800 and 0.25, brass 740 and
   that does not say its `material` is taken) or HSS (207 GPa).
 
 A move whose side meets no material cuts with its end alone: straight down,
-its power is the tool's whole end at the speed down; any other, as a ball
+its power is that of as much of the tool's end as the material reaches, all
+of a flat end and part of a point or a ball, at the speed down; any other, as a ball
 finishing a gentle slope, takes a skin and is not worked out, and the report
 says for how long. Wood, a board and a plastic are given none of this: the
 one figure for wood spans three times between along the grain and across it.
@@ -2292,8 +2294,8 @@ pushes the tool's side with 421 N; 18 mm out of its holder, its flutes
 12 mm, it bends 0.042 mm.
 
 After each operation's chips the run says the most power and where, its
-torque and, where the machine says its power, its share of the spindle's
-there, the power half the time asks or less, and the most bend:
+torque and, where the machine says its power and a speed to rate it at, its
+share of the spindle's there, the power half the time asks or less, and the most bend:
 
 ```text
 rough: power at the feeds asked: most 1.70 kW, 2.71 N·m at 6000 rev/min, 68% of the spindle's torque there, at X8.690 Y-0.000 Z7.000; typical 0.30 kW; bends its tool up to 0.322 mm at X8.690 Y-0.000 Z7.000

@@ -326,6 +326,13 @@ recorded on Windows and Linux.
 - **The second family of charts** is not offered; a user's own window
   (stage 3) is where a user's bits and woods are measured.
 
+**Amended 2026-12-07: no stage reads the density.** [Decision
+0083](0083-metals.md) found that wood gives no power a person could act
+on, so `load::cutting`, with `cutting_figure` and `PER_DENSITY`, was taken
+out of the code, and the stage 4 this record planned for wood is not
+planned. A stock still keeps its species or density (`Material::density`);
+nothing a run makes reads it.
+
 **Amended 2026-12-03: one operation's paths follow the grain.** "No path
 or program depends on any of it" stopped being true when the grain finish
 came ([decision 0067](0067-grain-finish.md)): it lays its lines along the

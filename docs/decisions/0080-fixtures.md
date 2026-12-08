@@ -342,7 +342,7 @@ has a fixture no program moves.
   point to the axis is on the top's edge: on random moves, with a flat, a
   ball and two V-bits each on a shank in a holder, in to within 1e-5 mm
   wherever either says in, and clear wherever the other says clear.
-- **CC117** (`session/checks.rs`, run only where the setup has fixtures)
+- **CC117** (`session/fixtures.rs`, `kept`, run only where the setup has fixtures)
   asks every move of every operation's program, from where the one before
   it ended, with the tool held as the operation's assembly was (its
   machine's nose where it had one, and the lengths it assumed), grown by
@@ -543,7 +543,7 @@ has a fixture no program moves.
   - *Gone round* (stage 4's seven): left as they were. A strategy's room is
     now asked which fixtures' own regions took something out of it
     (`FixturesAt`, `PieceReach::logging_to`), for CC249.
-- **CC249**, a note, never a failure (`checks.rs`, `fixtures_left`): for
+- **CC249**, a note, never a failure (`session/fixtures.rs`, `left`): for
   each operation a fixture changed, which fixtures; for each, that the
   operation went round it, how many millimetres of its passes were left out
   within its clearance, and each hole or feature not cut with where it is.

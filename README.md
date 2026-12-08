@@ -185,8 +185,8 @@ build on it. The crates are not on crates.io yet, so depend on a release by
 its tag, each crate you use:
 
 ```toml
-camcraft-core    = { git = "https://github.com/dan335/camcraft", tag = "v0.19.0" }
-camcraft-session = { git = "https://github.com/dan335/camcraft", tag = "v0.19.0" }
+camcraft-core    = { git = "https://github.com/dan335/camcraft", tag = "v0.19.1" }
+camcraft-session = { git = "https://github.com/dan335/camcraft", tag = "v0.19.1" }
 ```
 
 Their interfaces still change from release to release, so move from tag to tag

@@ -623,13 +623,14 @@ should be.
   source gives to the most, as the table above has it): the speed, the
   band, and the spindle speeds inside it, those the machine turns at where
   it says; where the machine cannot reach the band at that diameter, it
-  says so rather than advise a speed. A drill is not held to a milling
-  cutter's band. Read on every run of a job in metal, as it needs no
+  says so rather than advise a speed; with no machine named and no whole
+  speed inside the band, it still notes the speed and the band. A drill is
+  not held to a milling cutter's band. Read on every run of a job in metal, as it needs no
   reading of the material; CC251 and CC252 where the run read what the tool
   met (the app's runs, and `--chips`).
 
-**Wood has no power.** `load::cutting_figure`, the one figure camcraft has
-for wood, spans three times from along the grain to across it, a half
+**Wood has no power.** `load::cutting_figure`, the one figure camcraft had
+for wood (taken out on 2026-12-07, nothing having read it), spans three times from along the grain to across it, a half
 again between species, has no law for how the force rises as the chip
 thins, and needs a density most stocks do not give: a power from it would
 not be one a person could act on. So a job in wood, a board or a plastic

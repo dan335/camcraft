@@ -25,7 +25,7 @@ topics! {
     CONVENTIONAL: "Rough conventional",
         "On for a machine whose screws have play, which climbing pulls into the cutter. A new clearing operation in a metal on it cuts conventional.";
     FASTEST_FEED: "Fastest feed",
-        "The fastest feed asked outside rapids, where the machine is less rigid than its top speeds. Adaptive clearing reads it where the motion is said.";
+        "The fastest feed asked outside rapids, where the machine is less rigid than its top speeds. Adaptive clearing and a preset worked out for a metal read it.";
     HOLDERS: "Tools in holders",
         "On for a tool changer whose tools sit in holders of their own: a tool's own holder is checked, and the nose only for a tool with none.";
     NOSE_SEGMENT: "Nose segment",

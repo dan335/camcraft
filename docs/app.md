@@ -70,9 +70,7 @@ not been gone over closely yet, so its program wants checking with extra
 care. It opens, shows, edits, runs and posts as any other; nothing is refused
 and no check fails for it. Which are reviewed is one list in the engine,
 `camcraft_core::job::REVIEWED`.
-Every operation that was planned is built. One planned would be listed
-in `browser::PLANNED`, after the rest of its group, greyed, saying *Not
-implemented yet* under the pointer; nothing is there now.
+Every operation that was planned is built.
 
 ## The tree
 
@@ -1185,7 +1183,8 @@ edited on the right, on tabs:
   they are still the kind's, the card says which kind they started from. The
   cross takes it away again. Under it, its *Fastest feed*, the fastest a
   program may ask outside rapids, left out the slower of its X and Y top
-  speeds, and read only where it says how it moves.
+  speeds. Adaptive clearing reads it only where the machine says how it
+  moves; a preset worked out for a metal holds its feed to it too.
 
 An NC program puts the machine it is cut on into its job, and the job's copy
 follows the library's from then on, every field, as a tool's does (see

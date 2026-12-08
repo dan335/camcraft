@@ -34,6 +34,8 @@ perhaps all in one group.
   Their names are plain: the group says what they are. A group with no
   reviewed operation, Drilling today, is shown only under Untested. A planned
   operation would still be listed greyed in its own group; none is planned.
+  (2026-12-07: none being planned, what listed one was taken out of the
+  code.)
 - **The word is *untested*, everywhere a person reads it.** In the tree, an
   untested operation's row has a dim *untested* after its name, as a setup's
   machine is shown beside it; on its panel, under its strategy, one sentence
