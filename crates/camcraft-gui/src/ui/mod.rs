@@ -3,6 +3,8 @@
 
 pub mod defaults;
 pub mod desktop;
+#[cfg(test)]
+pub mod drawn;
 pub mod file_manager;
 pub mod formulas;
 pub mod measure;
