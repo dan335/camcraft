@@ -2,7 +2,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Depths, Leave, Operation, ToolSpec, is_default, is_yes, yes};
+use super::{
+    Depths, FINISHING_PASSES, FINISHING_STEPOVER, Leave, Operation, REDUCED_FEED,
+    REDUCED_FEED_DISTANCE, REDUCED_FEED_RADIUS, ToolSpec, is_default, is_yes, yes,
+};
 
 /// How the passes are laid out.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
@@ -168,8 +171,9 @@ impl Finishing {
     /// cutting at `feed`.
     pub fn sizes(&self, diameter: f64, feed: f64) -> FinishingSizes {
         FinishingSizes {
-            passes: self.passes.unwrap_or(1),
-            stepover: self.stepover.unwrap_or(0.1 * diameter),
+            passes: self.passes.unwrap_or(FINISHING_PASSES),
+            stepover: self.stepover.unwrap_or(FINISHING_STEPOVER.of(diameter)),
+            // As given, or the cutting feed (`FINISHING_FEED`).
             feed: self.feed.unwrap_or(feed),
             repeat: self.repeat,
         }
@@ -235,9 +239,13 @@ impl FeedOptimization {
     pub fn sizes(&self, radius: f64, feed: f64) -> FeedOptimizationSizes {
         FeedOptimizationSizes {
             max_directional_change: self.max_directional_change,
-            radius: self.reduced_feed_radius.unwrap_or(0.1 * radius),
-            distance: self.reduced_feed_distance.unwrap_or(0.4 * radius),
-            feed: self.reduced_feed.unwrap_or(0.5 * feed),
+            radius: self
+                .reduced_feed_radius
+                .unwrap_or(REDUCED_FEED_RADIUS.of(radius)),
+            distance: self
+                .reduced_feed_distance
+                .unwrap_or(REDUCED_FEED_DISTANCE.of(radius)),
+            feed: self.reduced_feed.unwrap_or(REDUCED_FEED.of(feed)),
             only_inner_corners: self.only_inner_corners,
         }
     }

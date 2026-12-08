@@ -191,7 +191,7 @@ pub use geometry::{
     SurfaceGroup, Surfaces,
 };
 pub use heights::{Height, HeightContext, HeightRef, Heights, Picks};
-pub use linking::{Entry, LeadSizes, Leads, Linking, Retraction};
+pub use linking::{Entry, LeadSizes, Leads, Linking, Retraction, SLOT_RAMP_STEPDOWN};
 pub use machine::{DEFAULT_POST, Machine, MachineFault, Motion, MotionFault, SpindleFault};
 pub use material::{Family, Grade, Grain, GrainAxis, Material, MaterialKind, Species, named};
 pub use model::{
@@ -210,8 +210,10 @@ pub use passes::{
 };
 pub use pick::{FeatureRef, PointRef, Snap};
 pub use resolve::{
-    BoreDown, Bound, Centre, Feeds, HeightsUsed, LinkingUsed, MachineSpeeds, Own, PassesUsed,
-    Pecks, Reaching, Resolved, Spot, ToolUsed, engrave_depth,
+    BoreDown, Bound, Centre, ENGRAVE_DEPTH, FINISHING_FEED, FINISHING_PASSES, FINISHING_STEPOVER,
+    Feeds, HeightsUsed, LEAD_SIZE, LinkingUsed, MachineSpeeds, Own, PASS_EXTENSION, PassesUsed,
+    Pecks, RAMP_FEED, REDUCED_FEED, REDUCED_FEED_DISTANCE, REDUCED_FEED_RADIUS, Reaching, Resolved,
+    SPINDLE_SPEED, Share, Spot, ToolUsed, engrave_depth,
 };
 pub use setup::{Along, BoxOf, Origin, Setup};
 pub use strategy_spec::{

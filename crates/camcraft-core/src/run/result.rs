@@ -10,7 +10,7 @@ use crate::cutter::assembly::{Assembly, PieceKind};
 use glam::DVec2;
 
 use super::Planned;
-use crate::job::{Coolant, HeightContext, SpindleDirection};
+use crate::job::{Coolant, HeightContext, Resolved, SpindleDirection};
 use crate::load::Engagement;
 use crate::load::plunges::Plunges;
 use crate::path::linker::LinkReport;
@@ -237,6 +237,13 @@ pub struct OperationResult {
     ///
     /// [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
     pub fixtures: Vec<LeftBy>,
+    /// Every value its run used, as it resolved them for its tool on the
+    /// machine it was generated for ([`Operation::resolve`]): what a check or
+    /// a figure of it reads, rather than the operation's settings and its own
+    /// copy of their rules. `None` where it names no tool the job has.
+    ///
+    /// [`Operation::resolve`]: crate::job::Operation::resolve
+    pub resolved: Option<Resolved>,
 }
 
 /// What one of a setup's fixtures made an operation leave

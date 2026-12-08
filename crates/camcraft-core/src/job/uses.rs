@@ -764,6 +764,15 @@ impl Reach {
             Reach::Tools(k) => f64::from(k) * diameter,
         }
     }
+
+    /// In words, as a panel says it beside what it comes to: none where it is
+    /// a length, which says itself.
+    pub fn words(self) -> Option<String> {
+        match self {
+            Reach::Mm(_) => None,
+            Reach::Tools(k) => Some(format!("up to {k} × the tool")),
+        }
+    }
 }
 
 /// How wide a strategy's helical entries are when not given.
@@ -785,6 +794,15 @@ impl HelixSize {
         match self {
             HelixSize::Tool => 0.9 * diameter,
             HelixSize::Flat => (0.95 * (diameter - 2.0 * corner)).max(0.25 * diameter),
+        }
+    }
+
+    /// [`HelixSize::diameter`] in words, as a panel says it beside what it
+    /// comes to.
+    pub fn words(self) -> &'static str {
+        match self {
+            HelixSize::Tool => "0.9 × the tool",
+            HelixSize::Flat => "0.95 × the tool less its corners",
         }
     }
 

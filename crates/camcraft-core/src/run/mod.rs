@@ -893,7 +893,13 @@ impl<'a> Shared<'a> {
                     } else {
                         Made::Disabled
                     };
-                    operations.push(not_made(op, job.tool_for(op), made));
+                    // What it would have cut with, resolved as a run of it
+                    // would: what a figure of it reads.
+                    let spec = job.tool_for(op);
+                    operations.push(OperationResult {
+                        resolved: spec.map(|t| op.resolve(t, job, self.machine)),
+                        ..not_made(op, spec, made)
+                    });
                     // Nothing cut: the material is as it was, and so is its
                     // keyframe; but not as it was when it was made.
                     let same = match keyframes.last() {

@@ -1498,6 +1498,7 @@ pub(super) fn cut_operation(
         engagement,
         plunges,
         fixtures: fixtures.clone(),
+        resolved: Some(work.resolved.clone()),
         ..not_made(op, Some(work.spec), Made::Generated)
     })
 }
@@ -1770,5 +1771,6 @@ pub(super) fn not_made(op: &Operation, spec: Option<&ToolSpec>, made: Made) -> O
         engagement: None,
         plunges: None,
         fixtures: Vec::new(),
+        resolved: None,
     }
 }

@@ -38,6 +38,85 @@ use crate::strategy::drilling::{PECK_DIAMETERS, break_through_depth, point_depth
 )]
 mod tests;
 
+/// A rule that works out a value left out as a share of something, the
+/// tool's diameter or the cutting feed, and the words a panel says it in:
+/// the rule reads its share from here, so the number and its words cannot
+/// part.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Share {
+    /// How much of it.
+    pub part: f64,
+    /// The rule, in words, as a panel says it beside what it comes to.
+    pub words: &'static str,
+}
+
+impl Share {
+    /// Its part of `whole`.
+    pub fn of(self, whole: f64) -> f64 {
+        self.part * whole
+    }
+}
+
+/// A ramp's or a helix's feed left out: of the cutting feed.
+pub const RAMP_FEED: Share = Share {
+    part: 0.6,
+    words: "60% of cutting",
+};
+
+/// The radius of a finish's vertical leads, and each size of a profile's or
+/// a pocket's leads, left out: of the tool's diameter.
+pub const LEAD_SIZE: Share = Share {
+    part: 0.1,
+    words: "a tenth of the tool",
+};
+
+/// The stepover of a pocket's finishing passes left out: of the tool's
+/// diameter.
+pub const FINISHING_STEPOVER: Share = Share {
+    part: 0.1,
+    words: "a tenth of the tool",
+};
+
+/// How many finishing passes a pocket has, left out.
+pub const FINISHING_PASSES: u32 = 1;
+
+/// The feed along a pocket's last finishing pass left out, in words: the
+/// cutting feed.
+pub const FINISHING_FEED: &str = "the cutting feed";
+
+/// The radius an arc is slowed along under feed optimisation, left out: of
+/// the tool's radius.
+pub const REDUCED_FEED_RADIUS: Share = Share {
+    part: 0.1,
+    words: "a twentieth of the tool",
+};
+
+/// How far before and after a corner feed optimisation slows, left out: of
+/// the tool's radius.
+pub const REDUCED_FEED_DISTANCE: Share = Share {
+    part: 0.4,
+    words: "a fifth of the tool",
+};
+
+/// The feed slowed to, left out: of the cutting feed.
+pub const REDUCED_FEED: Share = Share {
+    part: 0.5,
+    words: "half the cutting feed",
+};
+
+/// The spindle's speed left out, in words: the tool's.
+pub const SPINDLE_SPEED: &str = "the tool's";
+
+/// A face's pass extension left out, in words: the tool's radius, each
+/// pass's tool centre just clear of the faced area.
+pub const PASS_EXTENSION: &str = "just clear";
+
+/// An engraving's depth left out: of how deep its tool's flank reaches.
+pub const ENGRAVE_DEPTH: Share = Share {
+    part: 0.95,
+    words: "0.95 of the flank's",
+};
+
 /// Every value an operation's run uses, resolved against its tool, its job
 /// and the machine it is generated for ([`Operation::resolve`]).
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -690,6 +769,7 @@ impl Operation {
                 plunge: self.linking.plunge_feed,
                 retract: self.linking.retract_feed,
                 ramp: self.ramp_feed(),
+                // As given, or the tool's (`SPINDLE_SPEED`).
                 rpm: self.passes.rpm.unwrap_or(tool.rpm),
             },
             passes: PassesUsed {
@@ -918,6 +998,7 @@ impl Operation {
             } => Own::Face {
                 angle,
                 direction,
+                // As given, or the tool's radius (`PASS_EXTENSION`).
                 pass_extension: pass_extension.unwrap_or(tool.diameter / 2.0),
                 stock_offset,
                 padding_left,
@@ -1143,8 +1224,10 @@ fn linker_ramps(op: &Operation, uses: Uses) -> bool {
 impl HeightsUsed {
     /// `op`'s heights: each Top and Bottom as given, or its strategy's own
     /// ([`Uses::top`](super::Uses::top), [`Uses::bottom`](super::Uses::bottom)),
-    /// the models' top and bottom where it has none.
-    pub(super) fn of(op: &Operation) -> Self {
+    /// the models' top and bottom where it has none. What
+    /// [`Operation::resolve`] gives of them, which reads nothing but the
+    /// operation: for what shows its heights before it has a tool.
+    pub fn of(op: &Operation) -> Self {
         let uses = op.strategy.uses();
         let h = &op.heights;
         Self {
@@ -1221,7 +1304,7 @@ pub fn engrave_depth(tool: &ToolSpec) -> Option<f64> {
     match tool.build().ok()? {
         Cutter::Cone(cone) => {
             use crate::cutter::tool::ToolProfile;
-            Some(0.95 * ((cone.max_radius() - cone.tip()) * cone.rise()))
+            Some(ENGRAVE_DEPTH.of((cone.max_radius() - cone.tip()) * cone.rise()))
         }
         _ => None,
     }
