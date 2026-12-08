@@ -48,6 +48,7 @@ use rayon::prelude::*;
 use crate::cutter::allowance::EffectiveTool;
 use crate::cutter::tool::{ToolError, ToolProfile};
 use crate::is_positive;
+use crate::strategy::overlapping;
 
 /// A band limit so that a pathological tool cannot allocate without bound.
 const MAX_BANDS: usize = 4096;
@@ -193,13 +194,7 @@ impl FixturesAt {
 /// Whether `kept` takes anything of `room` worth a mark: more than a square
 /// micron where they overlap.
 fn takes_from(room: &Region, kept: &Region) -> Result<bool, RegionError> {
-    let near = match (room.bounds(), kept.bounds()) {
-        (Some((alo, ahi)), Some((blo, bhi))) => {
-            alo.x <= bhi.x && blo.x <= ahi.x && alo.y <= bhi.y && blo.y <= ahi.y
-        }
-        _ => false,
-    };
-    Ok(near && room.intersection(kept)?.area() > 1.0e-6)
+    Ok(overlapping(room.bounds(), kept.bounds()) && room.intersection(kept)?.area() > 1.0e-6)
 }
 
 impl<'m> PieceReach<'m> {
@@ -466,13 +461,7 @@ impl<'m> LevelReach<'m> {
 /// `room` itself, as it was, where `kept` is nowhere near it, so a fixture
 /// away from an area changes nothing of how it is cut.
 pub fn outside(room: &Region, kept: &Region) -> Result<Region, RegionError> {
-    let near = match (room.bounds(), kept.bounds()) {
-        (Some((alo, ahi)), Some((blo, bhi))) => {
-            alo.x <= bhi.x && blo.x <= ahi.x && alo.y <= bhi.y && blo.y <= ahi.y
-        }
-        _ => false,
-    };
-    if near {
+    if overlapping(room.bounds(), kept.bounds()) {
         room.difference(kept)
     } else {
         Ok(room.clone())
