@@ -29,9 +29,11 @@ use crate::strategy::{StrategyError, check};
 /// pecks: the R plane of a canned cycle.
 pub const RETRACT_GAP: f64 = 2.0;
 
-/// How far above the bottom of the last peck the tool comes back down to at
-/// the plunge feed, in millimetres.
-const PECK_GAP: f64 = 0.5;
+/// How far above the bottom of the last peck the tool comes back down to,
+/// after backing out of the hole, before it feeds again, in millimetres: in
+/// what controls' peck cycles leave (one control's is 0.25 mm unless set),
+/// and enough over the bottom for chips fallen back into the hole.
+pub const PECK_GAP: f64 = 0.5;
 
 /// The most pecks down one hole.
 const MOST_PECKS: u32 = 10_000;
@@ -117,15 +119,28 @@ pub enum Pecks {
     /// the chip, staying in the hole.
     BreakChip(f64),
     /// Down this far at a time, backing out of the hole between, to the R
-    /// plane, to clear its chips.
-    Out(f64),
+    /// plane, to clear its chips, and back down to [`PECK_GAP`] over the
+    /// last peck as the second says, to feed on from there.
+    Out(f64, Back),
+}
+
+/// How a peck that backs out of the hole comes back down it, to just above
+/// where it had drilled to: through a hole already drilled, so through air.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Back {
+    /// At the feed down into the hole, as pecks asked by their depth alone
+    /// always have.
+    Fed,
+    /// At rapid, as a peck cycle comes back down, where pecks are chosen by
+    /// each hole's depth: at a metal's feeds a fed return is minutes of air.
+    Rapid,
 }
 
 impl DrillParams {
     /// How `hole` is pecked.
     pub fn pecks(&self, hole: &Hole) -> Pecks {
         let Some(d) = self.by_depth else {
-            return self.peck.map_or(Pecks::None, Pecks::Out);
+            return self.peck.map_or(Pecks::None, |p| Pecks::Out(p, Back::Fed));
         };
         let deep = hole.depth() / d;
         let step = self.peck.unwrap_or(PECK_DIAMETERS * d);
@@ -134,7 +149,7 @@ impl DrillParams {
         } else if deep <= CHIP_BREAK_DEPTH + 1e-9 {
             Pecks::BreakChip(step)
         } else {
-            Pecks::Out(step)
+            Pecks::Out(step, Back::Rapid)
         }
     }
 }
@@ -322,54 +337,77 @@ pub fn drill(holes: &[Hole], params: &DrillParams) -> Result<Toolpath, StrategyE
     }
     let mut path = Toolpath::new();
     for (i, h) in holes.iter().enumerate() {
-        let (x, y) = (h.at.x, h.at.y);
-        let r = h.retract();
-        path.link_to(dvec3(x, y, r), params.feed, hole_facts(i))?;
-        let (step, out) = match params.pecks(h) {
-            Pecks::None => (None, true),
-            Pecks::BreakChip(p) => (Some(p), false),
-            Pecks::Out(p) => (Some(p), true),
-        };
-        // As many pecks as the hole needs, and no more than so many.
-        let pecks = step.map_or(1.0, |p| (h.depth() / p).ceil());
-        if pecks.is_nan() || pecks > f64::from(MOST_PECKS) {
-            return Err(StrategyError::BadParameter {
-                name: "peck",
-                value: step.unwrap_or(f64::NAN),
-            });
-        }
-        let mut depth = h.top;
-        for _ in 0..MOST_PECKS {
-            depth = match step {
-                Some(p) => (depth - p).max(h.bottom),
-                None => h.bottom,
-            };
-            path.feed_to(dvec3(x, y, depth), MoveRole::Plunge, params.feed)?;
-            if depth <= h.bottom {
-                path.feed_to(dvec3(x, y, r), MoveRole::Retract, params.retract_feed)?;
-                break;
-            }
-            if out {
-                // Out of the hole, then back down to just above the last
-                // peck, and on from there.
-                path.feed_to(dvec3(x, y, r), MoveRole::Retract, params.retract_feed)?;
-                path.feed_to(
-                    dvec3(x, y, (depth + PECK_GAP).min(r)),
-                    MoveRole::Plunge,
-                    params.feed,
-                )?;
-            } else {
-                // Off the bottom enough to break the chip, staying in the
-                // hole, and on down from there.
-                path.feed_to(
-                    dvec3(x, y, (depth + CHIP_BREAK).min(r)),
-                    MoveRole::Retract,
-                    params.retract_feed,
-                )?;
-            }
-        }
+        drill_hole(&mut path, i, h, params.pecks(h), params)?;
     }
     Ok(path)
+}
+
+/// The pass down `h`, the `i`-th hole drilled, onto the end of `path`,
+/// pecked as `pecks` says, at `params`' feeds: a link to its R plane
+/// ([`hole_facts`]), down to its bottom, and back out to its R plane.
+pub fn drill_hole(
+    path: &mut Toolpath,
+    i: usize,
+    h: &Hole,
+    pecks: Pecks,
+    params: &DrillParams,
+) -> Result<(), StrategyError> {
+    for (name, v) in [("feed", params.feed), ("retract feed", params.retract_feed)] {
+        check(name, v)?;
+    }
+    let (x, y) = (h.at.x, h.at.y);
+    let r = h.retract();
+    let (step, back) = match pecks {
+        Pecks::None => (None, None),
+        Pecks::BreakChip(p) => (Some(p), None),
+        Pecks::Out(p, back) => (Some(p), Some(back)),
+    };
+    if let Some(p) = step {
+        check("peck", p)?;
+    }
+    // As many pecks as the hole needs, and no more than so many.
+    let count = step.map_or(1.0, |p| (h.depth() / p).ceil());
+    if count.is_nan() || count > f64::from(MOST_PECKS) {
+        return Err(StrategyError::BadParameter {
+            name: "peck",
+            value: step.unwrap_or(f64::NAN),
+        });
+    }
+    path.link_to(dvec3(x, y, r), params.feed, hole_facts(i))?;
+    let mut depth = h.top;
+    for _ in 0..MOST_PECKS {
+        depth = match step {
+            Some(p) => (depth - p).max(h.bottom),
+            None => h.bottom,
+        };
+        path.feed_to(dvec3(x, y, depth), MoveRole::Plunge, params.feed)?;
+        if depth <= h.bottom {
+            path.feed_to(dvec3(x, y, r), MoveRole::Retract, params.retract_feed)?;
+            break;
+        }
+        let over = (depth + PECK_GAP).min(r);
+        match back {
+            // Out of the hole, then back down the hole already drilled to
+            // just above the last peck, and on from there.
+            Some(back) => {
+                path.feed_to(dvec3(x, y, r), MoveRole::Retract, params.retract_feed)?;
+                match back {
+                    Back::Fed => {
+                        path.feed_to(dvec3(x, y, over), MoveRole::Plunge, params.feed)?;
+                    }
+                    Back::Rapid => path.rapid_to(dvec3(x, y, over))?,
+                }
+            }
+            // Off the bottom enough to break the chip, staying in the hole,
+            // and on down from there.
+            None => path.feed_to(
+                dvec3(x, y, (depth + CHIP_BREAK).min(r)),
+                MoveRole::Retract,
+                params.retract_feed,
+            )?,
+        }
+    }
+    Ok(())
 }
 
 /// The height at which a point `angle` degrees across, its tip at the

@@ -19,7 +19,7 @@
 
 use camcraft_core::job::{Coolant, SpindleDirection};
 use camcraft_core::path::toolpath::{Arc, Lay, Move, MoveKind, MoveRole, Toolpath, principal};
-use camcraft_core::strategy::drilling::{DrillParams, Hole, RETRACT_GAP, drill};
+use camcraft_core::strategy::drilling::{Back, DrillParams, Hole, Pecks, RETRACT_GAP, drill_hole};
 use glam::{DVec2, DVec3, dvec3};
 
 use crate::profile::ProgramUnits;
@@ -388,8 +388,8 @@ const SAME: f64 = 1.0e-9;
 /// path does not hold. A pass is a hole where it says so (its facts give the
 /// hole it is, [`camcraft_core::strategy::drilling::hole_facts`]). Each such
 /// pass must be what the drilling writes for one hole: straight down and up
-/// its axis, from its R plane to its bottom and back, pecking as `d` pecks, at
-/// `d`'s feed; come to at rapid down to its R plane, as the cycle comes to it;
+/// its axis, from its R plane to its bottom and back, pecking as `d` pecks,
+/// each peck back down the hole at its feed or at rapid, at `d`'s feed; come to at rapid down to its R plane, as the cycle comes to it;
 /// and nothing on the way to it may go higher than the clearance height, at
 /// which the cycles go across. Anything else that feeds, a pass that is no
 /// hole or a hole that is not its cycle, and the whole operation is posted as
@@ -444,9 +444,6 @@ fn as_cycle(join: &[Move], body: &[Move], d: &DrillCycles) -> Option<Drilled> {
         feed: d.feed,
         retract_feed: d.feed,
     };
-    let made = drill(&[hole], &params).ok()?;
-    let want = made.moves().get(1..)?;
-    let (drills, after) = body.split_at_checked(want.len())?;
     let same = |m: &Move, w: &Move| {
         m.role == w.role
             && m.to.distance(w.to) <= SAME
@@ -455,9 +452,26 @@ fn as_cycle(join: &[Move], body: &[Move], d: &DrillCycles) -> Option<Drilled> {
                     .zip(w.feed)
                     .is_some_and(|(a, b)| (a - b).abs() <= SAME))
     };
-    if !drills.iter().zip(want).all(|(m, w)| same(m, w)) {
-        return None;
-    }
+    // Its pecks back out of it and come back down at its feed or at rapid,
+    // as a peck cycle does: either is the cycle's.
+    let drills_as = |pecks: Pecks| -> Option<usize> {
+        let mut made = Toolpath::new();
+        drill_hole(&mut made, 0, &hole, pecks, &params).ok()?;
+        let want = made.moves().get(1..)?;
+        let drills = body.get(..want.len())?;
+        drills
+            .iter()
+            .zip(want)
+            .all(|(m, w)| same(m, w))
+            .then_some(want.len())
+    };
+    let drilled = match d.peck {
+        Some(q) => {
+            drills_as(Pecks::Out(q, Back::Fed)).or_else(|| drills_as(Pecks::Out(q, Back::Rapid)))
+        }
+        None => drills_as(Pecks::None),
+    }?;
+    let after = body.get(drilled..)?;
     // After it, only up out of it, as after the last hole.
     let mut z = retract;
     for m in after {

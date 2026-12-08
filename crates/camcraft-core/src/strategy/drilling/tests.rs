@@ -225,7 +225,7 @@ fn pecks_by_depth_are_chosen_by_diameters() {
     assert_eq!(by.pecks(&deep(18.0)), Pecks::None);
     assert_eq!(by.pecks(&deep(18.1)), Pecks::BreakChip(6.0));
     assert_eq!(by.pecks(&deep(30.0)), Pecks::BreakChip(6.0));
-    assert_eq!(by.pecks(&deep(30.1)), Pecks::Out(6.0));
+    assert_eq!(by.pecks(&deep(30.1)), Pecks::Out(6.0, Back::Rapid));
     let given = DrillParams {
         peck: Some(4.0),
         ..by
@@ -236,7 +236,7 @@ fn pecks_by_depth_are_chosen_by_diameters() {
         by_depth: None,
         ..given
     };
-    assert_eq!(asked.pecks(&deep(5.0)), Pecks::Out(4.0));
+    assert_eq!(asked.pecks(&deep(5.0)), Pecks::Out(4.0, Back::Fed));
     let once = DrillParams {
         peck: None,
         ..asked
@@ -279,6 +279,56 @@ fn chip_breaking_pecks_stay_in_the_hole() {
     assert_eq!(outs, 6);
     // Shallow, once down and up.
     assert_eq!(drill(&[deep(12.0)], &params).unwrap().len(), 3);
+}
+
+/// A peck chosen by depth that backs out of the hole comes back down the
+/// hole already drilled at rapid, to half a millimetre over where it had
+/// drilled to, and feeds only from there: no air fed. A peck asked by its
+/// depth alone comes back down at the feed, as it always has.
+#[test]
+fn pecks_out_by_depth_come_back_at_rapid() {
+    let params = DrillParams {
+        peck: None,
+        by_depth: Some(6.0),
+        feed: 100.0,
+        retract_feed: 500.0,
+    };
+    let path = drill(&[deep(36.0)], &params).unwrap();
+    let zs: Vec<(MoveRole, f64)> = path.moves().iter().map(|m| (m.role, m.to.z)).collect();
+    assert_eq!(
+        zs[1..7],
+        [
+            (MoveRole::Plunge, -6.0),
+            (MoveRole::Retract, 2.0),
+            (MoveRole::Rapid, -5.5),
+            (MoveRole::Plunge, -12.0),
+            (MoveRole::Retract, 2.0),
+            (MoveRole::Rapid, -11.5),
+        ]
+    );
+    // Fed, only the pecks themselves and the half millimetre over each:
+    // 2 mm from the R plane to the top, the 36 mm deep and 5 × 0.5 mm.
+    let mut at = path.moves()[0].to;
+    let mut fed = 0.0;
+    for m in &path.moves()[1..] {
+        if m.role == MoveRole::Plunge {
+            fed += at.z - m.to.z;
+        }
+        at = m.to;
+    }
+    assert!((fed - (2.0 + 36.0 + 5.0 * PECK_GAP)).abs() < 1e-9, "{fed}");
+    // Asked by their depth alone, fed back down as before.
+    let asked = drill(
+        &[deep(36.0)],
+        &DrillParams {
+            peck: Some(6.0),
+            by_depth: None,
+            ..params
+        },
+    )
+    .unwrap();
+    assert!(asked.moves().iter().all(|m| m.role != MoveRole::Rapid));
+    assert_eq!(asked.len(), path.len());
 }
 
 /// A spot 6 mm across with a 90° point is 3 mm deep, with a 118° one 1.80

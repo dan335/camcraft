@@ -734,8 +734,10 @@ rim or a Bottom height. Its keys
   clear its chips. Left out, each hole is drilled in one go.
 - `peck_by_depth` (off): each hole pecked as its depth needs, in drill
   diameters: in one go to 3, with pecks that back off 0.5 mm to break the
-  chip and stay in the hole to 5, and with pecks out of the hole past that.
-  A peck is `peck` deep where given, and one diameter of the drill where not.
+  chip and stay in the hole to 5, and with pecks out of the hole past that,
+  each coming back down the hole at rapid to 0.5 mm over where it had got
+  to (`peck` alone comes back down at the feed, as it always has). A peck
+  is `peck` deep where given, and one diameter of the drill where not.
   A new drilling in a metal stock has it on.
 - `break_through`: a hole through the part (its wall ends at a face looking
   down) is drilled past its far face by the drill's point,
