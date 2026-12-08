@@ -420,17 +420,17 @@ pub(in crate::run) fn curves_picked(
 pub(super) fn slot_paths(
     work: &Work<'_>,
     (backoff, ramp_clearance, repeat): (f64, f64, bool),
+    ramp_stepdown: f64,
     slots: &[Slot],
 ) -> Result<Paths, RunError> {
     let op = work.op;
-    let spec = work.spec;
     let params = SlotParams {
         radius: work.tool.cutter_radius(),
-        stepdown: op.stepdown(),
-        feed: op.passes.feed,
-        ramp_feed: op.ramp_feed(),
-        ramp_angle: op.linking.ramp_angle.to_radians(),
-        ramp_stepdown: op.ramp_stepdown_for(spec.diameter, spec.flute_length()),
+        stepdown: work.resolved.passes.stepdown,
+        feed: work.resolved.feeds.feed,
+        ramp_feed: work.resolved.feeds.ramp,
+        ramp_angle: work.resolved.linking.ramp_angle.to_radians(),
+        ramp_stepdown,
         ramp_clearance,
         backoff,
         repeat,

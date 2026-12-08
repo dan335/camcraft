@@ -1271,6 +1271,18 @@ fn strategy_paths(
             target.rounds(),
             warnings,
         ),
+        Own::Slot {
+            backoff_distance,
+            ramp_clearance_height,
+            repeat,
+            ramp_stepdown,
+            ..
+        } => slot_paths(
+            work,
+            (backoff_distance, ramp_clearance_height, repeat),
+            ramp_stepdown,
+            target.slots(),
+        ),
         _ => operation_paths(work, target, warnings),
     }
 }
@@ -1285,16 +1297,6 @@ fn operation_paths(
     let op = work.op;
     let curves = target.curves();
     match op.strategy {
-        StrategySpec::Slot {
-            backoff_distance,
-            ramp_clearance_height,
-            repeat,
-            ..
-        } => slot_paths(
-            work,
-            (backoff_distance, ramp_clearance_height, repeat),
-            target.slots(),
-        ),
         StrategySpec::Trace {
             compensation,
             axial_offset,
