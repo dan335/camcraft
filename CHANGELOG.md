@@ -15,6 +15,13 @@ the same notes at more length.
   give a drill of its material in the metal is noted, with the spindle
   speeds inside the band, as an end mill's speed is. Drills were left out
   before. A note never fails a job, and no program changes.
+- **A setup posted with an inch profile before 0.19.1 reads as out of
+  date.** Each built-in post now has a revision, raised whenever what it
+  writes changes, and whether an NC program is current takes it: the Masso,
+  Centroid (Avid) and CutControl inch profiles are at 2, as 0.19.1 changed
+  their feed words, so a setup posted with one by an earlier build is shown
+  as wanting posting again. Every other post is at 1, and what was posted
+  with it reads as it did. No program changes.
 
 ## 0.19.1 — 2026-12-08
 

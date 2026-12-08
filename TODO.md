@@ -32,8 +32,7 @@ of it listed below before:
     chamfer, none reviewed yet, all offered as untested.
   - Found at 0.19.0 and left: a program a posting no longer
     writes, after a tool or an order changed (`top-02-T2.nc` beside the new
-    `top-02-T3.nc`), stays in the folder, and a built-in post whose own
-    output changed between builds leaves an NC program reading as current.
+    `top-02-T3.nc`), stays in the folder.
     For Dan to decide: the command
     line's exit status `2` follows the run's warnings (an operation's or a
     model's), not a check's finding at warning level, so a job whose only

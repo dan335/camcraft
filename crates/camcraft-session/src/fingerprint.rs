@@ -4,8 +4,9 @@
 //! A setup's fingerprint in an NC program is a SHA-256 over everything that
 //! decides the files the NC program writes of it, written out canonically:
 //!
-//! - of the NC program: its machine's post (a built-in by name, a profile
-//!   file by its content, not its path), its machine (by name, and the
+//! - of the NC program: its machine's post (a built-in by name and by its
+//!   revision where that is above 1, a profile file by its content, not its
+//!   path), its machine (by name, and the
 //!   machine itself but for its post, which is taken as the post; a machine
 //!   that says nothing but its post as no machine, as an NC program that
 //!   named none was before every NC program named one, decision 0081), and
@@ -37,13 +38,16 @@
 //!   setup that starts from fresh blocks has none, and its fingerprint is
 //!   what it was before setups could start from others.
 //!
-//! Not the camcraft that wrote it, and a built-in post by its name alone: a
-//! program posted again by another build is the same program but for the
-//! line naming the build only where that build's built-in post writes as
-//! the last one did. Where it does not, as 0.19.0's drilling dwell and the
-//! inch profiles' feed words after it, the programs written differ while the
-//! fingerprint, and so the NC program's standing, is the same (decision
-//! 0083, "What is not done"). When a setup's files
+//! Not the camcraft that wrote it: a program posted again by another build
+//! is the same program but for the line naming the build, where that
+//! build's built-in post writes as the last one did. Where it does not, the
+//! post's revision was raised ([`Profile::revision`]; a test of the post
+//! crate holds each to its held program), and the fingerprint changes with
+//! it. A revision of 1 is left out, so a setup posted before posts had
+//! revisions, by a post still at 1, reads as it did; the inch profiles are
+//! at 2 from 0.19.1's feed words, so a setup posted with one before reads as
+//! out of date. 0.19.0's drilling dwell came before revisions, and is not
+//! told. When a setup's files
 //! are written, its fingerprint is recorded in the NC program's entry for it
 //! (`posted`); the NC program is current when every setup it writes has the
 //! fingerprint recorded, out of date when any has another, and not output when
@@ -103,11 +107,16 @@ struct Earlier<'a> {
     models: Vec<ModelContent>,
 }
 
-/// A post processor: built in, by name, or a file of the job's own, by what
-/// it says.
+/// A post processor: built in, by name, and by its revision where that is
+/// above 1, or a file of the job's own, by what it says.
 #[derive(Serialize)]
 enum Post<'a> {
+    /// A built-in post at revision 1, by name alone: as every built-in post
+    /// was before posts had revisions, so a setup posted then by a post
+    /// still at 1 reads as it did.
     Builtin(&'a str),
+    /// A built-in post at a revision above 1.
+    Revised { name: &'a str, revision: u32 },
     File(String),
 }
 
@@ -193,10 +202,15 @@ pub fn fingerprint_with(
         })
         .collect::<Result<_, SessionError>>()?;
     let post = job.post_of(output)?;
-    let post = if Profile::builtin(post).is_some() {
-        Post::Builtin(post)
-    } else {
-        Post::File(contents(&fs::resolve(job_dir, post))?)
+    let post = match Profile::builtin(post) {
+        Some(p) => match p.map_or(1, |p| p.revision) {
+            1 => Post::Builtin(post),
+            revision => Post::Revised {
+                name: post,
+                revision,
+            },
+        },
+        None => Post::File(contents(&fs::resolve(job_dir, post))?),
     };
     let machine = named_machine(job, Some(&output.machine));
     let file = entry.file_name();

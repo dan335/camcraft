@@ -2832,7 +2832,8 @@ posted = "9f2c…"
     fingerprint of what decided its files when they were written.
 
 **What decides a setup's files** is fingerprinted, a SHA-256 over it written
-out canonically: its machine's post (a profile file by its content), its
+out canonically: its machine's post (a built-in by its name and, above 1, its
+[revision](#posts); a profile file by its content), its
 machine (by name and as it is, but for its post; one that says nothing but its
 post as no machine, whatever its name) and `files`; its entry for the setup, `wcs`,
 `file` and `operations`; the job's tolerance; the setup with its operations up to the last
@@ -2880,6 +2881,14 @@ three inch profiles write a feed to a hundredth of an inch a minute
 profile's places (under half of its last place, 0.5 mm/min where it writes
 whole millimetres) is refused, saying so: no control moves at `F0`. Golden files
 in `crates/camcraft-post/tests/golden/` hold the output.
+
+Each built-in profile says its `revision`, a whole number raised whenever
+what it writes for the same path changes; a test holds each to its golden
+file. A program's fingerprint takes a built-in post by its name and, above
+1, its revision, so a setup posted by a build whose post wrote otherwise
+reads as out of date. The three inch profiles are at 2, from 0.19.1's feed
+words; every other at 1. A profile file needs none: its whole content is
+fingerprinted.
 
 Every built-in profile's program begins with its name and, on the second line,
 the build that posted it: `(camcraft 0.11.1+a1b2c3d)`, the version and the first

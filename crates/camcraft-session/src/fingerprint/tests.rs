@@ -81,6 +81,48 @@ fn an_unchanged_job_keeps_its_fingerprint() {
     let _ = std::fs::remove_dir_all(&moved);
 }
 
+/// A built-in post is taken by its name and, above 1, its revision: the
+/// example job posted with Masso, at 1, is fingerprinted as before posts had
+/// revisions (the held fingerprint above); posted with Masso in inches, at 2
+/// since 0.19.1 changed its feed words, the post is taken with its revision,
+/// so a setup posted with it by a build before reads as out of date.
+#[test]
+fn a_built_in_post_is_taken_with_its_revision() {
+    let dir = scratch("revision");
+    let mut job = job_in(&dir);
+    for m in job.machines.values_mut() {
+        "masso-inch".clone_into(&mut m.post);
+    }
+    let revised = Post::Revised {
+        name: "masso-inch",
+        revision: 2,
+    };
+    #[derive(Serialize)]
+    struct Of<'a> {
+        post: Post<'a>,
+    }
+    assert_eq!(
+        toml::to_string(&Of { post: revised }).unwrap().trim(),
+        "[post.Revised]\nname = \"masso-inch\"\nrevision = 2"
+    );
+    assert_eq!(
+        toml::to_string(&Of {
+            post: Post::Builtin("masso")
+        })
+        .unwrap()
+        .trim(),
+        "[post]\nBuiltin = \"masso\""
+    );
+    // Its post written as above, where before revisions it was written
+    // `Builtin = "masso-inch"`: a fingerprint recorded then is not this one.
+    assert_eq!(
+        of(&job, &dir),
+        "4c38552df9e226ac8b87a573d889703634ad9f535ea29109e4e327bce97968b4",
+        "the fingerprint of the example job posted in inches moved"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// What a tool says that decides no move leaves the fingerprint as it was: its
 /// coating, and what each preset is for. So the System library's presets
 /// coming to say their materials put no posted program out of date. A

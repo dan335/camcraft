@@ -1255,6 +1255,20 @@ spot drill among them, to it: the same note, saying the band is a drill's.
 A drill under 3 mm is held to the band given for 3 mm and up, as its preset
 is worked out from it.
 
+**A built-in post has a revision.** A program's fingerprint took a built-in
+post by its name alone, so a build whose post wrote otherwise (0.19.0's
+dwell; the inch profiles' feed words in 0.19.1) left an NC program posted by
+the last build reading as current. Each built-in profile now says its
+`revision`, raised whenever what it writes for the same path changes, and a
+test of the post crate holds each to the SHA-256 of its golden file, failing
+with "raise the revision" where the file moved and the revision did not. The
+fingerprint takes the revision only above 1, so a setup posted before
+revisions by a post still at 1 reads exactly as it did. The three inch
+profiles start at 2, so a setup posted with one before 0.19.1's feed words
+reads as out of date, as it is; every other starts at 1. 0.19.0's dwell came
+before, and is not told. A profile file has none: its content is
+fingerprinted already.
+
 ## What is not done
 
 - Stage 8.
@@ -1302,8 +1316,3 @@ is worked out from it.
   (`top-02-T3.nc`), and the old one (`top-02-T2.nc`) is left beside it,
   which can be run by mistake. Posting deletes no file of the user's; the
   owner's to decide what it should do.
-- A program's fingerprint names a built-in post by its name only, so a
-  build whose built-in post writes otherwise (0.19.0's dwell; the inch
-  profiles' feed words after it) leaves an NC program posted by the last
-  build reading as current. A revision for each built-in post is the
-  owner's to decide.
