@@ -546,13 +546,13 @@ pub(super) fn pencil_paths(
     let params = PencilParams {
         watch: work.watch.clone(),
         tolerance: job.tolerance,
-        feed: op.passes.feed,
+        feed: work.resolved.feeds.feed,
         bitangency: asked.bitangency_angle.to_radians(),
         direction: asked.direction,
         climb_right: work.clockwise(),
         stepovers: asked.stepovers,
-        stepover: op.passes.stepover,
-        max_cut_step: op.max_cut_step(),
+        stepover: work.resolved.passes.stepover,
+        max_cut_step: work.resolved.passes.max_cut_step,
         ..Default::default()
     };
     let (path, report) = pencil(&work.seat()?, &finder, &area, &params).map_err(in_op(op))?;

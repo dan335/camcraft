@@ -1151,22 +1151,7 @@ fn strategy_paths(
             direction,
             flat_areas,
         } => ramp_paths(work, (direction, flat_areas), limit, warnings),
-        _ => operation_paths(work, target, stock, warnings),
-    }
-}
-
-/// The paths of a strategy that still reads its operation, not yet what it
-/// resolves to: as [`strategy_paths`].
-fn operation_paths(
-    work: &Work<'_>,
-    target: &Target,
-    stock: &Stock,
-    warnings: &mut Vec<String>,
-) -> Result<Paths, RunError> {
-    let op = work.op;
-    let (limit, curves) = (target.limit(), target.curves());
-    match op.strategy {
-        StrategySpec::Pencil {
+        Own::Pencil {
             direction,
             bitangency_angle,
             overthickness,
@@ -1182,6 +1167,21 @@ fn operation_paths(
             limit,
             warnings,
         ),
+        _ => operation_paths(work, target, stock, warnings),
+    }
+}
+
+/// The paths of a strategy that still reads its operation, not yet what it
+/// resolves to: as [`strategy_paths`].
+fn operation_paths(
+    work: &Work<'_>,
+    target: &Target,
+    stock: &Stock,
+    warnings: &mut Vec<String>,
+) -> Result<Paths, RunError> {
+    let op = work.op;
+    let (limit, curves) = (target.limit(), target.curves());
+    match op.strategy {
         StrategySpec::Project {
             direction,
             axial_offset,
