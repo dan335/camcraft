@@ -273,6 +273,29 @@ fn a_machine_that_says_nothing_bounds_nothing() {
     assert!(none.preset.comment.contains("with no machine"));
 }
 
+/// A machine that says its power but neither the speed it has it from nor
+/// its fastest gives no torque to hold anything to, and a preset worked out
+/// on it says so, for an end mill and a drill alike, not that the machine
+/// does not say its power.
+#[test]
+fn a_power_with_no_speed_to_rate_it_at_is_said() {
+    let unrated = Machine {
+        power: Some(2.2),
+        ..Machine::default()
+    };
+    let on = Some(("spindle", &unrated));
+    let said = "on machine 'spindle', which says its power but not the speed it has it from, so \
+                nothing is held to its torque.";
+    let w = work_out(&end_mill(INCH / 4.0, 4), steel(), on).unwrap();
+    assert_eq!(w.spindle, Spindle::PowerNoSpeed);
+    assert_eq!(w.depth_by, Some(DepthBy::Bend(0.025)));
+    assert!(w.preset.comment.contains(said), "{}", w.preset.comment);
+    let d = work_out(&drill(10.0, ToolMaterial::Hss), steel(), on).unwrap();
+    assert_eq!(d.spindle, Spindle::PowerNoSpeed);
+    assert_eq!(d.drill.unwrap().by, FeedBy::Sources);
+    assert!(d.preset.comment.contains(said), "{}", d.preset.comment);
+}
+
 /// On the benchtop mill, 80 to 5 000 rev/min and no power said: a 1/4 in
 /// two-flute tool in aluminium wants 5 063 rev/min and is held to 5 000,
 /// 99.7 m/min; its feed `0.051 / 0.6 · 2 · 5000` = 850; its depth not held

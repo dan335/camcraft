@@ -871,10 +871,12 @@ machine:
   preset may now say and an operation takes as its `linking.ramp_angle`).
 
 A chamfer mill gets a speed at its full diameter and a feed at the chip,
-with no width or depth. Thread mills are not worked out; drills were not
-at this stage and are since (Stage 7, below). A machine that says nothing of
-its spindle bounds nothing, and one that says its speeds and not its power
-bounds the speed alone; the preset says which.
+with no width, depth or ramp angle. Thread mills are not worked out; drills
+were not at this stage and are since (Stage 7, below). A machine that says
+nothing of its spindle bounds nothing, one that says its speeds and not its
+power bounds the speed alone, and one that says its power but neither its
+`rated_rpm` nor its `max_rpm` has no speed to rate it at, so bounds the
+speed where it says one and nothing by its torque; the preset says which.
 
 Its comment says what it was worked out from: the metal, what the tool is
 made of and its flutes, as said or as taken, the machine or none, the speed

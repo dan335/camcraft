@@ -2100,7 +2100,10 @@ coolant = ["flood"]
   `rated_rpm` is `max_rpm`, as a router's spindle is rated at its top speed:
   a 2.2 kW spindle rated at 24 000 rev/min has about 0.88 N·m at any speed
   below it. The figures above, 2.5 kW from 5 030 rev/min, give the 4.7 N·m
-  at 500 rev/min and 3.0 N·m at 8 000 its maker publishes.
+  at 500 rev/min and 3.0 N·m at 8 000 its maker publishes. A `power` with
+  neither `rated_rpm` nor `max_rpm` has no speed to rate it at: it is kept,
+  but nothing is held to the spindle's torque, and the run's power line and a
+  preset worked out on the machine say so.
 - `reverses`: whether it turns counter-clockwise too.
 - `coolant`: the coolant the machine has, of the kinds a tool asks for
   (`flood`, `mist`); `[]` says it has none.
@@ -2119,8 +2122,8 @@ says how it moves: a spindle speed, the operation's or its tool's, outside
 spindle with `reverses = false` fails (CC119); a tool asking for coolant the
 machine does not have is noted (CC250). A speed the machine has, and a tool
 turning clockwise on a spindle that cannot reverse, pass CC118 and CC119.
-Where the machine says its power, a cut in a metal that asks more torque than
-the spindle has at its speed is noted (CC251,
+Where the machine says its power and a speed to rate it at, a cut in a metal
+that asks more torque than the spindle has at its speed is noted (CC251,
 [What cutting a metal asks](#what-cutting-a-metal-asks)). A spindle slower at its fastest than at its slowest, a
 power not above zero, or a rated speed of nought or above `max_rpm` is
 refused, as a nose segment of no length is.

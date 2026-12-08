@@ -471,7 +471,8 @@ pub struct PowerReport {
     /// The most torque it asks, in N·m.
     pub most_torque_nm: Option<f64>,
     /// The torque the spindle has at its speed, in N·m: `null` where the
-    /// machine does not say its power.
+    /// machine does not say its power, or says it but neither the speed it
+    /// has it from nor its fastest.
     pub spindle_torque_nm: Option<f64>,
     /// The most it asks as a share of that, from 0: `null` likewise.
     pub torque_share: Option<f64>,

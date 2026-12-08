@@ -97,6 +97,13 @@ pub(crate) fn line(
     let share = spindle_torque(def, op.rpm)
         .map(|t| format!(", {:.0}% of the spindle's torque there", 100.0 * torque / t))
         .unwrap_or_default();
+    // A machine that says its power with nothing to rate it at: said, as
+    // nothing is held to it.
+    let unrated = def
+        .filter(|d| d.power.is_some() && d.torque_at(f64::from(op.rpm)).is_none())
+        .map_or(String::new(), |_| {
+            format!("; the machine {}", crate::presets::POWER_NO_SPEED)
+        });
     let bend = p.most_bend.map_or(String::new(), |b| {
         format!(
             "; bends its tool up to {:.3} mm at {}",
@@ -105,7 +112,7 @@ pub(crate) fn line(
         )
     });
     Some(format!(
-        "{}: power {}: most {:.2} kW, {:.2} N·m at {} rev/min{share}, at {}; typical {:.2} kW{bend}",
+        "{}: power {}: most {:.2} kW, {:.2} N·m at {} rev/min{share}, at {}; typical {:.2} kW{bend}{unrated}",
         op.name,
         speeds(worked, machine),
         most.value,
@@ -567,6 +574,21 @@ mod tests {
                 && said.contains("% of the spindle's torque there, at X")
                 && said.contains("; typical ")
                 && said.contains("; bends its tool up to "),
+            "{said}"
+        );
+        // A machine that says its power with no speed to rate it at says
+        // why it gives no share.
+        let unrated = Machine {
+            power: Some(2.2),
+            ..Machine::default()
+        };
+        let said = line(&op, &worked, (None, Some(&unrated))).unwrap();
+        assert!(
+            !said.contains("% of the spindle's torque")
+                && said.ends_with(
+                    "; the machine says its power but not the speed it has it from, so nothing \
+                     is held to its torque"
+                ),
             "{said}"
         );
         let wood = job_of(MaterialKind::Hardwood, None);

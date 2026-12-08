@@ -78,6 +78,11 @@ pub const TORQUE_SHARE: f64 = 0.5;
 /// cut half the diameter wide).
 pub const SIDE_SHARE: f64 = 0.1;
 
+/// What is said of a machine that says its power but neither `rated_rpm` nor
+/// `max_rpm`, after "which".
+pub const POWER_NO_SPEED: &str =
+    "says its power but not the speed it has it from, so nothing is held to its torque";
+
 /// The machine a preset is worked out for: its name and what it says.
 pub type ForMachine<'a> = Option<(&'a str, &'a Machine)>;
 
@@ -202,7 +207,11 @@ pub enum Spindle {
     /// It says its speeds but not its power: the depth is not held to its
     /// torque.
     NoPower,
-    /// It says its power, and its speeds or not.
+    /// It says its power but neither the speed it has all of it from nor
+    /// its fastest, so no torque can be worked out from it: nothing is held
+    /// to its torque.
+    PowerNoSpeed,
+    /// It says its power and a speed to rate it at.
     Says,
 }
 
@@ -457,6 +466,7 @@ fn says(m: Option<&Machine>, n: f64) -> Spindle {
     match m {
         None => Spindle::NoMachine,
         Some(m) if m.power.is_some() && m.torque_at(n).is_some() => Spindle::Says,
+        Some(m) if m.power.is_some() => Spindle::PowerNoSpeed,
         Some(m) if m.min_rpm.is_some() || m.max_rpm.is_some() => Spindle::NoPower,
         Some(_) => Spindle::Silent,
     }
@@ -596,6 +606,7 @@ impl WorkedOut {
                 "on machine '{m}', which does not say its power: the depth is not held to its \
                  torque"
             ),
+            (Some(m), Spindle::PowerNoSpeed) => format!("on machine '{m}', which {POWER_NO_SPEED}"),
             (Some(m), Spindle::Says) => format!("on machine '{m}'"),
         };
         out.push(format!(
@@ -742,6 +753,7 @@ impl WorkedOut {
                 "on machine '{m}', which does not say its power: the feed is not held to its \
                  torque"
             ),
+            (Some(m), Spindle::PowerNoSpeed) => format!("on machine '{m}', which {POWER_NO_SPEED}"),
             (Some(m), Spindle::Says) => format!("on machine '{m}'"),
         };
         out.push(format!(
