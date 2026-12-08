@@ -183,7 +183,7 @@ pub enum FeedBy {
 
 /// How a worked-out drill's feed came about.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct DrillFeed {
+pub struct Drilled {
     /// Its point angle, in degrees: its own, or the common 118°.
     pub point: f64,
     /// The feed a revolution the sources give at its diameter, the least,
@@ -196,6 +196,52 @@ pub struct DrillFeed {
     pub by: FeedBy,
     /// The torque drilling asks at the feed taken, in N·m.
     pub asks: f64,
+}
+
+impl Drilled {
+    /// The chip each lip takes at the feed taken, in millimetres
+    /// ([`drill_chip`]).
+    pub fn chip(&self) -> f64 {
+        drill_chip(self.per_rev, self.point)
+    }
+}
+
+/// How a worked-out milling cutter's chip and depth came about: an end
+/// mill's, a bull nose's, a ball's or a chamfer mill's.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Milled {
+    /// Its flutes, as taken: one where it does not say.
+    pub flutes: u32,
+    /// Whether that was taken, the tool not saying.
+    pub flutes_assumed: bool,
+    /// The chip a tooth is to take, in millimetres.
+    pub chip: f64,
+    /// What set it: the sources, or, where they give less, an edge's
+    /// thinnest chip.
+    pub chip_by: FeedBy,
+    /// How deep a full-width cut may go and what set that: none for a
+    /// chamfer mill, which takes no depth.
+    pub depth: Option<FullWidth>,
+}
+
+/// How deep a worked-out full-width cut goes, and why.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FullWidth {
+    /// How deep it was to go before anything cut it back, in millimetres:
+    /// the metal's slot, or the flutes where they are shorter.
+    pub wanted: f64,
+    /// What set the depth taken, the preset's stepdown.
+    pub by: DepthBy,
+}
+
+/// What a worked-out preset's tool is, and what was worked out of it that a
+/// tool of the other kind has not.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Cutter {
+    /// A milling cutter: its flutes, its chip a tooth and its depth.
+    Mill(Milled),
+    /// A drill: its point and its feed a revolution.
+    Drill(Drilled),
 }
 
 /// The chip each lip of a two-lipped drill with a point of `point` degrees
@@ -249,10 +295,6 @@ pub struct WorkedOut {
     pub tool: ToolMaterial,
     /// Whether that was taken, the tool not saying.
     pub tool_assumed: bool,
-    /// Its flutes, as taken: one where it does not say.
-    pub flutes: u32,
-    /// Whether that was taken, the tool not saying.
-    pub flutes_assumed: bool,
     /// The surface speed the metal wants, in m/min: the least any source
     /// gives.
     pub speed: f64,
@@ -261,24 +303,13 @@ pub struct WorkedOut {
     pub wanted_rpm: f64,
     /// What held the speed.
     pub held: Held,
-    /// The chip a tooth is to take, in millimetres.
-    pub chip: f64,
-    /// What set it: the sources, or, where they give less, an edge's
-    /// thinnest chip; for a drill, what set its feed a revolution.
-    pub chip_by: FeedBy,
-    /// How deep a full-width cut was to go before anything cut it back, in
-    /// millimetres: the metal's slot, or the flutes where they are shorter;
-    /// none for a chamfer mill.
-    pub depth_wanted: Option<f64>,
-    /// What set the depth; none for a chamfer mill.
-    pub depth_by: Option<DepthBy>,
     /// What the machine says.
     pub spindle: Spindle,
     /// Where the machine's fastest feed held the feed: the feed wanted and
     /// that fastest, in mm/min.
     pub feed_held: Option<(f64, f64)>,
-    /// For a drill, how its feed came about.
-    pub drill: Option<DrillFeed>,
+    /// A milling cutter's chip and depth, or a drill's feed a revolution.
+    pub cutter: Cutter,
 }
 
 /// What a preset worked out for `material` is called, as a person says it:
@@ -384,8 +415,8 @@ pub fn work_out(
 
     let spindle = says(m, n);
 
-    let (stepdown, stepover, depth_wanted, depth_by) = if chamfer {
-        (None, None, None, None)
+    let (stepdown, stepover, depth) = if chamfer {
+        (None, None, None)
     } else {
         // How deep a full-width cut may go: the metal's slot, no deeper
         // than the flutes, and then what the spindle and the tool take.
@@ -429,8 +460,10 @@ pub fn work_out(
         (
             Some(depth),
             Some(down_to(width, 0.01)),
-            Some(started),
-            Some(by),
+            Some(FullWidth {
+                wanted: started,
+                by,
+            }),
         )
     };
 
@@ -454,18 +487,18 @@ pub fn work_out(
         material,
         tool: made_of,
         tool_assumed: tool.material.is_none(),
-        flutes: z,
-        flutes_assumed: flutes.is_none(),
         speed,
         wanted_rpm,
         held,
-        chip,
-        chip_by,
-        depth_wanted,
-        depth_by,
         spindle,
         feed_held,
-        drill: None,
+        cutter: Cutter::Mill(Milled {
+            flutes: z,
+            flutes_assumed: flutes.is_none(),
+            chip,
+            chip_by,
+            depth,
+        }),
     };
     worked.preset.comment = worked.from(tool, machine.map(|(name, _)| name));
     Ok(worked)
@@ -586,18 +619,12 @@ fn work_out_drill(
         material,
         tool: made_of,
         tool_assumed: tool.material.is_none(),
-        flutes: 2,
-        flutes_assumed: false,
         speed,
         wanted_rpm,
         held,
-        chip: drill_chip(per_rev, point),
-        chip_by: by,
-        depth_wanted: None,
-        depth_by: None,
         spindle,
         feed_held,
-        drill: Some(DrillFeed {
+        cutter: Cutter::Drill(Drilled {
             point,
             wanted,
             per_rev,
@@ -620,14 +647,36 @@ impl WorkedOut {
     /// worked-out preset's comment says.
     fn from(&self, tool: &ToolSpec, machine: Option<&str>) -> String {
         let d = tool.diameter;
-        if let Some(drill) = &self.drill {
-            return self.drill_comment(drill, d, machine);
+        match &self.cutter {
+            Cutter::Mill(mill) => self.mill_comment(mill, tool, machine),
+            Cutter::Drill(drill) => self.drill_comment(drill, d, machine),
         }
+    }
+
+    /// The milling cutter's figures, where it is one.
+    pub fn mill(&self) -> Option<&Milled> {
+        match &self.cutter {
+            Cutter::Mill(m) => Some(m),
+            Cutter::Drill(_) => None,
+        }
+    }
+
+    /// The drill's figures, where it is one.
+    pub fn drill(&self) -> Option<&Drilled> {
+        match &self.cutter {
+            Cutter::Drill(d) => Some(d),
+            Cutter::Mill(_) => None,
+        }
+    }
+
+    /// What a worked-out milling cutter's preset was worked out from.
+    fn mill_comment(&self, mill: &Milled, tool: &ToolSpec, machine: Option<&str>) -> String {
+        let d = tool.diameter;
         let mut out = Vec::new();
-        let flutes = if self.flutes == 1 {
+        let flutes = if mill.flutes == 1 {
             "one flute".to_string()
         } else {
-            format!("{} flutes", self.flutes)
+            format!("{} flutes", mill.flutes)
         };
         let on = self.on_machine(machine, "depth");
         out.push(format!(
@@ -641,7 +690,7 @@ impl WorkedOut {
                 self.tool.name()
             ));
         }
-        if self.flutes_assumed {
+        if mill.flutes_assumed {
             out.push(
                 "It does not say its flutes: taken as one, so the feed is no more than the chip \
                  whatever it has; say them for a feed that suits it."
@@ -651,8 +700,8 @@ impl WorkedOut {
         out.push(self.speed_line(d, "tool"));
         let rpm = self.preset.rpm.unwrap_or(0);
         let feed = self.preset.feed.unwrap_or(0.0);
-        let fz = feed / (f64::from(rpm.max(1)) * f64::from(self.flutes));
-        let from = if self.chip_by == FeedBy::Thinnest {
+        let fz = feed / (f64::from(rpm.max(1)) * f64::from(mill.flutes));
+        let from = if mill.chip_by == FeedBy::Thinnest {
             format!(
                 "the thinnest at which its edges cut, the sources giving less at {}",
                 mm(d)
@@ -663,7 +712,7 @@ impl WorkedOut {
         match self.preset.stepover {
             Some(width) => out.push(format!(
                 "Chip {}, {from}, at {} wide, a tenth of the tool: {} a tooth.",
-                mm(self.chip),
+                mm(mill.chip),
                 mm(width),
                 mm(fz)
             )),
@@ -674,9 +723,7 @@ impl WorkedOut {
             )),
         }
         out.extend(self.feed_held_line());
-        if let (Some(depth), Some(wanted), Some(by)) =
-            (self.preset.stepdown, self.depth_wanted, self.depth_by)
-        {
+        if let (Some(depth), Some(FullWidth { wanted, by })) = (self.preset.stepdown, mill.depth) {
             out.push(match by {
                 DepthBy::Slot => format!(
                     "A full-width cut {} deep, as deep as the sources slot {}.",
@@ -780,7 +827,7 @@ impl WorkedOut {
     }
 
     /// What a worked-out drill's preset was worked out from.
-    fn drill_comment(&self, drill: &DrillFeed, d: f64, machine: Option<&str>) -> String {
+    fn drill_comment(&self, drill: &Drilled, d: f64, machine: Option<&str>) -> String {
         let mut out = Vec::new();
         let on = self.on_machine(machine, "feed");
         out.push(format!(
