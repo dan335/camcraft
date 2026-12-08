@@ -855,7 +855,34 @@ fn preset_fields(
             ui.add(widgets::number(rpm).range(0..=FASTEST_RPM).suffix(" rev/min"));
         });
     });
-    surface_speed_row(ui, (d, "rpm"), &mut p.rpm, diameter, m);
+    // What the spindle turns at with it: its own speed, or the tool's where it
+    // gives none.
+    let turning = p.rpm.or(Some(tool_rpm));
+    let mut rpm = turning;
+    surface_speed_row(ui, (d, "rpm"), &mut rpm, diameter, m);
+    if rpm != turning {
+        p.rpm = rpm;
+    }
+    let plunge_feed = |ui: &mut egui::Ui, d: &mut Defaults<Preset>, p: &mut Preset| {
+        opt_feed(
+            ui,
+            d,
+            m,
+            &feeds::PLUNGE_FEED,
+            &mut p.plunge_feed,
+            errors,
+            "presets.plunge_feed",
+        );
+    };
+    // A drill only drills, and a drilling takes the speed and the feed down
+    // from a preset and nothing else: its feed down charted by the
+    // revolution.
+    if drill {
+        plunge_feed(ui, d, p);
+        let rpm = p.rpm.or(Some(tool_rpm));
+        feed_per_rev_row(ui, (d, "plunge_feed"), &mut p.plunge_feed, rpm, m);
+        return;
+    }
     opt_feed(
         ui,
         d,
@@ -865,21 +892,8 @@ fn preset_fields(
         errors,
         "presets.feed",
     );
-    chip_load_row(ui, (d, "feed"), &mut p.feed, p.rpm, flutes, m);
-    opt_feed(
-        ui,
-        d,
-        m,
-        &feeds::PLUNGE_FEED,
-        &mut p.plunge_feed,
-        errors,
-        "presets.plunge_feed",
-    );
-    // A drill's feed down is charted by the revolution.
-    if drill {
-        let rpm = p.rpm.or(Some(tool_rpm));
-        feed_per_rev_row(ui, (d, "plunge_feed"), &mut p.plunge_feed, rpm, m);
-    }
+    chip_load_row(ui, (d, "feed"), &mut p.feed, p.rpm.or(Some(tool_rpm)), flutes, m);
+    plunge_feed(ui, d, p);
     opt_feed(
         ui,
         d,
@@ -1177,3 +1191,7 @@ fn opt_text(
         }
     });
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod tests;
