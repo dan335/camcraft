@@ -31,6 +31,47 @@ the same notes at more length.
   operation from cutting could then be told of the wrong one. It is refused,
   as a model with no geometry is.
 
+### Fixed
+
+- **A preset worked out at a machine's slowest speed says when the tool will
+  not last there.** Where the slowest speed turns the tool faster at its
+  edge than any source gives in the metal, as a router's 6 000 rev/min turns
+  a 6 mm HSS end mill at 113 m/min in mild steel against 37 at most, the
+  comment says so.
+- **A drill is never fed thinner than its edges cut.** A drill's feed cut
+  back for the spindle's torque could be rounded down to a whole mm/min
+  under the thinnest chip; it is now taken up to it, and the comment says it
+  then asks a little more than half the torque. On the MR-1, 44 of the
+  drills from 1 to 25 mm change, each by 1 mm/min: a 15 mm HSS drill in mild
+  steel is fed at 6 mm/min where it was 5.
+- **A machine that says its power but no speed to rate it at.** Given a
+  `power` and neither `rated_rpm` nor `max_rpm`, the run's power line and a
+  preset worked out on the machine now say nothing is held to its torque,
+  where the preset said the machine did not say its power.
+- **The inch posts write feeds to two places.** The Masso, Centroid (Avid)
+  and CutControl inch profiles wrote a feed to one place of an inch, 2.54
+  mm/min a step, and a slow plunge in metal could be written `F0`. They now
+  write two, and a post refuses any cutting feed written `F0` in any
+  profile, saying so, rather than writing it. Programs posted with the three
+  inch profiles change in their feed words only.
+- **An operation named with a comma.** The command line's report named an
+  operation called "rough, top" as two; it is one.
+- **A worked-out end mill's comment** says where its chip is the thinnest an
+  edge cuts, rather than calling it the sources' least; gives the depth it
+  started at where its flutes cut it back; and a chamfer mill's preset gives
+  no ramp angle.
+- **Time over the limit where the most is not over it.** The run's
+  `over_spindle_s` and `over_bend_s` could give a moment past the spindle's
+  torque or the bend limit where the most asked was just under it; they are
+  now 0 there.
+- **A worked-out feed is held to the machine's fastest feed**, its own
+  `fastest_feed` or the slower of its X and Y top speeds, and the comment
+  says so. No built-in machine's figures change.
+- **A spot drill's or a ball's plunge asked the power of its whole end.** A
+  plunge now asks the power of the part of the end in the cut: a 12.7 mm
+  spot drill spotting 6.5 mm wide asks what a 6.5 mm drill asks, not nearly
+  four times it.
+
 ## 0.19.0 — 2026-12-07
 
 Speeds and feeds in a metal are worked out from the metal, the tool and the
