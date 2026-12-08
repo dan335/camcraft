@@ -6,6 +6,18 @@ the same notes at more length.
 
 ## Unreleased
 
+- **Fixed: in the app, a model added to a setup from its sheet could be left
+  out of every silhouette boundary.** The app keeps a setup's silhouette and
+  uses it again while the part it was made from is unchanged, but it told
+  the part by every model the setup's stock and fixtures name, not by the
+  models the setup machines. On a sheet of two models, a setup that machined
+  one and was then given the other kept the first silhouette: a user's
+  sheet of four trays, two of each model, was posted with paths round only
+  two of them, by an adaptive clearing and a 3D spiral both kept outside the
+  silhouette. Restarting the app cleared it. The silhouette is now kept by
+  the models the setup machines, and one added casts it again. The command
+  line was not affected, and no program it writes changes.
+
 - **A machine can number the job's tools as its tool changer keeps them.**
   A job posted for two machines whose changers hold the same cutter under
   different numbers was right on one of them at most. A machine's

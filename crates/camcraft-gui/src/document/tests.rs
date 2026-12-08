@@ -183,6 +183,79 @@ fn a_layouts_shadow_is_cast_off_the_window_once() {
     );
 }
 
+/// A model the setup's stock names but the setup does not machine casts no
+/// shadow, so adding it to the setup casts the part's shadow afresh, with it.
+/// The shadow was kept by every model the stock named: one cast before the
+/// model was added was taken after, and a silhouette boundary left out every
+/// copy of the model added (a user's sheet of two trays, two copies each,
+/// cut only one tray's two).
+#[test]
+fn a_model_added_from_the_stock_casts_the_shadow_again() {
+    let (mut doc, setup) = with_plate();
+    // A second plate beside the first, named by the stock, not yet machined.
+    let def = ModelDef {
+        expressions: Default::default(),
+        box_size: None,
+        name: "q".into(),
+        path: "q.stl".into(),
+        units: Some(LengthUnit::Mm),
+        transform: Default::default(),
+    };
+    let mesh = camcraft_geom::synthetic::plate_with_hole(20.0, 5.0, 4.0, 32)
+        .mapped(|p| p + DVec3::new(60.0, 0.0, 0.0))
+        .unwrap();
+    let body = camcraft_geom::topology::Body::derived(mesh);
+    let bvh = Arc::new(MeshBvh::new(body.mesh()));
+    let model = Arc::new(Model {
+        bounds: body.mesh().bounds().unwrap(),
+        file: Arc::new(body.clone()),
+        body,
+        path: "q.stl".into(),
+        content: None,
+        units: "mm".into(),
+        notes: Vec::new(),
+        warnings: Vec::new(),
+    });
+    let key = ModelKey::of(&doc.dir(), &def, doc.job.tolerance);
+    doc.models
+        .insert("q".into(), ModelSlot::Ready(key, model, bvh));
+    doc.job.models.push(def);
+    doc.job.stocks[0].spec = StockSpec::AroundModels {
+        models: vec!["p".into(), "q".into()],
+        margin: [5.0, 5.0, 1.0],
+        below: 0.0,
+    };
+    let silhouette = |doc: &Document| {
+        let layout = doc.setups[&setup].layout.clone().unwrap();
+        layout.silhouette().unwrap().cloned()
+    };
+    let cast_wanted = |doc: &mut Document| {
+        let wanted = doc.shadows_wanted();
+        assert_eq!(wanted.len(), 1, "one shadow to cast");
+        let (key, prepared) = wanted.into_iter().next().unwrap();
+        doc.casting(key);
+        prepared.shadow().unwrap();
+        doc.cast(key, Ok(Arc::new(prepared.turned_shadow().unwrap())));
+    };
+    let plate = 1600.0 - std::f64::consts::PI * 16.0;
+
+    doc.refresh_layout(&setup);
+    cast_wanted(&mut doc);
+    let one = silhouette(&doc).unwrap();
+    assert!((one.area() - plate).abs() < 5.0, "{}", one.area());
+
+    doc.job.setups[0].models.push("q".into());
+    doc.refresh_layout(&setup);
+    assert!(
+        doc.turned_shadow(0).is_none(),
+        "nothing kept for a run of it"
+    );
+    assert_eq!(silhouette(&doc), None, "the one-plate shadow is not taken");
+    cast_wanted(&mut doc);
+    let two = silhouette(&doc).unwrap();
+    assert!((two.area() - 2.0 * plate).abs() < 10.0, "{}", two.area());
+}
+
 /// A work zero picked on something no longer there still draws the part, from
 /// the model's own zero and without axes, so it can be picked again.
 #[test]
