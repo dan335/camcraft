@@ -122,8 +122,6 @@ pub(super) struct Work<'a> {
     pub(super) heights: &'a HeightContext,
     /// Every value its run uses, resolved for its tool on the machine it is
     /// generated for ([`Operation::resolve`]).
-    // Read by nothing yet: the run moves onto it step by step.
-    #[allow(dead_code)]
     pub(super) resolved: &'a Resolved,
     /// The setup, laid out: its part, and what is found from it once.
     pub(super) prepared: &'a Prepared,
@@ -704,7 +702,7 @@ pub(super) fn plan_operation(
         l.went_round = round.load(std::sync::atomic::Ordering::Relaxed);
     }
     left.retain(LeftBy::left_anything);
-    let (ordered, order) = in_order(op, raw)?;
+    let (ordered, order) = in_order(work, raw)?;
     let ordered = tabbed(work, ordered, &mut warnings)?;
     let (ordered, smoothing) = smoothed(work, ordered)?;
     let (ordered, corners) = corners_slowed(work, ordered)?;
@@ -805,12 +803,13 @@ fn clear_of_the_fixtures(
 /// before the outline that frees a part, a pocket's middle before its walls.
 /// One that keeps its own order, and cuts both ways, still takes each piece
 /// from its nearer end, as cut pieces go back and forth.
-fn in_order(op: &Operation, raw: Toolpath) -> Result<(Toolpath, OrderReport), RunError> {
-    let uses = op.strategy.uses();
-    Ok(if op.linking.reorder && uses.reorder {
+fn in_order(work: &Work<'_>, raw: Toolpath) -> Result<(Toolpath, OrderReport), RunError> {
+    let (op, r) = (work.op, work.resolved);
+    let (uses, reverses) = (r.uses, r.linking.reverses);
+    Ok(if r.linking.reorders {
         let by_level = uses.depths != Depths::None;
-        order_passes(&raw, op.reverses(), by_level).map_err(in_op(op))?
-    } else if uses.nearer_ends && op.reverses() {
+        order_passes(&raw, reverses, by_level).map_err(in_op(op))?
+    } else if uses.nearer_ends && reverses {
         nearer_ends(&raw).map_err(in_op(op))?
     } else {
         (raw, OrderReport::default())
@@ -827,15 +826,14 @@ fn tabbed(
     ordered: Toolpath,
     warnings: &mut Vec<String>,
 ) -> Result<Toolpath, RunError> {
-    let op = work.op;
-    let tabs = match op.passes.tabs {
-        Some(tabs) if op.strategy.uses().tabs => tabs,
-        _ => return Ok(ordered),
+    let (op, r) = (work.op, work.resolved);
+    let Some(tabs) = r.passes.tabs else {
+        return Ok(ordered);
     };
     let params = TabParams {
         tabs,
         tool_radius: work.tool.cutter_radius(),
-        plunge_feed: op.linking.plunge_feed,
+        plunge_feed: r.feeds.plunge,
     };
     let (tabbed, report) = add_tabs(&ordered, &params).map_err(in_op(op))?;
     if report.tabs == 0 {
@@ -855,11 +853,11 @@ fn tabbed(
 /// is verified is the program. A strategy whose arcs must join tangentially
 /// has them fitted so.
 fn smoothed(work: &Work<'_>, ordered: Toolpath) -> Result<(Toolpath, Option<FitReport>), RunError> {
-    let op = work.op;
-    let Some(tolerance) = op.smoothing(work.job.tolerance) else {
+    let (op, r) = (work.op, work.resolved);
+    let Some(tolerance) = r.passes.smoothing else {
         return Ok((ordered, None));
     };
-    let fit = if op.strategy.uses().tangent_arcs {
+    let fit = if r.uses.tangent_arcs {
         fit_tangent_arcs
     } else {
         fit_arcs
@@ -875,8 +873,8 @@ fn corners_slowed(
     work: &Work<'_>,
     ordered: Toolpath,
 ) -> Result<(Toolpath, Option<CornerReport>), RunError> {
-    let op = work.op;
-    let Some(f) = op.feed_optimization(work.tool.cutter_radius()) else {
+    let (op, r) = (work.op, work.resolved);
+    let Some(f) = r.passes.feed_optimization else {
         return Ok((ordered, None));
     };
     let params = CornerParams {
@@ -885,7 +883,7 @@ fn corners_slowed(
         distance: f.distance,
         feed: f.feed,
         only_inner: f.only_inner_corners,
-        material_on_right: op.strategy.one_way().then(|| work.kept_on_right()),
+        material_on_right: r.one_way.then_some(r.kept_on_right),
     };
     let (slowed, report) = slow_corners(&ordered, &params).map_err(in_op(op))?;
     Ok((slowed, Some(report)))
@@ -1534,19 +1532,19 @@ fn traverses(
     work: &Work<'_>,
     stock: &Stock,
 ) -> Result<(ClearanceField, Parts, (f64, f64)), RunError> {
-    let (op, ctx) = (work.op, work.heights);
-    let clearance_z = op.heights.clearance.resolve(ctx);
+    let (op, ctx, r) = (work.op, work.heights, work.resolved);
+    let clearance_z = r.heights.clearance.resolve(ctx);
     let arrive_z = work
         .fixtures
         .above_all()
         .map_or(clearance_z, |z| clearance_z.max(z));
-    let retract_z = op.heights.retract.resolve(ctx);
-    let clearance = ClearanceField::new(stock.top().clone(), op.linking.safe_distance, clearance_z)
+    let retract_z = r.heights.retract.resolve(ctx);
+    let clearance = ClearanceField::new(stock.top().clone(), r.linking.safe_distance, clearance_z)
         .map_err(in_op(op))?;
     // With a minimum retraction, from one part of the setup to another at
     // the retract height or higher, lifting first; a full one is at it
     // everywhere already.
-    let (clearance, parts) = match op.linking.retraction {
+    let (clearance, parts) = match r.linking.retraction {
         Retraction::Minimum => (
             clearance,
             Parts::of(work.prepared.shadow().map_err(in_op(op))?.area()),
