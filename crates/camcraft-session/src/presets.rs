@@ -503,12 +503,17 @@ fn work_out_drill(
             by = FeedBy::Torque(has);
         }
     }
-    // A whole mm/min: down, but never under the thinnest chip.
-    let feed = if per_rev <= thinnest {
-        (thinnest * n - 1e-9).ceil()
-    } else {
-        whole(per_rev * n)
-    };
+    // A whole mm/min: down, but never under the thinnest chip. Taken up to
+    // it from a feed cut back for the torque, it asks more than the share.
+    let down = whole(per_rev * n);
+    let feed = down.max((thinnest * n - 1e-9).ceil());
+    let asks = drill_torque(d, feed / n, point, metal.kc1, metal.mc);
+    if feed > down
+        && let Some(has) = m.and_then(|m| m.torque_at(n))
+        && asks > TORQUE_SHARE * has
+    {
+        by = FeedBy::ThinnestOverTorque { has };
+    }
     let (feed, feed_held) = hold_feed(feed, m);
     let per_rev = feed / n;
     let asks = drill_torque(d, per_rev, point, metal.kc1, metal.mc);

@@ -1015,8 +1015,14 @@ A drill with no preset for the stock's metal gets one worked out
   be, the feed is held there and the preset's comment says what drilling
   then asks and that a smaller drill first is kinder to the spindle;
 - the **feed down**, the feed a drilling drills at, that feed a revolution
-  times the speed, rounded down to a whole mm/min, and the preset's feed the
-  same; no stepdown (a hole's pecks are by its depth, below) and no ramp.
+  times the speed, rounded down to a whole mm/min but never under the
+  thinnest chip, and held to the machine's fastest feed; the preset's feed
+  the same; no stepdown (a hole's pecks are by its depth, below) and no
+  ramp. A feed cut back for the torque that rounding down would take under
+  the thinnest chip is taken up to it instead, and then asks a little more
+  than half: the comment says so, as for a feed held at the thinnest (on
+  the MR-1, 44 of the drills from 1 to 25 mm by tenths, among them 15 mm
+  HSS in mild steel, now 6 mm/min where 5 gave a chip of 0.0067 mm).
 
 Its comment says what it was worked out from: the drill's material and
 point, the machine, the speed and what held it, the feed a revolution and

@@ -730,6 +730,62 @@ fn drills_worked_out_on_the_mr1_by_hand() {
     );
 }
 
+/// No drill is fed thinner than an edge cuts, its feed rounded down to a
+/// whole mm/min or not: every metal and grade, HSS and carbide, 1 to 25 mm
+/// by tenths, on the MR-1. A 12.2 mm HSS drill in annealed tool steel, cut
+/// back for the torque to 0.0167 mm a revolution at 237 rev/min, 3.96
+/// mm/min, would round down to 3, 0.0127 mm a revolution, its chip 0.0054
+/// mm; it is fed at 4, the thinnest, asking 2.39 N·m, more than half the
+/// spindle's 4.75, which it says. A 15 mm HSS drill in mild steel likewise:
+/// 0.0170 mm a revolution at 322 rev/min is 5.47 mm/min, at 5 its chip
+/// would be 0.0067 mm; at 6 it asks 2.55 N·m. (By the arithmetic of its own,
+/// 44 of the sweep's drills are fed 1 mm/min faster than they were, each so.)
+#[test]
+fn no_drill_is_fed_thinner_than_an_edge_cuts() {
+    let mr1 = mr1();
+    let on = Some(("MR-1", &mr1));
+    let mut materials: Vec<Material> = Grade::ALL
+        .iter()
+        .map(|&g| Material {
+            grade: Some(g),
+            ..steel()
+        })
+        .collect();
+    materials.extend([aluminium(), Material::of(MaterialKind::Brass)]);
+    for material in materials {
+        for made in [ToolMaterial::Hss, ToolMaterial::Carbide] {
+            for tenths in 10..=250 {
+                let d = f64::from(tenths) / 10.0;
+                let w = work_out(&drill(d, made), material, on).unwrap();
+                assert!(
+                    w.chip >= metal::THINNEST - 1e-9,
+                    "{d} mm {made:?} in {material:?}: {} mm, {}",
+                    w.chip,
+                    w.preset.comment
+                );
+            }
+        }
+    }
+    let tool_steel = Material {
+        grade: Some(Grade::ToolAnnealed),
+        ..steel()
+    };
+    for (d, material, feed) in [(12.2, tool_steel, 4.0), (15.0, steel(), 6.0)] {
+        let w = work_out(&drill(d, ToolMaterial::Hss), material, on).unwrap();
+        assert_eq!(w.preset.feed, Some(feed), "{d}: {}", w.preset.comment);
+        assert!(
+            matches!(w.chip_by, FeedBy::ThinnestOverTorque { .. }),
+            "{d}: {:?}",
+            w.chip_by
+        );
+        assert!(
+            w.preset.comment.contains(", more than half: a smaller drill first"),
+            "{d}: {}",
+            w.preset.comment
+        );
+    }
+}
+
 /// A new operation takes the tool's preset for the stock's material; in a
 /// metal it has none for, one worked out; else the first, as before, but
 /// never one for another material in a metal.
