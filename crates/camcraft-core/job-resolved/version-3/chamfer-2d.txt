@@ -1,0 +1,295 @@
+# What an operation of strategy chamfer-2d resolves to
+
+Written by `CAMCRAFT_RECORD_RESOLVED=1 cargo test -p camcraft-core --lib job::resolve`, and held to the code by that test: see `crates/camcraft-core/src/job/resolve.rs`. Every reference tool is 6 mm across; a tool the operation cannot use has no column. Numbers are rounded to a billionth; `none` is off.
+
+## The settings it uses
+
+```text
+Uses {
+    boundary: false,
+    surfaces: false,
+    outline: false,
+    holes: None,
+    curves: Some(
+        Chamfered,
+    ),
+    stepover: false,
+    load: false,
+    feed: true,
+    stock_to_leave: None,
+    depths: None,
+    fine_stepdown: false,
+    tabs: false,
+    finishing: false,
+    links: OverPart,
+    stay_down: false,
+    cut_step: false,
+    reach: Mm(
+        0,
+    ),
+    helix: Tool,
+    lead_radius: false,
+    ramp: false,
+    entries: [],
+    leads: false,
+    reorder: false,
+    nearer_ends: false,
+    top: None,
+    bottom: None,
+    rest: false,
+    smoothing: true,
+    tangent_arcs: false,
+    feed_optimization: true,
+    clears: false,
+    fixtures: WholeRoundHoles,
+}
+```
+
+## Named by its strategy and a tool alone, as a job file may
+
+| setting | V 90° |
+|---|---|
+| tool.diameter | 6 |
+| tool.radius | 3 |
+| tool.corner | 0 |
+| tool.flute_length | 12 |
+| tool.point_angle | none |
+| tool.clockwise | true |
+| kept_on_right | true |
+| one_way | false |
+| slopes | [0, 90] |
+| margin | 0 |
+| feeds.feed | 1200 |
+| feeds.plunge | 300 |
+| feeds.retract | 1500 |
+| feeds.ramp | 720 |
+| feeds.rpm | 18000 |
+| passes.stepover | 1 |
+| passes.stepdown | none |
+| passes.fine_stepdown | none |
+| passes.stock_to_leave.radial | 0 |
+| passes.stock_to_leave.axial | 0 |
+| passes.max_cut_step | 0.5 |
+| passes.tabs | none |
+| passes.finishing | none |
+| passes.smoothing | none |
+| passes.feed_optimization | none |
+| linking.safe_distance | 2 |
+| linking.retraction | minimum |
+| linking.reorders | false |
+| linking.reverses | false |
+| linking.stay_down | 0 |
+| linking.lead_in | 0 |
+| linking.lead_out | 0 |
+| linking.leads_off_the_part | false |
+| linking.leads | none |
+| linking.entry | none |
+| linking.linker_entry | ramp |
+| linking.linker_ramps | false |
+| linking.ramp_where_no_helix | true |
+| linking.ramp_angle | 2 |
+| linking.helix_diameter | 5.4 |
+| linking.least_helix_diameter | 1.35 |
+| linking.ramp_stepdown | 6 |
+| linking.slot_ramp_stepdown | 2 |
+| heights.clearance.ref | stock-top |
+| heights.clearance.offset | 10 |
+| heights.retract.ref | stock-top |
+| heights.retract.offset | 5 |
+| heights.top.Own | model-top |
+| heights.bottom.Own | model-bottom |
+| heights.lowest_pick | false |
+| own | Chamfer2d |
+| own.width | 0 |
+| own.tip_offset | 1 |
+| own.clearance | 0 |
+| own.finishing_overlap | 0 |
+| own.preserve_order | false |
+| own.lead | 0.6 |
+
+## New, as the app makes one, in wood
+
+| setting | V 90° |
+|---|---|
+| tool.diameter | 6 |
+| tool.radius | 3 |
+| tool.corner | 0 |
+| tool.flute_length | 12 |
+| tool.point_angle | none |
+| tool.clockwise | true |
+| kept_on_right | true |
+| one_way | false |
+| slopes | [0, 90] |
+| margin | 0 |
+| feeds.feed | 1200 |
+| feeds.plunge | 400 |
+| feeds.retract | 1500 |
+| feeds.ramp | 720 |
+| feeds.rpm | 18000 |
+| passes.stepover | 1 |
+| passes.stepdown | none |
+| passes.fine_stepdown | none |
+| passes.stock_to_leave.radial | 0 |
+| passes.stock_to_leave.axial | 0 |
+| passes.max_cut_step | 0.5 |
+| passes.tabs | none |
+| passes.finishing | none |
+| passes.smoothing | none |
+| passes.feed_optimization | none |
+| linking.safe_distance | 2 |
+| linking.retraction | full |
+| linking.reorders | false |
+| linking.reverses | false |
+| linking.stay_down | 0 |
+| linking.lead_in | 0 |
+| linking.lead_out | 0 |
+| linking.leads_off_the_part | false |
+| linking.leads | none |
+| linking.entry | none |
+| linking.linker_entry | ramp |
+| linking.linker_ramps | false |
+| linking.ramp_where_no_helix | true |
+| linking.ramp_angle | 2 |
+| linking.helix_diameter | 5.4 |
+| linking.least_helix_diameter | 1.35 |
+| linking.ramp_stepdown | 6 |
+| linking.slot_ramp_stepdown | 2 |
+| heights.clearance.ref | stock-top |
+| heights.clearance.offset | 15 |
+| heights.retract.ref | stock-top |
+| heights.retract.offset | 5 |
+| heights.top.Own | model-top |
+| heights.bottom.Own | model-bottom |
+| heights.lowest_pick | false |
+| own | Chamfer2d |
+| own.width | 0 |
+| own.tip_offset | 1 |
+| own.clearance | 0.6 |
+| own.finishing_overlap | 0 |
+| own.preserve_order | false |
+| own.lead | 0.6 |
+
+## New, as the app makes one, in aluminium
+
+| setting | V 90° |
+|---|---|
+| tool.diameter | 6 |
+| tool.radius | 3 |
+| tool.corner | 0 |
+| tool.flute_length | 12 |
+| tool.point_angle | none |
+| tool.clockwise | true |
+| kept_on_right | true |
+| one_way | false |
+| slopes | [0, 90] |
+| margin | 0 |
+| feeds.feed | 1200 |
+| feeds.plunge | 400 |
+| feeds.retract | 1500 |
+| feeds.ramp | 720 |
+| feeds.rpm | 18000 |
+| passes.stepover | 1 |
+| passes.stepdown | none |
+| passes.fine_stepdown | none |
+| passes.stock_to_leave.radial | 0 |
+| passes.stock_to_leave.axial | 0 |
+| passes.max_cut_step | 0.5 |
+| passes.tabs | none |
+| passes.finishing | none |
+| passes.smoothing | none |
+| passes.feed_optimization | none |
+| linking.safe_distance | 2 |
+| linking.retraction | full |
+| linking.reorders | false |
+| linking.reverses | false |
+| linking.stay_down | 0 |
+| linking.lead_in | 0 |
+| linking.lead_out | 0 |
+| linking.leads_off_the_part | false |
+| linking.leads | none |
+| linking.entry | none |
+| linking.linker_entry | ramp |
+| linking.linker_ramps | false |
+| linking.ramp_where_no_helix | true |
+| linking.ramp_angle | 2 |
+| linking.helix_diameter | 5.4 |
+| linking.least_helix_diameter | 1.35 |
+| linking.ramp_stepdown | 6 |
+| linking.slot_ramp_stepdown | 2 |
+| heights.clearance.ref | stock-top |
+| heights.clearance.offset | 15 |
+| heights.retract.ref | stock-top |
+| heights.retract.offset | 5 |
+| heights.top.Own | model-top |
+| heights.bottom.Own | model-bottom |
+| heights.lowest_pick | false |
+| own | Chamfer2d |
+| own.width | 0 |
+| own.tip_offset | 1 |
+| own.clearance | 0.6 |
+| own.finishing_overlap | 0 |
+| own.preserve_order | false |
+| own.lead | 0.6 |
+
+## New, as the app makes one, in steel
+
+| setting | V 90° |
+|---|---|
+| tool.diameter | 6 |
+| tool.radius | 3 |
+| tool.corner | 0 |
+| tool.flute_length | 12 |
+| tool.point_angle | none |
+| tool.clockwise | true |
+| kept_on_right | true |
+| one_way | false |
+| slopes | [0, 90] |
+| margin | 0 |
+| feeds.feed | 1200 |
+| feeds.plunge | 400 |
+| feeds.retract | 1500 |
+| feeds.ramp | 720 |
+| feeds.rpm | 18000 |
+| passes.stepover | 1 |
+| passes.stepdown | none |
+| passes.fine_stepdown | none |
+| passes.stock_to_leave.radial | 0 |
+| passes.stock_to_leave.axial | 0 |
+| passes.max_cut_step | 0.5 |
+| passes.tabs | none |
+| passes.finishing | none |
+| passes.smoothing | none |
+| passes.feed_optimization | none |
+| linking.safe_distance | 2 |
+| linking.retraction | full |
+| linking.reorders | false |
+| linking.reverses | false |
+| linking.stay_down | 0 |
+| linking.lead_in | 0 |
+| linking.lead_out | 0 |
+| linking.leads_off_the_part | false |
+| linking.leads | none |
+| linking.entry | none |
+| linking.linker_entry | ramp |
+| linking.linker_ramps | false |
+| linking.ramp_where_no_helix | true |
+| linking.ramp_angle | 2 |
+| linking.helix_diameter | 5.4 |
+| linking.least_helix_diameter | 1.35 |
+| linking.ramp_stepdown | 6 |
+| linking.slot_ramp_stepdown | 2 |
+| heights.clearance.ref | stock-top |
+| heights.clearance.offset | 15 |
+| heights.retract.ref | stock-top |
+| heights.retract.offset | 5 |
+| heights.top.Own | model-top |
+| heights.bottom.Own | model-bottom |
+| heights.lowest_pick | false |
+| own | Chamfer2d |
+| own.width | 0 |
+| own.tip_offset | 1 |
+| own.clearance | 0.6 |
+| own.finishing_overlap | 0 |
+| own.preserve_order | false |
+| own.lead | 0.6 |
+

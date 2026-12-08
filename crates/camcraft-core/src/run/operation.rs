@@ -20,7 +20,7 @@ use crate::fixtures::{ClearOfFixtures, Fixtures, Held as FixturesHeld};
 use crate::job::{
     Compensation, ContourOrder, CutDirection, Depths, Entry, FaceDirection, HeightContext,
     HolderMode, Job, Links, Machine, Operation, PassOrder, Picks, ProjectDirection,
-    RadialDirection, Retraction, SpindleDirection, StrategySpec, ToolSpec,
+    RadialDirection, Resolved, Retraction, SpindleDirection, StrategySpec, ToolSpec,
 };
 use crate::load::plunges::PlungeWatch;
 use crate::load::{Reading, Recorder};
@@ -120,6 +120,11 @@ pub(super) struct Work<'a> {
     pub(super) surfaces: &'a PartSurfaces<'a>,
     /// What its heights resolve against.
     pub(super) heights: &'a HeightContext,
+    /// Every value its run uses, resolved for its tool on the machine it is
+    /// generated for ([`Operation::resolve`]).
+    // Read by nothing yet: the run moves onto it step by step.
+    #[allow(dead_code)]
+    pub(super) resolved: &'a Resolved,
     /// The setup, laid out: its part, and what is found from it once.
     pub(super) prepared: &'a Prepared,
     /// The stock's footprint in XY, lower and upper corner.
@@ -1607,9 +1612,7 @@ fn watched(
     machine: Option<&Machine>,
 ) -> (Assembly, Option<Body>) {
     let assembly = Assembly::of(spec, machine);
-    let tolerance = job.tolerance;
-    let total = tolerance + op.smoothing(tolerance).unwrap_or(0.0);
-    let shrink = -2.0 * total;
+    let shrink = -2.0 * op.total_tolerance(job.tolerance);
     let body = Some(assembly.body(shrink, shrink)).filter(|b| !b.is_empty());
     (assembly, body)
 }

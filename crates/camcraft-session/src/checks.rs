@@ -1324,7 +1324,7 @@ fn clearances_kept(
         Ok(seat) => seat,
         Err(e) => return cannot(e.to_string()),
     };
-    let slack = job.tolerance + spec.smoothing(job.tolerance).unwrap_or(0.0);
+    let slack = spec.total_tolerance(job.tolerance);
     let r = seat.tool().max_radius();
     let spacing = if r > slack {
         2.0 * (2.0 * r * slack).sqrt()
