@@ -16,8 +16,8 @@
 use std::path::Path;
 
 use camcraft_core::fixtures::Fixtures;
-use camcraft_core::job::{Job, NcProgram, ToolKind};
-use camcraft_core::load::sense::{KINDS, Sense, seconds_of};
+use camcraft_core::job::{Job, NcProgram};
+use camcraft_core::load::sense::{Sense, seconds_of};
 use camcraft_core::load::{Chips, Unknown};
 use camcraft_core::path::toolpath::{MoveKind, MoveRole, Toolpath};
 use camcraft_core::run::OperationResult;

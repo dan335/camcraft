@@ -18,14 +18,12 @@ use camcraft_core::job::{
     Job, Material, MaterialKind, Motion, Setup, SpindleDirection, ToolMaterial,
 };
 use camcraft_core::load::power::{Beam, Law, Power};
-use camcraft_core::load::{
-    AGAINST, Chips, Place, Slots, State, TearOut, Unknown, slot_depth, slots,
-};
+use camcraft_core::load::{AGAINST, Chips, Slots, State, TearOut, Unknown, slot_depth, slots};
 use camcraft_core::path::motion::{Planned, plan};
 use camcraft_core::run::{OperationResult, StrategyDetail};
 use camcraft_core::setup::frame::Frame;
 use camcraft_sim::stock::PackedStock;
-use glam::{DVec2, DVec3};
+use glam::DVec2;
 use rayon::prelude::*;
 
 use crate::checks::{Finding, Level};
@@ -450,6 +448,9 @@ fn tear_out(tear: &TearOut, diameter: f64) -> Option<Finding> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
+    use camcraft_core::load::Place;
+    use glam::DVec3;
+
     use super::*;
     use crate::test_support::small_op;
 
