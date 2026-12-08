@@ -1145,7 +1145,7 @@ pub fn file_report(p: &Program, job_dir: &Path) -> FileReport {
     FileReport {
         path: shown(&p.path, job_dir),
         setup: p.setup.clone(),
-        operations: p.op.split(", ").map(str::to_string).collect(),
+        operations: p.ops.clone(),
         profile: p.profile.clone(),
         lines: p.report.lines,
         motion_blocks: p.report.motion_blocks,

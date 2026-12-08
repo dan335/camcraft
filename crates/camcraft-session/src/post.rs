@@ -263,10 +263,9 @@ pub struct Program {
     pub output: String,
     /// The setup it cuts.
     pub setup: String,
-    /// The operation it cuts; for one program of several, of a whole setup
-    /// or of a tool's run of them, each of its operations, in order, joined
-    /// by `, `.
-    pub op: String,
+    /// The operations it cuts, in order: one, or for one program of
+    /// several, of a whole setup or of a tool's run of them, each.
+    pub ops: Vec<String>,
     /// The machine profile it was rendered for.
     pub profile: String,
     /// What rendering it wrote.
@@ -471,17 +470,12 @@ pub fn plan_posting_with<'r>(
                         second: whose,
                     });
                 }
-                let op = ops
-                    .iter()
-                    .map(|op| op.name.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ");
                 out.programs.push(Program {
                     path,
                     text,
                     output: output.name.clone(),
                     setup: setup.name.clone(),
-                    op,
+                    ops: ops.iter().map(|op| op.name.clone()).collect(),
                     profile: loaded.name.clone(),
                     report,
                 });

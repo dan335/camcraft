@@ -359,7 +359,7 @@ fn a_posting_writes_one_program_for_a_setup_that_asks() {
     let p = plan(&job, &ran, &job_dir).unwrap();
     assert!(!p.needs_confirming(), "{:?}", p.refused);
     assert_eq!(names(&p), ["top.nc"]);
-    assert_eq!(p.programs[0].op, "rough, finish");
+    assert_eq!(p.programs[0].ops, ["rough", "finish"]);
     let text = &p.programs[0].text;
     assert!(text.starts_with("(top)\n"), "{text}");
     assert_eq!(text.matches("M30").count(), 1, "{text}");
@@ -387,6 +387,21 @@ fn a_posting_writes_one_program_for_a_setup_that_asks() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// One program's operations are kept as they are named, a comma in a name
+/// and all: an operation named "rough, top" is one operation of its file.
+#[test]
+fn an_operation_named_with_a_comma_is_one_operation() {
+    let (job, job_dir, mut ran) = example();
+    ran.result.operations[0].name = "rough, top".into();
+    let dir = scratch("comma");
+    let mut job = into(job, &dir);
+    job.outputs[0].files = Files::PerSetup;
+    let p = plan(&job, &ran, &job_dir).unwrap();
+    assert_eq!(p.programs[0].ops, ["rough, top", "finish"]);
+    let file = crate::report::file_report(&p.programs[0], &dir);
+    assert_eq!(file.operations, ["rough, top", "finish"]);
+}
+
 /// An NC program that takes some of a setup's operations writes those
 /// only: each numbered by its place in the setup, or, in one file, those
 /// alone in it.
@@ -399,7 +414,7 @@ fn a_posting_writes_only_the_operations_chosen() {
     job.outputs[0].files = Files::PerSetup;
     let p = plan(&job, &ran, &job_dir).unwrap();
     assert_eq!(names(&p), ["top.nc"]);
-    assert_eq!(p.programs[0].op, "finish");
+    assert_eq!(p.programs[0].ops, ["finish"]);
     assert!(!p.programs[0].text.contains("(rough - "));
     // None of them: nothing written of it, and it is still posted.
     job.outputs[0].setups[0].operations = Some(Vec::new());
@@ -685,10 +700,15 @@ fn a_file_for_each_tool_keeps_the_setups_order() {
             "top-04-T1.nc"
         ]
     );
-    let held: Vec<&str> = p.programs.iter().map(|g| g.op.as_str()).collect();
+    let held: Vec<&[String]> = p.programs.iter().map(|g| g.ops.as_slice()).collect();
     assert_eq!(
         held,
-        ["rough-1, rough-2", "finish-3", "rough-4", "finish-5"]
+        [
+            &["rough-1", "rough-2"][..],
+            &["finish-3"],
+            &["rough-4"],
+            &["finish-5"]
+        ]
     );
     let profile = load_profile("cutcontrol", None).unwrap();
     let by_name = |n: &str| {
@@ -699,7 +719,7 @@ fn a_file_for_each_tool_keeps_the_setups_order() {
             .unwrap()
     };
     for g in &p.programs {
-        let ops: Vec<&OperationResult> = g.op.split(", ").map(by_name).collect();
+        let ops: Vec<&OperationResult> = g.ops.iter().map(|n| by_name(n)).collect();
         let specs: Vec<ProgramSpec> = ops
             .iter()
             .map(|op| program_spec(op, 54, &profile))

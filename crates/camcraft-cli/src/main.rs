@@ -641,7 +641,7 @@ fn report_checks(title: &str, checks: &Checks) {
 fn report_program(p: &Program) {
     tracing::info!(
         "{}: {} lines, {} motion blocks for {} -> {}",
-        p.op,
+        p.ops.join(", "),
         p.report.lines,
         p.report.motion_blocks,
         p.profile,
