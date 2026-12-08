@@ -164,6 +164,48 @@ impl Machine {
         }
     }
 
+    /// Whether it and `other` are one machine as a run reads them
+    /// ([`Machine::as_cut`]): the same in everything but which library
+    /// machine each is and its post. Asked without copying either, as the
+    /// app asks it of each setup's machine on every frame.
+    // Figures are held to be exactly the same, as the machines' own equality
+    // holds them: a machine as it was typed, not a measurement.
+    #[allow(clippy::float_cmp)]
+    pub fn cuts_as(&self, other: &Self) -> bool {
+        // Every field is named, so a new one is put here on one side or the
+        // other, and in `as_cut` with it: a test holds the two to agree.
+        let Self {
+            id: _,
+            description,
+            post: _,
+            spindle,
+            holders,
+            nose,
+            motion,
+            fastest_feed,
+            min_rpm,
+            max_rpm,
+            power,
+            rated_rpm,
+            reverses,
+            coolant,
+            rough_conventional,
+        } = self;
+        *description == other.description
+            && *spindle == other.spindle
+            && *holders == other.holders
+            && *nose == other.nose
+            && *motion == other.motion
+            && *fastest_feed == other.fastest_feed
+            && *min_rpm == other.min_rpm
+            && *max_rpm == other.max_rpm
+            && *power == other.power
+            && *rated_rpm == other.rated_rpm
+            && *reverses == other.reverses
+            && *coolant == other.coolant
+            && *rough_conventional == other.rough_conventional
+    }
+
     /// Whether it is `other` in everything but which library machine it is
     /// ([`Machine::id`]).
     pub fn same_but_id(&self, other: &Self) -> bool {

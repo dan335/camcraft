@@ -1628,6 +1628,87 @@ fn tools_cut_alike_where_their_cut_copies_are_equal() {
     assert!(!tool.cuts_as(&other));
 }
 
+/// A machine that says everything a machine can.
+const FULL_MACHINE: &str = r#"
+id = "user:mill"
+description = "A small gantry mill"
+post = "grbl"
+spindle = "ER20"
+holders = true
+nose = [{ diameter = 32.0, length = 20.0 }, { lower_diameter = 40.0, upper_diameter = 30.0, length = 30.0 }]
+fastest_feed = 3000.0
+min_rpm = 1000
+max_rpm = 8000
+power = 2.5
+rated_rpm = 5030
+reverses = false
+coolant = ["flood"]
+rough_conventional = true
+
+[motion]
+top_speed = [5000.0, 5000.0, 2000.0]
+acceleration = [700.0, 700.0, 300.0]
+junction_deviation = 0.006
+"#;
+
+/// Two machines are one as a run reads them ([`Machine::cuts_as`]) exactly
+/// where their copies without what shapes no run ([`Machine::as_cut`]) are
+/// equal, whichever field differs, as a tool's are.
+#[test]
+fn machines_cut_alike_where_their_cut_copies_are_equal() {
+    let machine: Machine = toml::from_str(FULL_MACHINE).unwrap();
+    assert_eq!(machine.fault(), None);
+    type Edit = fn(&mut Machine);
+    let decide_nothing: [Edit; 3] = [
+        |m| m.id = None,
+        |m| m.id = Some("system:other".into()),
+        |m| m.post = DEFAULT_POST.into(),
+    ];
+    let decide: [Edit; 18] = [
+        |m| m.description.push('x'),
+        |m| m.spindle.push('x'),
+        |m| m.holders = false,
+        |m| drop(m.nose.pop()),
+        |m| m.nose[0].length += 1.0,
+        |m| m.motion = None,
+        |m| m.motion.as_mut().unwrap().top_speed[2] += 1.0,
+        |m| m.motion.as_mut().unwrap().acceleration[0] += 1.0,
+        |m| m.motion.as_mut().unwrap().junction_deviation += 0.001,
+        |m| m.fastest_feed = None,
+        |m| m.min_rpm = None,
+        |m| m.max_rpm = Some(9000),
+        |m| m.power = None,
+        |m| m.rated_rpm = None,
+        |m| m.reverses = Some(true),
+        |m| m.coolant = Some(Vec::new()),
+        |m| m.coolant = None,
+        |m| m.rough_conventional = false,
+    ];
+    assert!(machine.cuts_as(&machine));
+    for (i, edit) in decide_nothing.iter().enumerate() {
+        let mut other = machine.clone();
+        edit(&mut other);
+        assert_ne!(other, machine, "edit {i} changes nothing");
+        assert!(
+            machine.cuts_as(&other) && other.cuts_as(&machine),
+            "edit {i}"
+        );
+        assert_eq!(machine.as_cut(), other.as_cut(), "edit {i}");
+        // What a run keeps is held against the job's own machine as it is.
+        assert!(machine.as_cut().cuts_as(&other), "edit {i}");
+    }
+    for (i, edit) in decide.iter().enumerate() {
+        let mut other = machine.clone();
+        edit(&mut other);
+        assert_ne!(other, machine, "edit {i} changes nothing");
+        assert!(
+            !machine.cuts_as(&other) && !other.cuts_as(&machine),
+            "edit {i}"
+        );
+        assert_ne!(machine.as_cut(), other.as_cut(), "edit {i}");
+    }
+}
+
 /// A fully described tool reads, checks clean and writes back unchanged, which
 /// is what copying between a library and a job relies on.
 #[test]
