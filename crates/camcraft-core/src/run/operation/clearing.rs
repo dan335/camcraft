@@ -2,7 +2,7 @@
 //! clearing, 2D cutting, facing and drilling, and what they are cut to.
 
 use super::*;
-use crate::job::LeadSizes;
+use crate::job::{LeadSizes, MachineSpeeds};
 use crate::strategy::StrategyError;
 use crate::strategy::adaptive::Speeds;
 
@@ -61,6 +61,9 @@ pub(super) struct AdaptiveShared {
     pub(super) stay_down_clearance: f64,
     pub(super) lift_height: f64,
     pub(super) feed_from_cut: bool,
+    /// The machine's top speeds, where its moves read the machine
+    /// ([`Own::Adaptive`](crate::job::Own::Adaptive)).
+    pub(super) machine: Option<MachineSpeeds>,
 }
 
 /// What an adaptive clearing operation asks of its strategy.
@@ -87,7 +90,7 @@ pub(super) fn adaptive_paths(
     limit: Option<&Region>,
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let (job, op) = (work.job, work.op);
+    let (job, op, r) = (work.job, work.op, work.resolved);
     let AdaptiveAsked {
         shared,
         flat_areas,
@@ -102,12 +105,12 @@ pub(super) fn adaptive_paths(
         max_shallow_stepover,
     } = asked;
     let mut reach = work.round_fixtures(work.held(work.reach(job.tolerance)?))?;
-    let (top, bottom) = op.levels_3d(work.heights);
+    let (top, bottom) = r.heights.levels_3d(work.heights);
     // Flat area detection finds peaks too, each a level as a flat face is: one
     // a hair from a flat is made one level with it by the strategy.
     let mut flats = work.flat_levels(Flats::with_tops_if(flat_areas));
     if flat_areas {
-        let axial = op.stock_to_leave().axial;
+        let axial = r.passes.stock_to_leave.axial;
         let radius = work.tool.cutter_radius();
         flats.extend(
             peak_heights(&work.prepared.part, job.tolerance, radius)
@@ -117,11 +120,11 @@ pub(super) fn adaptive_paths(
     }
     let params = AdaptiveParams {
         // Checked with the job: it always has one.
-        stepdown: op.stepdown().unwrap_or(f64::NAN),
+        stepdown: r.passes.stepdown.unwrap_or(f64::NAN),
         top,
         bottom,
         flats,
-        fine_stepdown: op.fine_stepdown(),
+        fine_stepdown: r.passes.fine_stepdown,
         min_flat_stepdown,
         min_axial_engagement,
         shallow: shallow_areas.then_some(Shallow {
@@ -141,10 +144,8 @@ pub(super) fn adaptive_paths(
     // Room past the stock's sides for the whole tool, so a pass can start
     // beside the block rather than going down into it.
     let (lo, hi) = work.bounds;
-    let room = work.tool.max_radius()
-        + work.tool.cutter_radius()
-        + op.boundary.margin.max(0.0)
-        + job.tolerance;
+    let room =
+        work.tool.max_radius() + work.tool.cutter_radius() + r.margin.max(0.0) + job.tolerance;
     let sweep = Region::rectangle(lo - DVec2::splat(room), hi + DVec2::splat(room));
     let area = match limit {
         Some(l) => sweep.intersection(l).map_err(in_op(op))?,
@@ -169,49 +170,41 @@ fn adaptive_params(work: &Work<'_>, shared: &AdaptiveShared) -> AdaptiveParams {
         stay_down_clearance,
         lift_height,
         feed_from_cut,
+        machine,
     } = shared;
-    let op = work.op;
-    // How fast the machine it is generated for may be asked to go, where it says how it
-    // moves: each axis's top speed, and its fastest feed, or the slower of
-    // its X and Y top speeds where it gives none.
-    let machine = work.machine().and_then(|m| {
-        let top = m.motion.as_ref()?.top_speed;
-        let [x, y, _] = top;
-        Some(Speeds {
-            top,
-            limit: m.fastest_feed.unwrap_or(x.min(y)),
-        })
-    });
-    let diameter = work.spec.diameter;
+    let r = work.resolved;
+    let linking = &r.linking;
     // Into a closed area it goes down a helix, or straight; where no helix
     // fits, it ramps along the area.
-    let corner = work.spec.corner_radius();
-    let helix_radius = match op.entry() {
+    let helix_radius = match linking.entry {
         Some(Entry::Plunge) => 0.0,
-        _ => op.helix_diameter(diameter, corner) / 2.0,
+        _ => linking.helix_diameter / 2.0,
     };
     AdaptiveParams {
-        optimal_load: op.passes.stepover,
-        radial_stock: op.stock_to_leave().radial,
-        feed: op.passes.feed,
+        optimal_load: r.passes.stepover,
+        radial_stock: r.passes.stock_to_leave.radial,
+        feed: r.feeds.feed,
         feed_from_cut,
-        machine,
+        machine: machine.map(|m| Speeds {
+            top: m.top,
+            limit: m.limit,
+        }),
         tolerance: work.job.tolerance,
-        climb_right: work.clockwise(),
+        climb_right: r.tool.clockwise,
         direction,
         helix_radius,
-        least_helix_radius: op.least_helix_diameter(diameter, corner) / 2.0,
-        stay_down: op.stay_down(diameter),
+        least_helix_radius: linking.least_helix_diameter / 2.0,
+        stay_down: linking.stay_down,
         stay_down_level: stay_down_level / 100.0,
         stay_down_clearance,
         lift_height,
         slot_clearing,
-        slot_stepdown: op.slot_ramp_stepdown(diameter),
-        ramp_angle: op.linking.ramp_angle.to_radians(),
-        ramp_feed: op.ramp_feed(),
-        plunge_feed: op.linking.plunge_feed,
-        ramp_stepdown: Some(op.ramp_stepdown(diameter)),
-        safe_distance: op.linking.safe_distance,
+        slot_stepdown: linking.slot_ramp_stepdown,
+        ramp_angle: linking.ramp_angle.to_radians(),
+        ramp_feed: r.feeds.ramp,
+        plunge_feed: r.feeds.plunge,
+        ramp_stepdown: Some(linking.ramp_stepdown),
+        safe_distance: linking.safe_distance,
         min_cutting_radius,
         carried: work.carried.cloned(),
         watch: work.watch.clone(),
@@ -267,7 +260,7 @@ pub(super) fn adaptive_2d_paths(
     let op = work.op;
     let base = adaptive_params(work, &asked.shared);
     // Each area's levels, from its top down, and the areas that share them.
-    let stepdown = op.stepdown();
+    let stepdown = work.resolved.passes.stepdown;
     let mut groups: Vec<(f64, Vec<f64>, Vec<Region>)> = Vec::new();
     let mut too_shallow = 0;
     for area in areas {

@@ -19,7 +19,7 @@ use crate::cutter::tool::{ToolError, ToolProfile};
 use crate::fixtures::{ClearOfFixtures, Fixtures, Held as FixturesHeld};
 use crate::job::{
     Compensation, ContourOrder, CutDirection, Depths, Entry, FaceDirection, HeightContext,
-    HolderMode, Job, Links, Machine, Operation, PassOrder, Picks, ProjectDirection,
+    HolderMode, Job, Links, Machine, Operation, Own, PassOrder, Picks, ProjectDirection,
     RadialDirection, Resolved, Retraction, SpindleDirection, StrategySpec, ToolSpec,
 };
 use crate::load::plunges::PlungeWatch;
@@ -1039,6 +1039,96 @@ fn strategy_paths(
     stock: &Stock,
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
+    let limit = target.limit();
+    match work.resolved.own {
+        Own::Adaptive {
+            direction,
+            flat_areas,
+            machine_cavities,
+            min_cutting_radius,
+            order,
+            rest_machining,
+            ignore_stock_less_than,
+            min_flat_stepdown,
+            min_axial_engagement,
+            shallow_areas,
+            min_shallow_stepdown,
+            max_shallow_stepover,
+            slot_clearing,
+            stay_down_level,
+            stay_down_clearance,
+            lift_height,
+            feed_from_cut,
+            machine,
+        } => adaptive_paths(
+            work,
+            AdaptiveAsked {
+                shared: AdaptiveShared {
+                    direction,
+                    min_cutting_radius,
+                    slot_clearing,
+                    stay_down_level,
+                    stay_down_clearance,
+                    lift_height,
+                    feed_from_cut,
+                    machine,
+                },
+                flat_areas,
+                machine_cavities,
+                order,
+                rest_machining,
+                ignore_stock_less_than,
+                min_flat_stepdown,
+                min_axial_engagement,
+                shallow_areas,
+                min_shallow_stepdown,
+                max_shallow_stepover,
+            },
+            limit,
+            warnings,
+        ),
+        Own::Adaptive2d {
+            direction,
+            min_cutting_radius,
+            even_stepdowns,
+            order,
+            slot_clearing,
+            stay_down_level,
+            stay_down_clearance,
+            lift_height,
+            feed_from_cut,
+            machine,
+        } => adaptive_2d_paths(
+            work,
+            Adaptive2dAsked {
+                shared: AdaptiveShared {
+                    direction,
+                    min_cutting_radius,
+                    slot_clearing,
+                    stay_down_level,
+                    stay_down_clearance,
+                    lift_height,
+                    feed_from_cut,
+                    machine,
+                },
+                even_stepdowns,
+                order,
+            },
+            target.areas(),
+            warnings,
+        ),
+        _ => operation_paths(work, target, stock, warnings),
+    }
+}
+
+/// The paths of a strategy that still reads its operation, not yet what it
+/// resolves to: as [`strategy_paths`].
+fn operation_paths(
+    work: &Work<'_>,
+    target: &Target,
+    stock: &Stock,
+    warnings: &mut Vec<String>,
+) -> Result<Paths, RunError> {
     let op = work.op;
     let (limit, curves) = (target.limit(), target.curves());
     match op.strategy {
@@ -1117,53 +1207,6 @@ fn strategy_paths(
             flat_areas,
             ..
         } => pocket_clearing_paths(work, min_ring_length, flat_areas, limit, stock, warnings),
-        StrategySpec::Adaptive {
-            direction,
-            flat_areas,
-            machine_cavities,
-            min_cutting_radius,
-            order,
-            rest_machining,
-            ignore_stock_less_than,
-            min_flat_stepdown,
-            min_axial_engagement,
-            shallow_areas,
-            min_shallow_stepdown,
-            max_shallow_stepover,
-            slot_clearing,
-            // Kept in the file, and read by nothing: the slot is the tool's
-            // width (decision 0052).
-            slot_width: _,
-            stay_down_level,
-            stay_down_clearance,
-            lift_height,
-            feed_from_cut,
-        } => adaptive_paths(
-            work,
-            AdaptiveAsked {
-                shared: AdaptiveShared {
-                    direction,
-                    min_cutting_radius,
-                    slot_clearing,
-                    stay_down_level,
-                    stay_down_clearance,
-                    lift_height,
-                    feed_from_cut,
-                },
-                flat_areas,
-                machine_cavities,
-                order,
-                rest_machining,
-                ignore_stock_less_than,
-                min_flat_stepdown,
-                min_axial_engagement,
-                shallow_areas,
-                min_shallow_stepdown,
-                max_shallow_stepover,
-            },
-            limit,
-            warnings,
-        ),
         StrategySpec::Profile { .. } | StrategySpec::Pocket { .. } => {
             planar_paths(work, target.areas(), warnings)
         }
@@ -1327,37 +1370,10 @@ fn strategy_paths(
                 .ok_or_else(|| in_op(op)(crate::strategy::engrave::EngraveError::NothingPicked))?,
             warnings,
         ),
-        StrategySpec::Adaptive2d {
-            direction,
-            min_cutting_radius,
-            even_stepdowns,
-            order,
-            slot_clearing,
-            // Kept in the file, and read by nothing: the slot is the tool's
-            // width (decision 0052).
-            slot_width: _,
-            stay_down_level,
-            stay_down_clearance,
-            lift_height,
-            feed_from_cut,
-        } => adaptive_2d_paths(
-            work,
-            Adaptive2dAsked {
-                shared: AdaptiveShared {
-                    direction,
-                    min_cutting_radius,
-                    slot_clearing,
-                    stay_down_level,
-                    stay_down_clearance,
-                    lift_height,
-                    feed_from_cut,
-                },
-                even_stepdowns,
-                order,
-            },
-            target.areas(),
-            warnings,
-        ),
+        // Moved onto what the operation resolves to, in `strategy_paths`.
+        _ => Err(in_op(op)(crate::strategy::StrategyError::Fault(
+            "its strategy's paths read what its operation resolves to".into(),
+        ))),
     }
 }
 
