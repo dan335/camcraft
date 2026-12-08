@@ -45,8 +45,8 @@
 //! crate holds each to its held program), and the fingerprint changes with
 //! it. A revision of 1 is left out, so a setup posted before posts had
 //! revisions, by a post still at 1, reads as it did; the inch profiles are
-//! at 2 from 0.19.1's feed words, so a setup posted with one before reads as
-//! out of date. 0.19.0's drilling dwell came before revisions, and is not
+//! at 2 from 0.19.1's feed words, so a setup posted with one by 0.19.1 or a
+//! build before it reads as out of date. 0.19.0's drilling dwell came before revisions, and is not
 //! told. When a setup's files
 //! are written, its fingerprint is recorded in the NC program's entry for it
 //! (`posted`); the NC program is current when every setup it writes has the

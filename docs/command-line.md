@@ -113,7 +113,7 @@ was given it. No other path of the computer it ran on is in it.
 | `name` | Its name. |
 | `strategy` | Its strategy, as the job file names it. |
 | `made` | How its paths came to be: `generated`, `relinked`, `kept`, `skipped` or `disabled` (turned off). |
-| `tool` | `name` in the job's tools, `kind`, `diameter_mm`, `number`, `rpm`, `comment`. |
+| `tool` | `name` in the job's tools, `kind`, `diameter_mm`, `number`, `rpm` (the speed its run uses; 0 for an operation left out of the run that names no tool), `comment`. |
 | `passes` | Cutting passes. |
 | `moves` | Moves in its path. |
 | `fed_mm`, `rapid_mm` | How far it feeds, and goes at rapid. |

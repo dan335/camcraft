@@ -11,9 +11,13 @@ the same notes at more length.
   linking or simulating anything**: the chips, the scorecards, the times and
   the checks are worked out again on its paths, which is quicker on a large
   job. Where a wood becomes a metal, or a tool is held otherwise, the run is
-  made again keeping every path, as before. The command line now keeps what
-  the app keeps when a setup runs on two machines. No program changes
-  (decision 0086).
+  made again keeping every path, as before, and a setup that starts from
+  another is linked again, as before, when what its stock is made of
+  changes. The command line keeps between the two machines of one posting
+  what the app keeps: where a setup starts from one the two machines cut
+  differently, its adaptive clearing is now worked out for each machine,
+  where the second machine's was linked again from the first's passes. No
+  held job has two machines, and no other program changes (decision 0086).
 - **Each of an operation's settings is described once**, with its unit, its
   range, what leaving it out means, its label, its help and its tab
   (`camcraft_core::job::entries`; decision 0085). The job's simple range
@@ -109,8 +113,9 @@ the same notes at more length.
   again: on the two-sided brick, with the top's roughing turned off, the
   bottom's clearing round the brick came out at 84 115 moves where a fresh
   run makes 101 269. Its passes are now worked out again whenever what it
-  starts from changes. The command line, which keeps nothing between runs,
-  was never affected, and no posted program from a fresh run changes.
+  starts from changes. The command line, which keeps nothing from one time
+  it is run to the next, was never affected where it posts for one machine,
+  and no posted program from a fresh run changes.
 - **Fixed: after an operation with a narrower tool was added to a setup,
   the app kept the operations before it as they were linked over the
   material simulated for the wider tools.** The material is simulated finer
@@ -126,7 +131,8 @@ the same notes at more length.
   its chip as the whole feed, where each lip takes the feed times the sine
   of half its point**, when the hole's centre fell exactly on a simulation
   cell's, as a hole at round figures does. The point's tip was read as a
-  flat. Such a drilling's chips now read 14% thinner at 118° and 29% at
+  flat, as was that of a V-bit or chamfer mill with no flat tip plunged
+  straight down. Such a drilling's chips now read 14% thinner at 118° and 29% at
   90°; its cutting force, taken too low from the thicker chip, rises, and
   its power, torque and the note of a cut asking more torque than the
   spindle has (CC251) with it: by about 3.5% for a 118° drill and 8% for a
@@ -141,13 +147,14 @@ the same notes at more length.
   give a drill of its material in the metal is noted, with the spindle
   speeds inside the band, as an end mill's speed is. Drills were left out
   before. A note never fails a job, and no program changes.
-- **A setup posted with an inch profile before 0.19.1 reads as out of
-  date.** Each built-in post now has a revision, raised whenever what it
-  writes changes, and whether an NC program is current takes it: the Masso,
-  Centroid (Avid) and CutControl inch profiles are at 2, as 0.19.1 changed
-  their feed words, so a setup posted with one by an earlier build is shown
-  as wanting posting again. Every other post is at 1, and what was posted
-  with it reads as it did. No program changes.
+- **A setup posted with an inch profile by 0.19.1 or a build before it
+  reads as out of date.** Each built-in post now has a revision, raised
+  whenever what it writes changes, and whether an NC program is current
+  takes it: the Masso, Centroid (Avid) and CutControl inch profiles are at
+  2, as 0.19.1 changed their feed words, so a setup posted with one by any
+  build before this is shown as wanting posting again, 0.19.1's among them,
+  whose program is written the same again. Every other post is at 1, and
+  what was posted with it reads as it did. No program changes.
 - **Posting removes the programs of its own it no longer writes.** After a
   tool or an order changed, an NC program writing one file for each tool
   left the old file beside the new, `top-02-T2.nc` beside `top-02-T3.nc`,
@@ -163,7 +170,8 @@ the same notes at more length.
   (`posted_operation`), so the app's tip names the operations changed, added,
   taken out or put in another order, or says none of them changed, in a later
   session too. A job posted before says only that the setup changed, as it
-  did. No program changes.
+  did. A job posted by this build is not read by 0.19.1 or a build before
+  it, which know no such key. No program changes.
 - **What a setting left out of a job file is worked out to is now worked
   out in one place, and recorded.** A ramp feed of 60% of the cutting feed,
   leads a tenth of the tool, a drill's peck of one diameter, a facing pass

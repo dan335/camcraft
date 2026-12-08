@@ -294,7 +294,7 @@ has a fixture no program moves.
   every model `models_for` loads, so a fixture's model file: a fixture added,
   moved or its file changed puts the NC programs out of date, and a setup
   with none has the fingerprint it had. In the app, a fixture changed puts
-  the setup's run out of date, every operation of it (`SetupInputs`, `Cut`).
+  the setup's run out of date, every operation of it (`SetupInputs`, `Cut`; since decision 0086, the stage keys).
 - A job whose fixtures stand clear of every move runs, passes its checks
   and posts the cuts and the moves across that the same job posts without
   them; only before its first cut and after its last is a rapid straight up

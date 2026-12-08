@@ -96,11 +96,9 @@ const READ: &[&str] = &["read"];
 type Edit = fn(&mut Job);
 
 /// For each field of a tool, a machine and a setup in turn, and what else of
-/// the job a run is read from, an edit of it and the keys it moves: as the
-/// app's comparisons had them before the keys (`SetupInputs::is_now`,
-/// `op_is_now`, `Cut` and `PassCache::stand_for`), and as the app's own test
-/// of the two held them to agree, field by field, before those were taken
-/// out ([decision 0086]).
+/// the job a run is read from, an edit of it and the keys it moves, which are
+/// those the app's own comparisons moved before the keys replaced them
+/// ([decision 0086]).
 ///
 /// [decision 0086]: ../../../../docs/decisions/0086-a-run-is-kept-by-what-each-stage-is-made-from.md
 fn table() -> Vec<(&'static str, Edit, &'static [&'static str])> {

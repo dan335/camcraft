@@ -270,7 +270,8 @@ path coloured by chip, the Analyze tab and the checks. All of them are worked
 out from a run's result as the job stood when it ran: the window is applied
 when the scene is built from the result, and the checks when the run is
 checked. So a run made before the material changed is out of date
-(`SetupInputs::material_is_now`), and the app makes it again. No path
+(`SetupInputs::material_is_now`; since decision 0086, the stage keys' `read`),
+and the app makes it again. No path
 depends on the material (but a grain finish's on the grain: see the
 amendment at the end), so what shapes the cuts is unchanged and the run
 keeps every operation, its path and the material it left

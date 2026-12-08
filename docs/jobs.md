@@ -3136,7 +3136,8 @@ posted = "9f2c…"
     they tell which operations changed, were added, were taken out or were put
     in another order, or that none of them did, after the job is opened again
     too. A job posted before they were recorded has none, and says only that
-    the setup changed. Added after 0.19.1, in format 3.
+    the setup changed. Added after 0.19.1, in format 3: 0.19.1 and the builds
+    before it do not read a job that holds them.
 
 **What decides a setup's files** is fingerprinted, a SHA-256 over it written
 out canonically: its machine's post (a built-in by its name and, above 1, its
@@ -3194,7 +3195,8 @@ what it writes for the same path changes; a test holds each to its golden
 file. A program's fingerprint takes a built-in post by its name and, above
 1, its revision, so a setup posted by a build whose post wrote otherwise
 reads as out of date. The three inch profiles are at 2, from 0.19.1's feed
-words; every other at 1. A profile file needs none: its whole content is
+words, so a setup posted with one by 0.19.1 or a build before it reads as
+out of date; every other is at 1. A profile file needs none: its whole content is
 fingerprinted.
 
 Every built-in profile's program begins with its name and, on the second line,

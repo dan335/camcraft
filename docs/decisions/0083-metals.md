@@ -1276,10 +1276,10 @@ test of the post crate holds each to the SHA-256 of its golden file, failing
 with "raise the revision" where the file moved and the revision did not. The
 fingerprint takes the revision only above 1, so a setup posted before
 revisions by a post still at 1 reads exactly as it did. The three inch
-profiles start at 2, so a setup posted with one before 0.19.1's feed words
-reads as out of date, as it is; every other starts at 1. 0.19.0's dwell came
-before, and is not told. A profile file has none: its content is
-fingerprinted already.
+profiles start at 2, so a setup posted with one by 0.19.1 or a build before
+it reads as out of date, as one posted before 0.19.1's feed words is; every
+other starts at 1. 0.19.0's dwell came before, and is not told. A profile
+file has none: its content is fingerprinted already.
 
 **A posting removes its own programs it no longer writes** (decided with the
 owner). After a tool or an order changes, a file for each tool's run of

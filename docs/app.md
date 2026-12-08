@@ -392,8 +392,8 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   every face by what the operation does to it, and the group being picked
   into as picked; with no group and the model machined, nothing is tinted.
   Roughing and 2D operations take no groups; flat gives an avoided flat no
-  passes at all; and an operation that avoids anything cannot use a V-bit or
-  chamfer mill), *Heights* (clearance, top and bottom,
+  passes at all; a V-bit or chamfer mill keeps clear of faces avoided, but
+  cannot cut a machined group given stock to leave of its own), *Heights* (clearance, top and bottom,
   drawn in the view as planes), *Passes* and *Linking* (retract feed, safe
   distance, *Retraction*, minimum or full, a minimum one going from one part
   to another at the retract height all the same, stay-down distance, and the
