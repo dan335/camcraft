@@ -17,10 +17,12 @@
 //! colour is chosen on the GPU from each cell's code, so switching redraws
 //! nothing.
 
-use camcraft_core::run::{LEFTOVER_LIMIT, SetupResult};
+#[cfg(test)]
+use camcraft_core::run::LEFTOVER_LIMIT;
+use camcraft_core::run::SetupResult;
 use camcraft_geom::heightmap::narrow;
 pub use camcraft_sim::stock::Class;
-use camcraft_sim::stock::{CellRect, PartSurface, Stock};
+use camcraft_sim::stock::{CellRect, PartSurface, Stock, leftover_shade};
 use glam::DVec2;
 
 use std::sync::Arc;
@@ -41,9 +43,6 @@ pub enum ColorMode {
     /// Every class in its own colour, by the verifier's rule.
     Compare,
 }
-
-/// Where the leftover colour stops getting stronger, in millimetres above the part.
-const LEFTOVER_SATURATES: f64 = 5.0;
 
 /// Classify one column: `stock` height against the part's, if it has one, as
 /// `(the height leftover is measured above, how far the material is below the
@@ -108,9 +107,10 @@ pub fn class_color(class: Class) -> [u8; 3] {
     }
 }
 
-/// A cell's colour: its class, with leftover shaded by how much is left; or the
-/// material's, unless it is a gouge.
-pub fn cell_color(mode: ColorMode, class: Class, delta: f64) -> [u8; 3] {
+/// A cell's colour: its class, with leftover `shade` of the way from its
+/// faintest to its strongest ([`leftover_shade`]); or the material's, unless
+/// it is a gouge.
+pub fn cell_color(mode: ColorMode, class: Class, shade: f64) -> [u8; 3] {
     if mode == ColorMode::Material {
         return match class {
             Class::Gouge => theme::ERR,
@@ -119,7 +119,7 @@ pub fn cell_color(mode: ColorMode, class: Class, delta: f64) -> [u8; 3] {
     }
     match class {
         Class::Leftover => {
-            let t = leftover_shade(delta);
+            let t = shade.clamp(0.0, 1.0);
             let mix = |a: u8, b: u8| {
                 let (a, b) = (f64::from(a), f64::from(b));
                 // Between two bytes, so within a byte.
@@ -134,12 +134,6 @@ pub fn cell_color(mode: ColorMode, class: Class, delta: f64) -> [u8; 3] {
     }
 }
 
-/// How far into the leftover colour a cell is, from 0 (just over the limit) to 1
-/// (at [`LEFTOVER_SATURATES`] or more).
-fn leftover_shade(delta: f64) -> f64 {
-    ((delta - LEFTOVER_LIMIT) / (LEFTOVER_SATURATES - LEFTOVER_LIMIT)).clamp(0.0, 1.0)
-}
-
 /// Shades of leftover a code can carry.
 const SHADES: u8 = 64;
 
@@ -147,14 +141,16 @@ const SHADES: u8 = 64;
 pub const NO_CELL: u8 = u8::MAX;
 
 /// A cell's code, one byte: its class's place in [`CLASSES`] times 64, plus how
-/// deep into the leftover colour it is. The colour is chosen on the GPU from the
-/// code and the colour mode, so changing the mode redraws nothing.
-pub fn code(class: Class, delta: f64) -> u8 {
+/// deep into the leftover colour it is, `delta` millimetres above the part
+/// against the run's `leftover_limit` ([`leftover_shade`]). The colour is
+/// chosen on the GPU from the code and the colour mode, so changing the mode
+/// redraws nothing.
+pub fn code(class: Class, delta: f64, leftover_limit: f64) -> u8 {
     let slot = CLASSES.iter().position(|c| *c == class).unwrap_or(3);
     let shade = if class == Class::Leftover {
         // Between 0 and 63, so within a byte.
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let s = (leftover_shade(delta) * f64::from(SHADES - 1)).round() as u8;
+        let s = (leftover_shade(delta, leftover_limit) * f64::from(SHADES - 1)).round() as u8;
         s
     } else {
         0
@@ -231,7 +227,7 @@ impl Block {
                     let near = part_at(ix, iy, p, h, judge.budget);
                     let class = classify(h, near, judge);
                     *held = *now;
-                    code(class, near.map_or(0.0, |(t, _)| h - t))
+                    code(class, near.map_or(0.0, |(t, _)| h - t), judge.leftover)
                 } else {
                     *held = floor;
                     NO_CELL

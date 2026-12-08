@@ -857,8 +857,10 @@ metalness (`theme::Finish`): the part satin (0.62), the material a little smooth
 (0.5), and what is drawn to point something out matte. The part is shaded with half-resolution
 GTAO, the material with horizon ambient occlusion on its own heights, shaded as it
 is cut. *Compare* colours the material
-by the verifier's own rule: red below the part, amber left above it (deeper amber
-for more), grey finished, dark where there is no part. The legend's counts are the
+by the verifier's own rule: red below the part, amber left above it by more
+than the run's limit, as CC206 counts it (1 mm; in a metal two cells of the
+simulation or 0.1 mm, whichever is more), deeper amber for more up to 5 mm,
+grey finished, dark where there is no part. The legend's counts are the
 verifier's counts, and a test holds them equal. The checks' CC206 says how much is
 left above it, and where the largest places are, each by the X and Y it lies
 between, to find them by.
@@ -884,8 +886,11 @@ Machining time is length over feed, rapids at an assumed 5000 mm/min, unless
 the machine its run is generated for, its NC program's, says how it moves
 ([jobs.md](jobs.md#how-a-machine-moves)): then every time shown, in the
 tree and on the clock, is the machine's, speeding up and slowing down as it
-does, and its hover gives the time at the feeds asked beside it. How the
-material keeps up is in [simulation.md](simulation.md).
+does, and its hover gives the time at the feeds asked beside it. A
+drilling's *Dwell* is in its time where it happens: the tool stands at the
+bottom of each hole for it, the clock running, and the Analyze graphs read
+nothing there, as nothing moves. How the material keeps up is in
+[simulation.md](simulation.md).
 
 Every run in the app reads what each tool meets as it cuts, as `camcraft job
 --chips` does ([jobs.md](jobs.md#the-chip-each-tooth-takes)), and each move

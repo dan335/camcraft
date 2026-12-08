@@ -17,6 +17,7 @@ fn seg(feed: Option<f64>, cut: Cut) -> Segment {
         op: 0,
         feed,
         ends_at: 0.0,
+        paused: 0.0,
         cut,
     }
 }

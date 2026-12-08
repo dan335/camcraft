@@ -237,7 +237,7 @@ impl Summary {
             let mut read = 0.0;
             let mut any = false;
             for s in moves {
-                let seconds = s.ends_at - start;
+                let seconds = s.moving(start);
                 start = s.ends_at;
                 out.add_move(s);
                 any |= s.cut.contact != Contact::Unread;

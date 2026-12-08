@@ -203,7 +203,7 @@ fn rows<T: Copy>(t: Tile, r: CellRect, image: &StockImage, cells: &[T], outside:
 /// legend shows, from the same functions.
 fn palette() -> [[f32; 4]; 6] {
     let faint = cell_color(ColorMode::Compare, Class::Leftover, 0.0);
-    let strong = cell_color(ColorMode::Compare, Class::Leftover, f64::INFINITY);
+    let strong = cell_color(ColorMode::Compare, Class::Leftover, 1.0);
     let [gouge, _, on, off] = CLASSES.map(|c| cell_color(ColorMode::Compare, c, 0.0));
     let material = cell_color(ColorMode::Material, Class::OnPart, 0.0);
     [gouge, faint, strong, on, off, material].map(|c| linear_rgba(c, 1.0))

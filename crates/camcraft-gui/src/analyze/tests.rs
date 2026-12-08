@@ -8,7 +8,9 @@ use camcraft_core::path::toolpath::{MoveKind, MoveRole, Toolpath};
 use camcraft_sim::stock::Stock;
 use glam::{DVec3, dvec2, dvec3};
 
-use super::panel::{bars, figure_rows, nice};
+use super::panel::bars::bars;
+use super::panel::figures::figure_rows;
+use super::panel::graphs::nice;
 use super::series::{Axis, Columns, Trace};
 use super::summary::Summary;
 use super::*;
@@ -282,7 +284,7 @@ fn slot_at(feed: f64, machine: bool) -> Scene {
         material: None,
         fixtures: None,
         bend_limit: 0.025,
-        paused: 0.0,
+        dwell: 0.0,
     });
     scene.finish();
     scene
@@ -383,6 +385,7 @@ fn a_one_move_peak_shows_at_any_width() {
             op: 0,
             feed: Some(1000.0),
             ends_at: t,
+            paused: 0.0,
             cut: cut(chip),
         });
     }
@@ -975,7 +978,7 @@ fn sense_of_a_job() {
     for (i, span) in scene.ops.iter().enumerate() {
         println!("== {}. {}", i + 1, span.name);
         let s = Summary::of(&scene, &Axis::of(&scene, &[i]));
-        for (label, lines, _) in super::panel::sense_rows(&s, &scene, Measure::Metric) {
+        for (label, lines, _) in super::panel::figures::sense_rows(&s, &scene, Measure::Metric) {
             println!("  {label}: {}", lines.join("; "));
         }
         if let Some(sense) = &span.sense {
@@ -1073,7 +1076,7 @@ fn a_lift_a_fixture_forced_could_not_have_stayed_down() {
             material: None,
             fixtures: clamped.then_some(&held),
             bend_limit: 0.025,
-            paused: 0.0,
+            dwell: 0.0,
         });
         scene.finish();
         let sense = scene.ops[0].sense.as_ref().unwrap();

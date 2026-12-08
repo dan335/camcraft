@@ -25,8 +25,9 @@ use camcraft_core::load::{Chips, Engagement};
 use camcraft_core::path::motion::{Planned, Reached, plan};
 use camcraft_core::path::toolpath::{MoveKind, MoveRole, Toolpath};
 use camcraft_core::run::replay::Position;
-use camcraft_core::run::{PLUNGE_RATIO, SetupResult};
+use camcraft_core::run::{OperationResult, PLUNGE_RATIO, SetupResult, StrategyDetail};
 use camcraft_core::setup::PlacedFixture;
+use camcraft_core::strategy::drilling::hole_bottoms;
 use camcraft_geom::heightmap::narrow;
 use camcraft_geom::mesh::Aabb;
 use glam::{DVec3, Vec3};
@@ -55,8 +56,12 @@ pub struct Segment {
     pub op: u32,
     /// Feed, for the readout; `None` for a rapid.
     pub feed: Option<f64>,
-    /// Machining time at the end of this move, in seconds from the start.
+    /// Machining time at the end of this move, in seconds from the start:
+    /// its pause, where it has one, included.
     pub ends_at: f64,
+    /// How long the tool stands still at its end once it is there, in
+    /// seconds, within its time: a drilling's pause at the bottom of a hole.
+    pub paused: f64,
     /// What the tool did on it.
     pub cut: Cut,
 }
@@ -66,6 +71,12 @@ pub struct Segment {
 pub const ARC_DRAWN: f64 = 0.005;
 
 impl Segment {
+    /// How long the tool moves along it, in seconds, where it starts
+    /// `start` seconds into the program: its time less its pause.
+    pub fn moving(&self, start: f64) -> f64 {
+        self.ends_at - start - self.paused
+    }
+
     /// Where the tool is a fraction `t` of the way along.
     pub fn point_at(&self, t: f64) -> DVec3 {
         match self.kind {
@@ -181,10 +192,9 @@ pub(crate) struct Made<'a> {
     /// How far its tool may bend at the tip, in millimetres, in a metal
     /// ([`camcraft_session::power::bend_limit_of`]).
     pub bend_limit: f64,
-    /// How long it stands still in all where no move holds it, in seconds:
-    /// a drilling's pause at the bottom of each hole
-    /// ([`camcraft_session::chips::paused`]).
-    pub paused: f64,
+    /// How long it stands still at the bottom of each hole, in seconds,
+    /// where no move holds it: a drilling's pause ([`dwell`]).
+    pub dwell: f64,
 }
 
 /// Everything drawn after a run, beyond the part itself.
@@ -286,7 +296,7 @@ impl Scene {
                 material,
                 fixtures: held.as_ref(),
                 bend_limit: camcraft_session::power::bend_limit_of(job, setup.operations.get(i)),
-                paused: camcraft_session::chips::paused(run),
+                dwell: dwell(run),
             });
         }
         scene.finish();
@@ -295,16 +305,26 @@ impl Scene {
 
     /// Add `made`'s moves after the operations already in it, timed on from
     /// where they end. Its pauses where no move holds it are in its time, as
-    /// the run's report counts them, at the end of its last move.
+    /// the run's report counts them, each at the end of the move that reaches
+    /// the bottom of its hole, where the tool stands through it.
     pub(crate) fn add_operation(&mut self, made: &Made<'_>) {
         let i = self.ops.len();
         let op = u32::try_from(i).unwrap_or(u32::MAX);
         let first = self.segments.len();
         let mut clock = self.total_time();
         let began = clock;
+        // The moves that reach a hole's bottom, by their place in the path,
+        // in order, where it pauses there.
+        let bottoms = if made.dwell > 0.0 {
+            hole_bottoms(made.path)
+        } else {
+            Vec::new()
+        };
+        #[allow(clippy::cast_precision_loss)]
+        let paused = made.dwell * bottoms.len() as f64;
         let planned = made
             .motion
-            .map(|motion| plan(made.path, motion).paused(made.paused));
+            .map(|motion| plan(made.path, motion).paused(paused));
         // The chips at the speeds the machine reaches, where the job says
         // how it moves, as the run's report works them out.
         let met = made.met;
@@ -338,6 +358,11 @@ impl Scene {
             let [from, to] = pair else { continue };
             // Segment `k` ends at move `k + 1`.
             let reached = planned.as_ref().and_then(|p| p.moves().get(k + 1));
+            let paused = if bottoms.binary_search(&(k + 1)).is_ok() {
+                made.dwell
+            } else {
+                0.0
+            };
             let segment = Segment {
                 a: from.to,
                 b: to.to,
@@ -346,6 +371,7 @@ impl Scene {
                 op,
                 feed: to.feed,
                 ends_at: 0.0,
+                paused,
                 cut: Cut::of(k + 1, met, (worked, powered), reached.map(Reached::fastest)),
             };
             clock += match reached {
@@ -353,6 +379,7 @@ impl Scene {
                 None if planned.is_some() => 0.0,
                 None => duration(segment.length(), to.feed),
             };
+            clock += paused;
             self.segments.push(Segment {
                 ends_at: clock,
                 ..segment
@@ -363,11 +390,12 @@ impl Scene {
             }
         }
         cut::removal_rates(self.segments.get_mut(first..).unwrap_or_default(), began);
-        // Each move's time, by its place in the path, as the scene has it.
+        // Each move's time, by its place in the path, as the scene has it:
+        // moving, its pause left out, as the run's report has it.
         let mut seconds = vec![0.0];
         let mut at = began;
         for s in self.segments.get(first..).unwrap_or_default() {
-            seconds.push(s.ends_at - at);
+            seconds.push(s.moving(at));
             at = s.ends_at;
         }
         let sense = met.zip(made.asked.as_ref()).map(|(m, asked)| {
@@ -395,13 +423,6 @@ impl Scene {
                     at: end.to,
                 });
             }
-        }
-        // Its pauses, once its moves are measured: in its time and the
-        // program's, at the end of its last move.
-        if made.paused > 0.0
-            && let Some(last) = self.segments.get_mut(first..).and_then(<[_]>::last_mut)
-        {
-            last.ends_at += made.paused;
         }
         let tool = made.tool;
         let cutter = tool
@@ -536,17 +557,42 @@ impl Scene {
         self.locate(t)
     }
 
+    /// How far along segment `p.shown` the tool is at `p`, by its length,
+    /// from 0 to 1: as far as its time, but where it pauses at its end, made
+    /// in its time less the pause and standing at its end through the rest.
+    fn along(&self, p: Playhead) -> f64 {
+        let Some(s) = self.segments.get(p.shown).filter(|s| s.paused > 0.0) else {
+            return p.fraction;
+        };
+        let start = p
+            .shown
+            .checked_sub(1)
+            .and_then(|i| self.segments.get(i))
+            .map_or(0.0, |s| s.ends_at);
+        let (span, moving) = (s.ends_at - start, s.moving(start));
+        if moving > 0.0 {
+            (p.fraction * span / moving).min(1.0)
+        } else {
+            1.0
+        }
+    }
+
     /// The cutter at `p`: its operation and where its tip is.
     pub fn cutter_at(&self, p: Playhead) -> Option<(usize, DVec3)> {
         match self.segments.get(p.shown) {
-            Some(s) => Some((s.op as usize, s.point_at(p.fraction))),
+            Some(s) => Some((s.op as usize, s.point_at(self.along(p)))),
             None => self.segments.last().map(|s| (s.op as usize, s.b)),
         }
     }
 
-    /// `p` as a replay position, and how far along the move after it.
+    /// `p` as a replay position, and how far along the move after it: the
+    /// whole move where the tool stands at its end.
     pub fn target(&self, p: Playhead) -> (Position, f64) {
-        if p.fraction > 0.0
+        let along = self.along(p);
+        if along >= 1.0 {
+            return (self.position(p.shown + 1), 0.0);
+        }
+        if along > 0.0
             && let Some(s) = self.segments.get(p.shown)
         {
             let op = s.op as usize;
@@ -558,7 +604,7 @@ impl Scene {
                     op,
                     moves: p.shown - first + 1,
                 },
-                p.fraction,
+                along,
             );
         }
         (self.position(p.shown), 0.0)
@@ -575,6 +621,16 @@ impl Scene {
             op_name,
             segment,
         })
+    }
+}
+
+/// How long `run` stands still at the bottom of each hole, in seconds: a
+/// drilling's pause, as its program pauses there
+/// ([`camcraft_session::chips::paused`] counts them all).
+fn dwell(run: &OperationResult) -> f64 {
+    match &run.detail {
+        StrategyDetail::Drill(r) => r.dwell.filter(|&s| s > 0.0).unwrap_or(0.0),
+        _ => 0.0,
     }
 }
 

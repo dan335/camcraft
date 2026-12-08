@@ -15,6 +15,7 @@ fn seg(role: MoveRole, feed: Option<f64>, ends_at: f64, cut: Cut) -> Segment {
         op: 0,
         feed,
         ends_at,
+        paused: 0.0,
         cut,
     }
 }
