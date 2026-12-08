@@ -106,7 +106,8 @@ fn mesh_of(
             let copies = bodies
                 .get(model)
                 .ok_or_else(|| PrepareError::NotLoaded(model.clone()))?;
-            if copies.body.mesh().vertices().is_empty() {
+            // No triangles is nothing to keep clear of, whatever its corners.
+            if copies.body.mesh().is_empty() {
                 return Err(PrepareError::EmptyModel(model.clone()));
             }
             let laid: Vec<TriMesh> = copies

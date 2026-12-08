@@ -18,6 +18,10 @@ the same notes at more length.
   instead of taking it past. A face that widens out below the wall, a
   chamfer, a countersink or a round on the far face, opens the hole as a
   flat face looking down does.
+- **Fixed: a fixture whose model has corners but no triangles** was left out
+  of the setup's fixtures without a word, and what each fixture kept an
+  operation from cutting could then be told of the wrong one. It is refused,
+  as a model with no geometry is.
 
 ## 0.19.0 — 2026-12-07
 

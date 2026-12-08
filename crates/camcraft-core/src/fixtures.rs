@@ -107,11 +107,12 @@ impl Fixture {
 }
 
 impl Fixtures {
-    /// The fixtures `placed`, in their order, each indexed once.
+    /// The fixtures `placed`, in their order, each indexed once: every one,
+    /// so each keeps its place in the setup's order (the setup refuses one
+    /// with nothing to it).
     pub fn of(placed: &[PlacedFixture]) -> Self {
         let each = placed
             .iter()
-            .filter(|f| !f.mesh.is_empty())
             .map(|f| Fixture {
                 name: f.name.clone(),
                 clearance: f.clearance,

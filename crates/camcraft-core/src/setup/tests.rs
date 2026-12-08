@@ -807,3 +807,22 @@ fn a_fixture_that_cannot_stand_is_refused() {
          -2.000 mm above it; give it a top above the table"
     );
 }
+
+/// A fixture's model with corners but no triangles is nothing to keep clear
+/// of, and is refused as a part's model with no geometry is, wherever it is
+/// in the setup's order: never left out, which would move every fixture
+/// after it to another's place.
+#[test]
+fn a_fixture_with_no_triangles_is_refused() {
+    let (part, _) = part_and_vise();
+    let corners = vec![dvec3(-40.0, 2.0, -3.0), dvec3(-25.0, 18.0, 9.0)];
+    let vise = Body::derived(TriMesh::new(corners, Vec::new()).unwrap());
+    let bodies: Bodies<'_> = [("m", &part), ("vise", &vise)].into_iter().collect();
+    let mut j = fixtured(StockSpec::default());
+    j.setups[0].fixtures.rotate_right(1);
+    assert_eq!(j.setups[0].fixtures[0].name, "vise");
+    assert!(matches!(
+        prepare(&j, 0, &bodies),
+        Err(PrepareError::EmptyModel(n)) if n == "vise"
+    ));
+}
