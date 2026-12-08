@@ -1668,7 +1668,9 @@ fn machines_cut_alike_where_their_cut_copies_are_equal() {
         |m| m.description.push('x'),
         |m| m.spindle.push('x'),
         |m| m.holders = false,
-        |m| drop(m.nose.pop()),
+        |m| {
+            m.nose.pop();
+        },
         |m| m.nose[0].length += 1.0,
         |m| m.motion = None,
         |m| m.motion.as_mut().unwrap().top_speed[2] += 1.0,
