@@ -1,6 +1,8 @@
 # 0017 — What a run keeps: every stage, by what it is worked out from
 
-**Status:** decided, 2026-11-04 · **Milestone:** 0.5
+**Status:** decided, 2026-11-04 · **Milestone:** 0.5 · Whether each stage
+still stands is told, since 2026-12-08, by keys the session writes in one
+place ([decision 0086](0086-a-run-is-kept-by-what-each-stage-is-made-from.md)).
 
 ## Question
 

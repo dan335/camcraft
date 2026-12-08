@@ -203,6 +203,23 @@ pub fn grain_shapes(op: &Operation) -> bool {
     matches!(op.strategy, StrategySpec::GrainFinish { .. })
 }
 
+/// Whether the material a setup starts from, where it starts from what other
+/// setups left ([`Setup::starts_from`](crate::job::Setup::starts_from)), can
+/// change an operation's passes: adaptive clearing, 3D or 2D, clears only
+/// where that material stands ([`Work::carried`], read by its parameters);
+/// and a strategy that clears what the operations before it left
+/// ([`Uses::rest`](crate::job::Uses::rest)) plans over the material as it
+/// stands, which starts as that. Every other strategy's passes are found from
+/// the part alone, the same whatever the setup starts from, and a run after
+/// a setup it starts from changed links them again as they are.
+pub fn start_shapes(op: &Operation) -> bool {
+    op.strategy.uses().rest
+        || matches!(
+            op.strategy,
+            StrategySpec::Adaptive { .. } | StrategySpec::Adaptive2d { .. }
+        )
+}
+
 /// Whether what `shapes` says can change an operation's moves (as
 /// [`machine_shapes`] says of the machine) can change the paths of operation
 /// `i` of `ops`: it can change that one's moves, or those of one before it,

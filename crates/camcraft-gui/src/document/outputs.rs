@@ -23,6 +23,7 @@ use std::path::{Path, PathBuf};
 use camcraft_core::job::{DEFAULT_POST, Files, Job, Machine, NcProgram, OutputSetup};
 use camcraft_session::fingerprint::{Standing, known, operations_changed, standing_with};
 use camcraft_session::fs::resolve;
+use camcraft_session::stage::cut_alike;
 use camcraft_session::{Posted, ProfileRead, Ran, SessionError};
 
 use super::{Document, ModelKey, ModelSlot, Selection, Status, checked_name, free, shift};
@@ -466,12 +467,9 @@ impl Document {
         let told = match (then, was, now) {
             (Some(then), Some(was), Some(now)) => {
                 let ops = was.operations.len().max(now.operations.len());
-                let op = (0..ops).find(|&i| {
-                    let (a, b) = (was.operations.get(i), now.operations.get(i));
-                    a != b
-                        || a.and_then(|o| o.tool.as_ref()).is_some_and(|t| {
-                            !super::run::tools_alike(then.tools.get(t), self.job.tools.get(t))
-                        })
+                let op = (0..ops).find(|&i| match (was.operations.get(i), now.operations.get(i)) {
+                    (Some(a), Some(b)) => !cut_alike((then, a), (&self.job, b)),
+                    _ => true,
                 });
                 let program = |j: &Job| {
                     j.output(output).map(|o| {

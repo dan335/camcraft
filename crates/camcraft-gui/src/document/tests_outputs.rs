@@ -592,7 +592,14 @@ fn posting_records_and_posts_by_itself_once() {
         .unwrap();
     doc.job.outputs[0].setups[0].posted = Some("another".into());
     assert!(matches!(state(&mut doc, "masso"), OutputState::NotKnown(_)));
-    assert_eq!(doc.status("top"), status, "the result stands");
+    // What its file says is not known while it loads, so neither is whether
+    // the run made from it stands (decision 0086): it reads out of date, and
+    // is not generated while the model loads.
+    assert_eq!(doc.status("top"), Status::Stale, "not known to stand");
+    assert_eq!(
+        doc.cannot_generate("top", None),
+        Some(format!("'{model}' is loading"))
+    );
     assert!(doc.outputs_to_post().is_empty(), "not known");
     doc.models.insert(model, kept);
     assert!(matches!(

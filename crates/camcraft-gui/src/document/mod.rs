@@ -46,7 +46,23 @@ mod tests_fixtures;
     clippy::indexing_slicing,
     clippy::float_cmp
 )]
+mod tests_keys;
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::float_cmp
+)]
 mod tests_outputs;
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::float_cmp
+)]
+mod tests_regen;
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
@@ -316,6 +332,9 @@ pub struct Document {
     /// A question waiting on an answer before an edit is made: deleting a
     /// variable formulas read.
     pub asking: Option<Asking>,
+    /// The keys of what each setup is made from now, made once until
+    /// something they are made from changes ([`run::StageMemo`]).
+    stages: std::sync::Mutex<run::StageMemo>,
 }
 
 impl Document {
@@ -395,6 +414,7 @@ impl Document {
             outputs: outputs::Outputs::default(),
             unread: follow::Unread::default(),
             asking: None,
+            stages: std::sync::Mutex::default(),
         }
     }
 
@@ -479,8 +499,9 @@ impl Document {
         job.tools.retain(|name, _| used.contains(name));
         write_job(&path, &job)?;
         // Everything kept from before finds its files from the new folder too:
-        // the edits to undo and redo, and what each setup ran and was laid out
-        // from, so none reads as changed.
+        // the edits to undo and redo, and the jobs each setup ran from. What
+        // each ran and was laid out from is kept by keys, which hold no path
+        // ([`camcraft_session::stage`]), so none reads as changed.
         if old_dir != new_dir {
             for j in self.history.steps_mut() {
                 rebase(&mut j.job, &old_dir, &new_dir);
@@ -488,17 +509,9 @@ impl Document {
             for state in self.setups.values_mut() {
                 if let Some(ran) = &mut state.ran {
                     rebase(&mut ran.job, &old_dir, &new_dir);
-                    ran.inputs.rebase(&old_dir, &new_dir);
                 }
                 if let Some(running) = &mut state.running {
                     rebase(&mut running.job, &old_dir, &new_dir);
-                    running.inputs.rebase(&old_dir, &new_dir);
-                }
-                if let Some((inputs, _)) = &mut state.halted {
-                    inputs.rebase(&old_dir, &new_dir);
-                }
-                if let Some(layout) = &mut state.layout {
-                    layout.inputs.0.rebase(&old_dir, &new_dir);
                 }
             }
         }
