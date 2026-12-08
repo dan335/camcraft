@@ -1292,7 +1292,7 @@ fn post(args: PostArgs, threads: &Threads, doc: &mut Option<Document>) -> Fallib
         let written = Program {
             path: out.clone(),
             text,
-            op: op.name.clone(),
+            ops: vec![op.name.clone()],
             profile: profile.name.clone(),
             report,
             output: "post".into(),
