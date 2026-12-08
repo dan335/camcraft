@@ -158,6 +158,14 @@ fn fit_kind(tool: &mut ToolSpec) {
     }
 }
 
+/// A tool whose kind has just been changed: its angle, a cone's included
+/// angle, a drill's point or a thread mill's profile, means something else
+/// in each, so it goes to the new kind's own ([`fit_kind`]).
+fn kind_changed(tool: &mut ToolSpec) {
+    tool.angle = None;
+    fit_kind(tool);
+}
+
 fn general(ui: &mut egui::Ui, d: &mut Defaults<ToolSpec>, tool: &mut ToolSpec) {
     d.row(ui, &lib::DESCRIPTION, "comment", |ui| {
         ui.add(egui::TextEdit::singleline(&mut tool.comment).desired_width(220.0));
@@ -219,6 +227,7 @@ fn cutter(
     m: Measure,
     errors: &[ToolFieldError],
 ) {
+    let was = tool.kind;
     d.row(ui, &lib::KIND, "kind", |ui| {
         widgets::select(
             ui,
@@ -235,6 +244,9 @@ fn cutter(
             |k| kind_name(*k),
         );
     });
+    if tool.kind != was {
+        kind_changed(tool);
+    }
     fit_kind(tool);
     length(
         ui,
