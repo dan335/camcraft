@@ -169,6 +169,37 @@ pub struct Preset {
 }
 
 impl Preset {
+    /// Whether it and `other` are one preset as what is cut and posted reads
+    /// them: the same in everything but what each is for (its material, grade
+    /// and ramp angle, and whether camcraft worked it out), as
+    /// [`ToolSpec::as_cut`] leaves them out.
+    pub fn cuts_as(&self, other: &Self) -> bool {
+        let Self {
+            name,
+            comment,
+            material: _,
+            grade: _,
+            worked_out: _,
+            rpm,
+            feed,
+            plunge_feed,
+            ramp_feed,
+            ramp_angle: _,
+            stepdown,
+            stepover,
+            stock_to_leave,
+        } = self;
+        *name == other.name
+            && *comment == other.comment
+            && *rpm == other.rpm
+            && *feed == other.feed
+            && *plunge_feed == other.plunge_feed
+            && *ramp_feed == other.ramp_feed
+            && *stepdown == other.stepdown
+            && *stepover == other.stepover
+            && *stock_to_leave == other.stock_to_leave
+    }
+
     /// The material it says it is for, as a stock's: none where it does not
     /// say.
     pub fn for_material(&self) -> Option<Material> {
@@ -525,15 +556,71 @@ pub const DRILL_POINT: f64 = 118.0;
 pub const THREAD_PROFILE: f64 = 60.0;
 
 impl ToolSpec {
-    /// Whether it is `other` in everything but which library tool it is
-    /// ([`ToolSpec::id`]): what is cut and posted with it is the same.
-    pub fn same_but_id(&self, other: &Self) -> bool {
-        if self.id == other.id {
-            return self == other;
-        }
-        let mut mine = self.clone();
-        mine.id.clone_from(&other.id);
-        mine == *other
+    /// Whether it and `other` are one tool as what is cut and posted with
+    /// them reads them ([`ToolSpec::as_cut`]): the same in everything but
+    /// which library tool each is, its coating and what each preset is for.
+    /// Asked without copying either, as the app asks it of every operation's
+    /// tool on every frame.
+    // Figures are held to be exactly the same, as the tools' own equality
+    // holds them: a tool as it was typed, not a measurement.
+    #[allow(clippy::float_cmp)]
+    pub fn cuts_as(&self, other: &Self) -> bool {
+        // Every field is named, so a new one is put here on one side or the
+        // other, and in `as_cut` with it: a test holds the two to agree.
+        let Self {
+            id: _,
+            kind,
+            diameter,
+            corner,
+            angle,
+            tip_diameter,
+            pitch,
+            number,
+            rpm,
+            comment,
+            flutes,
+            flute_length,
+            shoulder_length,
+            shank_diameter,
+            overall_length,
+            stickout,
+            material,
+            coating: _,
+            centre_cutting,
+            vendor,
+            product,
+            holder,
+            spindle,
+            coolant,
+            presets,
+        } = self;
+        *kind == other.kind
+            && *diameter == other.diameter
+            && *corner == other.corner
+            && *angle == other.angle
+            && *tip_diameter == other.tip_diameter
+            && *pitch == other.pitch
+            && *number == other.number
+            && *rpm == other.rpm
+            && *comment == other.comment
+            && *flutes == other.flutes
+            && *flute_length == other.flute_length
+            && *shoulder_length == other.shoulder_length
+            && *shank_diameter == other.shank_diameter
+            && *overall_length == other.overall_length
+            && *stickout == other.stickout
+            && *material == other.material
+            && *centre_cutting == other.centre_cutting
+            && *vendor == other.vendor
+            && *product == other.product
+            && *holder == other.holder
+            && *spindle == other.spindle
+            && *coolant == other.coolant
+            && presets.len() == other.presets.len()
+            && presets
+                .iter()
+                .zip(&other.presets)
+                .all(|(a, b)| a.cuts_as(b))
     }
 
     /// It as what is cut and posted with it reads it: saying nothing of which

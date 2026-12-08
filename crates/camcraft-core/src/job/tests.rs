@@ -1480,6 +1480,76 @@ stepover = 0.5
 stock_to_leave = { radial = 0.0, axial = 0.0 }
 "#;
 
+/// Two tools are one as what is cut reads them ([`ToolSpec::cuts_as`]) exactly
+/// where their copies without what decides no cut ([`ToolSpec::as_cut`]) are
+/// equal, whichever field differs: what a run keeps of a tool and what it is
+/// later held against must not come apart.
+#[test]
+fn tools_cut_alike_where_their_cut_copies_are_equal() {
+    let tool: ToolSpec = toml::from_str(FULL_TOOL).unwrap();
+    type Edit = fn(&mut ToolSpec);
+    let decide_nothing: [Edit; 6] = [
+        |t| t.id = Some("system:one".into()),
+        |t| t.coating = Some(Coating::Tin),
+        |t| t.presets[0].material = Some(MaterialKind::Steel),
+        |t| t.presets[0].grade = Some(Grade::Mild),
+        |t| t.presets[1].worked_out = true,
+        |t| t.presets[1].ramp_angle = Some(2.0),
+    ];
+    let decide: [Edit; 31] = [
+        |t| t.kind = ToolKind::Flat,
+        |t| t.diameter += 1.0,
+        |t| t.corner += 0.1,
+        |t| t.angle = Some(90.0),
+        |t| t.tip_diameter += 0.1,
+        |t| t.pitch = Some(1.0),
+        |t| t.number += 1,
+        |t| t.rpm += 1,
+        |t| t.comment.push('x'),
+        |t| t.flutes = Some(3),
+        |t| t.flute_length = None,
+        |t| t.shoulder_length = None,
+        |t| t.shank_diameter = None,
+        |t| t.overall_length = None,
+        |t| t.stickout = None,
+        |t| t.material = Some(ToolMaterial::Hss),
+        |t| t.centre_cutting = Some(false),
+        |t| t.vendor = None,
+        |t| t.product = None,
+        |t| t.holder = None,
+        |t| t.spindle = SpindleDirection::Clockwise,
+        |t| t.coolant = Coolant::Off,
+        |t| drop(t.presets.pop()),
+        |t| t.presets[0].name.push('x'),
+        |t| t.presets[1].comment.push('x'),
+        |t| t.presets[0].rpm = None,
+        |t| t.presets[0].feed = None,
+        |t| t.presets[0].plunge_feed = None,
+        |t| t.presets[0].ramp_feed = None,
+        |t| t.presets[0].stepdown = None,
+        |t| t.presets[1].stepover = None,
+    ];
+    assert!(tool.cuts_as(&tool));
+    for (i, edit) in decide_nothing.iter().enumerate() {
+        let mut other = tool.clone();
+        edit(&mut other);
+        assert_ne!(other, tool, "edit {i} changes nothing");
+        assert!(tool.cuts_as(&other) && other.cuts_as(&tool), "edit {i}");
+        assert_eq!(tool.as_cut(), other.as_cut(), "edit {i}");
+        // What a run keeps is held against the job's own tool as it is.
+        assert!(tool.as_cut().cuts_as(&other), "edit {i}");
+    }
+    for (i, edit) in decide.iter().enumerate() {
+        let mut other = tool.clone();
+        edit(&mut other);
+        assert!(!tool.cuts_as(&other) && !other.cuts_as(&tool), "edit {i}");
+        assert_ne!(tool.as_cut(), other.as_cut(), "edit {i}");
+    }
+    let mut other = tool.clone();
+    other.presets[0].stock_to_leave = None;
+    assert!(!tool.cuts_as(&other));
+}
+
 /// A fully described tool reads, checks clean and writes back unchanged, which
 /// is what copying between a library and a job relies on.
 #[test]

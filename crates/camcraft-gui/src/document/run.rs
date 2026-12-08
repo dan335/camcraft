@@ -457,11 +457,13 @@ fn machines_alike(a: Option<&Machine>, b: Option<&Machine>) -> bool {
 }
 
 /// Whether tools `a` and `b` cut alike, both there or both not: the same but
-/// for which library tool each is ([`ToolSpec::same_but_id`]), which decides
-/// nothing cut, so a job linked to its library is as it was generated.
+/// for which library tool each is, its coating and what each preset is for
+/// ([`ToolSpec::cuts_as`]), which decide nothing cut, so a job linked to its
+/// library is as it was generated. A run keeps its tools without them
+/// ([`ToolSpec::as_cut`]), so the job's own are read without them too.
 pub(super) fn tools_alike(a: Option<&ToolSpec>, b: Option<&ToolSpec>) -> bool {
     match (a, b) {
-        (Some(a), Some(b)) => a.same_but_id(b),
+        (Some(a), Some(b)) => a.cuts_as(b),
         (a, b) => a.is_none() && b.is_none(),
     }
 }

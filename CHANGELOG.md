@@ -6,6 +6,15 @@ the same notes at more length.
 
 ## Unreleased
 
+- **Fixed: in the app, a setup never finished generating where a tool had a
+  coating or a preset that says what it is for**, as every bit of the System
+  library has since 0.19.0. The app kept a run's tools without what decides
+  no cut and then held them against the job's tools with it, so such a
+  setup read as changed the moment its run began: the run was stopped and
+  started again without end, and its operations stayed out of date. Both
+  are now read the same way. The command line was not affected, and no
+  program changes.
+
 ## 0.19.0 — 2026-12-07
 
 Speeds and feeds in a metal are worked out from the metal, the tool and the

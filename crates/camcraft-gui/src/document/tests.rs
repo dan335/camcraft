@@ -2182,6 +2182,63 @@ fn a_setup_wants_generating_until_it_runs_or_is_left_as_it_is() {
     );
 }
 
+/// A tool that says what decides no cut, its coating, which library tool it
+/// is and what each preset is for, as every System library bit does, is as
+/// it was generated: its run is not stopped, and its results are not out of
+/// date, asked both ways. What does decide a cut still puts them out of date.
+#[test]
+fn what_a_tool_says_that_cuts_nothing_leaves_its_run_alone() {
+    use camcraft_core::job::{Coating, Grade, MaterialKind, Preset};
+    let mut doc = example();
+    let preset: Preset = toml::from_str(
+        "name = \"Mild steel\"
+feed = 170.0
+",
+    )
+    .unwrap();
+    {
+        let tool = doc.job.tools.get_mut("rough-6-flat").unwrap();
+        tool.id = Some("system:quarter-upcut".into());
+        tool.coating = Some(Coating::Tin);
+        tool.presets = vec![preset];
+        tool.presets[0].material = Some(MaterialKind::Steel);
+        tool.presets[0].grade = Some(Grade::Mild);
+        tool.presets[0].worked_out = true;
+        tool.presets[0].ramp_angle = Some(2.0);
+    }
+    let inputs = SetupInputs::of(&doc.job, &doc, 0).unwrap();
+    let same = |doc: &Document| {
+        let made = SetupInputs::of(&doc.job, doc, 0).as_ref() == Some(&inputs);
+        assert_eq!(made, inputs.is_now(doc, 0));
+        made
+    };
+    assert!(same(&doc), "nothing changed");
+    assert_eq!(inputs.first_changed(&doc, 0), None);
+
+    let _ = start(&mut doc, "top");
+    doc.stop_changed_runs();
+    let stopped = doc.setups["top"]
+        .running
+        .as_ref()
+        .unwrap()
+        .control
+        .stopped_from();
+    assert_eq!(stopped, None, "a run just sent is not stopped");
+
+    // What a preset is for, and the coating, changed: still as generated.
+    {
+        let tool = doc.job.tools.get_mut("rough-6-flat").unwrap();
+        tool.coating = None;
+        tool.presets[0].material = Some(MaterialKind::Aluminium);
+        tool.presets[0].grade = None;
+    }
+    assert!(same(&doc));
+    // What cuts, changed: out of date.
+    doc.job.tools.get_mut("rough-6-flat").unwrap().diameter += 1.0;
+    assert!(!same(&doc));
+    assert_eq!(inputs.first_changed(&doc, 0), Some(0));
+}
+
 /// A run in flight is stopped from the first of its operations changed since
 /// it was sent, the ones before it going on; from the first of all when what
 /// shapes every cut changes; and not at all for an operation added after them.
