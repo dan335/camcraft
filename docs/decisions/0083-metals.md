@@ -1274,3 +1274,13 @@ peck to come back down to.
   out, though stage 7 gave them speed figures.
 - The app's machining time and its playback clock do not count a
   drilling's dwell; the run's report, its log and its JSON do.
+- A program a posting no longer writes stays in its folder: after a tool or
+  an order changes, a file for each tool's run of operations is named anew
+  (`top-02-T3.nc`), and the old one (`top-02-T2.nc`) is left beside it,
+  which can be run by mistake. Posting deletes no file of the user's; the
+  owner's to decide what it should do.
+- A program's fingerprint names a built-in post by its name only, so a
+  build whose built-in post writes otherwise (0.19.0's dwell; the inch
+  profiles' feed words after it) leaves an NC program posted by the last
+  build reading as current. A revision for each built-in post is the
+  owner's to decide.

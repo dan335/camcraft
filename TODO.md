@@ -34,7 +34,10 @@ of it listed below before:
     a cone, which a drilling does not take; the app's machining time and
     playback do not count a drilling's dwell, though the run's report
     does; a drill's speed is not checked against its band (CC253 skips
-    drills).
+    drills); a program a posting no longer writes, after a tool or an order
+    changed (`top-02-T2.nc` beside the new `top-02-T3.nc`), stays in the
+    folder, and a built-in post whose own output changed between builds
+    leaves an NC program reading as current.
 - **Every operation is offered** ([decision 0084](docs/decisions/0084-untested-operations.md)):
   those not in `REVIEWED` under an Untested group and tagged untested; the
   setting that hid them is gone.
