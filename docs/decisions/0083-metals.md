@@ -1248,6 +1248,13 @@ as it is. It came in as a cone before, from before a drilling could spot, so
 that it could chamfer; a chamfer is a chamfer mill's, which still comes in
 as a cone.
 
+**CC253 holds a drill to a drill's band.** Stage 3 left drills out, as a
+drill's speed is not a milling cutter's; stage 7 gave each metal a drill's
+band for HSS and carbide (`Metal::drill`), and CC253 now holds a drill, a
+spot drill among them, to it: the same note, saying the band is a drill's.
+A drill under 3 mm is held to the band given for 3 mm and up, as its preset
+is worked out from it.
+
 ## What is not done
 
 - Stage 8.
@@ -1290,8 +1297,6 @@ as a cone.
   against it.
 - Stainless, cast iron, copper, bronze, cast aluminium and titanium are
   recorded above where found and not offered.
-- A drill's surface speed is not held to its band: CC253 leaves drills
-  out, though stage 7 gave them speed figures.
 - A program a posting no longer writes stays in its folder: after a tool or
   an order changes, a file for each tool's run of operations is named anew
   (`top-02-T3.nc`), and the old one (`top-02-T2.nc`) is left beside it,

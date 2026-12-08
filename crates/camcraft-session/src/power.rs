@@ -228,10 +228,10 @@ fn bent(p: &Power, limit: f64, spec: Option<&Operation>) -> Option<Finding> {
 }
 
 /// CC253, where `tool` turning at `rpm` cuts `m`, a metal, outside the
-/// surface speed sources give a tool of its material there; on machine
-/// `def` where the job names one, the spindle speeds that would be inside
-/// it are the ones it turns at. A drill's speed is not a milling cutter's,
-/// and is not held to it.
+/// surface speed sources give a tool of its material there: a drill's band
+/// for a drill, a spot drill among them, a milling cutter's for any other;
+/// on machine `def` where the job names one, the spindle speeds that would
+/// be inside it are the ones it turns at.
 fn speed(
     m: Material,
     tool: &camcraft_core::job::ToolSpec,
@@ -240,11 +240,17 @@ fn speed(
 ) -> Option<Finding> {
     let metal = Metal::of(m.kind, m.grade)?;
     let d = tool.diameter;
-    if tool.kind == ToolKind::Drill || rpm == 0 || !d.is_finite() || d <= 0.0 {
+    if rpm == 0 || !d.is_finite() || d <= 0.0 {
         return None;
     }
     let made = ToolMaterial::taken(tool.material);
-    let (lo, hi) = metal.for_tool(made).speed?;
+    let drill = tool.kind == ToolKind::Drill;
+    let (lo, hi) = if drill {
+        metal.drill(made).speed
+    } else {
+        metal.for_tool(made).speed?
+    };
+    let what = if drill { "drill" } else { "tool" };
     let vc = surface_speed(d, f64::from(rpm));
     if vc >= lo && vc <= hi {
         return None;
@@ -261,9 +267,9 @@ fn speed(
     let (from, to) = (want_lo.max(least).ceil(), want_hi.min(most).floor());
     let way = if vc > hi { "faster" } else { "slower" };
     let tool_said = if tool.material.is_none() {
-        format!("{} tool, taken as the tool does not say,", made.name())
+        format!("{} {what}, taken as the tool does not say,", made.name())
     } else {
-        format!("{} tool", made.name())
+        format!("{} {what}", made.name())
     };
     let fix = if from <= to {
         let on = def.map_or(String::new(), |(name, _)| format!(" on machine '{name}'"));
@@ -271,7 +277,7 @@ fn speed(
     } else if let Some((name, def)) = def {
         format!(
             "machine '{name}' cannot turn it inside it: the band asks {:.0} to {:.0} rev/min of \
-             a {d:.2} mm tool, and it turns {}",
+             a {d:.2} mm {what}, and it turns {}",
             want_lo.ceil(),
             want_hi.floor(),
             turns(def)
@@ -279,21 +285,28 @@ fn speed(
     } else {
         format!(
             "no whole spindle speed is inside it: the band asks {want_lo:.1} to {want_hi:.1} \
-             rev/min of a {d:.2} mm tool"
+             rev/min of a {d:.2} mm {what}"
         )
+    };
+    let whose = if drill {
+        "a drill's band, not a milling cutter's, runs from the least any published source \
+         gives a drill of its material to the most"
+    } else {
+        "the band runs from the least any published source gives to the most"
     };
     Some(Finding {
         level: Level::Note,
         code: "CC253",
         message: format!(
             "turns its {d:.2} mm {tool_said} at {rpm} rev/min, {vc:.0} m/min at its edge, {way} \
-             than the {lo:.0} to {hi:.0} m/min published sources give such a tool in {}; {fix}",
+             than the {lo:.0} to {hi:.0} m/min published sources give such a {what} in {}; \
+             {fix}",
             material(m)
         ),
-        detail: "the band runs from the least any published source gives to the most \
-                 (decision 0083): turned faster, the edge heats and wears; turned slower, at the \
-                 same chip, the tool is fed slower than it can be"
-            .into(),
+        detail: format!(
+            "{whose} (decision 0083): turned faster, the edge heats and wears; turned slower, at \
+             the same chip, the {what} is fed slower than it can be"
+        ),
         at_move: None,
     })
 }
@@ -452,8 +465,8 @@ mod tests {
     /// and the speeds inside it, 1592 to 8912 rev/min, or on the first mill
     /// the 1592 to 8000 it turns. A 1 mm tool in aluminium wants 32 150
     /// rev/min at least, which the mill cannot turn, and the note says so
-    /// rather than advise a speed. A speed inside the band, wood, and a
-    /// drill are not noted.
+    /// rather than advise a speed. A speed inside the band, and wood, are
+    /// not noted.
     #[test]
     fn a_surface_speed_outside_the_metals_band_is_noted() {
         let steel = job_of(MaterialKind::Steel, None);
@@ -526,10 +539,52 @@ mod tests {
         };
         let wood = job_of(MaterialKind::Hardwood, Some(150.0));
         assert!(noted(&wood, &small_op(Some(2), 18_000), Some(&weak)).is_empty());
-        // Nor is a drill held to a milling cutter's speed.
-        let mut drill = job_of(MaterialKind::Steel, None);
-        drill.tools.values_mut().next().unwrap().kind = ToolKind::Drill;
-        assert!(!codes(&noted(&drill, &op, None)).contains(&"CC253"));
+    }
+
+    /// A drill is held to a drill's band, not a milling cutter's: a 6 mm
+    /// carbide drill at 18 000 rev/min, 339 m/min, is past the 80 to 120
+    /// m/min the sources give a carbide drill in mild steel, 4245 to 6366
+    /// rev/min; at 5000 rev/min, 94 m/min, it is inside it. A spot drill
+    /// is a drill: a 10 mm HSS one with a 90° point at 5000 rev/min, 157
+    /// m/min, is past HSS's 15 to 44, and the note says so of a drill.
+    #[test]
+    fn a_drill_is_held_to_a_drills_band() {
+        let mut steel = job_of(MaterialKind::Steel, None);
+        steel.tools.values_mut().next().unwrap().kind = ToolKind::Drill;
+        let found = noted(&steel, &small_op(Some(2), 18_000), None);
+        let f = of(&found, "CC253").unwrap();
+        assert_eq!(
+            f.message,
+            "turns its 6.00 mm carbide drill, taken as the tool does not say, at 18000 rev/min, \
+             339 m/min at its edge, faster than the 80 to 120 m/min published sources give such \
+             a drill in mild steel, taken as the stock does not say its grade; 4245 to 6366 \
+             rev/min is inside it"
+        );
+        assert!(
+            f.detail.starts_with(
+                "a drill's band, not a milling cutter's, runs from the least any published source \
+                 gives a drill of its material to the most (decision 0083)"
+            ),
+            "{}",
+            f.detail
+        );
+        assert!(of(&noted(&steel, &small_op(Some(2), 5000), None), "CC253").is_none());
+        let spot = camcraft_core::job::ToolSpec {
+            kind: ToolKind::Drill,
+            diameter: 10.0,
+            angle: Some(90.0),
+            material: Some(ToolMaterial::Hss),
+            ..Default::default()
+        };
+        let f = speed(Material::of(MaterialKind::Steel), &spot, 5000, None).unwrap();
+        assert!(
+            f.message.starts_with(
+                "turns its 10.00 mm HSS drill at 5000 rev/min, 157 m/min at its edge, faster \
+                 than the 15 to 44 m/min published sources give such a drill in mild steel"
+            ),
+            "{}",
+            f.message
+        );
     }
 
     /// The checks of a run read them: the small job in steel, its tool not

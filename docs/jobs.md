@@ -2323,8 +2323,9 @@ notes it), and the checks note, never failing a job:
   gives every band). It says the speed, the band, and the spindle speeds
   inside it, those the machine turns at where it says; where the machine
   cannot reach the band at this diameter, or, with no machine, no whole
-  rev/min lies inside it, it says so instead. A drill is not held to a
-  milling cutter's band.
+  rev/min lies inside it, it says so instead. A drill, a spot drill among
+  them, is held to a drill's band (HSS in mild steel 15 to 44 m/min,
+  carbide 80 to 120), and the note says it is a drill's.
 
 CC253 is checked on every run of a job in metal; CC251 and CC252 where the
 run read what the tool met (the app's runs, and `--chips`).
@@ -2470,7 +2471,7 @@ with.
 | CC250 | note    | an operation's tool asks for coolant the machine does not have   |
 | CC251 | note    | a cut in a metal asks more torque than the machine's spindle has at its speed, and for how long |
 | CC252 | note    | a cut in a metal bends the tool at its tip more than 0.025 mm leaving stock, or the job's tolerance cutting to the part |
-| CC253 | note    | an operation's surface speed is outside what a tool of its material wants in the metal, and the spindle speeds inside it |
+| CC253 | note    | an operation's surface speed is outside what a tool of its material wants in the metal, a drill's band for a drill, and the spindle speeds inside it |
 | CC254 | note    | in a metal, an operation's tool asks for coolant other than the metal wants for a tool of its material, and why |
 | CC299 | warn    | a warning from reading the model                                 |
 

@@ -10,6 +10,11 @@ the same notes at more length.
   tip angle its point, so a drilling can spot with it as it is. It came in
   as a cone, which a drilling does not take, and had to be made a drill by
   hand. A chamfer mill still comes in as a cone.
+- **A drill's speed in a metal is checked against a drill's band** (CC253):
+  a drill or a spot drill turned faster or slower than published sources
+  give a drill of its material in the metal is noted, with the spindle
+  speeds inside the band, as an end mill's speed is. Drills were left out
+  before. A note never fails a job, and no program changes.
 
 ## 0.19.1 — 2026-12-08
 

@@ -30,8 +30,7 @@ of it listed below before:
     camcraft writes has cut metal.
   - A steel part needs drilling, 2D profile, 2D pocket, bore, thread and
     chamfer, none reviewed yet, all offered as untested.
-  - Found at 0.19.0 and left: a drill's speed is not checked
-    against its band (CC253 skips drills); a program a posting no longer
+  - Found at 0.19.0 and left: a program a posting no longer
     writes, after a tool or an order changed (`top-02-T2.nc` beside the new
     `top-02-T3.nc`), stays in the folder, and a built-in post whose own
     output changed between builds leaves an NC program reading as current.
