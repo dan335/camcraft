@@ -24,7 +24,7 @@ use std::process::ExitCode;
 
 use camcraft_core::control::Control;
 use camcraft_core::job::{
-    Job as JobSpec, LengthUnit, ModelDef, NcProgram, Passes, StrategySpec, ToolKind,
+    Job as JobSpec, LengthUnit, ModelDef, NcProgram, Passes, Setup, StrategySpec, ToolKind,
 };
 use camcraft_core::run::Plan;
 use camcraft_core::threads::Threads;
@@ -132,8 +132,9 @@ struct PictureArgs {
     #[arg(long, value_enum, value_delimiter = ',')]
     show: Vec<picture::Show>,
 
-    /// How large, in pixels: a width, or a width and height as `WxH`. As
-    /// high as the setup's shape asks when no height is given.
+    /// How large, in pixels: a width, or a width and height as `WxH`, the
+    /// legend under the drawing included. As high as the setup's shape asks
+    /// when no height is given.
     #[arg(long, default_value = "1600")]
     size: String,
 
@@ -172,6 +173,7 @@ struct CompareArgs {
 }
 
 #[derive(Parser, Debug)]
+#[command(group = clap::ArgGroup::new("writing").args(["post", "out"]))]
 struct JobArgs {
     /// The job file (`.camcraft`). Its models are found relative to it.
     job: PathBuf,
@@ -187,8 +189,8 @@ struct JobArgs {
     output: Option<String>,
 
     /// Machine profile for every NC program, instead of its machine's post: a
-    /// builtin name, or a path to a TOML profile.
-    #[arg(long)]
+    /// builtin name, or a path to a TOML profile. With `--post` or `--out`.
+    #[arg(long, requires = "writing")]
     profile: Option<String>,
 
     /// Write each NC program's files into its own folder, as it says, and
@@ -203,8 +205,8 @@ struct JobArgs {
     #[arg(short, long)]
     out: Option<PathBuf>,
 
-    /// Write programs even though checks failed.
-    #[arg(long)]
+    /// Write programs even though checks failed. With `--post` or `--out`.
+    #[arg(long, requires = "writing")]
     force: bool,
 
     /// Read, as each operation is cut, the chip each tooth takes on every
@@ -876,7 +878,7 @@ fn write_programs(
             check_gate(
                 ran,
                 args.force,
-                "bash scripts/run.sh JOB, to open it in the app",
+                "open the job in the app, or draw it: camcraft picture JOB -o JOB.png",
             )?;
         }
     }
@@ -926,6 +928,8 @@ fn compare(args: CompareArgs, threads: &Threads, doc: &mut Option<Document>) -> 
         None if job.setups.is_empty() => return Err("the job has no setups".into()),
         None => 0,
     };
+    let spec = job.setups.get(setup).ok_or("the job has no setups")?;
+    // Each operation named and each program read before anything is run.
     let pairs: Vec<(String, String)> = args
         .programs
         .iter()
@@ -933,6 +937,7 @@ fn compare(args: CompareArgs, threads: &Threads, doc: &mut Option<Document>) -> 
             let (op, path) = p
                 .split_once('=')
                 .ok_or_else(|| format!("'{p}' is not OPERATION=PROGRAM"))?;
+            operation_named(spec, op)?;
             let text =
                 std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
             Ok::<_, Box<dyn std::error::Error>>((op.to_string(), text))
@@ -984,7 +989,73 @@ fn compare(args: CompareArgs, threads: &Threads, doc: &mut Option<Document>) -> 
         }
     }
     print!("{out}");
+    // Compared all the same, a setup that did not pass is said as `job`
+    // says it.
+    if !ran.passed() {
+        return Err(format!("setup {name} did not pass its checks").into());
+    }
     Ok(0)
+}
+
+/// The place of operation `name` in setup `spec`: refused where it has none,
+/// naming those it has, and where it has more than one, naming their places,
+/// as a job may hold two of one name in a setup.
+fn operation_named(spec: &Setup, name: &str) -> Fallible<usize> {
+    let found: Vec<usize> = (0..spec.operations.len())
+        .filter(|&i| spec.operations.get(i).is_some_and(|o| o.name == name))
+        .collect();
+    match found.as_slice() {
+        [i] => Ok(*i),
+        [] => Err(format!(
+            "setup '{}' has no operation called '{name}': its operations are {}",
+            spec.name,
+            listed(spec.operations.iter().map(|o| o.name.as_str()))
+        )
+        .into()),
+        places => Err(format!(
+            "setup '{}' has {} operations called '{name}', the {}: rename one to choose it",
+            spec.name,
+            places.len(),
+            places
+                .iter()
+                .map(|i| ordinal(i + 1))
+                .collect::<Vec<_>>()
+                .join(" and the ")
+        )
+        .into()),
+    }
+}
+
+/// `n` as a place in a list: `1st`, `2nd`, `3rd`, `4th`, `11th`, `21st`.
+fn ordinal(n: usize) -> String {
+    let suffix = match (n % 10, n % 100) {
+        (_, 11..=13) => "th",
+        (1, _) => "st",
+        (2, _) => "nd",
+        (3, _) => "rd",
+        _ => "th",
+    };
+    format!("{n}{suffix}")
+}
+
+/// Refuse to begin what would end in writing `out` where it cannot be
+/// written: in a folder that is not there.
+fn writable(out: &Path) -> Fallible<()> {
+    match out.parent().filter(|d| !d.as_os_str().is_empty()) {
+        Some(folder) if !folder.is_dir() => Err(format!(
+            "cannot write {}: there is no folder {}",
+            out.display(),
+            folder.display()
+        )
+        .into()),
+        _ => Ok(()),
+    }
+}
+
+/// Write `contents` to `out`, saying where where it cannot be written.
+fn write_to(out: &Path, contents: impl AsRef<[u8]>) -> Fallible<()> {
+    write_atomically(out, contents)
+        .map_err(|e| format!("cannot write {}: {e}", out.display()).into())
 }
 
 /// `names`, each quoted, joined by commas: `none` where there are none.
@@ -1010,13 +1081,25 @@ fn size_of(text: &str) -> Fallible<(u32, Option<u32>)> {
         }
     };
     match text.split_once(['x', 'X']) {
-        Some((w, h)) => Ok((number(w)?, Some(number(h)?))),
+        Some((w, h)) => {
+            let (w, h) = (number(w)?, number(h)?);
+            let least = picture::least_height(w);
+            if h < least {
+                return Err(format!(
+                    "--size {text}: a picture {w} pixels wide is at least {least} high, \
+                     the legend under it included"
+                )
+                .into());
+            }
+            Ok((w, Some(h)))
+        }
         None => Ok((number(text)?, None)),
     }
 }
 
 fn picture(args: PictureArgs, threads: &Threads) -> Fallible<usize> {
     let (width, height) = size_of(&args.size)?;
+    writable(&args.out)?;
     if args.below && !matches!(args.view, picture::View::Top | picture::View::Iso) {
         return Err(
             "--below goes with --view top or --view iso; a side is seen from the side".into(),
@@ -1040,18 +1123,7 @@ fn picture(args: PictureArgs, threads: &Threads) -> Fallible<usize> {
     };
     let spec = job.setups.get(setup).ok_or("the job has no setups")?;
     let upto = match &args.operation {
-        Some(name) => Some(
-            spec.operations
-                .iter()
-                .position(|o| o.name == *name)
-                .ok_or_else(|| {
-                    format!(
-                        "setup '{}' has no operation called '{name}': its operations are {}",
-                        spec.name,
-                        listed(spec.operations.iter().map(|o| o.name.as_str()))
-                    )
-                })?,
-        ),
+        Some(name) => Some(operation_named(spec, name)?),
         None => None,
     };
     let machine = match &args.machine {
@@ -1146,8 +1218,8 @@ fn picture(args: PictureArgs, threads: &Threads) -> Fallible<usize> {
         height,
         fit: args.fit,
     };
-    let canvas = picture::draw(&scene, &options);
-    write_atomically(&args.out, picture::png(&canvas)?)?;
+    let canvas = picture::draw(&scene, &options)?;
+    write_to(&args.out, picture::png(&canvas)?)?;
     tracing::info!(
         "drew {caption}, {} by {} pixels -> {}",
         canvas.width(),
@@ -1262,8 +1334,9 @@ fn flag_job(args: &PostArgs) -> Fallible<(JobSpec, Model)> {
 }
 
 fn post(args: PostArgs, threads: &Threads, doc: &mut Option<Document>) -> Fallible<usize> {
-    // The profile first: a wrong name should not cost a whole run.
+    // The profile and where to write first: neither should cost a whole run.
     let profile = load_profile(&args.profile, None)?;
+    writable(&args.out)?;
     let (job, model) = threads.install(|| flag_job(&args).map_err(|e| e.to_string()))?;
     let models: Models<'_> = [("model", &model)].into_iter().collect();
     let ran = execute(
@@ -1295,7 +1368,7 @@ fn post(args: PostArgs, threads: &Threads, doc: &mut Option<Document>) -> Fallib
             .file_stem()
             .map_or_else(|| "camcraft".into(), |s| s.to_string_lossy().to_string());
         let (text, report) = program(op, args.wcs, &profile, &name)?;
-        write_atomically(out, &text)?;
+        write_to(out, &text)?;
         let written = Program {
             path: out.clone(),
             text,
@@ -1359,6 +1432,56 @@ fn finish_spec(args: &PostArgs) -> Fallible<FinishSpec> {
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
     use super::*;
+
+    /// An operation is found by its name, and a name two operations of the
+    /// setup share is refused, naming their places, as one none has is,
+    /// naming those it has.
+    #[test]
+    fn an_operation_is_named_once_or_refused() {
+        use camcraft_core::job::Operation;
+        let mut setup = Setup::new("top");
+        let face = StrategySpec::named("face").unwrap();
+        for name in ["face", "rough", "finish", "rough"] {
+            setup.operations.push(Operation::new(name, face.clone()));
+        }
+        assert_eq!(operation_named(&setup, "finish").unwrap(), 2);
+        let two = operation_named(&setup, "rough").unwrap_err().to_string();
+        assert_eq!(
+            two,
+            "setup 'top' has 2 operations called 'rough', the 2nd and the 4th: rename one \
+             to choose it"
+        );
+        let none = operation_named(&setup, "drill").unwrap_err().to_string();
+        assert!(
+            none.ends_with("its operations are 'face', 'rough', 'finish', 'rough'"),
+            "{none}"
+        );
+        assert_eq!(
+            [1, 2, 3, 4, 11, 12, 13, 21, 22, 101, 111].map(ordinal),
+            ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "101st", "111th"]
+        );
+    }
+
+    /// `job`'s `--profile` and `--force` say how programs are written: given
+    /// without `--post` or `--out`, they are a usage error.
+    #[test]
+    fn writing_flags_need_writing() {
+        for flags in [&["--force"][..], &["--profile", "grbl"]] {
+            let mut args = vec!["camcraft", "job", "j.camcraft"];
+            args.extend_from_slice(flags);
+            let refused = Cli::try_parse_from(&args).unwrap_err();
+            assert_eq!(
+                refused.kind(),
+                clap::error::ErrorKind::MissingRequiredArgument,
+                "{flags:?}"
+            );
+            for writing in [&["--post"][..], &["--out", "nc"]] {
+                let mut args = args.clone();
+                args.extend_from_slice(writing);
+                assert!(Cli::try_parse_from(&args).is_ok(), "{args:?}");
+            }
+        }
+    }
 
     /// Every strategy `--strategy` offers is the 3D finishing strategy a job
     /// file calls by the same name: kept to a boundary, and cutting to size.

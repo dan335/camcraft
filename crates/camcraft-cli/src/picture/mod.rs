@@ -251,6 +251,13 @@ impl Camera {
     fn see(&self, p: DVec3) -> DVec3 {
         dvec3(p.dot(self.r), p.dot(self.u), p.dot(self.d))
     }
+
+    /// Which way the light comes from, of length one: from behind the eye,
+    /// above it and to its right, so a face turned to the picture's right
+    /// is lit more than one turned to its left.
+    fn light(&self) -> DVec3 {
+        (self.d * -0.6 + self.u * 0.7 + self.r * 0.3).normalize()
+    }
 }
 
 /// How the setup is laid on the picture: the camera, and the scale and
@@ -343,26 +350,52 @@ fn extent(scene: &Scene<'_>, options: &Options, camera: &Camera) -> Option<(DVec
     Some(seen.fold((first, first), |(lo, hi), s| (lo.min(s), hi.max(s))))
 }
 
-/// `scene` drawn as `options` ask.
-pub fn draw(scene: &Scene<'_>, options: &Options) -> Canvas {
+/// The least a drawing above the legend may be, in pixels, between its
+/// margins.
+const LEAST_DRAWING: u32 = 64;
+
+/// The least height of a picture `width` wide, in pixels: its legend, its
+/// margins above and below the drawing, and [`LEAST_DRAWING`] between them.
+pub fn least_height(width: u32) -> u32 {
+    // Two margins of 3% of a width of at most a few thousand pixels: a
+    // whole number of pixels, rounded up.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let margins = (2.0 * margin_of(width)).ceil() as u32;
+    legend_height(width) + margins + LEAST_DRAWING
+}
+
+/// The margin round the drawing of a picture `width` wide, in pixels.
+fn margin_of(width: u32) -> f64 {
+    f64::from(width) * 0.03
+}
+
+/// `scene` drawn as `options` ask; refused where the height asked for leaves
+/// no room to draw in above the legend ([`least_height`]).
+pub fn draw(scene: &Scene<'_>, options: &Options) -> Result<Canvas, String> {
     let camera = Camera::of(options.view, options.below);
     let width = options.width.max(64);
     let legend = legend_height(width);
+    let least = least_height(width);
+    if let Some(h) = options.height.filter(|&h| h < least) {
+        return Err(format!(
+            "a picture {width} pixels wide is at least {least} high, its legend \
+             included: {h} leaves no room to draw in"
+        ));
+    }
     let (lo, hi) = extent(scene, options, &camera).unwrap_or((DVec3::ZERO, DVec3::ONE));
     let size = (hi - lo).truncate().max(DVec2::splat(1.0e-3));
-    let margin = f64::from(width) * 0.03;
+    let margin = margin_of(width);
     let across = f64::from(width) - 2.0 * margin;
     // As high as the scene's shape asks where not given: no less than a
-    // quarter of its width, nor more than twice.
+    // quarter of its width, nor more than twice, nor less than the least.
     let height = options.height.unwrap_or_else(|| {
         let drawing = (across * size.y / size.x + 2.0 * margin).ceil();
         let drawing = drawing.clamp(f64::from(width) / 4.0, f64::from(width) * 2.0);
         // A whole number of pixels, no more than twice the width.
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let drawing = drawing as u32;
-        drawing + legend
+        (drawing + legend).max(least)
     });
-    let height = height.max(legend + 64);
     let down = f64::from(height - legend) - 2.0 * margin;
     let scale = (across / size.x).min(down / size.y);
     // Centred in the drawing's area.
@@ -376,8 +409,8 @@ pub fn draw(scene: &Scene<'_>, options: &Options) -> Canvas {
         margin,
     };
     let mut canvas = Canvas::new(width, height, BACKGROUND);
-    let light = (camera.d * -0.6 + camera.u * 0.7 + camera.r * 0.3).normalize();
-    // Lit from above the eye's left, and darker the further away, so a
+    let light = camera.light();
+    // Lit from above the eye's right, and darker the further away, so a
     // floor reads below the top round it even seen square from above.
     let (near, far) = (lo.z, hi.z.max(lo.z + 1.0e-3));
     let shade = |color: Rgb, n: DVec3, at: DVec3| {
@@ -432,7 +465,7 @@ pub fn draw(scene: &Scene<'_>, options: &Options) -> Canvas {
         }
     }
     draw_legend(&mut canvas, &frame, scene, options);
-    canvas
+    Ok(canvas)
 }
 
 /// The material, column by column.
@@ -796,9 +829,13 @@ fn draw_legend(canvas: &mut Canvas, frame: &Frame, scene: &Scene<'_>, options: &
 fn draw_scale_bar(canvas: &mut Canvas, frame: &Frame, (y, s): (i64, i64)) {
     let want = f64::from(canvas.width()) / 6.0 / frame.scale;
     // The largest of 1, 2 and 5 times a power of ten no longer than wanted,
-    // found by multiplying, so it is the same on every computer.
+    // found by multiplying, so it is the same on every computer: from a
+    // micrometre to a hundred kilometres, whatever is wanted.
     let mut unit = 1.0e-3;
-    while unit * 10.0 <= want {
+    for _ in 0..11 {
+        if unit * 10.0 > want {
+            break;
+        }
         unit *= 10.0;
     }
     let length = [5.0, 2.0, 1.0]

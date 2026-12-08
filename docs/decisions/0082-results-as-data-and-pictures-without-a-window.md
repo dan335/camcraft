@@ -79,7 +79,7 @@ material at that height: a hollow cut from the other side shows from below.
 Each column's top is coloured by the verifier's own judgement of it, through
 the part's lookup the verdict counts by and `classify`: left over above the
 part in yellow, cut into it in magenta, and as it should be in grey. No second
-rule is written. Shapes read by light from above the eye's left, a darkening
+rule is written. Shapes read by light from above the eye's right, a darkening
 with distance, and a darker line wherever what is seen steps away. Paths,
 and the stock's box, are hidden where the material or the part stands in
 front of them by more than half a millimetre, so a line along a face it lies

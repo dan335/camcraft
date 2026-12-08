@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::Output;
 
-use common::{camcraft, fixture, scratch};
+use common::{camcraft, face_job, failing_job, scratch};
 use serde_json::Value;
 
 /// A file of the repository, from the root.
@@ -226,48 +226,8 @@ fn the_clamped_jobs_document_says_what_its_fixtures_left() {
 #[test]
 fn a_failing_job_gives_its_failures() {
     let dir = scratch("json_failing");
-    let file = dir.join("failing.camcraft");
-    std::fs::write(
-        &file,
-        format!(
-            r#"
-version = 2
-tolerance = 0.05
-
-[tools.ball]
-kind = "ball"
-diameter = 6.0
-number = 1
-rpm = 18000
-flute_length = 2.0
-shank_diameter = 6.0
-stickout = 4.0
-
-[[model]]
-name = "hinge"
-path = "{}"
-
-[[stock]]
-name = "block"
-kind = "around-models"
-
-[[setup]]
-name = "top"
-models = ["hinge"]
-stocks = ["block"]
-
-[[setup.operation]]
-name = "finish"
-strategy = "parallel"
-tool = "ball"
-passes = {{ stepover = 2.0, feed = 1200.0 }}
-heights = {{ clearance = {{ ref = "model-top", offset = 5.0 }} }}
-"#,
-            fixture("hinge_jig.step").replace('\\', "/")
-        ),
-    )
-    .unwrap();
-    let (doc, out) = holds_the_text(file.to_str().unwrap(), &[]);
+    let file = failing_job(&dir);
+    let (doc, out) = holds_the_text(&file, &[]);
     assert_eq!(out.status.code(), Some(1));
     assert_eq!(doc["passed"], false);
     assert!(
@@ -285,6 +245,86 @@ heights = {{ clearance = {{ ref = "model-top", offset = 5.0 }} }}
             .iter()
             .any(|c| c["level"] == "fail")
     );
+}
+
+/// Written with `--profile`, an NC program's document names the post it was
+/// written with, not its machine's.
+#[test]
+fn a_program_written_with_another_profile_names_it() {
+    let dir = scratch("json_profile");
+    let job = face_job(&dir);
+    let into = dir.join("out");
+    let into = into.to_str().unwrap();
+    let out = camcraft(&["job", &job, "--out", into, "--profile", "grbl", "--json"]);
+    assert!(matches!(out.status.code(), Some(0 | 2)));
+    let program = &document(&out)["programs"][0];
+    assert_eq!(program["written"], true, "{program}");
+    assert_eq!(program["post"], "grbl", "{program}");
+}
+
+/// `post --json` is one document: the one setup it ran and the one program it
+/// wrote, under the profile it was written with.
+#[test]
+fn posts_document_holds_its_setup_and_its_program() {
+    let dir = scratch("json_post");
+    let into = dir.join("dish.nc");
+    let model = repo("fixtures/stl/dish.stl");
+    let out = camcraft(&[
+        "post",
+        &model,
+        "--units",
+        "mm",
+        "--stepover",
+        "2",
+        "--tolerance",
+        "0.1",
+        "--profile",
+        "grbl",
+        "--out",
+        into.to_str().unwrap(),
+        "--json",
+    ]);
+    assert!(
+        matches!(out.status.code(), Some(0 | 2)),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let doc = document(&out);
+    assert_eq!(doc["command"], "post");
+    assert_eq!(doc["setups"].as_array().unwrap().len(), 1);
+    let programs = doc["programs"].as_array().unwrap();
+    assert_eq!(programs.len(), 1);
+    assert_eq!(programs[0]["written"], true, "{}", programs[0]);
+    assert_eq!(programs[0]["post"], "grbl");
+    let files = programs[0]["files"].as_array().unwrap();
+    assert_eq!(files.len(), 1);
+    assert!(into.is_file());
+}
+
+/// `compare --json` is one document: the setup run, each comparison, and
+/// whether it passed; the command ends `0` where the setup passed and `1`
+/// where it did not, its comparison written all the same.
+#[test]
+fn compares_document_says_whether_its_setup_passed() {
+    let dir = scratch("json_compare");
+    let air = dir.join("air.nc");
+    std::fs::write(&air, common::AIR).unwrap();
+    for (job, op, passed) in [
+        (face_job(&dir), "face", true),
+        (failing_job(&dir), "finish", false),
+    ] {
+        let pair = format!("{op}={}", air.display());
+        let out = camcraft(&["compare", &job, &pair, "--json"]);
+        assert_eq!(out.status.code(), Some(if passed { 0 } else { 1 }), "{op}");
+        let doc = document(&out);
+        assert_eq!(doc["command"], "compare");
+        assert_eq!(doc["passed"], passed, "{op}");
+        assert_eq!(doc["setups"][0]["passed"], passed, "{op}");
+        let compared = doc["compared"].as_array().unwrap();
+        assert_eq!(compared.len(), 1, "{op}");
+        assert_eq!(compared[0]["operation"], op);
+        assert!(compared[0]["camcraft"]["moves"].as_u64().unwrap() > 0, "{op}");
+    }
 }
 
 /// A job that does not read is a document too: its error, in the sentence

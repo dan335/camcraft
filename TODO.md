@@ -31,13 +31,22 @@ of it listed below before:
   - A steel part needs drilling, 2D profile, 2D pocket, bore, thread and
     chamfer, none reviewed yet, all offered as untested.
   - Found at 0.19.0 and left: a spot drill from a maker's file comes in as
-    a cone, which a drilling does not take; the app's machining time and
-    playback do not count a drilling's dwell, though the run's report
-    does; a drill's speed is not checked against its band (CC253 skips
-    drills); a program a posting no longer writes, after a tool or an order
-    changed (`top-02-T2.nc` beside the new `top-02-T3.nc`), stays in the
-    folder, and a built-in post whose own output changed between builds
-    leaves an NC program reading as current.
+    a cone, which a drilling does not take; a drill's speed is not checked
+    against its band (CC253 skips drills); a program a posting no longer
+    writes, after a tool or an order changed (`top-02-T2.nc` beside the new
+    `top-02-T3.nc`), stays in the folder, and a built-in post whose own
+    output changed between builds leaves an NC program reading as current.
+    For Dan to decide: the command
+    line's exit status `2` follows the run's warnings (an operation's or a
+    model's), not a check's finding at warning level, so a job whose only
+    findings are warnings ends `0`: should a warning finding end `2`? A
+    usage error also ends `2`, the status `2` has for "warnings, programs
+    written": keep it (a script may read it), or give usage errors their
+    own? The colours a run's material is judged in differ between the
+    command line's picture (its yellow ramps from the run's leftover limit,
+    in a metal two cells of the simulation or 0.1 mm) and the app's (from
+    the constant 1 mm, `stock_view.rs`): one rule for both would move held
+    pictures or the app's colours.
 - **Every operation is offered** ([decision 0084](docs/decisions/0084-untested-operations.md)):
   those not in `REVIEWED` under an Untested group and tagged untested; the
   setting that hid them is gone.
