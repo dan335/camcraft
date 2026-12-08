@@ -57,6 +57,7 @@ mod say;
 pub mod scorecard;
 pub mod sense;
 mod spindle;
+pub mod stage;
 #[cfg(test)]
 mod test_support;
 pub mod timing;

@@ -15,6 +15,7 @@ use camcraft_geom::shadow::Shadow;
 
 use crate::checks::{self, Checks};
 use crate::chips::Worked;
+use crate::stage::{self, SetupKeys};
 use crate::{Models, SessionError, chips, scorecard, sheet_notes, timing};
 
 /// A setup, run: generated for a machine, or for none.
@@ -42,6 +43,10 @@ pub struct Ran {
     /// verified and the checks run. What a run tells while it goes is not,
     /// and never passes ([`Ran::passed`]).
     pub finished: bool,
+    /// What each stage of it was worked out from ([`stage::keys`]), as it was
+    /// given: the job, the machine, the models as loaded and where they
+    /// stand, and the runs it started from.
+    pub keys: SetupKeys,
 }
 
 /// What a setup's run tells as it goes ([`run_setup_watched`]).
@@ -276,6 +281,17 @@ pub fn run_setup_from(
         !matches!(plans.get(i), Some(Plan::Skip))
     })?;
     let setup = job.setups.get(index).ok_or(JobError::NoSetups)?;
+    // What it is made from, stamped on it: each setup it starts from as its
+    // run among `from` was made.
+    let starts: Vec<&SetupKeys> = job
+        .starts(index)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|e| job.setups.get(e))
+        .filter_map(|s| from.iter().find(|r| r.result.setup == s.name))
+        .map(|r| &r.keys)
+        .collect();
+    let keys = stage::keys(job, index, machine, models, &starts).ok_or(JobError::NoSetups)?;
     let mut notes = vec![format!(
         "setup '{}': {} operation(s), tolerance {} mm{}",
         setup.name,
@@ -338,6 +354,7 @@ pub fn run_setup_from(
                     checks: Checks::default(),
                     cards: Vec::new(),
                     finished: false,
+                    keys: keys.clone(),
                 })));
             }
         },
@@ -422,6 +439,7 @@ pub fn run_setup_from(
         checks,
         cards,
         finished: true,
+        keys,
     })
 }
 
