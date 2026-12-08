@@ -418,11 +418,7 @@ impl Scene {
             chips: chips.map(|c| c.as_ref().map(OpChips::of).map_err(|e| *e)),
             power: power.map(|p| {
                 p.as_ref()
-                    .map(|p| {
-                        let spindle =
-                            camcraft_session::power::spindle_torque(made.machine, made.rpm);
-                        OpPower::of(p, spindle, made.bend_limit)
-                    })
+                    .map(|p| OpPower::of(p, made.machine, made.bend_limit))
                     .map_err(|e| *e)
             }),
             sense,
