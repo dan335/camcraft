@@ -1,10 +1,11 @@
 //! Whole programs held byte for byte.
 //!
-//! Ten jobs, the two examples, `fixtures/jobs/ops-3d.camcraft`,
+//! Eleven jobs, the two examples, `fixtures/jobs/ops-3d.camcraft`,
 //! `fixtures/jobs/passes.camcraft`, `fixtures/jobs/dish.camcraft`,
 //! `fixtures/jobs/grain.camcraft`, `fixtures/jobs/slotted.camcraft`,
-//! `fixtures/jobs/two-sides.camcraft`, `fixtures/jobs/clamped.camcraft` and
-//! `fixtures/jobs/v-bit-avoid.camcraft`, are each loaded, run, checked and
+//! `fixtures/jobs/two-sides.camcraft`, `fixtures/jobs/clamped.camcraft`,
+//! `fixtures/jobs/v-bit-avoid.camcraft` and
+//! `fixtures/jobs/two-machines.camcraft`, are each loaded, run, checked and
 //! posted as `camcraft job --out` posts them, each setup after those it
 //! starts from ([`run_setups`]), once on
 //! one thread and once on eight ([`Threads`]). The two must post the same
@@ -22,7 +23,7 @@
 //! it holds one thread to agreeing with eight, says once that none are
 //! recorded there and how to record them, and passes.
 //!
-//! The ten are `#[ignore]`d for the time they take: the full run
+//! The eleven are `#[ignore]`d for the time they take: the full run
 //! (`scripts/check.sh --all`, `scripts/check.ps1`) runs them with every other
 //! ignored test, and its determinism gate holds that each ran and passed, by
 //! the names in `scripts/determinism.txt`; `scripts/golden.sh` runs them alone.
@@ -460,6 +461,16 @@ fn two_sides_programs() {
 #[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
 fn clamped_programs() {
     holds("clamped", "fixtures/jobs/clamped.camcraft");
+}
+
+/// The basic operations' block faced and drilled, posted for two machines
+/// that number the same cutters differently: the router under the job's own
+/// numbers, one program with the tool changed inside it; the mill under its
+/// own, a program for each tool, named for the mill's number.
+#[test]
+#[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
+fn two_machines_programs() {
+    holds("two-machines", "fixtures/jobs/two-machines.camcraft");
 }
 
 /// The 3D test part roughed, then finished with a Parallel and a 90° V-bit

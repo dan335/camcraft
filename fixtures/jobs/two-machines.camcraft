@@ -1,0 +1,101 @@
+# One setup posted for two machines whose tool changers keep the same
+# cutters under different numbers: the router's under the job's own (T1 and
+# T2), the mill's under the numbers its table gives them (T5 and T12). The
+# router's NC program writes the setup as one program, the tool changed
+# inside it; the mill's writes one program for each tool, each named for the
+# tool's number on the mill. Whole programs posted from this job are held
+# byte for byte (crates/camcraft-session/src/golden.rs).
+#
+# ops_block: a 100 x 70 x 20 mm block (X -50 to 50, Y -35 to 35) with a
+# pocket, a round recess and two holes 6 across at X15 and X35, Y-22. The
+# stock is 10 mm bigger each way and 2 mm over: faced, then the two holes
+# drilled. The pocket and the recess are left uncut, as are the rims round
+# the holes, which the checks say (CC206): this job is about the numbers.
+
+version = 3
+tolerance = 0.05
+
+[tools.flat-6]
+kind = "flat"
+diameter = 6.0
+number = 1
+rpm = 18000
+flute_length = 20.0
+shank_diameter = 6.0
+stickout = 22.5
+comment = "6mm flat"
+
+[tools.drill-6]
+kind = "drill"
+diameter = 6.0
+angle = 118.0
+number = 2
+rpm = 3000
+flute_length = 16.0
+shank_diameter = 6.0
+stickout = 25.0
+comment = "6mm drill"
+
+[[model]]
+name = "block"
+path = "../step/ops_block.step"
+
+[[stock]]
+name = "block-stock"
+kind = "around-models"
+models = ["block"]
+margin = [10.0, 10.0, 2.0]
+
+[[setup]]
+name = "top"
+models = ["block"]
+stocks = ["block-stock"]
+
+[[setup.operation]]
+name = "face"
+strategy = "face"
+tool = "flat-6"
+passes = { stepover = 4.0, feed = 1500.0 }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
+
+[[setup.operation]]
+name = "drill"
+strategy = "drill"
+tool = "drill-6"
+selection = { edges = [
+  { model = "block", index = 0, at = [18.0, -22.0, 20.0] },
+  { model = "block", index = 0, at = [38.0, -22.0, 20.0] },
+] }
+passes = { feed = 300.0 }
+linking = { plunge_feed = 300.0 }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
+
+# The router: the job's own numbers, one program for the setup.
+[[output]]
+name = "router"
+machine = "router"
+files = "per-setup"
+
+[[output.setup]]
+name = "top"
+file = "router-top"
+
+# The mill: its own numbers, one program for each tool.
+[[output]]
+name = "mill"
+machine = "mill"
+files = "per-tool"
+
+[[output.setup]]
+name = "top"
+file = "mill-top"
+
+[machines.router]
+post = "masso"
+
+[machines.mill]
+post = "masso"
+
+[machines.mill.tool_numbers]
+flat-6 = 5
+drill-6 = 12

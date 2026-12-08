@@ -191,8 +191,10 @@ mod tests {
     /// read from where that is not this build's: the examples, written in
     /// this build's format; the fixtures, kept in format 1 so that every
     /// program held from them is posted from a file read from format 1; and
-    /// the clamped block, in this build's, as format 1 has no fixtures.
-    const JOBS: [(&str, Option<u32>); 8] = [
+    /// the clamped block, in this build's, as format 1 has no fixtures; and
+    /// the block posted for two machines, in this build's, one machine giving
+    /// tools numbers of its own.
+    const JOBS: [(&str, Option<u32>); 9] = [
         ("examples/rail-jig.camcraft", None),
         ("examples/sheet.camcraft", None),
         ("fixtures/jobs/ops-3d.camcraft", Some(1)),
@@ -201,6 +203,7 @@ mod tests {
         ("fixtures/jobs/grain.camcraft", Some(1)),
         ("fixtures/jobs/slotted.camcraft", Some(1)),
         ("fixtures/jobs/clamped.camcraft", None),
+        ("fixtures/jobs/two-machines.camcraft", None),
     ];
 
     use crate::test_support::repo;
