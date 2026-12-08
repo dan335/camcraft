@@ -2218,11 +2218,16 @@ fn a_side_cuts_power_is_read_from_the_material() {
     assert!(asked.seconds > 0.0 && asked.unworked == 0.0);
     assert_eq!(asked.seconds_over(2.0 * most), 0.0);
     assert!(asked.seconds_over(0.5 * by_hand) > 0.9 * asked.seconds);
+    // A limit the most does not pass is passed for no time, though it falls
+    // in the step the most is in.
+    assert_eq!(asked.seconds_over(most), 0.0);
+    assert_eq!(asked.seconds_over(most * 1.001), 0.0);
     // It bends the tool as the force at its edge bends the beam.
     let bend = asked.most_bend.unwrap().value;
     let force = power::force(power::torque(most, 8000.0), 2.0 * R);
     assert!((bend - beam.bend(force)).abs() < 1e-12);
     assert!(asked.seconds_bent_over(0.5 * bend) > 0.9 * asked.seconds);
+    assert_eq!(asked.seconds_bent_over(bend), 0.0);
     assert_eq!(asked.moves().len(), path.len());
     // No flutes said, no power worked out; nor with no spindle.
     let mut unsaid = met.clone();

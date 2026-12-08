@@ -486,14 +486,20 @@ impl Power {
     }
 
     /// How long it asks more power than `power` kW, in seconds, to a
-    /// hundredth of it.
+    /// hundredth of it: none where it never asks more.
     pub fn seconds_over(&self, power: f64) -> f64 {
+        if self.most.is_none_or(|m| m.value <= power) {
+            return 0.0;
+        }
         self.by_power.over(power)
     }
 
     /// How long its tool bends more than `bend` millimetres, in seconds, to
-    /// a hundredth of it.
+    /// a hundredth of it: none where it never bends further.
     pub fn seconds_bent_over(&self, bend: f64) -> f64 {
+        if self.most_bend.is_none_or(|m| m.value <= bend) {
+            return 0.0;
+        }
         self.by_bend.over(bend)
     }
 }
