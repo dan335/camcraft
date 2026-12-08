@@ -1,0 +1,104 @@
+# 0086 — A run is kept by what each stage is made from, written in one place
+
+**Status:** decided, 2026-12-08 (TODO.md item 12, stages 1 and 3); built the
+same day. No program moves. · **Milestone:** 0.19.x
+
+## Question
+
+Whether a setup's run still stands, which of its operations a new run keeps,
+and which passes it links again rather than works out afresh, was decided in
+the app by comparisons written by hand ([decision 0017](0017-what-a-run-keeps.md)):
+a copy of everything the run was made from (`SetupInputs`), and four sets of
+comparisons over it, each choosing for itself which fields of a tool, a
+machine and a setup it read. Release 0.19.0's endless regeneration came from
+two of them reading the machine two ways. Each new field of a tool, a machine
+or a setup had to be decided on in each of them, and nothing held them to
+what the run itself read. Can whether a run stands be written once, where the
+run is made, and compared as one thing?
+
+## What is decided
+
+**Stage keys, made in the session.** `camcraft_session::stage` reads a job,
+its tools, its machine and its models for one setup and one machine, and
+writes, as the fingerprint writes a job, one SHA-256 for each stage of a run,
+each with its own `what`:
+
+| Key | What it is made from |
+| --- | --- |
+| `ground` | what shapes every cut: the tolerance; the setup's models, stocks, orientation, work zero and fixtures; each stock's name and shape; each model as the job defines it but for where its file is, what the file said when it was loaded, and where its copies stand |
+| `layout` | `ground`, the setup's name and the setup it starts from |
+| `starts` | each setup it starts from, by its `read`, and the machine its run was for |
+| `op[i]` | `ground`, operation `i` and its tool as it cuts; the machine as it cuts where it can change the paths, the grain where it can |
+| `passes[i]` | as `op[i]` where the machine and the grain reach the passes; for a strategy that clears what was left, every operation before it and `starts` |
+| `after[i]` | `starts`, then `op[0]` to `op[i]`, chained |
+| `read` | `layout`, `starts`, what the stocks are made of, the machine by name and as it cuts, the post as the checks read it, every operation |
+
+**One writing, both ways.** A run is stamped with the keys of what it was
+given (`Ran::keys`, made in `run_setup_from`); the app keeps the keys
+wherever it kept `SetupInputs` (a run made, a run in flight, a run stopped or
+failed, a layout, each kept operation's passes) and asks the keys of the job
+as it is now against them (`SetupKeys::against`): whether the run is read
+again, the first operation that changed, which operations stand, which kept
+passes serve. `SetupInputs`, `Cut`, `tools_alike`, `machines_alike`,
+`same_but_operations` and the paths moved with a job saved elsewhere
+(`rebase`) are gone.
+
+**What stands is what stood.** The keys hold what the comparisons held, field
+for field, but in four places, each on purpose:
+
+- A model is keyed by what its file said when it was loaded, not by the
+  file's path: a job whose model's file moved, holding the same bytes,
+  stands; a model loaded again from a file that changed is out of date, where
+  before it was not; and while a model loads, what its file says is not
+  known, so a run made from it reads out of date until it has loaded, where
+  before it stood. It is not generated meanwhile, as before.
+- The post is keyed as the checks read it, a built-in post by name and a
+  profile file only as "a file", where an NC program writes the setup on
+  that machine: a profile file changed for another no longer reads the run
+  again, since nothing read of the run reads it.
+- A clearing of what was left asked for the setups its setup starts from
+  whole, their expressions too, where everything else asked for them as
+  they cut. An expression decides nothing but through the value it writes,
+  which is compared: the keys read a start one way everywhere.
+- An operation after one that changed, but unchanged itself, may be said
+  not to stand where the machine or the grain reach it through the one
+  before; nothing after a changed operation is kept, so no run differs.
+
+**Made once a state, not every frame.** The tree asks every frame where each
+setup and operation stands. The keys of the job as it is now are made once
+for each state of the job, its folder, its models as loaded (each kept, so
+another loaded in its place is told apart) and its sheets' arrangements, as
+first asked for, and kept until one of those changes: a frame in which
+nothing changed makes none, which a test holds.
+
+## How it is proved
+
+- For an edit of every field of a tool, a machine and a setup in turn, and
+  of a stock's shape and material, the tolerance, a model's placing, the
+  grain and an NC program's work offset, exactly the keys move that the
+  comparisons moved; a test held the comparisons and the keys side by side
+  before the comparisons were taken out, for a run for the machine shown and
+  for another.
+- The keys the app makes before a run equal the keys stamped on its `Ran`,
+  for every job in `fixtures/jobs` and `examples`, for each machine it is
+  generated for, and for a job using each tool of the System library in turn:
+  0.19.0's fault, in general form.
+- The app's tests of what a run keeps pass unchanged: a material changed
+  reads the run again keeping every path; a feed changed works the operation
+  out and links the next again; what a tool says that cuts nothing leaves the
+  run alone.
+- No golden program moves, and no posted program's fingerprint.
+
+## Not done
+
+- **Stage 2**: the plans and the pass cache moving into a session store the
+  command line shares, so the command line keeps what the app keeps.
+- **Stage 4**: the read-off (cards, summary, checks) as a function of its
+  own, called alone for a material, motion or post change rather than a run
+  whose every operation is kept.
+- **Stage 5**: narrower keys, an operation's settings split by what reads
+  them (its passes, its links, its feeds), so a feed change no longer works
+  its passes out again.
+- A run for another machine is asked whether the setups it starts from stand
+  for the machine its own run was for, as before; and a setup renamed keeps
+  nothing of its run, as before. Both are left as they were.

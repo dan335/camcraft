@@ -52,7 +52,7 @@ fn two_sided_plate() -> (Document, String, String) {
 /// Setup `name` of `doc` generated as the app generates it: the run started
 /// as [`Document::start_run`] starts it, for the machine it is shown for,
 /// its request done by the worker's own hand, and the reply taken in.
-fn generate(doc: &mut Document, name: &str) {
+pub(super) fn generate(doc: &mut Document, name: &str) {
     let machine = doc.shown_machine_of(name);
     assert_eq!(
         doc.cannot_generate_for(name, machine.as_deref(), None),

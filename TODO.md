@@ -551,6 +551,14 @@ is reasoned from the code and wants a test or a measurement first.
     change recomputes passes and a small tool added anywhere re-cuts
     everything. Change: keys a stage (passes, links, feeds), owned by the
     session, shared with the command line. Sure: medium to high.
+    State, 2026-12-08 (decision 0086), stage 1: whether a run stands is
+    decided by stage keys the session writes (`camcraft_session::stage`),
+    stamped on each run and compared in the app with the keys of the job as
+    it is now, made once for each state of it; the app's hand-written
+    comparisons are gone. Not yet: stage 2 (the plans and the
+    pass cache in a session store the command line shares), stage 4 (the
+    read-off called alone), stage 5 (narrower keys, a feed change keeping
+    the passes).
 13. **A machine.** Nothing knows travel, feed or spindle limits, the tool
     changer or the table; the rapid rate is a constant in the app; fixtures
     have nowhere to live. Change: one machine a setup, read by the checks, the

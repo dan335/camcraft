@@ -1,7 +1,6 @@
 //! The document's tests: editing, renaming, undo, what runs, and when a result
 //! is out of date.
 
-use super::run::SetupInputs;
 use super::*;
 use camcraft_core::control::Control;
 use camcraft_core::job::{Files, Origin, Preset, StrategySpec, ToolSpec};
@@ -1892,12 +1891,13 @@ fn results_know_when_they_are_out_of_date() {
     );
 
     // A stand-in result, as a run would leave it.
-    let inputs = SetupInputs::of(&doc.job, &doc, 0).unwrap();
-    // Whether they are as they were, asked both ways: by making them again,
-    // and in place, as the tree asks every frame. The two must agree.
+    let kept = doc.keys_shown(0).unwrap();
+    // Whether it is made from what it was, asked both ways: its keys made
+    // again, and what is read of it, as the tree asks every frame. The two
+    // must agree.
     let same = |doc: &Document| {
-        let made = SetupInputs::of(&doc.job, doc, 0).as_ref() == Some(&inputs);
-        assert_eq!(made, inputs.is_now(doc, 0));
+        let made = doc.keys_shown(0).as_deref() == Some(&*kept);
+        assert_eq!(made, doc.read_stands(0, &kept));
         made
     };
     assert!(same(&doc));
@@ -2206,14 +2206,15 @@ feed = 170.0
         tool.presets[0].worked_out = true;
         tool.presets[0].ramp_angle = Some(2.0);
     }
-    let inputs = SetupInputs::of(&doc.job, &doc, 0).unwrap();
+    let kept = doc.keys_shown(0).unwrap();
     let same = |doc: &Document| {
-        let made = SetupInputs::of(&doc.job, doc, 0).as_ref() == Some(&inputs);
-        assert_eq!(made, inputs.is_now(doc, 0));
+        let made = doc.keys_shown(0).as_deref() == Some(&*kept);
+        assert_eq!(made, doc.read_stands(0, &kept));
         made
     };
+    let first_changed = |doc: &Document| doc.keys_shown(0).unwrap().against(&kept).first_changed();
     assert!(same(&doc), "nothing changed");
-    assert_eq!(inputs.first_changed(&doc, 0), None);
+    assert_eq!(first_changed(&doc), None);
 
     let _ = start(&mut doc, "top");
     doc.stop_changed_runs();
@@ -2236,7 +2237,7 @@ feed = 170.0
     // What cuts, changed: out of date.
     doc.job.tools.get_mut("rough-6-flat").unwrap().diameter += 1.0;
     assert!(!same(&doc));
-    assert_eq!(inputs.first_changed(&doc, 0), Some(0));
+    assert_eq!(first_changed(&doc), Some(0));
 }
 
 /// A run in flight is stopped from the first of its operations changed since

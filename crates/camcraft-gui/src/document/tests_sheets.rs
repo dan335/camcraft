@@ -8,7 +8,6 @@ use camcraft_core::arrange::{Laid, Outcome, arrange};
 use camcraft_core::job::{Arranged, SheetPart, StockSpec, StrategySpec, ToolSpec, Transform};
 use camcraft_geom::topology::Body;
 
-use super::run::SetupInputs;
 use super::*;
 
 /// The plate, 40 square, on a sheet 200 by 100, its setup runnable.
@@ -113,7 +112,7 @@ fn nothing_is_generated_while_a_sheet_is_arranged() {
     assert_eq!(b.min.z, 0.0, "on the sheet's bottom");
     doc.refresh_layout(&setup);
     let laid = doc.setups[&setup].layout.as_ref().unwrap().key;
-    let inputs = SetupInputs::of(&doc.job, &doc, 0).unwrap();
+    let kept = doc.keys_shown(0).unwrap();
 
     // Another spacing: being arranged again, the layout stays, and the run
     // would be out of date.
@@ -127,7 +126,7 @@ fn nothing_is_generated_while_a_sheet_is_arranged() {
     );
     assert_eq!(doc.refresh_layout(&setup), None);
     assert_eq!(doc.setups[&setup].layout.as_ref().unwrap().key, laid);
-    assert!(!inputs.is_now(&doc, 0));
+    assert!(!doc.read_stands(0, &kept));
     assert!(doc.bodies().get("p").is_some(), "shown where it was");
 
     // Edited again before it is done: the one in flight is stopped.
@@ -143,7 +142,7 @@ fn nothing_is_generated_while_a_sheet_is_arranged() {
     assert!(doc.arrange_wanted().is_none());
     assert!(newer.control.watch(0).stopped(), "no longer wanted");
     assert_eq!(doc.cannot_generate(&setup, None), None);
-    assert!(inputs.is_now(&doc, 0));
+    assert!(doc.read_stands(0, &kept));
 }
 
 /// A sheet with no room for its part says so where the part is shown; the
