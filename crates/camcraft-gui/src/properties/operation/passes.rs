@@ -390,47 +390,8 @@ fn strategy_rows(
                 &mut op.passes.stepover,
             );
         }
-        StrategySpec::Thread {
-            pitch,
-            pitch_diameter_offset,
-            hand,
-            conventional,
-            multiple_passes,
-            stepovers,
-            ..
-        } => {
-            d.row(ui, &pass::THREAD_PITCH, "pitch", |ui| {
-                m.length_field(ui, pitch, 0.01, 100.0, "");
-            });
-            d.row(
-                ui,
-                &pass::PITCH_DIAMETER_OFFSET,
-                "pitch_diameter_offset",
-                |ui| {
-                    m.signed_length_field(ui, pitch_diameter_offset, 0.01, 100.0, "");
-                },
-            );
-            d.row(ui, &pass::THREAD_HAND, "hand", |ui| {
-                widgets::segmented(
-                    ui,
-                    hand,
-                    &[(ThreadHand::Right, "right"), (ThreadHand::Left, "left")],
-                );
-            });
-            climb_or_conventional(
-                ui,
-                d,
-                (&pass::DIRECTION_THREAD, "conventional"),
-                conventional,
-            );
-            passes_out(
-                ui,
-                d,
-                m,
-                (&pass::THREAD_PASSES, &pass::THREAD_STEPOVERS, "thread"),
-                (multiple_passes, stepovers),
-                &mut op.passes.stepover,
-            );
+        thread @ StrategySpec::Thread { .. } => {
+            thread_rows(ui, d, m, thread, &mut op.passes.stepover);
         }
         StrategySpec::Slot {
             backoff_distance,
@@ -446,97 +407,180 @@ fn strategy_rows(
             });
             preserve_order_row(ui, d, preserve_order);
         }
-        StrategySpec::Trace {
-            compensation,
-            axial_offset,
-            pass_extension,
-            max_angle,
-            repeat,
-            preserve_order,
-            ..
-        } => {
-            d.row(ui, &pass::COMPENSATION, "compensation", |ui| {
-                widgets::segmented(
-                    ui,
-                    compensation,
-                    &[
-                        (Compensation::Center, "on the curve"),
-                        (Compensation::Left, "left"),
-                        (Compensation::Right, "right"),
-                    ],
-                );
-            });
-            d.row(ui, &pass::AXIAL_OFFSET, "axial_offset", |ui| {
-                m.signed_length_field(ui, axial_offset, 0.05, 1000.0, "");
-            });
-            d.row(ui, &pass::TRACE_EXTENSION, "pass_extension", |ui| {
-                m.length_field(ui, pass_extension, 0.1, 1000.0, "");
-            });
-            d.row(ui, &pass::MAX_ANGLE, "max_angle", |ui| {
-                ui.add(degrees(max_angle, 1.0..=90.0));
-            });
-            d.row(ui, &pass::TRACE_REPEAT, "repeat", |ui| {
-                ui.checkbox(repeat, "cut the last pass twice");
-            });
-            preserve_order_row(ui, d, preserve_order);
-        }
-        StrategySpec::Drill {
-            peck,
-            dwell,
-            peck_by_depth,
-            break_through,
-            spot,
-        } => {
-            d.row(ui, &pass::PECK_BY_DEPTH, "peck_by_depth", |ui| {
-                ui.checkbox(peck_by_depth, "by each hole's depth");
-            });
-            // By depth, the peck is how deep each goes: a diameter unless set.
-            let (topic, absent) = if *peck_by_depth {
-                (&pass::PECK_DEPTH, "one diameter")
-            } else {
-                (&pass::PECK, "all the way at once")
-            };
-            d.row(ui, topic, "peck", |ui| {
-                widgets::optional(ui, peck, 2.0, absent, |ui, p| {
-                    m.length_field(ui, p, 0.05, 100.0, "");
-                });
-            });
-            // A spot goes down only as far as its width: no hole is drilled
-            // through, so none breaks through.
-            let spotting = spot.is_some();
-            d.row(ui, &pass::BREAK_THROUGH, "break_through", |ui| {
-                ui.add_enabled_ui(!spotting, |ui| {
-                    widgets::optional(
-                        ui,
-                        break_through,
-                        BREAK_THROUGH,
-                        "to the far face",
-                        |ui, b| {
-                            m.length_field(ui, b, 0.05, 20.0, "point +");
-                        },
-                    );
-                })
-                .response
-                .on_disabled_hover_text("Spotting goes down only as far as the spot's width.");
-            });
-            d.row(ui, &pass::SPOT, "spot", |ui| {
-                let start = diameter.map_or(3.0, |t| (t / 2.0).max(0.1));
-                widgets::optional(ui, spot, start, "no: drilled", |ui, s| {
-                    m.length_field(ui, s, 0.05, 100.0, "Ø");
-                });
-            });
-            d.row(ui, &pass::DWELL, "dwell", |ui| {
-                widgets::optional(ui, dwell, 0.5, "none", |ui, d| {
-                    ui.add(
-                        widgets::number(d)
-                            .speed(0.05)
-                            .range(0.0..=60.0)
-                            .suffix(" s at the bottom"),
-                    );
-                });
-            });
-        }
+        trace @ StrategySpec::Trace { .. } => trace_rows(ui, d, m, trace),
+        drill @ StrategySpec::Drill { .. } => drill_rows(ui, d, m, drill, diameter),
     }
+}
+
+/// A thread's own rows, `strategy` being one: its pitch, hand and passes,
+/// the last with the operation's `stepover` between them.
+fn thread_rows(
+    ui: &mut egui::Ui,
+    d: &mut Defaults<Operation>,
+    m: Measure,
+    strategy: &mut StrategySpec,
+    stepover: &mut f64,
+) {
+    let StrategySpec::Thread {
+        pitch,
+        pitch_diameter_offset,
+        hand,
+        conventional,
+        multiple_passes,
+        stepovers,
+        ..
+    } = strategy
+    else {
+        return;
+    };
+    d.row(ui, &pass::THREAD_PITCH, "pitch", |ui| {
+        m.length_field(ui, pitch, 0.01, 100.0, "");
+    });
+    d.row(
+        ui,
+        &pass::PITCH_DIAMETER_OFFSET,
+        "pitch_diameter_offset",
+        |ui| {
+            m.signed_length_field(ui, pitch_diameter_offset, 0.01, 100.0, "");
+        },
+    );
+    d.row(ui, &pass::THREAD_HAND, "hand", |ui| {
+        widgets::segmented(
+            ui,
+            hand,
+            &[(ThreadHand::Right, "right"), (ThreadHand::Left, "left")],
+        );
+    });
+    climb_or_conventional(
+        ui,
+        d,
+        (&pass::DIRECTION_THREAD, "conventional"),
+        conventional,
+    );
+    passes_out(
+        ui,
+        d,
+        m,
+        (&pass::THREAD_PASSES, &pass::THREAD_STEPOVERS, "thread"),
+        (multiple_passes, stepovers),
+        stepover,
+    );
+}
+
+/// A trace's own rows, `strategy` being one: which side of the curve, how
+/// far off it and past its ends, and how its passes go.
+fn trace_rows(
+    ui: &mut egui::Ui,
+    d: &mut Defaults<Operation>,
+    m: Measure,
+    strategy: &mut StrategySpec,
+) {
+    let StrategySpec::Trace {
+        compensation,
+        axial_offset,
+        pass_extension,
+        max_angle,
+        repeat,
+        preserve_order,
+        ..
+    } = strategy
+    else {
+        return;
+    };
+    d.row(ui, &pass::COMPENSATION, "compensation", |ui| {
+        widgets::segmented(
+            ui,
+            compensation,
+            &[
+                (Compensation::Center, "on the curve"),
+                (Compensation::Left, "left"),
+                (Compensation::Right, "right"),
+            ],
+        );
+    });
+    d.row(ui, &pass::AXIAL_OFFSET, "axial_offset", |ui| {
+        m.signed_length_field(ui, axial_offset, 0.05, 1000.0, "");
+    });
+    d.row(ui, &pass::TRACE_EXTENSION, "pass_extension", |ui| {
+        m.length_field(ui, pass_extension, 0.1, 1000.0, "");
+    });
+    d.row(ui, &pass::MAX_ANGLE, "max_angle", |ui| {
+        ui.add(degrees(max_angle, 1.0..=90.0));
+    });
+    d.row(ui, &pass::TRACE_REPEAT, "repeat", |ui| {
+        ui.checkbox(repeat, "cut the last pass twice");
+    });
+    preserve_order_row(ui, d, preserve_order);
+}
+
+/// A drilling's own rows, `strategy` being one: its pecks, how far through
+/// a hole is drilled, a spot in place of a hole, from half the tool's
+/// `diameter`, and a dwell at the bottom.
+fn drill_rows(
+    ui: &mut egui::Ui,
+    d: &mut Defaults<Operation>,
+    m: Measure,
+    strategy: &mut StrategySpec,
+    diameter: Option<f64>,
+) {
+    let StrategySpec::Drill {
+        peck,
+        dwell,
+        peck_by_depth,
+        break_through,
+        spot,
+    } = strategy
+    else {
+        return;
+    };
+    d.row(ui, &pass::PECK_BY_DEPTH, "peck_by_depth", |ui| {
+        ui.checkbox(peck_by_depth, "by each hole's depth");
+    });
+    // By depth, the peck is how deep each goes: a diameter unless set.
+    let (topic, absent) = if *peck_by_depth {
+        (&pass::PECK_DEPTH, "one diameter")
+    } else {
+        (&pass::PECK, "all the way at once")
+    };
+    d.row(ui, topic, "peck", |ui| {
+        widgets::optional(ui, peck, 2.0, absent, |ui, p| {
+            m.length_field(ui, p, 0.05, 100.0, "");
+        });
+    });
+    // A spot goes down only as far as its width: no hole is drilled
+    // through, so none breaks through.
+    let spotting = spot.is_some();
+    d.row(ui, &pass::BREAK_THROUGH, "break_through", |ui| {
+        ui.add_enabled_ui(!spotting, |ui| {
+            widgets::optional(
+                ui,
+                break_through,
+                BREAK_THROUGH,
+                "to the far face",
+                |ui, b| {
+                    m.length_field(ui, b, 0.05, 20.0, "point +");
+                },
+            );
+        })
+        .response
+        .on_disabled_hover_text("Spotting goes down only as far as the spot's width.");
+    });
+    d.row(ui, &pass::SPOT, "spot", |ui| {
+        let start = diameter.map_or(3.0, |t| (t / 2.0).max(0.1));
+        widgets::optional(ui, spot, start, "no: drilled", |ui, s| {
+            m.length_field(ui, s, 0.05, 100.0, "Ø");
+        });
+    });
+    d.row(ui, &pass::DWELL, "dwell", |ui| {
+        widgets::optional(ui, dwell, 0.5, "none", |ui, d| {
+            ui.add(
+                widgets::number(d)
+                    .speed(0.05)
+                    .range(0.0..=60.0)
+                    .suffix(" s at the bottom"),
+            );
+        });
+    });
 }
 
 /// The stepover, under the strategy's own rows, as the strategy names it, and
