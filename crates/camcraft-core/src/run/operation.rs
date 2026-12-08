@@ -1176,6 +1176,9 @@ fn strategy_paths(
             (limit, target.curves()),
             warnings,
         ),
+        Own::Morph { direction } => {
+            morph_paths(work, direction, (limit, target.curves()), warnings)
+        }
         _ => operation_paths(work, target, stock, warnings),
     }
 }
@@ -1191,9 +1194,6 @@ fn operation_paths(
     let op = work.op;
     let (limit, curves) = (target.limit(), target.curves());
     match op.strategy {
-        StrategySpec::Morph { direction, .. } => {
-            morph_paths(work, direction, (limit, curves), warnings)
-        }
         StrategySpec::Flat { order, .. } => flat_paths(work, order, limit, warnings),
         StrategySpec::Spiral {
             centre,
