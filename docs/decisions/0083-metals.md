@@ -1204,7 +1204,10 @@ seconds), so its two profiles write whole milliseconds; GRBL, CutControl
 Centroid's unit is unconfirmed: it rests on one user's `G4 P45` spindle
 wait, and its own manual was not found. Read back, each bottom must have
 its pause and nothing else may pause. A run's times count the pauses, a
-drilling's `dwell` at each hole it drills (`Planned::paused`).
+drilling's `dwell` at each hole it drills (`Planned::paused`), in the
+report and in the app alike (`camcraft_session::chips::paused`); the app's
+playback spends them at the end of the drilling's last move, not at each
+hole's bottom.
 
 **Pecks out of the hole come back at rapid** where pecks are chosen by depth.
 A peck that backs out of the hole to its R plane comes back down the hole
@@ -1283,8 +1286,6 @@ peck to come back down to.
   spot with. The System library's spot drills are drills.
 - A drill's surface speed is not held to its band: CC253 leaves drills
   out, though stage 7 gave them speed figures.
-- The app's machining time and its playback clock do not count a
-  drilling's dwell; the run's report, its log and its JSON do.
 - A program a posting no longer writes stays in its folder: after a tool or
   an order changes, a file for each tool's run of operations is named anew
   (`top-02-T3.nc`), and the old one (`top-02-T2.nc`) is left beside it,
