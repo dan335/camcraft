@@ -31,6 +31,10 @@ the same notes at more length.
   slack, the plunge check's advice, the bend limit, the preset line) read
   it too, from the run where there is one. Nothing else they show moves.
   No program changes.
+- **An operation left out of a run that names no tool is reported with a
+  spindle speed of 0** in `camcraft job --json`: with no tool it has
+  nothing its run would use. It gave its own spindle speed, if it set one.
+  No program changes.
 - **In a metal, the app's amber for material left deepens from where the
   check of material left (CC206) begins counting**, two cells of the
   simulation or 0.1 mm over the part, as the command line's picture already

@@ -743,15 +743,20 @@ impl<'a> Picking<'a> {
         Ok(Some(region))
     }
 
-    /// 2D operation `op`'s outline, in the setup's frame, and the picked points
-    /// its heights are measured from; this is `op`'s selection.
+    /// A 2D operation's outline, `outline`, in the setup's frame, and the
+    /// picked points its heights are measured from; this is its selection.
     ///
     /// The points are every point of the picked faces and edges, when they are
-    /// the outline or a height is measured from them ([`Operation::levels_2d`]);
-    /// none otherwise.
-    pub fn outline(&self, op: &Operation) -> Result<(Option<Region>, Vec<DVec3>), FeatureError> {
-        let shape = self.boundary_shape(op.outline.into())?;
-        if op.outline != Outline::Selection && !op.heights.measured_from_selection() {
+    /// the outline or a height is measured from them (`heights_picked`,
+    /// [`HeightsUsed::levels_2d`](crate::job::HeightsUsed::levels_2d)); none
+    /// otherwise.
+    pub fn outline(
+        &self,
+        outline: Outline,
+        heights_picked: bool,
+    ) -> Result<(Option<Region>, Vec<DVec3>), FeatureError> {
+        let shape = self.boundary_shape(outline.into())?;
+        if outline != Outline::Selection && !heights_picked {
             return Ok((shape, Vec::new()));
         }
         Ok((shape, self.found()?.points().collect()))
@@ -788,7 +793,8 @@ pub fn outline(
     bodies: &Bodies<'_>,
     job_tolerance: f64,
 ) -> Result<(Option<Region>, Vec<DVec3>), FeatureError> {
-    Picking::new(&op.selection, prepared, bodies, job_tolerance).outline(op)
+    Picking::new(&op.selection, prepared, bodies, job_tolerance)
+        .outline(op.outline, op.heights.measured_from_selection())
 }
 
 /// How high the picked faces and edges go, in the setup's frame; `None` for no

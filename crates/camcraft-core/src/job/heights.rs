@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{HeightsUsed, Operation};
+use super::Operation;
 
 /// Where the tool travels, and the levels it cuts between.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
@@ -208,22 +208,6 @@ impl Height {
 }
 
 impl Operation {
-    /// A 2D operation's top and bottom over one piece of its outline with
-    /// `picks` in it, if any. A height measured from the selection reads the
-    /// piece's picks, or all of them, `ctx.picked`, where it has none. Without a
-    /// top, the stock's; without a bottom, the piece's lowest pick when the picks
-    /// are the outline, or else the models' bottom.
-    pub fn levels_2d(&self, ctx: &HeightContext, picks: Option<Picks>) -> (f64, f64) {
-        HeightsUsed::of(self).levels_2d(ctx, picks)
-    }
-
-    /// A 3D operation's top and bottom: its own, or where its strategy has them
-    /// without ([`Uses::top`](super::Uses::top), [`Uses::bottom`](super::Uses::bottom));
-    /// the models' where it has none.
-    pub fn levels_3d(&self, ctx: &HeightContext) -> (f64, f64) {
-        HeightsUsed::of(self).levels_3d(ctx)
-    }
-
     /// Whether its top or bottom can be measured from its picks: it has some,
     /// and they are not holes ([`Uses::holes`](super::Uses::holes)), each of
     /// which goes to its own bottom.

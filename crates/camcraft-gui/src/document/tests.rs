@@ -1641,8 +1641,9 @@ fn new_operations_start_on_the_silhouette() {
     doc.use_tool("top", face, "rough-6-flat".into(), None);
     let o = &doc.job.setups[0].operations[face];
     assert_eq!(o.strategy.name(), "face");
-    assert_eq!(o.stepdown(), None);
-    let d = doc.job.tools["rough-6-flat"].diameter;
+    let tool = &doc.job.tools["rough-6-flat"];
+    assert_eq!(o.resolve(tool, &doc.job, None).passes.stepdown, None);
+    let d = tool.diameter;
     assert!(
         (o.passes.stepover - 0.7 * d).abs() < 1e-9,
         "{}",

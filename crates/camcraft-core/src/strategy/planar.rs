@@ -40,7 +40,7 @@ use camcraft_geom::contour::{Contour, Region};
 use camcraft_geom::ring::{Ring, Span};
 use glam::{DVec2, DVec3, dvec3};
 
-use crate::job::{Operation, Picks, ProfileSide, StrategySpec};
+use crate::job::{Own, Picks, ProfileSide, Resolved};
 use crate::path::toolpath::{Arc, Facts, Hand, Lay, MoveRole, Toolpath};
 use crate::strategy::nesting::{distance, nearest, take_nearest};
 use crate::strategy::{StrategyError, at_least_zero, check, innermost, overlapping};
@@ -222,8 +222,9 @@ pub struct PlanarReport {
     pub no_room_to_lead: u64,
 }
 
-/// How far `op`'s tool's centre stays outside its boundary, inward when
-/// negative: its radius, `cutter_radius`, and the stock to leave beside, on the
+/// How far the centre of the tool of an operation that resolves to `r` stays
+/// outside its boundary, inward when negative: its radius, `cutter_radius`,
+/// and the stock to leave beside, on the
 /// side a profile cuts, and inside for a pocket, 2D adaptive's too. Zero for
 /// anything else. The
 /// geometry's additional offset is a 3D machining boundary's, and moves nothing
@@ -231,15 +232,15 @@ pub struct PlanarReport {
 ///
 /// The stock to leave moves the tool and not the boundary, so a floor is still
 /// found among the picks on the boundary itself.
-pub fn centre_offset(op: &Operation, cutter_radius: f64) -> f64 {
-    let radius = cutter_radius + op.stock_to_leave().radial;
-    match op.strategy {
-        StrategySpec::Profile { side, .. } => match side {
+pub fn centre_offset(r: &Resolved, cutter_radius: f64) -> f64 {
+    let radius = cutter_radius + r.passes.stock_to_leave.radial;
+    match r.own {
+        Own::Profile { side, .. } => match side {
             ProfileSide::Outside => radius,
             ProfileSide::Inside => -radius,
             ProfileSide::On => 0.0,
         },
-        StrategySpec::Pocket { .. } | StrategySpec::Adaptive2d { .. } => -radius,
+        Own::Pocket { .. } | Own::Adaptive2d { .. } => -radius,
         _ => 0.0,
     }
 }

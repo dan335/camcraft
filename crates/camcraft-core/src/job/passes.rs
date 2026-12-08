@@ -169,7 +169,7 @@ pub struct Finishing {
 impl Finishing {
     /// Every value its own, or its default for a tool `diameter` across
     /// cutting at `feed`.
-    pub fn sizes(&self, diameter: f64, feed: f64) -> FinishingSizes {
+    pub(super) fn sizes(&self, diameter: f64, feed: f64) -> FinishingSizes {
         FinishingSizes {
             passes: self.passes.unwrap_or(FINISHING_PASSES),
             stepover: self.stepover.unwrap_or(FINISHING_STEPOVER.of(diameter)),
@@ -236,7 +236,7 @@ impl Default for FeedOptimization {
 impl FeedOptimization {
     /// Every value its own, or its default for a tool of `radius` cutting at
     /// `feed`.
-    pub fn sizes(&self, radius: f64, feed: f64) -> FeedOptimizationSizes {
+    pub(super) fn sizes(&self, radius: f64, feed: f64) -> FeedOptimizationSizes {
         FeedOptimizationSizes {
             max_directional_change: self.max_directional_change,
             radius: self
@@ -361,7 +361,7 @@ pub fn total_tolerance(tolerance: f64, smoothing: Option<f64>) -> f64 {
 impl Operation {
     /// Its finishing passes along the walls, sized for a tool `diameter`
     /// across, when they are asked for and its strategy has them.
-    pub fn finishing(&self, diameter: f64) -> Option<FinishingSizes> {
+    pub(super) fn finishing(&self, diameter: f64) -> Option<FinishingSizes> {
         let f = self
             .passes
             .finishing
@@ -372,7 +372,7 @@ impl Operation {
     /// The tallest near-vertical drop it may cut down at the cutting feed: its
     /// own, unless its strategy has none ([`Uses::cut_step`](super::Uses::cut_step)),
     /// when it is the default.
-    pub fn max_cut_step(&self) -> f64 {
+    pub(super) fn max_cut_step(&self) -> f64 {
         if self.strategy.uses().cut_step {
             self.passes.max_cut_step
         } else {
@@ -382,7 +382,7 @@ impl Operation {
 
     /// The deepest each of its levels may be, when it cuts in levels: its own,
     /// unless its strategy has none. `None` is straight to the bottom in one.
-    pub fn stepdown(&self) -> Option<f64> {
+    pub(super) fn stepdown(&self) -> Option<f64> {
         self.passes
             .stepdown
             .filter(|_| self.strategy.uses().depths != Depths::None)
@@ -391,21 +391,14 @@ impl Operation {
     /// How far its passes' fitted moves may stray from them, in millimetres,
     /// with smoothing on and a strategy that may be smoothed: its own, or the
     /// job's `tolerance`. `None` for no smoothing.
-    pub fn smoothing(&self, tolerance: f64) -> Option<f64> {
+    pub(crate) fn smoothing(&self, tolerance: f64) -> Option<f64> {
         (self.passes.smoothing && self.strategy.uses().smoothing)
             .then(|| self.passes.smoothing_tolerance.unwrap_or(tolerance))
     }
 
-    /// What its passes are held to in a job of `tolerance`: the job's
-    /// tolerance, and its smoothing's on top where it is smoothed
-    /// ([`total_tolerance`]).
-    pub fn total_tolerance(&self, tolerance: f64) -> f64 {
-        total_tolerance(tolerance, self.smoothing(tolerance))
-    }
-
     /// Its feed optimisation, sized for a tool of `radius`, when it is asked
     /// for and its strategy may have it.
-    pub fn feed_optimization(&self, radius: f64) -> Option<FeedOptimizationSizes> {
+    pub(super) fn feed_optimization(&self, radius: f64) -> Option<FeedOptimizationSizes> {
         let f = self
             .passes
             .feed_optimization
@@ -415,7 +408,7 @@ impl Operation {
 
     /// Its fine stepdown, when its strategy has one and it cuts in levels: its
     /// own, if given and less than its stepdown, which leaves no room for one.
-    pub fn fine_stepdown(&self) -> Option<f64> {
+    pub(super) fn fine_stepdown(&self) -> Option<f64> {
         let fine = self
             .passes
             .fine_stepdown

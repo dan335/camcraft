@@ -560,9 +560,11 @@ is reasoned from the code and wants a test or a measurement first.
     four places that disagreed with core are set right: the app's engraving
     depth, its slot ramp stepdown, the scorecard's stepdown (no figure
     moves) and the help's optimal load.
-    Left: the raw operation taken out of `Work` (the target finders, the
-    gouge and holder checks, the drill report's skeleton and `not_made`
-    still read it), and its accessors made private.
+    Then the raw operation is taken out of the run's `Work`, which keeps
+    its name and reads every setting as it resolves; the target finders,
+    the gouge check, the holder's watch and a result not made read
+    `Resolved` too, and the accessors are private to `job` but the stock to
+    leave and the least stock to leave, which the app reads without a tool.
     Stage 2, one declared entry a setting, is not begun.
 12. **Regeneration decided in the session, stage by stage.** What is worked
     out again lives in the app and compares whole operations, so a feed

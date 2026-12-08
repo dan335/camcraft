@@ -34,11 +34,11 @@ use camcraft_geom::carve::{Piece, carved};
 use camcraft_geom::mesh::TriMesh;
 use glam::{DVec2, DVec3, dvec3};
 
-use super::operation::{chamfers_picked, curve_tolerance, heights_of, round_walls};
+use super::operation::{Named, chamfers_picked, curve_tolerance, heights_of, round_walls};
 use super::{OperationResult, RunError, tool_of};
 use crate::cutter::dropcutter::DropCutter;
 use crate::cutter::tool::{Cutter, ToolProfile};
-use crate::job::{Job, JobError, Operation, StrategySpec};
+use crate::job::{Job, JobError, Operation, Own, Resolved};
 use crate::setup::features::Picking;
 use crate::setup::{Bodies, Prepared};
 use crate::strategy::chamfer::{Bevel, BevelAsked, bevel};
@@ -89,24 +89,30 @@ pub fn declared(
         .enumerate()
         .map(|(i, op)| {
             let made = operations.get(i).is_some_and(|o| o.made.has_paths());
-            if op.enabled && made {
-                declared_by(job, op, prepared, bodies)
-            } else {
-                Ok(Vec::new())
+            // As the job means it now, which a check of a result made before
+            // it changed reads: resolved from the job, not the result. No
+            // machine reaches what a cut declares.
+            match job.tool_for(op) {
+                Some(tool) if op.enabled && made => {
+                    let r = op.resolve(tool, job, None);
+                    declared_by(job, (op, &r), prepared, bodies)
+                }
+                _ => Ok(Vec::new()),
             }
         })
         .collect()
 }
 
-/// What `op` declares it cuts into the part.
+/// What `op`, which resolved to `r`, declares it cuts into the part.
 fn declared_by(
     job: &Job,
-    op: &Operation,
+    (op, r): (&Operation, &Resolved),
     prepared: &Prepared,
     bodies: &Bodies<'_>,
 ) -> Result<Vec<Declared>, RunError> {
-    match op.strategy {
-        StrategySpec::Chamfer2d {
+    let named = Named::of(op);
+    match r.own {
+        Own::Chamfer2d {
             width, tip_offset, ..
         } => {
             let (_, tool) = tool_of(job, op)?;
@@ -121,20 +127,20 @@ fn declared_by(
                 tip_offset,
                 tolerance: curve_tolerance(job),
             };
-            let chamfers = chamfers_picked(job, op, prepared, bodies)?;
+            let chamfers = chamfers_picked(job, named, prepared, bodies)?;
             Ok(chamfers
                 .edges
                 .iter()
                 .map(|e| Declared::Bevel(bevel(e, &asked)))
                 .collect())
         }
-        StrategySpec::Thread {
+        Own::Thread {
             pitch_diameter_offset,
             ..
         } => {
             let picking = Picking::new(&op.selection, prepared, bodies, job.tolerance);
-            let heights = heights_of(op, &picking, &prepared.heights())?;
-            let rounds = round_walls(job, op, prepared, bodies, &heights)?;
+            let heights = heights_of((&op.name, &r.heights), &picking, &prepared.heights())?;
+            let rounds = round_walls(job, (named, r), prepared, bodies, &heights)?;
             Ok(rounds
                 .iter()
                 .filter_map(|r| threaded(r, pitch_diameter_offset))

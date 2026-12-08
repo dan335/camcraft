@@ -931,15 +931,15 @@ fn a_2d_area_is_measured_from_its_own_picks() {
     let mut op = sample().setups[0].operations[0].clone();
     op.outline = Outline::Selection;
     op.heights.bottom = None;
-    assert_eq!(op.levels_2d(&ctx, own), (20.0, 5.0));
-    assert_eq!(op.levels_2d(&ctx, None), (20.0, 0.0));
+    assert_eq!(HeightsUsed::of(&op).levels_2d(&ctx, own), (20.0, 5.0));
+    assert_eq!(HeightsUsed::of(&op).levels_2d(&ctx, None), (20.0, 0.0));
     op.heights.bottom = from_picks(-0.5);
     op.heights.top = from_picks(1.0);
-    assert_eq!(op.levels_2d(&ctx, own), (8.0, 4.5));
-    assert_eq!(op.levels_2d(&ctx, None), (13.0, 1.5));
+    assert_eq!(HeightsUsed::of(&op).levels_2d(&ctx, own), (8.0, 4.5));
+    assert_eq!(HeightsUsed::of(&op).levels_2d(&ctx, None), (13.0, 1.5));
     op.heights.bottom = None;
     op.outline = Outline::Silhouette;
-    assert_eq!(op.levels_2d(&ctx, own).1, 0.0);
+    assert_eq!(HeightsUsed::of(&op).levels_2d(&ctx, own).1, 0.0);
 }
 
 /// Only a top or a bottom is measured from the picks, only with something

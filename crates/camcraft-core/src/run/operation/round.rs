@@ -89,12 +89,12 @@ pub(super) fn bore_paths(
     walls: &[Round],
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let op = work.op;
+    let name = work.name;
     let down = match down {
         BoreDown::Angle(a) => Down::Angle(a.to_radians()),
         BoreDown::Pitch(pitch) => Down::Pitch(pitch),
     };
-    let (path, report) = bore(walls, down, &round_params(work, asked)).map_err(in_op(op))?;
+    let (path, report) = bore(walls, down, &round_params(work, asked)).map_err(in_op(name))?;
     tell(&report, warnings);
     Ok((path, report.passes, StrategyDetail::Bore(report)))
 }
@@ -107,12 +107,13 @@ pub(super) fn circular_paths(
     walls: &[Round],
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let op = work.op;
+    let name = work.name;
     let levels = Levels {
         stepdown: work.resolved.passes.stepdown,
         even,
     };
-    let (path, report) = circular(walls, levels, &round_params(work, asked)).map_err(in_op(op))?;
+    let (path, report) =
+        circular(walls, levels, &round_params(work, asked)).map_err(in_op(name))?;
     tell(&report, warnings);
     Ok((path, report.passes, StrategyDetail::Circular(report)))
 }
@@ -138,7 +139,7 @@ pub(super) fn thread_paths(
     walls: &[Round],
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let op = work.op;
+    let name = work.name;
     let p = ThreadParams {
         radius: work.tool.cutter_radius(),
         pitch: asked.pitch,
@@ -152,7 +153,7 @@ pub(super) fn thread_paths(
         to_centre: asked.lead_to_center,
         feed: work.resolved.feeds.feed,
     };
-    let (path, mut report) = thread(walls, &p).map_err(in_op(op))?;
+    let (path, mut report) = thread(walls, &p).map_err(in_op(name))?;
     // The floor under each hole's middle, where it has one, against the
     // lowest its leads go.
     let tolerance = work.job.tolerance;
@@ -198,21 +199,22 @@ pub(super) fn thread_paths(
 /// placement), it is read from its round edges and its triangles.
 pub(in crate::run) fn round_walls(
     job: &Job,
-    op: &Operation,
+    (named, used): (Named<'_>, &Resolved),
     prepared: &Prepared,
     bodies: &Bodies<'_>,
     ctx: &HeightContext,
 ) -> Result<Vec<Round>, RunError> {
+    let name = named.name;
     let frame = &prepared.frame;
     let mut walls: Vec<Wall> = Vec::new();
     // A face is on every copy or none, so each is seen once for them all.
     let mut seen: Vec<(&str, u32)> = Vec::new();
     let mut tol = job.tolerance.max(0.01);
-    for pick in &op.selection.faces {
-        let Copies { body, stands } = copies_of(op, bodies, &pick.model)?;
+    for pick in &named.selection.faces {
+        let Copies { body, stands } = copies_of(name, bodies, &pick.model)?;
         let near = features::tolerance(job.tolerance, body);
         tol = tol.max(near);
-        let found = find_face(body, pick, near).map_err(in_op(op))?;
+        let found = find_face(body, pick, near).map_err(in_op(name))?;
         if seen.contains(&(pick.model.as_str(), found.index)) {
             continue;
         }
@@ -251,16 +253,16 @@ pub(in crate::run) fn round_walls(
             });
         }
     }
-    let mut found = rounds(&walls, tol).map_err(in_op(op))?;
+    let mut found = rounds(&walls, tol).map_err(in_op(name))?;
     // A Top or Bottom set goes for every wall; left out, each its own, from
     // the face picked.
-    let (top, bottom) = op.levels_3d(ctx);
-    let axial = op.stock_to_leave().axial;
+    let (top, bottom) = used.heights.levels_3d(ctx);
+    let axial = used.passes.stock_to_leave.axial;
     for r in &mut found {
-        if op.heights.top.is_some() {
+        if used.heights.top.is_given() {
             r.top = top;
         }
-        if op.heights.bottom.is_some() {
+        if used.heights.bottom.is_given() {
             r.bottom = bottom;
         }
         r.bottom += axial;

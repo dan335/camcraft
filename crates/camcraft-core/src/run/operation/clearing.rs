@@ -2,7 +2,7 @@
 //! clearing, 2D cutting, facing and drilling, and what they are cut to.
 
 use super::*;
-use crate::job::{LeadSizes, MachineSpeeds, Own, Pecks};
+use crate::job::{HeightsUsed, LeadSizes, MachineSpeeds, Outline, Own, Pecks};
 use crate::strategy::StrategyError;
 use crate::strategy::adaptive::Speeds;
 
@@ -17,7 +17,7 @@ pub(super) fn pocket_clearing_paths(
     stock: &Stock,
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let (job, op) = (work.job, work.op);
+    let (job, name) = (work.job, work.name);
     let mut reach = work.round_fixtures(work.held(work.reach(job.tolerance)?))?;
     let (top, bottom) = work.resolved.heights.levels_3d(work.heights);
     let params = ClearingParams {
@@ -36,7 +36,7 @@ pub(super) fn pocket_clearing_paths(
     let sweep = Region::rectangle(sweep_lo, sweep_hi);
     let base = *work.tool.base();
     let (path, report) =
-        pocket_clearing(&mut reach, &sweep, limit, stock, &base, &params).map_err(in_op(op))?;
+        pocket_clearing(&mut reach, &sweep, limit, stock, &base, &params).map_err(in_op(name))?;
     if report.rings == 0 {
         warnings.push(
             "found nothing to clear: the stock may already be below this \
@@ -90,7 +90,7 @@ pub(super) fn adaptive_paths(
     limit: Option<&Region>,
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let (job, op, r) = (work.job, work.op, work.resolved);
+    let (job, name, r) = (work.job, work.name, work.resolved);
     let AdaptiveAsked {
         shared,
         flat_areas,
@@ -148,12 +148,12 @@ pub(super) fn adaptive_paths(
         work.tool.max_radius() + work.tool.cutter_radius() + r.margin.max(0.0) + job.tolerance;
     let sweep = Region::rectangle(lo - DVec2::splat(room), hi + DVec2::splat(room));
     let area = match limit {
-        Some(l) => sweep.intersection(l).map_err(in_op(op))?,
+        Some(l) => sweep.intersection(l).map_err(in_op(name))?,
         None => sweep,
     };
     let base = *work.tool.base();
     let (path, report) =
-        adaptive_rough(&mut reach, &area, work.blocks, &base, &params).map_err(in_op(op))?;
+        adaptive_rough(&mut reach, &area, work.blocks, &base, &params).map_err(in_op(name))?;
     tell_adaptive(&params, &report, warnings);
     Ok((path, report.passes, StrategyDetail::Adaptive(report)))
 }
@@ -257,7 +257,7 @@ pub(super) fn adaptive_2d_paths(
     areas: &[Area],
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let op = work.op;
+    let name = work.name;
     let base = adaptive_params(work, &asked.shared);
     // Each area's levels, from its top down, and the areas that share them.
     let stepdown = work.resolved.passes.stepdown;
@@ -270,7 +270,7 @@ pub(super) fn adaptive_2d_paths(
                 "levels",
                 ((area.top - area.bottom) / d).ceil(),
             )
-            .map_err(in_op(op))?;
+            .map_err(in_op(name))?;
         }
         let zs = crate::strategy::levels::stepped_levels(
             area.top,
@@ -308,23 +308,24 @@ pub(super) fn adaptive_2d_paths(
     // it goes round as it goes round the pocket's own.
     let mut fixtures = work.fixtures_reach()?;
     for (top, zs, regions) in &groups {
-        let room = Region::union_all(regions).map_err(in_op(op))?;
+        let room = Region::union_all(regions).map_err(in_op(name))?;
         let levels: Vec<(f64, Region)> = match fixtures.as_mut() {
             None => zs.iter().map(|&z| (z, room.clone())).collect(),
             Some(reach) => zs
                 .iter()
-                .zip(reach.at_levels(zs).map_err(in_op(op))?)
+                .zip(reach.at_levels(zs).map_err(in_op(name))?)
                 .map(|(&z, kept)| Ok((z, kept.outside(&room)?)))
                 .collect::<Result<_, camcraft_geom::contour::RegionError>>()
-                .map_err(in_op(op))?,
+                .map_err(in_op(name))?,
         };
         let params = AdaptiveParams {
             top: *top,
             bottom: zs.last().copied().unwrap_or(*top),
             ..base.clone()
         };
-        let (cut, r) = adaptive_clear(&levels, work.blocks, &cutter, &params).map_err(in_op(op))?;
-        path.append_path(&cut).map_err(in_op(op))?;
+        let (cut, r) =
+            adaptive_clear(&levels, work.blocks, &cutter, &params).map_err(in_op(name))?;
+        path.append_path(&cut).map_err(in_op(name))?;
         report += r;
     }
     tell_adaptive(&base, &report, warnings);
@@ -347,7 +348,7 @@ pub(super) fn planar_paths(
     areas: &[Area],
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let (op, r) = (work.op, work.resolved);
+    let (name, r) = (work.name, work.resolved);
     let params = PlanarParams {
         stepdown: work.resolved.passes.stepdown,
         stepover: work.resolved.passes.stepover,
@@ -381,12 +382,12 @@ pub(super) fn planar_paths(
     let (path, report, detail): (Toolpath, PlanarReport, fn(PlanarReport) -> StrategyDetail) =
         match r.own {
             Own::Profile { side, .. } => {
-                let (path, report) = profile(areas, side, &params).map_err(in_op(op))?;
+                let (path, report) = profile(areas, side, &params).map_err(in_op(name))?;
                 (path, report, StrategyDetail::Profile)
             }
             _ => {
                 let kept = fixtures_at_floors(work, areas)?;
-                let (path, report) = pocket(areas, &kept, &params).map_err(in_op(op))?;
+                let (path, report) = pocket(areas, &kept, &params).map_err(in_op(name))?;
                 (path, report, StrategyDetail::Pocket)
             }
         };
@@ -415,10 +416,10 @@ fn fixtures_at_floors(work: &Work<'_>, areas: &[Area]) -> Result<Vec<Region>, Ru
         return Ok(Vec::new());
     };
     let floors: Vec<f64> = areas.iter().map(|a| a.bottom).collect();
-    let kept = reach.at_levels(&floors).map_err(in_op(work.op))?;
+    let kept = reach.at_levels(&floors).map_err(in_op(work.name))?;
     // Each fixture that takes something of an area is gone round.
     for (k, area) in kept.iter().zip(areas) {
-        k.mark(&area.region).map_err(in_op(work.op))?;
+        k.mark(&area.region).map_err(in_op(work.name))?;
     }
     Ok(kept.into_iter().map(|k| k.region().clone()).collect())
 }
@@ -435,8 +436,8 @@ pub(super) fn face_paths(
     (pass_extension, stock_offset, padding): (f64, f64, Padding),
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let (op, r) = (work.op, work.resolved);
-    let area = faced_area(work.bounds, stock_offset, &padding).map_err(in_op(op))?;
+    let (name, r) = (work.name, work.resolved);
+    let area = faced_area(work.bounds, stock_offset, &padding).map_err(in_op(name))?;
     let (top, bottom) = r.heights.levels_3d(work.heights);
     let params = FaceParams {
         area,
@@ -454,7 +455,7 @@ pub(super) fn face_paths(
         feed: r.feeds.feed,
         held: Held::of(&padding),
     };
-    let (path, report) = face(&params).map_err(in_op(op))?;
+    let (path, report) = face(&params).map_err(in_op(name))?;
     if report.too_shallow > 0 {
         warnings.push(format!(
             "the bottom is not below the top, {:.3} mm, so nothing is faced",
@@ -464,35 +465,37 @@ pub(super) fn face_paths(
     Ok((path, report.passes, StrategyDetail::Face(report)))
 }
 
-/// A 2D operation's areas: its boundary, which the tool's centre follows its
-/// radius and the stock to leave beside, or inside for a pocket, split into its
-/// pieces, each with its top and floor ([`Operation::levels_2d`]); the floor
-/// raised by the stock to leave down.
+/// A 2D operation's areas: its outline, `outline`, which the tool's centre
+/// follows its radius and the stock to leave beside, or inside for a pocket,
+/// split into its pieces, each with its top and floor
+/// ([`HeightsUsed::levels_2d`](crate::job::HeightsUsed::levels_2d)); the
+/// floor raised by the stock to leave down. As `named`, which resolves to
+/// `r`, picks them, `picking`.
 pub(in crate::run) fn planar_areas(
     job: &Job,
-    op: &Operation,
-    picking: &Picking<'_>,
-    bodies: &Bodies<'_>,
+    (named, r, outline): (Named<'_>, &Resolved, Outline),
+    (picking, bodies): (&Picking<'_>, &Bodies<'_>),
     ctx: &HeightContext,
     tool: &EffectiveTool,
 ) -> Result<Vec<Area>, RunError> {
+    let name = named.name;
     let prepared = picking.prepared();
-    let (shape, picked) = picking.outline(op).map_err(in_op(op))?;
+    let (shape, picked) = picking
+        .outline(outline, r.heights.measured_from_selection())
+        .map_err(in_op(name))?;
     let shape = shape.unwrap_or_else(|| {
         let b = prepared.stock_bounds();
         Region::rectangle(b.min.truncate(), b.max.truncate())
     });
     // 2D adaptive goes past a picked pocket's open sides.
-    let shape = if matches!(op.strategy, StrategySpec::Adaptive2d { .. })
-        && op.outline == crate::job::Outline::Selection
-    {
-        opened(&shape, prepared, tool.cutter_radius(), job.tolerance).map_err(in_op(op))?
+    let shape = if matches!(r.own, Own::Adaptive2d { .. }) && outline == Outline::Selection {
+        opened(&shape, prepared, tool.cutter_radius(), job.tolerance).map_err(in_op(name))?
     } else {
         shape
     };
-    let leave = op.stock_to_leave();
-    let offset = centre_offset(op, tool.cutter_radius());
-    let levels = |picks: Option<Picks>| op.levels_2d(ctx, picks);
+    let leave = r.passes.stock_to_leave;
+    let offset = centre_offset(r, tool.cutter_radius());
+    let levels = |picks: Option<Picks>| r.heights.levels_2d(ctx, picks);
     let circles = level_circles(prepared, bodies);
     let mut found = areas(
         &shape,
@@ -502,9 +505,9 @@ pub(in crate::run) fn planar_areas(
         &picked,
         &levels,
     )
-    .map_err(in_op(op))?;
+    .map_err(in_op(name))?;
     if found.is_empty() {
-        return Err(in_op(op)(FeatureError::TooWide {
+        return Err(in_op(name)(FeatureError::TooWide {
             diameter: 2.0 * tool.cutter_radius(),
         }));
     }
@@ -563,18 +566,19 @@ fn opened(
     Region::union_all(&kept)
 }
 
-/// What `op`'s heights resolve against: the setup's `ctx`, and how high its
-/// picks, `picking`, go when a height is measured from them.
+/// What the heights of operation `name`, as it resolves them, `heights`,
+/// resolve against: the setup's `ctx`, and how high its picks, `picking`, go
+/// when a height is measured from them.
 pub(in crate::run) fn heights_of(
-    op: &Operation,
+    (name, heights): (&str, &HeightsUsed),
     picking: &Picking<'_>,
     ctx: &HeightContext,
 ) -> Result<HeightContext, RunError> {
-    if !op.heights.measured_from_selection() {
+    if !heights.measured_from_selection() {
         return Ok(*ctx);
     }
     Ok(HeightContext {
-        picked: picking.picks().map_err(in_op(op))?,
+        picked: picking.picks().map_err(in_op(name))?,
         ..*ctx
     })
 }
@@ -591,7 +595,7 @@ pub(super) fn drill_paths(
     holes: &[Hole],
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let (job, op, r) = (work.job, work.op, work.resolved);
+    let (job, name, r) = (work.job, work.name, work.resolved);
     let Own::Drill {
         pecks,
         peck_given,
@@ -600,7 +604,7 @@ pub(super) fn drill_paths(
         spot,
     } = r.own
     else {
-        return Err(in_op(op)(StrategyError::Fault(
+        return Err(in_op(name)(StrategyError::Fault(
             "holes drilled for an operation that is not a drilling".into(),
         )));
     };
@@ -619,7 +623,7 @@ pub(super) fn drill_paths(
     // How deep each is drilled: a spot's depth, or past a hole through.
     let spot_depth = match spot {
         Some(s) => Some(s.depth.ok_or_else(|| {
-            in_op(op)(StrategyError::BadParameter {
+            in_op(name)(StrategyError::BadParameter {
                 name: "spot",
                 value: s.across,
             })
@@ -648,7 +652,7 @@ pub(super) fn drill_paths(
             _ => (*h, false),
         })
         .unzip();
-    let path = drill(&holes, &params).map_err(in_op(op))?;
+    let path = drill(&holes, &params).map_err(in_op(name))?;
     // A spot drill is not the size of the hole it spots.
     for h in holes.iter().filter(|_| spot.is_none()) {
         if (2.0 * h.radius - width).abs() > job.tolerance.max(0.01) {
@@ -730,13 +734,14 @@ pub(super) fn level_circles(prepared: &Prepared, bodies: &Bodies<'_>) -> Vec<(DV
 /// order they are drilled.
 pub(in crate::run) fn drill_holes(
     job: &Job,
-    op: &Operation,
+    (named, r): (Named<'_>, &Resolved),
     prepared: &Prepared,
     bodies: &Bodies<'_>,
     ctx: &HeightContext,
 ) -> Result<Vec<Hole>, RunError> {
+    let name = named.name;
     let chains =
-        picked_chains(&op.selection, prepared, bodies, job.tolerance).map_err(in_op(op))?;
+        picked_chains(named.selection, prepared, bodies, job.tolerance).map_err(in_op(name))?;
     // The body a chain was found on, and where its copy stands.
     let on = |c: &Chain| {
         let copies = bodies.get(&c.model)?;
@@ -754,8 +759,8 @@ pub(in crate::run) fn drill_holes(
     // A Bottom height set goes for every hole. Left as it starts, each hole goes
     // to its own bottom: a blind hole to its floor, not through the part to
     // the operation's default.
-    let (_, op_bottom) = op.levels_3d(ctx);
-    let set = op.heights.bottom.is_some();
+    let (_, op_bottom) = r.heights.levels_3d(ctx);
+    let set = r.heights.bottom.is_given();
     // A hole drilled to the Bottom height set is not taken to open there.
     let bottom = |c: &Chain| {
         if set {
@@ -772,7 +777,7 @@ pub(in crate::run) fn drill_holes(
             })
             .unwrap_or((op_bottom, false))
     };
-    let found = holes(&chains, circle, bottom, job.tolerance.max(0.01)).map_err(in_op(op))?;
+    let found = holes(&chains, circle, bottom, job.tolerance.max(0.01)).map_err(in_op(name))?;
     Ok(nearest_first(&found))
 }
 

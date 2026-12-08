@@ -3,7 +3,8 @@
 **Status:** decided, 2026-12-08: the owner's list, items 10 and 11 (one
 description of each setting), the first stage. Built as far as the run reading
 it for the linker, its own steps and every strategy, then the session and
-the app's operation panels reading it. No program moves. · **Milestone:** 0.20.0
+the app's operation panels reading it, and the raw operation taken out of
+what the run's steps are given. No program moves. · **Milestone:** 0.20.0
 
 ## Question
 
@@ -147,7 +148,7 @@ In steps, each its own commits, the golden programs held at every one
    shared steps (which way the tool turns, the slopes, the sweep, the flats'
    levels, the holder, the steep walls) and the rest; last, the holder's
    clearing, the trim to the Top and Bottom and the steep-descent warning.
-4. The session's readers and the app's operation panels read `Resolved`.
+3. The session's readers and the app's operation panels read `Resolved`.
    Four places that disagreed with the run were set right: the app's
    engraving depth was 0.95 of a 90° V's radius whatever the tool; its slot
    ramp stepdown was said as a tenth of the tool and started at the whole
@@ -156,6 +157,21 @@ In steps, each its own commits, the golden programs held at every one
    strategy uses it (no figure moves: it reads only adaptive clearing,
    which always uses its stepdown); and the help on optimal load gave a
    tenth of the diameter, not the rule a new operation's comes from.
+4. The raw operation taken out of `Work`. It keeps the operation's name,
+   which every fault names it by, its strategy's and its tool's names, and
+   whether the machine and the grain can change its moves (`machine_shapes`,
+   `grain_shapes`, worked out once where `Work` is made); every value of a
+   setting is `Work::resolved`, so the compiler refuses one read any other
+   way. The target finders (each hole's, round wall's and slot's own top and
+   bottom, a 2D outline's areas, the picked curves) are given the
+   operation's name and picks (`run::Named`) and what it resolves to; the
+   holder's watch and a kept result's read what the run resolves. The gouge
+   check and the part as meant resolve the operation from the job, not from
+   the result: they hold a result to the job as it is now, which a result
+   made before the job changed is checked against. A result not made reads
+   of the operation only its name and which strategy it is.
+   The accessors the rules are worked out by are private to `job`, called
+   by `resolve`, but for two the app reads (below).
 
 Every value is moved as written (`0.1 * d`, not `d / 10`), in the order it
 was worked, so a value is the same to the last bit. Where a rule could not be
@@ -165,18 +181,19 @@ cone.
 
 ## Not done
 
-- **The operation is still in `Work`.** Taking it out, keeping its name and
-  picks, so that the compiler refuses a setting read any other way, is the
-  next step. What still reads it there: the faults each step names it by,
-  the machine and the grain a strategy's moves may read (`machine_shapes`,
-  `grain_shapes`), the tool's name in a wrong-tool fault, and outside `Work`
-  the target finders (each hole's, round wall's and slot's own top and
-  bottom), the gouge check, the holder's watch, an operation not made and
-  the smoothing budget of a setup.
-- **The accessors stay public** until the run no longer calls them from
-  outside `resolve`. The session and the app call only the stock to leave,
-  which the app's picks are drawn with before a tool is chosen, and the
+- **What the run still reads of the operation itself**, outside `Work`,
+  where it is unpacked: whether it is turned on, whether its strategy clears
+  what is left (which orders the work before it is resolved), its picks, its
+  boundary and outline (what area it is kept to), its surface groups, and
+  its stock to leave where its tool is built grown by it (`cutting_tool`,
+  which the app also builds without a run). The smoothing budget of a setup
+  reads each operation's smoothing, as before. A result not made for an
+  operation with no tool now says a spindle speed of 0 and a drilling's
+  pecks, dwell and feed as none, having nothing resolved.
+- **Two accessors stay public:** the stock to leave, which needs no tool
+  and which the app's picks are drawn with before one is chosen, and the
   least stock to leave, a limit on what is typed, not a value a run uses.
+  The smoothing is the crate's, for the setup's budget.
 - **Stage 2, one declared entry for each setting** (its kind, unit, range,
   rule in words, label and help, with the panel's words, the reference table
   in docs/jobs.md and the range checks generated from it), is not begun.

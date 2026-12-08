@@ -1245,6 +1245,13 @@ impl HeightsUsed {
         }
     }
 
+    /// Whether its Top or Bottom is given measured from the picks.
+    pub fn measured_from_selection(&self) -> bool {
+        [self.top, self.bottom]
+            .iter()
+            .any(|b| matches!(b, Bound::Given(h) if h.from_selection()))
+    }
+
     /// A 3D operation's top and bottom, resolved against `ctx`.
     pub fn levels_3d(&self, ctx: &HeightContext) -> (f64, f64) {
         let top = match self.top {

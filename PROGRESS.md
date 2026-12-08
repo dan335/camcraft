@@ -270,9 +270,10 @@ Roughly in the order they matter:
    strategy or another setting is now worked out in one place,
    `Operation::resolve`, recorded for each strategy and held as each
    format's defaults are; the run, the session's checks and the app's
-   operation panels read it, in place of their own copies of the rules.
-   Next: the raw operation taken out of the run, then one declared entry a
-   setting that the panel, the help and the docs are made or checked from.
+   operation panels read it, in place of their own copies of the rules, and
+   the run's steps are given nothing else of an operation's settings. Next:
+   one declared entry a setting that the panel, the help and the docs are
+   made or checked from.
 17. The work offset manager in the toolbar; tool libraries that carry holders;
    tapered ball mills.
 
