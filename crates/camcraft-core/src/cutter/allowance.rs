@@ -76,6 +76,24 @@
 //! and only that: what a check that the tool keeps out of the part to a
 //! tolerance drops.
 //!
+//! # A cone grown
+//!
+//! A cone grown by a ball of `m` is no cone, but it is exactly the union of
+//! three convex pieces, each a tool the drop-cutter drops exactly
+//! (`ball_grown_cone`): its tip grown, a corner-radius tool `m` round and
+//! `m` below it; its flank moved `m` out, a cone of the same angle whose flat
+//! tip is where the flank meets the rounded tip, `m·sin α` below it, `α` its
+//! half angle; and its rim grown, a corner-radius tool `m` round whose
+//! corner's middle is the rim. Each lies inside the cone grown, and between
+//! them they hold all of it.
+//!
+//! Grown by the rounded cylinder `S(b, a)` it is the cone widened by `b - m`
+//! beside, which is a cone again, its tip and its side `b - m` wider; set
+//! `a - m` lower; and grown by the ball of `m` as above, or shrunk by it
+//! where `m` is less than nothing ([`Grown`]). The cone's flank moves out
+//! along its own slope, so a cone grown beside alone, or down alone, is a
+//! cone, and one piece.
+//!
 //! # The tool that cuts
 //!
 //! The grown tool is what the drop-cutter contacts, and every path point is where
@@ -199,7 +217,7 @@ impl EffectiveTool {
     /// Dilate any cutter by `stock`. A cone grown by a ball is no longer a cone,
     /// so a cone is taken as it is, with no stock to leave, or shrunk the same
     /// down as beside ([`EffectiveTool::shrunk_cone`]); any other stock on a
-    /// cone is refused.
+    /// cone is refused here, and [`Grown`] holds it as pieces.
     pub fn of(tool: &Cutter, stock: Allowance) -> Result<Self, ToolError> {
         match tool {
             Cutter::Bullnose(b) => Self::new(b, stock),
@@ -287,6 +305,114 @@ impl ToolProfile for EffectiveTool {
     fn height_at(&self, d: f64) -> Option<f64> {
         self.shape.height_at(d)
     }
+}
+
+/// A tool grown by stock to leave, or shrunk, as the convex pieces whose
+/// union it is, each an effective tool of its own: dropped onto anything,
+/// each comes to rest where the real tool's tip would be were that piece
+/// all of it, so the whole comes to rest on the highest of them. One piece,
+/// the tool [`EffectiveTool::of`] makes, for every tool and stock that takes;
+/// three for a cone grown, which is no cone (the module's docs, "A cone
+/// grown"). Each piece cuts with the real tool
+/// ([`EffectiveTool::base`]) and was built for the whole stock.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Grown {
+    /// One tool: the bullnose family, grown or shrunk; and a cone with no
+    /// stock, shrunk, or grown beside alone or down alone.
+    One(EffectiveTool),
+    /// A cone grown all round: its tip, its flank and its rim.
+    Cone([EffectiveTool; 3]),
+}
+
+impl Grown {
+    /// `tool` grown by `stock`, or shrunk by negative stock.
+    pub fn of(tool: &Cutter, stock: Allowance) -> Result<Self, ToolError> {
+        match (tool, EffectiveTool::of(tool, stock)) {
+            (Cutter::Cone(cone), Err(ToolError::ConeStock)) => Self::cone(cone, stock),
+            (_, made) => made.map(Self::One),
+        }
+    }
+
+    /// The same tool grown by `more` as well, or shrunk by it.
+    pub fn grown(&self, more: Allowance) -> Result<Self, ToolError> {
+        Self::of(self.base(), self.allowance() + more)
+    }
+
+    /// Its pieces, each dropped as a tool of its own.
+    pub fn pieces(&self) -> &[EffectiveTool] {
+        match self {
+            Self::One(tool) => std::slice::from_ref(tool),
+            Self::Cone(pieces) => pieces,
+        }
+    }
+
+    /// The real tool, which cuts.
+    pub fn base(&self) -> &Cutter {
+        match self {
+            Self::One(tool) | Self::Cone([tool, ..]) => tool.base(),
+        }
+    }
+
+    /// The stock to leave it was grown by.
+    pub fn allowance(&self) -> Allowance {
+        match self {
+            Self::One(tool) | Self::Cone([tool, ..]) => *tool.allowance(),
+        }
+    }
+
+    /// `cone` grown by `stock` where [`EffectiveTool::of`] takes it as no
+    /// cone: widened, lowered, and grown or shrunk by a ball (the module's
+    /// docs, "A cone grown").
+    fn cone(cone: &Cone, stock: Allowance) -> Result<Self, ToolError> {
+        let m = stock.radial.min(stock.axial);
+        let (wider, lower) = (stock.radial - m, stock.axial - m);
+        let widened = if wider == 0.0 {
+            *cone
+        } else {
+            let half_angle = (1.0 / cone.rise()).atan();
+            Cone::new(cone.max_radius() + wider, cone.tip() + wider, half_angle)?
+        };
+        // A piece whose shape's tip is `offset` below the real tool's.
+        let piece = |shape: Cutter, offset: f64| EffectiveTool {
+            shape,
+            base: Cutter::Cone(*cone),
+            allowance: stock,
+            offset,
+        };
+        if m > 0.0 {
+            let pieces = ball_grown_cone(&widened, m)?;
+            Ok(Self::Cone(
+                pieces.map(|(shape, above)| piece(shape, lower - above)),
+            ))
+        } else if m == 0.0 {
+            Ok(Self::One(piece(Cutter::Cone(widened), lower)))
+        } else {
+            let shrunk = EffectiveTool::shrunk_cone(&widened, -m)?;
+            Ok(Self::One(piece(shrunk.shape, lower + shrunk.offset)))
+        }
+    }
+}
+
+/// `cone` grown by a ball of `by`, more than nothing, as its three convex
+/// pieces, each a shape and how far its tip is above the cone's: its rounded
+/// tip, its flank moved out and its rounded rim (the module's docs, "A cone
+/// grown"). The one construction of it: [`Grown`] grows a cutter by stock to
+/// leave and a face's clearance with it, and a setup's fixtures grow the tool
+/// by theirs ([`crate::fixtures`]).
+pub(crate) fn ball_grown_cone(cone: &Cone, by: f64) -> Result<[(Cutter, f64); 3], ToolError> {
+    let (radius, tip, rise) = (cone.max_radius(), cone.tip(), cone.rise());
+    // `rise` is 1 / tan α.
+    let half_angle = (1.0 / rise).atan();
+    let (sin, cos) = half_angle.sin_cos();
+    let flank = (radius - tip) * rise;
+    Ok([
+        (Bullnose::new(tip + by, by)?.into(), -by),
+        (
+            Cone::new(radius + by * cos, tip + by * cos, half_angle)?.into(),
+            -by * sin,
+        ),
+        (Bullnose::new(radius + by, by)?.into(), flank - by),
+    ])
 }
 
 impl DropTest for EffectiveTool {
