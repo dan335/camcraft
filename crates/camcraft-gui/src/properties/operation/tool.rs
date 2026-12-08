@@ -210,13 +210,13 @@ fn feed_speed(
 
 /// Which preset the operation's values came from, and why it was that one,
 /// in a line: the tool's for the stock's material, its first, or one worked
-/// out for the stock's metal ([`presets::took_line`]).
+/// out for the stock's metal, as it works out now ([`presets::took_line`]).
 fn preset_line(ui: &mut egui::Ui, doc: &Document, setup: &str, index: usize, tool: &str) {
     let (Some(spec), Some(op)) = (doc.job.tools.get(tool), doc.operation(setup, index)) else {
         return;
     };
     let (material, machine) = doc.made_in(setup);
-    if let Some(line) = presets::took_line(spec, op.preset.as_deref(), material, machine) {
+    if let Some(line) = presets::took_line(spec, op, material, machine) {
         ui.add_space(theme::SPACE_2);
         hint(ui, &line);
     }
