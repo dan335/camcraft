@@ -959,26 +959,46 @@ pub fn made_in(job: &Job, index: usize) -> (Option<Material>, ForMachine<'_>) {
     (material, machine)
 }
 
-/// What an operation's panel says of the preset it took, `name`, with
-/// `tool` in `material` on `machine`: which, and why. None where it names
-/// none.
+/// What an operation's panel says of the preset operation `op` took, with
+/// `tool` in `material` on `machine`: which, and why. Of one worked out, it
+/// is worked out again for the tool, the stock and the machine as they are
+/// now, and where the operation's own spindle speed or feeds differ from
+/// that, it says so. None where it names none.
 pub fn took_line(
     tool: &ToolSpec,
-    name: Option<&str>,
+    op: &camcraft_core::job::Operation,
     material: Option<Material>,
     machine: ForMachine<'_>,
 ) -> Option<String> {
-    let name = name?;
+    let name = op.preset.as_deref()?;
     let Some(p) = tool.preset(name) else {
         if let Some(m) = material.filter(|m| m.kind.is_metal())
             && name == worked_name(&m)
         {
             return Some(match work_out(tool, m, machine) {
-                Ok(w) => format!(
-                    "Its values were worked out for {}, the tool having no preset for it. {}",
-                    m.name(),
-                    w.preset.comment
-                ),
+                Ok(w) => {
+                    let now = &w.preset;
+                    let speed = now.rpm.is_some_and(|r| r != op.passes.rpm.unwrap_or(tool.rpm));
+                    let feeds = [
+                        (now.feed, op.passes.feed),
+                        (now.plunge_feed, op.linking.plunge_feed),
+                    ]
+                    .into_iter()
+                    .any(|(now, own)| now.is_some_and(|f| (f - own).abs() > 0.01));
+                    let differs = match (speed, feeds) {
+                        (false, false) => "",
+                        (true, false) => ", but the operation's own spindle speed differs",
+                        (false, true) => ", but the operation's own feeds differ",
+                        (true, true) => ", but the operation's own spindle speed and feeds differ",
+                    };
+                    format!(
+                        "Its values were worked out for {}, the tool having no preset for it. As \
+                         the tool, the stock and the machine are now, it works out to this{differs}. \
+                         {}",
+                        m.name(),
+                        now.comment
+                    )
+                }
                 Err(why) => format!("Preset '{name}' cannot be worked out now: {why}."),
             });
         }
