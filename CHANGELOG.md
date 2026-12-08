@@ -14,6 +14,22 @@ the same notes at more length.
   started again without end, and its operations stayed out of date. Both
   are now read the same way. The command line was not affected, and no
   program changes.
+- **Fixed: a hole could be pecked once more than it needed.** Where the
+  peck divides the hole's depth but is not exact in binary, a hole 6 mm deep
+  at 0.6 mm pecks say, the drilling made an eleventh peck of next to
+  nothing (10⁻¹⁵ mm), and with `peck` alone it backed out and fed the
+  whole hole back down in the air to make it. It makes ten now. A
+  hole of the most pecks allowed, 10,000, could stop short of its bottom; it
+  is drilled to it.
+- **Fixed: a hole chamfered or countersunk underneath was not taken to go
+  through**, so *Break through* left its drill at the foot of the wall
+  instead of taking it past. A face that widens out below the wall, a
+  chamfer, a countersink or a round on the far face, opens the hole as a
+  flat face looking down does.
+- **Fixed: a fixture whose model has corners but no triangles** was left out
+  of the setup's fixtures without a word, and what each fixture kept an
+  operation from cutting could then be told of the wrong one. It is refused,
+  as a model with no geometry is.
 
 ## 0.19.0 — 2026-12-07
 

@@ -51,7 +51,8 @@
 //! fences, vises and jigs standing on the table while it is cut, neither part
 //! nor material, each a box, a cylinder or one of the job's models, placed in
 //! the setup's frame as it stands on the machine. They are read, checked and
-//! placed; keeping every move clear of them is to come (decision 0080).
+//! placed, and every move is kept clear of them ([`crate::fixtures`],
+//! decision 0080).
 //!
 //! # Picked features
 //!
@@ -216,7 +217,7 @@ pub use tool::{
     Coating, Coolant, DRILL_POINT, Holder, HolderSegment, Preset, SpindleDirection, THREAD_PROFILE,
     ToolFieldError, ToolKind, ToolMaterial, ToolSpec, free_preset_name,
 };
-pub use uses::{Curves, Depths, HelixSize, Holes, Leave, Links, Reach, Uses};
+pub use uses::{Curves, Depths, HelixSize, Holes, KeepsClear, Leave, Links, Reach, Uses};
 
 /// The job file format this build writes. It reads every one before it too,
 /// each as this one ([`migrate`]).

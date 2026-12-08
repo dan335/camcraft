@@ -26,8 +26,8 @@
 //! speed down, with no force to the side; any other, as a ball's finishing a
 //! gentle slope, takes a skin, and is not worked out ([`Power::unworked`]).
 //!
-//! Wood has no power here. The one figure camcraft has for wood
-//! ([`super::cutting_figure`]) spans three times from along the grain to
+//! Wood has no power here. The one figure found for wood, its cutting force
+//! from its density (decision 0061), spans three times from along the grain to
 //! across it, a factor of one and a half more between species, holds no law
 //! for how the force rises as the chip thins, and needs a density most
 //! stocks do not give: a power from it would not be one a person could act
@@ -191,7 +191,7 @@ impl Beam {
             fluted: tool.flute_length().max(shoulder).min(stickout),
             core: FLUTED_CORE * tool.diameter,
             shank: tool.shank_diameter(),
-            material: tool.material.unwrap_or(ToolMaterial::Carbide),
+            material: ToolMaterial::taken(tool.material),
             material_assumed: tool.material.is_none(),
         }
     }
@@ -247,14 +247,21 @@ impl Spread {
     }
 
     /// The step `v` falls in.
+    #[allow(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss
+    )]
     fn step(&self, v: f64) -> usize {
         if v <= self.least {
             return 0;
         }
-        // Positive and under the last step, so whole.
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let k = ((v / self.least).ln() / SPREAD_STEP.ln()).floor().max(0.0) as usize + 1;
-        k.min(SPREAD_STEPS - 1)
+        // Held to the steps before it is made whole, so a figure past the
+        // last, an endless one too, counts in the last: at least one and at
+        // most the last, so whole.
+        let last = (SPREAD_STEPS - 1) as f64;
+        let k = ((v / self.least).ln() / SPREAD_STEP.ln()).floor() + 1.0;
+        k.max(1.0).min(last) as usize
     }
 
     /// A figure the middle of step `k` stands for.
@@ -476,5 +483,21 @@ impl Power {
     /// a hundredth of it.
     pub fn seconds_bent_over(&self, bend: f64) -> f64 {
         self.by_bend.over(bend)
+    }
+}
+
+#[cfg(test)]
+mod spread_tests {
+    use super::{SPREAD_STEPS, Spread};
+
+    /// A figure past the last step counts in the last, however far past: an
+    /// infinite one too, never wrapped round to the first.
+    #[test]
+    fn past_the_last_step_is_the_last() {
+        let spread = Spread::from(0.01);
+        assert_eq!(spread.step(0.01), 0);
+        assert_eq!(spread.step(1e300), SPREAD_STEPS - 1);
+        assert_eq!(spread.step(f64::MAX), SPREAD_STEPS - 1);
+        assert_eq!(spread.step(f64::INFINITY), SPREAD_STEPS - 1);
     }
 }

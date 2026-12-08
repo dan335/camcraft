@@ -6,6 +6,7 @@
 //! ([`synthetic::exact_from_fit`]), and given other shapes where a test needs
 //! the exact answer and the fit's told apart.
 
+use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::synthetic;
 use camcraft_geom::topology::{Body, EdgeKind, ExactCurve, FaceKind, FaceSurface, Facing};
 use glam::{DVec3, dvec3};
@@ -171,6 +172,102 @@ fn a_cone_is_not_walked_down_as_a_wall() {
     let stl = Body::derived(synthetic::plate_with_hole(HALF, THICK, RADIUS, 32));
     for rim in top_rims(&stl) {
         assert_eq!(bottom_of(&stl, rim), Some((0.0, true)));
+    }
+}
+
+/// How far up the plate's hole is chamfered underneath, at 45°.
+const CHAMFER: f64 = 1.0;
+
+/// The plate with its hole chamfered underneath, [`CHAMFER`] up at 45°, as
+/// facets `segments` round: the wall from the top down to the chamfer, the
+/// chamfer widening from there out to the underside.
+fn chamfered_under(segments: u32) -> TriMesh {
+    let n = segments;
+    let mut v = Vec::new();
+    // Five rings: the chamfer's foot, the wall's foot, the wall's top, and
+    // the outside at the bottom and the top.
+    for (radius, z) in [
+        (Some(RADIUS + CHAMFER), 0.0),
+        (Some(RADIUS), CHAMFER),
+        (Some(RADIUS), THICK),
+        (None, 0.0),
+        (None, THICK),
+    ] {
+        for i in 0..n {
+            let a = std::f64::consts::TAU * f64::from(i) / f64::from(n);
+            let (s, c) = a.sin_cos();
+            let r = radius.unwrap_or(HALF / c.abs().max(s.abs()));
+            v.push(dvec3(r * c, r * s, z));
+        }
+    }
+    let at = |ring: u32, i: u32| ring * n + i % n;
+    let mut t = Vec::new();
+    for i in 0..n {
+        let j = i + 1;
+        let (f0, f1, w0, w1, h0, h1) = (at(0, i), at(0, j), at(1, i), at(1, j), at(2, i), at(2, j));
+        let (ob0, ob1, ot0, ot1) = (at(3, i), at(3, j), at(4, i), at(4, j));
+        t.extend([
+            [h0, ot0, ot1],
+            [h0, ot1, h1], // top, up
+            [f0, ob1, ob0],
+            [f0, f1, ob1], // bottom, down
+            [w0, h1, w1],
+            [w0, h0, h1], // wall, in towards the axis
+            [f0, w1, f1],
+            [f0, w0, w1], // chamfer, in and down
+            [ob0, ob1, ot1],
+            [ob0, ot1, ot0], // outside, out
+        ]);
+    }
+    TriMesh::new(v, t).unwrap()
+}
+
+/// A hole chamfered where it comes out underneath opens there, as one
+/// coming straight out does: the drill breaks out of its wall where the
+/// chamfer starts, so a break-through goes past that. Its face there is a
+/// cone widening downward, whether the file says so or only its facets do.
+#[test]
+fn a_hole_chamfered_underneath_opens() {
+    let fitted = Body::derived(chamfered_under(32));
+    // The kernel's: the wall a bore, the chamfer a cone widening downward.
+    let t = fitted.topology();
+    let low = |f: u32| {
+        t.triangle_faces()
+            .iter()
+            .enumerate()
+            .filter(|&(_, &g)| g == f)
+            .all(|(i, _)| {
+                let [a, b, c] = fitted.mesh().triangle(i).unwrap();
+                a.z + b.z + c.z < 3.0 * CHAMFER + 1e-9
+            })
+    };
+    let exact = synthetic::exact_from_fit(
+        fitted.clone(),
+        |f, face| match face.kind {
+            FaceKind::Plane { normal, offset } => Some(FaceSurface::Plane {
+                origin: normal * offset,
+                normal,
+            }),
+            FaceKind::Curved if low(f) => Some(FaceSurface::Cone {
+                origin: dvec3(0.0, 0.0, CHAMFER),
+                axis: -DVec3::Z,
+                radius: RADIUS,
+                half_angle: std::f64::consts::FRAC_PI_4,
+                facing: Facing::Toward,
+            }),
+            FaceKind::Curved => Some(bore()),
+        },
+        |_| None,
+    )
+    .unwrap();
+    for body in [&fitted, &exact] {
+        let rims = top_rims(body);
+        assert!(!rims.is_empty());
+        for rim in rims {
+            let (bottom, opens) = bottom_of(body, rim).unwrap();
+            assert!((bottom - CHAMFER).abs() < 1e-9, "{bottom}");
+            assert!(opens, "rim {rim}");
+        }
     }
 }
 

@@ -1960,16 +1960,13 @@ fn round_a_disc_two_opposite_quarters_are_against_the_grain() {
 }
 
 /// A species' density is the handbook's specific gravity at 12% moisture
-/// with the water it holds; its kind is the list's; and the cutting figure
-/// follows the density.
+/// with the water it holds; and its kind is the list's.
 #[test]
 fn a_species_has_its_density() {
     assert!((Species::HardMaple.density() - 705.6).abs() < 1e-9);
     assert_eq!(Species::HardMaple.kind(), MaterialKind::Hardwood);
     assert_eq!(Species::WhitePine.kind(), MaterialKind::Softwood);
     assert!(Species::ALL.iter().all(|s| s.kind().is_wood()));
-    let (low, high) = cutting_figure(Species::HardMaple.density());
-    assert!((low - 14.112).abs() < 1e-9 && (high - 42.336).abs() < 1e-9);
     let mut m = crate::job::Material::of(MaterialKind::Hardwood);
     assert_eq!(m.density(), None);
     m.species = Some(Species::Walnut);

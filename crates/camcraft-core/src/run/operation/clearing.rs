@@ -591,39 +591,40 @@ pub(in crate::run) fn heights_of(
     })
 }
 
-/// What a drilling operation asks of its holes, besides its feeds: as
-/// [`StrategySpec::Drill`](crate::job::StrategySpec::Drill) says it.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct Drilling {
-    pub peck: Option<f64>,
-    pub dwell: Option<f64>,
-    pub peck_by_depth: bool,
-    pub break_through: Option<f64>,
-    pub spot: Option<f64>,
-}
-
-/// Each of `holes` drilled straight down, pecking as `how` says; a hole the
-/// tool is not the size of is drilled, and said. Spotted, each goes down only
-/// until the tool's point is the spot's width at its top; otherwise a hole
-/// through is drilled past its far face by the tool's point and the
-/// break-through asked, where asked, and said where that comes out under the
-/// stock.
+/// Each of `holes` drilled straight down, pecking as the operation's
+/// drilling asks ([`StrategySpec::Drill`](crate::job::StrategySpec::Drill));
+/// a hole the tool is not the size of is drilled, and said. Spotted, each
+/// goes down only until the tool's point is the spot's width at its top;
+/// otherwise a hole through is drilled past its far face by the tool's point
+/// and the break-through asked, where asked, and said where that comes out
+/// under the stock.
 pub(super) fn drill_paths(
     work: &Work<'_>,
-    how: Drilling,
     holes: &[Hole],
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
     let (job, op, tool) = (work.job, work.op, work.spec);
+    let StrategySpec::Drill {
+        peck,
+        dwell,
+        peck_by_depth,
+        break_through,
+        spot,
+    } = op.strategy
+    else {
+        return Err(in_op(op)(StrategyError::Fault(
+            "holes drilled for an operation that is not a drilling".into(),
+        )));
+    };
     let width = tool.diameter;
     let params = DrillParams {
-        peck: how.peck,
-        by_depth: how.peck_by_depth.then_some(width),
+        peck,
+        by_depth: peck_by_depth.then_some(width),
         feed: op.linking.plunge_feed,
         retract_feed: op.linking.retract_feed,
     };
     // How deep each is drilled: a spot's depth, or past a hole through.
-    let spot = match how.spot {
+    let spot_depth = match spot {
         Some(s) => Some(
             tool.point_angle()
                 .and_then(|a| point_depth(s, a))
@@ -636,16 +637,17 @@ pub(super) fn drill_paths(
         ),
         None => None,
     };
-    let past = how
-        .break_through
-        .filter(|_| spot.is_none())
+    let past = break_through
+        .filter(|_| spot_depth.is_none())
         .map(|margin| break_through_depth(width, tool.point_angle(), margin));
     let (holes, broken): (Vec<Hole>, Vec<bool>) = holes
         .iter()
-        .map(|h| match (spot, past) {
+        .map(|h| match (spot_depth, past) {
+            // A spot is a dent at the top, opening nowhere.
             (Some(depth), _) => (
                 Hole {
                     bottom: h.top - depth,
+                    through: false,
                     ..*h
                 },
                 false,
@@ -662,7 +664,7 @@ pub(super) fn drill_paths(
         .unzip();
     let path = drill(&holes, &params).map_err(in_op(op))?;
     // A spot drill is not the size of the hole it spots.
-    for h in holes.iter().filter(|_| how.spot.is_none()) {
+    for h in holes.iter().filter(|_| spot.is_none()) {
         if (2.0 * h.radius - width).abs() > job.tolerance.max(0.01) {
             warnings.push(format!(
                 "the hole at ({:.3}, {:.3}) is {:.3} mm across but the tool is {:.3} mm",
@@ -693,9 +695,9 @@ pub(super) fn drill_paths(
     let report = DrillReport {
         holes,
         undrilled: Vec::new(),
-        peck: how.peck,
-        peck_by_depth: how.peck_by_depth,
-        dwell: how.dwell,
+        peck,
+        peck_by_depth,
+        dwell,
         feed: params.feed,
     };
     let count = report.holes.len() as u64;
@@ -803,8 +805,10 @@ pub(in crate::run) fn drill_holes(
 ///
 /// With the bottom, whether the hole opens there: whether a face the wall
 /// ends at is flat and looks down, out of the part, so that below it is no
-/// part but what the hole comes out into. A floor looks up and a drill point
-/// is no plane: a blind hole's do not open.
+/// part but what the hole comes out into; or is curved and widens out below
+/// round the hole's axis, a chamfer or a countersink on the far face, so that
+/// a drill is out of the wall there. A floor looks up and a drill point
+/// closes: a blind hole's do not open.
 ///
 /// `None` where the rim is not round, or no wall runs down from it: the top
 /// rim of a boss, say.
@@ -867,7 +871,21 @@ pub(in crate::run) fn hole_bottom(
     }
     let bottom = bottom?;
     // The faces at the last rim that are not the wall: a plane there is level,
-    // holding the rim's level circle, and opens the hole where it looks down.
+    // holding the rim's level circle, and opens the hole where it looks down;
+    // a curved face opens it where it widens out below, round the same axis,
+    // as a chamfer, a countersink or a round underneath does. A drill point
+    // or a ball's end closes to a point, and widens nowhere.
+    let widens = |face: &Face| {
+        face.edges.iter().any(|&e| {
+            e != at
+                && t.edge(e).and_then(|edge| edge.circle()).is_some_and(|c| {
+                    c.normal.cross(rim.normal).length() <= 1e-6
+                        && (c.center - rim.center).cross(rim.normal).length() <= tol
+                        && c.radius > rim.radius + tol
+                        && height(c.center) < bottom - tol
+                })
+        })
+    };
     let opens = t.edge(at).is_some_and(|e| {
         e.faces.iter().any(|&f| {
             !walls.contains(&f)
@@ -876,7 +894,7 @@ pub(in crate::run) fn hole_bottom(
                         let c = rim.center;
                         height(c + normal) < height(c) - 1e-9
                     }
-                    FaceKind::Curved => false,
+                    FaceKind::Curved => widens(face),
                 })
         })
     });

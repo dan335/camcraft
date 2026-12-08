@@ -160,6 +160,80 @@ fn pecks_back_out_between() {
     assert_eq!(once.len(), 3, "link, plunge, retract");
 }
 
+/// The depths each plunge of `path` goes down by, in order.
+fn plunged(path: &Toolpath) -> Vec<f64> {
+    let mut at = path.moves()[0].to;
+    let mut out = Vec::new();
+    for m in &path.moves()[1..] {
+        if m.role == MoveRole::Plunge && m.to.z < at.z {
+            out.push(at.z - m.to.z);
+        }
+        at = m.to;
+    }
+    out
+}
+
+/// A peck that divides the hole's depth exactly but not in binary, 0.6 into
+/// 6, 1.2 into 12 and 0.3 into 0.9, makes as many pecks as it says and no
+/// more: no cycle left over to cut a sliver of nothing, the whole hole fed
+/// again in air to reach it.
+#[test]
+fn pecks_that_divide_the_depth_make_no_more() {
+    for (depth, peck, count) in [(6.0, 0.6, 10), (12.0, 1.2, 10), (0.9, 0.3, 3)] {
+        let params = DrillParams {
+            peck: Some(peck),
+            by_depth: None,
+            feed: 200.0,
+            retract_feed: 1000.0,
+        };
+        let path = drill(&[deep(depth)], &params).unwrap();
+        let bottoms: Vec<f64> = path
+            .moves()
+            .windows(2)
+            .filter(|w| w[1].role == MoveRole::Retract)
+            .map(|w| w[0].to.z)
+            .collect();
+        assert_eq!(bottoms.len(), count, "{depth} at {peck}: {bottoms:?}");
+        assert_eq!(*bottoms.last().unwrap(), -depth);
+        // Each peck goes down a peck, the half millimetre over it fed back
+        // down besides; none is a sliver.
+        let pecks: Vec<f64> = bottoms
+            .iter()
+            .scan(0.0, |above, &z| {
+                let d = *above - z;
+                *above = z;
+                Some(d)
+            })
+            .collect();
+        assert!(
+            pecks.iter().all(|&d| (d - peck).abs() < 1e-9),
+            "{depth} at {peck}: {pecks:?}"
+        );
+        assert!(
+            plunged(&path).iter().all(|&d| d > 1e-6),
+            "{depth} at {peck}"
+        );
+    }
+}
+
+/// A hole of as many pecks as are allowed is drilled to its bottom and left
+/// at its R plane: never stopped short, the next hole's link starting inside
+/// it. One more peck is refused.
+#[test]
+fn the_most_pecks_reach_the_bottom() {
+    let params = DrillParams {
+        peck: Some(0.001),
+        by_depth: None,
+        feed: 200.0,
+        retract_feed: 1000.0,
+    };
+    let path = drill(&[deep(10.0)], &params).unwrap();
+    let lowest = path.moves().iter().map(|m| m.to.z).fold(f64::MAX, f64::min);
+    assert_eq!(lowest, -10.0);
+    assert_eq!(path.end().unwrap().z, RETRACT_GAP, "ends at the R plane");
+    assert!(drill(&[deep(10.002)], &params).is_err());
+}
+
 #[test]
 fn holes_are_drilled_nearest_first() {
     let at = |x: f64| Hole {

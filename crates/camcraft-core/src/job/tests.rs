@@ -958,7 +958,7 @@ fn heights_from_the_selection_need_picks() {
     assert!(matches!(j.validate(), Err(JobError::BadHeight { .. })));
     let op = &mut j.setups[0].operations[0];
     op.heights.clearance = Heights::default().clearance;
-    op.strategy = StrategySpec::drill(None, None);
+    op.strategy = crate::testing::drilling(None);
     assert!(op.cannot_measure_from_picks().is_some());
 
     let text = toml::to_string(&j).unwrap();
@@ -1045,12 +1045,12 @@ fn drills_drill_and_only_drill() {
     j.tools.insert("d".into(), drill);
     j.setups[0].operations[1].tool = Some("d".into());
     assert!(matches!(j.validate(), Err(JobError::WrongTool { .. })));
-    j.setups[0].operations[1].strategy = StrategySpec::drill(Some(2.0), None);
+    j.setups[0].operations[1].strategy = crate::testing::drilling(Some(2.0));
     j.validate().unwrap();
     j.setups[0].operations[1].tool = Some("finish-4-ball".into());
     assert!(matches!(j.validate(), Err(JobError::WrongTool { .. })));
     j.setups[0].operations[1].tool = Some("d".into());
-    j.setups[0].operations[1].strategy = StrategySpec::drill(Some(0.0), None);
+    j.setups[0].operations[1].strategy = crate::testing::drilling(Some(0.0));
     assert!(matches!(j.validate(), Err(JobError::BadValue { .. })));
 
     let text = toml::to_string(&j).unwrap();
@@ -1077,7 +1077,7 @@ fn stock_to_leave_is_what_the_strategy_uses() {
     assert_eq!(op.strategy.uses().stock_to_leave, Leave::Axial);
     assert_eq!(op.stock_to_leave().radial, 0.0);
     assert_eq!(op.stock_to_leave().axial, leave.axial);
-    op.strategy = StrategySpec::drill(None, None);
+    op.strategy = crate::testing::drilling(None);
     op.tool = Some("d".into());
     assert_eq!(op.stock_to_leave(), StockToLeave::default());
     assert_eq!(
@@ -1220,6 +1220,84 @@ fn roughing_leaves_stock_to_start_and_none_is_not_written() {
     assert_eq!(again, j);
 }
 
+/// Every strategy says how it keeps clear of a setup's fixtures, as decision
+/// 0080 has it: the clearings planned round them, each feature whole or not
+/// at all, a 2D chamfer's round a hole whole and the rest of its edges
+/// trimmed, and every other trimmed. The match names every strategy, so a new
+/// one is not built until it is given an answer here.
+#[test]
+fn every_strategy_says_how_it_keeps_clear_of_fixtures() {
+    use crate::job::KeepsClear;
+    let stated = |s: &StrategySpec| match s {
+        StrategySpec::Adaptive { .. }
+        | StrategySpec::PocketClearing { .. }
+        | StrategySpec::Contour { .. }
+        | StrategySpec::Ramp { .. }
+        | StrategySpec::Flat { .. }
+        | StrategySpec::Pocket { .. }
+        | StrategySpec::Adaptive2d { .. } => KeepsClear::Planned,
+        StrategySpec::Drill { .. }
+        | StrategySpec::Bore { .. }
+        | StrategySpec::Circular { .. }
+        | StrategySpec::Thread { .. }
+        | StrategySpec::Slot { .. }
+        | StrategySpec::Engrave { .. } => KeepsClear::Whole,
+        StrategySpec::Chamfer2d { .. } => KeepsClear::WholeRoundHoles,
+        StrategySpec::Profile { .. }
+        | StrategySpec::Face { .. }
+        | StrategySpec::Trace { .. }
+        | StrategySpec::Parallel { .. }
+        | StrategySpec::Scallop { .. }
+        | StrategySpec::Spiral3d { .. }
+        | StrategySpec::GrainFinish { .. }
+        | StrategySpec::Pencil { .. }
+        | StrategySpec::Project { .. }
+        | StrategySpec::Morph { .. }
+        | StrategySpec::Spiral { .. }
+        | StrategySpec::Radial { .. }
+        | StrategySpec::MorphedSpiral { .. } => KeepsClear::Trimmed,
+    };
+    let names = [
+        "parallel",
+        "scallop",
+        "3d-spiral",
+        crate::job::GRAIN_FINISH,
+        "contour",
+        "ramp",
+        "pencil",
+        "project",
+        "morph",
+        "flat",
+        "spiral",
+        "radial",
+        "morphed-spiral",
+        "pocket-clearing",
+        "adaptive",
+        "profile",
+        "pocket",
+        "face",
+        "drill",
+        "bore",
+        "circular",
+        "slot",
+        "trace",
+        "chamfer-2d",
+        "engrave",
+        "adaptive-2d",
+        "thread",
+    ];
+    for name in names {
+        let spec = StrategySpec::named(name).unwrap_or_else(|| panic!("{name}"));
+        assert_eq!(spec.uses().fixtures, stated(&spec), "{name}");
+    }
+    // Each way: trimmed, whole, or both.
+    assert!(KeepsClear::Trimmed.trims() && !KeepsClear::Trimmed.whole_features());
+    assert!(!KeepsClear::Whole.trims() && KeepsClear::Whole.whole_features());
+    assert!(!KeepsClear::Planned.trims() && !KeepsClear::Planned.whole_features());
+    let chamfer = KeepsClear::WholeRoundHoles;
+    assert!(chamfer.trims() && chamfer.whole_features());
+}
+
 /// What each strategy uses of the settings every operation has.
 #[test]
 fn each_strategy_says_what_it_uses() {
@@ -1250,7 +1328,7 @@ fn each_strategy_says_what_it_uses() {
     let adaptive = StrategySpec::named("adaptive").unwrap().uses();
     assert_eq!(adaptive.entries, [Entry::Helix, Entry::Plunge]);
     assert_eq!(profile.stock_to_leave, Leave::Both);
-    let drill = StrategySpec::drill(None, None).uses();
+    let drill = crate::testing::drilling(None).uses();
     assert_eq!(drill.stock_to_leave, Leave::None);
     assert!(!drill.stepover && !drill.tabs && !drill.stay_down && !drill.ramp);
 }
@@ -1747,7 +1825,7 @@ fn stepovers_default_from_the_tool() {
     };
     let clearing = default_stepover(&op, &tool(ToolKind::Flat, 6.35, 0.0), 0.05).unwrap();
     assert!((clearing - 3.81).abs() < 1e-12);
-    op.strategy = StrategySpec::drill(None, None);
+    op.strategy = crate::testing::drilling(None);
     assert_eq!(
         default_stepover(&op, &tool(ToolKind::Drill, 6.0, 0.0), 0.05),
         None
@@ -2015,7 +2093,7 @@ fn a_2d_operation_has_an_outline_and_a_3d_one_a_boundary() {
             padding_front: 0.0,
             padding_back: 0.0,
         },
-        StrategySpec::drill(None, None),
+        crate::testing::drilling(None),
     ];
     for s in strategies {
         let u = s.uses();
@@ -2084,7 +2162,7 @@ fn multiple_depths_are_shared_and_used_as_the_strategy_says() {
             },
             None,
         ),
-        (StrategySpec::drill(None, None), None),
+        (crate::testing::drilling(None), None),
     ] {
         assert_eq!(s.default_stepdown(), starts, "{}", s.name());
     }
@@ -3747,7 +3825,7 @@ fn settings_a_strategy_does_not_use_are_not_required() {
     finish.passes.stepover = 0.0;
     j.validate().unwrap();
     let finish = &mut j.setups[0].operations[1];
-    finish.strategy = StrategySpec::drill(None, None);
+    finish.strategy = crate::testing::drilling(None);
     finish.tool = Some("rough-6-flat".into());
     finish.passes.feed = 0.0;
     j.validate().unwrap();

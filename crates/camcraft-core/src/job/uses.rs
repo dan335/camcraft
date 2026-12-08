@@ -42,6 +42,9 @@ impl StrategySpec {
             tangent_arcs: false,
             feed_optimization: true,
             clears: false,
+            // Cut out where it would come within a clearance, unless it says
+            // otherwise: what it lays is laid where the part says.
+            fixtures: KeepsClear::Trimmed,
         };
         match *self {
             // Down the surface in one pass: it follows the part all the way
@@ -214,6 +217,7 @@ impl StrategySpec {
                 surfaces: true,
                 // Passes a stepover apart off each wall, the last at it.
                 finishing: true,
+                fixtures: KeepsClear::Planned,
                 ..cuts_loops
             },
             // Contour's rings, gone down wall by wall: no stepover, its
@@ -234,6 +238,7 @@ impl StrategySpec {
                 // Contour's rings, and the way down a wall cut out where it
                 // touches only faces avoided, as a contour's rings are.
                 surfaces: true,
+                fixtures: KeepsClear::Planned,
                 ..cuts_loops
             },
             // Each flat at its own height, once: rings in from its edges, in
@@ -249,6 +254,7 @@ impl StrategySpec {
                 // Only the flats it machines, each raised by its group's
                 // axial offset, kept clear of the faces it avoids.
                 surfaces: true,
+                fixtures: KeepsClear::Planned,
                 ..cuts_loops
             },
             // Slice by slice is what it is. Its order is its own, each level's
@@ -263,6 +269,7 @@ impl StrategySpec {
                 depths: Depths::Required,
                 entries: &[Entry::Helix, Entry::Ramp, Entry::Plunge],
                 helix: HelixSize::Flat,
+                fixtures: KeepsClear::Planned,
                 ..cuts_loops
             },
             // Its stepover is its optimal load. It goes down a helix, or
@@ -289,6 +296,7 @@ impl StrategySpec {
                 // a corner of its never loads the tool more than its walls,
                 // so slowing there would only lose time.
                 feed_optimization: false,
+                fixtures: KeepsClear::Planned,
                 ..cuts_loops
             },
             // A 2D operation's order is its own: what is inside before what frees
@@ -301,6 +309,7 @@ impl StrategySpec {
                 entries: &[Entry::Helix, Entry::Ramp, Entry::Plunge],
                 // Its helix is sized as the 3D strategies' are.
                 helix: HelixSize::Flat,
+                fixtures: KeepsClear::Planned,
                 ..cuts_loops
             },
             StrategySpec::Profile { side, .. } => Uses {
@@ -372,6 +381,8 @@ impl StrategySpec {
                 tangent_arcs: false,
                 feed_optimization: false,
                 clears: false,
+                // A hole whole or not at all.
+                fixtures: KeepsClear::Whole,
             },
             // Its picks are round walls, each hole or boss cut round its own
             // circle from its own top to its own bottom: no area, no levels,
@@ -395,6 +406,7 @@ impl StrategySpec {
                 // same circle.
                 smoothing: false,
                 feed_optimization: false,
+                fixtures: KeepsClear::Whole,
                 ..cuts_loops
             },
             // As a bore, but level by level: every pass at every level comes
@@ -413,6 +425,7 @@ impl StrategySpec {
                 bottom: Some(HeightRef::ModelBottom),
                 smoothing: false,
                 feed_optimization: false,
+                fixtures: KeepsClear::Whole,
                 ..cuts_loops
             },
             // Its picks are round walls, as a bore's, each hole threaded from
@@ -435,6 +448,7 @@ impl StrategySpec {
                 bottom: Some(HeightRef::ModelBottom),
                 smoothing: false,
                 feed_optimization: false,
+                fixtures: KeepsClear::Whole,
                 ..cuts_loops
             },
             // Its picks are the edges round each slot's floor, each slot cut
@@ -451,6 +465,7 @@ impl StrategySpec {
                 reach: Reach::Tools(2),
                 top: Some(HeightRef::StockTop),
                 bottom: Some(HeightRef::Selection),
+                fixtures: KeepsClear::Whole,
                 ..cuts_loops
             },
             // Its picks are edges, open or closed, each followed at its own
@@ -495,6 +510,7 @@ impl StrategySpec {
                 ramp: false,
                 top: None,
                 bottom: None,
+                fixtures: KeepsClear::WholeRoundHoles,
                 ..cuts_loops
             },
             // Its picks are the shapes it engraves, by the edges round each or
@@ -515,6 +531,7 @@ impl StrategySpec {
                 top: None,
                 bottom: None,
                 feed_optimization: false,
+                fixtures: KeepsClear::Whole,
                 ..cuts_loops
             },
             // A 2D pocket's areas and levels, each level cleared as adaptive
@@ -535,6 +552,7 @@ impl StrategySpec {
                 entries: &[Entry::Helix, Entry::Plunge],
                 // It holds the load round its corners, as adaptive does.
                 feed_optimization: false,
+                fixtures: KeepsClear::Planned,
                 ..cuts_loops
             },
         }
@@ -677,6 +695,41 @@ pub struct Uses {
     ///
     /// [decision 0054]: ../../../../docs/decisions/0054-the-chip-a-tooth-takes.md
     pub clears: bool,
+    /// How it keeps the tool clear of a setup's fixtures.
+    pub fixtures: KeepsClear,
+}
+
+/// How a strategy keeps the tool clear of a setup's fixtures
+/// ([decision 0080], "Stage 5, as built"). Whichever way, the check of a
+/// program (CC117) holds every move to every clearance.
+///
+/// [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeepsClear {
+    /// It plans its levels round them, as it plans round the part.
+    Planned,
+    /// What of its laid passes would come within a clearance is cut out.
+    Trimmed,
+    /// Each feature it cuts, a hole, a round wall, a slot or a shape
+    /// engraved, is cut whole or, where a fixture is in the way of it, not
+    /// at all.
+    Whole,
+    /// A feature round a hole whole or not at all, and the rest trimmed: a
+    /// 2D chamfer's edges.
+    WholeRoundHoles,
+}
+
+impl KeepsClear {
+    /// Whether what of its laid passes would come within a clearance is cut
+    /// out.
+    pub fn trims(self) -> bool {
+        matches!(self, KeepsClear::Trimmed | KeepsClear::WholeRoundHoles)
+    }
+
+    /// Whether a feature it cuts is cut whole or not at all.
+    pub fn whole_features(self) -> bool {
+        matches!(self, KeepsClear::Whole | KeepsClear::WholeRoundHoles)
+    }
 }
 
 /// How a strategy's passes are linked, where the linker links them.

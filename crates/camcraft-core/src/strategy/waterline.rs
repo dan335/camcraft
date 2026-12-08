@@ -249,8 +249,6 @@ pub fn finished_waterline(
         .map(|angle| (angle, 0.5 * seat.tool().max_radius()));
     let both_ways = params.direction == CutDirection::BothWays;
     let runs = |passes: Vec<(usize, Run)>| passes.into_iter().map(|(_, run)| run).collect();
-    // One level's passes, off the walls and then at them: those at the
-    // walls at the finishing feed, and each twice, where asked.
     // One level's passes. With finishing passes, each wall's are cut
     // together, the nearest wall's first: those off it, the outermost first,
     // then the one at it at the finishing feed, and twice where asked; so the
@@ -264,17 +262,14 @@ pub fn finished_waterline(
         };
         let walls = groups.pop().unwrap_or_default();
         let mut bundles = by_wall(groups, walls);
-        loop {
-            let at = emit.at;
-            let Some((off, wall)) = take_nearest(&mut bundles, |(off, wall)| {
-                let first = off.iter().flatten().next().or(wall.as_ref());
-                match (at, first) {
-                    (Some(a), Some(run)) => start_distance(run, a, both_ways),
-                    _ => 0.0,
-                }
-            }) else {
-                return Ok(());
-            };
+        // A wall's bundle taken each time round, until there are none.
+        while let Some((off, wall)) = take_nearest(&mut bundles, |(off, wall)| {
+            let first = off.iter().flatten().next().or(wall.as_ref());
+            match (emit.at, first) {
+                (Some(a), Some(run)) => start_distance(run, a, both_ways),
+                _ => 0.0,
+            }
+        }) {
             for passes in off {
                 emit.nearest_first(passes, both_ways)?;
             }
@@ -287,6 +282,7 @@ pub fn finished_waterline(
                 emit.feed = params.feed;
             }
         }
+        Ok(())
     };
     // Each ring round the part at its level. Every ring has the part on its
     // left as laid, and is turned to cut against that where asked, so the part

@@ -106,7 +106,8 @@ fn mesh_of(
             let copies = bodies
                 .get(model)
                 .ok_or_else(|| PrepareError::NotLoaded(model.clone()))?;
-            if copies.body.mesh().vertices().is_empty() {
+            // No triangles is nothing to keep clear of, whatever its corners.
+            if copies.body.mesh().is_empty() {
                 return Err(PrepareError::EmptyModel(model.clone()));
             }
             let laid: Vec<TriMesh> = copies
@@ -207,8 +208,15 @@ fn pieces(mesh: &TriMesh) -> Vec<Vec<DVec3>> {
 
 /// The root of corner `i`'s piece in `parent`, each corner on the way
 /// pointed past the next, so the way stays short.
+///
+/// A corner's parent is never after it ([`pieces`] joins a piece to the
+/// lowest root), so each step goes to an earlier corner and the way is no
+/// more than `i` steps. Were that bound ever reached, the corner reached is
+/// given as the root: at worst a piece drawn as two, the outlines being a
+/// drawing.
 fn root(parent: &mut [usize], mut i: usize) -> usize {
-    loop {
+    let most = i;
+    for _ in 0..=most {
         let Some(&up) = parent.get(i) else {
             return i;
         };
@@ -221,6 +229,7 @@ fn root(parent: &mut [usize], mut i: usize) -> usize {
         }
         i = further;
     }
+    i
 }
 
 /// How far round a corner each straight piece of a grown outline turns, in

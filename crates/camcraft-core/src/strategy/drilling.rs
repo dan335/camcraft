@@ -137,6 +137,20 @@ pub enum Back {
 }
 
 impl DrillParams {
+    /// Whether every figure it gives is usable: finite and more than
+    /// nothing.
+    fn check(&self) -> Result<(), StrategyError> {
+        check("feed", self.feed)?;
+        check("retract feed", self.retract_feed)?;
+        if let Some(p) = self.peck {
+            check("peck", p)?;
+        }
+        if let Some(d) = self.by_depth {
+            check("tool diameter", d)?;
+        }
+        Ok(())
+    }
+
     /// How `hole` is pecked.
     pub fn pecks(&self, hole: &Hole) -> Pecks {
         let Some(d) = self.by_depth else {
@@ -186,6 +200,18 @@ pub enum HoleError {
     },
 }
 
+/// One hole's axis as its picked rims gather on it ([`holes`]).
+struct Axis {
+    /// Where it is.
+    at: DVec2,
+    /// The heights of its rims.
+    heights: Vec<f64>,
+    /// The widest of their radii.
+    radius: f64,
+    /// How far down each rim of it alone goes, and whether it opens there.
+    downs: Vec<(f64, bool)>,
+}
+
 /// The holes picked rims make, in the order first picked: one per axis, from its
 /// highest rim to its lowest, or, when the rims picked of it are all at one
 /// height, as both edges of a counterbore's floor are, to the lowest `bottom`
@@ -206,10 +232,7 @@ pub fn holes(
     if chains.is_empty() {
         return Err(HoleError::NothingPicked);
     }
-    // Each axis, with the heights of its rims, the widest radius, and the lowest
-    // a rim of it alone goes down to, and whether it opens there.
-    #[allow(clippy::type_complexity)]
-    let mut axes: Vec<(DVec2, Vec<f64>, f64, Vec<(f64, bool)>)> = Vec::new();
+    let mut axes: Vec<Axis> = Vec::new();
     for chain in chains {
         let Some((centre, radius)) = circle(chain) else {
             return Err(HoleError::NotRound {
@@ -229,44 +252,56 @@ pub fn holes(
         }
         let at = centre.truncate();
         let down = bottom(chain);
-        match axes.iter_mut().find(|(a, _, _, _)| a.distance(at) <= tol) {
-            Some((_, zs, r, downs)) => {
-                zs.push(centre.z);
-                *r = r.max(radius);
-                downs.push(down);
+        match axes.iter_mut().find(|a| a.at.distance(at) <= tol) {
+            Some(axis) => {
+                axis.heights.push(centre.z);
+                axis.radius = axis.radius.max(radius);
+                axis.downs.push(down);
             }
-            None => axes.push((at, vec![centre.z], radius, vec![down])),
+            None => axes.push(Axis {
+                at,
+                heights: vec![centre.z],
+                radius,
+                downs: vec![down],
+            }),
         }
     }
     let near = tol.max(1e-6);
     axes.into_iter()
-        .map(|(at, zs, radius, downs)| {
-            let top = zs.iter().copied().fold(f64::MIN, f64::max);
-            let low = zs.iter().copied().fold(f64::MAX, f64::min);
-            let (bottom, through) = if top - low > near {
-                let opens = downs
-                    .iter()
-                    .any(|&(z, opens)| opens && (z - low).abs() <= near);
-                (low, opens)
-            } else {
-                // The lowest a rim alone goes, the first where two agree.
-                downs
-                    .iter()
-                    .copied()
-                    .reduce(|a, b| if b.0 < a.0 { b } else { a })
-                    .unwrap_or((low, false))
-            };
-            if bottom >= top {
-                return Err(HoleError::NoDepth { x: at.x, y: at.y });
-            }
-            Ok(Hole {
-                at,
-                top,
-                bottom,
-                radius,
-                through,
-            })
-        })
+        .map(
+            |Axis {
+                 at,
+                 heights: zs,
+                 radius,
+                 downs,
+             }| {
+                let top = zs.iter().copied().fold(f64::MIN, f64::max);
+                let low = zs.iter().copied().fold(f64::MAX, f64::min);
+                let (bottom, through) = if top - low > near {
+                    let opens = downs
+                        .iter()
+                        .any(|&(z, opens)| opens && (z - low).abs() <= near);
+                    (low, opens)
+                } else {
+                    // The lowest a rim alone goes, the first where two agree.
+                    downs
+                        .iter()
+                        .copied()
+                        .reduce(|a, b| if b.0 < a.0 { b } else { a })
+                        .unwrap_or((low, false))
+                };
+                if bottom >= top {
+                    return Err(HoleError::NoDepth { x: at.x, y: at.y });
+                }
+                Ok(Hole {
+                    at,
+                    top,
+                    bottom,
+                    radius,
+                    through,
+                })
+            },
+        )
         .collect()
 }
 
@@ -326,18 +361,10 @@ pub fn hole_facts(i: usize) -> Facts {
 /// A plunge down each hole, in order, each a pass the linker joins, told
 /// which hole it is ([`hole_facts`]).
 pub fn drill(holes: &[Hole], params: &DrillParams) -> Result<Toolpath, StrategyError> {
-    for (name, v) in [("feed", params.feed), ("retract feed", params.retract_feed)] {
-        check(name, v)?;
-    }
-    if let Some(p) = params.peck {
-        check("peck", p)?;
-    }
-    if let Some(d) = params.by_depth {
-        check("tool diameter", d)?;
-    }
+    params.check()?;
     let mut path = Toolpath::new();
     for (i, h) in holes.iter().enumerate() {
-        drill_hole(&mut path, i, h, params.pecks(h), params)?;
+        pass_down(&mut path, i, h, params.pecks(h), params)?;
     }
     Ok(path)
 }
@@ -352,9 +379,18 @@ pub fn drill_hole(
     pecks: Pecks,
     params: &DrillParams,
 ) -> Result<(), StrategyError> {
-    for (name, v) in [("feed", params.feed), ("retract feed", params.retract_feed)] {
-        check(name, v)?;
-    }
+    params.check()?;
+    pass_down(path, i, h, pecks, params)
+}
+
+/// [`drill_hole`], `params` already checked.
+fn pass_down(
+    path: &mut Toolpath,
+    i: usize,
+    h: &Hole,
+    pecks: Pecks,
+    params: &DrillParams,
+) -> Result<(), StrategyError> {
     let (x, y) = (h.at.x, h.at.y);
     let r = h.retract();
     let (step, back) = match pecks {
@@ -362,26 +398,20 @@ pub fn drill_hole(
         Pecks::BreakChip(p) => (Some(p), None),
         Pecks::Out(p, back) => (Some(p), Some(back)),
     };
-    if let Some(p) = step {
-        check("peck", p)?;
-    }
-    // As many pecks as the hole needs, and no more than so many.
-    let count = step.map_or(1.0, |p| (h.depth() / p).ceil());
-    if count.is_nan() || count > f64::from(MOST_PECKS) {
-        return Err(StrategyError::BadParameter {
-            name: "peck",
-            value: step.unwrap_or(f64::NAN),
-        });
-    }
+    let count = match step {
+        Some(p) => pecks_down(h.depth(), p)?,
+        None => 1,
+    };
     path.link_to(dvec3(x, y, r), params.feed, hole_facts(i))?;
-    let mut depth = h.top;
-    for _ in 0..MOST_PECKS {
-        depth = match step {
-            Some(p) => (depth - p).max(h.bottom),
-            None => h.bottom,
+    // Each peck's depth from its number, so nothing drifts: the `k`-th a
+    // whole `k` pecks down, the last to the bottom.
+    for k in 1..=count {
+        let depth = match step {
+            Some(p) if k < count => h.top - f64::from(k) * p,
+            _ => h.bottom,
         };
         path.feed_to(dvec3(x, y, depth), MoveRole::Plunge, params.feed)?;
-        if depth <= h.bottom {
+        if k == count {
             path.feed_to(dvec3(x, y, r), MoveRole::Retract, params.retract_feed)?;
             break;
         }
@@ -408,6 +438,39 @@ pub fn drill_hole(
         }
     }
     Ok(())
+}
+
+/// How far short of a whole peck the last may come and be no peck of its
+/// own, in millimetres: a nanometre, the drift of dividing a depth by a peck
+/// that divides it but is not exact in binary (0.6 into 6).
+const SLIVER: f64 = 1e-9;
+
+/// How many pecks `peck` deep, more than nothing, a hole `depth` deep
+/// takes: a whole peck each but the last, which goes to the bottom, a
+/// remainder under [`SLIVER`] folded into the peck before it. No more than
+/// [`MOST_PECKS`].
+fn pecks_down(depth: f64, peck: f64) -> Result<u32, StrategyError> {
+    check("peck", peck)?;
+    let refused = StrategyError::BadParameter {
+        name: "peck",
+        value: peck,
+    };
+    let whole = (depth / peck).ceil();
+    if whole.is_nan() {
+        return Err(refused);
+    }
+    // At least one; past the most, as many as a `u32` holds, refused below.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let count = whole.max(1.0) as u32;
+    let count = if count > 1 && depth - f64::from(count - 1) * peck <= SLIVER {
+        count - 1
+    } else {
+        count
+    };
+    if count > MOST_PECKS {
+        return Err(refused);
+    }
+    Ok(count)
 }
 
 /// The height at which a point `angle` degrees across, its tip at the

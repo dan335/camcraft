@@ -43,7 +43,7 @@ use glam::{DVec2, DVec3, dvec3};
 use crate::job::{Operation, Picks, ProfileSide, StrategySpec};
 use crate::path::toolpath::{Arc, Facts, Hand, Lay, MoveRole, Toolpath};
 use crate::strategy::nesting::{distance, nearest, take_nearest};
-use crate::strategy::{StrategyError, at_least_zero, check, innermost};
+use crate::strategy::{StrategyError, at_least_zero, check, innermost, overlapping};
 
 /// One connected piece of where the tool's centre goes, and the levels it is cut
 /// between.
@@ -1273,16 +1273,6 @@ fn middle(inner: &Region, params: &PlanarParams) -> Option<(Region, f64)> {
         return None;
     }
     innermost(inner, (0.0, params.stepover), params.arc, 0.0)
-}
-
-/// Whether two regions' bounds overlap: a quick test before an exact one.
-fn overlapping(a: Option<Bounds>, b: Option<Bounds>) -> bool {
-    match (a, b) {
-        (Some((alo, ahi)), Some((blo, bhi))) => {
-            alo.x <= bhi.x && blo.x <= ahi.x && alo.y <= bhi.y && blo.y <= ahi.y
-        }
-        _ => false,
-    }
 }
 
 /// A ring as its region winds it, or the other way round.

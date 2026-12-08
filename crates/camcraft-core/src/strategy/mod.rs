@@ -156,6 +156,18 @@ pub(crate) fn with_edge(area: &Region, tolerance: f64) -> Region {
     area.offset(tolerance, 0.1 * tolerance)
 }
 
+/// Whether `a` and `b` overlap, or touch, where both are some: the bounds,
+/// least and most corner, of two regions ([`Region::bounds`]), a quick test
+/// before an exact one.
+pub(crate) fn overlapping(a: Option<(DVec2, DVec2)>, b: Option<(DVec2, DVec2)>) -> bool {
+    match (a, b) {
+        (Some((alo, ahi)), Some((blo, bhi))) => {
+            alo.x <= bhi.x && blo.x <= ahi.x && alo.y <= bhi.y && blo.y <= ahi.y
+        }
+        _ => false,
+    }
+}
+
 /// `value`, for the parameter called `name`, if it is usable: finite and greater
 /// than zero.
 pub(crate) fn check(name: &'static str, value: f64) -> Result<(), StrategyError> {

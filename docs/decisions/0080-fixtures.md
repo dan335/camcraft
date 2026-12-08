@@ -495,8 +495,10 @@ has a fixture no program moves.
   now over stretches, `cut_out_by`), whose programs do not move: each piece
   left is open, starts with a link the linker plans, and the ring a fixture
   cuts once is one piece. It runs in `run/operation.rs` after the strategy
-  and the faces avoided, before the linker; `trims(op)` says which
-  operations. A path no fixture reaches is given back as it was.
+  and the faces avoided, before the linker; the strategy's
+  `Uses::fixtures` says which operations (`KeepsClear`, beside the other
+  facts of each strategy since 2026-12-07). A path no fixture reaches is
+  given back as it was.
 - **The pieces of a pass go on beside a fixture.** Kept in the pass's
   order, the pieces a fixture cuts a facing's back-and-forth rows into
   alternate sides of it: each ends at the fixture, and the next starts on

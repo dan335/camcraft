@@ -446,6 +446,17 @@ impl Flats {
 /// has, and what the strategy reported.
 type Paths = (Toolpath, u64, StrategyDetail);
 
+/// How far apart, in the cutter's radii, a move not clear of the setup's
+/// fixtures all the way is looked at where its passes are trimmed clear of
+/// them ([`clear_of_fixtures`]): half the radius.
+const FIXTURE_STEP: f64 = 0.5;
+
+/// How near, in the cutter's radii, a piece of a pass trimmed clear of the
+/// fixtures must start to where the last ended to go next
+/// ([`clear_of_fixtures`]): the tool's width, which a link at the level is
+/// let cut as a pass does.
+const FIXTURE_REACH: f64 = 2.0;
+
 /// What an operation is cut to, found before its strategy runs.
 pub(super) enum Target {
     /// The machining boundary its tool's centre is kept to, if any.
@@ -591,6 +602,7 @@ pub(super) fn plan_operation(
 ) -> Result<Planned, RunError> {
     let op = work.op;
     let ctx = work.heights;
+    let uses = op.strategy.uses();
     let mut warnings = Vec::new();
 
     // What the setup's fixtures leave of it: a feature none of whose
@@ -598,7 +610,7 @@ pub(super) fn plan_operation(
     let fixtures_held = work.fixtures_held()?;
     let reached;
     let (target, mut left) = match fixtures_held.as_ref() {
-        Some(held) if skips_features(op) => {
+        Some(held) if uses.fixtures.whole_features() => {
             let (t, left) = reached_features(work, target, stock, held)?;
             reached = t;
             (&reached, left)
@@ -611,7 +623,6 @@ pub(super) fn plan_operation(
     // given: what goes past either is trimmed away, and what
     // is left is passes for the linker to join. Without them, all of it.
     // A trace has no Top or Bottom: it follows its curves where they are.
-    let uses = op.strategy.uses();
     let (raw, passes) = if uses.links == Links::OverPart
         && ((op.heights.top.is_some() && uses.top.is_some())
             || (op.heights.bottom.is_some() && uses.bottom.is_some()))
@@ -650,12 +661,9 @@ pub(super) fn plan_operation(
     // is passes for the linker to join over them (decision 0080). The
     // clearings went round them already, and a feature is cut whole or not.
     let (raw, passes) = match fixtures_held.as_ref() {
-        Some(held) if trims(op) => {
-            let step = 0.5 * work.tool.cutter_radius();
-            // A piece starting within the tool's width of where the last
-            // ended, which a link at the level is let cut as a pass does,
-            // goes next.
-            let reach = 2.0 * work.tool.cutter_radius();
+        Some(held) if uses.fixtures.trims() => {
+            let step = FIXTURE_STEP * work.tool.cutter_radius();
+            let reach = FIXTURE_REACH * work.tool.cutter_radius();
             let (kept, report, lengths) =
                 clear_of_fixtures(&raw, held, (step, reach), work.job.tolerance)
                     .map_err(in_op(op))?;
@@ -681,7 +689,6 @@ pub(super) fn plan_operation(
     // part, a pocket's middle before its walls.
     // One that keeps its own order, and cuts both ways, still takes each
     // piece from its nearer end, as cut pieces go back and forth.
-    let uses = op.strategy.uses();
     let (ordered, order) = if op.linking.reorder && uses.reorder {
         let by_level = uses.depths != Depths::None;
         order_passes(&raw, op.reverses(), by_level).map_err(in_op(op))?
@@ -696,7 +703,7 @@ pub(super) fn plan_operation(
     // so it plans round the tabs left standing. Only a strategy that cuts loops
     // has them.
     let ordered = match op.passes.tabs {
-        Some(tabs) if op.strategy.uses().tabs => {
+        Some(tabs) if uses.tabs => {
             let params = TabParams {
                 tabs,
                 tool_radius: work.tool.cutter_radius(),
@@ -723,7 +730,7 @@ pub(super) fn plan_operation(
     // tangentially has them fitted so.
     let (ordered, smoothing) = match op.smoothing(work.job.tolerance) {
         Some(tolerance) => {
-            let fit = if op.strategy.uses().tangent_arcs {
+            let fit = if uses.tangent_arcs {
                 fit_tangent_arcs
             } else {
                 fit_arcs
@@ -762,65 +769,6 @@ pub(super) fn plan_operation(
         corners,
         fixtures: left,
     })
-}
-
-/// Whether `op`'s strategy keeps clear of a setup's fixtures by cutting out
-/// what of its laid passes would come within a clearance ([decision 0080],
-/// "Stage 5, as built"): every one that neither plans its levels round them
-/// nor cuts each feature whole or not at all.
-///
-/// [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
-fn trims(op: &Operation) -> bool {
-    match op.strategy {
-        // Planned round them, level by level.
-        StrategySpec::Adaptive { .. }
-        | StrategySpec::PocketClearing { .. }
-        | StrategySpec::Contour { .. }
-        | StrategySpec::Ramp { .. }
-        | StrategySpec::Flat { .. }
-        | StrategySpec::Pocket { .. }
-        | StrategySpec::Adaptive2d { .. }
-        // A feature whole or not at all.
-        | StrategySpec::Drill { .. }
-        | StrategySpec::Bore { .. }
-        | StrategySpec::Circular { .. }
-        | StrategySpec::Thread { .. }
-        | StrategySpec::Slot { .. }
-        | StrategySpec::Engrave { .. } => false,
-        // A chamfer round a hole is cut whole or not; the rest of its
-        // edges are trimmed.
-        StrategySpec::Chamfer2d { .. }
-        | StrategySpec::Profile { .. }
-        | StrategySpec::Face { .. }
-        | StrategySpec::Trace { .. }
-        | StrategySpec::Parallel { .. }
-        | StrategySpec::Scallop { .. }
-        | StrategySpec::Spiral3d { .. }
-        | StrategySpec::GrainFinish { .. }
-        | StrategySpec::Pencil { .. }
-        | StrategySpec::Project { .. }
-        | StrategySpec::Morph { .. }
-        | StrategySpec::Spiral { .. }
-        | StrategySpec::Radial { .. }
-        | StrategySpec::MorphedSpiral { .. } => true,
-    }
-}
-
-/// Whether `op`'s strategy cuts features a fixture may keep it from cutting
-/// whole, each then not cut at all: a hole drilled, a round wall bored,
-/// circled or threaded, a slot, a shape engraved, and a chamfer round a
-/// hole ([`reached_features`]).
-fn skips_features(op: &Operation) -> bool {
-    matches!(
-        op.strategy,
-        StrategySpec::Drill { .. }
-            | StrategySpec::Bore { .. }
-            | StrategySpec::Circular { .. }
-            | StrategySpec::Thread { .. }
-            | StrategySpec::Slot { .. }
-            | StrategySpec::Engrave { .. }
-            | StrategySpec::Chamfer2d { .. }
-    )
 }
 
 /// `target`, less each feature whose own passes, worked out alone, would
@@ -1140,24 +1088,7 @@ fn strategy_paths(
             ),
             warnings,
         )?,
-        StrategySpec::Drill {
-            peck,
-            dwell,
-            peck_by_depth,
-            break_through,
-            spot,
-        } => drill_paths(
-            work,
-            clearing::Drilling {
-                peck,
-                dwell,
-                peck_by_depth,
-                break_through,
-                spot,
-            },
-            holes,
-            warnings,
-        )?,
+        StrategySpec::Drill { .. } => drill_paths(work, holes, warnings)?,
         StrategySpec::Bore {
             use_ramp_angle,
             ramp_angle,

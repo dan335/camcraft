@@ -4,9 +4,8 @@
 //!
 //! The kind alone is enough for the chip reading: it chooses the window of
 //! chips a bit wants ([`crate::load::Window`]). A species, or a density
-//! typed in, gives the density the force and power of a cut follow
-//! ([`crate::load::cutting_figure`]); a grain direction lets a run flag walls
-//! cut against the grain. A metal takes none of those, and a steel may say
+//! typed in, gives its density; a grain direction lets a run flag walls cut
+//! against the grain. A metal takes none of those, and a steel may say
 //! its grade, which picks its figures ([`crate::load::metal`]). Nothing here
 //! changes a path or a program.
 //!
@@ -62,7 +61,7 @@ impl Material {
     /// Its grade as it is taken: the one it gives, or for a steel that gives
     /// none, mild; none for a kind that has no grades.
     pub fn grade_taken(&self) -> Option<Grade> {
-        self.grade.or_else(|| self.kind.unsaid_grade())
+        self.kind.grade_taken(self.grade)
     }
 
     /// Its name, as a person says it: the kind, or for a steel its grade's
@@ -206,10 +205,11 @@ impl MaterialKind {
         Grade::ALL.into_iter().filter(move |g| g.kind() == self)
     }
 
-    /// The grade a stock of this kind that does not say is taken to be: mild
-    /// for a steel, none for a kind that has no grades.
-    pub fn unsaid_grade(self) -> Option<Grade> {
-        (self == MaterialKind::Steel).then_some(Grade::Mild)
+    /// The grade a stock of this kind that says `given` is taken to be: the
+    /// one given, or where it gives none, mild for a steel and none for a
+    /// kind that has no grades.
+    pub fn grade_taken(self, given: Option<Grade>) -> Option<Grade> {
+        given.or_else(|| (self == MaterialKind::Steel).then_some(Grade::Mild))
     }
 }
 

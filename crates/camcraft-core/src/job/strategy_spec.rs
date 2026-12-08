@@ -770,18 +770,6 @@ pub const GRAIN_SPLIT: f64 = 22.5;
 pub const UNTESTED: &str = "(untested)";
 
 impl StrategySpec {
-    /// Drilling pecking by `peck` and pausing by `dwell`, the rest as a job
-    /// file that gives none has it.
-    pub const fn drill(peck: Option<f64>, dwell: Option<f64>) -> Self {
-        StrategySpec::Drill {
-            peck,
-            dwell,
-            peck_by_depth: false,
-            break_through: None,
-            spot: None,
-        }
-    }
-
     /// Whether it has been reviewed ([`REVIEWED`]); one that has not is
     /// untested ([`UNTESTED`]).
     pub fn reviewed(&self) -> bool {
@@ -1086,22 +1074,14 @@ impl StrategySpec {
             roughing,
             pocket,
         } = stand_in;
-        let roughing_stepdown =
-            format!("Math.min(tool_fluteLength * 0.75; tool_diameter * {roughing})");
-        let pocket_stepdown =
-            format!("Math.min(tool_fluteLength * 0.75; tool_diameter * {pocket})");
-        // Where no preset says how deep a full-width cut may go, the stock's
-        // material's: hardwood's quarter of the tool in wood, as the System
-        // library's presets have it, and the material the chip reading takes
-        // a stock that does not say to be.
-        let full_width_load = format!(
-            "Math.min(tool_diameter * tool_diameter * {full_width} / maximumStepdown; \
-             tool_diameter * 0.4)"
-        );
+        // Each stand-in written only for the strategies that read it.
+        let stepdown =
+            |share: f64| format!("Math.min(tool_fluteLength * 0.75; tool_diameter * {share})");
         // A new bore's and circular's.
         const ROUND_STEPOVER: &str = "tool_diameter * 0.5";
         const ROUND_LEAD: &str = "tool_diameter * 0.05";
-        let mut own: Vec<(&'static str, &str)> = match self {
+        let plain = |setting: &'static str, text: &str| (setting, text.to_string());
+        let mut own: Vec<(&'static str, String)> = match self {
             // A scallop pass is parallel's cusp, kept on a slope too; a
             // morph's Maximum Stepover is the same expression.
             StrategySpec::Parallel { .. }
@@ -1111,52 +1091,62 @@ impl StrategySpec {
             | StrategySpec::Morph { .. }
             | StrategySpec::Spiral { .. }
             | StrategySpec::Radial { .. }
-            | StrategySpec::MorphedSpiral { .. } => vec![("passes.stepover", CUSP)],
+            | StrategySpec::MorphedSpiral { .. } => vec![plain("passes.stepover", CUSP)],
             // A pencil's, between the passes beside its lines.
-            StrategySpec::Pencil { .. } => vec![("passes.stepover", "tool_diameter * 0.5")],
+            StrategySpec::Pencil { .. } => vec![plain("passes.stepover", "tool_diameter * 0.5")],
             StrategySpec::PocketClearing { .. } | StrategySpec::Pocket { .. } => vec![
-                ("passes.stepover", "tool_diameter * 0.6"),
-                ("passes.stepdown", &pocket_stepdown),
+                plain("passes.stepover", "tool_diameter * 0.6"),
+                ("passes.stepdown", stepdown(pocket)),
             ],
-            StrategySpec::Flat { .. } => vec![("passes.stepover", "tool_diameter * 0.3")],
+            StrategySpec::Flat { .. } => vec![plain("passes.stepover", "tool_diameter * 0.3")],
             StrategySpec::Adaptive { .. } | StrategySpec::Adaptive2d { .. } => vec![
                 (
                     "passes.stepover",
                     if matches!(self, StrategySpec::Adaptive { .. }) {
-                        &full_width_load
+                        // Where no preset says how deep a full-width cut may
+                        // go, the stock's material's: hardwood's quarter of
+                        // the tool in wood, as the System library's presets
+                        // have it, and the material the chip reading takes a
+                        // stock that does not say to be.
+                        format!(
+                            "Math.min(tool_diameter * tool_diameter * {full_width} / \
+                             maximumStepdown; tool_diameter * 0.4)"
+                        )
                     } else {
-                        "tool_diameter * 0.4"
+                        "tool_diameter * 0.4".to_string()
                     },
                 ),
-                ("passes.stepdown", &roughing_stepdown),
-                ("min_cutting_radius", "tool_diameter * 0.1"),
-                (
+                ("passes.stepdown", stepdown(roughing)),
+                plain("min_cutting_radius", "tool_diameter * 0.1"),
+                plain(
                     "stay_down_clearance",
                     "Math.max(Math.min(tool_diameter * 0.1; 15mm); 2mm)",
                 ),
             ],
-            StrategySpec::Chamfer2d { .. } => vec![("clearance", "tool_diameter * 0.1")],
+            StrategySpec::Chamfer2d { .. } => vec![plain("clearance", "tool_diameter * 0.1")],
             StrategySpec::Face { .. } => vec![
-                (
+                plain(
                     "passes.stepover",
                     "Math.max((tool_diameter - 2 * tool_cornerRadius) * 0.7; tool_diameter * 0.05)",
                 ),
-                ("pass_extension", "tool_diameter / 2 + tolerance"),
+                plain("pass_extension", "tool_diameter / 2 + tolerance"),
             ],
-            StrategySpec::Profile { .. } => vec![("passes.stepdown", "tool_fluteLength * 0.75")],
+            StrategySpec::Profile { .. } => {
+                vec![plain("passes.stepdown", "tool_fluteLength * 0.75")]
+            }
             StrategySpec::Bore { .. } | StrategySpec::Circular { .. } => vec![
-                ("passes.stepover", ROUND_STEPOVER),
-                ("linking.leads.straight", ROUND_LEAD),
+                plain("passes.stepover", ROUND_STEPOVER),
+                plain("linking.leads.straight", ROUND_LEAD),
             ],
             // A thread's own pitch, the tool's where it is a thread mill, and
             // its straight leads; its stepover is a millimetre, as a new
             // operation's is.
             StrategySpec::Thread { .. } => vec![
-                (
+                plain(
                     "pitch",
                     "tool_type == 'thread mill' ? tool_threadPitch : 1mm",
                 ),
-                ("linking.leads.straight", ROUND_LEAD),
+                plain("linking.leads.straight", ROUND_LEAD),
             ],
             // A project's curves have no stepover between them.
             StrategySpec::Contour { .. }
@@ -1169,22 +1159,22 @@ impl StrategySpec {
         };
         // A drill's feed down is its cutting feed: it has no plunge of its own.
         if !matches!(self, StrategySpec::Drill { .. }) {
-            own.push(("linking.plunge_feed", "tool_feedCutting / 3"));
+            own.push(plain("linking.plunge_feed", "tool_feedCutting / 3"));
         }
         if self.uses().ramp {
-            own.push(("linking.ramp_feed", "tool_feedPlunge"));
+            own.push(plain("linking.ramp_feed", "tool_feedPlunge"));
         }
         // Over a slope, 3D adaptive comes back up between its levels no
         // further apart than a full-width cut may go, the material's where
         // no preset says, so what it leaves for a finish is no taller than
         // that.
-        let fine = format!("Math.min(tool_diameter * {full_width}; maximumStepdown / 2)");
         if matches!(self, StrategySpec::Adaptive { .. }) {
-            own.push(("passes.fine_stepdown", &fine));
+            own.push((
+                "passes.fine_stepdown",
+                format!("Math.min(tool_diameter * {full_width}; maximumStepdown / 2)"),
+            ));
         }
-        own.into_iter()
-            .map(|(setting, text)| (setting, text.to_string()))
-            .collect()
+        own
     }
 
     /// What a new operation of this strategy starts with that is not worked

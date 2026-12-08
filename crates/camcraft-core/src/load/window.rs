@@ -134,10 +134,8 @@ pub fn taken(
 ) -> (Option<Grade>, Option<ToolMaterial>) {
     if kind.is_metal() {
         (
-            grade
-                .filter(|g| g.kind() == kind)
-                .or_else(|| kind.unsaid_grade()),
-            Some(tool.unwrap_or(ToolMaterial::Carbide)),
+            kind.grade_taken(grade.filter(|g| g.kind() == kind)),
+            Some(ToolMaterial::taken(tool)),
         )
     } else {
         (None, None)

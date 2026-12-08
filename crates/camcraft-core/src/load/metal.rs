@@ -6,9 +6,9 @@
 //! least any source gives at the tool's diameter ([`ForTool::least`]), no
 //! thinner than the thinnest chip an edge cuts ([`THINNEST`]), to the most any
 //! gives ([`ForTool::most`]). The rest, the surface speed a tool wants, the
-//! cutting force, the steepest ramp and the coolant, is kept for the stages
-//! after it: power and torque, presets worked out from the material, and
-//! entries made for metal.
+//! cutting force, the steepest ramp and the coolant, is read by the power
+//! and torque each move asks ([`super::power`]), the presets worked out from
+//! the material, the entries made for metal and the check of the coolant.
 //!
 //! Where no source was found for a figure it is not given.
 //!
@@ -198,7 +198,7 @@ impl Metal {
     /// The figures for `kind` of `grade`, a steel that does not say being
     /// taken as mild: none where `kind` is no metal, or `grade` is not of it.
     pub fn of(kind: MaterialKind, grade: Option<Grade>) -> Option<&'static Metal> {
-        let grade = grade.or_else(|| kind.unsaid_grade());
+        let grade = kind.grade_taken(grade);
         METALS.iter().find(|m| m.kind == kind && m.grade == grade)
     }
 
