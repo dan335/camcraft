@@ -211,7 +211,7 @@ impl Machine {
     pub fn torque_at(&self, rpm: f64) -> Option<f64> {
         let power = self.power?;
         let rated = self.full_power_from()?;
-        Some(power * 30_000.0 / (std::f64::consts::PI * rpm.max(rated)))
+        Some(crate::load::power::torque(power, rpm.max(rated)))
     }
 
     /// Whether it has coolant `coolant`, where it says what it has: off is
