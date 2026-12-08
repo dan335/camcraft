@@ -512,7 +512,9 @@ fn a_comment_says_what_set_each_figure() {
     assert_eq!(w.depth_wanted, Some(4.0));
     assert_eq!(w.depth_by, Some(DepthBy::Bend(0.025)));
     assert!(
-        w.preset.comment.contains("cut back from 4 mm so it bends the tool"),
+        w.preset
+            .comment
+            .contains("cut back from 4 mm so it bends the tool"),
         "{}",
         w.preset.comment
     );
@@ -541,7 +543,11 @@ fn what_cannot_be_worked_out_is_refused() {
             angle: Some(angle),
             ..drill(6.0, ToolMaterial::Hss)
         };
-        assert_eq!(work_out(&flat, steel(), None), Err(NotWorked::Point), "{angle}");
+        assert_eq!(
+            work_out(&flat, steel(), None),
+            Err(NotWorked::Point),
+            "{angle}"
+        );
     }
     let far = ToolSpec {
         flute_length: Some(12.0),
@@ -851,7 +857,9 @@ fn no_drill_is_fed_thinner_than_an_edge_cuts() {
             w.chip_by
         );
         assert!(
-            w.preset.comment.contains(", more than half: a smaller drill first"),
+            w.preset
+                .comment
+                .contains(", more than half: a smaller drill first"),
             "{d}: {}",
             w.preset.comment
         );

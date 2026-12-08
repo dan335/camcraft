@@ -255,7 +255,6 @@ fn passed(ran: &Ran, fixtures: bool) {
     }
 }
 
-
 /// Points along `moves` no more than `step` apart.
 fn along(moves: &[(DVec3, DVec3)], step: f64) -> Vec<DVec3> {
     let mut out = Vec::new();
@@ -266,7 +265,6 @@ fn along(moves: &[(DVec3, DVec3)], step: f64) -> Vec<DVec3> {
     }
     out
 }
-
 
 /// What a clearing left that the same job without the fixtures did not, its
 /// cells compared one for one, each against the highest and the lowest of it

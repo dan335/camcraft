@@ -163,7 +163,11 @@ fn a_feed_written_as_nought_is_refused() {
         feed(0.4, "grbl", ProgramUnits::Mm),
         Err(RenderError::ZeroFeed { feed: 0.4 })
     );
-    assert!(feed(0.6, "grbl", ProgramUnits::Mm).unwrap().contains(" F1\n"));
+    assert!(
+        feed(0.6, "grbl", ProgramUnits::Mm)
+            .unwrap()
+            .contains(" F1\n")
+    );
     for inch in ["masso-inch", "cutcontrol-inch", "centroid-avid-inch"] {
         assert_eq!(
             feed(0.1, inch, ProgramUnits::Inch),

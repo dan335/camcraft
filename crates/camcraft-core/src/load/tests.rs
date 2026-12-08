@@ -2286,9 +2286,7 @@ fn a_spotting_asks_what_a_drill_its_width_asks() {
     path.rapid_to(dvec3(0.0, 0.0, 1.0)).unwrap();
     path.feed_to(dvec3(0.0, 0.0, -3.25), MoveRole::Plunge, 100.0)
         .unwrap();
-    let spot: Cutter = Cone::new(6.35, 0.0, 45.0_f64.to_radians())
-        .unwrap()
-        .into();
+    let spot: Cutter = Cone::new(6.35, 0.0, 45.0_f64.to_radians()).unwrap().into();
     let (met, _) = swept_by(spot, stock(0.05, |_| 0.0), &path, 1);
     let law = power::Law::of(Some(Material::of(MaterialKind::Steel))).unwrap();
     let beam = power::Beam::of(&ToolSpec {
@@ -2317,7 +2315,10 @@ fn a_spotting_asks_what_a_drill_its_width_asks() {
     // By hand, at each lip's chip thinned by the point.
     let by_hand = law.kc(f / 2.0 * 45.0_f64.to_radians().sin()) * f * 6.5 * 6.5 / 8000.0;
     assert!((by_hand - 1.82).abs() < 0.01, "{by_hand}");
-    assert!((most / by_hand - 1.0).abs() < 0.1, "{most} against {by_hand}");
+    assert!(
+        (most / by_hand - 1.0).abs() < 0.1,
+        "{most} against {by_hand}"
+    );
     assert_eq!(asked.most_bend, None);
 }
 

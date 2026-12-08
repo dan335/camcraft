@@ -53,9 +53,9 @@ pub mod report;
 mod run;
 #[cfg(test)]
 mod saved_picks;
+mod say;
 pub mod scorecard;
 pub mod sense;
-mod say;
 mod spindle;
 #[cfg(test)]
 mod test_support;

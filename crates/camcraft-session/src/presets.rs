@@ -311,8 +311,11 @@ fn whole(v: f64) -> f64 {
 /// its own, or the slower of its X and Y top speeds ([`Machine::fastest_feed`]).
 fn fastest_feed(m: Option<&Machine>) -> Option<f64> {
     let m = m?;
-    m.fastest_feed
-        .or_else(|| m.motion.as_ref().map(|s| s.top_speed[0].min(s.top_speed[1])))
+    m.fastest_feed.or_else(|| {
+        m.motion
+            .as_ref()
+            .map(|s| s.top_speed[0].min(s.top_speed[1]))
+    })
 }
 
 /// `feed`, in mm/min, held to the fastest machine `m` may be asked for: the

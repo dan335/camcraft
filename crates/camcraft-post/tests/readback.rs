@@ -21,7 +21,9 @@ use common::{BUILD, drilled, drilled_as, drilling, fixture, spec};
 use glam::{DVec3, dvec3};
 
 fn post(path: &Toolpath, spec: &ProgramSpec, profile: &Profile) -> String {
-    render(&lower(path, spec).unwrap(), profile, "readback", BUILD).unwrap().0
+    render(&lower(path, spec).unwrap(), profile, "readback", BUILD)
+        .unwrap()
+        .0
 }
 
 fn reads_back(path: &Toolpath, spec: &ProgramSpec, profile: &Profile, what: &str) {
@@ -770,7 +772,9 @@ fn several(units: ProgramUnits) -> Vec<(Toolpath, ProgramSpec)> {
 /// `ops` as one program for `profile`.
 fn one(ops: &[(Toolpath, ProgramSpec)], profile: &Profile) -> String {
     let parts: Vec<(&Toolpath, &ProgramSpec)> = ops.iter().map(|(p, s)| (p, s)).collect();
-    render(&lower_all(&parts).unwrap(), profile, "one", BUILD).unwrap().0
+    render(&lower_all(&parts).unwrap(), profile, "one", BUILD)
+        .unwrap()
+        .0
 }
 
 /// `text` read back against `ops`, as one program.

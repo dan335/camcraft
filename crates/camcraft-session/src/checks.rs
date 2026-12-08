@@ -278,7 +278,9 @@ pub fn check(
             findings.extend(crate::chips::findings(op, worked, moving, clears));
             // What cutting a metal asks of the spindle and the tool: CC251 to
             // CC253.
-            findings.extend(crate::power::findings(job, spec, op, worked, moving, spindle));
+            findings.extend(crate::power::findings(
+                job, spec, op, worked, moving, spindle,
+            ));
             // Whether the path makes sense: CC241 to CC246; a lift that went
             // over a fixture, its tool held as the moves between cuts are
             // planned, all of each clearance kept, not one that could have
@@ -434,7 +436,12 @@ fn sorted(mut findings: Vec<Finding>) -> Vec<Finding> {
     findings
 }
 
-pub(crate) fn finding(level: Level, code: &'static str, message: String, detail: String) -> Finding {
+pub(crate) fn finding(
+    level: Level,
+    code: &'static str,
+    message: String,
+    detail: String,
+) -> Finding {
     Finding {
         level,
         code,

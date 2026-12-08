@@ -15,15 +15,15 @@
 //!
 //! [decision 0083]: ../../../docs/decisions/0083-metals.md
 
+use crate::checks::{Finding, Level};
+use crate::chips::Worked;
+use crate::say::{self, made_of, turns, xyz};
+use crate::timing::minutes;
 use camcraft_core::cutter::cutting::{rpm_for, surface_speed};
 use camcraft_core::job::{Job, Machine, Material, Operation, ToolKind, ToolMaterial};
 use camcraft_core::load::metal::Metal;
 use camcraft_core::load::power::{Power, bend_limit};
 use camcraft_core::run::OperationResult;
-use crate::checks::{Finding, Level};
-use crate::chips::Worked;
-use crate::say::{self, made_of, turns, xyz};
-use crate::timing::minutes;
 
 /// A time, as a note says it: seconds under a minute, else minutes.
 fn span(seconds: f64) -> String {
@@ -37,7 +37,11 @@ fn span(seconds: f64) -> String {
 /// What a stock is made of, as a note says it, a steel's grade said to be
 /// taken where it is.
 fn material(m: Material) -> String {
-    made_of(m.name(), false, m.grade.is_none() && m.grade_taken().is_some())
+    made_of(
+        m.name(),
+        false,
+        m.grade.is_none() && m.grade_taken().is_some(),
+    )
 }
 
 /// At what speeds the figures are worked out, on `machine` where there is
@@ -140,7 +144,12 @@ pub(crate) fn findings(
 
 /// CC251, where `p` asks more torque than the spindle of machine `name`,
 /// `def`, has at its speed, where it says, cutting `m`, at `speeds`.
-fn torque(p: &Power, (name, def): (&str, &Machine), m: Material, speeds: String) -> Option<Finding> {
+fn torque(
+    p: &Power,
+    (name, def): (&str, &Machine),
+    m: Material,
+    speeds: String,
+) -> Option<Finding> {
     let most = p.most?;
     let asked = p.torque(most.value);
     let has = def.torque_at(p.rpm)?;
@@ -297,7 +306,6 @@ mod tests {
     use super::*;
     use crate::chips::Stock;
     use crate::test_support::{recheck_job, run_small, small_job, small_op};
-
 
     /// The small job, its stock `kind`, its tool two flutes and `stickout`
     /// out of its holder where given.
@@ -469,7 +477,13 @@ mod tests {
             f.message
         );
         // Inside the band, nothing.
-        assert!(of(&noted(&steel, &small_op(Some(2), 5000), Some(&mill())), "CC253").is_none());
+        assert!(
+            of(
+                &noted(&steel, &small_op(Some(2), 5000), Some(&mill())),
+                "CC253"
+            )
+            .is_none()
+        );
         // A tool too small for the mill to turn fast enough in aluminium.
         let mut tiny = job_of(MaterialKind::Aluminium, None);
         tiny.tools.values_mut().next().unwrap().diameter = 1.0;

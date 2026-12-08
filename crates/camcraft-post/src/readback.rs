@@ -34,8 +34,8 @@ use camcraft_core::path::toolpath::{Move, MoveKind, Toolpath};
 use glam::{DVec2, DVec3, dvec3};
 
 use crate::op::{DrillCycles, Drilled, ProgramSpec, drilled};
-use camcraft_core::strategy::drilling::hole_bottoms;
 use crate::profile::{Profile, ProgramUnits, ToolChangeStyle};
+use camcraft_core::strategy::drilling::hole_bottoms;
 
 use camcraft_geom::MM_PER_INCH;
 

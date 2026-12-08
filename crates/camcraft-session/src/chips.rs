@@ -447,13 +447,11 @@ fn tear_out(tear: &TearOut, diameter: f64) -> Option<Finding> {
     })
 }
 
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
     use crate::test_support::small_op;
-
 
     /// The run's line for `op`, on machine 'router' moving as `motion` says
     /// where there is one.

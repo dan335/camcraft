@@ -145,7 +145,6 @@ fn the_hole_under_the_clamp_is_not_drilled() {
     );
 }
 
-
 /// The profile round the part cannot keep off the strap clamp, which stands
 /// on its outline: it leaves out what of its passes would come within the
 /// clamp's and the screw's clearances, every move it keeps on a pass it cuts
