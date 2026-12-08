@@ -1250,6 +1250,27 @@ fn strategy_paths(
             target.rounds(),
             warnings,
         ),
+        Own::Thread {
+            pitch,
+            pitch_diameter_offset,
+            hand,
+            stepovers,
+            helical_leads,
+            lead_to_center,
+            ..
+        } => thread_paths(
+            work,
+            ThreadAsked {
+                pitch,
+                offset: pitch_diameter_offset,
+                hand,
+                stepovers,
+                helical: helical_leads,
+                lead_to_center,
+            },
+            target.rounds(),
+            warnings,
+        ),
         _ => operation_paths(work, target, warnings),
     }
 }
@@ -1264,28 +1285,6 @@ fn operation_paths(
     let op = work.op;
     let curves = target.curves();
     match op.strategy {
-        StrategySpec::Thread {
-            pitch,
-            pitch_diameter_offset,
-            hand,
-            multiple_passes,
-            stepovers,
-            helical_leads,
-            lead_to_center,
-            ..
-        } => thread_paths(
-            work,
-            ThreadAsked {
-                pitch,
-                offset: pitch_diameter_offset,
-                hand,
-                stepovers: if multiple_passes { stepovers } else { 1 },
-                helical: helical_leads,
-                lead_to_center,
-            },
-            target.rounds(),
-            warnings,
-        ),
         StrategySpec::Slot {
             backoff_distance,
             ramp_clearance_height,

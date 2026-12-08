@@ -139,7 +139,6 @@ pub(super) fn thread_paths(
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
     let op = work.op;
-    let diameter = work.spec.diameter;
     let p = ThreadParams {
         radius: work.tool.cutter_radius(),
         pitch: asked.pitch,
@@ -147,11 +146,11 @@ pub(super) fn thread_paths(
         right_hand: asked.hand == ThreadHand::Right,
         kept_on_right: work.kept_on_right(),
         stepovers: asked.stepovers,
-        stepover: op.passes.stepover,
-        leads: op.leads(diameter).map(level_leads),
+        stepover: work.resolved.passes.stepover,
+        leads: work.resolved.linking.leads.map(level_leads),
         helical: asked.helical,
         to_centre: asked.lead_to_center,
-        feed: op.passes.feed,
+        feed: work.resolved.feeds.feed,
     };
     let (path, mut report) = thread(walls, &p).map_err(in_op(op))?;
     // The floor under each hole's middle, where it has one, against the
