@@ -1,11 +1,12 @@
 //! Running a setup: the one engine path, and the one verification policy.
 
 use camcraft_core::control::Control;
+use camcraft_core::cutter::assembly::Assembly;
 use camcraft_core::job::{Job, JobError};
 use camcraft_core::path::motion::Planned;
 use camcraft_core::run::{
     Left, Made, OperationResult, Plan, Progress, RunError, SetupResult, Stage, StrategyDetail,
-    run_prepared_from,
+    leftover_limit, run_prepared_from,
 };
 use camcraft_core::threads::Threads;
 use std::sync::Arc;
@@ -280,31 +281,8 @@ pub fn run_setup_from(
     check_runnable(job, index, machine, &|i| {
         !matches!(plans.get(i), Some(Plan::Skip))
     })?;
-    let setup = job.setups.get(index).ok_or(JobError::NoSetups)?;
-    // What it is made from, stamped on it: each setup it starts from as its
-    // run among `from` was made.
-    let starts: Vec<&SetupKeys> = job
-        .starts(index)
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|e| job.setups.get(e))
-        .filter_map(|s| from.iter().find(|r| r.result.setup == s.name))
-        .map(|r| &r.keys)
-        .collect();
-    let keys = stage::keys(job, index, machine, models, &starts).ok_or(JobError::NoSetups)?;
-    let mut notes = vec![format!(
-        "setup '{}': {} operation(s), tolerance {} mm{}",
-        setup.name,
-        setup.operations.len(),
-        job.tolerance,
-        machine.map_or_else(String::new, |m| format!(", for machine '{m}'"))
-    )];
-    // Where each part of its sheets stands, so what was cut is on record.
-    for stock in &setup.stocks {
-        if let Some(sheet) = models.arrangement().sheet(stock) {
-            notes.extend(sheet_notes(sheet));
-        }
-    }
+    let keys = keys_from(job, (index, machine), models, from)?;
+    let notes = first_notes(job, (index, machine), models)?;
     let bodies = models.bodies();
     underway(Underway::Stage(Stage::Preparing));
     let prepared = match laid_out {
@@ -316,12 +294,7 @@ pub fn run_setup_from(
         }
         LaidOut::Nothing => Arc::new(threads.install(|| prepare(job, index, &bodies))?),
     };
-    let mut model_warnings = Vec::new();
-    for m in job.models_for(index) {
-        if let Some(model) = models.get(m.name.as_str()) {
-            model_warnings.extend(model.warnings.iter().map(|w| format!("{}: {w}", m.name)));
-        }
-    }
+    let model_warnings = model_warnings(job, index, models);
     // What it has made so far, grown as each operation is made.
     let mut so_far: Option<SetupResult> = None;
     let lefts: Vec<Left> = from.iter().filter_map(|r| r.result.left()).collect();
@@ -359,6 +332,93 @@ pub fn run_setup_from(
             }
         },
     )?;
+    read_off(
+        job,
+        (index, machine),
+        models,
+        (result, prepared),
+        (from, keys),
+        (notes, model_warnings),
+        threads,
+        underway,
+    )
+}
+
+/// The keys of what setup `index` of `job` is made from for `machine`
+/// ([`stage::keys`]), with its models: each setup it starts from as its
+/// run among `from` was made.
+fn keys_from(
+    job: &Job,
+    (index, machine): (usize, Option<&str>),
+    models: &Models<'_>,
+    from: &[&Ran],
+) -> Result<SetupKeys, SessionError> {
+    let starts: Vec<&SetupKeys> = job
+        .starts(index)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|e| job.setups.get(e))
+        .filter_map(|s| from.iter().find(|r| r.result.setup == s.name))
+        .map(|r| &r.keys)
+        .collect();
+    Ok(stage::keys(job, index, machine, models, &starts).ok_or(JobError::NoSetups)?)
+}
+
+/// What a run of setup `index` of `job` for `machine` notes first: what it
+/// is, and where each part of its sheets stands, so what was cut is on
+/// record.
+fn first_notes(
+    job: &Job,
+    (index, machine): (usize, Option<&str>),
+    models: &Models<'_>,
+) -> Result<Vec<String>, SessionError> {
+    let setup = job.setups.get(index).ok_or(JobError::NoSetups)?;
+    let mut notes = vec![format!(
+        "setup '{}': {} operation(s), tolerance {} mm{}",
+        setup.name,
+        setup.operations.len(),
+        job.tolerance,
+        machine.map_or_else(String::new, |m| format!(", for machine '{m}'"))
+    )];
+    for stock in &setup.stocks {
+        if let Some(sheet) = models.arrangement().sheet(stock) {
+            notes.extend(sheet_notes(sheet));
+        }
+    }
+    Ok(notes)
+}
+
+/// What setup `index`'s models warn of, each named.
+fn model_warnings(job: &Job, index: usize, models: &Models<'_>) -> Vec<String> {
+    let mut warnings = Vec::new();
+    for m in job.models_for(index) {
+        if let Some(model) = models.get(m.name.as_str()) {
+            warnings.extend(model.warnings.iter().map(|w| format!("{}: {w}", m.name)));
+        }
+    }
+    warnings
+}
+
+/// What is read off a run of setup `index` of `job` for `machine`, whose
+/// results the engine made, `result`, laid out as `prepared`, from the runs
+/// `from` and what `keys` are the keys of: each operation planned on the
+/// machine and its chips and power worked out, each adaptive operation's
+/// scorecard, the summary added to `notes`, and the checks, `underway` told
+/// it has started on them. What [`run_setup_from`] does once the engine has
+/// made the run, and [`read_again`] alone.
+#[allow(clippy::too_many_arguments)]
+fn read_off(
+    job: &Job,
+    (index, machine): (usize, Option<&str>),
+    models: &Models<'_>,
+    (result, prepared): (SetupResult, Arc<Prepared>),
+    (from, keys): (&[&Ran], SetupKeys),
+    (mut notes, model_warnings): (Vec<String>, Vec<String>),
+    threads: &Threads,
+    underway: &mut dyn FnMut(Underway),
+) -> Result<Ran, SessionError> {
+    let setup = job.setups.get(index).ok_or(JobError::NoSetups)?;
+    let bodies = models.bodies();
     // Each operation planned on the machine and its chips worked out once,
     // for the report and the checks alike.
     let motion = timing::motion_of(job, machine);
@@ -441,6 +501,91 @@ pub fn run_setup_from(
         finished: true,
         keys,
     })
+}
+
+/// Whether `kept`, a run of setup `index` of `job`, can be read again alone
+/// ([`read_again`]) where `now` are the keys of the setup as it is now for
+/// the machine `kept` was for: nothing the engine makes of it has changed,
+/// only what is read off it. It ran to the end; it is for the same machine;
+/// the setup is laid out as it was, from the same material, on the same
+/// grid, and has the same operations, each standing as the run made it and
+/// having made paths; each tool is held on the machine as it was; and the
+/// material is held to the same leftover as it was ([`leftover_limit`]),
+/// which what the stock is made of decides. A material, the machine's
+/// motion or spindle, or the post changed, and nothing else, is such a
+/// change, where no operation's moves read the machine.
+pub fn reads_alone(job: &Job, index: usize, now: &SetupKeys, kept: &Ran) -> bool {
+    let Some(setup) = job.setups.get(index) else {
+        return false;
+    };
+    let ops = &kept.result.operations;
+    let count = setup.operations.len();
+    let machine = job.machine(kept.machine.as_deref());
+    let pitch = kept.result.keyframes.first().map(|k| k.pitch());
+    kept.finished
+        && kept.machine.as_deref() == now.machine()
+        && kept.keys.machine() == now.machine()
+        && ops.len() == count
+        && kept.keys.operations() == count
+        && now.against(&kept.keys).standing().iter().all(|&s| s)
+        && setup.operations.iter().zip(ops).all(|(op, made)| {
+            made.made.has_paths()
+                && job.tool_for(op).is_some_and(|spec| {
+                    made.assembly.as_ref() == Some(&Assembly::of(spec, machine))
+                })
+        })
+        && pitch.is_some_and(|p| {
+            leftover_limit(job, setup, p).to_bits() == kept.result.leftover_limit.to_bits()
+        })
+}
+
+/// Setup `index` of `job` for `machine` made again from `kept`, its last
+/// run for that machine, where only what is read off it has changed
+/// ([`reads_alone`]): its operations, their paths and the material after
+/// each, as `kept` made them, each kept ([`Made::Kept`]), and everything
+/// read off them read again, as a run that keeps every operation reads it
+/// ([`run_setup_from`]), without the engine putting the material back
+/// operation by operation. `from` are the runs of the setups it starts
+/// from, as for [`run_setup_from`]; its work is done on `threads`, and
+/// `underway` is told when it starts on the checks. `None` where more than
+/// what is read off it has changed, and a run must make it.
+pub fn read_again(
+    job: &Job,
+    (index, machine): (usize, Option<&str>),
+    models: &Models<'_>,
+    (kept, from): (&Ran, &[&Ran]),
+    threads: &Threads,
+    underway: &mut dyn FnMut(Underway),
+) -> Option<Result<Ran, SessionError>> {
+    if let Err(e) = check_runnable(job, index, machine, &|_| true) {
+        return Some(Err(e.into()));
+    }
+    let keys = match keys_from(job, (index, machine), models, from) {
+        Ok(keys) => keys,
+        Err(e) => return Some(Err(e)),
+    };
+    if !reads_alone(job, index, &keys, kept) {
+        return None;
+    }
+    let notes = match first_notes(job, (index, machine), models) {
+        Ok(notes) => notes,
+        Err(e) => return Some(Err(e)),
+    };
+    let mut result = kept.result.clone();
+    for op in &mut result.operations {
+        op.made = Made::Kept;
+    }
+    result.threads = threads.count();
+    Some(read_off(
+        job,
+        (index, machine),
+        models,
+        (result, Arc::clone(&kept.prepared)),
+        (from, keys),
+        (notes, model_warnings(job, index, models)),
+        threads,
+        underway,
+    ))
 }
 
 /// A line per operation, with a line for its chips after it where it was

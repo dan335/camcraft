@@ -16,7 +16,8 @@ use camcraft_geom::mesh::Aabb;
 use camcraft_geom::shadow::Shadow;
 use camcraft_session::stage::{self, Key, SetupKeys};
 use camcraft_session::{
-    LaidOut, Model, Models, Ran, SessionError, SetupStore, check_runnable, start_machine,
+    LaidOut, Model, Models, Ran, SessionError, SetupStore, check_runnable, reads_alone,
+    start_machine,
 };
 use glam::{DVec2, DVec3};
 
@@ -1133,6 +1134,11 @@ impl Document {
         let models = self.models_for_run(index)?;
         let arrangement = self.arrangement_for(index)?;
         let plans = self.plans_for(index, machine, None);
+        // Its last run, where only what is read off it has changed.
+        let again = self.keys_now(index, machine).and_then(|now| {
+            let ran = &self.setups.get(name)?.run_for(machine).ran?.ran;
+            reads_alone(&self.job, index, &now, ran).then(|| Box::new(ran.clone()))
+        });
         let control = Control::new(self.setup(name).map_or(0, |s| s.operations.len()));
         control.read_chips();
         let seq = self.started_for(name, machine, control.clone(), &plans);
@@ -1143,6 +1149,7 @@ impl Document {
             models,
             arrangement,
             plans,
+            again,
             laid_out: self.laid_out_for_run(index),
             from,
             control,

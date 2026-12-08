@@ -65,6 +65,7 @@ fn keys_before_and_after(
         models: doc.models_for_run(index).unwrap(),
         arrangement: doc.arrangement_for(index).unwrap(),
         plans: plans.clone(),
+        again: None,
         laid_out: doc.laid_out_for_run(index),
         from: doc.start_runs(index, machine).unwrap(),
         control: control.clone(),

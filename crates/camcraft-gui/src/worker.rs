@@ -31,7 +31,7 @@ use camcraft_geom::topology::Body;
 use camcraft_session::fingerprint::{file_content, known};
 use camcraft_session::{
     JobFile, LaidOut, Model, Models, Posting, Ran, SessionError, Underway, Written, load_job_model,
-    open_job, plan_posting_with, run_setup_from, write_posting,
+    open_job, plan_posting_with, read_again, run_setup_from, write_posting,
 };
 use eframe::egui;
 
@@ -147,6 +147,11 @@ pub enum Request {
         arrangement: Arc<Arrangement>,
         /// What to do with each operation; none, to work them all out.
         plans: Vec<Plan>,
+        /// The setup's last run for the machine, where only what is read off
+        /// it has changed since ([`camcraft_session::reads_alone`]): read
+        /// again alone ([`read_again`]) rather than run, every operation
+        /// kept as `plans` keeps it.
+        again: Option<Box<Ran>>,
         /// What of the setup is laid out already, for the run to take rather
         /// than work out again.
         laid_out: LaidOut,
@@ -350,6 +355,7 @@ pub(crate) fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
             models,
             arrangement,
             plans,
+            again,
             laid_out,
             from,
             control,
@@ -371,22 +377,37 @@ pub(crate) fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
             };
             let from: Vec<&Ran> = from.iter().collect();
             let ran = run_threads().and_then(|threads| {
-                run_setup_from(
-                    &job,
-                    (setup, machine.as_deref()),
-                    &refs,
-                    &plans,
-                    (laid_out, &from),
-                    &control,
-                    &threads,
-                    &mut |u| match u {
-                        Underway::Stage(stage) => word(Reply::Progress(stage)),
-                        Underway::SoFar(ran) => {
-                            let scene = scene_of(&ran);
-                            word(Reply::SoFar(Box::new((*ran, scene))));
-                        }
-                    },
-                )
+                let mut underway = |u: Underway| match u {
+                    Underway::Stage(stage) => word(Reply::Progress(stage)),
+                    Underway::SoFar(ran) => {
+                        let scene = scene_of(&ran);
+                        word(Reply::SoFar(Box::new((*ran, scene))));
+                    }
+                };
+                // Read again alone where only what is read off it has
+                // changed; else run, keeping what stands.
+                let read = again.and_then(|kept| {
+                    read_again(
+                        &job,
+                        (setup, machine.as_deref()),
+                        &refs,
+                        (&kept, &from),
+                        &threads,
+                        &mut underway,
+                    )
+                });
+                read.unwrap_or_else(|| {
+                    run_setup_from(
+                        &job,
+                        (setup, machine.as_deref()),
+                        &refs,
+                        &plans,
+                        (laid_out, &from),
+                        &control,
+                        &threads,
+                        &mut underway,
+                    )
+                })
             });
             Reply::Ran(Box::new(ran.map(|ran| {
                 let scene = scene_of(&ran);
