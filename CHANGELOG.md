@@ -68,6 +68,51 @@ the same notes at more length.
   end.** A plunge now asks the power of the part of the end in the cut: a 12.7
   mm spot drill spotting 6.5 mm wide asks what a 6.5 mm drill asks, not nearly
   four times it.
+- **Fixed: `camcraft picture` with a height too low to draw in never
+  finished.** `--size 1600x190` left no room above the legend and the scale
+  bar's loop never ended; lower heights drew the setup turned half round. A
+  height that leaves no room is now refused, naming the least at that width
+  (254 at 1600), and `--size` says the legend is part of the height.
+- **Fixed: a program written with `--profile` was reported under its
+  machine's post.** `camcraft job --json` now gives, as each program's
+  `post`, the profile it was written with.
+- **Fixed: `camcraft compare` ended 0 when the setup it ran failed its
+  checks**, though its JSON said it had not passed. It ends 1, its
+  comparisons printed or written all the same.
+- **Fixed: what the command line can refuse before a run, it now refuses
+  before it.** A picture or program to be written into a folder that is not
+  there, and an operation `compare` is given that the setup does not have,
+  were refused only after the whole run, the first with the system's bare
+  sentence; each is refused at once, naming the path or the operations
+  there are. An `--operation` that two operations of the setup share is
+  refused, naming both, rather than taking the first; `--profile` and
+  `--force` given to `job` with neither `--post` nor `--out` are a usage
+  error rather than ignored.
+- **Fixed: the Tool tab's line for a preset worked out from the material
+  read as what the operation was given.** It says what the preset works
+  out to now, for the tool, the stock and the machine as they are, and
+  where the operation's own spindle speed or feeds differ from that, says
+  so.
+- **Fixed: a drilling's *Break through* stayed live while *Spot* was set**,
+  though spotting does not read it. It is dimmed while spotting, and says
+  why when pointed at.
+- **Fixed: lengths said in millimetres whatever the units setting**: the
+  Add fixture menu's descriptions of a new clamp and post, and the log's
+  line when a metal stock sets the job's tolerance.
+- **Fixed: a drill's preset card showed rows a drilling does not read**:
+  cutting feed, chip load, ramp feed and angle, stepdown, stepover and
+  stock to leave. A drill's card shows its spindle speed, surface speed,
+  plunge feed and feed per revolution.
+- **Fixed: a tool's point angle carried over when its kind changed**, so a
+  cone's 90° became a new drill's point angle, which decides how deep a
+  hole drilled through and a spot go. A new kind starts from its own angle.
+- **Fixed: two NC programs writing the same setup shared its fields' state
+  in the app**: a file name being typed and whether the operations list was
+  open carried from one program to the other.
+- **Fixed: the app's machining time and playback did not count a
+  drilling's dwell**, though the run's report did. The app's times now
+  equal the report's; playback spends a drilling's pauses at the end of
+  its last move rather than at each hole's bottom.
 
 ## 0.19.0 — 2026-12-07
 
