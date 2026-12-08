@@ -353,7 +353,7 @@ pub fn work_out(
         grade: material.grade_taken(),
         ..Material::of(material.kind)
     };
-    let made_of = tool.material.unwrap_or(ToolMaterial::Carbide);
+    let made_of = ToolMaterial::taken(tool.material);
     if let Some(point) = tool.point_angle() {
         if !(point.is_finite() && point > 0.0 && point < 180.0) {
             return Err(NotWorked::Point);

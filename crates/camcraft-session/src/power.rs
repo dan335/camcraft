@@ -51,7 +51,7 @@ fn speeds(worked: &Worked, machine: Option<&str>) -> String {
 }
 
 /// The torque machine `def`'s spindle has at `rpm`, where it says its power.
-pub fn spindle_torque(def: Option<&Machine>, rpm: u32) -> Option<f64> {
+fn spindle_torque(def: Option<&Machine>, rpm: u32) -> Option<f64> {
     def?.torque_at(f64::from(rpm))
 }
 
@@ -243,7 +243,7 @@ fn speed(
     if tool.kind == ToolKind::Drill || rpm == 0 || !d.is_finite() || d <= 0.0 {
         return None;
     }
-    let made = tool.material.unwrap_or(ToolMaterial::Carbide);
+    let made = ToolMaterial::taken(tool.material);
     let (lo, hi) = metal.for_tool(made).speed?;
     let vc = surface_speed(d, f64::from(rpm));
     if vc >= lo && vc <= hi {

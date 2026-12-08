@@ -20,7 +20,7 @@ use crate::checks::{Finding, Level};
 /// `asked`: none where it is what the metal wants, or nothing is known of
 /// what it wants.
 pub(crate) fn finding(metal: &Metal, tool: &ToolSpec, asked: Coolant) -> Option<Finding> {
-    let made_of = tool.material.unwrap_or(ToolMaterial::Carbide);
+    let made_of = ToolMaterial::taken(tool.material);
     let wants = metal.for_tool(made_of).coolant?;
     let (wanted, why, change) = match (wants, asked) {
         (Wants::DryOrAir, Coolant::Flood | Coolant::Mist) => (
