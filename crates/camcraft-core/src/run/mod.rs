@@ -1058,38 +1058,6 @@ fn keep(
     Ok((made, after))
 }
 
-/// What a run of `setup` for one machine can take from `other`, a run of
-/// the same setup of the same job for another machine, each operation by
-/// its place: up to the first operation the machine can change
-/// ([`reaches_paths`] of [`machine_shapes`]), each kept as it was made
-/// ([`Plan::Keep`]), what the rest of the tool meets read anew where this
-/// machine holds it otherwise; after it, each whose passes the machine
-/// cannot change linked again from them over the material as this run
-/// leaves it ([`Plan::Relink`]); and the rest worked out afresh. The same
-/// as working every one out afresh, for less.
-pub fn plans_sharing(setup: &Setup, other: &SetupResult) -> Vec<Plan> {
-    let ops = &setup.operations;
-    (0..ops.len())
-        .map(|i| {
-            let made = other.operations.get(i).filter(|o| o.made.has_paths());
-            if !reaches_paths(ops, i, machine_shapes)
-                && let Some(made) = made
-            {
-                return Plan::Keep(Box::new(Kept {
-                    result: made.clone(),
-                    after: other.keyframes.get(i + 1).cloned(),
-                }));
-            }
-            match made.and_then(|o| o.planned.as_ref()) {
-                Some(planned) if !reaches_passes(ops, i, machine_shapes) => {
-                    Plan::Relink(Arc::clone(planned))
-                }
-                _ => Plan::Generate,
-            }
-        })
-        .collect()
-}
-
 /// The part as the setup's operations mean to leave it, on the grid: cut
 /// past where one with negative stock to leave cut, and lowered to what each
 /// declares it cuts ([`declared`]: a 2D chamfer's bevels, a thread's walls

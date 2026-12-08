@@ -7,7 +7,7 @@ use camcraft_core::job::{Job as JobSpec, ModelDef, StrategySpec, ToolKind};
 use camcraft_core::threads::Threads;
 use camcraft_session::report::{self, Document};
 use camcraft_session::{
-    FinishSpec, Model, Models, Program, load_model, load_profile, program, run_setups,
+    FinishSpec, Model, Models, Program, Store, load_model, load_profile, program, run_setups,
     single_operation, units_of,
 };
 
@@ -56,6 +56,7 @@ pub fn post(args: PostArgs, threads: &Threads, doc: &mut Option<Document>) -> Fa
         &|_| vec![machine.clone()],
         &models,
         (threads, false),
+        &mut Store::default(),
         &mut log_run,
     )?
     .into_iter()

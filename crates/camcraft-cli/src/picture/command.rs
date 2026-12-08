@@ -2,7 +2,7 @@
 
 use camcraft_core::threads::Threads;
 use camcraft_session::fs::job_dir;
-use camcraft_session::{load_models, models_of, run_setups};
+use camcraft_session::{Store, load_models, models_of, run_setups};
 
 use crate::args::PictureArgs;
 use crate::picture;
@@ -81,6 +81,7 @@ pub fn picture(args: PictureArgs, threads: &Threads) -> Fallible<usize> {
         &|_| vec![machine.clone()],
         &models,
         (threads, false),
+        &mut Store::default(),
         &mut log_run,
     )?;
     let ran = runs

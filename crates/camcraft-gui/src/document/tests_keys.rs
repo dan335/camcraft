@@ -65,6 +65,7 @@ fn keys_before_and_after(
         models: doc.models_for_run(index).unwrap(),
         arrangement: doc.arrangement_for(index).unwrap(),
         plans: plans.clone(),
+        again: None,
         laid_out: doc.laid_out_for_run(index),
         from: doc.start_runs(index, machine).unwrap(),
         control: control.clone(),
@@ -171,6 +172,62 @@ fn each_system_tool_keeps_its_keys() {
 
 /// What the tree asks every frame, asked twice with nothing changed between:
 /// the second time makes no key. A change to the job makes them again.
+/// What the stock is made of changed on a generated setup: the app asks for
+/// its last run read again alone, and the run it gets back keeps every
+/// operation, finished. A feed changed asks for a run, as before.
+#[test]
+fn a_material_changed_asks_for_the_last_run_read_alone() {
+    use camcraft_core::job::{Material, MaterialKind, ToolKind};
+    use camcraft_core::run::Made;
+    let (mut doc, setup) = with_plate();
+    doc.job.tools.insert(
+        "t".into(),
+        ToolSpec {
+            kind: ToolKind::Flat,
+            diameter: 3.0,
+            flute_length: Some(20.0),
+            stickout: Some(25.0),
+            ..ToolSpec::default()
+        },
+    );
+    let op = doc
+        .add_operation(&setup, StrategySpec::Parallel { angle: 0.0 })
+        .unwrap();
+    doc.job.setups[0].operations[op].tool = Some("t".into());
+    // The setup run as the app runs it: whether it was asked read alone.
+    let run = |doc: &mut Document| -> bool {
+        let machine = doc.shown_machine_of(&setup);
+        doc.refresh_layout(&setup);
+        let (seq, request) = doc.start_run(&setup, machine.as_deref()).unwrap();
+        let alone = matches!(&request, Request::Run { again: Some(_), .. });
+        let Reply::Ran(ran) = execute(request, &mut |_| {}) else {
+            panic!("no run")
+        };
+        doc.finished(seq, *ran);
+        alone
+    };
+    assert!(!run(&mut doc), "nothing to read again");
+
+    let was = doc.job.stocks[0].material;
+    doc.job.stocks[0].material = Some(Material::of(
+        if was.is_some_and(|m| m.kind == MaterialKind::Softwood) {
+            MaterialKind::Hardwood
+        } else {
+            MaterialKind::Softwood
+        },
+    ));
+    doc.invalidate_changed_operations();
+    assert!(run(&mut doc), "read alone");
+    let ran = &doc.setups[&setup].ran.as_ref().unwrap().ran;
+    assert!(ran.finished);
+    assert!(ran.result.operations.iter().all(|o| o.made == Made::Kept));
+    assert!(doc.wanting_runs().is_empty());
+
+    doc.job.setups[0].operations[op].passes.feed += 100.0;
+    doc.invalidate_changed_operations();
+    assert!(!run(&mut doc), "a feed is not read alone");
+}
+
 #[test]
 fn a_frame_with_nothing_changed_makes_no_key() {
     let (mut doc, setup) = with_plate();

@@ -1,7 +1,7 @@
 # 0086 — A run is kept by what each stage is made from, written in one place
 
-**Status:** decided, 2026-12-08 (TODO.md item 12, stages 1 and 3); built the
-same day. No program moves. · **Milestone:** 0.19.x
+**Status:** decided, 2026-12-08 (TODO.md item 12, stages 1 and 3; stages 2
+and 4 the same day); built the same day. No program moves. · **Milestone:** 0.19.x
 
 ## Question
 
@@ -101,6 +101,43 @@ checks alike (`document::tests_regen`):
   paths drawn are kept, as when the start changes, and the passes of the
   others too.
 
+**One store, for the app and the command line (stage 2).** What a run keeps
+of the runs before it is held in the session (`camcraft_session::store`): for
+each setup, by its name, and each machine it was run for, the last run's keys
+and each operation of it as made, with the material after it, as far as it
+stands; and the passes of the runs made, by their `passes` key, for as many
+operations as the setup has and a few more. The store says which operations
+stand (`standing`), which a run keeps (`keeps`) and what a run is to do with
+each (`plans`): keep it, link its passes again, work it out, or skip it. The
+app holds one for each setup, beside its runs, keeps each run it shows in it
+and cuts it back where it cuts its run back; the command line holds one for
+each time it is run, and `run_setups` takes it, so a setup run for a second
+machine takes from the first exactly as the app does. The app's plans, its
+pass cache (`document/passes.rs`) and core's `plans_sharing`, which the
+command line used, are gone; the command line and the app now plan alike in
+two places they did not: an operation turned off in the middle of a setup
+ends what a second machine keeps, and the passes of an operation the start
+shapes are not shared between machines whose starts differ. No held job has
+two machines, so no program moves.
+
+A result is kept with the keys of the run that made it and asked whether it
+stands as before (`SetupKeys::against`), not looked up by its `after` key
+alone: looked up by `after` alone, a setup renamed would keep its run, and a
+run for a second machine that starts from another setup's run for that
+machine would keep nothing of the first's, both changes the store was not to
+make.
+
+**The read-off alone (stage 4).** What a run reads off its paths, the chips
+and power, the scorecards, the summary and the checks, is a function of its
+own (`read_off`, the tail of `run_setup_from`). Where only what it reads has
+changed since the last run for the machine, what the stocks are made of, the
+machine's motion or spindle, or the post (`reads_alone`: every operation
+stands, the run finished, each tool is held as it was and the material left
+is measured to the same limit), the app asks for its last run read again
+(`read_again`), which calls it on the run's own result, every operation kept,
+and makes no path and simulates nothing. Elsewhere, a wood changed to a metal
+or a tool held otherwise, the run is made as before, every operation kept.
+
 ## How it is proved
 
 - For an edit of every field of a tool, a machine and a setup in turn, and
@@ -122,17 +159,47 @@ checks alike (`document::tests_regen`):
   each operation and the checks (`document::tests_regen`); each test fails
   without its fix.
 - No golden program moves, and no posted program's fingerprint.
+- The store, on every held job (`store::tests::edits_hold_on_*`): each edit
+  below, run keeping what a store kept of the job before it, makes the runs
+  a fresh run makes, paths, the material left, what was verified and the
+  checks alike; and each operation is made as the edit reaches it. What the
+  stocks are made of changed: every operation kept, in each setup that starts
+  from no other. The feed of the last operation of a setup no other starts
+  from: it alone worked out. An operation added last with the same tool: it
+  alone made. The machine's nose made wide: kept up to the first operation
+  the machine changes, then linked again or worked out as the machine reaches
+  its passes. The first operation of a setup another starts from changed:
+  each operation of the other that the start shapes worked out, the rest
+  linked again.
+- The read-off alone, on the same jobs, for what the stocks are made of, the
+  machine's spindle and the post changed: each run of a setup that starts
+  from no other is read alone, and what it reads is what the run that keeps
+  every operation reads, figure for figure: notes, warnings, checks,
+  scorecards, what was verified and left, and every operation as made.
+- The app's tests of what a run keeps (`document::tests`, `tests_regen`,
+  `tests_keys`, `tests_starts`, `tests_sheets`) pass unchanged.
+
+Measured (release build, one test at a time, this PC shared with other work;
+`store::tests::read_alone_timed` and `what_a_store_holds`): after what the
+stocks are made of changed, a run keeping every operation took 0.07 to 1.33 s
+a setup's runs on the held jobs, and the read-off alone 0.03 to 1.28 s; most
+of what is left is the read-off itself. On the two-sided brick, where the
+second setup starts from the first and is linked again, the two runs took
+6.89 s, and the first read alone 0.59 s. What the store holds beside the
+runs, which it shares their paths, passes, what each tool met and the
+material with: each operation's result as made, all but those, 4 to 67 KB a
+held job (the most on `fixtures/jobs/passes.camcraft`, three setups; 8 KB on
+the rail jig, whose runs hold 337 066 moves), where the app's pass cache held
+under 1 KB.
 
 ## Not done
 
-- **Stage 2**: the plans and the pass cache moving into a session store the
-  command line shares, so the command line keeps what the app keeps.
-- **Stage 4**: the read-off (cards, summary, checks) as a function of its
-  own, called alone for a material, motion or post change rather than a run
-  whose every operation is kept.
 - **Stage 5**: narrower keys, an operation's settings split by what reads
   them (its passes, its links, its feeds), so a feed change no longer works
   its passes out again.
 - A run for another machine is asked whether the setups it starts from stand
   for the machine its own run was for, as before; and a setup renamed keeps
   nothing of its run, as before. Both are left as they were.
+- A setup that starts from another is not read alone when what the stocks are
+  made of changes: its `starts` key holds the start's `read`, which holds the
+  material, so its operations are linked again. As before.

@@ -6,6 +6,14 @@ the same notes at more length.
 
 ## Unreleased
 
+- **A change to only what is read off a run, what the stock is made of, the
+  machine's motion or spindle, or the post, reads the last run again without
+  linking or simulating anything**: the chips, the scorecards, the times and
+  the checks are worked out again on its paths, which is quicker on a large
+  job. Where a wood becomes a metal, or a tool is held otherwise, the run is
+  made again keeping every path, as before. The command line now keeps what
+  the app keeps when a setup runs on two machines. No program changes
+  (decision 0086).
 - **A V-bit or chamfer mill may keep clear of faces avoided.** A 3D finish
   that avoids faces was refused with one, as a cone grown by a clearance is
   no longer a cone. It is now held as the three shapes it then is, its

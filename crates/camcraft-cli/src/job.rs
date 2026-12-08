@@ -8,8 +8,8 @@ use camcraft_session::fingerprint::known;
 use camcraft_session::fs::job_dir;
 use camcraft_session::report::{self, Document};
 use camcraft_session::{
-    Program, SessionError, SetupRun, load_models, models_of, output_profile, plan_posting_with,
-    run_setups, write_job, write_posting,
+    Program, SessionError, SetupRun, Store, load_models, models_of, output_profile,
+    plan_posting_with, run_setups, write_job, write_posting,
 };
 
 use crate::args::JobArgs;
@@ -131,6 +131,7 @@ pub fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fall
         &machines,
         &models,
         (threads, args.chips),
+        &mut Store::default(),
         &mut log_run,
     )?;
 

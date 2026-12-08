@@ -57,6 +57,16 @@ fn run_for(job: &Job, machine: &str, plans: &[Plan]) -> SetupResult {
     .unwrap()
 }
 
+/// Operation `i` as `other`, a run for another machine, made it, kept with
+/// the material after it: what a run for this machine takes of it where the
+/// machine cannot change its paths, as the session's store decides.
+fn kept_from(other: &SetupResult, i: usize) -> Plan {
+    Plan::Keep(Box::new(Kept {
+        result: other.operations[i].clone(),
+        after: other.keyframes.get(i + 1).cloned(),
+    }))
+}
+
 /// That `shared` is `fresh` in everything it made: the same moves, what the
 /// rest of the tool met and how it is held, what was said, what was cut and
 /// met, and the material verified alike.
@@ -91,11 +101,7 @@ fn a_second_machine_keeps_what_it_cannot_change() {
     assert!(ops.iter().all(|op| !machine_shapes(op)));
     let wide = run_for(&job, "wide", &[]);
     let fresh = run_for(&job, "bare", &[]);
-    let plans = plans_sharing(&job.setups[0], &wide);
-    assert!(
-        plans.iter().all(|p| matches!(p, Plan::Keep(_))),
-        "{plans:?}"
-    );
+    let plans: Vec<Plan> = (0..ops.len()).map(|i| kept_from(&wide, i)).collect();
     let shared = run_for(&job, "bare", &plans);
     assert!(shared.operations.iter().all(|o| o.made == Made::Kept));
     alike(&shared, &fresh);
@@ -124,11 +130,7 @@ fn an_operation_the_machine_can_change_is_worked_out_for_each() {
     assert!(!reaches_paths(ops, 0, machine_shapes));
     assert!(reaches_paths(ops, 1, machine_shapes));
     let wide = run_for(&job, "wide", &[]);
-    let plans = plans_sharing(&job.setups[0], &wide);
-    assert!(
-        matches!(plans.as_slice(), [Plan::Keep(_), Plan::Generate]),
-        "{plans:?}"
-    );
+    let plans = [kept_from(&wide, 0), Plan::Generate];
     let shared = run_for(&job, "bare", &plans);
     assert_eq!(shared.operations[0].made, Made::Kept);
     assert_eq!(shared.operations[1].made, Made::Generated);

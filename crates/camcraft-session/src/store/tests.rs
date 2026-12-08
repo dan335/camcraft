@@ -1,0 +1,692 @@
+//! What the store keeps, links again and makes afresh after an edit: on the
+//! small fixture, quickly; and on every held job, each run with the store
+//! held to the run made afresh.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use camcraft_core::job::{HolderMode, HolderSegment, Job, Machine, Material, MaterialKind};
+use camcraft_core::run::{Made, Plan, machine_shapes, reaches_passes, reaches_paths, start_shapes};
+use camcraft_core::threads::Threads;
+use camcraft_post::profile::Profile;
+
+use super::*;
+use crate::test_support::{repo, small_job};
+use crate::{
+    Models, Ran, SetupRun, load_job_model, load_models, models_of, read_again, read_job,
+    reads_alone, run_setup_watched, run_setups, stage,
+};
+
+/// What each plan is, by name.
+fn kinds(plans: &[Plan]) -> Vec<&'static str> {
+    plans
+        .iter()
+        .map(|p| match p {
+            Plan::Generate => "generate",
+            Plan::Relink(_) => "relink",
+            Plan::Keep(_) => "keep",
+            Plan::Skip => "skip",
+        })
+        .collect()
+}
+
+/// [`small_job`] with its finish twice, the second named "again".
+fn two_finishes() -> Job {
+    let mut job = small_job();
+    let mut again = job.setups[0].operations[0].clone();
+    again.name = "again".into();
+    job.setups[0].operations.push(again);
+    job.validate().unwrap();
+    job
+}
+
+/// A run of setup 0 of `job` for machine `machine`, with `models`, as `plans`
+/// say.
+fn run(job: &Job, machine: Option<&str>, models: &Models<'_>, plans: &[Plan]) -> Ran {
+    let control = camcraft_core::control::Control::new(job.setups[0].operations.len());
+    run_setup_watched(
+        job,
+        0,
+        machine,
+        models,
+        plans,
+        crate::LaidOut::Nothing,
+        &control,
+        &Threads::all().unwrap(),
+        &mut |_| {},
+    )
+    .unwrap()
+}
+
+/// A run kept whole is kept whole, with the material each operation left;
+/// one changed is worked out again and the one after it linked again; cut
+/// back to nothing, as the app cuts back a run an edit leaves nothing of,
+/// it keeps the passes, which serve once the edit is undone; and one
+/// operation run alone keeps the other where it stands, cut again into what
+/// is before it.
+#[test]
+fn a_run_is_kept_linked_again_or_made_as_it_stands() {
+    let mut job = two_finishes();
+    let model = load_job_model(Path::new("."), &job.models[0], job.tolerance).unwrap();
+    let models: Models<'_> = [("hinge", &model)].into_iter().collect();
+    let ran = run(&job, None, &models, &[]);
+    let mut store = SetupStore::new();
+    store.keep(&Arc::new(ran.keys.clone()), &ran.result);
+    let plans = |store: &SetupStore, job: &Job, only| {
+        let now = |m: Option<&str>| stage::keys(job, 0, m, &models, &[]).map(Arc::new);
+        store.plans(2, None, only, &now)
+    };
+
+    let kept = plans(&store, &job, None);
+    assert_eq!(kinds(&kept), ["keep", "keep"]);
+    assert!(
+        kept.iter()
+            .all(|p| matches!(p, Plan::Keep(k) if k.after.is_some()))
+    );
+    assert_eq!(kinds(&plans(&store, &job, Some(1))), ["keep", "relink"]);
+    let Plan::Keep(k) = &plans(&store, &job, Some(1))[0] else {
+        panic!("kept")
+    };
+    assert!(k.after.is_none(), "cut again into what is before it");
+
+    job.setups[0].operations[0].passes.feed += 100.0;
+    assert_eq!(kinds(&plans(&store, &job, None)), ["generate", "relink"]);
+    assert_eq!(kinds(&plans(&store, &job, Some(1))), ["skip", "relink"]);
+
+    store.cut_back(None, 0);
+    job.setups[0].operations[0].passes.feed -= 100.0;
+    assert_eq!(kinds(&plans(&store, &job, None)), ["relink", "relink"]);
+    job.tolerance *= 0.5;
+    assert_eq!(kinds(&plans(&store, &job, None)), ["generate", "generate"]);
+}
+
+/// A run for one machine is kept by a run for another where the machine
+/// changes nothing of it, and not where it does; what is kept for the
+/// machine asked is asked first.
+#[test]
+fn a_run_for_another_machine_is_kept_where_the_machine_changes_nothing() {
+    let mut job = two_finishes();
+    for name in ["a", "b"] {
+        job.machines.insert(name.into(), Machine::default());
+    }
+    let model = load_job_model(Path::new("."), &job.models[0], job.tolerance).unwrap();
+    let models: Models<'_> = [("hinge", &model)].into_iter().collect();
+    let ran = run(&job, Some("a"), &models, &[]);
+    let mut store = SetupStore::new();
+    store.keep(&Arc::new(ran.keys.clone()), &ran.result);
+    let plans = |store: &SetupStore, job: &Job, machine| {
+        let now = |m: Option<&str>| stage::keys(job, 0, m, &models, &[]).map(Arc::new);
+        store.plans(2, machine, None, &now)
+    };
+    assert_eq!(kinds(&plans(&store, &job, Some("b"))), ["keep", "keep"]);
+    assert_eq!(store.standing(2, Some("b"), &|_| None), Vec::<bool>::new());
+    // The second trimmed to keep the rest of the tool off the material: the
+    // machine changes it, and its passes.
+    job.setups[0].operations[1].passes.holder.mode = HolderMode::Trim;
+    assert_eq!(kinds(&plans(&store, &job, Some("b"))), ["keep", "generate"]);
+}
+
+/// Every job held to its programs: its file, by where it is in the
+/// repository.
+const HELD: [&str; 10] = [
+    "examples/rail-jig.camcraft",
+    "examples/sheet.camcraft",
+    "fixtures/jobs/ops-3d.camcraft",
+    "fixtures/jobs/passes.camcraft",
+    "fixtures/jobs/dish.camcraft",
+    "fixtures/jobs/grain.camcraft",
+    "fixtures/jobs/slotted.camcraft",
+    "fixtures/jobs/two-sides.camcraft",
+    "fixtures/jobs/clamped.camcraft",
+    "fixtures/jobs/v-bit-avoid.camcraft",
+];
+
+/// Every setup of `job` run for each machine it is generated for, as the
+/// command line runs them, what each tool meets read, keeping what `store`
+/// keeps and keeping each run in it.
+fn run_all(job: &Job, models: &Models<'_>, store: &mut Store) -> Vec<SetupRun> {
+    let all: Vec<usize> = (0..job.setups.len()).collect();
+    let machines = |i: usize| -> Vec<Option<String>> {
+        job.machines_of(i)
+            .into_iter()
+            .map(|m| m.map(str::to_string))
+            .collect()
+    };
+    run_setups(
+        job,
+        &all,
+        &machines,
+        models,
+        (&Threads::all().unwrap(), true),
+        store,
+        &mut |_| {},
+    )
+    .unwrap()
+}
+
+/// That `kept`, the runs made keeping what a store kept, are `fresh`, the
+/// runs made afresh: the same runs, each with the same paths, the same
+/// material left, and the same checks.
+fn alike(kept: &[SetupRun], fresh: &[SetupRun], what: &str) {
+    assert_eq!(kept.len(), fresh.len(), "{what}");
+    for ((k, a), (f, b)) in kept.iter().zip(fresh) {
+        assert_eq!(k, f, "{what}");
+        let who = format!("{what}: setup {} for {:?}", a.result.setup, k.1);
+        assert_eq!(
+            a.result.operations.len(),
+            b.result.operations.len(),
+            "{who}"
+        );
+        for (x, y) in a.result.operations.iter().zip(&b.result.operations) {
+            assert_eq!(x.path, y.path, "{who}: {}'s paths", y.name);
+        }
+        assert!(
+            a.result.keyframes.last().unwrap().unpack().unwrap()
+                == b.result.keyframes.last().unwrap().unpack().unwrap(),
+            "{who}: the material left"
+        );
+        assert_eq!(a.result.verify, b.result.verify, "{who}: verified");
+        assert_eq!(a.checks, b.checks, "{who}: the checks");
+    }
+}
+
+/// What each operation of each run was made as.
+fn made(runs: &[SetupRun]) -> Vec<(usize, Option<String>, Vec<Made>)> {
+    runs.iter()
+        .map(|((i, m), r)| {
+            (
+                *i,
+                m.clone(),
+                r.result.operations.iter().map(|o| o.made).collect(),
+            )
+        })
+        .collect()
+}
+
+/// Whether setup `index` of `job` starts from what others left.
+fn starts_from_others(job: &Job, index: usize) -> bool {
+    !job.starts(index).unwrap_or_default().is_empty()
+}
+
+/// The last setup of `job` that no other starts from: what is changed of it
+/// changes no other.
+fn last_alone(job: &Job) -> usize {
+    (0..job.setups.len())
+        .rev()
+        .find(|&i| (0..job.setups.len()).all(|j| !job.starts(j).unwrap_or_default().contains(&i)))
+        .unwrap()
+}
+
+/// That `ran` is `other` in everything read off it, figure for figure: what
+/// it notes, warns of and checks, its scorecards, its material verified and
+/// left, and each operation as made, its paths, what its tool met and how
+/// it was made.
+fn same_read(ran: &Ran, other: &Ran, who: &str) {
+    assert_eq!(ran.notes, other.notes, "{who}: notes");
+    assert_eq!(ran.warnings, other.warnings, "{who}: warnings");
+    assert_eq!(ran.checks, other.checks, "{who}: checks");
+    assert_eq!(
+        format!("{:?}", ran.cards),
+        format!("{:?}", other.cards),
+        "{who}: scorecards"
+    );
+    assert_eq!(ran.finished, other.finished, "{who}");
+    assert_eq!(ran.keys, other.keys, "{who}: keys");
+    assert_eq!(ran.machine, other.machine, "{who}");
+    let (a, b) = (&ran.result, &other.result);
+    assert_eq!(a.verify, b.verify, "{who}: verified");
+    assert_eq!(
+        format!("{:?}", a.leftover),
+        format!("{:?}", b.leftover),
+        "{who}: left over"
+    );
+    assert_eq!(a.leftover_limit, b.leftover_limit, "{who}");
+    assert_eq!(a.verify_budget, b.verify_budget, "{who}");
+    assert_eq!(a.started_from, b.started_from, "{who}");
+    assert_eq!(a.threads, b.threads, "{who}");
+    assert_eq!(a.keyframes.len(), b.keyframes.len(), "{who}");
+    for (x, y) in a.keyframes.iter().zip(&b.keyframes) {
+        assert!(
+            Arc::ptr_eq(x, y) || x.unpack().unwrap() == y.unpack().unwrap(),
+            "{who}: the material"
+        );
+    }
+    assert_eq!(a.operations.len(), b.operations.len(), "{who}");
+    let bare = |op: &camcraft_core::run::OperationResult| {
+        let mut op = op.clone();
+        op.path = Arc::default();
+        op.planned = None;
+        op.engagement = None;
+        op.plunges = None;
+        format!("{op:?}")
+    };
+    for (x, y) in a.operations.iter().zip(&b.operations) {
+        assert_eq!(x.path, y.path, "{who}: {}'s paths", y.name);
+        assert_eq!(x.engagement, y.engagement, "{who}: {}", y.name);
+        assert_eq!(x.plunges, y.plunges, "{who}: {}", y.name);
+        assert_eq!(bare(x), bare(y), "{who}: {}", y.name);
+    }
+}
+
+/// Each run of `runs`, `job` changed since `before` was made of it so that
+/// only what is read off it may have changed: read again alone from its run
+/// among `before` ([`read_again`]) where that is all that changed, and then
+/// the same, figure for figure, as the run `runs` made of it, every
+/// operation kept; and not read alone where more changed. How many were.
+fn read_alone_as_run(
+    job: &Job,
+    models: &Models<'_>,
+    (before, runs): (&[SetupRun], &[SetupRun]),
+    what: &str,
+) -> usize {
+    let threads = Threads::all().unwrap();
+    let mut alone = 0;
+    for (((i, m), ran), (_, kept)) in runs.iter().zip(before) {
+        let from: Vec<&Ran> = job
+            .starts(*i)
+            .unwrap()
+            .iter()
+            .filter_map(|&e| {
+                let em = crate::start_machine(job, e, m.as_deref());
+                runs.iter()
+                    .find(|((j, n), _)| *j == e && n.as_deref() == em)
+                    .map(|(_, r)| r)
+            })
+            .collect();
+        let who = format!("{what}: setup {} for {m:?}", ran.result.setup);
+        match read_again(
+            job,
+            (*i, m.as_deref()),
+            models,
+            (kept, &from),
+            &threads,
+            &mut |_| {},
+        ) {
+            Some(read) => {
+                let read = read.unwrap();
+                assert!(
+                    ran.result.operations.iter().all(|o| o.made == Made::Kept),
+                    "{who}: read alone where a run made something"
+                );
+                same_read(&read, ran, &who);
+                alone += 1;
+            }
+            None => {
+                let now = stage::keys(
+                    job,
+                    *i,
+                    m.as_deref(),
+                    models,
+                    &from.iter().map(|r| &r.keys).collect::<Vec<_>>(),
+                )
+                .unwrap();
+                assert!(!reads_alone(job, *i, &now, kept), "{who}");
+            }
+        }
+    }
+    alone
+}
+
+/// Each edit of a held job, made again keeping what a store kept of the job
+/// as it was: the runs made are the runs made afresh, and what each
+/// operation was made as is what the edit reaches.
+///
+/// - What the stocks are made of changed: every operation kept, nothing
+///   made or linked again, where the setup starts from no other; and each
+///   run read again alone where that is all that changed, the same, figure
+///   for figure, as the run that keeps every operation. A setup that starts
+///   from another is not read alone: what it starts from is held by what is
+///   read of that one, its material among it.
+/// - The feed of the last operation of a setup no other starts from: it
+///   alone is made again.
+/// - An operation added last to that setup, with a tool no narrower than
+///   its others': it alone is made.
+/// - Each machine's spindle nose made wide: every operation before the
+///   first the machine can change kept, each after linked again or worked
+///   out as the machine reaches its passes, where the setup starts from no
+///   other. A job that names no machine is run for none, and the machine
+///   edits change nothing of it: every operation kept, every run read alone.
+/// - Each machine's spindle more powerful, and each machine's post another:
+///   read again alone where no operation's moves read the machine, as the
+///   run that keeps every operation reads it.
+/// - The first operation of a setup another starts from changed: each
+///   operation of that other that clears what is left of its start worked
+///   out again, and the rest linked again.
+fn edits_hold(file: &str) {
+    let path = repo(file);
+    let job = read_job(&path).unwrap();
+    let all: Vec<usize> = (0..job.setups.len()).collect();
+    let loaded = load_models(&job, &crate::fs::job_dir(&path), &all).unwrap();
+    let models = models_of(&loaded);
+    let mut store = Store::default();
+    let before = run_all(&job, &models, &mut store);
+    // `edit` made to the job, run keeping what the store kept, and afresh:
+    // the two the same; what each run made.
+    let edited = |what: &str, edit: &dyn Fn(&mut Job)| {
+        let mut job = job.clone();
+        edit(&mut job);
+        job.validate().unwrap();
+        let kept = run_all(&job, &models, &mut store.clone());
+        let fresh = run_all(&job, &models, &mut Store::default());
+        alike(&kept, &fresh, &format!("{file}, {what}"));
+        (job, kept)
+    };
+
+    // What the stocks are made of.
+    let (changed, kept) = edited("the material", &|job| {
+        for stock in &mut job.stocks {
+            let was = stock
+                .material
+                .unwrap_or(Material::of(MaterialKind::Hardwood));
+            let kind = if was.kind == MaterialKind::Softwood {
+                MaterialKind::Hardwood
+            } else {
+                MaterialKind::Softwood
+            };
+            stock.material = Some(Material {
+                grain: was.grain,
+                ..Material::of(kind)
+            });
+        }
+    });
+    for (i, m, made) in made(&kept) {
+        if !starts_from_others(&changed, i) {
+            assert!(
+                made.iter().all(|&o| o == Made::Kept),
+                "{file}, the material: setup {i} for {m:?}: {made:?}"
+            );
+        }
+    }
+    let alone = read_alone_as_run(&changed, &models, (&before, &kept), "the material");
+    let first = (0..job.setups.len())
+        .filter(|&i| !starts_from_others(&job, i))
+        .map(|i| job.machines_of(i).len())
+        .sum::<usize>();
+    assert_eq!(
+        alone, first,
+        "{file}: every run that starts from no other read alone"
+    );
+
+    // The feed of the last operation of a setup no other starts from.
+    let last = last_alone(&job);
+    let op = job.setups[last].operations.len() - 1;
+    let (_, kept) = edited("a feed", &|job| {
+        job.setups[last].operations[op].passes.feed += 100.0;
+    });
+    for (i, m, made) in made(&kept) {
+        let made_again: Vec<usize> = (0..made.len()).filter(|&k| made[k] != Made::Kept).collect();
+        let want = if i == last { vec![op] } else { Vec::new() };
+        assert_eq!(
+            made_again, want,
+            "{file}, a feed: setup {i} for {m:?}: {made:?}"
+        );
+        if i == last {
+            assert_eq!(made[op], Made::Generated, "{file}, a feed");
+        }
+    }
+
+    // An operation added last, with the last one's tool.
+    let (_, kept) = edited("an operation added", &|job| {
+        let mut added = job.setups[last].operations[op].clone();
+        added.name = "added".into();
+        job.setups[last].operations.push(added);
+    });
+    for (i, m, made) in made(&kept) {
+        let made_again: Vec<usize> = (0..made.len()).filter(|&k| made[k] != Made::Kept).collect();
+        let want = if i == last { vec![op + 1] } else { Vec::new() };
+        assert_eq!(
+            made_again, want,
+            "{file}, an operation added: setup {i} for {m:?}"
+        );
+    }
+
+    // Each machine's spindle nose made wide.
+    let (changed, kept) = edited("a wide nose", &|job| {
+        for machine in job.machines.values_mut() {
+            machine.nose = vec![HolderSegment::cylinder(40.0, 30.0)];
+        }
+    });
+    for (i, m, made) in made(&kept) {
+        if starts_from_others(&changed, i) {
+            continue;
+        }
+        let ops = &changed.setups[i].operations;
+        let want: Vec<Made> = (0..ops.len())
+            .map(|k| {
+                // A run for no machine is for none the edit changed.
+                if m.is_none() || !reaches_paths(ops, k, machine_shapes) {
+                    Made::Kept
+                } else if reaches_passes(ops, k, machine_shapes) {
+                    Made::Generated
+                } else {
+                    Made::Relinked
+                }
+            })
+            .collect();
+        assert_eq!(made, want, "{file}, a wide nose: setup {i} for {m:?}");
+    }
+
+    // Each machine's spindle more powerful; each machine's post another.
+    let (changed, kept) = edited("a spindle", &|job| {
+        for machine in job.machines.values_mut() {
+            machine.power = Some(machine.power.unwrap_or(2.2) * 1.5);
+        }
+    });
+    read_alone_as_run(&changed, &models, (&before, &kept), "a spindle");
+    let (changed, kept) = edited("a post", &|job| {
+        for machine in job.machines.values_mut() {
+            let other = Profile::builtin_names()
+                .find(|&n| n != machine.post)
+                .unwrap();
+            machine.post = other.to_string();
+        }
+    });
+    let alone = read_alone_as_run(&changed, &models, (&before, &kept), "a post");
+    assert_eq!(
+        alone, first,
+        "{file}: every run that starts from no other read alone"
+    );
+
+    // The first operation of a setup another starts from.
+    if let Some(top) = (0..job.setups.len())
+        .find(|&e| (0..job.setups.len()).any(|j| job.starts(j).unwrap().contains(&e)))
+    {
+        let (changed, kept) = edited("a start", &|job| {
+            job.setups[top].operations[0].passes.stepover *= 0.9;
+        });
+        for (i, m, made) in made(&kept) {
+            if !changed.starts(i).unwrap().contains(&top) {
+                continue;
+            }
+            let ops = &changed.setups[i].operations;
+            let want: Vec<Made> = ops
+                .iter()
+                .map(|o| {
+                    if start_shapes(o) {
+                        Made::Generated
+                    } else {
+                        Made::Relinked
+                    }
+                })
+                .collect();
+            assert_eq!(made, want, "{file}, a start: setup {i} for {m:?}");
+        }
+    }
+}
+
+/// What a store holds of each held job's runs that the runs do not share
+/// with it, in bytes, about: before it, the passes kept by their key, each
+/// a key and a pointer to passes the run holds; with it, each operation's
+/// result as made too, all but its paths, passes, what its tool met and the
+/// material after it, which are shared. Beside it, how many moves the runs
+/// hold, for scale.
+/// `cargo test -p camcraft-session --lib store::tests::what_a_store_holds -- --ignored --nocapture`
+#[test]
+#[ignore = "a measurement, run by hand: each held job run once"]
+fn what_a_store_holds() {
+    use camcraft_core::run::{Contact, Kept, LeftBy};
+    use std::mem::size_of;
+    for file in HELD {
+        let path = repo(file);
+        let job = read_job(&path).unwrap();
+        let all: Vec<usize> = (0..job.setups.len()).collect();
+        let loaded = load_models(&job, &crate::fs::job_dir(&path), &all).unwrap();
+        let models = models_of(&loaded);
+        let mut store = Store::default();
+        let runs = run_all(&job, &models, &mut store);
+        let moves: usize = runs
+            .iter()
+            .flat_map(|(_, r)| &r.result.operations)
+            .map(|o| o.path.moves().len())
+            .sum();
+        let (mut passes, mut results) = (0, 0);
+        for setup in store.setups.values() {
+            for held in &setup.machines {
+                passes += held.passes.len() * size_of::<KeptPasses>();
+                for kept in held.last.iter().flat_map(|l| &l.made).flatten() {
+                    let op = &kept.result;
+                    results += size_of::<Option<Kept>>()
+                        + op.name.capacity()
+                        + op.tool_comment.capacity()
+                        + op.warnings
+                            .iter()
+                            .map(|w| w.capacity() + size_of::<String>())
+                            .sum::<usize>()
+                        + op.contacts.capacity() * size_of::<Contact>()
+                        + op.fixtures
+                            .iter()
+                            .map(|f| f.name.capacity() + size_of::<LeftBy>())
+                            .sum::<usize>()
+                        + op.assembly.as_ref().map_or(0, |a| format!("{a:?}").len());
+                }
+            }
+        }
+        println!(
+            "{file}: {moves} moves held by its runs; the store before: {passes} bytes; \
+             with it: {} bytes ({results} of them the results)",
+            passes + results
+        );
+    }
+}
+
+/// How long each held job takes, in seconds, run afresh, run again keeping
+/// every operation after what its stocks are made of changed, and read again
+/// alone after the same change, where it can be.
+/// `cargo test --release -p camcraft-session --lib store::tests::read_alone_timed -- --ignored --nocapture`
+#[test]
+#[ignore = "a timing, run by hand: each held job run three ways"]
+fn read_alone_timed() {
+    use std::time::Instant;
+    let threads = Threads::all().unwrap();
+    for file in HELD {
+        let path = repo(file);
+        let job = read_job(&path).unwrap();
+        let all: Vec<usize> = (0..job.setups.len()).collect();
+        let loaded = load_models(&job, &crate::fs::job_dir(&path), &all).unwrap();
+        let models = models_of(&loaded);
+        let mut store = Store::default();
+        let start = Instant::now();
+        let before = run_all(&job, &models, &mut store);
+        let afresh = start.elapsed().as_secs_f64();
+        let mut changed = job.clone();
+        for stock in &mut changed.stocks {
+            let was = stock
+                .material
+                .unwrap_or(Material::of(MaterialKind::Hardwood));
+            let kind = if was.kind == MaterialKind::Softwood {
+                MaterialKind::Hardwood
+            } else {
+                MaterialKind::Softwood
+            };
+            stock.material = Some(Material {
+                grain: was.grain,
+                ..Material::of(kind)
+            });
+        }
+        let start = Instant::now();
+        let kept = run_all(&changed, &models, &mut store);
+        let keeping = start.elapsed().as_secs_f64();
+        let start = Instant::now();
+        let mut alone = 0;
+        for ((i, m), ran) in &before {
+            if starts_from_others(&changed, *i) {
+                continue;
+            }
+            let read = read_again(
+                &changed,
+                (*i, m.as_deref()),
+                &models,
+                (ran, &[]),
+                &threads,
+                &mut |_| {},
+            );
+            alone += usize::from(read.is_some_and(|r| r.is_ok()));
+        }
+        let reading = start.elapsed().as_secs_f64();
+        println!(
+            "{file}: afresh {afresh:.2} s; keeping every operation {keeping:.2} s ({} runs); \
+             read alone {reading:.2} s ({alone} runs)",
+            kept.len()
+        );
+    }
+}
+
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn edits_hold_on_the_rail_jig() {
+    edits_hold(HELD[0]);
+}
+
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn edits_hold_on_the_sheet() {
+    edits_hold(HELD[1]);
+}
+
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn edits_hold_on_ops_3d() {
+    edits_hold(HELD[2]);
+}
+
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn edits_hold_on_passes() {
+    edits_hold(HELD[3]);
+}
+
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn edits_hold_on_the_dish() {
+    edits_hold(HELD[4]);
+}
+
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn edits_hold_on_the_grain() {
+    edits_hold(HELD[5]);
+}
+
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn edits_hold_on_slotted() {
+    edits_hold(HELD[6]);
+}
+
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn edits_hold_on_two_sides() {
+    edits_hold(HELD[7]);
+}
+
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn edits_hold_on_clamped() {
+    edits_hold(HELD[8]);
+}
+
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn edits_hold_on_v_bit_avoid() {
+    edits_hold(HELD[9]);
+}
