@@ -160,8 +160,15 @@ impl Document {
             return Err(format!("there is no NC program '{from}'"));
         };
         o.name.clone_from(&to);
-        if let Some(then) = self.outputs.written_from.remove(from) {
-            self.outputs.written_from.insert(to.clone(), then);
+        // What is kept of it by name goes with it, but whether it is being
+        // written: that ends under the name it was started with.
+        for kept in [
+            &mut self.outputs.written_from,
+            &mut self.outputs.failed_from,
+        ] {
+            if let Some(then) = kept.remove(from) {
+                kept.insert(to.clone(), then);
+            }
         }
         if self.selection == Selection::Output(from.to_string()) {
             self.selection = Selection::Output(to);
@@ -169,9 +176,12 @@ impl Document {
         Ok(())
     }
 
-    /// Remove NC program `name`.
+    /// Remove NC program `name`, and what is kept of it by name.
     pub fn remove_output(&mut self, name: &str) {
         self.job.outputs.retain(|o| o.name != name);
+        self.outputs.written_from.remove(name);
+        self.outputs.failed_from.remove(name);
+        self.outputs.writing.retain(|n| n != name);
         self.selection = Selection::Outputs;
     }
 
@@ -315,8 +325,7 @@ impl Document {
     /// from the job's folder.
     fn profile_path(&self, output: &NcProgram) -> Option<PathBuf> {
         let post = self.job.post_of(output).ok()?;
-        let builtin = camcraft_session::builtin_posts().any(|b| b.eq_ignore_ascii_case(post));
-        (!builtin).then(|| resolve(&self.dir(), post))
+        (!camcraft_session::is_builtin_post(post)).then(|| resolve(&self.dir(), post))
     }
 
     /// The machine profile files the NC programs post with that have not

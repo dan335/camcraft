@@ -120,6 +120,12 @@ pub fn builtin_posts() -> impl Iterator<Item = &'static str> {
     Profile::builtin_names()
 }
 
+/// Whether `post`, as a machine names it, is one of the profiles built in,
+/// in any case of letters, rather than a profile file's path.
+pub fn is_builtin_post(post: &str) -> bool {
+    builtin_posts().any(|b| b.eq_ignore_ascii_case(post))
+}
+
 /// The program name for the `index`-th operation (from zero) of setup
 /// `setup`, named after it: `top-01-rough`.
 ///

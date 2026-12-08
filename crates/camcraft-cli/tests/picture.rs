@@ -178,4 +178,27 @@ fn a_wrong_name_is_refused_with_the_names_there_are() {
     assert!(err.contains("--below goes with"), "{err}");
     let err = refused(&["--size", "10x10"]);
     assert!(err.contains("from 64 to 8192"), "{err}");
+    let err = refused(&["--size", "1600x190"]);
+    assert!(
+        err.contains("1600 pixels wide is at least 254 high"),
+        "{err}"
+    );
+}
+
+/// A picture to be written into a folder that is not there is refused
+/// before the setup is run, naming the folder.
+#[test]
+fn a_picture_with_nowhere_to_go_is_refused_before_the_run() {
+    let dir = scratch("picture_nowhere");
+    let job = repo("fixtures/jobs/two-sides.camcraft");
+    let out = dir.join("nowhere").join("x.png");
+    let run = camcraft(&["picture", &job, "-o", out.to_str().unwrap()]);
+    assert_eq!(run.status.code(), Some(1));
+    let err = String::from_utf8_lossy(&run.stderr);
+    let folder = dir.join("nowhere");
+    assert!(
+        err.contains(&format!("there is no folder {}", folder.display())),
+        "{err}"
+    );
+    assert!(!err.contains("checks passed"), "ran: {err}");
 }

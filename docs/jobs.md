@@ -2664,7 +2664,8 @@ it, and once for no machine where none does, and checks each run. Options:
 - `--output NAME` keeps to that NC program: only the setups it writes are run,
   for its machine, and only its files written.
 - `--profile P` posts every NC program with `P` (a builtin name, or a TOML
-  profile's path) instead of its machine's post.
+  profile's path) instead of its machine's post. Only with `--post` or
+  `--out`: given without either, it is refused.
 - `--post` writes each NC program's files into its own folder, as it says
   ([NC programs](#nc-programs)): one for each setup, `<file>.<ext>`, one for
   each operation that was made, `<file>-NN-<operation>.<ext>`, or one for
@@ -2676,6 +2677,7 @@ it, and once for no machine where none does, and checks each run. Options:
 - `-o, --out DIR` writes every NC program's files into `DIR` instead of each
   one's own folder, and records nothing. Not with `--post`.
 - `--force` writes even though a check failed, and says loudly that it did.
+  Only with `--post` or `--out`, as `--profile`.
 - `--chips` reads the chip each tooth takes on every move and reports it, with
   CC238, CC239 and, where the stock gives its grain, CC240
   ([The chip each tooth takes](#the-chip-each-tooth-takes)), and in a metal
@@ -2768,9 +2770,11 @@ camcraft picture examples/rail-jig.camcraft -o rail-jig.png
 camcraft picture fixtures/jobs/two-sides.camcraft --setup bottom --view top --below -o under.png
 ```
 
-Exit codes: `0` clean, `2` ran with warnings worth reading (or, with `--force`, wrote
-programs that failed a check), `1` a check failed (and, with `--post` or `--out`,
-nothing was written).
+Exit codes: `0` clean, `2` ran with warnings worth reading (an operation's
+or a model's, not a check's at warning level) or, with `--force`, wrote
+programs that failed a check, `1` a check failed (and, with `--post` or
+`--out`, nothing was written). A usage error ends `2` too
+([docs/command-line.md](command-line.md#results-as-json) says each exactly).
 
 ## NC programs
 

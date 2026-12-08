@@ -79,11 +79,7 @@ pub fn machine_select(
         });
     // Cut short, its whole name on hover.
     let font = egui::TextStyle::Button.resolve(ui.style());
-    let wide = ui.ctx().fonts_mut(|f| {
-        f.layout_no_wrap(current.to_string(), font, egui::Color32::WHITE)
-            .size()
-            .x
-    });
+    let wide = widgets::text_width(ui, current, &font);
     if wide
         > r.response.rect.width() - ui.spacing().icon_width - 2.0 * ui.spacing().button_padding.x
     {

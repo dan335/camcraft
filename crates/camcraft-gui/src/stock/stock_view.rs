@@ -79,7 +79,7 @@ impl Judge {
 
     /// `budget`, and the leftover limit of a stock that is no metal: for the
     /// tests and the UI snapshots, which have no run to read it from.
-    #[cfg(any(test, feature = "ui-snapshots"))]
+    #[cfg(test)]
     pub fn not_metal(budget: f64) -> Self {
         Self {
             budget,

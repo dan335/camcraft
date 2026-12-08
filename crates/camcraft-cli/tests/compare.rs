@@ -16,52 +16,7 @@ mod common;
 
 use std::path::Path;
 
-use common::{camcraft, fixture, scratch};
-
-/// A job facing the top of the block part with a 6 mm flat, posted for a
-/// Masso, written to `dir`.
-fn job(dir: &Path) -> String {
-    let text = format!(
-        r#"
-version = 1
-tolerance = 0.01
-
-[tools.flat6]
-kind = "flat"
-diameter = 6.0
-number = 1
-rpm = 18000
-flute_length = 20.0
-shank_diameter = 6.0
-stickout = 22.5
-
-[[model]]
-name = "part"
-path = "{}"
-
-[[stock]]
-name = "block"
-kind = "around-models"
-margin = [5.0, 5.0, 2.0]
-
-[[setup]]
-name = "top"
-models = ["part"]
-stocks = ["block"]
-post = "masso"
-
-[[setup.operation]]
-name = "face"
-strategy = "face"
-tool = "flat6"
-passes = {{ feed = 1500.0 }}
-"#,
-        fixture("ops_block.step").replace('\\', "/")
-    );
-    let path = dir.join("block.camcraft");
-    std::fs::write(&path, text).unwrap();
-    path.to_string_lossy().into_owned()
-}
+use common::{camcraft, face_job, scratch};
 
 /// What `camcraft compare` printed for the job at `job` and `face=program`,
 /// having passed.
@@ -79,7 +34,7 @@ fn compared(job: &str, program: &Path) -> String {
 #[test]
 fn camcrafts_own_program_leaves_the_same_material() {
     let dir = scratch("compare-own");
-    let job = job(&dir);
+    let job = face_job(&dir);
     let out = dir.join("out");
     let run = camcraft(&["job", &job, "--out", &out.to_string_lossy()]);
     assert!(
@@ -104,16 +59,39 @@ fn camcrafts_own_program_leaves_the_same_material() {
 #[test]
 fn a_program_that_cuts_nothing_leaves_every_column_to_camcraft() {
     let dir = scratch("compare-nothing");
-    let job = job(&dir);
+    let job = face_job(&dir);
     let program = dir.join("air.nc");
-    std::fs::write(
-        &program,
-        "G90 G94 G17\nG21\nG54\nS18000 M3\nG0 X0 Y0 Z40.\nG1 X20. Y10. F1500.\nG0 Z50.\nM30\n",
-    )
-    .unwrap();
+    std::fs::write(&program, common::AIR).unwrap();
     let report = compared(&job, &program);
     assert!(
         report.contains("alike within 0.01 mm 0.0%, camcraft lower 100.0%"),
         "{report}"
     );
+}
+
+/// An operation the setup does not have, or a program that is not there, is
+/// refused before anything is run, naming it.
+#[test]
+fn what_cannot_be_compared_is_refused_before_the_run() {
+    let dir = scratch("compare-refused");
+    let job = face_job(&dir);
+    let air = dir.join("air.nc");
+    std::fs::write(&air, common::AIR).unwrap();
+    let missing = dir.join("missing.nc");
+    for (pair, said) in [
+        (
+            format!("rough={}", air.display()),
+            "has no operation called 'rough': its operations are 'face'".to_string(),
+        ),
+        (
+            format!("face={}", missing.display()),
+            format!("cannot read {}", missing.display()),
+        ),
+    ] {
+        let run = camcraft(&["compare", &job, &pair]);
+        assert_eq!(run.status.code(), Some(1), "{pair}");
+        let err = String::from_utf8_lossy(&run.stderr);
+        assert!(err.contains(&said), "{pair}: {err}");
+        assert!(!err.contains("checks passed"), "{pair}: ran: {err}");
+    }
 }

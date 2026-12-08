@@ -7,6 +7,7 @@
 //!
 //! [decision 0056]: ../../../../../docs/decisions/0056-what-the-tool-did-in-the-app.md
 
+use camcraft_core::job::Machine;
 use camcraft_core::load::power::{Beam, Law, Power};
 use camcraft_core::load::{ByState, Chips, Engagement, Place, STATES, State, Unknown, Window};
 
@@ -265,9 +266,10 @@ pub struct OpPower {
     pub law: Law,
     /// Its tool, as a beam.
     pub beam: Beam,
-    /// The torque the machine's spindle has at its speed, in N·m, where the
-    /// machine says its power.
+    /// The torque the machine's spindle has at its speed, in N·m, and its
+    /// power there, in kW, where the machine says its power.
     pub spindle: Option<f64>,
+    pub spindle_kw: Option<f64>,
     /// How far its tool may bend at the tip, in millimetres: camcraft's
     /// limit for it ([`camcraft_core::load::power::bend_limit`]).
     pub bend_limit: f64,
@@ -288,24 +290,23 @@ pub struct OpPower {
 }
 
 impl OpPower {
-    /// What `power` comes to, on a spindle of `spindle` N·m at its speed
-    /// where the machine says, its tool held to `bend_limit` millimetres.
-    pub fn of(power: &Power, spindle: Option<f64>, bend_limit: f64) -> Self {
+    /// What `power` comes to on `machine`'s spindle where it says its
+    /// power, its tool held to `bend_limit` millimetres.
+    pub fn of(power: &Power, machine: Option<&Machine>, bend_limit: f64) -> Self {
+        let spindle_kw = machine.and_then(|m| m.power_at(power.rpm));
         Self {
             rpm: power.rpm,
             law: power.law,
             beam: power.beam,
-            spindle,
+            spindle: machine.and_then(|m| m.torque_at(power.rpm)),
+            spindle_kw,
             bend_limit,
             most: power.most,
             typical: power.typical(),
             most_bend: power.most_bend,
             seconds: power.seconds,
             unworked: power.unworked,
-            // Torque goes as power at one speed.
-            over_spindle: spindle.map_or(0.0, |t| {
-                power.seconds_over(t * std::f64::consts::PI * power.rpm / 30_000.0)
-            }),
+            over_spindle: spindle_kw.map_or(0.0, |kw| power.seconds_over(kw)),
             over_bend: power.seconds_bent_over(bend_limit),
         }
     }
@@ -317,8 +318,7 @@ impl OpPower {
 
     /// The power the spindle has at its speed, in kW, where the machine says.
     pub fn spindle_power(&self) -> Option<f64> {
-        self.spindle
-            .map(|t| t * std::f64::consts::PI * self.rpm / 30_000.0)
+        self.spindle_kw
     }
 
     /// The share of the spindle's torque `kw` takes, 1 all of it, where the

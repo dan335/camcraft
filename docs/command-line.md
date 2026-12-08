@@ -18,11 +18,29 @@ camcraft compare job.camcraft face=face.nc --json
 
 With `--json`, standard output holds one JSON document and nothing else.
 What the command logs for people goes to standard error as without it, and
-the exit status is the same: `0` clean, `2` warnings worth reading (or
-programs written with `--force`), `1` a check failed or something stopped
-the command. An error that stops it (a job that does not read, a model not
+the exit status is the same:
+
+- `0`: clean.
+- `2`: the run said something worth reading, a setup's `warnings` (below:
+  an operation's or a model's, such as a hole the tool is not the size of),
+  or programs were written with `--force` that failed a check. A check's
+  finding at `warning` level does not count: a run whose only findings are
+  warnings and notes ends `0`.
+- `1`: a check failed or something stopped the command.
+
+`compare` ends `0` or `1`, never `2`: `1` where the setup it ran did not
+pass its checks, its comparisons printed or written all the same.
+
+A usage error, a flag mistyped, missing or given without the flag it needs,
+also ends `2`, as the argument parser ends it, and no document is written.
+`picture`, which has no `--json`, ends `0` once it has drawn, whatever the
+checks found: it is how a failed run is looked at.
+
+An error that stops a command (a job that does not read, a model not
 found, a refusal to write) is a document too, with the sentence the log says,
-`passed` false and whatever ran before it.
+`passed` false and whatever ran before it. What can be checked before the
+run is: a name the job does not have, a folder to write into that is not
+there, a picture too low to draw in.
 
 Every length is in millimetres, every time in seconds and every volume in
 cubic millimetres, whatever unit the job is written in, and a key's name says
@@ -132,7 +150,7 @@ What the app's Analyze tab and the checks CC238 to CC246 read
 | Key | What it is |
 |-----|------------|
 | `name` | Its name. |
-| `post` | The post it is written with: a built-in profile's name or a profile file's path, as its machine gives it. |
+| `post` | The post it is written with: a built-in profile's name or a profile file's path, as its machine gives it, or as `--profile` gave it in its place. |
 | `machine` | The machine it is for, which an NC program always names ([decision 0081](decisions/0081-the-post-is-the-machines.md)); `null` for `post`'s. |
 | `setups` | The setups it writes, of those run. |
 | `written` | Whether its files were written. |
@@ -837,7 +855,8 @@ writes nothing else.
 - `--setup NAME`: the job's first when not given. A name the job does not
   have is refused, naming those it has.
 - `--operation NAME`: the material as that operation leaves it, and the paths
-  up to it and its own; the whole setup when not given.
+  up to it and its own; the whole setup when not given. A name two of the
+  setup's operations share is refused, naming their places.
 - `--machine NAME`: the machine the setup is generated for, where the job has
   more than one; the first NC program's that writes it when not given.
 - `--view top|front|back|left|right|iso`: from above, +X right and +Y up; from
@@ -849,8 +868,11 @@ writes nothing else.
   as cut, the paths, the stock's box, and the setup's fixtures with their
   clearances; `stock,paths` when not given, and `fixtures` too where the
   setup has some.
-- `--size W` or `WxH`: in pixels, 64 to 8192 a side; 1600 wide when not
-  given, and as high as the setup's shape asks when no height is.
+- `--size W` or `WxH`: in pixels, 64 to 8192 a side, the legend under the
+  drawing included; 1600 wide when not given, and as high as the setup's
+  shape asks when no height is. A height that leaves no room to draw in
+  above the legend is refused, naming the least there is at that width (254
+  at 1600).
 - `--fit all|part`: fit everything shown (the default), or the part alone.
 
 What it draws:
@@ -861,7 +883,7 @@ What it draws:
   by the verifier's own rule: **grey** as it should be (on the part, or off
   it), **yellow** where material is left more than 1 mm above the part
   (CC206), the brighter the more, up to 5 mm, and **magenta** where it is cut
-  into the part (CC107). Shapes read by light from above the eye's left, a
+  into the part (CC107). Shapes read by light from above the eye's right, a
   darkening with distance, and a darker line wherever what is seen steps
   away.
 - **The part**, in blue-grey, behind the material where both are shown, so

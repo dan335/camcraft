@@ -755,7 +755,7 @@ fn operation_row(
             label: text,
         });
         if !op.strategy.reviewed() {
-            beside(ui, UNTESTED_TAG).on_hover_text(UNTESTED_HOVER);
+            beside(ui, UNTESTED_TAG).on_hover_text(untested_hover());
         }
         if op.tool.is_none() {
             widgets::badge(ui, widgets::Level::Warn, "no tool");
@@ -881,11 +881,21 @@ pub fn strategy_label(s: &StrategySpec) -> &'static str {
 /// from.
 pub type NewOperation = (&'static str, StrategySpec);
 
+/// The groups of operations to add, each by its name, in sections.
+pub type OperationGroups = [(&'static str, Vec<Vec<NewOperation>>); 3];
+
 /// The kinds of operation there are to add, in groups: 2D, 3D and drilling.
 /// Each group is sections with a line between, 3D's roughing above its
 /// finishing. Each starts as a job file that gives none of its strategy's
-/// parameters has it, found by the name the file gives it.
-pub fn operation_groups() -> [(&'static str, Vec<Vec<NewOperation>>); 3] {
+/// parameters has it, found by the name the file gives it, read once.
+pub fn operation_groups() -> OperationGroups {
+    static GROUPS: std::sync::LazyLock<OperationGroups> =
+        std::sync::LazyLock::new(read_operation_groups);
+    GROUPS.clone()
+}
+
+/// [`operation_groups`], each read from its name.
+fn read_operation_groups() -> OperationGroups {
     let section = |names: &[&str]| -> Vec<NewOperation> {
         names
             .iter()
@@ -935,17 +945,6 @@ pub fn operation_groups() -> [(&'static str, Vec<Vec<NewOperation>>); 3] {
     ]
 }
 
-/// Operations camcraft has not built yet, each by the group of the
-/// menus that add operations and the section of it it goes in, and its name
-/// there, in the order they go in. The menus list them after that
-/// section's own, greyed, saying so. One that is built comes out of here and
-/// into [`operation_groups`], in the same place. Every one planned is built
-/// now.
-pub const PLANNED: &[(&str, usize, &str)] = &[];
-
-/// What a planned operation's item says under the pointer.
-pub const NOT_YET: &str = "Not implemented yet";
-
 /// The group the menus that add operations end with: every operation not
 /// reviewed yet ([`StrategySpec::reviewed`]), so untested.
 pub const UNTESTED_GROUP: &str = "Untested";
@@ -953,61 +952,37 @@ pub const UNTESTED_GROUP: &str = "Untested";
 /// What an untested operation's row in the tree says after its name.
 pub const UNTESTED_TAG: &str = "untested";
 
+/// What to do with an untested operation's program, as each place that marks
+/// one says.
+const CHECK_UNTESTED: &str = "check its program with extra care";
+
 /// What the Untested group and an untested operation's tag say under the
 /// pointer.
-pub const UNTESTED_HOVER: &str = "not gone over closely yet: check its program with extra care";
-
-/// One item of a menu that adds an operation.
-#[derive(Debug, Clone, PartialEq)]
-pub enum MenuItem {
-    /// An operation there is, reviewed: its name and what a new one starts
-    /// from.
-    Operation(NewOperation),
-    /// One planned, by its name: shown, greyed, and not to be clicked.
-    Planned(&'static str),
+pub fn untested_hover() -> String {
+    format!("not gone over closely yet: {CHECK_UNTESTED}")
 }
 
-/// The groups of the menus that add operations, before Untested, section by
-/// section: [`operation_groups`]' reviewed operations, each section's planned
-/// ones ([`PLANNED`]) after them. A section or group left with nothing is
-/// left out.
-pub fn operation_menu_items() -> Vec<(&'static str, Vec<Vec<MenuItem>>)> {
-    operation_groups()
-        .into_iter()
-        .map(|(group, sections)| {
-            let sections: Vec<Vec<MenuItem>> = sections
-                .into_iter()
-                .enumerate()
-                .map(|(i, section)| {
-                    let planned = PLANNED
-                        .iter()
-                        .filter(|(g, s, _)| *g == group && *s == i)
-                        .map(|(_, _, label)| MenuItem::Planned(label));
-                    section
-                        .into_iter()
-                        .filter(|(_, s)| s.reviewed())
-                        .map(MenuItem::Operation)
-                        .chain(planned)
-                        .collect()
-                })
-                .filter(|section: &Vec<MenuItem>| !section.is_empty())
-                .collect();
-            (group, sections)
-        })
-        .filter(|(_, sections)| !sections.is_empty())
-        .collect()
+/// What an untested operation's own tab says of it.
+pub fn untested_note() -> String {
+    format!(
+        "This operation is untested: it has not been gone over closely yet, so {CHECK_UNTESTED}."
+    )
 }
 
-/// The Untested group ([`UNTESTED_GROUP`]): [`operation_groups`]' operations
-/// not reviewed yet, under the name of the group they come from, in its
-/// sections and order. A section or group left with none is left out.
-pub fn untested_menu_items() -> Vec<(&'static str, Vec<Vec<NewOperation>>)> {
+/// [`operation_groups`]' operations that `keep` keeps, in their groups,
+/// sections and order; a section or group left with none is left out. The
+/// reviewed ([`StrategySpec::reviewed`]) are the menus' own groups, the rest
+/// the Untested group's ([`UNTESTED_GROUP`]), under the name of the group
+/// each comes from.
+pub fn menu_items(
+    keep: impl Fn(&StrategySpec) -> bool,
+) -> Vec<(&'static str, Vec<Vec<NewOperation>>)> {
     operation_groups()
         .into_iter()
         .map(|(group, sections)| {
             let sections: Vec<Vec<NewOperation>> = sections
                 .into_iter()
-                .map(|section| section.into_iter().filter(|(_, s)| !s.reviewed()).collect())
+                .map(|section| section.into_iter().filter(|(_, s)| keep(s)).collect())
                 .filter(|section: &Vec<NewOperation>| !section.is_empty())
                 .collect();
             (group, sections)
@@ -1016,9 +991,9 @@ pub fn untested_menu_items() -> Vec<(&'static str, Vec<Vec<NewOperation>>)> {
         .collect()
 }
 
-/// A submenu for each group of operations, the planned ones greyed, then the
-/// Untested one, `add` called with what the one picked starts from. The Add
-/// menu and a setup's menu both show them.
+/// A submenu for each group of operations, then the Untested one, `add`
+/// called with what the one picked starts from. The Add menu and a setup's
+/// menu both show them.
 pub fn operation_menus(ui: &mut egui::Ui, mut add: impl FnMut(StrategySpec)) {
     let mut button = |ui: &mut egui::Ui, (label, strategy): NewOperation| {
         if ui.button(label).clicked() {
@@ -1026,25 +1001,19 @@ pub fn operation_menus(ui: &mut egui::Ui, mut add: impl FnMut(StrategySpec)) {
             ui.close();
         }
     };
-    for (group, sections) in operation_menu_items() {
+    for (group, sections) in menu_items(StrategySpec::reviewed) {
         ui.menu_button(group, |ui| {
             for (i, section) in sections.into_iter().enumerate() {
                 if i > 0 {
                     ui.separator();
                 }
-                for item in section {
-                    match item {
-                        MenuItem::Operation(op) => button(ui, op),
-                        MenuItem::Planned(label) => {
-                            ui.add_enabled(false, egui::Button::new(label))
-                                .on_disabled_hover_text(NOT_YET);
-                        }
-                    }
+                for op in section {
+                    button(ui, op);
                 }
             }
         });
     }
-    let untested = untested_menu_items();
+    let untested = menu_items(|s| !s.reviewed());
     if untested.is_empty() {
         return;
     }
@@ -1067,7 +1036,7 @@ pub fn operation_menus(ui: &mut egui::Ui, mut add: impl FnMut(StrategySpec)) {
         }
     })
     .response
-    .on_hover_text(UNTESTED_HOVER);
+    .on_hover_text(untested_hover());
 }
 
 fn setup_menu(
@@ -1197,11 +1166,10 @@ mod tests {
             .collect()
     }
 
-    /// Each planned operation is in its menu, greyed, saying so under the
-    /// pointer, and clicked adds nothing; one there is, clicked, adds it, as
-    /// does each that was planned once and is built now.
+    /// An operation in a menu, clicked, is added, as is each that was once
+    /// listed as not built yet and is built now.
     #[test]
-    fn planned_operations_are_greyed_in_the_menus() {
+    fn an_operation_clicked_in_a_menu_is_added() {
         let mut h = Harness::new_ui_state(
             |ui, added: &mut Vec<StrategySpec>| {
                 operation_menus(ui, |s| added.push(s));
@@ -1209,20 +1177,6 @@ mod tests {
             Vec::new(),
         );
         h.run();
-        for (group, _, label) in PLANNED {
-            h.get_by_label(group).click();
-            h.run();
-            let item = h.get_by_label(label);
-            assert!(item.accesskit_node().is_disabled(), "{label} is not greyed");
-            item.hover();
-            h.run();
-            h.get_by_label(label).click();
-            h.run();
-            assert!(h.state().is_empty(), "{label} added {:?}", h.state());
-            // Shut, for the next.
-            h.key_press(egui::Key::Escape);
-            h.run();
-        }
         h.get_by_label(UNTESTED_GROUP).click();
         h.run();
         h.get_by_label("Bore").click();
@@ -1397,13 +1351,10 @@ mod menu_tests {
     /// sections and order.
     #[test]
     fn the_reviewed_are_in_their_groups_and_the_rest_under_untested() {
-        let offered: Vec<&str> = operation_menu_items()
+        let offered: Vec<&str> = menu_items(StrategySpec::reviewed)
             .into_iter()
             .flat_map(|(_, sections)| sections.into_iter().flatten())
-            .filter_map(|m| match m {
-                MenuItem::Operation((_, s)) => Some(s.name()),
-                MenuItem::Planned(_) => None,
-            })
+            .map(|(_, s)| s.name())
             .collect();
         assert_eq!(
             offered,
@@ -1422,12 +1373,12 @@ mod menu_tests {
         );
         // 2D has facing; 3D has its roughing and its finishing; Drilling,
         // with none reviewed, is not there.
-        let groups: Vec<(&str, usize)> = operation_menu_items()
+        let groups: Vec<(&str, usize)> = menu_items(StrategySpec::reviewed)
             .into_iter()
             .map(|(g, s)| (g, s.len()))
             .collect();
         assert_eq!(groups, [("2D", 1), ("3D", 2)]);
-        let untested = untested_menu_items();
+        let untested = menu_items(|s| !s.reviewed());
         let shape: Vec<(&str, Vec<usize>)> = untested
             .iter()
             .map(|(g, s)| (*g, s.iter().map(Vec::len).collect()))
@@ -1451,61 +1402,12 @@ mod menu_tests {
         assert_eq!(offered.len() + under_untested.len(), 27);
     }
 
-    /// The planned operations are listed after their section's own, in the
-    /// order given, none of them an operation there is, so one that is built
-    /// cannot be listed twice; and every one is greyed.
+    /// The groups list their operations in the order they are meant to.
     #[test]
-    fn planned_operations_are_listed_greyed_after_the_rest() {
-        let labels: Vec<&str> = operation_groups()
-            .into_iter()
-            .flat_map(|(_, sections)| sections.into_iter().flatten())
-            .map(|(label, _)| label)
-            .collect();
-        for (group, section, label) in PLANNED {
-            assert!(
-                !labels.contains(label),
-                "{label} is built: take it out of PLANNED"
-            );
-            let sections = operation_groups()
-                .into_iter()
-                .find(|(g, _)| g == group)
-                .map(|(_, s)| s.len());
-            assert!(
-                sections.is_some_and(|n| *section < n),
-                "{label}: no section {section} of {group}"
-            );
-        }
-        for (group, sections) in operation_menu_items() {
-            for (i, section) in sections.iter().enumerate() {
-                // Every planned one after every one there is.
-                let first_planned = section
-                    .iter()
-                    .position(|m| matches!(m, MenuItem::Planned(_)))
-                    .unwrap_or(section.len());
-                assert!(
-                    section[first_planned..]
-                        .iter()
-                        .all(|m| matches!(m, MenuItem::Planned(_))),
-                    "{group} {i}: {section:?}"
-                );
-                let planned: Vec<&str> = section
-                    .iter()
-                    .filter_map(|m| match m {
-                        MenuItem::Planned(l) => Some(*l),
-                        MenuItem::Operation(_) => None,
-                    })
-                    .collect();
-                let asked: Vec<&str> = PLANNED
-                    .iter()
-                    .filter(|(g, s, _)| *g == group && *s == i)
-                    .map(|(.., l)| *l)
-                    .collect();
-                assert_eq!(planned, asked);
-            }
-        }
+    fn the_groups_list_their_operations_in_order() {
         // 2D: 2D adaptive clearing before the pocket, Slot,
         // Trace, Thread, Bore, Circular and Engrave after the profile, and 2D
-        // chamfer last. Nothing of 2D is planned now.
+        // chamfer last.
         let two_d: Vec<&str> = operation_groups()[0].1[0].iter().map(|(l, _)| *l).collect();
         assert_eq!(
             two_d,
@@ -1524,8 +1426,7 @@ mod menu_tests {
             ]
         );
         // 3D finishing: the 3D spiral after Scallop, both laid along the
-        // surface; Project after Pencil, and Morph after it. Nothing of 3D is
-        // planned now.
+        // surface; Project after Pencil, and Morph after it.
         let finishing: Vec<&str> = operation_groups()[1].1[1].iter().map(|(l, _)| *l).collect();
         assert_eq!(
             finishing,

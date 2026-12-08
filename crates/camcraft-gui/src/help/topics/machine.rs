@@ -23,7 +23,7 @@ topics! {
     COOLANT: "Coolant",
         "The coolant the machine has. A tool asking for coolant it does not have is noted. Not said, not checked.";
     CONVENTIONAL: "Rough conventional",
-        "On for a machine whose screws have play, which climbing pulls into the cutter. Kept with the machine: nothing reads it yet.";
+        "On for a machine whose screws have play, which climbing pulls into the cutter. A new clearing operation in a metal on it cuts conventional.";
     FASTEST_FEED: "Fastest feed",
         "The fastest feed asked outside rapids, where the machine is less rigid than its top speeds. Adaptive clearing reads it where the motion is said.";
     HOLDERS: "Tools in holders",

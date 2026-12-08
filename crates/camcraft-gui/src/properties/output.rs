@@ -227,7 +227,7 @@ pub(super) fn show(
                 let Some(entry) = o.setups.get_mut(k) else {
                     continue;
                 };
-                setup_block(ui, &mut d, k, (setup, operations), entry);
+                setup_block(ui, &mut d, k, (name, setup, operations), entry);
             }
         },
     );
@@ -269,28 +269,30 @@ fn room(ui: &egui::Ui) -> f32 {
 /// ellipsis.
 const LEAST_ROOM: f32 = 80.0;
 
-/// The settings of setup `setup`, `operations` its operations, as the NC
-/// program writes it, `entry`, its `k`-th, in a form under its tick: its work
-/// offset, its file name, and its operations, listed only where it does not
-/// take all of them or the list is opened.
+/// The settings of setup `setup`, `operations` its operations, as NC
+/// program `program` writes it, `entry`, its `k`-th, in a form under its
+/// tick: its work offset, its file name, and its operations, listed only
+/// where it does not take all of them or the list is opened. What its fields
+/// keep between frames is the program's own: two programs writing one setup
+/// share none of it.
 fn setup_block(
     ui: &mut egui::Ui,
     d: &mut Defaults<NcProgram>,
     k: usize,
-    (setup, operations): (&str, &[String]),
+    (program, setup, operations): (&str, &str, &[String]),
     entry: &mut OutputSetup,
 ) {
-    widgets::sub_form(ui, ("output-setup", setup), |ui| {
+    widgets::sub_form(ui, ("output-setup", program, setup), |ui| {
         d.row(ui, &topics::WCS, &format!("setup.{k}.wcs"), |ui| {
             let offsets: Vec<_> = (54..=59).collect();
-            widgets::select(ui, ("wcs", setup), &mut entry.wcs, &offsets, |w| {
+            widgets::select(ui, ("wcs", program, setup), &mut entry.wcs, &offsets, |w| {
                 format!("G{w}")
             });
         });
         d.row(ui, &topics::FILE, &format!("setup.{k}.file"), |ui| {
-            file_field(ui, setup, entry);
+            file_field(ui, (program, setup), entry);
         });
-        operations_rows(ui, d, k, (setup, operations), entry);
+        operations_rows(ui, d, k, (program, setup, operations), entry);
     });
 }
 
@@ -303,10 +305,10 @@ fn operations_rows(
     ui: &mut egui::Ui,
     d: &mut Defaults<NcProgram>,
     k: usize,
-    (setup, operations): (&str, &[String]),
+    (program, setup, operations): (&str, &str, &[String]),
     entry: &mut OutputSetup,
 ) {
-    let open_id = egui::Id::new(("output-operations-open", setup));
+    let open_id = operations_open(program, setup);
     let open = ui.data(|m| m.get_temp::<bool>(open_id).unwrap_or(false));
     let listed = open || entry.operations.is_some();
     let mut close = false;
@@ -348,17 +350,19 @@ fn operations_rows(
     }
 }
 
+/// Where whether NC program `program`'s list of setup `setup`'s operations
+/// is open is kept.
+fn operations_open(program: &str, setup: &str) -> egui::Id {
+    egui::Id::new(("output-operations-open", program, setup))
+}
+
 /// `operations` in lines of ticks, each line no wider than `room`, the first
 /// after the All box.
 fn in_lines<'a>(ui: &egui::Ui, operations: &'a [String], room: f32) -> Vec<Vec<&'a String>> {
     let spacing = ui.spacing();
     let font = egui::TextStyle::Body.resolve(ui.style());
     let wide = |text: &str| {
-        let text = ui.ctx().fonts_mut(|f| {
-            f.layout_no_wrap(text.to_string(), font.clone(), egui::Color32::WHITE)
-                .size()
-                .x
-        });
+        let text = widgets::text_width(ui, text, &font);
         spacing.icon_width + spacing.icon_spacing + text + spacing.item_spacing.x
     };
     let mut lines: Vec<Vec<&String>> = vec![Vec::new()];
@@ -453,13 +457,7 @@ fn folder_line(ui: &mut egui::Ui, given: Option<&str>, place: Option<&Path>) {
 /// its end, which names the folder or the operation, the longer by one.
 fn cut_in_the_middle(ui: &egui::Ui, text: &str, room: f32) -> String {
     let font = egui::FontId::monospace(theme::TEXT_SM);
-    let wide = |s: &str| {
-        ui.ctx().fonts_mut(|f| {
-            f.layout_no_wrap(s.to_string(), font.clone(), egui::Color32::WHITE)
-                .size()
-                .x
-        })
-    };
+    let wide = |s: &str| widgets::text_width(ui, s, &font);
     if wide(text) <= room {
         return text.to_string();
     }
@@ -705,11 +703,12 @@ pub fn output_dot(ui: &mut egui::Ui, state: &OutputState) {
     widgets::status_dot(ui, color, filled).on_hover_text(text);
 }
 
-/// The name a setup's programs are named after, typed: left empty, its own
-/// name made safe as a file name, shown greyed; one that is not a file name
-/// is kept in the field, said so, and not taken.
-fn file_field(ui: &mut egui::Ui, setup: &str, entry: &mut OutputSetup) {
-    let id = egui::Id::new(("output-file", setup));
+/// The name setup `setup`'s programs are named after by NC program
+/// `program`, typed: left empty, its own name made safe as a file name,
+/// shown greyed; one that is not a file name is kept in the field, said so,
+/// and not taken.
+fn file_field(ui: &mut egui::Ui, (program, setup): (&str, &str), entry: &mut OutputSetup) {
+    let id = egui::Id::new(("output-file", program, setup));
     let mut text = ui
         .data(|d| d.get_temp::<String>(id))
         .unwrap_or_else(|| entry.file.clone().unwrap_or_default());
@@ -741,5 +740,38 @@ pub fn files_label(p: Files) -> &'static str {
         Files::PerSetup => "One for each setup",
         Files::PerOperation => "One for each operation",
         Files::PerTool => "One for each tool",
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::indexing_slicing)]
+mod tests {
+    use super::*;
+    use crate::ui::drawn::drawn_with;
+
+    /// A setup's list of operations opened under one NC program is not
+    /// opened under another that writes the same setup.
+    #[test]
+    fn what_a_setups_fields_keep_is_the_programs_own() {
+        let operations = ["face".to_string(), "rough".to_string()];
+        let shown = |program: &str| {
+            let mut o = NcProgram::new(program, "router");
+            o.setups = vec![OutputSetup::new("top")];
+            let def = o.clone();
+            drawn_with(
+                |ctx| {
+                    ctx.data_mut(|d| d.insert_temp(operations_open("a", "top"), true));
+                },
+                |ui| {
+                    let mut d = Defaults::of(&o, &def);
+                    let mut entry = o.setups[0].clone();
+                    form(ui, "setups", |ui| {
+                        setup_block(ui, &mut d, 0, (program, "top", &operations), &mut entry);
+                    });
+                },
+            )
+        };
+        assert!(!shown("a").contains("Choose…"), "opened under 'a'");
+        assert!(shown("b").contains("Choose…"), "not under 'b'");
     }
 }

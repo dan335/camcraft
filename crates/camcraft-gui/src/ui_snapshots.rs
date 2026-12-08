@@ -1113,7 +1113,11 @@ fn setup_panel() {
             o.strategy
         );
         assert_eq!(o.passes.rpm, Some(806));
-        assert_eq!(o.linking.plunge_feed, 91.0);
+        assert!(
+            (o.linking.plunge_feed - 91.0).abs() < 1e-9,
+            "{}",
+            o.linking.plunge_feed
+        );
     }
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 0_usize));
     h.run_steps(3);

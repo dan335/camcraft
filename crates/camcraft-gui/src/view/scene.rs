@@ -181,6 +181,10 @@ pub(crate) struct Made<'a> {
     /// How far its tool may bend at the tip, in millimetres, in a metal
     /// ([`camcraft_session::power::bend_limit_of`]).
     pub bend_limit: f64,
+    /// How long it stands still in all where no move holds it, in seconds:
+    /// a drilling's pause at the bottom of each hole
+    /// ([`camcraft_session::chips::paused`]).
+    pub paused: f64,
 }
 
 /// Everything drawn after a run, beyond the part itself.
@@ -282,6 +286,7 @@ impl Scene {
                 material,
                 fixtures: held.as_ref(),
                 bend_limit: camcraft_session::power::bend_limit_of(job, setup.operations.get(i)),
+                paused: camcraft_session::chips::paused(run),
             });
         }
         scene.finish();
@@ -289,14 +294,17 @@ impl Scene {
     }
 
     /// Add `made`'s moves after the operations already in it, timed on from
-    /// where they end.
+    /// where they end. Its pauses where no move holds it are in its time, as
+    /// the run's report counts them, at the end of its last move.
     pub(crate) fn add_operation(&mut self, made: &Made<'_>) {
         let i = self.ops.len();
         let op = u32::try_from(i).unwrap_or(u32::MAX);
         let first = self.segments.len();
         let mut clock = self.total_time();
         let began = clock;
-        let planned = made.motion.map(|motion| plan(made.path, motion));
+        let planned = made
+            .motion
+            .map(|motion| plan(made.path, motion).paused(made.paused));
         // The chips at the speeds the machine reaches, where the job says
         // how it moves, as the run's report works them out.
         let met = made.met;
@@ -388,6 +396,13 @@ impl Scene {
                 });
             }
         }
+        // Its pauses, once its moves are measured: in its time and the
+        // program's, at the end of its last move.
+        if made.paused > 0.0
+            && let Some(last) = self.segments.get_mut(first..).and_then(<[_]>::last_mut)
+        {
+            last.ends_at += made.paused;
+        }
         let tool = made.tool;
         let cutter = tool
             .map(|t| cutter_mesh(t, made.machine))
@@ -403,11 +418,7 @@ impl Scene {
             chips: chips.map(|c| c.as_ref().map(OpChips::of).map_err(|e| *e)),
             power: power.map(|p| {
                 p.as_ref()
-                    .map(|p| {
-                        let spindle =
-                            camcraft_session::power::spindle_torque(made.machine, made.rpm);
-                        OpPower::of(p, spindle, made.bend_limit)
-                    })
+                    .map(|p| OpPower::of(p, made.machine, made.bend_limit))
                     .map_err(|e| *e)
             }),
             sense,

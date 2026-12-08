@@ -1397,11 +1397,15 @@ impl eframe::App for App {
         let m = self.measure();
         self.picking.refresh(self.docs.get(self.active), m);
         self.tools.measure = m;
-        self.tools.work_for = self
-            .docs
-            .get(self.active)
-            .map(crate::document::Document::work_for)
-            .unwrap_or_default();
+        // What the library works presets out for: read only while it is open,
+        // the only time it is used.
+        if self.tools.open {
+            self.tools.work_for = self
+                .docs
+                .get(self.active)
+                .map(crate::document::Document::work_for)
+                .unwrap_or_default();
+        }
         self.machines.measure = m;
         self.tools.show(&ctx);
         self.machines.show(&ctx);

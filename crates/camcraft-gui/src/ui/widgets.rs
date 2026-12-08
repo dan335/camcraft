@@ -430,13 +430,18 @@ pub fn to_the_edge(ui: &mut egui::Ui) {
 /// where it is drawn ([`formula_room`]).
 pub fn formula_fits(ui: &egui::Ui, text: &str) -> bool {
     let font = egui::TextStyle::Monospace.resolve(ui.style());
-    let wide = ui.ctx().fonts_mut(|f| {
-        f.layout_no_wrap(text.to_string(), font, egui::Color32::WHITE)
-            .size()
-            .x
-    });
+    let wide = text_width(ui, text, &font);
     // The field's own margins either side of its text.
     wide + 2.0 * ui.spacing().button_padding.x + SPACE_FOR_CURSOR <= formula_room(ui)
+}
+
+/// How wide `text` is on one line in `font`, in points.
+pub fn text_width(ui: &egui::Ui, text: &str, font: &egui::FontId) -> f32 {
+    ui.ctx().fonts_mut(|f| {
+        f.layout_no_wrap(text.to_string(), font.clone(), egui::Color32::WHITE)
+            .size()
+            .x
+    })
 }
 
 /// Room at the end of a formula's field for the cursor after its last

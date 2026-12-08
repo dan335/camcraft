@@ -1,6 +1,7 @@
 //! Editing a job: its models, stocks, setups, operations and tools, each change
 //! carrying every reference to what it renames, moves or removes.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -718,16 +719,10 @@ impl Document {
     /// new copy under a free name, which follows the library's tool from then
     /// on ([`Document::follow_libraries`]). Returns the name in the job.
     pub fn adopt_tool(&mut self, hint: &str, spec: &ToolSpec) -> String {
-        let same = |t: &ToolSpec| match &spec.id {
+        adopt(&mut self.job.tools, hint, spec, |t| match &spec.id {
             Some(id) => t.id.as_ref() == Some(id),
             None => t == spec,
-        };
-        if let Some((name, _)) = self.job.tools.iter().find(|(_, t)| same(t)) {
-            return name.clone();
-        }
-        let name = camcraft_session::library::free_name(hint, &self.job.tools);
-        self.job.tools.insert(name.clone(), spec.clone());
-        name
+        })
     }
 
     // ---- machines -------------------------------------------------------------
@@ -738,16 +733,12 @@ impl Document {
     /// it; otherwise a new copy under a free name, so a machine of the job's
     /// of that name is never written over. Returns the name in the job.
     pub fn adopt_machine(&mut self, hint: &str, machine: &Machine) -> String {
-        let same = |m: &Machine| match &machine.id {
-            Some(id) => m.id.as_ref() == Some(id),
-            None => m == machine,
-        };
-        if let Some((name, _)) = self.job.machines.iter().find(|(_, m)| same(m)) {
-            return name.clone();
-        }
-        let name = camcraft_session::library::free_name(hint, &self.job.machines);
-        self.job.machines.insert(name.clone(), machine.clone());
-        name
+        adopt(&mut self.job.machines, hint, machine, |m| {
+            match &machine.id {
+                Some(id) => m.id.as_ref() == Some(id),
+                None => m == machine,
+            }
+        })
     }
 
     /// What operation `index` of `setup` would be, new, with its tool and the
@@ -790,8 +781,7 @@ impl Document {
     /// is cut on, as the presets it takes are chosen and worked out for
     /// ([`presets::made_in`]).
     pub fn made_in(&self, setup: &str) -> (Option<Material>, ForMachine<'_>) {
-        self.setup_index(setup)
-            .map_or((None, None), |i| presets::made_in(&self.job, i))
+        made_in(&self.job, setup)
     }
 
     /// What the tool library works a preset out for while this job is open:
@@ -869,6 +859,32 @@ impl Document {
         used.dedup();
         used
     }
+}
+
+/// The material a new operation in setup `setup` of `job` is cut in and the
+/// machine it is cut on ([`presets::made_in`]); neither where it has no such
+/// setup.
+pub fn made_in<'a>(job: &'a Job, setup: &str) -> (Option<Material>, ForMachine<'a>) {
+    job.setups
+        .iter()
+        .position(|s| s.name == setup)
+        .map_or((None, None), |i| presets::made_in(job, i))
+}
+
+/// The name in `items` of the one `same` takes for `item`, or, where none
+/// is, of `item` added under a name free there, from `hint`.
+fn adopt<T: Clone>(
+    items: &mut BTreeMap<String, T>,
+    hint: &str,
+    item: &T,
+    same: impl Fn(&T) -> bool,
+) -> String {
+    if let Some((name, _)) = items.iter().find(|(_, t)| same(t)) {
+        return name.clone();
+    }
+    let name = camcraft_session::library::free_name(hint, items);
+    items.insert(name.clone(), item.clone());
+    name
 }
 
 /// A new setup's settings, called `name`: measured from the stock's corner.

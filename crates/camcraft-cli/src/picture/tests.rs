@@ -3,6 +3,11 @@ use glam::{DVec2, dvec2};
 
 use super::*;
 
+/// `scene` drawn as `options` ask, which leave room to draw in.
+fn draw(scene: &Scene<'_>, options: &Options) -> Canvas {
+    super::draw(scene, options).unwrap()
+}
+
 /// A box from `lo` to `hi` as twelve triangles.
 fn cube(lo: DVec3, hi: DVec3) -> TriMesh {
     let c = corners(&Aabb { min: lo, max: hi });
@@ -248,6 +253,69 @@ fn a_fixture_is_drawn_with_its_clearance_where_it_is_seen() {
     assert_eq!(count(&front, &violet), 0, "hidden behind the part");
     let none = draw(&scene, &options(View::Top, false, Shown::of(&[Show::Part])));
     assert_eq!(count(&none, &violet), 0, "not asked for");
+}
+
+/// The light comes from above the eye's right in every view: a face turned
+/// to the picture's right is lit more than one turned to its left, and one
+/// turned up more than one turned down.
+#[test]
+fn the_light_is_above_the_eyes_right() {
+    for view in [
+        View::Top,
+        View::Front,
+        View::Back,
+        View::Left,
+        View::Right,
+        View::Iso,
+    ] {
+        for below in [false, true] {
+            let c = Camera::of(view, below);
+            let light = c.light();
+            assert!(c.r.dot(light) > -c.r.dot(light), "{view:?} {below}");
+            assert!(c.u.dot(light) > -c.u.dot(light), "{view:?} {below}");
+        }
+    }
+}
+
+/// A height that leaves no room to draw in above the legend is refused,
+/// saying the least there is at that width, rather than drawn upside down or
+/// never finished; the least is drawn.
+#[test]
+fn a_picture_too_low_to_draw_in_is_refused() {
+    let part = cube(dvec3(10.0, 10.0, 0.0), dvec3(40.0, 40.0, 10.0));
+    let surface =
+        PartSurface::from_mesh(&part, dvec2(-50.0, -50.0), dvec2(50.0, 50.0), 1.0).unwrap();
+    let scene = Scene {
+        material: None,
+        part: &part,
+        surface: &surface,
+        budget: 0.1,
+        leftover: 1.0,
+        paths: &[],
+        stock_box: Some(block()),
+        fixtures: &[],
+        caption: "low",
+    };
+    let shown = Shown::of(&[Show::Part]);
+    let least = least_height(1600);
+    for height in [100, 190, least - 1] {
+        let asked = Options {
+            width: 1600,
+            height: Some(height),
+            ..options(View::Iso, false, shown)
+        };
+        let refused = super::draw(&scene, &asked).unwrap_err();
+        assert!(
+            refused.contains(&format!("1600 pixels wide is at least {least} high")),
+            "{refused}"
+        );
+    }
+    let asked = Options {
+        width: 1600,
+        height: Some(least),
+        ..options(View::Iso, false, shown)
+    };
+    assert_eq!(draw(&scene, &asked).height(), least);
 }
 
 /// A PNG written from a picture reads back as the same pixels.

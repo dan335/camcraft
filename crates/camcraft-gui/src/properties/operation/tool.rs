@@ -10,7 +10,7 @@ use crate::document::Document;
 use crate::help::topics::feeds;
 use crate::properties::PropAction;
 use crate::tools::drawing::paint_tool;
-use crate::tools::editor::{chip_load_row, feed_per_rev_row, surface_speed_row};
+use crate::tools::editor::{FASTEST_RPM, chip_load_row, feed_per_rev_row, surface_speed_row};
 use crate::ui::defaults::Defaults;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
@@ -166,7 +166,11 @@ fn feed_speed(
     let absent = format!("the tool's, {tool_rpm} rev/min");
     d.row(ui, &feeds::SPINDLE, "passes.rpm", |ui| {
         widgets::optional(ui, &mut op.passes.rpm, tool_rpm, &absent, |ui, rpm| {
-            ui.add(widgets::number(rpm).range(1..=60000).suffix(" rev/min"));
+            ui.add(
+                widgets::number(rpm)
+                    .range(1..=FASTEST_RPM)
+                    .suffix(" rev/min"),
+            );
         });
     });
     // What the spindle turns at, the operation's own or the tool's.
@@ -210,13 +214,13 @@ fn feed_speed(
 
 /// Which preset the operation's values came from, and why it was that one,
 /// in a line: the tool's for the stock's material, its first, or one worked
-/// out for the stock's metal ([`presets::took_line`]).
+/// out for the stock's metal, as it works out now ([`presets::took_line`]).
 fn preset_line(ui: &mut egui::Ui, doc: &Document, setup: &str, index: usize, tool: &str) {
     let (Some(spec), Some(op)) = (doc.job.tools.get(tool), doc.operation(setup, index)) else {
         return;
     };
     let (material, machine) = doc.made_in(setup);
-    if let Some(line) = presets::took_line(spec, op.preset.as_deref(), material, machine) {
+    if let Some(line) = presets::took_line(spec, op, material, machine) {
         ui.add_space(theme::SPACE_2);
         hint(ui, &line);
     }

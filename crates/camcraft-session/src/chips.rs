@@ -90,7 +90,7 @@ impl Stock {
 /// How long `op` stands still in all, in seconds, where no move holds it: a
 /// drilling's pause at the bottom of each hole it drills, as its program
 /// pauses there, in a cycle or after the move that reaches it.
-pub(crate) fn paused(op: &OperationResult) -> f64 {
+pub fn paused(op: &OperationResult) -> f64 {
     match &op.detail {
         StrategyDetail::Drill(r) => r.dwell.filter(|&s| s > 0.0).map_or(0.0, |s| {
             #[allow(clippy::cast_precision_loss)]

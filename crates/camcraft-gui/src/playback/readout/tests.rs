@@ -289,11 +289,11 @@ fn the_move_is_the_one_under_way() {
     assert_eq!(under(&Scene::default(), Playhead::default()), None);
 }
 
-/// What a 3/8 in tool asks at 8000 rev/min, on a spindle of `spindle` N·m
-/// there where given.
-fn op_power(spindle: Option<f64>) -> crate::view::scene::OpPower {
+/// What a 3/8 in tool asks at 8000 rev/min, on a spindle of `spindle_kw`
+/// kW there where given.
+fn op_power(spindle_kw: Option<f64>) -> crate::view::scene::OpPower {
     use camcraft_core::job::ToolSpec;
-    use camcraft_core::load::power::{Beam, Law};
+    use camcraft_core::load::power::{Beam, Law, torque};
     crate::view::scene::OpPower {
         rpm: 8000.0,
         law: Law::of(Some(Material::of(MaterialKind::Steel))).unwrap(),
@@ -301,7 +301,8 @@ fn op_power(spindle: Option<f64>) -> crate::view::scene::OpPower {
             diameter: 9.525,
             ..ToolSpec::default()
         }),
-        spindle,
+        spindle: spindle_kw.map(|kw| torque(kw, 8000.0)),
+        spindle_kw,
         bend_limit: 0.025,
         most: None,
         typical: None,
@@ -335,9 +336,8 @@ fn a_cut_in_a_metal_says_what_it_asks() {
         bend: Some(0.042),
         ..cutting()
     };
-    let mill = 2.5 * 30_000.0 / (std::f64::consts::PI * 8000.0);
     let f = figures(
-        &metal(asked, Some(Ok(op_power(Some(mill))))),
+        &metal(asked, Some(Ok(op_power(Some(2.5))))),
         at,
         Measure::Metric,
     )

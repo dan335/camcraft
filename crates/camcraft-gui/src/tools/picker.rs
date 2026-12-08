@@ -320,10 +320,7 @@ impl ToolPicker {
 
     /// The stock's material and the machine of the setup it is choosing for.
     fn made_in<'a>(&self, job: &'a Job) -> (Option<Material>, ForMachine<'a>) {
-        job.setups
-            .iter()
-            .position(|s| s.name == self.target.1)
-            .map_or((None, None), |i| presets::made_in(job, i))
+        crate::document::made_in(job, &self.target.1)
     }
 
     /// Which of the tool's presets to copy into the operation: its own, and

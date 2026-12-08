@@ -158,6 +158,14 @@ fn fit_kind(tool: &mut ToolSpec) {
     }
 }
 
+/// A tool whose kind has just been changed: its angle, a cone's included
+/// angle, a drill's point or a thread mill's profile, means something else
+/// in each, so it goes to the new kind's own ([`fit_kind`]).
+fn kind_changed(tool: &mut ToolSpec) {
+    tool.angle = None;
+    fit_kind(tool);
+}
+
 fn general(ui: &mut egui::Ui, d: &mut Defaults<ToolSpec>, tool: &mut ToolSpec) {
     d.row(ui, &lib::DESCRIPTION, "comment", |ui| {
         ui.add(egui::TextEdit::singleline(&mut tool.comment).desired_width(220.0));
@@ -219,6 +227,7 @@ fn cutter(
     m: Measure,
     errors: &[ToolFieldError],
 ) {
+    let was = tool.kind;
     d.row(ui, &lib::KIND, "kind", |ui| {
         widgets::select(
             ui,
@@ -235,6 +244,9 @@ fn cutter(
             |k| kind_name(*k),
         );
     });
+    if tool.kind != was {
+        kind_changed(tool);
+    }
     fit_kind(tool);
     length(
         ui,
@@ -478,7 +490,7 @@ fn speeds(
             row(ui, d, &lib::TOOL_SPINDLE, errors, "rpm", |ui| {
                 ui.add(
                     widgets::number(&mut tool.rpm)
-                        .range(0..=60000)
+                        .range(0..=FASTEST_RPM)
                         .suffix(" rev/min"),
                 );
             });
@@ -554,21 +566,23 @@ fn presets(
                 act = Some(PresetAction::Add);
             }
             if editable && let Some(material) = work_for.material.filter(|m| m.kind.is_metal()) {
-                let worked = work_for.work_out(tool);
+                // Worked out once a frame: the button, or why it cannot be.
+                let worked = presets::work_out(tool, material, work_for.machine());
                 let label = format!("Work out for {}", material.name());
                 let r = ui
-                    .add_enabled_ui(worked.is_some(), |ui| {
+                    .add_enabled_ui(worked.is_ok(), |ui| {
                         widgets::button(ui, Variant::Ghost, Size::Sm, None, &label)
                     })
                     .inner
                     .help(&lib::WORK_OUT)
                     .on_disabled_hover_text(
-                        presets::work_out(tool, material, work_for.machine())
+                        worked
+                            .as_ref()
                             .err()
-                            .map_or_else(String::new, |e| e.to_string()),
+                            .map_or_else(String::new, ToString::to_string),
                     );
                 if r.clicked()
-                    && let Some(w) = worked
+                    && let Ok(w) = worked
                 {
                     act = Some(PresetAction::WorkedOut(Box::new(w.preset)));
                 }
@@ -709,6 +723,7 @@ fn preset_card(
                         preset_fields(ui, &mut d, p, (diameter, flutes, rpm, drill), m, &mine);
                     });
                     d.apply(p);
+                    no_grade_unless_steel(p, before.material);
                     // Changed, it is no longer what camcraft worked out.
                     if p.worked_out && !p.same_values(&before) {
                         p.worked_out = false;
@@ -720,6 +735,15 @@ fn preset_card(
                 },
             );
         });
+    }
+}
+
+/// A preset whose material was `was` and is now no steel, chosen or reset,
+/// lets go of the grade it had: a grade is a steel's. Left alone otherwise,
+/// so drawing a preset never changes it.
+fn no_grade_unless_steel(p: &mut Preset, was: Option<MaterialKind>) {
+    if p.material != was && p.material != Some(MaterialKind::Steel) {
+        p.grade = None;
     }
 }
 
@@ -817,10 +841,9 @@ fn preset_fields(
             k.map_or("any material", MaterialKind::name)
         });
     });
-    // A grade is a steel's.
-    if p.material != Some(MaterialKind::Steel) {
-        p.grade = None;
-    } else {
+    // A grade is a steel's: asked only of one for a steel, and let go where
+    // the material is no longer one ([`preset_card`]).
+    if p.material == Some(MaterialKind::Steel) {
         row(ui, d, &lib::PRESET_GRADE, errors, "presets.grade", |ui| {
             let choices: Vec<Option<Grade>> =
                 std::iter::once(None).chain(Grade::ALL.map(Some)).collect();
@@ -831,10 +854,41 @@ fn preset_fields(
     }
     row(ui, d, &lib::PRESET_SPINDLE, errors, "presets.rpm", |ui| {
         widgets::optional(ui, &mut p.rpm, tool_rpm, NOT_GIVEN, |ui, rpm| {
-            ui.add(widgets::number(rpm).range(0..=60000).suffix(" rev/min"));
+            ui.add(
+                widgets::number(rpm)
+                    .range(0..=FASTEST_RPM)
+                    .suffix(" rev/min"),
+            );
         });
     });
-    surface_speed_row(ui, (d, "rpm"), &mut p.rpm, diameter, m);
+    // What the spindle turns at with it: its own speed, or the tool's where it
+    // gives none.
+    let turning = p.rpm.or(Some(tool_rpm));
+    let mut rpm = turning;
+    surface_speed_row(ui, (d, "rpm"), &mut rpm, diameter, m);
+    if rpm != turning {
+        p.rpm = rpm;
+    }
+    let plunge_feed = |ui: &mut egui::Ui, d: &mut Defaults<Preset>, p: &mut Preset| {
+        opt_feed(
+            ui,
+            d,
+            m,
+            &feeds::PLUNGE_FEED,
+            &mut p.plunge_feed,
+            errors,
+            "presets.plunge_feed",
+        );
+    };
+    // A drill only drills, and a drilling takes the speed and the feed down
+    // from a preset and nothing else: its feed down charted by the
+    // revolution.
+    if drill {
+        plunge_feed(ui, d, p);
+        let rpm = p.rpm.or(Some(tool_rpm));
+        feed_per_rev_row(ui, (d, "plunge_feed"), &mut p.plunge_feed, rpm, m);
+        return;
+    }
     opt_feed(
         ui,
         d,
@@ -844,21 +898,15 @@ fn preset_fields(
         errors,
         "presets.feed",
     );
-    chip_load_row(ui, (d, "feed"), &mut p.feed, p.rpm, flutes, m);
-    opt_feed(
+    chip_load_row(
         ui,
-        d,
+        (d, "feed"),
+        &mut p.feed,
+        p.rpm.or(Some(tool_rpm)),
+        flutes,
         m,
-        &feeds::PLUNGE_FEED,
-        &mut p.plunge_feed,
-        errors,
-        "presets.plunge_feed",
     );
-    // A drill's feed down is charted by the revolution.
-    if drill {
-        let rpm = p.rpm.or(Some(tool_rpm));
-        feed_per_rev_row(ui, (d, "plunge_feed"), &mut p.plunge_feed, rpm, m);
-    }
+    plunge_feed(ui, d, p);
     opt_feed(
         ui,
         d,
@@ -944,7 +992,10 @@ pub fn surface_speed_row<T: Serialize + DeserializeOwned>(
             let response = ui.add(
                 widgets::number(&mut shown)
                     .speed(1.0)
-                    .range(0.0..=m.show_surface(cutting::surface_speed(diameter, 60000.0)))
+                    .range(
+                        0.0..=m
+                            .show_surface(cutting::surface_speed(diameter, f64::from(FASTEST_RPM))),
+                    )
                     .max_decimals(1)
                     .suffix(format!(" {}", m.surface_unit())),
             );
@@ -1025,12 +1076,24 @@ pub fn feed_per_rev_row<T: Serialize + DeserializeOwned>(
     });
 }
 
+/// The fastest any spindle speed field takes, in rev/min: a tool's, a
+/// preset's, an operation's and a machine's. A spindle for small cutters may
+/// turn past 100 000; none turns past this.
+///
+/// The least each takes is its own. A tool's, a preset's and a machine's
+/// take nought: one read from a library or a job is shown as it is, and its
+/// check says why it is wrong, where a field that took no less than one
+/// would quietly make it one; and a machine's slowest may truly be from
+/// standing still. An operation's own takes one: a job whose operation
+/// turns at nought does not open, so none is ever shown.
+pub const FASTEST_RPM: u32 = 200_000;
+
 /// A spindle speed worked out from a surface speed, to the nearest rev/min and
 /// within what a field takes.
 fn whole_rpm(rpm: f64) -> u32 {
-    // Rounded and clamped to 1..=60000 first, so it fits.
+    // Rounded and clamped to 1..=FASTEST_RPM first, so it fits.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let whole = rpm.round().clamp(1.0, 60000.0) as u32;
+    let whole = rpm.round().clamp(1.0, f64::from(FASTEST_RPM)) as u32;
     whole
 }
 
@@ -1139,3 +1202,7 @@ fn opt_text(
         }
     });
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::float_cmp)]
+mod tests;

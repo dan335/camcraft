@@ -233,6 +233,81 @@ fn machining_time_is_the_machines_where_it_says_how_it_moves() {
     );
 }
 
+/// A drilling of two holes on a machine that says how it moves, pausing at
+/// each hole's bottom as `dwell` says.
+fn drilled(dwell: &str) -> (Job, camcraft_session::Ran) {
+    let text = format!(
+        r#"
+version = 3
+tolerance = 0.05
+[machines.router]
+post = "masso"
+motion = {{ top_speed = [5000.0, 5000.0, 5000.0], acceleration = [500.0, 500.0, 500.0], junction_deviation = 0.01 }}
+[[output]]
+name = "router"
+machine = "router"
+[[output.setup]]
+name = "top"
+[tools.drill]
+kind = "drill"
+diameter = 6.0
+number = 5
+rpm = 3000
+[[model]]
+name = "plate"
+path = "fixtures/step/ops_2d.step"
+[[stock]]
+name = "block"
+kind = "around-models"
+margin = [5.0, 5.0, 0.0]
+[[setup]]
+name = "top"
+models = ["plate"]
+stocks = ["block"]
+[[setup.operation]]
+name = "drill"
+strategy = "drill"
+tool = "drill"
+{dwell}
+selection = {{ edges = [
+  {{ model = "plate", index = 0, at = [-47.0, 35.0, 20.0] }},
+  {{ model = "plate", index = 0, at = [-23.0, 35.0, 20.0] }},
+] }}
+linking = {{ plunge_feed = 300.0 }}
+"#
+    );
+    let job: Job = toml::from_str(&text).unwrap();
+    let ran = run_setup_zero(&job, &repo(""));
+    (job, ran)
+}
+
+/// A drilling's pause at the bottom of each hole is in the app's time, on
+/// the machine and at the feeds asked, as the run's report counts it: half a
+/// second at each of two holes is a second more than its moves take.
+#[test]
+fn a_drillings_pauses_are_in_the_apps_time() {
+    let scene_of = |dwell: &str| {
+        let (job, ran) = drilled(dwell);
+        assert_eq!(ran.machine.as_deref(), Some("router"));
+        let scene = Scene::build(
+            &job,
+            &job.setups[0],
+            ran.machine.as_deref(),
+            (&ran.result, &ran.prepared.fixtures),
+        );
+        let report = camcraft_session::report::setup_report(&job, 0, &ran, true);
+        (scene, report)
+    };
+    let (plain, _) = scene_of("");
+    let (paused, report) = scene_of("dwell = 0.5");
+    assert!((paused.total_time() - plain.total_time() - 1.0).abs() < 1e-9);
+    assert!((paused.asked_time().unwrap() - plain.asked_time().unwrap() - 1.0).abs() < 1e-9);
+    let machine = report.time.machine_s.unwrap();
+    assert!((paused.total_time() - machine).abs() < 1e-9 * machine);
+    let asked = report.time.asked_s;
+    assert!((paused.asked_time().unwrap() - asked).abs() < 1e-9 * asked);
+}
+
 /// [`JOB`], its tools giving their flutes and spindle speeds, on a machine
 /// that says how it moves: the chips are worked out, at the speeds it reaches.
 const JOB_CHIPS: &str = r#"

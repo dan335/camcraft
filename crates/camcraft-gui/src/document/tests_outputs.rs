@@ -308,6 +308,29 @@ fn nc_programs_are_edited_and_undone() {
     );
 }
 
+/// An NC program removed takes what the app kept of it by name with it: put
+/// back by an undo, it is not shown as being written by a writing that was
+/// left behind. Renamed while it is written, the writing ends under the name
+/// it was started with, and leaves nothing behind under either.
+#[test]
+fn what_is_kept_of_an_nc_program_goes_with_it() {
+    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    doc.checkpoint();
+    doc.writing_output("masso", true);
+    assert_eq!(doc.output_state("masso"), OutputState::Writing);
+    doc.remove_output("masso");
+    doc.checkpoint();
+    doc.undo();
+    assert!(doc.output("masso").is_some(), "undone, it is back");
+    assert_ne!(doc.output_state("masso"), OutputState::Writing);
+
+    doc.writing_output("masso", true);
+    doc.rename_output("masso", "router").unwrap();
+    doc.writing_output("masso", false);
+    assert_ne!(doc.output_state("router"), OutputState::Writing);
+    assert_ne!(doc.output_state("masso"), OutputState::Writing);
+}
+
 /// A setup or an operation renamed or removed is carried through the NC
 /// programs that write it, as part of that edit, named for it; undone, back.
 #[test]
