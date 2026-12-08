@@ -1361,7 +1361,7 @@ impl<'a> Checker<'a> {
         // straight moves as keep within STRAIGHTENED of it, as a helix is for
         // a control that cuts none as a block.
         let limit = match source {
-            Some(a) => 64.max(a.chords(from, m.to, STRAIGHTENED).len() + 16),
+            Some(a) => 64.max(a.chord_count(from, STRAIGHTENED) as usize + 16),
             None => 1,
         };
         let mut group: Vec<(usize, &'a Motion)> = Vec::new();
