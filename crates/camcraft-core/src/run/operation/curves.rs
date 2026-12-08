@@ -770,6 +770,9 @@ pub(super) struct ChamferAsked {
     pub(super) clearance: f64,
     pub(super) finishing_overlap: f64,
     pub(super) preserve_order: bool,
+    /// How far onto and off each pass its straight leads go
+    /// ([`Own::Chamfer2d`](crate::job::Own::Chamfer2d)).
+    pub(super) lead: f64,
 }
 
 /// `chamfers` chamfered, with `work`'s tool, which must be a cone.
@@ -813,10 +816,10 @@ pub(super) fn chamfer_paths(
         width: asked.width,
         tip_offset: asked.tip_offset,
         overlap: asked.finishing_overlap,
-        lead: 0.1 * work.spec.diameter,
+        lead: asked.lead,
         preserve_order: asked.preserve_order,
         kept_on_right: work.kept_on_right(),
-        feed: op.passes.feed,
+        feed: work.resolved.feeds.feed,
         tolerance,
         lift: grown
             .is_some()

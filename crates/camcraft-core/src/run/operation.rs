@@ -1314,6 +1314,28 @@ fn strategy_paths(
             target.curves(),
             warnings,
         ),
+        Own::Chamfer2d {
+            width,
+            tip_offset,
+            clearance,
+            finishing_overlap,
+            preserve_order,
+            lead,
+        } => chamfer_paths(
+            work,
+            ChamferAsked {
+                width,
+                tip_offset,
+                clearance,
+                finishing_overlap,
+                preserve_order,
+                lead,
+            },
+            target.chamfers().ok_or_else(|| {
+                in_op(work.op)(crate::strategy::chamfer::ChamferError::NothingPicked)
+            })?,
+            warnings,
+        ),
         _ => operation_paths(work, target, warnings),
     }
 }
@@ -1327,26 +1349,6 @@ fn operation_paths(
 ) -> Result<Paths, RunError> {
     let op = work.op;
     match op.strategy {
-        StrategySpec::Chamfer2d {
-            width,
-            tip_offset,
-            clearance,
-            finishing_overlap,
-            preserve_order,
-        } => chamfer_paths(
-            work,
-            ChamferAsked {
-                width,
-                tip_offset,
-                clearance,
-                finishing_overlap,
-                preserve_order,
-            },
-            target
-                .chamfers()
-                .ok_or_else(|| in_op(op)(crate::strategy::chamfer::ChamferError::NothingPicked))?,
-            warnings,
-        ),
         StrategySpec::Engrave {
             depth,
             sharp_corner_angle,
