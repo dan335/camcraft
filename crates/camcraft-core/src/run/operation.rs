@@ -34,7 +34,7 @@ use crate::path::linker::{
     BetweenParts, ClearanceField, EntryKind, LinkParams, LinkReport, Material, Parts, Ramp,
     StayDown, Surface, cells_under, highest_under, link_watched,
 };
-use crate::path::ordering::{nearer_ends, order_passes};
+use crate::path::ordering::{OrderReport, nearer_ends, order_passes};
 use crate::path::simadapt::{sim_moves, sim_moves_of};
 use crate::path::tabs::{TabParams, add_tabs};
 use crate::path::tangent::fit_tangent_arcs;
@@ -480,6 +480,73 @@ pub(super) enum Target {
     Engravings(Vec<crate::strategy::engrave::Shape>),
 }
 
+impl Target {
+    /// The boundary its tool's centre is kept to, where it has one.
+    fn limit(&self) -> Option<&Region> {
+        match self {
+            Target::Limit(limit) | Target::Along(limit, _) => limit.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// Its holes: none but a drilling's.
+    fn holes(&self) -> &[Hole] {
+        match self {
+            Target::Holes(holes) => holes,
+            _ => &[],
+        }
+    }
+
+    /// Its areas: none but a 2D operation's.
+    fn areas(&self) -> &[Area] {
+        match self {
+            Target::Areas(areas) => areas,
+            _ => &[],
+        }
+    }
+
+    /// Its round walls: none but a bore's, a circular's or a thread's.
+    fn rounds(&self) -> &[Round] {
+        match self {
+            Target::Rounds(rounds) => rounds,
+            _ => &[],
+        }
+    }
+
+    /// Its slots: none but a slot operation's.
+    fn slots(&self) -> &[Slot] {
+        match self {
+            Target::Slots(slots) => slots,
+            _ => &[],
+        }
+    }
+
+    /// The curves it runs along or between: none but a trace's, a
+    /// project's or a morph's.
+    fn curves(&self) -> &[Picked] {
+        match self {
+            Target::Curves(curves) | Target::Along(_, curves) => curves,
+            _ => &[],
+        }
+    }
+
+    /// A 2D chamfer's edges, where it is one.
+    fn chamfers(&self) -> Option<&Chamfers> {
+        match self {
+            Target::Chamfers(chamfers) => Some(chamfers),
+            _ => None,
+        }
+    }
+
+    /// An engraving's shapes, where it is one.
+    fn engravings(&self) -> Option<&[crate::strategy::engrave::Shape]> {
+        match self {
+            Target::Engravings(shapes) => Some(shapes),
+            _ => None,
+        }
+    }
+}
+
 /// An operation's passes, worked out and put in order, its tabs on them: ready
 /// to be linked over the material and cut into it, and kept with its result,
 /// for a later run to link again over other material
@@ -601,7 +668,6 @@ pub(super) fn plan_operation(
     stock: &Stock,
 ) -> Result<Planned, RunError> {
     let op = work.op;
-    let ctx = work.heights;
     let uses = op.strategy.uses();
     let mut warnings = Vec::new();
 
@@ -617,63 +683,15 @@ pub(super) fn plan_operation(
         }
         _ => (target, nothing_left(work)),
     };
+    // The strategy's passes, kept to its heights, to the faces it machines
+    // and clear of the fixtures; then put in order, tabbed, smoothed and
+    // slowed at their corners, each as the operation asks.
     let (raw, passes, detail) = strategy_paths(work, target, stock, &mut warnings)?;
-
-    // A finishing path over the part keeps between the Top and Bottom it is
-    // given: what goes past either is trimmed away, and what
-    // is left is passes for the linker to join. Without them, all of it.
-    // A trace has no Top or Bottom: it follows its curves where they are.
-    let (raw, passes) = if uses.links == Links::OverPart
-        && ((op.heights.top.is_some() && uses.top.is_some())
-            || (op.heights.bottom.is_some() && uses.bottom.is_some()))
-    {
-        let (top, bottom) = op.levels_3d(ctx);
-        let (trimmed, report) = within_heights(
-            &raw,
-            op.heights.top.map(|_| top),
-            op.heights.bottom.map(|_| bottom),
-            work.job.tolerance,
-        )
-        .map_err(in_op(op))?;
-        if report.after == 0 && report.before > 0 {
-            warnings.push("found nothing to finish between the Top and Bottom".into());
-        }
-        (trimmed, report.after)
-    } else {
-        (raw, passes)
-    };
-
-    // And to the faces it machines: what rests only on faces it avoids is cut
-    // out, and what is left is passes for the linker to join.
-    let (raw, passes) = if work.surfaces.avoids_any() {
-        let (kept, report) =
-            machined_only(&raw, &work.seat()?, work.job.tolerance).map_err(in_op(op))?;
-        if report.after == 0 && report.before > 0 {
-            warnings.push("found nothing to finish on the faces machined".into());
-        }
-        (kept, report.after)
-    } else {
-        (raw, passes)
-    };
-
-    // And clear of the setup's fixtures: what would bring the tool within a
-    // clearance is cut out, as the check of them asks it, and what is left
-    // is passes for the linker to join over them (decision 0080). The
-    // clearings went round them already, and a feature is cut whole or not.
+    let (raw, passes) = within_top_and_bottom(work, (raw, passes), &mut warnings)?;
+    let (raw, passes) = on_faces_machined(work, (raw, passes), &mut warnings)?;
     let (raw, passes) = match fixtures_held.as_ref() {
         Some(held) if uses.fixtures.trims() => {
-            let step = FIXTURE_STEP * work.tool.cutter_radius();
-            let reach = FIXTURE_REACH * work.tool.cutter_radius();
-            let (kept, report, lengths) =
-                clear_of_fixtures(&raw, held, (step, reach), work.job.tolerance)
-                    .map_err(in_op(op))?;
-            if report.after == 0 && report.before > 0 {
-                warnings.push("found nothing to cut clear of the fixtures".into());
-            }
-            for (l, length) in left.iter_mut().zip(lengths) {
-                l.left_out += length;
-            }
-            (kept, report.after)
+            clear_of_the_fixtures(work, raw, held, &mut left, &mut warnings)?
         }
         _ => (raw, passes),
     };
@@ -681,83 +699,10 @@ pub(super) fn plan_operation(
         l.went_round = round.load(std::sync::atomic::Ordering::Relaxed);
     }
     left.retain(LeftBy::left_anything);
-
-    // Ordering is a Toolpath -> Toolpath transform, applied before linking so the
-    // retracts it needs are planned around the order actually used. Holes are
-    // already in order, and a hole reversed would be drilled from the bottom up.
-    // A 2D operation's order is its own: holes before the outline that frees a
-    // part, a pocket's middle before its walls.
-    // One that keeps its own order, and cuts both ways, still takes each
-    // piece from its nearer end, as cut pieces go back and forth.
-    let (ordered, order) = if op.linking.reorder && uses.reorder {
-        let by_level = uses.depths != Depths::None;
-        order_passes(&raw, op.reverses(), by_level).map_err(in_op(op))?
-    } else if uses.nearer_ends && op.reverses() {
-        nearer_ends(&raw).map_err(in_op(op))?
-    } else {
-        (raw, Default::default())
-    };
-
-    // Tabs are another Toolpath -> Toolpath transform, on the order used, before
-    // linking: the linker cuts the passes into the material as it links them,
-    // so it plans round the tabs left standing. Only a strategy that cuts loops
-    // has them.
-    let ordered = match op.passes.tabs {
-        Some(tabs) if uses.tabs => {
-            let params = TabParams {
-                tabs,
-                tool_radius: work.tool.cutter_radius(),
-                plunge_feed: op.linking.plunge_feed,
-            };
-            let (tabbed, report) = add_tabs(&ordered, &params).map_err(in_op(op))?;
-            if report.tabs == 0 {
-                warnings
-                    .push("no tabs: no closed loop at the deepest level has room for one".into());
-            } else if report.too_short > 0 {
-                warnings.push(format!(
-                    "{} loop(s) at the deepest level too short for a tab",
-                    report.too_short
-                ));
-            }
-            tabbed
-        }
-        _ => ordered,
-    };
-
-    // Smoothing, last, on the passes as they will be cut: the linker joins
-    // them, and the simulator cuts and checks them, as they are fitted, so
-    // what is verified is the program. A strategy whose arcs must join
-    // tangentially has them fitted so.
-    let (ordered, smoothing) = match op.smoothing(work.job.tolerance) {
-        Some(tolerance) => {
-            let fit = if uses.tangent_arcs {
-                fit_tangent_arcs
-            } else {
-                fit_arcs
-            };
-            let (fitted, report) = fit(&ordered, tolerance).map_err(in_op(op))?;
-            (fitted, Some(report))
-        }
-        None => (ordered, None),
-    };
-
-    // Feed optimisation, on the fitted passes, whose arcs say how tight they
-    // turn: the corners the program has are the ones slowed.
-    let (ordered, corners) = match op.feed_optimization(work.tool.cutter_radius()) {
-        Some(f) => {
-            let params = CornerParams {
-                most_turn: f.max_directional_change.to_radians(),
-                radius: f.radius,
-                distance: f.distance,
-                feed: f.feed,
-                only_inner: f.only_inner_corners,
-                material_on_right: op.strategy.one_way().then(|| work.kept_on_right()),
-            };
-            let (slowed, report) = slow_corners(&ordered, &params).map_err(in_op(op))?;
-            (slowed, Some(report))
-        }
-        None => (ordered, None),
-    };
+    let (ordered, order) = in_order(op, raw)?;
+    let ordered = tabbed(work, ordered, &mut warnings)?;
+    let (ordered, smoothing) = smoothed(work, ordered)?;
+    let (ordered, corners) = corners_slowed(work, ordered)?;
     indexed(op, &ordered)?;
     Ok(Planned {
         ordered,
@@ -769,6 +714,176 @@ pub(super) fn plan_operation(
         corners,
         fixtures: left,
     })
+}
+
+/// A finishing path over the part, `raw` and its passes, kept between the
+/// Top and Bottom it is given: what goes past either is trimmed away, and
+/// what is left is passes for the linker to join. Without them, all of it.
+/// A trace has no Top or Bottom: it follows its curves where they are.
+fn within_top_and_bottom(
+    work: &Work<'_>,
+    (raw, passes): (Toolpath, u64),
+    warnings: &mut Vec<String>,
+) -> Result<(Toolpath, u64), RunError> {
+    let op = work.op;
+    let uses = op.strategy.uses();
+    if !(uses.links == Links::OverPart
+        && ((op.heights.top.is_some() && uses.top.is_some())
+            || (op.heights.bottom.is_some() && uses.bottom.is_some())))
+    {
+        return Ok((raw, passes));
+    }
+    let (top, bottom) = op.levels_3d(work.heights);
+    let (trimmed, report) = within_heights(
+        &raw,
+        op.heights.top.map(|_| top),
+        op.heights.bottom.map(|_| bottom),
+        work.job.tolerance,
+    )
+    .map_err(in_op(op))?;
+    if report.after == 0 && report.before > 0 {
+        warnings.push("found nothing to finish between the Top and Bottom".into());
+    }
+    Ok((trimmed, report.after))
+}
+
+/// `raw` and its passes kept to the faces the operation machines: what rests
+/// only on faces it avoids is cut out, and what is left is passes for the
+/// linker to join.
+fn on_faces_machined(
+    work: &Work<'_>,
+    (raw, passes): (Toolpath, u64),
+    warnings: &mut Vec<String>,
+) -> Result<(Toolpath, u64), RunError> {
+    if !work.surfaces.avoids_any() {
+        return Ok((raw, passes));
+    }
+    let (kept, report) =
+        machined_only(&raw, &work.seat()?, work.job.tolerance).map_err(in_op(work.op))?;
+    if report.after == 0 && report.before > 0 {
+        warnings.push("found nothing to finish on the faces machined".into());
+    }
+    Ok((kept, report.after))
+}
+
+/// `raw` kept clear of the setup's fixtures as `held` holds them, and how
+/// many passes it is then: what would bring the tool within a clearance is
+/// cut out, as the check of them asks it, and what is left is passes for the
+/// linker to join over them (decision 0080), what each fixture so left out
+/// added to its part of `left`. The clearings went round them already, and a
+/// feature is cut whole or not.
+fn clear_of_the_fixtures(
+    work: &Work<'_>,
+    raw: Toolpath,
+    held: &FixturesHeld<'_>,
+    left: &mut [LeftBy],
+    warnings: &mut Vec<String>,
+) -> Result<(Toolpath, u64), RunError> {
+    let step = FIXTURE_STEP * work.tool.cutter_radius();
+    let reach = FIXTURE_REACH * work.tool.cutter_radius();
+    let (kept, report, lengths) =
+        clear_of_fixtures(&raw, held, (step, reach), work.job.tolerance).map_err(in_op(work.op))?;
+    if report.after == 0 && report.before > 0 {
+        warnings.push("found nothing to cut clear of the fixtures".into());
+    }
+    for (l, length) in left.iter_mut().zip(lengths) {
+        l.left_out += length;
+    }
+    Ok((kept, report.after))
+}
+
+/// `raw`, operation `op`'s passes, in the order they are cut, and what
+/// ordering them did. Ordering is a Toolpath -> Toolpath transform, applied
+/// before linking so the retracts it needs are planned around the order
+/// actually used. Holes are already in order, and a hole reversed would be
+/// drilled from the bottom up. A 2D operation's order is its own: holes
+/// before the outline that frees a part, a pocket's middle before its walls.
+/// One that keeps its own order, and cuts both ways, still takes each piece
+/// from its nearer end, as cut pieces go back and forth.
+fn in_order(op: &Operation, raw: Toolpath) -> Result<(Toolpath, OrderReport), RunError> {
+    let uses = op.strategy.uses();
+    Ok(if op.linking.reorder && uses.reorder {
+        let by_level = uses.depths != Depths::None;
+        order_passes(&raw, op.reverses(), by_level).map_err(in_op(op))?
+    } else if uses.nearer_ends && op.reverses() {
+        nearer_ends(&raw).map_err(in_op(op))?
+    } else {
+        (raw, OrderReport::default())
+    })
+}
+
+/// `ordered` with the operation's tabs on it, where it asks for them. Tabs
+/// are another Toolpath -> Toolpath transform, on the order used, before
+/// linking: the linker cuts the passes into the material as it links them,
+/// so it plans round the tabs left standing. Only a strategy that cuts loops
+/// has them.
+fn tabbed(
+    work: &Work<'_>,
+    ordered: Toolpath,
+    warnings: &mut Vec<String>,
+) -> Result<Toolpath, RunError> {
+    let op = work.op;
+    let tabs = match op.passes.tabs {
+        Some(tabs) if op.strategy.uses().tabs => tabs,
+        _ => return Ok(ordered),
+    };
+    let params = TabParams {
+        tabs,
+        tool_radius: work.tool.cutter_radius(),
+        plunge_feed: op.linking.plunge_feed,
+    };
+    let (tabbed, report) = add_tabs(&ordered, &params).map_err(in_op(op))?;
+    if report.tabs == 0 {
+        warnings.push("no tabs: no closed loop at the deepest level has room for one".into());
+    } else if report.too_short > 0 {
+        warnings.push(format!(
+            "{} loop(s) at the deepest level too short for a tab",
+            report.too_short
+        ));
+    }
+    Ok(tabbed)
+}
+
+/// `ordered` smoothed, where the operation asks it, and what smoothing did.
+/// Smoothing comes last, on the passes as they will be cut: the linker joins
+/// them, and the simulator cuts and checks them, as they are fitted, so what
+/// is verified is the program. A strategy whose arcs must join tangentially
+/// has them fitted so.
+fn smoothed(work: &Work<'_>, ordered: Toolpath) -> Result<(Toolpath, Option<FitReport>), RunError> {
+    let op = work.op;
+    let Some(tolerance) = op.smoothing(work.job.tolerance) else {
+        return Ok((ordered, None));
+    };
+    let fit = if op.strategy.uses().tangent_arcs {
+        fit_tangent_arcs
+    } else {
+        fit_arcs
+    };
+    let (fitted, report) = fit(&ordered, tolerance).map_err(in_op(op))?;
+    Ok((fitted, Some(report)))
+}
+
+/// `ordered` with its corners slowed, where the operation asks for feed
+/// optimisation, and what that did: on the fitted passes, whose arcs say how
+/// tight they turn, so the corners the program has are the ones slowed.
+fn corners_slowed(
+    work: &Work<'_>,
+    ordered: Toolpath,
+) -> Result<(Toolpath, Option<CornerReport>), RunError> {
+    let op = work.op;
+    let Some(f) = op.feed_optimization(work.tool.cutter_radius()) else {
+        return Ok((ordered, None));
+    };
+    let params = CornerParams {
+        most_turn: f.max_directional_change.to_radians(),
+        radius: f.radius,
+        distance: f.distance,
+        feed: f.feed,
+        only_inner: f.only_inner_corners,
+        material_on_right: op.strategy.one_way().then(|| work.kept_on_right()),
+    };
+    let (slowed, report) = slow_corners(&ordered, &params).map_err(in_op(op))?;
+    Ok((slowed, Some(report)))
 }
 
 /// `target`, less each feature whose own passes, worked out alone, would
@@ -922,37 +1037,22 @@ fn strategy_paths(
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
     let op = work.op;
-    let (limit, holes, found, rounds) = match target {
-        Target::Limit(limit) | Target::Along(limit, _) => {
-            (limit.as_ref(), &[][..], &[][..], &[][..])
-        }
-        Target::Holes(holes) => (None, holes.as_slice(), &[][..], &[][..]),
-        Target::Areas(areas) => (None, &[][..], areas.as_slice(), &[][..]),
-        Target::Rounds(rounds) => (None, &[][..], &[][..], rounds.as_slice()),
-        Target::Slots(_) | Target::Curves(_) | Target::Chamfers(_) | Target::Engravings(_) => {
-            (None, &[][..], &[][..], &[][..])
-        }
-    };
-    let (slots, curves) = match target {
-        Target::Slots(slots) => (slots.as_slice(), &[][..]),
-        Target::Curves(curves) | Target::Along(_, curves) => (&[][..], curves.as_slice()),
-        _ => (&[][..], &[][..]),
-    };
-    let (raw, passes, detail) = match op.strategy {
-        StrategySpec::Parallel { angle } => parallel_paths(work, angle, limit, warnings)?,
+    let (limit, curves) = (target.limit(), target.curves());
+    match op.strategy {
+        StrategySpec::Parallel { angle } => parallel_paths(work, angle, limit, warnings),
         StrategySpec::Scallop {
             direction, order, ..
-        } => scallop_paths(work, (direction, order), limit, warnings)?,
-        StrategySpec::Spiral3d { order, .. } => spiral_3d_paths(work, order, limit, warnings)?,
-        StrategySpec::GrainFinish { split, .. } => grain_paths(work, split, limit, warnings)?,
+        } => scallop_paths(work, (direction, order), limit, warnings),
+        StrategySpec::Spiral3d { order, .. } => spiral_3d_paths(work, order, limit, warnings),
+        StrategySpec::GrainFinish { split, .. } => grain_paths(work, split, limit, warnings),
         StrategySpec::Contour {
             direction, order, ..
-        } => contour_paths(work, (direction, order), limit, warnings)?,
+        } => contour_paths(work, (direction, order), limit, warnings),
         StrategySpec::Ramp {
             direction,
             flat_areas,
             ..
-        } => ramp_paths(work, (direction, flat_areas), limit, warnings)?,
+        } => ramp_paths(work, (direction, flat_areas), limit, warnings),
         StrategySpec::Pencil {
             direction,
             bitangency_angle,
@@ -968,16 +1068,16 @@ fn strategy_paths(
             },
             limit,
             warnings,
-        )?,
+        ),
         StrategySpec::Project {
             direction,
             axial_offset,
             ..
-        } => project_paths(work, (direction, axial_offset), (limit, curves), warnings)?,
+        } => project_paths(work, (direction, axial_offset), (limit, curves), warnings),
         StrategySpec::Morph { direction, .. } => {
-            morph_paths(work, direction, (limit, curves), warnings)?
+            morph_paths(work, direction, (limit, curves), warnings)
         }
-        StrategySpec::Flat { order, .. } => flat_paths(work, order, limit, warnings)?,
+        StrategySpec::Flat { order, .. } => flat_paths(work, order, limit, warnings),
         StrategySpec::Spiral {
             centre,
             inner_radius,
@@ -990,7 +1090,7 @@ fn strategy_paths(
             order,
             limit,
             warnings,
-        )?,
+        ),
         StrategySpec::Radial {
             centre,
             inner_radius,
@@ -1005,15 +1105,15 @@ fn strategy_paths(
             (angle_from, angle_to, direction),
             limit,
             warnings,
-        )?,
+        ),
         StrategySpec::MorphedSpiral { centre, order, .. } => {
-            morphed_spiral_paths(work, centre, order, limit, warnings)?
+            morphed_spiral_paths(work, centre, order, limit, warnings)
         }
         StrategySpec::PocketClearing {
             min_ring_length,
             flat_areas,
             ..
-        } => pocket_clearing_paths(work, min_ring_length, flat_areas, limit, stock, warnings)?,
+        } => pocket_clearing_paths(work, min_ring_length, flat_areas, limit, stock, warnings),
         StrategySpec::Adaptive {
             direction,
             flat_areas,
@@ -1060,9 +1160,9 @@ fn strategy_paths(
             },
             limit,
             warnings,
-        )?,
+        ),
         StrategySpec::Profile { .. } | StrategySpec::Pocket { .. } => {
-            planar_paths(work, found, warnings)?
+            planar_paths(work, target.areas(), warnings)
         }
         StrategySpec::Face {
             angle,
@@ -1087,8 +1187,8 @@ fn strategy_paths(
                 },
             ),
             warnings,
-        )?,
-        StrategySpec::Drill { .. } => drill_paths(work, holes, warnings)?,
+        ),
+        StrategySpec::Drill { .. } => drill_paths(work, target.holes(), warnings),
         StrategySpec::Bore {
             use_ramp_angle,
             ramp_angle,
@@ -1106,9 +1206,9 @@ fn strategy_paths(
                 repeat,
                 lead_to_center,
             },
-            rounds,
+            target.rounds(),
             warnings,
-        )?,
+        ),
         StrategySpec::Circular {
             multiple_passes,
             stepovers,
@@ -1124,9 +1224,9 @@ fn strategy_paths(
                 lead_to_center,
             },
             even_stepdowns,
-            rounds,
+            target.rounds(),
             warnings,
-        )?,
+        ),
         StrategySpec::Thread {
             pitch,
             pitch_diameter_offset,
@@ -1146,9 +1246,9 @@ fn strategy_paths(
                 helical: helical_leads,
                 lead_to_center,
             },
-            rounds,
+            target.rounds(),
             warnings,
-        )?,
+        ),
         StrategySpec::Slot {
             backoff_distance,
             ramp_clearance_height,
@@ -1157,8 +1257,8 @@ fn strategy_paths(
         } => slot_paths(
             work,
             (backoff_distance, ramp_clearance_height, repeat),
-            slots,
-        )?,
+            target.slots(),
+        ),
         StrategySpec::Trace {
             compensation,
             axial_offset,
@@ -1189,51 +1289,41 @@ fn strategy_paths(
             },
             curves,
             warnings,
-        )?,
+        ),
         StrategySpec::Chamfer2d {
             width,
             tip_offset,
             clearance,
             finishing_overlap,
             preserve_order,
-        } => {
-            let Target::Chamfers(chamfers) = target else {
-                return Err(in_op(op)(
-                    crate::strategy::chamfer::ChamferError::NothingPicked,
-                ));
-            };
-            chamfer_paths(
-                work,
-                ChamferAsked {
-                    width,
-                    tip_offset,
-                    clearance,
-                    finishing_overlap,
-                    preserve_order,
-                },
-                chamfers,
-                warnings,
-            )?
-        }
+        } => chamfer_paths(
+            work,
+            ChamferAsked {
+                width,
+                tip_offset,
+                clearance,
+                finishing_overlap,
+                preserve_order,
+            },
+            target
+                .chamfers()
+                .ok_or_else(|| in_op(op)(crate::strategy::chamfer::ChamferError::NothingPicked))?,
+            warnings,
+        ),
         StrategySpec::Engrave {
             depth,
             sharp_corner_angle,
-        } => {
-            let Target::Engravings(shapes) = target else {
-                return Err(in_op(op)(
-                    crate::strategy::engrave::EngraveError::NothingPicked,
-                ));
-            };
-            engrave_paths(
-                work,
-                EngraveAsked {
-                    depth,
-                    sharp_corner_angle,
-                },
-                shapes,
-                warnings,
-            )?
-        }
+        } => engrave_paths(
+            work,
+            EngraveAsked {
+                depth,
+                sharp_corner_angle,
+            },
+            target
+                .engravings()
+                .ok_or_else(|| in_op(op)(crate::strategy::engrave::EngraveError::NothingPicked))?,
+            warnings,
+        ),
         StrategySpec::Adaptive2d {
             direction,
             min_cutting_radius,
@@ -1262,11 +1352,10 @@ fn strategy_paths(
                 even_stepdowns,
                 order,
             },
-            found,
+            target.areas(),
             warnings,
-        )?,
-    };
-    Ok((raw, passes, detail))
+        ),
+    }
 }
 
 /// In a debug build, that the index of `path`'s passes fits its moves
@@ -1290,7 +1379,6 @@ pub(super) fn cut_operation(
     watch: &Watch,
 ) -> Result<OperationResult, RunError> {
     let op = work.op;
-    let ctx = work.heights;
     let Planned {
         ordered,
         passes,
@@ -1308,13 +1396,8 @@ pub(super) fn cut_operation(
     // The rest of the tool kept clear of the part and the material as the
     // operation asks, before the passes are linked.
     let held = held_clear(work, ordered, stock, &mut warnings)?;
-    // A drilling's report says which holes that left undrilled: those whose
-    // pass is gone.
-    if let (Some((kept, _)), StrategyDetail::Drill(report)) = (&held, &mut detail) {
-        let drilled: Vec<u32> = kept.pass_list().filter_map(|p| p.facts.target).collect();
-        report.undrilled = (0..report.holes.len())
-            .filter(|&i| u32::try_from(i).is_ok_and(|i| !drilled.contains(&i)))
-            .collect();
+    if let Some((kept, _)) = &held {
+        mark_undrilled(kept, &mut detail);
     }
     let (ordered, passes) = match &held {
         Some((kept, after)) => (kept, *after),
@@ -1322,32 +1405,9 @@ pub(super) fn cut_operation(
     };
     indexed(op, ordered)?;
 
-    // Traverses clear the material as it stood before the operation: never lower
-    // than it will stand, so they are safe whatever the operation cuts first.
-    // Between cuts, the safe distance over it, the least it lifts;
-    // with a full one, the retract height or higher. The clearance height is
-    // where the tool arrives and leaves: no lower than every fixture's top
-    // and its clearance, where the setup has any, since where the tool comes
-    // from to the first move, goes to after the last and crosses at between
-    // tool changes is not known.
-    let clearance_z = op.heights.clearance.resolve(ctx);
-    let arrive_z = work
-        .fixtures
-        .above_all()
-        .map_or(clearance_z, |z| clearance_z.max(z));
-    let retract_z = op.heights.retract.resolve(ctx);
-    let clearance = ClearanceField::new(stock.top().clone(), op.linking.safe_distance, clearance_z)
-        .map_err(in_op(op))?;
-    // With a minimum retraction, from one part of the setup to another at
-    // the retract height or higher, lifting first; a full one is at it
-    // everywhere already.
-    let (clearance, parts) = match op.linking.retraction {
-        Retraction::Minimum => (
-            clearance,
-            Parts::of(work.prepared.shadow().map_err(in_op(op))?.area()),
-        ),
-        Retraction::Full => (clearance.at_least(retract_z), Parts::default()),
-    };
+    // Traverses clear the material as it stood before the operation, and go
+    // from one part of the setup to another as its retraction says.
+    let (clearance, parts, (arrive_z, retract_z)) = traverses(work, stock)?;
     let clearance = BetweenParts {
         inner: &clearance,
         parts: &parts,
@@ -1416,7 +1476,94 @@ pub(super) fn cut_operation(
     let contacts = body
         .as_ref()
         .map_or_else(Vec::new, |b| contacts_of(b, &cutting.contacts));
-    warnings.extend(contact_warning(&contacts));
+    let (steep, deepest) = cut_warnings(op, &path, (&links, &sim, &contacts), &mut warnings);
+
+    Ok(OperationResult {
+        path: Arc::new(path),
+        sim,
+        passes,
+        travel_saved,
+        detail,
+        links,
+        clearance_z: arrive_z,
+        steep_cut_descents: steep,
+        deepest_cut_descent_mm: deepest,
+        smoothing,
+        corners,
+        warnings,
+        planned: Some(Arc::clone(planned)),
+        // The rest is the operation's own: its name, strategy and tool.
+        assembly,
+        contacts,
+        engagement,
+        plunges,
+        fixtures: fixtures.clone(),
+        ..not_made(op, Some(work.spec), Made::Generated)
+    })
+}
+
+/// A drilling's report, `detail`, saying which holes keeping the rest of
+/// the tool clear left undrilled: those whose pass is gone from `kept`.
+fn mark_undrilled(kept: &Toolpath, detail: &mut StrategyDetail) {
+    if let StrategyDetail::Drill(report) = detail {
+        let drilled: Vec<u32> = kept.pass_list().filter_map(|p| p.facts.target).collect();
+        report.undrilled = (0..report.holes.len())
+            .filter(|&i| u32::try_from(i).is_ok_and(|i| !drilled.contains(&i)))
+            .collect();
+    }
+}
+
+/// What `work`'s traverses keep clear of over `stock`, the material as it
+/// stood before the operation, and the parts of the setup they go between;
+/// the height the tool arrives and leaves at, and the retract height.
+///
+/// Traverses clear the material as it stood before the operation: never
+/// lower than it will stand, so they are safe whatever the operation cuts
+/// first. Between cuts, the safe distance over it, the least it lifts; with a
+/// full one, the retract height or higher. The clearance height is where the
+/// tool arrives and leaves: no lower than every fixture's top and its
+/// clearance, where the setup has any, since where the tool comes from to the
+/// first move, goes to after the last and crosses at between tool changes is
+/// not known.
+fn traverses(
+    work: &Work<'_>,
+    stock: &Stock,
+) -> Result<(ClearanceField, Parts, (f64, f64)), RunError> {
+    let (op, ctx) = (work.op, work.heights);
+    let clearance_z = op.heights.clearance.resolve(ctx);
+    let arrive_z = work
+        .fixtures
+        .above_all()
+        .map_or(clearance_z, |z| clearance_z.max(z));
+    let retract_z = op.heights.retract.resolve(ctx);
+    let clearance = ClearanceField::new(stock.top().clone(), op.linking.safe_distance, clearance_z)
+        .map_err(in_op(op))?;
+    // With a minimum retraction, from one part of the setup to another at
+    // the retract height or higher, lifting first; a full one is at it
+    // everywhere already.
+    let (clearance, parts) = match op.linking.retraction {
+        Retraction::Minimum => (
+            clearance,
+            Parts::of(work.prepared.shadow().map_err(in_op(op))?.area()),
+        ),
+        Retraction::Full => (clearance.at_least(retract_z), Parts::default()),
+    };
+    Ok((clearance, parts, (arrive_z, retract_z)))
+}
+
+/// What operation `op`'s `path` is worth a person's attention for once cut,
+/// added to `warnings`: where the rest of the tool met the material
+/// (`contacts`), plunges the linker (`links`) did not start above the
+/// surface, links left unresolved, rapids the simulator (`sim`) found in
+/// material, and a steep descent at cutting feed deeper than the operation
+/// allows. How many steep descents it has, and the deepest, in millimetres.
+fn cut_warnings(
+    op: &Operation,
+    path: &Toolpath,
+    (links, sim, contacts): (&LinkReport, &SimReport, &[Contact]),
+    warnings: &mut Vec<String>,
+) -> (u64, f64) {
+    warnings.extend(contact_warning(contacts));
     if links.suspicious_plunges > 0 {
         warnings.push(format!(
             "{} plunge(s) do not start above the surface",
@@ -1441,29 +1588,7 @@ pub(super) fn cut_operation(
             op.max_cut_step()
         ));
     }
-
-    Ok(OperationResult {
-        path: Arc::new(path),
-        sim,
-        passes,
-        travel_saved,
-        detail,
-        links,
-        clearance_z: arrive_z,
-        steep_cut_descents: steep,
-        deepest_cut_descent_mm: deepest,
-        smoothing,
-        corners,
-        warnings,
-        planned: Some(Arc::clone(planned)),
-        // The rest is the operation's own: its name, strategy and tool.
-        assembly,
-        contacts,
-        engagement,
-        plunges,
-        fixtures: fixtures.clone(),
-        ..not_made(op, Some(work.spec), Made::Generated)
-    })
+    (steep, deepest)
 }
 
 /// The whole tool `spec` as it is held on `machine`, and the rest of it,

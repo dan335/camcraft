@@ -2281,7 +2281,10 @@ annealed tool steel 2450 and 0.23, aluminium 800 and 0.25, brass 740 and
 
 A move whose side meets no material cuts with its end alone: straight down,
 its power is that of as much of the tool's end as the material reaches, all
-of a flat end and part of a point or a ball, at the speed down; any other, as a ball
+of a flat end and part of a point or a ball, at the speed down, its chip the
+feed along the end's normal: all of it on a flat end, the bottom of a ball
+and a bull nose's flat, and `fz · sin(point / 2)` on a drill's or a spot
+drill's point, 0.86 `fz` at 118° and 0.71 `fz` at 90°; any other, as a ball
 finishing a gentle slope, takes a skin and is not worked out, and the report
 says for how long. Wood, a board and a plastic are given none of this: the
 one figure for wood spans three times between along the grain and across it.

@@ -568,7 +568,19 @@ how it moves):
 A move whose side meets no material cuts with its end alone. Straight
 down, a plunge, its power is that of the end, at the speed down, the chip
 the feed along the end's normal, as the reading has it, and nothing bends
-the tool sideways. A flat end cuts with all of it, `π D² / 4`; a point or a
+the tool sideways. A point's chip is `fz · sin(point / 2)`, the drilling
+torque's `h` below: its apex is where its flank meets the axis, not a flat
+of its own. Until the cleanup after 0.19.1 the reading took the apex as
+level, and where the axis fell exactly on a cell's centre, as a hole at
+round figures on a stock laid out from round figures does, read the whole
+feed there: `kc` some 3.5% low for a 118° drill and 8% low for a 90° spot
+drill, and the power and torque with it. A flat end's chip is the whole
+feed, and so is a ball's at its bottom and a bull nose's on its flat: the
+largest either takes, and the chip `kc` is read at. For a bull nose most of
+its end is the flat; a ball's chip thins towards its equator, so a ball
+sunk deep asks more than that reading gives, by some 13% in steel sunk to
+its equator (`kc` taken over each ring's chip, `mc` 0.23). A ball is seldom
+sunk straight down into a metal, and the reading is left so. A flat end cuts with all of it, `π D² / 4`; a point or a
 ball only with as much as the material reaches up it, read from how high
 the tool's underside stands at each ring of it (`Engagement::end_in_cut`):
 a 12.7 mm 90° spot drill spotting 6.5 mm wide asks what a 6.5 mm drill

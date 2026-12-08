@@ -4,6 +4,19 @@ What changed in each release, newest first. Each release's page
 ([Releases](https://github.com/dan335/camcraft/releases)) has the downloads and
 the same notes at more length.
 
+## Unreleased
+
+- **Fixed: a drill or a spot drill going straight down into a metal read
+  its chip as the whole feed, where each lip takes the feed times the sine
+  of half its point**, when the hole's centre fell exactly on a simulation
+  cell's, as a hole at round figures does. The point's tip was read as a
+  flat. Such a drilling's chips now read 14% thinner at 118° and 29% at
+  90°; its cutting force, taken too low from the thicker chip, rises, and
+  its power, torque and the note of a cut asking more torque than the
+  spindle has (CC251) with it: by about 3.5% for a 118° drill and 8% for a
+  90° spot drill. They now agree with the drilling torque a preset is worked
+  out from. No program changes.
+
 ## 0.19.1 — 2026-12-08
 
 Fixes, the first of them to the app: since 0.19.0 a setup whose tool came
