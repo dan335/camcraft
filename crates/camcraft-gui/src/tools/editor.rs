@@ -566,21 +566,23 @@ fn presets(
                 act = Some(PresetAction::Add);
             }
             if editable && let Some(material) = work_for.material.filter(|m| m.kind.is_metal()) {
-                let worked = work_for.work_out(tool);
+                // Worked out once a frame: the button, or why it cannot be.
+                let worked = presets::work_out(tool, material, work_for.machine());
                 let label = format!("Work out for {}", material.name());
                 let r = ui
-                    .add_enabled_ui(worked.is_some(), |ui| {
+                    .add_enabled_ui(worked.is_ok(), |ui| {
                         widgets::button(ui, Variant::Ghost, Size::Sm, None, &label)
                     })
                     .inner
                     .help(&lib::WORK_OUT)
                     .on_disabled_hover_text(
-                        presets::work_out(tool, material, work_for.machine())
+                        worked
+                            .as_ref()
                             .err()
-                            .map_or_else(String::new, |e| e.to_string()),
+                            .map_or_else(String::new, ToString::to_string),
                     );
                 if r.clicked()
-                    && let Some(w) = worked
+                    && let Ok(w) = worked
                 {
                     act = Some(PresetAction::WorkedOut(Box::new(w.preset)));
                 }

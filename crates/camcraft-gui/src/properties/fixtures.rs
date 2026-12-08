@@ -71,10 +71,20 @@ pub(super) fn show(
     (picks, why_not): (ViewPicks<'_>, Option<&str>),
     actions: &mut Vec<PropAction>,
 ) -> Option<String> {
-    let models = doc.fixture_models(setup);
+    // The models a fixture may be, each tried as one: worked out only where
+    // a list of them is shown, a model fixture's card or the Add popup.
+    let has_model = doc.setup(setup).is_some_and(|s| {
+        s.fixtures
+            .iter()
+            .any(|f| matches!(f.shape, FixtureShape::Model { .. }))
+    });
+    let models = if has_model {
+        doc.fixture_models(setup)
+    } else {
+        Vec::new()
+    };
     let mut asked = None;
     let mut lit = None;
-    let s = doc.setup_mut(setup)?;
     let id = ui.id().with(("fixtures", setup));
     ui.horizontal(|ui| {
         ui.label(widgets::section_label(topics::FIXTURES.title))
@@ -86,13 +96,19 @@ pub(super) fn show(
                 .align(egui::RectAlign::BOTTOM_END)
                 .width(220.0)
                 .show(|ui| {
-                    if let Some(new) = add_list(ui, m, &models) {
+                    let offered = if has_model {
+                        models.clone()
+                    } else {
+                        doc.fixture_models(setup)
+                    };
+                    if let Some(new) = add_list(ui, m, &offered) {
                         asked = Some(Asked::Add(new));
                         ui.close();
                     }
                 });
         });
     });
+    let s = doc.setup_mut(setup)?;
     ui.add_space(theme::SPACE_2);
     if s.fixtures.is_empty() {
         hint(
