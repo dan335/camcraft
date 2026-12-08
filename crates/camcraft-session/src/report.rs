@@ -446,7 +446,8 @@ fn sense_report(s: &Sense) -> SenseReport {
 /// NC program `output` of `job` as it is reported: kept to the setups it
 /// writes that ran, `setups`; with the files of `written` that are its own,
 /// each named from `job_dir` ([`shown`]), or, where none were written,
-/// `reason`.
+/// `reason`; its post the `profile` it was written with where one was given
+/// in place of its machine's.
 pub fn program_report(
     job: &Job,
     output: &NcProgram,
@@ -454,6 +455,7 @@ pub fn program_report(
     written: &[Program],
     job_dir: &Path,
     reason: Option<String>,
+    profile: Option<&str>,
 ) -> ProgramReport {
     let files: Vec<FileReport> = written
         .iter()
@@ -462,7 +464,7 @@ pub fn program_report(
         .collect();
     ProgramReport {
         name: output.name.clone(),
-        post: post_of(job, output).to_string(),
+        post: profile.map_or_else(|| post_of(job, output).to_string(), str::to_string),
         machine: Some(output.machine.clone()),
         setups,
         written: reason.is_none(),
