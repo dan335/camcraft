@@ -4,6 +4,13 @@ What changed in each release, newest first. Each release's page
 ([Releases](https://github.com/dan335/camcraft/releases)) has the downloads and
 the same notes at more length.
 
+## Unreleased
+
+- **A spot drill read from a tool maker's file comes in as a drill**, its
+  tip angle its point, so a drilling can spot with it as it is. It came in
+  as a cone, which a drilling does not take, and had to be made a drill by
+  hand. A chamfer mill still comes in as a cone.
+
 ## 0.19.1 — 2026-12-08
 
 Fixes, the first of them to the app: since 0.19.0 a setup whose tool came

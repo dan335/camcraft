@@ -1119,9 +1119,8 @@ showing; the file dialog starts where the last was imported from.
 Each tool's rows become one tool with a preset per row, in millimetres; columns
 are found by their key, not their place. A tool the folder already has (same
 product and diameter) gets the file's presets beside its own instead of a twin.
-Chamfer mills and spot drills come in as cones (a drilling does not take a
-cone: to spot with such a spot drill, change its type to drill), drills as
-drills, thread mills
+Chamfer mills come in as cones, drills and spot drills as drills with their
+point angle (a spot drill spots as the System library's do), thread mills
 as thread mills with their pitch and profile angle; types this build cannot cut
 with are skipped, and the manager says which and why.
 

@@ -1239,6 +1239,15 @@ diameter a peck; a 0.5 mm back-off; 1 mm past the point; the spot drills
 chosen; Centroid's dwell in seconds, unconfirmed; 0.5 mm over the last
 peck to come back down to.
 
+## Left at 0.19.0, as built after 0.19.1
+
+**A spot drill from a maker's file is a drill.** A tool library's `spot
+drill` row comes in as a drill (`kind = "drill"`) with its tip angle as its
+point, as the System library's spot drills are, so a drilling spots with it
+as it is. It came in as a cone before, from before a drilling could spot, so
+that it could chamfer; a chamfer is a chamfer mill's, which still comes in
+as a cone.
+
 ## What is not done
 
 - Stage 8.
@@ -1281,10 +1290,6 @@ peck to come back down to.
   against it.
 - Stainless, cast iron, copper, bronze, cast aluminium and titanium are
   recorded above where found and not offered.
-- A spot drill read from a maker's file comes in as a cone, as it did
-  before a drilling could spot, so that it can chamfer; a drilling takes
-  only a drill for a spot, so such a tool must be made a drill by hand to
-  spot with. The System library's spot drills are drills.
 - A drill's surface speed is not held to its band: CC253 leaves drills
   out, though stage 7 gave them speed figures.
 - A program a posting no longer writes stays in its folder: after a tool or

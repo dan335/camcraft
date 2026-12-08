@@ -542,11 +542,12 @@ impl ToolKind {
     }
 
     /// The kind a type name, `name`, means, ignoring case: a spot drill is a
-    /// cone.
+    /// drill, its point its angle, as the System library's are, so that a
+    /// drilling can spot with it.
     pub fn from_type_name(name: &str) -> Option<Self> {
         let name = name.to_ascii_lowercase();
         if name == "spot drill" {
-            return Some(Self::Cone);
+            return Some(Self::Drill);
         }
         Self::TYPE_NAMES
             .iter()
