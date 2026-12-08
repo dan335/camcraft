@@ -2,6 +2,7 @@
 //! tool may go.
 
 use super::*;
+use crate::job::{Centre, Reaching};
 
 /// Raster finishing, with the tool's centre kept to `limit` as well as the
 /// sweep, and off the steep ground, which rings round the walls finish
@@ -607,18 +608,20 @@ pub(super) fn flat_paths(
     Ok((path, report.passes, StrategyDetail::Flat(report)))
 }
 
-/// A pattern about a centre's centre, and its inner and outer radii: as given,
-/// or the middle of `area` and out to all of it.
+/// A pattern about a centre's centre, and its inner and outer radii, as they
+/// resolve: as given, or the middle of `area` and out to all of it.
 pub(super) fn centred(
     area: &Region,
-    (centre, inner, outer): (Option<[f64; 2]>, f64, f64),
+    (centre, inner, outer): (Centre, f64, Reaching),
 ) -> Option<Centred> {
     let bounds = area.bounds()?;
-    let centre = centre.map_or((bounds.0 + bounds.1) / 2.0, |[x, y]| dvec2(x, y));
-    let outer = if outer > 0.0 {
-        outer
-    } else {
-        reaching(centre, bounds)
+    let centre = match centre {
+        Centre::Given([x, y]) => dvec2(x, y),
+        Centre::AreasMiddle | Centre::FurthestInside => (bounds.0 + bounds.1) / 2.0,
+    };
+    let outer = match outer {
+        Reaching::Given(outer) => outer,
+        Reaching::WholeArea => reaching(centre, bounds),
     };
     (outer > inner).then_some(Centred {
         centre,
@@ -743,7 +746,7 @@ pub(super) fn projected(
 /// part.
 pub(super) fn spiral_paths(
     work: &Work<'_>,
-    circle: (Option<[f64; 2]>, f64, f64),
+    circle: (Centre, f64, Reaching),
     order: PassOrder,
     limit: Option<&Region>,
     warnings: &mut Vec<String>,
@@ -753,7 +756,14 @@ pub(super) fn spiral_paths(
     let curves = match centred(&area, circle) {
         Some(on) => {
             let (outward, ccw) = work.turning(order);
-            spiral(&on, op.passes.stepover, work.job.tolerance, outward, ccw).map_err(in_op(op))?
+            spiral(
+                &on,
+                work.resolved.passes.stepover,
+                work.job.tolerance,
+                outward,
+                ccw,
+            )
+            .map_err(in_op(op))?
         }
         None => Vec::new(),
     };
@@ -765,7 +775,7 @@ pub(super) fn spiral_paths(
 /// part.
 pub(super) fn radial_paths(
     work: &Work<'_>,
-    circle: (Option<[f64; 2]>, f64, f64),
+    circle: (Centre, f64, Reaching),
     (angle_from, angle_to, direction): (f64, f64, RadialDirection),
     limit: Option<&Region>,
     warnings: &mut Vec<String>,
@@ -775,7 +785,7 @@ pub(super) fn radial_paths(
     let curves = match centred(&area, circle) {
         Some(on) => radial(
             &on,
-            op.passes.stepover,
+            work.resolved.passes.stepover,
             (angle_from.to_radians(), angle_to.to_radians()),
             direction,
         )

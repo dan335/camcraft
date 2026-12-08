@@ -1180,6 +1180,33 @@ fn strategy_paths(
             morph_paths(work, direction, (limit, target.curves()), warnings)
         }
         Own::Flat { order, .. } => flat_paths(work, order, limit, warnings),
+        Own::Spiral {
+            centre,
+            inner_radius,
+            outer_radius,
+            order,
+            ..
+        } => spiral_paths(
+            work,
+            (centre, inner_radius, outer_radius),
+            order,
+            limit,
+            warnings,
+        ),
+        Own::Radial {
+            centre,
+            inner_radius,
+            outer_radius,
+            angle_from,
+            angle_to,
+            direction,
+        } => radial_paths(
+            work,
+            (centre, inner_radius, outer_radius),
+            (angle_from, angle_to, direction),
+            limit,
+            warnings,
+        ),
         _ => operation_paths(work, target, stock, warnings),
     }
 }
@@ -1195,34 +1222,6 @@ fn operation_paths(
     let op = work.op;
     let (limit, curves) = (target.limit(), target.curves());
     match op.strategy {
-        StrategySpec::Spiral {
-            centre,
-            inner_radius,
-            outer_radius,
-            order,
-            ..
-        } => spiral_paths(
-            work,
-            (centre, inner_radius, outer_radius),
-            order,
-            limit,
-            warnings,
-        ),
-        StrategySpec::Radial {
-            centre,
-            inner_radius,
-            outer_radius,
-            angle_from,
-            angle_to,
-            direction,
-            ..
-        } => radial_paths(
-            work,
-            (centre, inner_radius, outer_radius),
-            (angle_from, angle_to, direction),
-            limit,
-            warnings,
-        ),
         StrategySpec::MorphedSpiral { centre, order, .. } => {
             morphed_spiral_paths(work, centre, order, limit, warnings)
         }
