@@ -17,6 +17,8 @@
 //! - `starts`: the material it starts from: what each setup it starts from
 //!   ([`Job::starts`]) was read from (its `read`), with the machine its run
 //!   was for.
+//! - `grid`: the grid the setup's material is simulated on: `ground`, and
+//!   the narrowest tool of any of its operations ([`narrowest_tool`]).
 //! - `op[i]`: operation `i`'s paths, after the ones before it: `ground`, the
 //!   operation and its tool, but for which library tool it is
 //!   ([`ToolSpec::as_cut`]); and, where the machine can change its paths
@@ -27,9 +29,11 @@
 //!   that clears what the operations before it left
 //!   ([`Uses::rest`](camcraft_core::job::Uses::rest)), every operation before
 //!   it with its tool; and `starts`, where the material it starts from can
-//!   change them ([`start_shapes`]).
-//! - `after[i]`: the material after operation `i`: `starts`, then `op[0]` to
-//!   `op[i]`, chained.
+//!   change them ([`start_shapes`]); and `grid`, where they read the
+//!   material on it: one that clears what was left, or one the start shapes
+//!   where the setup starts from others.
+//! - `after[i]`: the material after operation `i`: `starts` and `grid`, then
+//!   `op[0]` to `op[i]`, chained.
 //! - `read`: what is read of the run: `layout`, `starts`, what its stocks are
 //!   made of, the machine by name and as it cuts ([`Machine::as_cut`]), its
 //!   post as the checks read it, and every operation with its tool.
@@ -53,7 +57,7 @@ use camcraft_core::job::{
     ToolSpec,
 };
 use camcraft_core::run::{
-    grain_shapes, machine_shapes, reaches_passes, reaches_paths, start_shapes,
+    grain_shapes, machine_shapes, narrowest_tool, reaches_passes, reaches_paths, start_shapes,
 };
 use camcraft_core::setup::frame::Orientation;
 use camcraft_post::profile::Profile;
@@ -227,6 +231,13 @@ struct GrainRead {
     grain: Option<Grain>,
 }
 
+/// What a setup's material's grid is made fine enough for, beside the
+/// tolerance and the stock's size, which `ground` holds.
+#[derive(Debug, Serialize)]
+struct GridRead {
+    narrowest_tool: Option<f64>,
+}
+
 /// The keys of one operation of a setup.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct OpKeys {
@@ -244,6 +255,7 @@ pub struct SetupKeys {
     ground: Key,
     layout: Key,
     starts: Key,
+    grid: Key,
     ops: Vec<OpKeys>,
     read: Key,
 }
@@ -275,6 +287,7 @@ pub fn keys(
     let setup = job.setups.get(index)?;
     let ground = ground(job, index, setup, models);
     let layout = layout_of(setup, &ground);
+    let has_starts = !starts.is_empty();
     let starts = {
         let mut w = Writer::new(&format!("{WHAT} starts"));
         w.count(starts.len());
@@ -304,6 +317,15 @@ pub fn keys(
     let post = Writer::new(&format!("{WHAT} post"))
         .text(&post_read(job, setup, machine))
         .done();
+    // The grid the material is simulated on: what shapes every cut, and the
+    // narrowest tool; a start carried from other setups lies on its own
+    // grid too, which `starts` holds.
+    let grid = Writer::new(&format!("{WHAT} grid"))
+        .key(&ground)
+        .text(&GridRead {
+            narrowest_tool: narrowest_tool(job, setup),
+        })
+        .done();
     let grain = Writer::new(&format!("{WHAT} grain"))
         .text(&GrainRead {
             grain: job.grain_of(setup),
@@ -313,7 +335,10 @@ pub fn keys(
     let ops = &setup.operations;
     let each: Vec<Key> = ops.iter().map(|op| operation(job, op)).collect();
     let mut keys = Vec::with_capacity(ops.len());
-    let mut after = starts;
+    let mut after = Writer::new(&format!("{WHAT} after"))
+        .key(&starts)
+        .key(&grid)
+        .done();
     for (i, (op, own)) in ops.iter().zip(&each).enumerate() {
         let reaching = |w: &mut Writer, machine_reaches: bool, grain_reaches: bool| {
             w.flag(machine_reaches);
@@ -356,6 +381,14 @@ pub fn keys(
         if from_start {
             w.key(&starts);
         }
+        // On the same grid, where they read the material on it: the material
+        // as it stands for a clearing of what was left, and for a clearing
+        // that reads a start, that start.
+        let on_grid = rest || (from_start && has_starts);
+        w.flag(on_grid);
+        if on_grid {
+            w.key(&grid);
+        }
         let passes = w.done();
 
         after = Writer::new(&format!("{WHAT} after"))
@@ -372,6 +405,7 @@ pub fn keys(
     let mut w = Writer::new(&format!("{WHAT} read"));
     w.key(&layout)
         .key(&starts)
+        .key(&grid)
         .key(&material)
         .key(&machine_key)
         .key(&post)
@@ -385,6 +419,7 @@ pub fn keys(
         ground,
         layout,
         starts,
+        grid,
         ops: keys,
         read,
     })
@@ -573,7 +608,9 @@ impl<'a> Against<'a> {
     /// Whether the setup is laid out as the run had it, and starts from the
     /// same material.
     fn laid_alike(&self) -> bool {
-        self.now.layout == self.kept.layout && self.starts_now.starts == self.kept.starts
+        self.now.layout == self.kept.layout
+            && self.starts_now.starts == self.kept.starts
+            && self.now.grid == self.kept.grid
     }
 
     /// Whether each operation of the setup now stands as the run made it
@@ -592,7 +629,10 @@ impl<'a> Against<'a> {
     /// the material it starts from. `None` where each would cut the same,
     /// one added after them all included.
     pub fn first_changed(&self) -> Option<usize> {
-        if self.now.ground != self.kept.ground || self.starts_now.starts != self.kept.starts {
+        if self.now.ground != self.kept.ground
+            || self.starts_now.starts != self.kept.starts
+            || self.now.grid != self.kept.grid
+        {
             return Some(0);
         }
         (0..self.kept.ops.len()).find(|&i| !self.op_stands(i))

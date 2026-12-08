@@ -140,6 +140,7 @@ use operation::{
     Target, Work, chamfers_picked, curves_picked, cut_operation, drill_holes, engravings_picked,
     heights_of, not_made, plan_operation, planar_areas, round_walls, slots_picked,
 };
+pub use pitch::narrowest_tool;
 use pitch::sim_pitch;
 
 /// Material further above the part than this, in millimetres, counts as left over.
@@ -429,12 +430,7 @@ pub fn run_prepared_from(
     let hi = all.max.truncate();
     let ctx = prepared.heights();
 
-    let narrowest = setup
-        .operations
-        .iter()
-        .filter_map(|op| job.tool_for(op))
-        .map(|t| t.diameter)
-        .fold(None, |n: Option<f64>, d| Some(n.map_or(d, |n| n.min(d))));
+    let narrowest = narrowest_tool(job, setup);
     let own_pitch = sim_pitch(job.tolerance, hi - lo, narrowest);
     let blocks: Vec<(DVec2, DVec2, f64)> = prepared.stocks.iter().map(start::laid).collect();
     let floor = ctx.stock_bottom - 1.0;

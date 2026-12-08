@@ -3,6 +3,20 @@
 use glam::DVec2;
 
 use crate::is_positive;
+use crate::job::{Job, Setup};
+
+/// The diameter of the narrowest tool any operation of `setup` names, turned
+/// on or off: what its material's grid is made fine enough for
+/// ([`sim_pitch`]), with the job's tolerance and the stock's size. `None`
+/// where no operation names a tool `job` has.
+pub fn narrowest_tool(job: &Job, setup: &Setup) -> Option<f64> {
+    setup
+        .operations
+        .iter()
+        .filter_map(|op| job.tool_for(op))
+        .map(|t| t.diameter)
+        .fold(None, |n: Option<f64>, d| Some(n.map_or(d, |n| n.min(d))))
+}
 
 /// Cells a small stock is given, at least: as fine as that allows, so a small
 /// part is simulated, verified and shown in fine detail whatever its tools.

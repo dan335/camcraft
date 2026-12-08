@@ -1,7 +1,7 @@
 //! What the app keeps of a run when the job changes is what a run made
 //! afresh would make (decision 0086): after the setup a setup starts from
-//! has changed, the paths, the material after each operation and the checks
-//! are those of a fresh run.
+//! has changed, and after a narrower tool comes into a setup, the paths, the
+//! material after each operation and the checks are those of a fresh run.
 //!
 //! [decision 0086]: ../../../../docs/decisions/0086-a-run-is-kept-by-what-each-stage-is-made-from.md
 
@@ -9,6 +9,7 @@ use std::path::Path;
 
 use super::tests_starts::generate;
 use super::*;
+use camcraft_core::job::{ToolKind, ToolSpec};
 use camcraft_session::Ran;
 
 /// The two-sided brick (`fixtures/jobs/two-sides.camcraft`), as `edit`
@@ -108,6 +109,55 @@ fn a_changed_start_works_out_again_what_reads_it() {
     assert!(
         before.result.operations[1].path != fresh.result.operations[1].path,
         "the clearing round the brick is the same from either start"
+    );
+    alike(&made, &fresh);
+}
+
+/// A narrower tool's operation added to the top, last, turned off: the
+/// material is simulated finer for it, and the operations kept from before
+/// are as a run made afresh makes them.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn a_narrower_tool_keeps_nothing_made_on_the_coarser_grid() {
+    fn with_a_narrow_tool(job: &mut Job) {
+        job.tools.insert(
+            "engraver".into(),
+            ToolSpec {
+                kind: ToolKind::Flat,
+                diameter: 0.2,
+                number: 2,
+                flute_length: Some(1.0),
+                stickout: Some(20.0),
+                ..ToolSpec::default()
+            },
+        );
+        let mut fine = job.setups[0].operations[2].clone();
+        fine.name = "fine".into();
+        fine.tool = Some("engraver".into());
+        fine.enabled = false;
+        job.setups[0].operations.push(fine);
+    }
+    let mut doc = two_sides(|_| {});
+    generate(&mut doc, "top");
+    let before = ran(&doc, "top");
+
+    with_a_narrow_tool(&mut doc.job);
+    doc.invalidate_changed_operations();
+    doc.stop_changed_runs();
+    generate(&mut doc, "top");
+    let made = ran(&doc, "top");
+
+    let mut fresh = two_sides(with_a_narrow_tool);
+    generate(&mut fresh, "top");
+    let fresh = ran(&fresh, "top");
+
+    // The grid is finer: the test can tell.
+    let pitch = |r: &Ran| r.result.keyframes[0].unpack().unwrap().top().pitch();
+    assert!(
+        pitch(&fresh) < pitch(&before),
+        "{} against {}",
+        pitch(&fresh),
+        pitch(&before)
     );
     alike(&made, &fresh);
 }

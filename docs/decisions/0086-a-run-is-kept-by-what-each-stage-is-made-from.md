@@ -28,10 +28,11 @@ each with its own `what`:
 | `ground` | what shapes every cut: the tolerance; the setup's models, stocks, orientation, work zero and fixtures; each stock's name and shape; each model as the job defines it but for where its file is, what the file said when it was loaded, and where its copies stand |
 | `layout` | `ground`, the setup's name and the setup it starts from |
 | `starts` | each setup it starts from, by its `read`, and the machine its run was for |
+| `grid` | `ground` and the narrowest tool of any of the setup's operations: the grid its material is simulated on |
 | `op[i]` | `ground`, operation `i` and its tool as it cuts; the machine as it cuts where it can change the paths, the grain where it can |
-| `passes[i]` | as `op[i]` where the machine and the grain reach the passes; for a strategy that clears what was left, every operation before it and `starts` |
-| `after[i]` | `starts`, then `op[0]` to `op[i]`, chained |
-| `read` | `layout`, `starts`, what the stocks are made of, the machine by name and as it cuts, the post as the checks read it, every operation |
+| `passes[i]` | as `op[i]` where the machine and the grain reach the passes; for a strategy that clears what was left, every operation before it, `starts` and `grid`; for an adaptive clearing, `starts`, and `grid` where there is a start |
+| `after[i]` | `starts` and `grid`, then `op[0]` to `op[i]`, chained |
+| `read` | `layout`, `starts`, `grid`, what the stocks are made of, the machine by name and as it cuts, the post as the checks read it, every operation |
 
 **One writing, both ways.** A run is stamped with the keys of what it was
 given (`Ran::keys`, made in `run_setup_from`); the app keeps the keys
@@ -85,6 +86,20 @@ checks alike (`document::tests_regen`):
   from passes worked out over the old start: 84 115 moves, where a fresh run
   makes 101 269. Core now says which operations' passes the start can change
   (`camcraft_core::run::start_shapes`), and their `passes[i]` holds `starts`.
+- *Material simulated on a grid that has since changed.* A setup's material
+  is simulated on a grid made fine enough for its narrowest tool, turned on
+  or off, as well as for the tolerance and the stock's size; the comparisons
+  did not look at it. With an operation of a 0.2 mm tool added to the
+  two-sided brick's top, last and turned off, every operation before it was
+  kept, its links laid over the coarser grid: 9 913 moves where a fresh run
+  makes 9 911. The keys now hold a `grid` key, `ground` and the narrowest
+  tool (`camcraft_core::run::narrowest_tool`, which the run itself now uses
+  to choose the pitch): `after[i]` and `read` start from it, the passes of an
+  operation that reads the material on it (a clearing of what was left, or a
+  clearing the start shapes where there is a start) hold it, and a changed
+  grid lets nothing stand, so every operation's links are laid again; the
+  paths drawn are kept, as when the start changes, and the passes of the
+  others too.
 
 ## How it is proved
 
@@ -102,6 +117,10 @@ checks alike (`document::tests_regen`):
   reads the run again keeping every path; a feed changed works the operation
   out and links the next again; what a tool says that cuts nothing leaves the
   run alone.
+- After a start changes, and after a narrower tool comes into a setup, what
+  the app makes is what a run made afresh makes: paths, the material after
+  each operation and the checks (`document::tests_regen`); each test fails
+  without its fix.
 - No golden program moves, and no posted program's fingerprint.
 
 ## Not done

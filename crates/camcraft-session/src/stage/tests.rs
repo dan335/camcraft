@@ -55,6 +55,7 @@ fn moved(a: &SetupKeys, b: &SetupKeys) -> Vec<String> {
         ("ground", a.ground, b.ground),
         ("layout", a.layout, b.layout),
         ("starts", a.starts, b.starts),
+        ("grid", a.grid, b.grid),
     ] {
         if x != y {
             out.push(name.to_string());
@@ -79,7 +80,7 @@ fn moved(a: &SetupKeys, b: &SetupKeys) -> Vec<String> {
 /// What an edit of the job moves: each the names of the keys moved.
 const NOTHING: &[&str] = &[];
 const EVERY_CUT: &[&str] = &[
-    "ground", "layout", "op0", "op1", "op2", "passes0", "passes1", "passes2", "read",
+    "ground", "layout", "grid", "op0", "op1", "op2", "passes0", "passes1", "passes2", "read",
 ];
 /// The rough tool, which the first and last operations use, both of which
 /// clear what was left before them.
@@ -121,7 +122,11 @@ fn table() -> Vec<(&'static str, Edit, &'static [&'static str])> {
             |j| rough(j).kind = camcraft_core::job::ToolKind::Ball,
             ROUGH_TOOL,
         ),
-        ("tool diameter", |j| rough(j).diameter = 5.0, ROUGH_TOOL),
+        (
+            "tool diameter",
+            |j| rough(j).diameter = 5.0,
+            &["grid", "op0", "op2", "passes0", "passes2", "read"],
+        ),
         ("tool corner", |j| rough(j).corner = 0.5, ROUGH_TOOL),
         ("tool angle", |j| rough(j).angle = Some(90.0), ROUGH_TOOL),
         (

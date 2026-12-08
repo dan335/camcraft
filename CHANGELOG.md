@@ -17,6 +17,17 @@ the same notes at more length.
   run makes 101 269. Its passes are now worked out again whenever what it
   starts from changes. The command line, which keeps nothing between runs,
   was never affected, and no posted program from a fresh run changes.
+- **Fixed: after an operation with a narrower tool was added to a setup,
+  the app kept the operations before it as they were linked over the
+  material simulated for the wider tools.** The material is simulated finer
+  where a setup has a narrower tool, even one turned off, and a run made
+  afresh links its moves over that: what the app showed and posted could
+  differ from it by a few moves, and the checks by what the finer material
+  shows, until the job was opened again (on the two-sided brick, with a
+  0.2 mm tool's operation added to the top, 9 913 moves where a fresh run
+  makes 9 911). The operations are now linked again over the finer material
+  whenever the grid changes. The command line was never affected, and no
+  posted program from a fresh run changes.
 - **Fixed: a drill or a spot drill going straight down into a metal read
   its chip as the whole feed, where each lip takes the feed times the sine
   of half its point**, when the hole's centre fell exactly on a simulation
