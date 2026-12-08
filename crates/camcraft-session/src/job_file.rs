@@ -203,11 +203,7 @@ mod tests {
         ("fixtures/jobs/clamped.camcraft", None),
     ];
 
-    fn repo(path: &str) -> std::path::PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../..")
-            .join(path)
-    }
+    use crate::test_support::repo;
 
     /// The example job reads, and a job written and read back is the same job.
     #[test]

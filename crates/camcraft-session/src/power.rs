@@ -292,22 +292,12 @@ fn speed(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
-    use std::sync::Arc;
-
     use camcraft_core::job::MaterialKind;
 
     use super::*;
     use crate::chips::Stock;
-    use crate::test_support::{recheck_job, run_small, small_job};
+    use crate::test_support::{recheck_job, run_small, small_job, small_op};
 
-    /// The small job's finishing pass, a 6 mm ball at 1200 mm/min, its tool
-    /// given two flutes and its spindle `rpm`.
-    fn small_op(rpm: u32) -> OperationResult {
-        let mut op = run_small().result.operations[0].clone();
-        Arc::make_mut(op.engagement.as_mut().unwrap()).flutes = Some(2);
-        op.rpm = rpm;
-        op
-    }
 
     /// The small job, its stock `kind`, its tool two flutes and `stickout`
     /// out of its holder where given.
@@ -363,7 +353,7 @@ mod tests {
     #[test]
     fn a_cut_asking_more_torque_than_the_spindle_has_is_noted() {
         let job = job_of(MaterialKind::Steel, None);
-        let op = small_op(5000);
+        let op = small_op(Some(2), 5000);
         let weak = Machine {
             power: Some(0.01),
             ..mill()
@@ -407,7 +397,7 @@ mod tests {
     /// 0.084 mm at most; 8 mm out it bends a fifth as far, and is not noted.
     #[test]
     fn a_tool_bent_past_its_limit_is_noted() {
-        let op = small_op(5000);
+        let op = small_op(Some(2), 5000);
         let long = job_of(MaterialKind::Steel, Some(150.0));
         let found = noted(&long, &op, None);
         assert_eq!(codes(&found), ["CC252"]);
@@ -459,7 +449,7 @@ mod tests {
     #[test]
     fn a_surface_speed_outside_the_metals_band_is_noted() {
         let steel = job_of(MaterialKind::Steel, None);
-        let op = small_op(18_000);
+        let op = small_op(Some(2), 18_000);
         let found = noted(&steel, &op, None);
         let f = of(&found, "CC253").unwrap();
         assert_eq!(
@@ -479,11 +469,11 @@ mod tests {
             f.message
         );
         // Inside the band, nothing.
-        assert!(of(&noted(&steel, &small_op(5000), Some(&mill())), "CC253").is_none());
+        assert!(of(&noted(&steel, &small_op(Some(2), 5000), Some(&mill())), "CC253").is_none());
         // A tool too small for the mill to turn fast enough in aluminium.
         let mut tiny = job_of(MaterialKind::Aluminium, None);
         tiny.tools.values_mut().next().unwrap().diameter = 1.0;
-        let found = noted(&tiny, &small_op(8000), Some(&mill()));
+        let found = noted(&tiny, &small_op(Some(2), 8000), Some(&mill()));
         let slow: Vec<_> = found.iter().filter(|f| f.code == "CC253").collect();
         assert!(
             slow[0].message.contains(
@@ -521,7 +511,7 @@ mod tests {
             ..mill()
         };
         let wood = job_of(MaterialKind::Hardwood, Some(150.0));
-        assert!(noted(&wood, &small_op(18_000), Some(&weak)).is_empty());
+        assert!(noted(&wood, &small_op(Some(2), 18_000), Some(&weak)).is_empty());
         // Nor is a drill held to a milling cutter's speed.
         let mut drill = job_of(MaterialKind::Steel, None);
         drill.tools.values_mut().next().unwrap().kind = ToolKind::Drill;
@@ -563,7 +553,7 @@ mod tests {
     #[test]
     fn the_report_says_the_power() {
         let job = job_of(MaterialKind::Steel, None);
-        let op = small_op(5000);
+        let op = small_op(Some(2), 5000);
         let stock = Stock::of(&job, &job.setups[0], &Default::default());
         let worked = Worked::of(&op, 0, None, &stock);
         let said = line(&op, &worked, (None, Some(&mill()))).unwrap();

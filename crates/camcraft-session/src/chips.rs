@@ -451,19 +451,9 @@ fn tear_out(tear: &TearOut, diameter: f64) -> Option<Finding> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
-    use std::sync::Arc;
-
     use super::*;
-    use crate::test_support::run_small;
+    use crate::test_support::small_op;
 
-    /// The small job's finishing pass, its tool given `flutes`, its spindle
-    /// at `rpm`.
-    fn small_op(flutes: Option<u32>, rpm: u32) -> OperationResult {
-        let mut op = run_small().result.operations[0].clone();
-        Arc::make_mut(op.engagement.as_mut().unwrap()).flutes = flutes;
-        op.rpm = rpm;
-        op
-    }
 
     /// The run's line for `op`, on machine 'router' moving as `motion` says
     /// where there is one.
