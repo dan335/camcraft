@@ -1324,6 +1324,92 @@ fn each_kind_has_its_chart() {
     );
 }
 
+/// Each metal's drill figures are those decision 0083's stage 7 gives: the
+/// least and most surface speed, and the least feed a revolution at 3, 6,
+/// 10 and 12 mm, read from the sources straight between their rows.
+#[test]
+fn the_drill_table_is_the_decisions() {
+    use super::metal::Metal;
+    use crate::job::ToolMaterial::{Carbide, Hss};
+    let g = |grade| (MaterialKind::Steel, Some(grade));
+    let aluminium = (MaterialKind::Aluminium, None);
+    let brass = (MaterialKind::Brass, None);
+    // (metal, tool, speeds, least at 3, 6, 10, 12 mm)
+    let rows = [
+        (
+            g(Grade::Mild),
+            Hss,
+            (15.2, 44.0),
+            [0.06, 0.11399, 0.16, 0.17333],
+        ),
+        (
+            g(Grade::Mild),
+            Carbide,
+            (80.0, 120.0),
+            [0.06, 0.11667, 0.175, 0.2],
+        ),
+        (
+            g(Grade::AlloyAnnealed),
+            Hss,
+            (12.2, 35.0),
+            [0.058, 0.10636, 0.145, 0.163],
+        ),
+        (
+            g(Grade::AlloyAnnealed),
+            Carbide,
+            (70.0, 110.0),
+            [0.06, 0.11667, 0.175, 0.2],
+        ),
+        (
+            g(Grade::AlloyPreHardened),
+            Hss,
+            (9.1, 30.0),
+            [0.02, 0.04, 0.08, 0.10667],
+        ),
+        (
+            g(Grade::AlloyPreHardened),
+            Carbide,
+            (45.7, 100.0),
+            [0.04, 0.11667, 0.15, 0.17],
+        ),
+        (
+            g(Grade::ToolAnnealed),
+            Hss,
+            (9.1, 20.0),
+            [0.053, 0.0924, 0.127, 0.145],
+        ),
+        (
+            g(Grade::ToolAnnealed),
+            Carbide,
+            (60.0, 80.0),
+            [0.04, 0.11667, 0.15, 0.17],
+        ),
+        (aluminium, Hss, (25.3, 93.0), [0.051, 0.10667, 0.145, 0.168]),
+        (
+            aluminium,
+            Carbide,
+            (70.0, 300.0),
+            [0.06667, 0.11286, 0.16444, 0.18222],
+        ),
+        (brass, Hss, (24.4, 80.0), [0.051, 0.10667, 0.145, 0.168]),
+        (
+            brass,
+            Carbide,
+            (70.0, 300.0),
+            [0.03667, 0.08667, 0.15, 0.18],
+        ),
+    ];
+    for ((kind, grade), tool, speed, least) in rows {
+        let drill = Metal::of(kind, grade).unwrap().drill(tool);
+        let what = format!("{kind:?} {grade:?} {tool:?}");
+        assert_eq!(drill.speed, speed, "{what}");
+        for (d, want) in [3.0, 6.0, 10.0, 12.0].into_iter().zip(least) {
+            let got = drill.least(d).unwrap();
+            assert!((got - want).abs() < 1e-5, "{what} at {d} mm: {got}");
+        }
+    }
+}
+
 /// Each metal's figures are those decision 0083 gives: its surface speeds,
 /// its sources' chip charts row by row, its cutting force, its steepest ramp
 /// and its coolant.

@@ -12,11 +12,12 @@ use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use camcraft_core::job::{Coolant, SpindleDirection};
 use camcraft_core::path::toolpath::{Arc, Entry, Linked, Move, MoveKind, MoveRole, Toolpath};
+use camcraft_core::strategy::drilling::DrillParams;
 use camcraft_post::op::{ProgramSpec, lower, lower_all};
 use camcraft_post::profile::{ArcStyle, Profile, ProgramUnits, ToolChangeStyle};
 use camcraft_post::readback::{check, check_all};
 use camcraft_post::render::render;
-use common::{BUILD, drilled, drilling, fixture, spec};
+use common::{BUILD, drilled, drilled_as, drilling, fixture, spec};
 use glam::{DVec3, dvec3};
 
 fn post(path: &Toolpath, spec: &ProgramSpec, profile: &Profile) -> String {
@@ -166,6 +167,112 @@ fn drilling_cycles_read_back_to_their_holes() {
             }
         }
     }
+}
+
+/// Holes pecked by their depth, each peck backing out and coming back down
+/// at rapid to just above where it had drilled to, read back to their path
+/// in every profile and both units: as their moves, a rapid down each hole
+/// after the first peck; on a profile that takes cycles, a peck cycle, which
+/// comes back down at rapid itself.
+#[test]
+fn pecks_back_down_at_rapid_read_back() {
+    // 6.5 mm deep with a 1 mm drill: past five diameters, so out of the
+    // hole between pecks.
+    let params = DrillParams {
+        peck: Some(2.0),
+        by_depth: Some(1.0),
+        feed: 250.0,
+        retract_feed: 900.0,
+    };
+    let path = drilled_as(&params);
+    for (name, mut profile) in profiles() {
+        for cycles in [false, true] {
+            profile.drill_cycles = cycles;
+            for units in [ProgramUnits::Mm, ProgramUnits::Inch] {
+                let what = format!("{name}, cycles {cycles}, {units:?}");
+                let mut spec = ProgramSpec {
+                    units,
+                    ..drilling(Some(2.0), None)
+                };
+                if !cycles {
+                    spec.drill = None;
+                }
+                let text = post(&path, &spec, &profile);
+                assert_eq!(has_cycles(&text), cycles, "{what}:\n{text}");
+                reads_back(&path, &spec, &profile, &what);
+            }
+        }
+    }
+}
+
+/// Holes posted as their moves pause at each one's bottom where asked,
+/// plain or pecked, in every profile and both units, and on a profile that
+/// takes cycles where the holes both peck and pause, which no cycle does: a
+/// dwell word after the move to each bottom, read back and counted. A pause
+/// left out, or one too many, is refused.
+#[test]
+fn a_pause_at_each_holes_bottom_reads_back() {
+    for (name, mut profile) in profiles() {
+        for cycles in [false, true] {
+            profile.drill_cycles = cycles;
+            for units in [ProgramUnits::Mm, ProgramUnits::Inch] {
+                for peck in [None, Some(2.0)] {
+                    if cycles && peck.is_none() {
+                        continue;
+                    }
+                    let what = format!("{name}, cycles {cycles}, {units:?}, peck {peck:?}");
+                    // A session asks for cycles only of a profile that takes them.
+                    let mut spec = ProgramSpec {
+                        units,
+                        hole_dwell: Some(0.5),
+                        ..drilling(peck, Some(0.5))
+                    };
+                    if !cycles {
+                        spec.drill = None;
+                    }
+                    let path = drilled(peck);
+                    let text = post(&path, &spec, &profile);
+                    let pauses: Vec<&str> = text.lines().filter(|l| l.contains("G4 ")).collect();
+                    assert_eq!(pauses.len(), 3, "{what}:\n{text}");
+                    if let Err(p) = check(&text, &path, &spec, &profile) {
+                        panic!("{what} does not read back: {p}\n{text}");
+                    }
+                    // Each pause straight after the move to a hole's bottom.
+                    let lines: Vec<&str> = text.lines().collect();
+                    for (i, l) in lines.iter().enumerate() {
+                        if l.contains("G4 ") {
+                            assert!(
+                                lines[i - 1].contains("Z-1.5") || lines[i - 1].contains("0591"),
+                                "{what}: {} before a pause\n{text}",
+                                lines[i - 1]
+                            );
+                        }
+                    }
+                    let first = pauses[0];
+                    let missing = text.replacen(&format!("{first}\n"), "", 1);
+                    let err = check(&missing, &path, &spec, &profile).unwrap_err();
+                    assert!(err.to_string().contains("no pause"), "{what}: {err}");
+                    let twice =
+                        text.replacen(&format!("{first}\n"), &format!("{first}\n{first}\n"), 1);
+                    let err = check(&twice, &path, &spec, &profile).unwrap_err();
+                    assert!(err.to_string().contains("has 4 dwell(s)"), "{what}: {err}");
+                }
+            }
+        }
+    }
+    // Asked for none, a pause in the program is refused.
+    let profile = Profile::builtin("grbl").unwrap().unwrap();
+    let spec = ProgramSpec {
+        drill: None,
+        ..drilling(None, None)
+    };
+    let path = drilled(None);
+    let text = post(&path, &spec, &profile);
+    assert!(!text.contains("G4 "));
+    let line = text.lines().find(|l| l.contains("Z-1.5")).unwrap();
+    let paused = text.replacen(line, &format!("{line}\nG4 P0.5"), 1);
+    let err = check(&paused, &path, &spec, &profile).unwrap_err();
+    assert!(err.to_string().contains("has 1 dwell(s)"), "{err}");
 }
 
 /// The fixture posted for `profile`, with one fault put in: `from` (which

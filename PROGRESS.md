@@ -31,7 +31,7 @@ of work are [not planned](#not-planned).
 | [2D operations](#2d-operations)               |    1 |      10 |
 | [3D roughing](#3d-roughing)                   |    0 |       2 |
 | [3D finishing](#3d-finishing)                 |    0 |      13 |
-| [Drilling](#drilling)                         |    4 |       1 |
+| [Drilling](#drilling)                         |    5 |       1 |
 | [Shared settings](#shared-settings)           |   11 |       3 |
 | [Linking and entries](#linking-and-entries)   |    4 |       1 |
 | [Models](#models)                             |    4 |       2 |
@@ -41,7 +41,7 @@ of work are [not planned](#not-planned).
 | [Posts and programs](#posts-and-programs)     |    7 |       2 |
 | [App](#app)                                   |    7 |       1 |
 | [Project](#project)                           |    4 |       1 |
-| **All**                                       |   64 |      41 |
+| **All**                                       |   65 |      41 |
 
 ## What is next
 
@@ -191,13 +191,15 @@ Roughly in the order they matter:
    A stock can be a metal, its chips held to the metal's own window, and a
    cut in it says the power and torque it asks of the spindle and how far it
    bends its tool, noting CC251 to CC253 (stages 1 and 3 of
-   [decision 0083](docs/decisions/0083-metals.md); its stages 2, 4, 5 and 6,
+   [decision 0083](docs/decisions/0083-metals.md); its stages 2, 4, 5, 6 and 7,
    the machine's spindle, speeds and feeds from the material, paths and
    defaults for metal and one file a tool, are built too: a tool's preset
    for a metal is worked out within the spindle and the bend where it has
-   none, and the System library has tools for metal); wood has no power,
-   its one figure too loose to act on. Next for metal: holes (stage 7) and
-   a held steel job (stage 8). Nothing camcraft writes has cut metal yet.
+   none, and the System library has tools for metal; a drill's is worked
+   out by the revolution, holes are pecked by their depth, holes through
+   drilled through, and a dwell is posted as a pause); wood has no power,
+   its one figure too loose to act on. Next for metal: a held steel job
+   (stage 8). Nothing camcraft writes has cut metal yet.
    Next, what a roughing leaves; power and force from the stock's density;
    a user's own window, from test cuts where a user makes them; and
    pocket clearing's micron-long steps, which the planner takes for corners
@@ -317,8 +319,9 @@ Roughly in the order they matter:
 |---------------------------------|-------------|-------|
 | Holes picked by their rims      | done        | |
 | Drilling to each hole's bottom  | done        | Tested on `ops_block`. A blind hole to its floor, a through hole through: down the cylinders below its rim where the model carries its exact surfaces, a hole in two halves as one, a drill point or countersink below not taken for its wall ([0044](docs/decisions/0044-exact-shapes-from-the-kernel.md)). |
-| Peck drilling                   | done        | |
-| Dwell at the bottom             | done        | |
+| Peck drilling                   | done        | Pecks out of the hole at a depth given; or by each hole's depth (`peck_by_depth`, on in a new drilling in metal): in one go to 3 diameters, chip-breaking pecks staying in the hole to 5, out of the hole past that ([0083](docs/decisions/0083-metals.md), stage 7). |
+| Through holes and spotting      | done        | A hole through drilled past its far face by the drill's point and a margin (`break_through`, 1 mm in a new drilling), a hole spotted to a width at its top (`spot`); the System library's spot drills ([0083](docs/decisions/0083-metals.md), stage 7). |
+| Dwell at the bottom             | done        | A `G4` at each hole's bottom posted as moves, in the control's unit (Masso milliseconds), read back; `G82` with cycles. |
 | Canned cycles in the program    | partial     | Posted when a profile asks; off in every built-in post until dry-run on a machine. A cycle is posted for a hole of the path only where it is exactly what the path does there, and the program is read back against the path's holes; a drilling that is not, as under stock left above a hole's rim, is posted as its moves ([0046](docs/decisions/0046-passes-that-know-what-they-are.md)). |
 
 ## Shared settings
@@ -375,7 +378,7 @@ operations.
 | Fixtures on the setup                  | done        | A setup lists the clamps, screws, vises and jigs standing on the table, a box, a cylinder or one of the job's models, each with a clearance, in the job file and on the setup's Parts tab, placed by numbers or by a click on the stock and drawn with their clearance. The moves between cuts go over or round them; adaptive clearing, pocket clearing, contour, ramp, flat, a 2D pocket and 2D adaptive plan their passes round them, the shank, holder and spindle nose included; every other operation leaves out what would come within a clearance, or a hole or feature it cannot cut whole, and CC249 notes what was left; CC117 fails a program that comes within one ([0080](docs/decisions/0080-fixtures.md)). Held by `fixtures/jobs/clamped.camcraft`, a strap clamp, a screw and a vise. Not yet: how high the machine can lift. |
 | Sheets that arrange their parts        | partial     | A sheet of a given size that lays its parts out on itself by their true shape seen from above, holes and all, laid again whenever a part, the sheet or a setting changes, never stored; every layout checked exactly. Spacing, border, rotation (none, half turn, quarter turns or a step), the corner packing starts from, the axis it is used up along, the face parts stand on; up to 1000 copies of a part and a grain of its own; parts in other parts' holes; a pick cuts every copy; CC109, CC110 and CC225 ([0031](docs/decisions/0031-arranged-sheets.md)). Parts may stand up to a quarter of the spacing further apart than asked. |
 | Stock material and grain               | done        | A stock's kind of material, its wood from a list of species or its density, and which way its grain runs, in the job (`material`) and on its panel's Material card; the grain drawn on the stock's underside in the view. Every run in the app, and the command line with `--chips`, holds the chips to that kind's chart and notes walls cut against the grain (CC240) ([0061](docs/decisions/0061-what-the-stock-is-made-of.md)). |
-| Metal stock                            | partial     | Steel of four grades, wrought aluminium and brass as a stock's kind; their chips held to a window from published figures for the grade and the tool's material ([0083](docs/decisions/0083-metals.md), stage 1 of its stages 0 to 8). The machine's spindle and its checks (stage 2) and one file a tool (stage 6). Each move's power, torque and the bend of its tool from the metal's cutting force (stage 3), in the log, the JSON report, the readout and the Analyze tab: torque over the spindle's (CC251), a bend past camcraft's limit, 0.025 mm roughing or the tolerance finishing, which waits on the owner (CC252), and a surface speed outside the metal's band (CC253) noted. Paths and defaults for metal (stage 5): new operations entering by helix or ramp at the metal's angle, roughing leaving 0.2 mm and conventional where the machine asks, a 0.01 mm tolerance, material left counted from 0.1 mm, a tool that cannot plunge failing a plunge into material (CC120), coolant the metal does not want noted (CC254), and finishing and spring passes on 2D profile and contour. Speeds and feeds from the material (stage 4): a preset says its material, a new operation takes its tool's for the stock's, and where there is none one is worked out, held to the spindle's range, half its torque and the tool's bend, checked against the MR-1's chart; the System library's tools for metal. Holes (stage 7) and a held steel job (stage 8) are not started. Nothing camcraft writes has cut metal yet. |
+| Metal stock                            | partial     | Steel of four grades, wrought aluminium and brass as a stock's kind; their chips held to a window from published figures for the grade and the tool's material ([0083](docs/decisions/0083-metals.md), stage 1 of its stages 0 to 8). The machine's spindle and its checks (stage 2) and one file a tool (stage 6). Each move's power, torque and the bend of its tool from the metal's cutting force (stage 3), in the log, the JSON report, the readout and the Analyze tab: torque over the spindle's (CC251), a bend past camcraft's limit, 0.025 mm roughing or the tolerance finishing, which waits on the owner (CC252), and a surface speed outside the metal's band (CC253) noted. Paths and defaults for metal (stage 5): new operations entering by helix or ramp at the metal's angle, roughing leaving 0.2 mm and conventional where the machine asks, a 0.01 mm tolerance, material left counted from 0.1 mm, a tool that cannot plunge failing a plunge into material (CC120), coolant the metal does not want noted (CC254), and finishing and spring passes on 2D profile and contour. Speeds and feeds from the material (stage 4): a preset says its material, a new operation takes its tool's for the stock's, and where there is none one is worked out, held to the spindle's range, half its torque and the tool's bend, checked against the MR-1's chart; the System library's tools for metal. Holes (stage 7): a drill's preset worked out by the revolution from the metal's drill figures and held to half the spindle's torque, pecks by depth, holes through drilled through, spotting and spot drills, a dwell posted as a pause in the control's unit. A held steel job (stage 8) is not started. Nothing camcraft writes has cut metal yet. |
 | Orientation                            | partial     | The 24 square ways a part sits. |
 
 ## Tools
@@ -387,7 +390,7 @@ operations.
 | Drills                                  | done        | |
 | Shank, neck and holder                  | done        | Built-in ER, BT30 and ISO30 holders; five built-in spindles, a tool changer's body checked above each holder. |
 | Speed and feed presets                  | done        | Surface speed and chip load shown beside them. A preset may say the material it is for, and a new operation takes the one for its stock's; in a metal the tool has none for, one is worked out from the metal, the tool and the machine's spindle ([0083](docs/decisions/0083-metals.md), stage 4). A tool may say its coating. |
-| System library                          | done        | Twenty-three common inch router bits, 1/32" to 2", with presets per material, each saying its material; and sixty-three tools for metal, carbide end mills and bull noses, HSS drills and chamfer mills, metric and inch, whose presets are worked out in the job. |
+| System library                          | done        | Twenty-three common inch router bits, 1/32" to 2", with presets per material, each saying its material; and seventy-one tools for metal, carbide end mills and bull noses, HSS drills, chamfer mills and HSS and carbide spot drills, metric and inch, whose presets are worked out in the job. |
 | Tool library, in folders, with undo     | done        | Kept in a folder chosen in Settings, which several computers can share; never written over a file changed since it was read. A job's copy of a library tool follows it in the app, every field, by an id the two share; a job made before ids is linked by name as it opens ([0077](docs/decisions/0077-jobs-follow-their-libraries.md)). |
 | Tool libraries imported from CSV        | done        | As tool makers publish them. |
 | Thread mills                            | partial     | Single-profile: a tooth of its profile angle one pitch tall on a neck as narrow as its root; imported from a library's CSV with its pitch and profile. |

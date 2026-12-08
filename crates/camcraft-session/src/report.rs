@@ -847,7 +847,7 @@ fn operation_report(
     let path = &op.path;
     let time = Time {
         asked_s: worked.planned.as_ref().map_or_else(
-            || seconds_of(path, None).iter().sum(),
+            || seconds_of(path, None).iter().sum::<f64>() + crate::chips::paused(op),
             |p| p.asked_seconds(),
         ),
         machine_s: worked.planned.as_ref().map(|p| p.seconds()),

@@ -18,4 +18,6 @@ topics! {
         Figure::ChipLoad;
     PLUNGE_FEED: "Plunge feed",
         "How fast the tool feeds straight down into material. Usually slower than the cutting feed.";
+    FEED_PER_REV: "Feed a revolution",
+        "How far a drill goes down each turn, as drill makers chart it. Setting it sets the feed down.";
 }

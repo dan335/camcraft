@@ -5,6 +5,7 @@ use serde::de::value::MapDeserializer;
 use serde::{Deserialize, Serialize};
 
 use crate::load::metal::Metal;
+use crate::strategy::drilling::BREAK_THROUGH;
 
 use super::{
     Containment, Depths, Entry, Retraction, StockToLeave, is_default, is_ninety, is_yes, ninety,
@@ -430,12 +431,33 @@ pub enum StrategySpec {
     },
     /// Holes, picked by their rims, each drilled straight down.
     Drill {
-        /// Depth of each peck, backing out between; all at once when not given.
+        /// Depth of each peck, backing out of the hole between; all at once
+        /// when not given. Where `peck_by_depth` is on, the depth of each
+        /// peck, one diameter of the tool when not given.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         peck: Option<f64>,
-        /// Seconds to pause at the bottom, for a canned cycle that can.
+        /// Seconds to pause at the bottom of each hole: a dwell word, or the
+        /// cycle's own pause where the holes are posted as canned cycles.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         dwell: Option<f64>,
+        /// Pecks chosen for each hole by how deep it is in diameters of the
+        /// tool: none to three, pecks that back off to break the chip and
+        /// stay in the hole to five, and pecks that back out of it past five
+        /// ([`crate::strategy::drilling`]). Off unless set: every hole pecked
+        /// as `peck` says.
+        #[serde(default, skip_serializing_if = "is_default")]
+        peck_by_depth: bool,
+        /// A hole that opens at its far face, a hole through, is drilled past
+        /// that face by the tool's point and this much more, in millimetres,
+        /// so the tool's whole diameter comes out. Left out, every hole is
+        /// drilled to its own bottom, the point's tip at the far face.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        break_through: Option<f64>,
+        /// Spot each hole instead of drilling it: down only until the tool's
+        /// point is this wide at the hole's top, in millimetres. Left out, the
+        /// holes are drilled.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        spot: Option<f64>,
     },
     /// Round holes and bosses, picked by their walls, each milled down a helix
     /// round its wall from its top to its bottom, then once round level at the
@@ -748,6 +770,18 @@ pub const GRAIN_SPLIT: f64 = 22.5;
 pub const UNTESTED: &str = "(untested)";
 
 impl StrategySpec {
+    /// Drilling pecking by `peck` and pausing by `dwell`, the rest as a job
+    /// file that gives none has it.
+    pub const fn drill(peck: Option<f64>, dwell: Option<f64>) -> Self {
+        StrategySpec::Drill {
+            peck,
+            dwell,
+            peck_by_depth: false,
+            break_through: None,
+            spot: None,
+        }
+    }
+
     /// Whether it has been reviewed ([`REVIEWED`]); one that has not is
     /// untested ([`UNTESTED`]).
     pub fn reviewed(&self) -> bool {
@@ -1158,15 +1192,18 @@ impl StrategySpec {
     /// setting out reads: adaptive, 3D and 2D, lifts a fifth of a millimetre
     /// off the floor between passes; a spiral and a morphed spiral cut both
     /// ways, the spiral climbing and each piece of it the part cuts it into
-    /// taken from its nearer end ([decision 0034]).
+    /// taken from its nearer end ([decision 0034]); drilling breaks through a
+    /// hole through by [`BREAK_THROUGH`] past its point ([decision 0083]).
     ///
     /// [decision 0034]: ../../../../docs/decisions/0034-entries-and-order-of-the-finishes-over-the-part.md
+    /// [decision 0083]: ../../../../docs/decisions/0083-metals.md
     pub fn fresh(mut self) -> Self {
         match &mut self {
             StrategySpec::Adaptive { lift_height, .. }
             | StrategySpec::Adaptive2d { lift_height, .. } => *lift_height = 0.2,
             StrategySpec::Spiral { direction, .. }
             | StrategySpec::MorphedSpiral { direction, .. } => *direction = CutDirection::BothWays,
+            StrategySpec::Drill { break_through, .. } => *break_through = Some(BREAK_THROUGH),
             _ => {}
         }
         self

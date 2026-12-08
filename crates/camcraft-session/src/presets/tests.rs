@@ -380,14 +380,15 @@ fn what_a_tool_does_not_say_is_taken_cautiously() {
     // 795 rev/min; 0.048 mm, the least at 12 mm, times 4 and 795: 152.
     assert_eq!(c.preset.rpm, Some(795));
     assert!(close(c.preset.feed.unwrap(), 152.0, 1e-9));
-    for kind in [ToolKind::Drill, ToolKind::ThreadMill] {
-        let tool = ToolSpec {
-            kind,
-            pitch: Some(1.0),
-            ..ToolSpec::default()
-        };
-        assert_eq!(work_out(&tool, steel(), None), Err(NotWorked::Kind(kind)));
-    }
+    let thread_mill = ToolSpec {
+        kind: ToolKind::ThreadMill,
+        pitch: Some(1.0),
+        ..ToolSpec::default()
+    };
+    assert_eq!(
+        work_out(&thread_mill, steel(), None),
+        Err(NotWorked::Kind(ToolKind::ThreadMill))
+    );
     assert_eq!(
         work_out(
             &ToolSpec::default(),
@@ -395,6 +396,167 @@ fn what_a_tool_does_not_say_is_taken_cautiously() {
             None
         ),
         Err(NotWorked::NotMetal)
+    );
+}
+
+/// A drill `d` across made of `material`, with a 118° point.
+fn drill(d: f64, material: ToolMaterial) -> ToolSpec {
+    ToolSpec {
+        kind: ToolKind::Drill,
+        diameter: d,
+        material: Some(material),
+        ..ToolSpec::default()
+    }
+}
+
+/// Drills' presets worked out on the MR-1 (0 to 8 000 rev/min, 2.5 kW from
+/// 5 030, so 2.5 · 30 000 / (π · 5 030) = 4.746 N·m below it), by hand:
+///
+/// - **6 mm HSS in mild steel**: 15.2 m/min, 15 200 / (6π) = 806 rev/min;
+///   the least feed a revolution at 6 mm the tool maker's carbon-steel
+///   column, 0.071 + (0.119 − 0.071) · 3 / 3.35 = 0.11399 mm (the machine
+///   builder's 0.12, the second maker's 0.127); 0.11399 · 806 = 91 mm/min.
+///   At 91 / 806 = 0.1129 mm a revolution each lip's chip is 0.0565 · sin 59°
+///   = 0.04839 mm, kc = 1 600 · 0.04839^−0.23 = 3 211 N/mm², and the torque
+///   3 211 · 0.1129 · 36 / 8 000 = 1.63 N·m, under half of 4.746.
+/// - **1/4 in carbide in aluminium**: 70 m/min, 70 000 / (6.35π) = 3 508
+///   rev/min; least at 6.35 mm the carbide aluminium drill's, 0.07 + 0.05 ·
+///   3.35 / 3.5 = 0.11786 mm; 0.11786 · 3 508 = 413 mm/min; 1.00 N·m.
+/// - **10 mm HSS in mild steel, cut back by torque**: 483 rev/min; least the
+///   builder's 0.16 mm at 10 mm, which asks 5.93 N·m, over half of 4.746;
+///   torque goes as the feed to the 0.77, so 0.16 · (2.373 / 5.93)^(1/0.77)
+///   = 0.0487 mm; 0.0487 · 483 = 23.5, 23 mm/min, 0.0476 mm a revolution,
+///   which asks 2.33 N·m.
+/// - **3 mm carbide in mild steel, held by the spindle**: 80 m/min is
+///   8 488 rev/min, held to 8 000; the builder's 0.06 mm at 3 mm; 480
+///   mm/min.
+/// - **16 mm HSS in tool steel, at the thinnest chip**: 9.1 m/min, 181
+///   rev/min; half the torque would want under 2 · 0.007 / sin 59° = 0.01633
+///   mm a revolution, thinner than an edge cuts: held there, 0.01633 · 181 =
+///   2.96, 3 mm/min up, asking 4.05 N·m, more than half, and the comment says
+///   so.
+///
+/// The same figures come out of an arithmetic of their own in the branch's
+/// notes, from the tool maker's power formula `Pc = f·vc·D·kc / 240 000`.
+#[test]
+fn drills_worked_out_on_the_mr1_by_hand() {
+    let mr1 = mr1();
+    let on = Some(("MR-1", &mr1));
+    let alloy_tool = Material {
+        grade: Some(Grade::ToolAnnealed),
+        ..steel()
+    };
+    let cases = [
+        (drill(6.0, ToolMaterial::Hss), steel(), 806, 91.0, 0.11399),
+        (
+            drill(INCH / 4.0, ToolMaterial::Carbide),
+            aluminium(),
+            3508,
+            413.0,
+            0.11786,
+        ),
+        (drill(10.0, ToolMaterial::Hss), steel(), 483, 23.0, 0.16),
+        (
+            drill(3.0, ToolMaterial::Carbide),
+            steel(),
+            8000,
+            480.0,
+            0.06,
+        ),
+        (drill(16.0, ToolMaterial::Hss), alloy_tool, 181, 3.0, 0.181),
+    ];
+    let mut asks = Vec::new();
+    for (tool, material, rpm, feed, wanted) in cases {
+        let w = work_out(&tool, material, on).unwrap();
+        let what = format!(
+            "{} mm {:?}: {}",
+            tool.diameter, tool.material, w.preset.comment
+        );
+        let d = w.drill.unwrap();
+        assert_eq!(w.preset.rpm, Some(rpm), "{what}");
+        assert_eq!(w.preset.plunge_feed, Some(feed), "{what}");
+        assert_eq!(w.preset.feed, Some(feed), "{what}");
+        assert!(close(d.wanted, wanted, 1e-5), "{what}: {}", d.wanted);
+        assert!(close(d.per_rev, feed / f64::from(rpm), 1e-12), "{what}");
+        assert_eq!(w.preset.stepdown, None, "{what}");
+        assert_eq!(w.preset.ramp_angle, None, "{what}");
+        assert!(w.preset.worked_out);
+        asks.push((d.by, d.asks));
+    }
+    let has = 2.5 * 30_000.0 / (PI * 5030.0);
+    assert!(close(asks[0].1, 1.6314, 1e-3), "{asks:?}");
+    assert_eq!(asks[0].0, FeedBy::Sources);
+    assert!(close(asks[1].1, 1.0016, 1e-3), "{asks:?}");
+    assert_eq!(asks[1].0, FeedBy::Sources);
+    assert!(close(asks[2].1, 2.3311, 1e-3), "{asks:?}");
+    assert!(matches!(asks[2].0, FeedBy::Torque(h) if close(h, has, 1e-9)));
+    assert_eq!(asks[3].0, FeedBy::Sources);
+    assert!(close(asks[4].1, 4.0543, 1e-3), "{asks:?}");
+    assert!(matches!(asks[4].0, FeedBy::ThinnestOverTorque { has: h } if close(h, has, 1e-9)));
+
+    // What the comments say.
+    let six = work_out(&drill(6.0, ToolMaterial::Hss), steel(), on).unwrap();
+    assert_eq!(
+        six.preset.comment,
+        "Worked out by camcraft for mild steel and a HSS drill with a 118° point, on machine \
+         'MR-1'. Speed 15 m/min, the least the sources give: 806 rev/min. Feed 0.113 mm a \
+         revolution, the least the sources give at 6 mm: 91 mm/min. Drilling asks 1.63 N·m."
+    );
+    let three = work_out(&drill(3.0, ToolMaterial::Carbide), steel(), on).unwrap();
+    assert!(
+        three
+            .preset
+            .comment
+            .contains("is 8488 rev/min: held to the machine's fastest, 8000, 75 m/min."),
+        "{}",
+        three.preset.comment
+    );
+    let ten = work_out(&drill(10.0, ToolMaterial::Hss), steel(), on).unwrap();
+    assert!(
+        ten.preset.comment.contains(
+            "cut back from 0.160 mm a revolution, the least the sources give at 10 mm, so \
+             drilling asks no more than half the 4.75 N·m"
+        ),
+        "{}",
+        ten.preset.comment
+    );
+    let sixteen = work_out(&drill(16.0, ToolMaterial::Hss), alloy_tool, on).unwrap();
+    assert!(
+        sixteen
+            .preset
+            .comment
+            .contains("so it asks 4.05 N·m, more than half"),
+        "{}",
+        sixteen.preset.comment
+    );
+
+    // Torque by the two forms: kc · f · D² / 8000, and the tool maker's
+    // power over the speed.
+    let (d, f, n) = (6.0, 0.1129, 806.0);
+    let kc = 1600.0 * drill_chip(f, 118.0).powf(-0.23);
+    let pc = f * (PI * d * n / 1000.0) * d * kc / 240_000.0;
+    assert!(close(
+        drill_torque(d, f, 118.0, 1600.0, 0.23),
+        pc * 30_000.0 / (PI * n),
+        1e-12
+    ));
+    // A drill that says no material is taken as carbide, and said so; one
+    // with no machine is held to nothing.
+    let unsaid = ToolSpec {
+        material: None,
+        ..drill(6.0, ToolMaterial::Hss)
+    };
+    let w = work_out(&unsaid, steel(), None).unwrap();
+    assert_eq!(w.tool, ToolMaterial::Carbide);
+    assert!(
+        w.preset.comment.contains("taken as carbide"),
+        "{}",
+        w.preset.comment
+    );
+    assert!(
+        w.preset.comment.contains("with no machine"),
+        "{}",
+        w.preset.comment
     );
 }
 
@@ -451,12 +613,15 @@ fn a_new_operation_takes_the_preset_for_its_material() {
             "Mild steel, worked out"
         ]
     );
-    // A drill in steel with only wood's presets takes none of them.
+    // A drill in steel with only wood's presets takes none of them: its
+    // own is worked out.
     let drill = ToolSpec {
         kind: ToolKind::Drill,
         ..tool.clone()
     };
-    assert!(choose(&drill, Some(steel()), None).is_none());
+    let took = choose(&drill, Some(steel()), None).unwrap();
+    assert_eq!(took.preset.name, "Mild steel, worked out");
+    assert!(matches!(took.why, Why::WorkedOut(_)));
     // A preset for steel of another grade is not mild steel's.
     let tool_steel = ToolSpec {
         presets: vec![Preset {

@@ -85,6 +85,7 @@ pub fn spec() -> ProgramSpec {
         coolant: Coolant::Flood,
         units: ProgramUnits::Mm,
         drill: None,
+        hole_dwell: None,
     }
 }
 
@@ -95,6 +96,7 @@ pub fn holes() -> [Hole; 3] {
         top: 5.0,
         bottom: -1.5,
         radius: 3.0,
+        through: false,
     };
     [hole(10.0, 10.0), hole(30.0, 10.0), hole(-12.345, 40.0)]
 }
@@ -107,11 +109,16 @@ pub const CLEARANCE: f64 = 20.0;
 /// R plane, down it and back up, and up again at rapid to go across. Each
 /// hole is a pass that says which it is.
 pub fn drilled(peck: Option<f64>) -> Toolpath {
-    let params = DrillParams {
+    drilled_as(&DrillParams {
         peck,
+        by_depth: None,
         feed: 250.0,
         retract_feed: 900.0,
-    };
+    })
+}
+
+/// [`holes`] drilled as `params` says, and linked as [`drilled`] links them.
+pub fn drilled_as(params: &DrillParams) -> Toolpath {
     let mut t = Toolpath::new();
     for (i, h) in holes().iter().enumerate() {
         let start = t.len();
@@ -122,7 +129,7 @@ pub fn drilled(peck: Option<f64>) -> Toolpath {
         t.rapid_to(dvec3(h.at.x, h.at.y, h.retract())).unwrap();
         t.join_from(start, Linked::Lifted(Entry::Plunge), hole_facts(i))
             .unwrap();
-        let one = drill(&[*h], &params).unwrap();
+        let one = drill(&[*h], params).unwrap();
         t.append(one.moves().get(1..).unwrap()).unwrap();
     }
     let at = t.end().unwrap();

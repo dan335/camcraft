@@ -49,7 +49,7 @@ the same engine, so they always produce the same program.
 - **Tools:** flat, ball, bullnose, V-bit and chamfer cutters, drills and
   single-profile thread mills, with speed and feed
   presets. There is a built-in library of twenty-three common router bits
-  and sixty-three tools for metal, and tool
+  and seventy-one tools for metal, and tool
   libraries exported as CSV, as tool makers publish them, import into it.
 - **Setups:** several per job, each with its own orientation and work zero.
   A setup can be cut on any machine, and can start from the material another

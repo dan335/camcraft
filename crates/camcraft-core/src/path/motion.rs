@@ -32,7 +32,9 @@
 //!
 //! A path is planned from where it starts, the end of its first move, at
 //! rest, to its end, at rest: what brings the tool to its start after a tool
-//! change is not timed, nor the change. Nothing here changes the path.
+//! change is not timed, nor the change. Nothing here changes the path. A
+//! pause no move holds, as a drilling's at each hole's bottom, is added to
+//! its times by whoever knows of it ([`Planned::paused`]).
 //!
 //! # Not modelled
 //!
@@ -181,6 +183,9 @@ pub struct Cutting {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Planned {
     moves: Vec<Reached>,
+    /// Seconds the machine stands still along it, as a drilling's pause at
+    /// each hole's bottom, which no move holds.
+    paused: f64,
 }
 
 impl Planned {
@@ -189,16 +194,26 @@ impl Planned {
         &self.moves
     }
 
-    /// How long the path takes on the machine, in seconds.
+    /// How long the path takes on the machine, in seconds: its moves and
+    /// its pauses.
     pub fn seconds(&self) -> f64 {
-        self.moves.iter().map(|m| m.seconds).sum()
+        self.moves.iter().map(|m| m.seconds).sum::<f64>() + self.paused
     }
 
     /// How long it would take at the feeds asked for, with every move at
     /// its feed from end to end and every rapid at the most the axes go along
-    /// it, in seconds: what a time from length over feed says.
+    /// it, and its pauses, in seconds: what a time from length over feed
+    /// says.
     pub fn asked_seconds(&self) -> f64 {
-        self.moves.iter().map(Reached::asked_seconds).sum()
+        self.moves.iter().map(Reached::asked_seconds).sum::<f64>() + self.paused
+    }
+
+    /// It with the machine standing still `seconds` more along it, as a
+    /// drilling pauses at each hole's bottom: in both its times, in no move.
+    #[must_use]
+    pub fn paused(mut self, seconds: f64) -> Self {
+        self.paused += seconds.max(0.0);
+        self
     }
 
     /// The speed a fraction `t` of the way along move `i`, by distance, in
@@ -302,7 +317,10 @@ pub fn plan_moves(moves: &[Move], motion: &Motion) -> Planned {
         r.entry *= 60.0;
         r.exit *= 60.0;
     }
-    Planned { moves: out }
+    Planned {
+        moves: out,
+        paused: 0.0,
+    }
 }
 
 /// A move's shape, as the planner needs it: speeds in mm/s.

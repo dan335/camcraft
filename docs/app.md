@@ -653,7 +653,15 @@ the part, where an offset of 0 would only touch its walls.
   bottom rims. Each hole is drilled down to its own bottom, where its round wall
   ends: a blind hole to its
   floor, a through hole to the part's far side. A picked bottom rim takes its
-  hole there instead, and a Bottom height set takes every hole there.
+  hole there instead, and a Bottom height set takes every hole there. Its
+  Passes tab has *Pecks by depth* (each hole as its depth needs: in one go
+  to 3 diameters, chip-breaking pecks to 5, out of the hole past that),
+  *Peck* (how deep each goes; one diameter where pecks are by depth),
+  *Break through* (a hole through drilled past its far face by the drill's
+  point and this much more; 1 mm in a new drilling), *Spot* (only spot each
+  hole, to this width at its top) and *Dwell* (a pause at each bottom). A
+  new drilling in a metal pecks by depth, and the panel says so under its
+  defaults ([decision 0083](decisions/0083-metals.md#stage-7-as-built)).
 - A bore or a circular takes faces: the round wall of each hole or
   boss, which it cuts from the wall's top down to its bottom, inside a hole and
   round the outside of a boss. The faces of one wall, as a file often splits a
@@ -1063,9 +1071,11 @@ none), its feed from a conservative chip load at 18,000 rev/min
 chart. After the bits, T24 to T86, come tools for metal, as real tools of
 their sizes are made: solid carbide end mills with 2, 3 and 4 flutes, 3 to
 12 mm and 1/8 to 1/2 in (*Metal end mills*), bull nose end mills (*Metal
-bull nose*), HSS jobber drills (*Metal drills*) and 90° chamfer mills, which
-do not cut at the centre (*Metal chamfer mills*). They have no presets: one
-is worked out in each job for its stock's metal and machine.
+bull nose*), HSS jobber drills (*Metal drills*), 90° chamfer mills, which
+do not cut at the centre (*Metal chamfer mills*), and, T87 to T94, 90° and
+120° HSS and carbide spot drills (*Metal spot drills*). They have no
+presets: one is worked out in each job for its stock's metal and machine. A
+drill's starts at a drill's speed in mild steel.
 
 Cutters: flat, ball and bullnose end mills; **V-bits and chamfer mills** (a cone:
 an included angle and an optional flat tip), which finish but are refused for
@@ -1085,7 +1095,11 @@ metal, its first that says no material). In a metal the tool has no preset
 for, the picker and the Tool tab also offer one worked out, *Mild steel,
 worked out* say, from the metal's figures, the tool and the machine the
 setup is cut on: speed held to the spindle's range, depth to half its torque
-and to the tool's bend ([decision 0083](decisions/0083-metals.md#stage-4-as-built)).
+and to the tool's bend ([decision 0083](decisions/0083-metals.md#stage-4-as-built));
+for a drill, its feed a revolution, held to half the spindle's torque
+([stage 7](decisions/0083-metals.md#stage-7-as-built)). A drill's feed down
+shows its *Feed a revolution* beside it, on the Tool tab and in the editor's
+presets, and typing it sets the feed.
 The Tool tab says under the preset which one the operation took and why, and
 for one worked out, from what. The operation then says what has changed
 since, and can be reset to the preset. While a job in a metal is open, a

@@ -1,7 +1,7 @@
 //! An operation's Tool tab: the tool it cuts with and its preset, where the
 //! tool follows the tool library, then the speeds and feeds it cuts at.
 
-use camcraft_core::job::{Operation, Preset};
+use camcraft_core::job::{Operation, Preset, StrategySpec};
 use camcraft_session::library::follow::{Libraries, Standing};
 use camcraft_session::presets;
 use eframe::egui;
@@ -10,7 +10,7 @@ use crate::document::Document;
 use crate::help::topics::feeds;
 use crate::properties::PropAction;
 use crate::tools::drawing::paint_tool;
-use crate::tools::editor::{chip_load_row, surface_speed_row};
+use crate::tools::editor::{chip_load_row, feed_per_rev_row, surface_speed_row};
 use crate::ui::defaults::Defaults;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
@@ -197,6 +197,15 @@ fn feed_speed(
     d.row(ui, &feeds::PLUNGE_FEED, "linking.plunge_feed", |ui| {
         m.feed_field(ui, &mut op.linking.plunge_feed, 50_000.0);
     });
+    // A drilling's holes are fed down at it: by the revolution, as a drill is
+    // charted.
+    if matches!(op.strategy, StrategySpec::Drill { .. }) {
+        let mut feed = Some(op.linking.plunge_feed);
+        feed_per_rev_row(ui, (d, "linking.plunge_feed"), &mut feed, turning, m);
+        if let Some(f) = feed {
+            op.linking.plunge_feed = f;
+        }
+    }
 }
 
 /// Which preset the operation's values came from, and why it was that one,

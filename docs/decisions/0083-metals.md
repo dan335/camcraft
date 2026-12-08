@@ -1,7 +1,7 @@
 # 0083 — Metals
 
 **Status:** decided, 2026-12-07, the plan the owner approved that day; its
-stages 1 to 6 built: a stock can be steel, aluminium or brass, and
+stages 1 to 7 built: a stock can be steel, aluminium or brass, and
 its chips are held to the metal's own figures; a machine says what its spindle
 does, and what it cannot do fails; a cut in a metal says the power and
 torque it asks and how far it bends its tool, and is noted past the
@@ -13,8 +13,11 @@ that cannot plunge fails a plunge into material, and 2D profile and contour
 have finishing and spring passes; a preset says its material, a new
 operation takes its tool's for the stock's, and where the tool has none for
 the stock's metal one is worked out from the metal, the tool and the
-machine's spindle; the System library has tools for metal. No program
-moves. · **Milestone:** 0.18.0 for stages 1, 2, 3, 5 and 6; stage 4 after
+machine's spindle; the System library has tools for metal; a drill's
+preset is worked out by the revolution and held to the spindle's torque,
+holes are pecked by their depth, holes through are drilled through, a hole
+can be spotted, and a dwell is posted as a pause. No program moves but one
+held to show a Masso dwell, now in milliseconds. · **Milestone:** 0.18.0 for stages 1, 2, 3, 5 and 6; stage 4 after
 it
 
 ## Question
@@ -987,9 +990,240 @@ leave them out, as they leave out which library tool a tool is
 either, but they were always in the fingerprint and stay: taking them out
 would put every posted program out of date, which is what this avoids.
 
+## Stage 7, as built
+
+### A drill's preset in a metal
+
+A drill with no preset for the stock's metal gets one worked out
+(`camcraft_session::presets::work_out`), as an end mill does in stage 4:
+
+- **speed**: the least surface speed any source gives a drill of its
+  material, HSS or carbide (carbide where it does not say), in the metal and
+  grade, held to the spindle's range;
+- **feed a revolution**: the least any source gives a drill of its diameter,
+  each source read straight between its rows and along its end two past
+  them (decision 0054's reading), no thinner than an edge cuts: each of the
+  drill's two lips takes half the feed, at the sine of half its point, so
+  the feed is at least `2 · 0.007 / sin(point / 2)`, 0.0163 mm at 118°;
+- **cut back for torque**, where the machine says its power: until drilling
+  asks no more than half (`TORQUE_SHARE`, stage 4's) of what the spindle has
+  at that speed; never thinner than an edge cuts, and where it would have to
+  be, the feed is held there and the preset's comment says what drilling
+  then asks and that a smaller drill first is kinder to the spindle;
+- the **feed down**, the feed a drilling drills at, that feed a revolution
+  times the speed, rounded down to a whole mm/min, and the preset's feed the
+  same; no stepdown (a hole's pecks are by its depth, below) and no ramp.
+
+Its comment says what it was worked out from: the drill's material and
+point, the machine, the speed and what held it, the feed a revolution and
+what set it, and the torque drilling asks.
+
+**Drilling torque.** Each lip cuts a chip `f / 2` thick along the feed and
+`d / 2` long, at a mean radius of `d / 4`; with the specific cutting force
+`kc` that is `2 · kc · (f / 2) · (d / 2) · (d / 4) = kc · f · d² / 8`
+N·mm, so
+
+`M = kc · f · d² / 8000` N·m, with `kc = kc1 · h^(−mc)` and
+`h = (f / 2) · sin(point / 2)`,
+
+the chisel edge at the point left out, as it pushes rather than cuts. It is
+the same as a tool maker's drilling power, `P = f · vc · d · kc / 240 000`
+kW, over the speed (`M = 30 000 · P / (π · n)`); the tests hold the two
+equal. As `kc` goes as `f^(−mc)`, the torque goes as `f^(1 − mc)`, so the
+feed that asks a share `s` of what the spindle has, `T`, where the source's
+feed asks `M`, is `f · (s · T / M)^(1 / (1 − mc))`.
+
+**The drill figures**, each source the low end of the feed it gives at each
+diameter it lists, in mm a revolution; a source that gives one feed for a
+band of diameters is read at the band's largest, which under-reads it inside
+the band. Speeds in m/min, least and most, for drills 3 mm and up.
+
+| Metal | HSS speed | HSS sources | Carbide speed | Carbide sources |
+|---|---|---|---|---|
+| Mild steel | 15.2–44 | builder (cobalt, standard), maker N (carbon steels), maker O (low carbon) | 80–120 | builder (carbide, first), maker I (steels) |
+| Alloy, annealed | 12.2–35 | builder (cobalt, standard), maker N (alloy and hardened) | 70–110 | builder (carbide, first), maker I |
+| Alloy, pre-hardened | 9.1–30 | builder (cobalt, reduced), maker N (alloy and hardened), maker Y (alloy, 23–34 HRC) | 45.7–100 | builder (carbide, second), maker I, maker HV (miniature, 29–37 HRC) |
+| Tool steel, annealed | 9.1–20 | builder (cobalt, standard), maker N (mould steels) | 60–80 | builder (carbide, second), maker I |
+| Aluminium | 25.3–93 | builder (cobalt, aluminium), maker N (non-ferrous), maker O (aluminium) | 70–300 | maker I, a maker's aluminium drill, a supplier's carbide drills, builder (coated carbide), maker HV (miniature) |
+| Brass | 24.4–80 | maker N (non-ferrous), maker O (copper alloys), DKI | 70–300 | maker I (copper alloys), maker HV (miniature), DKI |
+
+The rows, low ends, mm a revolution at the diameter in mm:
+
+- **builder, cobalt HSS**, standard 0.06 at 3, 0.12 at 6, 0.16 at 10, 0.18
+  at 13; reduced 0.02, 0.04, 0.08, 0.12; aluminium 0.07, 0.12, 0.16, 0.22.
+  Speeds: 0.15% carbon 40, 0.45% carbon and low alloy annealed 35, low alloy
+  at 300 HB 30, tool steel annealed 20, aluminium 65.
+- **builder, carbide**: first 0.06 at 3, 0.08 at 4, 0.14 at 5, 0.16 at 6,
+  0.18 at 8, 0.19 at 10, 0.21 at 12, 0.25 at 16, 0.30 at 20; second 0.04,
+  0.07, 0.10, 0.12, 0.14, 0.15, 0.17, 0.19, 0.22. Speeds from 3 mm: 100 for
+  non-alloy and low alloy steel to 275 HB, 80 at 300 HB, 70 for tool steel.
+- **builder, coated carbide, coolant through the spindle**, wrought
+  aluminium: 0.119 at 3, 0.17 at 6, 0.239 at 10 and 12; 160.6 to 200.6.
+- **maker N**, uncoated HSS jobbers: carbon steels 0.071 at 3, 0.119 at
+  1/4 in, 0.173 at 10, 0.188 at 12, 15.2 to 19.8; alloy and hardened 0.058,
+  0.112, 0.145, 0.163, 12.2 to 15.8; mould steels 0.053, 0.097, 0.127,
+  0.145, 9.1 to 12.2; aluminium and non-ferrous 0.061, 0.112, 0.145, 0.168,
+  25.3 to 35.1.
+- **maker O**, HSS jobbers: low carbon 0.102 at 3, 0.127 at 6, 0.203 at 10,
+  0.229 at 12, 30.5 to 39.6; aluminium and copper alloys 0.051, 0.127,
+  0.203, 0.229, aluminium 32 to 62.5, copper alloys 24.4 to 48.8.
+- **maker Y**, HSS: alloy steel 23–34 HRC 0.079 at 3, 0.119 at 6, 0.180 at
+  10, 0.201 at 12, about 24; carbon steel about 44; aluminium about 93.
+- **maker I**, solid carbide, by bands 3–5, 5–8, 8–12, 12–16, 16–20 mm:
+  steels, low carbon to tool steel annealed and low alloy to 350 HB, 0.10,
+  0.15, 0.20, 0.20, 0.25, at 80–120 (mild), 70–90 (low alloy annealed),
+  60–80 (300 HB, tool steel annealed); aluminium 0.10, 0.15, 0.25, 0.30,
+  0.35, and copper alloys 0.07, 0.12, 0.20, 0.25, 0.30, both 70 to 300.
+- **maker HV**, miniature carbide drills: pre-hardened steel 0.079 at 1/8
+  in, 0.119 at 3/16, 0.158 at 1/4, 45.7; aluminium 0.168, 0.335, 0.503,
+  0.671 at 1/8 to 1/2 in, 182.9; brass 0.134, 0.268, 0.402, 0.536, 114.3.
+- **a maker's carbide drill for aluminium**: 0.07 at 3, 0.12 at 6.5, 0.16 at
+  9.5, 0.20 at 14, 160. **A supplier's carbide drills** in aluminium: 0.08
+  at 3, 0.12 at 6, 0.20 at 10, 0.24 at 12, 90 to 270.
+- **DKI**, free-cutting brass, by bands 3–5, 5–8, 8–12, 12–16 mm: HSS 0.10,
+  0.16, 0.25, 0.32 at 80; carbide 0.08, 0.12, 0.18, 0.24 at 250.
+
+Left out: a university lab's HSS feeds, the same for every material and
+given for hand-fed machines; its rule that carbide runs 2.5 times HSS's
+speed, a rule rather than a figure; and the builder's third carbide feeds,
+for low alloy steel at 350 HB, harder than any grade here.
+
+**Checked by hand on the MR-1** (`presets::tests`, and again by an
+arithmetic of its own from the tool maker's power formula):
+
+| Drill | Metal | rev/min | mm a rev | mm/min | Asks, of 4.75 N·m | Held by |
+|---|---|---|---|---|---|---|
+| 6 mm HSS | mild steel | 806 | 0.113 | 91 | 1.63 | the sources (maker N) |
+| 1/4 in carbide | aluminium | 3 508 | 0.118 | 413 | 1.00 | the sources (aluminium drill) |
+| 10 mm HSS | mild steel | 483 | 0.048 | 23 | 2.33 | torque: 0.16 would ask 5.93 |
+| 3 mm carbide | mild steel | 8 000 (8 488 wanted) | 0.060 | 480 | 0.25 of 2.98 | the spindle's fastest |
+| 12 mm HSS | tool steel | 241 | 0.017 | 4 | 2.28 | torque: 0.145 would ask 12.1 |
+| 16 mm HSS | tool steel | 181 | 0.017 | 3 | 4.05, over half | the thinnest chip |
+
+A router spindle has little torque at a drill's slow speed: the MR-1's 2.5
+kW is 4.75 N·m at most, all it has below 5 030 rev/min, so in steel an HSS
+drill of 10 mm or more feeds far under its sources. That is what the
+spindle can do, and the comment says so.
+
+**Spot drills and the System library.** A spot drill is a drill (`kind =
+"drill"`) with its point: no new kind, as spotting is a drilling setting
+(below) and a spot drill cuts as a drill does. The System library gains a
+folder of eight, T87 to T94, after the metal tools, none renumbered: HSS
+90° at 6 and 10 mm and 1/4 and 1/2 in, HSS 120° at 6 mm and 1/4 in, and
+carbide 90° at 6 mm and 1/4 in, as long as two makers' (6 mm: 20 mm of
+flute, 66 long; 10 mm: 25 and 89; 1/4 in: 17 and 70.1; 1/2 in: 25 and
+102.1); both makers sell 90° and 120° points in HSS, and carbide ones are as
+common. A spot drill's preset is worked out as a drill's of its size; one
+maker runs its spot drills at about half its drills' speed and feed, and the
+tool's comment says so. The library's drills, the jobbers too, now start at
+a drill's least speed in mild steel rather than an end mill's: the 6 mm HSS
+jobber at 806 rev/min where it started at 1 591.
+
+### Holes
+
+**Pecks by depth** (`peck_by_depth`, off; on in a new drilling in a metal
+stock). Each hole as its depth needs, in drill diameters:
+
+- to **3**, in one go: a machining trade association says to start pulling
+  out at 3 to 4, a university lab's speeds are for holes under 3, and a tool
+  maker sells jobbers for 4 deep in steel without pecking;
+- to **5**, **pecks that break the chip**: down a peck, back 0.5 mm at the
+  retract feed, and on down from there, staying in the hole. Controls'
+  chip-breaking cycles back off between 0.25 and 2.5 mm; only stopping the
+  feed breaks the chip, so a short one;
+- deeper, **pecks out of the hole**: out to the retract plane, back down at
+  rapid to 0.5 mm over the last peck (below), and on at the feed.
+
+Each peck `peck` deep where the operation gives one, else **one diameter**:
+the least the trade association gives after its first peck (1 to 1.5), a
+university lab's with flood coolant, and a tool maker's least for carbide in
+pre-hardened steel (1 to 2). The lab halves it with hand oil; a hobby
+machine is often run so, and the owner may want half a diameter.
+
+A job whose drilling says nothing new cuts as it did: `peck` given pecks
+out of the hole at that depth, left out drills in one go.
+
+**Through holes go through** (`break_through`, millimetres; left out, a hole
+through is drilled to its far face as before; 1 mm in a new drilling). A hole
+is through where its round wall ends at a plane face whose outward normal
+looks down in the setup: the part's underside. It is drilled past that face
+by the drill's point, `(d / 2) / tan(point / 2)` (0.3 d at 118°, as a machine
+builder gives it), and `break_through` more, so the full diameter comes out
+with something to spare. No handbook was found with a figure for the margin:
+a spot drill maker says 1 mm, a tap-drill note half a diameter; 1 mm is
+camcraft's.
+
+The simulator's floor is the stock's bottom less a millimetre, so a drill
+past it cuts air; no check fails a tool going below the stock's bottom, and
+none is loosened. Where a drilling's holes go below the stock's bottom, the
+run warns with how far, saying to stand the stock on a spoilboard or on
+parallels clear of the holes. CC117 still checks the fixtures.
+
+**Spotting** (`spot`, millimetres; left out, the hole is drilled): down
+until the point is that wide at the hole's top, `(spot / 2) /
+tan(point / 2)`, 3.25 mm for 6.5 mm with a 90° spot drill. Its tool must be
+a drill with a point no narrower than the spot, and the hole's size is not
+held against the drill's. Sources disagree on the spot drill's angle against
+the drill's: a tool maker says a spot as flat as the drill's point or
+flatter starts the drill on its centre; another, quoted by a trade
+magazine, wants the lips to start first with HSS; a trade association
+follows a 90° spot with a 118° drill. Both are offered.
+
+**Dwell kept.** `dwell` was posted only by a `G82` cycle; posted as moves it
+was dropped. Now a drilling posted as its moves pauses `dwell` seconds after
+the move to each hole's bottom (`G4`), and one that pecks and dwells, which
+no cycle does, is posted as moves even where cycles are on. A profile says
+how its control reads a dwell's `P` (`dwell_in_milliseconds`): Masso's
+reference reads milliseconds in `G04` and `G82` (`G04 P2000` is two
+seconds), so its two profiles write whole milliseconds; GRBL, CutControl
+(its user list: `G4`, `P` in seconds) and Centroid's CNC12 write seconds.
+Centroid's unit is unconfirmed: it rests on one user's `G4 P45` spindle
+wait, and its own manual was not found. Read back, each bottom must have
+its pause and nothing else may pause. A run's times count the pauses, a
+drilling's `dwell` at each hole it drills (`Planned::paused`).
+
+**Pecks out of the hole come back at rapid** where pecks are chosen by depth.
+A peck that backs out of the hole to its R plane comes back down the hole
+already drilled, to `PECK_GAP` (0.5 mm) above where it had got to, then
+feeds on. Pecks asked by their depth alone have always come back down at
+the drilling's feed, and still do, so no program held moves; chosen by
+depth, in a metal, that fed return was minutes of air in a deep hole. They
+come back at rapid, as a peck cycle (`G83`) does. In a trial job's 3.5 mm
+pilot drilled 22 mm deep through a 20 mm plate at 96 mm/min, measured from its
+program, the air fed down holes already drilled went from 85.5 mm (53 s) to
+3.0 mm, the six 0.5 mm gaps; its feeds from 247.1 to 164.6 mm; its time at
+the feeds asked from 81.4 to 30.8 s. One control's peck
+cycle leaves 0.25 mm unless set; 0.5 mm, camcraft's gap since its first
+pecks, is kept, a little more room for chips fallen back into the hole. A
+hole of such pecks matches a `G83` as before, where cycles are on.
+
+**What it changes.** No held program moves but the post crate's own
+`masso-dwell` program, a `G82` posted with cycles turned on, whose `P0.5`
+becomes `P500`, recorded anew: a Masso read `P0.5` as half a millisecond. Format 3's
+defaults are recorded again for `peck_by_depth`, `break_through` and
+`spot`, all left out by default. A new drilling breaks through, and in a
+metal pecks by depth.
+
+**Owner's to overrule**: the least speed and feed of any source; the band
+read at its largest diameter; the lab's generic feeds left out; half the
+spindle's torque; the thinnest chip as the floor; 3 and 5 diameters; one
+diameter a peck; a 0.5 mm back-off; 1 mm past the point; the spot drills
+chosen; Centroid's dwell in seconds, unconfirmed; 0.5 mm over the last
+peck to come back down to.
+
 ## What is not done
 
-- Stages 7 and 8.
+- Stage 8.
+- **Drills**: no drill preset has been cut. The thinnest chip, which floors a
+  drill's feed, is an end mill's. Drills under 3 mm take the 3 mm-and-up
+  speed and a feed read along the sources' first two rows. A spot drill's
+  preset is a drill's of its size, not the half one maker runs them at.
+- No drilling slows its feed as the drill comes out of a hole through, as a
+  tool maker advises for the burr.
+- Pecks by depth are by a hole's depth to its bottom as drilled; a hole
+  already piloted is pecked as if it were not.
+- Centroid CNC12's dwell unit rests on one user's program; its manual was
+  not found.
 - No check holds an operation's feed and depth to the spindle or the bend
   as stage 3's notes read them: a preset worked out is, the operation's
   own values after it are not.

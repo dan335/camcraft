@@ -591,6 +591,12 @@ impl ToolSpec {
         2.0 * self.diameter
     }
 
+    /// A drill's point angle, in degrees: its own, or [`DRILL_POINT`]. `None`
+    /// for any other kind, which drills with no point.
+    pub fn point_angle(&self) -> Option<f64> {
+        (self.kind == ToolKind::Drill).then(|| self.angle.unwrap_or(DRILL_POINT))
+    }
+
     /// Its flute length, an expression's `tool_fluteLength`: its own, or where it
     /// gives none, [`ToolSpec::assumed_flute_length`].
     pub fn flute_length(&self) -> f64 {

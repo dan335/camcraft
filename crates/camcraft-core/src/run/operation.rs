@@ -47,7 +47,9 @@ use crate::strategy::adaptive::{
     AdaptiveParams, AdaptiveReport, Shallow, adaptive_clear, adaptive_rough, peak_heights,
 };
 use crate::strategy::curve::Curve as Picked;
-use crate::strategy::drilling::{DrillParams, DrillReport, Hole, drill, holes, nearest_first};
+use crate::strategy::drilling::{
+    DrillParams, DrillReport, Hole, break_through_depth, drill, holes, nearest_first, point_depth,
+};
 use crate::strategy::face::{FaceParams, Held, LevelsAsked, Padding, face, faced_area};
 use crate::strategy::flat::{FlatParams, flat_finish};
 use crate::strategy::grain_finish::{GrainFinishParams, Refused, grain_finish};
@@ -1138,7 +1140,24 @@ fn strategy_paths(
             ),
             warnings,
         )?,
-        StrategySpec::Drill { peck, dwell } => drill_paths(work, peck, dwell, holes, warnings)?,
+        StrategySpec::Drill {
+            peck,
+            dwell,
+            peck_by_depth,
+            break_through,
+            spot,
+        } => drill_paths(
+            work,
+            clearing::Drilling {
+                peck,
+                dwell,
+                peck_by_depth,
+                break_through,
+                spot,
+            },
+            holes,
+            warnings,
+        )?,
         StrategySpec::Bore {
             use_ramp_angle,
             ramp_angle,
@@ -1647,10 +1666,16 @@ pub(super) fn not_made(op: &Operation, spec: Option<&ToolSpec>, made: Made) -> O
         StrategySpec::Profile { .. } => StrategyDetail::Profile(Default::default()),
         StrategySpec::Pocket { .. } => StrategyDetail::Pocket(Default::default()),
         StrategySpec::Face { .. } => StrategyDetail::Face(Default::default()),
-        StrategySpec::Drill { peck, dwell } => StrategyDetail::Drill(DrillReport {
+        StrategySpec::Drill {
+            peck,
+            dwell,
+            peck_by_depth,
+            ..
+        } => StrategyDetail::Drill(DrillReport {
             holes: Vec::new(),
             undrilled: Vec::new(),
             peck,
+            peck_by_depth,
             dwell,
             feed: op.linking.plunge_feed,
         }),

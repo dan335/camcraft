@@ -181,6 +181,10 @@ pub struct Profile {
     /// `G80`). Off, a drilling operation is posted as its moves.
     #[serde(default)]
     pub drill_cycles: bool,
+    /// Whether the controller reads a dwell's `P`, in `G4` and in `G82`, as
+    /// milliseconds, a whole number. Off, as seconds, the standard's reading.
+    #[serde(default)]
+    pub dwell_in_milliseconds: bool,
     /// Lines emitted before anything else. `{name}` is replaced by the
     /// program's name, and `{build}` by the build that posted it
     /// (`0.11.1+a1b2c3d`), each made safe to stand in a comment.
@@ -366,10 +370,24 @@ impl Profile {
         self.number(v, self.format.feed_decimals)
     }
 
-    /// Format a time in seconds for a dwell word: to the millisecond, whatever
-    /// the feed's places.
+    /// Format a time in seconds for a dwell's `P` word: in seconds to the
+    /// millisecond, whatever the feed's places, or in whole milliseconds
+    /// where the controller reads them ([`Profile::dwell_in_milliseconds`]).
     pub fn seconds(&self, v: f64) -> String {
-        self.number(v, 3)
+        if self.dwell_in_milliseconds {
+            format!("{:.0}", (v * 1000.0).round().max(0.0))
+        } else {
+            self.number(v, 3)
+        }
+    }
+
+    /// How many of a dwell's `P` make a second on this controller.
+    pub fn dwell_per_second(&self) -> f64 {
+        if self.dwell_in_milliseconds {
+            1000.0
+        } else {
+            1.0
+        }
     }
 
     fn number(&self, v: f64, decimals: u8) -> String {

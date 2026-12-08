@@ -9,6 +9,14 @@
 //! them), and a retract. So the linker, simulator and checks treat a drilled hole
 //! as they treat anything else, and a post that knows canned cycles can write each
 //! hole as one line instead ([`Hole`] carries what it needs).
+//!
+//! Pecks are as asked ([`DrillParams::peck`]), each backing out of the hole, or
+//! chosen for each hole by how deep it is ([`DrillParams::by_depth`],
+//! [decision 0083] stage 7): none to [`PLAIN_DEPTH`] diameters deep, pecks that
+//! back off [`CHIP_BREAK`] to break the chip without leaving the hole to
+//! [`CHIP_BREAK_DEPTH`], and pecks that back out of it past that.
+//!
+//! [decision 0083]: ../../../../docs/decisions/0083-metals.md
 
 use glam::{DVec2, DVec3, dvec3};
 
@@ -21,12 +29,42 @@ use crate::strategy::{StrategyError, check};
 /// pecks: the R plane of a canned cycle.
 pub const RETRACT_GAP: f64 = 2.0;
 
-/// How far above the bottom of the last peck the tool comes back down to at
-/// the plunge feed, in millimetres.
-const PECK_GAP: f64 = 0.5;
+/// How far above the bottom of the last peck the tool comes back down to,
+/// after backing out of the hole, before it feeds again, in millimetres: in
+/// what controls' peck cycles leave (one control's is 0.25 mm unless set),
+/// and enough over the bottom for chips fallen back into the hole.
+pub const PECK_GAP: f64 = 0.5;
 
 /// The most pecks down one hole.
 const MOST_PECKS: u32 = 10_000;
+
+/// How deep a hole is drilled at once, with no pecks, where pecks are chosen
+/// by its depth: three diameters, where a machining trade association says
+/// to start pulling out (3 to 4) and below which a university lab's figures
+/// hold (decision 0083, stage 7).
+pub const PLAIN_DEPTH: f64 = 3.0;
+
+/// How deep a hole is drilled with pecks that only break the chip, backing
+/// off [`CHIP_BREAK`] and staying in the hole, where pecks are chosen by its
+/// depth: five diameters. Deeper, each peck backs out of the hole to clear
+/// its chips.
+pub const CHIP_BREAK_DEPTH: f64 = 5.0;
+
+/// How far a peck that breaks the chip backs off before going on down, in
+/// millimetres: between what controls' chip-breaking cycles back off
+/// (0.25 mm to 2.5 mm), short, as only stopping the feed breaks the chip.
+pub const CHIP_BREAK: f64 = 0.5;
+
+/// How deep each peck goes where pecks are chosen by a hole's depth and the
+/// operation gives no depth: one diameter, the least a trade association
+/// gives after the first peck, a university lab's with flood coolant and a
+/// tool maker's for carbide in pre-hardened steel.
+pub const PECK_DIAMETERS: f64 = 1.0;
+
+/// How far past its point a new drilling operation takes a drill out of a
+/// hole through, in millimetres, so the whole of its diameter is out:
+/// camcraft's own figure, no handbook giving one (decision 0083, stage 7).
+pub const BREAK_THROUGH: f64 = 1.0;
 
 /// One hole to drill, in the setup's frame.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -39,6 +77,9 @@ pub struct Hole {
     pub bottom: f64,
     /// Its radius, from the picked rim.
     pub radius: f64,
+    /// Whether it opens at its bottom, its wall ending at a face that looks
+    /// down, out of the part: a hole through, which a drill breaks out of.
+    pub through: bool,
 }
 
 impl Hole {
@@ -46,17 +87,71 @@ impl Hole {
     pub fn retract(&self) -> f64 {
         self.top + RETRACT_GAP
     }
+
+    /// How deep it is from its rim, in millimetres.
+    pub fn depth(&self) -> f64 {
+        self.top - self.bottom
+    }
 }
 
 /// How each hole is drilled.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DrillParams {
-    /// Depth of each peck; the whole depth at once when `None`.
+    /// Depth of each peck, backing out of the hole between; the whole depth
+    /// at once when `None`. Where pecks are chosen by depth, the depth of
+    /// each, one [`PECK_DIAMETERS`] where `None`.
     pub peck: Option<f64>,
+    /// Pecks chosen for each hole by its depth in diameters of the tool, this
+    /// across: see the module. `None` pecks every hole as `peck` says.
+    pub by_depth: Option<f64>,
     /// Feed down into the hole, in mm/min.
     pub feed: f64,
     /// Feed back out, in mm/min.
     pub retract_feed: f64,
+}
+
+/// How one hole is pecked.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Pecks {
+    /// Down to its bottom at once.
+    None,
+    /// Down this far at a time, backing off [`CHIP_BREAK`] between to break
+    /// the chip, staying in the hole.
+    BreakChip(f64),
+    /// Down this far at a time, backing out of the hole between, to the R
+    /// plane, to clear its chips, and back down to [`PECK_GAP`] over the
+    /// last peck as the second says, to feed on from there.
+    Out(f64, Back),
+}
+
+/// How a peck that backs out of the hole comes back down it, to just above
+/// where it had drilled to: through a hole already drilled, so through air.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Back {
+    /// At the feed down into the hole, as pecks asked by their depth alone
+    /// always have.
+    Fed,
+    /// At rapid, as a peck cycle comes back down, where pecks are chosen by
+    /// each hole's depth: at a metal's feeds a fed return is minutes of air.
+    Rapid,
+}
+
+impl DrillParams {
+    /// How `hole` is pecked.
+    pub fn pecks(&self, hole: &Hole) -> Pecks {
+        let Some(d) = self.by_depth else {
+            return self.peck.map_or(Pecks::None, |p| Pecks::Out(p, Back::Fed));
+        };
+        let deep = hole.depth() / d;
+        let step = self.peck.unwrap_or(PECK_DIAMETERS * d);
+        if deep <= PLAIN_DEPTH + 1e-9 {
+            Pecks::None
+        } else if deep <= CHIP_BREAK_DEPTH + 1e-9 {
+            Pecks::BreakChip(step)
+        } else {
+            Pecks::Out(step, Back::Rapid)
+        }
+    }
 }
 
 /// Why picked edges are not holes.
@@ -97,21 +192,24 @@ pub enum HoleError {
 /// gives for them.
 ///
 /// `circle` gives each chain's circle, centre and radius, in the setup's frame;
-/// `bottom`, how far down a hole picked by that rim alone goes; `tol` is how
-/// close two rims' axes must be to be one hole's, and two rims' heights to be
-/// one.
+/// `bottom`, how far down a hole picked by that rim alone goes, and whether
+/// it opens there ([`Hole::through`]); `tol` is how close two rims' axes must
+/// be to be one hole's, and two rims' heights to be one. A hole picked by
+/// rims at two heights opens at its lowest where the wall run down from a rim
+/// of it ends there and opens.
 pub fn holes(
     chains: &[Chain],
     circle: impl Fn(&Chain) -> Option<(DVec3, f64)>,
-    bottom: impl Fn(&Chain) -> f64,
+    bottom: impl Fn(&Chain) -> (f64, bool),
     tol: f64,
 ) -> Result<Vec<Hole>, HoleError> {
     if chains.is_empty() {
         return Err(HoleError::NothingPicked);
     }
     // Each axis, with the heights of its rims, the widest radius, and the lowest
-    // a rim of it alone goes down to.
-    let mut axes: Vec<(DVec2, Vec<f64>, f64, f64)> = Vec::new();
+    // a rim of it alone goes down to, and whether it opens there.
+    #[allow(clippy::type_complexity)]
+    let mut axes: Vec<(DVec2, Vec<f64>, f64, Vec<(f64, bool)>)> = Vec::new();
     for chain in chains {
         let Some((centre, radius)) = circle(chain) else {
             return Err(HoleError::NotRound {
@@ -132,22 +230,31 @@ pub fn holes(
         let at = centre.truncate();
         let down = bottom(chain);
         match axes.iter_mut().find(|(a, _, _, _)| a.distance(at) <= tol) {
-            Some((_, zs, r, low)) => {
+            Some((_, zs, r, downs)) => {
                 zs.push(centre.z);
                 *r = r.max(radius);
-                *low = low.min(down);
+                downs.push(down);
             }
-            None => axes.push((at, vec![centre.z], radius, down)),
+            None => axes.push((at, vec![centre.z], radius, vec![down])),
         }
     }
+    let near = tol.max(1e-6);
     axes.into_iter()
-        .map(|(at, zs, radius, bottom)| {
+        .map(|(at, zs, radius, downs)| {
             let top = zs.iter().copied().fold(f64::MIN, f64::max);
             let low = zs.iter().copied().fold(f64::MAX, f64::min);
-            let bottom = if top - low > tol.max(1e-6) {
-                low
+            let (bottom, through) = if top - low > near {
+                let opens = downs
+                    .iter()
+                    .any(|&(z, opens)| opens && (z - low).abs() <= near);
+                (low, opens)
             } else {
-                bottom
+                // The lowest a rim alone goes, the first where two agree.
+                downs
+                    .iter()
+                    .copied()
+                    .reduce(|a, b| if b.0 < a.0 { b } else { a })
+                    .unwrap_or((low, false))
             };
             if bottom >= top {
                 return Err(HoleError::NoDepth { x: at.x, y: at.y });
@@ -157,6 +264,7 @@ pub fn holes(
                 top,
                 bottom,
                 radius,
+                through,
             })
         })
         .collect()
@@ -188,8 +296,11 @@ pub struct DrillReport {
     /// Those of [`holes`](Self::holes) not drilled, by their index there:
     /// where the rest of the tool could not go down them.
     pub undrilled: Vec<usize>,
-    /// Depth of each peck, if it pecked.
+    /// Depth of each peck, if it pecked, or the depth of each where pecks
+    /// are chosen by depth and it was given.
     pub peck: Option<f64>,
+    /// Whether pecks were chosen for each hole by its depth.
+    pub peck_by_depth: bool,
     /// Seconds to pause at the bottom, if asked.
     pub dwell: Option<f64>,
     /// Feed down into each hole, in mm/min.
@@ -221,39 +332,100 @@ pub fn drill(holes: &[Hole], params: &DrillParams) -> Result<Toolpath, StrategyE
     if let Some(p) = params.peck {
         check("peck", p)?;
     }
+    if let Some(d) = params.by_depth {
+        check("tool diameter", d)?;
+    }
     let mut path = Toolpath::new();
     for (i, h) in holes.iter().enumerate() {
-        let (x, y) = (h.at.x, h.at.y);
-        let r = h.retract();
-        path.link_to(dvec3(x, y, r), params.feed, hole_facts(i))?;
-        // As many pecks as the hole needs, and no more than so many.
-        let pecks = params.peck.map_or(1.0, |p| ((h.top - h.bottom) / p).ceil());
-        if pecks.is_nan() || pecks > f64::from(MOST_PECKS) {
-            return Err(StrategyError::BadParameter {
-                name: "peck",
-                value: params.peck.unwrap_or(f64::NAN),
-            });
-        }
-        let mut depth = h.top;
-        for _ in 0..MOST_PECKS {
-            depth = match params.peck {
-                Some(p) => (depth - p).max(h.bottom),
-                None => h.bottom,
-            };
-            path.feed_to(dvec3(x, y, depth), MoveRole::Plunge, params.feed)?;
-            path.feed_to(dvec3(x, y, r), MoveRole::Retract, params.retract_feed)?;
-            if depth <= h.bottom {
-                break;
-            }
-            // Back down to just above the last peck, and on from there.
-            path.feed_to(
-                dvec3(x, y, (depth + PECK_GAP).min(r)),
-                MoveRole::Plunge,
-                params.feed,
-            )?;
-        }
+        drill_hole(&mut path, i, h, params.pecks(h), params)?;
     }
     Ok(path)
+}
+
+/// The pass down `h`, the `i`-th hole drilled, onto the end of `path`,
+/// pecked as `pecks` says, at `params`' feeds: a link to its R plane
+/// ([`hole_facts`]), down to its bottom, and back out to its R plane.
+pub fn drill_hole(
+    path: &mut Toolpath,
+    i: usize,
+    h: &Hole,
+    pecks: Pecks,
+    params: &DrillParams,
+) -> Result<(), StrategyError> {
+    for (name, v) in [("feed", params.feed), ("retract feed", params.retract_feed)] {
+        check(name, v)?;
+    }
+    let (x, y) = (h.at.x, h.at.y);
+    let r = h.retract();
+    let (step, back) = match pecks {
+        Pecks::None => (None, None),
+        Pecks::BreakChip(p) => (Some(p), None),
+        Pecks::Out(p, back) => (Some(p), Some(back)),
+    };
+    if let Some(p) = step {
+        check("peck", p)?;
+    }
+    // As many pecks as the hole needs, and no more than so many.
+    let count = step.map_or(1.0, |p| (h.depth() / p).ceil());
+    if count.is_nan() || count > f64::from(MOST_PECKS) {
+        return Err(StrategyError::BadParameter {
+            name: "peck",
+            value: step.unwrap_or(f64::NAN),
+        });
+    }
+    path.link_to(dvec3(x, y, r), params.feed, hole_facts(i))?;
+    let mut depth = h.top;
+    for _ in 0..MOST_PECKS {
+        depth = match step {
+            Some(p) => (depth - p).max(h.bottom),
+            None => h.bottom,
+        };
+        path.feed_to(dvec3(x, y, depth), MoveRole::Plunge, params.feed)?;
+        if depth <= h.bottom {
+            path.feed_to(dvec3(x, y, r), MoveRole::Retract, params.retract_feed)?;
+            break;
+        }
+        let over = (depth + PECK_GAP).min(r);
+        match back {
+            // Out of the hole, then back down the hole already drilled to
+            // just above the last peck, and on from there.
+            Some(back) => {
+                path.feed_to(dvec3(x, y, r), MoveRole::Retract, params.retract_feed)?;
+                match back {
+                    Back::Fed => {
+                        path.feed_to(dvec3(x, y, over), MoveRole::Plunge, params.feed)?;
+                    }
+                    Back::Rapid => path.rapid_to(dvec3(x, y, over))?,
+                }
+            }
+            // Off the bottom enough to break the chip, staying in the hole,
+            // and on down from there.
+            None => path.feed_to(
+                dvec3(x, y, (depth + CHIP_BREAK).min(r)),
+                MoveRole::Retract,
+                params.retract_feed,
+            )?,
+        }
+    }
+    Ok(())
+}
+
+/// The height at which a point `angle` degrees across, its tip at the
+/// bottom, is `across` wide: how deep below the surface a drill goes to make
+/// a spot that wide, `(across / 2) / tan(angle / 2)`. `None` for an angle not
+/// strictly between nought and 180°.
+pub fn point_depth(across: f64, angle: f64) -> Option<f64> {
+    let half = angle.to_radians() / 2.0;
+    (half > 0.0 && half < std::f64::consts::FRAC_PI_2 && across.is_finite() && across >= 0.0)
+        .then(|| across / 2.0 / half.tan())
+}
+
+/// How far below a hole's far face a drill `diameter` across with a point of
+/// `angle` degrees goes to bring its whole diameter out, and `margin` past
+/// that: its point's length ([`point_depth`] of its diameter), none for a
+/// flat end (no angle), and the margin.
+pub fn break_through_depth(diameter: f64, angle: Option<f64>, margin: f64) -> f64 {
+    angle.and_then(|a| point_depth(diameter, a)).unwrap_or(0.0) + margin
 }
 
 #[cfg(test)]

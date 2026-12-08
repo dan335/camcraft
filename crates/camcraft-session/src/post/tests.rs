@@ -1028,6 +1028,34 @@ fn holes_are_cycles_only_where_the_profile_takes_them() {
     assert!(!text.contains("G8"), "{text}");
 }
 
+/// A drilling's pause at each hole's bottom is in its time on a machine,
+/// at the machine's pace and at the feeds asked alike: half a second at each
+/// of its two holes is a second more than its moves take. Without a pause,
+/// its time is its moves'.
+#[test]
+fn a_drillings_pauses_are_in_its_time() {
+    use camcraft_core::job::Motion;
+    use camcraft_core::path::motion::plan;
+    let motion = Motion {
+        top_speed: [5000.0; 3],
+        acceleration: [500.0; 3],
+        junction_deviation: 0.01,
+    };
+    let paused = drilled_holes("", "dwell = 0.5", "");
+    let op = &paused.result.operations[0];
+    let moves = plan(&op.path, &motion);
+    let worked = crate::chips::Worked::of(op, 0, Some(&motion), &crate::chips::Stock::default());
+    let planned = worked.planned.unwrap();
+    assert!((planned.seconds() - moves.seconds() - 1.0).abs() < 1e-9);
+    assert!((planned.asked_seconds() - moves.asked_seconds() - 1.0).abs() < 1e-9);
+
+    let plain = drilled_holes("", "", "");
+    let op = &plain.result.operations[0];
+    let worked = crate::chips::Worked::of(op, 0, Some(&motion), &crate::chips::Stock::default());
+    let planned = worked.planned.unwrap();
+    assert!((planned.seconds() - plan(&op.path, &motion).seconds()).abs() < 1e-12);
+}
+
 /// A tool's spindle direction and coolant reach the program.
 #[test]
 fn a_tools_direction_and_coolant_are_posted() {

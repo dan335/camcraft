@@ -9,6 +9,7 @@ use camcraft_core::job::{
     RadialDirection, SpindleDirection, StandIn, StockToLeave, StrategySpec, TabShape, Tabs,
     ThreadHand, Uses,
 };
+use camcraft_core::strategy::drilling::BREAK_THROUGH;
 use eframe::egui;
 
 use crate::browser::strategy_label;
@@ -479,10 +480,42 @@ fn strategy_rows(
             });
             preserve_order_row(ui, d, preserve_order);
         }
-        StrategySpec::Drill { peck, dwell } => {
-            d.row(ui, &pass::PECK, "peck", |ui| {
-                widgets::optional(ui, peck, 2.0, "all the way at once", |ui, p| {
+        StrategySpec::Drill {
+            peck,
+            dwell,
+            peck_by_depth,
+            break_through,
+            spot,
+        } => {
+            d.row(ui, &pass::PECK_BY_DEPTH, "peck_by_depth", |ui| {
+                ui.checkbox(peck_by_depth, "by each hole's depth");
+            });
+            // By depth, the peck is how deep each goes: a diameter unless set.
+            let (topic, absent) = if *peck_by_depth {
+                (&pass::PECK_DEPTH, "one diameter")
+            } else {
+                (&pass::PECK, "all the way at once")
+            };
+            d.row(ui, topic, "peck", |ui| {
+                widgets::optional(ui, peck, 2.0, absent, |ui, p| {
                     m.length_field(ui, p, 0.05, 100.0, "");
+                });
+            });
+            d.row(ui, &pass::BREAK_THROUGH, "break_through", |ui| {
+                widgets::optional(
+                    ui,
+                    break_through,
+                    BREAK_THROUGH,
+                    "to the far face",
+                    |ui, b| {
+                        m.length_field(ui, b, 0.05, 20.0, "point +");
+                    },
+                );
+            });
+            d.row(ui, &pass::SPOT, "spot", |ui| {
+                let start = diameter.map_or(3.0, |t| (t / 2.0).max(0.1));
+                widgets::optional(ui, spot, start, "no: drilled", |ui, s| {
+                    m.length_field(ui, s, 0.05, 100.0, "Ø");
                 });
             });
             d.row(ui, &pass::DWELL, "dwell", |ui| {

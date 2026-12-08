@@ -134,7 +134,17 @@ topics! {
         "How deep to drill before backing out to clear chips. Left empty, each hole is drilled in one go.",
         Figure::Peck;
     DWELL: "Dwell",
-        "Seconds to pause at the bottom of each hole. Left empty, no pause.";
+        "Seconds to pause at the bottom of each hole, to clean up its floor. Left empty, no pause.";
+    PECK_BY_DEPTH: "Pecks by depth",
+        "Each hole as its depth needs: in one go to 3 diameters, backing off to break the chip to 5, out of the hole to clear it past that.",
+        Figure::Peck;
+    PECK_DEPTH: "Peck",
+        "How deep each peck goes, where a hole is pecked. Left empty, one diameter of the tool.",
+        Figure::Peck;
+    BREAK_THROUGH: "Break through",
+        "A hole through the part is drilled past its far face by the drill's point and this much more, so the whole diameter comes out.";
+    SPOT: "Spot",
+        "Only spots each hole: down until the point is this wide at the hole's top, to start a drill true. Wider than the hole, it also chamfers it.";
     STEPOVER: "Stepover",
         "The distance between side-by-side passes. Smaller leaves a smoother finish but takes longer.",
         Figure::Stepover;

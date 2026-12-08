@@ -14,7 +14,7 @@ mod tool;
 pub use heights::HeightPlanes;
 
 use camcraft_core::job::{
-    Finishing, Leads, METAL_STOCK_TO_LEAVE, Operation, StockToLeave, Tabs, named,
+    Finishing, Leads, METAL_STOCK_TO_LEAVE, Operation, StockToLeave, StrategySpec, Tabs, named,
 };
 use camcraft_core::load::metal::Metal;
 use camcraft_session::library::follow::Libraries;
@@ -139,7 +139,14 @@ fn started(op: &Operation, def: &Operation) -> Operation {
 /// What a new operation starts with in `metal`, as its panel says it: the
 /// defaults its settings show as changed from, and go back to, are these
 /// ([`Operation::fit_metal`](camcraft_core::job::Operation::fit_metal)).
-fn metal_defaults(metal: &Metal, rough_conventional: bool) -> String {
+fn metal_defaults(metal: &Metal, rough_conventional: bool, drilling: bool) -> String {
+    if drilling {
+        return format!(
+            "Its defaults are {}'s: each hole pecked as its depth needs, and a hole through \
+             drilled past its far face.",
+            named(metal.kind, metal.grade)
+        );
+    }
     let conventional = if rough_conventional {
         ", roughing conventional, as its machine asks"
     } else {
@@ -197,7 +204,11 @@ pub(super) fn show(
     // What stands in for a preset where the tool has none: the metal's.
     let stand_in = camcraft_core::job::StandIn::of(made_for.metal);
     if let Some(metal) = made_for.metal {
-        widgets::hint(ui, &metal_defaults(metal, made_for.rough_conventional));
+        let drilling = matches!(op.strategy, StrategySpec::Drill { .. });
+        widgets::hint(
+            ui,
+            &metal_defaults(metal, made_for.rough_conventional, drilling),
+        );
     }
     ui.add_space(theme::SPACE_3);
 

@@ -1074,6 +1074,53 @@ fn setup_panel() {
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 0_usize));
     h.run_steps(3);
     shoot(&mut h, "operation_tool_worked_out");
+    // A drilling added in the same steel job with a 6 mm HSS drill that has
+    // no preset for steel: its Tool tab says the drill's preset worked out
+    // and its feed a revolution, its Passes tab pecks by depth and breaks
+    // through, as a new drilling in metal does, and says so.
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.job.tools.insert(
+            "drill6".into(),
+            camcraft_core::job::ToolSpec {
+                kind: camcraft_core::job::ToolKind::Drill,
+                diameter: 6.0,
+                angle: Some(118.0),
+                number: 9,
+                material: Some(camcraft_core::job::ToolMaterial::Hss),
+                ..camcraft_core::job::ToolSpec::default()
+            },
+        );
+        let steel = camcraft_core::job::Material::of(camcraft_core::job::MaterialKind::Steel);
+        let name = camcraft_session::presets::worked_name(&steel);
+        let op = doc
+            .add_operation(
+                "top",
+                camcraft_core::job::StrategySpec::named("drill").unwrap(),
+            )
+            .unwrap();
+        doc.use_tool("top", op, "drill6".into(), Some(&name));
+        let o = &doc.job.setups[0].operations[op];
+        assert!(
+            matches!(
+                o.strategy,
+                camcraft_core::job::StrategySpec::Drill {
+                    peck_by_depth: true,
+                    break_through: Some(_),
+                    ..
+                }
+            ),
+            "{:?}",
+            o.strategy
+        );
+        assert_eq!(o.passes.rpm, Some(806));
+        assert_eq!(o.linking.plunge_feed, 91.0);
+    }
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 0_usize));
+    h.run_steps(3);
+    shoot(&mut h, "operation_tool_drill_steel");
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 3_usize));
+    h.run_steps(3);
+    shoot(&mut h, "operation_passes_drill_steel");
     if let (Some(doc), Some(job)) = (h.state_mut().doc_for_snapshot(), saved) {
         doc.job = job;
     }
