@@ -148,11 +148,11 @@ pub fn program_spec(op: &OperationResult, wcs: u8, profile: &Profile) -> Program
         coolant: op.coolant,
         units: profile.units,
         // How its holes are drilled, for cycles: the holes are the path's
-        // passes, never the report's.
+        // passes, never the report's. A dwell of nothing is none, as below.
         drill: match &op.detail {
             StrategyDetail::Drill(r) if profile.drill_cycles => Some(DrillCycles {
                 peck: r.peck,
-                dwell: r.dwell,
+                dwell: r.dwell.filter(|&s| s > 0.0),
                 feed: r.feed,
                 clearance: op.clearance_z,
             }),

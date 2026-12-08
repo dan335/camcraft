@@ -1028,6 +1028,26 @@ fn holes_are_cycles_only_where_the_profile_takes_them() {
     assert!(!text.contains("G8"), "{text}");
 }
 
+/// A dwell of nothing is no dwell: with cycles on, a drilling that says
+/// `dwell = 0` posts what one that says none posts, a `G81` and not a `G82
+/// … P0`, and pecking, still a `G83`.
+#[test]
+fn a_dwell_of_nothing_posts_as_none() {
+    let mut profile = load_profile("masso", None).unwrap();
+    profile.drill_cycles = true;
+    for peck in ["", "peck = 4.0\n"] {
+        let posted = |dwell: &str| {
+            let ran = drilled_holes("", &format!("{peck}{dwell}"), "");
+            program(&ran.result.operations[0], 54, &profile, "01-holes")
+                .unwrap()
+                .0
+        };
+        let none = posted("");
+        assert!(none.contains("G81") || none.contains("G83"), "{none}");
+        assert_eq!(posted("dwell = 0.0"), none);
+    }
+}
+
 /// A drilling's pause at each hole's bottom is in its time on a machine,
 /// at the machine's pace and at the feeds asked alike: half a second at each
 /// of its two holes is a second more than its moves take. Without a pause,
