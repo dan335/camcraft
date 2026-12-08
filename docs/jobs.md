@@ -459,8 +459,12 @@ part is machined, as before there were groups.
 The job refuses groups on any other strategy, roughing among them, an offset
 below zero or not finite, a group with no faces, a face of a model the setup
 does not machine, and the model avoided with no group machined, which leaves
-nothing to cut. The run refuses a face in two groups, and a V-bit or chamfer mill on an operation
-that avoids anything: grown by a clearance, a cone is no cone. An operation
+nothing to cut. The run refuses a face in two groups. A V-bit or chamfer mill
+keeps clear of faces avoided as any tool does: grown by a clearance it is no
+longer a cone, but it is exactly three convex pieces, its rounded tip, its flank
+moved out and its rounded rim, each dropped exactly (decision 0087). It cuts
+faces machined to size, so the job refuses it on a group machined with offsets
+of its own, as it refuses its stock to leave. An operation
 turned off is not checked, so its groups may be unfinished. CC111 fails a program
 that comes within an avoided face's clearance anywhere it feeds, its links,
 leads and ramps included, as posted. `camcraft post` cannot pick faces.

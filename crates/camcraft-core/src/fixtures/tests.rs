@@ -1,6 +1,6 @@
 use super::*;
 use crate::cutter::assembly::Assembly;
-use crate::cutter::tool::Ball;
+use crate::cutter::tool::{Ball, ToolProfile};
 use crate::job::{Holder, HolderSegment, ToolKind, ToolSpec};
 use crate::path::toolpath::{Arc as ArcMove, MoveKind, MoveRole};
 use camcraft_geom::synthetic::cuboid;

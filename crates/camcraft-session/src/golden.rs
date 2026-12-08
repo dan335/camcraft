@@ -1,10 +1,10 @@
 //! Whole programs held byte for byte.
 //!
-//! Nine jobs, the two examples, `fixtures/jobs/ops-3d.camcraft`,
+//! Ten jobs, the two examples, `fixtures/jobs/ops-3d.camcraft`,
 //! `fixtures/jobs/passes.camcraft`, `fixtures/jobs/dish.camcraft`,
 //! `fixtures/jobs/grain.camcraft`, `fixtures/jobs/slotted.camcraft`,
-//! `fixtures/jobs/two-sides.camcraft` and `fixtures/jobs/clamped.camcraft`,
-//! are each loaded, run, checked and
+//! `fixtures/jobs/two-sides.camcraft`, `fixtures/jobs/clamped.camcraft` and
+//! `fixtures/jobs/v-bit-avoid.camcraft`, are each loaded, run, checked and
 //! posted as `camcraft job --out` posts them, each setup after those it
 //! starts from ([`run_setups`]), once on
 //! one thread and once on eight ([`Threads`]). The two must post the same
@@ -22,7 +22,7 @@
 //! it holds one thread to agreeing with eight, says once that none are
 //! recorded there and how to record them, and passes.
 //!
-//! The eight are `#[ignore]`d for the time they take: the full run
+//! The ten are `#[ignore]`d for the time they take: the full run
 //! (`scripts/check.sh --all`, `scripts/check.ps1`) runs them with every other
 //! ignored test, and its determinism gate holds that each ran and passed, by
 //! the names in `scripts/determinism.txt`; `scripts/golden.sh` runs them alone.
@@ -459,6 +459,15 @@ fn two_sides_programs() {
 #[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
 fn clamped_programs() {
     holds("clamped", "fixtures/jobs/clamped.camcraft");
+}
+
+/// The 3D test part roughed, then finished with a Parallel and a 90° V-bit
+/// keeping clear of the dome avoided, grown by its clearance as the three
+/// pieces it then is (decision 0087).
+#[test]
+#[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
+fn v_bit_avoid_programs() {
+    holds("v-bit-avoid", "fixtures/jobs/v-bit-avoid.camcraft");
 }
 
 /// A program names this build on the line its profile puts it, in every

@@ -78,7 +78,8 @@ machined: that is nothing to cut. By the run, which has the models: a face in
 two groups, as any rule for which wins is one nobody can see in a job file. A
 V-bit or chamfer mill on an operation that
 avoids anything: grown by a clearance a cone is no cone, so how near it comes
-to a face, beside it as well as above, cannot be told. A V-bit is refused a
+to a face, beside it as well as above, cannot be told (lifted by decision
+0087, which grows it as three convex pieces). A V-bit is refused a
 group machined with stock of its own, as it is refused stock to leave.
 
 **Checked.** CC111, a failure: the program as posted, after linking, arc
@@ -156,7 +157,9 @@ among them, and none cuts the part.
   clear of them, the clearings going round them and the rest leaving out
   what would come within their clearance, so no group is needed for one)
   and no machining over holes.
-- **No V-bit or chamfer mill** where anything is avoided.
+- **No V-bit or chamfer mill** where anything is avoided. Lifted by
+  [decision 0087](0087-one-tool-described-once.md): a cone grown by a
+  clearance is held as three convex pieces, each dropped exactly.
 - **`camcraft post` cannot pick faces**: groups are set in job files and the
   app.
 - **Not built:** turning a pass back at a clearance and staying down, as a

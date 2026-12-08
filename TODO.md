@@ -440,13 +440,20 @@ is reasoned from the code and wants a test or a measurement first.
    - Today: a cutter is a bullnose or a cone, each with its own exact
      mathematics, and the same tool is described four ways: for dropping, for
      level work, for the simulator and for the holder.
-   - Costs: V-bits and chamfer mills are refused wherever a face is avoided
-     (stock to leave only works inside the bullnose family); a thread mill is
+   - Costs: V-bits and chamfer mills were refused wherever a face is avoided
+     (stage 1 lifted that) and still leave no stock (stock to leave only
+     works inside the bullnose family); a thread mill is
      modelled as a cone; tapered ball, lollipop, dovetail and T-slot cutters
      would each need their own code.
    - Change: one tool as a convex profile of lines and arcs, dropped by one
      general solve, with stock to leave growing the profile itself.
    - Sure: high (read).
+   - Planned in decision 0087, six stages. Stage 1 done on branch
+     `tool-grown`: a cone grown by a clearance is held as the three convex
+     pieces the fixtures already grew it to, one construction shared, so a
+     V-bit or chamfer mill keeps clear of faces avoided; held by
+     `fixtures/jobs/v-bit-avoid.camcraft`. Next, stage 2: the profile as data
+     behind `Cutter`, equal to today's by `to_bits`.
 
 7. **Material that can be more than one height a spot, asked through one door.**
    - Today: the stock is one height a column. Pocket clearing reads that grid;

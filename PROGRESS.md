@@ -273,8 +273,15 @@ Roughly in the order they matter:
    taken out of the run, the session and the app reading what it resolves
    to in place of their own copies of the rules, then one declared entry a
    setting that the panel, the help and the docs are made or checked from.
-17. The work offset manager in the toolbar; tool libraries that carry holders;
-   tapered ball mills.
+17. **One tool, described once**
+   ([decision 0087](docs/decisions/0087-one-tool-described-once.md)): a
+   tool as one convex profile of lines and arcs, today's four forms kept bit
+   for bit, a general drop only for what is none of them, stock to leave
+   growing the profile, in six stages. Stage 1 is done: a cone grown by a
+   clearance is held as three convex pieces, so a V-bit or chamfer mill
+   keeps clear of faces avoided. Next, stage 2, the profile as data behind
+   the cutter; tapered ball mills come with stage 5.
+18. The work offset manager in the toolbar; tool libraries that carry holders.
 
 ## 2D operations
 
@@ -348,7 +355,7 @@ operations.
 | Defaults for new operations            | done        | As expressions where they follow the tool ([0020](docs/decisions/0020-defaults.md)). |
 | Tabs                                   | partial     | On profiles. |
 | Rest machining                         | partial     | Adaptive and pocket clearing, from earlier operations. |
-| Machine and avoid surfaces             | partial     | On every 3D finish: the model machined or avoided, and groups of picked faces, each machined or avoided with its own radial and axial offsets. The tool meets each group grown by its offsets and rests on whatever is highest; a pass is kept where it touches a face machined, cut out where it touches only faces avoided, machined where it touches both; a flat avoided gets no passes; links lift off faces avoided; CC111 fails a program inside an avoided face's clearance. In the app, on an operation's Geometry tab, the model set to machine or avoid, and groups of picked faces each machined or avoided with their own radial and axial offsets, tinted in the view. Tested on `ops_3d` with Parallel, Scallop, Spiral, Contour, Ramp and Flat, eleven cases with groups ([0033](docs/decisions/0033-surface-groups.md)). |
+| Machine and avoid surfaces             | partial     | On every 3D finish: the model machined or avoided, and groups of picked faces, each machined or avoided with its own radial and axial offsets. The tool meets each group grown by its offsets and rests on whatever is highest; a pass is kept where it touches a face machined, cut out where it touches only faces avoided, machined where it touches both; a flat avoided gets no passes; links lift off faces avoided; CC111 fails a program inside an avoided face's clearance. A V-bit or chamfer mill keeps clear of faces avoided too, grown as three convex pieces ([0087](docs/decisions/0087-one-tool-described-once.md)). In the app, on an operation's Geometry tab, the model set to machine or avoid, and groups of picked faces each machined or avoided with their own radial and axial offsets, tinted in the view. Tested on `ops_3d` with Parallel, Scallop, Spiral, Contour, Ramp and Flat, eleven cases with groups ([0033](docs/decisions/0033-surface-groups.md)). |
 
 ## Linking and entries
 
@@ -390,7 +397,7 @@ operations.
 | Feature                                 | Status      | Notes |
 |-----------------------------------------|-------------|-------|
 | Flat, ball and bullnose end mills       | done        | |
-| V-bits and chamfer mills                | done        | Finishing only; refused for clearing. |
+| V-bits and chamfer mills                | done        | Finishing only; refused for clearing. Kept clear of faces avoided, grown by the clearance as three convex pieces each dropped exactly; no stock to leave, nor on a group machined ([0087](docs/decisions/0087-one-tool-described-once.md), stage 1 of six). Held by `fixtures/jobs/v-bit-avoid.camcraft`. |
 | Drills                                  | done        | |
 | Shank, neck and holder                  | done        | Built-in ER, BT30 and ISO30 holders; five built-in spindles, a tool changer's body checked above each holder. |
 | Speed and feed presets                  | done        | Surface speed and chip load shown beside them. A preset may say the material it is for, and a new operation takes the one for its stock's; in a metal the tool has none for, one is worked out from the metal, the tool and the machine's spindle ([0083](docs/decisions/0083-metals.md), stage 4). A tool may say its coating. |
@@ -445,7 +452,7 @@ operations.
 | Feature                                  | Status      | Notes |
 |------------------------------------------|-------------|-------|
 | Windows and Linux builds                 | done        | On [Releases](https://github.com/dan335/camcraft/releases), no installer. |
-| The same programs on any core count      | done        | A run works on the threads it is given; the determinism gate's tests each work on one thread and on eight and hold that they did, and golden tests hold the rail jig's, the sheet's, an `ops_3d` job's, `fixtures/jobs/passes.camcraft`'s, a made-up dish's 3D spiral's (`fixtures/jobs/dish.camcraft`), the grain finish's (`fixtures/jobs/grain.camcraft`), slot clearing's (`fixtures/jobs/slotted.camcraft`), the lego brick cut from both sides (`fixtures/jobs/two-sides.camcraft`) and the basic operations' block held by fixtures (`fixtures/jobs/clamped.camcraft`) whole programs to their SHA-256 both ways. Windows and Linux are recorded each on their own, their maths libraries rounding differently in the last bit; `scripts/golden-linux.ps1` runs Linux's in WSL ([0043](docs/decisions/0043-same-programs-on-any-core-count.md); the passes job, for tabs, corner feeds, the trims and ordering, [0046](docs/decisions/0046-passes-that-know-what-they-are.md)). |
+| The same programs on any core count      | done        | A run works on the threads it is given; the determinism gate's tests each work on one thread and on eight and hold that they did, and golden tests hold the rail jig's, the sheet's, an `ops_3d` job's, `fixtures/jobs/passes.camcraft`'s, a made-up dish's 3D spiral's (`fixtures/jobs/dish.camcraft`), the grain finish's (`fixtures/jobs/grain.camcraft`), slot clearing's (`fixtures/jobs/slotted.camcraft`), the lego brick cut from both sides (`fixtures/jobs/two-sides.camcraft`) the basic operations' block held by fixtures (`fixtures/jobs/clamped.camcraft`) and a V-bit's Parallel round a face avoided (`fixtures/jobs/v-bit-avoid.camcraft`) whole programs to their SHA-256 both ways. Windows and Linux are recorded each on their own, their maths libraries rounding differently in the last bit; `scripts/golden-linux.ps1` runs Linux's in WSL ([0043](docs/decisions/0043-same-programs-on-any-core-count.md); the passes job, for tabs, corner feeds, the trims and ordering, [0046](docs/decisions/0046-passes-that-know-what-they-are.md)). |
 | A saved job keeps its meaning            | partial     | A file means its format's defaults where it leaves a setting out: each format's, 1 to 3, are recorded, every setting of every strategy, and a test holds the code to the newest; an older format is read a step at a time, a newer one refused naming both; a saved job says which camcraft wrote it. |
 | The command line for programs and agents | done        | `--json` on `job`, `post` and `compare`: what was found as one JSON document on standard output, every check, operation, NC program and error, built from typed structs in the session, its keys held by a test; `camcraft picture`: a setup drawn as a PNG in software, with no window and no graphics card, the material coloured as the verifier judges it, the paths by what each move does, from above, a side, the corner or underneath, the same bytes on one thread as on eight ([0082](docs/decisions/0082-results-as-data-and-pictures-without-a-window.md), [docs/command-line.md](docs/command-line.md)). |
 | An everyday run and a full run           | done        | `scripts/check.sh` leaves to the full run (`--all`, `scripts/check.ps1`) the tests that take ten seconds or more on their own, ignored as slow, the golden ones among them; the full run runs every ignored test but `scripts/by-hand.txt`'s measurements, and its determinism gate reads the test gate's results rather than building every crate again to run its tests a second time. The full run also runs the examples in the API documentation. For a change to camcraft-core the everyday run took 375 to 477 s, from 1,205 to 1,221 s ([0068](docs/decisions/0068-an-everyday-run-and-a-full-run.md)). |

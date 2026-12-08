@@ -176,8 +176,8 @@ impl<'s> KeepOut<'s> {
             };
             faces
                 .into_iter()
-                .filter(|&(_, _, machined)| machined || !machined_only)
-                .map(|(cutter, tool, _)| Faces {
+                .filter(|&(_, _, machined, _)| machined || !machined_only)
+                .map(|(cutter, tool, ..)| Faces {
                     cutter,
                     tool,
                     lower,
@@ -427,27 +427,36 @@ const RESTING: f64 = 1e-6;
 #[derive(Debug)]
 pub struct Sweep<'s> {
     faces: Vec<Faces<'s>>,
+    /// Whether each of `faces` is of a group machined, and which group, by
+    /// its place among the seat's: a tool grown as pieces meets a group once
+    /// for each.
     machined: Vec<bool>,
+    groups: Vec<usize>,
 }
 
 impl<'s> Sweep<'s> {
     /// `seat`'s tool as it meets each group of the part's faces.
     pub fn new(seat: &Seat<'s>) -> Self {
-        let (faces, machined) = seat
-            .faces()
-            .into_iter()
-            .map(|(cutter, tool, machined)| {
-                (
-                    Faces {
-                        cutter,
-                        tool,
-                        lower: 0.0,
-                    },
-                    machined,
-                )
-            })
-            .unzip();
-        Self { faces, machined }
+        let mut sweep = Self {
+            faces: Vec::new(),
+            machined: Vec::new(),
+            groups: Vec::new(),
+        };
+        for (cutter, tool, machined, group) in seat.faces() {
+            sweep.faces.push(Faces {
+                cutter,
+                tool,
+                lower: 0.0,
+            });
+            sweep.machined.push(machined);
+            sweep.groups.push(group);
+        }
+        sweep
+    }
+
+    /// The group `face`, one of its faces, is of.
+    fn group(&self, face: usize) -> usize {
+        self.groups.get(face).copied().unwrap_or(face)
     }
 
     /// The tool, its tip moved straight from `a` to `b`, level or not: where
@@ -482,9 +491,10 @@ impl<'s> Sweep<'s> {
                     .find(|&face| machined(face) == Some(true))
                     .or_else(|| by.first().map(|&(face, _)| face));
                 group.and_then(|g| {
+                    // Its triangles gone into there, by any piece of the tool.
                     let holding: Vec<u32> = by
                         .iter()
-                        .filter(|&&(face, _)| face == g)
+                        .filter(|&&(face, _)| self.group(face) == self.group(g))
                         .map(|&(_, t)| t)
                         .collect();
                     let rolling = self
@@ -523,7 +533,7 @@ impl<'s> Sweep<'s> {
                                 _ => side_contact(&f.tool, tip.truncate(), tip.z, &tri),
                             };
                         Some(Holder {
-                            group: face,
+                            group: self.group(face),
                             machined: self.machined.get(face).copied().unwrap_or(true),
                             triangle,
                             contact,

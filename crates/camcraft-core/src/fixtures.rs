@@ -56,11 +56,11 @@ use camcraft_geom::bvh::MeshBvh;
 use camcraft_geom::mesh::TriMesh;
 use glam::{DVec2, DVec3};
 
-use crate::cutter::allowance::{Allowance, EffectiveTool};
+use crate::cutter::allowance::{Allowance, EffectiveTool, ball_grown_cone};
 use crate::cutter::assembly::Body;
 use crate::cutter::dropcutter::DropCutter;
 use crate::cutter::keep_out::{KeepOut, Piece};
-use crate::cutter::tool::{Bullnose, Cone, Cutter, Flat, ToolError, ToolProfile};
+use crate::cutter::tool::{Cone, Cutter, Flat, ToolError};
 use crate::path::linker::Clearance;
 use crate::path::toolpath::Move;
 use crate::setup::PlacedFixture;
@@ -396,22 +396,13 @@ fn grown(cutter: &Cutter, by: f64) -> Result<Vec<(EffectiveTool, f64)>, ToolErro
 }
 
 /// A V-bit `cone` grown by a ball of `by`, more than nothing: its rounded
-/// tip, its flank moved out and its rounded rim (the module's docs).
+/// tip, its flank moved out and its rounded rim (the module's docs), as the
+/// cutter's own stock to leave grows one ([`ball_grown_cone`]).
 fn cone_grown(cone: &Cone, by: f64) -> Result<Vec<(EffectiveTool, f64)>, ToolError> {
-    let (radius, tip, rise) = (cone.max_radius(), cone.tip(), cone.rise());
-    // `rise` is 1 / tan α.
-    let half_angle = (1.0 / rise).atan();
-    let (sin, cos) = half_angle.sin_cos();
-    let flank = (radius - tip) * rise;
-    let plain = |c: Cutter| EffectiveTool::of(&c, Allowance::none());
-    Ok(vec![
-        (plain(Bullnose::new(tip + by, by)?.into())?, -by),
-        (
-            plain(Cone::new(radius + by * cos, tip + by * cos, half_angle)?.into())?,
-            -by * sin,
-        ),
-        (plain(Bullnose::new(radius + by, by)?.into())?, flank - by),
-    ])
+    ball_grown_cone(cone, by)?
+        .into_iter()
+        .map(|(shape, above)| Ok((EffectiveTool::of(&shape, Allowance::none())?, above)))
+        .collect()
 }
 
 /// A flat-ended cylinder of `radius`, its bottom `bottom` above the tip,
