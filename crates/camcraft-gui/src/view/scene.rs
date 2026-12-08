@@ -288,14 +288,11 @@ impl Scene {
                 tool_name: setup.operations.get(i).and_then(|o| o.tool.as_deref()),
                 machine,
                 asked: setup.operations.get(i).map(camcraft_session::sense::asked),
-                allowance: setup
-                    .operations
-                    .get(i)
-                    .map_or(f64::INFINITY, |o| o.max_cut_step()),
+                allowance: run.max_cut_step,
                 motion: timed.map(|(_, motion)| motion),
                 material,
                 fixtures: held.as_ref(),
-                bend_limit: camcraft_session::power::bend_limit_of(job, setup.operations.get(i)),
+                bend_limit: camcraft_session::power::bend_limit_of(job, run.resolved.as_ref()),
                 dwell: dwell(run),
             });
         }

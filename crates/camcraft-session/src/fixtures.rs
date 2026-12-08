@@ -148,7 +148,14 @@ pub(crate) fn kept(
         Ok(tool) => tool,
         Err(why) => return cannot(why),
     };
-    let slack = spec.total_tolerance(job.tolerance);
+    // What it was held to, as its run resolved it.
+    let Some(slack) = op
+        .resolved
+        .as_ref()
+        .map(|r| r.total_tolerance(job.tolerance))
+    else {
+        return cannot("the operation has no tool".into());
+    };
     let held = match fixtures.held(&cutter, &assembly.body(0.0, 0.0), slack, slack) {
         Ok(held) => held,
         Err(e) => return cannot(e.to_string()),

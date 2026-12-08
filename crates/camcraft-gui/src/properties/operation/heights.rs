@@ -2,8 +2,8 @@
 //! while the tab shows.
 
 use camcraft_core::job::{
-    self, Curves, Height, HeightContext, HeightRef, Heights, Links, Operation, Outline, Retraction,
-    StrategySpec,
+    self, Curves, Height, HeightContext, HeightRef, Heights, HeightsUsed, Links, Operation,
+    Outline, Retraction, StrategySpec,
 };
 use camcraft_core::setup::Prepared;
 use camcraft_core::setup::features;
@@ -341,10 +341,12 @@ fn planes(doc: &Document, m: Measure, s: &Shown<'_>) -> Vec<Plane> {
     let uses = op.strategy.uses();
     // A 2D operation's, over all its areas: each area's own are drawn with its
     // outline.
+    // As its run resolves them.
+    let used = HeightsUsed::of(op);
     let (top_z, bottom_z) = if uses.outline {
-        op.levels_2d(&ctx, ctx.picked)
+        used.levels_2d(&ctx, ctx.picked)
     } else {
-        op.levels_3d(&ctx)
+        used.levels_3d(&ctx)
     };
     [
         (

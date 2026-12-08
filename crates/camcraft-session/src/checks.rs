@@ -266,8 +266,8 @@ pub fn check(
             }
             // CC120, where its tool says it does not cut at its centre, and
             // CC254, in a metal.
-            if let Some((spec, tool)) = spec.and_then(|s| Some((s, job.tool_for(s)?))) {
-                findings.extend(crate::plunge::finding(spec, tool, op, job.tolerance));
+            if let Some(tool) = spec.and_then(|s| job.tool_for(s)) {
+                findings.extend(crate::plunge::finding(tool, op, job.tolerance));
                 if let Some(metal) = metal {
                     findings.extend(crate::coolant::finding(metal, tool, op.coolant));
                 }
@@ -1324,7 +1324,14 @@ fn clearances_kept(
         Ok(seat) => seat,
         Err(e) => return cannot(e.to_string()),
     };
-    let slack = spec.total_tolerance(job.tolerance);
+    // What it was held to, as its run resolved it.
+    let Some(slack) = op
+        .resolved
+        .as_ref()
+        .map(|r| r.total_tolerance(job.tolerance))
+    else {
+        return cannot("it was not run with a tool".into());
+    };
     let r = seat.tool().max_radius();
     let spacing = if r > slack {
         2.0 * (2.0 * r * slack).sqrt()

@@ -1,7 +1,7 @@
 //! An operation's Tool tab: the tool it cuts with and its preset, where the
 //! tool follows the tool library, then the speeds and feeds it cuts at.
 
-use camcraft_core::job::{Operation, Preset, StrategySpec};
+use camcraft_core::job::{Operation, Preset, Resolved, SPINDLE_SPEED, StrategySpec};
 use camcraft_session::library::follow::{Libraries, Standing};
 use camcraft_session::presets;
 use eframe::egui;
@@ -17,15 +17,15 @@ use crate::ui::theme;
 use crate::ui::widgets::{self, Size, Variant, error, form, hint};
 
 /// The tool of operation `index` of `setup`, `tool_name`, and its preset,
-/// where it stands against `libraries`, then the speeds and feeds it cuts at.
-/// The tool itself is edited in the tool library, which the job's copy
-/// follows.
+/// where it stands against `libraries`, then the speeds and feeds it cuts at,
+/// as the run would use them, `r`. The tool itself is edited in the tool
+/// library, which the job's copy follows.
 pub(super) fn tool(
     ui: &mut egui::Ui,
     doc: &mut Document,
     (m, libraries): (Measure, &Libraries<'_>),
     (setup, index): (&str, usize),
-    tool_name: Option<&str>,
+    (tool_name, r): (Option<&str>, &Resolved),
     actions: &mut Vec<PropAction>,
 ) {
     form(ui, "op-tool", |ui| {
@@ -45,7 +45,7 @@ pub(super) fn tool(
         }
     });
     if let Some(t) = tool_name {
-        preset_line(ui, doc, setup, index, t);
+        preset_line(ui, doc, (setup, index), (t, r));
     }
     let Some(t) = tool_name else {
         ui.add_space(theme::SPACE_3);
@@ -90,7 +90,8 @@ pub(super) fn tool(
         return;
     };
     paint_tool(ui, spec, None, m);
-    let cutter = (spec.rpm, spec.diameter, spec.flutes);
+    let cutter = (spec.diameter, spec.flutes);
+    let turning = r.feeds.rpm;
     widgets::section(ui, "Feed and speed");
     // What the preset, or a fresh operation, gives each: what it shows as
     // changed from, and goes back to.
@@ -109,7 +110,9 @@ pub(super) fn tool(
     };
     if let Some(op) = doc.operation_mut(setup, index) {
         let mut d = Defaults::of(&*op, &def).formulas(formulas);
-        form(ui, "feed-speed", |ui| feed_speed(ui, &mut d, m, op, cutter));
+        form(ui, "feed-speed", |ui| {
+            feed_speed(ui, &mut d, m, (op, turning), cutter);
+        });
         d.apply(op);
     }
 }
@@ -155,17 +158,18 @@ fn library_line(ui: &mut egui::Ui, tool: &str, standing: &Standing, actions: &mu
 }
 
 /// The spindle speed and the feeds the operation cuts at, with the surface speed
-/// and chip load they come to, which set them when edited.
+/// and chip load they come to, which set them when edited: the spindle
+/// `turning` as the run would turn it.
 fn feed_speed(
     ui: &mut egui::Ui,
     d: &mut Defaults<Operation>,
     m: Measure,
-    op: &mut Operation,
-    (tool_rpm, diameter, flutes): (u32, f64, Option<u32>),
+    (op, turning): (&mut Operation, u32),
+    (diameter, flutes): (f64, Option<u32>),
 ) {
-    let absent = format!("the tool's, {tool_rpm} rev/min");
+    let absent = format!("{SPINDLE_SPEED}, {turning} rev/min");
     d.row(ui, &feeds::SPINDLE, "passes.rpm", |ui| {
-        widgets::optional(ui, &mut op.passes.rpm, tool_rpm, &absent, |ui, rpm| {
+        widgets::optional(ui, &mut op.passes.rpm, turning, &absent, |ui, rpm| {
             ui.add(
                 widgets::number(rpm)
                     .range(1..=FASTEST_RPM)
@@ -174,7 +178,7 @@ fn feed_speed(
         });
     });
     // What the spindle turns at, the operation's own or the tool's.
-    let turning = op.passes.rpm.or(Some(tool_rpm));
+    let turning = Some(turning);
     let mut rpm = turning;
     surface_speed_row(ui, (d, "passes.rpm"), &mut rpm, diameter, m);
     if rpm != turning {
@@ -186,14 +190,7 @@ fn feed_speed(
             m.feed_field(ui, &mut op.passes.feed, 50_000.0);
         });
         let mut feed = Some(op.passes.feed);
-        chip_load_row(
-            ui,
-            (d, "passes.feed"),
-            &mut feed,
-            op.passes.rpm.or(Some(tool_rpm)),
-            flutes,
-            m,
-        );
+        chip_load_row(ui, (d, "passes.feed"), &mut feed, turning, flutes, m);
         if let Some(f) = feed {
             op.passes.feed = f;
         }
@@ -214,13 +211,20 @@ fn feed_speed(
 
 /// Which preset the operation's values came from, and why it was that one,
 /// in a line: the tool's for the stock's material, its first, or one worked
-/// out for the stock's metal, as it works out now ([`presets::took_line`]).
-fn preset_line(ui: &mut egui::Ui, doc: &Document, setup: &str, index: usize, tool: &str) {
+/// out for the stock's metal, as it works out now ([`presets::took_line`]),
+/// against its feeds as the run would use them, `r`'s.
+fn preset_line(
+    ui: &mut egui::Ui,
+    doc: &Document,
+    (setup, index): (&str, usize),
+    (tool, r): (&str, &Resolved),
+) {
     let (Some(spec), Some(op)) = (doc.job.tools.get(tool), doc.operation(setup, index)) else {
         return;
     };
     let (material, machine) = doc.made_in(setup);
-    if let Some(line) = presets::took_line(spec, op, material, machine) {
+    let took = (op.preset.as_deref(), &r.feeds);
+    if let Some(line) = presets::took_line(spec, took, material, machine) {
         ui.add_space(theme::SPACE_2);
         hint(ui, &line);
     }

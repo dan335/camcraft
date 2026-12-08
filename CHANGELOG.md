@@ -6,6 +6,31 @@ the same notes at more length.
 
 ## Unreleased
 
+- **Fixed: an engraving's depth, ticked to set it, started at 0.95 of the
+  tool's radius, as a 90° V with no tip would go**, whatever the tool. It
+  now starts at the depth the run takes where it is left out, 0.95 of how
+  deep the flank of the tool chosen reaches: deeper for a narrower V, less
+  for one with a flat tip. Before a tool is chosen it starts, as it did, at
+  2.85 mm, a 6 mm 90° V's. No program changes.
+- **Fixed: a slot's ramp stepdown, left out, was said to be a tenth of the
+  tool, and ticking it started it at the whole diameter**, the linker's
+  rule for other strategies. A slot ramps by its own rule, a tenth of the
+  tool or 0.75 of its flutes where that is less, and the row now says so
+  and starts at what it comes to. No program changes.
+- **The ramp stepdown of adaptive clearing, 3D or 2D, with slot clearing on
+  also says what its slot down an area's middle ramps by**, a third of the
+  tool where the ramp stepdown is left out, which it went by and did not
+  say. No program changes.
+- **The help for optimal load said a tenth of the diameter is a safe
+  start**; it now says what a new operation's is: worked out from its
+  stepdown and the stock, at most 0.4 of the diameter.
+- **Every value an operation's panels show for a setting left out is now
+  what the run resolves it to**, read from one place, and the words beside
+  it come from beside the rule, so the two cannot part. The session's
+  checks and readings (the scorecard, the holder's and the fixtures'
+  slack, the plunge check's advice, the bend limit, the preset line) read
+  it too, from the run where there is one. Nothing else they show moves.
+  No program changes.
 - **In a metal, the app's amber for material left deepens from where the
   check of material left (CC206) begins counting**, two cells of the
   simulation or 0.1 mm over the part, as the command line's picture already

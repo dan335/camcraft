@@ -4,10 +4,11 @@
 use std::ops::RangeInclusive;
 
 use camcraft_core::job::{
-    Compensation, ContourOrder, CutDirection, Depths, FaceDirection, FeedOptimization, Finishing,
-    HolderClearance, HolderMode, Leave, Links, Operation, PassOrder, Passes, ProjectDirection,
-    RadialDirection, SpindleDirection, StandIn, StockToLeave, StrategySpec, TabShape, Tabs,
-    ThreadHand, Uses,
+    Compensation, ContourOrder, CutDirection, Depths, ENGRAVE_DEPTH, FINISHING_FEED,
+    FINISHING_PASSES, FINISHING_STEPOVER, FaceDirection, HolderClearance, HolderMode, Leave, Links,
+    Operation, Own, PASS_EXTENSION, PassOrder, Passes, ProjectDirection, REDUCED_FEED,
+    REDUCED_FEED_DISTANCE, REDUCED_FEED_RADIUS, RadialDirection, Resolved, SpindleDirection,
+    StandIn, StockToLeave, StrategySpec, TabShape, Tabs, ThreadHand, Uses,
 };
 use camcraft_core::strategy::drilling::BREAK_THROUGH;
 use eframe::egui;
@@ -19,19 +20,22 @@ use crate::ui::defaults::Defaults;
 use crate::ui::measure::{Measure, follow_radial};
 use crate::ui::theme;
 
-use super::{across, left_out};
+use super::left_out;
 use crate::ui::widgets::{self, form, hint};
 
+/// How the operation's passes are laid out. A value left out says what it
+/// comes to for the tool chosen, `diameter` across, as the run would use it,
+/// `r`.
 pub(super) fn passes(
     ui: &mut egui::Ui,
     m: Measure,
-    op: &mut Operation,
+    (op, r): (&mut Operation, &Resolved),
     d: &mut Defaults<Operation>,
     (least, diameter, spindle, stand_in): (StockToLeave, Option<f64>, SpindleDirection, StandIn),
 ) {
     let uses = op.strategy.uses();
     form(ui, "passes", |ui| {
-        strategy_rows(ui, d, m, op, (diameter, spindle));
+        strategy_rows(ui, d, m, (op, r), spindle);
         stepover_rows(ui, d, m, op, uses);
     });
     if uses.depths != Depths::None {
@@ -40,7 +44,7 @@ pub(super) fn passes(
     }
     if uses.stock_to_leave != Leave::None {
         widgets::section(ui, "Stock to leave");
-        stock_to_leave(ui, d, m, op, least);
+        stock_to_leave(ui, d, m, (op, r), least);
     }
     if uses.tabs {
         widgets::section(ui, "Tabs");
@@ -51,7 +55,7 @@ pub(super) fn passes(
         // A bore's is one pass, at the cutting feed, its last pass repeated
         // by its own Repeat Passes, above: it has only a stepover.
         let bore = matches!(op.strategy, StrategySpec::Bore { .. });
-        finishing(ui, d, m, &mut op.passes, diameter, bore);
+        finishing(ui, d, m, (&mut op.passes, r), diameter, bore);
     }
     if let Some(modes) = holder_modes(&op.strategy) {
         widgets::section(ui, "Shaft and holder");
@@ -63,7 +67,7 @@ pub(super) fn passes(
     }
     if uses.feed_optimization {
         widgets::section(ui, "Feed optimization");
-        feed_optimization(ui, d, m, &mut op.passes, diameter);
+        feed_optimization(ui, d, m, (&mut op.passes, r), diameter);
     }
 }
 
@@ -74,8 +78,8 @@ fn strategy_rows(
     ui: &mut egui::Ui,
     d: &mut Defaults<Operation>,
     m: Measure,
-    op: &mut Operation,
-    (diameter, spindle): (Option<f64>, SpindleDirection),
+    (op, r): (&mut Operation, &Resolved),
+    spindle: SpindleDirection,
 ) {
     match &mut op.strategy {
         StrategySpec::Parallel { angle } => angle_row(ui, d, angle),
@@ -316,9 +320,13 @@ fn strategy_rows(
             sharp_corner_angle,
         } => {
             d.row(ui, &pass::ENGRAVE_DEPTH, "depth", |ui| {
-                // As a 90° V's own: 0.95 of its radius.
-                let start = 0.95 * across(diameter) / 2.0;
-                widgets::optional(ui, depth, start, "0.95 of the flank's", |ui, v| {
+                // As the run would go: none with a tool that is no cone,
+                // which it refuses.
+                let start = match r.own {
+                    Own::Engrave { depth, .. } => depth.unwrap_or_default(),
+                    _ => 0.0,
+                };
+                widgets::optional(ui, depth, start, ENGRAVE_DEPTH.words, |ui, v| {
                     m.length_field(ui, v, 0.05, 100.0, "");
                 });
             });
@@ -338,8 +346,12 @@ fn strategy_rows(
             angle_row(ui, d, angle);
             direction_row(ui, d, &pass::DIRECTION_FACE, direction, FACING_WAYS);
             d.row(ui, &pass::PASS_EXTENSION, "pass_extension", |ui| {
-                let radius = across(diameter) / 2.0;
-                widgets::optional(ui, pass_extension, radius, "just clear", |ui, e| {
+                // As the run would go: the tool's radius.
+                let start = match r.own {
+                    Own::Face { pass_extension, .. } => pass_extension,
+                    _ => 0.0,
+                };
+                widgets::optional(ui, pass_extension, start, PASS_EXTENSION, |ui, e| {
                     m.length_field(ui, e, 0.1, 1000.0, "");
                 });
             });
@@ -408,7 +420,7 @@ fn strategy_rows(
             preserve_order_row(ui, d, preserve_order);
         }
         trace @ StrategySpec::Trace { .. } => trace_rows(ui, d, m, trace),
-        drill @ StrategySpec::Drill { .. } => drill_rows(ui, d, m, drill, diameter),
+        drill @ StrategySpec::Drill { .. } => drill_rows(ui, d, m, drill, r.tool.diameter),
     }
 }
 
@@ -515,13 +527,13 @@ fn trace_rows(
 
 /// A drilling's own rows, `strategy` being one: its pecks, how far through
 /// a hole is drilled, a spot in place of a hole, from half the tool's
-/// `diameter`, and a dwell at the bottom.
+/// `diameter` (or its stand-in's), and a dwell at the bottom.
 fn drill_rows(
     ui: &mut egui::Ui,
     d: &mut Defaults<Operation>,
     m: Measure,
     strategy: &mut StrategySpec,
-    diameter: Option<f64>,
+    diameter: f64,
 ) {
     let StrategySpec::Drill {
         peck,
@@ -566,7 +578,7 @@ fn drill_rows(
         .on_disabled_hover_text("Spotting goes down only as far as the spot's width.");
     });
     d.row(ui, &pass::SPOT, "spot", |ui| {
-        let start = diameter.map_or(3.0, |t| (t / 2.0).max(0.1));
+        let start = (diameter / 2.0).max(0.1);
         widgets::optional(ui, spot, start, "no: drilled", |ui, s| {
             m.length_field(ui, s, 0.05, 100.0, "Ø");
         });
@@ -677,7 +689,7 @@ fn feed_optimization(
     ui: &mut egui::Ui,
     d: &mut Defaults<Operation>,
     m: Measure,
-    passes: &mut Passes,
+    (passes, r): (&mut Passes, &Resolved),
     diameter: Option<f64>,
 ) {
     d.optional_group(
@@ -687,14 +699,18 @@ fn feed_optimization(
         "Slow down in corners",
         &mut passes.feed_optimization,
     );
-    let feed = passes.feed;
     let Some(f) = passes.feed_optimization.as_mut() else {
         return;
     };
-    // What each value left out comes to, as the engine has it.
-    let given = FeedOptimization::default().sizes(across(diameter) / 2.0, feed);
-    let twentieth = left_out(m, diameter, given.radius, "a twentieth of the tool");
-    let fifth = left_out(m, diameter, given.distance, "a fifth of the tool");
+    // What each value left out comes to, as the run would use it: none just
+    // ticked, which the next frame has.
+    let Some(given) = r.passes.feed_optimization else {
+        ui.ctx().request_repaint();
+        return;
+    };
+    let shown = diameter.is_some();
+    let twentieth = left_out(m, shown, given.radius, REDUCED_FEED_RADIUS.words);
+    let fifth = left_out(m, shown, given.distance, REDUCED_FEED_DISTANCE.words);
     widgets::sub_form(ui, "feed_optimization", |ui| {
         d.row(
             ui,
@@ -742,7 +758,8 @@ fn feed_optimization(
             "passes.feed_optimization.reduced_feed",
             |ui| {
                 let half = format!(
-                    "half the cutting feed: {} {}",
+                    "{}: {} {}",
+                    REDUCED_FEED.words,
                     m.feed_number(given.feed),
                     m.feed_unit()
                 );
@@ -880,7 +897,7 @@ fn finishing(
     ui: &mut egui::Ui,
     d: &mut Defaults<Operation>,
     m: Measure,
-    passes: &mut Passes,
+    (passes, r): (&mut Passes, &Resolved),
     diameter: Option<f64>,
     bore: bool,
 ) {
@@ -891,13 +908,21 @@ fn finishing(
         "Finish the walls with the side of the tool",
         &mut passes.finishing,
     );
-    let feed = passes.feed;
     let Some(f) = passes.finishing.as_mut() else {
         return;
     };
-    // What each value left out comes to, as the engine has it.
-    let given = Finishing::default().sizes(across(diameter), feed);
-    let tenth = left_out(m, diameter, given.stepover, "a tenth of the tool");
+    // What each value left out comes to, as the run would use it: none just
+    // ticked, which the next frame has.
+    let Some(given) = r.passes.finishing else {
+        ui.ctx().request_repaint();
+        return;
+    };
+    let tenth = left_out(
+        m,
+        diameter.is_some(),
+        given.stepover,
+        FINISHING_STEPOVER.words,
+    );
     widgets::sub_form(ui, "finishing", |ui| {
         if !bore {
             d.row(
@@ -905,9 +930,9 @@ fn finishing(
                 &pass::FINISHING_PASSES,
                 "passes.finishing.passes",
                 |ui| {
-                    let mut n = f.passes.unwrap_or(1);
+                    let mut n = given.passes;
                     ui.add(widgets::number(&mut n).range(1..=20));
-                    f.passes = (n != 1).then_some(n);
+                    f.passes = (n != FINISHING_PASSES).then_some(n);
                 },
             );
         }
@@ -925,7 +950,7 @@ fn finishing(
             return;
         }
         d.row(ui, &pass::FINISHING_FEED, "passes.finishing.feed", |ui| {
-            widgets::optional(ui, &mut f.feed, feed, "the cutting feed", |ui, v| {
+            widgets::optional(ui, &mut f.feed, given.feed, FINISHING_FEED, |ui, v| {
                 m.feed_field(ui, v, 50_000.0);
             });
         });
@@ -1209,10 +1234,11 @@ fn shallow(
     });
 }
 
-/// Whether `op` leaves any stock: of what its strategy cuts with, so a wall's
-/// that it has no walls to leave on is none.
-fn leaves_stock(op: &Operation) -> bool {
-    op.stock_to_leave() != StockToLeave::default()
+/// Whether an operation the run would use as `r` leaves any stock: of what
+/// its strategy cuts with, so a wall's that it has no walls to leave on is
+/// none.
+fn leaves_stock(r: &Resolved) -> bool {
+    r.passes.stock_to_leave != StockToLeave::default()
 }
 
 /// The stock to leave ticking "Leave stock" starts `op` at: roughing's half a
@@ -1240,11 +1266,11 @@ fn stock_to_leave(
     ui: &mut egui::Ui,
     d: &mut Defaults<Operation>,
     m: Measure,
-    op: &mut Operation,
+    (op, r): (&mut Operation, &Resolved),
     least: StockToLeave,
 ) {
     let leave = op.strategy.uses().stock_to_leave;
-    let mut on = leaves_stock(op);
+    let mut on = leaves_stock(r);
     let ticked = ui
         .horizontal(|ui| {
             let r = ui
@@ -1657,6 +1683,15 @@ mod tests {
         toml::from_str(&text).unwrap()
     }
 
+    /// What `op` resolves to before a tool is chosen, as the panel has it.
+    fn resolved(op: &Operation) -> Resolved {
+        op.resolve(
+            &super::super::stand_in_tool(op),
+            &camcraft_core::job::Job::default(),
+            None,
+        )
+    }
+
     /// A strategy that leaves stock only on the floor is ticked by its floor
     /// alone, and ticking it starts only the floor: a wall's left over from
     /// another strategy, which it neither shows nor cuts with, does not count,
@@ -1668,7 +1703,10 @@ mod tests {
             radial: 0.5,
             axial: 0.0,
         };
-        assert!(!leaves_stock(&face), "a wall it has none of is no stock");
+        assert!(
+            !leaves_stock(&resolved(&face)),
+            "a wall it has none of is no stock"
+        );
         assert_eq!(
             stock_to_start(&face),
             StockToLeave {
@@ -1749,12 +1787,17 @@ mod field_tests {
             let mut h = Harness::new_ui_state(
                 move |ui, op: &mut Operation| {
                     let mut d = Defaults::of(&*op, &def);
+                    let r = op.resolve(
+                        &super::super::stand_in_tool(op),
+                        &camcraft_core::job::Job::default(),
+                        None,
+                    );
                     strategy_rows(
                         ui,
                         &mut d,
                         Measure::Metric,
-                        op,
-                        (Some(6.0), SpindleDirection::Clockwise),
+                        (op, &r),
+                        SpindleDirection::Clockwise,
                     );
                     d.apply(op);
                 },

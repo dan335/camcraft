@@ -4,7 +4,7 @@
 //! [decision 0083]: ../../../../docs/decisions/0083-metals.md
 
 use super::*;
-use camcraft_core::job::{Grade, MaterialKind, Operation, StrategySpec};
+use camcraft_core::job::{Grade, Job, MaterialKind, Operation, StrategySpec};
 
 use crate::machines::builtin_machine;
 
@@ -971,8 +971,13 @@ fn the_panel_says_which_preset_and_why() {
         op.preset = name.map(str::to_string);
         op
     };
-    let line =
-        |name: &str, m: Option<Material>| took_line(&tool, &took(Some(name)), m, None).unwrap();
+    // What the operation resolves to with the tool: the feeds it is said
+    // against.
+    let feeds = |op: &Operation| op.resolve(&tool, &Job::default(), None).feeds;
+    let line = |name: &str, m: Option<Material>| {
+        let op = took(Some(name));
+        took_line(&tool, (op.preset.as_deref(), &feeds(&op)), m, None).unwrap()
+    };
     assert_eq!(
         line("Softwood", Some(Material::of(MaterialKind::Softwood))),
         "Its values were copied from preset 'Softwood', the tool's for softwood, the stock's \
@@ -1002,7 +1007,13 @@ fn the_panel_says_which_preset_and_why() {
     let mut worked = work_out(&tool, steel(), None).unwrap().preset;
     worked.name = worked_name(&steel());
     op.apply_preset(&worked);
-    let worked = took_line(&tool, &op, Some(steel()), None).unwrap();
+    let worked = took_line(
+        &tool,
+        (op.preset.as_deref(), &feeds(&op)),
+        Some(steel()),
+        None,
+    )
+    .unwrap();
     assert!(
         worked.starts_with(
             "Its values were worked out for mild steel, the tool having no preset for it. As \
@@ -1012,7 +1023,13 @@ fn the_panel_says_which_preset_and_why() {
         "{worked}"
     );
     op.passes.rpm = op.passes.rpm.map(|r| r + 100);
-    let worked = took_line(&tool, &op, Some(steel()), None).unwrap();
+    let worked = took_line(
+        &tool,
+        (op.preset.as_deref(), &feeds(&op)),
+        Some(steel()),
+        None,
+    )
+    .unwrap();
     assert!(
         worked.contains(
             "it works out to this, but the operation's own spindle speed differs. Worked out"
@@ -1020,12 +1037,19 @@ fn the_panel_says_which_preset_and_why() {
         "{worked}"
     );
     op.passes.feed += 50.0;
-    let worked = took_line(&tool, &op, Some(steel()), None).unwrap();
+    let worked = took_line(
+        &tool,
+        (op.preset.as_deref(), &feeds(&op)),
+        Some(steel()),
+        None,
+    )
+    .unwrap();
     assert!(
         worked.contains("but the operation's own spindle speed and feeds differ."),
         "{worked}"
     );
-    assert!(took_line(&tool, &took(None), Some(steel()), None).is_none());
+    let none = took(None);
+    assert!(took_line(&tool, (None, &feeds(&none)), Some(steel()), None).is_none());
 }
 
 /// A default tool on the MR-1 in a new steel job no longer fails CC118: the

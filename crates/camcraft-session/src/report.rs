@@ -210,7 +210,7 @@ fn operation_report(
             Some(Ok(p)) => Some(power_report(
                 p,
                 job.machine(machine),
-                crate::power::bend_limit_of(job, spec),
+                crate::power::bend_limit_of(job, op.resolved.as_ref()),
             )),
             _ => None,
         };

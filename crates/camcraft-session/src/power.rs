@@ -20,7 +20,7 @@ use crate::chips::Worked;
 use crate::say::{self, made_of, turns, xyz};
 use crate::timing::minutes;
 use camcraft_core::cutter::cutting::{rpm_for, surface_speed};
-use camcraft_core::job::{Job, Machine, Material, Operation, ToolKind, ToolMaterial};
+use camcraft_core::job::{Job, Machine, Material, Operation, Resolved, ToolKind, ToolMaterial};
 use camcraft_core::load::metal::Metal;
 use camcraft_core::load::power::{Power, bend_limit};
 use camcraft_core::run::OperationResult;
@@ -55,21 +55,21 @@ fn spindle_torque(def: Option<&Machine>, rpm: u32) -> Option<f64> {
     def?.torque_at(f64::from(rpm))
 }
 
-/// Whether operation `spec` leaves stock beside or below the part, for a
-/// later one to take.
-fn leaves_stock(spec: Option<&Operation>) -> bool {
-    spec.is_some_and(|s| {
-        let leave = s.stock_to_leave();
+/// Whether an operation its run resolved as `r` leaves stock beside or
+/// below the part, for a later one to take.
+fn leaves_stock(r: Option<&Resolved>) -> bool {
+    r.is_some_and(|r| {
+        let leave = r.passes.stock_to_leave;
         leave.radial > 0.0 || leave.axial > 0.0
     })
 }
 
-/// How far operation `spec` of `job` may bend its tool at the tip, in
-/// millimetres ([`bend_limit`]): a pass that leaves stock beside or below
-/// the part, for a later one to take, or one that cuts to it, held to the
-/// job's tolerance.
-pub fn bend_limit_of(job: &Job, spec: Option<&Operation>) -> f64 {
-    bend_limit(leaves_stock(spec), job.tolerance)
+/// How far an operation of `job` its run resolved as `r` may bend its tool
+/// at the tip, in millimetres ([`bend_limit`]): a pass that leaves stock
+/// beside or below the part, for a later one to take, or one that cuts to
+/// it, held to the job's tolerance.
+pub fn bend_limit_of(job: &Job, r: Option<&Resolved>) -> f64 {
+    bend_limit(leaves_stock(r), job.tolerance)
 }
 
 /// The run's line for `op`'s power, `worked` out of it, where it cut a metal
@@ -133,7 +133,8 @@ pub(crate) fn findings(
         if let Some(spindle) = spindle {
             out.extend(torque(p, spindle, m, speeds(worked, moving)));
         }
-        out.extend(bent(p, bend_limit_of(job, spec), spec));
+        let r = op.resolved.as_ref();
+        out.extend(bent(p, bend_limit_of(job, r), r));
     }
     let tool = spec.and_then(|s| job.tool_for(s));
     if let (Some(m), Some(tool)) = (worked.material, tool) {
@@ -183,10 +184,11 @@ fn torque(
 }
 
 /// CC252, where `p` bends its tool more than `limit` millimetres at its
-/// tip, operation `spec` leaving stock for a later one or not.
-fn bent(p: &Power, limit: f64, spec: Option<&Operation>) -> Option<Finding> {
+/// tip, the operation, its run resolved as `r`, leaving stock for a later one
+/// or not.
+fn bent(p: &Power, limit: f64, r: Option<&Resolved>) -> Option<Finding> {
     let most = p.most_bend.filter(|b| b.value > limit)?;
-    let what = if leaves_stock(spec) {
+    let what = if leaves_stock(r) {
         "camcraft holds a pass that leaves stock for a later one to"
     } else {
         "the job's tolerance, which a pass that cuts to the part is held to, is"

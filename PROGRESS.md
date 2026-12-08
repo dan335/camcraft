@@ -269,9 +269,9 @@ Roughly in the order they matter:
    setting left out stands for when it is worked out from the tool, the
    strategy or another setting is now worked out in one place,
    `Operation::resolve`, recorded for each strategy and held as each
-   format's defaults are, and the run reads it. Next: the raw operation
-   taken out of the run, the session and the app reading what it resolves
-   to in place of their own copies of the rules, then one declared entry a
+   format's defaults are; the run, the session's checks and the app's
+   operation panels read it, in place of their own copies of the rules.
+   Next: the raw operation taken out of the run, then one declared entry a
    setting that the panel, the help and the docs are made or checked from.
 17. The work offset manager in the toolbar; tool libraries that carry holders;
    tapered ball mills.

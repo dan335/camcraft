@@ -149,7 +149,7 @@ topics! {
         "The distance between side-by-side passes. Smaller leaves a smoother finish but takes longer.",
         Figure::Stepover;
     OPTIMAL_LOAD: "Optimal load",
-        "The width of cut each pass is steered to hold, so the tool never slots. A tenth of the diameter is a safe start, with a deep stepdown.",
+        "The width of cut each pass is steered to hold, so the tool never slots. A new one's is worked out from its stepdown and the stock, at most 0.4 of the diameter.",
         Figure::OptimalLoad;
     LARGEST_DROP: "Largest drop while cutting",
         "The farthest the tool may drop almost straight down while cutting. Where a pass would drop further, it ends there; the tool lifts and comes back in below.",

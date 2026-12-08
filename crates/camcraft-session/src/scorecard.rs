@@ -5,7 +5,7 @@
 //!
 //! [decision 0069]: ../../../docs/decisions/0069-what-adaptive-clearing-is-for.md
 
-use camcraft_core::job::Job;
+use camcraft_core::job::{Job, Resolved};
 use camcraft_core::load::score::{CUTS, Inputs, Most, Scorecard, Target, WORKS};
 use camcraft_core::load::sense::seconds_of;
 use camcraft_core::load::skin::{self, Skin};
@@ -38,11 +38,11 @@ pub fn cards(
     worked: &[Worked],
     fine: bool,
 ) -> Vec<Card> {
-    let Some(setup) = job.setups.get(index) else {
+    if job.setups.get(index).is_none() {
         return Vec::new();
-    };
+    }
     let mut out = Vec::new();
-    for (i, (op, spec)) in result.operations.iter().zip(&setup.operations).enumerate() {
+    for (i, op) in result.operations.iter().enumerate() {
         let (StrategyDetail::Adaptive(report) | StrategyDetail::Adaptive2d(report)) = &op.detail
         else {
             continue;
@@ -50,7 +50,8 @@ pub fn cards(
         if matches!(op.made, Made::Skipped | Made::Disabled) {
             continue;
         }
-        let Some(met) = op.engagement.as_deref() else {
+        // What it asked, as its run used it.
+        let (Some(met), Some(r)) = (op.engagement.as_deref(), op.resolved.as_ref()) else {
             continue;
         };
         let three_d = matches!(op.detail, StrategyDetail::Adaptive(_));
@@ -63,17 +64,17 @@ pub fn cards(
         };
         // Straight to the bottom in one where it gives no stepdown: as deep
         // as any of its cuts went.
-        let stepdown = spec.passes.stepdown.unwrap_or_else(|| {
+        let stepdown = r.passes.stepdown.unwrap_or_else(|| {
             cutting()
                 .map(|(k, _)| f64::from(met.met(k).depth))
                 .fold(0.0, f64::max)
         });
         let target = Target {
             diameter: met.diameter,
-            load: spec.passes.stepover,
+            load: r.passes.stepover,
             stepdown,
             slab: report.slab.unwrap_or(stepdown),
-            feed: spec.passes.feed,
+            feed: r.feeds.feed,
             arc: report.guards.target,
             limit: report.guards.limit,
             tolerance: job.tolerance,
@@ -94,7 +95,7 @@ pub fn cards(
             .and_then(|w| w.planned.as_ref())
             .map(|p| seconds_of(&op.path, Some(p)));
         let skin = three_d
-            .then(|| skin_of(op, spec, result, part, (i, &target)))
+            .then(|| skin_of(op, r, result, part, (i, &target)))
             .flatten();
         let inputs = Inputs {
             target,
@@ -118,10 +119,11 @@ pub fn cards(
 }
 
 /// The stock operation `op`, the `i`th of its setup as `result` ran it from
-/// `part`, left on the part square to its surface, against `target`.
+/// `part`, resolved as `r`, left on the part square to its surface, against
+/// `target`.
 fn skin_of(
     op: &OperationResult,
-    spec: &camcraft_core::job::Operation,
+    r: &Resolved,
     result: &SetupResult,
     part: &TriMesh,
     (i, target): (usize, &Target),
@@ -135,7 +137,7 @@ fn skin_of(
         .filter(|m| m.role == MoveRole::Cut)
         .map(|m| m.to.z)
         .reduce(f64::min)?;
-    let leave = spec.stock_to_leave();
+    let leave = r.passes.stock_to_leave;
     let asked = skin::Asked {
         leave: (leave.radial, leave.axial),
         tolerance: target.tolerance,
