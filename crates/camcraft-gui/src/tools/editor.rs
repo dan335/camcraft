@@ -852,7 +852,11 @@ fn preset_fields(
     }
     row(ui, d, &lib::PRESET_SPINDLE, errors, "presets.rpm", |ui| {
         widgets::optional(ui, &mut p.rpm, tool_rpm, NOT_GIVEN, |ui, rpm| {
-            ui.add(widgets::number(rpm).range(0..=FASTEST_RPM).suffix(" rev/min"));
+            ui.add(
+                widgets::number(rpm)
+                    .range(0..=FASTEST_RPM)
+                    .suffix(" rev/min"),
+            );
         });
     });
     // What the spindle turns at with it: its own speed, or the tool's where it
@@ -892,7 +896,14 @@ fn preset_fields(
         errors,
         "presets.feed",
     );
-    chip_load_row(ui, (d, "feed"), &mut p.feed, p.rpm.or(Some(tool_rpm)), flutes, m);
+    chip_load_row(
+        ui,
+        (d, "feed"),
+        &mut p.feed,
+        p.rpm.or(Some(tool_rpm)),
+        flutes,
+        m,
+    );
     plunge_feed(ui, d, p);
     opt_feed(
         ui,
@@ -980,10 +991,8 @@ pub fn surface_speed_row<T: Serialize + DeserializeOwned>(
                 widgets::number(&mut shown)
                     .speed(1.0)
                     .range(
-                        0.0..=m.show_surface(cutting::surface_speed(
-                            diameter,
-                            f64::from(FASTEST_RPM),
-                        )),
+                        0.0..=m
+                            .show_surface(cutting::surface_speed(diameter, f64::from(FASTEST_RPM))),
                     )
                     .max_decimals(1)
                     .suffix(format!(" {}", m.surface_unit())),
@@ -1193,5 +1202,5 @@ fn opt_text(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::float_cmp)]
 mod tests;

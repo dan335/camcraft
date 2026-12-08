@@ -1649,7 +1649,7 @@ mod tests {
 mod field_tests {
     use super::*;
     use egui_kittest::Harness;
-    use egui_kittest::kittest::Queryable as _;
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
 
     /// The fine stepdown, typed into a key at a time, keeps the keyboard from
     /// key to key, and takes what was typed on Enter.
@@ -1718,7 +1718,11 @@ mod field_tests {
             );
             h.run();
             let given = h.get_by_label("to the far face");
-            assert_eq!(given.is_disabled(), spot.is_some(), "spot {spot:?}");
+            assert_eq!(
+                given.accesskit_node().is_disabled(),
+                spot.is_some(),
+                "spot {spot:?}"
+            );
         }
     }
 }
