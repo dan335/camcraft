@@ -19,13 +19,13 @@ pub(super) fn pocket_clearing_paths(
 ) -> Result<Paths, RunError> {
     let (job, op) = (work.job, work.op);
     let mut reach = work.round_fixtures(work.held(work.reach(job.tolerance)?))?;
-    let (top, bottom) = op.levels_3d(work.heights);
+    let (top, bottom) = work.resolved.heights.levels_3d(work.heights);
     let params = ClearingParams {
         watch: work.watch.clone(),
         // Checked with the job: it always has one.
-        stepdown: op.stepdown().unwrap_or(f64::NAN),
-        stepover: op.passes.stepover,
-        feed: op.passes.feed,
+        stepdown: work.resolved.passes.stepdown.unwrap_or(f64::NAN),
+        stepover: work.resolved.passes.stepover,
+        feed: work.resolved.feeds.feed,
         top,
         bottom,
         min_ring_length,
