@@ -6,6 +6,29 @@ the same notes at more length.
 
 ## Unreleased
 
+- **Each of an operation's settings is described once**, with its unit, its
+  range, what leaving it out means, its label, its help and its tab
+  (`camcraft_core::job::entries`; decision 0085). The job's simple range
+  checks, the table of what a formula may set, the panel's words for a
+  value left empty and the tab a check opens are read from it, and tests
+  hold the help, the panels and docs/jobs.md to it. docs/jobs.md has a new
+  table of every setting, *Every operation setting*, written from it. No
+  job is read differently and no program changes.
+- **Fixed: help that said the wrong thing for a value left empty.** The
+  reduced feed radius and distance said the tool's radius, where the run
+  takes a twentieth and a fifth of the tool; Top said cutting starts at the
+  stock's top, where most strategies start at the part's; Most per lap named
+  only adaptive's slot; Maximum ramp stepdown left out the flutes. The help
+  for the helix diameter, the lead sizes, Entry, the finishing passes and
+  the minimum cutting radius now says what an empty value comes to too.
+- **Fixed: the ramp feed left empty was said as "60% of cutting"**, now "60%
+  of the cutting feed", and facing's pass extension as "just clear", now
+  "the tool's radius", what the run uses.
+- **Fixed: a contour with finishing passes showed a Leads row once Leads
+  were ticked, which the run does not read, and kept the app redrawing**
+  without end. Only a pocket's finishing passes have leads, and only a
+  pocket shows them.
+
 - **A V-bit or chamfer mill may keep clear of faces avoided.** A 3D finish
   that avoids faces was refused with one, as a cone grown by a clearance is
   no longer a cone. It is now held as the three shapes it then is, its

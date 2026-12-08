@@ -68,6 +68,41 @@ thread_local! {
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
+#[cfg(all(test, feature = "ui-snapshots"))]
+thread_local! {
+    /// Every row a form drew, for the tests to hold each to its setting's
+    /// entry ([`camcraft_core::job::entries`]).
+    pub static ROWS: std::cell::RefCell<Vec<Row>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// A row a form drew, as the tests read it ([`ROWS`]).
+#[cfg(all(test, feature = "ui-snapshots"))]
+#[derive(Debug, Clone)]
+pub struct Row {
+    /// The setting it edits, as the form names it (`passes.stepover`, a
+    /// strategy's own `order`, several with commas between).
+    pub path: String,
+    /// Its label as shown.
+    pub label: String,
+    /// Its help topic's title and text.
+    pub topic: (String, String),
+    /// What it said the value is where it is left out, where it may be.
+    pub absent: Option<String>,
+}
+
+/// Note a row drawn, for the tests ([`ROWS`]).
+#[cfg(all(test, feature = "ui-snapshots"))]
+fn note_row(path: &str, label: &str, topic: &Topic, absent: Option<String>) {
+    ROWS.with(|r| {
+        r.borrow_mut().push(Row {
+            path: path.to_string(),
+            label: label.to_string(),
+            topic: (topic.title.to_string(), topic.text.to_string()),
+            absent,
+        });
+    });
+}
+
 impl<T: Serialize + DeserializeOwned> Defaults<T> {
     /// `value`'s settings against `default`'s. Something that cannot be read
     /// as a job file has it shows nothing as changed.
@@ -363,11 +398,20 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
         // A formula too long to read beside its field goes on a line of its
         // own under the row, as wide as the form.
         let mut under = false;
+        #[cfg(all(test, feature = "ui-snapshots"))]
+        widgets::ABSENT.with(|a| a.borrow_mut().take());
         let ((out, reset), drawn) = typed::row(|| {
             widgets::setting_row(ui, text, topic, changed, |ui| {
                 // The field shows what its formula comes to; a number typed
                 // over it takes the formula's place ([`Defaults::apply`]).
                 let out = add(ui);
+                #[cfg(all(test, feature = "ui-snapshots"))]
+                note_row(
+                    path,
+                    text,
+                    topic,
+                    widgets::ABSENT.with(|a| a.borrow_mut().take()),
+                );
                 // Not beside a setting left out, which shows no field: an
                 // optional height that says what it is without one.
                 let drew = typed::fields_so_far() > 0;
@@ -618,6 +662,8 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
         group: &mut Option<G>,
     ) {
         let mut on = group.is_some();
+        #[cfg(all(test, feature = "ui-snapshots"))]
+        note_row(path, topic.title, topic, None);
         ui.horizontal(|ui| {
             ui.checkbox(&mut on, label).help(topic);
             self.reset_group(ui, path);
@@ -642,6 +688,8 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
         add: impl FnOnce(&mut egui::Ui) -> R,
     ) -> R {
         let changed = self.group_changed(path);
+        #[cfg(all(test, feature = "ui-snapshots"))]
+        note_row(path, topic.title, topic, None);
         let (out, reset) = widgets::setting_row(ui, topic.title, topic, changed, add);
         if reset {
             self.push(path, Layer::Default);

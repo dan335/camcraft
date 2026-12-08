@@ -620,6 +620,236 @@ mod tests {
         }
     }
 
+    /// Every row of every operation tab, for every strategy, is its setting's
+    /// entry's ([`camcraft_core::job::entries`]): shown by a label and help
+    /// the entry has, on the tab it says, saying what a value left out is as
+    /// it says, with the help saying the rule a value left out is worked out
+    /// by. Each of a declared strategy's settings the entries show is drawn.
+    #[test]
+    fn every_operation_row_is_its_settings_entry() {
+        use camcraft_core::job::entries::{self, UNDECLARED};
+        let mut wrong: Vec<String> = Vec::new();
+        let mut drawn: std::collections::BTreeSet<(String, &'static str)> =
+            std::collections::BTreeSet::new();
+        for (name, op, k, rows) in operation_rows() {
+            let declared = !UNDECLARED.contains(&name.as_str());
+            for row in rows {
+                for path in row.path.split(',') {
+                    let Some(entry) = entries::of(path, &name) else {
+                        if declared
+                            || entries::all().any(|e| e.path == path && e.of_every_operation())
+                        {
+                            wrong.push(format!(
+                                "{name}: `{path}` (\"{}\") has no entry: declare it in \
+                                 camcraft-core's job/entries/",
+                                row.label
+                            ));
+                        }
+                        continue;
+                    };
+                    drawn.insert((name.clone(), entry.path));
+                    let shown = entry.shown().find(|s| {
+                        s.label == row.label
+                            && crate::help::topics::named(s.help).is_some_and(|t| {
+                                (t.title.to_string(), t.text.to_string()) == row.topic
+                            })
+                    });
+                    if shown.is_none() {
+                        wrong.push(format!(
+                            "{name}: `{path}` is shown as \"{}\" with the help '{}', which its \
+                             entry does not say (it says {:?}): bring the panel, its help topic \
+                             or the entry up to date",
+                            row.label,
+                            row.topic.0,
+                            entry.shown().map(|s| (s.label, s.help)).collect::<Vec<_>>()
+                        ));
+                    }
+                    if let Some(absent) = &row.absent {
+                        let says = entry.left_out_words(&op);
+                        if !says
+                            .as_ref()
+                            .is_some_and(|w| absent.starts_with(w.as_str()))
+                        {
+                            wrong.push(format!(
+                                "{name}: `{path}` left out says \"{absent}\", and its entry \
+                                 {says:?}: take the panel's words from the entry"
+                            ));
+                        }
+                    }
+                    let tab = entry.tab.map(|t| t as usize);
+                    if tab != Some(k) {
+                        wrong.push(format!(
+                            "{name}: `{path}` is drawn on tab {k}, and its entry says {:?}",
+                            entry.tab
+                        ));
+                    }
+                }
+            }
+        }
+        // Each of a declared strategy's own settings with a row is drawn: those
+        // every operation has are drawn only where its strategy reads them.
+        for name in crate::browser::operation_groups()
+            .into_iter()
+            .flat_map(|(_, sections)| sections.into_iter().flatten())
+            .map(|(_, s)| s.name().to_string())
+            .filter(|n| !UNDECLARED.contains(&n.as_str()))
+        {
+            for e in entries::all().filter(|e| {
+                e.of.has(&name) && e.shown().next().is_some() && !e.of_every_operation()
+            }) {
+                if !drawn.contains(&(name.clone(), e.path)) {
+                    wrong.push(format!(
+                        "{name}: `{}`'s entry shows it as {:?}, and no tab draws it",
+                        e.path,
+                        e.shown().map(|s| s.label).collect::<Vec<_>>()
+                    ));
+                }
+            }
+        }
+        // Each label an entry has is its help topic's title; the first's help
+        // says what a value left out is worked out to, where a rule says.
+        for e in entries::all() {
+            if let (Some(rule), Some(first)) = (e.rule_words(), e.shown().next())
+                && !crate::help::topics::named(first.help).is_some_and(|t| t.text.contains(rule))
+            {
+                wrong.push(format!(
+                    "`{}`'s help {} does not say what a value left out is, \"{rule}\": say it \
+                     in its topic in help/topics/",
+                    e.path, first.help
+                ));
+            }
+            for s in e.shown() {
+                match crate::help::topics::named(s.help) {
+                    Some(t) if t.title == s.label => {}
+                    Some(t) => wrong.push(format!(
+                        "`{}` is shown as \"{}\" and its help {} is titled '{}': a topic's title \
+                         is its row's label",
+                        e.path, s.label, s.help, t.title
+                    )),
+                    None => wrong.push(format!(
+                        "`{}`'s entry names the help {}, which there is not",
+                        e.path, s.help
+                    )),
+                }
+            }
+        }
+        wrong.sort();
+        wrong.dedup();
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    /// Every operation tab's rows, as each strategy's new operation draws
+    /// them, and again with every optional group and switch that shows more
+    /// turned on: by strategy, the operation drawn, and the tab.
+    fn operation_rows() -> Vec<(
+        String,
+        camcraft_core::job::Operation,
+        usize,
+        Vec<crate::ui::defaults::Row>,
+    )> {
+        use crate::ui::defaults::ROWS;
+        use camcraft_core::job::{Finishing, Leads, StrategySpec, Tabs, ToolSpec};
+        let (mut doc, setup) = crate::document::with_plate();
+        doc.job.tools.insert(
+            "t".into(),
+            ToolSpec {
+                diameter: 6.0,
+                ..ToolSpec::default()
+            },
+        );
+        let strategies: Vec<_> = crate::browser::operation_groups()
+            .into_iter()
+            .flat_map(|(_, sections)| sections.into_iter().flatten())
+            .map(|(_, s)| s)
+            .collect();
+        let mut fonts = false;
+        let mut h = Harness::new_ui_state(
+            move |ui, doc: &mut Document| {
+                if !fonts {
+                    theme::apply(ui.ctx());
+                    fonts = true;
+                    return;
+                }
+                show(
+                    ui,
+                    doc,
+                    Measure::Metric,
+                    ViewPicks::default(),
+                    &no_machines(),
+                );
+            },
+            doc,
+        );
+        h.run();
+        let mut out = Vec::new();
+        for strategy in strategies {
+            let name = strategy.name().to_string();
+            for more in [false, true] {
+                let doc = h.state_mut();
+                doc.job.setups[0].operations.clear();
+                let i = doc.add_operation(&setup, strategy).unwrap();
+                doc.use_tool(&setup, i, "t".into(), None);
+                doc.selection = Selection::Operation(setup.clone(), i);
+                let op = h.state_mut().operation_mut(&setup, i).unwrap();
+                if more {
+                    op.passes.tabs = Some(Tabs::default());
+                    op.passes.finishing = Some(Finishing::default());
+                    op.linking.leads = Some(Leads::default());
+                    op.passes.stepdown = Some(2.0);
+                    op.passes.feed_optimization = Some(Default::default());
+                    op.passes.smoothing = true;
+                    match &mut op.strategy {
+                        StrategySpec::Adaptive {
+                            rest_machining,
+                            shallow_areas,
+                            slot_clearing,
+                            ..
+                        } => {
+                            *rest_machining = true;
+                            *shallow_areas = true;
+                            *slot_clearing = true;
+                        }
+                        StrategySpec::Adaptive2d { slot_clearing, .. } => *slot_clearing = true,
+                        StrategySpec::Trace {
+                            keep_tool_down,
+                            lead_in,
+                            ..
+                        } => {
+                            *keep_tool_down = true;
+                            *lead_in = true;
+                        }
+                        StrategySpec::Drill { peck_by_depth, .. } => *peck_by_depth = true,
+                        StrategySpec::Bore {
+                            use_ramp_angle,
+                            multiple_passes,
+                            ..
+                        } => {
+                            *use_ramp_angle = false;
+                            *multiple_passes = true;
+                        }
+                        StrategySpec::Circular {
+                            multiple_passes, ..
+                        }
+                        | StrategySpec::Thread {
+                            multiple_passes, ..
+                        } => *multiple_passes = true,
+                        _ => {}
+                    }
+                }
+                let op = op.clone();
+                for k in 0..5_usize {
+                    ROWS.with(|r| r.borrow_mut().clear());
+                    h.ctx
+                        .data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), k));
+                    h.run();
+                    let rows = ROWS.with(|r| r.borrow().clone());
+                    out.push((name.clone(), op.clone(), k, rows));
+                }
+            }
+        }
+        out
+    }
+
     /// The settings the asked forms named, that name none.
     fn no_such_settings() -> Vec<String> {
         crate::ui::defaults::ASKED.with(|a| {

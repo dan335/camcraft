@@ -104,6 +104,7 @@ default_number!(
     ninety, is_ninety = 90.0
 );
 
+pub mod entries;
 mod error;
 pub mod expr;
 mod expressions;

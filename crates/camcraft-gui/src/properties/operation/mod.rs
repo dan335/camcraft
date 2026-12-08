@@ -13,6 +13,7 @@ mod tool;
 
 pub use heights::HeightPlanes;
 
+use camcraft_core::job::entries;
 use camcraft_core::job::{
     Finishing, Leads, METAL_STOCK_TO_LEAVE, Operation, Resolved, StockToLeave, StrategySpec, Tabs,
     ToolKind, ToolSpec, named,
@@ -79,6 +80,12 @@ fn left_out(m: Measure, shown: bool, length: f64, what: &str) -> String {
     }
 }
 
+/// What `entry`'s setting of `op` left out is, in its entry's words
+/// ([`entries`]): the panel says these, and what they come to after.
+fn said(entry: &entries::Entry, op: &Operation) -> String {
+    entry.left_out_words(op).unwrap_or_default()
+}
+
 /// An operation's tabs, in order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OperationTab {
@@ -102,9 +109,23 @@ const TABS: [OperationTab; 5] = [
     OperationTab::Linking,
 ];
 
-/// The tab an operation's setting is on, by its place (`passes.stepover`):
-/// the feeds and speeds on Tool, what it is kept to on Geometry, and so on.
+/// The tab an operation's setting is on, by its place (`passes.stepover`), as
+/// its entry says ([`entries::tab_of`]): the feeds and speeds on Tool, what
+/// it is kept to on Geometry, and so on.
 pub fn tab_of(setting: &str) -> OperationTab {
+    match entries::tab_of(setting) {
+        Some(entries::Tab::Tool) => OperationTab::Tool,
+        Some(entries::Tab::Geometry) => OperationTab::Geometry,
+        Some(entries::Tab::Heights) => OperationTab::Heights,
+        Some(entries::Tab::Passes) => OperationTab::Passes,
+        Some(entries::Tab::Linking) => OperationTab::Linking,
+        None => undeclared_tab_of(setting),
+    }
+}
+
+/// The tab of a setting no entry places: a strategy's own, of one not yet
+/// declared ([`entries::UNDECLARED`]), by its section.
+fn undeclared_tab_of(setting: &str) -> OperationTab {
     let section = setting.split('.').next().unwrap_or(setting);
     match (section, setting) {
         (_, "tool" | "preset" | "passes.feed" | "passes.rpm" | "linking.plunge_feed") => {

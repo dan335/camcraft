@@ -10,7 +10,7 @@ topics! {
     SHORTEST_RING: "Shortest ring",
         "Rings shorter than this are skipped: too small to be worth entering.";
     MIN_CUTTING_RADIUS: "Minimum cutting radius",
-        "The tightest the tool turns in an inside corner. Sharper corners are blended, leaving material in them for a smaller tool.",
+        "The tightest the tool turns in an inside corner. Sharper corners are blended, leaving material for a smaller tool. Left empty, none: into every corner.",
         Figure::MinCuttingRadius;
     MACHINE_CAVITIES: "Machine cavities",
         "Goes down a helix into pockets it cannot reach from the side. Unticked, it only cuts from the outside in and leaves them.",
@@ -113,10 +113,10 @@ topics! {
         "The most a cut may turn into the next without slowing. A sharper turn is a corner.",
         Figure::FeedOptimization;
     REDUCED_FEED_RADIUS: "Reduced feed radius",
-        "An arc tighter than this is slowed along. Empty, the tool's radius.",
+        "An arc tighter than this is slowed along. Empty, a twentieth of the tool.",
         Figure::FeedOptimization;
     REDUCED_FEED_DISTANCE: "Reduced feed distance",
-        "How far before a corner the cut slows, and after it it speeds up again. Empty, the tool's radius.",
+        "How far before a corner the cut slows, and after it it speeds up again. Empty, a fifth of the tool.",
         Figure::FeedOptimization;
     REDUCED_FEED: "Reduced feedrate",
         "The feed at corners. A cut already slower keeps its own. Empty, half the cutting feed.",
@@ -190,7 +190,7 @@ topics! {
     FINISHING: "Finishing passes",
         "Passes along the walls with the side of the tool at each level, each a stepover nearer, the last at them. A pocket's clearing stops short to leave them room.";
     FINISHING_PASSES: "Passes",
-        "How many finishing passes, each a stepover nearer the wall, the last at it.";
+        "How many finishing passes, each a stepover nearer the wall, the last at it. Left empty, one.";
     FINISHING_STEPOVER: "Stepover",
         "The distance between finishing passes, and the most the last takes off the wall. Left empty, a tenth of the tool.";
     FINISHING_FEED: "Finishing feed",

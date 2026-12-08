@@ -11,7 +11,7 @@ topics! {
         "The height the tool lifts to between cuts. Lower saves time, but keep it clear of the material.",
         Figure::Height(PlaneKind::Retract);
     TOP: "Top",
-        "The highest level cut. Left empty, cutting starts at the stock's top.",
+        "The highest level cut. Left empty, the strategy's own: the part's top, or the stock's.",
         Figure::Height(PlaneKind::Top);
     BOTTOM: "Bottom",
         "The deepest level cut. Left empty, the strategy's own: usually the part's bottom.",

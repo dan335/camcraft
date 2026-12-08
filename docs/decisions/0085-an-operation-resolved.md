@@ -194,6 +194,50 @@ cone.
   and which the app's picks are drawn with before one is chosen, and the
   least stock to leave, a limit on what is typed, not a value a run uses.
   The smoothing is the crate's, for the setup's budget.
-- **Stage 2, one declared entry for each setting** (its kind, unit, range,
-  rule in words, label and help, with the panel's words, the reference table
-  in docs/jobs.md and the range checks generated from it), is not begun.
+- **What stage 2 leaves by hand**: the serde structs (the file's format,
+  held to its record), the checks that compare two settings (a fine
+  stepdown under the stepdown, `slope_to` over `slope_from`, `angle_to`
+  past `angle_from`, an outer radius over the inner; their words are their
+  entries'), the strategies' own checks of what they cut, the panels'
+  layout and the figures. The formula a new operation starts a setting at
+  stays in `StrategySpec::default_expressions`, its one place; the
+  reference table in docs/jobs.md lists them from there rather than the
+  entries holding a copy.
+
+## Stage 2: one entry for each setting
+
+Built 2026-12-08 (branch `settings-entries`). Each of an operation's
+settings is one constant in `camcraft_core::job::entries`: `shared.rs` for
+those every operation has (its name, picks, boundary, heights, passes and
+linking), `own.rs` for each strategy's own. An entry holds the setting's
+place (`passes.stepover`); which strategies have it, one entry for each
+meaning where a name means different things (`passes.stepover` is a
+stepover, adaptive clearing's optimal load and a 3D spiral's most apart;
+`stay_down_level` is 100 for 3D adaptive and 0 for 2D); its kind (a number
+with what it measures and the range a job holds it to, a choice and its
+names, a switch, a group); what leaving it out means (a value, none and
+what that means, a value that stands for something, as 0 for none, or a
+rule, named by the function in `resolve` that works it out and said in
+words, with the panel's own words for one operation where they depend on
+it); each label it is shown by with its help topic; and its tab.
+
+Read from it: the table of what a formula may set (`quantity`); the job's
+checks that a number is in range, in the same order, with the same words
+(`validate`, through `Entry::check`); the words a panel says for a value
+left empty; the tab a check opens at; and the reference table in
+docs/jobs.md, written by a test (`CAMCRAFT_RECORD_SETTINGS=1 cargo test -p
+camcraft-core --lib job::entries`) and held by it.
+
+Held to it by tests: the entries are the format record's keys for every
+strategy, and say its defaults (`job-defaults/version-3.txt`); each
+choice's names are serde's; one place measures one thing and is on one
+tab; every row of every operation tab, for every strategy and with every
+optional group on, is shown by a label and help its entry has, on its tab,
+saying the entry's words for a value left empty; each label is its help
+topic's title; the help of a setting worked out by a rule says the rule's
+words; and docs/jobs.md's prose names every setting, by its place or by
+its key beside what it is part of. Writing the entries found help that
+named the wrong value for an empty field, a panel word that did not say
+the rule, a Leads row shown for a contour's finishing passes that the run
+never reads, and settings the docs never named; each is set right in the
+same branch (CHANGELOG.md).

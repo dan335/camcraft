@@ -3,12 +3,12 @@
 
 use std::ops::RangeInclusive;
 
+use camcraft_core::job::entries;
 use camcraft_core::job::{
-    Compensation, ContourOrder, CutDirection, Depths, ENGRAVE_DEPTH, FINISHING_FEED,
-    FINISHING_PASSES, FINISHING_STEPOVER, FaceDirection, HolderClearance, HolderMode, Leave, Links,
-    Operation, Own, PASS_EXTENSION, PassOrder, Passes, ProjectDirection, REDUCED_FEED,
-    REDUCED_FEED_DISTANCE, REDUCED_FEED_RADIUS, RadialDirection, Resolved, SpindleDirection,
-    StandIn, StockToLeave, StrategySpec, TabShape, Tabs, ThreadHand, Uses,
+    Compensation, ContourOrder, CutDirection, Depths, ENGRAVE_DEPTH, FINISHING_PASSES,
+    FaceDirection, HolderClearance, HolderMode, Leave, Links, Operation, Own, PassOrder, Passes,
+    ProjectDirection, RadialDirection, Resolved, SpindleDirection, StandIn, StockToLeave,
+    StrategySpec, TabShape, Tabs, ThreadHand, Uses,
 };
 use camcraft_core::strategy::drilling::BREAK_THROUGH;
 use eframe::egui;
@@ -22,6 +22,13 @@ use crate::ui::theme;
 
 use super::left_out;
 use crate::ui::widgets::{self, form, hint};
+
+/// What `entry`'s setting left out is, in its entry's words ([`entries`]),
+/// the same for every operation: the panel says these, and what they come
+/// to after.
+fn words_of(entry: &entries::Entry) -> &'static str {
+    entry.words().unwrap_or_default()
+}
 
 /// How the operation's passes are laid out. A value left out says what it
 /// comes to for the tool chosen, `diameter` across, as the run would use it,
@@ -275,9 +282,15 @@ fn strategy_rows(
             flat_areas_row(ui, d, flat_areas);
             widgets::dependent(ui, *flat_areas, |ui| {
                 d.row(ui, &pass::MIN_FLAT_STEPDOWN, "min_flat_stepdown", |ui| {
-                    widgets::optional_positive(ui, min_flat_stepdown, 0.5, "none", |ui, v| {
-                        m.length_field(ui, v, 0.01, 100.0, "");
-                    });
+                    widgets::optional_positive(
+                        ui,
+                        min_flat_stepdown,
+                        0.5,
+                        words_of(&entries::MIN_FLAT_STEPDOWN),
+                        |ui, v| {
+                            m.length_field(ui, v, 0.01, 100.0, "");
+                        },
+                    );
                 });
             });
         }
@@ -351,9 +364,15 @@ fn strategy_rows(
                     Own::Face { pass_extension, .. } => pass_extension,
                     _ => 0.0,
                 };
-                widgets::optional(ui, pass_extension, start, PASS_EXTENSION, |ui, e| {
-                    m.length_field(ui, e, 0.1, 1000.0, "");
-                });
+                widgets::optional(
+                    ui,
+                    pass_extension,
+                    start,
+                    words_of(&entries::FACE_PASS_EXTENSION),
+                    |ui, e| {
+                        m.length_field(ui, e, 0.1, 1000.0, "");
+                    },
+                );
             });
         }
         StrategySpec::Bore {
@@ -709,8 +728,18 @@ fn feed_optimization(
         return;
     };
     let shown = diameter.is_some();
-    let twentieth = left_out(m, shown, given.radius, REDUCED_FEED_RADIUS.words);
-    let fifth = left_out(m, shown, given.distance, REDUCED_FEED_DISTANCE.words);
+    let twentieth = left_out(
+        m,
+        shown,
+        given.radius,
+        words_of(&entries::REDUCED_FEED_RADIUS),
+    );
+    let fifth = left_out(
+        m,
+        shown,
+        given.distance,
+        words_of(&entries::REDUCED_FEED_DISTANCE),
+    );
     widgets::sub_form(ui, "feed_optimization", |ui| {
         d.row(
             ui,
@@ -759,7 +788,7 @@ fn feed_optimization(
             |ui| {
                 let half = format!(
                     "{}: {} {}",
-                    REDUCED_FEED.words,
+                    words_of(&entries::REDUCED_FEED),
                     m.feed_number(given.feed),
                     m.feed_unit()
                 );
@@ -877,7 +906,7 @@ fn smoothing(ui: &mut egui::Ui, d: &mut Defaults<Operation>, m: Measure, passes:
                         ui,
                         &mut passes.smoothing_tolerance,
                         0.01,
-                        "the job's tolerance",
+                        words_of(&entries::SMOOTHING_TOLERANCE),
                         |ui, t| {
                             m.length_field(ui, t, 0.001, 1.0, "");
                         },
@@ -921,7 +950,7 @@ fn finishing(
         m,
         diameter.is_some(),
         given.stepover,
-        FINISHING_STEPOVER.words,
+        words_of(&entries::FINISHING_STEPOVER),
     );
     widgets::sub_form(ui, "finishing", |ui| {
         if !bore {
@@ -950,9 +979,15 @@ fn finishing(
             return;
         }
         d.row(ui, &pass::FINISHING_FEED, "passes.finishing.feed", |ui| {
-            widgets::optional(ui, &mut f.feed, given.feed, FINISHING_FEED, |ui, v| {
-                m.feed_field(ui, v, 50_000.0);
-            });
+            widgets::optional(
+                ui,
+                &mut f.feed,
+                given.feed,
+                words_of(&entries::FINISHING_FEED),
+                |ui, v| {
+                    m.feed_field(ui, v, 50_000.0);
+                },
+            );
         });
         d.row(
             ui,
@@ -1015,9 +1050,15 @@ fn passes_out(
 /// a radius.
 fn min_cutting_radius_row(ui: &mut egui::Ui, d: &mut Defaults<Operation>, m: Measure, r: &mut f64) {
     d.row(ui, &pass::MIN_CUTTING_RADIUS, "min_cutting_radius", |ui| {
-        widgets::optional_positive(ui, r, 1.0, "none: into every corner", |ui, r| {
-            m.length_field(ui, r, 0.05, 100.0, "");
-        });
+        widgets::optional_positive(
+            ui,
+            r,
+            1.0,
+            words_of(&entries::MIN_CUTTING_RADIUS),
+            |ui, r| {
+                m.length_field(ui, r, 0.05, 100.0, "");
+            },
+        );
     });
 }
 
@@ -1167,9 +1208,15 @@ fn multiple_depths(
             let start = *stepdown / 4.0;
             let most = *stepdown;
             d.row(ui, &pass::FINE_STEPDOWN, "passes.fine_stepdown", |ui| {
-                widgets::optional(ui, &mut op.passes.fine_stepdown, start, "none", |ui, f| {
-                    m.length_field(ui, f, 0.05, most, "");
-                });
+                widgets::optional(
+                    ui,
+                    &mut op.passes.fine_stepdown,
+                    start,
+                    words_of(&entries::FINE_STEPDOWN),
+                    |ui, f| {
+                        m.length_field(ui, f, 0.05, most, "");
+                    },
+                );
             });
         }
         if let StrategySpec::Adaptive {
@@ -1192,9 +1239,15 @@ fn multiple_depths(
                 &pass::MIN_AXIAL_ENGAGEMENT,
                 "min_axial_engagement",
                 |ui| {
-                    widgets::optional_positive(ui, min_axial_engagement, 0.5, "none", |ui, v| {
-                        m.length_field(ui, v, 0.01, 100.0, "");
-                    });
+                    widgets::optional_positive(
+                        ui,
+                        min_axial_engagement,
+                        0.5,
+                        words_of(&entries::MIN_AXIAL_ENGAGEMENT),
+                        |ui, v| {
+                            m.length_field(ui, v, 0.01, 100.0, "");
+                        },
+                    );
                 },
             );
         }

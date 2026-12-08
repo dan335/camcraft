@@ -27,6 +27,9 @@ macro_rules! topics {
         /// Every topic here.
         #[cfg(test)]
         pub const ALL: &[&$crate::help::Topic] = &[$(&$name),*];
+        /// Every topic here, by its name.
+        #[cfg(all(test, feature = "ui-snapshots"))]
+        pub const NAMED: &[(&str, &$crate::help::Topic)] = &[$((stringify!($name), &$name)),*];
     };
     (@figure) => { None };
     (@figure $figure:expr) => { Some($figure) };
@@ -46,6 +49,31 @@ pub mod passes;
 pub mod setup;
 pub mod stock;
 pub mod variables;
+
+/// The topic a setting's entry names (`passes::STEPOVER`), by its file
+/// here and its name in it.
+#[cfg(all(test, feature = "ui-snapshots"))]
+pub fn named(id: &str) -> Option<&'static crate::help::Topic> {
+    let (file, name) = id.split_once("::")?;
+    let named = match file {
+        "app" => app::NAMED,
+        "feeds" => feeds::NAMED,
+        "fixtures" => fixtures::NAMED,
+        "geometry" => geometry::NAMED,
+        "heights" => heights::NAMED,
+        "library" => library::NAMED,
+        "linking" => linking::NAMED,
+        "machine" => machine::NAMED,
+        "model" => model::NAMED,
+        "output" => output::NAMED,
+        "passes" => passes::NAMED,
+        "setup" => setup::NAMED,
+        "stock" => stock::NAMED,
+        "variables" => variables::NAMED,
+        _ => return None,
+    };
+    named.iter().find(|(n, _)| *n == name).map(|(_, t)| *t)
+}
 
 #[cfg(test)]
 mod tests {

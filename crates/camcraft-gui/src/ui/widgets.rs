@@ -526,6 +526,13 @@ pub fn expression(
     field.changed().then_some(ExpressionEdit::To(buffer))
 }
 
+#[cfg(all(test, feature = "ui-snapshots"))]
+thread_local! {
+    /// What the last value that may be left out said it is without it
+    /// ([`optional`]), for the tests to hold a row's words to its setting's.
+    pub static ABSENT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
 /// A value that may be left out: `absent`, quiet, saying what is used without it,
 /// to click to give it `default`; or its field, from `add`, and a button to take
 /// it out again. In place of a checkbox beside every field.
@@ -536,6 +543,8 @@ pub fn optional<T>(
     absent: &str,
     add: impl FnOnce(&mut egui::Ui, &mut T),
 ) {
+    #[cfg(all(test, feature = "ui-snapshots"))]
+    ABSENT.with(|a| *a.borrow_mut() = Some(absent.to_string()));
     let clear = if let Some(v) = value.as_mut() {
         add(ui, v);
         icon_button(ui, Icon::X, &format!("clear: {absent}")).clicked()

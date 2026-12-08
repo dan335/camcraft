@@ -8,8 +8,9 @@
 //! `surfaces.group.0.radial`, `transform.position` for
 //! `transform.position.2`). A setting no table here names is one no formula
 //! may set: a tool's, a machine's or a material's, whose formats are the
-//! libraries' too, or the job's own. The test beside this holds the tables
-//! to the record of the format's keys (`job-defaults`), so a number setting
+//! libraries' too, or the job's own. An operation's are its settings'
+//! entries' ([`super::entries`]). The test beside this holds the tables to
+//! the record of the format's keys (`job-defaults`), so a number setting
 //! added to a stock, model, setup or operation and left out of them fails it.
 
 use serde::{Deserialize, Serialize};
@@ -54,7 +55,7 @@ pub enum Scope {
     Operation,
 }
 
-use Quantity::{Angle, Count, Feed, Length, Ratio, Speed, Time};
+use Quantity::{Angle, Count, Length, Ratio, Time};
 
 /// A model's.
 const MODEL: &[(&str, Quantity)] = &[
@@ -90,61 +91,14 @@ const SETUP: &[(&str, Quantity)] = &[
     ("origin.point.at", Length),
 ];
 
-/// An operation's, every strategy's own settings among them, where a name
-/// means the same whichever strategy has it.
-const OPERATION: &[(&str, Quantity)] = &[
-    // What it machines.
-    ("selection.faces.index", Count),
-    ("selection.faces.at", Length),
-    ("selection.edges.index", Count),
-    ("selection.edges.at", Length),
-    ("surfaces.group.radial", Length),
-    ("surfaces.group.axial", Length),
-    ("surfaces.group.faces.index", Count),
-    ("surfaces.group.faces.at", Length),
-    ("boundary.margin", Length),
-    // Heights.
-    ("heights.clearance.offset", Length),
-    ("heights.retract.offset", Length),
-    ("heights.top.offset", Length),
-    ("heights.bottom.offset", Length),
-    // Passes.
-    ("passes.stepover", Length),
-    ("passes.stepdown", Length),
-    ("passes.fine_stepdown", Length),
-    ("passes.feed", Feed),
-    ("passes.max_cut_step", Length),
-    ("passes.rpm", Speed),
-    ("passes.smoothing_tolerance", Length),
-    ("passes.stock_to_leave.radial", Length),
-    ("passes.stock_to_leave.axial", Length),
-    ("passes.holder.shank_clearance", Length),
-    ("passes.holder.holder_clearance", Length),
-    ("passes.tabs.width", Length),
-    ("passes.tabs.height", Length),
-    ("passes.tabs.spacing", Length),
-    ("passes.finishing.passes", Count),
-    ("passes.finishing.stepover", Length),
-    ("passes.finishing.feed", Feed),
-    ("passes.feed_optimization.max_directional_change", Angle),
-    ("passes.feed_optimization.reduced_feed_radius", Length),
-    ("passes.feed_optimization.reduced_feed_distance", Length),
-    ("passes.feed_optimization.reduced_feed", Feed),
-    // Linking.
-    ("linking.retract_feed", Feed),
-    ("linking.plunge_feed", Feed),
-    ("linking.safe_distance", Length),
-    ("linking.stay_down", Length),
-    ("linking.lead_radius", Length),
-    ("linking.ramp_angle", Angle),
-    ("linking.ramp_feed", Feed),
-    ("linking.helix_diameter", Length),
-    ("linking.ramp_stepdown", Length),
-    ("linking.leads.radius", Length),
-    ("linking.leads.sweep", Angle),
-    ("linking.leads.straight", Length),
-    ("linking.leads.vertical", Length),
-    // The strategies' own.
+/// What the parts of a pick measure, for each setting of picks: its place
+/// in the list of a face's or an edge's, and the point picked on it.
+const PICKED: &[(&str, Quantity)] = &[("index", Count), ("at", Length)];
+
+/// The number settings of the strategies whose own settings have no entry
+/// yet ([`super::entries::UNDECLARED`]): each goes as its strategies are
+/// declared, and the list with the last.
+const UNDECLARED: &[(&str, Quantity)] = &[
     ("angle", Angle),
     ("angle_from", Angle),
     ("angle_to", Angle),
@@ -157,22 +111,13 @@ const OPERATION: &[(&str, Quantity)] = &[
     ("depth", Length),
     ("dwell", Time),
     ("finishing_overlap", Length),
-    ("ignore_stock_less_than", Length),
     ("inner_radius", Length),
     ("lift_height", Length),
     ("max_angle", Angle),
-    ("max_shallow_stepover", Length),
-    ("min_axial_engagement", Length),
     ("min_cutting_radius", Length),
-    ("min_flat_stepdown", Length),
     ("min_ring_length", Length),
-    ("min_shallow_stepdown", Length),
     ("outer_radius", Length),
     ("overthickness", Length),
-    ("padding_back", Length),
-    ("padding_front", Length),
-    ("padding_left", Length),
-    ("padding_right", Length),
     ("pass_extension", Length),
     ("peck", Length),
     ("pitch", Length),
@@ -183,36 +128,82 @@ const OPERATION: &[(&str, Quantity)] = &[
     ("slope_from", Angle),
     ("slope_to", Angle),
     ("slot_width", Length),
-    ("split", Angle),
     ("spot", Length),
     ("stay_down_clearance", Length),
     ("stay_down_level", Ratio),
     ("stepdowns", Count),
     ("stepovers", Count),
-    ("stock_offset", Length),
     ("tip_offset", Length),
     ("width", Length),
 ];
 
+/// What the operation's setting at `key`, each place in a list left out,
+/// measures: as its entry says ([`super::entries`]), or the part of a pick
+/// it is.
+fn operation(key: &str) -> Option<Quantity> {
+    if let Some(q) = super::entries::all()
+        .find(|e| e.path == key)
+        .and_then(super::entries::Entry::quantity)
+    {
+        return Some(q);
+    }
+    if let Some((picks, part)) = key.rsplit_once('.')
+        && super::entries::all().any(|e| e.path == picks && e.kind == super::entries::Kind::Picks)
+    {
+        return PICKED.iter().find(|(p, _)| *p == part).map(|(_, q)| *q);
+    }
+    UNDECLARED.iter().find(|(p, _)| *p == key).map(|(_, q)| *q)
+}
+
+/// Every operation's setting a formula may set, by its place, and what it
+/// measures: each number its entry declares, and the parts of each pick.
+fn operation_settings() -> Vec<(String, Quantity)> {
+    let mut out: Vec<(String, Quantity)> = Vec::new();
+    let mut add = |path: String, q: Quantity| {
+        if !out.iter().any(|(p, _)| *p == path) {
+            out.push((path, q));
+        }
+    };
+    for e in super::entries::all() {
+        if let Some(q) = e.quantity() {
+            add(e.path.to_string(), q);
+        }
+        if e.kind == super::entries::Kind::Picks {
+            for (part, q) in PICKED {
+                add(format!("{}.{part}", e.path), *q);
+            }
+        }
+    }
+    for (path, q) in UNDECLARED {
+        add((*path).to_string(), *q);
+    }
+    out
+}
+
 /// Every setting of `scope` a formula may set, by its place with each place
-/// in a list left out, and what it measures.
-pub fn settings(scope: Scope) -> &'static [(&'static str, Quantity)] {
-    match scope {
+/// in a list left out, and what it measures: an operation's from its
+/// settings' entries ([`super::entries`]).
+pub fn settings(scope: Scope) -> Vec<(String, Quantity)> {
+    let table = match scope {
         Scope::Model => MODEL,
         Scope::Stock => STOCK,
         Scope::Setup => SETUP,
-        Scope::Operation => OPERATION,
-    }
+        Scope::Operation => return operation_settings(),
+    };
+    table.iter().map(|(p, q)| ((*p).to_string(), *q)).collect()
 }
 
 /// What the setting at `path` of a `scope` measures, a place in a list
 /// among its parts (`size.2`); `None` where no formula may set it.
 pub fn of(scope: Scope, path: &str) -> Option<Quantity> {
     let key = general(path);
-    settings(scope)
-        .iter()
-        .find(|(p, _)| *p == key)
-        .map(|(_, q)| *q)
+    let table = match scope {
+        Scope::Model => MODEL,
+        Scope::Stock => STOCK,
+        Scope::Setup => SETUP,
+        Scope::Operation => return operation(&key),
+    };
+    table.iter().find(|(p, _)| *p == key).map(|(_, q)| *q)
 }
 
 /// `path` with each place in a list left out: `surfaces.group.0.radial` is

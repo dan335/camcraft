@@ -316,7 +316,7 @@ level before the next) unless `"by-area"`, and keeps to `slope_from` and
 beside where the last ended, it goes down the wall rather than off and down, by
 a *smooth* transition: along the lower ring at no more than the
 ramp angle (`linking.ramp_angle`, 2°), then once round it from where the ramp
-reaches it. Where it may not stay down (`stay_down = 0`) it lifts as before.
+reaches it. Where it may not stay down (`linking.stay_down = 0`) it lifts as before.
 Into each level otherwise it comes down onto its lead beside the wall. Ramp
 (`"ramp"`) cuts contour's rings, gone down wall by wall without
 stopping, round and round each a stepdown (`passes.stepdown`, 1 mm to start)
@@ -417,13 +417,22 @@ selection, with the tool's `containment` and an additional offset (`margin`);
 a 3D finish's `surfaces`, the faces it machines and those it keeps clear of
 (below); and a 2D operation's `outline`, what it cuts round or clears. `heights` holds
 the clearance (where the tool arrives and leaves, 10 mm over the stock), the
-retract height (5 mm over it) and the top and bottom it cuts between. `passes.stepdown`
+retract height (`heights.retract`, each height a `ref` it is measured from and
+an `offset` above it, 5 mm over the stock's top: where a full retraction goes,
+and the highest a strategy that stays down lifts) and the top and bottom it
+cuts between. Its feeds are `passes.feed` (cutting, 1200 mm/min),
+`linking.plunge_feed` (straight down into material, 300) and
+`linking.retract_feed` (up out of a cut, 1500), and its spindle speed
+`passes.rpm`, the tool's where it is left out. `passes.max_cut_step` (0.5 mm)
+is the farthest a pass may drop almost straight down while cutting; one that
+would drop further ends there, and the tool lifts and comes in again below. `passes.stepdown`
 cuts in several depths, shared the same way: adaptive and pocket clearing must have one,
 profiles, pockets, 2D adaptive and facing cut the bottom in one pass without
 (and a new one starts so), a circular starts with one at a millimetre,
 a slot and a trace start without, and
 parallel, a 2D chamfer, bore, thread and drilling never read it. An operation may be
-turned off, which leaves it in the job but out of every run, check and post.
+turned off (`enabled = false`), which leaves it in the job but out of every run,
+check and post.
 
 ```toml
 [[setup.operation]]
@@ -1362,7 +1371,7 @@ for it ([decision 0035](decisions/0035-scallop-over-every-slope.md)); nor for
 the 3D spiral, one pass cut as it is laid out. Where the
 operation cuts both ways (parallel always; the others with `direction =
 "both-ways"`) an open pass is taken from whichever end is nearer; asked to cut
-one way it is cut as laid, unless `allow_reverse = true`. A closed ring is never
+one way it is cut as laid, unless `linking.allow_reverse = true`. A closed ring is never
 turned round. A link from a pass beside a wall, below where the tool would
 rest on the part from above, to the next stays down where the tool along the
 straight way between them keeps out of the part, as the program's check of
@@ -1372,7 +1381,7 @@ part. Flat finishing ramps along each ring into material
 straight down onto it (`"plunge"`, as a new one starts). Pocket clearing and 2D pockets go down a helix into material
 (their entry, above), and facing ramps along the pass it is about to cut, in
 the direction it cuts. Helixes and ramps go down at the *ramp angle*, 2°, at the
-*ramp feed*: a new operation's is its plunge feed, a third of the cutting feed;
+*ramp feed* (`linking.ramp_feed`): a new operation's is its plunge feed, a third of the cutting feed;
 one a job file leaves out is 60% of the
 cutting feed. After the last cut the tool goes up to
 the clearance height before the spindle stops. The settings are written only when
@@ -1870,6 +1879,220 @@ point is what the pick *is*: a model tessellated again or re-exported with its
 faces in another order still has a face through that point. A model edited so the
 point is on nothing any more says so, and nothing is cut until the pick is made
 again ([decision 0002](decisions/0002-feature-references.md)).
+
+### Every operation setting
+
+The table below lists an operation's settings, each once for every strategy
+that means the same by it: its place in the operation, which strategies have
+it, what it takes, what leaving it out means, and the words the app shows it
+by, with the tab it is on. A strategy still to be listed has its own settings
+described with it above. The table is written from the one description each
+setting has in camcraft (`camcraft_core::job::entries`), which the job is
+checked by and the app's panel and help are held to; a test holds this table
+to it ([decision 0085](decisions/0085-an-operation-resolved.md)).
+
+<!-- The table below is written from the settings' entries (crates/camcraft-core/src/job/entries/): write it anew with CAMCRAFT_RECORD_SETTINGS=1 cargo test -p camcraft-core --lib job::entries -->
+
+| Setting | Of | Value | Left out | Shown as |
+|---|---|---|---|---|
+| `name` | every strategy | a name | must be given |  |
+| `strategy` | every strategy | `"parallel"`, `"scallop"`, `"3d-spiral"`, `"grain-finish"`, `"contour"`, `"ramp"`, `"pencil"`, `"project"`, `"morph"`, `"flat"`, `"spiral"`, `"radial"`, `"morphed-spiral"`, `"pocket-clearing"`, `"adaptive"`, `"profile"`, `"pocket"`, `"face"`, `"drill"`, `"bore"`, `"circular"`, `"thread"`, `"slot"`, `"trace"`, `"chamfer-2d"`, `"engrave"`, `"adaptive-2d"` | must be given |  |
+| `tool` | every strategy | a name | none: it cannot run | (Tool) |
+| `preset` | every strategy | a name | none | (Tool) |
+| `enabled` | every strategy | `true` or `false` | `true` |  |
+| `expressions` | every strategy | formulas, by setting | none |  |
+| `selection` | every strategy | a table | given, each of its settings as left out | (Geometry) |
+| `selection.faces` | every strategy | faces or edges picked | none | (Geometry) |
+| `selection.edges` | every strategy | faces or edges picked | none | (Geometry) |
+| `surfaces` | every strategy | a table | given, each of its settings as left out | (Geometry) |
+| `surfaces.model` | every strategy | a table | given, each of its settings as left out | (Geometry) |
+| `surfaces.model.action` | every strategy | `"machine"`, `"avoid"` | `"machine"` | Model (Geometry) |
+| `surfaces.group` | every strategy | a list of tables | none | (Geometry) |
+| `surfaces.group.action` | every strategy | `"machine"`, `"avoid"` | must be given | Action (Geometry) |
+| `surfaces.group.radial` | every strategy | a length, mm; finite and at least zero | 0 | Extra on walls or Clearance beside (Geometry) |
+| `surfaces.group.axial` | every strategy | a length, mm; finite and at least zero | 0 | Extra on floors or Clearance above (Geometry) |
+| `surfaces.group.faces` | every strategy | faces or edges picked | none | (Geometry) |
+| `boundary` | every strategy | a table | given, each of its settings as left out | (Geometry) |
+| `boundary.kind` | every strategy | `"stock"`, `"bounding-box"`, `"silhouette"`, `"selection"` | `"stock"` | Boundary (Geometry) |
+| `boundary.containment` | every strategy | `"center"`, `"inside"`, `"outside"` | `"center"` | Tool position (Geometry) |
+| `boundary.margin` | every strategy | a length, mm; finite | 0 | Additional offset (Geometry) |
+| `outline` | every strategy | `"silhouette"`, `"selection"` | `"silhouette"` | Contour or Pocket (Geometry) |
+| `heights` | every strategy | a table | given, each of its settings as left out | (Heights) |
+| `heights.clearance` | every strategy | a table | `"stock-top"` + 10 | Clearance (Heights) |
+| `heights.clearance.ref` | every strategy | `"stock-top"`, `"stock-bottom"`, `"model-top"`, `"model-bottom"`, `"absolute"`, `"selection"` | `"stock-top"` | (Heights) |
+| `heights.clearance.offset` | every strategy | a length, mm; finite | 0 | (Heights) |
+| `heights.retract` | every strategy | a table | `"stock-top"` + 5 | Retract (Heights) |
+| `heights.retract.ref` | every strategy | `"stock-top"`, `"stock-bottom"`, `"model-top"`, `"model-bottom"`, `"absolute"`, `"selection"` | `"stock-top"` | (Heights) |
+| `heights.retract.offset` | every strategy | a length, mm; finite | 0 | (Heights) |
+| `heights.top` | every strategy | a table | the strategy's own | Top (Heights) |
+| `heights.top.ref` | every strategy | `"stock-top"`, `"stock-bottom"`, `"model-top"`, `"model-bottom"`, `"absolute"`, `"selection"` | `"stock-top"` | (Heights) |
+| `heights.top.offset` | every strategy | a length, mm; finite | 0 | (Heights) |
+| `heights.bottom` | every strategy | a table | the strategy's own | Bottom (Heights) |
+| `heights.bottom.ref` | every strategy | `"stock-top"`, `"stock-bottom"`, `"model-top"`, `"model-bottom"`, `"absolute"`, `"selection"` | `"stock-top"` | (Heights) |
+| `heights.bottom.offset` | every strategy | a length, mm; finite | 0 | (Heights) |
+| `passes` | every strategy | a table | given, each of its settings as left out | (Passes) |
+| `passes.stepover` | all but adaptive, adaptive-2d, 3d-spiral, grain-finish | a length, mm; finite and greater than zero | 1 | Stepover (Passes) |
+| `passes.stepover` | adaptive, adaptive-2d | a length, mm; finite and greater than zero | 1 | Optimal load (Passes) |
+| `passes.stepover` | 3d-spiral, grain-finish | a length, mm; finite and greater than zero | 1 | Maximum stepover (Passes) |
+| `passes.stepdown` | every strategy | a length, mm; finite and greater than zero | none: the whole depth in one level | Stepdown (Passes) |
+| `passes.fine_stepdown` | every strategy | a length, mm; finite and greater than zero | none | Fine stepdown (Passes) |
+| `passes.feed` | every strategy | a feed, mm/min; finite and greater than zero | 1200 | Cutting feed or Chip load (Tool) |
+| `passes.stock_to_leave` | every strategy | a table | given, each of its settings as left out | (Passes) |
+| `passes.stock_to_leave.radial` | every strategy | a length, mm; finite | 0 | Walls (Passes) |
+| `passes.stock_to_leave.axial` | every strategy | a length, mm; finite | 0 | Floors (Passes) |
+| `passes.max_cut_step` | every strategy | a length, mm; finite and greater than zero | 0.5 | Largest drop while cutting (Passes) |
+| `passes.rpm` | every strategy | a speed, rev/min; greater than zero | the tool's | Spindle or Surface speed (Tool) |
+| `passes.tabs` | every strategy | a table | none | Tabs (Passes) |
+| `passes.tabs.shape` | every strategy | `"rectangular"`, `"triangular"` | `"rectangular"` | Shape (Passes) |
+| `passes.tabs.width` | every strategy | a length, mm; finite and greater than zero | must be given | Width (Passes) |
+| `passes.tabs.height` | every strategy | a length, mm; finite and greater than zero | must be given | Height (Passes) |
+| `passes.tabs.spacing` | every strategy | a length, mm; finite and greater than zero | must be given | Spacing (Passes) |
+| `passes.finishing` | every strategy | a table | none | Finishing passes (Passes) |
+| `passes.finishing.passes` | every strategy | a count; at least one | one | Passes (Passes) |
+| `passes.finishing.stepover` | every strategy | a length, mm; finite and greater than zero | a tenth of the tool | Stepover (Passes) |
+| `passes.finishing.feed` | every strategy | a feed, mm/min; finite and greater than zero | the cutting feed | Finishing feed (Passes) |
+| `passes.finishing.repeat` | every strategy | `true` or `false` | `false` | Repeat (Passes) |
+| `passes.smoothing` | every strategy | `true` or `false` | `false` | Smoothing (Passes) |
+| `passes.smoothing_tolerance` | every strategy | a length, mm; finite and greater than zero | the job's tolerance | Smoothing tolerance (Passes) |
+| `passes.feed_optimization` | every strategy | a table | none | Feed optimization (Passes) |
+| `passes.feed_optimization.max_directional_change` | every strategy | an angle, degrees; between 0 and 180 degrees | 25 | Maximum directional change (Passes) |
+| `passes.feed_optimization.reduced_feed_radius` | every strategy | a length, mm; finite and at least zero | a twentieth of the tool | Reduced feed radius (Passes) |
+| `passes.feed_optimization.reduced_feed_distance` | every strategy | a length, mm; finite and at least zero | a fifth of the tool | Reduced feed distance (Passes) |
+| `passes.feed_optimization.reduced_feed` | every strategy | a feed, mm/min; finite and greater than zero | half the cutting feed | Reduced feedrate (Passes) |
+| `passes.feed_optimization.only_inner_corners` | every strategy | `true` or `false` | `true` | Only inner corners (Passes) |
+| `passes.holder` | every strategy | a table | given, each of its settings as left out | (Passes) |
+| `passes.holder.mode` | every strategy | `"off"`, `"pull-away"`, `"trim"`, `"fail"` | `"off"` | Shaft and holder (Passes) |
+| `passes.holder.shank_clearance` | every strategy | a length, mm; any | 1 | Shaft clearance (Passes) |
+| `passes.holder.holder_clearance` | every strategy | a length, mm; any | 5 | Holder clearance (Passes) |
+| `linking` | every strategy | a table | given, each of its settings as left out | (Linking) |
+| `linking.retract_feed` | every strategy | a feed, mm/min; finite and greater than zero | 1500 | Retract feed (Linking) |
+| `linking.plunge_feed` | every strategy | a feed, mm/min; finite and greater than zero | 300 | Plunge feed or Feed a revolution (Tool) |
+| `linking.reorder` | every strategy | `true` or `false` | `true` | Reorder passes (Linking) |
+| `linking.allow_reverse` | every strategy | `true` or `false` | `false` | Reverse passes (Linking) |
+| `linking.safe_distance` | every strategy | a length, mm; finite and at least zero | 2 | Safe distance (Linking) |
+| `linking.stay_down` | every strategy | a length, mm; finite and at least zero | the strategy's own | Stay down (Linking) |
+| `linking.lead_radius` | every strategy | a length, mm; finite and at least zero | a tenth of the tool | Lead radius (Linking) |
+| `linking.ramp_angle` | every strategy | an angle, degrees; greater than 0 and less than 90 degrees | 2 | Ramp angle (Linking) |
+| `linking.ramp_feed` | every strategy | a feed, mm/min; finite and greater than zero | 60% of the cutting feed | Ramp feed (Linking) |
+| `linking.leads` | every strategy | a table | given, each of its settings as left out | Leads (Linking) |
+| `linking.leads.radius` | every strategy | a length, mm; finite and greater than zero | a tenth of the tool | Arc radius (Linking) |
+| `linking.leads.sweep` | every strategy | an angle, degrees; greater than 0 and at most 180 degrees | 90 | Arc sweep (Linking) |
+| `linking.leads.straight` | every strategy | a length, mm; finite and at least zero | a tenth of the tool | Straight (Linking) |
+| `linking.leads.vertical` | every strategy | a length, mm; finite and at least zero | a tenth of the tool | Vertical radius (Linking) |
+| `linking.retraction` | every strategy | `"minimum"`, `"full"` | `"minimum"` | Retraction (Linking) |
+| `linking.entry` | every strategy | `"helix"`, `"plunge"`, `"ramp"` | the strategy's first | Entry (Linking) |
+| `linking.helix_diameter` | every strategy | a length, mm; finite and greater than zero | the strategy's own for the tool | Helix diameter (Linking) |
+| `linking.ramp_stepdown` | all but slot | a length, mm; finite and greater than zero | the stepdown, else the tool's diameter | Most per lap (Linking) |
+| `linking.ramp_stepdown` | slot | a length, mm; finite and greater than zero | the stepdown, else a tenth of the tool or 0.75 of its flutes if less | Maximum ramp stepdown (Linking) |
+| `angle` | face | an angle, degrees; finite | 0 | Pass angle (Passes) |
+| `slope_from` | contour | an angle, degrees; at least 0 and less than 90 degrees | 0 | Slopes (Passes) |
+| `slope_to` | contour | an angle, degrees; greater than slope_from and at most 90 degrees | 90 | Slopes (Passes) |
+| `direction` | adaptive | `"both-ways"`, `"climb"`, `"conventional"` | `"climb"` | Direction (Passes) |
+| `flat_areas` | adaptive | `true` or `false` | `true` | Flat areas (Passes) |
+| `machine_cavities` | adaptive | `true` or `false` | `true` | Machine cavities (Passes) |
+| `min_cutting_radius` | adaptive | a length, mm; finite and at least zero | 0: none: into every corner | Minimum cutting radius (Passes) |
+| `order` | adaptive | `"by-depth"`, `"by-area"` | `"by-depth"` | Order (Passes) |
+| `rest_machining` | adaptive | `true` or `false` | `false` | (Geometry) |
+| `ignore_stock_less_than` | adaptive | a length, mm; finite and at least zero | 0 | Ignore stock less than (Geometry) |
+| `min_flat_stepdown` | adaptive | a length, mm; finite and at least zero | 0: none | Minimum stepdown (Passes) |
+| `min_axial_engagement` | adaptive | a length, mm; finite and at least zero | 0: none | Minimum axial engagement (Passes) |
+| `shallow_areas` | adaptive | `true` or `false` | `false` | Shallow areas (Passes) |
+| `min_shallow_stepdown` | adaptive | a length, mm; finite and greater than zero | 0.5 | Minimum shallow stepdown (Passes) |
+| `max_shallow_stepover` | adaptive | a length, mm; finite and greater than zero | 2 | Maximum shallow stepover (Passes) |
+| `slot_clearing` | adaptive | `true` or `false` | `false` | Slot clearing (Passes) |
+| `slot_width` | adaptive | a length, mm; any | 0: the tool's width |  |
+| `stay_down_level` | adaptive | a percentage; a percentage from 0 to 100 | 100 | Stay-down level (Linking) |
+| `stay_down_clearance` | adaptive | a length, mm; finite and at least zero | 0 | Stay-down clearance (Linking) |
+| `lift_height` | adaptive | a length, mm; finite and at least zero | 0 | Lift height (Linking) |
+| `feed_from_cut` | adaptive | `true` or `false` | `false` |  |
+| `direction` | 3d-spiral, grain-finish | `"both-ways"`, `"climb"`, `"conventional"` | `"climb"` | Direction (Passes) |
+| `order` | 3d-spiral | `"outside-in"`, `"inside-out"` | `"inside-out"` | Order (Passes) |
+| `split` | grain-finish | an angle, degrees; between 0 and 90 degrees | 22.5 | Split (Passes) |
+| `direction` | contour | `"both-ways"`, `"climb"`, `"conventional"` | `"climb"` | Direction (Passes) |
+| `order` | contour | `"by-depth"`, `"by-area"` | `"by-depth"` | Order (Passes) |
+| `direction` | face | `"both-ways"`, `"climb"`, `"conventional"` | `"both-ways"` | Direction (Passes) |
+| `pass_extension` | face | a length, mm; finite and at least zero | the tool's radius | Pass extension (Passes) |
+| `stock_offset` | face | a length, mm; finite | 0 | Stock offset (Geometry) |
+| `padding_left` | face | a length, mm; finite | 0 | Left padding (Geometry) |
+| `padding_right` | face | a length, mm; finite | 0 | Right padding (Geometry) |
+| `padding_front` | face | a length, mm; finite | 0 | Front padding (Geometry) |
+| `padding_back` | face | a length, mm; finite | 0 | Back padding (Geometry) |
+
+A new operation, in wood, starts with these formulas, each kept with it ([Expressions](#expressions)):
+
+| Strategy | Setting | Formula |
+|---|---|---|
+| parallel | `passes.stepover` | `tool_cornerRadius > tolerance ? Math.roundto(Math.sqrt(2 * (tool_cornerRadius^2 - (tool_cornerRadius - tolerance)^2)); 0.001) : Math.roundto(tool_diameter / 4; 0.001)` |
+| parallel | `linking.plunge_feed` | `tool_feedCutting / 3` |
+| scallop | `passes.stepover` | `tool_cornerRadius > tolerance ? Math.roundto(Math.sqrt(2 * (tool_cornerRadius^2 - (tool_cornerRadius - tolerance)^2)); 0.001) : Math.roundto(tool_diameter / 4; 0.001)` |
+| scallop | `linking.plunge_feed` | `tool_feedCutting / 3` |
+| 3d-spiral | `passes.stepover` | `tool_cornerRadius > tolerance ? Math.roundto(Math.sqrt(2 * (tool_cornerRadius^2 - (tool_cornerRadius - tolerance)^2)); 0.001) : Math.roundto(tool_diameter / 4; 0.001)` |
+| 3d-spiral | `linking.plunge_feed` | `tool_feedCutting / 3` |
+| grain-finish | `passes.stepover` | `tool_cornerRadius > tolerance ? Math.roundto(Math.sqrt(2 * (tool_cornerRadius^2 - (tool_cornerRadius - tolerance)^2)); 0.001) : Math.roundto(tool_diameter / 4; 0.001)` |
+| grain-finish | `linking.plunge_feed` | `tool_feedCutting / 3` |
+| contour | `linking.plunge_feed` | `tool_feedCutting / 3` |
+| contour | `linking.ramp_feed` | `tool_feedPlunge` |
+| ramp | `linking.plunge_feed` | `tool_feedCutting / 3` |
+| ramp | `linking.ramp_feed` | `tool_feedPlunge` |
+| pencil | `passes.stepover` | `tool_diameter * 0.5` |
+| pencil | `linking.plunge_feed` | `tool_feedCutting / 3` |
+| project | `linking.plunge_feed` | `tool_feedCutting / 3` |
+| morph | `passes.stepover` | `tool_cornerRadius > tolerance ? Math.roundto(Math.sqrt(2 * (tool_cornerRadius^2 - (tool_cornerRadius - tolerance)^2)); 0.001) : Math.roundto(tool_diameter / 4; 0.001)` |
+| morph | `linking.plunge_feed` | `tool_feedCutting / 3` |
+| flat | `passes.stepover` | `tool_diameter * 0.3` |
+| flat | `linking.plunge_feed` | `tool_feedCutting / 3` |
+| flat | `linking.ramp_feed` | `tool_feedPlunge` |
+| spiral | `passes.stepover` | `tool_cornerRadius > tolerance ? Math.roundto(Math.sqrt(2 * (tool_cornerRadius^2 - (tool_cornerRadius - tolerance)^2)); 0.001) : Math.roundto(tool_diameter / 4; 0.001)` |
+| spiral | `linking.plunge_feed` | `tool_feedCutting / 3` |
+| radial | `passes.stepover` | `tool_cornerRadius > tolerance ? Math.roundto(Math.sqrt(2 * (tool_cornerRadius^2 - (tool_cornerRadius - tolerance)^2)); 0.001) : Math.roundto(tool_diameter / 4; 0.001)` |
+| radial | `linking.plunge_feed` | `tool_feedCutting / 3` |
+| morphed-spiral | `passes.stepover` | `tool_cornerRadius > tolerance ? Math.roundto(Math.sqrt(2 * (tool_cornerRadius^2 - (tool_cornerRadius - tolerance)^2)); 0.001) : Math.roundto(tool_diameter / 4; 0.001)` |
+| morphed-spiral | `linking.plunge_feed` | `tool_feedCutting / 3` |
+| pocket-clearing | `passes.stepover` | `tool_diameter * 0.6` |
+| pocket-clearing | `passes.stepdown` | `Math.min(tool_fluteLength * 0.75; tool_diameter * 0.1)` |
+| pocket-clearing | `linking.plunge_feed` | `tool_feedCutting / 3` |
+| pocket-clearing | `linking.ramp_feed` | `tool_feedPlunge` |
+| adaptive | `passes.stepover` | `Math.min(tool_diameter * tool_diameter * 0.25 / maximumStepdown; tool_diameter * 0.4)` |
+| adaptive | `passes.stepdown` | `Math.min(tool_fluteLength * 0.75; tool_diameter * 2.5)` |
+| adaptive | `min_cutting_radius` | `tool_diameter * 0.1` |
+| adaptive | `stay_down_clearance` | `Math.max(Math.min(tool_diameter * 0.1; 15mm); 2mm)` |
+| adaptive | `linking.plunge_feed` | `tool_feedCutting / 3` |
+| adaptive | `linking.ramp_feed` | `tool_feedPlunge` |
+| adaptive | `passes.fine_stepdown` | `Math.min(tool_diameter * 0.25; maximumStepdown / 2)` |
+| profile | `passes.stepdown` | `tool_fluteLength * 0.75` |
+| profile | `linking.plunge_feed` | `tool_feedCutting / 3` |
+| profile | `linking.ramp_feed` | `tool_feedPlunge` |
+| pocket | `passes.stepover` | `tool_diameter * 0.6` |
+| pocket | `passes.stepdown` | `Math.min(tool_fluteLength * 0.75; tool_diameter * 0.1)` |
+| pocket | `linking.plunge_feed` | `tool_feedCutting / 3` |
+| pocket | `linking.ramp_feed` | `tool_feedPlunge` |
+| face | `passes.stepover` | `Math.max((tool_diameter - 2 * tool_cornerRadius) * 0.7; tool_diameter * 0.05)` |
+| face | `pass_extension` | `tool_diameter / 2 + tolerance` |
+| face | `linking.plunge_feed` | `tool_feedCutting / 3` |
+| face | `linking.ramp_feed` | `tool_feedPlunge` |
+| bore | `passes.stepover` | `tool_diameter * 0.5` |
+| bore | `linking.leads.straight` | `tool_diameter * 0.05` |
+| bore | `linking.plunge_feed` | `tool_feedCutting / 3` |
+| circular | `passes.stepover` | `tool_diameter * 0.5` |
+| circular | `linking.leads.straight` | `tool_diameter * 0.05` |
+| circular | `linking.plunge_feed` | `tool_feedCutting / 3` |
+| thread | `pitch` | `tool_type == 'thread mill' ? tool_threadPitch : 1mm` |
+| thread | `linking.leads.straight` | `tool_diameter * 0.05` |
+| thread | `linking.plunge_feed` | `tool_feedCutting / 3` |
+| slot | `linking.plunge_feed` | `tool_feedCutting / 3` |
+| slot | `linking.ramp_feed` | `tool_feedPlunge` |
+| trace | `linking.plunge_feed` | `tool_feedCutting / 3` |
+| chamfer-2d | `clearance` | `tool_diameter * 0.1` |
+| chamfer-2d | `linking.plunge_feed` | `tool_feedCutting / 3` |
+| engrave | `linking.plunge_feed` | `tool_feedCutting / 3` |
+| adaptive-2d | `passes.stepover` | `tool_diameter * 0.4` |
+| adaptive-2d | `passes.stepdown` | `Math.min(tool_fluteLength * 0.75; tool_diameter * 2.5)` |
+| adaptive-2d | `min_cutting_radius` | `tool_diameter * 0.1` |
+| adaptive-2d | `stay_down_clearance` | `Math.max(Math.min(tool_diameter * 0.1; 15mm); 2mm)` |
+| adaptive-2d | `linking.plunge_feed` | `tool_feedCutting / 3` |
+| adaptive-2d | `linking.ramp_feed` | `tool_feedPlunge` |
+
+<!-- The table above is written from the settings' entries. -->
 
 ## Shank, holder and machine
 

@@ -132,7 +132,7 @@ fn indent(text: &str) -> String {
 
 /// The names in backticks after "expected" in serde's message `message`:
 /// what it would have taken in place of the one it did not know.
-fn expected(message: &str) -> Vec<String> {
+pub(super) fn expected(message: &str) -> Vec<String> {
     let Some((_, list)) = message.split_once("expected") else {
         return Vec::new();
     };

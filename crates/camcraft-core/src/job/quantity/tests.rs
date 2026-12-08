@@ -371,13 +371,32 @@ fn the_tables_have_every_number_setting() {
     for scope in [Scope::Model, Scope::Stock, Scope::Setup, Scope::Operation] {
         for (path, _) in settings(scope) {
             assert!(
-                have.contains(&(scope, (*path).to_string())),
+                have.contains(&(scope, path.clone())),
                 "{scope:?} `{path}` is in job/quantity.rs's tables but is no number setting of \
                  one: take it out"
             );
         }
     }
     assert!(found.len() > 100, "{}", found.len());
+}
+
+/// A number listed by hand for the strategies not yet declared is one of
+/// theirs: a strategy declared, a number only it had goes from the list.
+#[test]
+fn the_numbers_listed_by_hand_are_undeclared_strategies() {
+    let record = record();
+    for (path, _) in UNDECLARED {
+        let theirs = crate::job::entries::UNDECLARED.iter().any(|s| {
+            record.iter().any(|(title, keys)| {
+                *title == format!("Strategy {s}") && keys.iter().any(|k| k == path)
+            })
+        });
+        assert!(
+            theirs,
+            "`{path}` is listed by hand in job/quantity.rs, but no strategy not yet declared has \
+             it: take it out, its entry says what it measures"
+        );
+    }
 }
 
 /// A formula kept for each of them, in a job in inches, is worked out into

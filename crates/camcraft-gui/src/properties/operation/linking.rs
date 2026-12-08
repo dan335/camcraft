@@ -1,12 +1,13 @@
 //! An operation's Linking tab: how it moves between cuts, and into and out of
 //! them.
 
+use camcraft_core::job::entries;
 use camcraft_core::job::{
-    Entry, LEAD_SIZE, LeadSizes, Leads, Operation, Own, RAMP_FEED, Reach, Resolved, Retraction,
-    SLOT_RAMP_STEPDOWN, StrategySpec,
+    Entry, LeadSizes, Leads, Operation, Own, Reach, Resolved, Retraction, SLOT_RAMP_STEPDOWN,
+    StrategySpec,
 };
 
-use super::left_out;
+use super::{left_out, said};
 
 use crate::ui::defaults::Defaults;
 use eframe::egui;
@@ -92,15 +93,16 @@ fn stay_down(
     // would use it: none, always lifting, for a trace that does not keep the
     // tool down, so its number is said only where it does.
     let start = r.linking.stay_down;
-    let absent = match (uses.reach, uses.reach.words()) {
+    let words = said(&entries::STAY_DOWN, op);
+    let absent = match uses.reach {
         // A length, the same for every tool, said as it is whether the tool
         // is kept down or not.
-        (Reach::Mm(mm), _) => format!("up to {}", m.length(f64::from(mm), 0)),
-        (Reach::Tools(_), words) => left_out(
+        Reach::Mm(mm) => format!("{words} {}", m.length(f64::from(mm), 0)),
+        Reach::Tools(_) => left_out(
             m,
             diameter.is_some() && kept_down && as_resolved,
             start,
-            &words.unwrap_or_default(),
+            &words,
         ),
     };
     widgets::dependent(ui, kept_down, |ui| {
@@ -207,7 +209,7 @@ fn lead_radius(
         m,
         diameter.is_some() && leads_on && as_resolved,
         start,
-        LEAD_SIZE.words,
+        &said(&entries::LEAD_RADIUS, op),
     );
     widgets::dependent(ui, leads_on, |ui| {
         d.row(ui, &link::LEAD_RADIUS, "linking.lead_radius", |ui| {
@@ -238,7 +240,7 @@ fn ramp(
     let start = r.feeds.ramp;
     let absent = format!(
         "{}: {} {}",
-        RAMP_FEED.words,
+        said(&entries::RAMP_FEED, op),
         m.feed_number(start),
         m.feed_unit()
     );
@@ -256,7 +258,12 @@ fn ramp(
     // The stepdown is the same whatever the tool, so it is said without
     // one.
     let shown = diameter.is_some() || r.passes.stepdown.is_some();
-    let mut absent = left_out(m, shown, start, op.ramp_stepdown_words());
+    let entry = if slot {
+        &entries::MOST_PER_LEG
+    } else {
+        &entries::RAMP_STEPDOWN
+    };
+    let mut absent = left_out(m, shown, start, &said(entry, op));
     // Adaptive clearing's slot down an area's middle goes by a rule of its
     // own.
     if let Own::Adaptive {
@@ -334,7 +341,12 @@ fn entry(
     op.linking.entry = (entry != first).then_some(entry);
     widgets::dependent(ui, entry == Entry::Helix, |ui| {
         let start = r.linking.helix_diameter;
-        let absent = left_out(m, diameter.is_some(), start, uses.helix.words());
+        let absent = left_out(
+            m,
+            diameter.is_some(),
+            start,
+            &said(&entries::HELIX_DIAMETER, op),
+        );
         d.row(ui, &link::HELIX_DIAMETER, "linking.helix_diameter", |ui| {
             widgets::optional(
                 ui,
@@ -359,8 +371,11 @@ fn leads(
     diameter: Option<f64>,
 ) {
     let uses = r.uses;
-    // A pocket's leads take the tool onto its finishing passes and off.
-    let pocket_leads = uses.finishing && op.passes.finishing.is_some();
+    // A pocket's leads take the tool onto its finishing passes and off: a
+    // pocket's alone, a contour's and a bore's finishing passes having none.
+    let pocket_leads = matches!(op.strategy, StrategySpec::Pocket { .. })
+        && uses.finishing
+        && op.passes.finishing.is_some();
     // A thread comes straight down its hole's centre and up from it: its
     // leads have no vertical arc.
     let threading = matches!(op.strategy, StrategySpec::Thread { .. });
@@ -404,26 +419,24 @@ fn leads(
             } = sizes;
             let vertical = (uses.leads && !threading).then_some((
                 &link::LEAD_VERTICAL,
-                "linking.leads.vertical",
+                &entries::LEAD_VERTICAL,
                 &mut l.vertical,
                 upright,
             ));
-            for (topic, path, v, start) in vertical.into_iter().chain([
+            for (topic, entry, v, start) in vertical.into_iter().chain([
                 (
                     &link::LEAD_STRAIGHT,
-                    "linking.leads.straight",
+                    &entries::LEAD_STRAIGHT,
                     &mut l.straight,
                     straight,
                 ),
-                (
-                    &link::LEAD_ARC,
-                    "linking.leads.radius",
-                    &mut l.radius,
-                    radius,
-                ),
+                (&link::LEAD_ARC, &entries::LEAD_ARC, &mut l.radius, radius),
             ]) {
-                let tenth = left_out(m, diameter.is_some(), start, LEAD_SIZE.words);
-                d.row(ui, topic, path, |ui| {
+                // A rule of the tool's alone, the same whatever the
+                // operation.
+                let rule = entry.rule_words().unwrap_or_default();
+                let tenth = left_out(m, diameter.is_some(), start, rule);
+                d.row(ui, topic, entry.path, |ui| {
                     widgets::optional(ui, v, start, &tenth, |ui, v| {
                         m.length_field(ui, v, 0.05, 1000.0, "");
                     });
