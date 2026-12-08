@@ -285,13 +285,9 @@ fn setup_block(
     widgets::sub_form(ui, ("output-setup", program, setup), |ui| {
         d.row(ui, &topics::WCS, &format!("setup.{k}.wcs"), |ui| {
             let offsets: Vec<_> = (54..=59).collect();
-            widgets::select(
-                ui,
-                ("wcs", program, setup),
-                &mut entry.wcs,
-                &offsets,
-                |w| format!("G{w}"),
-            );
+            widgets::select(ui, ("wcs", program, setup), &mut entry.wcs, &offsets, |w| {
+                format!("G{w}")
+            });
         });
         d.row(ui, &topics::FILE, &format!("setup.{k}.file"), |ui| {
             file_field(ui, (program, setup), entry);
@@ -366,11 +362,7 @@ fn in_lines<'a>(ui: &egui::Ui, operations: &'a [String], room: f32) -> Vec<Vec<&
     let spacing = ui.spacing();
     let font = egui::TextStyle::Body.resolve(ui.style());
     let wide = |text: &str| {
-        let text = ui.ctx().fonts_mut(|f| {
-            f.layout_no_wrap(text.to_string(), font.clone(), egui::Color32::WHITE)
-                .size()
-                .x
-        });
+        let text = widgets::text_width(ui, text, &font);
         spacing.icon_width + spacing.icon_spacing + text + spacing.item_spacing.x
     };
     let mut lines: Vec<Vec<&String>> = vec![Vec::new()];
@@ -465,13 +457,7 @@ fn folder_line(ui: &mut egui::Ui, given: Option<&str>, place: Option<&Path>) {
 /// its end, which names the folder or the operation, the longer by one.
 fn cut_in_the_middle(ui: &egui::Ui, text: &str, room: f32) -> String {
     let font = egui::FontId::monospace(theme::TEXT_SM);
-    let wide = |s: &str| {
-        ui.ctx().fonts_mut(|f| {
-            f.layout_no_wrap(s.to_string(), font.clone(), egui::Color32::WHITE)
-                .size()
-                .x
-        })
-    };
+    let wide = |s: &str| widgets::text_width(ui, s, &font);
     if wide(text) <= room {
         return text.to_string();
     }

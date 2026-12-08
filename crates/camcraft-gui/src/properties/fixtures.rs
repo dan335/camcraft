@@ -13,9 +13,7 @@ use eframe::egui;
 
 use super::operation::heights::height_field;
 use super::{PropAction, ViewPicks, renamed};
-use crate::document::{
-    Document, NEW_ABOVE, NEW_BOX, NEW_CYLINDER, NewFixture, fixture_default,
-};
+use crate::document::{Document, NEW_ABOVE, NEW_BOX, NEW_CYLINDER, NewFixture, fixture_default};
 use crate::help::topics::fixtures as topics;
 use crate::help::{Help, Topic};
 use crate::picking::slots::Slot;
@@ -237,7 +235,9 @@ fn card(
                 }) {
                     asked = Some(Asked::Rename(name.clone(), to));
                 }
-                match &mut f.shape {
+                // A box and a post: their own size, then where they stand and
+                // how high, which a model gives itself.
+                let placed = match &mut f.shape {
                     FixtureShape::Box {
                         size,
                         angle,
@@ -257,24 +257,7 @@ fn card(
                                     .suffix("°"),
                             );
                         });
-                        place_rows(
-                            ui,
-                            &mut d,
-                            m,
-                            (x, y),
-                            &name,
-                            (setup, picks, why_not),
-                            actions,
-                        );
-                        d.row_of(
-                            ui,
-                            &topics::TOP,
-                            "top.ref,top.offset",
-                            &["top.offset"],
-                            |ui| {
-                                height_field(ui, m, &format!("{id:?}-top"), top, false);
-                            },
-                        );
+                        Some((x, y, top))
                     }
                     FixtureShape::Cylinder {
                         diameter,
@@ -285,24 +268,7 @@ fn card(
                         d.row(ui, &topics::DIAMETER, "diameter", |ui| {
                             m.length_field(ui, diameter, 0.1, 10_000.0, "");
                         });
-                        place_rows(
-                            ui,
-                            &mut d,
-                            m,
-                            (x, y),
-                            &name,
-                            (setup, picks, why_not),
-                            actions,
-                        );
-                        d.row_of(
-                            ui,
-                            &topics::TOP,
-                            "top.ref,top.offset",
-                            &["top.offset"],
-                            |ui| {
-                                height_field(ui, m, &format!("{id:?}-top"), top, false);
-                            },
-                        );
+                        Some((x, y, top))
                     }
                     FixtureShape::Model { model } => {
                         // The one it is stays on the list, offered or not,
@@ -314,7 +280,28 @@ fn card(
                         widgets::row(ui, &topics::MODEL, |ui| {
                             widgets::select(ui, id.with("model"), model, &offered, String::clone);
                         });
+                        None
                     }
+                };
+                if let Some((x, y, top)) = placed {
+                    place_rows(
+                        ui,
+                        &mut d,
+                        m,
+                        (x, y),
+                        &name,
+                        (setup, picks, why_not),
+                        actions,
+                    );
+                    d.row_of(
+                        ui,
+                        &topics::TOP,
+                        "top.ref,top.offset",
+                        &["top.offset"],
+                        |ui| {
+                            height_field(ui, m, &format!("{id:?}-top"), top, false);
+                        },
+                    );
                 }
                 d.row(ui, &topics::CLEARANCE, "clearance", |ui| {
                     m.length_field(ui, &mut f.clearance, 0.1, 1_000.0, "");
