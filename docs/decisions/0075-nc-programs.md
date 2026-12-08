@@ -220,8 +220,9 @@ results as they were.
 
 ## Not solved
 
-- **Tool numbers per machine.** Tool numbers stay the job's, one for each
-  tool; a tool table per machine is a design of its own.
+- **Tool numbers per machine.** Tool numbers stayed the job's, one for each
+  tool; a tool table per machine was a design of its own. Solved 2026-12-08
+  (amended below).
 - **A folder that differs between computers.** An NC program's folder is
   relative to the job or absolute; a job shared between computers whose
   folders differ needs one relative to it.
@@ -281,3 +282,37 @@ own on two machines without tool changers) has nothing to sweep again: the
 run keeping every operation took under a second. With the finish trimmed,
 the finish is worked out for each machine and the roughing kept: 60 s
 before, 51 s now.
+
+**Amended 2026-12-08: each machine may number the job's tools.** A tool's
+`number` is the job's, and the one it is posted under on a machine that says
+nothing else of it; a machine's `tool_numbers` give a tool of the job, by
+name, the number that machine's changer keeps it under. One function reads
+them (`Job::tool_number_on`), and everything that writes a tool's number
+into a program asks it: the tool change and length offset, the tool list in
+a program's head, the name of a file for each tool, and the panel's list of
+the files it writes. A run carries each tool's own number, and the numbers
+are put on its operations only as they are posted for a machine, so they are
+in no stage key ([decision 0086](0086-a-run-is-kept-by-what-each-stage-is-made-from.md))
+and nothing is made again for them; the fingerprint takes each tool under
+its machine's number, so a change puts only that machine's NC programs out
+of date, and a job whose machines give none is fingerprinted as before. The
+numbers are the job's, not the machine library's: a machine that follows the
+library keeps them.
+
+*Which numbers may clash.* On each machine an NC program posts for, two
+tools its NC programs write may not come to one number as it numbers them. A
+machine's table may not name a tool the job lacks, nor give a number 0. The
+job-wide check, two used tools sharing a number of the job's own, stays,
+across every setup, unless the job has NC programs and every machine they
+post for numbers the two apart. Considered: dropping it for the per-machine
+check alone, which is exact for what is posted, but would let a job with no
+table pass where it failed before (two setups on two machines, or a setup no
+NC program writes, sharing a number), when a job with no table was to be
+checked as it was; and keeping it whole, which would refuse a job whose every
+machine keeps its two tools apart, so the table could not do what it is for.
+The rule chosen is the simplest that does neither: with no table nothing
+parts two tools, and the check is as it was; a pair is let through only where
+no program could post them under one number. It may refuse a pair one
+machine leaves alike though that machine posts only one of them; the
+per-machine check would pass it, and renumbering the job's own is the way
+out.

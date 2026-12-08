@@ -322,7 +322,7 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   them, it is greyed, with the reason under the pointer, and, where there is
   something to write (it is not up to date), said under it too (a setup not
   generated for its machine, or out of date; a job not saved, whose folder is
-  found from it). Under that three cards:
+  found from it). Under that four cards:
   - *Machine*: the *Machine*, whose spindle nose holds a tool without a
     holder of its own and whose post its programs are written with
     ([decision 0081](decisions/0081-the-post-is-the-machines.md)); its list
@@ -339,6 +339,17 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     the library, **Open machine library**, where a machine is made: chosen
     here afterwards, the job follows it
     ([decision 0077](decisions/0077-jobs-follow-their-libraries.md)).
+  - *Tool numbers*, where the machine is the job's: each tool the NC program
+    writes, by name, with the number it is posted under on this machine, for
+    a machine whose changer keeps a cutter under another number than the
+    job's. Typed, the machine gives the tool that number (its label amber,
+    with a ↺ to take it back), in every NC program on the machine; left empty,
+    the job's own number shows greyed in the field and is the one posted.
+    Something other than a whole number from 1 is kept in the field, said
+    so, and not taken. Each change is one edit to undo, *tool numbers of
+    machine router*. The numbers are the job's: the machine following the
+    machine library keeps them, and saving drops a number for a tool the job
+    no longer uses ([jobs.md](jobs.md#tool-numbers-on-each-machine)).
   - *Files*: the *Folder*, beside the job file unless **Choose…** puts it
     elsewhere, shown cut in the middle where it is long, whole on hover, with
     **Beside the job** to put it back; its *Programs*, one for each setup
