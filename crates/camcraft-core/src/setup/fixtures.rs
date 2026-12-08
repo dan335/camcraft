@@ -215,7 +215,8 @@ fn pieces(mesh: &TriMesh) -> Vec<Vec<DVec3>> {
 /// given as the root: at worst a piece drawn as two, the outlines being a
 /// drawing.
 fn root(parent: &mut [usize], mut i: usize) -> usize {
-    for _ in 0..=i {
+    let most = i;
+    for _ in 0..=most {
         let Some(&up) = parent.get(i) else {
             return i;
         };
