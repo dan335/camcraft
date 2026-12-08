@@ -271,7 +271,8 @@ pub struct Prepared {
     pub frame: Frame,
     /// The setup's fixtures, each where it stands in this frame, in the
     /// setup's order: apart from the part, which is as it would be without
-    /// them. Nothing a run makes reads them yet (decision 0080).
+    /// them. A run keeps every move clear of them
+    /// ([`Fixtures`](crate::fixtures::Fixtures), decision 0080).
     pub fixtures: Vec<PlacedFixture>,
     /// The part's shadow, once cast ([`Prepared::shadow`]).
     shadow: OnceLock<Shadow>,

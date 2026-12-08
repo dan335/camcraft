@@ -249,8 +249,6 @@ pub fn finished_waterline(
         .map(|angle| (angle, 0.5 * seat.tool().max_radius()));
     let both_ways = params.direction == CutDirection::BothWays;
     let runs = |passes: Vec<(usize, Run)>| passes.into_iter().map(|(_, run)| run).collect();
-    // One level's passes, off the walls and then at them: those at the
-    // walls at the finishing feed, and each twice, where asked.
     // One level's passes. With finishing passes, each wall's are cut
     // together, the nearest wall's first: those off it, the outermost first,
     // then the one at it at the finishing feed, and twice where asked; so the
