@@ -297,7 +297,11 @@ impl Cutter {
                 if d.is_nan() || d > t.radius {
                     return None;
                 }
-                if d <= t.tip {
+                // A point's apex is no flat: it is where the flank meets the
+                // axis, its normal the flank's. Taken as straight down, a
+                // point going straight down read its chip as the whole feed
+                // there, where each lip takes `fz · sin α`.
+                if d <= t.tip && t.tip > 0.0 {
                     return Some((0.0, down));
                 }
                 let n = glam::DVec2::new(t.rise, -1.0) / (1.0 + t.rise * t.rise).sqrt();

@@ -2275,9 +2275,9 @@ fn a_plunge_asks_its_whole_end() {
 /// mm a revolution: as a drill 6.5 mm across, `kc · f · 6.5² / 8000`, with
 /// `kc` read at the chip the reading gives the end, and not the (12.7 /
 /// 6.5)², 3.8, times as much its whole end would ask. By hand, at each lip's
-/// `f / 2 · sin 45°`, 0.0354 mm, `kc` = 3 445 N/mm² and the torque 1.82 N·m;
-/// the reading takes the chip at the largest `f · n` over what cuts, nearer
-/// `f / 2`, so `kc` and the torque come out some 8% under that.
+/// `f / 2 · sin 45°`, 0.0354 mm, `kc` = 3 445 N/mm² and the torque 1.82 N·m,
+/// as the reading takes it: the largest `f · n` over what cuts, the flank's
+/// ([`a_points_plunge_takes_its_chip_along_the_flank`]).
 #[test]
 fn a_spotting_asks_what_a_drill_its_width_asks() {
     use crate::cutter::tool::Cone;
@@ -2316,10 +2316,73 @@ fn a_spotting_asks_what_a_drill_its_width_asks() {
     let by_hand = law.kc(f / 2.0 * 45.0_f64.to_radians().sin()) * f * 6.5 * 6.5 / 8000.0;
     assert!((by_hand - 1.82).abs() < 0.01, "{by_hand}");
     assert!(
-        (most / by_hand - 1.0).abs() < 0.1,
+        (most / by_hand - 1.0).abs() < 0.02,
         "{most} against {by_hand}"
     );
     assert_eq!(asked.most_bend, None);
+}
+
+/// A point going straight down takes, at each lip, the feed along the normal
+/// of its flank: `fz · sin κ`, κ half the point's angle, 0.857 `fz` for a
+/// 118° drill and 0.707 `fz` for a 90° spot drill, as a tool maker's
+/// drilling figures take it. Its apex is a point of the flank, not a flat of
+/// its own: on the axis it reads as the flank does, wherever the axis falls
+/// among the cells. An 8 mm drill sunk 5 mm, its whole point in, and a 12.7
+/// mm spot drill sunk 3.25 mm, each at 100 mm/min and 1000 rev/min on two
+/// lips into mild steel, ask what their end in the cut asks at that chip.
+#[test]
+fn a_points_plunge_takes_its_chip_along_the_flank() {
+    use crate::cutter::tool::Cone;
+    use crate::job::ToolSpec;
+    let law = power::Law::of(Some(Material::of(MaterialKind::Steel))).unwrap();
+    let fz = 100.0 / (1000.0 * 2.0);
+    for (what, diameter, point, sunk) in [
+        ("a 118° drill", 8.0, 118.0_f64, 5.0),
+        ("a 90° spot drill", 12.7, 90.0, 3.25),
+    ] {
+        let kappa = (point / 2.0).to_radians();
+        let tool: Cutter = Cone::new(diameter / 2.0, 0.0, kappa).unwrap().into();
+        // Its axis on a cell's centre, and between cells.
+        for at in [dvec2(0.0, 0.0), dvec2(0.013, 0.021)] {
+            let s = stock(0.05, |_| 0.0);
+            let read = sample(tool, &s, at.extend(-1.0), dvec3(0.0, 0.0, -1.0)).unwrap();
+            assert!(
+                (read.lead - kappa.sin()).abs() < 1e-9,
+                "{what} at {at}: read {} against sin κ {}",
+                read.lead,
+                kappa.sin()
+            );
+            let mut path = Toolpath::new();
+            path.rapid_to(at.extend(1.0)).unwrap();
+            path.feed_to(at.extend(-sunk), MoveRole::Plunge, 100.0)
+                .unwrap();
+            let (met, _) = swept_by(tool, s, &path, 1);
+            let beam = power::Beam::of(&ToolSpec {
+                diameter,
+                ..ToolSpec::default()
+            });
+            let asked = power::Power::of(&path, &met, 1000, None, (law, beam)).unwrap();
+            let end = met.end_in_cut(f64::from(met.met(1).depth));
+            let by_hand = power::plunge_power(end, 100.0, law.kc(fz * kappa.sin()));
+            let most = asked.most.unwrap().value;
+            // The chip is kept to a 255th of `fz`, and `kc` goes as its
+            // −0.23rd power: a tenth of a percent.
+            assert!(
+                (most / by_hand - 1.0).abs() < 1e-3,
+                "{what} at {at}: {most} kW against {by_hand} kW"
+            );
+        }
+    }
+    // A ball's bottom and a bull nose's flat are level: going straight down
+    // they take the whole feed there, the largest chip either takes.
+    let bull: Cutter = crate::cutter::tool::Bullnose::new(R, 1.0).unwrap().into();
+    for (what, tool) in [("a ball", ball()), ("a bull nose", bull)] {
+        for at in [dvec2(0.0, 0.0), dvec2(0.013, 0.021)] {
+            let s = stock(0.05, |_| 0.0);
+            let read = sample(tool, &s, at.extend(-1.0), dvec3(0.0, 0.0, -1.0)).unwrap();
+            assert!(read.lead > 0.9999, "{what} at {at}: read {}", read.lead);
+        }
+    }
 }
 
 /// The first mill's maker's heaviest roughing of mild steel with a 1/4 in
