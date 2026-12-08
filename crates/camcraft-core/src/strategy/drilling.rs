@@ -362,26 +362,20 @@ pub fn drill_hole(
         Pecks::BreakChip(p) => (Some(p), None),
         Pecks::Out(p, back) => (Some(p), Some(back)),
     };
-    if let Some(p) = step {
-        check("peck", p)?;
-    }
-    // As many pecks as the hole needs, and no more than so many.
-    let count = step.map_or(1.0, |p| (h.depth() / p).ceil());
-    if count.is_nan() || count > f64::from(MOST_PECKS) {
-        return Err(StrategyError::BadParameter {
-            name: "peck",
-            value: step.unwrap_or(f64::NAN),
-        });
-    }
+    let count = match step {
+        Some(p) => pecks_down(h.depth(), p)?,
+        None => 1,
+    };
     path.link_to(dvec3(x, y, r), params.feed, hole_facts(i))?;
-    let mut depth = h.top;
-    for _ in 0..MOST_PECKS {
-        depth = match step {
-            Some(p) => (depth - p).max(h.bottom),
-            None => h.bottom,
+    // Each peck's depth from its number, so nothing drifts: the `k`-th a
+    // whole `k` pecks down, the last to the bottom.
+    for k in 1..=count {
+        let depth = match step {
+            Some(p) if k < count => h.top - f64::from(k) * p,
+            _ => h.bottom,
         };
         path.feed_to(dvec3(x, y, depth), MoveRole::Plunge, params.feed)?;
-        if depth <= h.bottom {
+        if k == count {
             path.feed_to(dvec3(x, y, r), MoveRole::Retract, params.retract_feed)?;
             break;
         }
@@ -408,6 +402,39 @@ pub fn drill_hole(
         }
     }
     Ok(())
+}
+
+/// How far short of a whole peck the last may come and be no peck of its
+/// own, in millimetres: a nanometre, the drift of dividing a depth by a peck
+/// that divides it but is not exact in binary (0.6 into 6).
+const SLIVER: f64 = 1e-9;
+
+/// How many pecks `peck` deep, more than nothing, a hole `depth` deep
+/// takes: a whole peck each but the last, which goes to the bottom, a
+/// remainder under [`SLIVER`] folded into the peck before it. No more than
+/// [`MOST_PECKS`].
+fn pecks_down(depth: f64, peck: f64) -> Result<u32, StrategyError> {
+    check("peck", peck)?;
+    let refused = StrategyError::BadParameter {
+        name: "peck",
+        value: peck,
+    };
+    let whole = (depth / peck).ceil();
+    if whole.is_nan() {
+        return Err(refused);
+    }
+    // At least one; past the most, as many as a `u32` holds, refused below.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let count = whole.max(1.0) as u32;
+    let count = if count > 1 && depth - f64::from(count - 1) * peck <= SLIVER {
+        count - 1
+    } else {
+        count
+    };
+    if count > MOST_PECKS {
+        return Err(refused);
+    }
+    Ok(count)
 }
 
 /// The height at which a point `angle` degrees across, its tip at the

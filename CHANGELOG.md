@@ -6,6 +6,14 @@ the same notes at more length.
 
 ## Unreleased
 
+- **Fixed: a hole could be pecked once more than it needed.** Where the
+  peck divides the hole's depth but is not exact in binary, a hole 6 mm deep
+  at 0.6 mm pecks say, the drilling made an eleventh peck of next to
+  nothing (10⁻¹⁵ mm), and with `peck` alone it backed out and fed the
+  whole hole back down in the air to make it. It makes ten now. A
+  hole of the most pecks allowed, 10,000, could stop short of its bottom; it
+  is drilled to it.
+
 ## 0.19.0 — 2026-12-07
 
 Speeds and feeds in a metal are worked out from the metal, the tool and the
