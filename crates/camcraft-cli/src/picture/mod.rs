@@ -14,6 +14,7 @@
 //! ([`camcraft_sim::stock::classify`], with the part's lookup the verdict
 //! counts by): left over above the part, below it, or cut as it should be.
 
+pub mod command;
 mod font;
 pub mod raster;
 #[cfg(test)]
