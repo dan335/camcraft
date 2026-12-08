@@ -22,7 +22,7 @@ use camcraft_core::load::{
     AGAINST, Chips, Place, Slots, State, TearOut, Unknown, slot_depth, slots,
 };
 use camcraft_core::path::motion::{Planned, plan};
-use camcraft_core::run::OperationResult;
+use camcraft_core::run::{OperationResult, StrategyDetail};
 use camcraft_core::setup::frame::Frame;
 use camcraft_sim::stock::PackedStock;
 use glam::{DVec2, DVec3};
@@ -88,6 +88,20 @@ impl Stock {
     }
 }
 
+/// How long `op` stands still in all, in seconds, where no move holds it: a
+/// drilling's pause at the bottom of each hole it drills, as its program
+/// pauses there, in a cycle or after the move that reaches it.
+pub(crate) fn paused(op: &OperationResult) -> f64 {
+    match &op.detail {
+        StrategyDetail::Drill(r) => r.dwell.filter(|&s| s > 0.0).map_or(0.0, |s| {
+            #[allow(clippy::cast_precision_loss)]
+            let holes = camcraft_post::op::hole_bottoms(&op.path).len() as f64;
+            s * holes
+        }),
+        _ => 0.0,
+    }
+}
+
 /// What is worked out of an operation once it is made, once in a run, for
 /// its lines in the run's report and for the checks alike: its path as its
 /// machine makes it, where the job says how the machine moves; its chips, at
@@ -122,7 +136,7 @@ impl Worked {
     pub fn of(op: &OperationResult, i: usize, motion: Option<&Motion>, stock: &Stock) -> Self {
         let planned = motion
             .filter(|_| op.made.has_paths())
-            .map(|m| plan(&op.path, m));
+            .map(|m| plan(&op.path, m).paused(paused(op)));
         let tool = stock.tools.get(i).copied().flatten();
         let met = op.engagement.as_deref();
         let chips = met.map(|met| {

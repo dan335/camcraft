@@ -103,7 +103,7 @@ was given it. No other path of the computer it ran on is in it.
 | `entries` | How it goes down: `helix`, `ramp` and `straight`, each run of ramps and plunges; where the run read what its tool met, only those that meet material. |
 | `lowest_z_mm` | The lowest its tool's tip goes. |
 | `clearance_z_mm` | Where it arrives and leaves. |
-| `time` | `asked_s`: at the feeds the program asks for, each rapid at the most the machine's axes go where the job says how its machine moves, else at 5000 mm/min. `machine_s`: on the machine, getting going and slowing down, from where its path starts ([decision 0053](decisions/0053-how-a-machine-moves.md)); `null` where the job does not say how the machine moves. |
+| `time` | `asked_s`: at the feeds the program asks for, each rapid at the most the machine's axes go where the job says how its machine moves, else at 5000 mm/min. `machine_s`: on the machine, getting going and slowing down, from where its path starts ([decision 0053](decisions/0053-how-a-machine-moves.md)); `null` where the job does not say how the machine moves. Both count a drilling's pause at the bottom of each hole. |
 | `removed_mm3` | How much material it removed. |
 | `rapid_contacts`, `deepest_rapid_contact_mm` | Rapid moves through material (CC106), and the deepest. |
 | `steep_cut_descents`, `deepest_cut_descent_mm` | Descents at cutting feed steeper than a plunge, and the deepest. |
