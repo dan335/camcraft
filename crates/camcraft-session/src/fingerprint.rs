@@ -210,8 +210,7 @@ pub fn fingerprint_with(
         .into_iter()
         .filter_map(|e| Some((e, job.setups.get(e)?)))
         .map(|(e, earlier)| {
-            let (tools, stocks, models) =
-                what_it_uses(job, (e, earlier), None, job_dir, contents)?;
+            let (tools, stocks, models) = what_it_uses(job, (e, earlier), None, job_dir, contents)?;
             let machine = crate::start_machine(job, e, Some(&output.machine));
             Ok(Earlier {
                 machine: named_machine(job, machine),

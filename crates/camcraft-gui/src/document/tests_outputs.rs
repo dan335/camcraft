@@ -210,10 +210,7 @@ fn a_machines_tool_numbers_name_files_and_are_undone() {
     doc.checkpoint();
     let machine = doc.job.outputs[0].machine.clone();
     numbers(&mut doc).insert("finish-6-ball".into(), 12);
-    assert_eq!(
-        doc.output_files("masso"),
-        ["top-01-T1.nc", "top-02-T12.nc"]
-    );
+    assert_eq!(doc.output_files("masso"), ["top-01-T1.nc", "top-02-T12.nc"]);
     doc.checkpoint();
     assert_eq!(
         doc.undo_name().as_deref(),
@@ -222,7 +219,11 @@ fn a_machines_tool_numbers_name_files_and_are_undone() {
     doc.selection = Selection::Job;
     doc.undo();
     assert!(numbers(&mut doc).is_empty(), "undone");
-    assert_eq!(doc.selection, Selection::Output("masso".into()), "and shown");
+    assert_eq!(
+        doc.selection,
+        Selection::Output("masso".into()),
+        "and shown"
+    );
     doc.redo();
 
     doc.job.tools.get_mut("finish-6-ball").unwrap().number = 1;
@@ -240,7 +241,10 @@ fn a_machines_tool_numbers_name_files_and_are_undone() {
     doc.job.setups[0].operations.pop();
     doc.save_to(&dir.join("job.camcraft")).unwrap();
     let saved = camcraft_session::read_job(&dir.join("job.camcraft")).unwrap();
-    assert!(saved.machines[&machine].tool_numbers.is_empty(), "the finish is gone");
+    assert!(
+        saved.machines[&machine].tool_numbers.is_empty(),
+        "the finish is gone"
+    );
     saved.validate().unwrap();
     let _ = std::fs::remove_dir_all(&dir);
 }

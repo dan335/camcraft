@@ -271,7 +271,8 @@ fn what_is_written_decides_the_fingerprint() {
 fn a_machines_tool_numbers_move_only_its_own_programs() {
     let dir = scratch("tool-numbers");
     let mut job = job_in(&dir);
-    job.machines.insert("mill".into(), job.machines["router"].clone());
+    job.machines
+        .insert("mill".into(), job.machines["router"].clone());
     let mut second = job.outputs[0].clone();
     second.name = "mill".into();
     second.folder = Some("mill".into());
