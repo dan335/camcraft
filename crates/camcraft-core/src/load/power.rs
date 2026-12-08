@@ -191,7 +191,7 @@ impl Beam {
             fluted: tool.flute_length().max(shoulder).min(stickout),
             core: FLUTED_CORE * tool.diameter,
             shank: tool.shank_diameter(),
-            material: tool.material.unwrap_or(ToolMaterial::Carbide),
+            material: ToolMaterial::taken(tool.material),
             material_assumed: tool.material.is_none(),
         }
     }

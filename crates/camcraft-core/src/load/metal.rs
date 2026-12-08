@@ -198,7 +198,7 @@ impl Metal {
     /// The figures for `kind` of `grade`, a steel that does not say being
     /// taken as mild: none where `kind` is no metal, or `grade` is not of it.
     pub fn of(kind: MaterialKind, grade: Option<Grade>) -> Option<&'static Metal> {
-        let grade = grade.or_else(|| kind.unsaid_grade());
+        let grade = kind.grade_taken(grade);
         METALS.iter().find(|m| m.kind == kind && m.grade == grade)
     }
 

@@ -301,6 +301,13 @@ impl ToolMaterial {
             ToolMaterial::Hss => "HSS",
         }
     }
+
+    /// What a tool that says it is made of `given` is taken to be made of:
+    /// that, or carbide where it does not say, as most bits and end mills
+    /// are.
+    pub fn taken(given: Option<Self>) -> Self {
+        given.unwrap_or(ToolMaterial::Carbide)
+    }
 }
 
 /// What a cutter's edges are coated with: uncoated, or one of the common
