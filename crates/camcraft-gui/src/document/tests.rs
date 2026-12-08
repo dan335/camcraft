@@ -1139,7 +1139,7 @@ fn a_material_changed_reads_the_run_again_keeping_every_path() {
     };
     assert_eq!(window(&doc).kind, MaterialKind::Hardwood);
     assert!(
-        rubbing(&doc).contains("in hardwood, assumed"),
+        rubbing(&doc).contains("in hardwood, taken"),
         "{}",
         rubbing(&doc)
     );
