@@ -1118,6 +1118,7 @@ fn strategy_paths(
             warnings,
         ),
         Own::Spiral3d { order, .. } => spiral_3d_paths(work, order, limit, warnings),
+        Own::GrainFinish { split, .. } => grain_paths(work, split, limit, warnings),
         _ => operation_paths(work, target, stock, warnings),
     }
 }
@@ -1137,7 +1138,6 @@ fn operation_paths(
         StrategySpec::Scallop {
             direction, order, ..
         } => scallop_paths(work, (direction, order), limit, warnings),
-        StrategySpec::GrainFinish { split, .. } => grain_paths(work, split, limit, warnings),
         StrategySpec::Contour {
             direction, order, ..
         } => contour_paths(work, (direction, order), limit, warnings),

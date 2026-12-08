@@ -273,18 +273,19 @@ pub(super) fn grain_paths(
     let area = finish_area(work, limit, false)?
         .intersection(&past)
         .map_err(in_op(op))?;
-    let (_, bottom) = op.levels_3d(work.heights);
+    let r = work.resolved;
+    let (_, bottom) = r.heights.levels_3d(work.heights);
     let params = GrainFinishParams {
         watch: work.watch.part(0.0, 1.0),
-        stepover: op.passes.stepover,
+        stepover: r.passes.stepover,
         tolerance: job.tolerance,
-        feed: op.passes.feed,
-        max_cut_step: op.max_cut_step(),
+        feed: r.feeds.feed,
+        max_cut_step: r.passes.max_cut_step,
         split: split.to_radians(),
         grain,
         // Round an inside wall the wall is outside the tool, as a 3D
         // spiral's.
-        anticlockwise: work.kept_on_right(),
+        anticlockwise: r.kept_on_right,
         bottom,
         ..Default::default()
     };
