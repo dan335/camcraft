@@ -403,6 +403,61 @@ fn a_long_stickout_is_cut_back_by_the_bend() {
     assert!(close(figures(&short).3, 1.92, 1e-9));
 }
 
+/// A preset's comment says what set each figure. A 3 mm carbide tool in
+/// mild steel: the sources' least at 3 mm, the builder's 0.005 mm, is under
+/// the 0.007 an edge cuts, so the chip is the thinnest, and said so. A 6 mm
+/// tool whose flutes, 4 mm, are shorter than mild steel's slot, 6 mm, 40 mm
+/// out of its holder: its depth starts at its flutes and is cut back from
+/// there by the bend. A chamfer mill, which takes no depth, has no ramp.
+#[test]
+fn a_comment_says_what_set_each_figure() {
+    let small = work_out(&end_mill(3.0, 4), steel(), None).unwrap();
+    assert_eq!(small.chip_by, FeedBy::Thinnest);
+    assert!(close(small.chip, metal::THINNEST, 1e-12));
+    assert!(
+        small.preset.comment.contains(
+            "Chip 0.007 mm, the thinnest at which its edges cut, the sources giving less at 3 \
+             mm, at 0.3 mm wide"
+        ),
+        "{}",
+        small.preset.comment
+    );
+    let six = work_out(&end_mill(6.0, 4), steel(), None).unwrap();
+    assert_eq!(six.chip_by, FeedBy::Sources);
+    assert!(
+        six.preset
+            .comment
+            .contains("Chip 0.015 mm, the least the sources give at 6 mm, at 0.6 mm wide"),
+        "{}",
+        six.preset.comment
+    );
+    let short = ToolSpec {
+        flute_length: Some(4.0),
+        stickout: Some(40.0),
+        ..end_mill(6.0, 4)
+    };
+    let w = work_out(&short, steel(), None).unwrap();
+    assert_eq!(w.depth_wanted, Some(4.0));
+    assert_eq!(w.depth_by, Some(DepthBy::Bend(0.025)));
+    assert!(
+        w.preset.comment.contains("cut back from 4 mm so it bends the tool"),
+        "{}",
+        w.preset.comment
+    );
+    let chamfer = ToolSpec {
+        kind: ToolKind::Cone,
+        angle: Some(90.0),
+        ..end_mill(12.0, 4)
+    };
+    let c = work_out(&chamfer, steel(), None).unwrap();
+    assert_eq!(c.preset.ramp_angle, None);
+    assert!(
+        c.preset.comment.ends_with("; no depth or width."),
+        "{}",
+        c.preset.comment
+    );
+}
+
 /// A tool that says neither what it is made of nor its flutes is taken as
 /// carbide with one flute, its feed no more than its chip whatever it has,
 /// and the preset says both; an HSS tool takes HSS's speed; a chamfer mill

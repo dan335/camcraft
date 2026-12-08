@@ -136,7 +136,7 @@ pub enum DepthBy {
     Bend(f64),
 }
 
-/// What set a worked-out drill's feed a revolution.
+/// What set a worked-out tool's chip, or a drill's feed a revolution.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum FeedBy {
     /// The sources: the least they give at its diameter.
@@ -231,8 +231,12 @@ pub struct WorkedOut {
     pub held: Held,
     /// The chip a tooth is to take, in millimetres.
     pub chip: f64,
+    /// What set it: the sources, or, where they give less, an edge's
+    /// thinnest chip; for a drill, what set its feed a revolution.
+    pub chip_by: FeedBy,
     /// How deep a full-width cut was to go before anything cut it back, in
-    /// millimetres; none for a chamfer mill.
+    /// millimetres: the metal's slot, or the flutes where they are shorter;
+    /// none for a chamfer mill.
     pub depth_wanted: Option<f64>,
     /// What set the depth; none for a chamfer mill.
     pub depth_by: Option<DepthBy>,
@@ -309,11 +313,12 @@ pub fn work_out(
     let (wanted_rpm, held, rpm) = turning(d, band, m);
     let n = f64::from(rpm);
 
-    // Chip: the least the sources give, thinned for the width.
-    let chip = wants
-        .least(d)
-        .unwrap_or(metal::THINNEST)
-        .max(metal::THINNEST);
+    // Chip: the least the sources give, no thinner than an edge cuts,
+    // thinned for the width.
+    let (chip, chip_by) = match wants.least(d) {
+        Some(least) if least >= metal::THINNEST => (least, FeedBy::Sources),
+        _ => (metal::THINNEST, FeedBy::Thinnest),
+    };
     let chamfer = tool.kind == ToolKind::Cone;
     let width = SIDE_SHARE * d;
     let thinning = if chamfer { 1.0 } else { thinned(width, d) };
@@ -333,6 +338,7 @@ pub fn work_out(
         } else {
             (slot, DepthBy::Slot)
         };
+        let started = depth;
         // A full-width cut a millimetre deep at this feed: what it asks,
         // and how far it bends the tool; both go as the depth.
         let law = Law {
@@ -359,7 +365,7 @@ pub fn work_out(
         (
             Some(down_to(depth, 0.01)),
             Some(down_to(width, 0.01)),
-            Some(slot),
+            Some(started),
             Some(by),
         )
     };
@@ -375,7 +381,8 @@ pub fn work_out(
             feed: Some(feed),
             plunge_feed: Some(whole(feed / 3.0)),
             ramp_feed: (!chamfer).then(|| whole(feed * thinning)),
-            ramp_angle: Some(metal.ramp),
+            // A chamfer mill takes no depth, and so no ramp down to one.
+            ramp_angle: (!chamfer).then_some(metal.ramp),
             stepdown,
             stepover,
             stock_to_leave: None,
@@ -389,6 +396,7 @@ pub fn work_out(
         wanted_rpm,
         held,
         chip,
+        chip_by,
         depth_wanted,
         depth_by,
         spindle,
@@ -508,6 +516,7 @@ fn work_out_drill(
         wanted_rpm,
         held,
         chip: drill_chip(per_rev, point),
+        chip_by: by,
         depth_wanted: None,
         depth_by: None,
         spindle,
@@ -583,20 +592,25 @@ impl WorkedOut {
         let rpm = self.preset.rpm.unwrap_or(0);
         let feed = self.preset.feed.unwrap_or(0.0);
         let fz = feed / (f64::from(rpm.max(1)) * f64::from(self.flutes));
+        let from = if self.chip_by == FeedBy::Thinnest {
+            format!(
+                "the thinnest at which its edges cut, the sources giving less at {}",
+                mm(d)
+            )
+        } else {
+            format!("the least the sources give at {}", mm(d))
+        };
         match self.preset.stepover {
             Some(width) => out.push(format!(
-                "Chip {}, the least the sources give at {}, at {} wide, a tenth of the tool: \
-                 {} a tooth.",
+                "Chip {}, {from}, at {} wide, a tenth of the tool: {} a tooth.",
                 mm(self.chip),
-                mm(d),
                 mm(width),
                 mm(fz)
             )),
             None => out.push(format!(
-                "A chamfer mill: its speed at its full diameter, its chip {} a tooth, the least \
-                 the sources give at {}; no depth or width.",
-                mm(fz),
-                mm(d)
+                "A chamfer mill: its speed at its full diameter, its chip {} a tooth, {from}; no \
+                 depth or width.",
+                mm(fz)
             )),
         }
         if let (Some(depth), Some(wanted), Some(by)) =
