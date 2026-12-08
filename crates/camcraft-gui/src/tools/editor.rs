@@ -721,6 +721,7 @@ fn preset_card(
                         preset_fields(ui, &mut d, p, (diameter, flutes, rpm, drill), m, &mine);
                     });
                     d.apply(p);
+                    no_grade_unless_steel(p, before.material);
                     // Changed, it is no longer what camcraft worked out.
                     if p.worked_out && !p.same_values(&before) {
                         p.worked_out = false;
@@ -732,6 +733,15 @@ fn preset_card(
                 },
             );
         });
+    }
+}
+
+/// A preset whose material was `was` and is now no steel, chosen or reset,
+/// lets go of the grade it had: a grade is a steel's. Left alone otherwise,
+/// so drawing a preset never changes it.
+fn no_grade_unless_steel(p: &mut Preset, was: Option<MaterialKind>) {
+    if p.material != was && p.material != Some(MaterialKind::Steel) {
+        p.grade = None;
     }
 }
 
@@ -829,10 +839,9 @@ fn preset_fields(
             k.map_or("any material", MaterialKind::name)
         });
     });
-    // A grade is a steel's.
-    if p.material != Some(MaterialKind::Steel) {
-        p.grade = None;
-    } else {
+    // A grade is a steel's: asked only of one for a steel, and let go where
+    // the material is no longer one ([`preset_card`]).
+    if p.material == Some(MaterialKind::Steel) {
         row(ui, d, &lib::PRESET_GRADE, errors, "presets.grade", |ui| {
             let choices: Vec<Option<Grade>> =
                 std::iter::once(None).chain(Grade::ALL.map(Some)).collect();
