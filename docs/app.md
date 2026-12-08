@@ -1265,8 +1265,9 @@ the tool does under the playhead with the path coloured by each measure
 (`cut_analysis`). `docs/images/playback.png`, the
 README's picture, is its `lego_half_roughed.png`.
 
-The harness draws with a software renderer where there is one, as Windows has,
-so that pictures come out the same on any machine. That is slow: on a busy
-machine a frame of the lego brick's material does not finish in the ten
-seconds it is given, and the picture is skipped. `WGPU_BACKEND=vulkan` leaves
-it only the graphics card.
+The harness draws on the computer's graphics card, as the app's window does,
+and in software only where it has none: the pictures are for looking at, not
+for comparing pixel for pixel. In software a frame of a full sheet, or of
+anything while a heavy build runs, can take longer than the ten seconds the
+harness waits for it, and that picture is skipped, said so in the test's
+output; where nothing can draw at all, every picture is.
