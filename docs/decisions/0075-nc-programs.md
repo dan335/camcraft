@@ -258,8 +258,9 @@ and reads it anew: where the second machine holds the tool otherwise, what
 the rest of the tool meets is swept again along the kept path through the
 material before it (`held_anew`). After that operation, each whose passes
 work from the part alone has them linked again (`Plan::Relink`), and the rest
-are worked out for it (`plans_sharing`; the app's passes kept for each
-machine are found from either where the machine cannot change them). A
+are worked out for it (the session's store, decision 0086, which the app and
+the command line share; the passes kept for each machine are found from
+either where the machine cannot change them). A
 machine edited is followed the same way: a run made before is out of date,
 and made again keeps what the machine cannot change. The app makes one
 machine's run of a setup at a time where they share, the machine shown

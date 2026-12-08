@@ -585,10 +585,12 @@ is reasoned from the code and wants a test or a measurement first.
     comparisons are gone. Stage 3: an adaptive clearing's passes are kept
     by what its setup starts from, as a fresh run makes them; a run is
     linked again when its material's grid changes (a narrower tool added).
-    Not yet: stage 2 (the plans and the
-    pass cache in a session store the command line shares), stage 4 (the
-    read-off called alone), stage 5 (narrower keys, a feed change keeping
-    the passes).
+    Stage 2: the plans and the pass cache are in a session store
+    (`camcraft_session::store`) the app holds for each setup and the command
+    line for each time it is run. Stage 4: the read-off is a function of its
+    own, called alone on the last run where only the material, the machine's
+    motion or spindle, or the post changed. Not yet: stage 5 (narrower keys,
+    a feed change keeping the passes).
 13. **A machine.** Nothing knows travel, feed or spindle limits, the tool
     changer or the table; the rapid rate is a constant in the app; fixtures
     have nowhere to live. Change: one machine a setup, read by the checks, the
