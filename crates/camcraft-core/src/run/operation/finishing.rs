@@ -481,17 +481,17 @@ pub(super) fn ramp_paths(
         .max(job.tolerance);
     let mut reach = work.round_fixtures(work.reach(fine)?)?;
     let area = finish_area(work, limit, false)?;
-    let (top, bottom) = op.levels_3d(work.heights);
+    let (top, bottom) = work.resolved.heights.levels_3d(work.heights);
     let (slope_from, slope_to) = work.slopes();
     let params = RampParams {
         watch: work.watch.clone(),
         // Checked with the job: it always has one.
-        stepdown: op.stepdown().unwrap_or(f64::NAN),
+        stepdown: work.resolved.passes.stepdown.unwrap_or(f64::NAN),
         top,
         bottom,
         flats: work.flat_levels(Flats::all_if(flat_areas)),
         tolerance: job.tolerance,
-        feed: op.passes.feed,
+        feed: work.resolved.feeds.feed,
         direction,
         climb_right: work.clockwise(),
         slope_from,
@@ -499,7 +499,7 @@ pub(super) fn ramp_paths(
         // The linking's ramp angle: the steepest the tool
         // goes down a wall, where a stepdown each time round would be
         // steeper.
-        ramp: op.linking.ramp_angle.to_radians(),
+        ramp: work.resolved.linking.ramp_angle.to_radians(),
     };
     let (path, report) = ramp(&mut reach, &work.seat()?, &area, &params).map_err(in_op(op))?;
     if report.passes == 0 {

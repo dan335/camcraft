@@ -1147,6 +1147,10 @@ fn strategy_paths(
         Own::Scallop { direction, order } => {
             scallop_paths(work, (direction, order), limit, warnings)
         }
+        Own::Ramp {
+            direction,
+            flat_areas,
+        } => ramp_paths(work, (direction, flat_areas), limit, warnings),
         _ => operation_paths(work, target, stock, warnings),
     }
 }
@@ -1162,11 +1166,6 @@ fn operation_paths(
     let op = work.op;
     let (limit, curves) = (target.limit(), target.curves());
     match op.strategy {
-        StrategySpec::Ramp {
-            direction,
-            flat_areas,
-            ..
-        } => ramp_paths(work, (direction, flat_areas), limit, warnings),
         StrategySpec::Pencil {
             direction,
             bitangency_angle,
