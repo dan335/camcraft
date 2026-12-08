@@ -1013,11 +1013,6 @@ fn keep(
     (as_before, chips): (bool, bool),
     stock: &mut Stock,
 ) -> Result<(OperationResult, Arc<PackedStock>), RunError> {
-    debug_assert!(
-        !machine_shapes(op),
-        "'{}' is kept from a run for another machine, which shapes its moves",
-        op.name
-    );
     let mut made = kept.result.clone();
     made.made = Made::Kept;
     let (spec, tool) = tool_of(job, op)?;
@@ -1029,6 +1024,16 @@ fn keep(
     let after = match put_back {
         Some(after) => Arc::clone(after),
         None if !held_alike => {
+            // Held otherwise, it is kept from a run for another machine, or
+            // for this one with another nose: kept only where the machine
+            // cannot change its moves, as whoever asked for it kept must
+            // have seen to. Kept on the machine it was made for, as most
+            // are, it never comes here, whatever the machine shapes.
+            debug_assert!(
+                !machine_shapes(op),
+                "'{}' is kept from a run for a machine that holds its tool otherwise, and the machine shapes its moves",
+                op.name
+            );
             // As this run resolves it, which is as the run it was kept from
             // did: the machine reaches what it resolves to only where it
             // shapes its moves.
