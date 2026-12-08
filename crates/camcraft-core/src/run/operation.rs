@@ -1088,24 +1088,7 @@ fn strategy_paths(
             ),
             warnings,
         )?,
-        StrategySpec::Drill {
-            peck,
-            dwell,
-            peck_by_depth,
-            break_through,
-            spot,
-        } => drill_paths(
-            work,
-            clearing::Drilling {
-                peck,
-                dwell,
-                peck_by_depth,
-                break_through,
-                spot,
-            },
-            holes,
-            warnings,
-        )?,
+        StrategySpec::Drill { .. } => drill_paths(work, holes, warnings)?,
         StrategySpec::Bore {
             use_ramp_angle,
             ramp_angle,

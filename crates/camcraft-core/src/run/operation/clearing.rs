@@ -591,39 +591,40 @@ pub(in crate::run) fn heights_of(
     })
 }
 
-/// What a drilling operation asks of its holes, besides its feeds: as
-/// [`StrategySpec::Drill`](crate::job::StrategySpec::Drill) says it.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct Drilling {
-    pub peck: Option<f64>,
-    pub dwell: Option<f64>,
-    pub peck_by_depth: bool,
-    pub break_through: Option<f64>,
-    pub spot: Option<f64>,
-}
-
-/// Each of `holes` drilled straight down, pecking as `how` says; a hole the
-/// tool is not the size of is drilled, and said. Spotted, each goes down only
-/// until the tool's point is the spot's width at its top; otherwise a hole
-/// through is drilled past its far face by the tool's point and the
-/// break-through asked, where asked, and said where that comes out under the
-/// stock.
+/// Each of `holes` drilled straight down, pecking as the operation's
+/// drilling asks ([`StrategySpec::Drill`](crate::job::StrategySpec::Drill));
+/// a hole the tool is not the size of is drilled, and said. Spotted, each
+/// goes down only until the tool's point is the spot's width at its top;
+/// otherwise a hole through is drilled past its far face by the tool's point
+/// and the break-through asked, where asked, and said where that comes out
+/// under the stock.
 pub(super) fn drill_paths(
     work: &Work<'_>,
-    how: Drilling,
     holes: &[Hole],
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
     let (job, op, tool) = (work.job, work.op, work.spec);
+    let StrategySpec::Drill {
+        peck,
+        dwell,
+        peck_by_depth,
+        break_through,
+        spot,
+    } = op.strategy
+    else {
+        return Err(in_op(op)(StrategyError::Fault(
+            "holes drilled for an operation that is not a drilling".into(),
+        )));
+    };
     let width = tool.diameter;
     let params = DrillParams {
-        peck: how.peck,
-        by_depth: how.peck_by_depth.then_some(width),
+        peck,
+        by_depth: peck_by_depth.then_some(width),
         feed: op.linking.plunge_feed,
         retract_feed: op.linking.retract_feed,
     };
     // How deep each is drilled: a spot's depth, or past a hole through.
-    let spot = match how.spot {
+    let spot_depth = match spot {
         Some(s) => Some(
             tool.point_angle()
                 .and_then(|a| point_depth(s, a))
@@ -636,13 +637,12 @@ pub(super) fn drill_paths(
         ),
         None => None,
     };
-    let past = how
-        .break_through
-        .filter(|_| spot.is_none())
+    let past = break_through
+        .filter(|_| spot_depth.is_none())
         .map(|margin| break_through_depth(width, tool.point_angle(), margin));
     let (holes, broken): (Vec<Hole>, Vec<bool>) = holes
         .iter()
-        .map(|h| match (spot, past) {
+        .map(|h| match (spot_depth, past) {
             // A spot is a dent at the top, opening nowhere.
             (Some(depth), _) => (
                 Hole {
@@ -664,7 +664,7 @@ pub(super) fn drill_paths(
         .unzip();
     let path = drill(&holes, &params).map_err(in_op(op))?;
     // A spot drill is not the size of the hole it spots.
-    for h in holes.iter().filter(|_| how.spot.is_none()) {
+    for h in holes.iter().filter(|_| spot.is_none()) {
         if (2.0 * h.radius - width).abs() > job.tolerance.max(0.01) {
             warnings.push(format!(
                 "the hole at ({:.3}, {:.3}) is {:.3} mm across but the tool is {:.3} mm",
@@ -695,9 +695,9 @@ pub(super) fn drill_paths(
     let report = DrillReport {
         holes,
         undrilled: Vec::new(),
-        peck: how.peck,
-        peck_by_depth: how.peck_by_depth,
-        dwell: how.dwell,
+        peck,
+        peck_by_depth,
+        dwell,
         feed: params.feed,
     };
     let count = report.holes.len() as u64;
