@@ -1215,6 +1215,7 @@ fn strategy_paths(
             flat_areas,
             ..
         } => pocket_clearing_paths(work, min_ring_length, flat_areas, limit, stock, warnings),
+        Own::Profile { .. } | Own::Pocket { .. } => planar_paths(work, target.areas(), warnings),
         _ => operation_paths(work, target, warnings),
     }
 }
@@ -1229,9 +1230,6 @@ fn operation_paths(
     let op = work.op;
     let curves = target.curves();
     match op.strategy {
-        StrategySpec::Profile { .. } | StrategySpec::Pocket { .. } => {
-            planar_paths(work, target.areas(), warnings)
-        }
         StrategySpec::Bore {
             use_ramp_angle,
             ramp_angle,

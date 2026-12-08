@@ -347,36 +347,31 @@ pub(super) fn planar_paths(
     areas: &[Area],
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let op = work.op;
-    let diameter = work.spec.diameter;
+    let (op, r) = (work.op, work.resolved);
     let params = PlanarParams {
-        stepdown: op.stepdown(),
-        stepover: op.passes.stepover,
-        feed: op.passes.feed,
+        stepdown: work.resolved.passes.stepdown,
+        stepover: work.resolved.passes.stepover,
+        feed: work.resolved.feeds.feed,
         arc: work.job.tolerance * 0.5,
         radius: work.tool.cutter_radius(),
         kept_on_right: work.kept_on_right(),
         // A profile's leads go onto every ring; a pocket's onto its first
         // finishing pass and off its last.
-        leads: match op.strategy {
-            StrategySpec::Pocket { .. } => op
-                .finishing(diameter)
-                .and(op.linking.leads)
-                .map(|l| l.sizes(diameter)),
-            _ => op.leads(diameter),
+        leads: match r.own {
+            Own::Pocket { leads, .. } => leads,
+            _ => r.linking.leads,
         }
         .map(level_leads),
         // Ramped into, a profile goes down each ring in one spiral;
         // a pocket ramps along its rings as the linker enters them.
-        spiral: (matches!(op.strategy, StrategySpec::Profile { .. })
-            && op.entry() == Some(Entry::Ramp))
-        .then(|| Spiral {
-            angle: op.linking.ramp_angle.to_radians(),
-            feed: op.ramp_feed(),
-            most: Some(op.ramp_stepdown(diameter)),
-            above: op.linking.safe_distance,
-        }),
-        finishing: op.finishing(diameter).map(|f| WallFinish {
+        spiral: (matches!(r.own, Own::Profile { .. }) && r.linking.entry == Some(Entry::Ramp))
+            .then(|| Spiral {
+                angle: work.resolved.linking.ramp_angle.to_radians(),
+                feed: work.resolved.feeds.ramp,
+                most: Some(work.resolved.linking.ramp_stepdown),
+                above: work.resolved.linking.safe_distance,
+            }),
+        finishing: work.resolved.passes.finishing.map(|f| WallFinish {
             passes: f.passes,
             stepover: f.stepover,
             feed: f.feed,
@@ -384,8 +379,8 @@ pub(super) fn planar_paths(
         }),
     };
     let (path, report, detail): (Toolpath, PlanarReport, fn(PlanarReport) -> StrategyDetail) =
-        match op.strategy {
-            StrategySpec::Profile { side, .. } => {
+        match r.own {
+            Own::Profile { side, .. } => {
                 let (path, report) = profile(areas, side, &params).map_err(in_op(op))?;
                 (path, report, StrategyDetail::Profile)
             }
