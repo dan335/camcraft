@@ -1667,10 +1667,13 @@ fn machines_cut_alike_where_their_cut_copies_are_equal() {
     let machine: Machine = toml::from_str(FULL_MACHINE).unwrap();
     assert_eq!(machine.fault(), None);
     type Edit = fn(&mut Machine);
-    let decide_nothing: [Edit; 3] = [
+    let decide_nothing: [Edit; 4] = [
         |m| m.id = None,
         |m| m.id = Some("system:other".into()),
         |m| m.post = DEFAULT_POST.into(),
+        |m| {
+            m.tool_numbers.insert("flat-6".into(), 12);
+        },
     ];
     let decide: [Edit; 18] = [
         |m| m.description.push('x'),
@@ -1826,6 +1829,163 @@ fn two_used_tools_may_not_share_a_number() {
         two.validate(),
         Err(JobError::DuplicateToolNumber { number: 1, .. })
     ));
+}
+
+/// The sample with a second machine, `router`, and an NC program for it
+/// writing the same setup.
+fn two_machines() -> Job {
+    let mut j = sample();
+    j.machines.insert("router".into(), Machine::default());
+    let mut other = j.outputs[0].clone();
+    other.name = "router".into();
+    other.folder = Some("router".into());
+    other.machine = "router".into();
+    j.outputs.push(other);
+    j
+}
+
+/// The router's tool numbers, of [`two_machines`].
+fn numbers_on_router(j: &mut Job) -> &mut BTreeMap<String, u32> {
+    &mut j.machines.get_mut("router").unwrap().tool_numbers
+}
+
+/// A tool's number on a machine is the one the machine's table gives it, and
+/// its own where the table does not list it, or the machine is not the job's.
+#[test]
+fn a_tool_not_listed_keeps_its_own_number() {
+    let mut j = two_machines();
+    j.machines
+        .get_mut("router")
+        .unwrap()
+        .tool_numbers
+        .insert("finish-4-ball".into(), 7);
+    assert_eq!(j.tool_number_on("router", "finish-4-ball"), Some(7));
+    assert_eq!(j.tool_number_on("router", "rough-6-flat"), Some(1));
+    assert_eq!(j.tool_number_on("masso", "finish-4-ball"), Some(2));
+    assert_eq!(j.tool_number_on("no such", "finish-4-ball"), Some(2));
+    assert_eq!(j.tool_number_on("router", "no such"), None);
+    assert_eq!(
+        j.tools_written_by(&j.outputs[1]),
+        ["rough-6-flat", "finish-4-ball"]
+    );
+    j.validate().unwrap();
+}
+
+/// On one machine, two tools its NC programs write may not come to one
+/// number as it numbers them; another machine's NC programs, and a tool that
+/// machine's NC programs do not write, are not counted.
+#[test]
+fn two_tools_on_one_machine_may_not_share_its_number() {
+    let mut j = two_machines();
+    numbers_on_router(&mut j).insert("finish-4-ball".into(), 1);
+    match j.validate() {
+        Err(JobError::DuplicateToolNumberOn {
+            machine,
+            number: 1,
+            first,
+            second,
+        }) => {
+            assert_eq!(
+                (machine.as_str(), first.as_str(), second.as_str()),
+                ("router", "rough-6-flat", "finish-4-ball")
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+    // The router writes only the rough: nothing clashes on it.
+    j.outputs[1].setups[0].operations = Some(vec!["rough".into()]);
+    j.validate().unwrap();
+    // A spare's number clashes with nothing.
+    j.outputs[1].setups[0].operations = None;
+    numbers_on_router(&mut j).insert("finish-4-ball".into(), 3);
+    j.tools.insert(
+        "spare".into(),
+        ToolSpec {
+            number: 3,
+            ..j.tools["rough-6-flat"].clone()
+        },
+    );
+    j.validate().unwrap();
+}
+
+/// A machine's table naming a tool the job does not have is refused, naming
+/// it, and so is a number nought there, as a tool's own is.
+#[test]
+fn a_machines_numbers_name_the_jobs_tools_from_one() {
+    let mut j = two_machines();
+    numbers_on_router(&mut j).insert("gone".into(), 5);
+    match j.validate() {
+        Err(e @ JobError::UnknownNumberedTool { .. }) => {
+            assert_eq!(
+                e.to_string(),
+                "machine 'router' gives tool 'gone' a number, and the job has no such tool"
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+    // On a machine no NC program posts for too.
+    j.outputs.pop();
+    assert!(matches!(
+        j.validate(),
+        Err(JobError::UnknownNumberedTool { .. })
+    ));
+    numbers_on_router(&mut j).clear();
+    numbers_on_router(&mut j).insert("rough-6-flat".into(), 0);
+    assert!(matches!(
+        j.validate(),
+        Err(JobError::ZeroToolNumberOn { ref machine, ref tool })
+            if machine == "router" && tool == "rough-6-flat"
+    ));
+}
+
+/// Two used tools of one number of the job's own pass only where every
+/// machine an NC program posts for numbers them apart; a job with no NC
+/// program, or a machine that leaves them alike, refuses them as before.
+#[test]
+fn the_jobs_own_numbers_clash_unless_every_machine_parts_them() {
+    let mut j = two_machines();
+    j.tools.get_mut("finish-4-ball").unwrap().number = 1;
+    let clash = |j: &Job| matches!(j.validate(), Err(JobError::DuplicateToolNumber { .. }));
+    assert!(clash(&j), "no machine parts them");
+    j.machines
+        .get_mut("router")
+        .unwrap()
+        .tool_numbers
+        .insert("finish-4-ball".into(), 4);
+    assert!(clash(&j), "the masso does not");
+    j.machines
+        .get_mut("masso")
+        .unwrap()
+        .tool_numbers
+        .insert("rough-6-flat".into(), 9);
+    j.validate().unwrap();
+    assert!(j.numbers_apart("rough-6-flat", "finish-4-ball"));
+    let mut none = j.clone();
+    none.outputs.clear();
+    assert!(clash(&none), "with no NC program, nothing parts them");
+}
+
+/// A machine's table is written only where it lists a tool, and a job reads
+/// back as it was written, with and without one.
+#[test]
+fn a_machines_numbers_round_trip() {
+    let plain = two_machines();
+    let text = toml::to_string(&plain).unwrap();
+    assert!(!text.contains("tool_numbers"), "{text}");
+    assert_eq!(toml::from_str::<Job>(&text).unwrap(), plain);
+    let mut numbered = plain;
+    numbered
+        .machines
+        .get_mut("router")
+        .unwrap()
+        .tool_numbers
+        .insert("finish-4-ball".into(), 7);
+    let text = toml::to_string(&numbered).unwrap();
+    assert!(
+        text.contains("[machines.router.tool_numbers]\nfinish-4-ball = 7\n"),
+        "{text}"
+    );
+    assert_eq!(toml::from_str::<Job>(&text).unwrap(), numbered);
 }
 
 fn picked() -> Job {

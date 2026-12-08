@@ -519,6 +519,47 @@ impl Job {
         name.and_then(|m| self.machines.get(m))
     }
 
+    /// The number tool `tool` has on machine `machine`: what the machine's
+    /// `tool_numbers` give it, or else the tool's own. None where the job has
+    /// no such tool. The one reader of a machine's tool numbers: everything
+    /// that writes a tool's number into a program for a machine asks here.
+    pub fn tool_number_on(&self, machine: &str, tool: &str) -> Option<u32> {
+        let own = self.tools.get(tool)?.number;
+        let given = self
+            .machines
+            .get(machine)
+            .and_then(|m| m.tool_numbers.get(tool));
+        Some(given.copied().unwrap_or(own))
+    }
+
+    /// The tools NC program `output` writes programs with, by name, each
+    /// once, in the order they are first cut: those of the operations it
+    /// takes of each setup it writes, that the job has.
+    pub fn tools_written_by<'a>(&'a self, output: &NcProgram) -> Vec<&'a str> {
+        let mut out: Vec<&str> = Vec::new();
+        for entry in &output.setups {
+            let Some(setup) = self.setups.iter().find(|s| s.name == entry.name) else {
+                continue;
+            };
+            for i in entry.taken(setup) {
+                let tool = setup.operations.get(i).and_then(|op| self.tool_name_of(op));
+                if let Some(t) = tool
+                    && !out.contains(&t)
+                {
+                    out.push(t);
+                }
+            }
+        }
+        out
+    }
+
+    /// The name, as the job keeps it, of the tool operation `op` names, where
+    /// the job has it.
+    fn tool_name_of(&self, op: &Operation) -> Option<&str> {
+        let name = op.tool.as_deref()?;
+        self.tools.get_key_value(name).map(|(k, _)| k.as_str())
+    }
+
     /// The post processor NC program `output` is written with: its
     /// machine's. An error where the job has no such machine.
     pub fn post_of(&self, output: &NcProgram) -> Result<&str, JobError> {

@@ -20,6 +20,8 @@
 //! [decision 0053]: ../../../../docs/decisions/0053-how-a-machine-moves.md
 //! [decision 0081]: ../../../../docs/decisions/0081-the-post-is-the-machines.md
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use super::{Coolant, HolderSegment, is_default};
@@ -98,6 +100,14 @@ pub struct Machine {
     /// play should: climbing pulls the table into the cutter by the play.
     #[serde(default, skip_serializing_if = "is_default")]
     pub rough_conventional: bool,
+    /// The number a tool of the job, by its name, has on this machine, where
+    /// its changer keeps the cutter under another than the tool's own: a
+    /// tool not listed has its own number here too. Read only through
+    /// [`super::Job::tool_number_on`], by what posts a program. It numbers
+    /// the job's tools, so it is the job's alone: following the machine
+    /// library keeps it as the job has it. It moves no cut.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tool_numbers: BTreeMap<String, u32>,
 }
 
 /// The post processor a machine that does not say is written with.
@@ -130,6 +140,7 @@ impl Default for Machine {
             reverses: None,
             coolant: None,
             rough_conventional: false,
+            tool_numbers: BTreeMap::new(),
         }
     }
 }
@@ -145,28 +156,30 @@ impl Machine {
         }
     }
 
-    /// Whether it says nothing but its post, which library machine it is
-    /// aside: nothing it holds a tool in, nothing of how it moves or of its
+    /// Whether it says nothing but its post, which library machine it is and
+    /// the numbers it gives tools aside: nothing it holds a tool in, nothing of how it moves or of its
     /// spindle, nothing for the person. A run, its checks and its programs
     /// are what they are with no machine.
     pub fn says_only_its_post(&self) -> bool {
         self.as_cut() == Self::default()
     }
 
-    /// It as it shapes a run: which library machine it is, and its post, said
-    /// as no machine's. Neither moves a cut; the post shapes only what is
-    /// written of it.
+    /// It as it shapes a run: which library machine it is, its post and the
+    /// numbers it gives tools, said as no machine's. None moves a cut; the
+    /// post and the numbers shape only what is written of it.
     pub fn as_cut(&self) -> Self {
         Self {
             id: None,
             post: default_post(),
+            tool_numbers: BTreeMap::new(),
             ..self.clone()
         }
     }
 
     /// Whether it and `other` are one machine as a run reads them
     /// ([`Machine::as_cut`]): the same in everything but which library
-    /// machine each is and its post. Asked without copying either, as the
+    /// machine each is, its post and the numbers it gives tools. Asked
+    /// without copying either, as the
     /// app asks it of each setup's machine on every frame.
     // Figures are held to be exactly the same, as the machines' own equality
     // holds them: a machine as it was typed, not a measurement.
@@ -190,6 +203,7 @@ impl Machine {
             reverses,
             coolant,
             rough_conventional,
+            tool_numbers: _,
         } = self;
         *description == other.description
             && *spindle == other.spindle
