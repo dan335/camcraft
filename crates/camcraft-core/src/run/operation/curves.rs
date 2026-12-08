@@ -462,19 +462,19 @@ pub(super) fn trace_paths(
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
     let op = work.op;
-    let leave = op.stock_to_leave();
+    let leave = work.resolved.passes.stock_to_leave;
     let params = TraceParams {
         beside: asked.beside,
         offset: work.tool.cutter_radius() + leave.radial,
         raise: asked.axial_offset + leave.axial,
         extension: asked.pass_extension,
         max_angle: asked.max_angle.to_radians(),
-        levels: op.stepdown().map(|d| (d, asked.stepdowns)),
+        levels: work.resolved.passes.stepdown.map(|d| (d, asked.stepdowns)),
         by_depth: asked.by_depth,
         both_ways: asked.both_ways,
         repeat: asked.repeat,
         preserve_order: asked.preserve_order,
-        feed: op.passes.feed,
+        feed: work.resolved.feeds.feed,
         tolerance: curve_tolerance(work.job),
     };
     let (path, report) = trace(curves, &params).map_err(in_op(op))?;

@@ -1283,21 +1283,7 @@ fn strategy_paths(
             ramp_stepdown,
             target.slots(),
         ),
-        _ => operation_paths(work, target, warnings),
-    }
-}
-
-/// The paths of a strategy that still reads its operation, not yet what it
-/// resolves to: as [`strategy_paths`].
-fn operation_paths(
-    work: &Work<'_>,
-    target: &Target,
-    warnings: &mut Vec<String>,
-) -> Result<Paths, RunError> {
-    let op = work.op;
-    let curves = target.curves();
-    match op.strategy {
-        StrategySpec::Trace {
+        Own::Trace {
             compensation,
             axial_offset,
             pass_extension,
@@ -1325,9 +1311,22 @@ fn operation_paths(
                 repeat,
                 preserve_order,
             },
-            curves,
+            target.curves(),
             warnings,
         ),
+        _ => operation_paths(work, target, warnings),
+    }
+}
+
+/// The paths of a strategy that still reads its operation, not yet what it
+/// resolves to: as [`strategy_paths`].
+fn operation_paths(
+    work: &Work<'_>,
+    target: &Target,
+    warnings: &mut Vec<String>,
+) -> Result<Paths, RunError> {
+    let op = work.op;
+    match op.strategy {
         StrategySpec::Chamfer2d {
             width,
             tip_offset,
