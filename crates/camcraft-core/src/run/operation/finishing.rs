@@ -28,11 +28,11 @@ pub(super) fn parallel_paths(
     };
     let params = ParallelParams {
         angle: angle.to_radians(),
-        feed: op.passes.feed,
+        feed: work.resolved.feeds.feed,
         lay: LayParams {
-            seed: op.passes.stepover,
+            seed: work.resolved.passes.stepover,
             tolerance: job.tolerance,
-            max_cut_step: op.max_cut_step(),
+            max_cut_step: work.resolved.passes.max_cut_step,
         },
         watch: work.watch.part(BAND_SHARE, PASSES_SHARE),
     };

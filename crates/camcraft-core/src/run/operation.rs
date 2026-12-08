@@ -1143,6 +1143,7 @@ fn strategy_paths(
             warnings,
         ),
         Own::Drill { .. } => drill_paths(work, target.holes(), warnings),
+        Own::Parallel { angle } => parallel_paths(work, angle, limit, warnings),
         _ => operation_paths(work, target, stock, warnings),
     }
 }
@@ -1158,7 +1159,6 @@ fn operation_paths(
     let op = work.op;
     let (limit, curves) = (target.limit(), target.curves());
     match op.strategy {
-        StrategySpec::Parallel { angle } => parallel_paths(work, angle, limit, warnings),
         StrategySpec::Scallop {
             direction, order, ..
         } => scallop_paths(work, (direction, order), limit, warnings),
