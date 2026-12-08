@@ -126,7 +126,9 @@ pub use error::RunError;
 pub use fine::{FINE_CELLS, read_finely};
 pub use gouge::{Gouges, Incursion, gouges};
 pub use meant::{Declared, MeantPart, declared};
-pub use operation::{Planned, grain_shapes, machine_shapes, reaches_passes, reaches_paths};
+pub use operation::{
+    Planned, grain_shapes, machine_shapes, reaches_passes, reaches_paths, start_shapes,
+};
 pub use result::{
     Contact, Kept, Left, LeftBy, Made, OperationResult, Plan, Progress, SetupResult, Skipped,
     Stage, StrategyDetail,

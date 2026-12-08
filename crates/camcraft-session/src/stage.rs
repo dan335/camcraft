@@ -23,10 +23,11 @@
 //!   ([`reaches_paths`] of [`machine_shapes`]), the machine, and where the
 //!   stock's grain can ([`grain_shapes`]), the grain.
 //! - `passes[i]`: its passes before they are linked: as `op[i]` but where
-//!   the machine and the grain reach its passes ([`reaches_passes`]); and,
-//!   for one that clears what the operations before it left
+//!   the machine and the grain reach its passes ([`reaches_passes`]); for one
+//!   that clears what the operations before it left
 //!   ([`Uses::rest`](camcraft_core::job::Uses::rest)), every operation before
-//!   it with its tool, and `starts`.
+//!   it with its tool; and `starts`, where the material it starts from can
+//!   change them ([`start_shapes`]).
 //! - `after[i]`: the material after operation `i`: `starts`, then `op[0]` to
 //!   `op[i]`, chained.
 //! - `read`: what is read of the run: `layout`, `starts`, what its stocks are
@@ -51,7 +52,9 @@ use camcraft_core::job::{
     FixtureDef, Grain, Job, Machine, Material, ModelDef, Operation, Origin, Setup, StockSpec,
     ToolSpec,
 };
-use camcraft_core::run::{grain_shapes, machine_shapes, reaches_passes, reaches_paths};
+use camcraft_core::run::{
+    grain_shapes, machine_shapes, reaches_passes, reaches_paths, start_shapes,
+};
 use camcraft_core::setup::frame::Orientation;
 use camcraft_post::profile::Profile;
 use serde::Serialize;
@@ -341,11 +344,16 @@ pub fn keys(
         let rest = op.strategy.uses().rest;
         w.flag(rest);
         if rest {
-            // After the same operations, from the same material.
+            // After the same operations.
             w.count(i);
             for before in each.iter().take(i) {
                 w.key(before);
             }
+        }
+        // From the same material, where that can change them.
+        let from_start = start_shapes(op);
+        w.flag(from_start);
+        if from_start {
             w.key(&starts);
         }
         let passes = w.done();

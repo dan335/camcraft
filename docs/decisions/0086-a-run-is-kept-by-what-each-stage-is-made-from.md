@@ -71,6 +71,21 @@ another loaded in its place is told apart) and its sheets' arrangements, as
 first asked for, and kept until one of those changes: a frame in which
 nothing changed makes none, which a test holds.
 
+**Honest keys: two faults the comparisons had, shown and fixed.** Each was
+first shown by a test that holds what the app makes after an edit to what a
+run made afresh makes, paths, the material after each operation and the
+checks alike (`document::tests_regen`):
+
+- *Passes planned over a start that has since changed.* Adaptive clearing,
+  3D or 2D, clears only where the material its setup starts from stands, but
+  its passes were kept by what they were worked out from as if from the part
+  alone; only a clearing of what was left was kept by the start too. On the
+  two-sided brick, with a clearing round the brick added to the bottom and
+  the top's roughing then turned off, the app relinked the bottom's clearing
+  from passes worked out over the old start: 84 115 moves, where a fresh run
+  makes 101 269. Core now says which operations' passes the start can change
+  (`camcraft_core::run::start_shapes`), and their `passes[i]` holds `starts`.
+
 ## How it is proved
 
 - For an edit of every field of a tool, a machine and a setup in turn, and

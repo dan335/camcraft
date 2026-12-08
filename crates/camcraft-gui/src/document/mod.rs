@@ -62,6 +62,14 @@ mod tests_outputs;
     clippy::indexing_slicing,
     clippy::float_cmp
 )]
+mod tests_regen;
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::float_cmp
+)]
 mod tests_sheets;
 #[cfg(test)]
 #[allow(

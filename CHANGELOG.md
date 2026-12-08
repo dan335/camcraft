@@ -6,6 +6,17 @@ the same notes at more length.
 
 ## Unreleased
 
+- **Fixed: after a setup another starts from was changed, the app could
+  keep an adaptive clearing's passes in the second setup as they were
+  worked out from what the first left before**, and link them again over
+  what it leaves now. Adaptive clearing clears only where the material it
+  starts from stands, so the clearing could miss material the first setup
+  no longer took, or cut air where it now did, until the job was opened
+  again: on the two-sided brick, with the top's roughing turned off, the
+  bottom's clearing round the brick came out at 84 115 moves where a fresh
+  run makes 101 269. Its passes are now worked out again whenever what it
+  starts from changes. The command line, which keeps nothing between runs,
+  was never affected, and no posted program from a fresh run changes.
 - **Fixed: a drill or a spot drill going straight down into a metal read
   its chip as the whole feed, where each lip takes the feed times the sine
   of half its point**, when the hole's centre fell exactly on a simulation

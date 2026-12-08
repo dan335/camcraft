@@ -527,6 +527,31 @@ fn a_start_moves_what_reads_it() {
     );
 }
 
+/// The material a setup starts from moves the passes of an adaptive
+/// clearing, which clears only where that material stands, as it does those
+/// of a clearing of what was left; not those of a finish found from the part
+/// alone, which are linked again as they are.
+#[test]
+fn a_start_moves_an_adaptive_clearings_passes() {
+    let mut j = job();
+    j.setups[1].starts_from = Some("top".into());
+    j.setups[1].operations[1].strategy = StrategySpec::named("adaptive").unwrap();
+    let mut changed = j.clone();
+    changed.setups[0].operations[1].passes.feed += 1.0;
+    assert_eq!(
+        moved(&keys_of(&j, 1), &keys_of(&changed, 1)),
+        ["starts", "passes0", "passes1", "passes2", "read"]
+    );
+    // A finish there instead: its passes stand.
+    for job in [&mut j, &mut changed] {
+        job.setups[1].operations[1].strategy = StrategySpec::named("parallel").unwrap();
+    }
+    assert_eq!(
+        moved(&keys_of(&j, 1), &keys_of(&changed, 1)),
+        ["starts", "passes0", "passes2", "read"]
+    );
+}
+
 /// A grain finish's paths and passes follow the grain, and so do the paths
 /// of each operation after it and the passes of one that clears after it.
 #[test]

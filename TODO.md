@@ -555,7 +555,8 @@ is reasoned from the code and wants a test or a measurement first.
     decided by stage keys the session writes (`camcraft_session::stage`),
     stamped on each run and compared in the app with the keys of the job as
     it is now, made once for each state of it; the app's hand-written
-    comparisons are gone. Not yet: stage 2 (the plans and the
+    comparisons are gone. Stage 3: an adaptive clearing's passes are kept
+    by what its setup starts from, as a fresh run makes them. Not yet: stage 2 (the plans and the
     pass cache in a session store the command line shares), stage 4 (the
     read-off called alone), stage 5 (narrower keys, a feed change keeping
     the passes).
