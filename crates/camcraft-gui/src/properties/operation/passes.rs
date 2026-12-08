@@ -3,12 +3,12 @@
 
 use std::ops::RangeInclusive;
 
+use camcraft_core::job::entries;
 use camcraft_core::job::{
-    Compensation, ContourOrder, CutDirection, Depths, ENGRAVE_DEPTH, FINISHING_FEED,
-    FINISHING_PASSES, FINISHING_STEPOVER, FaceDirection, HolderClearance, HolderMode, Leave, Links,
-    Operation, Own, PASS_EXTENSION, PassOrder, Passes, ProjectDirection, REDUCED_FEED,
-    REDUCED_FEED_DISTANCE, REDUCED_FEED_RADIUS, RadialDirection, Resolved, SpindleDirection,
-    StandIn, StockToLeave, StrategySpec, TabShape, Tabs, ThreadHand, Uses,
+    Compensation, ContourOrder, CutDirection, Depths, FINISHING_PASSES, FaceDirection,
+    HolderClearance, HolderMode, Leave, Links, Operation, Own, PassOrder, Passes, ProjectDirection,
+    RadialDirection, Resolved, SpindleDirection, StandIn, StockToLeave, StrategySpec, TabShape,
+    Tabs, ThreadHand, Uses,
 };
 use camcraft_core::strategy::drilling::BREAK_THROUGH;
 use eframe::egui;
@@ -22,6 +22,13 @@ use crate::ui::theme;
 
 use super::left_out;
 use crate::ui::widgets::{self, form, hint};
+
+/// What `entry`'s setting left out is, in its entry's words ([`entries`]),
+/// the same for every operation: the panel says these, and what they come
+/// to after.
+fn words_of(entry: &entries::Entry) -> &'static str {
+    entry.words().unwrap_or_default()
+}
 
 /// How the operation's passes are laid out. A value left out says what it
 /// comes to for the tool chosen, `diameter` across, as the run would use it,
@@ -81,6 +88,8 @@ fn strategy_rows(
     (op, r): (&mut Operation, &Resolved),
     spindle: SpindleDirection,
 ) {
+    // A drilling's peck left out, which depends on how it pecks.
+    let peck = super::said(&entries::PECK, op);
     match &mut op.strategy {
         StrategySpec::Parallel { angle } => angle_row(ui, d, angle),
         // One way round, never both: climbing or not on a wall round a
@@ -231,7 +240,7 @@ fn strategy_rows(
             slope_to,
         } => {
             d.row(ui, &pass::MORPH_CENTRE, "centre", |ui| {
-                centre_field(ui, m, centre, "the point furthest inside");
+                centre_field(ui, m, centre, words_of(&entries::MORPH_CENTRE));
             });
             direction_row(
                 ui,
@@ -275,9 +284,15 @@ fn strategy_rows(
             flat_areas_row(ui, d, flat_areas);
             widgets::dependent(ui, *flat_areas, |ui| {
                 d.row(ui, &pass::MIN_FLAT_STEPDOWN, "min_flat_stepdown", |ui| {
-                    widgets::optional_positive(ui, min_flat_stepdown, 0.5, "none", |ui, v| {
-                        m.length_field(ui, v, 0.01, 100.0, "");
-                    });
+                    widgets::optional_positive(
+                        ui,
+                        min_flat_stepdown,
+                        0.5,
+                        words_of(&entries::MIN_FLAT_STEPDOWN),
+                        |ui, v| {
+                            m.length_field(ui, v, 0.01, 100.0, "");
+                        },
+                    );
                 });
             });
         }
@@ -326,7 +341,7 @@ fn strategy_rows(
                     Own::Engrave { depth, .. } => depth.unwrap_or_default(),
                     _ => 0.0,
                 };
-                widgets::optional(ui, depth, start, ENGRAVE_DEPTH.words, |ui, v| {
+                widgets::optional(ui, depth, start, words_of(&entries::DEPTH), |ui, v| {
                     m.length_field(ui, v, 0.05, 100.0, "");
                 });
             });
@@ -351,9 +366,15 @@ fn strategy_rows(
                     Own::Face { pass_extension, .. } => pass_extension,
                     _ => 0.0,
                 };
-                widgets::optional(ui, pass_extension, start, PASS_EXTENSION, |ui, e| {
-                    m.length_field(ui, e, 0.1, 1000.0, "");
-                });
+                widgets::optional(
+                    ui,
+                    pass_extension,
+                    start,
+                    words_of(&entries::FACE_PASS_EXTENSION),
+                    |ui, e| {
+                        m.length_field(ui, e, 0.1, 1000.0, "");
+                    },
+                );
             });
         }
         StrategySpec::Bore {
@@ -420,7 +441,9 @@ fn strategy_rows(
             preserve_order_row(ui, d, preserve_order);
         }
         trace @ StrategySpec::Trace { .. } => trace_rows(ui, d, m, trace),
-        drill @ StrategySpec::Drill { .. } => drill_rows(ui, d, m, drill, r.tool.diameter),
+        drill @ StrategySpec::Drill { .. } => {
+            drill_rows(ui, d, m, drill, (r.tool.diameter, &peck));
+        }
     }
 }
 
@@ -525,15 +548,16 @@ fn trace_rows(
     preserve_order_row(ui, d, preserve_order);
 }
 
-/// A drilling's own rows, `strategy` being one: its pecks, how far through
-/// a hole is drilled, a spot in place of a hole, from half the tool's
-/// `diameter` (or its stand-in's), and a dwell at the bottom.
+/// A drilling's own rows, `strategy` being one: its pecks, `peck` saying
+/// what one left out is, how far through a hole is drilled, a spot in place
+/// of a hole, from half the tool's `diameter` (or its stand-in's), and a
+/// dwell at the bottom.
 fn drill_rows(
     ui: &mut egui::Ui,
     d: &mut Defaults<Operation>,
     m: Measure,
     strategy: &mut StrategySpec,
-    diameter: f64,
+    (diameter, peck_said): (f64, &str),
 ) {
     let StrategySpec::Drill {
         peck,
@@ -549,13 +573,13 @@ fn drill_rows(
         ui.checkbox(peck_by_depth, "by each hole's depth");
     });
     // By depth, the peck is how deep each goes: a diameter unless set.
-    let (topic, absent) = if *peck_by_depth {
-        (&pass::PECK_DEPTH, "one diameter")
+    let topic = if *peck_by_depth {
+        &pass::PECK_DEPTH
     } else {
-        (&pass::PECK, "all the way at once")
+        &pass::PECK
     };
     d.row(ui, topic, "peck", |ui| {
-        widgets::optional(ui, peck, 2.0, absent, |ui, p| {
+        widgets::optional(ui, peck, 2.0, peck_said, |ui, p| {
             m.length_field(ui, p, 0.05, 100.0, "");
         });
     });
@@ -568,7 +592,7 @@ fn drill_rows(
                 ui,
                 break_through,
                 BREAK_THROUGH,
-                "to the far face",
+                words_of(&entries::BREAK_THROUGH),
                 |ui, b| {
                     m.length_field(ui, b, 0.05, 20.0, "point +");
                 },
@@ -579,12 +603,12 @@ fn drill_rows(
     });
     d.row(ui, &pass::SPOT, "spot", |ui| {
         let start = (diameter / 2.0).max(0.1);
-        widgets::optional(ui, spot, start, "no: drilled", |ui, s| {
+        widgets::optional(ui, spot, start, words_of(&entries::SPOT), |ui, s| {
             m.length_field(ui, s, 0.05, 100.0, "Ø");
         });
     });
     d.row(ui, &pass::DWELL, "dwell", |ui| {
-        widgets::optional(ui, dwell, 0.5, "none", |ui, d| {
+        widgets::optional(ui, dwell, 0.5, words_of(&entries::DWELL), |ui, d| {
             ui.add(
                 widgets::number(d)
                     .speed(0.05)
@@ -709,8 +733,18 @@ fn feed_optimization(
         return;
     };
     let shown = diameter.is_some();
-    let twentieth = left_out(m, shown, given.radius, REDUCED_FEED_RADIUS.words);
-    let fifth = left_out(m, shown, given.distance, REDUCED_FEED_DISTANCE.words);
+    let twentieth = left_out(
+        m,
+        shown,
+        given.radius,
+        words_of(&entries::REDUCED_FEED_RADIUS),
+    );
+    let fifth = left_out(
+        m,
+        shown,
+        given.distance,
+        words_of(&entries::REDUCED_FEED_DISTANCE),
+    );
     widgets::sub_form(ui, "feed_optimization", |ui| {
         d.row(
             ui,
@@ -759,7 +793,7 @@ fn feed_optimization(
             |ui| {
                 let half = format!(
                     "{}: {} {}",
-                    REDUCED_FEED.words,
+                    words_of(&entries::REDUCED_FEED),
                     m.feed_number(given.feed),
                     m.feed_unit()
                 );
@@ -877,7 +911,7 @@ fn smoothing(ui: &mut egui::Ui, d: &mut Defaults<Operation>, m: Measure, passes:
                         ui,
                         &mut passes.smoothing_tolerance,
                         0.01,
-                        "the job's tolerance",
+                        words_of(&entries::SMOOTHING_TOLERANCE),
                         |ui, t| {
                             m.length_field(ui, t, 0.001, 1.0, "");
                         },
@@ -921,7 +955,7 @@ fn finishing(
         m,
         diameter.is_some(),
         given.stepover,
-        FINISHING_STEPOVER.words,
+        words_of(&entries::FINISHING_STEPOVER),
     );
     widgets::sub_form(ui, "finishing", |ui| {
         if !bore {
@@ -950,9 +984,15 @@ fn finishing(
             return;
         }
         d.row(ui, &pass::FINISHING_FEED, "passes.finishing.feed", |ui| {
-            widgets::optional(ui, &mut f.feed, given.feed, FINISHING_FEED, |ui, v| {
-                m.feed_field(ui, v, 50_000.0);
-            });
+            widgets::optional(
+                ui,
+                &mut f.feed,
+                given.feed,
+                words_of(&entries::FINISHING_FEED),
+                |ui, v| {
+                    m.feed_field(ui, v, 50_000.0);
+                },
+            );
         });
         d.row(
             ui,
@@ -1015,9 +1055,15 @@ fn passes_out(
 /// a radius.
 fn min_cutting_radius_row(ui: &mut egui::Ui, d: &mut Defaults<Operation>, m: Measure, r: &mut f64) {
     d.row(ui, &pass::MIN_CUTTING_RADIUS, "min_cutting_radius", |ui| {
-        widgets::optional_positive(ui, r, 1.0, "none: into every corner", |ui, r| {
-            m.length_field(ui, r, 0.05, 100.0, "");
-        });
+        widgets::optional_positive(
+            ui,
+            r,
+            1.0,
+            words_of(&entries::MIN_CUTTING_RADIUS),
+            |ui, r| {
+                m.length_field(ui, r, 0.05, 100.0, "");
+            },
+        );
     });
 }
 
@@ -1167,9 +1213,15 @@ fn multiple_depths(
             let start = *stepdown / 4.0;
             let most = *stepdown;
             d.row(ui, &pass::FINE_STEPDOWN, "passes.fine_stepdown", |ui| {
-                widgets::optional(ui, &mut op.passes.fine_stepdown, start, "none", |ui, f| {
-                    m.length_field(ui, f, 0.05, most, "");
-                });
+                widgets::optional(
+                    ui,
+                    &mut op.passes.fine_stepdown,
+                    start,
+                    words_of(&entries::FINE_STEPDOWN),
+                    |ui, f| {
+                        m.length_field(ui, f, 0.05, most, "");
+                    },
+                );
             });
         }
         if let StrategySpec::Adaptive {
@@ -1192,9 +1244,15 @@ fn multiple_depths(
                 &pass::MIN_AXIAL_ENGAGEMENT,
                 "min_axial_engagement",
                 |ui| {
-                    widgets::optional_positive(ui, min_axial_engagement, 0.5, "none", |ui, v| {
-                        m.length_field(ui, v, 0.01, 100.0, "");
-                    });
+                    widgets::optional_positive(
+                        ui,
+                        min_axial_engagement,
+                        0.5,
+                        words_of(&entries::MIN_AXIAL_ENGAGEMENT),
+                        |ui, v| {
+                            m.length_field(ui, v, 0.01, 100.0, "");
+                        },
+                    );
                 },
             );
         }
@@ -1591,7 +1649,7 @@ fn centred(
     outer: &mut f64,
 ) {
     d.row(ui, &pass::CENTRE, "centre", |ui| {
-        centre_field(ui, m, centre, "the boundary's middle");
+        centre_field(ui, m, centre, words_of(&entries::CENTRE));
     });
     d.row(ui, &pass::INNER_RADIUS, "inner_radius", |ui| {
         m.length_field(ui, inner, 0.1, 10_000.0, "");
@@ -1603,7 +1661,7 @@ fn centred(
             ui,
             &mut given,
             *inner + 10.0,
-            "all of the boundary",
+            words_of(&entries::OUTER_RADIUS),
             |ui, r| {
                 m.length_field(ui, r, 0.1, 10_000.0, "");
             },

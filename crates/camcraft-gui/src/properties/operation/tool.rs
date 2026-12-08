@@ -1,7 +1,8 @@
 //! An operation's Tool tab: the tool it cuts with and its preset, where the
 //! tool follows the tool library, then the speeds and feeds it cuts at.
 
-use camcraft_core::job::{Operation, Preset, Resolved, SPINDLE_SPEED, StrategySpec};
+use camcraft_core::job::entries::RPM;
+use camcraft_core::job::{Operation, Preset, Resolved, StrategySpec};
 use camcraft_session::library::follow::{Libraries, Standing};
 use camcraft_session::presets;
 use eframe::egui;
@@ -167,7 +168,7 @@ fn feed_speed(
     (op, turning): (&mut Operation, u32),
     (diameter, flutes): (f64, Option<u32>),
 ) {
-    let absent = format!("{SPINDLE_SPEED}, {turning} rev/min");
+    let absent = format!("{}, {turning} rev/min", RPM.words().unwrap_or_default());
     d.row(ui, &feeds::SPINDLE, "passes.rpm", |ui| {
         widgets::optional(ui, &mut op.passes.rpm, turning, &absent, |ui, rpm| {
             ui.add(

@@ -10,7 +10,7 @@ topics! {
     SHORTEST_RING: "Shortest ring",
         "Rings shorter than this are skipped: too small to be worth entering.";
     MIN_CUTTING_RADIUS: "Minimum cutting radius",
-        "The tightest the tool turns in an inside corner. Sharper corners are blended, leaving material in them for a smaller tool.",
+        "The tightest the tool turns in an inside corner. Sharper corners are blended, leaving material for a smaller tool. Left empty, none: into every corner.",
         Figure::MinCuttingRadius;
     MACHINE_CAVITIES: "Machine cavities",
         "Goes down a helix into pockets it cannot reach from the side. Unticked, it only cuts from the outside in and leaves them.",
@@ -49,7 +49,7 @@ topics! {
     GRAIN_SPLIT: "Split",
         "Ground gentler than this slope is cut by lines along the stock's grain, back and forth; steeper ground by turns going round it, as a 3D spiral's.";
     CENTRE: "Centre",
-        "Where the pattern turns about, from the work zero. Left empty, the middle of the boundary.";
+        "Where the pattern turns about, from the work zero. Left empty, the boundary's middle.";
     MORPH_CENTRE: "Centre",
         "Where the spiral turns into, from the work zero. Left empty, the point furthest inside the boundary.";
     INNER_RADIUS: "Inner radius",
@@ -113,10 +113,10 @@ topics! {
         "The most a cut may turn into the next without slowing. A sharper turn is a corner.",
         Figure::FeedOptimization;
     REDUCED_FEED_RADIUS: "Reduced feed radius",
-        "An arc tighter than this is slowed along. Empty, the tool's radius.",
+        "An arc tighter than this is slowed along. Empty, a twentieth of the tool.",
         Figure::FeedOptimization;
     REDUCED_FEED_DISTANCE: "Reduced feed distance",
-        "How far before a corner the cut slows, and after it it speeds up again. Empty, the tool's radius.",
+        "How far before a corner the cut slows, and after it it speeds up again. Empty, a fifth of the tool.",
         Figure::FeedOptimization;
     REDUCED_FEED: "Reduced feedrate",
         "The feed at corners. A cut already slower keeps its own. Empty, half the cutting feed.",
@@ -131,10 +131,10 @@ topics! {
         "How far the tool's centre runs past the faced area. Half the tool and the tolerance just clears it; left empty, the tool's radius.",
         Figure::Facing(Facing::PassExtension);
     PECK: "Peck",
-        "How deep to drill before backing out to clear chips. Left empty, each hole is drilled in one go.",
+        "How deep to drill before backing out to clear chips. Left empty, in one go; pecking by depth, one diameter of the tool.",
         Figure::Peck;
     DWELL: "Dwell",
-        "Seconds to pause at the bottom of each hole, to clean up its floor. Left empty, no pause.";
+        "Seconds to pause at the bottom of each hole, to clean up its floor. Left empty, none.";
     PECK_BY_DEPTH: "Pecks by depth",
         "Each hole as its depth needs: in one go to 3 diameters, backing off to break the chip to 5, out of the hole to clear it past that.",
         Figure::Peck;
@@ -142,9 +142,9 @@ topics! {
         "How deep each peck goes, where a hole is pecked. Left empty, one diameter of the tool.",
         Figure::Peck;
     BREAK_THROUGH: "Break through",
-        "A hole through the part is drilled past its far face by the drill's point and this much more, so the whole diameter comes out.";
+        "A hole through the part is drilled past its far face by the drill's point and this much more, so the whole diameter comes out. Left empty, to the far face.";
     SPOT: "Spot",
-        "Only spots each hole: down until the point is this wide at the hole's top, to start a drill true. Wider than the hole, it also chamfers it.";
+        "Only spots each hole, down until the point is this wide, to start a drill true; wider than the hole, it chamfers it. Left empty, drilled, not spotted.";
     STEPOVER: "Stepover",
         "The distance between side-by-side passes. Smaller leaves a smoother finish but takes longer.",
         Figure::Stepover;
@@ -190,7 +190,7 @@ topics! {
     FINISHING: "Finishing passes",
         "Passes along the walls with the side of the tool at each level, each a stepover nearer, the last at them. A pocket's clearing stops short to leave them room.";
     FINISHING_PASSES: "Passes",
-        "How many finishing passes, each a stepover nearer the wall, the last at it.";
+        "How many finishing passes, each a stepover nearer the wall, the last at it. Left empty, one.";
     FINISHING_STEPOVER: "Stepover",
         "The distance between finishing passes, and the most the last takes off the wall. Left empty, a tenth of the tool.";
     FINISHING_FEED: "Finishing feed",
@@ -260,7 +260,7 @@ topics! {
     THREAD_STEPOVERS: "Number of stepovers",
         "How many passes out to the thread, the last at it, each a whole pass from the centre and back.";
     ENGRAVE_DEPTH: "Depth",
-        "The deepest the V goes below each shape's top, where the shape is wide. Unset, 0.95 of how deep its flank reaches.";
+        "The deepest the V goes below each shape's top, where the shape is wide. Left empty, 0.95 of how deep its flank reaches.";
     SHARP_CORNER_ANGLE: "Sharp corner angle",
         "Corners whose edges meet at less than this are run into, up to the corner at the surface. Blunter ones are gone round.";
 }

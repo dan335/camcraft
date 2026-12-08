@@ -1,6 +1,7 @@
 //! An operation's Heights tab, and its heights drawn in the view as planes
 //! while the tab shows.
 
+use camcraft_core::job::entries;
 use camcraft_core::job::{
     self, Curves, Height, HeightContext, HeightRef, Heights, HeightsUsed, Links, Operation,
     Outline, Retraction, StrategySpec,
@@ -51,6 +52,9 @@ pub(super) fn heights(
     } else {
         uses.bottom
     };
+    // What a top or bottom left out is, in their entries' words.
+    let top_absent = super::said(&entries::TOP, op);
+    let bottom_absent = super::said(&entries::BOTTOM, op);
     form(ui, "heights", |ui| {
         d.row_of(
             ui,
@@ -74,23 +78,13 @@ pub(super) fn heights(
         }
         if let Some(unset) = uses.top {
             d.row_of(ui, &ht::TOP, "heights.top", &["heights.top.offset"], |ui| {
-                let absent = if uses.holes.is_some() {
-                    "each hole's own top"
-                } else {
-                    absent(unset)
-                };
+                let absent = &top_absent;
                 optional_height(ui, m, "geo-top", &mut op.heights.top, unset, absent, picks);
             });
         }
         if let Some(unset) = bottom {
             // Left unset, each hole goes down to its own bottom.
-            let absent = if uses.holes.is_some() {
-                "each hole's own bottom"
-            } else if uses.curves.is_some() {
-                "each slot's own floor"
-            } else {
-                absent(unset)
-            };
+            let absent = &bottom_absent;
             d.row_of(
                 ui,
                 &ht::BOTTOM,
@@ -408,16 +402,6 @@ pub(in crate::properties) fn height_field(
             HeightRef::Selection => "selection",
         });
     });
-}
-
-/// What a top or bottom left unset at `default` is, said.
-fn absent(default: HeightRef) -> &'static str {
-    match default {
-        HeightRef::StockTop => "the stock's top",
-        HeightRef::ModelTop => "the part's top",
-        HeightRef::Selection => "the picks",
-        _ => "the part's bottom",
-    }
 }
 
 /// A top or bottom that need not be given: `default` when it is not, said as

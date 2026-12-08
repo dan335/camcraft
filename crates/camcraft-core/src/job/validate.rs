@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::entries::{self, Entry};
 use super::{
     Arranged, Boundary, CutDirection, Depths, ExpressionOf, FixedBox, Grain, JOB_VERSION, Job,
     JobError, MOST_COPIES, Machine, Material, Operation, Origin, Retraction, Rotation, StockSpec,
@@ -414,10 +415,6 @@ impl Job {
     }
 }
 
-/// The most passes out to a round wall a bore, circular or thread may make,
-/// and the most a trace may make above each curve.
-const MOST_STEPOVERS: u32 = 1000;
-
 fn unique<'a>(what: &'static str, names: impl Iterator<Item = &'a str>) -> Result<(), JobError> {
     let mut seen = BTreeSet::new();
     for n in names {
@@ -612,6 +609,12 @@ fn finite(field: &str, value: f64) -> Result<(), JobError> {
         .ok_or_else(|| bad(field, value, FINITE))
 }
 
+/// Check `value`, the setting `entry` declares, is in the range its entry
+/// holds it to, `field` naming its place in the operation.
+fn within(field: &dyn Fn(&str) -> String, entry: &Entry, value: f64) -> Result<(), JobError> {
+    entry.check(field(entry.path), value)
+}
+
 impl StockToLeave {
     /// Check both are numbers, naming `field` if not.
     fn check(&self, field: &str) -> Result<(), JobError> {
@@ -659,7 +662,7 @@ impl Operation {
         self.check_linking(&field)?;
         self.check_surfaces(&at, &field)?;
         if uses.boundary {
-            finite(&field("boundary.margin"), self.boundary.margin)?;
+            within(&field, &entries::MARGIN, self.boundary.margin)?;
             // Its picks are the curves it runs along, so they cannot be its
             // boundary too.
             if uses.curves.is_some() && self.boundary.kind == Boundary::Selection {
@@ -671,11 +674,11 @@ impl Operation {
             }
         }
         if let Some(stepdown) = self.stepdown() {
-            positive(&field("passes.stepdown"), stepdown)?;
+            within(&field, &entries::STEPDOWN, stepdown)?;
             // A fine stepdown no finer than the stepdown would add no level:
             // said, rather than left to do nothing.
             if let Some(fine) = self.passes.fine_stepdown.filter(|_| uses.fine_stepdown) {
-                positive(&field("passes.fine_stepdown"), fine)?;
+                within(&field, &entries::FINE_STEPDOWN, fine)?;
                 if fine >= stepdown {
                     return Err(bad(
                         field("passes.fine_stepdown"),
@@ -697,14 +700,17 @@ impl Operation {
         // strategy that stays down goes no higher than.
         let retract = uses.stay_down || self.linking.retraction == Retraction::Full;
         let used = [
-            ("clearance", Some(h.clearance)),
-            ("retract", retract.then_some(h.retract)),
-            ("top", h.top.filter(|_| uses.top.is_some())),
-            ("bottom", h.bottom.filter(|_| uses.bottom.is_some())),
+            (&entries::CLEARANCE_OFFSET, Some(h.clearance)),
+            (&entries::RETRACT_OFFSET, retract.then_some(h.retract)),
+            (&entries::TOP_OFFSET, h.top.filter(|_| uses.top.is_some())),
+            (
+                &entries::BOTTOM_OFFSET,
+                h.bottom.filter(|_| uses.bottom.is_some()),
+            ),
         ];
-        for (name, height) in used {
+        for (entry, height) in used {
             if let Some(height) = height {
-                finite(&field(&format!("heights.{name}.offset")), height.offset)?;
+                within(field, entry, height.offset)?;
             }
         }
         Ok(())
@@ -714,59 +720,58 @@ impl Operation {
     fn check_passes(&self, field: &dyn Fn(&str) -> String) -> Result<(), JobError> {
         let uses = self.strategy.uses();
         if uses.stepover {
-            positive(&field("passes.stepover"), self.passes.stepover)?;
+            // Adaptive clearing's load and a 3D spiral's most apart are held
+            // as every stepover is.
+            within(field, &entries::STEPOVER, self.passes.stepover)?;
         }
         if uses.feed {
-            positive(&field("passes.feed"), self.passes.feed)?;
+            within(field, &entries::FEED, self.passes.feed)?;
         }
         if let Some(t) = self.passes.smoothing_tolerance.filter(|_| uses.smoothing) {
-            positive(&field("passes.smoothing_tolerance"), t)?;
+            within(field, &entries::SMOOTHING_TOLERANCE, t)?;
         }
         if let Some(f) = self
             .passes
             .feed_optimization
             .filter(|_| uses.feed_optimization)
         {
-            let turn = f.max_directional_change;
-            if !(turn > 0.0 && turn < 180.0) {
-                return Err(bad(
-                    field("passes.feed_optimization.max_directional_change"),
-                    turn,
-                    "between 0 and 180 degrees",
-                ));
-            }
+            within(
+                field,
+                &entries::MAX_DIRECTIONAL_CHANGE,
+                f.max_directional_change,
+            )?;
             if let Some(r) = f.reduced_feed_radius {
-                at_least_zero(&field("passes.feed_optimization.reduced_feed_radius"), r)?;
+                within(field, &entries::REDUCED_FEED_RADIUS, r)?;
             }
             if let Some(d) = f.reduced_feed_distance {
-                at_least_zero(&field("passes.feed_optimization.reduced_feed_distance"), d)?;
+                within(field, &entries::REDUCED_FEED_DISTANCE, d)?;
             }
             if let Some(feed) = f.reduced_feed {
-                positive(&field("passes.feed_optimization.reduced_feed"), feed)?;
+                within(field, &entries::REDUCED_FEED, feed)?;
             }
         }
-        if self.passes.rpm == Some(0) {
-            return Err(bad(field("passes.rpm"), 0.0, "greater than zero"));
+        if let Some(rpm) = self.passes.rpm {
+            within(field, &entries::RPM, f64::from(rpm))?;
         }
         if uses.cut_step {
-            positive(&field("passes.max_cut_step"), self.passes.max_cut_step)?;
+            within(field, &entries::MAX_CUT_STEP, self.passes.max_cut_step)?;
         }
         self.stock_to_leave()
             .check(&field("passes.stock_to_leave"))?;
         if let Some(t) = self.passes.tabs.filter(|_| uses.tabs) {
-            positive(&field("passes.tabs.width"), t.width)?;
-            positive(&field("passes.tabs.height"), t.height)?;
-            positive(&field("passes.tabs.spacing"), t.spacing)?;
+            within(field, &entries::TAB_WIDTH, t.width)?;
+            within(field, &entries::TAB_HEIGHT, t.height)?;
+            within(field, &entries::TAB_SPACING, t.spacing)?;
         }
         if let Some(f) = self.passes.finishing.filter(|_| uses.finishing) {
-            if f.passes == Some(0) {
-                return Err(bad(field("passes.finishing.passes"), 0.0, "at least one"));
+            if let Some(n) = f.passes {
+                within(field, &entries::FINISHING_PASSES, f64::from(n))?;
             }
             if let Some(s) = f.stepover {
-                positive(&field("passes.finishing.stepover"), s)?;
+                within(field, &entries::FINISHING_STEPOVER, s)?;
             }
             if let Some(v) = f.feed {
-                positive(&field("passes.finishing.feed"), v)?;
+                within(field, &entries::FINISHING_FEED, v)?;
             }
         }
         Ok(())
@@ -775,49 +780,41 @@ impl Operation {
     /// Check the linking values its strategy uses, `field` naming each.
     fn check_linking(&self, field: &dyn Fn(&str) -> String) -> Result<(), JobError> {
         let (uses, l) = (self.strategy.uses(), &self.linking);
-        positive(&field("linking.retract_feed"), l.retract_feed)?;
-        positive(&field("linking.plunge_feed"), l.plunge_feed)?;
+        within(field, &entries::RETRACT_FEED, l.retract_feed)?;
+        within(field, &entries::PLUNGE_FEED, l.plunge_feed)?;
         // Every strategy's links are made above the material.
-        at_least_zero(&field("linking.safe_distance"), l.safe_distance)?;
+        within(field, &entries::SAFE_DISTANCE, l.safe_distance)?;
         if uses.stay_down
             && let Some(d) = l.stay_down
         {
-            at_least_zero(&field("linking.stay_down"), d)?;
+            within(field, &entries::STAY_DOWN, d)?;
         }
         if uses.lead_radius
             && let Some(r) = l.lead_radius
         {
-            at_least_zero(&field("linking.lead_radius"), r)?;
+            within(field, &entries::LEAD_RADIUS, r)?;
         }
         if uses.ramp {
-            if !(l.ramp_angle > 0.0 && l.ramp_angle < 90.0) {
-                return Err(bad(
-                    field("linking.ramp_angle"),
-                    l.ramp_angle,
-                    "greater than 0 and less than 90 degrees",
-                ));
-            }
+            within(field, &entries::RAMP_ANGLE, l.ramp_angle)?;
             if let Some(f) = l.ramp_feed {
-                positive(&field("linking.ramp_feed"), f)?;
+                within(field, &entries::RAMP_FEED, f)?;
             }
+            // A slot's is held as every other's.
             if let Some(d) = l.ramp_stepdown {
-                positive(&field("linking.ramp_stepdown"), d)?;
+                within(field, &entries::RAMP_STEPDOWN, d)?;
             }
         }
         if let Some(leads) = l.leads.filter(|_| uses.leads) {
             if let Some(r) = leads.radius {
-                positive(&field("linking.leads.radius"), r)?;
+                within(field, &entries::LEAD_ARC, r)?;
             }
-            if !(leads.sweep > 0.0 && leads.sweep <= 180.0) {
-                return Err(bad(
-                    field("linking.leads.sweep"),
-                    leads.sweep,
-                    "greater than 0 and at most 180 degrees",
-                ));
-            }
-            for (name, v) in [("straight", leads.straight), ("vertical", leads.vertical)] {
+            within(field, &entries::LEAD_SWEEP, leads.sweep)?;
+            for (entry, v) in [
+                (&entries::LEAD_STRAIGHT, leads.straight),
+                (&entries::LEAD_VERTICAL, leads.vertical),
+            ] {
                 if let Some(v) = v {
-                    at_least_zero(&field(&format!("linking.leads.{name}")), v)?;
+                    within(field, entry, v)?;
                 }
             }
         }
@@ -834,7 +831,7 @@ impl Operation {
         if !uses.entries.is_empty()
             && let Some(d) = l.helix_diameter
         {
-            positive(&field("linking.helix_diameter"), d)?;
+            within(field, &entries::HELIX_DIAMETER, d)?;
         }
         Ok(())
     }
@@ -858,8 +855,9 @@ impl Operation {
             });
         }
         for (k, g) in s.groups.iter().enumerate() {
-            at_least_zero(&field(&format!("surfaces.group.{k}.radial")), g.radial)?;
-            at_least_zero(&field(&format!("surfaces.group.{k}.axial")), g.axial)?;
+            let at = |e: &Entry| field(&e.path.replace("group.", &format!("group.{k}.")));
+            entries::SURFACE_GROUP_RADIAL.check(at(&entries::SURFACE_GROUP_RADIAL), g.radial)?;
+            entries::SURFACE_GROUP_AXIAL.check(at(&entries::SURFACE_GROUP_AXIAL), g.axial)?;
             if g.faces.is_empty() {
                 return Err(JobError::EmptyGroup {
                     op: op.to_string(),
@@ -888,33 +886,28 @@ impl Operation {
             ..
         } = self.strategy
         {
-            finite(&field("angle"), angle)?;
+            within(field, &entries::ANGLE, angle)?;
             if let Some(e) = pass_extension {
-                at_least_zero(&field("pass_extension"), e)?;
+                within(field, &entries::FACE_PASS_EXTENSION, e)?;
             }
-            for (name, value) in [
-                ("stock_offset", stock_offset),
-                ("padding_left", padding_left),
-                ("padding_right", padding_right),
-                ("padding_front", padding_front),
-                ("padding_back", padding_back),
+            for (entry, value) in [
+                (&entries::STOCK_OFFSET, stock_offset),
+                (&entries::PADDING_LEFT, padding_left),
+                (&entries::PADDING_RIGHT, padding_right),
+                (&entries::PADDING_FRONT, padding_front),
+                (&entries::PADDING_BACK, padding_back),
             ] {
-                finite(&field(name), value)?;
+                within(field, entry, value)?;
             }
         }
         if let Some((slope_from, slope_to)) = self.strategy.slopes() {
-            if !(slope_from.is_finite() && (0.0..90.0).contains(&slope_from)) {
-                return Err(bad(
-                    field("slope_from"),
-                    slope_from,
-                    "at least 0 and less than 90 degrees",
-                ));
-            }
+            within(field, &entries::SLOPE_FROM, slope_from)?;
+            // Above the slope from, which its range alone cannot say.
             if !(slope_to.is_finite() && slope_from < slope_to && slope_to <= 90.0) {
                 return Err(bad(
-                    field("slope_to"),
+                    field(entries::SLOPE_TO.path),
                     slope_to,
-                    "greater than slope_from and at most 90 degrees",
+                    entries::SLOPE_TO.range().map_or(FINITE, |r| r.words),
                 ));
             }
         }
@@ -952,14 +945,14 @@ impl Operation {
         }
         // The split is a slope: above level and short of upright, or one
         // side of it would be no ground at all.
-        if let StrategySpec::GrainFinish { split, .. } = self.strategy
-            && !(split.is_finite() && split > 0.0 && split < 90.0)
-        {
-            return Err(bad(field("split"), split, "between 0 and 90 degrees"));
+        if let StrategySpec::GrainFinish { split, .. } = self.strategy {
+            within(field, &entries::SPLIT, split)?;
         }
         if let StrategySpec::MorphedSpiral { centre, .. } = self.strategy {
             // Its centre alone: it has no radii.
-            check_centred(field, centre, 0.0, 0.0)?;
+            for v in centre.into_iter().flatten() {
+                within(field, &entries::MORPH_CENTRE, v)?;
+            }
         }
         if let StrategySpec::Radial {
             angle_from,
@@ -967,12 +960,13 @@ impl Operation {
             ..
         } = self.strategy
         {
-            finite(&field("angle_from"), angle_from)?;
+            within(field, &entries::ANGLE_FROM, angle_from)?;
+            // Past the angle from, which its range alone cannot say.
             if !(angle_to.is_finite() && angle_from < angle_to && angle_to <= angle_from + 360.0) {
                 return Err(bad(
-                    field("angle_to"),
+                    field(entries::ANGLE_TO.path),
                     angle_to,
-                    "greater than angle_from and at most a turn past it",
+                    entries::ANGLE_TO.range().map_or(FINITE, |r| r.words),
                 ));
             }
         }
@@ -991,27 +985,25 @@ impl Operation {
             ..
         } = self.strategy
         {
-            at_least_zero(&field("min_cutting_radius"), min_cutting_radius)?;
+            within(field, &entries::MIN_CUTTING_RADIUS, min_cutting_radius)?;
             // Read only with rest machining.
             if rest_machining {
-                at_least_zero(&field("ignore_stock_less_than"), ignore_stock_less_than)?;
+                within(
+                    field,
+                    &entries::IGNORE_STOCK_LESS_THAN,
+                    ignore_stock_less_than,
+                )?;
             }
-            at_least_zero(&field("min_flat_stepdown"), min_flat_stepdown)?;
-            at_least_zero(&field("min_axial_engagement"), min_axial_engagement)?;
+            within(field, &entries::MIN_FLAT_STEPDOWN, min_flat_stepdown)?;
+            within(field, &entries::MIN_AXIAL_ENGAGEMENT, min_axial_engagement)?;
             // Read only with shallow areas.
             if shallow_areas {
-                positive(&field("min_shallow_stepdown"), min_shallow_stepdown)?;
-                positive(&field("max_shallow_stepover"), max_shallow_stepover)?;
+                within(field, &entries::MIN_SHALLOW_STEPDOWN, min_shallow_stepdown)?;
+                within(field, &entries::MAX_SHALLOW_STEPOVER, max_shallow_stepover)?;
             }
-            if !(0.0..=100.0).contains(&stay_down_level) {
-                return Err(bad(
-                    field("stay_down_level"),
-                    stay_down_level,
-                    "a percentage from 0 to 100",
-                ));
-            }
-            at_least_zero(&field("stay_down_clearance"), stay_down_clearance)?;
-            at_least_zero(&field("lift_height"), lift_height)?;
+            within(field, &entries::ADAPTIVE_STAY_DOWN_LEVEL, stay_down_level)?;
+            within(field, &entries::STAY_DOWN_CLEARANCE, stay_down_clearance)?;
+            within(field, &entries::LIFT_HEIGHT, lift_height)?;
         }
         if let StrategySpec::Adaptive2d {
             min_cutting_radius,
@@ -1021,16 +1013,14 @@ impl Operation {
             ..
         } = self.strategy
         {
-            at_least_zero(&field("min_cutting_radius"), min_cutting_radius)?;
-            if !(0.0..=100.0).contains(&stay_down_level) {
-                return Err(bad(
-                    field("stay_down_level"),
-                    stay_down_level,
-                    "a percentage from 0 to 100",
-                ));
-            }
-            at_least_zero(&field("stay_down_clearance"), stay_down_clearance)?;
-            at_least_zero(&field("lift_height"), lift_height)?;
+            within(field, &entries::MIN_CUTTING_RADIUS, min_cutting_radius)?;
+            within(
+                field,
+                &entries::ADAPTIVE_2D_STAY_DOWN_LEVEL,
+                stay_down_level,
+            )?;
+            within(field, &entries::STAY_DOWN_CLEARANCE, stay_down_clearance)?;
+            within(field, &entries::LIFT_HEIGHT, lift_height)?;
         }
         if let StrategySpec::Chamfer2d {
             width,
@@ -1040,10 +1030,10 @@ impl Operation {
             ..
         } = self.strategy
         {
-            at_least_zero(&field("width"), width)?;
-            at_least_zero(&field("tip_offset"), tip_offset)?;
-            at_least_zero(&field("clearance"), clearance)?;
-            at_least_zero(&field("finishing_overlap"), finishing_overlap)?;
+            within(field, &entries::CHAMFER_WIDTH, width)?;
+            within(field, &entries::TIP_OFFSET, tip_offset)?;
+            within(field, &entries::CHAMFER_CLEARANCE, clearance)?;
+            within(field, &entries::FINISHING_OVERLAP, finishing_overlap)?;
         }
         if let StrategySpec::Engrave {
             depth,
@@ -1051,15 +1041,9 @@ impl Operation {
         } = self.strategy
         {
             if let Some(d) = depth {
-                positive(&field("depth"), d)?;
+                within(field, &entries::DEPTH, d)?;
             }
-            if !(0.0..=180.0).contains(&sharp_corner_angle) {
-                return Err(bad(
-                    field("sharp_corner_angle"),
-                    sharp_corner_angle,
-                    "from 0 to 180 degrees",
-                ));
-            }
+            within(field, &entries::SHARP_CORNER_ANGLE, sharp_corner_angle)?;
         }
         if let StrategySpec::Pencil {
             bitangency_angle,
@@ -1067,17 +1051,11 @@ impl Operation {
             ..
         } = self.strategy
         {
-            if !(bitangency_angle > 0.0 && bitangency_angle < 180.0) {
-                return Err(bad(
-                    field("bitangency_angle"),
-                    bitangency_angle,
-                    "greater than 0 and less than 180 degrees",
-                ));
-            }
-            at_least_zero(&field("overthickness"), overthickness)?;
+            within(field, &entries::BITANGENCY_ANGLE, bitangency_angle)?;
+            within(field, &entries::OVERTHICKNESS, overthickness)?;
         }
         if let StrategySpec::Project { axial_offset, .. } = self.strategy {
-            finite(&field("axial_offset"), axial_offset)?;
+            within(field, &entries::PROJECT_AXIAL_OFFSET, axial_offset)?;
         }
         if let StrategySpec::Drill {
             peck,
@@ -1087,17 +1065,15 @@ impl Operation {
             ..
         } = self.strategy
         {
-            if let Some(p) = peck {
-                positive(&field("peck"), p)?;
-            }
-            if let Some(d) = dwell {
-                at_least_zero(&field("dwell"), d)?;
-            }
-            if let Some(b) = break_through {
-                at_least_zero(&field("break_through"), b)?;
-            }
-            if let Some(s) = spot {
-                positive(&field("spot"), s)?;
+            for (entry, value) in [
+                (&entries::PECK, peck),
+                (&entries::DWELL, dwell),
+                (&entries::BREAK_THROUGH, break_through),
+                (&entries::SPOT, spot),
+            ] {
+                if let Some(v) = value {
+                    within(field, entry, v)?;
+                }
             }
         }
         if let StrategySpec::Bore {
@@ -1110,15 +1086,9 @@ impl Operation {
             // The angle is what it goes down by, or the pitch: the other is
             // not read.
             if use_ramp_angle {
-                if !(ramp_angle > 0.0 && ramp_angle < 90.0) {
-                    return Err(bad(
-                        field("ramp_angle"),
-                        ramp_angle,
-                        "greater than 0 and less than 90 degrees",
-                    ));
-                }
+                within(field, &entries::BORE_RAMP_ANGLE, ramp_angle)?;
             } else {
-                positive(&field("pitch"), pitch)?;
+                within(field, &entries::BORE_PITCH, pitch)?;
             }
         }
         if let StrategySpec::Thread {
@@ -1127,8 +1097,12 @@ impl Operation {
             ..
         } = self.strategy
         {
-            positive(&field("pitch"), pitch)?;
-            finite(&field("pitch_diameter_offset"), pitch_diameter_offset)?;
+            within(field, &entries::THREAD_PITCH, pitch)?;
+            within(
+                field,
+                &entries::PITCH_DIAMETER_OFFSET,
+                pitch_diameter_offset,
+            )?;
         }
         if let StrategySpec::Bore {
             multiple_passes: true,
@@ -1139,19 +1113,17 @@ impl Operation {
             multiple_passes: true,
             stepovers,
             ..
+        } = self.strategy
+        {
+            within(field, &entries::STEPOVERS, f64::from(stepovers))?;
         }
-        | StrategySpec::Thread {
+        if let StrategySpec::Thread {
             multiple_passes: true,
             stepovers,
             ..
         } = self.strategy
-            && !(1..=MOST_STEPOVERS).contains(&stepovers)
         {
-            return Err(bad(
-                field("stepovers"),
-                f64::from(stepovers),
-                "from 1 to 1000",
-            ));
+            within(field, &entries::THREAD_STEPOVERS, f64::from(stepovers))?;
         }
         if let StrategySpec::Slot {
             backoff_distance,
@@ -1159,8 +1131,12 @@ impl Operation {
             ..
         } = self.strategy
         {
-            at_least_zero(&field("backoff_distance"), backoff_distance)?;
-            at_least_zero(&field("ramp_clearance_height"), ramp_clearance_height)?;
+            within(field, &entries::BACKOFF_DISTANCE, backoff_distance)?;
+            within(
+                field,
+                &entries::RAMP_CLEARANCE_HEIGHT,
+                ramp_clearance_height,
+            )?;
         }
         if let StrategySpec::Trace {
             axial_offset,
@@ -1170,31 +1146,21 @@ impl Operation {
             ..
         } = self.strategy
         {
-            finite(&field("axial_offset"), axial_offset)?;
-            at_least_zero(&field("pass_extension"), pass_extension)?;
-            if !(max_angle > 0.0 && max_angle <= 90.0) {
-                return Err(bad(
-                    field("max_angle"),
-                    max_angle,
-                    "greater than 0 and at most 90 degrees",
-                ));
-            }
+            within(field, &entries::TRACE_AXIAL_OFFSET, axial_offset)?;
+            within(field, &entries::TRACE_PASS_EXTENSION, pass_extension)?;
+            within(field, &entries::MAX_ANGLE, max_angle)?;
             // Read only with multiple depths.
-            if self.passes.stepdown.is_some() && !(1..=MOST_STEPOVERS).contains(&stepdowns) {
-                return Err(bad(
-                    field("stepdowns"),
-                    f64::from(stepdowns),
-                    "from 1 to 1000",
-                ));
+            if self.passes.stepdown.is_some() {
+                within(field, &entries::STEPDOWNS, f64::from(stepdowns))?;
             }
         }
         Ok(())
     }
 }
 
-/// Check a pattern about a centre's centre and radii, `field` naming each: a
-/// finite centre, and radii from zero with the inner inside the outer where the
-/// outer is given.
+/// Check a spiral's or a radial's centre and radii, `field` naming each: a
+/// finite centre, and radii from zero with the inner inside the outer where
+/// the outer is given.
 fn check_centred(
     field: &dyn Fn(&str) -> String,
     centre: Option<[f64; 2]>,
@@ -1202,14 +1168,15 @@ fn check_centred(
     outer: f64,
 ) -> Result<(), JobError> {
     for v in centre.into_iter().flatten() {
-        finite(&field("centre"), v)?;
+        within(field, &entries::CENTRE, v)?;
     }
-    at_least_zero(&field("inner_radius"), inner)?;
+    within(field, &entries::INNER_RADIUS, inner)?;
+    // Beyond the inner, which its range alone cannot say.
     if !(outer.is_finite() && outer >= 0.0 && (outer == 0.0 || inner < outer)) {
         return Err(bad(
-            field("outer_radius"),
+            field(entries::OUTER_RADIUS.path),
             outer,
-            "zero, or finite and greater than inner_radius",
+            entries::OUTER_RADIUS.range().map_or(FINITE, |r| r.words),
         ));
     }
     Ok(())

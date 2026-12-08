@@ -32,25 +32,25 @@ topics! {
     RAMP_FEED: "Ramp feed",
         "How fast the tool feeds along a ramp or helix. Left empty, 60% of the cutting feed.";
     MOST_PER_LAP: "Most per lap",
-        "The most a helix, or a ramp round a ring, goes down in one lap. Left empty, adaptive's slot clearing goes down a third of the tool a lap.",
+        "The most a helix, or a ramp round a ring, goes down in one lap. Left empty, the stepdown, else the tool's diameter; down adaptive's slot, a third of the tool.",
         Figure::Helix(Helix::PerLap);
     ENTRY: "Entry",
-        "How the tool goes into material to start each ring: a helix, a plunge or a ramp along the ring. A new flat finish plunges.",
+        "How the tool goes into material to start each ring: a helix, a plunge or a ramp along the ring. Left empty, the strategy's first; a new flat finish plunges.",
         Figure::Entry;
     HELIX_DIAMETER: "Helix diameter",
-        "The circle the tool's centre follows down the helix. Make it smaller where the waste has no room.",
+        "The circle the tool's centre follows down the helix. Left empty, the strategy's own for the tool. Make it smaller where the waste has no room.",
         Figure::Helix(Helix::Diameter);
     LEADS: "Leads",
         "Arcs the tool comes onto each ring and leaves it along, in the waste, so the wall shows no mark.",
         Figure::Lead(Lead::All);
     LEAD_VERTICAL: "Vertical radius",
-        "The arc down onto the lead and up off it. 0 for none.",
+        "The arc down onto the lead and up off it. 0 for none. Left empty, a tenth of the tool.",
         Figure::Lead(Lead::Vertical);
     LEAD_STRAIGHT: "Straight",
-        "A straight run before the level arc in, and after the arc out. 0 for none.",
+        "A straight run before the level arc in, and after the arc out. 0 for none. Left empty, a tenth of the tool.",
         Figure::Lead(Lead::Straight);
     LEAD_ARC: "Arc radius",
-        "The level arc onto the ring. Make it smaller where the waste has no room.",
+        "The level arc onto the ring. Left empty, a tenth of the tool. Make it smaller where the waste has no room.",
         Figure::Lead(Lead::Arc);
     LEAD_SWEEP: "Arc sweep",
         "How far round the level arc turns.",
@@ -75,7 +75,7 @@ topics! {
         "Goes up off each pass along a vertical arc of the lead radius, rather than straight up.",
         Figure::LeadRadius;
     MOST_PER_LEG: "Maximum ramp stepdown",
-        "The most the ramp goes down there and back along a slot; each leg half. Left empty, the stepdown, or a tenth of the tool.",
+        "The most the ramp goes down there and back along a slot; each leg half. Left empty, the stepdown, else a tenth of the tool or 0.75 of its flutes if less.",
         Figure::RampAngle;
     RAMP_CLEARANCE: "Ramp clearance height",
         "How far above the Top the ramp down along each slot starts.";

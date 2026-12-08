@@ -60,7 +60,7 @@ impl Share {
 /// A ramp's or a helix's feed left out: of the cutting feed.
 pub const RAMP_FEED: Share = Share {
     part: 0.6,
-    words: "60% of cutting",
+    words: "60% of the cutting feed",
 };
 
 /// The radius of a finish's vertical leads, and each size of a profile's or
@@ -108,13 +108,13 @@ pub const REDUCED_FEED: Share = Share {
 pub const SPINDLE_SPEED: &str = "the tool's";
 
 /// A face's pass extension left out, in words: the tool's radius, each
-/// pass's tool centre just clear of the faced area.
-pub const PASS_EXTENSION: &str = "just clear";
+/// pass's tool centre just clear of the faced area's edge.
+pub const PASS_EXTENSION: &str = "the tool's radius";
 
 /// An engraving's depth left out: of how deep its tool's flank reaches.
 pub const ENGRAVE_DEPTH: Share = Share {
     part: 0.95,
-    words: "0.95 of the flank's",
+    words: "0.95 of how deep its flank reaches",
 };
 
 /// Every value an operation's run uses, resolved against its tool, its job

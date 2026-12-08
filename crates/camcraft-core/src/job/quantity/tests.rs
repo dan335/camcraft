@@ -371,7 +371,7 @@ fn the_tables_have_every_number_setting() {
     for scope in [Scope::Model, Scope::Stock, Scope::Setup, Scope::Operation] {
         for (path, _) in settings(scope) {
             assert!(
-                have.contains(&(scope, (*path).to_string())),
+                have.contains(&(scope, path.clone())),
                 "{scope:?} `{path}` is in job/quantity.rs's tables but is no number setting of \
                  one: take it out"
             );
