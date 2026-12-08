@@ -127,7 +127,7 @@ fn tangent_arcs_post_with_radii_that_agree() {
             let profile = Profile::builtin(name).unwrap().unwrap();
             for units in [ProgramUnits::Mm, ProgramUnits::Inch] {
                 let spec = ProgramSpec { units, ..spec() };
-                let text = render(&lower(&path, &spec).unwrap(), &profile, "tangent", BUILD).0;
+                let text = render(&lower(&path, &spec).unwrap(), &profile, "tangent", BUILD).unwrap().0;
                 if let Err(p) = check(&text, &path, &spec, &profile) {
                     panic!("{name} in {units:?} does not read back: {p}");
                 }

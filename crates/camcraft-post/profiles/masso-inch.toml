@@ -1,6 +1,9 @@
 # Masso G3 / G2 controllers, programs written in inches: the Masso profile with
-# `units = "inch"`, which writes G20 and converts every length and feed. Kept the
-# same as masso.toml in everything else (a test in src/profile.rs checks it).
+# `units = "inch"`, which writes G20 and converts every length and feed, feeds
+# to a hundredth of an inch a minute where masso.toml writes a tenth of a
+# millimetre: a tenth of an inch posts a metal's slow feed a quarter off
+# (4 mm/min as F0.2, 5.08 mm/min). Kept the same as masso.toml in everything
+# else (a test in src/profile.rs checks it).
 #
 # Built from the controller's documented G-code reference. VALIDATE ON THE MACHINE
 # with a dry run well above the work before trusting it on material -- a post that
@@ -40,7 +43,7 @@ footer = [
 [format]
 axis_decimals        = 3
 inch_axis_decimals   = 4
-feed_decimals        = 1
+feed_decimals        = 2
 strip_trailing_zeros = true
 keep_point           = true
 

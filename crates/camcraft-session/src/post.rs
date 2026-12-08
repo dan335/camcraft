@@ -178,7 +178,7 @@ pub fn program(
 ) -> Result<(String, RenderReport), SessionError> {
     let spec = program_spec(op, wcs, profile);
     let ops = lower(&op.path, &spec)?;
-    let (text, report) = render(&ops, profile, name, crate::BUILD_NAME);
+    let (text, report) = render(&ops, profile, name, crate::BUILD_NAME)?;
     readback::check(&text, &op.path, &spec, profile).map_err(|problem| {
         SessionError::ReadsBackWrong {
             name: name.to_string(),
@@ -242,7 +242,7 @@ pub fn setup_program(
         .collect();
     let parts: Vec<_> = ops.iter().map(|op| &*op.path).zip(&specs).collect();
     let ops = lower_all(&parts)?;
-    let (text, report) = render(&ops, profile, name, crate::BUILD_NAME);
+    let (text, report) = render(&ops, profile, name, crate::BUILD_NAME)?;
     readback::check_all(&text, &parts, profile).map_err(|problem| {
         SessionError::ReadsBackWrong {
             name: name.to_string(),

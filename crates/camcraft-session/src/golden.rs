@@ -494,7 +494,7 @@ fn a_program_names_its_build_and_hashes_without_it() {
         let other = "9.9.9+fedcba9.dirty";
         let spec = crate::post::program_spec(op, 54, &profile);
         let ops = camcraft_post::op::lower(&op.path, &spec).unwrap();
-        let (again, _) = camcraft_post::render::render(&ops, &profile, "01-finish", other);
+        let (again, _) = camcraft_post::render::render(&ops, &profile, "01-finish", other).unwrap();
         assert_ne!(again, text, "{name}");
         let again = unbuilt_by(&again, &profile, "01-finish", other).unwrap();
         assert_eq!(sha256(&again), sha256(&held), "{name}");

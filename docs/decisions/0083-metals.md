@@ -679,7 +679,12 @@ machine**:
   (`helical_arcs = false`) until someone has seen the control cut one;
 - no canned cycles, no length offsets, flood on `M8` and off on `M9`;
 - no `M2` or `M30`, listed as not working: a program ends at its file's end
-  (`ends_at_file_end`), and is read back so.
+  (`ends_at_file_end`), and is read back so;
+- in inches, a feed to a hundredth of an inch a minute, as the other inch
+  profiles since the cleanup after 0.19.0: to a tenth, a step was 2.54
+  mm/min, so the 16 mm drill's 3 mm/min (Stage 7) was written `F0.1`, 2.54, and
+  a feed under 1.27 mm/min `F0`, which no control moves at. A post now
+  refuses any cutting feed it would write as `F0`, in any profile.
 
 To ask of someone with the machine before the profile is called tested:
 whether a file with no `M2` or `M30` runs to its end and stops cleanly, and

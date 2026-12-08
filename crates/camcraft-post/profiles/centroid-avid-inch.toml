@@ -1,7 +1,9 @@
 # Centroid CNC12 on an Avid CNC router (the EX control), programs written in
 # inches: the centroid-avid profile with `units = "inch"`, which writes G20 and
-# converts every length and feed, and feeds to a tenth as Avid's post writes
-# them in inches. Kept the same as centroid-avid.toml in everything else.
+# converts every length and feed, and feeds to a hundredth of an inch a minute:
+# Avid's post writes a tenth, which posts a metal's slow feed a quarter off
+# (4 mm/min as F0.2, 5.08 mm/min). Kept the same as centroid-avid.toml in
+# everything else.
 #
 # Written as Avid CNC's own posts for CNC12 write programs ("Avid CNC EX
 # Router", the post Avid recommends with CNC12):
@@ -51,7 +53,7 @@ footer = [
 [format]
 axis_decimals        = 3
 inch_axis_decimals   = 4
-feed_decimals        = 1
+feed_decimals        = 2
 strip_trailing_zeros = true
 
 [numbering]

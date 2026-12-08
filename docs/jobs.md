@@ -2863,7 +2863,11 @@ feed, as `masso-inch` does), line numbers, and whether drilling is posted as
 canned cycles (`drill_cycles`, off in
 every built-in profile until cycles have been dry-run on the machine), and
 whether its control reads a dwell's `P` as whole milliseconds
-(`dwell_in_milliseconds`, on in the two Masso profiles; off, seconds). Golden files
+(`dwell_in_milliseconds`, on in the two Masso profiles; off, seconds). The
+three inch profiles write a feed to a hundredth of an inch a minute
+(`feed_decimals = 2`). A cutting feed whose `F` word would read nought at a
+profile's places (under half of its last place, 0.5 mm/min where it writes
+whole millimetres) is refused, saying so: no control moves at `F0`. Golden files
 in `crates/camcraft-post/tests/golden/` hold the output.
 
 Every built-in profile's program begins with its name and, on the second line,
