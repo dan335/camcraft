@@ -109,7 +109,7 @@ pub(super) fn circular_paths(
 ) -> Result<Paths, RunError> {
     let op = work.op;
     let levels = Levels {
-        stepdown: op.stepdown(),
+        stepdown: work.resolved.passes.stepdown,
         even,
     };
     let (path, report) = circular(walls, levels, &round_params(work, asked)).map_err(in_op(op))?;

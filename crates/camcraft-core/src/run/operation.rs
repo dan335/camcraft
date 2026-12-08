@@ -1233,6 +1233,23 @@ fn strategy_paths(
             target.rounds(),
             warnings,
         ),
+        Own::Circular {
+            stepovers,
+            repeat,
+            even_stepdowns,
+            lead_to_center,
+            ..
+        } => circular_paths(
+            work,
+            RoundAsked {
+                stepovers,
+                repeat,
+                lead_to_center,
+            },
+            even_stepdowns,
+            target.rounds(),
+            warnings,
+        ),
         _ => operation_paths(work, target, warnings),
     }
 }
@@ -1247,24 +1264,6 @@ fn operation_paths(
     let op = work.op;
     let curves = target.curves();
     match op.strategy {
-        StrategySpec::Circular {
-            multiple_passes,
-            stepovers,
-            repeat,
-            even_stepdowns,
-            lead_to_center,
-            ..
-        } => circular_paths(
-            work,
-            RoundAsked {
-                stepovers: if multiple_passes { stepovers } else { 1 },
-                repeat,
-                lead_to_center,
-            },
-            even_stepdowns,
-            target.rounds(),
-            warnings,
-        ),
         StrategySpec::Thread {
             pitch,
             pitch_diameter_offset,
