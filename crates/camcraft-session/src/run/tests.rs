@@ -1139,8 +1139,9 @@ fn two_machines_timed() {
     use std::time::Instant;
 
     use camcraft_core::job::{HolderMode, HolderSegment, Machine};
-    use camcraft_core::run::plans_sharing;
     use camcraft_core::threads::Threads;
+
+    use crate::store::SetupStore;
 
     use crate::fs::job_dir;
     use crate::{load_models, models_of, read_job};
@@ -1199,12 +1200,16 @@ fn two_machines_timed() {
         }
         let (bare, first) = run(&job, "bare", &[]);
         let (fresh, afresh) = run(&job, "nose", &[]);
-        let plans = plans_sharing(&job.setups[0], &bare.result);
+        let mut store = SetupStore::default();
+        store.keep(&Arc::new(bare.keys.clone()), &bare.result);
+        let now = |m: Option<&str>| crate::stage::keys(&job, 0, m, &models, &[]).map(Arc::new);
+        let count = job.setups[0].operations.len();
+        let plans = store.plans(count, Some("nose"), None, &now);
         let (shared, sharing) = run(&job, "nose", &plans);
         let made: Vec<_> = shared.result.operations.iter().map(|o| o.made).collect();
         // What any run costs that makes nothing: the bare machine's again,
         // every operation kept, laid out, verified, checked and read.
-        let (_, rest) = run(&job, "bare", &plans_sharing(&job.setups[0], &bare.result));
+        let (_, rest) = run(&job, "bare", &store.plans(count, Some("bare"), None, &now));
         println!(
             "finish trimmed: {trimmed}; bare {first:.2} s; nose afresh {afresh:.2} s; \
              nose taking from bare {sharing:.2} s ({made:?}); bare again, all kept, \
@@ -1273,6 +1278,7 @@ fn run_in_order(job: &Job, wanted: &[usize]) -> (Vec<SetupRun>, Vec<String>) {
         },
         &models,
         (&threads, false),
+        &mut crate::Store::default(),
         &mut |ran| told.push(ran.result.setup.clone()),
     )
     .unwrap();
@@ -1423,6 +1429,7 @@ fn a_bottom_from_a_top_with_nothing_to_generate_is_refused() {
             &|_| vec![None],
             &models,
             (&threads, false),
+            &mut crate::Store::default(),
             &mut |ran| told.push(ran.result.setup.clone()),
         );
         assert!(

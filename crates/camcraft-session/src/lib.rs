@@ -58,6 +58,7 @@ pub mod scorecard;
 pub mod sense;
 mod spindle;
 pub mod stage;
+pub mod store;
 #[cfg(test)]
 mod test_support;
 pub mod timing;
@@ -82,3 +83,4 @@ pub use run::{
     LaidOut, Passed, Ran, SetupRun, Underway, check_runnable, gate, run_setup, run_setup_from,
     run_setup_on, run_setup_planned, run_setup_watched, run_setups, start_machine,
 };
+pub use store::{SetupStore, Store};

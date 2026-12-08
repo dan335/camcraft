@@ -8,17 +8,16 @@ use std::time::Instant;
 
 use camcraft_core::arrange::{Arrangement, Stand};
 use camcraft_core::control::{Control, share};
-use camcraft_core::job::{Job, JobError, Operation, Origin, Setup};
-use camcraft_core::run::{
-    Kept, Made, OperationResult, Plan, Stage, machine_shapes, reaches_passes,
-};
+use camcraft_core::job::{Job, JobError, Operation, Origin};
+use camcraft_core::run::{Made, Plan, Stage, machine_shapes, reaches_passes};
 use camcraft_core::setup::frame::{Frame, Orientation};
 use camcraft_core::setup::{PrepareError, Prepared, prepare};
 use camcraft_geom::mesh::Aabb;
 use camcraft_geom::shadow::Shadow;
 use camcraft_session::stage::{self, Key, SetupKeys};
-use camcraft_session::{LaidOut, Model, Models, Ran, SessionError, check_runnable, start_machine};
-use camcraft_sim::stock::PackedStock;
+use camcraft_session::{
+    LaidOut, Model, Models, Ran, SessionError, SetupStore, check_runnable, start_machine,
+};
 use glam::{DVec2, DVec3};
 
 use super::{
@@ -223,17 +222,6 @@ impl Document {
     }
 }
 
-/// An operation as a run made it, and the material after it in that run.
-type KeptOp<'a> = (&'a OperationResult, Option<&'a Arc<PackedStock>>);
-
-/// Operation `i` as `ran` made it, where a run can keep it: it has paths;
-/// with the material after it.
-fn made_of(ran: &RanSetup, i: usize) -> Option<KeptOp<'_>> {
-    let result = &ran.ran.result;
-    let op = result.operations.get(i).filter(|op| op.made.has_paths())?;
-    Some((op, result.keyframes.get(i + 1)))
-}
-
 /// What a setup's part's shadow in its turned frame is cast from: how the part
 /// sits, and each of its models in the setup's order, as loaded (its file,
 /// units, tolerance and placement, [`ModelKey`]), or `None` for one not
@@ -435,9 +423,17 @@ impl Document {
         }
         // Which operations the run works out or keeps, as `plans` has them, asked
         // of each without copying what would be kept: this is asked every frame.
-        let kept = only.map(|_| self.kept(setup, machine)).unwrap_or_default();
+        let kept = only
+            .map(|_| {
+                self.store_of(&setup.name).keeps(
+                    setup.operations.len(),
+                    machine,
+                    &|m: Option<&str>| self.keys_now(index, m),
+                )
+            })
+            .unwrap_or_default();
         let runs = |i: usize| match only {
-            Some(k) => i == k || kept.get(i).is_some_and(Option::is_some),
+            Some(k) => i == k || kept.get(i) == Some(&true),
             None => true,
         };
         if let Err(e) = check_runnable(&self.job, index, machine, &runs) {
@@ -461,15 +457,14 @@ impl Document {
         self.sheets_hold_back(index)
     }
 
-    /// What a run of setup `index` does with each operation: keeps every one
-    /// made before and unchanged since, up to the first that is not, with the
+    /// What a run of setup `index` does with each operation, as what it keeps
+    /// of the setup's runs says ([`SetupStore::plans`]): keeps every one made
+    /// before and unchanged since, up to the first that is not, with the
     /// material it left; and makes that one and every one after it again,
     /// since each cuts what the ones before it left: linking again the passes
-    /// kept for one unchanged itself ([`PassCache`]), and working out the
-    /// rest. Or, for operation `only`, makes it alone, keeps the others it
-    /// can, and leaves out the rest.
-    ///
-    /// [`PassCache`]: super::passes::PassCache
+    /// kept for one unchanged itself, and working out the rest. Or, for
+    /// operation `only`, makes it alone, keeps the others it can, and leaves
+    /// out the rest.
     #[cfg(test)]
     pub fn plans(&self, index: usize, only: Option<usize>) -> Vec<Plan> {
         self.plans_for(index, self.shown_machine(index), only)
@@ -477,144 +472,38 @@ impl Document {
 
     /// As [`Document::plans`], for a run for machine `machine`. A setup
     /// generated for more than one machine keeps, and links again, what its
-    /// runs for the others made of the operations that machine cannot change
-    /// ([`Document::standing`]): each is worked out once for them all, and
-    /// only what is read of it is read for each.
+    /// runs for the others made of the operations that machine cannot change:
+    /// each is worked out once for them all, and only what is read of it is
+    /// read for each.
     pub fn plans_for(&self, index: usize, machine: Option<&str>, only: Option<usize>) -> Vec<Plan> {
         let Some(setup) = self.job.setups.get(index) else {
             return Vec::new();
         };
-        let kept = self.kept(setup, machine);
-        let standing = self.standing(setup, machine);
-        let keep = |(op, after): KeptOp<'_>, use_after: bool| {
-            Plan::Keep(Box::new(Kept {
-                result: op.clone(),
-                after: after.filter(|_| use_after).cloned(),
-            }))
-        };
-        // Its passes, linked again where they are kept for it as it is now:
-        // from its runs for this machine, or for another where the machine
-        // cannot change them, which its key of them says
-        // ([`SetupKeys::passes`]).
-        let now = self.keys_now(index, machine);
-        let state = self.setups.get(&setup.name);
-        let make = |i: usize| {
-            let (now, state) = (now.as_deref()?, state?);
-            let found = std::iter::once(machine.map(str::to_string))
-                .chain(
-                    state
-                        .machines()
-                        .into_iter()
-                        .filter(|m| m.as_deref() != machine),
-                )
-                .find_map(|m| state.run_for(m.as_deref()).passes?.find(now, i))?;
-            Some(Plan::Relink(found))
-        };
-        (0..setup.operations.len())
-            .map(|i| match (only, kept.get(i).copied().flatten()) {
-                (Some(k), _) if i == k => make(i).unwrap_or(Plan::Generate),
-                // Kept where what is before it is not: cut again, into it.
-                (Some(_), Some(op)) => keep(op, false),
-                (Some(_), None) => Plan::Skip,
-                (None, _) if i < standing.len() => {
-                    standing.get(i).map_or(Plan::Generate, |&op| keep(op, true))
-                }
-                (None, _) => make(i).unwrap_or(Plan::Generate),
+        self.store_of(&setup.name)
+            .plans(setup.operations.len(), machine, only, &|m: Option<&str>| {
+                self.keys_now(index, m)
             })
-            .collect()
     }
 
-    /// What `setup` last made of each of its operations for machine
-    /// `machine`, where a run of another operation alone can keep it: it has
-    /// paths, and nothing it was made from has changed; with the material
-    /// after it. Empty when it has not run.
-    fn kept(&self, setup: &Setup, machine: Option<&str>) -> Vec<Option<KeptOp<'_>>> {
-        let Some(ran) = self
-            .setups
-            .get(&setup.name)
-            .and_then(|s| s.run_for(machine).ran)
-        else {
-            return Vec::new();
-        };
-        let unchanged = self.unchanged(&setup.name, machine);
-        unchanged
-            .iter()
-            .enumerate()
-            .map(|(i, &same)| made_of(ran, i).filter(|_| same))
-            .collect()
-    }
-
-    /// The operations a whole run of `setup` for machine `machine` keeps,
-    /// from the first, each with the material after it: of each of its runs,
-    /// its own first and then those for its other machines, the operations
-    /// unchanged since, from the first up to one that is not; of a run for
-    /// another machine only those the machine cannot change
-    /// ([`stage::Against::standing`]). Each cuts what the ones before it left,
-    /// and those are the same in every run that keeps them, so an operation
-    /// may be kept from one run and the next from another.
-    fn standing(&self, setup: &Setup, machine: Option<&str>) -> Vec<KeptOp<'_>> {
-        let (Some(state), Some(index)) =
-            (self.setups.get(&setup.name), self.setup_index(&setup.name))
-        else {
-            return Vec::new();
-        };
-        let runs: Vec<(&RanSetup, usize)> = std::iter::once(machine.map(str::to_string))
-            .chain(
-                state
-                    .machines()
-                    .into_iter()
-                    .filter(|m| m.as_deref() != machine),
-            )
-            .filter_map(|m| {
-                let ran = state.run_for(m.as_deref()).ran?;
-                let unchanged = self.unchanged_from(&ran.keys, index, machine);
-                let standing = (0..setup.operations.len())
-                    .take_while(|&i| unchanged.get(i) == Some(&true) && made_of(ran, i).is_some())
-                    .count();
-                Some((ran, standing))
-            })
-            .collect();
-        (0..setup.operations.len())
-            .map_while(|i| {
-                runs.iter()
-                    .filter(|(_, standing)| i < *standing)
-                    .find_map(|(ran, _)| made_of(ran, i))
-            })
-            .collect()
+    /// What setup `name` keeps of its runs for a later run to keep and link
+    /// again: nothing, where it has no state.
+    fn store_of(&self, name: &str) -> &SetupStore {
+        static NONE: SetupStore = SetupStore::new();
+        self.setups.get(name).map_or(&NONE, |s| &s.store)
     }
 
     /// Whether each operation of setup `name` is as it was when the setup last
-    /// ran for machine `machine` ([`Document::unchanged_from`]). Empty when it
-    /// has not run.
+    /// ran for machine `machine` ([`SetupStore::standing`]): the operation, its
+    /// tool, the machine and the grain where they reach it, and where the part
+    /// and stock sit and the setups it starts from. Empty when it has not run;
+    /// none, while where its parts stand is being worked out.
     fn unchanged(&self, name: &str, machine: Option<&str>) -> Vec<bool> {
-        let then = self
-            .setups
-            .get(name)
-            .and_then(|s| s.run_for(machine).ran)
-            .map(|r| &*r.keys);
-        match (then, self.setup_index(name)) {
-            (Some(then), Some(index)) => self.unchanged_from(then, index, machine),
-            _ => Vec::new(),
-        }
-    }
-
-    /// Whether each operation of setup `index` is as the run whose keys are
-    /// `then` made it, generated for machine `machine` ([`stage::Against::standing`]):
-    /// the operation, its tool, the machine and the grain where they reach
-    /// it, and where the part and stock sit and the setups it starts from,
-    /// as they are now for the machine that run was for. None, while where
-    /// its parts stand is being worked out.
-    fn unchanged_from(&self, then: &SetupKeys, index: usize, machine: Option<&str>) -> Vec<bool> {
-        let Some(setup) = self.job.setups.get(index) else {
+        let Some(index) = self.setup_index(name) else {
             return Vec::new();
         };
-        match (
-            self.keys_now(index, machine),
-            self.keys_now(index, then.machine()),
-        ) {
-            (Some(now), Some(then_now)) => now.against(then).starting_as(&then_now).standing(),
-            _ => vec![false; setup.operations.len()],
-        }
+        let count = self.job.setups.get(index).map_or(0, |s| s.operations.len());
+        self.store_of(name)
+            .standing(count, machine, &|m: Option<&str>| self.keys_now(index, m))
     }
 
     /// Whether everything the run whose keys are `kept` was made from is as

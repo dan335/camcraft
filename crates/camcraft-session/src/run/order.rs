@@ -7,10 +7,11 @@ use std::sync::Arc;
 
 use camcraft_core::control::Control;
 use camcraft_core::job::{Job, JobError};
-use camcraft_core::run::plans_sharing;
 use camcraft_core::threads::Threads;
 
 use super::{LaidOut, Ran, run_setup_from, start_machine};
+use crate::stage::{self, SetupKeys};
+use crate::store::Store;
 use crate::{Models, SessionError};
 
 /// One run of a setup: the setup, by its place in the job, and the machine
@@ -26,17 +27,20 @@ pub type SetupRun = ((usize, Option<String>), Ran);
 /// `told` is told each run as it is done. A setup that only another starts
 /// from is run, but is not among `wanted`, for its caller to leave unposted.
 ///
-/// A setup run for a second machine takes from its first machine's run
-/// every operation the machine cannot change ([`plans_sharing`]); one that
-/// starts from what others left also takes its layout, and with it the
-/// material carried into it, so what it keeps is put back where it starts
-/// from the same material.
+/// Each run keeps, links again or works out each operation as `store` says
+/// ([`crate::store::SetupStore::plans`]), and is kept in it: a setup run for
+/// a second machine takes from its first machine's run every operation the
+/// machine cannot change, and the passes of every one whose passes it cannot
+/// change. One that starts from what others left also takes its first
+/// machine's layout, and with it the material carried into it, so what it
+/// keeps is put back where it starts from the same material.
 pub fn run_setups(
     job: &Job,
     wanted: &[usize],
     machines: &dyn Fn(usize) -> Vec<Option<String>>,
     models: &Models<'_>,
     (threads, chips): (&Threads, bool),
+    store: &mut Store,
     told: &mut dyn FnMut(&Ran),
 ) -> Result<Vec<SetupRun>, SessionError> {
     let order = job.run_order(wanted)?;
@@ -81,17 +85,31 @@ pub fn run_setups(
         let mut first: Option<usize> = None;
         for m in these {
             let ran = {
+                // The run of the setup `earlier` it starts from that a run
+                // for machine `m` starts from, made already.
+                let start_run = |earlier: usize, m: Option<&str>| {
+                    let em = start_machine(job, earlier, m);
+                    runs.iter()
+                        .find(|((j, n), _)| *j == earlier && n.as_deref() == em)
+                        .map(|(_, ran)| ran)
+                };
                 let from: Vec<&Ran> = starts
                     .iter()
-                    .filter_map(|&e| {
-                        let em = start_machine(job, e, m.as_deref());
-                        runs.iter()
-                            .find(|((j, n), _)| *j == e && n.as_deref() == em)
-                            .map(|(_, ran)| ran)
-                    })
+                    .filter_map(|&e| start_run(e, m.as_deref()))
                     .collect();
+                // The keys of the setup now, for a machine, from the runs
+                // a run of it for that machine starts from.
+                let now = |machine: Option<&str>| -> Option<Arc<SetupKeys>> {
+                    let starts: Vec<&SetupKeys> = starts
+                        .iter()
+                        .map(|&e| start_run(e, machine).map(|r| &r.keys))
+                        .collect::<Option<_>>()?;
+                    stage::keys(job, i, machine, models, &starts).map(Arc::new)
+                };
+                let plans = store.setup(&setup.name).map_or_else(Vec::new, |kept| {
+                    kept.plans(setup.operations.len(), m.as_deref(), None, &now)
+                });
                 let first = first.and_then(|k| runs.get(k)).map(|(_, ran)| ran);
-                let plans = first.map_or_else(Vec::new, |f| plans_sharing(setup, &f.result));
                 let laid_out = match first {
                     Some(f) if !starts.is_empty() => LaidOut::Prepared(Arc::clone(&f.prepared)),
                     _ => LaidOut::Nothing,
@@ -112,6 +130,9 @@ pub fn run_setups(
                 )?
             };
             told(&ran);
+            store
+                .setup_mut(&setup.name)
+                .keep(&Arc::new(ran.keys.clone()), &ran.result);
             first.get_or_insert(runs.len());
             runs.push(((i, m), ran));
         }

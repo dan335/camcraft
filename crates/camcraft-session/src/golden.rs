@@ -167,6 +167,7 @@ fn posted(job: &Path, threads: &Threads) -> (BTreeMap<String, Posted>, Vec<Met>)
         &machines,
         &models,
         (threads, true),
+        &mut crate::Store::default(),
         &mut |_| {},
     )
     .unwrap();

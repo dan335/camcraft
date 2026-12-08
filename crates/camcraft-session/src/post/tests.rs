@@ -197,6 +197,7 @@ fn a_format_two_job_posts_as_it_did() {
             &machines,
             &crate::models_of(&loaded),
             (&threads, false),
+            &mut crate::Store::default(),
             &mut |_| {},
         )
         .unwrap();

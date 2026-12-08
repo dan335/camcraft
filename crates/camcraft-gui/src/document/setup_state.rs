@@ -9,10 +9,9 @@ use camcraft_core::job::Job;
 use camcraft_core::run::Stage;
 use camcraft_core::setup::Prepared;
 use camcraft_geom::contour::Region;
-use camcraft_session::Ran;
 use camcraft_session::stage::{Key, SetupKeys};
+use camcraft_session::{Ran, SetupStore};
 
-use super::passes::PassCache;
 use super::run::ShadowKey;
 use super::{ModelKey, next_key};
 use crate::playback::transport::{Mark, marks};
@@ -344,7 +343,7 @@ pub enum Halt {
 }
 
 /// What a setup keeps of its runs for one machine: its last run, the one in
-/// flight, why it is left as it is, its material and its passes. A setup is
+/// flight, why it is left as it is, and its material. A setup is
 /// generated for each machine among the NC programs that write it
 /// ([`camcraft_core::job::Job::machines_of`]); [`SetupState`] keeps the
 /// machine shown's in its own fields and the others' here.
@@ -355,7 +354,6 @@ pub struct MachineRun {
     halted: Option<(Arc<SetupKeys>, Halt)>,
     live: Option<LiveStock>,
     outgoing: Option<LiveStock>,
-    passes: PassCache,
     analysis: Option<crate::analyze::Analysis>,
 }
 
@@ -369,8 +367,6 @@ pub struct RunOf<'a> {
     pub running: Option<&'a Running>,
     /// Why it is left as it is.
     pub halted: Option<&'a (Arc<SetupKeys>, Halt)>,
-    /// Its operations' passes, kept to link again.
-    pub(super) passes: Option<&'a PassCache>,
 }
 
 /// Everything about one setup that is not in the job.
@@ -402,8 +398,11 @@ pub struct SetupState {
     /// The material of the run before, drawn until `live` has its own, so the
     /// view does not go blank between runs ([`SetupState::drawn_stock`]).
     pub outgoing: Option<LiveStock>,
-    /// Its operations' passes, kept from its runs, to link again.
-    pub(super) passes: PassCache,
+    /// What a later run of it can keep and link again of its runs, for every
+    /// machine: each one's last run as far as it stands, and its operations'
+    /// passes ([`SetupStore`]). Its runs are kept and cut back there as they
+    /// are here, so the two say the same.
+    pub(super) store: SetupStore,
     /// What the Analyze tab shows of its last run, once it has been shown.
     pub analysis: Option<crate::analyze::Analysis>,
 }
@@ -417,7 +416,6 @@ impl SetupState {
             halted: self.halted.take(),
             live: self.live.take(),
             outgoing: self.outgoing.take(),
-            passes: std::mem::take(&mut self.passes),
             analysis: self.analysis.take(),
         }
     }
@@ -429,7 +427,6 @@ impl SetupState {
         self.halted = run.halted;
         self.live = run.live;
         self.outgoing = run.outgoing;
-        self.passes = run.passes;
         self.analysis = run.analysis;
     }
 
@@ -489,7 +486,6 @@ impl SetupState {
                 ran: self.ran.as_ref(),
                 running: self.running.as_ref(),
                 halted: self.halted.as_ref(),
-                passes: Some(&self.passes),
             };
         }
         match self.others.iter().find(|(m, _)| m.as_deref() == machine) {
@@ -497,13 +493,11 @@ impl SetupState {
                 ran: r.ran.as_ref(),
                 running: r.running.as_ref(),
                 halted: r.halted.as_ref(),
-                passes: Some(&r.passes),
             },
             None => RunOf {
                 ran: None,
                 running: None,
                 halted: None,
-                passes: None,
             },
         }
     }
@@ -520,7 +514,7 @@ impl SetupState {
     /// operation visible; one shown again, as each change is generated, keeps
     /// its playhead where it was, as far as the new run goes.
     pub fn show_run(&mut self, ran: RanSetup) {
-        self.passes.keep(&ran.keys, &ran.ran.result);
+        self.store.keep(&ran.keys, &ran.ran.result);
         let first = self.ran.is_none();
         let end = ran.scene.segments.len();
         // The material stays, drawn until the new run's takes its place.
@@ -531,7 +525,7 @@ impl SetupState {
     /// Keep `ran` as its run for its fields' machine, not shown: the view
     /// stays as it is.
     pub(super) fn keep_run(&mut self, ran: RanSetup) {
-        self.passes.keep(&ran.keys, &ran.ran.result);
+        self.store.keep(&ran.keys, &ran.ran.result);
         self.ran = Some(ran);
     }
 
@@ -549,8 +543,9 @@ impl SetupState {
 
     /// Forget its last run and everything drawn from it, the playhead and the
     /// material among them, as before it ever ran. The camera and what is ticked
-    /// under Show are kept.
+    /// under Show are kept. Its passes stay kept, to link again.
     pub fn forget_run(&mut self) {
+        self.store.cut_back(self.machine.as_deref(), 0);
         self.ran = None;
         self.live = None;
         self.outgoing = None;
@@ -603,6 +598,7 @@ impl SetupState {
         let Some(ran) = self.ran.as_mut() else {
             return;
         };
+        self.store.cut_back(self.machine.as_deref(), kept);
         if kept == 0 {
             self.ran = None;
             self.live = None;
