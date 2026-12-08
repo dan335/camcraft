@@ -180,8 +180,8 @@ pub(super) fn stock(
         doc.note(
             Level::Info,
             format!(
-                "the job's tolerance is now {} mm, a metal's default",
-                camcraft_core::job::METAL_TOLERANCE
+                "the job's tolerance is now {}, a metal's default",
+                m.length_trimmed(camcraft_core::job::METAL_TOLERANCE)
             ),
         );
     }

@@ -13,7 +13,9 @@ use eframe::egui;
 
 use super::operation::heights::height_field;
 use super::{PropAction, ViewPicks, renamed};
-use crate::document::{Document, NewFixture, fixture_default};
+use crate::document::{
+    Document, NEW_ABOVE, NEW_BOX, NEW_CYLINDER, NewFixture, fixture_default,
+};
 use crate::help::topics::fixtures as topics;
 use crate::help::{Help, Topic};
 use crate::picking::slots::Slot;
@@ -86,7 +88,7 @@ pub(super) fn show(
                 .align(egui::RectAlign::BOTTOM_END)
                 .width(220.0)
                 .show(|ui| {
-                    if let Some(new) = add_list(ui, &models) {
+                    if let Some(new) = add_list(ui, m, &models) {
                         asked = Some(Asked::Add(new));
                         ui.close();
                     }
@@ -151,26 +153,34 @@ pub(super) fn show(
     lit
 }
 
-/// The Add popup: a box, a round post, or one of `models`. The one clicked.
-fn add_list(ui: &mut egui::Ui, models: &[String]) -> Option<NewFixture> {
+/// What the Add popup says of a new box and a new cylinder, their sizes in
+/// `m`.
+fn new_hovers(m: Measure) -> [String; 2] {
+    let [x, y] = NEW_BOX.map(|l| m.length_trimmed(l));
+    let above = m.length_trimmed(NEW_ABOVE);
+    [
+        format!("A hold-down clamp, {x} by {y}, {above} over the stock"),
+        format!(
+            "A round post, {} across, {above} over the stock",
+            m.length_trimmed(NEW_CYLINDER)
+        ),
+    ]
+}
+
+/// The Add popup: a box, a round post, or one of `models`, sizes in `m`. The
+/// one clicked.
+fn add_list(ui: &mut egui::Ui, m: Measure, models: &[String]) -> Option<NewFixture> {
     let mut picked = None;
     let item = |ui: &mut egui::Ui, text: &str, why: &str| {
         ui.add(egui::Button::new(text).frame(false))
             .on_hover_text(why)
             .clicked()
     };
-    if item(
-        ui,
-        "Box",
-        "A hold-down clamp, 50 by 25 mm, 25 mm over the stock",
-    ) {
+    let [box_hover, cylinder_hover] = new_hovers(m);
+    if item(ui, "Box", &box_hover) {
         picked = Some(NewFixture::Box);
     }
-    if item(
-        ui,
-        "Cylinder",
-        "A round post, 25 mm across, 25 mm over the stock",
-    ) {
+    if item(ui, "Cylinder", &cylinder_hover) {
         picked = Some(NewFixture::Cylinder);
     }
     ui.separator();
@@ -464,4 +474,29 @@ fn name_edit(ui: &mut egui::Ui, id: egui::Id, current: &str) -> Option<String> {
         ui.data_mut(|d| d.remove::<String>(id));
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The Add popup gives a new box's and cylinder's sizes in the units the
+    /// app shows, from the sizes they are made at.
+    #[test]
+    fn a_new_fixtures_size_is_said_in_the_apps_units() {
+        assert_eq!(
+            new_hovers(Measure::Metric),
+            [
+                "A hold-down clamp, 50 mm by 25 mm, 25 mm over the stock",
+                "A round post, 25 mm across, 25 mm over the stock",
+            ]
+        );
+        assert_eq!(
+            new_hovers(Measure::Imperial),
+            [
+                "A hold-down clamp, 1.969 in by 0.9843 in, 0.9843 in over the stock",
+                "A round post, 0.9843 in across, 0.9843 in over the stock",
+            ]
+        );
+    }
 }

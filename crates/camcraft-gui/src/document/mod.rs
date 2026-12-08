@@ -84,7 +84,7 @@ use crate::worker::DocId;
 
 pub use arrange::{ArrangeKey, SheetNow};
 pub use edit::{Wanted, is_stl};
-pub use fixtures::{NewFixture, fixture_default};
+pub use fixtures::{NEW_ABOVE, NEW_BOX, NEW_CYLINDER, NewFixture, fixture_default};
 use history::Step;
 
 use crate::undo::History;
