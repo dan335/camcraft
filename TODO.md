@@ -30,13 +30,7 @@ of it listed below before:
     camcraft writes has cut metal.
   - A steel part needs drilling, 2D profile, 2D pocket, bore, thread and
     chamfer, none reviewed yet, all offered as untested.
-  - Found at 0.19.0 and left: a spot drill from a maker's file comes in as
-    a cone, which a drilling does not take; a drill's speed is not checked
-    against its band (CC253 skips drills); a program a posting no longer
-    writes, after a tool or an order changed (`top-02-T2.nc` beside the new
-    `top-02-T3.nc`), stays in the folder, and a built-in post whose own
-    output changed between builds leaves an NC program reading as current.
-    For Dan to decide: the command
+  - For Dan to decide: the command
     line's exit status `2` follows the run's warnings (an operation's or a
     model's), not a check's finding at warning level, so a job whose only
     findings are warnings ends `0`: should a warning finding end `2`? A
@@ -60,7 +54,7 @@ of it listed below before:
 
 ## Found 2026-12-01 to 2026-12-03, not yet planned
 
-The three things decision 0075 (NC programs) leaves unsolved.
+The two things decision 0075 (NC programs) left unsolved that are still so.
 
 - **Tool numbers are one per job.** A tool's number is the job's, the same on
   every machine an NC program posts for. A tool table for each machine, the
@@ -69,10 +63,6 @@ The three things decision 0075 (NC programs) leaves unsolved.
   saved in the job file, relative to it or absolute. Two computers sharing a
   job whose folders differ need one relative to the job; nothing helps where
   that cannot be.
-- **After a job is opened again, an out-of-date NC program cannot say which
-  operation changed.** The fingerprint recorded when it was posted says that
-  a setup changed, not what. The app names the operation only for a change
-  made in the session the program was posted in.
 
 ## Foundational changes
 

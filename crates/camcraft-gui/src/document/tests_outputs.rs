@@ -67,6 +67,7 @@ fn posted(doc: &Document, output: &str) -> Vec<Posted> {
             setup: s.name.clone(),
             fingerprint: camcraft_session::fingerprint::fingerprint(&doc.job, o, s, &doc.dir())
                 .unwrap(),
+            operations: camcraft_session::fingerprint::operation_fingerprints(&doc.job, s).unwrap(),
         })
         .collect()
 }
@@ -497,6 +498,22 @@ fn an_nc_program_stands_by_what_it_wrote() {
     }
     doc.undo();
     assert_eq!(state(&mut doc, "masso"), OutputState::Current, "undone");
+    // Opened again, with nothing kept of this session but the job: the
+    // operation changed is still named, from what was recorded of each.
+    let mut again = Document::opened(1, doc.path.clone(), doc.job.clone());
+    load(&mut again);
+    assert_eq!(state(&mut again, "masso"), OutputState::Current);
+    again.operation_mut("top", 1).unwrap().passes.stepover = 1.0;
+    again.checkpoint();
+    match state(&mut again, "masso") {
+        OutputState::OutOfDate(why) => {
+            assert_eq!(
+                why,
+                "operation 'finish' of 'top' has changed since it was output"
+            );
+        }
+        other => panic!("{other:?}"),
+    }
     // While its files are written, a spinner.
     doc.writing_output("masso", true);
     assert_eq!(doc.output_state("masso"), OutputState::Writing);

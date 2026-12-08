@@ -17,6 +17,9 @@
 
 name      = "Centroid CNC12 (Avid CNC, inch)"
 extension = "tap"
+# Raised whenever what this profile writes for the same path changes, so a
+# program posted with an older build reads as out of date (CONTRIBUTING.md).
+revision  = 2
 comment   = ["(", ")"]
 # What Avid's post lets into a comment. The brackets that stand in for a
 # stray parenthesis are left out with everything else.

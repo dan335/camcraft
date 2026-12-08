@@ -499,6 +499,7 @@ impl Document {
                     name: new.clone(),
                     file: None,
                     posted: None,
+                    posted_operations: Vec::new(),
                     ..entry.clone()
                 };
                 o.setups.push(entry);

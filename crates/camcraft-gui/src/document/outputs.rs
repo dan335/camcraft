@@ -21,7 +21,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use camcraft_core::job::{DEFAULT_POST, Files, Job, Machine, NcProgram, OutputSetup};
-use camcraft_session::fingerprint::{Standing, known, standing_with};
+use camcraft_session::fingerprint::{Standing, known, operations_changed, standing_with};
 use camcraft_session::fs::resolve;
 use camcraft_session::{Posted, ProfileRead, Ran, SessionError};
 
@@ -138,6 +138,7 @@ impl Document {
         );
         for s in &mut copy.setups {
             s.posted = None;
+            s.posted_operations.clear();
         }
         let new = copy.name.clone();
         self.job.outputs.insert(i + 1, copy);
@@ -223,7 +224,7 @@ impl Document {
                     .find(|o| o.name == p.output)
                     .and_then(|o| o.setup_mut(&p.setup))
                 {
-                    entry.posted = Some(p.fingerprint.clone());
+                    p.record_in(entry);
                 }
             }
         };
@@ -477,6 +478,7 @@ impl Document {
                         let mut o = o.clone();
                         for s in &mut o.setups {
                             s.posted = None;
+                            s.posted_operations.clear();
                         }
                         o
                     })
@@ -505,7 +507,15 @@ impl Document {
                     ),
                 }
             }
-            _ => format!("setup '{setup}' has changed since it was output"),
+            // Not written from in this session, as after the job is opened
+            // again: by what was recorded of each operation when it was.
+            _ => self
+                .output(output)
+                .and_then(|o| o.setup(setup))
+                .map_or_else(
+                    || format!("setup '{setup}' has changed since it was output"),
+                    |entry| operations_changed(&self.job, entry).said(setup),
+                ),
         };
         match setups.len() {
             1 => told,

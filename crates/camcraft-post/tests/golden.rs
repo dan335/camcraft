@@ -168,6 +168,89 @@ fn every_builtin_profile_has_a_golden_file() {
     }
 }
 
+/// Each built-in profile, its revision, and the SHA-256 of its held program
+/// (`tests/golden/<name>.nc`, its lines ended `\n`) at that revision.
+const REVISIONS: &[(&str, u32, &str)] = &[
+    (
+        "masso",
+        1,
+        "5494d5e3df6a9e55998c6441a4102f1c08764b98a4812adc85c704c46628a9cc",
+    ),
+    (
+        "masso-inch",
+        2,
+        "7f452bb20969a42b2ac99edb4f9b8251cdbca63215f46598d2dd637e8c534b25",
+    ),
+    (
+        "grbl",
+        1,
+        "43d15880bea2db1277f38692bd04a4f53b1c2abd157d238bc1b8840f9372e35c",
+    ),
+    (
+        "centroid-avid",
+        1,
+        "2217d6645b06eb2413d1d128bc112db001c0cfed787dedc9b424b4b1487ac357",
+    ),
+    (
+        "centroid-avid-inch",
+        2,
+        "f13e73c3b867ff51634eff999ca81f5a3d29058cf9667f5e7435c8736a9b585c",
+    ),
+    (
+        "cutcontrol",
+        1,
+        "ace4bf6e43072fec843598c05495599c026234aff6b16958b20650fd7d424046",
+    ),
+    (
+        "cutcontrol-inch",
+        2,
+        "0434b26f9e81f29048239c55985671e481927d65b32a0613056ec71ce7920f32",
+    ),
+];
+
+/// A built-in profile whose held program changes is revised: a program's
+/// fingerprint takes a built-in post by its name and its revision, so a
+/// program posted by a build whose post wrote otherwise reads as out of
+/// date only where the revision was raised. Each profile says its revision
+/// in its file, and the held program's hash is recorded beside it here.
+#[test]
+fn a_profile_that_writes_otherwise_is_revised() {
+    use sha2::{Digest, Sha256};
+    use std::fmt::Write as _;
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    for name in Profile::builtin_names() {
+        let file = std::fs::read_to_string(dir.join(format!("profiles/{name}.toml"))).unwrap();
+        assert!(
+            file.lines().any(|l| l.starts_with("revision")),
+            "profiles/{name}.toml does not say its revision"
+        );
+        let revision = Profile::builtin(name).unwrap().unwrap().revision;
+        let held = std::fs::read_to_string(dir.join(format!("tests/golden/{name}.nc")))
+            .unwrap()
+            .replace("\r\n", "\n");
+        let hash = Sha256::digest(held.as_bytes())
+            .iter()
+            .fold(String::new(), |mut s, b| {
+                let _ = write!(s, "{b:02x}");
+                s
+            });
+        let Some(&(_, was, recorded)) = REVISIONS.iter().find(|(n, ..)| *n == name) else {
+            panic!("{name} is not in REVISIONS: add (\"{name}\", {revision}, \"{hash}\")");
+        };
+        assert!(
+            hash == recorded || revision > was,
+            "{name}.nc is not what revision {was} of {name} wrote: raise the revision in \
+             profiles/{name}.toml to {}, and record it here with the hash {hash}",
+            was + 1
+        );
+        assert!(
+            (revision, hash.as_str()) == (was, recorded),
+            "{name} is at revision {revision} and its held program hashes {hash}: record them \
+             in REVISIONS"
+        );
+    }
+}
+
 /// The same instruction stream drives every profile. If one needed a different
 /// fixture, the IR would not be machine-independent.
 #[test]

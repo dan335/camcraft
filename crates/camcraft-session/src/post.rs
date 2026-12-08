@@ -15,15 +15,18 @@
 use std::path::{Path, PathBuf};
 
 use camcraft_core::job::{
-    DEFAULT_POST, DEFAULT_WCS, Files, Job, NcProgram, OutputSetup, Setup, file_safe,
+    DEFAULT_POST, DEFAULT_WCS, Files, Job, NcProgram, OutputSetup, PostedOperation, Setup,
+    file_safe,
 };
 use camcraft_core::run::{OperationResult, StrategyDetail};
 use camcraft_post::op::{DrillCycles, ProgramSpec, lower, lower_all};
 use camcraft_post::profile::{Profile, ProfileError, ToolChangeStyle};
 use camcraft_post::readback;
-use camcraft_post::render::{RenderReport, render};
+use camcraft_post::render::{RenderReport, render, written_by_camcraft};
 
-use crate::fingerprint::{Contents, content_of, file_content, fingerprint_with};
+use crate::fingerprint::{
+    Contents, content_of, file_content, fingerprint_with, operation_fingerprints,
+};
 use crate::{Ran, SessionError, fs};
 
 /// A builtin machine profile by name, or a TOML profile by path. A relative path
@@ -294,6 +297,62 @@ pub struct Posting {
     /// was read from and its content: what a front end that does not read
     /// files to say where an NC program stands knows it as from then on.
     pub profiles: Vec<ProfileRead>,
+    /// How each setup of each NC program written names its files, and the
+    /// profile they are written with: where the files an earlier posting of
+    /// it wrote and this one does not are looked for once it is written
+    /// ([`write_posting`]).
+    pub names: Vec<(Naming, Profile)>,
+    /// How every setup of every NC program of the job names its files: a
+    /// file another one's could be is never taken for one of
+    /// [`Posting::names`]'.
+    pub claims: Vec<Naming>,
+}
+
+/// How an NC program names the files of one setup, and where they go.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Naming {
+    /// The NC program.
+    pub output: String,
+    /// The setup.
+    pub setup: String,
+    /// The folder its files go into.
+    pub dir: PathBuf,
+    /// What they are named after ([`OutputSetup::file_name`]).
+    pub file: String,
+}
+
+impl Naming {
+    /// The name `name`, a file's name without its extension, would be one
+    /// of its programs' by: `<file>`, or `<file>-NN-<anything>`, `NN` its
+    /// place, two digits or more, as [`program_names`] names them.
+    fn names(&self, name: &str) -> bool {
+        let Some(rest) = name.strip_prefix(self.file.as_str()) else {
+            return false;
+        };
+        let Some(rest) = rest.strip_prefix('-') else {
+            return rest.is_empty();
+        };
+        let digits = rest.chars().take_while(char::is_ascii_digit).count();
+        digits >= 2
+            && rest
+                .get(digits..)
+                .and_then(|r| r.strip_prefix('-'))
+                .is_some_and(|r| !r.is_empty())
+    }
+}
+
+/// What writing a posting did besides writing its programs.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Written {
+    /// How many programs were written.
+    pub programs: usize,
+    /// The files an earlier posting of an NC program wrote that this one did
+    /// not, removed: each with the NC program's name.
+    pub removed: Vec<(String, PathBuf)>,
+    /// What was left or could not be done, each in words: a file named as
+    /// a program of this posting's would be that camcraft did not write, or
+    /// one that could not be removed. Never a failure of the posting.
+    pub warnings: Vec<String>,
 }
 
 /// A setup of an NC program, as posted.
@@ -305,6 +364,21 @@ pub struct Posted {
     pub setup: String,
     /// Its fingerprint.
     pub fingerprint: String,
+    /// The fingerprint of each operation it writes, by name, in the setup's
+    /// order ([`crate::fingerprint::operation_fingerprints`]).
+    pub operations: Vec<PostedOperation>,
+}
+
+impl Posted {
+    /// Record it in NC program entry `entry`, the entry for its setup: the
+    /// setup's fingerprint and each operation's. Whether anything changed.
+    pub fn record_in(&self, entry: &mut OutputSetup) -> bool {
+        let changed = entry.posted.as_deref() != Some(self.fingerprint.as_str())
+            || entry.posted_operations != self.operations;
+        entry.posted = Some(self.fingerprint.clone());
+        entry.posted_operations.clone_from(&self.operations);
+        changed
+    }
 }
 
 impl Posting {
@@ -317,7 +391,8 @@ impl Posting {
 
     /// Record in `job` that its setups were posted as this says: each NC
     /// program's entry for each setup given the fingerprint it was posted
-    /// at. Whether anything changed.
+    /// at, and its operations' ([`Posted::record_in`]). Whether anything
+    /// changed.
     pub fn record(&self, job: &mut Job) -> bool {
         let mut changed = false;
         for p in &self.posted {
@@ -326,10 +401,8 @@ impl Posting {
                 .iter_mut()
                 .find(|o| o.name == p.output)
                 .and_then(|o| o.setup_mut(&p.setup))
-                && entry.posted.as_deref() != Some(p.fingerprint.as_str())
             {
-                entry.posted = Some(p.fingerprint.clone());
-                changed = true;
+                changed |= p.record_in(entry);
             }
         }
         changed
@@ -401,6 +474,20 @@ pub fn plan_posting_with<'r>(
         refused: Vec::new(),
         posted: Vec::new(),
         profiles: Vec::new(),
+        names: Vec::new(),
+        claims: job
+            .outputs
+            .iter()
+            .flat_map(|o| {
+                let dir = output_folder(o, job_dir, into);
+                o.setups.iter().map(move |e| Naming {
+                    output: o.name.clone(),
+                    setup: e.name.clone(),
+                    dir: dir.clone(),
+                    file: e.file_name(),
+                })
+            })
+            .collect(),
     };
     // Each program's file, by what a file system that ignores case sees, and
     // whose it is: two names can come to one file.
@@ -486,12 +573,22 @@ pub fn plan_posting_with<'r>(
                     report,
                 });
             }
+            out.names.push((
+                Naming {
+                    output: output.name.clone(),
+                    setup: setup.name.clone(),
+                    dir: dir.clone(),
+                    file: entry.file_name(),
+                },
+                loaded.clone(),
+            ));
             if into.is_none() && profile.is_none() {
                 out.posted.push(Posted {
                     output: output.name.clone(),
                     setup: setup.name.clone(),
                     fingerprint: fingerprint_with(job, output, entry, job_dir, &mut contents)
                         .map_err(in_setup)?,
+                    operations: operation_fingerprints(job, entry).map_err(in_setup)?,
                 });
             }
         }
@@ -646,8 +743,123 @@ fn post_profile(post: &str, content: Option<&str>) -> Option<Profile> {
 /// all are written is each moved into it, so a failure writing any of them
 /// leaves every program as it was, not some of this posting's and some of the
 /// last's. A move that fails part-way through the moves can still leave some
-/// of each. Returns how many were written.
-pub fn write_posting(posting: &Posting) -> Result<usize, SessionError> {
+/// of each.
+///
+/// Then each program an earlier posting of a setup wrote that this one does
+/// not is removed ([`remove_stale`]), so none is left beside the new ones
+/// to be run by mistake: after a tool or an order changed, `top-02-T2.nc`
+/// beside the new `top-02-T3.nc`. Says how many were written, what was
+/// removed, and what was left or could not be removed.
+pub fn write_posting(posting: &Posting) -> Result<Written, SessionError> {
+    let programs = write_programs(posting)?;
+    let mut written = Written {
+        programs,
+        ..Written::default()
+    };
+    remove_stale(posting, &mut written);
+    Ok(written)
+}
+
+/// Remove, from each folder `posting` writes a setup's files into, each
+/// file that is
+///
+/// - not one of this posting's programs;
+/// - named as the NC program names that setup's programs: `<file>.<ext>` or
+///   `<file>-NN-<anything>.<ext>`, with its own `<file>` and its profile's
+///   extension, and as no other setup of the job's in that folder names its
+///   own;
+/// - camcraft's own: its head names it, its name without its extension, and
+///   camcraft, in the profile's comment style, as every program camcraft
+///   writes begins ([`written_by_camcraft`]). Only its head is read.
+///
+/// Nothing else is ever removed. A file that is the first two but not the
+/// third is left, and said so; one that cannot be removed is said so, and
+/// the posting stands.
+fn remove_stale(posting: &Posting, written: &mut Written) {
+    let ours: std::collections::HashSet<String> = posting
+        .programs
+        .iter()
+        .map(|p| p.path.display().to_string().to_lowercase())
+        .collect();
+    let same = |a: &Path, b: &Path| match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    };
+    for (naming, profile) in &posting.names {
+        let Ok(entries) = std::fs::read_dir(&naming.dir) else {
+            continue;
+        };
+        let others: Vec<&Naming> = posting
+            .claims
+            .iter()
+            .filter(|c| (&c.output, &c.setup) != (&naming.output, &naming.setup))
+            .filter(|c| same(&c.dir, &naming.dir))
+            .collect();
+        let mut found: Vec<PathBuf> = entries
+            .filter_map(Result::ok)
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+            .map(|e| e.path())
+            .collect();
+        found.sort();
+        for path in found {
+            if ours.contains(&path.display().to_string().to_lowercase())
+                || written.removed.iter().any(|(_, p)| *p == path)
+            {
+                continue;
+            }
+            let (Some(stem), Some(ext)) = (
+                path.file_stem().and_then(|s| s.to_str()),
+                path.extension().and_then(|s| s.to_str()),
+            ) else {
+                continue;
+            };
+            if !ext.eq_ignore_ascii_case(&profile.extension)
+                || !naming.names(stem)
+                || others.iter().any(|o| o.names(stem))
+            {
+                continue;
+            }
+            if !head_of(&path).is_some_and(|head| written_by_camcraft(profile, stem, &head)) {
+                written.warnings.push(format!(
+                    "{} is not this posting's and was left: it is named as NC program '{}' \
+                     names setup '{}''s programs, but does not begin as a program camcraft wrote",
+                    path.display(),
+                    naming.output,
+                    naming.setup
+                ));
+                continue;
+            }
+            match std::fs::remove_file(&path) {
+                Ok(()) => written.removed.push((naming.output.clone(), path)),
+                Err(e) => written.warnings.push(format!(
+                    "{}, which NC program '{}' no longer writes, could not be removed: {e}",
+                    path.display(),
+                    naming.output
+                )),
+            }
+        }
+    }
+}
+
+/// The start of the file at `path`, as text: enough for a program's header.
+/// None where it cannot be read.
+fn head_of(path: &Path) -> Option<String> {
+    use std::io::Read as _;
+    let mut head = Vec::new();
+    std::fs::File::open(path)
+        .ok()?
+        .take(HEAD)
+        .read_to_end(&mut head)
+        .ok()?;
+    Some(String::from_utf8_lossy(&head).into_owned())
+}
+
+/// How much of a file is read to know whether camcraft wrote it, in bytes.
+const HEAD: u64 = 4096;
+
+/// Write every program in `posting` into place, as [`write_posting`] says:
+/// how many were written.
+fn write_programs(posting: &Posting) -> Result<usize, SessionError> {
     let failed = |path: &Path| {
         let path = path.display().to_string();
         move |source| SessionError::ProgramWrite { path, source }

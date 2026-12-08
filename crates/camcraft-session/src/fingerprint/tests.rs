@@ -81,6 +81,48 @@ fn an_unchanged_job_keeps_its_fingerprint() {
     let _ = std::fs::remove_dir_all(&moved);
 }
 
+/// A built-in post is taken by its name and, above 1, its revision: the
+/// example job posted with Masso, at 1, is fingerprinted as before posts had
+/// revisions (the held fingerprint above); posted with Masso in inches, at 2
+/// since 0.19.1 changed its feed words, the post is taken with its revision,
+/// so a setup posted with it by a build before reads as out of date.
+#[test]
+fn a_built_in_post_is_taken_with_its_revision() {
+    let dir = scratch("revision");
+    let mut job = job_in(&dir);
+    for m in job.machines.values_mut() {
+        "masso-inch".clone_into(&mut m.post);
+    }
+    let revised = Post::Revised {
+        name: "masso-inch",
+        revision: 2,
+    };
+    #[derive(Serialize)]
+    struct Of<'a> {
+        post: Post<'a>,
+    }
+    assert_eq!(
+        toml::to_string(&Of { post: revised }).unwrap().trim(),
+        "[post.Revised]\nname = \"masso-inch\"\nrevision = 2"
+    );
+    assert_eq!(
+        toml::to_string(&Of {
+            post: Post::Builtin("masso")
+        })
+        .unwrap()
+        .trim(),
+        "[post]\nBuiltin = \"masso\""
+    );
+    // Its post written as above, where before revisions it was written
+    // `Builtin = "masso-inch"`: a fingerprint recorded then is not this one.
+    assert_eq!(
+        of(&job, &dir),
+        "4c38552df9e226ac8b87a573d889703634ad9f535ea29109e4e327bce97968b4",
+        "the fingerprint of the example job posted in inches moved"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// What a tool says that decides no move leaves the fingerprint as it was: its
 /// coating, and what each preset is for. So the System library's presets
 /// coming to say their materials put no posted program out of date. A
@@ -391,5 +433,105 @@ fn an_nc_program_stands_by_its_fingerprints() {
         standing_with(&job, &job.outputs[0], &dir, &mut known(&given)),
         Standing::Current
     );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Each operation an NC program writes is fingerprinted by itself as well,
+/// so that where the setup changed, which of them did can be told from the
+/// job alone, after it is opened again: one changed, or its tool; one added
+/// to what is written, one taken out; two put in another order; none of
+/// them, where only the tolerance changed; and nothing to tell by, where no
+/// operation was recorded, as by a build before they were.
+#[test]
+fn which_operations_changed_is_told_from_the_job() {
+    let dir = scratch("which");
+    let mut job = job_in(&dir);
+    let entry = |job: &Job| job.outputs[0].setups[0].clone();
+    let recorded = operation_fingerprints(&job, &entry(&job)).unwrap();
+    let names: Vec<&str> = recorded.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["rough", "finish"]);
+    assert!(recorded.iter().all(|p| p.fingerprint.len() == 64));
+    job.outputs[0].setups[0].posted = Some(of(&job, &dir));
+    job.outputs[0].setups[0].posted_operations = recorded;
+    let posted = job.clone();
+    let changed = |job: &Job| operations_changed(job, &entry(job));
+    let ops = |changed: &[&str], added: &[&str], removed: &[&str], moved: &[&str]| {
+        let v = |n: &[&str]| n.iter().map(ToString::to_string).collect::<Vec<_>>();
+        Changed::Operations {
+            changed: v(changed),
+            added: v(added),
+            removed: v(removed),
+            moved: v(moved),
+        }
+    };
+
+    // As posted, none of them.
+    assert_eq!(changed(&posted), Changed::SomethingElse);
+
+    let mut finish = posted.clone();
+    finish.setups[0].operations[1].passes.stepover = 1.25;
+    assert_eq!(changed(&finish), ops(&["finish"], &[], &[], &[]));
+    assert_eq!(
+        changed(&finish).said("top"),
+        "operation 'finish' of 'top' has changed since it was output"
+    );
+
+    let mut tool = posted.clone();
+    let name = tool.setups[0].operations[0].tool.clone().unwrap();
+    tool.tools.get_mut(&name).unwrap().diameter += 1.0;
+    let with_it: Vec<&str> = posted.setups[0]
+        .operations
+        .iter()
+        .filter(|o| o.tool.as_deref() == Some(name.as_str()) && o.name != "again")
+        .map(|o| o.name.as_str())
+        .collect();
+    assert_eq!(changed(&tool), ops(&with_it, &[], &[], &[]));
+
+    let mut added = posted.clone();
+    added.outputs[0].setups[0].operations = None;
+    assert_eq!(changed(&added), ops(&[], &["again"], &[], &[]));
+
+    let mut removed = posted.clone();
+    removed.outputs[0].setups[0].operations = Some(vec!["finish".into()]);
+    assert_eq!(changed(&removed), ops(&[], &[], &["rough"], &[]));
+    assert_eq!(
+        changed(&removed).said("top"),
+        "operation 'rough' has been taken out of 'top' since it was output"
+    );
+
+    let mut moved = posted.clone();
+    moved.setups[0].operations.swap(0, 1);
+    assert_eq!(changed(&moved), ops(&[], &[], &[], &["finish", "rough"]));
+    assert_eq!(
+        changed(&moved).said("top"),
+        "operations 'finish', 'rough' of 'top' have been put in another order since it was \
+         output"
+    );
+
+    let mut tolerance = posted.clone();
+    tolerance.tolerance /= 2.0;
+    assert_ne!(of(&tolerance, &dir), of(&posted, &dir));
+    assert_eq!(changed(&tolerance), Changed::SomethingElse);
+    let said = changed(&tolerance).said("top");
+    assert!(
+        said.starts_with("setup 'top' has changed since it was output, but none of the"),
+        "{said}"
+    );
+
+    let mut before = finish.clone();
+    before.outputs[0].setups[0].posted_operations.clear();
+    assert_eq!(changed(&before), Changed::NotRecorded);
+    assert_eq!(
+        changed(&before).said("top"),
+        "setup 'top' has changed since it was output"
+    );
+
+    // Saved and read again, what was recorded is as it was.
+    let path = dir.join("posted.camcraft");
+    write_job(&path, &posted).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("[[output.setup.posted_operation]]"), "{text}");
+    let again = read_job(&path).unwrap();
+    assert_eq!(entry(&again), entry(&posted));
     let _ = std::fs::remove_dir_all(&dir);
 }

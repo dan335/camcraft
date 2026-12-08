@@ -96,10 +96,11 @@ fn what_cannot_be_cut_with_is_skipped_and_said() {
     assert!(got.skipped[0].contains("'reamer'"), "{:?}", got.skipped);
 }
 
-/// A chamfer mill's taper is half its included angle, and its tip carries over;
-/// a spot drill's tip angle is its whole angle.
+/// A chamfer mill is a cone, its taper half its included angle, and its tip
+/// carries over; a spot drill is a drill, as a drilling takes for a spot, its
+/// tip angle its whole point, and a drill has no tip.
 #[test]
-fn chamfer_mills_and_spot_drills_are_cones() {
+fn chamfer_mills_are_cones_and_spot_drills_drills() {
     let text = "\"Type (tool_type)\",\"Unit (tool_unit)\",\"Diameter (tool_diameter)\",\
                     \"Taper Angle (tool_taperAngle)\",\"Tip Diameter (tool_tipDiameter)\",\
                     \"Tip Angle (tool_tipAngle)\",\"Product ID (tool_productId)\"\n\
@@ -112,8 +113,11 @@ fn chamfer_mills_and_spot_drills_are_cones() {
     assert_eq!(chamfer.angle, Some(90.0));
     assert!(close(chamfer.tip_diameter, 1.0));
     let spot = &got.tools[1].1;
+    assert_eq!(spot.kind, ToolKind::Drill);
     assert_eq!(spot.angle, Some(120.0));
+    assert_eq!(spot.point_angle(), Some(120.0));
     assert_eq!(spot.tip_diameter, 0.0);
+    assert!(spot.check().is_empty(), "{:?}", spot.check());
 }
 
 /// A thread mill comes in with its pitch, in millimetres, and its tooth's

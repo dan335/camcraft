@@ -2326,8 +2326,9 @@ notes it), and the checks note, never failing a job:
   gives every band). It says the speed, the band, and the spindle speeds
   inside it, those the machine turns at where it says; where the machine
   cannot reach the band at this diameter, or, with no machine, no whole
-  rev/min lies inside it, it says so instead. A drill is not held to a
-  milling cutter's band.
+  rev/min lies inside it, it says so instead. A drill, a spot drill among
+  them, is held to a drill's band (HSS in mild steel 15 to 44 m/min,
+  carbide 80 to 120), and the note says it is a drill's.
 
 CC253 is checked on every run of a job in metal; CC251 and CC252 where the
 run read what the tool met (the app's runs, and `--chips`).
@@ -2473,7 +2474,7 @@ with.
 | CC250 | note    | an operation's tool asks for coolant the machine does not have   |
 | CC251 | note    | a cut in a metal asks more torque than the machine's spindle has at its speed, and for how long |
 | CC252 | note    | a cut in a metal bends the tool at its tip more than 0.025 mm leaving stock, or the job's tolerance cutting to the part |
-| CC253 | note    | an operation's surface speed is outside what a tool of its material wants in the metal, and the spindle speeds inside it |
+| CC253 | note    | an operation's surface speed is outside what a tool of its material wants in the metal, a drill's band for a drill, and the spindle speeds inside it |
 | CC254 | note    | in a metal, an operation's tool asks for coolant other than the metal wants for a tool of its material, and why |
 | CC299 | warn    | a warning from reading the model                                 |
 
@@ -2831,10 +2832,19 @@ posted = "9f2c…"
     whatever the order here; every operation where left out, those added later
     too;
   - `posted`, written by `camcraft job --post` and the app's Post: the
-    fingerprint of what decided its files when they were written.
+    fingerprint of what decided its files when they were written;
+  - `[[output.setup.posted_operation]]`, written with `posted`: for each
+    operation its files held then, in the setup's order, its `name` and its
+    own `fingerprint`, of the operation alone and the tool it names (but for
+    which library tool that is). Where the setup's fingerprint differs later,
+    they tell which operations changed, were added, were taken out or were put
+    in another order, or that none of them did, after the job is opened again
+    too. A job posted before they were recorded has none, and says only that
+    the setup changed. Added after 0.19.1, in format 3.
 
 **What decides a setup's files** is fingerprinted, a SHA-256 over it written
-out canonically: its machine's post (a profile file by its content), its
+out canonically: its machine's post (a built-in by its name and, above 1, its
+[revision](#posts); a profile file by its content), its
 machine (by name and as it is, but for its post; one that says nothing but its
 post as no machine, whatever its name) and `files`; its entry for the setup, `wcs`,
 `file` and `operations`; the job's tolerance; the setup with its operations up to the last
@@ -2882,6 +2892,14 @@ three inch profiles write a feed to a hundredth of an inch a minute
 profile's places (under half of its last place, 0.5 mm/min where it writes
 whole millimetres) is refused, saying so: no control moves at `F0`. Golden files
 in `crates/camcraft-post/tests/golden/` hold the output.
+
+Each built-in profile says its `revision`, a whole number raised whenever
+what it writes for the same path changes; a test holds each to its golden
+file. A program's fingerprint takes a built-in post by its name and, above
+1, its revision, so a setup posted by a build whose post wrote otherwise
+reads as out of date. The three inch profiles are at 2, from 0.19.1's feed
+words; every other at 1. A profile file needs none: its whole content is
+fingerprinted.
 
 Every built-in profile's program begins with its name and, on the second line,
 the build that posted it: `(camcraft 0.11.1+a1b2c3d)`, the version and the first
@@ -2968,6 +2986,23 @@ named after the setup's `file`, by default its name:
   tool raised. Within one, its operations follow one another as in one
   program of a setup, below, with the same tool, and a profile with no safe
   retract cannot write a run of more than one.
+
+**A posting removes its own programs it no longer writes.** Once every new
+file is in place, each folder a setup's files were written into is looked
+through for files an earlier posting of it wrote that this one did not:
+after a tool or an order changed, `top-02-T2.nc` beside the new
+`top-02-T3.nc`, which could be run by mistake. A file is removed only where
+it is all three of: not one of this posting's; named as the NC program names
+that setup's files, `<file>.<ext>` or `<file>-NN-<anything>.<ext>` with its
+own `file` and its post's extension, and as no other setup's entry of the
+job in that folder names its own; and camcraft's, its first lines, as many
+as the post's header has, naming it (its name without the extension) and
+camcraft, in the post's comment style, as every program camcraft writes
+begins. Nothing else is ever removed. A file that is the first two and not
+the third, one a person wrote and named alike, is left and said so as a
+warning; a removal that fails is a warning too, never a failure of the
+posting. What was removed is said: in the log, and in the command line's
+`--json` report (`removed`).
 
 ```toml
 [[output]]

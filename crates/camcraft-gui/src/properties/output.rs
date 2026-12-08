@@ -54,6 +54,7 @@ fn new_one(name: &str, machine: &str, setups: &[OutputSetup]) -> NcProgram {
             .map(|s| OutputSetup {
                 operations: s.operations.clone(),
                 posted: s.posted.clone(),
+                posted_operations: s.posted_operations.clone(),
                 ..OutputSetup::new(s.name.clone())
             })
             .collect(),

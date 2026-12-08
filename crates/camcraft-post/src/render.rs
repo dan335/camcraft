@@ -117,6 +117,29 @@ pub fn build_line(profile: &Profile, program_name: &str, build: &str) -> Option<
     None
 }
 
+/// Whether `head`, the start of a file, is the start of a program camcraft
+/// wrote for `profile` named `program_name`: among its first lines, as many
+/// as the profile's header has and at least two, the comment naming it,
+/// `(top-01-T2)`, and the comment naming camcraft and the build that wrote
+/// it, `(camcraft 0.19.1+a1b2c3d)`, each in the profile's comment style, as
+/// every built-in profile's header begins. Any build: a program an older
+/// one wrote is camcraft's too. A profile whose header says neither writes
+/// no file this knows as camcraft's.
+pub fn written_by_camcraft(profile: &Profile, program_name: &str, head: &str) -> bool {
+    let named = profile.comment(program_name);
+    let (open, close) = (&profile.comment.0, &profile.comment.1);
+    let camcraft = format!("{open}{}", profile.escaped("camcraft "));
+    let lines: Vec<&str> = head
+        .lines()
+        .take(profile.header.len().max(2))
+        .map(|l| l.trim_end_matches('\r'))
+        .collect();
+    lines.contains(&named.as_str())
+        && lines.iter().any(|l| {
+            l.len() > camcraft.len() + close.len() && l.starts_with(&camcraft) && l.ends_with(close)
+        })
+}
+
 /// What a header's or footer's `{name}` and `{build}` stand for.
 struct Fill {
     name: String,

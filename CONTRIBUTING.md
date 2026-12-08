@@ -64,7 +64,10 @@ The gates are:
   `bash scripts/golden.sh --record` and says why in its commit. On Windows,
   `.\scripts\golden-linux.ps1` runs the golden test in WSL's Linux against
   Linux's hashes (`-Record` records them), and says which programs the two
-  platforms post alike.
+  platforms post alike. A change that moves a built-in profile's held
+  program in `crates/camcraft-post/tests/golden/` raises the `revision` in
+  its file and records it with the program's hash in that test, so a
+  program posted by an older build reads as out of date.
 - **names**: no tracked file carries a product name the rules below keep out.
 - **bench**: the benchmarks, with `--full` only.
 

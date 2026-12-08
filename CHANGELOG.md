@@ -16,6 +16,38 @@ the same notes at more length.
   spindle has (CC251) with it: by about 3.5% for a 118° drill and 8% for a
   90° spot drill. They now agree with the drilling torque a preset is worked
   out from. No program changes.
+- **A spot drill read from a tool maker's file comes in as a drill**, its
+  tip angle its point, so a drilling can spot with it as it is. It came in
+  as a cone, which a drilling does not take, and had to be made a drill by
+  hand. A chamfer mill still comes in as a cone.
+- **A drill's speed in a metal is checked against a drill's band** (CC253):
+  a drill or a spot drill turned faster or slower than published sources
+  give a drill of its material in the metal is noted, with the spindle
+  speeds inside the band, as an end mill's speed is. Drills were left out
+  before. A note never fails a job, and no program changes.
+- **A setup posted with an inch profile before 0.19.1 reads as out of
+  date.** Each built-in post now has a revision, raised whenever what it
+  writes changes, and whether an NC program is current takes it: the Masso,
+  Centroid (Avid) and CutControl inch profiles are at 2, as 0.19.1 changed
+  their feed words, so a setup posted with one by an earlier build is shown
+  as wanting posting again. Every other post is at 1, and what was posted
+  with it reads as it did. No program changes.
+- **Posting removes the programs of its own it no longer writes.** After a
+  tool or an order changed, an NC program writing one file for each tool
+  left the old file beside the new, `top-02-T2.nc` beside `top-02-T3.nc`,
+  where it could be run by mistake. Now, once the new files are written, a
+  file named as the NC program names that setup's files that begins as a
+  program camcraft wrote and was not written this time is removed, and the
+  log says so; `camcraft job --json` lists them under `removed`. A file named
+  alike that camcraft did not write is left, with a warning. No program
+  changes.
+- **An out-of-date NC program says which operation changed after the job is
+  opened again.** When a setup is posted, each operation it writes is
+  fingerprinted by itself as well and kept in the job file
+  (`posted_operation`), so the app's tip names the operations changed, added,
+  taken out or put in another order, or says none of them changed, in a later
+  session too. A job posted before says only that the setup changed, as it
+  did. No program changes.
 
 ## 0.19.1 — 2026-12-08
 

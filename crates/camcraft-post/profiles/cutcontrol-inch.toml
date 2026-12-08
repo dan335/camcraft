@@ -39,6 +39,9 @@
 
 name      = "CutControl (inch)"
 extension = "nc"
+# Raised whenever what this profile writes for the same path changes, so a
+# program posted with an older build reads as out of date (CONTRIBUTING.md).
+revision  = 2
 comment   = ["(", ")"]
 
 arc_style        = "ij"

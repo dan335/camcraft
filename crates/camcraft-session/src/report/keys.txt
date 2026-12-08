@@ -57,6 +57,7 @@ programs[].machine
 programs[].name
 programs[].post
 programs[].reason
+programs[].removed
 programs[].setups
 programs[].written
 setups

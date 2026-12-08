@@ -112,6 +112,12 @@ const CHART_ALUMINIUM: [Chart; 4] = [
     },
 ];
 
+/// What set a milling cutter's full-width depth, worked out: none for a
+/// chamfer mill.
+fn depth_by(w: &WorkedOut) -> Option<DepthBy> {
+    w.mill().unwrap().depth.map(|d| d.by)
+}
+
 /// What a preset worked out says, as numbers: speed, feed, width, depth,
 /// ramp feed, plunge feed.
 fn figures(w: &WorkedOut) -> (u32, f64, f64, f64, f64, f64) {
@@ -258,7 +264,7 @@ fn a_machine_that_says_nothing_bounds_nothing() {
     assert_eq!(figures(&w).0, 1503);
     assert!(close(figures(&w).3, 1.84, 1e-9));
     assert_eq!(w.spindle, Spindle::Silent);
-    assert_eq!(w.depth_by, Some(DepthBy::Bend(0.025)));
+    assert_eq!(depth_by(&w), Some(DepthBy::Bend(0.025)));
     assert!(
         w.preset.comment.contains(
             "on machine 'router', which says nothing of its spindle: the speed is not held to \
@@ -288,11 +294,11 @@ fn a_power_with_no_speed_to_rate_it_at_is_said() {
                 nothing is held to its torque.";
     let w = work_out(&end_mill(INCH / 4.0, 4), steel(), on).unwrap();
     assert_eq!(w.spindle, Spindle::PowerNoSpeed);
-    assert_eq!(w.depth_by, Some(DepthBy::Bend(0.025)));
+    assert_eq!(depth_by(&w), Some(DepthBy::Bend(0.025)));
     assert!(w.preset.comment.contains(said), "{}", w.preset.comment);
     let d = work_out(&drill(10.0, ToolMaterial::Hss), steel(), on).unwrap();
     assert_eq!(d.spindle, Spindle::PowerNoSpeed);
-    assert_eq!(d.drill.unwrap().by, FeedBy::Sources);
+    assert_eq!(d.drill().unwrap().by, FeedBy::Sources);
     assert!(d.preset.comment.contains(said), "{}", d.preset.comment);
 }
 
@@ -433,7 +439,7 @@ fn a_feed_is_held_to_the_machines_fastest() {
     let d = work_out(&drill(3.0, ToolMaterial::Carbide), steel(), on).unwrap();
     assert_eq!((d.preset.rpm, d.preset.feed), (Some(8000), Some(400.0)));
     assert_eq!(d.feed_held, Some((480.0, 400.0)));
-    assert!(close(d.drill.unwrap().per_rev, 0.05, 1e-12));
+    assert!(close(d.drill().unwrap().per_rev, 0.05, 1e-12));
     // The MR-1's own 2 540 mm/min holds none of the chart's.
     let mr1 = mr1();
     for d in [INCH / 8.0, INCH / 4.0, INCH * 3.0 / 8.0, INCH / 2.0] {
@@ -463,7 +469,7 @@ fn a_long_stickout_is_cut_back_by_the_bend() {
     assert_eq!(got.0, 1591);
     assert!(close(got.1, 159.0, 1e-9), "{got:?}");
     assert!(close(got.3, 0.31, 1e-9), "{got:?}");
-    assert_eq!(w.depth_by, Some(DepthBy::Bend(0.025)));
+    assert_eq!(depth_by(&w), Some(DepthBy::Bend(0.025)));
     assert!(
         w.preset
             .comment
@@ -484,8 +490,8 @@ fn a_long_stickout_is_cut_back_by_the_bend() {
 #[test]
 fn a_comment_says_what_set_each_figure() {
     let small = work_out(&end_mill(3.0, 4), steel(), None).unwrap();
-    assert_eq!(small.chip_by, FeedBy::Thinnest);
-    assert!(close(small.chip, metal::THINNEST, 1e-12));
+    assert_eq!(small.mill().unwrap().chip_by, FeedBy::Thinnest);
+    assert!(close(small.mill().unwrap().chip, metal::THINNEST, 1e-12));
     assert!(
         small.preset.comment.contains(
             "Chip 0.007 mm, the thinnest at which its edges cut, the sources giving less at 3 \
@@ -495,7 +501,7 @@ fn a_comment_says_what_set_each_figure() {
         small.preset.comment
     );
     let six = work_out(&end_mill(6.0, 4), steel(), None).unwrap();
-    assert_eq!(six.chip_by, FeedBy::Sources);
+    assert_eq!(six.mill().unwrap().chip_by, FeedBy::Sources);
     assert!(
         six.preset
             .comment
@@ -509,8 +515,8 @@ fn a_comment_says_what_set_each_figure() {
         ..end_mill(6.0, 4)
     };
     let w = work_out(&short, steel(), None).unwrap();
-    assert_eq!(w.depth_wanted, Some(4.0));
-    assert_eq!(w.depth_by, Some(DepthBy::Bend(0.025)));
+    assert_eq!(w.mill().unwrap().depth.map(|d| d.wanted), Some(4.0));
+    assert_eq!(depth_by(&w), Some(DepthBy::Bend(0.025)));
     assert!(
         w.preset
             .comment
@@ -525,6 +531,7 @@ fn a_comment_says_what_set_each_figure() {
     };
     let c = work_out(&chamfer, steel(), None).unwrap();
     assert_eq!(c.preset.ramp_angle, None);
+    assert_eq!(c.mill().unwrap().depth, None);
     assert!(
         c.preset.comment.ends_with("; no depth or width."),
         "{}",
@@ -576,7 +583,7 @@ fn what_cannot_be_worked_out_is_refused() {
 #[test]
 fn what_a_tool_does_not_say_is_taken_cautiously() {
     let w = work_out(&ToolSpec::default(), steel(), None).unwrap();
-    assert!(w.tool_assumed && w.flutes_assumed);
+    assert!(w.tool_assumed && w.mill().unwrap().flutes_assumed);
     // 6 mm: 0.015 / 0.6 · 1 · 1591 = 39.775, rounded down.
     assert_eq!(figures(&w).0, 1591);
     assert!(close(figures(&w).1, 39.0, 1e-9));
@@ -709,7 +716,7 @@ fn drills_worked_out_on_the_mr1_by_hand() {
             "{} mm {:?}: {}",
             tool.diameter, tool.material, w.preset.comment
         );
-        let d = w.drill.unwrap();
+        let d = w.drill().unwrap();
         assert_eq!(w.preset.rpm, Some(rpm), "{what}");
         assert_eq!(w.preset.plunge_feed, Some(feed), "{what}");
         assert_eq!(w.preset.feed, Some(feed), "{what}");
@@ -835,10 +842,10 @@ fn no_drill_is_fed_thinner_than_an_edge_cuts() {
             for tenths in 10..=250 {
                 let d = f64::from(tenths) / 10.0;
                 let w = work_out(&drill(d, made), material, on).unwrap();
+                let chip = w.drill().unwrap().chip();
                 assert!(
-                    w.chip >= metal::THINNEST - 1e-9,
-                    "{d} mm {made:?} in {material:?}: {} mm, {}",
-                    w.chip,
+                    chip >= metal::THINNEST - 1e-9,
+                    "{d} mm {made:?} in {material:?}: {chip} mm, {}",
                     w.preset.comment
                 );
             }
@@ -851,10 +858,10 @@ fn no_drill_is_fed_thinner_than_an_edge_cuts() {
     for (d, material, feed) in [(12.2, tool_steel, 4.0), (15.0, steel(), 6.0)] {
         let w = work_out(&drill(d, ToolMaterial::Hss), material, on).unwrap();
         assert_eq!(w.preset.feed, Some(feed), "{d}: {}", w.preset.comment);
+        let by = w.drill().unwrap().by;
         assert!(
-            matches!(w.chip_by, FeedBy::ThinnestOverTorque { .. }),
-            "{d}: {:?}",
-            w.chip_by
+            matches!(by, FeedBy::ThinnestOverTorque { .. }),
+            "{d}: {by:?}"
         );
         assert!(
             w.preset

@@ -602,6 +602,9 @@ pub struct ProgramReport {
     pub reason: Option<String>,
     /// Each file written.
     pub files: Vec<FileReport>,
+    /// Each file an earlier posting of it wrote that this one did not,
+    /// removed, its path as [`FileReport::path`] gives one.
+    pub removed: Vec<String>,
 }
 
 /// One file written.

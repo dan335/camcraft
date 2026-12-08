@@ -1251,6 +1251,64 @@ diameter a peck; a 0.5 mm back-off; 1 mm past the point; the spot drills
 chosen; Centroid's dwell in seconds, unconfirmed; 0.5 mm over the last
 peck to come back down to.
 
+## Left at 0.19.0, as built after 0.19.1
+
+**A spot drill from a maker's file is a drill.** A tool library's `spot
+drill` row comes in as a drill (`kind = "drill"`) with its tip angle as its
+point, as the System library's spot drills are, so a drilling spots with it
+as it is. It came in as a cone before, from before a drilling could spot, so
+that it could chamfer; a chamfer is a chamfer mill's, which still comes in
+as a cone.
+
+**CC253 holds a drill to a drill's band.** Stage 3 left drills out, as a
+drill's speed is not a milling cutter's; stage 7 gave each metal a drill's
+band for HSS and carbide (`Metal::drill`), and CC253 now holds a drill, a
+spot drill among them, to it: the same note, saying the band is a drill's.
+A drill under 3 mm is held to the band given for 3 mm and up, as its preset
+is worked out from it.
+
+**A built-in post has a revision.** A program's fingerprint took a built-in
+post by its name alone, so a build whose post wrote otherwise (0.19.0's
+dwell; the inch profiles' feed words in 0.19.1) left an NC program posted by
+the last build reading as current. Each built-in profile now says its
+`revision`, raised whenever what it writes for the same path changes, and a
+test of the post crate holds each to the SHA-256 of its golden file, failing
+with "raise the revision" where the file moved and the revision did not. The
+fingerprint takes the revision only above 1, so a setup posted before
+revisions by a post still at 1 reads exactly as it did. The three inch
+profiles start at 2, so a setup posted with one before 0.19.1's feed words
+reads as out of date, as it is; every other starts at 1. 0.19.0's dwell came
+before, and is not told. A profile file has none: its content is
+fingerprinted already.
+
+**A posting removes its own programs it no longer writes** (decided with the
+owner). After a tool or an order changes, a file for each tool's run of
+operations is named anew (`top-02-T3.nc`), and the old one (`top-02-T2.nc`)
+was left beside it, which on a machine taking one file a tool could be run
+by mistake. Once every new file is in place, each folder written into is
+looked through, and a file is removed only where it is not this posting's,
+is named as the NC program names that setup's files (and as no other
+entry's in the folder), and begins as a program camcraft wrote: its first
+lines name it and camcraft in the post's comment style. Only the head is
+read. A file named alike that does not begin so is left with a warning, and
+a removal that fails is a warning, not a failure. The log and the command
+line's report say what was removed.
+
+**Which operation changed is told after the job is opened again** (left by
+[0075](0075-nc-programs.md)). The setup's fingerprint says that something
+changed, not what, and the app named the operation only by comparing with
+the job as it was when posted in the same session. Now, when a setup is
+posted, each operation written is fingerprinted by itself as well, the
+operation and the tool it names as the setup's fingerprint takes it, and
+recorded by name beside the setup's (`posted_operation`). Where the setup's
+differs later, these tell which operations changed, were added, taken out or
+put in another order, or that none did and something else changed (the
+stock, a model, the machine). They are only for saying what changed: whether
+the program is current is still the setup's fingerprint alone. The field is
+optional, so the job format stays 3; a job posted before has none and says
+only that the setup changed. The command line reports no standing, so it is
+not told.
+
 ## What is not done
 
 - Stage 8.
@@ -1293,19 +1351,3 @@ peck to come back down to.
   against it.
 - Stainless, cast iron, copper, bronze, cast aluminium and titanium are
   recorded above where found and not offered.
-- A spot drill read from a maker's file comes in as a cone, as it did
-  before a drilling could spot, so that it can chamfer; a drilling takes
-  only a drill for a spot, so such a tool must be made a drill by hand to
-  spot with. The System library's spot drills are drills.
-- A drill's surface speed is not held to its band: CC253 leaves drills
-  out, though stage 7 gave them speed figures.
-- A program a posting no longer writes stays in its folder: after a tool or
-  an order changes, a file for each tool's run of operations is named anew
-  (`top-02-T3.nc`), and the old one (`top-02-T2.nc`) is left beside it,
-  which can be run by mistake. Posting deletes no file of the user's; the
-  owner's to decide what it should do.
-- A program's fingerprint names a built-in post by its name only, so a
-  build whose built-in post writes otherwise (0.19.0's dwell; the inch
-  profiles' feed words after it) leaves an NC program posted by the last
-  build reading as current. A revision for each built-in post is the
-  owner's to decide.

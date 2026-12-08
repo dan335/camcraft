@@ -138,6 +138,13 @@ pub struct Profile {
     pub name: String,
     /// File extension, without the dot.
     pub extension: String,
+    /// What a built-in profile writes, as a whole number: raised whenever
+    /// what it writes for the same path changes, so a program posted with
+    /// an older build reads as out of date. 1 where it does not say, as a
+    /// profile file need not: its whole content is what a program's
+    /// fingerprint takes of it.
+    #[serde(default = "one")]
+    pub revision: u32,
     /// How comments are wrapped, as a pair of strings.
     pub comment: (String, String),
     /// The characters a comment may hold, letters in either case; any other is
@@ -320,6 +327,12 @@ impl Profile {
                 ),
             });
         }
+        if self.revision == 0 {
+            return Err(ProfileError::BadValue {
+                field: "revision",
+                reason: "revisions are counted from 1".into(),
+            });
+        }
         if self.extension.is_empty() {
             return Err(ProfileError::BadValue {
                 field: "extension",
@@ -462,13 +475,15 @@ mod tests {
     }
 
     /// Masso in inches is its own file, and the Masso profile in everything but
-    /// its name, units and feed, written to a hundredth of an inch a minute.
+    /// its name, units and feed, written to a hundredth of an inch a minute,
+    /// and its revision, 2 since 0.19.1 wrote its feed words so.
     #[test]
     fn masso_inch_is_masso_in_inches() {
         let masso = Profile::builtin("masso").unwrap().unwrap();
         let inch = Profile::builtin("masso-inch").unwrap().unwrap();
         let expected = Profile {
             name: "Masso (inch)".into(),
+            revision: 2,
             units: ProgramUnits::Inch,
             format: Format {
                 feed_decimals: 2,
@@ -481,13 +496,15 @@ mod tests {
 
     /// The Avid profile in inches is its own file, and the millimetre one in
     /// everything but its name, units and feed, written to a whole number in
-    /// millimetres and to a hundredth in inches.
+    /// millimetres and to a hundredth in inches, and its revision, 2 since
+    /// 0.19.1 wrote its feed words so.
     #[test]
     fn centroid_avid_inch_is_centroid_avid_in_inches() {
         let mm = Profile::builtin("centroid-avid").unwrap().unwrap();
         let inch = Profile::builtin("centroid-avid-inch").unwrap().unwrap();
         let expected = Profile {
             name: "Centroid CNC12 (Avid CNC, inch)".into(),
+            revision: 2,
             units: ProgramUnits::Inch,
             format: Format {
                 feed_decimals: 2,
@@ -503,13 +520,15 @@ mod tests {
     /// to a hundredth in inches: a whole inch a minute is too coarse for the
     /// slow feeds of metal, and a tenth posts 4 mm/min as F0.2, 5.08 mm/min,
     /// a quarter too fast, and 3 mm/min as F0.1, 2.54; to a hundredth, F0.12,
-    /// 3.05 mm/min, is 1.6% off.
+    /// 3.05 mm/min, is 1.6% off. Its revision is 2, since 0.19.1 wrote its
+    /// feed words so.
     #[test]
     fn cutcontrol_inch_is_cutcontrol_in_inches() {
         let mm = Profile::builtin("cutcontrol").unwrap().unwrap();
         let inch = Profile::builtin("cutcontrol-inch").unwrap().unwrap();
         let expected = Profile {
             name: "CutControl (inch)".into(),
+            revision: 2,
             units: ProgramUnits::Inch,
             format: Format {
                 feed_decimals: 2,
