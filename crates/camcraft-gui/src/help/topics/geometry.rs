@@ -54,7 +54,7 @@ topics! {
     SURFACE_GROUP: "Group",
         "Faces picked in the view, machined or avoided with offsets of their own. A face is in one group: picking it into another moves it there.";
     SURFACE_ACTION: "Action",
-        "Machined faces are cut; avoided ones are kept clear of, and on Flat get no passes at all. Avoiding any rules out a V-bit or chamfer mill.";
+        "Machined faces are cut; avoided ones are kept clear of, and on Flat get no passes at all. A V-bit or chamfer mill leaves no extra on faces machined.";
     EXTRA_WALLS: "Extra on walls",
         "More stock left on these faces' walls, added to the operation's stock to leave.",
         Figure::Leave(LeaveOn::Walls);

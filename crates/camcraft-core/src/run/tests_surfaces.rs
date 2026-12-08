@@ -259,33 +259,40 @@ fn a_face_in_two_groups_is_refused() {
     );
 }
 
-/// A V-bit cannot be grown and stay a cone: a group machined with stock of its
-/// own is refused as stock to leave is, and faces avoided at all, since how
-/// near a cone comes to one, beside it as well as above, cannot be told.
+/// A 90° V-bit 6 mm across keeps clear of a wall and plateau avoided 1 mm
+/// beside and 0.5 mm down, grown by that as the pieces it then is: on the
+/// shelf it machines it stops its widest radius and the clearance from the
+/// wall, 4 mm, nothing of the plateau or the wall is cut, and no move that
+/// feeds goes into the clearance. A group machined with stock of its own is
+/// refused, as stock to leave is: a V-bit cuts to size.
 #[test]
-fn a_vbit_is_refused_what_it_cannot_keep_to() {
+fn a_vbit_keeps_clear_of_faces_avoided_and_cuts_faces_machined_to_size() {
     let body = step();
     let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
-    let mut job = finishing(&[PLATEAU, WALL], (0.0, 0.0));
+    let mut job = finishing(&[PLATEAU, WALL], (1.0, 0.5));
     job.tools.insert(
         "vee".into(),
         toml::from_str("kind = \"cone\"\ndiameter = 6.0\nangle = 90.0\nnumber = 3\n").unwrap(),
     );
     job.setups[0].operations[0].tool = Some("vee".into());
-    let err = run_setup(&job, 0, &bodies).unwrap_err();
+    let result = run_setup(&job, 0, &bodies).unwrap();
+    let cuts = cut_points(&result.operations[0].path, 0.0);
+    assert!(cuts.len() > 20, "{} cuts", cuts.len());
+    let tol = job.tolerance;
+    for p in &cuts {
+        assert!(p.x >= 4.0 - tol && p.z.abs() <= tol, "a cut at {p}");
+    }
     assert!(
-        matches!(&err, RunError::Job(JobError::WrongTool { why, .. }) if why.contains("faces avoided")),
-        "{err}"
+        cuts.iter().any(|p| p.x <= 4.0 + 1.5),
+        "nothing cut up to the clearance"
     );
+    assert_eq!(into_clearance(&job, &bodies, &result), 0.0);
     let group = &mut job.setups[0].operations[0].surfaces.groups[0];
     group.action = SurfaceAction::Machine;
     group.radial = 0.5;
     let err = run_setup(&job, 0, &bodies).unwrap_err();
     assert!(
-        matches!(
-            err,
-            RunError::Tool(crate::cutter::tool::ToolError::ConeStock)
-        ),
+        matches!(&err, RunError::Job(JobError::WrongTool { why, .. }) if why.contains("machined group")),
         "{err}"
     );
 }

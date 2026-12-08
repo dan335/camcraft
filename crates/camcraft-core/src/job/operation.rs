@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     Boundary, Compensation, Depths, Entry, Heights, Job, Linking, MachiningBoundary, Outline,
-    Passes, Preset, ProfileSide, Selection, StandIn, StockToLeave, StrategySpec, Surfaces,
-    ToolKind, ToolSpec, is_default, is_yes, yes,
+    Passes, Preset, ProfileSide, Selection, StandIn, StockToLeave, StrategySpec, SurfaceAction,
+    Surfaces, ToolKind, ToolSpec, is_default, is_yes, yes,
 };
 use crate::load::metal::Metal;
 
@@ -154,8 +154,10 @@ impl Operation {
     /// Why this operation cannot cut with `tool`, if it cannot.
     ///
     /// A cone slices badly into Z levels (its reach widens all the way up, so the
-    /// levels need far too many offsets) and cannot leave stock (grown by a ball it
-    /// is not a cone); it finishes, engraves and chamfers.
+    /// levels need far too many offsets) and leaves no stock, nor any on a group
+    /// of faces machined; it finishes, engraves and chamfers, and keeps clear of
+    /// faces avoided, grown by their clearance as the pieces it then is
+    /// ([`crate::cutter::allowance::Grown`]).
     ///
     /// Negative stock shrinks the tool, so it can take no more than the tool's
     /// radius beside; and in 3D, where a round end has to stay round, no more
@@ -300,13 +302,17 @@ impl Operation {
         if leaves {
             return Some("a V-bit or chamfer mill cuts to size: set stock to leave to zero");
         }
-        // Grown by a clearance, or by the tolerance it is kept to, it is no
-        // cone, so how near it comes to a face, beside it as well as above,
-        // cannot be told exactly.
-        if uses.surfaces && self.surfaces.avoids_any() {
+        // A face avoided is kept its clearance from by the cone grown, its
+        // pieces each dropped exactly; a face machined is cut to size.
+        let group_leaves = self
+            .surfaces
+            .groups
+            .iter()
+            .any(|g| g.action == SurfaceAction::Machine && (g.radial != 0.0 || g.axial != 0.0));
+        if uses.surfaces && group_leaves {
             return Some(
-                "a V-bit or chamfer mill cannot keep clear of faces avoided: grown by a \
-                 clearance it is no longer a cone",
+                "a V-bit or chamfer mill cuts faces machined to size: set each machined \
+                 group's stock to leave to zero",
             );
         }
         None

@@ -36,7 +36,7 @@ use camcraft_geom::shadow::{Shadow, shadow_above};
 use camcraft_geom::topology::CREASE_DEGREES;
 use glam::{DVec3, dvec3};
 
-use crate::cutter::allowance::{Allowance, EffectiveTool};
+use crate::cutter::allowance::{Allowance, EffectiveTool, Grown};
 use crate::cutter::contact::{APART, Holder, Resting};
 use crate::cutter::dropcutter::DropCutter;
 use crate::cutter::tool::{ToolError, ToolProfile};
@@ -127,8 +127,8 @@ impl<'a> PartSurfaces<'a> {
     }
 
     /// `tool` held over the part, to be dropped onto it anywhere: over each
-    /// group grown by its offsets too, which a cone cannot be
-    /// ([`ToolError::ConeStock`]).
+    /// group grown by its offsets too, a cone grown as the pieces it is
+    /// ([`Grown`]).
     pub fn under(&self, tool: &EffectiveTool) -> Result<Seat<'_>, ToolError> {
         let on = match &self.form {
             Form::Whole(cutter) => On::Whole(cutter),
@@ -150,7 +150,8 @@ impl<'a> PartSurfaces<'a> {
 
     /// Where at a level `tool` may not be, against the part, to `tolerance`
     /// ([`LevelReach::new`]): against each group, grown by its offsets too,
-    /// wherever any of them forbids it ([`LevelReach::grouped`]).
+    /// wherever any of them forbids it ([`LevelReach::grouped`]); a tool
+    /// grown as pieces, against the group by each of them.
     pub fn reach(
         &self,
         tool: &EffectiveTool,
@@ -163,7 +164,12 @@ impl<'a> PartSurfaces<'a> {
                     .iter()
                     .map(|g| Ok((&g.mesh, grown(tool, g.offset)?)))
                     .collect::<Result<Vec<_>, ToolError>>()?;
-                LevelReach::grouped(meshes, tolerance)
+                LevelReach::grouped(
+                    meshes
+                        .iter()
+                        .flat_map(|(mesh, tool)| tool.pieces().iter().map(|piece| (*mesh, *piece))),
+                    tolerance,
+                )
             }
         }
     }
@@ -263,9 +269,9 @@ impl<'a> PartSurfaces<'a> {
     }
 }
 
-/// `tool` grown by `offset` as well.
-fn grown(tool: &EffectiveTool, offset: Allowance) -> Result<EffectiveTool, ToolError> {
-    EffectiveTool::of(tool.base(), *tool.allowance() + offset)
+/// `tool` grown by `offset` as well, as the pieces it then is.
+fn grown(tool: &EffectiveTool, offset: Allowance) -> Result<Grown, ToolError> {
+    Grown::of(tool.base(), *tool.allowance() + offset)
 }
 
 /// A tool held over the part as an operation meets it
@@ -285,11 +291,12 @@ enum On<'s> {
     Grouped(Vec<Held<'s>>),
 }
 
-/// The tool as it meets one group of the part's faces.
+/// The tool as it meets one group of the part's faces: one tool, or a cone
+/// grown, as pieces, each dropped onto the group, the highest holding it.
 #[derive(Debug, Clone)]
 struct Held<'s> {
     cutter: DropCutter<'s>,
-    tool: EffectiveTool,
+    tool: Grown,
     machined: bool,
 }
 
@@ -321,12 +328,17 @@ impl<'s> Seat<'s> {
 
     /// Where the tool's tip comes to rest dropped at `(x, y)`, or `None` where
     /// nothing is under it ([`DropCutter::drop_at`]): over a part in groups,
-    /// the highest any of them holds it.
+    /// the highest any of them holds it, by any piece of the tool.
     #[inline]
     pub fn drop_at(&self, x: f64, y: f64) -> Option<f64> {
         match &self.on {
             On::Whole(cutter) => cutter.drop_at(&self.tool, x, y),
-            On::Grouped(held) => highest(held.iter().map(|h| h.cutter.drop_at(&h.tool, x, y))),
+            On::Grouped(held) => highest(held.iter().flat_map(|h| {
+                h.tool
+                    .pieces()
+                    .iter()
+                    .map(|piece| h.cutter.drop_at(piece, x, y))
+            })),
         }
     }
 
@@ -336,33 +348,42 @@ impl<'s> Seat<'s> {
     /// else, of any group, where it is held twice
     /// ([`crate::cutter::contact`]).
     pub fn contact_at(&self, x: f64, y: f64) -> Option<Resting> {
-        let each: Vec<Resting> = match &self.on {
-            On::Whole(cutter) => cutter.contact_at(&self.tool, x, y).into_iter().collect(),
+        // Each group's answer, by each piece of the tool: which, and it.
+        let each: Vec<(usize, Resting)> = match &self.on {
+            On::Whole(cutter) => cutter
+                .contact_at(&self.tool, x, y)
+                .into_iter()
+                .map(|r| (0, r))
+                .collect(),
             On::Grouped(held) => held
                 .iter()
                 .enumerate()
-                .filter_map(|(group, h)| {
-                    let tag = |o: Holder| Holder {
+                .flat_map(|(group, h)| {
+                    let tag = move |o: Holder| Holder {
                         group,
                         machined: h.machined,
                         ..o
                     };
-                    h.cutter.contact_at(&h.tool, x, y).map(|r| Resting {
-                        z: r.z,
-                        by: tag(r.by),
-                        crease: r.crease.map(tag),
+                    h.tool.pieces().iter().filter_map(move |piece| {
+                        h.cutter.contact_at(piece, x, y).map(|r| Resting {
+                            z: r.z,
+                            by: tag(r.by),
+                            crease: r.crease.map(tag),
+                        })
                     })
                 })
+                .enumerate()
                 .collect(),
         };
-        let z = highest(each.iter().map(|h| Some(h.z)))?;
-        let first = each.iter().find(|h| h.z.total_cmp(&z).is_eq())?;
-        // Held twice within its group, or by another group somewhere else.
+        let z = highest(each.iter().map(|(_, h)| Some(h.z)))?;
+        let (which, first) = each.iter().find(|(_, h)| h.z.total_cmp(&z).is_eq())?;
+        // Held twice by one answer, or by another somewhere else: another
+        // group, or another piece of the tool on the same group.
         let crease = first.crease.or_else(|| {
             let near = 1e-9 * (1.0 + z.abs());
             each.iter()
-                .filter(|h| h.by.group != first.by.group && h.z >= z - near)
-                .flat_map(|h| std::iter::once(h.by).chain(h.crease))
+                .filter(|(k, h)| k != which && h.z >= z - near)
+                .flat_map(|(_, h)| std::iter::once(h.by).chain(h.crease))
                 .find(|o| o.contact.at.distance(first.by.contact.at) > APART)
         });
         Some(Resting {
@@ -376,7 +397,7 @@ impl<'s> Seat<'s> {
     /// shrunk or grown by `by` as well: shrunk all round, the tool the checks
     /// drop to a tolerance ([`crate::cutter::keep_out`]).
     pub fn shrunk(&self, by: Allowance) -> Result<Self, ToolError> {
-        let tool = grown(&self.tool, by)?;
+        let tool = EffectiveTool::of(self.tool.base(), *self.tool.allowance() + by)?;
         let on = match &self.on {
             On::Whole(cutter) => On::Whole(cutter),
             On::Grouped(held) => On::Grouped(
@@ -384,7 +405,7 @@ impl<'s> Seat<'s> {
                     .map(|h| {
                         Ok(Held {
                             cutter: h.cutter.clone(),
-                            tool: grown(&h.tool, by)?,
+                            tool: h.tool.grown(by)?,
                             machined: h.machined,
                         })
                     })
@@ -395,13 +416,20 @@ impl<'s> Seat<'s> {
     }
 
     /// What it is dropped onto, each with the tool as it meets it: the whole
-    /// part, or each group of its faces and whether it is machined.
-    pub(crate) fn faces(&self) -> Vec<(DropCutter<'s>, EffectiveTool, bool)> {
+    /// part, or each group of its faces, whether it is machined and which
+    /// group it is, once for each piece of the tool grown.
+    pub(crate) fn faces(&self) -> Vec<(DropCutter<'s>, EffectiveTool, bool, usize)> {
         match &self.on {
-            On::Whole(cutter) => vec![((*cutter).clone(), self.tool, true)],
+            On::Whole(cutter) => vec![((*cutter).clone(), self.tool, true, 0)],
             On::Grouped(held) => held
                 .iter()
-                .map(|h| (h.cutter.clone(), h.tool, h.machined))
+                .enumerate()
+                .flat_map(|(group, h)| {
+                    h.tool
+                        .pieces()
+                        .iter()
+                        .map(move |piece| (h.cutter.clone(), *piece, h.machined, group))
+                })
                 .collect(),
         }
     }
@@ -412,10 +440,17 @@ impl<'s> Seat<'s> {
     pub fn drop_at_in(&self, x: f64, y: f64, scratch: &mut Vec<u32>) -> Option<f64> {
         match &self.on {
             On::Whole(cutter) => cutter.drop_at_in(&self.tool, x, y, scratch),
-            On::Grouped(held) => highest(
-                held.iter()
-                    .map(|h| h.cutter.drop_at_in(&h.tool, x, y, scratch)),
-            ),
+            On::Grouped(held) => {
+                let mut best: Option<f64> = None;
+                for h in held {
+                    for piece in h.tool.pieces() {
+                        if let Some(z) = h.cutter.drop_at_in(piece, x, y, scratch) {
+                            best = Some(best.map_or(z, |b| b.max(z)));
+                        }
+                    }
+                }
+                best
+            }
         }
     }
 
@@ -443,23 +478,25 @@ impl<'s> Seat<'s> {
             On::Grouped(held) => {
                 let mut best: Option<(Rest, bool)> = None;
                 for h in held {
-                    let Some(z) = h.cutter.rest_on_in(&h.tool, (x, y), scratch, &mut holding)
-                    else {
-                        continue;
-                    };
-                    // As high to rounding is a tie, which the machined win.
-                    let noise = 1e-9 * (1.0 + z.abs());
-                    let higher = best.is_none_or(|(b, _)| {
-                        z > b.z + noise || (z >= b.z - noise && h.machined && !b.machined)
-                    });
-                    if higher {
-                        best = Some((
-                            Rest {
-                                z,
-                                machined: h.machined,
-                            },
-                            by_an_edge(h.cutter.mesh(), &holding),
-                        ));
+                    for piece in h.tool.pieces() {
+                        let Some(z) = h.cutter.rest_on_in(piece, (x, y), scratch, &mut holding)
+                        else {
+                            continue;
+                        };
+                        // As high to rounding is a tie, which the machined win.
+                        let noise = 1e-9 * (1.0 + z.abs());
+                        let higher = best.is_none_or(|(b, _)| {
+                            z > b.z + noise || (z >= b.z - noise && h.machined && !b.machined)
+                        });
+                        if higher {
+                            best = Some((
+                                Rest {
+                                    z,
+                                    machined: h.machined,
+                                },
+                                by_an_edge(h.cutter.mesh(), &holding),
+                            ));
+                        }
                     }
                 }
                 best
@@ -538,22 +575,38 @@ impl Held<'_> {
     }
 
     /// Where the tool, grown by `by` all round, comes to rest dropped at
-    /// `(x, y)` onto these faces ([`drop_by`]).
+    /// `(x, y)` onto these faces; shrunk, where `by` is less than nothing.
+    /// Grown, it is the tool with a ball of `by` round it, so it rests at or
+    /// above a point just where the tool there is within `by` of the faces:
+    /// a cone too, grown as the pieces it then is. A tool that cannot be
+    /// shrunk so, past nothing, has its drop taken `by` higher instead, as if
+    /// lowered that far.
     fn drop_by(&self, x: f64, y: f64, by: f64) -> Option<f64> {
-        drop_by(&self.cutter, &self.tool, (x, y), by)
+        let drop = |tool: &Grown| {
+            highest(
+                tool.pieces()
+                    .iter()
+                    .map(|piece| self.cutter.drop_at(piece, x, y)),
+            )
+        };
+        match Allowance::isotropic(by)
+            .ok()
+            .and_then(|by| self.tool.grown(by).ok())
+        {
+            Some(grown) => drop(&grown),
+            None => drop(&self.tool).map(|z| z + by),
+        }
     }
 }
 
 /// Where `tool`, grown by `by` all round, comes to rest dropped at `(x, y)`
-/// by `cutter`; shrunk, where `by` is less than nothing. Grown, it is the tool
-/// with a ball of `by` round it, so it rests at or above a point just where
-/// the tool there is within `by` of the faces. A tool that cannot be so,
-/// shrunk past nothing, or a cone, which grown is no cone, has its drop taken
-/// `by` higher instead, as if lowered that far: as much nearer the faces from
-/// above, if not from the side. No operation that avoids faces cuts with a
-/// cone ([`Operation::cannot_use`]).
-///
-/// [`Operation::cannot_use`]: crate::job::Operation::cannot_use
+/// by `cutter` onto the whole part; shrunk, where `by` is less than nothing.
+/// Grown, it is the tool with a ball of `by` round it, so it rests at or
+/// above a point just where the tool there is within `by` of the faces. A
+/// tool that cannot be so, shrunk past nothing, or a cone, which grown is no
+/// cone, has its drop taken `by` higher instead, as if lowered that far: as
+/// much nearer the faces from above, if not from the side. A part in groups
+/// grows a cone as its pieces ([`Held::drop_by`]).
 fn drop_by(
     cutter: &DropCutter<'_>,
     tool: &EffectiveTool,
