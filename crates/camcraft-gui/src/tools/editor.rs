@@ -7,6 +7,8 @@
 //! red dot, so a problem out of sight is still seen.
 
 use camcraft_core::cutter::cutting;
+use camcraft_core::job::entries::Range;
+use camcraft_core::job::limits::{self as job_limits, tool as limits};
 use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::{
     Coating, Coolant, DRILL_POINT, Grade, Holder, HolderSegment, Leave, Machine, Material,
@@ -253,28 +255,38 @@ fn cutter(
         kind_changed(tool);
     }
     fit_kind(tool);
-    length(
-        ui,
-        d,
-        m,
-        &lib::DIAMETER,
-        &mut tool.diameter,
-        errors,
-        "diameter",
-    );
+    // Twice a bull nose's corner at least, and wider than a cone's tip.
+    let narrowest = match tool.kind {
+        ToolKind::Bullnose => Some((2.0 * tool.corner, false)),
+        ToolKind::Cone => Some((tool.tip_diameter, true)),
+        _ => None,
+    };
+    row(ui, d, &lib::DIAMETER, errors, "diameter", |ui| {
+        let f = m
+            .field(&mut tool.diameter, Quantity::Length)
+            .within(limits::DIAMETER);
+        ui.add(match narrowest {
+            Some((least, true)) => f.more_than(least),
+            Some((least, false)) => f.at_least(least),
+            None => f,
+        });
+    });
     if tool.kind == ToolKind::Bullnose {
-        length(ui, d, m, &lib::CORNER, &mut tool.corner, errors, "corner");
+        // No more than the tool's radius, which makes it a ball.
+        let radius = tool.diameter / 2.0;
+        row(ui, d, &lib::CORNER, errors, "corner", |ui| {
+            ui.add(
+                m.field(&mut tool.corner, Quantity::Length)
+                    .within(limits::CORNER)
+                    .at_most(radius),
+            );
+        });
     }
     if tool.kind == ToolKind::Drill {
         row(ui, d, &lib::POINT_ANGLE, errors, "angle", |ui| {
             let mut a = tool.angle.unwrap_or(DRILL_POINT);
             if ui
-                .add(
-                    field::number(&mut a)
-                        .step(0.5)
-                        .range(60.0..=179.0)
-                        .of(Quantity::Angle),
-                )
+                .add(m.field(&mut a, Quantity::Angle).within(limits::ANGLE))
                 .changed()
             {
                 tool.angle = ((a - DRILL_POINT).abs() > 1e-9).then_some(a);
@@ -284,40 +296,30 @@ fn cutter(
     if tool.kind == ToolKind::Cone {
         row(ui, d, &lib::ANGLE, errors, "angle", |ui| {
             if let Some(a) = tool.angle.as_mut() {
-                ui.add(
-                    field::number(a)
-                        .step(0.5)
-                        .range(1.0..=179.0)
-                        .of(Quantity::Angle),
-                );
+                ui.add(m.field(a, Quantity::Angle).within(limits::ANGLE));
                 ui.label(widgets::hint_text("included"));
             }
         });
-        length(
-            ui,
-            d,
-            m,
-            &lib::TIP_DIAMETER,
-            &mut tool.tip_diameter,
-            errors,
-            "tip_diameter",
-        );
+        // Less than the tool's diameter, or it is no cone.
+        let most = tool.diameter;
+        row(ui, d, &lib::TIP_DIAMETER, errors, "tip_diameter", |ui| {
+            ui.add(
+                m.field(&mut tool.tip_diameter, Quantity::Length)
+                    .within(limits::TIP_DIAMETER)
+                    .less_than(most),
+            );
+        });
     }
     if tool.kind == ToolKind::ThreadMill {
         row(ui, d, &lib::THREAD_PITCH, errors, "pitch", |ui| {
             if let Some(p) = tool.pitch.as_mut() {
-                m.length_field(ui, p, 0.01, 100.0, "");
+                ui.add(m.field(p, Quantity::Length).within(limits::PITCH));
             }
         });
         row(ui, d, &lib::PROFILE_ANGLE, errors, "angle", |ui| {
             let mut a = tool.thread_profile();
             if ui
-                .add(
-                    field::number(&mut a)
-                        .step(0.5)
-                        .range(1.0..=179.0)
-                        .of(Quantity::Angle),
-                )
+                .add(m.field(&mut a, Quantity::Angle).within(limits::ANGLE))
                 .changed()
             {
                 tool.angle = ((a - THREAD_PROFILE).abs() > 1e-9).then_some(a);
@@ -327,7 +329,7 @@ fn cutter(
     }
     row(ui, d, &lib::FLUTES, errors, "flutes", |ui| {
         widgets::optional(ui, &mut tool.flutes, 2, NOT_GIVEN, |ui, f| {
-            ui.add(field::number(f).range(0..=16));
+            ui.add(m.field(f, Quantity::Count).within(limits::FLUTES));
         });
     });
     let flutes = tool.assumed_flute_length();
@@ -335,7 +337,7 @@ fn cutter(
         ui,
         d,
         m,
-        &lib::FLUTE_LENGTH,
+        (&lib::FLUTE_LENGTH, limits::LENGTH, between(tool, 0)),
         (&mut tool.flute_length, flutes),
         errors,
         "flute_length",
@@ -344,7 +346,7 @@ fn cutter(
         ui,
         d,
         m,
-        &lib::SHOULDER,
+        (&lib::SHOULDER, limits::LENGTH, between(tool, 1)),
         (&mut tool.shoulder_length, 2.5 * tool.diameter),
         errors,
         "shoulder_length",
@@ -363,7 +365,7 @@ fn holder(
             ui,
             d,
             m,
-            &lib::SHANK,
+            (&lib::SHANK, limits::LENGTH, NOT_HELD),
             (&mut tool.shank_diameter, tool.diameter),
             errors,
             "shank_diameter",
@@ -373,7 +375,7 @@ fn holder(
             ui,
             d,
             m,
-            &lib::STICKOUT,
+            (&lib::STICKOUT, limits::LENGTH, between(tool, 2)),
             (&mut tool.stickout, assumed_stickout),
             errors,
             "stickout",
@@ -382,7 +384,7 @@ fn holder(
             ui,
             d,
             m,
-            &lib::OVERALL,
+            (&lib::OVERALL, limits::LENGTH, between(tool, 3)),
             (&mut tool.overall_length, 8.0 * tool.diameter),
             errors,
             "overall_length",
@@ -417,6 +419,7 @@ fn holder(
     segments(
         ui,
         ("holder-segments", "Holder segments", &lib::HOLDER_SEGMENT),
+        ("holder.segments", limits::HOLDER),
         &mut h.segments,
         m,
         |_, _| {},
@@ -428,10 +431,13 @@ fn holder(
 /// tab has them, or a spindle's nose from its nut up, as a machine's has. A
 /// button adds one on top, as wide as the one below it, and each row has one
 /// to take it out; `more` puts other ways to fill them beside the button.
-/// `(id, title, topic)` name the table, head it and say what a segment is.
+/// `(id, title, topic)` name the table, head it and say what a segment is;
+/// `(at, range)` are where the segments are in what they are of, and what
+/// its check holds each of a segment's sizes to.
 pub fn segments(
     ui: &mut egui::Ui,
     (id, title, topic): (&str, &str, &Topic),
+    (at, range): (&str, Range),
     segments: &mut Vec<HolderSegment>,
     m: Measure,
     more: impl FnOnce(&mut egui::Ui, &mut Vec<HolderSegment>),
@@ -465,12 +471,19 @@ pub fn segments(
                         .color(theme::egui_color(theme::text_4())),
                 );
                 // A taper's two diameters; the same twice is a cylinder.
-                m.length_field(ui, &mut seg.lower_diameter, 0.1, 1000.0, "Ø ")
+                for (v, prefix, setting) in [
+                    (&mut seg.lower_diameter, "Ø", "lower_diameter"),
+                    (&mut seg.upper_diameter, "to Ø", "upper_diameter"),
+                    (&mut seg.length, "L", "length"),
+                ] {
+                    ui.add(
+                        m.field(v, Quantity::Length)
+                            .within(range)
+                            .prefix(prefix)
+                            .setting(format!("{at}.{i}.{setting}")),
+                    )
                     .help(topic);
-                m.length_field(ui, &mut seg.upper_diameter, 0.1, 1000.0, "to Ø ")
-                    .help(topic);
-                m.length_field(ui, &mut seg.length, 0.1, 1000.0, "L ")
-                    .help(topic);
+                }
                 if widgets::icon_button(ui, Icon::X, "remove this segment").clicked() {
                     remove = Some(i);
                 }
@@ -495,12 +508,7 @@ fn speeds(
     ui.add_enabled_ui(editable, |ui| {
         form(ui, "spindle", |ui| {
             row(ui, d, &lib::TOOL_SPINDLE, errors, "rpm", |ui| {
-                ui.add(
-                    field::number(&mut tool.rpm)
-                        .range(0..=FASTEST_RPM)
-                        .step(50.0)
-                        .of(Quantity::Speed),
-                );
+                ui.add(m.field(&mut tool.rpm, Quantity::Speed).within(limits::RPM));
             });
             let mut rpm = Some(tool.rpm);
             surface_speed_row(ui, (d, "rpm"), &mut rpm, tool.diameter, m);
@@ -515,7 +523,13 @@ fn speeds(
 
 fn post(ui: &mut egui::Ui, d: &mut Form<ToolSpec>, tool: &mut ToolSpec) {
     widgets::row(ui, &lib::NUMBER, |ui| {
-        ui.add(field::number(&mut tool.number).range(1..=9999).prefix("T"));
+        ui.add(
+            field::number(&mut tool.number)
+                .of(Quantity::Count)
+                .within(limits::NUMBER)
+                .prefix("T")
+                .setting("number"),
+        );
     });
     // A left-hand cutter's counter-clockwise is in the row's help.
     d.row(ui, &lib::SPINDLE_TURNS, "spindle", |ui| {
@@ -858,12 +872,7 @@ fn preset_fields(
     }
     row(ui, d, &lib::PRESET_SPINDLE, errors, "presets.rpm", |ui| {
         widgets::optional(ui, &mut p.rpm, tool_rpm, NOT_GIVEN, |ui, rpm| {
-            ui.add(
-                field::number(rpm)
-                    .range(0..=FASTEST_RPM)
-                    .step(50.0)
-                    .of(Quantity::Speed),
-            );
+            ui.add(m.field(rpm, Quantity::Speed).within(limits::RPM));
         });
     });
     // What the spindle turns at with it: its own speed, or the tool's where it
@@ -929,13 +938,7 @@ fn preset_fields(
         "presets.ramp_angle",
         |ui| {
             widgets::optional(ui, &mut p.ramp_angle, 3.0, NOT_GIVEN, |ui, a| {
-                ui.add(
-                    field::number(a)
-                        .range(0.1..=89.9)
-                        .step(0.5)
-                        .decimals(1)
-                        .of(Quantity::Angle),
-                );
+                ui.add(m.field(a, Quantity::Angle).within(job_limits::RAMP_ANGLE));
             });
         },
     );
@@ -943,7 +946,7 @@ fn preset_fields(
         ui,
         d,
         m,
-        &pass::STEPDOWN,
+        (&pass::STEPDOWN, limits::PRESET, NOT_HELD),
         (&mut p.stepdown, 0.5 * diameter),
         errors,
         "presets.stepdown",
@@ -952,7 +955,7 @@ fn preset_fields(
         ui,
         d,
         m,
-        &pass::STEPOVER,
+        (&pass::STEPOVER, limits::PRESET, NOT_HELD),
         (&mut p.stepover, 0.4 * diameter),
         errors,
         "presets.stepover",
@@ -975,7 +978,8 @@ fn preset_fields(
                         radial: -diameter / 2.0,
                         axial: f64::NEG_INFINITY,
                     };
-                    m.stock_to_leave_fields(ui, s, Leave::Both, least);
+                    let leave = (Leave::Both, limits::STOCK_TO_LEAVE);
+                    m.stock_to_leave_fields(ui, ("stock_to_leave", s), leave, least);
                 },
             );
         },
@@ -994,12 +998,11 @@ pub fn surface_speed_row<T: Serialize + DeserializeOwned>(
     d.row(ui, &feeds::SURFACE_SPEED, path, |ui| match *rpm {
         Some(r) if diameter > 0.0 => {
             let mut vc = cutting::surface_speed(diameter, f64::from(r));
-            let fastest = cutting::surface_speed(diameter, f64::from(FASTEST_RPM));
+            // Above nought, as the speed it sets.
             let response = ui.add(
-                field::number(&mut vc)
-                    .quantity(Quantity::SurfaceSpeed, m.length_unit())
+                m.field(&mut vc, Quantity::SurfaceSpeed)
                     .worked_out()
-                    .range(0.0..=fastest),
+                    .more_than(0.0),
             );
             if response.changed() {
                 *rpm = Some(whole_rpm(cutting::rpm_for(diameter, vc)));
@@ -1024,11 +1027,12 @@ pub fn chip_load_row<T: Serialize + DeserializeOwned>(
         match (*feed, rpm, flutes) {
             (Some(now), Some(rpm), Some(z)) if rpm > 0 && z > 0 => {
                 let mut fz = cutting::chip_load(now, f64::from(rpm), z);
+                // Above nought, as the feed it sets; a load says it is a
+                // tooth's.
                 let response = ui.add(
-                    field::number(&mut fz)
-                        .quantity(Quantity::ChipLoad, m.length_unit())
+                    m.field(&mut fz, Quantity::ChipLoad)
                         .worked_out()
-                        .range(0.0..=2.0)
+                        .more_than(0.0)
                         .unit(format!("{}/tooth", m.unit())),
                 );
                 if response.changed() {
@@ -1058,11 +1062,11 @@ pub fn feed_per_rev_row<T: Serialize + DeserializeOwned>(
         (Some(now), Some(rpm)) if rpm > 0 => {
             let n = f64::from(rpm);
             let mut per_rev = now / n;
+            // Above nought, as the feed it sets; a revolution's.
             let response = ui.add(
-                field::number(&mut per_rev)
-                    .quantity(Quantity::ChipLoad, m.length_unit())
+                m.field(&mut per_rev, Quantity::ChipLoad)
                     .worked_out()
-                    .range(0.0..=5.0)
+                    .more_than(0.0)
                     .unit(format!("{}/rev", m.unit())),
             );
             if response.changed() {
@@ -1075,24 +1079,12 @@ pub fn feed_per_rev_row<T: Serialize + DeserializeOwned>(
     });
 }
 
-/// The fastest any spindle speed field takes, in rev/min: a tool's, a
-/// preset's, an operation's and a machine's. A spindle for small cutters may
-/// turn past 100 000; none turns past this.
-///
-/// The least each takes is its own. A tool's, a preset's and a machine's
-/// take nought: one read from a library or a job is shown as it is, and its
-/// check says why it is wrong, where a field that took no less than one
-/// would quietly make it one; and a machine's slowest may truly be from
-/// standing still. An operation's own takes one: a job whose operation
-/// turns at nought does not open, so none is ever shown.
-pub const FASTEST_RPM: u32 = 200_000;
-
-/// A spindle speed worked out from a surface speed, to the nearest rev/min and
-/// within what a field takes.
+/// A spindle speed worked out from a surface speed, to the nearest rev/min:
+/// at least one, as a speed must be, and no more than a count holds.
 fn whole_rpm(rpm: f64) -> u32 {
-    // Rounded and clamped to 1..=FASTEST_RPM first, so it fits.
+    // Rounded and clamped first, so it fits.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let whole = rpm.round().clamp(1.0, f64::from(FASTEST_RPM)) as u32;
+    let whole = rpm.round().clamp(1.0, f64::from(u32::MAX)) as u32;
     whole
 }
 
@@ -1133,35 +1125,54 @@ fn row<T: Serialize + DeserializeOwned>(
     }
 }
 
-fn length<T: Serialize + DeserializeOwned>(
-    ui: &mut egui::Ui,
-    d: &mut Form<T>,
-    m: Measure,
-    topic: &Topic,
-    value: &mut f64,
-    errors: &[ToolFieldError],
-    field: &str,
-) {
-    row(ui, d, topic, errors, field, |ui| {
-        m.length_field(ui, value, 0.05, 1000.0, "");
-    });
-}
-
-/// A length that need not be given: `value`, starting from `start` when it is.
+/// A length that need not be given: `value`, starting from `start` when it
+/// is, held to `range`, its check's, and `held` between two others where
+/// its check holds it so.
 fn opt_length<T: Serialize + DeserializeOwned>(
     ui: &mut egui::Ui,
     d: &mut Form<T>,
     m: Measure,
-    topic: &Topic,
+    (topic, range, held): (&Topic, Range, Held),
     (value, start): (&mut Option<f64>, f64),
     errors: &[ToolFieldError],
     field: &str,
 ) {
     row(ui, d, topic, errors, field, |ui| {
         widgets::optional(ui, value, start, NOT_GIVEN, |ui, v| {
-            m.length_field(ui, v, 0.1, 1000.0, "");
+            let f = m.field(v, Quantity::Length).within(range);
+            let f = match held.0 {
+                Some(least) => f.at_least(least),
+                None => f,
+            };
+            ui.add(match held.1 {
+                Some(most) => f.at_most(most),
+                None => f,
+            });
         });
     });
+}
+
+/// The least and the most a length is held between, where it is.
+type Held = (Option<f64>, Option<f64>);
+
+/// A length held between no others.
+const NOT_HELD: Held = (None, None);
+
+/// What a tool's check holds its length `k` to, of its flute length,
+/// shoulder length, stickout and overall length, tip upward: no shorter than
+/// the last before it given, nor longer than the first after it.
+fn between(tool: &ToolSpec, k: usize) -> Held {
+    let order = [
+        tool.flute_length,
+        tool.shoulder_length,
+        tool.stickout,
+        tool.overall_length,
+    ];
+    let (before, after) = order.split_at(k);
+    (
+        before.iter().rev().find_map(|v| *v),
+        after.iter().skip(1).find_map(|v| *v),
+    )
 }
 
 fn opt_feed<T: Serialize + DeserializeOwned>(
@@ -1175,7 +1186,7 @@ fn opt_feed<T: Serialize + DeserializeOwned>(
 ) {
     row(ui, d, topic, errors, field, |ui| {
         widgets::optional(ui, value, 1000.0, NOT_GIVEN, |ui, v| {
-            m.feed_field(ui, v, 50000.0);
+            ui.add(m.field(v, Quantity::Feed).within(limits::PRESET));
         });
     });
 }

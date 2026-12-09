@@ -3,13 +3,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::entries::{self, Entry};
+use super::limits;
 use super::{
     Arranged, Boundary, CutDirection, Depths, ExpressionOf, FixedBox, Grain, JOB_VERSION, Job,
-    JobError, MOST_COPIES, Machine, Material, Operation, Origin, Retraction, Rotation, StockSpec,
-    StockToLeave, StrategySpec, SurfaceAction, ToolSpec,
+    JobError, Machine, Material, Operation, Origin, Retraction, Rotation, StockSpec, StockToLeave,
+    StrategySpec, SurfaceAction, ToolSpec,
 };
-use crate::is_positive;
-use crate::must::{AT_LEAST_ZERO, FINITE, POSITIVE};
+use crate::must::FINITE;
 
 impl Job {
     /// Check the whole job is runnable before anything is computed: everything
@@ -131,7 +131,7 @@ impl Job {
         if self.version != JOB_VERSION {
             return Err(JobError::UnsupportedVersion(self.version));
         }
-        positive("tolerance", self.tolerance)?;
+        limits::TOLERANCE.check("tolerance", self.tolerance)?;
 
         for (name, spec) in &self.tools {
             // Its cutter builds, and turns, among the rest.
@@ -148,13 +148,7 @@ impl Job {
             match (&model.box_size, model.path.is_empty()) {
                 (Some(size), true) => {
                     for &v in size {
-                        if !(v.is_finite() && v > 0.0) {
-                            return Err(bad(
-                                format!("model '{}'.box", model.name),
-                                v,
-                                "finite and above zero",
-                            ));
-                        }
+                        limits::model::BOX.check(format!("model '{}'.box", model.name), v)?;
                     }
                     if model.units.is_some() {
                         return Err(JobError::ModelSource {
@@ -180,18 +174,13 @@ impl Job {
             let t = &model.transform;
             let field = |f: &str| format!("model '{}'.transform.{f}", model.name);
             let values = [
-                ("position", &t.position),
-                ("rotation", &t.rotation),
-                ("scale", &t.scale),
+                ("position", &t.position, limits::model::POSITION),
+                ("rotation", &t.rotation, limits::model::ROTATION),
+                ("scale", &t.scale, limits::model::SCALE),
             ];
-            for (f, vs) in values {
+            for (f, vs, range) in values {
                 for &v in vs {
-                    // A scale of nothing flattens the model to a plane, and one
-                    // below it mirrors the part: a left hand cut for a right.
-                    if f == "scale" && !(v.is_finite() && v >= 1e-6) {
-                        return Err(bad(field(f), v, "finite and at least 0.000001"));
-                    }
-                    finite(&field(f), v)?;
+                    range.check(field(f), v)?;
                 }
             }
         }
@@ -220,16 +209,17 @@ impl Job {
                     }
                 }
                 StockSpec::AroundModels { margin, below, .. } => {
-                    for (i, v) in margin.iter().chain(std::iter::once(below)).enumerate() {
-                        at_least_zero(&field(if i < 3 { "margin" } else { "below" }), *v)?;
+                    for v in margin {
+                        limits::stock::MARGIN.check(field("margin"), *v)?;
                     }
+                    limits::stock::BELOW.check(field("below"), *below)?;
                 }
                 StockSpec::FixedBox(FixedBox { size, place, .. }) => {
                     for v in place.iter().filter_map(|p| p.value()) {
-                        finite(&field("place"), v)?;
+                        limits::stock::PLACE.check(field("place"), v)?;
                     }
                     for v in size {
-                        positive(&field("size"), *v)?;
+                        limits::stock::SIZE.check(field("size"), *v)?;
                     }
                 }
             }
@@ -259,7 +249,7 @@ impl Job {
                         tool: tool.clone(),
                     });
                 }
-                if number == 0 {
+                if !limits::output::TOOL_NUMBER.holds(f64::from(number)) {
                     return Err(JobError::ZeroToolNumberOn {
                         machine: machine.clone(),
                         tool: tool.clone(),
@@ -363,6 +353,9 @@ impl Job {
                 setup: name.clone(),
                 source,
             })?;
+        for (k, v) in setup.origin.offset().into_iter().enumerate() {
+            limits::setup::OFFSET.check(format!("setup '{name}'.origin.offset.{k}"), v)?;
+        }
         if setup.models.is_empty() {
             return Err(JobError::NoModels(name.clone()));
         }
@@ -522,7 +515,7 @@ impl Job {
     /// Check sheet `stock`, `a`, can be arranged, `field` naming each of its
     /// settings: it has a size, its spacing and border are distances, the
     /// border leaves room inside it, its step and each part's are steps, it
-    /// lists each part once and asks for from one to [`MOST_COPIES`] copies
+    /// lists each part once and asks for from one to [`MOST_COPIES`](super::MOST_COPIES) copies
     /// of it, and no part has a position its sheet would only replace.
     fn check_sheet(
         &self,
@@ -531,13 +524,15 @@ impl Job {
         field: &dyn Fn(&str) -> String,
     ) -> Result<(), JobError> {
         for v in a.size {
-            positive(&field("size"), v)?;
+            limits::stock::SIZE.check(field("size"), v)?;
         }
         for v in a.corner {
-            finite(&field("corner"), v)?;
+            limits::stock::CORNER.check(field("corner"), v)?;
         }
-        at_least_zero(&field("spacing"), a.spacing)?;
-        at_least_zero(&field("border"), a.border)?;
+        limits::stock::SPACING.check(field("spacing"), a.spacing)?;
+        limits::stock::BORDER.check(field("border"), a.border)?;
+        // Within its range, and against the sheet's size, which its range
+        // alone cannot say.
         if 2.0 * a.border >= a.size[0].min(a.size[1]) {
             return Err(bad(
                 field("border"),
@@ -546,9 +541,7 @@ impl Job {
             ));
         }
         let step = |r: Rotation, at: String| match r {
-            Rotation::Step(step) if r.turns().is_none() => {
-                Err(bad(at, step, "from 1 to 180 degrees"))
-            }
+            Rotation::Step(step) => limits::stock::STEP.check(at, step),
             _ => Ok(()),
         };
         step(a.rotation, field("rotation.step"))?;
@@ -560,7 +553,7 @@ impl Job {
                     model: part.model.clone(),
                 });
             }
-            if !(1..=MOST_COPIES).contains(&part.copies) {
+            if !limits::stock::COPIES.holds(f64::from(part.copies)) {
                 return Err(JobError::Copies {
                     stock: stock.to_string(),
                     model: part.model.clone(),
@@ -593,11 +586,6 @@ fn bad(field: impl Into<String>, value: f64, range: &'static str) -> JobError {
         range,
     }
 }
-
-/// The lightest and heaviest a density typed in may be, kg/m³: past the
-/// lightest balsa and the heaviest wood, a slip of the keys rather than a
-/// board.
-const DENSITY: (f64, f64) = (50.0, 2000.0);
 
 /// Check stock `stock`'s `material` says what can be, `field` naming each of
 /// its settings: a species of its own kind, or a density, not both, and a
@@ -648,37 +636,13 @@ fn check_material(
             "its species is not of its kind: a softwood's species for softwood, a hardwood's for hardwood",
         ));
     }
-    if let Some(d) = material.density
-        && !(d.is_finite() && (DENSITY.0..=DENSITY.1).contains(&d))
-    {
-        return Err(bad(field("material.density"), d, "from 50 to 2000 kg/m³"));
+    if let Some(d) = material.density {
+        limits::material::DENSITY.check(field("material.density"), d)?;
     }
     if let Some(Grain::Angle(a)) = material.grain {
-        finite(&field("material.grain"), a)?;
+        limits::material::GRAIN.check(field("material.grain"), a)?;
     }
     Ok(())
-}
-
-/// Check `field`'s `value` is finite and greater than zero.
-fn positive(field: &str, value: f64) -> Result<(), JobError> {
-    is_positive(value)
-        .then_some(())
-        .ok_or_else(|| bad(field, value, POSITIVE))
-}
-
-/// Check `field`'s `value` is finite and not below zero.
-fn at_least_zero(field: &str, value: f64) -> Result<(), JobError> {
-    (value.is_finite() && value >= 0.0)
-        .then_some(())
-        .ok_or_else(|| bad(field, value, AT_LEAST_ZERO))
-}
-
-/// Check `field`'s `value` is finite.
-fn finite(field: &str, value: f64) -> Result<(), JobError> {
-    value
-        .is_finite()
-        .then_some(())
-        .ok_or_else(|| bad(field, value, FINITE))
 }
 
 /// Check `value`, the setting `entry` declares, is in the range its entry
@@ -876,7 +840,9 @@ impl Operation {
                 within(field, &entries::RAMP_STEPDOWN, d)?;
             }
         }
-        if let Some(leads) = l.leads.filter(|_| uses.leads) {
+        // Held wherever given: a thread's and a pocket's finishing passes
+        // use them too.
+        if let Some(leads) = l.leads {
             if let Some(r) = leads.radius {
                 within(field, &entries::LEAD_ARC, r)?;
             }

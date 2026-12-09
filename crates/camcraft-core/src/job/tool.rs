@@ -3,9 +3,9 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::limits::tool as limits;
 use super::{Grade, Material, MaterialKind, StockToLeave, is_default};
 use crate::cutter::tool::{Ball, Bullnose, Cone, Cutter, Flat, ToolError};
-use crate::is_positive;
 
 /// A cutter.
 ///
@@ -742,14 +742,22 @@ impl ToolSpec {
         };
         let threading = self.kind == ToolKind::ThreadMill;
         let profile = self.thread_profile();
+        let pointed = matches!(self.kind, ToolKind::Cone | ToolKind::Drill);
         if self.kind == ToolKind::Cone && self.angle.is_none() {
             bad("angle", "a V-bit or chamfer mill needs its angle".into());
-        } else if threading && !self.pitch.is_some_and(is_positive) {
+        } else if !limits::DIAMETER.holds(self.diameter) {
+            bad(
+                "diameter",
+                ToolError::BadRadius(self.diameter / 2.0).to_string(),
+            );
+        } else if let Some(a) = self.angle.filter(|a| pointed && !limits::ANGLE.holds(*a)) {
+            bad("angle", ToolError::BadAngle(a).to_string());
+        } else if threading && !self.pitch.is_some_and(|p| limits::PITCH.holds(p)) {
             bad(
                 "pitch",
                 "a thread mill needs the pitch its tooth is ground for, greater than zero".into(),
             );
-        } else if threading && !(profile.is_finite() && profile > 0.0 && profile < 180.0) {
+        } else if threading && !limits::ANGLE.holds(profile) {
             bad(
                 "angle",
                 format!(
@@ -757,6 +765,7 @@ impl ToolSpec {
                 ),
             );
         } else if let Err(e) = self.build() {
+            // What one setting is held against another: a corner, a tip.
             let field = match e {
                 ToolError::BadRadius(_) => "diameter",
                 ToolError::BadAngle(_) => "angle",
@@ -765,15 +774,18 @@ impl ToolSpec {
             };
             bad(field, e.to_string());
         }
-        if self.number == 0 {
+        if !limits::NUMBER.holds(f64::from(self.number)) {
             // Most controllers read T0 as no tool, with no length offset: every
             // depth would be off by the tool's length.
             bad("number", "tool numbers start at 1: T0 is no tool".into());
         }
-        if self.rpm == 0 {
+        if !limits::RPM.holds(f64::from(self.rpm)) {
             bad("rpm", "spindle speed must be greater than zero".into());
         }
-        if self.flutes == Some(0) {
+        if self
+            .flutes
+            .is_some_and(|f| !limits::FLUTES.holds(f64::from(f)))
+        {
             bad("flutes", "a cutter has at least one flute".into());
         }
         let lengths = [
@@ -785,7 +797,7 @@ impl ToolSpec {
         ];
         for (field, value) in lengths {
             if let Some(v) = value
-                && !is_positive(v)
+                && !limits::LENGTH.holds(v)
             {
                 bad(field, format!("must be greater than zero, got {v}"));
             }
@@ -820,9 +832,9 @@ impl ToolSpec {
         }
         if let Some(h) = &self.holder {
             for (i, seg) in h.segments.iter().enumerate() {
-                if !is_positive(seg.lower_diameter)
-                    || !is_positive(seg.upper_diameter)
-                    || !is_positive(seg.length)
+                if [seg.lower_diameter, seg.upper_diameter, seg.length]
+                    .iter()
+                    .any(|v| !limits::HOLDER.holds(*v))
                 {
                     bad(
                         "holder",
@@ -854,7 +866,7 @@ impl ToolSpec {
                     format!("there is already a preset '{name}'"),
                 );
             }
-            if p.rpm == Some(0) {
+            if p.rpm.is_some_and(|r| !limits::RPM.holds(f64::from(r))) {
                 bad(
                     "presets.rpm",
                     "spindle speed must be greater than zero".into(),
@@ -868,13 +880,13 @@ impl ToolSpec {
                 ("presets.stepover", p.stepover),
             ] {
                 if let Some(v) = v
-                    && !is_positive(v)
+                    && !limits::PRESET.holds(v)
                 {
                     bad(field, format!("must be greater than zero, got {v}"));
                 }
             }
             if let Some(a) = p.ramp_angle
-                && !(a.is_finite() && a > 0.0 && a < 90.0)
+                && !super::limits::RAMP_ANGLE.holds(a)
             {
                 bad(
                     "presets.ramp_angle",
@@ -893,10 +905,27 @@ impl ToolSpec {
                     ),
                 );
             }
-            if let Some(v) = p.stock_to_leave.and_then(|s| s.unusable()) {
+            if let Some(v) = p.stock_to_leave.and_then(|s| {
+                [s.radial, s.axial]
+                    .into_iter()
+                    .find(|v| !limits::STOCK_TO_LEAVE.holds(*v))
+            }) {
                 bad(
                     "presets.stock_to_leave",
                     format!("stock to leave must be a number, got {v}"),
+                );
+            } else if let Some(s) = p.stock_to_leave
+                && limits::DIAMETER.holds(self.diameter)
+                && s.radial <= -self.diameter / 2.0
+            {
+                // As an operation's check has it with this tool: no less
+                // beside than takes its whole radius.
+                bad(
+                    "presets.stock_to_leave",
+                    format!(
+                        "{} mm beside is more than the tool's radius taken away",
+                        s.radial
+                    ),
                 );
             }
         }

@@ -5,6 +5,7 @@
 
 use std::cmp::Ordering;
 
+use camcraft_core::job::entries;
 use camcraft_core::job::{FeatureRef, Operation, SurfaceAction, SurfaceGroup, Surfaces};
 use eframe::egui;
 
@@ -157,10 +158,10 @@ fn group_form(
             action_choice(ui, &mut g.action)
         });
         d.row(ui, radial, &at("radial"), |ui| {
-            m.length_field(ui, &mut g.radial, 0.05, 100.0, "")
+            ui.add(m.entry(&mut g.radial, &entries::SURFACE_GROUP_RADIAL))
         });
         d.row(ui, axial, &at("axial"), |ui| {
-            m.length_field(ui, &mut g.axial, 0.05, 100.0, "")
+            ui.add(m.entry(&mut g.axial, &entries::SURFACE_GROUP_AXIAL))
         });
     });
 }

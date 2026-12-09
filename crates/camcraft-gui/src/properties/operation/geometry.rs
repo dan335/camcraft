@@ -2,6 +2,7 @@
 //! picked for it; then, for a 3D finish, the faces it machines and avoids
 //! ([`surfaces`]).
 
+use camcraft_core::job::entries;
 use camcraft_core::job::{
     self, Boundary, Containment, Curves, FeatureRef, Holes, MachiningBoundary, Operation, Outline,
     ProfileSide, StrategySpec,
@@ -363,16 +364,16 @@ fn face_form(
     {
         form(ui, "face", |ui| {
             d.row(ui, &geo::STOCK_OFFSET, "stock_offset", |ui| {
-                m.signed_length_field(ui, stock_offset, 0.1, 1000.0, "");
+                ui.add(m.entry(stock_offset, &entries::STOCK_OFFSET));
             });
-            for (topic, path, value) in [
-                (&geo::PADDING_LEFT, "padding_left", padding_left),
-                (&geo::PADDING_RIGHT, "padding_right", padding_right),
-                (&geo::PADDING_FRONT, "padding_front", padding_front),
-                (&geo::PADDING_BACK, "padding_back", padding_back),
+            for (topic, entry, value) in [
+                (&geo::PADDING_LEFT, &entries::PADDING_LEFT, padding_left),
+                (&geo::PADDING_RIGHT, &entries::PADDING_RIGHT, padding_right),
+                (&geo::PADDING_FRONT, &entries::PADDING_FRONT, padding_front),
+                (&geo::PADDING_BACK, &entries::PADDING_BACK, padding_back),
             ] {
-                d.row(ui, topic, path, |ui| {
-                    m.signed_length_field(ui, value, 0.1, 1000.0, "");
+                d.row(ui, topic, entry.path, |ui| {
+                    ui.add(m.entry(value, entry));
                 });
             }
         });
@@ -413,7 +414,7 @@ fn rest_form(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, op: &mut Op
         ui.add_space(theme::SPACE_2);
         widgets::sub_form(ui, "rest", |ui| {
             d.row(ui, &geo::IGNORE_LESS_THAN, "ignore_stock_less_than", |ui| {
-                m.length_field(ui, ignore_stock_less_than, 0.01, 100.0, "");
+                ui.add(m.entry(ignore_stock_less_than, &entries::IGNORE_STOCK_LESS_THAN));
             });
         });
         hint(
@@ -474,7 +475,7 @@ fn boundary_form(
             });
         }
         d.row(ui, &geo::ADDITIONAL_OFFSET, "boundary.margin", |ui| {
-            m.signed_length_field(ui, &mut g.margin, 0.1, 1000.0, "");
+            ui.add(m.entry(&mut g.margin, &entries::MARGIN));
         });
     });
     // Chosen just now, a boundary with no room round the part is given it, as a

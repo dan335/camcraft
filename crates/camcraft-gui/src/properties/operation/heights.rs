@@ -1,7 +1,8 @@
 //! An operation's Heights tab, and its heights drawn in the view as planes
 //! while the tab shows.
 
-use camcraft_core::job::entries;
+use camcraft_core::job::entries::{self, Entry, Range};
+use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::{
     self, Curves, Height, HeightContext, HeightRef, Heights, HeightsUsed, Links, Operation,
     Outline, Retraction, StrategySpec,
@@ -20,7 +21,6 @@ use crate::ui::theme;
 use crate::ui::widgets::{self, error, form, hint};
 use crate::view::viewport::{Plane, PlaneKind};
 use crate::worker::DocId;
-use camcraft_core::job::quantity::Quantity;
 
 /// Whether a 2D operation goes down to its picks without a Bottom: it has some,
 /// and they are what it cuts round.
@@ -53,19 +53,19 @@ pub(super) fn heights(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, op
     let bottom_absent = super::said(&entries::BOTTOM, op);
     form(ui, "heights", |ui| {
         d.row(ui, &ht::CLEARANCE, "heights.clearance", |ui| {
-            let ids = ("clearance", "heights.clearance.offset");
+            let ids = ("clearance", setting(&entries::CLEARANCE_OFFSET));
             height_field(ui, m, ids, &mut op.heights.clearance, false);
         });
         if shows_retract(op) {
             d.row(ui, &ht::RETRACT, "heights.retract", |ui| {
-                let ids = ("retract", "heights.retract.offset");
+                let ids = ("retract", setting(&entries::RETRACT_OFFSET));
                 height_field(ui, m, ids, &mut op.heights.retract, false);
             });
         }
         if let Some(unset) = uses.top {
             d.row(ui, &ht::TOP, "heights.top", |ui| {
                 let absent = &top_absent;
-                let ids = ("geo-top", "heights.top.offset");
+                let ids = ("geo-top", setting(&entries::TOP_OFFSET));
                 optional_height(ui, m, ids, &mut op.heights.top, unset, absent, picks);
             });
         }
@@ -73,7 +73,7 @@ pub(super) fn heights(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, op
             // Left unset, each hole goes down to its own bottom.
             let absent = &bottom_absent;
             d.row(ui, &ht::BOTTOM, "heights.bottom", |ui| {
-                let ids = ("geo-bottom", "heights.bottom.offset");
+                let ids = ("geo-bottom", setting(&entries::BOTTOM_OFFSET));
                 optional_height(ui, m, ids, &mut op.heights.bottom, unset, absent, picks);
             });
         }
@@ -89,6 +89,11 @@ pub(super) fn heights(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, op
         ui,
         "The view shows each height as a plane across the stock.",
     );
+}
+
+/// The setting a height's offset is, and the range core holds it to.
+fn setting(entry: &Entry) -> (&'static str, Range) {
+    (entry.path, entry.range().unwrap_or(Range::FINITE))
 }
 
 /// What `op`'s strategy makes of its heights, where it is not plain from them.
@@ -347,11 +352,11 @@ fn planes(doc: &Document, m: Measure, s: &Shown<'_>) -> Vec<Plane> {
 /// A height, an offset from what it is measured from; from the picks too when
 /// `picks`. One measured from them already keeps it on the list either way, so
 /// it reads as what it is until changed. The offset is the setting at
-/// `offset`, and may keep a formula.
+/// `offset`, held to `range`, and may keep a formula.
 pub(in crate::properties) fn height_field(
     ui: &mut egui::Ui,
     m: Measure,
-    (id, offset): (&str, &str),
+    (id, (offset, range)): (&str, (&str, Range)),
     h: &mut Height,
     picks: bool,
 ) {
@@ -367,14 +372,9 @@ pub(in crate::properties) fn height_field(
     }
     ui.horizontal(|ui| {
         ui.add(
-            m.field_number(
-                &mut h.offset,
-                Quantity::Length,
-                0.1,
-                -10_000.0..=10_000.0,
-                "",
-            )
-            .setting(offset),
+            m.field(&mut h.offset, Quantity::Length)
+                .within(range)
+                .setting(offset),
         );
         ui.label("from");
         widgets::select(ui, id, &mut h.reference, &from, |r| match r {
@@ -393,7 +393,7 @@ pub(in crate::properties) fn height_field(
 fn optional_height(
     ui: &mut egui::Ui,
     m: Measure,
-    ids: (&str, &str),
+    ids: (&str, (&str, Range)),
     h: &mut Option<Height>,
     default: HeightRef,
     absent: &str,

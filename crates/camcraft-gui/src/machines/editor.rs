@@ -6,6 +6,8 @@
 //! drawing of it holding a bit, what its spindle does, and how it moves. A tab
 //! with something wrong on it carries a red dot.
 
+use camcraft_core::job::entries::Range;
+use camcraft_core::job::limits::machine as limits;
 use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::{Coolant, Machine, MachineFault, Motion, ToolKind, ToolSpec};
 use eframe::egui;
@@ -13,7 +15,7 @@ use eframe::egui;
 use crate::help::Help;
 use crate::help::topics::machine as topics;
 use crate::tools::drawing::paint_tool;
-use crate::tools::editor::{FASTEST_RPM, segments};
+use crate::tools::editor::segments;
 use crate::ui::field;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
@@ -125,14 +127,27 @@ fn general(ui: &mut egui::Ui, machine: &mut Machine) -> bool {
 /// roughs conventional. Each may be left out, and is then not checked. A
 /// System mill's figures can be started from.
 fn spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)]) {
-    // From nought: a nought where one must turn is shown, and said wrong.
-    let rpm = |ui: &mut egui::Ui, v: &mut u32| {
-        ui.add(
-            field::number(v)
-                .range(0..=FASTEST_RPM)
-                .step(50.0)
-                .of(Quantity::Speed),
-        );
+    // Each speed held to its own rule, and the slowest and the speed it
+    // has all its power from to no more than the fastest, as its check has
+    // them.
+    let (slowest, fastest) = (machine.min_rpm, machine.max_rpm);
+    // The fastest no slower than either.
+    let below_fastest = slowest.max(machine.rated_rpm);
+    let rpm = |setting: &'static str, range: Range, (least, most): (Option<u32>, Option<u32>)| {
+        move |ui: &mut egui::Ui, v: &mut u32| {
+            let f = field::number(v)
+                .of(Quantity::Speed)
+                .within(range)
+                .setting(setting);
+            let f = match least {
+                Some(least) => f.at_least(f64::from(least)),
+                None => f,
+            };
+            ui.add(match most {
+                Some(most) => f.at_most(f64::from(most)),
+                None => f,
+            });
+        }
     };
     form(ui, "machine-spindle", |ui| {
         widgets::row(ui, &topics::SPINDLE, |ui| {
@@ -143,18 +158,20 @@ fn spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)])
             );
         });
         widgets::row(ui, &topics::SLOWEST, |ui| {
-            widgets::optional(ui, &mut machine.min_rpm, 0, "not said", rpm);
+            let field = rpm("min_rpm", limits::LEAST_RPM, (None, fastest));
+            widgets::optional(ui, &mut machine.min_rpm, 0, "not said", field);
         });
         widgets::row(ui, &topics::FASTEST, |ui| {
-            widgets::optional(ui, &mut machine.max_rpm, 24_000, "not said", rpm);
+            let field = rpm("max_rpm", limits::MOST_RPM, (below_fastest, None));
+            widgets::optional(ui, &mut machine.max_rpm, 24_000, "not said", field);
         });
         widgets::row(ui, &topics::POWER, |ui| {
             widgets::optional(ui, &mut machine.power, 2.2, "not said", |ui, kw| {
                 ui.add(
                     field::number(kw)
-                        .range(0.01..=1000.0)
-                        .step(0.05)
-                        .of(Quantity::Power),
+                        .of(Quantity::Power)
+                        .within(limits::POWER)
+                        .setting("power"),
                 );
             });
         });
@@ -164,7 +181,14 @@ fn spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)])
         };
         let rated_start = machine.max_rpm.unwrap_or(24_000);
         widgets::row(ui, &topics::RATED, |ui| {
-            widgets::optional(ui, &mut machine.rated_rpm, rated_start, &rated_absent, rpm);
+            let field = rpm("rated_rpm", limits::RATED_RPM, (None, fastest));
+            widgets::optional(
+                ui,
+                &mut machine.rated_rpm,
+                rated_start,
+                &rated_absent,
+                field,
+            );
         });
         widgets::row(ui, &topics::REVERSES, |ui| {
             widgets::segmented(
@@ -288,7 +312,11 @@ fn fastest_feed(ui: &mut egui::Ui, machine: &mut Machine, m: Measure) {
                 slower.unwrap_or(5000.0),
                 &absent,
                 |ui, v| {
-                    m.feed_field(ui, v, 100_000.0);
+                    ui.add(
+                        m.field(v, Quantity::Feed)
+                            .within(limits::FASTEST_FEED)
+                            .setting("fastest_feed"),
+                    );
                 },
             );
         });
@@ -314,6 +342,7 @@ fn nose(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)], m:
             segments(
                 ui,
                 ("nose-segments", "Nose segments", &topics::NOSE_SEGMENT),
+                ("nose", limits::NOSE),
                 &mut machine.nose,
                 m,
                 |ui, nose| start_nose(ui, nose, system),
@@ -463,20 +492,39 @@ pub fn motion_card(ui: &mut egui::Ui, m: Measure, motion: &mut Option<Motion>, n
             let started = kinds.iter().find(|k| k.motion == *given).map(|k| k.name);
             // An axis a row, so the panel keeps its width.
             form(ui, "motion", |ui| {
-                for (axis, v) in ["X", "Y", "Z"].iter().zip(&mut given.top_speed) {
+                for (k, (axis, v)) in ["X", "Y", "Z"].iter().zip(&mut given.top_speed).enumerate() {
                     let label = format!("{} {axis}", topics::TOP_SPEED.title);
                     widgets::row_as(ui, &label, &topics::TOP_SPEED, |ui| {
-                        m.feed_field(ui, v, 100_000.0)
+                        ui.add(
+                            m.field(v, Quantity::Feed)
+                                .within(limits::TOP_SPEED)
+                                .setting(format!("motion.top_speed.{k}")),
+                        )
                     });
                 }
-                for (axis, v) in ["X", "Y", "Z"].iter().zip(&mut given.acceleration) {
+                for (k, (axis, v)) in ["X", "Y", "Z"]
+                    .iter()
+                    .zip(&mut given.acceleration)
+                    .enumerate()
+                {
                     let label = format!("{} {axis}", topics::ACCELERATION.title);
                     widgets::row_as(ui, &label, &topics::ACCELERATION, |ui| {
-                        m.acceleration_field(ui, v)
+                        ui.add(
+                            m.field(v, Quantity::Acceleration)
+                                .within(limits::ACCELERATION)
+                                .setting(format!("motion.acceleration.{k}")),
+                        )
                     });
                 }
                 widgets::row(ui, &topics::JUNCTION, |ui| {
-                    m.small_length_field(ui, &mut given.junction_deviation, 1.0)
+                    // A deviation is in thousandths: a length's step would
+                    // be a hundred of it.
+                    ui.add(
+                        m.field(&mut given.junction_deviation, Quantity::Length)
+                            .within(limits::JUNCTION_DEVIATION)
+                            .step(0.001)
+                            .setting("motion.junction_deviation"),
+                    )
                 });
             });
             ui.add_space(theme::SPACE_2);

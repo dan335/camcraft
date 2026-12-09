@@ -24,8 +24,9 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use super::entries::Range;
+use super::limits::machine as limits;
 use super::{Coolant, HolderSegment, is_default};
-use crate::is_positive;
 
 /// A machine a setup is cut on.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
@@ -281,13 +282,16 @@ impl Machine {
     /// job naming it refuses, and what a library of machines will not keep.
     pub fn fault(&self) -> Option<MachineFault> {
         if let Some(i) = self.nose.iter().position(|s| {
-            !is_positive(s.lower_diameter)
-                || !is_positive(s.upper_diameter)
-                || !is_positive(s.length)
+            [s.lower_diameter, s.upper_diameter, s.length]
+                .iter()
+                .any(|v| !limits::NOSE.holds(*v))
         }) {
             return Some(MachineFault::Nose(i + 1));
         }
-        if self.fastest_feed.is_some_and(|f| !is_positive(f)) {
+        if self
+            .fastest_feed
+            .is_some_and(|f| !limits::FASTEST_FEED.holds(f))
+        {
             return Some(MachineFault::FastestFeed);
         }
         if let Some(fault) = self.spindle_fault() {
@@ -301,7 +305,8 @@ impl Machine {
 
     /// The first figure of its spindle's no spindle can have, if there is one.
     fn spindle_fault(&self) -> Option<SpindleFault> {
-        if self.max_rpm == Some(0) {
+        let out = |range: Range, rpm: Option<u32>| rpm.is_some_and(|r| !range.holds(f64::from(r)));
+        if out(limits::MOST_RPM, self.max_rpm) {
             return Some(SpindleFault::MaxRpm);
         }
         if let (Some(least), Some(most)) = (self.min_rpm, self.max_rpm)
@@ -309,10 +314,10 @@ impl Machine {
         {
             return Some(SpindleFault::Range);
         }
-        if self.power.is_some_and(|p| !is_positive(p)) {
+        if self.power.is_some_and(|p| !limits::POWER.holds(p)) {
             return Some(SpindleFault::Power);
         }
-        if self.rated_rpm == Some(0) {
+        if out(limits::RATED_RPM, self.rated_rpm) {
             return Some(SpindleFault::RatedRpm);
         }
         if let (Some(rated), Some(most)) = (self.rated_rpm, self.max_rpm)
@@ -428,13 +433,21 @@ impl std::fmt::Display for MotionFault {
 impl Motion {
     /// The first figure a machine cannot have, if there is one.
     pub fn fault(&self) -> Option<MotionFault> {
-        if let Some(i) = self.top_speed.iter().position(|v| !is_positive(*v)) {
+        if let Some(i) = self
+            .top_speed
+            .iter()
+            .position(|v| !limits::TOP_SPEED.holds(*v))
+        {
             return Some(MotionFault::TopSpeed(i));
         }
-        if let Some(i) = self.acceleration.iter().position(|v| !is_positive(*v)) {
+        if let Some(i) = self
+            .acceleration
+            .iter()
+            .position(|v| !limits::ACCELERATION.holds(*v))
+        {
             return Some(MotionFault::Acceleration(i));
         }
-        let j = self.junction_deviation;
-        (!(j.is_finite() && j >= 0.0)).then_some(MotionFault::JunctionDeviation)
+        (!limits::JUNCTION_DEVIATION.holds(self.junction_deviation))
+            .then_some(MotionFault::JunctionDeviation)
     }
 }

@@ -35,6 +35,7 @@ pub(crate) use sheet::chosen_id;
 pub use variables::rename_next as rename_variable_next;
 
 use camcraft_core::job::LengthUnit;
+use camcraft_core::job::limits;
 use eframe::egui;
 
 use crate::document::{Document, Level, Selection, UnitRefused};
@@ -405,10 +406,15 @@ fn job(ui: &mut egui::Ui, doc: &mut Document, m: Measure) {
         };
         ui.end_row();
         d.row(ui, &app::TOLERANCE, "tolerance", |ui| {
-            // No finer than a thousandth of a millimetre.
+            // A tolerance is in thousandths: a length's step would be a
+            // hundred of it.
             ui.add(
-                m.length_number(&mut doc.job.tolerance, 0.001, 10.0, "")
-                    .at_least(0.001),
+                m.field(
+                    &mut doc.job.tolerance,
+                    camcraft_core::job::quantity::Quantity::Length,
+                )
+                .within(limits::TOLERANCE)
+                .step(0.001),
             );
             if metal {
                 hint(ui, "a metal's default");
@@ -472,6 +478,10 @@ fn renamed(doc: &mut Document, result: Result<(), String>) -> bool {
     clippy::float_cmp
 )]
 mod tests_formulas;
+
+#[cfg(all(test, feature = "ui-snapshots"))]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod tests_ranges;
 
 #[cfg(all(test, feature = "ui-snapshots"))]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]

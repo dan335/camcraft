@@ -4,6 +4,8 @@
 //! offset side by side. For a box around models, they are one row per margin.
 //! An arranged sheet has a panel of its own, in `sheet`.
 
+use camcraft_core::job::limits::stock as limits;
+use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::{Arranged, FixedBox, Place, SheetPart, StockSpec};
 use camcraft_geom::mesh::Aabb;
 use eframe::egui;
@@ -373,7 +375,7 @@ fn axes(ui: &mut egui::Ui, d: &mut Form<StockSpec>, m: Measure, b: &mut FixedBox
                 let path = format!("size.{k},{letter}");
                 ui.label(d.tint(widgets::mono(axis.letter, theme::TEXT_SM), &path));
                 d.field(ui, &format!("size.{k}"), |ui| {
-                    m.length_field(ui, size, 0.1, 10_000.0, "")
+                    ui.add(m.field(size, Quantity::Length).within(limits::SIZE))
                         .help(&topics::SIZE);
                 });
                 place_choice(ui, axis, place);
@@ -382,13 +384,13 @@ fn axes(ui: &mut egui::Ui, d: &mut Form<StockSpec>, m: Measure, b: &mut FixedBox
                         Place::Center {} => {}
                         Place::Min { offset: v } | Place::Max { offset: v } => {
                             d.field(ui, &format!("{letter}.offset"), |ui| {
-                                m.signed_length_field(ui, v, 0.1, 10_000.0, "")
+                                ui.add(m.field(v, Quantity::Length).within(limits::PLACE))
                                     .help(&topics::OFFSET);
                             });
                         }
                         Place::At { coordinate: v } => {
                             d.field(ui, &format!("{letter}.coordinate"), |ui| {
-                                m.signed_length_field(ui, v, 0.1, 10_000.0, "")
+                                ui.add(m.field(v, Quantity::Length).within(limits::PLACE))
                                     .help(&topics::OFFSET);
                             });
                         }
@@ -456,18 +458,26 @@ fn margins(
             ui.label("");
             ui.end_row();
             let [x, y, z] = margin;
-            for (letter, side, v, topic, path) in [
-                ("X", "each side", x, &topics::MARGIN_X, "margin.0"),
-                ("Y", "each side", y, &topics::MARGIN_Y, "margin.1"),
-                ("Z", "on top", z, &topics::MARGIN_TOP, "margin.2"),
-                ("", "underneath", below, &topics::MARGIN_UNDER, "below"),
+            let (margin, under) = (limits::MARGIN, limits::BELOW);
+            for (letter, side, v, topic, (path, range)) in [
+                ("X", "each side", x, &topics::MARGIN_X, ("margin.0", margin)),
+                ("Y", "each side", y, &topics::MARGIN_Y, ("margin.1", margin)),
+                ("Z", "on top", z, &topics::MARGIN_TOP, ("margin.2", margin)),
+                (
+                    "",
+                    "underneath",
+                    below,
+                    &topics::MARGIN_UNDER,
+                    ("below", under),
+                ),
             ] {
                 ui.label(widgets::mono(letter, theme::TEXT_SM));
                 let label = widgets::hint_text(side);
                 ui.label(d.tint(label, path)).help(topic);
                 ui.horizontal(|ui| {
                     d.field(ui, path, |ui| {
-                        m.length_field(ui, v, 0.1, 1000.0, "").help(topic);
+                        ui.add(m.field(v, Quantity::Length).within(range))
+                            .help(topic);
                     });
                     d.reset(ui, path);
                 });

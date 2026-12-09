@@ -1763,6 +1763,13 @@ fn tool_checks_name_the_field_at_fault() {
     assert_eq!(with(|t| t.rpm = 0), ["rpm"]);
     assert_eq!(with(|t| t.number = 0), ["number"]);
     assert_eq!(with(|t| t.presets[0].feed = Some(0.0)), ["presets.feed"]);
+    // Beside, no less than takes the tool's whole radius, as an
+    // operation's check has it.
+    assert_eq!(
+        with(|t| t.presets[0].stock_to_leave.as_mut().unwrap().radial = -3.0),
+        ["presets.stock_to_leave"]
+    );
+    assert!(with(|t| t.presets[0].stock_to_leave.as_mut().unwrap().radial = -2.9).is_empty());
     assert_eq!(with(|t| t.presets[1].rpm = Some(0)), ["presets.rpm"]);
     assert_eq!(with(|t| t.presets[1].name = " ".into()), ["presets.name"]);
     assert_eq!(

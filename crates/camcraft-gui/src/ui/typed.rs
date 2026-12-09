@@ -250,23 +250,38 @@ thread_local! {
     pub static FIELDS: RefCell<Vec<Field>> = const { RefCell::new(Vec::new()) };
 }
 
-/// A number field drawn ([`FIELDS`]): the setting of its row, its own, and
-/// why it may keep no formula.
+/// A number field drawn ([`FIELDS`]).
 #[cfg(test)]
-pub type Field = (Option<String>, Option<String>, Option<String>);
+#[derive(Debug, Clone, Default)]
+pub struct Field {
+    /// The setting of the row it is in.
+    pub row: Option<String>,
+    /// The setting it edits, as its form names it.
+    pub setting: Option<String>,
+    /// Where its form's thing is in the thing that keeps its formulas
+    /// (`transform.`): the setting's place there is this and the setting.
+    pub prefix: String,
+    /// The type of the thing its form edits, where it is in a form.
+    pub of: &'static str,
+    /// Why it may keep no formula, where it may not.
+    pub why_not: Option<String>,
+    /// Its least and most, in what its value is kept in, each with whether
+    /// the end itself is out.
+    pub least: Option<(f64, bool)>,
+    pub most: Option<(f64, bool)>,
+    /// It holds a whole number.
+    pub whole: bool,
+    /// It is worked out from another setting.
+    pub derived: bool,
+}
 
-/// Note a number field drawn, for the tests ([`FIELDS`]).
+/// Note a number field drawn, for the tests ([`FIELDS`]): `field`, its row
+/// filled in.
 #[cfg(test)]
-pub fn note_field(setting: Option<&str>, why_not: Option<&str>) {
-    let row = ROW.with(|r| {
+pub fn note_field(mut field: Field) {
+    field.row = ROW.with(|r| {
         let r = r.borrow();
         r.opens.setting.clone().filter(|_| r.open)
     });
-    FIELDS.with(|f| {
-        f.borrow_mut().push((
-            row,
-            setting.map(str::to_string),
-            why_not.map(str::to_string),
-        ));
-    });
+    FIELDS.with(|f| f.borrow_mut().push(field));
 }

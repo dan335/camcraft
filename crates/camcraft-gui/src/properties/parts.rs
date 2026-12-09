@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use camcraft_core::job::limits::model as limits;
 use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::{ExpressionOf, LengthUnit, Setup, Transform};
 use eframe::egui;
@@ -285,8 +286,7 @@ pub(super) fn model(
                     .enumerate()
                 {
                     d.row_as(ui, axis, &topics::BOX_SIZE, &format!("box.{k}"), |ui| {
-                        // No side of a box is nothing long.
-                        ui.add(m.length_number(v, 0.1, 100_000.0, "").at_least(0.01));
+                        ui.add(m.field(v, Quantity::Length).within(limits::BOX));
                     });
                 }
                 return;
@@ -397,9 +397,10 @@ fn transform(
             None => field::narrow(ui, |ui| {
                 let axes = ["X ", "Y ", "Z "].into_iter().zip(t.position.iter_mut());
                 for (k, (axis, v)) in axes.enumerate() {
-                    let range = -100_000.0..=100_000.0;
                     ui.add(
-                        m.field_number(v, Quantity::Length, 0.1, range, axis)
+                        m.field(v, Quantity::Length)
+                            .within(limits::POSITION)
+                            .prefix(axis)
                             .setting(format!("position.{k}")),
                     );
                 }
@@ -410,11 +411,9 @@ fn transform(
                 let axes = ["X ", "Y ", "Z "].into_iter().zip(t.rotation.iter_mut());
                 for (k, (axis, v)) in axes.enumerate() {
                     ui.add(
-                        field::number(v)
-                            .step(1.0)
-                            .range(-360.0..=360.0)
+                        m.field(v, Quantity::Angle)
+                            .within(limits::ROTATION)
                             .prefix(axis)
-                            .of(Quantity::Angle)
                             .setting(format!("rotation.{k}")),
                     );
                 }
@@ -425,12 +424,9 @@ fn transform(
             let scale = |v: &mut f64, prefix: &str, setting: &str, ui: &mut egui::Ui| {
                 field::narrow(ui, |ui| {
                     ui.add(
-                        field::number(v)
-                            .step(0.01)
-                            .range(0.001..=1000.0)
+                        m.field(v, Quantity::Ratio)
+                            .within(limits::SCALE)
                             .prefix(prefix)
-                            .of(Quantity::Ratio)
-                            .decimals(4)
                             .setting(setting),
                     )
                     .changed()

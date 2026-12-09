@@ -79,6 +79,7 @@ use std::rc::Rc;
 use eframe::egui;
 
 use camcraft_core::job::LengthUnit;
+use camcraft_core::job::entries::{End, Range};
 use camcraft_core::job::expr::Expr;
 use camcraft_core::job::quantity::Quantity;
 
@@ -124,6 +125,18 @@ struct Bound {
     at: f64,
     /// The end itself is out.
     open: bool,
+}
+
+impl Bound {
+    /// Whether this, as an end on the side of `inward` from `was`, holds a
+    /// field closer than `was` does: further in, or as far and open where
+    /// `was` is not.
+    fn narrows(self, was: Bound, inward: std::cmp::Ordering) -> bool {
+        match self.at.partial_cmp(&was.at) {
+            Some(std::cmp::Ordering::Equal) => self.open && !was.open,
+            o => o == Some(inward),
+        }
+    }
 }
 
 /// A number field ([`number`]).
@@ -205,30 +218,83 @@ impl Number<'_> {
         self
     }
 
-    /// No less than `least`.
-    pub fn at_least(mut self, least: f64) -> Self {
-        self.least = Some(Bound {
+    /// Held to `range`, core's rule for the setting it edits: an operation's
+    /// entry's ([`camcraft_core::job::entries`]), or a model's, a stock's, a
+    /// tool's or a machine's as [`camcraft_core::job::limits`] declares it.
+    /// What is typed outside it is refused, in words that give its ends in
+    /// the field's own unit. An end core leaves free adds nothing.
+    pub fn within(self, range: Range) -> Self {
+        let bound = |end: End| match end {
+            End::Free => None,
+            End::Past(at) => Some(Bound { at, open: true }),
+            End::At(at) => Some(Bound { at, open: false }),
+        };
+        let (least, most) = (bound(range.least), bound(range.most));
+        let this = match least {
+            Some(b) => self.above(b),
+            None => self,
+        };
+        match most {
+            Some(b) => this.below(b),
+            None => this,
+        }
+    }
+
+    /// No more than `most`, besides its range: a setting core's check holds
+    /// against another, as a bull nose's corner against its radius.
+    pub fn at_most(self, most: f64) -> Self {
+        self.below(Bound {
+            at: most,
+            open: false,
+        })
+    }
+
+    /// No less than `least`, besides its range.
+    pub fn at_least(self, least: f64) -> Self {
+        self.above(Bound {
             at: least,
             open: false,
-        });
-        self
+        })
     }
 
-    /// More than `least`, which is itself out.
-    pub fn more_than(mut self, least: f64) -> Self {
-        self.least = Some(Bound {
+    /// More than `least`, which is itself out, besides its range.
+    pub fn more_than(self, least: f64) -> Self {
+        self.above(Bound {
             at: least,
             open: true,
-        });
+        })
+    }
+
+    /// Less than `most`, which is itself out, besides its range.
+    pub fn less_than(self, most: f64) -> Self {
+        self.below(Bound {
+            at: most,
+            open: true,
+        })
+    }
+
+    /// Held above `b` too: whichever of it and the least it has is the
+    /// higher, so a bound beside its range only narrows it.
+    fn above(mut self, b: Bound) -> Self {
+        let higher = match self.least {
+            Some(was) => b.narrows(was, std::cmp::Ordering::Greater),
+            None => true,
+        };
+        if higher && !b.at.is_nan() {
+            self.least = Some(b);
+        }
         self
     }
 
-    /// Less than `most`, which is itself out.
-    pub fn less_than(mut self, most: f64) -> Self {
-        self.most = Some(Bound {
-            at: most,
-            open: true,
-        });
+    /// Held below `b` too, as [`Number::above`].
+    fn below(mut self, b: Bound) -> Self {
+        let lower = match self.most {
+            Some(was) => b.narrows(was, std::cmp::Ordering::Less),
+            None => true,
+        };
+        if lower && !b.at.is_nan() {
+            self.most = Some(b);
+        }
         self
     }
 
@@ -252,7 +318,9 @@ impl Number<'_> {
         self
     }
 
-    /// The most places shown at rest.
+    /// The most places shown at rest: for the field's own tests, every field
+    /// of the app showing its quantity's ([`show::way`]).
+    #[cfg(test)]
     pub fn decimals(mut self, decimals: usize) -> Self {
         self.decimals = decimals;
         self.decimals_given = true;
@@ -745,10 +813,21 @@ impl egui::Widget for Number<'_> {
         let place = typed::field_made();
         let fx = Fx::of(ui, self.setting.as_deref(), self.derived, &place);
         #[cfg(test)]
-        typed::note_field(
-            fx.setting.as_deref(),
-            fx.keeps.as_ref().err().map(String::as_str),
-        );
+        typed::note_field(typed::Field {
+            setting: fx.setting.clone(),
+            prefix: fx
+                .form
+                .as_ref()
+                .map(|f| f.prefix().to_string())
+                .unwrap_or_default(),
+            of: fx.form.as_ref().map_or("", |f| f.of()),
+            why_not: fx.keeps.as_ref().err().cloned(),
+            least: self.least.map(|b| (b.at, b.open)),
+            most: self.most.map(|b| (b.at, b.open)),
+            whole: self.integral,
+            derived: self.derived,
+            ..typed::Field::default()
+        });
         // Named by its setting, so the keyboard stays in it as the rows
         // around it come and go; one that names none by its place in its row.
         let id = match (self.id_salt, &self.setting, place.key) {

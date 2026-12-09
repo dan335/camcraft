@@ -453,15 +453,7 @@ entries! {
         .only(&["bore"])
         .label("Use ramp angle", "passes::USE_RAMP_ANGLE", Tab::Passes);
     /// The angle its helix goes down at.
-    BORE_RAMP_ANGLE = Entry::number(
-        "ramp_angle",
-        Angle,
-        Range {
-            least: End::Past(0.0),
-            most: End::Past(90.0),
-            words: "greater than 0 and less than 90 degrees",
-        },
-    )
+    BORE_RAMP_ANGLE = Entry::number("ramp_angle", Angle, crate::job::limits::RAMP_ANGLE)
     .at(2.0)
     .only(&["bore"])
     .label("Angle", "passes::BORE_RAMP_ANGLE", Tab::Passes);

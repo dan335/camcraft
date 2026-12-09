@@ -12,10 +12,9 @@
 use std::sync::Arc;
 
 use camcraft_core::arrange::{Arrangement, Corner, Direction, Laid, PartLaid, SheetLayout};
+use camcraft_core::job::limits::stock as limits;
 use camcraft_core::job::quantity::Quantity;
-use camcraft_core::job::{
-    Arranged, Job, MOST_COPIES, Rotation, STEP_DEGREES, Seat, SheetPart, StockSpec,
-};
+use camcraft_core::job::{Arranged, Job, Rotation, Seat, SheetPart, StockSpec};
 use camcraft_geom::contour::Contour;
 use camcraft_geom::mesh::distance_to_segment;
 use eframe::egui;
@@ -758,12 +757,17 @@ fn sheet_fields(ui: &mut egui::Ui, d: &mut Form<StockSpec>, m: Measure, a: &mut 
     form(ui, "sheet", |ui| {
         d.row(ui, &topics::SHEET_SIZE, "size", |ui| {
             field::narrow(ui, |ui| {
+                // Its length and width more than twice its border, which
+                // leaves room inside it.
+                let around = 2.0 * a.border;
                 let axes = ["X ", "Y ", "Z "].into_iter().zip(a.size.iter_mut());
                 for (k, (axis, v)) in axes.enumerate() {
-                    ui.add(
-                        m.length_number(v, 1.0, 100_000.0, axis)
-                            .setting(format!("size.{k}")),
-                    );
+                    let f = m
+                        .field(v, Quantity::Length)
+                        .within(limits::SIZE)
+                        .prefix(axis)
+                        .setting(format!("size.{k}"));
+                    ui.add(if k < 2 { f.more_than(around) } else { f });
                 }
             });
         });
@@ -771,26 +775,37 @@ fn sheet_fields(ui: &mut egui::Ui, d: &mut Form<StockSpec>, m: Measure, a: &mut 
             field::narrow(ui, |ui| {
                 let axes = ["X ", "Y ", "Z "].into_iter().zip(a.corner.iter_mut());
                 for (k, (axis, v)) in axes.enumerate() {
-                    let range = -100_000.0..=100_000.0;
                     ui.add(
-                        m.field_number(v, Quantity::Length, 1.0, range, axis)
+                        m.field(v, Quantity::Length)
+                            .within(limits::CORNER)
+                            .prefix(axis)
                             .setting(format!("corner.{k}")),
                     );
                 }
             });
         });
         d.row(ui, &topics::SPACING, "spacing", |ui| {
-            m.length_field(ui, &mut a.spacing, 0.1, 1000.0, "")
+            ui.add(
+                m.field(&mut a.spacing, Quantity::Length)
+                    .within(limits::SPACING),
+            )
         });
+        // Less than half the sheet's narrower side, or nothing is left
+        // inside it to pack into.
+        let half = a.size[0].min(a.size[1]) / 2.0;
         d.row(ui, &topics::BORDER, "border", |ui| {
-            m.length_field(ui, &mut a.border, 0.1, 1000.0, "")
+            ui.add(
+                m.field(&mut a.border, Quantity::Length)
+                    .within(limits::BORDER)
+                    .less_than(half),
+            )
         });
         d.row(ui, &topics::ROTATION, "rotation", |ui| {
             rotation_choice(ui, "sheet-rotation", &mut a.rotation);
         });
         if let Rotation::Step(step) = &mut a.rotation {
             d.row(ui, &topics::STEP, "rotation.step", |ui| {
-                ui.add(step_field(step))
+                ui.add(step_field(m, step))
             });
         }
         d.row(ui, &topics::FROM, "from", |ui| {
@@ -825,12 +840,9 @@ fn sheet_fields(ui: &mut egui::Ui, d: &mut Form<StockSpec>, m: Measure, a: &mut 
     });
 }
 
-/// A field for a step between turns, in degrees.
-fn step_field(step: &mut f64) -> field::Number<'_> {
-    field::number(step)
-        .step(1.0)
-        .range(*STEP_DEGREES.start()..=*STEP_DEGREES.end())
-        .of(Quantity::Angle)
+/// A field for a step between turns, an angle.
+fn step_field(m: Measure, step: &mut f64) -> field::Number<'_> {
+    m.field(step, Quantity::Angle).within(limits::STEP)
 }
 
 /// A corner of a sheet, as a person names it.
@@ -1035,9 +1047,10 @@ fn part_row(
             // numbers keep no formulas: their fields say so.
             d.field(ui, &format!("parts.{k}.copies"), |ui| {
                 field::narrow(ui, |ui| {
+                    // A count says what it counts after it: a copy, or copies.
                     ui.add(
-                        field::number(&mut p.copies)
-                            .range(1..=MOST_COPIES)
+                        m.field(&mut p.copies, Quantity::Count)
+                            .within(limits::COPIES)
                             .unit(unit),
                     )
                     .help(&topics::COPIES);
@@ -1048,7 +1061,7 @@ fn part_row(
             d.reset(ui, &format!("parts.{k}.rotation"));
             if let Some(Rotation::Step(step)) = &mut p.rotation {
                 d.field(ui, &format!("parts.{k}.rotation.step"), |ui| {
-                    ui.add(step_field(step)).help(&topics::GRAIN_STEP);
+                    ui.add(step_field(m, step)).help(&topics::GRAIN_STEP);
                 });
                 d.reset(ui, &format!("parts.{k}.rotation.step"));
             }

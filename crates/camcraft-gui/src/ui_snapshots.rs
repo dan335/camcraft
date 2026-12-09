@@ -3732,7 +3732,11 @@ fn field_states() {
                                v: &mut f64,
                                at: &mut Vec<_>| {
                         widgets::setting_row(ui, name, &STEPOVER, changed, |ui| {
-                            let r = m.length_field(ui, v, 0.1, 100.0, "");
+                            let r = ui.add(
+                                m.field(v, camcraft_core::job::quantity::Quantity::Length)
+                                    .at_least(0.0)
+                                    .at_most(100.0),
+                            );
                             at.push((name, r.rect));
                         });
                     };
@@ -3756,7 +3760,13 @@ fn field_states() {
                             setting: Some("stepover".into()),
                             form: Some(std::rc::Rc::new(form)),
                         };
-                        typed::row(opens, || m.length_field(ui, formula, 0.1, 100.0, ""));
+                        typed::row(opens, || {
+                            ui.add(
+                                m.field(formula, camcraft_core::job::quantity::Quantity::Length)
+                                    .at_least(0.0)
+                                    .at_most(100.0),
+                            )
+                        });
                     });
                     row(ui, "refused", false, refused, &mut f.at);
                     widgets::setting_row(ui, "out of range", &STEPOVER, false, |ui| {
@@ -3764,12 +3774,20 @@ fn field_states() {
                     });
                     widgets::setting_row(ui, "not given", &STEPOVER, false, |ui| {
                         widgets::optional(ui, &mut f.absent, 1.0, "not given", |ui, v| {
-                            m.length_field(ui, v, 0.1, 100.0, "");
+                            ui.add(
+                                m.field(v, camcraft_core::job::quantity::Quantity::Length)
+                                    .at_least(0.0)
+                                    .at_most(100.0),
+                            );
                         });
                     });
                     widgets::setting_row(ui, "disabled", &STEPOVER, false, |ui| {
                         ui.add_enabled_ui(false, |ui| {
-                            m.length_field(ui, disabled, 0.1, 100.0, "");
+                            ui.add(
+                                m.field(disabled, camcraft_core::job::quantity::Quantity::Length)
+                                    .at_least(0.0)
+                                    .at_most(100.0),
+                            );
                         });
                     });
                 });

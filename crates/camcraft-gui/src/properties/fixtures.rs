@@ -8,6 +8,7 @@
 //!
 //! [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
 
+use camcraft_core::job::limits::fixture as limits;
 use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::{FixtureDef, FixturePlace, FixtureShape};
 use eframe::egui;
@@ -278,17 +279,20 @@ fn card(
                     } => {
                         d.row(ui, &topics::SIZE, "size", |ui| {
                             field::narrow(ui, |ui| {
-                                m.length_field(ui, &mut size[0], 0.1, 10_000.0, "X ");
-                                m.length_field(ui, &mut size[1], 0.1, 10_000.0, "Y ");
+                                for (k, (axis, v)) in
+                                    ["X", "Y"].into_iter().zip(size.iter_mut()).enumerate()
+                                {
+                                    ui.add(
+                                        m.field(v, Quantity::Length)
+                                            .within(limits::SIZE)
+                                            .prefix(axis)
+                                            .setting(format!("size.{k}")),
+                                    );
+                                }
                             });
                         });
                         d.row(ui, &topics::ANGLE, "angle", |ui| {
-                            ui.add(
-                                field::number(angle)
-                                    .step(1.0)
-                                    .range(-360.0..=360.0)
-                                    .of(Quantity::Angle),
-                            );
+                            ui.add(m.field(angle, Quantity::Angle).within(limits::ANGLE));
                         });
                         Some((x, y, top))
                     }
@@ -299,7 +303,7 @@ fn card(
                         top,
                     } => {
                         d.row(ui, &topics::DIAMETER, "diameter", |ui| {
-                            m.length_field(ui, diameter, 0.1, 10_000.0, "");
+                            ui.add(m.field(diameter, Quantity::Length).within(limits::DIAMETER));
                         });
                         Some((x, y, top))
                     }
@@ -328,11 +332,20 @@ fn card(
                     );
                     d.row(ui, &topics::TOP, "top.ref,top.offset", |ui| {
                         let select = format!("{id:?}-top");
-                        height_field(ui, m, (&select, "top.offset"), top, false);
+                        height_field(
+                            ui,
+                            m,
+                            (&select, ("top.offset", limits::TOP_OFFSET)),
+                            top,
+                            false,
+                        );
                     });
                 }
                 d.row(ui, &topics::CLEARANCE, "clearance", |ui| {
-                    m.length_field(ui, &mut f.clearance, 0.1, 1_000.0, "");
+                    ui.add(
+                        m.field(&mut f.clearance, Quantity::Length)
+                            .within(limits::CLEARANCE),
+                    );
                 });
             });
         },
@@ -358,11 +371,11 @@ fn place_rows(
             match place {
                 FixturePlace::Center {} => {}
                 FixturePlace::Min { offset: v } | FixturePlace::Max { offset: v } => {
-                    m.signed_length_field(ui, v, 0.1, 10_000.0, "")
+                    ui.add(m.field(v, Quantity::Length).within(limits::PLACE))
                         .help(&topics::OFFSET);
                 }
                 FixturePlace::At { coordinate: v } => {
-                    m.signed_length_field(ui, v, 0.1, 10_000.0, "")
+                    ui.add(m.field(v, Quantity::Length).within(limits::PLACE))
                         .help(&topics::COORDINATE);
                 }
             }

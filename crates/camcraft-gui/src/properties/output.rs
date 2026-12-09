@@ -27,6 +27,8 @@
 
 use std::path::Path;
 
+use camcraft_core::job::limits::output as limits;
+use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::{Files, NcProgram, OutputSetup, file_safe, is_file_name};
 use camcraft_session::library::follow::{Libraries, Standing};
 use eframe::egui;
@@ -313,7 +315,7 @@ fn tool_numbers(
                         tool,
                         &topics::TOOL_NUMBERS,
                         given.is_some(),
-                        |ui| number_field(ui, *own, *given),
+                        |ui| number_field(ui, tool, *own, *given),
                     );
                     let now = if reset { None } else { now };
                     if now != *given {
@@ -326,13 +328,19 @@ fn tool_numbers(
     out
 }
 
-/// The number the machine gives a tool, `given`, in a count field from 1:
+/// The number the machine gives `tool`, `given`, in a count field from 1:
 /// the tool's own, `own`, where none is given, which the row's ↺ goes back
 /// to. The number as it now stands.
-fn number_field(ui: &mut egui::Ui, own: u32, given: Option<u32>) -> Option<u32> {
+fn number_field(ui: &mut egui::Ui, tool: &str, own: u32, given: Option<u32>) -> Option<u32> {
     let mut n = given.unwrap_or(own);
     let r = ui
-        .add(field::number(&mut n).at_least(1.0).prefix("T"))
+        .add(
+            field::number(&mut n)
+                .of(Quantity::Count)
+                .within(limits::TOOL_NUMBER)
+                .prefix("T")
+                .setting(format!("tool_numbers.{tool}")),
+        )
         .help(&topics::TOOL_NUMBERS);
     if r.changed() { Some(n) } else { given }
 }

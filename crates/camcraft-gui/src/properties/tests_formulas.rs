@@ -4,7 +4,8 @@
 //! to keep one; the variables' panel; and the owner's job end to end.
 
 use camcraft_core::job::{
-    ExpressionOf, FixedBox, LengthUnit, Place, StockSpec, StrategySpec, ToolSpec, Variable,
+    ExpressionOf, FixedBox, LengthUnit, Place, StockSpec, StrategySpec, ToolKind, ToolSpec,
+    Variable,
 };
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
@@ -26,7 +27,7 @@ fn no_machines() -> Libraries<'static> {
 /// The owner's job: a plate to cut from a fixed box, `stock_height` 1.5 and
 /// `target_height` 0.75 its variables, in `unit`, and an adaptive operation
 /// with a tool.
-fn owners_job(unit: LengthUnit) -> (Document, String) {
+pub(super) fn owners_job(unit: LengthUnit) -> (Document, String) {
     let (mut doc, setup) = crate::document::with_plate();
     doc.job.unit = unit;
     doc.job
@@ -61,7 +62,7 @@ fn owners_job(unit: LengthUnit) -> (Document, String) {
 
 /// The panel for `doc`'s selection, its formulas worked out each frame as the
 /// app does, lengths shown in `m`.
-fn panel(doc: Document, m: Measure) -> Harness<'static, Document> {
+pub(super) fn panel(doc: Document, m: Measure) -> Harness<'static, Document> {
     let mut fonts = false;
     let mut h = Harness::builder()
         .with_size(egui::vec2(560.0, 900.0))
@@ -271,56 +272,34 @@ const KEEP_NONE: &[(&str, &str)] = &[
     ),
 ];
 
-/// Every number field of a stock of each shape, a model of each kind, a
-/// setup's tabs and every operation tab of every strategy names the setting
-/// it edits, and may keep a formula for it, but those on [`KEEP_NONE`]; no
-/// two fields of a row name the same, so each keeps its own.
-#[test]
-fn every_number_field_can_keep_a_formula() {
+/// The number fields drawn on `h`'s panel as it stands: a few frames for
+/// it to settle, then one drawn.
+pub(super) fn drawn<S>(h: &mut Harness<'_, S>) -> Vec<crate::ui::typed::Field> {
     use crate::ui::typed::FIELDS;
+    // A sheet's drawing spins while it waits on its arrangement: a few
+    // frames, not as many as it takes to stop.
+    h.run_steps(2);
+    FIELDS.with(|f| f.borrow_mut().clear());
+    h.run_steps(1);
+    FIELDS.with(|f| f.borrow().clone())
+}
+
+/// Each of a job's panels in turn, `look` given each as it shows with what
+/// it is and where what it shows is in the job file (`stock.0`): a stock
+/// of each shape, the box `boxed` and the model `p`, `setup`'s tabs, and
+/// every operation tab of every strategy, its optional groups given.
+pub(super) fn every_panel(
+    h: &mut Harness<'_, Document>,
+    (setup, boxed): (&str, &str),
+    look: &mut dyn FnMut(&mut Harness<'_, Document>, &str, &str),
+) {
     use camcraft_core::job::{Arranged, Finishing, Leads, Rotation, SheetPart, Tabs};
-    let (mut doc, setup) = owners_job(LengthUnit::Mm);
-    let boxed = doc.add_box();
-    doc.job.setups[0].origin =
-        camcraft_core::job::Origin::stock_corner().with_offset([1.0, 1.0, 1.0]);
-    let stock = doc.job.stocks[0].name.clone();
-    let mut h = panel(doc, Measure::Metric);
-    let mut seen = 0;
-    let mut wrong: Vec<String> = Vec::new();
-    let check =
-        |h: &mut Harness<'_, Document>, what: &str, wrong: &mut Vec<String>, seen: &mut usize| {
-            // A sheet's drawing spins while it waits on its arrangement: a few
-            // frames, not as many as it takes to stop.
-            h.run_steps(2);
-            FIELDS.with(|f| f.borrow_mut().clear());
-            h.run_steps(1);
-            let fields = FIELDS.with(|f| f.borrow().clone());
-            let mut named: Vec<(Option<String>, String)> = Vec::new();
-            for (row, setting, why_not) in &fields {
-                let Some(setting) = setting else {
-                    wrong.push(format!("{what}: a number field names no setting"));
-                    continue;
-                };
-                if let Some(why) = why_not
-                    && !KEEP_NONE.iter().any(|(said, _)| why == said)
-                {
-                    wrong.push(format!("{what}: {setting}: {why}"));
-                }
-                let key = (row.clone(), setting.clone());
-                if why_not.is_none() && named.contains(&key) {
-                    wrong.push(format!("{what}: two fields of row {row:?} name {setting}"));
-                }
-                if why_not.is_none() {
-                    named.push(key);
-                }
-            }
-            *seen += fields.len();
-        };
+    let stock = h.state().job.stocks[0].name.clone();
     // Stocks of each shape.
-    h.state_mut().selection = Selection::Stock(stock.clone());
-    check(&mut h, "fixed box", &mut wrong, &mut seen);
+    h.state_mut().selection = Selection::Stock(stock);
+    look(h, "fixed box", "stock.0");
     h.state_mut().job.stocks[0].spec = StockSpec::default();
-    check(&mut h, "around models", &mut wrong, &mut seen);
+    look(h, "around models", "stock.0");
     let mut sheet = Arranged::new([2440.0, 1220.0, 18.0]);
     sheet.rotation = Rotation::Step(15.0);
     sheet.parts = vec![SheetPart {
@@ -328,18 +307,25 @@ fn every_number_field_can_keep_a_formula() {
         ..SheetPart::of("p")
     }];
     h.state_mut().job.stocks[0].spec = StockSpec::Arranged(sheet);
-    check(&mut h, "sheet", &mut wrong, &mut seen);
+    look(h, "sheet", "stock.0");
     // Models: a box, and a file moved.
-    h.state_mut().selection = Selection::Model(boxed);
-    check(&mut h, "box", &mut wrong, &mut seen);
-    h.state_mut().selection = Selection::Model("p".into());
-    check(&mut h, "model", &mut wrong, &mut seen);
+    for name in [boxed, "p"] {
+        let k = h
+            .state()
+            .job
+            .models
+            .iter()
+            .position(|m| m.name == name)
+            .unwrap();
+        h.state_mut().selection = Selection::Model(name.into());
+        look(h, name, &format!("model.{k}"));
+    }
     // A setup's tabs.
-    h.state_mut().selection = Selection::Setup(setup.clone());
+    h.state_mut().selection = Selection::Setup(setup.into());
     for k in 0..2_usize {
         h.ctx
             .data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), k));
-        check(&mut h, &format!("setup tab {k}"), &mut wrong, &mut seen);
+        look(h, &format!("setup tab {k}"), "setup.0");
     }
     // Every operation tab of every strategy, its optional groups given.
     let strategies: Vec<_> = crate::browser::operation_groups()
@@ -347,28 +333,101 @@ fn every_number_field_can_keep_a_formula() {
         .flat_map(|(_, sections)| sections.into_iter().flatten())
         .map(|(_, s)| s)
         .collect();
+    // A V-bit and a thread mill beside the job's end mill, for what cuts
+    // with nothing else.
+    let tools = &mut h.state_mut().job.tools;
+    tools.insert(
+        "vee".into(),
+        ToolSpec {
+            kind: ToolKind::Cone,
+            diameter: 12.0,
+            angle: Some(90.0),
+            ..ToolSpec::default()
+        },
+    );
+    tools.insert(
+        "thread".into(),
+        ToolSpec {
+            kind: ToolKind::ThreadMill,
+            diameter: 6.0,
+            pitch: Some(1.0),
+            ..ToolSpec::default()
+        },
+    );
     for strategy in strategies {
         let name = strategy.name();
+        let tool = match name {
+            "thread" => "thread",
+            "engrave" | "chamfer-2d" => "vee",
+            _ => "t",
+        };
         let doc = h.state_mut();
         doc.job.setups[0].operations.clear();
-        let i = doc.add_operation(&setup, strategy).unwrap();
-        doc.use_tool(&setup, i, "t".into(), None);
-        let op = doc.operation_mut(&setup, i).unwrap();
+        let i = doc.add_operation(setup, strategy).unwrap();
+        doc.use_tool(setup, i, tool.into(), None);
+        let op = doc.operation_mut(setup, i).unwrap();
         op.passes.tabs = Some(Tabs::default());
         op.passes.finishing = Some(Finishing::default());
         op.linking.leads = Some(Leads::default());
-        doc.selection = Selection::Operation(setup.clone(), i);
+        doc.selection = Selection::Operation(setup.into(), i);
         for k in 0..5_usize {
             h.ctx
                 .data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), k));
-            check(&mut h, &format!("{name}, tab {k}"), &mut wrong, &mut seen);
+            look(
+                h,
+                &format!("{name}, tab {k}"),
+                &format!("setup.0.operation.{i}"),
+            );
         }
     }
+}
+
+/// Every number field of a stock of each shape, a model of each kind, a
+/// setup's tabs and every operation tab of every strategy names the setting
+/// it edits, and may keep a formula for it, but those on [`KEEP_NONE`]; no
+/// two fields of a row name the same, so each keeps its own.
+#[test]
+fn every_number_field_can_keep_a_formula() {
+    let (mut doc, setup) = owners_job(LengthUnit::Mm);
+    let boxed = doc.add_box();
+    doc.job.setups[0].origin =
+        camcraft_core::job::Origin::stock_corner().with_offset([1.0, 1.0, 1.0]);
+    let mut h = panel(doc, Measure::Metric);
+    let mut seen = 0;
+    let mut wrong: Vec<String> = Vec::new();
+    every_panel(&mut h, (&setup, &boxed), &mut |h, what, _| {
+        let fields = drawn(h);
+        let mut named: Vec<(Option<String>, String)> = Vec::new();
+        for f in &fields {
+            let (row, why_not) = (&f.row, &f.why_not);
+            let Some(setting) = &f.setting else {
+                wrong.push(format!("{what}: a number field names no setting"));
+                continue;
+            };
+            if let Some(why) = why_not
+                && !KEEP_NONE.iter().any(|(said, _)| why == said)
+            {
+                wrong.push(format!("{what}: {setting}: {why}"));
+            }
+            let key = (row.clone(), setting.clone());
+            if why_not.is_none() && named.contains(&key) {
+                wrong.push(format!("{what}: two fields of row {row:?} name {setting}"));
+            }
+            if why_not.is_none() {
+                named.push(key);
+            }
+        }
+        seen += fields.len();
+    });
     wrong.dedup();
     assert!(
         wrong.is_empty(),
-        "number fields that cannot keep a formula:\n{}",
-        wrong.join("\n")
+        "number fields that cannot keep a formula:
+{}",
+        wrong.join(
+            "
+"
+        )
     );
     assert!(seen > 200, "{seen} fields seen");
 }

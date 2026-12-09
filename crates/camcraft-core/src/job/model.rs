@@ -404,19 +404,17 @@ pub enum Rotation {
     Step(f64),
 }
 
-/// The least and most a [`Rotation::Step`] may be, in degrees.
-pub const STEP_DEGREES: std::ops::RangeInclusive<f64> = 1.0..=180.0;
-
 impl Rotation {
     /// Every turn it allows, the turn of none first and the rest in the order
-    /// they go round; `None` for a step outside [`STEP_DEGREES`].
+    /// they go round; `None` for a step outside its range
+    /// ([`super::limits::stock::STEP`]).
     pub fn turns(&self) -> Option<Vec<Turn>> {
         let degrees: Vec<f64> = match *self {
             Rotation::None => vec![0.0],
             Rotation::HalfTurn => vec![0.0, 180.0],
             Rotation::QuarterTurns => vec![0.0, 90.0, 180.0, 270.0],
             Rotation::Step(step) => {
-                if !(step.is_finite() && STEP_DEGREES.contains(&step)) {
+                if !super::limits::stock::STEP.holds(step) {
                     return None;
                 }
                 // A whole turn is the turn of none again; a step that goes

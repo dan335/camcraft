@@ -1,10 +1,7 @@
 //! An operation's Passes tab: how its strategy lays its passes out, how far
 //! apart they are, the levels it cuts in, the stock it leaves and its tabs.
 
-use std::ops::RangeInclusive;
-
-use camcraft_core::job::entries;
-use camcraft_core::job::quantity::Quantity;
+use camcraft_core::job::entries::{self, Entry};
 use camcraft_core::job::{
     Compensation, ContourOrder, CutDirection, Depths, FINISHING_PASSES, FaceDirection,
     HolderClearance, HolderMode, Leave, Links, Operation, Own, PassOrder, Passes, ProjectDirection,
@@ -44,8 +41,8 @@ pub(super) fn passes(
 ) {
     let uses = op.strategy.uses();
     form(ui, "passes", |ui| {
-        strategy_rows(ui, d, m, (op, r), spindle);
-        stepover_rows(ui, d, m, op, uses);
+        strategy_rows(ui, d, m, (op, r), (spindle, diameter));
+        stepover_rows(ui, d, m, (op, uses), diameter);
     });
     if uses.depths != Depths::None {
         widgets::section(ui, "Multiple depths");
@@ -88,12 +85,12 @@ fn strategy_rows(
     d: &mut Form<Operation>,
     m: Measure,
     (op, r): (&mut Operation, &Resolved),
-    spindle: SpindleDirection,
+    (spindle, diameter): (SpindleDirection, Option<f64>),
 ) {
     // A drilling's peck left out, which depends on how it pecks.
     let peck = super::said(&entries::PECK, op);
     match &mut op.strategy {
-        StrategySpec::Parallel { angle } => angle_row(ui, d, angle),
+        StrategySpec::Parallel { angle } => angle_row(ui, d, m, angle),
         // One way round, never both: climbing or not on a wall round a
         // hollow, the other way on one round a boss.
         StrategySpec::Spiral3d { direction, order } => {
@@ -110,7 +107,7 @@ fn strategy_rows(
         StrategySpec::GrainFinish { direction, split } => {
             spiral_3d_direction(ui, d, spindle, direction);
             d.row(ui, &pass::GRAIN_SPLIT, "split", |ui| {
-                ui.add(degrees(split, 1.0..=89.0));
+                ui.add(m.entry(split, &entries::SPLIT));
             });
         }
         StrategySpec::Scallop {
@@ -127,7 +124,7 @@ fn strategy_rows(
                 BOTH_WAYS_OR_CLIMB,
             );
             order_row(ui, d, &pass::SCALLOP_ORDER, order, OUTSIDE_IN_OR_INSIDE_OUT);
-            slopes(ui, d, slope_from, slope_to);
+            slopes(ui, d, m, slope_from, slope_to);
         }
         StrategySpec::Contour {
             direction,
@@ -143,7 +140,7 @@ fn strategy_rows(
                 BOTH_WAYS_OR_CLIMB,
             );
             order_row(ui, d, &pass::CONTOUR_ORDER, order, BY_DEPTH_OR_AREA);
-            slopes(ui, d, slope_from, slope_to);
+            slopes(ui, d, m, slope_from, slope_to);
         }
         // A ramp's direction is climb or conventional only.
         StrategySpec::Ramp {
@@ -156,7 +153,7 @@ fn strategy_rows(
             d.row(ui, &pass::RAMP_FLAT_AREAS, "flat_areas", |ui| {
                 ui.checkbox(flat_areas, "a level on each flat face");
             });
-            slopes(ui, d, slope_from, slope_to);
+            slopes(ui, d, m, slope_from, slope_to);
         }
         StrategySpec::Pencil {
             direction,
@@ -166,13 +163,13 @@ fn strategy_rows(
         } => {
             direction_row(ui, d, &pass::DIRECTION_PENCIL, direction, BOTH_WAYS_OR_ONE);
             d.row(ui, &pass::BITANGENCY_ANGLE, "bitangency_angle", |ui| {
-                ui.add(degrees(bitangency_angle, 1.0..=179.0));
+                ui.add(m.entry(bitangency_angle, &entries::BITANGENCY_ANGLE));
             });
             d.row(ui, &pass::OVERTHICKNESS, "overthickness", |ui| {
-                m.length_field(ui, overthickness, 0.05, 100.0, "");
+                ui.add(m.entry(overthickness, &entries::OVERTHICKNESS));
             });
             d.row(ui, &pass::PENCIL_STEPOVERS, "stepovers", |ui| {
-                ui.add(field::number(stepovers).range(0..=1000));
+                ui.add(m.entry(stepovers, &entries::PENCIL_STEPOVERS));
             });
         }
         StrategySpec::Project {
@@ -183,9 +180,9 @@ fn strategy_rows(
         } => {
             direction_row(ui, d, &pass::DIRECTION_PROJECT, direction, PROJECTED_WAYS);
             d.row(ui, &pass::PROJECT_AXIAL_OFFSET, "axial_offset", |ui| {
-                m.signed_length_field(ui, axial_offset, 0.05, 1000.0, "");
+                ui.add(m.entry(axial_offset, &entries::PROJECT_AXIAL_OFFSET));
             });
-            slopes(ui, d, slope_from, slope_to);
+            slopes(ui, d, m, slope_from, slope_to);
         }
         StrategySpec::Morph {
             direction,
@@ -193,7 +190,7 @@ fn strategy_rows(
             slope_to,
         } => {
             direction_row(ui, d, &pass::DIRECTION_MORPH, direction, PROJECTED_WAYS);
-            slopes(ui, d, slope_from, slope_to);
+            slopes(ui, d, m, slope_from, slope_to);
         }
         StrategySpec::Flat { direction, order } => {
             climb_direction(ui, d, &pass::DIRECTION_2D, direction);
@@ -217,7 +214,7 @@ fn strategy_rows(
                 BOTH_WAYS_OR_CLIMB,
             );
             order_row(ui, d, &pass::SPIRAL_ORDER, order, OUTSIDE_IN_OR_INSIDE_OUT);
-            slopes(ui, d, slope_from, slope_to);
+            slopes(ui, d, m, slope_from, slope_to);
         }
         StrategySpec::Radial {
             centre,
@@ -230,9 +227,9 @@ fn strategy_rows(
             slope_to,
         } => {
             centred(ui, d, m, centre, inner_radius, outer_radius);
-            radial_angles(ui, d, angle_from, angle_to);
+            radial_angles(ui, d, m, angle_from, angle_to);
             direction_row(ui, d, &pass::RADIAL_DIRECTION, direction, RADIAL_WAYS);
-            slopes(ui, d, slope_from, slope_to);
+            slopes(ui, d, m, slope_from, slope_to);
         }
         StrategySpec::MorphedSpiral {
             centre,
@@ -242,7 +239,7 @@ fn strategy_rows(
             slope_to,
         } => {
             d.row(ui, &pass::MORPH_CENTRE, "centre", |ui| {
-                centre_field(ui, m, centre, words_of(&entries::MORPH_CENTRE));
+                centre_field(ui, m, centre, &entries::MORPH_CENTRE);
             });
             direction_row(
                 ui,
@@ -252,7 +249,7 @@ fn strategy_rows(
                 BOTH_WAYS_OR_CLIMB,
             );
             order_row(ui, d, &pass::SPIRAL_ORDER, order, OUTSIDE_IN_OR_INSIDE_OUT);
-            slopes(ui, d, slope_from, slope_to);
+            slopes(ui, d, m, slope_from, slope_to);
         }
         StrategySpec::PocketClearing {
             min_ring_length,
@@ -262,7 +259,7 @@ fn strategy_rows(
             climb_or_conventional(ui, d, (&pass::DIRECTION_2D, "conventional"), conventional);
             flat_areas_row(ui, d, flat_areas);
             d.row(ui, &pass::SHORTEST_RING, "min_ring_length", |ui| {
-                m.length_field(ui, min_ring_length, 0.1, 1000.0, "");
+                ui.add(m.entry(min_ring_length, &entries::MIN_RING_LENGTH));
             });
         }
         StrategySpec::Adaptive {
@@ -292,7 +289,7 @@ fn strategy_rows(
                         0.5,
                         words_of(&entries::MIN_FLAT_STEPDOWN),
                         |ui, v| {
-                            m.length_field(ui, v, 0.01, 100.0, "");
+                            ui.add(m.entry(v, &entries::MIN_FLAT_STEPDOWN));
                         },
                     );
                 });
@@ -319,16 +316,16 @@ fn strategy_rows(
             preserve_order,
         } => {
             d.row(ui, &pass::CHAMFER_WIDTH, "width", |ui| {
-                m.length_field(ui, width, 0.05, 100.0, "");
+                ui.add(m.entry(width, &entries::CHAMFER_WIDTH));
             });
             d.row(ui, &pass::CHAMFER_TIP_OFFSET, "tip_offset", |ui| {
-                m.length_field(ui, tip_offset, 0.05, 100.0, "");
+                ui.add(m.entry(tip_offset, &entries::TIP_OFFSET));
             });
             d.row(ui, &pass::CHAMFER_CLEARANCE, "clearance", |ui| {
-                m.length_field(ui, clearance, 0.05, 100.0, "");
+                ui.add(m.entry(clearance, &entries::CHAMFER_CLEARANCE));
             });
             d.row(ui, &pass::FINISHING_OVERLAP, "finishing_overlap", |ui| {
-                m.length_field(ui, finishing_overlap, 0.1, 1000.0, "");
+                ui.add(m.entry(finishing_overlap, &entries::FINISHING_OVERLAP));
             });
             preserve_order_row(ui, d, preserve_order);
         }
@@ -344,11 +341,11 @@ fn strategy_rows(
                     _ => 0.0,
                 };
                 widgets::optional(ui, depth, start, words_of(&entries::DEPTH), |ui, v| {
-                    m.length_field(ui, v, 0.05, 100.0, "");
+                    ui.add(m.entry(v, &entries::DEPTH));
                 });
             });
             d.row(ui, &pass::SHARP_CORNER_ANGLE, "sharp_corner_angle", |ui| {
-                ui.add(degrees(sharp_corner_angle, 0.0..=180.0));
+                ui.add(m.entry(sharp_corner_angle, &entries::SHARP_CORNER_ANGLE));
             });
         }
         StrategySpec::Profile { conventional, .. } | StrategySpec::Pocket { conventional } => {
@@ -360,7 +357,7 @@ fn strategy_rows(
             pass_extension,
             ..
         } => {
-            angle_row(ui, d, angle);
+            angle_row(ui, d, m, angle);
             direction_row(ui, d, &pass::DIRECTION_FACE, direction, FACING_WAYS);
             d.row(ui, &pass::PASS_EXTENSION, "pass_extension", |ui| {
                 // As the run would go: the tool's radius.
@@ -374,7 +371,7 @@ fn strategy_rows(
                     start,
                     words_of(&entries::FACE_PASS_EXTENSION),
                     |ui, e| {
-                        m.length_field(ui, e, 0.1, 1000.0, "");
+                        ui.add(m.entry(e, &entries::FACE_PASS_EXTENSION));
                     },
                 );
             });
@@ -401,7 +398,7 @@ fn strategy_rows(
                 d,
                 m,
                 (multiple_passes, stepovers, repeat),
-                &mut op.passes.stepover,
+                (&mut op.passes.stepover, diameter),
             );
         }
         StrategySpec::Circular {
@@ -422,11 +419,11 @@ fn strategy_rows(
                 d,
                 m,
                 (multiple_passes, stepovers, repeat),
-                &mut op.passes.stepover,
+                (&mut op.passes.stepover, diameter),
             );
         }
         thread @ StrategySpec::Thread { .. } => {
-            thread_rows(ui, d, m, thread, &mut op.passes.stepover);
+            thread_rows(ui, d, m, thread, (&mut op.passes.stepover, diameter));
         }
         StrategySpec::Slot {
             backoff_distance,
@@ -435,7 +432,7 @@ fn strategy_rows(
             ..
         } => {
             d.row(ui, &pass::BACKOFF, "backoff_distance", |ui| {
-                m.length_field(ui, backoff_distance, 0.05, 100.0, "");
+                ui.add(m.entry(backoff_distance, &entries::BACKOFF_DISTANCE));
             });
             d.row(ui, &pass::SLOT_REPEAT, "repeat", |ui| {
                 ui.checkbox(repeat, "along the floor a second time");
@@ -456,7 +453,7 @@ fn thread_rows(
     d: &mut Form<Operation>,
     m: Measure,
     strategy: &mut StrategySpec,
-    stepover: &mut f64,
+    stepover: (&mut f64, Option<f64>),
 ) {
     let StrategySpec::Thread {
         pitch,
@@ -471,14 +468,14 @@ fn thread_rows(
         return;
     };
     d.row(ui, &pass::THREAD_PITCH, "pitch", |ui| {
-        m.length_field(ui, pitch, 0.01, 100.0, "");
+        ui.add(m.entry(pitch, &entries::THREAD_PITCH));
     });
     d.row(
         ui,
         &pass::PITCH_DIAMETER_OFFSET,
         "pitch_diameter_offset",
         |ui| {
-            m.signed_length_field(ui, pitch_diameter_offset, 0.01, 100.0, "");
+            ui.add(m.entry(pitch_diameter_offset, &entries::PITCH_DIAMETER_OFFSET));
         },
     );
     d.row(ui, &pass::THREAD_HAND, "hand", |ui| {
@@ -499,7 +496,7 @@ fn thread_rows(
         d,
         m,
         (&pass::THREAD_PASSES, &pass::THREAD_STEPOVERS, "thread"),
-        (multiple_passes, stepovers),
+        (multiple_passes, stepovers, &entries::THREAD_STEPOVERS),
         stepover,
     );
 }
@@ -531,13 +528,13 @@ fn trace_rows(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, strategy: 
         );
     });
     d.row(ui, &pass::AXIAL_OFFSET, "axial_offset", |ui| {
-        m.signed_length_field(ui, axial_offset, 0.05, 1000.0, "");
+        ui.add(m.entry(axial_offset, &entries::TRACE_AXIAL_OFFSET));
     });
     d.row(ui, &pass::TRACE_EXTENSION, "pass_extension", |ui| {
-        m.length_field(ui, pass_extension, 0.1, 1000.0, "");
+        ui.add(m.entry(pass_extension, &entries::TRACE_PASS_EXTENSION));
     });
     d.row(ui, &pass::MAX_ANGLE, "max_angle", |ui| {
-        ui.add(degrees(max_angle, 1.0..=90.0));
+        ui.add(m.entry(max_angle, &entries::MAX_ANGLE));
     });
     d.row(ui, &pass::TRACE_REPEAT, "repeat", |ui| {
         ui.checkbox(repeat, "cut the last pass twice");
@@ -577,7 +574,7 @@ fn drill_rows(
     };
     d.row(ui, topic, "peck", |ui| {
         widgets::optional(ui, peck, 2.0, peck_said, |ui, p| {
-            m.length_field(ui, p, 0.05, 100.0, "");
+            ui.add(m.entry(p, &entries::PECK));
         });
     });
     // A spot goes down only as far as its width: no hole is drilled
@@ -591,7 +588,7 @@ fn drill_rows(
                 BREAK_THROUGH,
                 words_of(&entries::BREAK_THROUGH),
                 |ui, b| {
-                    m.length_field(ui, b, 0.05, 20.0, "point +");
+                    ui.add(m.entry(b, &entries::BREAK_THROUGH).prefix("point +"));
                 },
             );
         })
@@ -601,17 +598,12 @@ fn drill_rows(
     d.row(ui, &pass::SPOT, "spot", |ui| {
         let start = (diameter / 2.0).max(0.1);
         widgets::optional(ui, spot, start, words_of(&entries::SPOT), |ui, s| {
-            m.length_field(ui, s, 0.05, 100.0, "Ø");
+            ui.add(m.entry(s, &entries::SPOT).prefix("Ø"));
         });
     });
     d.row(ui, &pass::DWELL, "dwell", |ui| {
         widgets::optional(ui, dwell, 0.5, words_of(&entries::DWELL), |ui, d| {
-            ui.add(
-                field::number(d)
-                    .step(0.05)
-                    .range(0.0..=60.0)
-                    .of(Quantity::Time),
-            );
+            ui.add(m.entry(d, &entries::DWELL));
             ui.label(widgets::hint_text("at the bottom"));
         });
     });
@@ -624,14 +616,19 @@ fn stepover_rows(
     ui: &mut egui::Ui,
     d: &mut Form<Operation>,
     m: Measure,
-    op: &mut Operation,
-    uses: Uses,
+    (op, uses): (&mut Operation, Uses),
+    diameter: Option<f64>,
 ) {
     if uses.stepover && uses.holes.is_none() {
         // Adaptive clearing's stepover is the width of cut it holds.
         if uses.load {
             d.row(ui, &pass::OPTIMAL_LOAD, "passes.stepover", |ui| {
-                m.length_field(ui, &mut op.passes.stepover, 0.01, 100.0, "");
+                ui.add(stepover_field(
+                    m,
+                    &mut op.passes.stepover,
+                    &entries::OPTIMAL_LOAD,
+                    diameter,
+                ));
             });
         } else if matches!(
             op.strategy,
@@ -640,18 +637,44 @@ fn stepover_rows(
             // A 3D spiral's turns close up where edges come together:
             // its stepover is the most they are apart.
             d.row(ui, &pass::MAXIMUM_STEPOVER, "passes.stepover", |ui| {
-                m.length_field(ui, &mut op.passes.stepover, 0.05, 100.0, "");
+                ui.add(stepover_field(
+                    m,
+                    &mut op.passes.stepover,
+                    &entries::MAXIMUM_STEPOVER,
+                    diameter,
+                ));
             });
         } else {
             d.row(ui, &pass::STEPOVER, "passes.stepover", |ui| {
-                m.length_field(ui, &mut op.passes.stepover, 0.05, 100.0, "");
+                ui.add(stepover_field(
+                    m,
+                    &mut op.passes.stepover,
+                    &entries::STEPOVER,
+                    diameter,
+                ));
             });
         }
     }
     if uses.cut_step {
         d.row(ui, &pass::LARGEST_DROP, "passes.max_cut_step", |ui| {
-            m.length_field(ui, &mut op.passes.max_cut_step, 0.05, 50.0, "");
+            ui.add(m.entry(&mut op.passes.max_cut_step, &entries::MAX_CUT_STEP));
         });
+    }
+}
+
+/// A stepover's field, `entry` saying which: with a tool `diameter` across,
+/// no wider than it, which core's check refuses as leaving ridges between
+/// passes.
+fn stepover_field<'a>(
+    m: Measure,
+    stepover: &'a mut f64,
+    entry: &Entry,
+    diameter: Option<f64>,
+) -> field::Number<'a> {
+    let f = m.entry(stepover, entry);
+    match diameter {
+        Some(d) => f.at_most(d),
+        None => f,
     }
 }
 
@@ -669,17 +692,12 @@ fn helix(
     });
     widgets::dependent(ui, *use_ramp_angle, |ui| {
         d.row(ui, &pass::BORE_RAMP_ANGLE, "ramp_angle", |ui| {
-            ui.add(
-                field::number(ramp_angle)
-                    .step(0.1)
-                    .range(0.1..=89.0)
-                    .of(Quantity::Angle),
-            );
+            ui.add(m.entry(ramp_angle, &entries::BORE_RAMP_ANGLE));
         });
     });
     widgets::dependent(ui, !*use_ramp_angle, |ui| {
         d.row(ui, &pass::PITCH, "pitch", |ui| {
-            m.length_field(ui, pitch, 0.01, 100.0, "");
+            ui.add(m.entry(pitch, &entries::BORE_PITCH));
         });
     });
 }
@@ -690,6 +708,7 @@ fn helix(
 fn radial_angles(
     ui: &mut egui::Ui,
     d: &mut Form<Operation>,
+    m: Measure,
     angle_from: &mut f64,
     angle_to: &mut f64,
 ) {
@@ -697,14 +716,16 @@ fn radial_angles(
     d.row(ui, &pass::RADIAL_ANGLES, "angle_from,angle_to", |ui| {
         field::narrow(ui, |ui| {
             ui.add(
-                degrees(angle_from, (to - 360.0).max(-360.0)..=360.0)
+                m.entry(angle_from, &entries::ANGLE_FROM)
                     .less_than(to)
+                    .at_least(to - TURN)
                     .prefix("from")
                     .setting("angle_from"),
             );
             ui.add(
-                degrees(angle_to, -360.0..=(from + 360.0).min(720.0))
+                m.entry(angle_to, &entries::ANGLE_TO)
                     .more_than(from)
+                    .at_most(from + TURN)
                     .prefix("to")
                     .setting("angle_to"),
             );
@@ -757,7 +778,10 @@ fn feed_optimization(
             &pass::MAX_DIRECTIONAL_CHANGE,
             "passes.feed_optimization.max_directional_change",
             |ui| {
-                ui.add(degrees(&mut f.max_directional_change, 1.0..=179.0));
+                ui.add(m.entry(
+                    &mut f.max_directional_change,
+                    &entries::MAX_DIRECTIONAL_CHANGE,
+                ));
             },
         );
         d.row(
@@ -771,7 +795,7 @@ fn feed_optimization(
                     given.radius,
                     &twentieth,
                     |ui, v| {
-                        m.length_field(ui, v, 0.01, 100.0, "");
+                        ui.add(m.entry(v, &entries::REDUCED_FEED_RADIUS));
                     },
                 );
             },
@@ -787,7 +811,7 @@ fn feed_optimization(
                     given.distance,
                     &fifth,
                     |ui, v| {
-                        m.length_field(ui, v, 0.01, 100.0, "");
+                        ui.add(m.entry(v, &entries::REDUCED_FEED_DISTANCE));
                     },
                 );
             },
@@ -804,7 +828,7 @@ fn feed_optimization(
                     m.feed_unit()
                 );
                 widgets::optional(ui, &mut f.reduced_feed, given.feed, &half, |ui, v| {
-                    m.feed_field(ui, v, 50_000.0);
+                    ui.add(m.entry(v, &entries::REDUCED_FEED));
                 });
             },
         );
@@ -885,7 +909,7 @@ fn holder(
                 &pass::SHANK_CLEARANCE,
                 "passes.holder.shank_clearance",
                 |ui| {
-                    m.length_field(ui, &mut h.shank_clearance, 0.05, 100.0, "");
+                    ui.add(m.entry(&mut h.shank_clearance, &entries::SHANK_CLEARANCE));
                 },
             );
             d.row(
@@ -893,7 +917,7 @@ fn holder(
                 &pass::HOLDER_CLEARANCE,
                 "passes.holder.holder_clearance",
                 |ui| {
-                    m.length_field(ui, &mut h.holder_clearance, 0.05, 100.0, "");
+                    ui.add(m.entry(&mut h.holder_clearance, &entries::HOLDER_CLEARANCE));
                 },
             );
         });
@@ -919,7 +943,9 @@ fn smoothing(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, passes: &mu
                         0.01,
                         words_of(&entries::SMOOTHING_TOLERANCE),
                         |ui, t| {
-                            m.length_field(ui, t, 0.001, 1.0, "");
+                            // A tolerance is in thousandths: a length's step
+                            // would be a hundred of it.
+                            ui.add(m.entry(t, &entries::SMOOTHING_TOLERANCE).step(0.001));
                         },
                     );
                 },
@@ -971,7 +997,7 @@ fn finishing(
                 "passes.finishing.passes",
                 |ui| {
                     let mut n = given.passes;
-                    ui.add(field::number(&mut n).range(1..=20));
+                    ui.add(m.entry(&mut n, &entries::FINISHING_PASSES));
                     f.passes = (n != FINISHING_PASSES).then_some(n);
                 },
             );
@@ -982,7 +1008,7 @@ fn finishing(
             "passes.finishing.stepover",
             |ui| {
                 widgets::optional(ui, &mut f.stepover, given.stepover, &tenth, |ui, v| {
-                    m.length_field(ui, v, 0.01, 100.0, "");
+                    ui.add(m.entry(v, &entries::FINISHING_STEPOVER));
                 });
             },
         );
@@ -996,7 +1022,7 @@ fn finishing(
                 given.feed,
                 words_of(&entries::FINISHING_FEED),
                 |ui, v| {
-                    m.feed_field(ui, v, 50_000.0);
+                    ui.add(m.entry(v, &entries::FINISHING_FEED));
                 },
             );
         });
@@ -1018,14 +1044,14 @@ fn round_passes(
     d: &mut Form<Operation>,
     m: Measure,
     (multiple, stepovers, repeat): (&mut bool, &mut u32, &mut bool),
-    stepover: &mut f64,
+    stepover: (&mut f64, Option<f64>),
 ) {
     passes_out(
         ui,
         d,
         m,
         (&pass::MULTIPLE_PASSES, &pass::STEPOVERS, "wall"),
-        (multiple, stepovers),
+        (multiple, stepovers, &entries::STEPOVERS),
         stepover,
     );
     d.row(ui, &pass::REPEAT_PASS, "repeat", |ui| {
@@ -1041,18 +1067,18 @@ fn passes_out(
     d: &mut Form<Operation>,
     m: Measure,
     (multiple_topic, stepovers_topic, to): (&Topic, &Topic, &str),
-    (multiple, stepovers): (&mut bool, &mut u32),
-    stepover: &mut f64,
+    (multiple, stepovers, stepovers_entry): (&mut bool, &mut u32, &Entry),
+    (stepover, diameter): (&mut f64, Option<f64>),
 ) {
     d.row(ui, multiple_topic, "multiple_passes", |ui| {
         ui.checkbox(multiple, format!("more than one out to the {to}"));
     });
     widgets::dependent(ui, *multiple, |ui| {
         d.row(ui, stepovers_topic, "stepovers", |ui| {
-            ui.add(field::number(stepovers).range(1..=1000));
+            ui.add(m.entry(stepovers, stepovers_entry));
         });
         d.row(ui, &pass::STEPOVER, "passes.stepover", |ui| {
-            m.length_field(ui, stepover, 0.05, 100.0, "");
+            ui.add(stepover_field(m, stepover, &entries::STEPOVER, diameter));
         });
     });
 }
@@ -1067,7 +1093,7 @@ fn min_cutting_radius_row(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure
             1.0,
             words_of(&entries::MIN_CUTTING_RADIUS),
             |ui, r| {
-                m.length_field(ui, r, 0.05, 100.0, "");
+                ui.add(m.entry(r, &entries::MIN_CUTTING_RADIUS));
             },
         );
     });
@@ -1095,19 +1121,14 @@ fn adaptive_direction_and_order(
 }
 
 /// The direction passes run, in degrees from X.
-fn angle_row(ui: &mut egui::Ui, d: &mut Form<Operation>, angle: &mut f64) {
+fn angle_row(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, angle: &mut f64) {
     d.row(ui, &pass::PASS_ANGLE, "angle", |ui| {
-        ui.add(degrees(angle, -360.0..=360.0));
+        ui.add(m.entry(angle, &entries::ANGLE));
     });
 }
 
-/// A field of degrees within `range`, stepped a degree at a time.
-fn degrees(value: &mut f64, range: RangeInclusive<f64>) -> field::Number<'_> {
-    field::number(value)
-        .step(1.0)
-        .range(range)
-        .of(Quantity::Angle)
-}
+/// Degrees in a turn: how far a radial pattern's end may be past its start.
+const TURN: f64 = 360.0;
 
 /// Whether a level is added on each flat face and peak.
 fn flat_areas_row(ui: &mut egui::Ui, d: &mut Form<Operation>, flat_areas: &mut bool) {
@@ -1186,13 +1207,19 @@ fn multiple_depths(
         }
     }
     let fine = op.strategy.uses().fine_stepdown;
+    // More than its fine stepdown, where one is given.
+    let finer = op.passes.fine_stepdown.filter(|_| fine);
     let Some(stepdown) = &mut op.passes.stepdown else {
         return;
     };
     ui.add_space(theme::SPACE_2);
     widgets::sub_form(ui, "multiple-depths", |ui| {
         d.row(ui, &pass::STEPDOWN, "passes.stepdown", |ui| {
-            m.length_field(ui, stepdown, 0.05, 100.0, "");
+            let f = m.entry(stepdown, &entries::STEPDOWN);
+            ui.add(match finer {
+                Some(least) => f.more_than(least),
+                None => f,
+            });
         });
         if let StrategySpec::Circular { even_stepdowns, .. }
         | StrategySpec::Adaptive2d { even_stepdowns, .. } = &mut op.strategy
@@ -1210,7 +1237,7 @@ fn multiple_depths(
         } = &mut op.strategy
         {
             d.row(ui, &pass::STEPDOWNS, "stepdowns", |ui| {
-                ui.add(field::number(stepdowns).range(1..=1000));
+                ui.add(m.entry(stepdowns, &entries::STEPDOWNS));
             });
             order_row(ui, d, &pass::TRACE_ORDER, order, BY_DEPTH_OR_CURVE);
             d.row(ui, &pass::BOTH_WAYS, "both_ways", |ui| {
@@ -1228,7 +1255,8 @@ fn multiple_depths(
                     start,
                     words_of(&entries::FINE_STEPDOWN),
                     |ui, f| {
-                        m.length_field(ui, f, 0.05, most, "");
+                        // Less than the stepdown, or it adds no level.
+                        ui.add(m.entry(f, &entries::FINE_STEPDOWN).less_than(most));
                     },
                 );
             });
@@ -1245,7 +1273,6 @@ fn multiple_depths(
                 ui,
                 d,
                 m,
-                *stepdown,
                 (shallow_areas, min_shallow_stepdown, max_shallow_stepover),
             );
             d.row(
@@ -1259,7 +1286,7 @@ fn multiple_depths(
                         0.5,
                         words_of(&entries::MIN_AXIAL_ENGAGEMENT),
                         |ui, v| {
-                            m.length_field(ui, v, 0.01, 100.0, "");
+                            ui.add(m.entry(v, &entries::MIN_AXIAL_ENGAGEMENT));
                         },
                     );
                 },
@@ -1275,7 +1302,6 @@ fn shallow(
     ui: &mut egui::Ui,
     d: &mut Form<Operation>,
     m: Measure,
-    stepdown: f64,
     (on, min_stepdown, max_stepover): (&mut bool, &mut f64, &mut f64),
 ) {
     d.row(ui, &pass::SHALLOW_AREAS, "shallow_areas", |ui| {
@@ -1287,7 +1313,7 @@ fn shallow(
             &pass::MIN_SHALLOW_STEPDOWN,
             "min_shallow_stepdown",
             |ui| {
-                m.length_field(ui, min_stepdown, 0.01, stepdown.max(0.01), "");
+                ui.add(m.entry(min_stepdown, &entries::MIN_SHALLOW_STEPDOWN));
             },
         );
         d.row(
@@ -1295,7 +1321,7 @@ fn shallow(
             &pass::MAX_SHALLOW_STEPOVER,
             "max_shallow_stepover",
             |ui| {
-                m.length_field(ui, max_stepover, 0.01, 1000.0, "");
+                ui.add(m.entry(max_stepover, &entries::MAX_SHALLOW_STEPOVER));
             },
         );
     });
@@ -1364,11 +1390,22 @@ fn stock_to_leave(
     widgets::sub_form(ui, "stock-to-leave", |ui| {
         if leave == Leave::Both {
             d.row(ui, &pass::WALLS, "passes.stock_to_leave.radial", |ui| {
-                m.wall_to_leave_field(ui, &mut stock.radial, least.radial, "");
+                // Beside, more than minus the tool's radius, which it would
+                // shrink to nothing.
+                ui.add(
+                    m.entry(&mut stock.radial, &entries::STOCK_TO_LEAVE_RADIAL)
+                        .more_than(least.radial),
+                );
             });
         }
         d.row(ui, &pass::FLOORS, "passes.stock_to_leave.axial", |ui| {
-            m.floor_to_leave_field(ui, &mut stock.axial, least.axial, "");
+            // Down, no lower than minus a round end's corner, where it is one.
+            let floor = m.entry(&mut stock.axial, &entries::STOCK_TO_LEAVE_AXIAL);
+            ui.add(if least.axial.is_finite() {
+                floor.at_least(least.axial)
+            } else {
+                floor
+            });
         });
     });
     follow_radial(stock, before);
@@ -1400,13 +1437,16 @@ fn tabs(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, tabs: &mut Optio
             );
         });
         d.row(ui, &pass::TAB_WIDTH, "passes.tabs.width", |ui| {
-            m.length_field(ui, &mut t.width, 0.1, 1000.0, "");
+            ui.add(m.entry(&mut t.width, &entries::TAB_WIDTH));
         });
         d.row(ui, &pass::TAB_HEIGHT, "passes.tabs.height", |ui| {
-            m.length_field(ui, &mut t.height, 0.1, 1000.0, "");
+            ui.add(m.entry(&mut t.height, &entries::TAB_HEIGHT));
         });
         d.row(ui, &pass::TAB_SPACING, "passes.tabs.spacing", |ui| {
-            m.length_field(ui, &mut t.spacing, 1.0, 100_000.0, "about ");
+            ui.add(
+                m.entry(&mut t.spacing, &entries::TAB_SPACING)
+                    .prefix("about"),
+            );
         });
     });
     hint(
@@ -1623,19 +1663,25 @@ const BY_DEPTH_OR_CURVE: &[(ContourOrder, &str)] = &[
 /// less than the end, which is at most upright, as the job's check has
 /// them. Each is held to the other as it is typed, and one typed past the
 /// other is refused with why.
-fn slopes(ui: &mut egui::Ui, d: &mut Form<Operation>, slope_from: &mut f64, slope_to: &mut f64) {
+fn slopes(
+    ui: &mut egui::Ui,
+    d: &mut Form<Operation>,
+    m: Measure,
+    slope_from: &mut f64,
+    slope_to: &mut f64,
+) {
     let (from, to) = (*slope_from, *slope_to);
     d.row(ui, &pass::SLOPES, "slope_from,slope_to", |ui| {
         field::narrow(ui, |ui| {
             ui.add(
-                degrees(slope_from, 0.0..=90.0)
-                    .less_than(to.min(90.0))
+                m.entry(slope_from, &entries::SLOPE_FROM)
+                    .less_than(to)
                     .prefix("from")
                     .setting("slope_from"),
             );
             ui.add(
-                degrees(slope_to, 0.0..=90.0)
-                    .more_than(from.max(0.0))
+                m.entry(slope_to, &entries::SLOPE_TO)
+                    .more_than(from)
                     .prefix("to")
                     .setting("slope_to"),
             );
@@ -1644,16 +1690,13 @@ fn slopes(ui: &mut egui::Ui, d: &mut Form<Operation>, slope_from: &mut f64, slop
 }
 
 /// A pattern's centre, given or `absent`, as X and Y from the work zero.
-fn centre_field(ui: &mut egui::Ui, m: Measure, centre: &mut Option<[f64; 2]>, absent: &str) {
+fn centre_field(ui: &mut egui::Ui, m: Measure, centre: &mut Option<[f64; 2]>, entry: &Entry) {
+    let absent = words_of(entry);
     widgets::optional(ui, centre, [0.0, 0.0], absent, |ui, c| {
         let [x, y] = c;
         for (k, (axis, v)) in [("X", x), ("Y", y)].into_iter().enumerate() {
             ui.label(axis);
-            let range = -10_000.0..=10_000.0;
-            ui.add(
-                m.field_number(v, Quantity::Length, 0.1, range, "")
-                    .setting(format!("centre.{k}")),
-            );
+            ui.add(m.entry(v, entry).setting(format!("centre.{k}")));
         }
     });
 }
@@ -1669,13 +1712,13 @@ fn centred(
     outer: &mut f64,
 ) {
     d.row(ui, &pass::CENTRE, "centre", |ui| {
-        centre_field(ui, m, centre, words_of(&entries::CENTRE));
+        centre_field(ui, m, centre, &entries::CENTRE);
     });
     // Zero is none given.
     let mut given = (*outer > 0.0).then_some(*outer);
     let (least_outer, most_inner) = (*inner, given);
     d.row(ui, &pass::INNER_RADIUS, "inner_radius", |ui| {
-        let f = m.length_number(inner, 0.1, 10_000.0, "");
+        let f = m.entry(inner, &entries::INNER_RADIUS);
         ui.add(match most_inner {
             Some(outer) => f.less_than(outer),
             None => f,
@@ -1688,7 +1731,7 @@ fn centred(
             least_outer + 10.0,
             words_of(&entries::OUTER_RADIUS),
             |ui, r| {
-                ui.add(m.length_number(r, 0.1, 10_000.0, "").more_than(least_outer));
+                ui.add(m.entry(r, &entries::OUTER_RADIUS).more_than(least_outer));
             },
         );
     });
@@ -1877,7 +1920,7 @@ mod field_tests {
                         &mut d,
                         Measure::Metric,
                         (op, &r),
-                        SpindleDirection::Clockwise,
+                        (SpindleDirection::Clockwise, None),
                     );
                     d.apply(op);
                 },

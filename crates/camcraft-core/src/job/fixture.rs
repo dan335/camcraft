@@ -183,21 +183,8 @@ impl Job {
     /// Check fixture `f` of `setup` ([`Job::check_fixtures`]).
     fn check_fixture(&self, setup: &Setup, f: &FixtureDef) -> Result<(), JobError> {
         let field = |k: &str| format!("setup '{}' fixture '{}'.{k}", setup.name, f.name);
-        let bad = |k: &str, value: f64, range: &'static str| JobError::BadValue {
-            field: field(k),
-            value,
-            range,
-        };
-        use crate::must::{AT_LEAST_ZERO, FINITE, POSITIVE};
-        let finite = |k: &str, v: f64| v.is_finite().then_some(()).ok_or_else(|| bad(k, v, FINITE));
-        let positive = |k: &str, v: f64| {
-            crate::is_positive(v)
-                .then_some(())
-                .ok_or_else(|| bad(k, v, POSITIVE))
-        };
-        if !(f.clearance.is_finite() && f.clearance >= 0.0) {
-            return Err(bad("clearance", f.clearance, AT_LEAST_ZERO));
-        }
+        use super::limits::fixture::{ANGLE, CLEARANCE, DIAMETER, PLACE, SIZE, TOP_OFFSET};
+        CLEARANCE.check(field("clearance"), f.clearance)?;
         let (x, y, top) = match &f.shape {
             FixtureShape::Model { model } => return self.check_fixture_model(setup, f, model),
             FixtureShape::Box {
@@ -208,9 +195,9 @@ impl Job {
                 top,
             } => {
                 for v in size {
-                    positive("size", *v)?;
+                    SIZE.check(field("size"), *v)?;
                 }
-                finite("angle", *angle)?;
+                ANGLE.check(field("angle"), *angle)?;
                 (x, y, top)
             }
             FixtureShape::Cylinder {
@@ -219,16 +206,16 @@ impl Job {
                 y,
                 top,
             } => {
-                positive("diameter", *diameter)?;
+                DIAMETER.check(field("diameter"), *diameter)?;
                 (x, y, top)
             }
         };
         for (k, place) in [("x", x), ("y", y)] {
             if let Some(v) = place.value() {
-                finite(k, v)?;
+                PLACE.check(field(k), v)?;
             }
         }
-        finite("top.offset", top.offset)?;
+        TOP_OFFSET.check(field("top.offset"), top.offset)?;
         if top.reference == HeightRef::Selection {
             return Err(JobError::FixtureTopFromSelection {
                 setup: setup.name.clone(),

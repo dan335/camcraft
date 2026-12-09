@@ -8,6 +8,7 @@
 //! [decision 0083]: ../../../../docs/decisions/0083-metals.md
 
 use camcraft_core::job::LengthUnit;
+use camcraft_core::job::limits::material as limits;
 use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::{Family, Grade, Grain, GrainAxis, Material, MaterialKind, Species};
 use eframe::egui;
@@ -23,9 +24,6 @@ const NEW_DENSITY: f64 = 600.0;
 
 /// The angle a grain at an angle starts at, in degrees.
 const NEW_ANGLE: f64 = 45.0;
-
-/// The densities a field takes, kg/m³: as the job does.
-const DENSITIES: std::ops::RangeInclusive<f64> = 50.0..=2000.0;
 
 /// What the Wood row says: not said, a species, or a density typed in.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -96,7 +94,8 @@ pub(super) fn card(ui: &mut egui::Ui, material: &mut Option<Material>, unit: Len
                             ui.add(
                                 field::number(d)
                                     .quantity(Quantity::Density, unit)
-                                    .range(DENSITIES),
+                                    .within(limits::DENSITY)
+                                    .setting("material.density"),
                             );
                         }
                     });
@@ -108,9 +107,9 @@ pub(super) fn card(ui: &mut egui::Ui, material: &mut Option<Material>, unit: Len
                     widgets::row(ui, &topics::GRAIN_ANGLE, |ui| {
                         ui.add(
                             field::number(a)
-                                .step(1.0)
-                                .range(-180.0..=180.0)
-                                .of(Quantity::Angle),
+                                .quantity(Quantity::Angle, unit)
+                                .within(limits::GRAIN)
+                                .setting("material.grain"),
                         );
                     });
                 }

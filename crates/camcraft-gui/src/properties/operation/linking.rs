@@ -2,7 +2,6 @@
 //! them.
 
 use camcraft_core::job::entries;
-use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::{
     Entry, LeadSizes, Leads, Operation, Own, Reach, Resolved, Retraction, SLOT_RAMP_STEPDOWN,
     StrategySpec,
@@ -14,7 +13,6 @@ use crate::ui::form::Form;
 use eframe::egui;
 
 use crate::help::topics::linking as link;
-use crate::ui::field;
 use crate::ui::measure::Measure;
 use crate::ui::widgets::{self, form};
 
@@ -31,7 +29,7 @@ pub(super) fn linking(
     let uses = op.strategy.uses();
     form(ui, "linking", |ui| {
         d.row(ui, &link::RETRACT_FEED, "linking.retract_feed", |ui| {
-            m.feed_field(ui, &mut op.linking.retract_feed, 50_000.0);
+            ui.add(m.entry(&mut op.linking.retract_feed, &entries::RETRACT_FEED));
         });
         if uses.stay_down {
             d.row(ui, &link::RETRACTION, "linking.retraction", |ui| {
@@ -48,7 +46,7 @@ pub(super) fn linking(
             });
         }
         d.row(ui, &link::SAFE_DISTANCE, "linking.safe_distance", |ui| {
-            m.length_field(ui, &mut op.linking.safe_distance, 0.1, 1_000.0, "");
+            ui.add(m.entry(&mut op.linking.safe_distance, &entries::SAFE_DISTANCE));
         });
         stay_down(ui, d, m, (op, r), diameter);
         adaptive_stay_down(ui, d, m, &mut op.strategy);
@@ -110,7 +108,7 @@ fn stay_down(
     widgets::dependent(ui, kept_down, |ui| {
         d.row(ui, &link::STAY_DOWN, "linking.stay_down", |ui| {
             widgets::optional(ui, &mut op.linking.stay_down, start, &absent, |ui, v| {
-                m.length_field(ui, v, 0.5, 10_000.0, "up to ");
+                ui.add(m.entry(v, &entries::STAY_DOWN).prefix("up to"));
             });
         });
     });
@@ -140,11 +138,11 @@ fn adaptive_stay_down(
         return;
     };
     d.row(ui, &link::STAY_DOWN_LEVEL, "stay_down_level", |ui| {
+        // A level is a rough choice between the least and the most: a
+        // percent a press would take a hundred to cross it.
         ui.add(
-            field::number(stay_down_level)
-                .range(0.0..=100.0)
-                .step(10.0)
-                .of(Quantity::Percent),
+            m.entry(stay_down_level, &entries::ADAPTIVE_STAY_DOWN_LEVEL)
+                .step(10.0),
         );
         // What the ends mean, beside the number.
         let end = match *stay_down_level {
@@ -161,11 +159,11 @@ fn adaptive_stay_down(
         &link::STAY_DOWN_CLEARANCE,
         "stay_down_clearance",
         |ui| {
-            m.length_field(ui, stay_down_clearance, 0.05, 100.0, "");
+            ui.add(m.entry(stay_down_clearance, &entries::STAY_DOWN_CLEARANCE));
         },
     );
     d.row(ui, &link::LIFT_HEIGHT, "lift_height", |ui| {
-        m.length_field(ui, lift_height, 0.05, 100.0, "");
+        ui.add(m.entry(lift_height, &entries::LIFT_HEIGHT));
     });
 }
 
@@ -215,7 +213,7 @@ fn lead_radius(
     widgets::dependent(ui, leads_on, |ui| {
         d.row(ui, &link::LEAD_RADIUS, "linking.lead_radius", |ui| {
             widgets::optional(ui, &mut op.linking.lead_radius, start, &absent, |ui, v| {
-                m.length_field(ui, v, 0.05, 100.0, "");
+                ui.add(m.entry(v, &entries::LEAD_RADIUS));
             });
         });
     });
@@ -231,12 +229,7 @@ fn ramp(
     diameter: Option<f64>,
 ) {
     d.row(ui, &link::RAMP_ANGLE, "linking.ramp_angle", |ui| {
-        ui.add(
-            field::number(&mut op.linking.ramp_angle)
-                .step(0.1)
-                .range(0.1..=45.0)
-                .of(Quantity::Angle),
-        );
+        ui.add(m.entry(&mut op.linking.ramp_angle, &entries::RAMP_ANGLE));
     });
     let start = r.feeds.ramp;
     let absent = format!(
@@ -247,7 +240,7 @@ fn ramp(
     );
     d.row(ui, &link::RAMP_FEED, "linking.ramp_feed", |ui| {
         widgets::optional(ui, &mut op.linking.ramp_feed, start, &absent, |ui, v| {
-            m.feed_field(ui, v, 50_000.0);
+            ui.add(m.entry(v, &entries::RAMP_FEED));
         });
     });
     // A slot's ramp goes back and forth along it: its most is there
@@ -296,7 +289,7 @@ fn ramp(
             start,
             &absent,
             |ui, v| {
-                m.length_field(ui, v, 0.1, 1000.0, "");
+                ui.add(m.entry(v, entry));
             },
         );
     });
@@ -306,7 +299,7 @@ fn ramp(
     } = &mut op.strategy
     {
         d.row(ui, &link::RAMP_CLEARANCE, "ramp_clearance_height", |ui| {
-            m.length_field(ui, ramp_clearance_height, 0.1, 100.0, "");
+            ui.add(m.entry(ramp_clearance_height, &entries::RAMP_CLEARANCE_HEIGHT));
         });
     }
 }
@@ -355,7 +348,7 @@ fn entry(
                 start,
                 &absent,
                 |ui, v| {
-                    m.length_field(ui, v, 0.1, 1000.0, "");
+                    ui.add(m.entry(v, &entries::HELIX_DIAMETER));
                 },
             );
         });
@@ -439,17 +432,12 @@ fn leads(
                 let tenth = left_out(m, diameter.is_some(), start, rule);
                 d.row(ui, topic, entry.path, |ui| {
                     widgets::optional(ui, v, start, &tenth, |ui, v| {
-                        m.length_field(ui, v, 0.05, 1000.0, "");
+                        ui.add(m.entry(v, entry));
                     });
                 });
             }
             d.row(ui, &link::LEAD_SWEEP, "linking.leads.sweep", |ui| {
-                ui.add(
-                    field::number(&mut l.sweep)
-                        .step(1.0)
-                        .range(1.0..=180.0)
-                        .of(Quantity::Angle),
-                );
+                ui.add(m.entry(&mut l.sweep, &entries::LEAD_SWEEP));
             });
         });
     }

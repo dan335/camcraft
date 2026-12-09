@@ -417,15 +417,7 @@ entries! {
         .by("Operation::lead_radius (LEAD_SIZE)", LEAD_SIZE.words)
         .label("Lead radius", "linking::LEAD_RADIUS", Tab::Linking);
     /// How steeply a ramp or helix goes down.
-    RAMP_ANGLE = Entry::number(
-        "linking.ramp_angle",
-        Angle,
-        Range {
-            least: End::Past(0.0),
-            most: End::Past(90.0),
-            words: "greater than 0 and less than 90 degrees",
-        },
-    )
+    RAMP_ANGLE = Entry::number("linking.ramp_angle", Angle, crate::job::limits::RAMP_ANGLE)
     .at(2.0)
     .label("Ramp angle", "linking::RAMP_ANGLE", Tab::Linking);
     /// The feed along a ramp or helix.

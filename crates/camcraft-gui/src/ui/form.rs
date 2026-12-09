@@ -182,7 +182,7 @@ impl<T: Serialize + DeserializeOwned> Form<T> {
                 .map(str::trim)
                 .any(|p| at(&now, p) != at(&against, p))
         });
-        let form = Rc::new(match &self.expressions {
+        let given = match &self.expressions {
             Some(e) => Given::new(
                 Rc::clone(&e.formulas.owner),
                 Rc::clone(&e.formulas.reads),
@@ -191,7 +191,10 @@ impl<T: Serialize + DeserializeOwned> Form<T> {
                 differs,
             ),
             None => Given::none(self.none, differs),
-        });
+        };
+        #[cfg(test)]
+        let given = given.editing::<T>();
+        let form = Rc::new(given);
         self.form = Some(Rc::clone(&form));
         form
     }

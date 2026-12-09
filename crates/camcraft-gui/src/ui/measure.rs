@@ -5,6 +5,7 @@
 //! field. A value is converted when shown, and written back only when the person
 //! changes it, so looking at a job in inches never rounds what is in it.
 
+use camcraft_core::job::entries::{Entry, Range};
 use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::{Leave, StockToLeave};
 use eframe::egui;
@@ -165,98 +166,6 @@ impl Measure {
         }
     }
 
-    /// An editor for a length kept in millimetres, shown in this unit. `step` and
-    /// `max` are in millimetres.
-    pub fn length_field(
-        self,
-        ui: &mut egui::Ui,
-        mm: &mut f64,
-        step: f64,
-        max: f64,
-        prefix: &str,
-    ) -> egui::Response {
-        ui.add(self.length_number(mm, step, max, prefix))
-    }
-
-    /// The field [`length_field`](Self::length_field) adds, to be held to
-    /// more before it is: a radius beyond another.
-    pub fn length_number<'a>(
-        self,
-        mm: &'a mut f64,
-        step: f64,
-        max: f64,
-        prefix: &str,
-    ) -> field::Number<'a> {
-        self.field_number(mm, Quantity::Length, step, 0.0..=max, prefix)
-    }
-
-    /// As [`length_field`](Self::length_field), for a length that may be negative:
-    /// an offset or a position.
-    pub fn signed_length_field(
-        self,
-        ui: &mut egui::Ui,
-        mm: &mut f64,
-        step: f64,
-        limit: f64,
-        prefix: &str,
-    ) -> egui::Response {
-        ui.add(self.field_number(mm, Quantity::Length, step, -limit..=limit, prefix))
-    }
-
-    /// Editors for stock to leave, radial (wall) and axial (floor), as
-    /// much of it as `leave` says is used, each no lower than `least` has it.
-    /// The floor follows the wall while the two are the same, until the floor
-    /// is given its own.
-    pub fn stock_to_leave_fields(
-        self,
-        ui: &mut egui::Ui,
-        stock: &mut StockToLeave,
-        leave: Leave,
-        least: StockToLeave,
-    ) {
-        let before = *stock;
-        if leave == Leave::Both {
-            self.wall_to_leave_field(ui, &mut stock.radial, least.radial, "wall ");
-        }
-        if leave != Leave::None {
-            self.floor_to_leave_field(ui, &mut stock.axial, least.axial, "floor ");
-        }
-        follow_radial(stock, before);
-    }
-
-    /// An editor for the stock to leave on the walls, no lower than `least`.
-    /// A value already lower, as a tool changed for a larger can leave, is
-    /// shown marked and kept until it is typed over.
-    pub fn wall_to_leave_field(
-        self,
-        ui: &mut egui::Ui,
-        mm: &mut f64,
-        least: f64,
-        prefix: &str,
-    ) -> egui::Response {
-        // Beside, the tool cannot shrink to nothing: a hundredth of a millimetre short.
-        let min = (least + 0.01).max(-50.0);
-        ui.add(self.field_number(mm, Quantity::Length, 0.01, min..=50.0, prefix))
-    }
-
-    /// An editor for the stock to leave on the floors, no lower than `least`,
-    /// as [`Measure::wall_to_leave_field`].
-    pub fn floor_to_leave_field(
-        self,
-        ui: &mut egui::Ui,
-        mm: &mut f64,
-        least: f64,
-        prefix: &str,
-    ) -> egui::Response {
-        let min = least.max(-50.0);
-        ui.add(self.field_number(mm, Quantity::Length, 0.01, min..=50.0, prefix))
-    }
-
-    /// An editor for a feed kept in mm/min, shown in this unit.
-    pub fn feed_field(self, ui: &mut egui::Ui, mm_per_min: &mut f64, max: f64) -> egui::Response {
-        ui.add(self.field_number(mm_per_min, Quantity::Feed, 10.0, 0.0..=max, ""))
-    }
-
     /// The acceleration unit's symbol.
     pub fn acceleration_unit(self) -> &'static str {
         match self {
@@ -265,37 +174,69 @@ impl Measure {
         }
     }
 
-    /// An editor for an acceleration kept in mm/s², shown in this unit.
-    pub fn acceleration_field(self, ui: &mut egui::Ui, mm_per_s2: &mut f64) -> egui::Response {
-        ui.add(self.field_number(mm_per_s2, Quantity::Acceleration, 10.0, 1.0..=100_000.0, ""))
+    /// A field for a `q`, `kept` as the job file keeps it, shown in this
+    /// unit as [`field::show::way`] has `q`: its unit, its step and its
+    /// places, the same for every field of it. What is typed is read in this
+    /// unit, a unit of its kind typed after it taken too, and only a change
+    /// is written back ([`field`]), so showing a value never rounds it. Its
+    /// range is its setting's, core's: [`field::Number::within`].
+    pub fn field<N: egui::emath::Numeric>(self, kept: &mut N, q: Quantity) -> field::Number<'_> {
+        field::number(kept).quantity(q, self.length_unit())
     }
 
-    /// An editor for a small length kept in millimetres, such as how far a
-    /// machine strays from a corner: to a thousandth of a millimetre, and a
-    /// hundred-thousandth of an inch.
-    pub fn small_length_field(self, ui: &mut egui::Ui, mm: &mut f64, max: f64) -> egui::Response {
-        // A chip load's places: finer than a length's.
-        ui.add(self.field_number(mm, Quantity::ChipLoad, 0.001, 0.0..=max, ""))
-    }
-
-    /// A field for a `q` kept as the job file keeps it and shown in this
-    /// unit as [`field::show::way`] has it; `step` and `range` in what it is
-    /// kept in. What is typed is read in this unit, a unit of its kind
-    /// typed after it taken too, and only a change is written back
-    /// ([`field`]), so showing a value never rounds it.
-    pub fn field_number<'a>(
+    /// A field for the operation's setting `entry` declares, `kept` its
+    /// value: what it measures, as [`Measure::field`] shows it, and the
+    /// range a job holds it to.
+    pub fn entry<'a, N: egui::emath::Numeric>(
         self,
-        kept: &'a mut f64,
-        q: Quantity,
-        step: f64,
-        range: std::ops::RangeInclusive<f64>,
-        prefix: &str,
+        kept: &'a mut N,
+        entry: &Entry,
     ) -> field::Number<'a> {
-        field::number(kept)
-            .quantity(q, self.length_unit())
-            .step(step)
-            .range(range)
-            .prefix(prefix)
+        let number = self.field(kept, entry.quantity().unwrap_or(Quantity::Count));
+        match entry.range() {
+            Some(range) => number.within(range),
+            None => number,
+        }
+    }
+
+    /// Fields for stock to leave, `stock` the setting at `at`, radial
+    /// (wall) and axial (floor), as much of it as `leave` says is used, each held to `range` and above what
+    /// core's check holds it to for the tool, `least`: beside, more than
+    /// minus its radius; down, no lower than minus its corner. A value
+    /// already lower, as a tool changed for a larger can leave, is shown
+    /// marked and kept until it is typed over. The floor follows the wall
+    /// while the two are the same, until the floor is given its own.
+    pub fn stock_to_leave_fields(
+        self,
+        ui: &mut egui::Ui,
+        (at, stock): (&str, &mut StockToLeave),
+        (leave, range): (Leave, Range),
+        least: StockToLeave,
+    ) {
+        let before = *stock;
+        if leave == Leave::Both {
+            let wall = self
+                .field(&mut stock.radial, Quantity::Length)
+                .within(range);
+            let wall = beyond(wall, least.radial, true).prefix("wall");
+            ui.add(wall.setting(format!("{at}.radial")));
+        }
+        if leave != Leave::None {
+            let floor = self.field(&mut stock.axial, Quantity::Length).within(range);
+            let floor = beyond(floor, least.axial, false).prefix("floor");
+            ui.add(floor.setting(format!("{at}.axial")));
+        }
+        follow_radial(stock, before);
+    }
+}
+
+/// `field` held above `least` too, where that is a number: past it where
+/// `open`, from it where not.
+fn beyond(field: field::Number<'_>, least: f64, open: bool) -> field::Number<'_> {
+    match (least.is_finite(), open) {
+        (false, _) => field,
+        (true, true) => field.more_than(least),
+        (true, false) => field.at_least(least),
     }
 }
 
@@ -396,7 +337,7 @@ mod field_tests {
     fn looking_at_a_length_in_inches_does_not_change_it() {
         let mut h = Harness::new_ui_state(
             |ui, mm: &mut f64| {
-                Measure::Imperial.length_field(ui, mm, 0.01, 10.0, "");
+                ui.add(Measure::Imperial.field(mm, Quantity::Length));
             },
             0.01,
         );
@@ -426,12 +367,10 @@ mod field_tests {
                         &crate::help::topics::passes::STEPOVER,
                         "passes.stepover",
                         |ui| {
-                            Measure::Metric.length_field(
-                                ui,
-                                &mut op.passes.stepover,
-                                0.01,
-                                100.0,
-                                "",
+                            ui.add(
+                                Measure::Metric
+                                    .field(&mut op.passes.stepover, Quantity::Length)
+                                    .at_most(100.0),
                             );
                         },
                     );
@@ -474,7 +413,7 @@ mod field_tests {
     fn a_number_part_typed_is_not_taken_until_enter() {
         let mut h = Harness::new_ui_state(
             |ui, mm: &mut f64| {
-                Measure::Imperial.length_field(ui, mm, 0.01, 100.0, "");
+                ui.add(Measure::Imperial.field(mm, Quantity::Length));
             },
             2.54,
         );
@@ -495,7 +434,7 @@ mod field_tests {
     fn a_stock_to_leave_typed_never_passes_through_nought() {
         let mut h = Harness::new_ui_state(
             |ui, mm: &mut f64| {
-                Measure::Metric.wall_to_leave_field(ui, mm, -3.0, "");
+                ui.add(Measure::Metric.field(mm, Quantity::Length).more_than(-3.0));
             },
             0.5,
         );
@@ -511,7 +450,7 @@ mod field_tests {
     fn a_length_out_of_range_is_not_touched_by_drawing_it() {
         let mut h = Harness::new_ui_state(
             |ui, mm: &mut f64| {
-                Measure::Metric.length_field(ui, mm, 0.1, 100.0, "");
+                ui.add(Measure::Metric.field(mm, Quantity::Length).at_most(100.0));
             },
             150.0,
         );
@@ -548,12 +487,10 @@ mod field_tests {
                         &crate::help::topics::passes::STEPOVER,
                         "passes.stepover",
                         |ui| {
-                            Measure::Metric.length_field(
-                                ui,
-                                &mut op.passes.stepover,
-                                0.01,
-                                100.0,
-                                "",
+                            ui.add(
+                                Measure::Metric
+                                    .field(&mut op.passes.stepover, Quantity::Length)
+                                    .at_most(100.0),
                             );
                         },
                     );
@@ -579,7 +516,7 @@ mod field_tests {
     fn up_steps_from_the_exact_value() {
         let mut h = Harness::new_ui_state(
             |ui, mm: &mut f64| {
-                Measure::Metric.length_field(ui, mm, 1.0, 5000.0, "");
+                ui.add(Measure::Metric.field(mm, Quantity::Length).step(1.0));
             },
             1219.2,
         );
@@ -628,11 +565,11 @@ mod field_tests {
     fn a_unit_typed_is_taken_where_it_is_of_the_fields_kind() {
         let length = |m: Measure| {
             move |ui: &mut egui::Ui, v: &mut f64| {
-                m.length_field(ui, v, 0.1, 5000.0, "");
+                ui.add(m.field(v, Quantity::Length));
             }
         };
         let feed = |ui: &mut egui::Ui, v: &mut f64| {
-            Measure::Imperial.feed_field(ui, v, 20_000.0);
+            ui.add(Measure::Imperial.field(v, Quantity::Feed));
         };
         let (foot, refused) = typed(length(Measure::Imperial), 1.0, "1ft");
         assert!((foot - 304.8).abs() < 1e-9 && !refused, "{foot}");
@@ -664,7 +601,7 @@ mod field_tests {
                         ..field::show::Input::default()
                     },
                 );
-                Measure::Metric.length_field(ui, mm, 0.1, 100.0, "");
+                ui.add(Measure::Metric.field(mm, Quantity::Length).at_most(100.0));
             },
             12.345,
         );
@@ -683,7 +620,7 @@ mod field_tests {
     fn a_field_is_as_wide_typed_into_as_at_rest() {
         let mut h = Harness::new_ui_state(
             |ui, mm: &mut f64| {
-                Measure::Metric.length_field(ui, mm, 0.01, 100.0, "");
+                ui.add(Measure::Metric.field(mm, Quantity::Length));
             },
             2.0,
         );

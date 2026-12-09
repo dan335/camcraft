@@ -122,7 +122,13 @@ fn typed_into_it_holds_every_place() {
 #[test]
 fn a_length_in_inches_is_given_to_twelve_figures() {
     let mut h = two_fields(6.35_f64, |ui, mm: &mut f64| {
-        Measure::Imperial.length_field(ui, mm, 0.01, 100.0, "");
+        ui.add(
+            Measure::Imperial
+                .field(mm, Quantity::Length)
+                .step(0.01)
+                .at_least(0.0)
+                .at_most(100.0),
+        );
     });
     click(&mut h, 0);
     assert_eq!(says_holds(&h, 0), "0.25");
@@ -239,7 +245,12 @@ fn a_length_unit_where_no_length_is_kept_is_refused() {
 #[test]
 fn a_value_out_of_range_is_refused_with_its_end() {
     let mut h = two_fields(6.0_f64, |ui, mm: &mut f64| {
-        Measure::Metric.length_field(ui, mm, 0.1, 100.0, "");
+        ui.add(
+            Measure::Metric
+                .field(mm, Quantity::Length)
+                .at_least(0.0)
+                .at_most(100.0),
+        );
     });
     type_into(&mut h, "150");
     assert_eq!(h.state().0, 6.0);
@@ -313,7 +324,12 @@ fn a_row_says_why_under_itself() {
         move |ui, mm: &mut f64| {
             crate::ui::widgets::form(ui, "form", |ui| {
                 crate::ui::widgets::row(ui, &crate::help::topics::passes::STEPOVER, |ui| {
-                    Measure::Metric.length_field(ui, mm, 0.1, 100.0, "");
+                    ui.add(
+                        Measure::Metric
+                            .field(mm, Quantity::Length)
+                            .at_least(0.0)
+                            .at_most(100.0),
+                    );
                 });
             });
         },
@@ -518,7 +534,14 @@ fn the_keyboard_stays_as_rows_come_and_go() {
 #[test]
 fn a_field_is_a_spin_button_at_rest_and_typed_into() {
     let mut h = two_fields(6.35_f64, |ui, mm: &mut f64| {
-        Measure::Metric.length_field(ui, mm, 0.01, 100.0, "Ø");
+        ui.add(
+            Measure::Metric
+                .field(mm, Quantity::Length)
+                .step(0.01)
+                .at_least(0.0)
+                .at_most(100.0)
+                .prefix("Ø"),
+        );
     });
     assert_eq!(says_holds(&h, 0), "Ø 6.35 mm");
     click(&mut h, 0);

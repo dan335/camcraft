@@ -93,6 +93,9 @@ pub struct Given {
     differs: Rc<dyn Fn(&str) -> bool>,
     /// Why none of its settings keeps a formula, where none may.
     none: String,
+    /// The type of the thing its form edits, for the tests.
+    #[cfg(test)]
+    of: &'static str,
 }
 
 impl Given {
@@ -114,6 +117,8 @@ impl Given {
             prefix: prefix.to_string(),
             differs,
             none: String::new(),
+            #[cfg(test)]
+            of: "",
         }
     }
 
@@ -131,7 +136,28 @@ impl Given {
             prefix: String::new(),
             differs,
             none: why.to_string(),
+            #[cfg(test)]
+            of: "",
         }
+    }
+
+    /// Where the form's thing is in the thing that keeps its formulas.
+    #[cfg(test)]
+    pub fn prefix(&self) -> &str {
+        &self.prefix
+    }
+
+    /// The type of the thing its form edits.
+    #[cfg(test)]
+    pub fn of(&self) -> &'static str {
+        self.of
+    }
+
+    /// Its form edits a `T`.
+    #[cfg(test)]
+    pub fn editing<T>(mut self) -> Self {
+        self.of = std::any::type_name::<T>();
+        self
     }
 
     /// What a formula of it may read.

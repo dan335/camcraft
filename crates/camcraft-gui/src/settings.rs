@@ -123,6 +123,8 @@ impl Settings {
                     );
                     ui.end_row();
                     d.row(ui, &app::DECIMALS, "decimals", |ui| {
+                        // The app's own setting, not a job's: its range is
+                        // its own, and each field says whose places it holds.
                         ui.add(field::number(&mut self.decimals.mm).range(0..=6).unit("mm"));
                         ui.add(
                             field::number(&mut self.decimals.inch)

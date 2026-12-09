@@ -2,6 +2,8 @@
 //! side of the stock (or of the models' box) from a small top view, a height,
 //! and an offset from there; or a point picked on the part in the view.
 
+use camcraft_core::job::limits::setup as limits;
+use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::{Along, BoxOf, Origin, Setup};
 use eframe::egui;
 
@@ -298,7 +300,7 @@ fn offset(ui: &mut egui::Ui, d: &mut Form<Setup>, m: Measure, origin: &mut Origi
                 {
                     let path = format!("origin.offset.{k}");
                     d.row_as(ui, label, &topics::WORK_ZERO_OFFSET, &path, |ui| {
-                        m.signed_length_field(ui, v, 0.1, 10_000.0, "");
+                        ui.add(m.field(v, Quantity::Length).within(limits::OFFSET));
                     });
                 }
             });

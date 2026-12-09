@@ -1,8 +1,7 @@
 //! An operation's Tool tab: the tool it cuts with and its preset, where the
 //! tool follows the tool library, then the speeds and feeds it cuts at.
 
-use camcraft_core::job::entries::RPM;
-use camcraft_core::job::quantity::Quantity;
+use camcraft_core::job::entries::{self, RPM};
 use camcraft_core::job::{Operation, Preset, Resolved, StrategySpec};
 use camcraft_session::library::follow::{Libraries, Standing};
 use camcraft_session::presets;
@@ -12,8 +11,7 @@ use crate::document::Document;
 use crate::help::topics::feeds;
 use crate::properties::PropAction;
 use crate::tools::drawing::paint_tool;
-use crate::tools::editor::{FASTEST_RPM, chip_load_row, feed_per_rev_row, surface_speed_row};
-use crate::ui::field;
+use crate::tools::editor::{chip_load_row, feed_per_rev_row, surface_speed_row};
 use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
@@ -173,12 +171,7 @@ fn feed_speed(
     let absent = format!("{}, {turning} rev/min", RPM.words().unwrap_or_default());
     d.row(ui, &feeds::SPINDLE, "passes.rpm", |ui| {
         widgets::optional(ui, &mut op.passes.rpm, turning, &absent, |ui, rpm| {
-            ui.add(
-                field::number(rpm)
-                    .range(1..=FASTEST_RPM)
-                    .step(50.0)
-                    .of(Quantity::Speed),
-            );
+            ui.add(m.entry(rpm, &RPM));
         });
     });
     // What the spindle turns at, the operation's own or the tool's.
@@ -191,7 +184,7 @@ fn feed_speed(
     // Drilling feeds its holes at the plunge feed: it has no cutting feed.
     if op.strategy.uses().feed {
         d.row(ui, &feeds::CUTTING_FEED, "passes.feed", |ui| {
-            m.feed_field(ui, &mut op.passes.feed, 50_000.0);
+            ui.add(m.entry(&mut op.passes.feed, &entries::FEED));
         });
         let mut feed = Some(op.passes.feed);
         chip_load_row(ui, (d, "passes.feed"), &mut feed, turning, flutes, m);
@@ -200,7 +193,7 @@ fn feed_speed(
         }
     }
     d.row(ui, &feeds::PLUNGE_FEED, "linking.plunge_feed", |ui| {
-        m.feed_field(ui, &mut op.linking.plunge_feed, 50_000.0);
+        ui.add(m.entry(&mut op.linking.plunge_feed, &entries::PLUNGE_FEED));
     });
     // A drilling's holes are fed down at it: by the revolution, as a drill is
     // charted.
