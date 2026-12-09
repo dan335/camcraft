@@ -109,7 +109,7 @@ fn assert_kept(before: &Job, after: &Job) {
     for (name, w) in &was {
         match (w, &now[name]) {
             (Ok(w), Ok(n)) => assert!(
-                agree(*w, *n) || agree(kept(*w, Some(1), before.unit.millimetres()), *n),
+                agree(*w, *n) || agree(kept(*w, Some(n.power), before.unit.millimetres()), *n),
                 "{name}: {w:?} against {n:?}"
             ),
             (Err(_), Err(_)) => {}
@@ -215,26 +215,72 @@ fn what_reads_no_unit_is_left_as_it_is() {
     );
 }
 
-/// Through a function and both branches of a choice, into every part that
-/// is bare; a quotient of bare things multiplied by the unit whole, which
-/// reads the variable as it is, so it stays a number.
+/// The owner's own formula: a quotient takes the unit in what is divided,
+/// so the variable becomes a length.
 #[test]
-fn through_functions_and_choices() {
+fn the_owners_quotient() {
     let mut job = job_with(
         Mm,
         &[("stock_height", "38")],
-        &[
-            ("passes.stepdown", "Math.max(3; stock_height / 2)"),
-            ("linking.safe_distance", "stock_height > 20 ? 6 : 3"),
-        ],
+        &[("passes.stepdown", "(stock_height - 1.2) / 2")],
     );
     let before = job.clone();
     let change = job.change_unit(Inch);
     assert!(change.made(), "{change:#?}");
     assert_eq!(
         formula(&job, "passes.stepdown"),
-        "Math.max(3mm; (stock_height / 2) * 1mm)"
+        "(stock_height - 1.2mm) / 2"
     );
+    assert_eq!(
+        variable(&job, "stock_height"),
+        Variable::Formula("38mm".into())
+    );
+    assert_kept(&before, &job);
+    assert_eq!(job.setups[0].operations[0].passes.stepdown, Some(18.4));
+    let back = job.change_unit(Mm);
+    assert!(back.made() && back.rewritten.is_empty());
+    assert_kept(&before, &job);
+}
+
+/// Through a function and a quotient into every part that is bare, the
+/// variable read as a length and so made one.
+#[test]
+fn through_functions() {
+    let mut job = job_with(
+        Mm,
+        &[("stock_height", "38")],
+        &[("passes.stepdown", "Math.max(3; stock_height / 2)")],
+    );
+    let before = job.clone();
+    let change = job.change_unit(Inch);
+    assert!(change.made(), "{change:#?}");
+    assert_eq!(
+        formula(&job, "passes.stepdown"),
+        "Math.max(3mm; stock_height / 2)"
+    );
+    assert_eq!(
+        variable(&job, "stock_height"),
+        Variable::Formula("38mm".into())
+    );
+    assert_eq!(change.variables, ["stock_height"]);
+    assert_kept(&before, &job);
+    assert_eq!(job.setups[0].operations[0].passes.stepdown, Some(19.0));
+    let back = job.change_unit(Mm);
+    assert!(back.made() && back.rewritten.is_empty());
+}
+
+/// Into both branches of a choice; the variable compared with a bare
+/// number is read as it is, so it stays a number.
+#[test]
+fn through_a_choice() {
+    let mut job = job_with(
+        Mm,
+        &[("stock_height", "38")],
+        &[("linking.safe_distance", "stock_height > 20 ? 6 : 3")],
+    );
+    let before = job.clone();
+    let change = job.change_unit(Inch);
+    assert!(change.made(), "{change:#?}");
     assert_eq!(
         formula(&job, "linking.safe_distance"),
         "stock_height > 20 ? 6mm : 3mm"
@@ -242,10 +288,7 @@ fn through_functions_and_choices() {
     assert_eq!(variable(&job, "stock_height"), Variable::Number(38.0));
     assert!(change.variables.is_empty());
     assert_kept(&before, &job);
-    assert_eq!(job.setups[0].operations[0].passes.stepdown, Some(19.0));
     assert_eq!(job.setups[0].operations[0].linking.safe_distance, 6.0);
-    let back = job.change_unit(Mm);
-    assert!(back.made() && back.rewritten.is_empty());
 }
 
 /// A feed's bare number is the job's unit a minute: it gets the unit.
@@ -259,7 +302,7 @@ fn a_feed() {
     let before = job.clone();
     assert!(job.change_unit(Inch).made());
     assert_eq!(formula(&job, "passes.feed"), "1500mm");
-    assert_eq!(formula(&job, "linking.plunge_feed"), "(300 * 2) * 1mm");
+    assert_eq!(formula(&job, "linking.plunge_feed"), "300mm * 2");
     assert_kept(&before, &job);
 
     let mut job = job_with(Inch, &[], &[("passes.feed", "60")]);

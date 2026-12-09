@@ -1763,8 +1763,11 @@ millimetres, as it always was
 (`Job::change_unit`). Wherever a bare amount was read in the old unit, the
 old unit is written in: a number without a unit gets it (`stock_height - 6`
 becomes `stock_height - 6mm`), through `+`, `-`, a minus sign, `Math.min`,
-`Math.max`, `Math.abs` and both branches of `? :`; anything else bare there,
-a product, a quotient, a rounding, a value a setting gives, is multiplied by
+`Math.max`, `Math.abs` and both branches of `? :`; through a quotient into
+what is divided (`(stock_height - 1.2) / 2` becomes `(stock_height - 1.2mm) /
+2`), and through a product into the side that is not numbers alone where the
+other is (`stock_height * 0.5`); anything else bare there, a product of two
+sides that read names, a rounding, a value a setting gives, is multiplied by
 it (`(a * b) * 1mm`); and a length rounded to a whole number of the job's
 unit is rounded to a whole number of the old one (`Math.floor(tool_diameter
 / 1mm) * 1mm`). A variable given as a number becomes a length (`38` becomes
