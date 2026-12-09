@@ -442,7 +442,7 @@ operations.
 | Picking in the view                      | done        | |
 | Generating by itself                     | done        | As editing settles, keeping what still stands ([0013](docs/decisions/0013-generating-by-itself.md), [0017](docs/decisions/0017-what-a-run-keeps.md)), told by stage keys the session writes and stamps on each run, compared with the job as it is now, and planned by one session store the command line shares; a change to only what is read off a run (material, the machine's motion or spindle, the post) reads its last run again alone ([0086](docs/decisions/0086-a-run-is-kept-by-what-each-stage-is-made-from.md)). Not yet: a feed change keeping the passes (stage 5). |
 | View cube                                | done        | |
-| Millimetres or inches                    | done        | |
+| Millimetres or inches                    | done        | Each job is shown and read in its own unit, chosen on its Job panel; changing it writes the old unit into its formulas so nothing moves. New jobs and the libraries take Settings' *Units for new jobs*. |
 | Themes                                   | partial     | Omarchy's, bundled or your own ([0018](docs/decisions/0018-themes.md)). |
 
 ## Project

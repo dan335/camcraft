@@ -208,8 +208,11 @@ impl App {
         app
     }
 
+    /// How the job showing shows lengths: in its own unit. With none open,
+    /// the unit new jobs start in.
     fn measure(&self) -> Measure {
-        self.settings.measure
+        self.doc()
+            .map_or(self.settings.measure, |d| Measure::of(d.job.unit))
     }
 
     fn doc(&self) -> Option<&Document> {
@@ -229,7 +232,7 @@ impl App {
     /// A new, empty job in its own tab.
     pub fn new_job(&mut self) {
         self.docs
-            .push(Document::untitled(next_key(), self.measure().length_unit()));
+            .push(Document::untitled(next_key(), self.settings.measure.length_unit()));
         self.active = self.docs.len() - 1;
     }
 
@@ -1199,12 +1202,13 @@ impl App {
             return;
         };
         let (id, setup, op) = picker.target.clone();
-        let m = self.settings.measure;
         let library = self.tools.library();
         let Some(doc) = self.docs.iter_mut().find(|d| d.id == id) else {
             self.picker = None;
             return;
         };
+        // Over the job, its tools in the job's unit.
+        let m = Measure::of(doc.job.unit);
         let (picked, preset) = match picker.show(ctx, &doc.job, library, m) {
             Outcome::Open => return,
             Outcome::Cancelled => {
@@ -1429,7 +1433,9 @@ impl eframe::App for App {
         self.swap_camera();
         let m = self.measure();
         self.picking.refresh(self.docs.get(self.active), m);
-        self.tools.measure = m;
+        crate::ui::field::show::set_input(&ctx, self.settings.input());
+        // The libraries belong to no job: they show the unit new jobs start in.
+        self.tools.measure = self.settings.measure;
         // What the library works presets out for: read only while it is open,
         // the only time it is used.
         if self.tools.open {
@@ -1439,7 +1445,7 @@ impl eframe::App for App {
                 .map(crate::document::Document::work_for)
                 .unwrap_or_default();
         }
-        self.machines.measure = m;
+        self.machines.measure = self.settings.measure;
         self.tools.show(&ctx);
         self.machines.show(&ctx);
         if std::mem::take(&mut self.tools.import_requested) {

@@ -1,6 +1,7 @@
 //! An operation's Tool tab: the tool it cuts with and its preset, where the
 //! tool follows the tool library, then the speeds and feeds it cuts at.
 
+use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::entries::RPM;
 use camcraft_core::job::{Operation, Preset, Resolved, StrategySpec};
 use camcraft_session::library::follow::{Libraries, Standing};
@@ -176,7 +177,7 @@ fn feed_speed(
                 field::number(rpm)
                     .range(1..=FASTEST_RPM)
                     .step(50.0)
-                    .unit("rev/min"),
+                    .of(Quantity::Speed),
             );
         });
     });

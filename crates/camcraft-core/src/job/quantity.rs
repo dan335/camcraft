@@ -30,8 +30,21 @@ pub enum Quantity {
     Speed,
     /// A time, in seconds.
     Time,
-    /// A number by which another is taken: a scale, a percentage.
+    /// A number by which another is taken: a model's scale.
     Ratio,
+    /// A share of a whole, in percent.
+    Percent,
+    /// How fast the edge of a tool goes through the material, in metres a
+    /// minute: a tool's and a library's, never a formula's.
+    SurfaceSpeed,
+    /// How fast a machine gathers speed, in mm/s²: a machine's.
+    Acceleration,
+    /// How heavy a material is for its size, in kg/m³: a material's.
+    Density,
+    /// A spindle's power, in kW: a machine's.
+    Power,
+    /// How thick a chip each tooth takes, in millimetres: a tool's.
+    ChipLoad,
 }
 
 impl Quantity {

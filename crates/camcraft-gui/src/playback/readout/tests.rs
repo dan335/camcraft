@@ -105,7 +105,7 @@ fn a_cut_says_what_the_tool_does() {
     else {
         panic!("{:?}", f.chip);
     };
-    assert_eq!(text, "0.071 mm, under 0.150 to 0.199");
+    assert_eq!(text, "0.071 mm, under 0.15 to 0.199");
     assert_eq!(*state, Some(State::Below));
     assert!((shares[0] - 0.9).abs() < 1e-6 && (shares[1] - 0.1).abs() < 1e-6);
     assert_eq!(f.cut.as_deref(), Some("9.8 mm deep, 19% of the bit wide"));
@@ -116,7 +116,7 @@ fn a_cut_says_what_the_tool_does() {
     assert_eq!(f.operation, "rough");
     assert_eq!(f.tool, None);
     assert_eq!(f.step, "2 of 3");
-    assert_eq!(f.position, "X0.50 Y0.00 Z0.00 mm");
+    assert_eq!(f.position, "X0.5 Y0 Z0 mm");
     assert_eq!(f.material, "hardwood, as the stock does not say");
     let mut named = scene_without_machine();
     named.ops[0].tool = Some("rough-3/8-flat".into());
@@ -156,7 +156,7 @@ fn a_cut_says_what_the_tool_does() {
         panic!("{:?}", f.chip);
     };
     // 9.8 mm deep is past a diameter, and the most a little less.
-    assert_eq!(text, "0.00280 in, under 0.00591 to 0.00782");
+    assert_eq!(text, "0.0028 in, under 0.00591 to 0.00782");
 }
 
 /// The findings shown are the move under way's, and where the playhead
@@ -207,7 +207,7 @@ fn a_chip_says_where_most_of_its_time_falls() {
     let ChipFigure::Chip { text, .. } = &f.chip else {
         panic!("{:?}", f.chip);
     };
-    assert_eq!(text, "up to 0.170 mm, mostly under 0.150 to 0.199");
+    assert_eq!(text, "up to 0.17 mm, mostly under 0.15 to 0.199");
     assert_eq!(f.cut.as_deref(), Some("9.8 mm deep, full width"));
 }
 
@@ -231,7 +231,7 @@ fn a_chip_near_the_window_is_told_from_its_end() {
     let ChipFigure::Chip { text, .. } = &f.chip else {
         panic!("{:?}", f.chip);
     };
-    assert_eq!(text, "0.1240 mm, under 0.1245 to 0.1745");
+    assert_eq!(text, "0.124 mm, under 0.1245 to 0.1745");
 }
 
 /// In air: the cutting figures are blank, and the chip says in air; a

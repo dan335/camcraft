@@ -1,4 +1,153 @@
-//! A field's value as text: shown at rest, and given to edit.
+//! A field's value as text: shown at rest, and given to edit; and the one
+//! way each quantity is shown ([`way`]), in millimetres or inches.
+
+use camcraft_core::job::LengthUnit;
+use camcraft_core::job::quantity::Quantity;
+use eframe::egui;
+
+use super::read::Kind;
+
+/// What Settings say of how numbers are shown and changed, for every field
+/// to read ([`input`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Input {
+    /// The most places a length shows in millimetres.
+    pub mm_decimals: usize,
+    /// The most places a length shows in inches.
+    pub inch_decimals: usize,
+    /// Whether a number field is changed by dragging it.
+    pub drag: bool,
+}
+
+impl Default for Input {
+    fn default() -> Self {
+        Self {
+            mm_decimals: 3,
+            inch_decimals: 4,
+            drag: true,
+        }
+    }
+}
+
+fn input_id() -> egui::Id {
+    egui::Id::new("field: input")
+}
+
+/// Every field shows and changes numbers as `input` says, from now on.
+pub fn set_input(ctx: &egui::Context, input: Input) {
+    ctx.data_mut(|d| d.insert_temp(input_id(), input));
+}
+
+/// How fields show and change numbers ([`set_input`]).
+pub fn input(ctx: &egui::Context) -> Input {
+    ctx.data(|d| d.get_temp(input_id())).unwrap_or_default()
+}
+
+/// How a quantity is shown in one system of units.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Way {
+    /// The unit's symbol after the number.
+    pub unit: &'static str,
+    /// How much of what is kept one shown is: 25.4 for a length kept in
+    /// millimetres and shown in inches.
+    pub per: f64,
+    /// What Up and Down, and each few points of a drag, add, in what is
+    /// kept: a field may ask for finer.
+    pub step: f64,
+    /// The most places shown at rest; zeros after the last that counts are
+    /// left off.
+    pub decimals: usize,
+    /// The unit that may be typed after a number in its field, as `2in` in
+    /// a length's, converted to what is kept.
+    pub typed: Option<Kind>,
+}
+
+/// Millimetres in an inch.
+const INCH: f64 = 25.4;
+
+/// Kilograms a cubic metre in a pound a cubic foot.
+const LB_PER_FT3: f64 = 16.018_463_373_960_14;
+
+/// Metres a minute in a foot a minute.
+const FT_PER_MIN: f64 = 0.3048;
+
+/// `imperial` where lengths are in inches, else `metric`.
+fn pick<T>(inches: bool, metric: T, imperial: T) -> T {
+    if inches { imperial } else { metric }
+}
+
+/// The one way `q` is shown where lengths are in `unit`, places as `input`
+/// says for a length. Kept, each is in what the job file holds: lengths and
+/// chip loads in mm, feeds in mm/min, surface speeds in m/min, accelerations
+/// in mm/s², densities in kg/m³, power in kW.
+///
+/// A power stays in kilowatts in inches too: a spindle is sold and labelled
+/// in kilowatts whatever unit the shop measures in, and a router's
+/// horsepower on its box is a peak no spindle holds, so a field in
+/// horsepower would invite the wrong number. A density has its imperial
+/// form, pounds a cubic foot, which is how a timber's weight is given where
+/// inches are.
+pub fn way(q: Quantity, unit: LengthUnit, input: Input) -> Way {
+    let inches = unit == LengthUnit::Inch;
+    let way = |unit, per, step, decimals, typed| Way {
+        unit,
+        per,
+        step,
+        decimals,
+        typed,
+    };
+    match q {
+        Quantity::Length => way(
+            pick(inches, "mm", "in"),
+            pick(inches, 1.0, INCH),
+            pick(inches, 0.1, 0.01 * INCH),
+            pick(inches, input.mm_decimals, input.inch_decimals),
+            Some(Kind::Length),
+        ),
+        Quantity::ChipLoad => way(
+            pick(inches, "mm", "in"),
+            pick(inches, 1.0, INCH),
+            pick(inches, 0.001, 0.0001 * INCH),
+            pick(inches, 4, 5),
+            Some(Kind::Length),
+        ),
+        Quantity::Feed => way(
+            pick(inches, "mm/min", "in/min"),
+            pick(inches, 1.0, INCH),
+            pick(inches, 10.0, INCH),
+            pick(inches, 1, 2),
+            Some(Kind::Feed),
+        ),
+        Quantity::Acceleration => way(
+            pick(inches, "mm/s²", "in/s²"),
+            pick(inches, 1.0, INCH),
+            pick(inches, 10.0, INCH),
+            pick(inches, 1, 2),
+            None,
+        ),
+        Quantity::SurfaceSpeed => way(
+            pick(inches, "m/min", "ft/min"),
+            pick(inches, 1.0, FT_PER_MIN),
+            pick(inches, 10.0, 10.0 * FT_PER_MIN),
+            pick(inches, 1, 0),
+            None,
+        ),
+        Quantity::Density => way(
+            pick(inches, "kg/m³", "lb/ft³"),
+            pick(inches, 1.0, LB_PER_FT3),
+            pick(inches, 10.0, LB_PER_FT3),
+            pick(inches, 0, 1),
+            None,
+        ),
+        Quantity::Power => way("kW", 1.0, 0.1, 2, None),
+        Quantity::Angle => way("°", 1.0, 1.0, 2, Some(Kind::Angle)),
+        Quantity::Speed => way("rev/min", 1.0, 50.0, 0, None),
+        Quantity::Time => way("s", 1.0, 0.1, 2, None),
+        Quantity::Percent => way("%", 1.0, 1.0, 1, Some(Kind::Percent)),
+        Quantity::Ratio => way("×", 1.0, 0.01, 4, None),
+        Quantity::Count => way("", 1.0, 1.0, 0, None),
+    }
+}
 
 /// `shown` at rest: to `decimals` places at most, the zeros after the last
 /// that counts left off, and no minus on a nought.
@@ -72,5 +221,28 @@ mod tests {
         assert_eq!(to_edit(0.1 + 0.2, true), "0.3");
         assert_eq!(to_edit(1219.2, true), "1219.2");
         assert_eq!(to_edit(-3.0, false), "-3");
+    }
+
+    /// Each quantity has one way in each system, places from Settings for a
+    /// length, and its imperial unit where it has one.
+    #[test]
+    fn each_quantity_has_one_way_in_each_system() {
+        let input = Input::default();
+        let mm = |q| way(q, LengthUnit::Mm, input);
+        let inch = |q| way(q, LengthUnit::Inch, input);
+        assert_eq!((mm(Quantity::Length).unit, mm(Quantity::Length).decimals), ("mm", 3));
+        assert_eq!((inch(Quantity::Length).unit, inch(Quantity::Length).decimals), ("in", 4));
+        assert_eq!(inch(Quantity::Feed).unit, "in/min");
+        assert_eq!(inch(Quantity::SurfaceSpeed).unit, "ft/min");
+        assert_eq!(inch(Quantity::Density).unit, "lb/ft³");
+        assert_eq!(inch(Quantity::Power).unit, "kW", "a spindle's power stays in kW");
+        assert_eq!(inch(Quantity::Angle), mm(Quantity::Angle));
+        // An inch is 25.4 mm, a foot a minute 0.3048 m a minute, a pound a
+        // cubic foot 16.018 kg/m³.
+        assert!((inch(Quantity::Length).per - 25.4).abs() < 1e-12);
+        assert!((inch(Quantity::SurfaceSpeed).per - 0.3048).abs() < 1e-12);
+        assert!((inch(Quantity::Density).per - 16.018_463).abs() < 1e-6);
+        // Inches trimmed as millimetres are: no padding to four places.
+        assert_eq!(at_rest(0.25, inch(Quantity::Length).decimals), "0.25");
     }
 }

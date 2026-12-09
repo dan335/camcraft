@@ -182,21 +182,25 @@ fn deleting_a_variable_that_is_read_asks_first() {
     assert!(!doc.job.variables.contains_key("target_height"));
 }
 
-/// The job's unit is a step of its own, and the log says how many bare
-/// numbers now mean it.
+/// The job's unit changed is a step to undo, every formula comes to what it
+/// did, and the log says how many now carry their unit, with one.
 #[test]
-fn the_unit_is_an_edit_that_says_what_it_changes() {
+fn the_unit_is_an_edit_that_keeps_what_formulas_come_to() {
     let (mut doc, _) = owners_job(LengthUnit::Mm);
     assert!((height(&doc) - 1.5).abs() < 1e-9, "1.5 mm");
-    doc.job.unit = LengthUnit::Inch;
-    doc.say_unit_changed();
+    doc.change_unit(LengthUnit::Inch).unwrap();
     doc.checkpoint();
-    assert!((height(&doc) - 38.1).abs() < 1e-9, "1.5 in");
-    assert_eq!(doc.undo_name().as_deref(), Some("unit"));
+    assert_eq!(doc.job.unit, LengthUnit::Inch);
+    assert!((height(&doc) - 1.5).abs() < 1e-9, "still 1.5 mm");
+    assert!(doc.undo_name().is_some());
     let said = &doc.log.last().unwrap().1;
-    assert!(said.contains("now mean inches"), "{said}");
+    assert!(
+        said.contains("now inches") && said.contains("carry their unit") && said.contains("1.2mm"),
+        "{said}"
+    );
     doc.undo();
     doc.checkpoint();
+    assert_eq!(doc.job.unit, LengthUnit::Mm);
     assert!((height(&doc) - 1.5).abs() < 1e-9);
 }
 

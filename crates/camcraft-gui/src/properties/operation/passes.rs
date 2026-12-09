@@ -3,6 +3,7 @@
 
 use std::ops::RangeInclusive;
 
+use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::entries;
 use camcraft_core::job::{
     Compensation, ContourOrder, CutDirection, Depths, FINISHING_PASSES, FaceDirection,
@@ -614,8 +615,7 @@ fn drill_rows(
                 field::number(d)
                     .step(0.05)
                     .range(0.0..=60.0)
-                    .decimals(2)
-                    .unit("s"),
+                    .of(Quantity::Time),
             );
             ui.label(widgets::hint_text("at the bottom"));
         });
@@ -678,8 +678,7 @@ fn helix(
                 field::number(ramp_angle)
                     .step(0.1)
                     .range(0.1..=89.0)
-                    .decimals(2)
-                    .unit("°"),
+                    .of(Quantity::Angle),
             );
         });
     });
@@ -1110,8 +1109,7 @@ fn degrees(value: &mut f64, range: RangeInclusive<f64>) -> field::Number<'_> {
     field::number(value)
         .step(1.0)
         .range(range)
-        .decimals(2)
-        .unit("°")
+        .of(Quantity::Angle)
 }
 
 /// Whether a level is added on each flat face and peak.

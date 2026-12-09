@@ -150,7 +150,7 @@ fn a_round_rim_offers_its_centre() {
     assert!(
         describe_circle(&model.body, point.index, Measure::Metric)
             .unwrap()
-            .contains("Ø8.00")
+            .contains("Ø8")
     );
     // The same place, picking edges, is the rim.
     let Some(Target::Edge { edge, .. }) = pick_at(&scene, rim, Accept::Edges) else {

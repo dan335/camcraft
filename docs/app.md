@@ -19,9 +19,13 @@ step (*Undo stepover of rough*), and undoing selects where it was, the tab of
 the setting showing. Every number field takes arithmetic as well as a number:
 `11+15/16`, `(3/8)/2`, or a whole number and a fraction as said, `11 15/16`,
 is worked out when Enter is pressed or the field is left, and the field shows
-what it comes to. A field for a length also takes a unit after a number
-(`2in`, `50mm`, `1in + 5mm`) and shows the length in its own unit; a field
-for anything else does not take one. What is typed is taken on Enter, which
+what it comes to. A number may be typed with its unit, converted to the
+field's: any length unit in a length's field (`2in`, `50mm`, `1ft`, `2cm`,
+`1in + 5mm`), `mm/min` or `in/min` in a feed's, `°` or `deg` in an angle's,
+`%` in a percentage's; a unit of another kind is refused with why. A plain
+number may have a decimal comma, `0,5`. A length shows at most Settings'
+places, three in millimetres and four in inches unless changed, the zeros
+after the last that counts left off. What is typed is taken on Enter, which
 keeps the keyboard in the field, or on Tab, Shift+Tab or clicking away;
 Escape puts back what the field had, and a field left as it was changes
 nothing. Text that is no number, or a number outside what the setting takes,
@@ -202,9 +206,8 @@ finds its layout at once.
 ## Properties
 
 The properties panel only edits; what the tree and its menus do is not repeated in
-it. With nothing selected it is the job's: its file, its tolerance, its unit
-(what a number without a unit means in a formula, millimetres or inches) and
-the tools in it. In a job whose stock is a metal the tolerance's hint says its
+it. With nothing selected it is the job's: at its top the job's unit,
+millimetres or inches, then its file, its tolerance and the tools in it. In a job whose stock is a metal the tolerance's hint says its
 default, 0.01 mm, is the metal's: a stock made a metal before the job has an
 operation takes it, unless the tolerance is finer, and the panel says so.
 
@@ -595,7 +598,7 @@ formula, `stock_height` 1.5, `depth` `(stock_height - 1.2) / 2`, that any
 number field of the job can read. Selecting the Variables root, or one
 variable, shows them all as a table to edit in place: each one's name, its
 number or formula in all the room the panel has beside it, × to delete it,
-and under the formula what it comes to (a length in the units the app shows, a
+and under the formula what it comes to (a length in the job's unit, a
 plain number plainly). The one selected is lit; clicking
 into a row selects it. A name is taken on Enter or when its field is left,
 and one that cannot be used is refused with why: renamed, every formula
@@ -607,11 +610,19 @@ Deleting a variable that formulas read asks first, listing each (*stock
 'block', margin.2*); they then cannot be worked out, and keep the numbers
 they last came to. Each of these is one step to undo, named for the variable.
 
-The job's unit, on the job's panel, is what a number without a unit means in
-a formula: `stock_height - 1.2` is in inches in a job in inches, whatever the
-app shows. A new job starts with the unit the app shows; a job opened keeps
-its own. Changing it is an edit like any other, and the log says how many
-numbers without a unit in the formulas and variables now mean the new unit.
+The job's unit is the unit the job is shown and read in: its panels' fields,
+the view's readouts, playback, Analyze, and a number without a unit in a
+formula. It is chosen at the top of the Job panel, millimetres or inches,
+and shown at the end of the line of job tabs, which goes to it when clicked.
+The file and the programs stay in millimetres, so the choice changes nothing
+in the job: changed, the old unit is written into each formula and variable
+that read a number in it (`stock_height - 6` becomes `stock_height - 6mm`,
+the variable `6` becomes `6mm`), every formula is worked out before and
+after, and the log says how many now carry their unit, with one. Where any
+would come to something else, the unit is not changed, and a line under the
+choice names each such formula and what it would come to. A new job starts
+in Settings' *Units for new jobs*; a job opened keeps its own. Changing it is
+one step to undo.
 
 ## Formulas in fields
 
@@ -620,18 +631,17 @@ keep a formula. Typed into the field, what reads a name, a variable or a value
 of the tool's or the operation's (`stock_height - 6mm`,
 `tool_diameter * 0.4`), is kept as that setting's formula, and the field
 follows it; plain arithmetic (`11+15/16`) is worked out to a number, as it
-always was, in the unit the field shows. A row of one number has *ƒx* beside
+always was, in the job's unit. A row of one number has *ƒx* beside
 it too, to start one at its value. A formula kept is beside its field where
 it reads whole there, and otherwise, as in a row of several numbers (a
 position's X, Y and Z), on a line of its own under the row, named for its
 setting and as wide as the panel has room for; the field shows what it comes
 to in the
-units the app shows. One that cannot be worked out is red, with why on
+job's unit. One that cannot be worked out is red, with why on
 hovering, and the thing it belongs to is red in the tree; a setup that
 starts from it says why it cannot be generated. Hovering a formula lists what
 it may read, the job's variables first with what each comes to, and which
-unit a number without one is in: the job's, which may not be the one the app
-shows. A number typed over a formula ends it, keeping the number; × does the
+unit a number without one is in: the job's. A number typed over a formula ends it, keeping the number; × does the
 same. A part of a sheet and a surface group are places in a list, which move
 as one before them goes: their numbers keep no formulas.
 

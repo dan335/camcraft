@@ -8,6 +8,7 @@
 //!
 //! [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
 
+use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::{FixtureDef, FixturePlace, FixtureShape};
 use eframe::egui;
 
@@ -283,8 +284,7 @@ fn card(
                                 field::number(angle)
                                     .step(1.0)
                                     .range(-360.0..=360.0)
-                                    .decimals(2)
-                                    .unit("°"),
+                                    .of(Quantity::Angle),
                             );
                         });
                         Some((x, y, top))

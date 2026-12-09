@@ -350,7 +350,13 @@ fn measures(q: Quantity) -> &'static str {
         Quantity::Count => "a count",
         Quantity::Speed => "a speed, rev/min",
         Quantity::Time => "a time, seconds",
-        Quantity::Ratio => "a percentage",
+        Quantity::Percent => "a percentage",
+        Quantity::Ratio => "a ratio",
+        Quantity::SurfaceSpeed => "a surface speed, m/min",
+        Quantity::Acceleration => "an acceleration, mm/s²",
+        Quantity::Density => "a density, kg/m³",
+        Quantity::Power => "a power, kW",
+        Quantity::ChipLoad => "a chip load, mm",
     }
 }
 

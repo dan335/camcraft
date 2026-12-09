@@ -1,6 +1,7 @@
 //! An operation's Linking tab: how it moves between cuts, and into and out of
 //! them.
 
+use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::entries;
 use camcraft_core::job::{
     Entry, LeadSizes, Leads, Operation, Own, Reach, Resolved, Retraction, SLOT_RAMP_STEPDOWN,
@@ -143,8 +144,7 @@ fn adaptive_stay_down(
             field::number(stay_down_level)
                 .range(0.0..=100.0)
                 .step(10.0)
-                .decimals(1)
-                .unit("%"),
+                .of(Quantity::Percent),
         );
         // What the ends mean, beside the number.
         let end = match *stay_down_level {
@@ -235,8 +235,7 @@ fn ramp(
             field::number(&mut op.linking.ramp_angle)
                 .step(0.1)
                 .range(0.1..=45.0)
-                .decimals(2)
-                .unit("°"),
+                .of(Quantity::Angle),
         );
     });
     let start = r.feeds.ramp;
@@ -449,8 +448,7 @@ fn leads(
                     field::number(&mut l.sweep)
                         .step(1.0)
                         .range(1.0..=180.0)
-                        .decimals(2)
-                        .unit("°"),
+                        .of(Quantity::Angle),
                 );
             });
         });

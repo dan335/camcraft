@@ -4,7 +4,6 @@
 //!
 //! [decision 0078]: ../../../../docs/decisions/0078-variables-and-the-jobs-unit.md
 
-use camcraft_core::job::expr::Expr;
 use camcraft_core::job::{ExpressionOf, LengthUnit, Variable, variable_name_fault};
 
 use super::{Document, Level, Selection};
@@ -81,14 +80,7 @@ impl Document {
         self.job
             .readers_of(name)
             .into_iter()
-            .map(|(of, setting)| {
-                let whose = self.whose(&of);
-                if setting.is_empty() {
-                    whose
-                } else {
-                    format!("{whose}, {setting}")
-                }
-            })
+            .map(|(of, setting)| self.named(&of, &setting))
             .collect()
     }
 
@@ -148,35 +140,82 @@ impl Document {
         })
     }
 
-    /// Say in the log how many of the job's formulas have a bare number,
-    /// which now means the job's unit: after the unit is changed.
-    pub fn say_unit_changed(&mut self) {
-        let bare = self
-            .job
-            .formulas()
+    /// Change the job's unit to `to`, every formula coming to what it did
+    /// ([`camcraft_core::job::Job::change_unit`]), and say in the log what was
+    /// written again: how many formulas and variables now carry their unit,
+    /// with one of them. Where a formula would not come to the same, nothing
+    /// changes, and the reasons, one a line, are the error.
+    pub fn change_unit(&mut self, to: LengthUnit) -> Result<(), String> {
+        let change = self.job.change_unit(to);
+        if !change.made() {
+            let lines: Vec<String> = change
+                .unkept
+                .iter()
+                .map(|u| {
+                    let would = match &u.would_be {
+                        Ok(a) => format!("would come to {a}"),
+                        Err(why) => format!("could not be worked out ({why})"),
+                    };
+                    format!(
+                        "{}: `{}` written `{}` came to {} and {would}",
+                        self.named(&u.of, &u.setting),
+                        u.before,
+                        u.after,
+                        u.was
+                    )
+                })
+                .collect();
+            return Err(lines.join("\n"));
+        }
+        // A formula's, where one was written, as the example.
+        let Some(first) = change
+            .rewritten
             .iter()
-            .filter(|(_, _, text)| Expr::parse(text).is_ok_and(|e| e.has_bare_numbers()))
+            .find(|r| !matches!(r.of, ExpressionOf::Variable(_)))
+            .or(change.rewritten.first())
+        else {
+            return Ok(());
+        };
+        let variables = change
+            .rewritten
+            .iter()
+            .filter(|r| matches!(r.of, ExpressionOf::Variable(_)))
             .count();
-        let unit = match self.job.unit {
+        let formulas = change.rewritten.len() - variables;
+        let count = |n: usize, what: &str| match n {
+            0 => None,
+            1 => Some(format!("1 {what}")),
+            n => Some(format!("{n} {what}s")),
+        };
+        let counted: Vec<String> = [count(formulas, "formula"), count(variables, "variable")]
+            .into_iter()
+            .flatten()
+            .collect();
+        let unit = match to {
             LengthUnit::Mm => "millimetres",
             LengthUnit::Inch => "inches",
         };
-        let variables = self
-            .job
-            .variables
-            .values()
-            .filter(|v| matches!(v, Variable::Number(_)))
-            .count();
-        let n = bare + variables;
-        if n > 0 {
-            let s = if n == 1 { "" } else { "s" };
-            self.note(
-                Level::Info,
-                format!(
-                    "the job's unit is now {unit}: {n} number{s} without a unit in its \
-                     formulas and variables now mean {unit}"
-                ),
-            );
+        self.note(
+            Level::Info,
+            format!(
+                "the job's unit is now {unit}: {} now carry their unit, so each comes to \
+                 what it did (`{}` is now `{}`)",
+                counted.join(" and "),
+                first.before,
+                first.after
+            ),
+        );
+        Ok(())
+    }
+
+    /// A formula's owner and setting, as a person names them: a variable by
+    /// its name alone.
+    fn named(&self, of: &ExpressionOf, setting: &str) -> String {
+        let whose = self.whose(of);
+        if setting.is_empty() {
+            whose
+        } else {
+            format!("{whose}, {setting}")
         }
     }
 }

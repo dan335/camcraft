@@ -6,10 +6,12 @@
 //! with no names to give: the arithmetic alone, and the field shows what it
 //! comes to.
 //!
-//! A number may be followed by a length unit (`2in`, `50mm`). Then what is
-//! typed is a length, in millimetres whatever the field shows: a field for a
-//! length shows it in its own unit, and a field for anything else (a speed, an
-//! angle, a count) refuses it.
+//! A number may be followed by its unit ([`Kind`]): a length's (`2in`,
+//! `50mm`, `1ft`, also `cm` and `m`), a feed's (`40 in/min`, `1000 mm/min`),
+//! an angle's (`45°`, `45 deg`) or a percentage's (`40%`). A field takes the
+//! unit of its own kind, converted to what it shows, and refuses any other
+//! with why. A plain number may have a decimal comma, `0,5`; arithmetic may
+//! not, the comma there parting a function's arguments.
 //!
 //! What reads a name (`stock_height - 6mm`, `tool_diameter * 0.4`) is a
 //! formula, not arithmetic: the field hands it to the row it is drawn in
@@ -17,6 +19,67 @@
 //! setting may have one ([`crate::ui::defaults::Defaults`]).
 
 use camcraft_core::job::expr::Expr;
+
+/// The kind of unit typed after a number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// A length's: `mm`, `cm`, `m`, `in`, `ft`.
+    Length,
+    /// A feed's: `mm/min`, `in/min`.
+    Feed,
+    /// An angle's: `°`, `deg`.
+    Angle,
+    /// A percentage's: `%`.
+    Percent,
+}
+
+impl Kind {
+    /// Why its unit is refused in a field of another kind.
+    pub fn not_here(self) -> &'static str {
+        match self {
+            Self::Length => "a length unit is not taken here",
+            Self::Feed => "a feed's unit is not taken here",
+            Self::Angle => "an angle's unit is not taken here",
+            Self::Percent => "a percentage is not taken here",
+        }
+    }
+}
+
+/// A unit written after a number, and what one of it is in what its kind
+/// keeps: millimetres, mm/min, degrees, percent.
+const SUFFIXES: &[(&str, Kind, f64)] = &[
+    ("mm/min", Kind::Feed, 1.0),
+    ("in/min", Kind::Feed, 25.4),
+    ("°", Kind::Angle, 1.0),
+    ("deg", Kind::Angle, 1.0),
+    ("%", Kind::Percent, 1.0),
+];
+
+/// `text` without a feed's, an angle's or a percentage's unit at its end,
+/// and that unit: what a length unit is, the arithmetic reads itself.
+fn suffixed(text: &str) -> Option<(&str, Kind, f64)> {
+    let trimmed = text.trim_end();
+    SUFFIXES.iter().find_map(|(suffix, kind, per)| {
+        let at = trimmed.len().checked_sub(suffix.len())?;
+        let (number, unit) = (trimmed.get(..at)?, trimmed.get(at..)?);
+        (unit.eq_ignore_ascii_case(suffix) && !number.trim().is_empty())
+            .then_some((number, *kind, *per))
+    })
+}
+
+/// `text` with a decimal comma read as a point, where it is a plain number
+/// with one, a length unit after it or not: `0,5`, `-12,25`, `2,5mm`.
+fn decimal_comma(text: &str) -> Option<String> {
+    let t = text.trim();
+    let (whole, rest) = t.split_once(',')?;
+    let digits_from = usize::from(whole.starts_with('-'));
+    let whole_ok = whole.len() > digits_from
+        && whole.bytes().skip(digits_from).all(|b| b.is_ascii_digit());
+    let places = rest.bytes().take_while(u8::is_ascii_digit).count();
+    let unit = rest.get(places..)?.trim();
+    let unit_ok = unit.is_empty() || unit.bytes().all(|b| b.is_ascii_alphabetic());
+    (whole_ok && places > 0 && unit_ok).then(|| format!("{whole}.{}", &rest[..places]) + unit)
+}
 
 /// What was typed, worked out.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -32,6 +95,7 @@ pub enum Typed {
 pub fn worked_out(text: &str) -> Option<Typed> {
     // The minus sign a field may show is not the one a keyboard types.
     let text = text.replace('\u{2212}', "-");
+    let text = decimal_comma(&text).unwrap_or(text);
     // A number as it has always been typed, `1e3` among them.
     if let Ok(v) = text.trim().parse::<f64>() {
         return v.is_finite().then_some(Typed::Plain(v));
@@ -74,6 +138,9 @@ pub enum Read {
     /// A length in millimetres, a unit written: only a length's field
     /// takes one.
     Millimetres(f64),
+    /// A number with its unit, of a kind not a length's: in mm/min, degrees
+    /// or percent. Only a field of that kind takes one.
+    Unit(Kind, f64),
     /// A formula: it reads a name.
     Formula(String),
     /// Nothing the field can take, and why.
@@ -82,6 +149,13 @@ pub enum Read {
 
 /// What `text` is, typed into a field.
 pub fn read(text: &str) -> Read {
+    if let Some((number, kind, per)) = suffixed(text) {
+        return match worked_out(number) {
+            Some(Typed::Plain(v)) => Read::Unit(kind, v * per),
+            Some(Typed::Millimetres(_)) => Read::Refused("two units are one too many"),
+            None => Read::Refused("not a number"),
+        };
+    }
     match worked_out(text) {
         Some(Typed::Plain(v)) => Read::Shown(v),
         Some(Typed::Millimetres(mm)) => Read::Millimetres(mm),
@@ -175,5 +249,33 @@ mod tests {
         );
         assert_eq!(read("abc+"), Read::Refused("not a number"));
         assert_eq!(read("  "), Read::Refused("a number is wanted"));
+    }
+
+    /// Each kind's unit is read, converted to what its kind keeps; any
+    /// length unit is millimetres.
+    #[test]
+    fn a_unit_of_each_kind_is_read() {
+        assert_eq!(read("1000 mm/min"), Read::Unit(Kind::Feed, 1000.0));
+        assert_eq!(read("40in/min"), Read::Unit(Kind::Feed, 1016.0));
+        assert_eq!(read("45°"), Read::Unit(Kind::Angle, 45.0));
+        assert_eq!(read("45 deg"), Read::Unit(Kind::Angle, 45.0));
+        assert_eq!(read("90/2 DEG"), Read::Unit(Kind::Angle, 45.0));
+        assert_eq!(read("40%"), Read::Unit(Kind::Percent, 40.0));
+        assert_eq!(read("2cm"), Read::Millimetres(20.0));
+        assert_eq!(read("1m"), Read::Millimetres(1000.0));
+        assert!(matches!(read("1ft"), Read::Millimetres(f) if (f - 304.8).abs() < 1e-9));
+        assert_eq!(read("%"), Read::Refused("not a number"));
+        assert_eq!(read("2in°"), Read::Refused("two units are one too many"));
+    }
+
+    /// A plain number's decimal comma is a point; in arithmetic it is not.
+    #[test]
+    fn a_decimal_comma_is_read_in_a_plain_number() {
+        assert_eq!(read("0,5"), Read::Shown(0.5));
+        assert_eq!(read("-12,25"), Read::Shown(-12.25));
+        assert_eq!(read("2,5mm"), Read::Millimetres(2.5));
+        assert_eq!(read("12,5°"), Read::Unit(Kind::Angle, 12.5));
+        assert_ne!(read("min(1,5)"), Read::Shown(1.5));
+        assert_ne!(read("1,5,5"), Read::Shown(1.5));
     }
 }

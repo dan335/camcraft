@@ -7,6 +7,8 @@
 //! [decision 0061]: ../../../../docs/decisions/0061-what-the-stock-is-made-of.md
 //! [decision 0083]: ../../../../docs/decisions/0083-metals.md
 
+use camcraft_core::job::LengthUnit;
+use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::{Family, Grade, Grain, GrainAxis, Material, MaterialKind, Species};
 use eframe::egui;
 
@@ -42,8 +44,9 @@ enum Runs {
     Angle,
 }
 
-/// The Material card for a stock made of `material`, where it says.
-pub(super) fn card(ui: &mut egui::Ui, material: &mut Option<Material>) {
+/// The Material card for a stock made of `material`, where it says, its
+/// density shown as a job in `unit` shows one.
+pub(super) fn card(ui: &mut egui::Ui, material: &mut Option<Material>, unit: LengthUnit) {
     let said = material.is_some();
     let mut clear = false;
     widgets::topic_card(
@@ -92,10 +95,8 @@ pub(super) fn card(ui: &mut egui::Ui, material: &mut Option<Material>) {
                         if let Some(d) = given.density.as_mut() {
                             ui.add(
                                 field::number(d)
-                                    .step(5.0)
-                                    .range(DENSITIES)
-                                    .decimals(0)
-                                    .unit("kg/m³"),
+                                    .quantity(Quantity::Density, unit)
+                                    .range(DENSITIES),
                             );
                         }
                     });
@@ -109,8 +110,7 @@ pub(super) fn card(ui: &mut egui::Ui, material: &mut Option<Material>) {
                             field::number(a)
                                 .step(1.0)
                                 .range(-180.0..=180.0)
-                                .decimals(2)
-                                .unit("°"),
+                                .of(Quantity::Angle),
                         );
                     });
                 }

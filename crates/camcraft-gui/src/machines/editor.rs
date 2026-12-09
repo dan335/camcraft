@@ -6,6 +6,7 @@
 //! drawing of it holding a bit, what its spindle does, and how it moves. A tab
 //! with something wrong on it carries a red dot.
 
+use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::{Coolant, Machine, MachineFault, Motion, ToolKind, ToolSpec};
 use eframe::egui;
 
@@ -130,7 +131,7 @@ fn spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)])
             field::number(v)
                 .range(0..=FASTEST_RPM)
                 .step(50.0)
-                .unit("rev/min"),
+                .of(Quantity::Speed),
         );
     };
     form(ui, "machine-spindle", |ui| {
@@ -153,8 +154,7 @@ fn spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)])
                     field::number(kw)
                         .range(0.01..=1000.0)
                         .step(0.05)
-                        .decimals(2)
-                        .unit("kW"),
+                        .of(Quantity::Power),
                 );
             });
         });

@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::{ExpressionOf, LengthUnit, Setup, Transform};
 use eframe::egui;
 
@@ -401,9 +402,8 @@ fn transform(
                         field::number(v)
                             .step(1.0)
                             .range(-360.0..=360.0)
-                            .decimals(2)
                             .prefix(axis)
-                            .unit("°"),
+                            .of(Quantity::Angle),
                     );
                 }
             });
@@ -416,7 +416,7 @@ fn transform(
                             .step(0.01)
                             .range(0.001..=1000.0)
                             .prefix(prefix)
-                            .unit("×")
+                            .of(Quantity::Ratio)
                             .decimals(4),
                     )
                     .changed()

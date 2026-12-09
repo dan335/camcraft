@@ -11,6 +11,7 @@
 
 use std::sync::Arc;
 
+use camcraft_core::job::quantity::Quantity;
 use camcraft_core::arrange::{Arrangement, Corner, Direction, Laid, PartLaid, SheetLayout};
 use camcraft_core::job::{
     Arranged, Job, MOST_COPIES, Rotation, STEP_DEGREES, Seat, SheetPart, StockSpec,
@@ -820,8 +821,7 @@ fn step_field(step: &mut f64) -> field::Number<'_> {
     field::number(step)
         .step(1.0)
         .range(*STEP_DEGREES.start()..=*STEP_DEGREES.end())
-        .decimals(2)
-        .unit("°")
+        .of(Quantity::Angle)
 }
 
 /// A corner of a sheet, as a person names it.

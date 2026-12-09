@@ -15,7 +15,11 @@
 //!   nothing, so tabbing through a form changes nothing in it.
 //! - **Escape** puts back what the field held; pressed again, or with
 //!   nothing typed, it leaves the field.
-//! - What is no number, a length unit in a field that is no length, a value
+//! - A number may be typed with its unit: any length unit in a length's
+//!   field, a feed's in a feed's, `°` or `deg` in an angle's, `%` in a
+//!   percentage's ([`read::Kind`]), each converted to what the field shows.
+//!   A plain number's decimal comma is read as a point.
+//! - What is no number, a unit of another kind than the field's, a value
 //!   out of range or a fraction in a count is **refused**: the text stays,
 //!   the frame turns to the error colour with a notch in its corner, and a
 //!   line says why and what still holds ("must be at most 100 mm; still
@@ -50,8 +54,11 @@ use std::ops::RangeInclusive;
 
 use eframe::egui;
 
+use camcraft_core::job::LengthUnit;
+use camcraft_core::job::quantity::Quantity;
+
 use crate::ui::{theme, typed, widgets};
-use read::Read;
+use read::{Kind, Read};
 
 pub use look::paint_focus_ring;
 
@@ -108,7 +115,14 @@ pub struct Number<'a> {
     /// Its last places are noise: a unit's conversion's, or the arithmetic
     /// that worked it out.
     noisy: bool,
-    lengths: bool,
+    /// The kind of unit that may be typed after a number.
+    takes: Option<Kind>,
+    /// A length's: its places are Settings', in this unit ([`show::input`]).
+    input_places: Option<LengthUnit>,
+    /// The step and the places were asked for, and stand over the
+    /// quantity's.
+    step_given: bool,
+    decimals_given: bool,
     id_salt: Option<egui::Id>,
 }
 
@@ -137,7 +151,10 @@ pub fn number<N: egui::emath::Numeric>(value: &mut N) -> Number<'_> {
         decimals: if whole { 0 } else { 3 },
         scale: 1.0,
         noisy: false,
-        lengths: false,
+        takes: None,
+        input_places: None,
+        step_given: false,
+        decimals_given: false,
         id_salt: None,
     }
 }
@@ -187,6 +204,7 @@ impl Number<'_> {
     /// what the value is kept in.
     pub fn step(mut self, step: f64) -> Self {
         self.step = step;
+        self.step_given = true;
         self
     }
 
@@ -205,6 +223,8 @@ impl Number<'_> {
     /// The most places shown at rest.
     pub fn decimals(mut self, decimals: usize) -> Self {
         self.decimals = decimals;
+        self.decimals_given = true;
+        self.input_places = None;
         self
     }
 
@@ -225,11 +245,28 @@ impl Number<'_> {
         self
     }
 
-    /// The value is a length kept in millimetres: a length typed with its
-    /// unit (`2in`, `50mm`) is taken.
-    pub fn lengths(mut self) -> Self {
-        self.lengths = true;
+    /// The value is a `q`, shown as [`show::way`] has it where lengths are
+    /// in `unit`: its unit, its scale, the unit that may be typed after a
+    /// number, and its step and places where the field asks for none of its
+    /// own. A length's places are Settings'.
+    pub fn quantity(mut self, q: Quantity, unit: LengthUnit) -> Self {
+        let way = show::way(q, unit, show::Input::default());
+        self = self.scale(way.per).unit(way.unit);
+        self.takes = way.typed;
+        if !self.step_given {
+            self.step = way.step;
+        }
+        if !self.decimals_given {
+            self.decimals = way.decimals;
+            self.input_places = (q == Quantity::Length).then_some(unit);
+        }
         self
+    }
+
+    /// The value is a `q` shown the same in millimetres and inches: an
+    /// angle, a percentage, a spindle speed, a time, a ratio, a power.
+    pub fn of(self, q: Quantity) -> Self {
+        self.quantity(q, LengthUnit::Mm)
     }
 
     /// Named by `salt` among the widgets of its `Ui`, where it is not in a
@@ -301,8 +338,10 @@ impl Number<'_> {
     fn kept_of(&self, text: &str) -> Result<f64, Read> {
         match read::read(text) {
             Read::Shown(v) => Ok(v * self.scale),
-            Read::Millimetres(mm) if self.lengths => Ok(mm),
-            Read::Millimetres(_) => Err(Read::Refused("a length unit is not taken here")),
+            Read::Millimetres(mm) if self.takes == Some(Kind::Length) => Ok(mm),
+            Read::Millimetres(_) => Err(Read::Refused(Kind::Length.not_here())),
+            Read::Unit(kind, v) if self.takes == Some(kind) => Ok(v),
+            Read::Unit(kind, _) => Err(Read::Refused(kind.not_here())),
             other => Err(other),
         }
     }
@@ -320,7 +359,9 @@ impl Number<'_> {
             }
             Err(Read::Formula(_)) => Outcome::Refused("a formula cannot be kept here".into()),
             Err(Read::Refused(why)) => Outcome::Refused(why.into()),
-            Err(Read::Shown(_) | Read::Millimetres(_)) => Outcome::Refused("not a number".into()),
+            Err(Read::Shown(_) | Read::Millimetres(_) | Read::Unit(..)) => {
+                Outcome::Refused("not a number".into())
+            }
         }
     }
 
@@ -497,6 +538,12 @@ struct Layout {
 impl egui::Widget for Number<'_> {
     #[allow(clippy::too_many_lines)]
     fn ui(mut self, ui: &mut egui::Ui) -> egui::Response {
+        let input = show::input(ui.ctx());
+        match self.input_places {
+            Some(LengthUnit::Mm) => self.decimals = input.mm_decimals,
+            Some(LengthUnit::Inch) => self.decimals = input.inch_decimals,
+            None => {}
+        }
         let place = typed::field_made();
         let id = match (self.id_salt, place.key) {
             (Some(salt), _) => ui.id().with(salt),
@@ -735,7 +782,7 @@ impl egui::Widget for Number<'_> {
             self.say_why(ui, id, rect, &place, refused, wrong_now.as_deref(), value);
             r
         } else {
-            let draggable = enabled && !place.with_formula && edit.is_none();
+            let draggable = enabled && input.drag && !place.with_formula && edit.is_none();
             let sense = if draggable {
                 egui::Sense::click_and_drag()
             } else {

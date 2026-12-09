@@ -167,9 +167,10 @@ pub(super) fn stock(
     doc.placed_by_sheets(&added);
     ui.add_space(theme::SPACE_5);
     let mut made_metal = false;
+    let unit = doc.job.unit;
     if let Some(stock) = doc.job.stocks.get_mut(i) {
         let was_metal = stock.material.is_some_and(|m| m.kind.is_metal());
-        material::card(ui, &mut stock.material);
+        material::card(ui, &mut stock.material, unit);
         made_metal = !was_metal && stock.material.is_some_and(|m| m.kind.is_metal());
     }
     // Made a metal before the job has operations, the job takes a metal's

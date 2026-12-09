@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::help::topics::app;
 use crate::ui::defaults::Defaults;
+use crate::ui::field;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::themes::{self, Choice};
@@ -20,8 +21,15 @@ use crate::ui::widgets;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    /// Millimetres or inches, everywhere a length, feed or volume is shown.
+    /// Millimetres or inches for a new job, and for the tool and machine
+    /// libraries, which belong to no job. A job shows its own unit.
     pub measure: Measure,
+    /// The most places a length shows in millimetres.
+    pub mm_decimals: usize,
+    /// The most places a length shows in inches.
+    pub inch_decimals: usize,
+    /// A number field changes as it is dragged: on unless turned off.
+    pub drag: bool,
     /// Generate each setup as soon as editing it settles, rather than only
     /// when asked: on unless turned off.
     pub generate: bool,
@@ -42,6 +50,9 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             measure: Measure::default(),
+            mm_decimals: field::show::Input::default().mm_decimals,
+            inch_decimals: field::show::Input::default().inch_decimals,
+            drag: true,
             generate: true,
             theme: Choice::default(),
             tool_library: None,
@@ -51,9 +62,19 @@ impl Default for Settings {
 }
 
 impl Settings {
-    /// The settings window, while `open`. Each setting has nothing to do with
-    /// the next, so they stand a group's gap apart; and each field is one
-    /// line, as a form's row lines its field up with its label for one line.
+    /// How number fields show and change numbers, as these say.
+    pub fn input(&self) -> field::show::Input {
+        field::show::Input {
+            mm_decimals: self.mm_decimals,
+            inch_decimals: self.inch_decimals,
+            drag: self.drag,
+        }
+    }
+
+    /// The settings window, while `open`: Input, how numbers are typed and
+    /// shown, then the rest. Each setting has nothing to do with the next,
+    /// so they stand a group's gap apart; and each field is one line, as a
+    /// form's row lines its field up with its label for one line.
     pub fn show(&mut self, ctx: &egui::Context, open: &mut bool) {
         egui::Window::new("Settings")
             .open(open)
@@ -63,7 +84,9 @@ impl Settings {
             .min_width(widgets::WINDOW_WIDTH)
             .show(ctx, |ui| {
                 let mut d = Defaults::of(&*self, &Settings::default());
-                widgets::form(ui, "settings", |ui| {
+                ui.label(widgets::section_label("Input"));
+                ui.add_space(theme::SPACE_2);
+                widgets::form(ui, "settings-input", |ui| {
                     d.row(ui, &app::UNITS, "measure", |ui| {
                         // Side by side, further apart than a button is from
                         // its own label, so each label reads with its button.
@@ -72,14 +95,29 @@ impl Settings {
                             ui.radio_value(&mut self.measure, m, m.name());
                         }
                     });
-                    // What Units is about, under its choices.
+                    // What it is about, under its choices.
                     ui.label("");
                     widgets::hint(
                         ui,
-                        "How the app shows lengths and feeds. Jobs and programs stay in millimetres.",
+                        "A job shows its own unit, chosen on its Job panel. Files and programs stay in millimetres.",
                     );
                     ui.end_row();
-                    widgets::form_break(ui);
+                    d.row(ui, &app::DECIMALS, "mm_decimals", |ui| {
+                        ui.add(field::number(&mut self.mm_decimals).range(0..=6).unit("mm"));
+                        ui.add(
+                            field::number(&mut self.inch_decimals)
+                                .range(0..=8)
+                                .unit("in"),
+                        );
+                    });
+                    d.row(ui, &app::DRAG, "drag", |ui| {
+                        ui.checkbox(&mut self.drag, "drag a number to change it");
+                    });
+                });
+                ui.add_space(theme::SPACE_5);
+                ui.label(widgets::section_label("App"));
+                ui.add_space(theme::SPACE_2);
+                widgets::form(ui, "settings", |ui| {
                     d.row(ui, &app::GENERATE, "generate", |ui| {
                         ui.checkbox(&mut self.generate, "as soon as editing settles");
                     });
@@ -143,6 +181,9 @@ mod tests {
     fn settings_are_remembered_and_old_storage_still_reads() {
         let imperial = Settings {
             measure: Measure::Imperial,
+            mm_decimals: 2,
+            inch_decimals: 5,
+            drag: false,
             generate: false,
             theme: Choice::File("tokyo-night".into()),
             tool_library: Some(PathBuf::from("/shared/tools")),
@@ -190,5 +231,7 @@ mod tests {
         let older = "unreviewed = true\nmeasure = \"Imperial\"\ngenerate = false\n";
         let read: Settings = toml::from_str(older).unwrap();
         assert_eq!(read, imperial);
+        // From before Input: its places and dragging as they always were.
+        assert_eq!(read.input(), field::show::Input::default());
     }
 }

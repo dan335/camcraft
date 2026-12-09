@@ -57,8 +57,8 @@ fn degrees(radians: f64) -> String {
 }
 
 /// What a face is, in the unit shown: what the file says it exactly is where
-/// the model carries its surfaces ("cylinder Ø8.00", "90° cone", "sphere
-/// Ø20.00", "torus R8.00", "spline"), and where it does not, "plane" or
+/// the model carries its surfaces ("cylinder Ø8", "90° cone", "sphere
+/// Ø20", "torus R8", "spline"), and where it does not, "plane" or
 /// "curved" from its triangles.
 fn face_kind(face: &Face, m: Measure) -> String {
     let across = |r: f64| m.number(2.0 * r, 2);
@@ -83,7 +83,7 @@ fn face_kind(face: &Face, m: Measure) -> String {
     }
 }
 
-/// "Face 12 · plane · 240.0 mm² · on 'part'", or "cylinder Ø8.00" and the like
+/// "Face 12 · plane · 240.0 mm² · on 'part'", or "cylinder Ø8" and the like
 /// for what the face exactly is.
 pub fn describe_face(body: &Body, model: &str, face: u32, m: Measure) -> String {
     match body.topology().face(face) {
@@ -178,15 +178,15 @@ mod tests {
             .unwrap();
         assert_eq!(
             describe_circle(&body, rim, Measure::Metric).unwrap(),
-            "Ø8.00 circle"
+            "Ø8 circle"
         );
         assert_eq!(
             describe_circle(&body, rim, Measure::Imperial).unwrap(),
-            "Ø0.3150 circle"
+            "Ø0.315 circle"
         );
         let centre = describe_point(&body, "p", Snap::CircleCenter, rim, Measure::Imperial);
-        assert_eq!(centre, "Centre of the Ø0.3150 circle on 'p'");
-        assert!(describe_edge(&body, "p", rim, Measure::Imperial).contains("Ø0.3150 circle"));
+        assert_eq!(centre, "Centre of the Ø0.315 circle on 'p'");
+        assert!(describe_edge(&body, "p", rim, Measure::Imperial).contains("Ø0.315 circle"));
     }
 
     /// The plate with its hole as a kernel gives it: `wall` the surface of the
@@ -273,11 +273,11 @@ mod tests {
             .unwrap();
         let face = |b: &Body| describe_face(b, "p", wall, Measure::Metric);
         assert!(
-            face(&body).contains("· cylinder Ø8.00 ·"),
+            face(&body).contains("· cylinder Ø8 ·"),
             "{}",
             face(&body)
         );
-        assert!(describe_edge(&body, "p", rim, Measure::Metric).contains("Ø8.00 circle"));
+        assert!(describe_edge(&body, "p", rim, Measure::Metric).contains("Ø8 circle"));
         let cone = FaceSurface::Cone {
             origin: DVec3::ZERO,
             axis: DVec3::Z,
@@ -298,7 +298,7 @@ mod tests {
         let (oval, rim) = exact_plate(cylinder, ellipse);
         assert_eq!(
             describe_edge(&oval, "p", rim, Measure::Metric),
-            format!("Edge {rim} · ellipse 8.00 × 7.80, closed · on 'p'")
+            format!("Edge {rim} · ellipse 8 × 7.8, closed · on 'p'")
         );
         assert_eq!(describe_circle(&oval, rim, Measure::Metric), None);
         let spline = ExactCurve::Other(OtherCurve::BSpline);

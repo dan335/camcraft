@@ -307,6 +307,52 @@ fn cannot_generate(ui: &mut egui::Ui, doc: &Document, name: &str) {
     }
 }
 
+/// The job's unit, the first thing on its panel: what its fields, readouts
+/// and formulas show and read. Changed, every formula keeps what it comes
+/// to ([`Document::change_unit`]); where one would not, the unit stays, and
+/// why is said under the choice until it is chosen again.
+fn unit_row(ui: &mut egui::Ui, doc: &mut Document) {
+    let refused_id = egui::Id::new(("unit refused", doc.id));
+    let mut unit = doc.job.unit;
+    form(ui, "job-unit", |ui| {
+        widgets::row(ui, &crate::help::topics::variables::JOB_UNIT, |ui| {
+            widgets::segmented(
+                ui,
+                &mut unit,
+                &[(LengthUnit::Mm, "millimetres"), (LengthUnit::Inch, "inches")],
+            );
+        });
+        // What it is about, under its choices.
+        ui.label("");
+        hint(
+            ui,
+            "What this job's lengths are shown and typed in. The file stays in millimetres, and nothing in the job changes.",
+        );
+        ui.end_row();
+    });
+    if unit != doc.job.unit {
+        let refused = doc.change_unit(unit).err();
+        ui.data_mut(|d| match refused {
+            Some(why) => {
+                d.insert_temp(refused_id, why);
+            }
+            None => {
+                d.remove_temp::<String>(refused_id);
+            }
+        });
+    }
+    if let Some(why) = ui.data(|d| d.get_temp::<String>(refused_id)) {
+        ui.add_space(theme::SPACE_2);
+        widgets::diagnostic(
+            ui,
+            widgets::Level::Err,
+            &format!("The unit was not changed: these formulas would not come to what they do.\n{why}"),
+            |_| {},
+        );
+    }
+    ui.add_space(theme::SPACE_4);
+}
+
 fn job(ui: &mut egui::Ui, doc: &mut Document, m: Measure) {
     ui.label(widgets::section_label("Job"));
     ui.add_space(theme::SPACE_2);
@@ -316,7 +362,7 @@ fn job(ui: &mut egui::Ui, doc: &mut Document, m: Measure) {
         ..camcraft_core::job::Job::default()
     };
     let metal = doc.job.has_metal_stock();
-    let unit_before = doc.job.unit;
+    unit_row(ui, doc);
     let mut d = Defaults::of(&doc.job, &new);
     form(ui, "job", |ui| {
         widgets::key_label(ui, "File");
@@ -342,24 +388,8 @@ fn job(ui: &mut egui::Ui, doc: &mut Document, m: Measure) {
                 hint(ui, "a metal's default");
             }
         });
-        d.row(
-            ui,
-            &crate::help::topics::variables::JOB_UNIT,
-            "unit",
-            |ui| {
-                widgets::segmented(
-                    ui,
-                    &mut doc.job.unit,
-                    &[(LengthUnit::Mm, "mm"), (LengthUnit::Inch, "inch")],
-                );
-            },
-        );
     });
     d.apply(&mut doc.job);
-    // The log says what the formulas' bare numbers now mean.
-    if doc.job.unit != unit_before {
-        doc.say_unit_changed();
-    }
 
     ui.add_space(theme::SPACE_4);
     let used = doc.used_tools();

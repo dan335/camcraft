@@ -10,5 +10,5 @@ topics! {
     VALUE: "Comes to",
         "What it works out to: a length in the units the app shows, or a plain number.";
     JOB_UNIT: "Unit",
-        "What a number without a unit means in a formula: 1.5 is 1.5 inches in a job in inches. Numbers in fields keep their own units.";
+        "What this job's lengths are shown and typed in, and a bare number in a formula means. Changed, formulas get the old unit written in, so nothing moves.";
 }

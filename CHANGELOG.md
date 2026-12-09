@@ -6,6 +6,21 @@ the same notes at more length.
 
 ## Unreleased
 
+- **A job is shown in its own unit.** Its panels, the view's readouts,
+  playback and Analyze show the job's unit, millimetres or inches, which is
+  chosen at the top of its Job panel and shown at the end of the line of job
+  tabs. Changing it changes nothing in the job: the old unit is written into
+  the formulas that read it, and the log says so. Settings' *Units* is now
+  *Units for new jobs* (also what the tool and machine libraries show),
+  under a new *Input* heading with the most places a length shows (3 in
+  millimetres, 4 in inches) and whether dragging a number changes it.
+  Trailing zeros are left off in inches as in millimetres. A number may be
+  typed with its unit in any field of that kind: `1ft` or `2cm` in a length,
+  `40 in/min` in a feed, `45°` or `45 deg` in an angle, `40%` in a
+  percentage; one of another kind is refused with why. A plain number's
+  decimal comma is read as a point, `0,5`. A material's density shows in
+  lb/ft³ in a job in inches; a spindle's power stays in kW. No program
+  changes.
 - **Fixed: what was typed into a field could be lost or left out.** A
   number typed and not yet taken was saved without it by Ctrl+S, left out
   of a Generate, lost when another operation or tab was chosen, and not

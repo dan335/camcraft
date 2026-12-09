@@ -6,6 +6,7 @@
 //! short form rather than one long scroll. A tab with a field in error carries a
 //! red dot, so a problem out of sight is still seen.
 
+use camcraft_core::job::quantity::Quantity;
 use camcraft_core::cutter::cutting;
 use camcraft_core::job::{
     Coating, Coolant, DRILL_POINT, Grade, Holder, HolderSegment, Leave, Machine, Material,
@@ -269,8 +270,7 @@ fn cutter(
                     field::number(&mut a)
                         .step(0.5)
                         .range(60.0..=179.0)
-                        .decimals(2)
-                        .unit("°"),
+                        .of(Quantity::Angle),
                 )
                 .changed()
             {
@@ -285,8 +285,7 @@ fn cutter(
                     field::number(a)
                         .step(0.5)
                         .range(1.0..=179.0)
-                        .decimals(2)
-                        .unit("°"),
+                        .of(Quantity::Angle),
                 );
                 ui.label(widgets::hint_text("included"));
             }
@@ -314,8 +313,7 @@ fn cutter(
                     field::number(&mut a)
                         .step(0.5)
                         .range(1.0..=179.0)
-                        .decimals(2)
-                        .unit("°"),
+                        .of(Quantity::Angle),
                 )
                 .changed()
             {
@@ -498,7 +496,7 @@ fn speeds(
                     field::number(&mut tool.rpm)
                         .range(0..=FASTEST_RPM)
                         .step(50.0)
-                        .unit("rev/min"),
+                        .of(Quantity::Speed),
                 );
             });
             let mut rpm = Some(tool.rpm);
@@ -861,7 +859,7 @@ fn preset_fields(
                 field::number(rpm)
                     .range(0..=FASTEST_RPM)
                     .step(50.0)
-                    .unit("rev/min"),
+                    .of(Quantity::Speed),
             );
         });
     });
@@ -933,7 +931,7 @@ fn preset_fields(
                         .range(0.1..=89.9)
                         .step(0.5)
                         .decimals(1)
-                        .unit("°"),
+                        .of(Quantity::Angle),
                 );
             });
         },
@@ -992,21 +990,16 @@ pub fn surface_speed_row<T: Serialize + DeserializeOwned>(
 ) {
     d.row(ui, &feeds::SURFACE_SPEED, path, |ui| match *rpm {
         Some(r) if diameter > 0.0 => {
-            let vc = cutting::surface_speed(diameter, f64::from(r));
-            let mut shown = m.show_surface(vc);
+            let mut vc = cutting::surface_speed(diameter, f64::from(r));
+            let fastest = cutting::surface_speed(diameter, f64::from(FASTEST_RPM));
             let response = ui.add(
-                field::number(&mut shown)
+                field::number(&mut vc)
+                    .quantity(Quantity::SurfaceSpeed, m.length_unit())
                     .worked_out()
-                    .step(1.0)
-                    .range(
-                        0.0..=m
-                            .show_surface(cutting::surface_speed(diameter, f64::from(FASTEST_RPM))),
-                    )
-                    .decimals(1)
-                    .unit(m.surface_unit()),
+                    .range(0.0..=fastest),
             );
             if response.changed() {
-                *rpm = Some(whole_rpm(cutting::rpm_for(diameter, m.read_surface(shown))));
+                *rpm = Some(whole_rpm(cutting::rpm_for(diameter, vc)));
             }
         }
         _ => {
@@ -1030,11 +1023,9 @@ pub fn chip_load_row<T: Serialize + DeserializeOwned>(
                 let mut fz = cutting::chip_load(now, f64::from(rpm), z);
                 let response = ui.add(
                     field::number(&mut fz)
+                        .quantity(Quantity::ChipLoad, m.length_unit())
                         .worked_out()
-                        .scale(m.read(1.0))
-                        .step(0.001)
                         .range(0.0..=2.0)
-                        .decimals(m.decimals(4))
                         .unit(format!("{}/tooth", m.unit())),
                 );
                 if response.changed() {
@@ -1066,11 +1057,9 @@ pub fn feed_per_rev_row<T: Serialize + DeserializeOwned>(
             let mut per_rev = now / n;
             let response = ui.add(
                 field::number(&mut per_rev)
+                    .quantity(Quantity::ChipLoad, m.length_unit())
                     .worked_out()
-                    .scale(m.read(1.0))
-                    .step(0.001)
                     .range(0.0..=5.0)
-                    .decimals(m.decimals(4))
                     .unit(format!("{}/rev", m.unit())),
             );
             if response.changed() {

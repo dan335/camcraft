@@ -5,8 +5,12 @@ topics! {
         "What it is called in the tree. No two of the same kind may share a name.";
     TOLERANCE: "Tolerance",
         "How closely toolpaths follow the part. Smaller is more accurate but slower to work out.";
-    UNITS: "Units",
-        "How the app shows lengths and feeds. Jobs and programs stay in millimetres.";
+    UNITS: "Units for new jobs",
+        "The unit a new job starts in and the libraries show. A job shows its own unit, chosen at the top of its Job panel. Files and programs stay in millimetres.";
+    DECIMALS: "Decimals shown",
+        "The most places a length shows, in millimetres and in inches. Zeros after the last that counts are left off; typed into, a field shows all of its value.";
+    DRAG: "Drag to change",
+        "Dragging a number field left or right changes it, once the pointer has plainly moved. Off, a field is changed only by typing and the arrow keys.";
     THEME: "Theme",
         "The window's colours: the desktop's theme, camcraft's own, one Omarchy ships, or a colors.toml palette of your own in the themes folder.";
     GENERATE: "Generate",

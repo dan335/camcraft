@@ -571,17 +571,22 @@ impl App {
         self.machines.show_for_snapshot(name, machine);
     }
 
-    /// Show lengths in `measure`, with the settings window open. Only the snapshot
-    /// harness asks.
+    /// Show the jobs and the libraries in `measure`, with the settings window
+    /// open. Only the snapshot harness asks.
     pub fn settings_for_snapshot(&mut self, measure: Measure) {
-        self.settings.measure = measure;
+        self.measure_for_snapshot(measure);
         self.settings_open = true;
     }
 
-    /// Show lengths and feeds in `measure`, the settings window left shut.
-    /// Only the snapshot harness asks.
+    /// Show the jobs and the libraries in `measure`: each open job's unit
+    /// set to it, as its unit chooser does, and new jobs' and the
+    /// libraries'. The settings window left shut. Only the snapshot harness
+    /// asks.
     pub fn measure_for_snapshot(&mut self, measure: Measure) {
         self.settings.measure = measure;
+        for doc in &mut self.docs {
+            let _ = doc.change_unit(measure.length_unit());
+        }
     }
 }
 

@@ -747,6 +747,47 @@ fn output_panel_long() {
 /// them reading itself in red; a stock's panel and an operation's with a
 /// field keeping a formula; the job's panel with its unit. The job is in
 /// inches, the app shows millimetres.
+/// The Job panel with the job's unit at its top, and the unit at the end of
+/// the job tabs, in a job in millimetres and then the same job changed to
+/// inches by its chooser, its formulas written with their unit.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn job_unit() {
+    use crate::document::Selection;
+    use camcraft_core::job::{LengthUnit, Variable};
+
+    let dir = output_dir().join("job-unit");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
+    job.models[0].path = repo("fixtures/step/sled_base.step").display().to_string();
+    job.unit = LengthUnit::Mm;
+    job.variables
+        .insert("stock_height".into(), Variable::Number(6.0));
+    job.stocks[0]
+        .expressions
+        .insert("margin.2".into(), "stock_height - 3".into());
+    let path = dir.join("job-unit.camcraft");
+    camcraft_session::write_job(&path, &job).unwrap();
+
+    let mut h = harness_of(egui::vec2(1400.0, 800.0), 1.0);
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Job;
+    }
+    h.run_steps(6);
+    shoot(&mut h, "job_unit_mm");
+    h.get_by_label("inches").click();
+    h.run_steps(6);
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    assert_eq!(doc.job.unit, LengthUnit::Inch);
+    println!("log: {:?}", doc.log.last());
+    println!("margin.2: {:?}", doc.job.stocks[0].expressions.get("margin.2"));
+    shoot(&mut h, "job_unit_inch");
+}
+
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn variables() {
@@ -3681,22 +3722,32 @@ fn settings_window() {
 
     let changed = Settings {
         measure: Measure::Imperial,
+        mm_decimals: 2,
+        drag: false,
         generate: false,
         theme: Choice::Bundled(BUNDLED[0].0.to_owned()),
-        tool_library: None,
-        choose_tool_library: false,
+        ..Settings::default()
     };
     for (name, settings) in [
         ("settings_window", Settings::default()),
         ("settings_window_changed", changed),
     ] {
         let mut h = Harness::builder()
-            .with_size(egui::vec2(560.0, 400.0))
+            .with_size(egui::vec2(620.0, 560.0))
             .wgpu_setup(graphics())
             .build_ui_state(
-                |ui, s: &mut Settings| {
-                    let mut open = true;
-                    s.show(ui.ctx(), &mut open);
+                {
+                    // The fonts it uses take a frame to arrive.
+                    let mut fonts = false;
+                    move |ui, s: &mut Settings| {
+                        if !fonts {
+                            crate::ui::theme::apply(ui.ctx());
+                            fonts = true;
+                            return;
+                        }
+                        let mut open = true;
+                        s.show(ui.ctx(), &mut open);
+                    }
                 },
                 settings,
             );

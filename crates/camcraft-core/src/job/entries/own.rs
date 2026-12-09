@@ -3,7 +3,7 @@
 //! where it means the same to both, and an entry for each where it does not.
 
 use super::{End, Entry, Range, Tab, Value, entries};
-use crate::job::quantity::Quantity::{Angle, Count, Length, Ratio, Time};
+use crate::job::quantity::Quantity::{Angle, Count, Length, Percent, Time};
 use crate::job::{GRAIN_FINISH, Operation, StrategySpec, resolve};
 
 /// Which way each pass cuts.
@@ -157,7 +157,7 @@ entries! {
     /// How hard a link tries to stay down.
     ADAPTIVE_STAY_DOWN_LEVEL = Entry::number(
         "stay_down_level",
-        Ratio,
+        Percent,
         Range {
             least: End::At(0.0),
             most: End::At(100.0),
@@ -170,7 +170,7 @@ entries! {
     /// How hard a 2D adaptive's link tries to stay down: least, unless asked.
     ADAPTIVE_2D_STAY_DOWN_LEVEL = Entry::number(
         "stay_down_level",
-        Ratio,
+        Percent,
         Range {
             least: End::At(0.0),
             most: End::At(100.0),

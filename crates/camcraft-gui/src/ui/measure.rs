@@ -5,6 +5,7 @@
 //! field. A value is converted when shown, and written back only when the person
 //! changes it, so looking at a job in inches never rounds what is in it.
 
+use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::{Leave, StockToLeave};
 use eframe::egui;
 use serde::{Deserialize, Serialize};
@@ -27,6 +28,14 @@ impl Measure {
     /// Both, in the order a chooser lists them.
     pub const ALL: [Self; 2] = [Self::Metric, Self::Imperial];
 
+    /// What shows lengths in `unit`: a job's.
+    pub fn of(unit: camcraft_core::job::LengthUnit) -> Self {
+        match unit {
+            camcraft_core::job::LengthUnit::Mm => Self::Metric,
+            camcraft_core::job::LengthUnit::Inch => Self::Imperial,
+        }
+    }
+
     /// The length unit it shows: what a new job's formulas read a bare number
     /// in.
     pub fn length_unit(self) -> camcraft_core::job::LengthUnit {
@@ -39,8 +48,8 @@ impl Measure {
     /// What a person calls it.
     pub fn name(self) -> &'static str {
         match self {
-            Self::Metric => "metric (mm)",
-            Self::Imperial => "imperial (inch)",
+            Self::Metric => "millimetres",
+            Self::Imperial => "inches",
         }
     }
 
@@ -60,33 +69,6 @@ impl Measure {
         }
     }
 
-    /// The surface speed unit's symbol.
-    pub fn surface_unit(self) -> &'static str {
-        match self {
-            Self::Metric => "m/min",
-            Self::Imperial => "ft/min",
-        }
-    }
-
-    /// Surface speed in metres per minute, in the shown unit.
-    pub fn show_surface(self, m_per_min: f64) -> f64 {
-        m_per_min * 1000.0 / self.scale() / self.surface_per_length()
-    }
-
-    /// A shown surface speed back in metres per minute.
-    pub fn read_surface(self, shown: f64) -> f64 {
-        shown * self.scale() * self.surface_per_length() / 1000.0
-    }
-
-    /// Shown lengths per shown surface-speed length: 1000 mm to the metre, 12
-    /// inches to the foot.
-    fn surface_per_length(self) -> f64 {
-        match self {
-            Self::Metric => 1000.0,
-            Self::Imperial => 12.0,
-        }
-    }
-
     /// Millimetres per shown unit.
     fn scale(self) -> f64 {
         match self {
@@ -100,11 +82,6 @@ impl Measure {
         mm / self.scale()
     }
 
-    /// A shown value back in millimetres.
-    pub fn read(self, shown: f64) -> f64 {
-        shown * self.scale()
-    }
-
     /// Decimals for a length that would take `metric` in millimetres. An inch is
     /// 25.4 mm, so two more keep about the same resolution.
     pub fn decimals(self, metric: usize) -> usize {
@@ -114,9 +91,11 @@ impl Measure {
         }
     }
 
-    /// A length, without its unit: for lists of coordinates.
+    /// A length, without its unit: for lists of coordinates. To
+    /// `metric_decimals` places in millimetres and two more in inches at
+    /// most, the zeros after the last that counts left off.
     pub fn number(self, mm: f64, metric_decimals: usize) -> String {
-        format!("{:.*}", self.decimals(metric_decimals), self.show(mm))
+        field::show::at_rest(self.show(mm), self.decimals(metric_decimals))
     }
 
     /// A length with its unit, as `12.35 mm` or `0.4862 in`.
@@ -208,7 +187,7 @@ impl Measure {
         max: f64,
         prefix: &str,
     ) -> field::Number<'a> {
-        self.field_number(mm, step, 0.0, max, prefix, self.unit(), 4)
+        self.field_number(mm, Quantity::Length, step, 0.0..=max, prefix)
     }
 
     /// As [`length_field`](Self::length_field), for a length that may be negative:
@@ -221,7 +200,7 @@ impl Measure {
         limit: f64,
         prefix: &str,
     ) -> egui::Response {
-        self.field(ui, mm, step, -limit, limit, prefix, self.unit(), 4)
+        ui.add(self.field_number(mm, Quantity::Length, step, -limit..=limit, prefix))
     }
 
     /// Editors for stock to leave, radial (wall) and axial (floor), as
@@ -257,7 +236,7 @@ impl Measure {
     ) -> egui::Response {
         // Beside, the tool cannot shrink to nothing: a hundredth of a millimetre short.
         let min = (least + 0.01).max(-50.0);
-        self.field(ui, mm, 0.01, min, 50.0, prefix, self.unit(), 4)
+        ui.add(self.field_number(mm, Quantity::Length, 0.01, min..=50.0, prefix))
     }
 
     /// An editor for the stock to leave on the floors, no lower than `least`,
@@ -270,12 +249,12 @@ impl Measure {
         prefix: &str,
     ) -> egui::Response {
         let min = least.max(-50.0);
-        self.field(ui, mm, 0.01, min, 50.0, prefix, self.unit(), 4)
+        ui.add(self.field_number(mm, Quantity::Length, 0.01, min..=50.0, prefix))
     }
 
     /// An editor for a feed kept in mm/min, shown in this unit.
     pub fn feed_field(self, ui: &mut egui::Ui, mm_per_min: &mut f64, max: f64) -> egui::Response {
-        self.field(ui, mm_per_min, 10.0, 0.0, max, "", self.feed_unit(), 1)
+        ui.add(self.field_number(mm_per_min, Quantity::Feed, 10.0, 0.0..=max, ""))
     }
 
     /// The acceleration unit's symbol.
@@ -288,66 +267,35 @@ impl Measure {
 
     /// An editor for an acceleration kept in mm/s², shown in this unit.
     pub fn acceleration_field(self, ui: &mut egui::Ui, mm_per_s2: &mut f64) -> egui::Response {
-        let unit = self.acceleration_unit();
-        self.field(ui, mm_per_s2, 10.0, 1.0, 100_000.0, "", unit, 1)
+        ui.add(self.field_number(mm_per_s2, Quantity::Acceleration, 10.0, 1.0..=100_000.0, ""))
     }
 
     /// An editor for a small length kept in millimetres, such as how far a
     /// machine strays from a corner: to a thousandth of a millimetre, and a
     /// hundred-thousandth of an inch.
     pub fn small_length_field(self, ui: &mut egui::Ui, mm: &mut f64, max: f64) -> egui::Response {
-        let decimals = match self {
-            Self::Metric => 4,
-            Self::Imperial => 5,
-        };
-        self.field(ui, mm, 0.001, 0.0, max, "", self.unit(), decimals)
+        // A chip load's places: finer than a length's.
+        ui.add(self.field_number(mm, Quantity::ChipLoad, 0.001, 0.0..=max, ""))
     }
 
-    /// An editor for `mm`, as [`Measure::field_number`] makes it.
-    #[allow(clippy::too_many_arguments)]
-    fn field(
+    /// A field for a `q` kept as the job file keeps it and shown in this
+    /// unit as [`field::show::way`] has it; `step` and `range` in what it is
+    /// kept in. What is typed is read in this unit, a unit of its kind
+    /// typed after it taken too, and only a change is written back
+    /// ([`field`]), so showing a value never rounds it.
+    pub fn field_number<'a>(
         self,
-        ui: &mut egui::Ui,
-        mm: &mut f64,
+        kept: &'a mut f64,
+        q: Quantity,
         step: f64,
-        min: f64,
-        max: f64,
+        range: std::ops::RangeInclusive<f64>,
         prefix: &str,
-        unit: &str,
-        decimals: usize,
-    ) -> egui::Response {
-        ui.add(self.field_number(mm, step, min, max, prefix, unit, decimals))
-    }
-
-    /// A field for `mm`, kept in millimetres and shown in this unit to
-    /// `decimals` places at most; `step`, `min` and `max` in millimetres.
-    /// What is typed is read in this unit, and only a change is written
-    /// back ([`field`]), so showing a value never rounds it.
-    #[allow(clippy::too_many_arguments)]
-    fn field_number<'a>(
-        self,
-        mm: &'a mut f64,
-        step: f64,
-        min: f64,
-        max: f64,
-        prefix: &str,
-        unit: &str,
-        decimals: usize,
     ) -> field::Number<'a> {
-        let mut f = field::number(mm)
-            .scale(self.scale())
+        field::number(kept)
+            .quantity(q, self.length_unit())
             .step(step)
-            .range(min..=max)
+            .range(range)
             .prefix(prefix)
-            .unit(unit)
-            .decimals(decimals);
-        // A length typed with its unit (`2in`, `50mm`) is millimetres, shown
-        // here in this field's unit. Only a length's field takes one: a feed
-        // or an acceleration is not a length.
-        if unit == self.unit() {
-            f = f.lengths();
-        }
-        f
     }
 }
 
@@ -394,11 +342,14 @@ mod tests {
         assert_eq!(s.axial, 0.2, "a floor given its own stays");
     }
 
+    /// Lengths in either unit, the zeros after the last place that counts
+    /// left off: an inch is not padded to four places.
     #[test]
     fn lengths_read_in_either_unit() {
         assert_eq!(Measure::Metric.length(12.345, 2), "12.35 mm");
-        assert_eq!(Measure::Imperial.length(25.4, 2), "1.0000 in");
-        assert_eq!(Measure::Imperial.number(12.7, 1), "0.500");
+        assert_eq!(Measure::Metric.length(12.3, 2), "12.3 mm");
+        assert_eq!(Measure::Imperial.length(25.4, 2), "1 in");
+        assert_eq!(Measure::Imperial.number(12.7, 1), "0.5");
     }
 
     #[test]
@@ -418,22 +369,6 @@ mod tests {
         assert_eq!(Measure::Imperial.feed_number(254.0), "10.0");
     }
 
-    #[test]
-    fn surface_speeds_convert() {
-        assert!((Measure::Metric.show_surface(100.0) - 100.0).abs() < 1e-9);
-        assert!((Measure::Imperial.show_surface(0.3048) - 1.0).abs() < 1e-9);
-        for m in Measure::ALL {
-            assert!((m.read_surface(m.show_surface(319.2)) - 319.2).abs() < 1e-9);
-        }
-    }
-
-    #[test]
-    fn shown_values_read_back_to_millimetres() {
-        for m in Measure::ALL {
-            let mm = 6.35;
-            assert!((m.read(m.show(mm)) - mm).abs() < 1e-12);
-        }
-    }
 }
 
 #[cfg(all(test, feature = "ui-snapshots"))]
@@ -668,6 +603,85 @@ mod field_tests {
             (1219.2_f64 + 1.0).to_bits(),
             "{}",
             h.state()
+        );
+    }
+
+    /// `text` typed into a field made by `make` holding `start`, and Enter:
+    /// what it holds then, and whether it shows a refusal.
+    fn typed(
+        make: impl Fn(&mut egui::Ui, &mut f64) + 'static,
+        start: f64,
+        text: &str,
+    ) -> (f64, bool) {
+        let mut h = Harness::new_ui_state(move |ui, v: &mut f64| make(ui, v), start);
+        h.run();
+        h.get_by_role(egui::accesskit::Role::SpinButton).click();
+        h.run();
+        h.get_by_role(egui::accesskit::Role::SpinButton)
+            .type_text(text);
+        h.run();
+        h.key_press(egui::Key::Enter);
+        h.run();
+        let refused = h
+            .query_all_by(|n| n.value().is_some_and(|v| v.contains("; still")))
+            .next()
+            .is_some();
+        (*h.state(), refused)
+    }
+
+    /// Any length unit is taken in a length's field, in a job in either
+    /// unit; a feed takes a feed's unit; a unit of another kind is refused
+    /// and nothing taken; a plain number's decimal comma is a point.
+    #[test]
+    fn a_unit_typed_is_taken_where_it_is_of_the_fields_kind() {
+        let length = |m: Measure| {
+            move |ui: &mut egui::Ui, v: &mut f64| {
+                m.length_field(ui, v, 0.1, 5000.0, "");
+            }
+        };
+        let feed = |ui: &mut egui::Ui, v: &mut f64| {
+            Measure::Imperial.feed_field(ui, v, 20_000.0);
+        };
+        let (foot, refused) = typed(length(Measure::Imperial), 1.0, "1ft");
+        assert!((foot - 304.8).abs() < 1e-9 && !refused, "{foot}");
+        assert_eq!(typed(length(Measure::Metric), 1.0, "2cm"), (20.0, false));
+        assert_eq!(typed(length(Measure::Metric), 1.0, "0,5"), (0.5, false));
+        assert_eq!(typed(feed, 1000.0, "40 in/min"), (1016.0, false));
+        assert_eq!(typed(feed, 1000.0, "2in"), (1000.0, true), "a length in a feed");
+        assert_eq!(typed(length(Measure::Metric), 1.0, "45°"), (1.0, true));
+        let angle = |ui: &mut egui::Ui, v: &mut f64| {
+            ui.add(
+                field::number(v)
+                    .of(Quantity::Angle)
+                    .range(0.0..=90.0),
+            );
+        };
+        assert_eq!(typed(angle, 10.0, "45 deg"), (45.0, false));
+        assert_eq!(typed(angle, 10.0, "1mm"), (10.0, true));
+    }
+
+    /// A length's field shows Settings' places for its unit.
+    #[test]
+    fn a_length_shows_settings_places() {
+        let mut h = Harness::new_ui_state(
+            |ui, mm: &mut f64| {
+                field::show::set_input(
+                    ui.ctx(),
+                    field::show::Input {
+                        mm_decimals: 1,
+                        ..field::show::Input::default()
+                    },
+                );
+                Measure::Metric.length_field(ui, mm, 0.1, 100.0, "");
+            },
+            2.345,
+        );
+        h.run();
+        assert_eq!(
+            h.get_by_role(egui::accesskit::Role::SpinButton)
+                .value()
+                .as_deref(),
+            Some("2.3 mm")
         );
     }
 
