@@ -12,12 +12,17 @@
 //! - a number written without a unit gets the unit: `6` becomes `6mm`;
 //! - through `+`, `-`, a minus sign, `Math.min`, `Math.max`, `Math.abs` and
 //!   both branches of `? :`, into every part that is bare;
+//! - through a quotient into what is divided, never the divisor:
+//!   `(stock_height - 1.2) / 2` becomes `(stock_height - 1.2mm) / 2`; through
+//!   a product into the side that is not numbers alone where the other is
+//!   (`stock_height * 0.5`, `2 * (depth - 1)`), the left where both are; each
+//!   only where that side takes it without being multiplied by it whole;
 //! - a variable's name is a reading of it wanted as a length
 //!   ([`Reading`]): left as it is where the variable becomes a length,
 //!   multiplied by the unit (`depth * 1mm`) where it does not;
-//! - anything else bare (a product or a quotient, a power, a rounding, a
-//!   function, a comparison, a value a setting gives) is multiplied by the
-//!   unit: `(a * b) * 1mm`.
+//! - anything else bare (a product of two sides that read names, a power, a
+//!   rounding, a function, a comparison, a value a setting gives) is
+//!   multiplied by the unit: `(a * b) * 1mm`.
 //!
 //! What it cannot tell, as a part that reads a tool not yet chosen, it
 //! leaves as it is but for numbers written bare in a place it is pushed
@@ -211,6 +216,51 @@ impl Writer<'_> {
             .collect()
     }
 
+    /// Which side of a product or a quotient `a` `op` `b`, bare, taken as
+    /// the power of length `q`, takes the unit without being multiplied by
+    /// it whole: of a quotient, what is divided, never the divisor; of a
+    /// product, the side that is not numbers alone where the other is, the
+    /// left where both are. `None` where neither does, or both sides read
+    /// names, so the product is multiplied by the unit whole.
+    fn side(&self, op: Binary, a: &Node, b: &Node, q: i32) -> Option<usize> {
+        let takes = |n: &Node| self.takes(n, q);
+        match op {
+            Binary::Div => takes(a).then_some(0),
+            _ => match (numbers_alone(a), numbers_alone(b)) {
+                (true, true) if takes(a) => Some(0),
+                (true, _) => takes(b).then_some(1),
+                (false, true) => takes(a).then_some(0),
+                (false, false) => None,
+            },
+        }
+    }
+
+    /// Whether `node`, bare, takes the unit to the power `q` pushed into it
+    /// without being multiplied by it whole: a number written bare (to the
+    /// power 1), a variable's name, a sum or a choice or `Math.min`,
+    /// `Math.max`, `Math.abs` of which a part does, a product or quotient
+    /// a side of which does.
+    fn takes(&self, node: &Node, q: i32) -> bool {
+        if self.power(node) != Some(0) {
+            return false;
+        }
+        match &node.kind {
+            Kind::Number(_, false) => q == 1,
+            Kind::Name(name, _) => !is_word(name) && (self.with.variable)(name).is_some(),
+            Kind::Unary(Unary::Minus, n) => self.takes(n, q),
+            Kind::Binary(Binary::Add | Binary::Sub, a, b) => self.takes(a, q) || self.takes(b, q),
+            Kind::Binary(op @ (Binary::Mul | Binary::Div), a, b) => {
+                self.side(*op, a, b, q).is_some()
+            }
+            Kind::Choose(_, then, otherwise) => self.takes(then, q) || self.takes(otherwise, q),
+            Kind::Call(name, args, _) => {
+                matches!(short(name), "min" | "minimum" | "max" | "maximum" | "abs")
+                    && args.iter().any(|a| self.takes(a, q))
+            }
+            _ => false,
+        }
+    }
+
     /// `node` written again, taken where it is bare as the power of length
     /// `want` is, and `loose` where a `* 1mm` written after it multiplies
     /// it alone, as at the top, in a sum or a function's brackets.
@@ -263,7 +313,19 @@ impl Writer<'_> {
                         (self.beside(a, b), (true, true))
                     }
                     Binary::And | Binary::Or => ((None, None), (true, true)),
-                    Binary::Mul | Binary::Div => ((None, None), (true, false)),
+                    Binary::Mul | Binary::Div => {
+                        // Into the side that takes it, where one does.
+                        let side = make.and_then(|q| Some((q, self.side(*op, a, b, q)?)));
+                        if let Some((q, side)) = side {
+                            let wants = if side == 0 {
+                                (Some(q), None)
+                            } else {
+                                (None, Some(q))
+                            };
+                            return self.rebuilt(node, &[(a, wants.0, true), (b, wants.1, false)]);
+                        }
+                        ((None, None), (true, false))
+                    }
                     Binary::Pow => ((None, None), (false, false)),
                 };
                 let piece = self.rebuilt(node, &[(a, wants.0, looser.0), (b, wants.1, looser.1)]);
@@ -409,6 +471,19 @@ fn whole(node: &Node) -> bool {
             node.kind,
             Kind::Number(..) | Kind::Name(..) | Kind::Text(_) | Kind::Call(..)
         )
+}
+
+/// Whether `node` is numbers alone: it reads no name but the language's own
+/// words.
+fn numbers_alone(node: &Node) -> bool {
+    match &node.kind {
+        Kind::Number(..) | Kind::Text(_) => true,
+        Kind::Name(name, _) => is_word(name),
+        Kind::Unary(_, n) => numbers_alone(n),
+        Kind::Binary(_, a, b) => numbers_alone(a) && numbers_alone(b),
+        Kind::Choose(a, b, c) => numbers_alone(a) && numbers_alone(b) && numbers_alone(c),
+        Kind::Call(_, args, _) => args.iter().all(numbers_alone),
+    }
 }
 
 /// `piece`'s text, in brackets where it does not stand alone.

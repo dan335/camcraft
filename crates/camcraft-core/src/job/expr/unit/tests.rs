@@ -105,10 +105,14 @@ fn what_reads_no_unit_is_left_as_it_is() {
 fn pushed_through_functions_and_choices() {
     assert_eq!(
         into_length("Math.max(3; stock_height / 2)", true),
-        "Math.max(3mm; (stock_height / 2) * 1mm)"
+        "Math.max(3mm; stock_height / 2)"
+    );
+    assert_eq!(
+        into_length("Math.max(3; stock_height / 2)", false),
+        "Math.max(3mm; stock_height * 1mm / 2)"
     );
     let w = written("Math.max(3; stock_height / 2)", 1.0, Some(1), true);
-    assert_eq!(w.readings[0].length, None, "read bare, in a quotient");
+    assert_eq!(w.readings[0].length, Some(1), "read as a length, divided");
     assert_eq!(
         into_length("stock_height > 20 ? 6 : 3", true),
         "stock_height > 20 ? 6mm : 3mm"
@@ -122,7 +126,35 @@ fn pushed_through_functions_and_choices() {
         into_length("Math.min(tool_diameter; 3)", true),
         "Math.min(tool_diameter; 3mm)"
     );
-    // A product of bare things, a value a setting gives bare, a rounding.
+    // A product or a quotient: into what is divided, or the side that is
+    // not numbers alone; the left where both are.
+    assert_eq!(
+        into_length("(stock_height - 1.2) / 2", true),
+        "(stock_height - 1.2mm) / 2"
+    );
+    assert_eq!(
+        into_length("stock_height * 0.5", true),
+        "stock_height * 0.5"
+    );
+    assert_eq!(
+        into_length("2 * (stock_height - 1)", false),
+        "2 * (stock_height * 1mm - 1mm)"
+    );
+    assert_eq!(
+        into_length("2 * stock_height", false),
+        "2 * (stock_height * 1mm)"
+    );
+    assert_eq!(into_length("300 * 2", true), "300mm * 2");
+    assert_eq!(
+        into_length("10 / stock_height", false),
+        "10mm / stock_height"
+    );
+    // A product of bare things that both read names, a value a setting
+    // gives bare, a rounding: multiplied by the unit whole.
+    assert_eq!(
+        into_length("stock_height * tool_numberOfFlutes", true),
+        "(stock_height * tool_numberOfFlutes) * 1mm"
+    );
     assert_eq!(
         into_length("tool_numberOfFlutes * 2", true),
         "(tool_numberOfFlutes * 2) * 1mm"
