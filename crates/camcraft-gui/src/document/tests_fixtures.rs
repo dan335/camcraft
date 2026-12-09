@@ -42,7 +42,7 @@ fn plate_with_a_cut() -> (Document, String) {
 /// setup that starts from another do.
 fn generate(doc: &mut Document, name: &str) {
     let machine = doc.shown_machine_of(name);
-    doc.refresh_layout(name);
+    doc.refresh_ready(name);
     let Some((seq, request)) = doc.start_run(name, machine.as_deref()) else {
         panic!("{name} cannot start: {:?}", doc.log);
     };
@@ -57,11 +57,11 @@ fn mine() -> Option<String> {
     Some(super::NEW_MACHINE.to_string())
 }
 
-/// Setup `name`'s layout now.
+/// Setup `name` as made ready now.
 fn laid_out(doc: &mut Document, name: &str) -> Arc<camcraft_core::setup::Prepared> {
-    doc.refresh_layout(name);
-    let layout = doc.setups[name].layout.as_ref().unwrap();
-    match &layout.prepared {
+    doc.refresh_ready(name);
+    let ready = doc.setups[name].ready.as_ref().unwrap();
+    match &ready.prepared {
         Ok(p) => p.clone(),
         Err(e) => panic!("{name} not laid out: {e}"),
     }
@@ -228,7 +228,7 @@ fn a_changed_fixture_remakes_the_setup() {
     let p = laid_out(&mut doc, &setup);
     assert_eq!(p.fixtures.len(), 1);
     let clear = doc.setups[&setup]
-        .layout
+        .ready
         .as_ref()
         .unwrap()
         .outline

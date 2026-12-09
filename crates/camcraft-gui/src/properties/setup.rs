@@ -54,7 +54,7 @@ pub(super) fn show(
     let laid_out = doc
         .setups
         .get(name)
-        .and_then(|s| s.layout.as_ref())
+        .and_then(|s| s.ready.as_ref())
         .is_some_and(|l| l.prepared.is_ok());
     let why_not = (!laid_out).then_some("give the setup a model and a stock first");
     let model_names: Vec<String> = doc.job.models.iter().map(|x| x.name.clone()).collect();

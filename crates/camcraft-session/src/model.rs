@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use camcraft_core::arrange::{Arrangement, Laid, Outcome, Outlines, SheetLayout, arrange};
+use camcraft_core::arrange::{Arrangement, Laid, LaidSheet, Outcome, Outlines, arrange};
 use camcraft_core::control::Watch;
 use camcraft_core::job::{Job, LengthUnit, ModelDef, Transform};
 use camcraft_core::run::RunError;
@@ -472,7 +472,7 @@ pub fn models_of(loaded: &Loaded) -> Models<'_> {
 
 /// What became of each part of sheet `sheet`, a line each, for a log: where
 /// it stands, or why it was left out, and how much of the sheet they use.
-pub fn sheet_notes(sheet: &SheetLayout) -> Vec<String> {
+pub fn sheet_notes(sheet: &LaidSheet) -> Vec<String> {
     let name = &sheet.stock;
     let (parts, used, length) = match &sheet.laid {
         Laid::Done {

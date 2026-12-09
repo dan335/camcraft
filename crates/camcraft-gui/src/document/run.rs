@@ -22,7 +22,7 @@ use camcraft_session::{
 use glam::{DVec2, DVec3};
 
 use super::{
-    Document, Halt, Layout, Level, ModelKey, ModelSlot, OpWork, RanSetup, Running, Selection,
+    Document, Halt, Level, ModelKey, ModelSlot, OpWork, RanSetup, Ready, Running, Selection,
     SetupState, next_key,
 };
 use crate::playback::transport::marks;
@@ -48,7 +48,7 @@ pub struct StageMemo {
     /// What they were made from: none before any was.
     made_from: Option<MadeFrom>,
     keys: HashMap<(usize, Option<String>), Option<Arc<SetupKeys>>>,
-    layouts: HashMap<usize, Option<Key>>,
+    readies: HashMap<usize, Option<Key>>,
     /// How many keys have been made: for a test to tell that none was.
     made: usize,
 }
@@ -122,7 +122,7 @@ impl Document {
         if !memo.made_from.as_ref().is_some_and(|m| m.is_of(self)) {
             memo.made_from = Some(MadeFrom::of(self));
             memo.keys.clear();
-            memo.layouts.clear();
+            memo.readies.clear();
         }
         memo
     }
@@ -159,15 +159,15 @@ impl Document {
         self.stage_memo().made
     }
 
-    /// What setup `index` is laid out from now ([`stage::layout`]), as
+    /// What setup `index` is laid out from now ([`stage::ready`]), as
     /// [`Document::keys_now`] keeps its keys.
-    fn layout_key(&self, index: usize) -> Option<Key> {
-        if let Some(kept) = self.stage_memo().layouts.get(&index) {
+    fn ready_key(&self, index: usize) -> Option<Key> {
+        if let Some(kept) = self.stage_memo().readies.get(&index) {
             return *kept;
         }
         let made = self.arrangement_for(index).and_then(|arrangement| {
             let models = self.models_given(index);
-            stage::layout(
+            stage::ready(
                 &self.job,
                 index,
                 &Models::arranged(models.iter().map(|(n, m)| (*n, &***m)), &arrangement),
@@ -175,7 +175,7 @@ impl Document {
         });
         let mut memo = self.stage_memo();
         memo.made += 1;
-        memo.layouts.insert(index, made);
+        memo.readies.insert(index, made);
         made
     }
 
@@ -226,7 +226,7 @@ impl Document {
 /// What a setup's part's shadow in its turned frame is cast from: how the part
 /// sits, and each of its models in the setup's order, as loaded (its file,
 /// units, tolerance and placement, [`ModelKey`]), or `None` for one not
-/// loaded, and where its copies stand. Two layouts with the same cast the same
+/// loaded, and where its copies stand. Two setups made ready with the same cast the same
 /// shadow there, whatever their stock or work zero, which only moves it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShadowKey {
@@ -292,7 +292,7 @@ pub enum OpStatus {
     Done,
     /// Made, with warnings worth reading.
     Warnings,
-    /// Made, but it, its tool or its setup's layout has changed since.
+    /// Made, but it, its tool or its setup as made ready has changed since.
     Stale,
     /// Turned off: left out of every run.
     Disabled,
@@ -1254,25 +1254,25 @@ impl Document {
     ///
     /// Returns how far everything drawn moved when only the work zero did: the
     /// setup is drawn measured from it, so a view kept on the part moves with it.
-    pub fn refresh_layout(&mut self, name: &str) -> Option<DVec3> {
+    pub fn refresh_ready(&mut self, name: &str) -> Option<DVec3> {
         let index = self.setup_index(name)?;
         let grain = self.grain_of(index);
         // Asked every frame, so compared in place and copied only when changed.
-        if let Some(layout) = self.layout_now(index) {
+        if let Some(ready) = self.ready_now(index) {
             // What the stock is made of moves nothing: only the grain drawn on
             // it, where that is what changed.
-            if layout.grain != grain {
+            if ready.grain != grain {
                 self.regrain(name, grain);
             }
             return None;
         }
         // While a sheet of it is being arranged, where its parts will stand is
-        // not known: the layout drawn stays until it is.
+        // not known: the setup drawn as made ready stays until it is.
         if !self.sheets_laid(index) {
             return None;
         }
         let laid_from = (
-            self.layout_key(index)?,
+            self.ready_key(index)?,
             self.ready_models()
                 .map(|(n, k)| (n.clone(), k.clone()))
                 .collect(),
@@ -1312,12 +1312,12 @@ impl Document {
         }
         let state = self.setups.entry(name.to_string()).or_default();
         let before = state
-            .layout
+            .ready
             .as_ref()
             .and_then(|l| l.prepared.as_ref().ok())
             .map(|p| p.frame);
         let after = prepared.as_ref().ok().map(|p| p.frame);
-        state.layout = Some(Layout {
+        state.ready = Some(Ready {
             laid_from,
             exact,
             prepared,
@@ -1336,7 +1336,7 @@ impl Document {
         }
     }
 
-    /// Each layout whose part's shadow should be cast, off the window's
+    /// Each setup made ready whose part's shadow should be cast, off the window's
     /// thread, and is not: by its key, with the setup laid out, to cast it on.
     /// What the view and the panel draw from the shadow (a silhouette
     /// boundary, what a tool cuts outside the part) waits for it rather than
@@ -1348,29 +1348,29 @@ impl Document {
             .values()
             .filter(|s| s.casting.is_none())
             .filter_map(|s| {
-                let layout = s.layout.as_ref()?;
-                let prepared = layout.prepared.as_ref().ok()?;
-                let wanted = prepared.cast_shadow().is_none() && layout.shadow_failed.is_none();
-                wanted.then(|| (layout.key, prepared.clone()))
+                let ready = s.ready.as_ref()?;
+                let prepared = ready.prepared.as_ref().ok()?;
+                let wanted = prepared.cast_shadow().is_none() && ready.shadow_failed.is_none();
+                wanted.then(|| (ready.key, prepared.clone()))
             })
             .collect()
     }
 
-    /// A worker has started casting the shadow of the layout keyed `key`.
+    /// A worker has started casting the shadow of the setup made ready keyed `key`.
     pub fn casting(&mut self, key: u64) {
         if let Some(state) = self
             .setups
             .values_mut()
-            .find(|s| s.layout.as_ref().is_some_and(|l| l.key == key))
-            && let Some(layout) = &state.layout
+            .find(|s| s.ready.as_ref().is_some_and(|l| l.key == key))
+            && let Some(ready) = &state.ready
         {
-            state.casting = Some((key, layout.shadow_key.clone()));
+            state.casting = Some((key, ready.shadow_key.clone()));
         }
     }
 
-    /// The shadow of the layout keyed `key` has been cast, and is `result`,
+    /// The shadow of the setup made ready keyed `key` has been cast, and is `result`,
     /// in its setup's turned frame, or could not be, and why. Kept for any
-    /// layout or run of the same models turned the same way; the setup's layout
+    /// setup made ready or run of the same models turned the same way; the setup as made ready
     /// now, made again since it was asked for, takes it if it is one of those.
     /// Its setup may ask for another.
     pub fn cast(&mut self, key: u64, result: Result<Arc<Shadow>, String>) {
@@ -1386,9 +1386,9 @@ impl Document {
         };
         match result {
             Ok(turned) => {
-                if let Some(layout) = &state.layout
-                    && layout.shadow_key == shadow_key
-                    && let Ok(p) = &layout.prepared
+                if let Some(ready) = &state.ready
+                    && ready.shadow_key == shadow_key
+                    && let Ok(p) = &ready.prepared
                 {
                     p.adopt_shadow(&turned);
                 }
@@ -1399,10 +1399,10 @@ impl Document {
                 }
             }
             Err(why) => {
-                if let Some(layout) = state.layout.as_mut()
-                    && layout.key == key
+                if let Some(ready) = state.ready.as_mut()
+                    && ready.key == key
                 {
-                    layout.shadow_failed = Some(why);
+                    ready.shadow_failed = Some(why);
                 }
             }
         }
@@ -1436,7 +1436,7 @@ impl Document {
     }
 
     /// The models loaded, by name, each with what it was loaded as: one that
-    /// finishes loading, or is placed again, changes the layout without
+    /// finishes loading, or is placed again, changes the setup made ready without
     /// changing the job.
     fn ready_models(&self) -> impl Iterator<Item = (&String, &ModelKey)> {
         self.models
@@ -1456,24 +1456,24 @@ impl Document {
         frame.level(self.job.grain_of(setup)?.direction())
     }
 
-    /// Setup `name`'s layout drawn again with its grain along `grain`, all
+    /// Setup `name` as made ready, drawn again with its grain along `grain`, all
     /// else as it was laid out.
     fn regrain(&mut self, name: &str, grain: Option<DVec2>) {
-        let Some(layout) = self.setups.get_mut(name).and_then(|s| s.layout.as_mut()) else {
+        let Some(ready) = self.setups.get_mut(name).and_then(|s| s.ready.as_mut()) else {
             return;
         };
-        if let Ok(p) = &layout.prepared {
-            layout.outline = outline(p, layout.exact, grain);
-            layout.outline_key = next_key();
+        if let Ok(p) = &ready.prepared {
+            ready.outline = outline(p, ready.exact, grain);
+            ready.outline_key = next_key();
         }
-        layout.grain = grain;
+        ready.grain = grain;
     }
 
-    /// Setup `index`'s layout, if it is laid out as it would be now.
-    fn layout_now(&self, index: usize) -> Option<&Layout> {
+    /// Setup `index` as made ready, if it is laid out as it would be now.
+    fn ready_now(&self, index: usize) -> Option<&Ready> {
         let setup = self.job.setups.get(index)?;
-        self.setups.get(&setup.name)?.layout.as_ref().filter(|l| {
-            self.layout_key(index) == Some(l.laid_from.0)
+        self.setups.get(&setup.name)?.ready.as_ref().filter(|l| {
+            self.ready_key(index) == Some(l.laid_from.0)
                 && l.laid_from
                     .1
                     .iter()
@@ -1485,10 +1485,10 @@ impl Document {
     /// What a run of setup `index` can take of it laid out already: the setup
     /// as laid out, with whatever has been worked out from its part, where it
     /// is laid out as the job has it now; or else its part's shadow, kept
-    /// from a layout of the same models turned the same way.
+    /// from a setup made ready of the same models turned the same way.
     pub fn laid_out_for_run(&self, index: usize) -> LaidOut {
         let laid_out = self
-            .layout_now(index)
+            .ready_now(index)
             .filter(|l| l.exact)
             .and_then(|l| l.prepared.as_ref().ok());
         match laid_out {

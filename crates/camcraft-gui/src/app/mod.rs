@@ -550,9 +550,9 @@ impl App {
                     doc.finished(seq, *ran);
                 }
             }
-            (Task::Shadow { layout }, Reply::Shadowed(result)) => {
+            (Task::Shadow { ready }, Reply::Shadowed(result)) => {
                 if let Some(doc) = self.find(id) {
-                    doc.cast(layout, result);
+                    doc.cast(ready, result);
                 }
             }
             (Task::Arrange { seq }, Reply::Arranged(arranged)) => {
@@ -591,8 +591,8 @@ impl App {
                             doc.lost(*seq, text.clone());
                         }
                         // Not waited for again, nor asked for again.
-                        if let Task::Shadow { layout } = &task {
-                            doc.cast(*layout, Err("the engine stopped".into()));
+                        if let Task::Shadow { ready } = &task {
+                            doc.cast(*ready, Err("the engine stopped".into()));
                         }
                         if let Task::Arrange { seq } = &task {
                             doc.arrangement_lost(*seq, "the engine stopped".into());
@@ -1268,7 +1268,7 @@ impl App {
     }
 
     /// The showing job's setup kept up with, each frame before anything is
-    /// drawn: its layout, its part's shadow, and its playback.
+    /// drawn: its setup made ready, its part's shadow, and its playback.
     fn keep_active_setup(&mut self, ctx: &egui::Context) {
         let Some(doc) = self.docs.get_mut(self.active) else {
             return;
@@ -1280,7 +1280,7 @@ impl App {
         // The work zero moved: keep the view on the part, which moved with
         // it. The camera is the viewport's if this setup is showing, else
         // the one kept for it.
-        if let Some(by) = doc.refresh_layout(&name) {
+        if let Some(by) = doc.refresh_ready(&name) {
             if self.shown.as_ref() == Some(&(doc.id, name.clone())) {
                 self.viewport.shift(by);
             } else if let Some(c) = doc
@@ -1298,7 +1298,7 @@ impl App {
             self.worker.start(
                 ctx,
                 doc.id,
-                Task::Shadow { layout: key },
+                Task::Shadow { ready: key },
                 Request::Shadow { prepared },
             );
         }

@@ -38,8 +38,8 @@ const EXTRA_GAP: f64 = 0.25;
 const MOST_CELLS: f64 = 8.0e6;
 
 /// How much more than it needs each outline is grown for its cells, in
-/// millimetres: what keeps the exact check from failing a layout the grid
-/// made, which would turn a good layout into an error.
+/// millimetres: what keeps the exact check from failing a packing the grid
+/// made, which would turn a good packing into an error.
 ///
 /// The clipper's rounding can leave the grown outline short of the exact
 /// growth by [`TICK_ERROR`], so the cells cover the part grown by half the

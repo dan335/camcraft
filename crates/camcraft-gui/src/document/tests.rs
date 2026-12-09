@@ -117,45 +117,45 @@ pub(crate) fn with_pins(name: &str, body: Option<u32>) -> Document {
 }
 
 /// Moving the work zero moves everything drawn, by as much the other way:
-/// the layout says so, so the view can stay on the part.
+/// the setup made ready says so, so the view can stay on the part.
 #[test]
 fn a_moved_work_zero_says_how_far_the_drawing_moved() {
     let (mut doc, setup) = with_plate();
     doc.job.setups[0].origin = Origin::ModelOrigin { offset: [0.0; 3] };
     assert_eq!(
-        doc.refresh_layout(&setup),
+        doc.refresh_ready(&setup),
         None,
-        "the first layout moves nothing"
+        "the first ready moves nothing"
     );
     doc.job.setups[0].origin = Origin::ModelOrigin {
         offset: [1.0, 2.0, 5.0],
     };
     assert_eq!(
-        doc.refresh_layout(&setup),
+        doc.refresh_ready(&setup),
         Some(DVec3::new(-1.0, -2.0, -5.0))
     );
-    assert_eq!(doc.refresh_layout(&setup), None, "nothing changed since");
+    assert_eq!(doc.refresh_ready(&setup), None, "nothing changed since");
     // Turned over, the picture changes altogether: nothing to keep.
     doc.job.setups[0].orientation = doc.job.setups[0].orientation.flipped();
-    assert_eq!(doc.refresh_layout(&setup), None);
+    assert_eq!(doc.refresh_ready(&setup), None);
 }
 
-/// A layout's part's shadow is asked of a worker, once, and nothing here casts
+/// A made-ready setup's part's shadow is asked of a worker, once, and nothing here casts
 /// it: the silhouette waits for it, and is then the one the engine works out.
-/// Kept in the setup's turned frame, it serves a layout made again with the
+/// Kept in the setup's turned frame, it serves a setup made ready again with the
 /// work zero moved, or the stock changed, and a run, without casting it again;
 /// one turned another way is cast afresh, and one that cannot be cast says
 /// why, and is not asked for again.
 #[test]
-fn a_layouts_shadow_is_cast_off_the_window_once() {
+fn a_ready_setups_shadow_is_cast_off_the_window_once() {
     let (mut doc, setup) = with_plate();
-    doc.refresh_layout(&setup);
+    doc.refresh_ready(&setup);
     let wanted = doc.shadows_wanted();
     assert_eq!(wanted.len(), 1);
     let (key, prepared) = wanted.into_iter().next().unwrap();
-    let layout = |doc: &Document| doc.setups[&setup].layout.clone().unwrap();
+    let ready = |doc: &Document| doc.setups[&setup].ready.clone().unwrap();
     assert_eq!(
-        layout(&doc).silhouette(),
+        ready(&doc).silhouette(),
         Ok(None),
         "waits, and casts nothing"
     );
@@ -168,15 +168,15 @@ fn a_layouts_shadow_is_cast_off_the_window_once() {
     doc.job.setups[0].origin = Origin::ModelOrigin {
         offset: [1.0, 2.5, 0.0],
     };
-    doc.refresh_layout(&setup);
+    doc.refresh_ready(&setup);
     assert!(doc.shadows_wanted().is_empty());
 
-    // The worker casts it into the layout it was sent, the old one, and hands
-    // it back turned: the new layout takes it, moved, and nothing more is cast.
+    // The worker casts it into the setup made ready it was sent, the old one, and hands
+    // it back turned: the new setup made ready takes it, moved, and nothing more is cast.
     prepared.shadow().unwrap();
     doc.cast(key, Ok(Arc::new(prepared.turned_shadow().unwrap())));
     assert!(doc.shadows_wanted().is_empty(), "taken, not cast again");
-    let laid = layout(&doc);
+    let laid = ready(&doc);
     let cast = laid.silhouette().unwrap().unwrap();
     let moved = laid.prepared.clone().unwrap();
     let fresh = camcraft_core::setup::features::silhouette(&moved.part).unwrap();
@@ -198,20 +198,20 @@ fn a_layouts_shadow_is_cast_off_the_window_once() {
         margin: [5.0, 5.0, 1.0],
         below: 0.0,
     };
-    doc.refresh_layout(&setup);
+    doc.refresh_ready(&setup);
     assert!(doc.shadows_wanted().is_empty());
-    assert!(layout(&doc).silhouette().unwrap().is_some());
+    assert!(ready(&doc).silhouette().unwrap().is_some());
 
     // Turned over, the part casts another shadow, asked for afresh; one that
     // cannot be cast says why, and is not asked for again.
     doc.job.setups[0].orientation = doc.job.setups[0].orientation.flipped();
-    doc.refresh_layout(&setup);
+    doc.refresh_ready(&setup);
     let (failing, _) = doc.shadows_wanted().into_iter().next().unwrap();
     doc.casting(failing);
     doc.cast(failing, Err("too tangled".into()));
     assert!(doc.shadows_wanted().is_empty());
     assert_eq!(
-        layout(&doc).silhouette(),
+        ready(&doc).silhouette(),
         Err("the part's silhouette: too tangled".into())
     );
 }
@@ -261,8 +261,8 @@ fn a_model_added_from_the_stock_casts_the_shadow_again() {
         below: 0.0,
     };
     let silhouette = |doc: &Document| {
-        let layout = doc.setups[&setup].layout.clone().unwrap();
-        layout.silhouette().unwrap().cloned()
+        let ready = doc.setups[&setup].ready.clone().unwrap();
+        ready.silhouette().unwrap().cloned()
     };
     let cast_wanted = |doc: &mut Document| {
         let wanted = doc.shadows_wanted();
@@ -274,13 +274,13 @@ fn a_model_added_from_the_stock_casts_the_shadow_again() {
     };
     let plate = 1600.0 - std::f64::consts::PI * 16.0;
 
-    doc.refresh_layout(&setup);
+    doc.refresh_ready(&setup);
     cast_wanted(&mut doc);
     let one = silhouette(&doc).unwrap();
     assert!((one.area() - plate).abs() < 5.0, "{}", one.area());
 
     doc.job.setups[0].models.push("q".into());
-    doc.refresh_layout(&setup);
+    doc.refresh_ready(&setup);
     assert!(
         doc.turned_shadow(0).is_none(),
         "nothing kept for a run of it"
@@ -306,12 +306,12 @@ fn a_lost_work_zero_still_shows_the_part() {
         },
         offset: [0.0; 3],
     };
-    doc.refresh_layout(&setup);
-    let layout = doc.setups[&setup].layout.as_ref().unwrap();
-    let p = layout.prepared.as_ref().unwrap();
+    doc.refresh_ready(&setup);
+    let ready = doc.setups[&setup].ready.as_ref().unwrap();
+    let p = ready.prepared.as_ref().unwrap();
     assert!(p.frame.origin.length() < 1e-12);
-    assert!(!layout.outline.is_empty());
-    assert!(layout.outline.iter().all(|l| l.kind == OutlineKind::Stock));
+    assert!(!ready.outline.is_empty());
+    assert!(ready.outline.iter().all(|l| l.kind == OutlineKind::Stock));
 }
 
 /// A grain given to the stock is drawn across its underside, along the grain as
@@ -321,11 +321,11 @@ fn a_lost_work_zero_still_shows_the_part() {
 fn a_stocks_grain_is_drawn_on_its_underside() {
     use camcraft_core::job::{Grain, GrainAxis, Material, MaterialKind};
     let (mut doc, setup) = with_plate();
-    doc.refresh_layout(&setup);
-    let layout = |doc: &Document| doc.setups[&setup].layout.clone().unwrap();
-    let key = layout(&doc).key;
+    doc.refresh_ready(&setup);
+    let ready = |doc: &Document| doc.setups[&setup].ready.clone().unwrap();
+    let key = ready(&doc).key;
     let grain = |doc: &Document| -> Vec<_> {
-        layout(doc)
+        ready(doc)
             .outline
             .iter()
             .filter(|l| l.kind == OutlineKind::Grain)
@@ -337,10 +337,10 @@ fn a_stocks_grain_is_drawn_on_its_underside() {
         grain: Some(Grain::Along(GrainAxis::Y)),
         ..Material::of(MaterialKind::Hardwood)
     });
-    doc.refresh_layout(&setup);
-    assert_eq!(layout(&doc).key, key, "laid out again");
+    doc.refresh_ready(&setup);
+    assert_eq!(ready(&doc).key, key, "laid out again");
     let lines = grain(&doc);
-    let under = layout(&doc).prepared.as_ref().unwrap().stock_bounds().min.z;
+    let under = ready(&doc).prepared.as_ref().unwrap().stock_bounds().min.z;
     assert!(lines.len() > 8, "{}", lines.len());
     for l in &lines {
         let d = l.b - l.a;
@@ -348,9 +348,9 @@ fn a_stocks_grain_is_drawn_on_its_underside() {
         assert!((l.a.z - under).abs() < 1e-9 && (l.b.z - under).abs() < 1e-9);
     }
     doc.job.stocks[0].material = Some(Material::of(MaterialKind::Mdf));
-    doc.refresh_layout(&setup);
+    doc.refresh_ready(&setup);
     assert!(grain(&doc).is_empty());
-    assert_eq!(layout(&doc).key, key);
+    assert_eq!(ready(&doc).key, key);
 }
 
 #[test]
@@ -495,7 +495,7 @@ fn models_are_added_and_saved_relative() {
 /// A new job with its model loaded from a folder beside where it is then saved:
 /// saving names the model from there ("../models/part.stl"), which is still the
 /// file it was loaded from, so nothing is loaded or laid out again. It was, and
-/// casting the part's shadow for the layout made again froze the window.
+/// casting the part's shadow for the setup made ready again froze the window.
 #[test]
 fn saving_a_new_job_beside_its_model_loads_nothing_again() {
     let dir = std::env::temp_dir().join(format!("camcraft-doc-beside-{}", std::process::id()));
@@ -514,15 +514,15 @@ fn saving_a_new_job_beside_its_model_loads_nothing_again() {
     };
     *k = key;
     assert!(doc.wanted_loads().is_empty());
-    doc.refresh_layout(&setup);
-    let laid = doc.setups[&setup].layout.as_ref().unwrap().key;
+    doc.refresh_ready(&setup);
+    let laid = doc.setups[&setup].ready.as_ref().unwrap().key;
 
     doc.save_to(&dir.join("jobs/tray.camcraft")).unwrap();
     assert_eq!(doc.job.models[0].path, "../models/part.stl");
     assert!(doc.wanted_loads().is_empty(), "{:?}", doc.wanted_loads());
-    doc.refresh_layout(&setup);
+    doc.refresh_ready(&setup);
     assert_eq!(
-        doc.setups[&setup].layout.as_ref().unwrap().key,
+        doc.setups[&setup].ready.as_ref().unwrap().key,
         laid,
         "laid out as it was"
     );

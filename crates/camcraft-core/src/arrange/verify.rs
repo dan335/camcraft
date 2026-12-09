@@ -1,4 +1,4 @@
-//! The exact check of a layout, with the outlines themselves.
+//! The exact check of a packing, with the outlines themselves.
 //!
 //! Nothing of the grid is used here. Each part placed is its outline where
 //! its stand puts it; grown by the spacing, it must meet no other part's
@@ -19,7 +19,7 @@ use super::{ArrangeError, Outcome, Part, Sheet, TICK_ERROR, Violation, check};
 const ARC: f64 = 5.0e-4;
 
 /// How far past the exact growth an outline the check grows can reach: the
-/// arc's padding and the clipper's rounding, 0.64 µm. A layout whose parts
+/// arc's padding and the clipper's rounding, 0.64 µm. A packing whose parts
 /// keep the border and the spacing by less than this more may fail the
 /// check; the grid keeps them by several times it ([`super::grid`]).
 pub(super) const ERROR: f64 = ARC + TICK_ERROR;

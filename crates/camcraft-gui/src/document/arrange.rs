@@ -13,7 +13,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use camcraft_core::arrange::{Arrangement, Laid, Outlines, SheetLayout, Stand, WHERE_IT_IS};
+use camcraft_core::arrange::{Arrangement, Laid, LaidSheet, Outlines, Stand, WHERE_IT_IS};
 use camcraft_core::control::{Control, Stopped};
 use camcraft_core::job::{Job, StockDef, StockSpec};
 use camcraft_session::Model;
@@ -63,7 +63,7 @@ pub enum SheetNow<'a> {
     /// now.
     Arranging,
     /// Laid as it is now, in this arrangement.
-    Laid(&'a Arc<Arrangement>, &'a SheetLayout),
+    Laid(&'a Arc<Arrangement>, &'a LaidSheet),
     /// Its arrangement ended without an answer, and why.
     Lost(&'a str),
 }

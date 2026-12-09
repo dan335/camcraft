@@ -114,7 +114,7 @@ pub fn controls(ui: &mut egui::Ui, state: &mut SetupState, m: Measure) -> Option
     }
     let look = super::look(state);
     let has_fixtures = state
-        .layout
+        .ready
         .as_ref()
         .and_then(|l| l.prepared.as_ref().ok())
         .is_some_and(|p| !p.fixtures.is_empty());

@@ -7,8 +7,8 @@
 //!
 //! Three things are worked out once and kept until what they depend on changes:
 //! the setup made ready for picking (its models' edges and points in the setup's
-//! frame, redone when the layout is), what the selected setup or operation's picks
-//! show (redone when the job's picks, its surface groups, the tool or the layout
+//! frame, redone when the setup made ready is), what the selected setup or operation's picks
+//! show (redone when the job's picks, its surface groups, the tool or the setup made ready
 //! change, or another group is picked into), and what the
 //! thing under the pointer shows (redone when the pointer moves onto something
 //! else). Everything else is done as the pointer moves: a ray cast and a look along
@@ -48,7 +48,7 @@ use slots::{Kind, PickList, Slot};
 #[derive(Debug, Clone, PartialEq)]
 struct ShownFrom<'a> {
     doc: DocId,
-    layout: u64,
+    ready: u64,
     setup: Cow<'a, str>,
     op: Option<usize>,
     origin: Cow<'a, Origin>,
@@ -66,7 +66,7 @@ struct ShownFrom<'a> {
     silhouette: Silhouette,
 }
 
-/// How far a layout's part's silhouette has got, cast off the window's thread.
+/// How far a made-ready setup's part's silhouette has got, cast off the window's thread.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Silhouette {
     Casting,
@@ -184,7 +184,7 @@ impl ShownFrom<'_> {
     fn into_owned(self) -> ShownFrom<'static> {
         ShownFrom {
             doc: self.doc,
-            layout: self.layout,
+            ready: self.ready,
             setup: Cow::Owned(self.setup.into_owned()),
             op: self.op,
             origin: Cow::Owned(self.origin.into_owned()),
@@ -216,14 +216,14 @@ pub struct Picking {
     /// A fixture the panel lights, for which job: the one being edited or
     /// under the pointer there.
     lit_fixture: Option<(DocId, String)>,
-    /// The showing setup, ready to pick from: for which job and layout.
+    /// The showing setup, ready to pick from: for which job and which setup made ready.
     scene: Option<(DocId, u64, PickScene)>,
     /// What the selection's picks show, with the key its upload goes by.
     shown: Option<(ShownFrom<'static>, Shown, u64)>,
     /// What the thing under the pointer shows, with its upload key.
     hovered: Option<(Target, Highlight, u64)>,
     /// What could be picked into the armed slot, drawn faintly: for which job,
-    /// layout and slot, with its upload key.
+    /// setup made ready and slot, with its upload key.
     ghost: Option<(DocId, u64, Slot, Highlight, u64)>,
     /// Where the view is in the window, as of the last frame. Only the snapshot
     /// harness asks.
@@ -429,11 +429,11 @@ impl Picking {
 
         // The showing setup, laid out, ready to pick from.
         let laid = doc.active.as_ref().and_then(|name| {
-            let layout = doc.setups.get(name)?.layout.as_ref()?;
-            let prepared = layout.prepared.as_ref().ok()?;
-            Some((name, layout.key, prepared, layout.silhouette()))
+            let ready = doc.setups.get(name)?.ready.as_ref()?;
+            let prepared = ready.prepared.as_ref().ok()?;
+            Some((name, ready.key, prepared, ready.silhouette()))
         });
-        let Some((setup, layout, prepared, silhouette)) = laid else {
+        let Some((setup, ready, prepared, silhouette)) = laid else {
             self.scene = None;
             self.shown = None;
             self.hovered = None;
@@ -443,7 +443,7 @@ impl Picking {
         if self
             .scene
             .as_ref()
-            .is_none_or(|(d, k, _)| (*d, *k) != (doc.id, layout))
+            .is_none_or(|(d, k, _)| (*d, *k) != (doc.id, ready))
         {
             // The job's models: one undone out of it may still be loaded. One
             // on a sheet never laid stands nowhere yet.
@@ -469,7 +469,7 @@ impl Picking {
                 })
                 .unwrap_or_default();
             let scene = PickScene::new(prepared, loaded, stocks, fixtures);
-            self.scene = Some((doc.id, layout, scene));
+            self.scene = Some((doc.id, ready, scene));
             self.hovered = None;
             self.hover = None;
         }
@@ -487,10 +487,10 @@ impl Picking {
                 if self
                     .ghost
                     .as_ref()
-                    .is_none_or(|(d, k, s, ..)| (*d, *k, s) != (doc.id, layout, slot)) =>
+                    .is_none_or(|(d, k, s, ..)| (*d, *k, s) != (doc.id, ready, slot)) =>
             {
                 let h = highlight::ghosts(scene, slot);
-                self.ghost = Some((doc.id, layout, slot.clone(), h, next_key()));
+                self.ghost = Some((doc.id, ready, slot.clone(), h, next_key()));
             }
             Some(_) => {}
         }
@@ -517,7 +517,7 @@ impl Picking {
             let operation = op.and_then(|i| s.operations.get(i));
             Some(ShownFrom {
                 doc: doc.id,
-                layout,
+                ready,
                 setup: Cow::Borrowed(setup.as_str()),
                 op,
                 origin: Cow::Borrowed(&s.origin),

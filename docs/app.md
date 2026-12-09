@@ -209,7 +209,7 @@ and other sheets, keep theirs. Until the sheet is laid again, nothing that uses
 it is generated or laid out again: the setup says *'sheet' is being arranged*,
 and the view keeps the parts where they were last laid. The last few
 arrangements are kept by what they were laid from, so an edit undone or redone
-finds its layout at once.
+finds how the sheet was laid at once.
 
 ## Properties
 

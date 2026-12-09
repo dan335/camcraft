@@ -11,7 +11,7 @@
 
 use std::sync::Arc;
 
-use camcraft_core::arrange::{Arrangement, Corner, Direction, Laid, PartLaid, SheetLayout};
+use camcraft_core::arrange::{Arrangement, Corner, Direction, Laid, LaidSheet, PartLaid};
 use camcraft_core::job::limits::stock as limits;
 use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::{Arranged, Job, Rotation, Seat, SheetPart, StockSpec};
@@ -87,23 +87,23 @@ impl Shown {
         })
     }
 
-    /// The layout drawn: as it is now, or as it was last laid while it is
+    /// The packing drawn: as it is now, or as it was last laid while it is
     /// being arranged again.
-    fn drawn(&self) -> Option<&SheetLayout> {
+    fn drawn(&self) -> Option<&LaidSheet> {
         match &self.now {
             Now::Laid(a) | Now::Arranging(Some(a)) => a.sheet(&self.stock),
             Now::Arranging(None) | Now::Lost(_) => None,
         }
     }
 
-    /// Each part of the layout drawn, where it was laid.
+    /// Each part of the packing drawn, where it was laid.
     fn parts(&self) -> &[PartLaid] {
-        self.drawn().map_or(&[], SheetLayout::parts)
+        self.drawn().map_or(&[], LaidSheet::parts)
     }
 
-    /// The layout as it is now, where it was laid: what is said of it is
+    /// The packing as it is now, where it was laid: what is said of it is
     /// said only of that.
-    fn current(&self) -> Option<&SheetLayout> {
+    fn current(&self) -> Option<&LaidSheet> {
         match &self.now {
             Now::Laid(a) => a
                 .sheet(&self.stock)
@@ -117,7 +117,7 @@ impl Shown {
         self.current()?.parts().iter().find(|p| p.model == model)
     }
 
-    /// Which colour part `model`, the `k`th of the layout drawn, is drawn
+    /// Which colour part `model`, the `k`th of the packing drawn, is drawn
     /// in: by its place among the sheet's parts now, so its row and its
     /// copies agree.
     fn tone_of(&self, model: &str, k: usize) -> usize {
@@ -125,7 +125,7 @@ impl Shown {
     }
 
     /// The box the drawing shows: the sheet, and anything drawn beyond it, as
-    /// a layout from before the sheet was made smaller may be.
+    /// a packing from before the sheet was made smaller may be.
     fn bounds(&self) -> (DVec2, DVec2) {
         self.parts()
             .iter()
@@ -309,7 +309,7 @@ fn part_at(parts: &[PartLaid], p: DVec2, slack: f64) -> Option<usize> {
 /// What the line under the drawing says of `sheet`, where it was laid: how
 /// many copies it places of how many its parts ask for, and how far along it
 /// they reach of how long it is, in `m`'s units.
-fn caption(sheet: &SheetLayout, m: Measure) -> Option<String> {
+fn caption(sheet: &LaidSheet, m: Measure) -> Option<String> {
     let Laid::Done { used, length, .. } = &sheet.laid else {
         return None;
     };
@@ -597,7 +597,7 @@ impl Drawing {
     /// `s` drawn, part `lit`'s copies lit: the sheet in amber with its
     /// border dashed inside it, the corner packing starts from marked, each
     /// copy's outline as it stands in its part's colour, and beside the
-    /// sheet how far along it they reach. A layout no longer current is
+    /// sheet how far along it they reach. A packing no longer current is
     /// drawn faint, with a spinner; where there is none, what there is
     /// instead is said in its place.
     fn paint(&self, ui: &egui::Ui, s: &Shown, lit: Option<&str>) {
@@ -730,7 +730,7 @@ impl Drawing {
     }
 }
 
-/// What the drawing says in place of a layout, where it has none to show,
+/// What the drawing says in place of a packing, where it has none to show,
 /// and in what colour: the parts it waits for, why it cannot be arranged,
 /// or that it is being.
 fn said_instead(s: &Shown) -> Option<(String, egui::Color32)> {

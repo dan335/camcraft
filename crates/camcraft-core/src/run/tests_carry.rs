@@ -1,6 +1,6 @@
 //! A setup that starts from what another left (decision 0079): its first
 //! keyframe carried from the setups it starts from, on a grid laid on theirs,
-//! kept with its layout so a run kept from another puts its operations back,
+//! kept with the setup made ready so a run kept from another puts its operations back,
 //! and played back as any run is.
 
 use std::sync::{Arc, LazyLock};
@@ -433,9 +433,9 @@ fn a_start_from_other_blocks_or_none_is_refused() {
     }
 }
 
-/// Run again from the same layout and the same material, with its second
+/// Run again from the same setup made ready and the same material, with its second
 /// operation changed, the bottom keeps its first, put back as it was rather
-/// than cut again: its start is the one kept with the layout. Laid out
+/// than cut again: its start is the one kept with the setup made ready. Made ready
 /// afresh, it is cut again, into the same material, to the same end.
 #[test]
 fn a_rerun_from_the_same_start_puts_back_what_it_keeps() {

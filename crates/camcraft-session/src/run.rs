@@ -29,7 +29,7 @@ pub struct Ran {
     pub result: SetupResult,
     /// The setup laid out as it ran: its part as the setup machined it, its
     /// models merged, turned and measured from its work zero; shared with
-    /// the layout it was run from, and with what was worked out from it.
+    /// the setup as made ready it was run from, and with what was worked out from it.
     pub prepared: Arc<Prepared>,
     /// What happened, in order, for a log.
     pub notes: Vec<String>,
@@ -260,7 +260,7 @@ pub fn run_setup_watched(
 /// ([`Job::starts`]) starting from what their runs among `from` left, each
 /// found by its setup's name: each must be there. Its material is carried
 /// from them as the engine carries it ([`run_prepared_from`]), kept with its
-/// layout, so a run from `laid_out` as an earlier one of the same setup was,
+/// setup made ready, so a run from `laid_out` as an earlier one of the same setup was,
 /// from the same runs, keeps what it keeps without cutting it again. Its
 /// checks fail (CC116) where any of them did not pass ([`Ran::passed`]). A
 /// setup that starts from fresh blocks runs as [`run_setup_watched`] runs

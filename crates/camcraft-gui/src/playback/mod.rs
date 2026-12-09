@@ -39,8 +39,8 @@ pub fn thousands(n: usize) -> String {
 /// Whether the last run was laid out as the setup is now, so its paths belong on
 /// the part as drawn.
 pub fn paths_fit(state: &SetupState) -> bool {
-    match (&state.ran, &state.layout) {
-        (Some(ran), Some(layout)) => layout
+    match (&state.ran, &state.ready) {
+        (Some(ran), Some(ready)) => ready
             .prepared
             .as_ref()
             .is_ok_and(|p| p.frame == ran.ran.result.frame && p.stocks == ran.ran.result.stocks),
@@ -286,7 +286,7 @@ pub fn content<'a>(state: &'a SetupState, name: &str, selection: &Selection) -> 
             mode: view.transport.color,
         })
     });
-    let laid = state.layout.as_ref().and_then(|l| {
+    let laid = state.ready.as_ref().and_then(|l| {
         Some((
             l.key,
             l.prepared.as_ref().ok()?,
@@ -302,7 +302,7 @@ pub fn content<'a>(state: &'a SetupState, name: &str, selection: &Selection) -> 
         ),
         (None, None) => (None, None),
     };
-    // The fixtures from the same layout as the part.
+    // The fixtures from the same setup made ready as the part.
     let fixtures = match (laid, &state.ran) {
         (Some((key, p, _)), _) => Some((key, p.fixtures.as_slice())),
         (None, Some(r)) => Some((r.scene_key, r.ran.prepared.fixtures.as_slice())),

@@ -390,7 +390,7 @@ fn part_mut<'a>(j: &'a mut Job, name: &str) -> &'a mut SheetPart {
 }
 
 /// Every copy laid, each a part to the packer: each placed, at least the
-/// spacing from the others, as the layout's check holds it; the arrangement
+/// spacing from the others, as the packing's check holds it; the arrangement
 /// stands the model once for each, in copy order, and one outline is cast
 /// for them all.
 #[test]

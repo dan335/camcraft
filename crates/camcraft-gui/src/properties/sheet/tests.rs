@@ -69,8 +69,8 @@ fn parts() -> Vec<PartLaid> {
     ]
 }
 
-fn sheet(parts: Vec<PartLaid>) -> SheetLayout {
-    SheetLayout {
+fn sheet(parts: Vec<PartLaid>) -> LaidSheet {
+    LaidSheet {
         stock: "sheet".into(),
         models: parts.iter().map(|p| p.model.clone()).collect(),
         laid: Laid::Done {
@@ -220,7 +220,7 @@ fn the_caption_counts_copies_in_the_panels_units() {
         caption(&laid, Measure::Imperial).as_deref(),
         Some("4 of 5 placed · 72.05 of 96.06 in used")
     );
-    let waiting = SheetLayout {
+    let waiting = LaidSheet {
         laid: Laid::Waiting(vec!["ring".into()]),
         ..laid
     };

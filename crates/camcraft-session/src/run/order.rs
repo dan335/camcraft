@@ -32,7 +32,7 @@ pub type SetupRun = ((usize, Option<String>), Ran);
 /// a second machine takes from its first machine's run every operation the
 /// machine cannot change, and the passes of every one whose passes it cannot
 /// change. One that starts from what others left also takes its first
-/// machine's layout, and with it the material carried into it, so what it
+/// machine's setup made ready, and with it the material carried into it, so what it
 /// keeps is put back where it starts from the same material.
 pub fn run_setups(
     job: &Job,

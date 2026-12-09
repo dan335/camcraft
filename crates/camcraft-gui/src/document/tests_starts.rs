@@ -59,8 +59,8 @@ pub(super) fn generate(doc: &mut Document, name: &str) {
         None
     );
     // Laid out first, as the window lays it out every frame: a run takes
-    // the layout, and with it the start kept on it.
-    doc.refresh_layout(name);
+    // the setup made ready, and with it the start kept on it.
+    doc.refresh_ready(name);
     let Some((seq, request)) = doc.start_run(name, machine.as_deref()) else {
         panic!("{name} cannot start");
     };

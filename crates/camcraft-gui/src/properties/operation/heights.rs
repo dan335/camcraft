@@ -184,7 +184,7 @@ pub struct HeightPlanes {
 }
 
 /// Everything the planes are worked out from: the operation and its setup's
-/// layout, the tolerance the picks are found to, and the units they are
+/// setup made ready, the tolerance the picks are found to, and the units they are
 /// labelled in.
 #[derive(Debug)]
 struct PlanesFrom {
@@ -195,7 +195,7 @@ struct PlanesFrom {
     outline: Outline,
     selection: job::Selection,
     heights: Heights,
-    layout: u64,
+    ready: u64,
     tolerance: u64,
     measure: Measure,
 }
@@ -207,7 +207,7 @@ struct Shown<'a> {
     index: usize,
     op: &'a Operation,
     prepared: &'a Prepared,
-    layout: u64,
+    ready: u64,
 }
 
 impl PlanesFrom {
@@ -220,7 +220,7 @@ impl PlanesFrom {
             outline: s.op.outline,
             selection: s.op.selection.clone(),
             heights: s.op.heights.clone(),
-            layout: s.layout,
+            ready: s.ready,
             tolerance: doc.job.tolerance.to_bits(),
             measure: m,
         }
@@ -236,7 +236,7 @@ impl PlanesFrom {
             && self.outline == s.op.outline
             && self.selection == s.op.selection
             && self.heights == s.op.heights
-            && self.layout == s.layout
+            && self.ready == s.ready
             && self.tolerance == doc.job.tolerance.to_bits()
             && self.measure == m
     }
@@ -278,13 +278,13 @@ fn shown(doc: &Document, tab: Option<OperationTab>) -> Option<Shown<'_>> {
     if doc.active.as_ref() != Some(setup) {
         return None;
     }
-    let layout = doc.setups.get(setup)?.layout.as_ref()?;
+    let ready = doc.setups.get(setup)?.ready.as_ref()?;
     Some(Shown {
         setup,
         index: *index,
         op: doc.operation(setup, *index)?,
-        prepared: layout.prepared.as_ref().ok()?,
-        layout: layout.key,
+        prepared: ready.prepared.as_ref().ok()?,
+        ready: ready.key,
     })
 }
 
@@ -426,7 +426,7 @@ mod tests {
         let op = doc
             .add_operation(&setup, StrategySpec::named("pocket-clearing").unwrap())
             .unwrap();
-        doc.refresh_layout(&setup);
+        doc.refresh_ready(&setup);
         let heights = Some(OperationTab::Heights);
         let mut planes = HeightPlanes::default();
         let clearance = |p: &[Plane]| {

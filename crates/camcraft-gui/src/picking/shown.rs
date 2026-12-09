@@ -64,11 +64,11 @@ pub struct Shown {
 
 /// The picks of `setup`, and of its operation `op` when one is selected, as they
 /// stand on the models laid out in `prepared`, whose part's silhouette is
-/// `silhouette`, or `Ok(None)` while it is cast ([`Layout::silhouette`]). The
+/// `silhouette`, or `Ok(None)` while it is cast ([`Ready::silhouette`]). The
 /// faces drawn as picked are those of what is being picked into: surface group
 /// `group` while it is, else the operation's own.
 ///
-/// [`Layout::silhouette`]: crate::document::Layout::silhouette
+/// [`Ready::silhouette`]: crate::document::Ready::silhouette
 pub fn shown(
     doc: &Document,
     (setup, op, group): (&str, Option<usize>, Option<usize>),
@@ -565,7 +565,7 @@ fn boundary_lines(
     let silhouette =
         || part.ok_or_else(|| FeatureError::Region("the part's silhouette is not cast".into()));
     // The boundary as [`features::boundary_shape`] gives it, but for the part's
-    // silhouette, which the layout keeps rather than have it worked out here and
+    // silhouette, which the setup made ready keeps rather than have it worked out here and
     // again below on every change.
     let other;
     let shape = match b.kind {

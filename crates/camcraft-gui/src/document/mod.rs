@@ -107,7 +107,7 @@ use crate::undo::History;
 pub use outputs::OutputState;
 pub use run::{OpStatus, Status, nothing_to_generate, waiting_for};
 pub use setup_state::{
-    Halt, Layout, Look, OpWork, PanelTab, RanSetup, Running, SetupState, SetupView, Shown,
+    Halt, Look, OpWork, PanelTab, RanSetup, Ready, Running, SetupState, SetupView, Shown,
     Transport, ViewMode,
 };
 #[cfg(test)]
@@ -304,7 +304,7 @@ pub struct Document {
     /// generated ([`Document::waits`]).
     waiting: Vec<(String, Option<String>)>,
     /// Parts' shadows from above, each in its setup's turned frame, by what
-    /// they were cast from, the latest last: a layout or a run of the same
+    /// they were cast from, the latest last: a setup made ready or a run of the same
     /// models turned the same way takes one rather than casting it again,
     /// whatever its stock or work zero ([`run::ShadowKey`]).
     turned_shadows: Vec<(run::ShadowKey, Arc<camcraft_geom::shadow::Shadow>)>,

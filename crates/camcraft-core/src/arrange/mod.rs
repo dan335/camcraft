@@ -23,13 +23,13 @@
 //! Each part goes where it uses the least of the sheet's length, then nearest
 //! the start along it and across it, then at the earliest turn it may take.
 //! Its turns are searched at once; that total order picks among what they
-//! find, so the layout is the same on any number of threads. Several orders
-//! of the parts are laid, and the best layout kept.
+//! find, so the packing is the same on any number of threads. Several orders
+//! of the parts are laid, and the best packing kept.
 //!
 //! The grid errs to the safe side only: parts can stand a little further
-//! apart than asked, never nearer. Every layout is then checked exactly, with
+//! apart than asked, never nearer. Every packing is then checked exactly, with
 //! the outlines themselves ([`verify`]), before it is given back; one that
-//! fails is an error, never a layout.
+//! fails is an error, never a packing.
 //!
 //! # A job's sheets
 //!
@@ -52,7 +52,7 @@ mod verify;
 mod tests;
 
 pub use pack::pack;
-pub use sheets::{Arrangement, CopyLaid, Laid, Outlines, PartLaid, SheetLayout, arrange};
+pub use sheets::{Arrangement, CopyLaid, Laid, LaidSheet, Outlines, PartLaid, arrange};
 pub use verify::verify;
 
 use std::hash::{Hash, Hasher};
@@ -295,9 +295,9 @@ pub enum ArrangeError {
     /// A polygon operation failed.
     #[error("region operation failed: {0}")]
     Region(String),
-    /// The layout failed its exact check. The grid errs to the safe side, so
-    /// this is a fault in the packing, never a layout to use.
-    #[error("the layout failed its check: {0}")]
+    /// The packing failed its exact check. The grid errs to the safe side, so
+    /// this is a fault in the packing, never a packing to use.
+    #[error("the packing failed its check: {0}")]
     Unverified(Violation),
     /// It was stopped while it worked ([`crate::control`]).
     #[error(transparent)]
@@ -310,7 +310,7 @@ impl From<RegionError> for ArrangeError {
     }
 }
 
-/// How a layout breaks the sheet's rules, as [`verify`] finds it.
+/// How a packing breaks the sheet's rules, as [`verify`] finds it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum Violation {
     /// Not one outcome for each part.

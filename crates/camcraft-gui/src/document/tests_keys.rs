@@ -197,7 +197,7 @@ fn a_material_changed_asks_for_the_last_run_read_alone() {
     // The setup run as the app runs it: whether it was asked read alone.
     let run = |doc: &mut Document| -> bool {
         let machine = doc.shown_machine_of(&setup);
-        doc.refresh_layout(&setup);
+        doc.refresh_ready(&setup);
         let (seq, request) = doc.start_run(&setup, machine.as_deref()).unwrap();
         let alone = matches!(&request, Request::Run { again: Some(_), .. });
         let Reply::Ran(ran) = execute(request, &mut |_| {}) else {
@@ -244,7 +244,7 @@ fn a_frame_with_nothing_changed_makes_no_key() {
         let _ = doc.wanting_runs();
         let _ = doc.worst_status(&setup);
         let _ = doc.op_statuses(&setup);
-        let _ = doc.refresh_layout(&setup);
+        let _ = doc.refresh_ready(&setup);
         let _ = doc.plans(0, None);
     };
     frame(&mut doc);

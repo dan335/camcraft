@@ -61,10 +61,10 @@ pub enum Task {
         /// Which run of it, to tell a reply from one since superseded.
         seq: u64,
     },
-    /// Casting the shadow of a setup's part, for the layout with this key.
+    /// Casting the shadow of a setup's part, for the setup made ready with this key.
     Shadow {
-        /// The layout's key.
-        layout: u64,
+        /// The made-ready setup's key.
+        ready: u64,
     },
     /// Arranging a job's sheets.
     Arrange {
@@ -224,7 +224,7 @@ pub enum Reply {
     /// A setup, run, with its toolpaths laid out for drawing: built here, off
     /// the UI thread, because a long program takes a while.
     Ran(Box<Result<(Ran, Scene), SessionError>>),
-    /// A part's shadow, cast into its layout, and as it is in the setup's
+    /// A part's shadow, cast into its setup made ready, and as it is in the setup's
     /// turned frame, to keep; or why it could not be.
     Shadowed(Result<Arc<Shadow>, String>),
     /// A job's sheets arranged, or stopped, by what they were arranged from,

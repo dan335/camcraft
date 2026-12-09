@@ -17,7 +17,7 @@ fn scene() -> (PickScene, Arc<Model>) {
     (scene, model)
 }
 
-/// The same, with the layout it was made ready from.
+/// The same, with what it was made ready from.
 fn laid_out() -> (PickScene, Arc<Model>, Prepared) {
     let body =
         camcraft_geom::topology::Body::derived(synthetic::plate_with_hole(20.0, 5.0, 4.0, 32));

@@ -95,7 +95,7 @@ pub fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fall
 
     // Each model once, however many setups use it, at the job's tolerance: it
     // decides how finely a STEP model is tessellated.
-    // Each sheet's layout is logged with each setup that uses it.
+    // How each sheet is laid is logged with each setup that uses it.
     // Those of every setup they start from too, which runs before them.
     let needed = job.run_order(&chosen)?;
     let loaded = threads

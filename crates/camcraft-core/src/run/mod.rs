@@ -409,7 +409,7 @@ pub fn run_prepared_planned(
 ///
 /// Its first keyframe is the material carried from them ([`start`]), built
 /// once for the same material left and kept with `prepared`: a run from the
-/// same layout, from the same material, starts from the very same stock, so
+/// same `Prepared`, from the same material, starts from the very same stock, so
 /// an operation it keeps ([`Plan::Keep`]) is put back. A stock that is
 /// another block in this setup than in one it starts from is
 /// [`RunError::StartOtherBlocks`].

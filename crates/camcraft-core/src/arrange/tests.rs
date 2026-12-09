@@ -97,7 +97,7 @@ fn sheet(w: f64, h: f64) -> Sheet {
     }
 }
 
-/// The parts packed, and the layout checked again here.
+/// The parts packed, and the packing checked again here.
 fn packed(sheet: &Sheet, shapes: &[Region], parts: &[Part]) -> Vec<Outcome> {
     let outcomes = pack(sheet, shapes, parts, &Watch::default()).unwrap();
     assert_eq!(outcomes.len(), parts.len());
@@ -223,7 +223,7 @@ fn stands_are_keys() {
 /// the border; and a part at a turn it may not take, or outcomes that are
 /// not one a part.
 #[test]
-fn the_check_fails_a_layout_that_breaks_the_rules() {
+fn the_check_fails_a_packing_that_breaks_the_rules() {
     let sheet = sheet(200.0, 100.0);
     let shapes = [rect(20.0, 20.0)];
     let parts = [part(0, &[0.0]), part(0, &[0.0])];
@@ -288,11 +288,11 @@ fn the_check_fails_a_layout_that_breaks_the_rules() {
 /// Parts packed hard against the border from every corner and against one
 /// another in rows, at spacings, borders and cells from small to large, and
 /// on the largest sheet with no spacing at all, where the most cells set the
-/// cell: every layout passes the exact check, which `pack` runs, so the
-/// margin the grid keeps for it holds wherever a layout is as tight as the
+/// cell: every packing passes the exact check, which `pack` runs, so the
+/// margin the grid keeps for it holds wherever a packing is as tight as the
 /// grid allows. No stand moves its part up or down.
 #[test]
-fn layouts_as_tight_as_the_grid_allows_pass_the_check() {
+fn packings_as_tight_as_the_grid_allows_pass_the_check() {
     let shapes = [rect(37.0, 23.0), regular(15.0, 7)];
     let parts: Vec<Part> = (0..16).map(|k| part(k % 2, &[0.0, 30.0, 90.0])).collect();
     let mut sheets = Vec::new();
@@ -373,9 +373,9 @@ fn a_sheet_or_part_there_cannot_be_is_refused() {
 }
 
 /// Mixed outlines at quarter turns, each laid out in every order: the
-/// layout keeps the spacing and the border, and says how far it has got.
+/// packing keeps the spacing and the border, and says how far it has got.
 #[test]
-fn every_layout_keeps_the_spacing_and_the_border() {
+fn every_packing_keeps_the_spacing_and_the_border() {
     let shapes = [
         rect(120.0, 60.0),
         ell(150.0, 100.0, 30.0),
@@ -581,7 +581,7 @@ fn stopping_returns_promptly() {
 }
 
 /// Mixed outlines at a 15° step, packed on one thread and on eight, and
-/// again: the same layout each time.
+/// again: the same packing each time.
 #[test]
 fn is_deterministic() {
     let shapes = [

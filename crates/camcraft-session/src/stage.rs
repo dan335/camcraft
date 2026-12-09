@@ -12,7 +12,7 @@
 //!   its fixtures; each stock's name and shape; and each model as the job
 //!   defines it but for where its file is, with what its file said when it
 //!   was loaded and where its copies stand.
-//! - `layout`: the setup laid out: `ground`, its name and the setup it says
+//! - `ready`: the setup laid out: `ground`, its name and the setup it says
 //!   it starts from.
 //! - `starts`: the material it starts from: what each setup it starts from
 //!   ([`Job::starts`]) was read from (its `read`), with the machine its run
@@ -34,7 +34,7 @@
 //!   where the setup starts from others.
 //! - `after[i]`: the material after operation `i`: `starts` and `grid`, then
 //!   `op[0]` to `op[i]`, chained.
-//! - `read`: what is read of the run: `layout`, `starts`, what its stocks are
+//! - `read`: what is read of the run: `ready`, `starts`, what its stocks are
 //!   made of, the machine by name and as it cuts ([`Machine::as_cut`]), its
 //!   post as the checks read it, and every operation with its tool.
 //!
@@ -183,7 +183,7 @@ impl ModelGiven {
 }
 
 /// The setup laid out but for what shapes its cuts ([`SetupKeys`]'s
-/// `layout`).
+/// `ready`).
 #[derive(Debug, Serialize)]
 struct Laid<'a> {
     name: &'a str,
@@ -253,7 +253,7 @@ pub struct SetupKeys {
     /// The machine, by name, they are for: none for none.
     machine: Option<String>,
     ground: Key,
-    layout: Key,
+    ready: Key,
     starts: Key,
     grid: Key,
     ops: Vec<OpKeys>,
@@ -286,7 +286,7 @@ pub fn keys(
 ) -> Option<SetupKeys> {
     let setup = job.setups.get(index)?;
     let ground = ground(job, index, setup, models);
-    let layout = layout_of(setup, &ground);
+    let ready = ready_of(setup, &ground);
     let has_starts = !starts.is_empty();
     let starts = {
         let mut w = Writer::new(&format!("{WHAT} starts"));
@@ -403,7 +403,7 @@ pub fn keys(
     }
 
     let mut w = Writer::new(&format!("{WHAT} read"));
-    w.key(&layout)
+    w.key(&ready)
         .key(&starts)
         .key(&grid)
         .key(&material)
@@ -417,7 +417,7 @@ pub fn keys(
     Some(SetupKeys {
         machine: machine.map(str::to_string),
         ground,
-        layout,
+        ready,
         starts,
         grid,
         ops: keys,
@@ -426,15 +426,15 @@ pub fn keys(
 }
 
 /// What setup `index` of `job` is laid out from, its models as `models` has
-/// them: its `layout` key ([`SetupKeys::layout`]), which nothing of the
+/// them: its `ready` key ([`SetupKeys::ready`]), which nothing of the
 /// setups it starts from decides. `None` for a setup there is not.
-pub fn layout(job: &Job, index: usize, models: &Models<'_>) -> Option<Key> {
+pub fn ready(job: &Job, index: usize, models: &Models<'_>) -> Option<Key> {
     let setup = job.setups.get(index)?;
-    Some(layout_of(setup, &ground(job, index, setup, models)))
+    Some(ready_of(setup, &ground(job, index, setup, models)))
 }
 
-fn layout_of(setup: &Setup, ground: &Key) -> Key {
-    Writer::new(&format!("{WHAT} layout"))
+fn ready_of(setup: &Setup, ground: &Key) -> Key {
+    Writer::new(&format!("{WHAT} ready"))
         .key(ground)
         .text(&Laid {
             name: &setup.name,
@@ -459,7 +459,7 @@ pub fn cut_alike((then, a): (&Job, &Operation), (now, b): (&Job, &Operation)) ->
 /// `Setup` has to be decided on here.
 fn ground(job: &Job, index: usize, setup: &Setup, models: &Models<'_>) -> Key {
     let Setup {
-        // The layout's, which lays out the same whatever it is named.
+        // `ready`'s, which lays out the same whatever it is named.
         name: _,
         models: model_names,
         stocks,
@@ -531,8 +531,8 @@ impl SetupKeys {
     }
 
     /// What the setup is laid out from: where its part and stock sit.
-    pub fn layout(&self) -> Key {
-        self.layout
+    pub fn ready(&self) -> Key {
+        self.ready
     }
 
     /// What operation `i`'s passes, before they are linked, are worked out
@@ -608,7 +608,7 @@ impl<'a> Against<'a> {
     /// Whether the setup is laid out as the run had it, and starts from the
     /// same material.
     fn laid_alike(&self) -> bool {
-        self.now.layout == self.kept.layout
+        self.now.ready == self.kept.ready
             && self.starts_now.starts == self.kept.starts
             && self.now.grid == self.kept.grid
     }

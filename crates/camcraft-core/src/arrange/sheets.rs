@@ -125,12 +125,12 @@ pub struct Arrangement {
     /// Where each copy of each model on a sheet laid out stands, by model.
     stands: BTreeMap<String, Vec<Stand>>,
     /// Each of the job's arranged stocks, in the job's order.
-    sheets: Vec<SheetLayout>,
+    sheets: Vec<LaidSheet>,
 }
 
 /// How one sheet was laid.
 #[derive(Debug, Clone)]
-pub struct SheetLayout {
+pub struct LaidSheet {
     /// The stock, by name.
     pub stock: String,
     /// The models it arranges, in its order.
@@ -229,12 +229,12 @@ impl Arrangement {
     }
 
     /// Each sheet, in the job's order.
-    pub fn sheets(&self) -> &[SheetLayout] {
+    pub fn sheets(&self) -> &[LaidSheet] {
         &self.sheets
     }
 
     /// Sheet `stock`, if the job had one so named.
-    pub fn sheet(&self, stock: &str) -> Option<&SheetLayout> {
+    pub fn sheet(&self, stock: &str) -> Option<&LaidSheet> {
         self.sheets.iter().find(|s| s.stock == stock)
     }
 
@@ -255,7 +255,7 @@ impl Arrangement {
     }
 }
 
-impl SheetLayout {
+impl LaidSheet {
     /// Each part, where the sheet was laid; none where it was not.
     pub fn parts(&self) -> &[PartLaid] {
         match &self.laid {
@@ -318,7 +318,7 @@ pub fn arrange(
                 out.stands.insert(p.model.clone(), p.stands().collect());
             }
         }
-        out.sheets.push(SheetLayout {
+        out.sheets.push(LaidSheet {
             stock: stock.to_string(),
             models: a.parts.iter().map(|p| p.model.clone()).collect(),
             laid,

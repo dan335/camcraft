@@ -31,7 +31,7 @@ pub(super) const ORDERS: [Order; 3] = [Order::Area, Order::Longest, Order::Acros
 /// outline among `shapes`, as many as fit; or why they could not be
 /// arranged.
 ///
-/// The parts are laid in each of several orders, and the layout kept that
+/// The parts are laid in each of several orders, and the packing kept that
 /// places the most, then uses the least of the sheet's length, then was laid
 /// first. It is checked exactly ([`verify`]) before it is given back.
 /// `watch` is told how far it has got, and stops it.
@@ -71,11 +71,11 @@ pub(super) fn pack_in(
     }
     let laying = watch.part(0.1, 0.9);
     let each = share(1, sequences.len() * parts.len());
-    let layouts = sequences
+    let packings = sequences
         .par_iter()
         .map(|s| lay(&grid, &masks, s, &laying, each))
-        .collect::<Result<Vec<Layout>, Stopped>>()?;
-    let best = layouts
+        .collect::<Result<Vec<Packing>, Stopped>>()?;
+    let best = packings
         .into_iter()
         .enumerate()
         .min_by_key(|(k, l)| (Reverse(l.placed), l.used, *k))
@@ -175,8 +175,8 @@ fn sequence(order: Order, shapes: &[Region], parts: &[Part], along: Direction) -
     order
 }
 
-/// One order's layout.
-struct Layout {
+/// One order's packing.
+struct Packing {
     outcomes: Vec<Outcome>,
     placed: usize,
     /// Columns of the sheet used.
@@ -202,9 +202,9 @@ fn lay(
     sequence: &[usize],
     watch: &Watch,
     each: f64,
-) -> Result<Layout, Stopped> {
+) -> Result<Packing, Stopped> {
     let mut board = Board::new(grid.long(), grid.wide());
-    let mut layout = Layout {
+    let mut packing = Packing {
         outcomes: vec![Outcome::NoRoom; sequence.len()],
         placed: 0,
         used: 0,
@@ -220,7 +220,7 @@ fn lay(
             .collect();
         let outcome = if mine.iter().any(|m| board.holds(m)) {
             let bound = AtomicU64::new(u64::MAX);
-            let used = layout.used;
+            let used = packing.used;
             let best = mine
                 .par_iter()
                 .enumerate()
@@ -235,8 +235,8 @@ fn lay(
             match best {
                 Some((place, mask)) => {
                     board.take(mask, place.p, place.q);
-                    layout.used = place.used;
-                    layout.placed += 1;
+                    packing.used = place.used;
+                    packing.placed += 1;
                     Outcome::Placed(grid.stand(mask, place.p, place.q))
                 }
                 None => Outcome::NoRoom,
@@ -244,10 +244,10 @@ fn lay(
         } else {
             Outcome::TooLarge
         };
-        if let Some(o) = layout.outcomes.get_mut(k) {
+        if let Some(o) = packing.outcomes.get_mut(k) {
             *o = outcome;
         }
         watch.add(each);
     }
-    Ok(layout)
+    Ok(packing)
 }

@@ -53,7 +53,7 @@ fn moved(a: &SetupKeys, b: &SetupKeys) -> Vec<String> {
     let mut out = Vec::new();
     for (name, x, y) in [
         ("ground", a.ground, b.ground),
-        ("layout", a.layout, b.layout),
+        ("ready", a.ready, b.ready),
         ("starts", a.starts, b.starts),
         ("grid", a.grid, b.grid),
     ] {
@@ -80,7 +80,7 @@ fn moved(a: &SetupKeys, b: &SetupKeys) -> Vec<String> {
 /// What an edit of the job moves: each the names of the keys moved.
 const NOTHING: &[&str] = &[];
 const EVERY_CUT: &[&str] = &[
-    "ground", "layout", "grid", "op0", "op1", "op2", "passes0", "passes1", "passes2", "read",
+    "ground", "ready", "grid", "op0", "op1", "op2", "passes0", "passes1", "passes2", "read",
 ];
 /// The rough tool, which the first and last operations use, both of which
 /// clear what was left before them.
@@ -357,7 +357,7 @@ fn table() -> Vec<(&'static str, Edit, &'static [&'static str])> {
         (
             "setup name",
             |j| j.setups[0].name = "side".into(),
-            &["layout", "read"],
+            &["ready", "read"],
         ),
         (
             "setup models",
@@ -527,7 +527,7 @@ fn a_start_moves_what_reads_it() {
     let after = keys_of(&j, 1);
     assert_eq!(
         moved(&before, &after),
-        ["layout", "starts", "passes0", "passes2", "read"]
+        ["ready", "starts", "passes0", "passes2", "read"]
     );
     assert!((0..3).all(|i| before.after(i) != after.after(i)));
     // The setup it starts from changed: the same, but for what is laid out.

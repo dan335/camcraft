@@ -93,11 +93,11 @@ fn nothing_is_generated_while_a_sheet_is_arranged() {
         doc.cannot_generate(&setup, None).as_deref(),
         Some("'Stock 1' is being arranged")
     );
-    assert_eq!(doc.refresh_layout(&setup), None);
+    assert_eq!(doc.refresh_ready(&setup), None);
     assert!(
         doc.setups
             .get(&setup)
-            .and_then(|s| s.layout.as_ref())
+            .and_then(|s| s.ready.as_ref())
             .is_none()
     );
     assert!(doc.arrangement_for(0).is_none());
@@ -110,11 +110,11 @@ fn nothing_is_generated_while_a_sheet_is_arranged() {
     let b = doc.bodies().get("p").unwrap().bounds().unwrap();
     assert!(b.min.x >= 510.0 - 1e-6 && b.max.x <= 690.0 + 1e-6, "{b:?}");
     assert_eq!(b.min.z, 0.0, "on the sheet's bottom");
-    doc.refresh_layout(&setup);
-    let laid = doc.setups[&setup].layout.as_ref().unwrap().key;
+    doc.refresh_ready(&setup);
+    let laid = doc.setups[&setup].ready.as_ref().unwrap().key;
     let kept = doc.keys_shown(0).unwrap();
 
-    // Another spacing: being arranged again, the layout stays, and the run
+    // Another spacing: being arranged again, the setup made ready stays, and the run
     // would be out of date.
     sheet(&mut doc).spacing = 4.0;
     doc.checkpoint();
@@ -124,8 +124,8 @@ fn nothing_is_generated_while_a_sheet_is_arranged() {
         doc.cannot_generate(&setup, None)
             .is_some_and(|why| why.contains("being arranged"))
     );
-    assert_eq!(doc.refresh_layout(&setup), None);
-    assert_eq!(doc.setups[&setup].layout.as_ref().unwrap().key, laid);
+    assert_eq!(doc.refresh_ready(&setup), None);
+    assert_eq!(doc.setups[&setup].ready.as_ref().unwrap().key, laid);
     assert!(!doc.read_stands(0, &kept));
     assert!(doc.bodies().get("p").is_some(), "shown where it was");
 
@@ -243,9 +243,9 @@ fn a_pick_on_any_real_copy_is_one_pick_drawn_on_every_copy() {
     arrange_now(&mut doc);
     let stands = doc.stands_now("p").unwrap().to_vec();
     assert_eq!(stands.len(), 3);
-    doc.refresh_layout(&setup);
+    doc.refresh_ready(&setup);
     let prepared = doc.setups[&setup]
-        .layout
+        .ready
         .as_ref()
         .unwrap()
         .prepared

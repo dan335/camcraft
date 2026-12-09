@@ -162,7 +162,7 @@ pub struct PickStock {
 
 /// One model, as picking needs it: its faces and edges, its one index, and where
 /// each copy's edges and points sit in the setup's frame, worked out once per
-/// layout.
+/// setup made ready.
 pub struct PickModel {
     name: String,
     /// Whether the setup machines it. One that does not is picked only whole, so

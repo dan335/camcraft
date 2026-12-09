@@ -41,7 +41,7 @@ A run builds one for a setup that starts from what others left (`starts_from`,
 `core::run::run_prepared_from`), from the last keyframe each of them ended with,
 its frame and its blocks (`SetupResult::left`), the grid laid on that of the
 setup it names. It is built once for the same material left and kept with the
-setup's layout (`Prepared`), so a run again from that layout starts from the
+setup as made ready (`Prepared`), so a run again from it as made ready starts from the
 very same stock, shares what lies beneath it, and puts back an operation it
 keeps instead of cutting it again. It is the run's first keyframe, so playback
 starts from it, and the part's surface the verifier holds the material to is

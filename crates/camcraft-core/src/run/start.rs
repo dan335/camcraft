@@ -11,9 +11,9 @@
 //! on its own or finer ([`lined_up`]), so that a flip is carried exactly in
 //! height; it keeps its own grid where none lines up.
 //!
-//! It is built once for what it was built from and kept with the setup's
-//! layout ([`Prepared::carried_start`]): every run of the setup from the
-//! same layout and the same material starts from the very same stock, what
+//! It is built once for what it was built from and kept with the setup as
+//! made ready ([`Prepared::carried_start`]): every run of the setup from the
+//! same setup made ready and the same material starts from the very same stock, what
 //! lies beneath it shared, so an operation kept from an earlier run
 //! ([`Plan::Keep`](super::Plan::Keep)) puts its material back rather than
 //! cutting it again.
