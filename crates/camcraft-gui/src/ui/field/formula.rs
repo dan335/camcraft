@@ -1,5 +1,5 @@
 //! Formulas in a field: what a form gives its fields so each may keep one
-//! for its setting ([`Form`]); the field opened wide while a formula is
+//! for its setting ([`Given`]); the field opened wide while a formula is
 //! typed, the names it may read listed as they are typed and what it comes
 //! to now under it ([`open`]); the field's menu ([`menu`]); and the popup
 //! that makes a variable ([`making`]).
@@ -79,7 +79,7 @@ pub trait Owner {
 /// What a form gives the number fields drawn in it: each setting's formula,
 /// why one cannot be worked out, what a formula may read, and what one
 /// typed would come to; or, for a form of something that keeps none, why.
-pub struct Form {
+pub struct Given {
     /// Each setting's formula, by its place as the form names it.
     given: BTreeMap<String, String>,
     /// Why each that cannot be worked out cannot, by setting.
@@ -95,7 +95,7 @@ pub struct Form {
     none: String,
 }
 
-impl Form {
+impl Given {
     /// A form of a part of `owner`, at `prefix` in it, its settings'
     /// formulas `given` and the faults of those that cannot be worked out,
     /// as the form names them.
@@ -1191,7 +1191,7 @@ pub fn for_tests(
     given: &[(&str, &str)],
     faults: &[(&str, &str)],
     variables: &[(&str, &str)],
-) -> Form {
+) -> Given {
     struct Any;
     impl Owner for Any {
         fn keeps(&self, _: &str) -> Option<Quantity> {
@@ -1213,7 +1213,7 @@ pub fn for_tests(
             .map(|(a, b)| ((*a).to_string(), (*b).to_string()))
             .collect()
     };
-    Form::new(
+    Given::new(
         Rc::new(Any),
         Rc::new(Reads {
             variables: pairs(variables),

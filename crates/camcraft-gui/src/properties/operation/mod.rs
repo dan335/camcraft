@@ -26,7 +26,7 @@ use super::{PropAction, ViewPicks, cannot_generate, header};
 use crate::browser::strategy_label;
 use crate::document::{Document, Selection};
 use crate::picking::slots::Slot;
-use crate::ui::defaults::Defaults;
+use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Tab, form};
@@ -302,7 +302,7 @@ pub(super) fn show(
         .operation(setup, index)
         .map(|op| crate::ui::formulas::of(doc, &of, op, doc.job.tool_for(op), m))?;
     let form = |op: &Operation| {
-        Defaults::of(op, &def)
+        Form::of(op, &def)
             .started(&started)
             .formulas(formulas.clone())
     };

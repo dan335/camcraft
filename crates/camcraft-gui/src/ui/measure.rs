@@ -411,7 +411,7 @@ mod field_tests {
     /// which puts the default back, and then offers it no more.
     #[test]
     fn a_changed_field_resets_to_its_default() {
-        use crate::ui::defaults::Defaults;
+        use crate::ui::form::Form;
         use camcraft_core::job::{Operation, StrategySpec};
         let def = Operation::new("rough", StrategySpec::named("adaptive").unwrap());
         let mut op = def.clone();
@@ -419,7 +419,7 @@ mod field_tests {
         let stepover = def.passes.stepover;
         let mut h = Harness::new_ui_state(
             move |ui, op: &mut Operation| {
-                let mut d = Defaults::of(&*op, &def);
+                let mut d = Form::of(&*op, &def);
                 egui::Grid::new("form").show(ui, |ui| {
                     d.row(
                         ui,
@@ -525,7 +525,7 @@ mod field_tests {
     #[test]
     fn drawing_a_formulas_value_out_of_range_keeps_the_formula() {
         use crate::document::Document;
-        use crate::ui::defaults::Defaults;
+        use crate::ui::form::Form;
         use camcraft_core::job::{ExpressionOf, LengthUnit, Operation, StrategySpec};
         let def = Operation::new("rough", StrategySpec::named("adaptive").unwrap());
         let mut op = def.clone();
@@ -541,7 +541,7 @@ mod field_tests {
                     None,
                     Measure::Metric,
                 );
-                let mut d = Defaults::of(&*op, &def).formulas(formulas);
+                let mut d = Form::of(&*op, &def).formulas(formulas);
                 egui::Grid::new("form").show(ui, |ui| {
                     d.row(
                         ui,

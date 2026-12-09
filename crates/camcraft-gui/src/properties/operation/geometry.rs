@@ -13,7 +13,7 @@ use crate::help::Help;
 use crate::help::topics::geometry as geo;
 use crate::picking::slots::{Kind, PickList, Slot};
 use crate::properties::{PropAction, ViewPicks};
-use crate::ui::defaults::Defaults;
+use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, Size, Variant, error, form, hint, list_row_background};
@@ -22,7 +22,7 @@ use crate::ui::widgets::{self, Icon, Size, Variant, error, form, hint, list_row_
 /// `diameter` across when it has one.
 pub(super) fn geometry(
     ui: &mut egui::Ui,
-    (d, op): (&mut Defaults<Operation>, &mut Operation),
+    (d, op): (&mut Form<Operation>, &mut Operation),
     m: Measure,
     (setup, index): (&str, usize),
     diameter: Option<f64>,
@@ -285,7 +285,7 @@ pub(super) fn legend(ui: &mut egui::Ui, items: &[(Swatch, &str)]) {
 /// profile's side of it: what is picked is what is cut, rather than a fence
 /// for the tool. The tool's centre goes its radius and the
 /// stock to leave beside it, so there is no containment or additional offset.
-fn outline_form(ui: &mut egui::Ui, d: &mut Defaults<Operation>, op: &mut Operation) {
+fn outline_form(ui: &mut egui::Ui, d: &mut Form<Operation>, op: &mut Operation) {
     let pocket = matches!(
         op.strategy,
         StrategySpec::Pocket { .. } | StrategySpec::Adaptive2d { .. }
@@ -347,7 +347,7 @@ fn outline_form(ui: &mut egui::Ui, d: &mut Defaults<Operation>, op: &mut Operati
 /// What facing faces: the stock's footprint, and how far past it. It has nothing to pick.
 fn face_form(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     m: Measure,
     op: &mut Operation,
     picks: ViewPicks<'_>,
@@ -395,12 +395,7 @@ fn face_form(
 /// Rest machining, on the Geometry tab, for a strategy that has
 /// it: ticked to clear only what the operations before left, then how thin a
 /// skin of it is let be. Whether it was shown.
-fn rest_form(
-    ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
-    m: Measure,
-    op: &mut Operation,
-) -> bool {
+fn rest_form(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, op: &mut Operation) -> bool {
     let StrategySpec::Adaptive {
         rest_machining,
         ignore_stock_less_than,
@@ -434,7 +429,7 @@ fn rest_form(
 /// `picked`.
 fn boundary_form(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     m: Measure,
     (g, picked): (&mut MachiningBoundary, bool),
     diameter: Option<f64>,

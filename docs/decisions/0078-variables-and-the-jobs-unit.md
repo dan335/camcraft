@@ -203,7 +203,7 @@ its setting. Each is one undo step, named for the variable.
 can keep a formula**, one way for all of them: the operation's way, extended.
 What is typed into a field and reads a name is kept as the setting's formula
 (the field's parser hands it to the row it is drawn in, which knows the
-setting: `ui/typed.rs`, `ui/defaults.rs`); plain arithmetic is still worked
+setting: `ui/typed.rs`, `ui/form.rs`); plain arithmetic is still worked
 out to a number in the field's unit; a number typed over a formula ends it. A
 row of one number keeps its ƒx. A formula of a row of several numbers (X, Y,
 Z) shows on a line of its own under the row. A formula's hover lists the

@@ -42,8 +42,8 @@ use crate::help::topics::app;
 use crate::machines::Which;
 use crate::picking::slots::{PickList, Shown, Slot};
 use crate::tools::drawing::kind_name;
-use crate::ui::defaults::Defaults;
 use crate::ui::field;
+use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, Size, Variant, form, hint};
@@ -388,7 +388,7 @@ fn job(ui: &mut egui::Ui, doc: &mut Document, m: Measure) {
     };
     let metal = doc.job.has_metal_stock();
     unit_row(ui, doc);
-    let mut d = Defaults::of(&doc.job, &new)
+    let mut d = Form::of(&doc.job, &new)
         .keeps_none("the job's own settings keep no formula: formulas read them");
     form(ui, "job", |ui| {
         widgets::key_label(ui, "File");
@@ -502,7 +502,7 @@ mod tests {
     /// ask about names one of an operation's, so none is mistyped.
     #[test]
     fn every_operation_input_is_bound_to_a_setting() {
-        use crate::ui::defaults::ASKED;
+        use crate::ui::form::ASKED;
         use camcraft_core::job::{Finishing, Leads, Tabs, ToolSpec};
         let (mut doc, setup) = crate::document::with_plate();
         doc.job.tools.insert(
@@ -695,9 +695,9 @@ mod tests {
         String,
         camcraft_core::job::Operation,
         usize,
-        Vec<crate::ui::defaults::Row>,
+        Vec<crate::ui::form::Row>,
     )> {
-        use crate::ui::defaults::ROWS;
+        use crate::ui::form::ROWS;
         use camcraft_core::job::{Finishing, Leads, StrategySpec, Tabs, ToolSpec};
         let (mut doc, setup) = crate::document::with_plate();
         doc.job.tools.insert(
@@ -802,7 +802,7 @@ mod tests {
 
     /// The settings the asked forms named, that name none.
     fn no_such_settings() -> Vec<String> {
-        crate::ui::defaults::ASKED.with(|a| {
+        crate::ui::form::ASKED.with(|a| {
             a.borrow()
                 .iter()
                 .filter(|(.., names)| !names)
@@ -817,7 +817,7 @@ mod tests {
     /// setting they ask about names one.
     #[test]
     fn every_other_input_is_bound_to_a_setting() {
-        use crate::ui::defaults::ASKED;
+        use crate::ui::form::ASKED;
         use camcraft_core::job::{FixedBox, Preset, StockSpec, ToolKind, ToolSpec};
         let (doc, setup) = crate::document::with_plate();
         let mut fonts = false;

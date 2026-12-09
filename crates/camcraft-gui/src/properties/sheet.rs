@@ -26,8 +26,8 @@ use super::parts::{Names, names_with, size_text};
 use crate::document::{Document, SheetNow};
 use crate::help::Help;
 use crate::help::topics::stock as topics;
-use crate::ui::defaults::Defaults;
 use crate::ui::field;
+use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, error_text, form, hint, list_row_background};
@@ -437,7 +437,7 @@ pub(super) struct Context<'a> {
 /// copies it lights, if any, for the view to light too.
 pub(super) fn panel(
     ui: &mut egui::Ui,
-    d: &mut Defaults<StockSpec>,
+    d: &mut Form<StockSpec>,
     m: Measure,
     a: &mut Arranged,
     cx: &Context<'_>,
@@ -754,7 +754,7 @@ fn said_instead(s: &Shown) -> Option<(String, egui::Color32)> {
 /// A sheet's settings, a row each: its size and corner, the gaps it keeps,
 /// the turns its parts may take, where packing starts and which way it goes,
 /// and the face its parts stand on.
-fn sheet_fields(ui: &mut egui::Ui, d: &mut Defaults<StockSpec>, m: Measure, a: &mut Arranged) {
+fn sheet_fields(ui: &mut egui::Ui, d: &mut Form<StockSpec>, m: Measure, a: &mut Arranged) {
     form(ui, "sheet", |ui| {
         d.row(ui, &topics::SHEET_SIZE, "size", |ui| {
             field::narrow(ui, |ui| {
@@ -953,7 +953,7 @@ const ROW: f32 = 3.0 * theme::CONTROL_SM + 2.0 * theme::SPACE_2;
 /// was.
 fn part_row(
     ui: &mut egui::Ui,
-    d: &mut Defaults<StockSpec>,
+    d: &mut Form<StockSpec>,
     m: Measure,
     p: &mut SheetPart,
     sheet: Rotation,

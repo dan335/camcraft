@@ -21,8 +21,8 @@ use serde::de::DeserializeOwned;
 use crate::help::topics::{feeds, library as lib, passes as pass};
 use crate::help::{Help, Topic};
 use crate::tools::drawing::kind_name;
-use crate::ui::defaults::Defaults;
 use crate::ui::field;
+use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, Size, Tab, Variant, form};
@@ -127,7 +127,7 @@ pub fn tool_fields(
         ..ToolSpec::default()
     };
     fit_kind(&mut new);
-    let mut d = Defaults::of(&*tool, &new).keeps_none(IN_THE_LIBRARY);
+    let mut d = Form::of(&*tool, &new).keeps_none(IN_THE_LIBRARY);
     if page == Page::Presets {
         // Its list of presets is picked from even when nothing can be changed.
         speeds(
@@ -171,7 +171,7 @@ fn kind_changed(tool: &mut ToolSpec) {
     fit_kind(tool);
 }
 
-fn general(ui: &mut egui::Ui, d: &mut Defaults<ToolSpec>, tool: &mut ToolSpec) {
+fn general(ui: &mut egui::Ui, d: &mut Form<ToolSpec>, tool: &mut ToolSpec) {
     d.row(ui, &lib::DESCRIPTION, "comment", |ui| {
         ui.add(field::text(&mut tool.comment).width(220.0));
     });
@@ -227,7 +227,7 @@ fn general(ui: &mut egui::Ui, d: &mut Defaults<ToolSpec>, tool: &mut ToolSpec) {
 
 fn cutter(
     ui: &mut egui::Ui,
-    d: &mut Defaults<ToolSpec>,
+    d: &mut Form<ToolSpec>,
     tool: &mut ToolSpec,
     m: Measure,
     errors: &[ToolFieldError],
@@ -353,7 +353,7 @@ fn cutter(
 
 fn holder(
     ui: &mut egui::Ui,
-    d: &mut Defaults<ToolSpec>,
+    d: &mut Form<ToolSpec>,
     tool: &mut ToolSpec,
     m: Measure,
     errors: &[ToolFieldError],
@@ -486,7 +486,7 @@ pub fn segments(
 /// from, and the one picked below it.
 fn speeds(
     ui: &mut egui::Ui,
-    d: &mut Defaults<ToolSpec>,
+    d: &mut Form<ToolSpec>,
     tool: &mut ToolSpec,
     m: Measure,
     (errors, preset_errors): (&[ToolFieldError], &[ToolFieldError]),
@@ -513,7 +513,7 @@ fn speeds(
     presets(ui, tool, m, preset_errors, (editable, work_for));
 }
 
-fn post(ui: &mut egui::Ui, d: &mut Defaults<ToolSpec>, tool: &mut ToolSpec) {
+fn post(ui: &mut egui::Ui, d: &mut Form<ToolSpec>, tool: &mut ToolSpec) {
     widgets::row(ui, &lib::NUMBER, |ui| {
         ui.add(field::number(&mut tool.number).range(1..=9999).prefix("T"));
     });
@@ -722,7 +722,7 @@ fn preset_card(
                         ..Preset::default()
                     };
                     let before = p.clone();
-                    let mut d = Defaults::of(&*p, &new).keeps_none(IN_THE_LIBRARY);
+                    let mut d = Form::of(&*p, &new).keeps_none(IN_THE_LIBRARY);
                     form(ui, "preset-fields", |ui| {
                         preset_fields(ui, &mut d, p, (diameter, flutes, rpm, drill), m, &mine);
                     });
@@ -821,7 +821,7 @@ fn preset_summary(p: &Preset, m: Measure) -> String {
 
 fn preset_fields(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Preset>,
+    d: &mut Form<Preset>,
     p: &mut Preset,
     (diameter, flutes, tool_rpm, drill): (f64, Option<u32>, u32, bool),
     m: Measure,
@@ -874,7 +874,7 @@ fn preset_fields(
     if rpm != turning {
         p.rpm = rpm;
     }
-    let plunge_feed = |ui: &mut egui::Ui, d: &mut Defaults<Preset>, p: &mut Preset| {
+    let plunge_feed = |ui: &mut egui::Ui, d: &mut Form<Preset>, p: &mut Preset| {
         opt_feed(
             ui,
             d,
@@ -986,7 +986,7 @@ fn preset_fields(
 /// cutters in this, and it holds across diameters.
 pub fn surface_speed_row<T: Serialize + DeserializeOwned>(
     ui: &mut egui::Ui,
-    (d, path): (&mut Defaults<T>, &str),
+    (d, path): (&mut Form<T>, &str),
     rpm: &mut Option<u32>,
     diameter: f64,
     m: Measure,
@@ -1014,7 +1014,7 @@ pub fn surface_speed_row<T: Serialize + DeserializeOwned>(
 /// The chip load at `feed` and `rpm`, which sets the feed when edited.
 pub fn chip_load_row<T: Serialize + DeserializeOwned>(
     ui: &mut egui::Ui,
-    (d, path): (&mut Defaults<T>, &str),
+    (d, path): (&mut Form<T>, &str),
     feed: &mut Option<f64>,
     rpm: Option<u32>,
     flutes: Option<u32>,
@@ -1049,7 +1049,7 @@ pub fn chip_load_row<T: Serialize + DeserializeOwned>(
 /// feed when edited: the figure drill makers chart.
 pub fn feed_per_rev_row<T: Serialize + DeserializeOwned>(
     ui: &mut egui::Ui,
-    (d, path): (&mut Defaults<T>, &str),
+    (d, path): (&mut Form<T>, &str),
     feed: &mut Option<f64>,
     rpm: Option<u32>,
     m: Measure,
@@ -1101,7 +1101,7 @@ fn whole_rpm(rpm: f64) -> u32 {
 /// under it.
 fn row<T: Serialize + DeserializeOwned>(
     ui: &mut egui::Ui,
-    d: &mut Defaults<T>,
+    d: &mut Form<T>,
     topic: &Topic,
     errors: &[ToolFieldError],
     field: &str,
@@ -1135,7 +1135,7 @@ fn row<T: Serialize + DeserializeOwned>(
 
 fn length<T: Serialize + DeserializeOwned>(
     ui: &mut egui::Ui,
-    d: &mut Defaults<T>,
+    d: &mut Form<T>,
     m: Measure,
     topic: &Topic,
     value: &mut f64,
@@ -1150,7 +1150,7 @@ fn length<T: Serialize + DeserializeOwned>(
 /// A length that need not be given: `value`, starting from `start` when it is.
 fn opt_length<T: Serialize + DeserializeOwned>(
     ui: &mut egui::Ui,
-    d: &mut Defaults<T>,
+    d: &mut Form<T>,
     m: Measure,
     topic: &Topic,
     (value, start): (&mut Option<f64>, f64),
@@ -1166,7 +1166,7 @@ fn opt_length<T: Serialize + DeserializeOwned>(
 
 fn opt_feed<T: Serialize + DeserializeOwned>(
     ui: &mut egui::Ui,
-    d: &mut Defaults<T>,
+    d: &mut Form<T>,
     m: Measure,
     topic: &Topic,
     value: &mut Option<f64>,
@@ -1182,7 +1182,7 @@ fn opt_feed<T: Serialize + DeserializeOwned>(
 
 fn opt_text(
     ui: &mut egui::Ui,
-    d: &mut Defaults<ToolSpec>,
+    d: &mut Form<ToolSpec>,
     (topic, path): (&Topic, &str),
     value: &mut Option<String>,
     hint: &str,

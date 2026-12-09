@@ -10,7 +10,7 @@ use crate::help::Help;
 use crate::help::topics::setup as topics;
 use crate::picking::describe::describe_box_point;
 use crate::picking::slots::Slot;
-use crate::ui::defaults::Defaults;
+use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, Size, Variant, error, form, hint};
@@ -51,7 +51,7 @@ impl On {
 /// The work zero card for setup `setup`.
 pub(super) fn show(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Setup>,
+    d: &mut Form<Setup>,
     m: Measure,
     setup: &str,
     origin: &mut Origin,
@@ -124,7 +124,7 @@ pub(super) fn show(
 
 /// "On [the stock ▾]": what the work zero is measured from. A picked point is
 /// chosen by picking, so it is shown but not offered.
-fn on_row(ui: &mut egui::Ui, d: &mut Defaults<Setup>, origin: &mut Origin) {
+fn on_row(ui: &mut egui::Ui, d: &mut Form<Setup>, origin: &mut Origin) {
     let on = On::of(origin);
     let offset = origin.offset();
     ui.horizontal(|ui| {
@@ -271,7 +271,7 @@ fn picked_row(ui: &mut egui::Ui, origin: &mut Origin, picks: ViewPicks<'_>) {
 }
 
 /// The offset from the chosen point, folded away while it is nothing.
-fn offset(ui: &mut egui::Ui, d: &mut Defaults<Setup>, m: Measure, origin: &mut Origin) {
+fn offset(ui: &mut egui::Ui, d: &mut Form<Setup>, m: Measure, origin: &mut Origin) {
     let offset = match origin {
         Origin::ModelOrigin { offset }
         | Origin::BoxPoint { offset, .. }

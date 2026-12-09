@@ -1,4 +1,6 @@
-//! Which of a form's settings differ from their defaults, and putting them back.
+//! A form: a thing, its default and its formulas, its rows and fields each
+//! named by the setting it edits; which of its settings differ from their
+//! defaults, and putting them back.
 //!
 //! A form is bound to what it edits and to that thing's default: an operation
 //! and the one a new operation with its tool would be, a setup and a new setup,
@@ -10,12 +12,12 @@
 //! default's back: copied in where the setting is, and the thing read again, as
 //! a job file is read.
 //!
-//! A form whose thing keeps formulas ([`Defaults::formulas`]) lets every number
+//! A form whose thing keeps formulas ([`Form::formulas`]) lets every number
 //! field of it keep one for the setting it names: the form gives its rows
 //! what each setting's formula is and what a formula typed would come to
-//! ([`crate::ui::field::formula::Form`]), and puts in what the fields did to
+//! ([`crate::ui::field::formula::Given`]), and puts in what the fields did to
 //! them once it is drawn. A form of a thing that keeps none says why
-//! ([`Defaults::keeps_none`]).
+//! ([`Form::keeps_none`]).
 
 use std::collections::{BTreeMap, HashMap};
 use std::marker::PhantomData;
@@ -29,28 +31,28 @@ use serde::de::DeserializeOwned;
 use toml::{Table, Value};
 
 use crate::help::{Help, Topic};
-use crate::ui::field::formula::Form;
+use crate::ui::field::formula::Given;
 use crate::ui::formulas::{Formulas, given_in};
 use crate::ui::typed::{self, ExpressionEdit};
 use crate::ui::widgets;
 
 /// A form's thing and its default, as a job file has them, and the settings
 /// asked to go back to the default while the form was drawn.
-pub struct Defaults<T> {
+pub struct Form<T> {
     now: Rc<Table>,
     default: Rc<Table>,
     /// The default with each optional group this thing has given as giving it
-    /// starts it ([`Defaults::started`]): what the settings in a group are
+    /// starts it ([`Form::started`]): what the settings in a group are
     /// against. The group's being given at all is against `default`.
     started: Option<Rc<Table>>,
     resets: Vec<(String, Layer)>,
     /// Its settings' formulas, for a thing that keeps them
-    /// ([`Defaults::formulas`]).
+    /// ([`Form::formulas`]).
     expressions: Option<Expressions>,
     /// Why its settings keep no formula, where its thing keeps none.
     none: &'static str,
     /// What its rows give their fields, made as the first is drawn.
-    form: Option<Rc<Form>>,
+    form: Option<Rc<Given>>,
     of: PhantomData<T>,
     /// Every setting the form asked about, for the tests to check each names
     /// one ([`ASKED`]).
@@ -102,7 +104,7 @@ fn note_row(path: &str, label: &str, topic: &Topic, absent: Option<String>) {
     });
 }
 
-impl<T: Serialize + DeserializeOwned> Defaults<T> {
+impl<T: Serialize + DeserializeOwned> Form<T> {
     /// `value`'s settings against `default`'s. Something that cannot be read
     /// as a job file has it shows nothing as changed.
     pub fn of(value: &T, default: &T) -> Self {
@@ -125,7 +127,7 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
     /// pocket's finishing passes, leads) this thing has given as ticking it
     /// starts it: the settings in a group are against what they start as,
     /// and the group's being given at all against the default
-    /// ([`Defaults::reset_group`]).
+    /// ([`Form::reset_group`]).
     pub fn started(mut self, started: &T) -> Self {
         self.started = Some(Rc::new(Table::try_from(started).unwrap_or_default()));
         self
@@ -148,10 +150,10 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
         self
     }
 
-    /// As [`Defaults::formulas`], for a form of a part of a thing, at
+    /// As [`Form::formulas`], for a form of a part of a thing, at
     /// `prefix` in it (`transform.`), whose formulas, `kept`, are the thing's
     /// and not the part's: a stock's shape, a model's transform. They are put
-    /// back with [`Defaults::apply_kept`].
+    /// back with [`Form::apply_kept`].
     pub fn formulas_kept(
         mut self,
         f: Formulas,
@@ -167,7 +169,7 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
     }
 
     /// What its rows give their fields: its formulas, or why it keeps none.
-    fn form(&mut self) -> Rc<Form> {
+    fn form(&mut self) -> Rc<Given> {
         if let Some(form) = &self.form {
             return Rc::clone(form);
         }
@@ -181,14 +183,14 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
                 .any(|p| at(&now, p) != at(&against, p))
         });
         let form = Rc::new(match &self.expressions {
-            Some(e) => Form::new(
+            Some(e) => Given::new(
                 Rc::clone(&e.formulas.owner),
                 Rc::clone(&e.formulas.reads),
                 (e.given.clone(), e.formulas.faults_under(&e.prefix)),
                 &e.prefix,
                 differs,
             ),
-            None => Form::none(self.none, differs),
+            None => Given::none(self.none, differs),
         });
         self.form = Some(Rc::clone(&form));
         form
@@ -294,7 +296,7 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
         self.row_as(ui, topic.title, topic, path, add)
     }
 
-    /// As [`Defaults::row`], labelled `text`.
+    /// As [`Form::row`], labelled `text`.
     pub fn row_as<R>(
         &mut self,
         ui: &mut egui::Ui,
@@ -417,7 +419,7 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
     }
 
     /// A row for the optional group at `path`, its label and ↺ as
-    /// [`Defaults::reset_group`] has them.
+    /// [`Form::reset_group`] has them.
     pub fn group_row<R>(
         &mut self,
         ui: &mut egui::Ui,
@@ -475,8 +477,8 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
         self.apply_resets(value);
     }
 
-    /// As [`Defaults::apply`], for a form whose formulas are kept elsewhere
-    /// ([`Defaults::formulas_kept`]): put into `kept`.
+    /// As [`Form::apply`], for a form whose formulas are kept elsewhere
+    /// ([`Form::formulas_kept`]): put into `kept`.
     pub fn apply_kept(mut self, value: &mut T, kept: &mut BTreeMap<String, String>) {
         let edits = self.expression_edits(value);
         let prefix = self
@@ -528,7 +530,7 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
     }
 }
 
-impl<T: Serialize + DeserializeOwned> Defaults<T> {
+impl<T: Serialize + DeserializeOwned> Form<T> {
     /// What the form did to the formulas, now `value` is edited. A setting
     /// put back to its default goes back to the default's formula, or has
     /// none if the default has none; one typed over loses its formula, rather
@@ -597,7 +599,7 @@ fn put_inside<T: Serialize + DeserializeOwned>(value: &mut T, edits: &[(String, 
     }
 }
 
-/// A form's thing's formulas ([`Defaults::formulas`]), each by its setting's
+/// A form's thing's formulas ([`Form::formulas`]), each by its setting's
 /// place in the form's thing.
 struct Expressions {
     /// Each setting's, as the form was drawn.
@@ -639,7 +641,7 @@ enum Layer {
     Started,
 }
 
-impl<T> Defaults<T> {
+impl<T> Form<T> {
     /// The default `layer` is.
     fn layer(&self, layer: Layer) -> &Table {
         match layer {
@@ -681,7 +683,7 @@ mod tests {
     fn an_expression_is_given_and_dropped_with_its_setting() {
         let def = adaptive();
         let mut op = adaptive();
-        let mut d = Defaults::of(&op, &def).formulas(formulas());
+        let mut d = Form::of(&op, &def).formulas(formulas());
         let form = d.form();
         assert!(form.keeps("passes.stepover").is_ok());
         assert!(
@@ -698,7 +700,7 @@ mod tests {
             Err("a place in a list keeps no formula".into())
         );
         assert_eq!(
-            Defaults::of(&op, &def)
+            Form::of(&op, &def)
                 .keeps_none("why")
                 .form()
                 .keeps("passes.stepover"),
@@ -713,7 +715,7 @@ mod tests {
                 .map(String::as_str)
                 .map(str::to_string)
         };
-        let mut d = Defaults::of(&op, &def).formulas(formulas());
+        let mut d = Form::of(&op, &def).formulas(formulas());
         if let Some(e) = d.expressions.as_mut() {
             e.edits.push((
                 "passes.stepover".into(),
@@ -724,14 +726,14 @@ mod tests {
         assert_eq!(stepover(&op).as_deref(), Some("tool_diameter * 0.2"));
 
         // A number typed over it takes its place.
-        let d = Defaults::of(&op, &def).formulas(formulas());
+        let d = Form::of(&op, &def).formulas(formulas());
         op.passes.stepover = 1.25;
         d.apply(&mut op);
         assert_eq!(stepover(&op), None);
         assert_eq!(op.passes.stepover, 1.25);
 
         // Put back, it is the default's again, expression and all.
-        let mut d = Defaults::of(&op, &def).formulas(formulas());
+        let mut d = Form::of(&op, &def).formulas(formulas());
         d.push("passes.stepover", Layer::Started);
         d.apply(&mut op);
         assert!(stepover(&op).is_some());
@@ -749,7 +751,7 @@ mod tests {
         op.passes.stepover = 3.5;
         op.passes.stepdown = Some(12.7);
         op.linking.ramp_angle = 4.0;
-        let d = Defaults::of(&op, &def);
+        let d = Form::of(&op, &def);
         assert!(d.changed("passes.stepover"));
         assert!(
             d.changed("passes.stepdown"),
@@ -781,14 +783,14 @@ mod tests {
         let mut started = def.clone();
         started.passes.tabs = Some(Tabs::default());
 
-        let d = Defaults::of(&op, &def).started(&started);
+        let d = Form::of(&op, &def).started(&started);
         assert!(d.group_changed("passes.tabs"));
         assert!(!d.changed("passes.tabs.width"), "as ticking starts it");
 
         if let Some(t) = &mut op.passes.tabs {
             t.width = 9.0;
         }
-        let mut d = Defaults::of(&op, &def).started(&started);
+        let mut d = Form::of(&op, &def).started(&started);
         assert!(d.changed("passes.tabs.width"));
         d.push("passes.tabs.width", Layer::Started);
         d.apply(&mut op);
@@ -798,7 +800,7 @@ mod tests {
             "the width back, the tabs kept"
         );
 
-        let mut d = Defaults::of(&op, &def).started(&started);
+        let mut d = Form::of(&op, &def).started(&started);
         d.push("passes.tabs", Layer::Default);
         d.apply(&mut op);
         assert_eq!(op.passes.tabs, None);
@@ -811,7 +813,7 @@ mod tests {
         use camcraft_core::job::{FixedBox, StockSpec};
         let def = StockSpec::FixedBox(FixedBox::centred([100.0, 60.0, 20.0]));
         let mut spec = StockSpec::FixedBox(FixedBox::centred([120.0, 60.0, 25.0]));
-        let mut d = Defaults::of(&spec, &def);
+        let mut d = Form::of(&spec, &def);
         assert!(d.changed("size.0"));
         assert!(!d.changed("size.1"));
         d.push("size.0", Layer::Started);
@@ -831,7 +833,7 @@ mod tests {
         if let StrategySpec::Scallop { slope_to, .. } = &mut op.strategy {
             *slope_to = 60.0;
         }
-        let mut d = Defaults::of(&op, &def);
+        let mut d = Form::of(&op, &def);
         assert!(d.changed("slope_to"), "{:?}", d.now);
         d.push("slope_to", Layer::Started);
         d.apply(&mut op);

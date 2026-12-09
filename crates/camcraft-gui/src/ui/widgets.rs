@@ -215,7 +215,7 @@ fn dependent_id() -> egui::Id {
 /// them is `on`: drawn only then, and indented under it with a guide down
 /// their left, so what each setting hangs from is seen. They nest: a setting
 /// under one under another is indented twice. For any form's rows ([`row`],
-/// [`Defaults::row`](crate::ui::defaults::Defaults::row)), in its grid or a
+/// [`Form::row`](crate::ui::form::Form::row)), in its grid or a
 /// form of their own under the box that gives them.
 pub fn dependent<R>(
     ui: &mut egui::Ui,
@@ -348,7 +348,7 @@ pub fn row<R>(ui: &mut egui::Ui, topic: &Topic, add: impl FnOnce(&mut egui::Ui) 
 
 /// As [`row_as`], for a setting that may differ from its default, `changed`:
 /// then its label is amber and a ↺ ends the row ([`reset_button`]). What `add`
-/// gives, and whether the ↺ was clicked. [`crate::ui::defaults::Defaults`] says
+/// gives, and whether the ↺ was clicked. [`crate::ui::form::Form`] says
 /// which settings differ, and puts them back.
 pub fn setting_row<R>(
     ui: &mut egui::Ui,

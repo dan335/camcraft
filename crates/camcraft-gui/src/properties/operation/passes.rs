@@ -17,8 +17,8 @@ use eframe::egui;
 use crate::browser::strategy_label;
 use crate::help::topics::passes as pass;
 use crate::help::{Help, Topic};
-use crate::ui::defaults::Defaults;
 use crate::ui::field;
+use crate::ui::form::Form;
 use crate::ui::measure::{Measure, follow_radial};
 use crate::ui::theme;
 
@@ -39,7 +39,7 @@ pub(super) fn passes(
     ui: &mut egui::Ui,
     m: Measure,
     (op, r): (&mut Operation, &Resolved),
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     (least, diameter, spindle, stand_in): (StockToLeave, Option<f64>, SpindleDirection, StandIn),
 ) {
     let uses = op.strategy.uses();
@@ -85,7 +85,7 @@ pub(super) fn passes(
 /// one that works something out between them is a function of its own.
 fn strategy_rows(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     m: Measure,
     (op, r): (&mut Operation, &Resolved),
     spindle: SpindleDirection,
@@ -453,7 +453,7 @@ fn strategy_rows(
 /// the last with the operation's `stepover` between them.
 fn thread_rows(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     m: Measure,
     strategy: &mut StrategySpec,
     stepover: &mut f64,
@@ -506,12 +506,7 @@ fn thread_rows(
 
 /// A trace's own rows, `strategy` being one: which side of the curve, how
 /// far off it and past its ends, and how its passes go.
-fn trace_rows(
-    ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
-    m: Measure,
-    strategy: &mut StrategySpec,
-) {
+fn trace_rows(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, strategy: &mut StrategySpec) {
     let StrategySpec::Trace {
         compensation,
         axial_offset,
@@ -556,7 +551,7 @@ fn trace_rows(
 /// dwell at the bottom.
 fn drill_rows(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     m: Measure,
     strategy: &mut StrategySpec,
     (diameter, peck_said): (f64, &str),
@@ -627,7 +622,7 @@ fn drill_rows(
 /// them, above.
 fn stepover_rows(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     m: Measure,
     op: &mut Operation,
     uses: Uses,
@@ -663,7 +658,7 @@ fn stepover_rows(
 /// A bore's helix: set by its angle, or by its pitch, whichever is ticked.
 fn helix(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     m: Measure,
     use_ramp_angle: &mut bool,
     ramp_angle: &mut f64,
@@ -694,7 +689,7 @@ fn helix(
 /// other as it is typed, and one typed past the other is refused with why.
 fn radial_angles(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     angle_from: &mut f64,
     angle_to: &mut f64,
 ) {
@@ -722,7 +717,7 @@ fn radial_angles(
 /// what it comes to.
 fn feed_optimization(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     m: Measure,
     (passes, r): (&mut Passes, &Resolved),
     diameter: Option<f64>,
@@ -868,7 +863,7 @@ fn holder_modes(strategy: &StrategySpec) -> Option<&'static [(HolderMode, &'stat
 /// tool would meet the material, and how near each part of it may come.
 fn holder(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     m: Measure,
     h: &mut HolderClearance,
     modes: &[(HolderMode, &str)],
@@ -907,7 +902,7 @@ fn holder(
 
 /// Smoothing: ticked to fit the passes with arcs and longer lines,
 /// then how far they may stray, the job's tolerance unless given.
-fn smoothing(ui: &mut egui::Ui, d: &mut Defaults<Operation>, m: Measure, passes: &mut Passes) {
+fn smoothing(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, passes: &mut Passes) {
     form(ui, "smoothing", |ui| {
         d.row(ui, &pass::SMOOTHING, "passes.smoothing", |ui| {
             ui.checkbox(&mut passes.smoothing, "fit arcs and longer lines");
@@ -940,7 +935,7 @@ fn smoothing(ui: &mut egui::Ui, d: &mut Defaults<Operation>, m: Measure, passes:
 /// default, and says what it comes to.
 fn finishing(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     m: Measure,
     (passes, r): (&mut Passes, &Resolved),
     diameter: Option<f64>,
@@ -1020,7 +1015,7 @@ fn finishing(
 /// whether the last is cut twice.
 fn round_passes(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     m: Measure,
     (multiple, stepovers, repeat): (&mut bool, &mut u32, &mut bool),
     stepover: &mut f64,
@@ -1043,7 +1038,7 @@ fn round_passes(
 /// its help, `topics`.
 fn passes_out(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     m: Measure,
     (multiple_topic, stepovers_topic, to): (&Topic, &Topic, &str),
     (multiple, stepovers): (&mut bool, &mut u32),
@@ -1064,7 +1059,7 @@ fn passes_out(
 
 /// Adaptive clearing's tightest turn into an inside corner, 3D or 2D: none, or
 /// a radius.
-fn min_cutting_radius_row(ui: &mut egui::Ui, d: &mut Defaults<Operation>, m: Measure, r: &mut f64) {
+fn min_cutting_radius_row(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, r: &mut f64) {
     d.row(ui, &pass::MIN_CUTTING_RADIUS, "min_cutting_radius", |ui| {
         widgets::optional_positive(
             ui,
@@ -1081,7 +1076,7 @@ fn min_cutting_radius_row(ui: &mut egui::Ui, d: &mut Defaults<Operation>, m: Mea
 /// Adaptive clearing's slot down a closed area's middle, 3D or 2D. Its
 /// width, once a setting, is the tool's: a saved `slot_width` is kept and
 /// not shown.
-fn slot_clearing_row(ui: &mut egui::Ui, d: &mut Defaults<Operation>, slot_clearing: &mut bool) {
+fn slot_clearing_row(ui: &mut egui::Ui, d: &mut Form<Operation>, slot_clearing: &mut bool) {
     d.row(ui, &pass::SLOT_CLEARING, "slot_clearing", |ui| {
         ui.checkbox(slot_clearing, "open each area along its middle first");
     });
@@ -1091,7 +1086,7 @@ fn slot_clearing_row(ui: &mut egui::Ui, d: &mut Defaults<Operation>, slot_cleari
 /// level by level or area by area.
 fn adaptive_direction_and_order(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     direction: &mut CutDirection,
     order: &mut ContourOrder,
 ) {
@@ -1100,7 +1095,7 @@ fn adaptive_direction_and_order(
 }
 
 /// The direction passes run, in degrees from X.
-fn angle_row(ui: &mut egui::Ui, d: &mut Defaults<Operation>, angle: &mut f64) {
+fn angle_row(ui: &mut egui::Ui, d: &mut Form<Operation>, angle: &mut f64) {
     d.row(ui, &pass::PASS_ANGLE, "angle", |ui| {
         ui.add(degrees(angle, -360.0..=360.0));
     });
@@ -1115,14 +1110,14 @@ fn degrees(value: &mut f64, range: RangeInclusive<f64>) -> field::Number<'_> {
 }
 
 /// Whether a level is added on each flat face and peak.
-fn flat_areas_row(ui: &mut egui::Ui, d: &mut Defaults<Operation>, flat_areas: &mut bool) {
+fn flat_areas_row(ui: &mut egui::Ui, d: &mut Form<Operation>, flat_areas: &mut bool) {
     d.row(ui, &pass::FLAT_AREAS, "flat_areas", |ui| {
         ui.checkbox(flat_areas, "a level on each flat face and peak");
     });
 }
 
 /// Whether the picks are cut in the order they were picked.
-fn preserve_order_row(ui: &mut egui::Ui, d: &mut Defaults<Operation>, preserve_order: &mut bool) {
+fn preserve_order_row(ui: &mut egui::Ui, d: &mut Form<Operation>, preserve_order: &mut bool) {
     d.row(ui, &pass::PRESERVE_ORDER, "preserve_order", |ui| {
         ui.checkbox(preserve_order, "in the order picked");
     });
@@ -1146,7 +1141,7 @@ pub(super) fn starting_stepdown(op: &Operation) -> f64 {
 /// that always cuts in levels, as roughing does, cannot be unticked.
 fn multiple_depths(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     m: Measure,
     op: &mut Operation,
     stand_in: StandIn,
@@ -1278,7 +1273,7 @@ fn multiple_depths(
 /// the widest a terrace may be.
 fn shallow(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     m: Measure,
     stepdown: f64,
     (on, min_stepdown, max_stepover): (&mut bool, &mut f64, &mut f64),
@@ -1336,7 +1331,7 @@ fn stock_to_start(op: &Operation) -> StockToLeave {
 /// to none, it unticks.
 fn stock_to_leave(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     m: Measure,
     (op, r): (&mut Operation, &Resolved),
     least: StockToLeave,
@@ -1380,7 +1375,7 @@ fn stock_to_leave(
 }
 
 /// Tabs left across the deepest cut to hold what it frees, and their size.
-fn tabs(ui: &mut egui::Ui, d: &mut Defaults<Operation>, m: Measure, tabs: &mut Option<Tabs>) {
+fn tabs(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, tabs: &mut Option<Tabs>) {
     d.optional_group(
         ui,
         &pass::TABS,
@@ -1425,7 +1420,7 @@ fn tabs(ui: &mut egui::Ui, d: &mut Defaults<Operation>, m: Measure, tabs: &mut O
 /// it.
 fn direction_row<T: Clone + PartialEq>(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     topic: &Topic,
     direction: &mut T,
     ways: &[(T, &str)],
@@ -1480,7 +1475,7 @@ const RADIAL_WAYS: &[(RadialDirection, &str)] = &[
 /// Whether a pass cuts conventional rather than climb.
 fn climb_or_conventional(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     (topic, path): (&Topic, &str),
     conventional: &mut bool,
 ) {
@@ -1497,7 +1492,7 @@ fn climb_or_conventional(
 /// meaning for it, reads as climb.
 fn climb_direction(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     topic: &Topic,
     direction: &mut CutDirection,
 ) {
@@ -1520,7 +1515,7 @@ fn climb_direction(
 /// choice says on hover which walls it climbs.
 fn spiral_3d_direction(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     spindle: SpindleDirection,
     direction: &mut CutDirection,
 ) {
@@ -1590,7 +1585,7 @@ fn spiral_3d_walls(spindle: SpindleDirection, anticlockwise: bool) -> &'static s
 /// what each means for it.
 fn order_row<T: Clone + PartialEq>(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     topic: &Topic,
     order: &mut T,
     orders: &[(T, &str)],
@@ -1628,12 +1623,7 @@ const BY_DEPTH_OR_CURVE: &[(ContourOrder, &str)] = &[
 /// less than the end, which is at most upright, as the job's check has
 /// them. Each is held to the other as it is typed, and one typed past the
 /// other is refused with why.
-fn slopes(
-    ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
-    slope_from: &mut f64,
-    slope_to: &mut f64,
-) {
+fn slopes(ui: &mut egui::Ui, d: &mut Form<Operation>, slope_from: &mut f64, slope_to: &mut f64) {
     let (from, to) = (*slope_from, *slope_to);
     d.row(ui, &pass::SLOPES, "slope_from,slope_to", |ui| {
         field::narrow(ui, |ui| {
@@ -1672,7 +1662,7 @@ fn centre_field(ui: &mut egui::Ui, m: Measure, centre: &mut Option<[f64; 2]>, ab
 /// as the job's check has them: each held to the other as it is typed.
 fn centred(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     m: Measure,
     centre: &mut Option<[f64; 2]>,
     inner: &mut f64,
@@ -1833,7 +1823,7 @@ mod field_tests {
         let def = op.clone();
         let mut h = Harness::new_ui_state(
             move |ui, op: &mut Operation| {
-                let mut d = Defaults::of(&*op, &def);
+                let mut d = Form::of(&*op, &def);
                 multiple_depths(ui, &mut d, Measure::Metric, op, StandIn::WOOD);
                 d.apply(op);
             },
@@ -1876,7 +1866,7 @@ mod field_tests {
             let def = op.clone();
             let mut h = Harness::new_ui_state(
                 move |ui, op: &mut Operation| {
-                    let mut d = Defaults::of(&*op, &def);
+                    let mut d = Form::of(&*op, &def);
                     let r = op.resolve(
                         &super::super::stand_in_tool(op),
                         &camcraft_core::job::Job::default(),

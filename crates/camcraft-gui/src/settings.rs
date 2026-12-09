@@ -10,8 +10,8 @@ use eframe::egui;
 use serde::{Deserialize, Serialize};
 
 use crate::help::topics::app;
-use crate::ui::defaults::Defaults;
 use crate::ui::field;
+use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::themes::{self, Choice};
@@ -101,7 +101,7 @@ impl Settings {
             .frame(widgets::window_frame(&ctx.global_style()))
             .min_width(widgets::WINDOW_WIDTH)
             .show(ctx, |ui| {
-                let mut d = Defaults::of(&*self, &Settings::default())
+                let mut d = Form::of(&*self, &Settings::default())
                     .keeps_none("a setting is the app's, which has no variables");
                 // One form, so the labels of both parts are one column.
                 widgets::form(ui, "settings", |ui| {

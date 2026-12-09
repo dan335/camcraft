@@ -183,8 +183,8 @@ use serde::{Deserialize, Serialize};
 
 pub use error::JobError;
 pub use expressions::{
-    ExpressionFault, ExpressionOf, Keeps, NAMES as EXPRESSION_NAMES, Reading, Rewrite, Trial, UnitChange,
-    Unkept, Variable, VariableValues, Worked, formula_setting, variable_name_fault,
+    ExpressionFault, ExpressionOf, Keeps, NAMES as EXPRESSION_NAMES, Reading, Rewrite, Trial,
+    UnitChange, Unkept, Variable, VariableValues, Worked, formula_setting, variable_name_fault,
 };
 pub use fixture::{FIXTURE_CLEARANCE, FixtureDef, FixturePlace, FixtureShape};
 pub use geometry::{

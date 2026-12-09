@@ -338,7 +338,7 @@ struct Fx {
     /// The setting it edits: its own, or its row's.
     setting: Option<String>,
     /// What its form gives it.
-    form: Option<Rc<formula::Form>>,
+    form: Option<Rc<formula::Given>>,
     /// What the setting measures where it may keep a formula, or why not.
     keeps: Result<Quantity, String>,
     /// Its formula now.

@@ -16,7 +16,7 @@
 //! What reads a name (`stock_height - 6mm`, `tool_diameter * 0.4`) is a
 //! formula, not arithmetic: the field hands it to the row it is drawn in
 //! ([`crate::ui::typed::row`]), which keeps it as its setting's where that
-//! setting may have one ([`crate::ui::defaults::Defaults`]).
+//! setting may have one ([`crate::ui::form::Form`]).
 
 use camcraft_core::job::expr::Expr;
 

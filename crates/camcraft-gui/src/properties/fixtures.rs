@@ -20,8 +20,8 @@ use crate::document::{
 use crate::help::topics::fixtures as topics;
 use crate::help::{Help, Topic};
 use crate::picking::slots::Slot;
-use crate::ui::defaults::Defaults;
 use crate::ui::field;
+use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, Size, Variant, form, hint};
@@ -236,7 +236,7 @@ fn card(
     };
     let def = fixture_default(f);
     let mut d =
-        Defaults::of(&*f, &def).keeps_none("a fixture is one of a list, which keeps no formula");
+        Form::of(&*f, &def).keeps_none("a fixture is one of a list, which keeps no formula");
     let name = f.name.clone();
     let mut header = None;
     widgets::card(
@@ -345,7 +345,7 @@ fn card(
 /// stock.
 fn place_rows(
     ui: &mut egui::Ui,
-    d: &mut Defaults<FixtureDef>,
+    d: &mut Form<FixtureDef>,
     m: Measure,
     (x, y): (&mut FixturePlace, &mut FixturePlace),
     name: &str,

@@ -14,7 +14,7 @@ use super::{PropAction, ViewPicks, cannot_generate, fixtures, header, work_zero}
 use crate::document::{Document, Selection};
 use crate::help::topics::setup as topics;
 use crate::picking::slots::Slot;
-use crate::ui::defaults::Defaults;
+use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Size, Tab, Variant, form, hint};
@@ -71,7 +71,7 @@ pub(super) fn show(
     // The setups it may start from: those the job would take.
     let offered = doc.starts_offered(name);
     let s = doc.setup_mut(name)?;
-    let mut d = Defaults::of(&*s, &def).formulas(formulas);
+    let mut d = Form::of(&*s, &def).formulas(formulas);
 
     let tabs = [
         Tab::new("Parts")
@@ -223,7 +223,7 @@ fn written_by(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
 }
 
 /// Which way the part sits: the model directions that become the machine's Z and X.
-fn orientation(ui: &mut egui::Ui, d: &mut Defaults<Setup>, o: &mut Orientation) {
+fn orientation(ui: &mut egui::Ui, d: &mut Form<Setup>, o: &mut Orientation) {
     let mut turned = None;
     let flipped = o.flipped();
     widgets::card(

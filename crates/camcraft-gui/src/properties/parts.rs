@@ -13,8 +13,8 @@ use crate::document::{Document, ModelSlot, Selection, is_stl};
 use crate::help::topics::model as topics;
 use crate::help::{Help, Topic};
 use crate::picking::slots::Slot;
-use crate::ui::defaults::Defaults;
 use crate::ui::field;
+use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, Size, Variant, error, form, hint, list_row_background};
@@ -275,7 +275,7 @@ pub(super) fn model(
     if let (Some(def), Some(formulas)) = (doc.job.models.get_mut(i), formulas) {
         // Its own as it is: a box's size has no default to differ from.
         let same = def.clone();
-        let mut d = Defaults::of(&*def, &same).formulas(formulas.clone());
+        let mut d = Form::of(&*def, &same).formulas(formulas.clone());
         form(ui, "model", |ui| {
             if let Some(size) = &mut def.box_size {
                 // A box made in the job: its size in place of a file.
@@ -388,8 +388,7 @@ fn transform(
     let even = t.scale.iter().all(|&s| s.to_bits() == t.scale[0].to_bits());
     let mut uniform = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(even);
     // Where its file puts it is where it is unless moved.
-    let mut d =
-        Defaults::of(&*t, &Transform::default()).formulas_kept(formulas, kept, "transform.");
+    let mut d = Form::of(&*t, &Transform::default()).formulas_kept(formulas, kept, "transform.");
     form(ui, "transform", |ui| {
         d.row(ui, &topics::POSITION, "position", |ui| match sheet {
             Some(sheet) => {

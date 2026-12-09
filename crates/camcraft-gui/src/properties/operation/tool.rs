@@ -13,8 +13,8 @@ use crate::help::topics::feeds;
 use crate::properties::PropAction;
 use crate::tools::drawing::paint_tool;
 use crate::tools::editor::{FASTEST_RPM, chip_load_row, feed_per_rev_row, surface_speed_row};
-use crate::ui::defaults::Defaults;
 use crate::ui::field;
+use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Size, Variant, error, form, hint};
@@ -112,7 +112,7 @@ pub(super) fn tool(
         return;
     };
     if let Some(op) = doc.operation_mut(setup, index) {
-        let mut d = Defaults::of(&*op, &def).formulas(formulas);
+        let mut d = Form::of(&*op, &def).formulas(formulas);
         form(ui, "feed-speed", |ui| {
             feed_speed(ui, &mut d, m, (op, turning), cutter);
         });
@@ -165,7 +165,7 @@ fn library_line(ui: &mut egui::Ui, tool: &str, standing: &Standing, actions: &mu
 /// `turning` as the run would turn it.
 fn feed_speed(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     m: Measure,
     (op, turning): (&mut Operation, u32),
     (diameter, flutes): (f64, Option<u32>),

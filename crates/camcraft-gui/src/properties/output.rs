@@ -36,9 +36,9 @@ use crate::document::{Document, OutputState, Selection};
 use crate::help::Help as _;
 use crate::help::topics::output as topics;
 use crate::machines::choice::{MachineChoice, machine_select};
-use crate::ui::defaults::Defaults;
 use crate::ui::field;
 use crate::ui::file_manager;
+use crate::ui::form::Form;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Size, Variant, form, hint};
 
@@ -142,7 +142,7 @@ pub(super) fn show(
         return;
     };
     let def = new_one(name, &o.machine, &o.setups);
-    let mut d = Defaults::of(&*o, &def).keeps_none("an NC program keeps no formula");
+    let mut d = Form::of(&*o, &def).keeps_none("an NC program keeps no formula");
     let mut chosen = None;
 
     widgets::topic_card(
@@ -363,7 +363,7 @@ const LEAST_ROOM: f32 = 80.0;
 /// share none of it.
 fn setup_block(
     ui: &mut egui::Ui,
-    d: &mut Defaults<NcProgram>,
+    d: &mut Form<NcProgram>,
     k: usize,
     (program, setup, operations): (&str, &str, &[String]),
     entry: &mut OutputSetup,
@@ -389,7 +389,7 @@ fn setup_block(
 /// room for, a row of the form each, so each is as high as one line.
 fn operations_rows(
     ui: &mut egui::Ui,
-    d: &mut Defaults<NcProgram>,
+    d: &mut Form<NcProgram>,
     k: usize,
     (program, setup, operations): (&str, &str, &[String]),
     entry: &mut OutputSetup,
@@ -842,7 +842,7 @@ mod tests {
                     ctx.data_mut(|d| d.insert_temp(operations_open("a", "top"), true));
                 },
                 |ui| {
-                    let mut d = Defaults::of(&o, &def).keeps_none("an NC program keeps no formula");
+                    let mut d = Form::of(&o, &def).keeps_none("an NC program keeps no formula");
                     let mut entry = o.setups[0].clone();
                     form(ui, "setups", |ui| {
                         setup_block(ui, &mut d, 0, (program, "top", &operations), &mut entry);

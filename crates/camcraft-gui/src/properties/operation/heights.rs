@@ -14,7 +14,7 @@ use glam::DVec2;
 use super::OperationTab;
 use crate::document::{Document, Selection};
 use crate::help::topics::heights as ht;
-use crate::ui::defaults::Defaults;
+use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, error, form, hint};
@@ -38,12 +38,7 @@ fn shows_retract(op: &Operation) -> bool {
     op.strategy.uses().stay_down || op.linking.retraction == Retraction::Full
 }
 
-pub(super) fn heights(
-    ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
-    m: Measure,
-    op: &mut Operation,
-) {
+pub(super) fn heights(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, op: &mut Operation) {
     let uses = op.strategy.uses();
     // Only a top or a bottom is measured from the picks, with some picked, and
     // never a drill's, whose holes each go to their own.

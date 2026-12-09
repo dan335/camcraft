@@ -155,7 +155,7 @@ mod tabbed_through {
     fn speeds(tool: ToolSpec) -> Harness<'static, ToolSpec> {
         let mut h = Harness::new_ui_state(
             |ui, tool: &mut ToolSpec| {
-                let mut d = Defaults::of(&*tool, &tool.clone());
+                let mut d = Form::of(&*tool, &tool.clone());
                 form(ui, "speeds", |ui| {
                     let mut rpm = Some(tool.rpm);
                     let m = Measure::Metric;

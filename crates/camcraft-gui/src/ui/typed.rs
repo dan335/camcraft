@@ -1,6 +1,6 @@
 //! The row of a form a field is drawn in: what names its fields, so the
 //! keyboard stays with each as rows come and go around it; the setting a
-//! field alone in it edits, and the form's formulas ([`Form`]); where the
+//! field alone in it edits, and the form's formulas ([`Given`]); where the
 //! words go that say why what was typed is refused; and what its fields did
 //! to their settings' formulas, for the form to put in once it is drawn.
 //!
@@ -13,7 +13,7 @@ use std::rc::Rc;
 
 use eframe::egui;
 
-use crate::ui::field::formula::Form;
+use crate::ui::field::formula::Given;
 
 /// What a field did to its setting's formula.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,7 +36,7 @@ pub struct Opens {
     pub setting: Option<String>,
     /// The form it is of, where the form knows its settings' formulas, or
     /// why they keep none.
-    pub form: Option<Rc<Form>>,
+    pub form: Option<Rc<Given>>,
 }
 
 /// The row being drawn: see [`row`].
@@ -117,7 +117,7 @@ pub struct Place {
     /// The row's setting.
     pub setting: Option<String>,
     /// The row's form.
-    pub form: Option<Rc<Form>>,
+    pub form: Option<Rc<Given>>,
 }
 
 /// A number field is being made: its place in the row being drawn.

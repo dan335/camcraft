@@ -12,7 +12,7 @@ use super::geometry::{Swatch, each_alone, legend, pick_list, select_button};
 use crate::help::topics::geometry as geo;
 use crate::picking::slots::{PickList, Slot};
 use crate::properties::{PropAction, ViewPicks};
-use crate::ui::defaults::Defaults;
+use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, Size, Variant, form, hint};
@@ -33,7 +33,7 @@ pub(super) fn new_group(action: SurfaceAction, faces: Vec<FeatureRef>) -> Surfac
 /// group, which starts picking the new group's faces at once.
 pub(super) fn surfaces(
     ui: &mut egui::Ui,
-    (d, s): (&mut Defaults<Operation>, &mut Surfaces),
+    (d, s): (&mut Form<Operation>, &mut Surfaces),
     m: Measure,
     (setup, index): (&str, usize),
     picks: ViewPicks<'_>,
@@ -142,7 +142,7 @@ pub(super) fn surfaces(
 /// offsets, named for what they are to a face machined or avoided.
 fn group_form(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     m: Measure,
     k: usize,
     g: &mut SurfaceGroup,

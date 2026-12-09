@@ -10,7 +10,7 @@ use camcraft_core::job::{
 
 use super::{left_out, said};
 
-use crate::ui::defaults::Defaults;
+use crate::ui::form::Form;
 use eframe::egui;
 
 use crate::help::topics::linking as link;
@@ -25,7 +25,7 @@ pub(super) fn linking(
     ui: &mut egui::Ui,
     m: Measure,
     (op, r): (&mut Operation, &Resolved),
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     diameter: Option<f64>,
 ) {
     let uses = op.strategy.uses();
@@ -68,7 +68,7 @@ pub(super) fn linking(
 /// it keeps the tool down.
 fn stay_down(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     m: Measure,
     (op, r): (&mut Operation, &Resolved),
     diameter: Option<f64>,
@@ -120,7 +120,7 @@ fn stay_down(
 /// clear of the material it goes when it does, and how high it lifts.
 fn adaptive_stay_down(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     m: Measure,
     strategy: &mut StrategySpec,
 ) {
@@ -173,7 +173,7 @@ fn adaptive_stay_down(
 /// each on or off first, the radius the same for both.
 fn lead_radius(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     m: Measure,
     (op, r): (&mut Operation, &Resolved),
     diameter: Option<f64>,
@@ -225,7 +225,7 @@ fn lead_radius(
 /// down on a lap (a slot's, on a leg), and a slot's height to start from.
 fn ramp(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     m: Measure,
     (op, r): (&mut Operation, &Resolved),
     diameter: Option<f64>,
@@ -315,7 +315,7 @@ fn ramp(
 /// and a helix's diameter.
 fn entry(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     m: Measure,
     (op, r): (&mut Operation, &Resolved),
     diameter: Option<f64>,
@@ -366,7 +366,7 @@ fn entry(
 /// their sizes, and a hole's or a thread's way to its centre.
 fn leads(
     ui: &mut egui::Ui,
-    d: &mut Defaults<Operation>,
+    d: &mut Form<Operation>,
     m: Measure,
     (op, r): (&mut Operation, &Resolved),
     diameter: Option<f64>,
@@ -485,7 +485,7 @@ fn leads(
 
 /// Whether the cuts are put in another order to shorten travel, and turned
 /// round to do it.
-fn reorder(ui: &mut egui::Ui, d: &mut Defaults<Operation>, op: &mut Operation) {
+fn reorder(ui: &mut egui::Ui, d: &mut Form<Operation>, op: &mut Operation) {
     d.row(ui, &link::REORDER, "linking.reorder", |ui| {
         ui.checkbox(&mut op.linking.reorder, "to shorten travel");
     });

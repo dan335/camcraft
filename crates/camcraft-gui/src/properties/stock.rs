@@ -16,7 +16,7 @@ use super::{ViewPicks, header};
 use crate::document::{Document, Level, Selection};
 use crate::help::Help;
 use crate::help::topics::stock as topics;
-use crate::ui::defaults::Defaults;
+use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Size, Variant, form, hint};
@@ -66,7 +66,7 @@ pub(super) fn stock(
         .map(|s| owned(&s.spec))
         .unwrap_or_default();
     let spec = doc.job.stocks.get_mut(i).map(|s| &mut s.spec)?;
-    let mut shape = Defaults::of(&*spec, &StockSpec::default());
+    let mut shape = Form::of(&*spec, &StockSpec::default());
     form(ui, "stock", |ui| {
         shape.row(ui, &topics::SHAPE, "kind", |ui| {
             kind_choice(ui, spec, fit, &seatable);
@@ -102,7 +102,7 @@ pub(super) fn stock(
     let stock = doc.job.stocks.get_mut(i)?;
     let (spec, kept) = (&mut stock.spec, &mut stock.expressions);
     let def = default_of(spec, fit);
-    let mut d = Defaults::of(&*spec, &def).formulas_kept(formulas, kept, "");
+    let mut d = Form::of(&*spec, &def).formulas_kept(formulas, kept, "");
     let mut lit = None;
     match spec {
         StockSpec::Arranged(a) => {
@@ -356,7 +356,7 @@ const AXES: [Axis; 3] = [
 
 /// A fixed box's size and place, a row an axis: the size, where it sits against
 /// the models, and by how much.
-fn axes(ui: &mut egui::Ui, d: &mut Defaults<StockSpec>, m: Measure, b: &mut FixedBox) {
+fn axes(ui: &mut egui::Ui, d: &mut Form<StockSpec>, m: Measure, b: &mut FixedBox) {
     egui::Grid::new("stock-axes")
         .num_columns(4)
         .spacing([theme::SPACE_3, theme::ROW_GAP])
@@ -442,7 +442,7 @@ fn place_choice(ui: &mut egui::Ui, axis: &Axis, p: &mut Place) {
 /// A box around models' margins, a row each, by the axis it grows along.
 fn margins(
     ui: &mut egui::Ui,
-    d: &mut Defaults<StockSpec>,
+    d: &mut Form<StockSpec>,
     m: Measure,
     margin: &mut [f64; 3],
     below: &mut f64,
