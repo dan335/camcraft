@@ -38,8 +38,8 @@ step from the exact value, Shift ten steps and Alt a tenth, and stop at the
 ends of what it takes; the mouse wheel does not change a field. A field can
 be dragged, right or up for more and left or down for less, once the pointer
 has plainly moved: the drag is one change, and Escape while dragging puts it
-back. Tab goes through the fields in reading order, past the *ƒx*, ↺ and ×
-buttons beside them, and whatever the keyboard was moved to is ringed in the
+back; a field keeping a formula does not drag. Tab goes through the fields
+in reading order, past the ↺ and × buttons beside them, and whatever the keyboard was moved to is ringed in the
 accent colour. What is typed and not yet taken is taken before anything
 reads the job or takes the field away: saving, generating, posting, closing
 a job or the app, undo and redo, another thing chosen in the tree, another
@@ -597,15 +597,24 @@ A job's variables ([jobs](jobs.md#variables)) are names given a number or a
 formula, `stock_height` 1.5, `depth` `(stock_height - 1.2) / 2`, that any
 number field of the job can read. Selecting the Variables root, or one
 variable, shows them all as a table to edit in place: each one's name, its
-number or formula in all the room the panel has beside it, × to delete it,
-and under the formula what it comes to (a length in the job's unit, a
-plain number plainly). The one selected is lit; clicking
-into a row selects it. A name is taken on Enter or when its field is left,
-and one that cannot be used is refused with why: renamed, every formula
-that reads it reads the new name.
-A number or formula is taken as it is typed, and what it and everything
-reading it come to follow. One that cannot be worked out says why in red
-beside its row: a loop of variables reading each other names those in it.
+value in all the room the panel has beside it, × to delete it, and under the
+value what it comes to (a length in the job's unit, a plain number plainly)
+and how many formulas read it, which are listed on hovering. The one
+selected is lit; the keyboard in a row selects it. Tab goes from a name to
+its value to the next name, past the ×, and after the last to *Add
+variable*, which puts the keyboard in the new one's name.
+
+The name and the value are fields as every other is: what is typed is taken
+on Enter, which keeps the keyboard in the field, or when the field is left,
+and Escape puts back what it held. A name that cannot be used is refused
+with why; renamed, every formula that reads it reads the new name. A value
+that is plain arithmetic (`2 * 5.125`) is taken as its number. One that reads
+a name opens wide, as a formula in any field does
+([Formulas in fields](#formulas-in-fields)), with the names it may read
+listed under it and what it comes to now; one that reads a name no variable
+has, reads itself, or cannot be worked out is refused, and says why. One
+that cannot be worked out after all, as a loop of variables reading each
+other, says why in red under its row, naming those in the loop.
 Deleting a variable that formulas read asks first, listing each (*stock
 'block', margin.2*); they then cannot be worked out, and keep the numbers
 they last came to. Each of these is one step to undo, named for the variable.
@@ -627,23 +636,47 @@ one step to undo.
 ## Formulas in fields
 
 Every number field of a stock, a sheet, a model, a setup and an operation can
-keep a formula. Typed into the field, what reads a name, a variable or a value
-of the tool's or the operation's (`stock_height - 6mm`,
-`tool_diameter * 0.4`), is kept as that setting's formula, and the field
-follows it; plain arithmetic (`11+15/16`) is worked out to a number, as it
-always was, in the job's unit. A row of one number has *ƒx* beside
-it too, to start one at its value. A formula kept is beside its field where
-it reads whole there, and otherwise, as in a row of several numbers (a
-position's X, Y and Z), on a line of its own under the row, named for its
-setting and as wide as the panel has room for; the field shows what it comes
-to in the
-job's unit. One that cannot be worked out is red, with why on
-hovering, and the thing it belongs to is red in the tree; a setup that
-starts from it says why it cannot be generated. Hovering a formula lists what
-it may read, the job's variables first with what each comes to, and which
-unit a number without one is in: the job's. A number typed over a formula ends it, keeping the number; × does the
-same. A part of a sheet and a surface group are places in a list, which move
-as one before them goes: their numbers keep no formulas.
+keep a formula for the setting it edits; each number of a row of several (a
+position's X, Y and Z, a height's offset) keeps its own.
+
+- **At rest**, a field keeping a formula shows what it comes to, in the unit
+  the app shows, with an *ƒ* before it. Hovering it shows the formula and
+  what each name it reads comes to. It does not drag.
+- **Typed into**, it holds the formula's text. While a formula is typed into
+  a field, one it had or one begun by typing a name, the field opens over the
+  form as wide as the panel has room for, the rows around it staying where
+  they are. Under it are listed the names it may read, narrowed as letters are
+  typed: the job's variables first, each with what it comes to, then what the
+  field may read (an operation's tool and settings, the tolerance), then the
+  functions. Up and Down move in the list, and Tab or Enter put the name in;
+  after that Tab and Enter do what they always do. Escape closes the list,
+  and pressed again puts back what the field held. With the list closed, Up
+  and Down step a plain number and do nothing to a formula. Under the list is
+  what the text comes to now, in the job's unit, or why it cannot be worked
+  out, and which unit a number without one is in: the job's.
+- **Nothing reaches the job until it is taken**, on Enter or as the field is
+  left. Plain arithmetic (`11+15/16`) is taken as its number, in the job's
+  unit. A formula that reads a name is kept where it can be worked out. One
+  that cannot be read, reads a name no variable has, or comes to a value the
+  field does not take is refused: the text stays, the reason shows (*there is
+  no variable 'stock_hieght'*), and the setting keeps its value. Where the
+  only trouble is one name no variable has, *Make it…* makes that variable,
+  asking its value. A field that can keep no formula refuses one with why: a
+  tool in the library, which has no variables; a part of a sheet or a surface
+  group, places in a list, which move as one before them goes.
+- **A formula kept that cannot be worked out** (a variable it reads deleted)
+  leaves its field showing the number it last came to, marked as refused text
+  is, with why under it, and the thing it belongs to red in the tree; a setup
+  that starts from it says why it cannot be generated.
+- **The field's menu**, by a right-click, Shift+F10, or a click on its *ƒ*:
+  *Make a variable from this…* (a name asked for, checked as it is typed; a
+  length is written with its unit, `38mm` or `1.5in`, anything else as the
+  number it is) makes the variable and the field reads it; *Insert variable*
+  puts one in at the cursor; *Remove the formula* ends it, keeping its value;
+  *Back to the default* where the setting differs from it; and *Leave it out*
+  where it may be left out.
+
+A number typed over a formula ends it, keeping the number.
 
 ## Help on hover
 

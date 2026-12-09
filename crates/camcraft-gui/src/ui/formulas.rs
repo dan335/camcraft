@@ -1,100 +1,126 @@
-//! What a setting's formula may read, as a field that keeps one lists it, and
-//! what a formula or a variable comes to, as the app shows it.
+//! What a thing's formulas may read and come to, for its form's fields to
+//! keep them ([`crate::ui::field::formula`]), and what a formula or a
+//! variable comes to, as the app shows it.
 //!
 //! Every number field of a stock, a model, a setup or an operation may keep a
-//! formula ([`crate::ui::defaults::Defaults::formulas`]). It reads the job's
-//! variables, first, and the tolerance; an operation's reads its tool's sizes
-//! and its own settings too. A bare number in it is in the job's unit, which
-//! may not be the unit the app shows: its hover says which
-//! ([decision 0078]).
+//! formula. It reads the job's variables, first, and the tolerance; an
+//! operation's reads its tool's sizes and its own settings too. A bare
+//! number in it is in the job's unit ([decision 0078]).
 //!
 //! [decision 0078]: ../../../../docs/decisions/0078-variables-and-the-jobs-unit.md
 
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
-use camcraft_core::job::expr::Amount;
+use camcraft_core::job::expr::{Amount, Value};
 use camcraft_core::job::quantity::{Quantity, Scope};
-use camcraft_core::job::{EXPRESSION_NAMES, ExpressionOf, Job, Keeps, LengthUnit, formula_setting};
+use camcraft_core::job::{
+    EXPRESSION_NAMES, ExpressionOf, Job, Keeps, ToolSpec, Trial, VariableValues, formula_setting,
+};
 
 use crate::document::Document;
+use crate::ui::field::formula::{Owner, Reads};
 use crate::ui::measure::Measure;
 
-/// What a formula of one kind of thing may read, as its field's hover lists
-/// it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct FormulaHelp {
-    /// Each name it may read, and what it is: the job's variables first, each
-    /// with what it comes to.
-    pub names: Vec<(String, String)>,
-    /// What a bare number in it is: "millimetres, the job's unit".
-    pub unit: String,
-}
-
-/// What the setting at a place measures, where it may keep a formula.
-pub type Keeping = Rc<dyn Fn(&str) -> Option<Quantity>>;
-
 /// A form's formulas: why any cannot be worked out, what they may read, and
-/// which settings may keep one.
+/// what they are of.
 #[derive(Clone)]
 pub struct Formulas {
     /// Why each that cannot be worked out cannot, by setting.
     pub faults: Vec<(String, String)>,
     /// What they may read.
-    pub help: FormulaHelp,
-    /// What the setting at a place, as the thing's file has it, measures,
-    /// where it may keep a formula ([`formula_setting`]).
-    pub keeps: Keeping,
-    /// Millimetres in the job's unit, which a bare number in a formula of a
-    /// length or a feed is in.
-    pub unit: f64,
+    pub reads: Rc<Reads>,
+    /// The thing they are of, as it is now, tried with the job's variables.
+    pub owner: Rc<dyn Owner>,
 }
 
-/// The formulas of `thing`, which is `of` in `doc`, their values shown in `m`.
+impl Formulas {
+    /// The faults by setting, those under `prefix` (`transform.`) without it.
+    pub fn faults_under(&self, prefix: &str) -> HashMap<String, String> {
+        self.faults
+            .iter()
+            .filter_map(|(k, v)| Some((k.strip_prefix(prefix)?.to_string(), v.clone())))
+            .collect()
+    }
+}
+
+/// A thing that keeps formulas, as it is now, and what its formulas are
+/// worked out with.
+struct Of<T> {
+    thing: T,
+    trial: Trial,
+}
+
+impl<T: Keeps> Owner for Of<T> {
+    fn keeps(&self, setting: &str) -> Option<Quantity> {
+        formula_setting(&self.thing, setting)
+    }
+
+    fn tries(&self, setting: &str, text: &str) -> Result<Option<f64>, String> {
+        self.trial.formula(&self.thing, setting, text)
+    }
+
+    fn reads(&self, name: &str) -> Option<Amount> {
+        match self.trial.value(&self.thing, name)? {
+            Value::Number(a) => Some(a),
+            Value::Text(_) | Value::Bool(_) => None,
+        }
+    }
+}
+
+/// The formulas of `thing`, which is `of` in `doc`, `tool` its tool where it
+/// is an operation, their values shown in `m`.
 pub fn of<T: Keeps + Clone + 'static>(
     doc: &Document,
     of: &ExpressionOf,
     thing: &T,
+    tool: Option<&ToolSpec>,
     m: Measure,
 ) -> Formulas {
-    let snapshot = thing.clone();
+    let trial = doc.job.trial(tool);
+    let reads = Rc::new(reads(&doc.job, trial.variables(), T::SCOPE, m));
     Formulas {
         faults: doc.faults_of(of),
-        help: help(&doc.job, T::SCOPE, m),
-        keeps: Rc::new(move |path| formula_setting(&snapshot, path)),
-        unit: doc.job.unit.millimetres(),
+        reads,
+        owner: Rc::new(Of {
+            thing: thing.clone(),
+            trial,
+        }),
     }
 }
 
-/// What a formula of a `scope` in `job` may read, values shown in `m`.
-pub fn help(job: &Job, scope: Scope, m: Measure) -> FormulaHelp {
-    let values = job.variable_values();
-    let mut names: Vec<(String, String)> = values
+/// What a formula of a `scope` in `job` may read, `values` what the job's
+/// variables come to, shown in `m`: the variables, each with what it comes
+/// to, then the names it may read beside them.
+pub fn reads(job: &Job, values: &VariableValues, scope: Scope, m: Measure) -> Reads {
+    let variables = values
         .iter()
         .map(|(name, v)| {
             let shown = match v {
                 Ok(a) => amount_text(*a, m),
                 Err(_) => "cannot be worked out".into(),
             };
-            (name.clone(), format!("a variable, {shown}"))
+            (name.clone(), shown)
         })
         .collect();
-    for (name, what) in EXPRESSION_NAMES {
-        if scope == Scope::Operation || name == "tolerance" {
-            names.push((name.to_string(), what.to_string()));
-        }
-    }
-    FormulaHelp {
+    let names = EXPRESSION_NAMES
+        .iter()
+        .filter(|(name, _)| scope == Scope::Operation || *name == "tolerance")
+        .map(|(name, what)| ((*name).to_string(), (*what).to_string()))
+        .collect();
+    Reads {
+        variables,
         names,
-        unit: bare_unit(job.unit),
+        unit: job.unit,
     }
 }
 
-/// What a bare number in a formula of a job in `unit` is.
-pub fn bare_unit(unit: LengthUnit) -> String {
-    match unit {
-        LengthUnit::Mm => "millimetres, the job's unit".into(),
-        LengthUnit::Inch => "inches, the job's unit".into(),
-    }
+/// What a variable's formula may read: the job's other variables and the
+/// tolerance.
+pub fn variable_reads(job: &Job, values: &VariableValues, own: &str, m: Measure) -> Reads {
+    let mut r = reads(job, values, Scope::Stock, m);
+    r.variables.retain(|(n, _)| n != own);
+    r
 }
 
 /// What `a` is, as the app shows it in `m`: a length in its unit, a bare
@@ -116,6 +142,20 @@ fn trimmed(v: f64) -> String {
     } else {
         text.to_string()
     }
+}
+
+/// The formulas a form's thing keeps under its own `expressions`, as its
+/// file has them.
+pub fn given_in(table: &toml::Table) -> BTreeMap<String, String> {
+    table
+        .get("expressions")
+        .and_then(toml::Value::as_table)
+        .map(|t| {
+            t.iter()
+                .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string())))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -151,13 +191,16 @@ mod tests {
             "stock_height".into(),
             camcraft_core::job::Variable::Number(1.5),
         );
-        let h = help(&job, Scope::Stock, Measure::Metric);
-        assert_eq!(h.names[0].0, "stock_height");
-        assert!(h.names[0].1.contains("1.5"));
+        let values = job.variable_values();
+        let h = reads(&job, &values, Scope::Stock, Measure::Metric);
+        assert_eq!(h.variables[0].0, "stock_height");
+        assert!(h.variables[0].1.contains("1.5"));
         assert!(h.names.iter().any(|(n, _)| n == "tolerance"));
         assert!(!h.names.iter().any(|(n, _)| n == "tool_diameter"));
-        let op = help(&job, Scope::Operation, Measure::Metric);
+        let op = reads(&job, &values, Scope::Operation, Measure::Metric);
         assert!(op.names.iter().any(|(n, _)| n == "tool_diameter"));
-        assert_eq!(h.unit, "millimetres, the job's unit");
+        assert_eq!(h.unit, camcraft_core::job::LengthUnit::Mm);
+        let own = variable_reads(&job, &values, "stock_height", Measure::Metric);
+        assert!(own.variables.is_empty(), "a variable does not read itself");
     }
 }

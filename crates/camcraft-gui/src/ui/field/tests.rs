@@ -273,15 +273,35 @@ fn a_refusal_stays_until_escape_or_a_good_entry() {
     assert!(!says(&h, "still"));
 }
 
-/// A formula typed where none can be kept is refused, not dropped.
+/// A formula typed where none can be kept is refused, not dropped, with the
+/// real reason: what the field is of keeps none, or its setting is a place
+/// in a list.
 #[test]
 fn a_formula_where_none_is_kept_is_refused() {
     let mut h = two_fields(6.0_f64, |ui, v: &mut f64| {
-        ui.add(number(v));
+        typed::without_formulas("a tool is in the library, which has no variables", || {
+            ui.add(number(v));
+        });
     });
     type_into(&mut h, "tool_diameter * 2");
     assert_eq!(h.state().0, 6.0);
-    assert!(says(&h, "a formula cannot be kept here; still 6"));
+    assert!(says(
+        &h,
+        "a tool is in the library, which has no variables; still 6"
+    ));
+    let mut h = two_fields(6.0_f64, |ui, v: &mut f64| {
+        let form = formula::for_tests(&[], &[], &[("stock_height", "1.5 mm")]);
+        let opens = typed::Opens {
+            key: Some(egui::Id::new("a list")),
+            lines: false,
+            setting: None,
+            form: Some(Rc::new(form)),
+        };
+        let _ = typed::row(opens, || ui.add(number(v).setting("parts.0.copies")));
+    });
+    type_into(&mut h, "stock_height");
+    assert_eq!(h.state().0, 6.0);
+    assert!(says(&h, "a place in a list keeps no formula; still 6"));
 }
 
 /// A row of a form says under itself why what was typed into its field is

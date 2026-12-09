@@ -4,7 +4,8 @@
 //!
 //! [decision 0078]: ../../../../docs/decisions/0078-variables-and-the-jobs-unit.md
 
-use camcraft_core::job::{ExpressionOf, LengthUnit, Variable, variable_name_fault};
+use camcraft_core::job::expr::Amount;
+use camcraft_core::job::{ExpressionOf, Job, LengthUnit, Variable, variable_name_fault};
 
 use super::{Document, Level, Selection};
 
@@ -22,13 +23,9 @@ pub enum Asking {
 }
 
 /// What `text`, typed as a variable's number or formula, is: a number where it
-/// is one, a formula otherwise.
+/// is one or plain arithmetic, a formula otherwise.
 pub fn variable_of(text: &str) -> Variable {
-    let text = text.trim().replace('\u{2212}', "-");
-    match text.parse::<f64>() {
-        Ok(n) if n.is_finite() => Variable::Number(n),
-        _ => Variable::Formula(text),
-    }
+    crate::ui::field::formula::variable_of(text)
 }
 
 /// A variable's number or formula as it is typed.
@@ -59,6 +56,22 @@ impl Document {
         if let Some(v) = self.job.variables.get_mut(name) {
             *v = variable_of(text);
         }
+    }
+
+    /// What `text`, as variable `name`'s value, would come to, the job's other
+    /// variables as they are; why not, where it cannot be worked out.
+    pub fn try_variable(&self, name: &str, text: &str) -> Result<Amount, String> {
+        let mut trial = Job {
+            unit: self.job.unit,
+            tolerance: self.job.tolerance,
+            variables: self.job.variables.clone(),
+            ..Job::default()
+        };
+        trial.variables.insert(name.to_string(), variable_of(text));
+        trial
+            .variable_values()
+            .remove(name)
+            .unwrap_or_else(|| Err("it cannot be worked out".into()))
     }
 
     /// Rename variable `from` to `to`, and every formula that reads it with it

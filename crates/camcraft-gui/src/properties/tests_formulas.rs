@@ -7,7 +7,7 @@ use camcraft_core::job::{
     ExpressionOf, FixedBox, LengthUnit, Place, StockSpec, StrategySpec, ToolSpec, Variable,
 };
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 
 use super::*;
 use crate::ui::measure::Measure;
@@ -254,27 +254,30 @@ fn a_formulas_value_shows_in_the_apps_unit() {
             .value()
             .unwrap_or_default();
         assert!(value.contains(shown), "{unit:?} shown {m:?}: {value}");
-        assert_eq!(
-            crate::ui::formulas::help(
-                &h.state().job,
-                camcraft_core::job::quantity::Scope::Stock,
-                m
-            )
-            .unit,
-            crate::ui::formulas::bare_unit(unit)
-        );
     }
 }
 
+/// The number fields that keep no formula, by their setting's last word,
+/// and why: none may be missing from here that is not on it.
+const KEEP_NONE: &[(&str, &str)] = &[
+    // A sheet's part and a surface group are named by their place in a list,
+    // which moves when one before them is taken out.
+    ("a place in a list keeps no formula", "its place moves"),
+    // A chip load, a feed per revolution, a surface speed: shown worked out
+    // from a feed or a spindle speed, which keeps the formula.
+    (
+        crate::ui::field::DERIVED,
+        "what it is worked out from keeps it",
+    ),
+];
+
 /// Every number field of a stock of each shape, a model of each kind, a
-/// setup's tabs and every operation tab of every strategy may keep a
-/// formula: none is drawn outside a row that says what setting it edits,
-/// and none in one that cannot keep a formula for it, but a place in a list
-/// of things (a sheet's part, a surface group), whose place moves.
+/// setup's tabs and every operation tab of every strategy names the setting
+/// it edits, and may keep a formula for it, but those on [`KEEP_NONE`]; no
+/// two fields of a row name the same, so each keeps its own.
 #[test]
 fn every_number_field_can_keep_a_formula() {
-    use crate::ui::defaults::FORMULA_FIELDS;
-    use crate::ui::typed::OUTSIDE;
+    use crate::ui::typed::FIELDS;
     use camcraft_core::job::{Arranged, Finishing, Leads, Rotation, SheetPart, Tabs};
     let (mut doc, setup) = owners_job(LengthUnit::Mm);
     let boxed = doc.add_box();
@@ -289,35 +292,29 @@ fn every_number_field_can_keep_a_formula() {
             // A sheet's drawing spins while it waits on its arrangement: a few
             // frames, not as many as it takes to stop.
             h.run_steps(2);
-            FORMULA_FIELDS.with(|f| f.borrow_mut().clear());
-            OUTSIDE.with(|o| *o.borrow_mut() = 0);
+            FIELDS.with(|f| f.borrow_mut().clear());
             h.run_steps(1);
-            let outside = OUTSIDE.with(|o| *o.borrow());
-            if outside > 0 {
-                wrong.push(format!(
-                    "{what}: {outside} number fields outside any setting's row"
-                ));
+            let fields = FIELDS.with(|f| f.borrow().clone());
+            let mut named: Vec<(Option<String>, String)> = Vec::new();
+            for (row, setting, why_not) in &fields {
+                let Some(setting) = setting else {
+                    wrong.push(format!("{what}: a number field names no setting"));
+                    continue;
+                };
+                if let Some(why) = why_not
+                    && !KEEP_NONE.iter().any(|(said, _)| why == said)
+                {
+                    wrong.push(format!("{what}: {setting}: {why}"));
+                }
+                let key = (row.clone(), setting.clone());
+                if why_not.is_none() && named.contains(&key) {
+                    wrong.push(format!("{what}: two fields of row {row:?} name {setting}"));
+                }
+                if why_not.is_none() {
+                    named.push(key);
+                }
             }
-            let unable: Vec<(String, usize)> = FORMULA_FIELDS.with(|f| {
-                f.borrow()
-                    .iter()
-                    .filter(|(path, _, targets)| {
-                        let in_a_list = {
-                            let keys: Vec<&str> = path.split('.').collect();
-                            keys.iter()
-                                .rev()
-                                .skip(1)
-                                .any(|k| k.parse::<usize>().is_ok())
-                        };
-                        targets.is_empty() && !in_a_list
-                    })
-                    .map(|(p, k, _)| (p.clone(), *k))
-                    .collect()
-            });
-            if !unable.is_empty() {
-                wrong.push(format!("{what}: {unable:?}"));
-            }
-            *seen += FORMULA_FIELDS.with(|f| f.borrow().len());
+            *seen += fields.len();
         };
     // Stocks of each shape.
     h.state_mut().selection = Selection::Stock(stock.clone());
@@ -367,6 +364,7 @@ fn every_number_field_can_keep_a_formula() {
             check(&mut h, &format!("{name}, tab {k}"), &mut wrong, &mut seen);
         }
     }
+    wrong.dedup();
     assert!(
         wrong.is_empty(),
         "number fields that cannot keep a formula:\n{}",
@@ -375,8 +373,8 @@ fn every_number_field_can_keep_a_formula() {
     assert!(seen > 200, "{seen} fields seen");
 }
 
-/// The variables' panel: one added, named, given a formula reading another,
-/// what each comes to shown, and one that reads itself in red.
+/// The variables' panel: what each comes to and how many formulas read it
+/// shown, one that reads itself in red, and one added.
 #[test]
 fn the_variables_panel_edits_them_in_place() {
     let (mut doc, _) = owners_job(LengthUnit::Inch);
@@ -387,11 +385,15 @@ fn the_variables_panel_edits_them_in_place() {
         "board".into(),
         Variable::Formula("stock_height * 1in".into()),
     );
+    doc.job.stocks[0]
+        .expressions
+        .insert("size.2".into(), "board".into());
     doc.selection = Selection::Variables;
     let mut h = panel(doc, Measure::Metric);
     assert!(
-        h.query_by_label_contains("38.1 mm").is_some(),
-        "board, a length"
+        h.query_by_label_contains("38.1 mm  ·  read by 1 formula")
+            .is_some(),
+        "board, a length, and the stock's size reads it"
     );
     assert!(
         h.query_by_label_contains("in a loop").is_some(),
@@ -407,38 +409,375 @@ fn the_variables_panel_edits_them_in_place() {
     );
 }
 
-/// A variable's number and formula typed a key at a time are what was typed:
-/// the point of "10.25" is not lost when "10." is read back from the job as
-/// the number 10, which made it 1025, nor a formula's spaces when it is kept
-/// without the one at its end.
+/// Type `text` a key at a time into whatever field has the keyboard.
+fn keys(h: &mut Harness<'_, Document>, text: &str) {
+    for c in text.chars() {
+        h.input_mut().events.push(egui::Event::Text(c.to_string()));
+        h.run();
+    }
+}
+
+/// What the node with the keyboard reads as: its value, or its label.
+fn with_keyboard(h: &Harness<'_, Document>) -> String {
+    h.query_all_by(|n| n.is_focused())
+        .next()
+        .map(|n| {
+            let node = n.accesskit_node();
+            node.value()
+                .filter(|v| !v.is_empty())
+                .or_else(|| node.label())
+                .unwrap_or_default()
+        })
+        .unwrap_or_else(|| "nothing".into())
+}
+
+/// A variable's value is taken on Enter, not as it is typed: plain arithmetic
+/// as its number, a formula only where it can be worked out; one reading a
+/// name no variable has, or itself, is refused and the variable keeps its
+/// value.
 #[test]
-fn a_variable_typed_a_key_at_a_time_is_what_was_typed() {
+fn a_variables_value_is_taken_when_entered() {
     let (mut doc, _) = owners_job(LengthUnit::Inch);
     // First by name, so theirs are the first two rows: a name's field and a
-    // formula's each.
+    // value's each.
     for name in ["a", "b"] {
-        doc.job
-            .variables
-            .insert(name.into(), Variable::Formula(String::new()));
+        doc.job.variables.insert(name.into(), Variable::Number(0.0));
     }
     doc.selection = Selection::Variables;
     let mut h = panel(doc, Measure::Imperial);
-    for (k, text) in [(1, "10.25"), (3, "a + 1")] {
+    let value_of = |h: &mut Harness<'_, Document>, k: usize, text: &str| {
+        // Out of any field first, so the fields are in their places.
+        for _ in 0..2 {
+            h.key_press(egui::Key::Escape);
+            h.run();
+        }
         h.get_all_by_role(egui::accesskit::Role::TextInput)
             .nth(k)
             .unwrap()
             .click();
         h.run();
-        for c in text.chars() {
-            h.get_all_by_role(egui::accesskit::Role::TextInput)
-                .nth(k)
-                .unwrap()
-                .type_text(&c.to_string());
-            h.run();
-        }
-    }
+        keys(h, text);
+    };
+    value_of(&mut h, 1, "2 * 5.125");
+    assert_eq!(
+        h.state().job.variables["a"],
+        Variable::Number(0.0),
+        "nothing until Enter"
+    );
+    h.key_press(egui::Key::Enter);
     h.run();
-    let variables = &h.state().job.variables;
-    assert_eq!(variables["a"], Variable::Number(10.25));
-    assert_eq!(variables["b"], Variable::Formula("a + 1".into()));
+    assert_eq!(h.state().job.variables["a"], Variable::Number(10.25));
+    // The list offers `a` as it is typed; Escape closes it, and the rest is
+    // typed as it is.
+    value_of(&mut h, 3, "a");
+    h.key_press(egui::Key::Escape);
+    h.run();
+    keys(&mut h, " + 1");
+    h.key_press(egui::Key::Enter);
+    h.run();
+    assert_eq!(
+        h.state().job.variables["b"],
+        Variable::Formula("a + 1".into())
+    );
+    for (typed, why) in [
+        ("nope + 1", "there is no variable 'nope'"),
+        ("b * 2", "cannot read itself"),
+    ] {
+        value_of(&mut h, 3, typed);
+        h.key_press(egui::Key::Enter);
+        h.run();
+        assert_eq!(
+            h.state().job.variables["b"],
+            Variable::Formula("a + 1".into()),
+            "{typed}"
+        );
+        assert!(h.query_by_label_contains(why).is_some(), "{typed}: {why}");
+        h.key_press(egui::Key::Escape);
+        h.run();
+    }
+}
+
+/// Tab goes from a variable's name to its value to the next name, past the
+/// ×, and on after the last to Add variable, which puts the keyboard in the
+/// new one's name.
+#[test]
+fn the_variables_panel_goes_by_tab() {
+    let (mut doc, _) = owners_job(LengthUnit::Mm);
+    doc.job.variables.clear();
+    doc.job.variables.insert("a".into(), Variable::Number(1.0));
+    doc.job.variables.insert("b".into(), Variable::Number(2.0));
+    doc.selection = Selection::Variables;
+    let mut h = panel(doc, Measure::Metric);
+    h.get_all_by_role(egui::accesskit::Role::TextInput)
+        .next()
+        .unwrap()
+        .click();
+    h.run();
+    let mut went = vec![with_keyboard(&h)];
+    for _ in 0..4 {
+        h.key_press(egui::Key::Tab);
+        h.run();
+        went.push(with_keyboard(&h));
+    }
+    assert_eq!(went, ["a", "1", "b", "2", "Add variable"]);
+    h.key_press(egui::Key::Enter);
+    h.run();
+    h.run();
+    assert!(h.state().job.variables.contains_key("variable_1"));
+    assert_eq!(with_keyboard(&h), "variable_1");
+}
+
+/// The fixed box's size along X, in millimetres.
+fn size_x(doc: &Document) -> f64 {
+    match &doc.job.stocks[0].spec {
+        StockSpec::FixedBox(b) => b.size[0],
+        _ => f64::NAN,
+    }
+}
+
+/// The owner's job in millimetres with its stock's panel open, and the
+/// keyboard in its first number field, the box's size along X (30 mm).
+fn in_the_stocks_first_field() -> Harness<'static, Document> {
+    let (mut doc, _) = owners_job(LengthUnit::Mm);
+    doc.selection = Selection::Stock(doc.job.stocks[0].name.clone());
+    let mut h = panel(doc, Measure::Metric);
+    h.get_all_by_role(egui::accesskit::Role::SpinButton)
+        .next()
+        .unwrap()
+        .click();
+    h.run();
+    h
+}
+
+/// A formula typed is not in the job until it is taken: while it is typed
+/// the field is open with what it comes to under it, Up does nothing to it,
+/// and Enter keeps it.
+#[test]
+fn a_formula_is_not_in_the_job_until_it_is_taken() {
+    let mut h = in_the_stocks_first_field();
+    keys(&mut h, "stock_height * 20");
+    assert!(h.state().job.stocks[0].expressions.is_empty());
+    assert!((size_x(h.state()) - 30.0).abs() < 1e-9);
+    assert!(
+        h.query_by_label_contains("comes to 30 mm").is_some(),
+        "what it comes to now"
+    );
+    assert!(
+        h.query_by_label_contains("a number without a unit is millimetres")
+            .is_some()
+    );
+    h.key_press(egui::Key::ArrowUp);
+    h.run();
+    h.key_press(egui::Key::Enter);
+    h.run();
+    h.run();
+    assert_eq!(
+        h.state().job.stocks[0].expressions["size.0"],
+        "stock_height * 20",
+        "Up did nothing to the formula"
+    );
+}
+
+/// The names a formula may read are listed as it is typed, narrowed as
+/// letters are: Down chooses the next, Enter puts it in, and then Enter
+/// takes the field. Escape closes the list first, and puts the field back
+/// on the next press.
+#[test]
+fn the_name_list_goes_by_keyboard() {
+    let mut h = in_the_stocks_first_field();
+    // Both variables have "_h" in them, stock_height first.
+    keys(&mut h, "_h");
+    assert!(h.query_by_label_contains("stock_height").is_some());
+    assert!(h.query_by_label_contains("target_height").is_some());
+    h.key_press(egui::Key::ArrowDown);
+    h.run();
+    h.key_press(egui::Key::Enter);
+    h.run();
+    keys(&mut h, " / 3");
+    h.key_press(egui::Key::Enter);
+    h.run();
+    h.run();
+    assert_eq!(
+        h.state().job.stocks[0].expressions["size.0"],
+        "target_height / 3"
+    );
+    // Escape: the list closed, the text left; then the field put back.
+    keys(&mut h, "sto");
+    h.key_press(egui::Key::Escape);
+    h.run();
+    assert_eq!(with_keyboard(&h), "sto", "the list closed, the text kept");
+    assert!(h.query_by_label_contains("stock_height").is_none());
+    h.key_press(egui::Key::Escape);
+    h.run();
+    assert_eq!(with_keyboard(&h), "target_height / 3");
+}
+
+/// A formula reading a name no variable has is refused, the setting kept,
+/// and why said; Make it… asks the variable's value, makes it, and the
+/// field keeps the formula.
+#[test]
+fn a_name_no_variable_has_is_refused_and_can_be_made() {
+    let mut h = in_the_stocks_first_field();
+    keys(&mut h, "stock_hieght * 2");
+    h.key_press(egui::Key::Enter);
+    h.run();
+    assert!(h.state().job.stocks[0].expressions.is_empty());
+    assert!((size_x(h.state()) - 30.0).abs() < 1e-9);
+    assert!(
+        h.query_by_label_contains("there is no variable 'stock_hieght'")
+            .is_some()
+    );
+    h.get_by_label_contains("Make it").click();
+    h.run();
+    h.run();
+    assert!(
+        h.query_by_label_contains("Make variable stock_hieght")
+            .is_some()
+    );
+    // The value has the keyboard.
+    keys(&mut h, "12");
+    h.key_press(egui::Key::Enter);
+    h.run();
+    h.run();
+    h.run();
+    let doc = h.state();
+    assert_eq!(doc.job.variables["stock_hieght"], Variable::Number(12.0));
+    assert_eq!(doc.job.stocks[0].expressions["size.0"], "stock_hieght * 2");
+    assert!((size_x(doc) - 24.0).abs() < 1e-9, "{}", size_x(doc));
+}
+
+/// The field's menu by the keyboard: Shift+F10 opens it with its first
+/// item, Make a variable from this…, which Enter chooses; its popup offers
+/// a name for the setting, and Enter makes it, a length with its unit, the
+/// field then reading it.
+#[test]
+fn a_variable_is_made_from_a_field_by_the_keyboard() {
+    let mut h = in_the_stocks_first_field();
+    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
+    h.run();
+    h.run();
+    assert_eq!(with_keyboard(&h), "Make a variable from this…");
+    h.key_press(egui::Key::Enter);
+    h.run();
+    h.run();
+    assert!(h.query_by_label_contains("Its value: 30mm").is_some());
+    assert_eq!(with_keyboard(&h), "size");
+    h.key_press(egui::Key::Enter);
+    h.run();
+    h.run();
+    let doc = h.state();
+    assert_eq!(doc.job.variables["size"], Variable::Formula("30mm".into()));
+    assert_eq!(doc.job.stocks[0].expressions["size.0"], "size");
+}
+
+/// A right-click opens the field's menu at the pointer: Remove the formula
+/// ends it and keeps its value.
+#[test]
+fn the_menu_removes_a_formula_keeping_its_value() {
+    let (mut doc, _) = owners_job(LengthUnit::Mm);
+    doc.job.stocks[0]
+        .expressions
+        .insert("size.0".into(), "stock_height * 20".into());
+    doc.selection = Selection::Stock(doc.job.stocks[0].name.clone());
+    let mut h = panel(doc, Measure::Metric);
+    h.run();
+    h.get_all_by_role(egui::accesskit::Role::SpinButton)
+        .next()
+        .unwrap()
+        .click_secondary();
+    h.run();
+    h.run();
+    h.get_by_label_contains("Remove the formula (keep 30")
+        .click();
+    h.run();
+    h.run();
+    assert!(h.state().job.stocks[0].expressions.is_empty());
+    assert!((size_x(h.state()) - 30.0).abs() < 1e-9);
+}
+
+/// A formula kept that cannot be worked out leaves its field showing the
+/// number it last came to, marked, with why.
+#[test]
+fn a_held_formula_that_cannot_be_worked_out_says_why() {
+    let (mut doc, _) = owners_job(LengthUnit::Mm);
+    doc.job.stocks[0]
+        .expressions
+        .insert("size.0".into(), "gone * 2".into());
+    doc.selection = Selection::Stock(doc.job.stocks[0].name.clone());
+    let mut h = panel(doc, Measure::Metric);
+    h.run();
+    let shown = h
+        .get_all_by_role(egui::accesskit::Role::SpinButton)
+        .next()
+        .unwrap()
+        .value()
+        .unwrap_or_default();
+    assert!(shown.contains("30"), "{shown}");
+    assert!(
+        h.query_by_label_contains("its formula cannot be worked out")
+            .is_some()
+    );
+}
+
+/// A field keeping a formula does not drag: a drag across it changes
+/// nothing.
+#[test]
+fn a_field_with_a_formula_does_not_drag() {
+    let (mut doc, _) = owners_job(LengthUnit::Mm);
+    doc.job.stocks[0]
+        .expressions
+        .insert("size.0".into(), "stock_height * 20".into());
+    doc.selection = Selection::Stock(doc.job.stocks[0].name.clone());
+    let mut h = panel(doc, Measure::Metric);
+    h.run();
+    let at = h
+        .get_all_by_role(egui::accesskit::Role::SpinButton)
+        .next()
+        .unwrap()
+        .rect()
+        .center();
+    let press = |h: &mut Harness<'_, Document>, pos: egui::Pos2, pressed: bool| {
+        h.input_mut().events.push(egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run();
+    };
+    h.input_mut().events.push(egui::Event::PointerMoved(at));
+    h.run();
+    press(&mut h, at, true);
+    for dx in [10.0, 40.0, 80.0] {
+        h.input_mut()
+            .events
+            .push(egui::Event::PointerMoved(at + egui::vec2(dx, 0.0)));
+        h.run();
+    }
+    press(&mut h, at + egui::vec2(80.0, 0.0), false);
+    assert!((size_x(h.state()) - 30.0).abs() < 1e-9);
+    assert_eq!(
+        h.state().job.stocks[0].expressions["size.0"],
+        "stock_height * 20"
+    );
+}
+
+/// Hovered, a field keeping a formula shows the formula and what each name
+/// it reads comes to, in place of its row's help.
+#[test]
+fn a_formulas_hover_says_what_it_reads() {
+    let (mut doc, _) = owners_job(LengthUnit::Mm);
+    doc.job.stocks[0]
+        .expressions
+        .insert("size.0".into(), "stock_height * 20".into());
+    doc.selection = Selection::Stock(doc.job.stocks[0].name.clone());
+    let mut h = panel(doc, Measure::Metric);
+    h.run();
+    h.get_all_by_role(egui::accesskit::Role::SpinButton)
+        .next()
+        .unwrap()
+        .hover();
+    h.run_steps(60);
+    assert!(h.query_by_label_contains("stock_height = 1.5").is_some());
+    assert!(h.query_by_label("stock_height * 20").is_some());
 }

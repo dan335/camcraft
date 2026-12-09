@@ -17,14 +17,25 @@
 //!
 //! A **filter** ([`filter`]) is the one kind that acts as it is typed, since
 //! all it does is show less; Escape clears it.
+//!
+//! One that holds a formula, as a variable's value does ([`Text::formula`]),
+//! opens wide as a number field does while a formula is typed into it, the
+//! names it may read listed under it and what it comes to now
+//! ([`super::formula::open`]).
+
+use std::rc::Rc;
 
 use eframe::egui;
 
+use super::formula::{self, Live, Reads};
 use super::{KEYS, look, pending, say_line, select_all_of};
 use crate::ui::{theme, typed};
 
 /// Takes what is typed, or refuses it and says why.
 type Check<'a> = Box<dyn 'a + FnMut(&str) -> Result<(), String>>;
+
+/// What a formula typed comes to now.
+type LiveOf<'a> = Box<dyn 'a + Fn(&str) -> Live>;
 
 /// What a text field does with what is typed.
 enum Take<'a> {
@@ -44,6 +55,8 @@ pub struct Text<'a> {
     width: Option<f32>,
     font: Option<egui::FontId>,
     id: Option<egui::Id>,
+    /// What a formula typed into it may read, and what one comes to.
+    formula: Option<(Rc<Reads>, LiveOf<'a>)>,
 }
 
 /// A field for `value`: what is typed is kept there once taken.
@@ -69,6 +82,7 @@ pub fn checked<'a>(
         width: None,
         font: None,
         id: None,
+        formula: None,
     }
 }
 
@@ -82,10 +96,11 @@ pub fn filter(value: &mut String) -> Text<'_> {
         width: None,
         font: None,
         id: None,
+        formula: None,
     }
 }
 
-impl Text<'_> {
+impl<'a> Text<'a> {
     /// Words shown quiet in the field while it is empty.
     pub fn hint(mut self, hint: impl Into<String>) -> Self {
         self.hint = hint.into();
@@ -108,6 +123,14 @@ impl Text<'_> {
     /// typed into it stays with it as the panel around it changes.
     pub fn id(mut self, id: egui::Id) -> Self {
         self.id = Some(id);
+        self
+    }
+
+    /// It holds a formula, as a variable's value does, reading what `reads`
+    /// says, and coming to what `live` says as it is typed: it opens wide
+    /// while one is typed into it.
+    pub fn formula(mut self, reads: Rc<Reads>, live: impl 'a + Fn(&str) -> Live) -> Self {
+        self.formula = Some((reads, Box::new(live)));
         self
     }
 
@@ -178,6 +201,8 @@ struct Edit {
     from: String,
     /// What was typed and refused, and why.
     refused: Option<(String, String)>,
+    /// The name list of a formula typed.
+    list: formula::List,
 }
 
 impl Edit {
@@ -186,6 +211,7 @@ impl Edit {
             text: value.to_string(),
             from: value.to_string(),
             refused: None,
+            list: formula::List::default(),
         }
     }
 
@@ -235,6 +261,20 @@ impl egui::Widget for Text<'_> {
 
         let mut select_all = gained;
         let mut leave = false;
+        // Open wide while a formula is typed: one it held, or one begun.
+        let names = self
+            .formula
+            .as_ref()
+            .map(|(reads, _)| formula::names(reads))
+            .unwrap_or_default();
+        let opened = |e: &Edit, value: &str| {
+            focused
+                && !names.is_empty()
+                && (formula::reads_a_name(&e.text) || formula::reads_a_name(value))
+        };
+        if opened(&e, &self.value) {
+            formula::list_keys(&ctx, id, &mut e.text, &mut e.list, &names);
+        }
         // Left: what was typed is taken, where it was changed; and where the
         // field is about to be taken away, what it refused is said.
         if !focused {
@@ -305,22 +345,66 @@ impl egui::Widget for Text<'_> {
             .font(font.clone())
             .color(theme::egui_color(theme::text_4()));
         let before = e.text.clone();
-        // The one place a line of text is typed into a text edit.
-        #[allow(clippy::disallowed_methods)]
-        let mut r = child.add(
-            egui::TextEdit::singleline(&mut e.text)
-                .id(id)
-                .font(font)
-                .hint_text(hint)
-                .text_color(theme::egui_color(theme::text_1()))
-                .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(pad, 0)))
-                .desired_width(rect.width())
-                .min_size(rect.size())
-                .vertical_align(egui::Align::Center)
-                .clip_text(true)
-                .return_key(None)
-                .event_filter(KEYS),
-        );
+        let wide_open = opened(&e, &self.value) && !leave;
+        let mut r = if let (true, Some((reads, live))) = (wide_open, &self.formula) {
+            let refused = e
+                .refused
+                .clone()
+                .filter(|_| e.tried())
+                .map(|(_, why)| (why, None));
+            let mut text = std::mem::take(&mut e.text);
+            let mut list = std::mem::take(&mut e.list);
+            let first = formula::first_open(&ctx, id);
+            let o = formula::open(
+                ui,
+                formula::Open {
+                    id,
+                    slot: rect,
+                    text: &mut text,
+                    list: &mut list,
+                    names: &names,
+                    unit_line: reads.unit_line(),
+                    live: &**live,
+                    refused,
+                    mark: "",
+                    unit: "",
+                    font: font.clone(),
+                },
+            );
+            e.text = text;
+            e.list = list;
+            // Tab puts a name in while the list is open, and goes on once it
+            // is not.
+            let listing = formula::list_open(&ctx, id, &e.text, &e.list, &names);
+            ui.memory_mut(|m| {
+                m.set_focus_lock_filter(
+                    id,
+                    egui::EventFilter {
+                        tab: listing,
+                        ..KEYS
+                    },
+                );
+            });
+            o.keep_keyboard(ui, id, first);
+            o.response
+        } else {
+            // The one place a line of text is typed into a text edit.
+            #[allow(clippy::disallowed_methods)]
+            child.add(
+                egui::TextEdit::singleline(&mut e.text)
+                    .id(id)
+                    .font(font)
+                    .hint_text(hint)
+                    .text_color(theme::egui_color(theme::text_1()))
+                    .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(pad, 0)))
+                    .desired_width(rect.width())
+                    .min_size(rect.size())
+                    .vertical_align(egui::Align::Center)
+                    .clip_text(true)
+                    .return_key(None)
+                    .event_filter(KEYS),
+            )
+        };
         // A filter shows less as it is typed.
         if filter && e.text != before {
             changed |= self.take(&e.text).unwrap_or(false);
@@ -351,6 +435,10 @@ impl egui::Widget for Text<'_> {
         }
         if changed {
             r.mark_changed();
+        }
+        if wide_open {
+            // Said under the open field.
+            return r;
         }
         child.painter().set(
             frame_at,

@@ -280,6 +280,72 @@ impl Names<'_> {
     }
 }
 
+/// What a formula is worked out with in a job, held apart from it
+/// ([`Job::trial`]): its variables worked out, its tolerance, its unit, and
+/// an operation's tool. For a person's formula to be tried as it is typed,
+/// and before it is kept.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Trial {
+    variables: VariableValues,
+    tolerance: f64,
+    /// Millimetres in the job's unit.
+    unit: f64,
+    tool: Option<ToolSpec>,
+}
+
+impl Trial {
+    /// What each of the job's variables comes to, or why it cannot be.
+    pub fn variables(&self) -> &VariableValues {
+        &self.variables
+    }
+
+    /// What `name` reads in one of `thing`'s formulas now: its own setting
+    /// or its tool's, a variable, the tolerance; `None` for a name it has
+    /// no value for.
+    pub fn value<T: Keeps>(&self, thing: &T, name: &str) -> Option<Value> {
+        Names {
+            variables: &self.variables,
+            tolerance: self.tolerance,
+            unit: self.unit,
+            tool: self.tool.as_ref(),
+        }
+        .value(thing, name)
+    }
+
+    /// What `text`, kept as `thing`'s formula for the setting at `setting`,
+    /// would put there as the job works its formulas out: the number the
+    /// setting would hold (a whole number where it holds one), `None` where
+    /// it reads the tool and there is none yet, or why it cannot be worked
+    /// out. Nothing is changed.
+    pub fn formula<T: Keeps>(
+        &self,
+        thing: &T,
+        setting: &str,
+        text: &str,
+    ) -> Result<Option<f64>, String> {
+        let names = Names {
+            variables: &self.variables,
+            tolerance: self.tolerance,
+            unit: self.unit,
+            tool: self.tool.as_ref(),
+        };
+        let Some(amount) = names.amount(thing, text)? else {
+            return Ok(None);
+        };
+        let table = thing
+            .table()
+            .ok_or_else(|| "it cannot be read as its file has it".to_string())?;
+        let (q, number) = setting_kind(thing, &table, setting)
+            .ok_or_else(|| "there is no number setting there".to_string())?;
+        match put_as(amount, q, number, self.unit)? {
+            Toml::Float(v) => Ok(Some(v)),
+            #[allow(clippy::cast_precision_loss)]
+            Toml::Integer(v) => Ok(Some(v as f64)),
+            _ => Err("it comes to no number".into()),
+        }
+    }
+}
+
 /// What a person calls a formula of a `scope`, as "a stock's".
 fn scope_name(scope: Scope) -> &'static str {
     match scope {
@@ -597,6 +663,18 @@ impl Job {
             tool: self.tool_for(op),
         };
         work_out(op, &names)
+    }
+
+    /// What a formula of this job's is worked out with, held apart from it,
+    /// `tool` an operation's tool: to try one before it is kept
+    /// ([`Trial::formula`]).
+    pub fn trial(&self, tool: Option<&ToolSpec>) -> Trial {
+        Trial {
+            variables: self.variable_values(),
+            tolerance: self.tolerance,
+            unit: self.mm_per_unit(),
+            tool: tool.cloned(),
+        }
     }
 
     /// Why each formula setup `index` is cut from cannot be worked out: its

@@ -85,6 +85,9 @@ impl WorkFor {
     }
 }
 
+/// Why a tool's settings keep no formula.
+const IN_THE_LIBRARY: &str = "a tool is in the library, which has no variables";
+
 /// Every field of the tool, on tabs, edited in place. Lengths and feeds are shown
 /// in `m` and kept in millimetres. The tab showing is remembered per `ui` id, so
 /// call inside `ui.push_id` when more than one tool may be edited in the same
@@ -124,7 +127,7 @@ pub fn tool_fields(
         ..ToolSpec::default()
     };
     fit_kind(&mut new);
-    let mut d = Defaults::of(&*tool, &new);
+    let mut d = Defaults::of(&*tool, &new).keeps_none(IN_THE_LIBRARY);
     if page == Page::Presets {
         // Its list of presets is picked from even when nothing can be changed.
         speeds(
@@ -719,7 +722,7 @@ fn preset_card(
                         ..Preset::default()
                     };
                     let before = p.clone();
-                    let mut d = Defaults::of(&*p, &new);
+                    let mut d = Defaults::of(&*p, &new).keeps_none(IN_THE_LIBRARY);
                     form(ui, "preset-fields", |ui| {
                         preset_fields(ui, &mut d, p, (diameter, flutes, rpm, drill), m, &mine);
                     });

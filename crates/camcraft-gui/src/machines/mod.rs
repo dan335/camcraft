@@ -283,6 +283,13 @@ impl MachineManager {
 
     /// Show the window, if open.
     pub fn show(&mut self, ctx: &egui::Context) {
+        crate::ui::typed::without_formulas(
+            "a machine is in the library, which has no variables",
+            || self.show_window(ctx),
+        );
+    }
+
+    fn show_window(&mut self, ctx: &egui::Context) {
         if !self.open {
             return;
         }

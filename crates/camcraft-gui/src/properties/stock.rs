@@ -98,7 +98,7 @@ pub(super) fn stock(
         .job
         .stocks
         .get(i)
-        .map(|s| crate::ui::formulas::of(doc, &of, s, m))?;
+        .map(|s| crate::ui::formulas::of(doc, &of, s, None, m))?;
     let stock = doc.job.stocks.get_mut(i)?;
     let (spec, kept) = (&mut stock.spec, &mut stock.expressions);
     let def = default_of(spec, fit);
@@ -372,7 +372,7 @@ fn axes(ui: &mut egui::Ui, d: &mut Defaults<StockSpec>, m: Measure, b: &mut Fixe
                 let letter = axis.letter.to_lowercase();
                 let path = format!("size.{k},{letter}");
                 ui.label(d.tint(widgets::mono(axis.letter, theme::TEXT_SM), &path));
-                d.cell(ui, &format!("size.{k}"), |ui| {
+                d.field(ui, &format!("size.{k}"), |ui| {
                     m.length_field(ui, size, 0.1, 10_000.0, "")
                         .help(&topics::SIZE);
                 });
@@ -381,13 +381,13 @@ fn axes(ui: &mut egui::Ui, d: &mut Defaults<StockSpec>, m: Measure, b: &mut Fixe
                     match place {
                         Place::Center {} => {}
                         Place::Min { offset: v } | Place::Max { offset: v } => {
-                            d.cell(ui, &format!("{letter}.offset"), |ui| {
+                            d.field(ui, &format!("{letter}.offset"), |ui| {
                                 m.signed_length_field(ui, v, 0.1, 10_000.0, "")
                                     .help(&topics::OFFSET);
                             });
                         }
                         Place::At { coordinate: v } => {
-                            d.cell(ui, &format!("{letter}.coordinate"), |ui| {
+                            d.field(ui, &format!("{letter}.coordinate"), |ui| {
                                 m.signed_length_field(ui, v, 0.1, 10_000.0, "")
                                     .help(&topics::OFFSET);
                             });
@@ -396,7 +396,6 @@ fn axes(ui: &mut egui::Ui, d: &mut Defaults<StockSpec>, m: Measure, b: &mut Fixe
                     d.reset(ui, &path);
                 });
                 ui.end_row();
-                d.formula_rows(ui, 2);
             }
         });
 }
@@ -467,13 +466,12 @@ fn margins(
                 let label = widgets::hint_text(side);
                 ui.label(d.tint(label, path)).help(topic);
                 ui.horizontal(|ui| {
-                    d.cell(ui, path, |ui| {
+                    d.field(ui, path, |ui| {
                         m.length_field(ui, v, 0.1, 1000.0, "").help(topic);
                     });
                     d.reset(ui, path);
                 });
                 ui.end_row();
-                d.formula_rows(ui, 1);
             }
         });
 }

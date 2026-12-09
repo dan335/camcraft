@@ -1,7 +1,7 @@
 //! Tab pressed through the panels: an operation's on each of its tabs, a
 //! stock's, and the tool editor's on each of its pages. After each press
-//! the keyboard is on an input, never on nothing and never on a field's ƒx,
-//! ↺ or ×; every number field is reached; and tabbing through a form changes
+//! the keyboard is on an input, never on nothing and never on a field's ↺
+//! or ×; every number field is reached; and tabbing through a form changes
 //! nothing in what it edits.
 //!
 //! Each walk is printed (`--nocapture`), the node with the keyboard after
@@ -106,12 +106,10 @@ fn describe(n: &egui_kittest::Node<'_>) -> String {
     )
 }
 
-/// Whether a node described by [`describe`] is a field's ƒx, ↺ or ×: what
-/// Tab skips.
+/// Whether a node described by [`describe`] is a field's ↺ or ×: what Tab
+/// skips.
 fn is_aside(described: &str) -> bool {
-    described.contains("ƒx")
-        || described.contains('\u{e148}')
-        || described.contains("remove the expression")
+    described.contains('\u{e148}')
         || described.contains("\"clear: ")
         || described.contains("Back to the default")
 }
@@ -147,7 +145,7 @@ fn number_fields<S>(h: &Harness<'_, S>) -> Vec<Step> {
 }
 
 /// What is wrong with a walk: a press that left the keyboard on nothing,
-/// one that stopped on a ƒx, ↺ or ×, and a number field never reached.
+/// one that stopped on a ↺ or ×, and a number field never reached.
 fn faults(steps: &[Step], fields: &[Step]) -> Vec<String> {
     let mut faults = Vec::new();
     for (i, (id, s)) in steps.iter().enumerate() {
@@ -199,7 +197,7 @@ fn check<S>(h: &mut Harness<'_, S>, title: &str) -> Vec<String> {
 }
 
 /// Tab through each of an operation's tabs: from input to input, never on
-/// nothing nor on a ƒx, ↺ or ×, every number field reached, and the job as
+/// nothing nor on a ↺ or ×, every number field reached, and the job as
 /// it was.
 #[test]
 fn tab_goes_through_an_operations_inputs() {

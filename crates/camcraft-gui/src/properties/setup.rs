@@ -67,7 +67,7 @@ pub(super) fn show(
     let of = camcraft_core::job::ExpressionOf::Setup(name.to_string());
     let formulas = doc
         .setup(name)
-        .map(|s| crate::ui::formulas::of(doc, &of, s, m))?;
+        .map(|s| crate::ui::formulas::of(doc, &of, s, None, m))?;
     // The setups it may start from: those the job would take.
     let offered = doc.starts_offered(name);
     let s = doc.setup_mut(name)?;

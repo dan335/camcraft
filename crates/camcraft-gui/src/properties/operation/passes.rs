@@ -704,12 +704,14 @@ fn radial_angles(
             ui.add(
                 degrees(angle_from, (to - 360.0).max(-360.0)..=360.0)
                     .less_than(to)
-                    .prefix("from"),
+                    .prefix("from")
+                    .setting("angle_from"),
             );
             ui.add(
                 degrees(angle_to, -360.0..=(from + 360.0).min(720.0))
                     .more_than(from)
-                    .prefix("to"),
+                    .prefix("to")
+                    .setting("angle_to"),
             );
         });
     });
@@ -1638,12 +1640,14 @@ fn slopes(
             ui.add(
                 degrees(slope_from, 0.0..=90.0)
                     .less_than(to.min(90.0))
-                    .prefix("from"),
+                    .prefix("from")
+                    .setting("slope_from"),
             );
             ui.add(
                 degrees(slope_to, 0.0..=90.0)
                     .more_than(from.max(0.0))
-                    .prefix("to"),
+                    .prefix("to")
+                    .setting("slope_to"),
             );
         });
     });
@@ -1653,10 +1657,14 @@ fn slopes(
 fn centre_field(ui: &mut egui::Ui, m: Measure, centre: &mut Option<[f64; 2]>, absent: &str) {
     widgets::optional(ui, centre, [0.0, 0.0], absent, |ui, c| {
         let [x, y] = c;
-        ui.label("X");
-        m.signed_length_field(ui, x, 0.1, 10_000.0, "");
-        ui.label("Y");
-        m.signed_length_field(ui, y, 0.1, 10_000.0, "");
+        for (k, (axis, v)) in [("X", x), ("Y", y)].into_iter().enumerate() {
+            ui.label(axis);
+            let range = -10_000.0..=10_000.0;
+            ui.add(
+                m.field_number(v, Quantity::Length, 0.1, range, "")
+                    .setting(format!("centre.{k}")),
+            );
+        }
     });
 }
 

@@ -235,7 +235,8 @@ fn card(
         FixtureShape::Model { .. } => "Model",
     };
     let def = fixture_default(f);
-    let mut d = Defaults::of(&*f, &def);
+    let mut d =
+        Defaults::of(&*f, &def).keeps_none("a fixture is one of a list, which keeps no formula");
     let name = f.name.clone();
     let mut header = None;
     widgets::card(
@@ -325,15 +326,10 @@ fn card(
                         (setup, picks, why_not),
                         actions,
                     );
-                    d.row_of(
-                        ui,
-                        &topics::TOP,
-                        "top.ref,top.offset",
-                        &["top.offset"],
-                        |ui| {
-                            height_field(ui, m, &format!("{id:?}-top"), top, false);
-                        },
-                    );
+                    d.row(ui, &topics::TOP, "top.ref,top.offset", |ui| {
+                        let select = format!("{id:?}-top");
+                        height_field(ui, m, (&select, "top.offset"), top, false);
+                    });
                 }
                 d.row(ui, &topics::CLEARANCE, "clearance", |ui| {
                     m.length_field(ui, &mut f.clearance, 0.1, 1_000.0, "");

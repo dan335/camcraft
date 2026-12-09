@@ -1,52 +1,68 @@
-//! The row of a form a number field is drawn in: what names the field, so
-//! its keyboard stays with it as rows come and go around it; where the
-//! words go that say why what was typed into it is refused; and where a
-//! formula typed into it goes.
+//! The row of a form a field is drawn in: what names its fields, so the
+//! keyboard stays with each as rows come and go around it; the setting a
+//! field alone in it edits, and the form's formulas ([`Form`]); where the
+//! words go that say why what was typed is refused; and what its fields did
+//! to their settings' formulas, for the form to put in once it is drawn.
 //!
-//! A row opens with [`row`] and closes when what it draws is drawn. Each
-//! field made in it ([`crate::ui::field::number`]) takes its place
-//! ([`field_made`]); what reads a name it hands here ([`hand_formula`]),
-//! for the row to keep as its setting's where that setting may have one
-//! ([`crate::ui::defaults::Defaults`]).
+//! A row opens with [`row`] and closes when what it draws is drawn. A field
+//! names the setting it edits itself ([`crate::ui::field::Number::setting`]);
+//! one that names none edits the row's.
 
 use std::cell::RefCell;
+use std::rc::Rc;
 
 use eframe::egui;
 
+use crate::ui::field::formula::Form;
+
+/// What a field did to its setting's formula.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExpressionEdit {
+    /// Worked out from this, now.
+    To(String),
+    /// No longer worked out: the number it last came to stays.
+    Dropped,
+}
+
 /// What a row is, given as it opens ([`row`]).
-#[derive(Debug, Clone, Default)]
+#[derive(Clone, Default)]
 pub struct Opens {
     /// What names it among the rows of its form: its setting, or its label.
     pub key: Option<egui::Id>,
     /// Whether the row draws, under itself, why what was typed into one of
     /// its fields is refused; a field in one that does not says it itself.
     pub lines: bool,
-    /// Whether a formula typed into one of its fields is taken, for the
-    /// row's own to keep or refuse once it is drawn.
-    pub formulas: bool,
-    /// The places of its fields whose settings keep a formula now.
-    pub with_formula: Vec<usize>,
+    /// The setting it edits: a field in it that names none edits it.
+    pub setting: Option<String>,
+    /// The form it is of, where the form knows its settings' formulas, or
+    /// why they keep none.
+    pub form: Option<Rc<Form>>,
 }
 
-/// The number fields drawn in the row being drawn, and the formulas typed
-/// into them: see [`row`].
+/// The row being drawn: see [`row`].
 #[derive(Default)]
 struct Row {
     /// Whether a row is being drawn.
     open: bool,
     /// What it is.
     opens: Opens,
-    /// How many number fields it has drawn so far, and what names each.
-    ids: Vec<egui::Id>,
-    /// Each formula typed, by the place of its field in the row.
-    typed: Vec<(usize, String)>,
-    /// Why what was typed into its fields is refused, a line each.
-    lines: Vec<String>,
+    /// How many number fields it has drawn so far: what names one that
+    /// names no setting.
+    fields: usize,
     /// How many text fields it has drawn so far.
     texts: usize,
+    /// What its fields did to their settings' formulas.
+    taken: Vec<(String, ExpressionEdit)>,
+    /// The settings its fields asked to go back to their defaults.
+    resets: Vec<String>,
+    /// Why what was typed into its fields is refused, a line each.
+    lines: Vec<String>,
     /// What it is called, as its label says it: to name it in the job's
     /// log, where what was typed into a field of it taken away is refused.
     label: String,
+    /// Where a field of it keeping a formula is, whose own hover, the
+    /// formula, is shown in place of the row's help.
+    own_hover: Vec<egui::Rect>,
 }
 
 thread_local! {
@@ -54,19 +70,17 @@ thread_local! {
     static ROW: RefCell<Row> = RefCell::new(Row::default());
 }
 
-/// What a row's number fields did while it was drawn ([`row`]).
+/// What a row's fields did while it was drawn ([`row`]).
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Drawn {
-    /// How many number fields it drew.
-    pub fields: usize,
-    /// What names each, by its place.
-    pub ids: Vec<egui::Id>,
-    /// Each formula typed into one, by the field's place in the row.
-    pub typed: Vec<(usize, String)>,
+    /// What they did to their settings' formulas, by setting.
+    pub taken: Vec<(String, ExpressionEdit)>,
+    /// The settings asked to go back to their defaults.
+    pub resets: Vec<String>,
 }
 
-/// Draw a row's fields with `add`, as `opens` says the row is, and say how
-/// many number fields it drew and what formulas were typed into them.
+/// Draw a row's fields with `add`, as `opens` says the row is, and say what
+/// they did to their settings' formulas.
 pub fn row<R>(opens: Opens, add: impl FnOnce() -> R) -> (R, Drawn) {
     let open = Row {
         open: true,
@@ -79,9 +93,8 @@ pub fn row<R>(opens: Opens, add: impl FnOnce() -> R) -> (R, Drawn) {
     (
         out,
         Drawn {
-            fields: inner.ids.len(),
-            ids: inner.ids,
-            typed: inner.typed,
+            taken: inner.taken,
+            resets: inner.resets,
         },
     )
 }
@@ -91,41 +104,35 @@ pub fn is_open() -> bool {
     ROW.with(|r| r.borrow().open)
 }
 
-/// How many number fields the row being drawn has drawn so far.
-pub fn fields_so_far() -> usize {
-    ROW.with(|r| r.borrow().ids.len())
-}
-
 /// Where a field is, made in the row being drawn ([`field_made`]).
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone)]
 pub struct Place {
-    /// Its place in the row.
+    /// Its place among the row's fields: what names it where it names no
+    /// setting.
     pub k: usize,
     /// What names the row, where one names it.
     pub key: Option<egui::Id>,
-    /// Whether a formula typed into it is taken.
-    pub formulas: bool,
     /// Whether its row says why what was typed into it is refused.
     pub lines: bool,
-    /// Whether its setting keeps a formula now.
-    pub with_formula: bool,
+    /// The row's setting.
+    pub setting: Option<String>,
+    /// The row's form.
+    pub form: Option<Rc<Form>>,
 }
 
 /// A number field is being made: its place in the row being drawn.
 pub fn field_made() -> Place {
     ROW.with(|r| {
-        let r = r.borrow();
-        let k = r.ids.len();
-        #[cfg(test)]
-        if !(r.open && r.opens.formulas) {
-            OUTSIDE.with(|o| *o.borrow_mut() += 1);
-        }
+        let mut r = r.borrow_mut();
+        let k = r.fields;
+        r.fields += 1;
+        let open = r.open;
         Place {
             k,
-            key: r.opens.key.filter(|_| r.open),
-            formulas: r.open && r.opens.formulas,
-            lines: r.open && r.opens.lines,
-            with_formula: r.open && r.opens.with_formula.contains(&k),
+            key: r.opens.key.filter(|_| open),
+            lines: open && r.opens.lines,
+            setting: r.opens.setting.clone().filter(|_| open),
+            form: r.opens.form.clone().filter(|_| open),
         }
     })
 }
@@ -151,8 +158,7 @@ pub fn label_row(label: &str) {
 
 /// A text field is being made: what names the row being drawn, where one
 /// does, its place among the row's text fields, and whether the row says
-/// under itself why what was typed is refused. Text fields take no place
-/// among the row's number fields, whose places name their settings.
+/// under itself why what was typed is refused.
 pub fn text_made() -> (Option<egui::Id>, usize, bool) {
     ROW.with(|r| {
         let mut r = r.borrow_mut();
@@ -162,23 +168,26 @@ pub fn text_made() -> (Option<egui::Id>, usize, bool) {
     })
 }
 
-/// The field at the next place of the row being drawn is named `id`.
-pub fn field_named(id: egui::Id) {
+/// A field of the row being drawn kept a formula for `setting`, or ended
+/// its formula: for the form to put in once it is drawn.
+pub fn taken(setting: &str, edit: ExpressionEdit) {
     ROW.with(|r| {
         let mut r = r.borrow_mut();
         if r.open {
-            r.ids.push(id);
+            for s in setting.split(',').map(str::trim) {
+                r.taken.push((s.to_string(), edit.clone()));
+            }
         }
     });
 }
 
-/// Hand `text`, a formula typed into the field at place `k`, to the row
-/// being drawn.
-pub fn hand_formula(k: usize, text: String) {
+/// A field of the row being drawn asked for `setting` to go back to its
+/// default.
+pub fn reset(setting: &str) {
     ROW.with(|r| {
         let mut r = r.borrow_mut();
-        if r.open && !r.typed.iter().any(|(at, t)| *at == k && *t == text) {
-            r.typed.push((k, text));
+        if r.open {
+            r.resets.push(setting.to_string());
         }
     });
 }
@@ -195,11 +204,69 @@ pub fn take_lines() -> Vec<String> {
     ROW.with(|r| std::mem::take(&mut r.borrow_mut().lines))
 }
 
+/// A field of the row being drawn at `rect` shows its own hover, its
+/// formula: the row's help is not shown over it.
+pub fn own_hover(rect: egui::Rect) {
+    ROW.with(|r| {
+        let mut r = r.borrow_mut();
+        if r.open {
+            r.own_hover.push(rect);
+        }
+    });
+}
+
+/// Where the fields of the row being drawn show their own hover.
+pub fn take_own_hover() -> Vec<egui::Rect> {
+    ROW.with(|r| std::mem::take(&mut r.borrow_mut().own_hover))
+}
+
+thread_local! {
+    /// Why a field drawn now outside any form that knows its formulas keeps
+    /// none ([`without_formulas`]).
+    static NONE: RefCell<Option<&'static str>> = const { RefCell::new(None) };
+}
+
+/// Draw `add`'s fields saying, of a formula typed into one, that it cannot
+/// be kept because `why`: "a tool is in the library, which has no
+/// variables".
+pub fn without_formulas<R>(why: &'static str, add: impl FnOnce() -> R) -> R {
+    let was = NONE.with(|n| n.replace(Some(why)));
+    let out = add();
+    NONE.with(|n| n.replace(was));
+    out
+}
+
+/// Why a field outside any form that knows its formulas keeps none.
+pub fn why_none() -> &'static str {
+    NONE.with(|n| n.borrow().unwrap_or("this field keeps no formula"))
+}
+
 #[cfg(test)]
 thread_local! {
-    /// How many number fields were made outside any row of a form that
-    /// says what setting they edit (one that takes formulas): a test's
-    /// record that no field of a panel whose settings may keep formulas is
-    /// left unable to keep one.
-    pub static OUTSIDE: RefCell<usize> = const { RefCell::new(0) };
+    /// Every number field drawn, as the setting of the row it is in, the
+    /// setting it edits, and why it may keep no formula where it may not:
+    /// a test's record that every field of a job's panels names a setting
+    /// that keeps formulas, or says why it cannot.
+    pub static FIELDS: RefCell<Vec<Field>> = const { RefCell::new(Vec::new()) };
+}
+
+/// A number field drawn ([`FIELDS`]): the setting of its row, its own, and
+/// why it may keep no formula.
+#[cfg(test)]
+pub type Field = (Option<String>, Option<String>, Option<String>);
+
+/// Note a number field drawn, for the tests ([`FIELDS`]).
+#[cfg(test)]
+pub fn note_field(setting: Option<&str>, why_not: Option<&str>) {
+    let row = ROW.with(|r| {
+        let r = r.borrow();
+        r.opens.setting.clone().filter(|_| r.open)
+    });
+    FIELDS.with(|f| {
+        f.borrow_mut().push((
+            row,
+            setting.map(str::to_string),
+            why_not.map(str::to_string),
+        ));
+    });
 }

@@ -271,7 +271,7 @@ pub(super) fn model(
         .job
         .models
         .get(i)
-        .map(|def| crate::ui::formulas::of(doc, &of, def, m));
+        .map(|def| crate::ui::formulas::of(doc, &of, def, None, m));
     if let (Some(def), Some(formulas)) = (doc.job.models.get_mut(i), formulas) {
         // Its own as it is: a box's size has no default to differ from.
         let same = def.clone();
@@ -396,26 +396,34 @@ fn transform(
                 hint(ui, &format!("placed by sheet '{sheet}'"));
             }
             None => field::narrow(ui, |ui| {
-                for (axis, v) in ["X ", "Y ", "Z "].into_iter().zip(t.position.iter_mut()) {
-                    m.signed_length_field(ui, v, 0.1, 100_000.0, axis);
+                let axes = ["X ", "Y ", "Z "].into_iter().zip(t.position.iter_mut());
+                for (k, (axis, v)) in axes.enumerate() {
+                    let range = -100_000.0..=100_000.0;
+                    ui.add(
+                        m.field_number(v, Quantity::Length, 0.1, range, axis)
+                            .setting(format!("position.{k}")),
+                    );
                 }
             }),
         });
         d.row(ui, &topics::ROTATION, "rotation", |ui| {
             field::narrow(ui, |ui| {
-                for (axis, v) in ["X ", "Y ", "Z "].into_iter().zip(t.rotation.iter_mut()) {
+                let axes = ["X ", "Y ", "Z "].into_iter().zip(t.rotation.iter_mut());
+                for (k, (axis, v)) in axes.enumerate() {
                     ui.add(
                         field::number(v)
                             .step(1.0)
                             .range(-360.0..=360.0)
                             .prefix(axis)
-                            .of(Quantity::Angle),
+                            .of(Quantity::Angle)
+                            .setting(format!("rotation.{k}")),
                     );
                 }
             });
         });
         d.row(ui, &topics::SCALE, "scale", |ui| {
-            let scale = |v: &mut f64, prefix: &str, ui: &mut egui::Ui| {
+            // Kept even, one field and one formula for all three.
+            let scale = |v: &mut f64, prefix: &str, setting: &str, ui: &mut egui::Ui| {
                 field::narrow(ui, |ui| {
                     ui.add(
                         field::number(v)
@@ -423,19 +431,21 @@ fn transform(
                             .range(0.001..=1000.0)
                             .prefix(prefix)
                             .of(Quantity::Ratio)
-                            .decimals(4),
+                            .decimals(4)
+                            .setting(setting),
                     )
                     .changed()
                 })
             };
             if uniform {
                 let mut s = t.scale[0];
-                if scale(&mut s, "", ui) {
+                if scale(&mut s, "", "scale.0,scale.1,scale.2", ui) {
                     t.scale = [s; 3];
                 }
             } else {
-                for (axis, v) in ["X ", "Y ", "Z "].into_iter().zip(t.scale.iter_mut()) {
-                    scale(v, axis, ui);
+                let axes = ["X ", "Y ", "Z "].into_iter().zip(t.scale.iter_mut());
+                for (k, (axis, v)) in axes.enumerate() {
+                    scale(v, axis, &format!("scale.{k}"), ui);
                 }
             }
             if ui

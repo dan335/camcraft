@@ -67,6 +67,40 @@ fn a_setting_follows_its_expression() {
     assert!((job.setups[0].operations[0].passes.stepover - 4.0).abs() < 1e-12);
 }
 
+/// A formula tried comes to what it would put in its setting, worked out
+/// as the job works its own out (the operation only read): a bare number in
+/// the job's unit, `None` where it waits for a tool, and why where it cannot be.
+#[test]
+fn a_formula_is_tried_before_it_is_kept() {
+    let mut job = Job {
+        unit: LengthUnit::Inch,
+        variables: variables(&[("depth", "0.5")]),
+        ..Job::default()
+    };
+    job.tools.insert("t".into(), tool());
+    let mut op = Operation::new("rough", StrategySpec::named("adaptive").unwrap());
+    op.tool = Some("t".into());
+    let trial = job.trial(job.tools.get("t"));
+    let tried = |setting: &str, text: &str| trial.formula(&op, setting, text);
+    assert_eq!(tried("passes.stepdown", "depth"), Ok(Some(12.7)));
+    assert_eq!(tried("passes.stepover", "tool_diameter / 2"), Ok(Some(3.0)));
+    assert!(
+        tried("passes.stepover", "depth +")
+            .unwrap_err()
+            .contains("character")
+    );
+    assert_eq!(
+        tried("name", "depth"),
+        Err("there is no number setting there".into())
+    );
+    let untooled = job.trial(None);
+    assert_eq!(
+        untooled.formula(&op, "passes.stepover", "tool_diameter"),
+        Ok(None)
+    );
+    assert!(untooled.variables().contains_key("depth"));
+}
+
 /// A job's variables, numbers and formulas each, by name.
 pub(super) fn variables(pairs: &[(&str, &str)]) -> BTreeMap<String, Variable> {
     pairs

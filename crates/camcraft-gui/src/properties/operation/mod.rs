@@ -292,14 +292,15 @@ pub(super) fn show(
     // it starts it as.
     let def = doc.operation_defaults(setup, index)?;
     let started = doc.operation(setup, index).map(|op| started(op, &def))?;
-    // Each tab's form: its settings against those, and an ƒx on each number.
+    // Each tab's form: its settings against those, and a formula able to be
+    // kept in each number.
     let of = camcraft_core::job::ExpressionOf::Operation {
         setup: setup.to_string(),
         index,
     };
     let formulas = doc
         .operation(setup, index)
-        .map(|op| crate::ui::formulas::of(doc, &of, op, m))?;
+        .map(|op| crate::ui::formulas::of(doc, &of, op, doc.job.tool_for(op), m))?;
     let form = |op: &Operation| {
         Defaults::of(op, &def)
             .started(&started)

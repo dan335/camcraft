@@ -142,7 +142,7 @@ pub(super) fn show(
         return;
     };
     let def = new_one(name, &o.machine, &o.setups);
-    let mut d = Defaults::of(&*o, &def);
+    let mut d = Defaults::of(&*o, &def).keeps_none("an NC program keeps no formula");
     let mut chosen = None;
 
     widgets::topic_card(
@@ -842,7 +842,7 @@ mod tests {
                     ctx.data_mut(|d| d.insert_temp(operations_open("a", "top"), true));
                 },
                 |ui| {
-                    let mut d = Defaults::of(&o, &def);
+                    let mut d = Defaults::of(&o, &def).keeps_none("an NC program keeps no formula");
                     let mut entry = o.setups[0].clone();
                     form(ui, "setups", |ui| {
                         setup_block(ui, &mut d, 0, (program, "top", &operations), &mut entry);

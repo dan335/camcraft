@@ -6,6 +6,27 @@ the same notes at more length.
 
 ## Unreleased
 
+- **A formula is typed into its field, and variables are easy to make.**
+  Every number field keeps its formula in itself: at rest it shows what the
+  formula comes to with an ƒ before it, and hovered, the formula and what
+  each name it reads comes to. Typed into, it holds the formula, and opens
+  over the form as wide as the panel has room for, listing under it the
+  names it may read as they are typed (the job's variables first, with what
+  each comes to; Up and Down to choose, Tab or Enter to put one in), what the
+  text comes to now, and which unit a number without one is in. Nothing
+  reaches the job until Enter or leaving the field, and a formula that reads
+  a name no variable has, or cannot be worked out, is refused and says why,
+  with *Make it…* to make the variable it lacks. Each number of a row of
+  several (X, Y and Z; a height's offset) keeps its own formula. A field's
+  menu (right-click, Shift+F10, or a click on its ƒ) makes a variable from
+  its value, inserts one, removes the formula keeping its value, puts the
+  setting back to its default, or leaves it out. The second field under a
+  row and the ƒx button are gone (in a job in inches the ƒx started a
+  formula from the millimetres). The Variables panel's values are fields
+  like any other, with the same list, taken on Enter, plain arithmetic as its
+  number; under each is how many formulas read it, which on hovering; and
+  Tab goes from a name to its value to the next name, and on to *Add
+  variable*. No program changes.
 - **A job is shown in its own unit.** Its panels, the view's readouts,
   playback and Analyze show the job's unit, millimetres or inches, which is
   chosen at the top of its Job panel and shown at the end of the line of job
@@ -44,7 +65,7 @@ the same notes at more length.
   longer changes it: before, a spindle speed tabbed through could become
   18001 rev/min and a feed 1198.87 mm/min, and the stay-down level's slider
   could leave the word "most" behind as a formula. Tab now goes from field
-  to field in reading order and skips the ƒx, ↺ and × buttons. A field
+  to field in reading order and skips the ↺ and × buttons. A field
   typed into shows its value in full, all of it selected on the first
   click. Nothing is clamped any more: a value out of range, or text that is
   no number, is kept in the field with a red frame and a line saying why
@@ -73,16 +94,9 @@ the same notes at more length.
   panel applies a variable as it is typed and showed it read back from the
   job, where a number is kept as the number it is: `10.` came back as `10`,
   so `10.25` typed became 1025 and `0.25` became 25. A formula lost each
-  space typed at its end the same way, so `a + 1` became `a+1`. While it is
-  typed into, the field now shows what was typed. No program changes.
-- **Fixed: in a job in inches, a field's ƒx started its formula from the
-  millimetres.** A new formula starts as the number its setting holds, and
-  it was written as the job file keeps it, in millimetres, whatever the
-  job's unit: in a job in inches a stepover of 0.25 in started as `6.35`,
-  which the job reads as inches, so the setting became 6.35 in. A length or
-  a feed now starts as the number in the job's unit, `0.25`, and comes to
-  what the field held. A job in millimetres was not affected, and no
-  program changes.
+  space typed at its end the same way, so `a + 1` became `a+1`. A variable's
+  value is now taken when it is entered, as any field's is. No program
+  changes.
 
 ## 0.20.0 — 2026-12-08
 

@@ -107,7 +107,7 @@ pub(super) fn tool(
     };
     let Some(formulas) = doc
         .operation(setup, index)
-        .map(|op| crate::ui::formulas::of(doc, &of, op, m))
+        .map(|op| crate::ui::formulas::of(doc, &of, op, doc.job.tool_for(op), m))
     else {
         return;
     };

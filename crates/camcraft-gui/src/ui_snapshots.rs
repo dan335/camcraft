@@ -896,6 +896,148 @@ fn variables() {
     shoot(&mut h, "variables_stock_small");
 }
 
+/// A formula in a field, in the default theme and a light one: at rest, typed
+/// into with its name list and what it comes to, a name no variable has
+/// refused with Make it, its menu, the popup making a variable from it, and
+/// the Variables panel with two variables, one read by formulas.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn formula_fields() {
+    use crate::document::Selection;
+    use camcraft_core::job::{LengthUnit, Variable};
+
+    let dir = output_dir().join("formula-fields");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
+    job.models[0].path = repo("fixtures/step/sled_base.step").display().to_string();
+    job.unit = LengthUnit::Mm;
+    job.variables
+        .insert("stock_height".into(), Variable::Number(19.0));
+    job.variables
+        .insert("width".into(), Variable::Number(120.0));
+    job.stocks[0]
+        .expressions
+        .insert("margin.2".into(), "stock_height - 18".into());
+    job.setups[0].operations[0]
+        .expressions
+        .insert("passes.stepdown".into(), "stock_height / 2".into());
+    let path = dir.join("formula-fields.camcraft");
+    camcraft_session::write_job(&path, &job).unwrap();
+
+    let mut h = harness_of(egui::vec2(1400.0, 820.0), 1.0);
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    let keys = |h: &mut Harness<'_, App>, text: &str| {
+        for c in text.chars() {
+            h.input_mut().events.push(egui::Event::Text(c.to_string()));
+            h.run_steps(1);
+        }
+        h.run_steps(2);
+    };
+    // The stepdown's field, which keeps `stock_height / 2`: 9.5 mm.
+    let stepdown = |h: &Harness<'_, App>| {
+        h.get_all_by_role(egui::accesskit::Role::SpinButton)
+            .find(|n| n.value().is_some_and(|v| v.starts_with("9.5")))
+            .map(|n| n.rect().center())
+            .expect("the stepdown's field")
+    };
+    let click_at = |h: &mut Harness<'_, App>, at: egui::Pos2, button: egui::PointerButton| {
+        h.input_mut().events.push(egui::Event::PointerMoved(at));
+        h.run_steps(1);
+        for pressed in [true, false] {
+            h.input_mut().events.push(egui::Event::PointerButton {
+                pos: at,
+                button,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+            h.run_steps(1);
+        }
+        h.run_steps(3);
+    };
+    for theme in ["camcraft", "catppuccin-latte"] {
+        let palette = if theme == "camcraft" {
+            crate::ui::theme::Palette::CAMCRAFT
+        } else {
+            let (_, colors) = crate::ui::themes::BUNDLED
+                .iter()
+                .find(|(n, _)| *n == theme)
+                .unwrap();
+            crate::ui::desktop::palette_of(colors, false).unwrap()
+        };
+        crate::ui::theme::set_palette(&ctx, palette);
+        let shot = |h: &mut Harness<'_, App>, what: &str| {
+            shoot(h, &format!("formula_{what}_{}", theme.replace('-', "_")));
+        };
+        if let Some(doc) = h.state_mut().doc_for_snapshot() {
+            doc.selection = Selection::Operation("top".into(), 0);
+        }
+        ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 3_usize));
+        h.run_steps(12);
+        // At rest, hovered: the formula and what it reads.
+        let at = stepdown(&h);
+        h.input_mut().events.push(egui::Event::PointerMoved(at));
+        h.run_steps(30);
+        shot(&mut h, "at_rest");
+        // Typed into: opened wide, the list narrowed to what is typed, and
+        // what it comes to now.
+        click_at(&mut h, at, egui::PointerButton::Primary);
+        h.key_press(egui::Key::End);
+        h.run_steps(1);
+        keys(&mut h, " + wi");
+        shot(&mut h, "typing");
+        // A name no variable has, refused, with Make it.
+        h.key_press(egui::Key::Escape);
+        h.run_steps(1);
+        h.key_press(egui::Key::Escape);
+        h.run_steps(2);
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        h.run_steps(1);
+        keys(&mut h, "stock_hieght / 2");
+        h.key_press(egui::Key::Enter);
+        h.run_steps(4);
+        shot(&mut h, "refused");
+        h.key_press(egui::Key::Escape);
+        h.run_steps(1);
+        h.key_press(egui::Key::Escape);
+        h.run_steps(3);
+        // Its menu, by a right-click.
+        click_at(&mut h, at, egui::PointerButton::Secondary);
+        shot(&mut h, "menu");
+        // Make a variable from this…: its popup.
+        h.get_by_label_contains("Make a variable from this").click();
+        h.run_steps(4);
+        shot(&mut h, "make_variable");
+        h.key_press(egui::Key::Escape);
+        h.run_steps(3);
+        // The Variables panel: stock_height read by two formulas, width by
+        // none.
+        if let Some(doc) = h.state_mut().doc_for_snapshot() {
+            doc.selection = Selection::Variables;
+        }
+        h.run_steps(12);
+        shot(&mut h, "variables_panel");
+        // Its value typed into: the same list and what it comes to.
+        let value = h
+            .get_all_by_role(egui::accesskit::Role::TextInput)
+            .find(|n| n.value().is_some_and(|v| v == "120"))
+            .map(|n| n.rect().center())
+            .unwrap();
+        click_at(&mut h, value, egui::PointerButton::Primary);
+        keys(&mut h, "stock_h");
+        shot(&mut h, "variable_typing");
+        h.key_press(egui::Key::Escape);
+        h.run_steps(1);
+        h.key_press(egui::Key::Escape);
+        h.run_steps(1);
+        h.key_press(egui::Key::Escape);
+        h.run_steps(3);
+    }
+    crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+}
+
 /// The two-sided fixture's bottom setup's panel, which starts from what the
 /// top left ([decision 0079]): the choice, as set, and open, offering a
 /// fresh block and the top; a fresh block chosen from it.
@@ -2924,7 +3066,8 @@ fn readme_picture() {
 
     // Each job, and the pictures of it: the operation the playhead is in, how
     // far through it, and whether the toolpaths are drawn.
-    let jobs: [(&str, String, &[(usize, f64, bool, &str)]); 2] = [
+    type Pictures<'a> = &'a [(usize, f64, bool, &'a str)];
+    let jobs: [(&str, String, Pictures<'_>); 2] = [
         (
             "dish",
             dish,
@@ -3602,11 +3745,16 @@ fn field_states() {
                     row(ui, "partly selected", false, partly, &mut f.at);
                     row(ui, "differs", true, differs, &mut f.at);
                     widgets::setting_row(ui, "formula", &STEPOVER, false, |ui| {
+                        let form = crate::ui::field::formula::for_tests(
+                            &[("stepover", "stock_height / 2")],
+                            &[],
+                            &[("stock_height", "38.1 mm")],
+                        );
                         let opens = typed::Opens {
                             key: Some(egui::Id::new("field-states formula")),
                             lines: false,
-                            formulas: true,
-                            with_formula: vec![0],
+                            setting: Some("stepover".into()),
+                            form: Some(std::rc::Rc::new(form)),
                         };
                         typed::row(opens, || m.length_field(ui, formula, 0.1, 100.0, ""));
                     });

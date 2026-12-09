@@ -2,13 +2,13 @@
 
 topics! {
     VARIABLES: "Variables",
-        "Names given a number or a formula, such as stock_height = 1.5, that any number field of the job can read in a formula.";
+        "Names given a number or a formula, such as stock_height = 1.5, that any number field can read. A field's menu (right-click it) makes one from its value.";
     NAME: "Name",
         "What formulas read it by: a letter or _ first, then letters, digits and _. Renamed, every formula reading it follows.";
     FORMULA: "Number or formula",
-        "A number, or a formula of other variables, such as (stock_height - 1.2) / 2. A number without a unit is in the job's unit.";
+        "A number, plain arithmetic (taken as its number), or a formula of other variables: (stock_height - 1.2) / 2. A bare number is in the job's unit.";
     VALUE: "Comes to",
-        "What it works out to: a length in the units the app shows, or a plain number.";
+        "What it works out to, in the units the app shows, and how many formulas read it: hover to see which.";
     JOB_UNIT: "Unit",
         "What this job's lengths are shown and typed in, and a bare number in a formula means. Changed, formulas get the old unit written in, so nothing moves.";
 }

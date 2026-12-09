@@ -216,6 +216,11 @@ pub fn show(
         }
         Selection::Output(name) => output::show(ui, doc, &name, libraries, &mut actions),
     }
+    // Variables made from a field's menu, put in with the formula that
+    // reads them: one step to undo.
+    for (name, variable) in crate::ui::field::formula::take_made(ui.ctx()) {
+        doc.job.variables.insert(name, variable);
+    }
     Panel {
         actions,
         operation_tab,
@@ -383,7 +388,8 @@ fn job(ui: &mut egui::Ui, doc: &mut Document, m: Measure) {
     };
     let metal = doc.job.has_metal_stock();
     unit_row(ui, doc);
-    let mut d = Defaults::of(&doc.job, &new);
+    let mut d = Defaults::of(&doc.job, &new)
+        .keeps_none("the job's own settings keep no formula: formulas read them");
     form(ui, "job", |ui| {
         widgets::key_label(ui, "File");
         match &doc.path {

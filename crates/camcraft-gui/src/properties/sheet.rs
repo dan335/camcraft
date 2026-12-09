@@ -758,15 +758,24 @@ fn sheet_fields(ui: &mut egui::Ui, d: &mut Defaults<StockSpec>, m: Measure, a: &
     form(ui, "sheet", |ui| {
         d.row(ui, &topics::SHEET_SIZE, "size", |ui| {
             field::narrow(ui, |ui| {
-                for (axis, v) in ["X ", "Y ", "Z "].into_iter().zip(a.size.iter_mut()) {
-                    m.length_field(ui, v, 1.0, 100_000.0, axis);
+                let axes = ["X ", "Y ", "Z "].into_iter().zip(a.size.iter_mut());
+                for (k, (axis, v)) in axes.enumerate() {
+                    ui.add(
+                        m.length_number(v, 1.0, 100_000.0, axis)
+                            .setting(format!("size.{k}")),
+                    );
                 }
             });
         });
         d.row(ui, &topics::CORNER, "corner", |ui| {
             field::narrow(ui, |ui| {
-                for (axis, v) in ["X ", "Y ", "Z "].into_iter().zip(a.corner.iter_mut()) {
-                    m.signed_length_field(ui, v, 1.0, 100_000.0, axis);
+                let axes = ["X ", "Y ", "Z "].into_iter().zip(a.corner.iter_mut());
+                for (k, (axis, v)) in axes.enumerate() {
+                    let range = -100_000.0..=100_000.0;
+                    ui.add(
+                        m.field_number(v, Quantity::Length, 1.0, range, axis)
+                            .setting(format!("corner.{k}")),
+                    );
                 }
             });
         });
@@ -1023,8 +1032,8 @@ fn part_row(
             ui.add_space(10.0 + ui.spacing().item_spacing.x);
             let unit = if p.copies == 1 { "copy" } else { "copies" };
             // A part's place in the list moves as parts before it go, so its
-            // numbers keep no formulas: their cells say so.
-            d.cell(ui, &format!("parts.{k}.copies"), |ui| {
+            // numbers keep no formulas: their fields say so.
+            d.field(ui, &format!("parts.{k}.copies"), |ui| {
                 field::narrow(ui, |ui| {
                     ui.add(
                         field::number(&mut p.copies)
@@ -1038,7 +1047,7 @@ fn part_row(
             turns_choice(ui, ("part-grain", k), &mut p.rotation, Some(sheet)).help(&topics::GRAIN);
             d.reset(ui, &format!("parts.{k}.rotation"));
             if let Some(Rotation::Step(step)) = &mut p.rotation {
-                d.cell(ui, &format!("parts.{k}.rotation.step"), |ui| {
+                d.field(ui, &format!("parts.{k}.rotation.step"), |ui| {
                     ui.add(step_field(step)).help(&topics::GRAIN_STEP);
                 });
                 d.reset(ui, &format!("parts.{k}.rotation.step"));

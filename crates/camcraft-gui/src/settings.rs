@@ -101,7 +101,8 @@ impl Settings {
             .frame(widgets::window_frame(&ctx.global_style()))
             .min_width(widgets::WINDOW_WIDTH)
             .show(ctx, |ui| {
-                let mut d = Defaults::of(&*self, &Settings::default());
+                let mut d = Defaults::of(&*self, &Settings::default())
+                    .keeps_none("a setting is the app's, which has no variables");
                 // One form, so the labels of both parts are one column.
                 widgets::form(ui, "settings", |ui| {
                     ui.label(widgets::section_label("Input"));

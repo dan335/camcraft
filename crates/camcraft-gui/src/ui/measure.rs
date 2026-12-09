@@ -524,9 +524,9 @@ mod field_tests {
     /// clamp the value, which the form then read as typed over the formula.
     #[test]
     fn drawing_a_formulas_value_out_of_range_keeps_the_formula() {
+        use crate::document::Document;
         use crate::ui::defaults::Defaults;
-        use crate::ui::formulas::{FormulaHelp, Formulas};
-        use camcraft_core::job::{Operation, StrategySpec};
+        use camcraft_core::job::{ExpressionOf, LengthUnit, Operation, StrategySpec};
         let def = Operation::new("rough", StrategySpec::named("adaptive").unwrap());
         let mut op = def.clone();
         op.passes.stepover = 150.0;
@@ -534,18 +534,13 @@ mod field_tests {
             .insert("passes.stepover".into(), "tool_diameter * 25".into());
         let mut h = Harness::new_ui_state(
             move |ui, op: &mut Operation| {
-                let keeps = def.clone();
-                let formulas = Formulas {
-                    faults: Vec::new(),
-                    help: FormulaHelp {
-                        names: Vec::new(),
-                        unit: "millimetres".into(),
-                    },
-                    keeps: std::rc::Rc::new(move |p| {
-                        camcraft_core::job::formula_setting(&keeps, p)
-                    }),
-                    unit: 1.0,
-                };
+                let formulas = crate::ui::formulas::of(
+                    &Document::untitled(1, LengthUnit::Mm),
+                    &ExpressionOf::Variable(String::new()),
+                    &*op,
+                    None,
+                    Measure::Metric,
+                );
                 let mut d = Defaults::of(&*op, &def).formulas(formulas);
                 egui::Grid::new("form").show(ui, |ui| {
                     d.row(
@@ -567,9 +562,7 @@ mod field_tests {
             },
             op,
         );
-        // Frames, not until it stands still: in a grid with no width of its
-        // own, the formula's field narrows a frame at a time to its least.
-        h.run_steps(8);
+        h.run_steps(4);
         assert_eq!(h.state().passes.stepover, 150.0);
         assert_eq!(
             h.state()

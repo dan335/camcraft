@@ -305,8 +305,19 @@ fn form_row_open<R>(
     }
     // Laid over both once they are drawn, so it is hovered over the field's
     // own widgets too.
+    // Not over a field keeping a formula while it is hovered: its hover is
+    // the formula.
     let id = ui.id().with(("help", text));
-    help::over(ui, label.union(field_rect), id, topic);
+    let own = crate::ui::typed::take_own_hover();
+    let over_own = ui
+        .input(|i| i.pointer.hover_pos())
+        .is_some_and(|p| own.iter().any(|r| r.contains(p)));
+    let area = if over_own {
+        label
+    } else {
+        label.union(field_rect)
+    };
+    help::over(ui, area, id, topic);
     ui.end_row();
     for line in crate::ui::typed::take_lines() {
         ui.label("");
@@ -368,7 +379,7 @@ pub fn reset_button(ui: &mut egui::Ui) -> egui::Response {
 }
 
 /// What a button beside an input senses: a click, and not the keyboard, so
-/// Tab goes from input to input past it (a ↺, an ƒx, a ×).
+/// Tab goes from input to input past it (a ↺, a ×).
 pub const ASIDE: egui::Sense = egui::Sense::CLICK;
 
 /// As [`row`], labelled `text`.
@@ -416,40 +427,6 @@ pub fn optional_positive(
     *value = given.unwrap_or(0.0);
 }
 
-/// The least a formula's field is wide, where its row has less room: a short
-/// formula in view.
-pub const FORMULA_LEAST: f32 = 150.0;
-
-/// How wide a formula's field may be where it is drawn: the room left in
-/// its row after its × and a ↺, and never less than [`FORMULA_LEAST`].
-pub fn formula_room(ui: &egui::Ui) -> f32 {
-    let after = 2.0 * (ui.spacing().interact_size.y + ui.spacing().item_spacing.x);
-    // Short of the edge: a field that fills a resizable panel to its edge
-    // widens the panel, and with it the field, a frame at a time.
-    (ui.available_width() - after - theme::SPACE_3).max(FORMULA_LEAST)
-}
-
-/// Give a formula on a line of its own the room to the panel's edge: in a
-/// form's grid, a cell has only its column's width from the frame before,
-/// where the line has the rest of the panel beside it.
-pub fn to_the_edge(ui: &mut egui::Ui) {
-    // Short of the edge as [`formula_room`] leaves it, so the line never
-    // widens the panel it is in.
-    let room = ui.clip_rect().right() - ui.cursor().min.x;
-    if room > ui.available_width() {
-        ui.set_max_width(room);
-    }
-}
-
-/// Whether formula `text` reads whole in a field as wide as the room left
-/// where it is drawn ([`formula_room`]).
-pub fn formula_fits(ui: &egui::Ui, text: &str) -> bool {
-    let font = egui::TextStyle::Monospace.resolve(ui.style());
-    let wide = text_width(ui, text, &font);
-    // The field's own margins either side of its text.
-    wide + 2.0 * ui.spacing().button_padding.x + SPACE_FOR_CURSOR <= formula_room(ui)
-}
-
 /// How wide `text` is on one line in `font`, in points.
 pub fn text_width(ui: &egui::Ui, text: &str, font: &egui::FontId) -> f32 {
     ui.ctx().fonts_mut(|f| {
@@ -457,91 +434,6 @@ pub fn text_width(ui: &egui::Ui, text: &str, font: &egui::FontId) -> f32 {
             .size()
             .x
     })
-}
-
-/// Room at the end of a formula's field for the cursor after its last
-/// character.
-const SPACE_FOR_CURSOR: f32 = 8.0;
-
-/// What was done to a setting's expression ([`expression`]).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ExpressionEdit {
-    /// Worked out from this, now.
-    To(String),
-    /// No longer worked out: the number it last came to stays.
-    Dropped,
-}
-
-/// A setting's expression, `text`, after
-/// the setting's own field, which then only shows what it comes to: edited
-/// in place, in red with why where it cannot be worked out (`fault`), and a
-/// button to drop it; its hover lists what it may read, `help`, and what a
-/// bare number in it is. With none, an ƒx to start one, at `start`, where
-/// `start` is given. What was done, if anything.
-pub fn expression(
-    ui: &mut egui::Ui,
-    id: egui::Id,
-    text: Option<&str>,
-    fault: Option<&str>,
-    start: Option<&str>,
-    help: &crate::ui::formulas::FormulaHelp,
-) -> Option<ExpressionEdit> {
-    let Some(text) = text else {
-        let start = start?;
-        let fx = egui::RichText::new("ƒx")
-            .size(SMALL_TEXT)
-            .color(theme::egui_color(theme::text_4()));
-        let example = help
-            .names
-            .first()
-            .map_or("tolerance", |(name, _)| name.as_str());
-        let clicked = ui
-            .add(egui::Button::new(fx).frame(false).sense(ASIDE))
-            .on_hover_text(format!(
-                "Work it out from a formula, such as {example} * 2: or type one into the field"
-            ))
-            .clicked();
-        return clicked.then(|| ExpressionEdit::To(start.to_string()));
-    };
-    let mut buffer = text.to_string();
-    let color = match fault {
-        Some(_) => Level::Err.color(),
-        None => theme::egui_color(theme::accent()),
-    };
-    // As wide as the row has room for, its × and a ↺ after it, and never
-    // narrower than a short formula: a formula is read, not a number.
-    let width = formula_room(ui);
-    // A formula is written as it is typed until it has a field of its own
-    // in `ui::field`, which reads it as the number fields read theirs.
-    #[allow(clippy::disallowed_methods)]
-    let field = ui
-        .add(
-            egui::TextEdit::singleline(&mut buffer)
-                .id(id)
-                .font(egui::TextStyle::Monospace)
-                .text_color(color)
-                .desired_width(width),
-        )
-        .on_hover_ui(|ui| {
-            ui.label(mono(text, theme::TEXT_SM));
-            if let Some(why) = fault {
-                ui.colored_label(Level::Err.color(), why);
-            }
-            ui.separator();
-            ui.label(format!("A number without a unit is in {}.", help.unit));
-            ui.separator();
-            ui.label("It may read:");
-            for (name, what) in &help.names {
-                ui.label(egui::RichText::new(format!("{name}: {what}")).size(SMALL_TEXT));
-            }
-            ui.label(hint_text(
-                "Math.min(a; b), Math.max, Math.sqrt, a ? b : c, 2mm, 0.1in",
-            ));
-        });
-    if aside_icon_button(ui, Icon::X, "remove the expression").clicked() {
-        return Some(ExpressionEdit::Dropped);
-    }
-    field.changed().then_some(ExpressionEdit::To(buffer))
 }
 
 #[cfg(all(test, feature = "ui-snapshots"))]
@@ -564,8 +456,9 @@ pub fn optional<T>(
     #[cfg(all(test, feature = "ui-snapshots"))]
     ABSENT.with(|a| *a.borrow_mut() = Some(absent.to_string()));
     let clear = if let Some(v) = value.as_mut() {
-        add(ui, v);
-        aside_icon_button(ui, Icon::X, &format!("clear: {absent}")).clicked()
+        // Its fields' menus offer to leave it out, as the × does.
+        let ((), asked) = crate::ui::field::may_leave_out(ui, |ui| add(ui, v));
+        aside_icon_button(ui, Icon::X, &format!("clear: {absent}")).clicked() || asked
     } else {
         // `--text-4`, the quietest, as the system gives "not given".
         let given = ui
