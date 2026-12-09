@@ -262,8 +262,10 @@ thread_local! {
     pub static FIELDS: RefCell<Vec<Field>> = const { RefCell::new(Vec::new()) };
 }
 
-/// A number field drawn ([`FIELDS`]).
+/// A number field drawn ([`FIELDS`]). What it says is read by the tests
+/// that draw panels, which need the `ui-snapshots` feature.
 #[cfg(test)]
+#[cfg_attr(not(feature = "ui-snapshots"), allow(dead_code))]
 #[derive(Debug, Clone, Default)]
 pub struct Field {
     /// The setting of the row it is in.

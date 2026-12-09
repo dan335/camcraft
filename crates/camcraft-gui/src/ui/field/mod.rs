@@ -321,7 +321,7 @@ impl Number<'_> {
 
     /// The most places shown at rest: for the field's own tests, every field
     /// of the app showing its quantity's ([`show::way`]).
-    #[cfg(test)]
+    #[cfg(all(test, feature = "ui-snapshots"))]
     pub fn decimals(mut self, decimals: usize) -> Self {
         self.decimals = decimals;
         self.decimals_given = true;
