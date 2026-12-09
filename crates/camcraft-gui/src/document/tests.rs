@@ -55,6 +55,7 @@ pub(crate) fn with_plate() -> (Document, String) {
     let def = ModelDef {
         expressions: Default::default(),
         box_size: None,
+        body: None,
         name: "p".into(),
         path: "p.stl".into(),
         units: Some(LengthUnit::Mm),
@@ -73,6 +74,7 @@ pub(crate) fn with_plate() -> (Document, String) {
         units: "mm".into(),
         notes: Vec::new(),
         warnings: Vec::new(),
+        bodies: Vec::new(),
     });
     let key = ModelKey::of(&doc.dir(), &def, doc.job.tolerance);
     doc.models
@@ -196,6 +198,7 @@ fn a_model_added_from_the_stock_casts_the_shadow_again() {
     let def = ModelDef {
         expressions: Default::default(),
         box_size: None,
+        body: None,
         name: "q".into(),
         path: "q.stl".into(),
         units: Some(LengthUnit::Mm),
@@ -215,6 +218,7 @@ fn a_model_added_from_the_stock_casts_the_shadow_again() {
         units: "mm".into(),
         notes: Vec::new(),
         warnings: Vec::new(),
+        bodies: Vec::new(),
     });
     let key = ModelKey::of(&doc.dir(), &def, doc.job.tolerance);
     doc.models
@@ -509,6 +513,7 @@ fn a_file_named_another_way_is_the_same_key() {
         let def = ModelDef {
             expressions: Default::default(),
             box_size: None,
+            body: None,
             name: "part".into(),
             path,
             units: None,

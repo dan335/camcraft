@@ -69,9 +69,10 @@ pub use job_file::{
     BUILD, BUILD_NAME, JobFile, job_text, open_job, parse_job, parse_job_file, read_job, write_job,
 };
 pub use machines::{MotionKind, builtin_holders, builtin_machine, builtin_machines, motion_kinds};
+pub use camcraft_import::step::StepBody;
 pub use model::{
-    Loaded, Model, Models, load_job_model, load_model, load_models, models_of, sheet_notes,
-    units_of,
+    Loaded, Model, Models, file_bodies, load_job_model, load_model, load_models, models_of,
+    sheet_notes, units_of,
 };
 pub use post::{
     Made, Naming, Posted, Posting, ProfileRead, Program, Written, builtin_posts, changes_tools,

@@ -60,6 +60,7 @@ use Quantity::{Angle, Count, Length, Ratio};
 /// A model's.
 const MODEL: &[(&str, Quantity)] = &[
     ("box", Length),
+    ("body", Count),
     ("transform.position", Length),
     ("transform.rotation", Angle),
     ("transform.scale", Ratio),

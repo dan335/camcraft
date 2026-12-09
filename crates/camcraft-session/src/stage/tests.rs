@@ -609,6 +609,7 @@ fn a_model_is_keyed_by_what_it_said() {
             units: "mm".into(),
             notes: Vec::new(),
             warnings: Vec::new(),
+            bodies: Vec::new(),
         }
     };
     let with = |m: Option<&crate::Model>| {

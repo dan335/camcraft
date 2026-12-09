@@ -20,6 +20,21 @@ A job (`.camcraft`, TOML) has three groups, and its NC programs.
   It has no `path` and no `units`; a model has a file or is a box, never both
   and never neither. A box is loaded, picked from and cut as a model read
   from a file is: a board to flatten or cut to size needs no drawing.
+  A STEP file may hold several bodies, the parts of a thing drawn together.
+  `body = 3` makes the model the third of them alone, counted from 1 in the
+  file's order (the order of their numbers in the file), each where the file
+  puts it; its faces are numbered within it, from 0, so its picks name its
+  own faces. Without `body` the model is the whole file. A file that has no
+  body 3 is not loaded, and says so: "*file* holds 2 bodies, so it has no
+  body 3", as a missing file is not loaded (a load error, the report's
+  `error`, not a check: a job whose models cannot be loaded is never run). A
+  box or an STL has no bodies, and a job file naming one for it is refused,
+  as is `body = 0`. The whole file is read and checked against what it says
+  of itself as ever, and the part kept is its body's faces alone, so a part
+  is exactly its piece of the whole file, face for face. Its name in the file
+  is shown in the app wherever its parts are listed; the job keys a part by
+  its number, which the file's order keeps, not by that name, which a file
+  need not give nor keep apart.
 - **Stocks**: blocks of material in the job's coordinates, either around models (by
   name, or the setup's own when none are named) with margins, a fixed box, or a
   sheet that arranges its parts on itself (below). A
@@ -1712,7 +1727,7 @@ expressions = { "size.2" = "stock_height", "z.offset" = "stock_height - target_h
 
 A stock's are of its shape (its size, margins, placing, a sheet's corner,
 spacing, border and its parts' copies), not of its material; a model's are its
-box and its `transform`; a setup's its work zero (`origin.offset.2`). A tool,
+box, its `body` and its `transform`; a setup's its work zero (`origin.offset.2`). A tool,
 a machine and a material keep none, nor does the job's tolerance.
 
 The setting still holds the number, so the file reads the same without them;

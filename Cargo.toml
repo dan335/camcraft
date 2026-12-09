@@ -45,8 +45,9 @@ glam               = { version = "0.33", features = ["serde"] }
 # Held to 0.11: 0.11.5 is its last release under MIT or Apache-2.0, and from
 # 0.12 it is LGPL-2.1-only, which no camcraft binary may link
 # (scripts/release/about.toml).
+ogeom-algo         = "0.11.5"
 ogeom-core         = "0.11.5"
-ogeom-io           = "0.11.5"
+ogeom-io          = "0.11.5"
 ogeom-geom         = "0.11.5"
 ogeom-math         = "0.11.5"
 ogeom-mesh         = "0.11.5"

@@ -105,6 +105,21 @@ impl Brep {
         self.faces.push(BrepFace { surface, edges });
     }
 
+    /// Faces `faces` alone, in order, numbered from nought: one body of a
+    /// file meshed whole. Its edges are all kept, those of other faces bounding
+    /// none of these; no edge bounds faces of two bodies.
+    pub(crate) fn only(self, faces: &std::ops::Range<usize>) -> Self {
+        Self {
+            faces: self
+                .faces
+                .into_iter()
+                .skip(faces.start)
+                .take(faces.len())
+                .collect(),
+            ..self
+        }
+    }
+
     /// The index of `edge`, added if it is new; `None` for an edge of no
     /// length or one the kernel cannot draw.
     fn edge(&mut self, model: &Model, edge: &Shape) -> Option<usize> {

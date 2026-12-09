@@ -49,7 +49,21 @@
 //! curves ogeom says it runs along ([`camcraft_geom::topology::exact`]), beside
 //! the shapes fitted to the triangles. A mesh from another kernel, through
 //! [`load_step_with`], has the fit alone.
+//!
+//! # Bodies
+//!
+//! A file may hold several bodies: the parts of a thing drawn together, as it
+//! is put together. A body is a solid, or a shell of a surface model, where
+//! the file's product tree places it; a part the tree places twice is two
+//! bodies. They are in the order the file is meshed in, each part of the tree
+//! in turn and then whatever it does not reach, so the whole file's faces are
+//! the first body's, then the second's, and so on ([`StepBody`]).
+//! [`step_bodies`] lists them without meshing, and [`read_step_body`] reads
+//! one: the whole file is meshed and checked against its text as ever, since
+//! the checks hold the mesh to the whole file, and the body's faces are kept,
+//! where the file puts them, numbered from nought in the file's order.
 
+use std::ops::Range;
 use std::path::Path;
 
 use camcraft_geom::mesh::MeshError;
@@ -163,6 +177,36 @@ pub enum StepError {
     /// The requested tessellation tolerance was not usable.
     #[error("tessellation tolerance must be finite and greater than zero, got {0}")]
     BadTolerance(f64),
+    /// A body was asked for that the file does not have.
+    #[error(
+        "{path} holds {count} bod{}, so it has no body {}",
+        if *count == 1 { "y" } else { "ies" },
+        index + 1
+    )]
+    NoSuchBody {
+        /// Which file.
+        path: String,
+        /// The body asked for, counted from nought.
+        index: usize,
+        /// How many bodies the file holds.
+        count: usize,
+    },
+}
+
+/// One body of a STEP file: a solid, or a shell of a surface model, where the
+/// file's product tree places it. See the module's *Bodies*.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StepBody {
+    /// Its name in the file, where it has one: the solid's or shell's own,
+    /// or else, where it is all a product holds, the product's.
+    pub name: Option<String>,
+    /// How many faces it has.
+    pub faces: usize,
+    /// The corner of its box of least X, Y and Z, millimetres, where the file
+    /// puts it.
+    pub min: DVec3,
+    /// The corner of its box of most X, Y and Z.
+    pub max: DVec3,
 }
 
 /// What loading found, beyond the mesh itself.
@@ -170,8 +214,11 @@ pub enum StepError {
 pub struct StepReport {
     /// The length unit the file declared.
     pub unit: LengthUnit,
-    /// Faces the file defines.
+    /// Faces the file defines; for one body of it, the body's.
     pub faces: u64,
+    /// The file's bodies, in order, each with its box as meshed. Empty from
+    /// another kernel ([`load_step_with`]), which says nothing of bodies.
+    pub bodies: Vec<StepBody>,
     /// Triangles the kernel produced.
     pub triangles: u64,
     /// Triangles dropped because corners coincided.
@@ -207,7 +254,63 @@ pub fn read_step(
     bytes: &[u8],
     tolerance: f64,
 ) -> Result<(Body, StepReport), StepError> {
-    read_step_matched(name, bytes, tolerance).map(|(body, report, _)| (body, report))
+    read_step_body(name, bytes, tolerance, None)
+}
+
+/// [`read_step`] of one body of the file, `body`, counted from nought in the
+/// file's order of bodies, or of the whole file for `None`.
+///
+/// The whole file is meshed and checked as [`read_step`] checks it, and the
+/// body's faces are kept as they are there: where the file puts them, and
+/// numbered from nought in the file's order, so the whole file's faces are its
+/// bodies' in turn. A body the file does not have is
+/// [`StepError::NoSuchBody`].
+pub fn read_step_body(
+    name: &str,
+    bytes: &[u8],
+    tolerance: f64,
+    body: Option<usize>,
+) -> Result<(Body, StepReport), StepError> {
+    read_step_matched(name, bytes, tolerance, body).map(|(body, report, _)| (body, report))
+}
+
+/// The bodies of the STEP file at `path`, in order, each with its box where
+/// the file puts it, found from the file's exact shapes without meshing it.
+pub fn step_bodies(path: impl AsRef<Path>) -> Result<Vec<StepBody>, StepError> {
+    let name = path.as_ref().display().to_string();
+    let bytes = std::fs::read(path.as_ref()).map_err(|source| StepError::Io {
+        path: name.clone(),
+        source,
+    })?;
+    read_step_bodies(&name, &bytes)
+}
+
+/// [`step_bodies`] of a file already read, as [`read_step`] is.
+pub fn read_step_bodies(name: &str, bytes: &[u8]) -> Result<Vec<StepBody>, StepError> {
+    let kernel = |detail: String| StepError::Kernel {
+        path: name.to_string(),
+        kernel: "ogeom",
+        detail,
+    };
+    let text = String::from_utf8_lossy(bytes);
+    let read = read_file(&text).map_err(|r| kernel(r.to_string()))?;
+    let model = read.import.document.model();
+    read.bodies
+        .iter()
+        .map(|piece| {
+            let bounds = ogeom_algo::tight_bounds(model, &piece.shape, MILLIMETRES)
+                .map_err(|e| kernel(e.to_string()))?;
+            let (Some(lo), Some(hi)) = (bounds.low(), bounds.high()) else {
+                return Err(kernel("a body has nothing to bound".into()));
+            };
+            Ok(StepBody {
+                name: piece.name.clone(),
+                faces: piece.faces.len(),
+                min: dvec3(lo.x, lo.y, lo.z),
+                max: dvec3(hi.x, hi.y, hi.z),
+            })
+        })
+        .collect()
 }
 
 /// The file at `path`, read whole, with its name for a message; a tolerance
@@ -238,21 +341,23 @@ pub(crate) fn load_step_matched(
     tolerance: f64,
 ) -> Result<(Body, StepReport, Matching), StepError> {
     let (name, bytes) = read(path.as_ref(), tolerance)?;
-    read_step_matched(&name, &bytes, tolerance)
+    read_step_matched(&name, &bytes, tolerance, None)
 }
 
-/// [`read_step`], saying how the topology's edges were matched to the file's.
+/// [`read_step_body`], saying how the topology's edges were matched to the
+/// file's.
 fn read_step_matched(
     name: &str,
     bytes: &[u8],
     tolerance: f64,
+    body: Option<usize>,
 ) -> Result<(Body, StepReport, Matching), StepError> {
     let mut finer = None;
-    let mut brep = None;
-    let result = read_step_with(name, bytes, tolerance, "ogeom", |text, facts| {
+    let mut meshed = None;
+    let result = checked(name, bytes, tolerance, "ogeom", |text, facts| {
         mesh(text, tolerance)
-            .map(|(soup, shapes)| {
-                brep = Some(shapes);
+            .map(|(soup, shapes, pieces)| {
+                meshed = Some((shapes, pieces));
                 soup
             })
             .map_err(|refusal| {
@@ -266,28 +371,99 @@ fn read_step_matched(
                 refusal.to_string()
             })
     });
-    match (result, finer, brep) {
+    let (soup, mut report, brep, pieces) = match (result, finer, meshed) {
         (Err(StepError::Kernel { path, .. }), Some((face, edges, accuracy)), _) => {
-            Err(StepError::FinerThanFile {
+            return Err(StepError::FinerThanFile {
                 path,
                 face,
                 edges,
                 accuracy,
                 tolerance,
-            })
+            });
         }
-        (Ok((body, report)), _, Some(brep)) => {
-            let (body, matching) = attach(body, &brep).map_err(|e| StepError::Faces {
+        (Ok((soup, report)), _, Some((brep, pieces))) => (soup, report, brep, pieces),
+        (Ok(_), _, None) => {
+            return Err(StepError::Faces {
                 path: name.to_string(),
-                detail: e.to_string(),
-            })?;
-            Ok((body, report, matching))
+                detail: "ogeom gave triangles but no faces".into(),
+            });
         }
-        (Ok(_), _, None) => Err(StepError::Faces {
-            path: name.to_string(),
-            detail: "ogeom gave triangles but no faces".into(),
-        }),
-        (Err(e), _, _) => Err(e),
+        (Err(e), _, _) => return Err(e),
+    };
+    report.bodies = pieces.iter().map(|p| listed(&soup, p)).collect();
+    let (soup, brep) = match body {
+        None => (soup, brep),
+        Some(index) => {
+            let Some(piece) = pieces.get(index) else {
+                return Err(StepError::NoSuchBody {
+                    path: name.to_string(),
+                    index,
+                    count: pieces.len(),
+                });
+            };
+            report.faces = piece.faces.len() as u64;
+            (only(&soup, &piece.faces), brep.only(&piece.faces))
+        }
+    };
+    let (body, report) = welded(name, &soup, report)?;
+    let (body, matching) = attach(body, &brep).map_err(|e| StepError::Faces {
+        path: name.to_string(),
+        detail: e.to_string(),
+    })?;
+    Ok((body, report, matching))
+}
+
+/// `piece` as a body of the file, its box that of its triangles in `soup`.
+fn listed(soup: &KernelMesh, piece: &Piece) -> StepBody {
+    let triangles = |faces: Range<usize>| -> usize {
+        soup.face_triangles
+            .iter()
+            .skip(faces.start)
+            .take(faces.len())
+            .sum()
+    };
+    let before = triangles(0..piece.faces.start);
+    let (min, max) = soup
+        .indices
+        .iter()
+        .skip(before * 3)
+        .take(triangles(piece.faces.clone()) * 3)
+        .filter_map(|&i| soup.vertices.get(i))
+        .fold(
+            (DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY)),
+            |(lo, hi), &p| (lo.min(p), hi.max(p)),
+        );
+    StepBody {
+        name: piece.name.clone(),
+        faces: piece.faces.len(),
+        min,
+        max,
+    }
+}
+
+/// `soup`'s faces `faces` alone: their triangles, numbered from nought in the
+/// same order. Its points are all kept; those of other faces are named by no
+/// triangle, and the weld takes only those named.
+fn only(soup: &KernelMesh, faces: &Range<usize>) -> KernelMesh {
+    let before: usize = soup.face_triangles.iter().take(faces.start).sum();
+    let face_triangles: Vec<usize> = soup
+        .face_triangles
+        .iter()
+        .skip(faces.start)
+        .take(faces.len())
+        .copied()
+        .collect();
+    let count: usize = face_triangles.iter().sum();
+    KernelMesh {
+        vertices: soup.vertices.clone(),
+        indices: soup
+            .indices
+            .iter()
+            .skip(before * 3)
+            .take(count * 3)
+            .copied()
+            .collect(),
+        face_triangles,
     }
 }
 
@@ -354,38 +530,142 @@ impl std::fmt::Display for Refusal {
 /// the simulator cannot see.
 pub fn ogeom(text: &str, tolerance: f64) -> Result<KernelMesh, String> {
     mesh(text, tolerance)
-        .map(|(soup, _)| soup)
+        .map(|(soup, ..)| soup)
         .map_err(|refusal| refusal.to_string())
 }
 
-/// [`ogeom()`], saying why it refused, with the exact shapes of the faces.
-fn mesh(text: &str, tolerance: f64) -> Result<(KernelMesh, Brep), Refusal> {
+/// [`ogeom()`], saying why it refused, with the exact shapes of the faces and
+/// the file's bodies.
+fn mesh(text: &str, tolerance: f64) -> Result<(KernelMesh, Brep, Vec<Piece>), Refusal> {
+    let read = read_file(text)?;
+    let model = read.import.document.model();
+    let (soup, brep) = mesh_bodies(model, &read.units, tolerance)?;
+    Ok((soup, brep, read.bodies))
+}
+
+/// A STEP file as ogeom read it: what is meshed, and the bodies that is.
+struct Read {
+    /// What ogeom read.
+    import: ogeom_io::StepImport,
+    /// What is meshed, in order: each part where the product tree places it,
+    /// then each body the tree does not reach, as the file states it.
+    units: Vec<Shape>,
+    /// The bodies `units` hold, in the same order.
+    bodies: Vec<Piece>,
+}
+
+/// One body of a file as it is read: see [`StepBody`].
+struct Piece {
+    /// Its shape, where the file puts it.
+    shape: Shape,
+    /// Its name, as [`StepBody::name`].
+    name: Option<String>,
+    /// Its faces, by their numbers in the whole file.
+    faces: Range<usize>,
+}
+
+/// Read a STEP file's `text` with ogeom, and find its bodies.
+fn read_file(text: &str) -> Result<Read, Refusal> {
     let import = ogeom_io::read_step(text, MILLIMETRES).map_err(|e| e.to_string())?;
     let document = &import.document;
     let model = document.model();
 
     // Every part where the product tree places it, then any body the tree does not
-    // reach, as the file states it.
-    let mut bodies: Vec<Shape> = Vec::new();
+    // reach, as the file states it; each with the name of the product it places.
+    let mut units: Vec<(Shape, Option<String>)> = Vec::new();
     for root in document.roots() {
         for occurrence in document.occurrences_of(root).map_err(|e| e.to_string())? {
-            bodies.push(occurrence.shape);
+            let product = occurrence.path.rsplit('/').next().map(str::to_string);
+            units.push((occurrence.shape, product));
         }
     }
     let mut reached = std::collections::BTreeSet::new();
-    for body in &bodies {
-        reached.extend(faces_of(model, body)?.iter().map(Shape::node));
+    for (unit, _) in &units {
+        reached.extend(faces_of(model, unit)?.iter().map(Shape::node));
     }
     for body in import.solids.iter().chain(&import.shells) {
         if faces_of(model, body)?
             .iter()
             .any(|f| !reached.contains(&f.node()))
         {
-            bodies.push(body.clone());
+            units.push((body.clone(), None));
         }
     }
 
-    mesh_bodies(model, &bodies, tolerance)
+    // A body's own name, from the file's text: the solids and the surface
+    // models are read in the order of their numbers, and so named. Where the
+    // count is not the kernel's, no name is given rather than a wrong one.
+    let names = part21::body_names(text).map_err(|e| e.to_string())?;
+    let own = |list: &[Shape], said: &[String]| -> Vec<(Shape, String)> {
+        if list.len() != said.len() {
+            return Vec::new();
+        }
+        list.iter().cloned().zip(said.iter().cloned()).collect()
+    };
+    let mut own_names = own(&import.solids, &names.solids);
+    own_names.extend(own(&import.shells, &names.shells));
+    let named = |shape: &Shape| {
+        own_names
+            .iter()
+            .find(|(s, _)| s.node() == shape.node())
+            .map(|(_, n)| n.trim().to_string())
+            .filter(|n| !n.is_empty())
+    };
+
+    let mut bodies = Vec::new();
+    let mut face = 0;
+    for (unit, product) in &units {
+        let whole = faces_of(model, unit)?.len();
+        let mut pieces = Vec::new();
+        for shape in leaves(model, unit)? {
+            let faces = faces_of(model, &shape)?.len();
+            if faces > 0 {
+                pieces.push((shape, faces));
+            }
+        }
+        if pieces.iter().map(|(_, n)| n).sum::<usize>() != whole {
+            return Err(Refusal::Other(
+                "the file's bodies do not hold all its faces".into(),
+            ));
+        }
+        // A product's name is the body's where it is all the product holds,
+        // and where the file has products to name: without them, ogeom names
+        // its own.
+        let alone = (pieces.len() == 1 && names.products)
+            .then(|| product.clone())
+            .flatten()
+            .map(|n| n.trim().to_string())
+            .filter(|n| !n.is_empty());
+        for (shape, n) in pieces {
+            bodies.push(Piece {
+                name: named(&shape).or_else(|| alone.clone()),
+                faces: face..face + n,
+                shape,
+            });
+            face += n;
+        }
+    }
+    Ok(Read {
+        import,
+        units: units.into_iter().map(|(u, _)| u).collect(),
+        bodies,
+    })
+}
+
+/// The bodies `shape` holds, in the order its faces are explored: itself, or
+/// for a compound, each thing in it that is not a compound itself.
+fn leaves(model: &Model, shape: &Shape) -> Result<Vec<Shape>, String> {
+    let mut out = Vec::new();
+    let mut stack = vec![shape.clone()];
+    while let Some(s) = stack.pop() {
+        if model.kind_of(&s).map_err(|e| e.to_string())? == ShapeType::Compound {
+            let children = model.children_of(&s).map_err(|e| e.to_string())?;
+            stack.extend(children.into_iter().rev());
+        } else {
+            out.push(s);
+        }
+    }
+    Ok(out)
 }
 
 /// Tessellate `bodies` of `model` to within `tolerance` millimetres, face by
@@ -643,6 +923,20 @@ fn read_step_with(
     kernel_name: &'static str,
     kernel: impl FnOnce(&str, &part21::StepFacts) -> Result<KernelMesh, String>,
 ) -> Result<(Body, StepReport), StepError> {
+    let (soup, report) = checked(name, bytes, tolerance, kernel_name, kernel)?;
+    welded(name, &soup, report)
+}
+
+/// The kernel's mesh of a file already read, checked against the file's own
+/// text, with what was found so far: the first half of [`read_step_with`],
+/// before the weld.
+fn checked(
+    name: &str,
+    bytes: &[u8],
+    tolerance: f64,
+    kernel_name: &'static str,
+    kernel: impl FnOnce(&str, &part21::StepFacts) -> Result<KernelMesh, String>,
+) -> Result<(KernelMesh, StepReport), StepError> {
     usable(tolerance)?;
     let name = name.to_string();
     // STEP is ASCII by the standard; anything else is in strings, which are only
@@ -662,13 +956,35 @@ fn read_step_with(
         path: name.clone(),
         source,
     })?;
+    Ok((
+        soup,
+        StepReport {
+            unit: facts.unit,
+            faces: facts.faces,
+            bodies: Vec::new(),
+            triangles: 0,
+            degenerate: 0,
+            vertices: 0,
+            tolerance,
+            check,
+        },
+    ))
+}
 
+/// `soup`, checked, welded into one body, with what the weld counted added to
+/// `report`: the second half of [`read_step_with`].
+fn welded(
+    name: &str,
+    soup: &KernelMesh,
+    report: StepReport,
+) -> Result<(Body, StepReport), StepError> {
+    let name = name.to_string();
     let Welded {
         body,
         triangles,
         degenerate,
         vertices,
-    } = weld_faces(&soup).map_err(|e| match e {
+    } = weld_faces(soup).map_err(|e| match e {
         WeldError::Faces(detail) => StepError::Faces {
             path: name.clone(),
             detail,
@@ -682,13 +998,10 @@ fn read_step_with(
     Ok((
         body,
         StepReport {
-            unit: facts.unit,
-            faces: facts.faces,
             triangles,
             degenerate,
             vertices,
-            tolerance,
-            check,
+            ..report
         },
     ))
 }
@@ -885,6 +1198,97 @@ mod tests {
         let mut v = vec![p, hair];
         snap_shared_points(&mut v, &[0]);
         assert_eq!(v, [p, hair]);
+    }
+
+    const PINS: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/step/lego_3_pins.step"
+    );
+
+    /// Each triangle of face `face` of `body`, as its corners' bits, sorted.
+    fn triangles_of(body: &Body, face: usize) -> Vec<[[u64; 3]; 3]> {
+        let mesh = body.mesh();
+        let mut out: Vec<[[u64; 3]; 3]> = body.topology().faces()[face]
+            .triangles
+            .iter()
+            .map(|&t| {
+                mesh.triangles()[t as usize]
+                    .map(|v| mesh.vertices()[v as usize].to_array().map(f64::to_bits))
+            })
+            .collect();
+        out.sort_unstable();
+        out
+    }
+
+    /// A file of five solids: listed without meshing, each named as the file
+    /// names it, and each read alone is the whole file's faces in its place in
+    /// the file's order, triangle for triangle, where the file puts them. A
+    /// sixth is refused.
+    #[test]
+    fn a_files_bodies_together_are_the_whole_file_face_for_face() {
+        let bytes = std::fs::read(PINS).unwrap();
+        let tolerance = 0.02;
+        let (whole, report) = read_step(PINS, &bytes, tolerance).unwrap();
+        let listed = read_step_bodies(PINS, &bytes).unwrap();
+        let names: Vec<_> = listed.iter().map(|b| b.name.as_deref()).collect();
+        assert_eq!(
+            names,
+            ["Body1", "Body2", "Body3", "Body4", "Body5"].map(Some)
+        );
+        let faces: Vec<usize> = listed.iter().map(|b| b.faces).collect();
+        assert_eq!(faces.iter().sum::<usize>(), whole.topology().faces().len());
+        // Loading lists them too, with the boxes of their triangles.
+        let meshed: Vec<(Option<&str>, usize)> = report
+            .bodies
+            .iter()
+            .map(|b| (b.name.as_deref(), b.faces))
+            .collect();
+        let said: Vec<(Option<&str>, usize)> = names.iter().copied().zip(faces).collect();
+        assert_eq!(meshed, said);
+
+        let mut first = 0;
+        for (i, b) in listed.iter().enumerate() {
+            let (part, r) = read_step_body(PINS, &bytes, tolerance, Some(i)).unwrap();
+            assert_eq!(r.faces, b.faces as u64);
+            assert_eq!(part.topology().faces().len(), b.faces, "body {i}");
+            for f in 0..b.faces {
+                assert_eq!(
+                    triangles_of(&part, f),
+                    triangles_of(&whole, first + f),
+                    "face {f} of body {i}"
+                );
+            }
+            first += b.faces;
+            // The box found from the exact shapes holds the mesh's, to within
+            // the tolerance, and the mesh's reaches it.
+            let mesh = part.mesh().bounds().unwrap();
+            let exact = report.bodies[i].min.min(b.min).distance(b.min)
+                + report.bodies[i].max.max(b.max).distance(b.max);
+            assert!(exact <= 2.0 * tolerance, "body {i}: {exact}");
+            assert!(mesh.min.distance(b.min) <= tolerance, "body {i}");
+            assert!(mesh.max.distance(b.max) <= tolerance, "body {i}");
+        }
+        match read_step_body(PINS, &bytes, tolerance, Some(5)) {
+            Err(e @ StepError::NoSuchBody { index: 5, count: 5, .. }) => {
+                assert!(e.to_string().ends_with("holds 5 bodies, so it has no body 6"), "{e}");
+            }
+            other => panic!("expected no sixth body, got {:?}", other.map(|(_, r)| r)),
+        }
+    }
+
+    /// A file of one body lists it, by its solid's name; a solid the file
+    /// leaves unnamed, alone in its product, is named by the product.
+    #[test]
+    fn a_file_of_one_body_lists_one() {
+        let listed = step_bodies(HINGE).unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].faces, 39);
+        assert_eq!(listed[0].name.as_deref(), Some("Body1"));
+        let text = std::fs::read_to_string(HINGE)
+            .unwrap()
+            .replace("MANIFOLD_SOLID_BREP('Body1'", "MANIFOLD_SOLID_BREP(''");
+        let listed = read_step_bodies("hinge", text.as_bytes()).unwrap();
+        assert_eq!(listed[0].name.as_deref(), Some("hinge_jig v1"));
     }
 
     #[test]

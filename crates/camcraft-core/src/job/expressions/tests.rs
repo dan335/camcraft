@@ -243,6 +243,7 @@ fn owners_job(unit: LengthUnit) -> Job {
         name: "board".into(),
         path: String::new(),
         box_size: Some([1.0, 1.0, 1.0]),
+        body: None,
         units: None,
         transform: crate::job::Transform::default(),
         expressions: formulas(&[

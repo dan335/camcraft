@@ -31,12 +31,14 @@ fn laid_out() -> (PickScene, Arc<Model>, Prepared) {
         units: "mm".into(),
         notes: Vec::new(),
         warnings: Vec::new(),
+        bodies: Vec::new(),
     });
     let bvh = Arc::new(MeshBvh::new(model.mesh()));
     let mut j = Job::default();
     j.models.push(ModelDef {
         expressions: Default::default(),
         box_size: None,
+        body: None,
         name: "p".into(),
         path: "p.stl".into(),
         units: None,
@@ -213,6 +215,7 @@ fn others_are_picked_only_whole() {
             units: "mm".into(),
             notes: Vec::new(),
             warnings: Vec::new(),
+            bodies: Vec::new(),
         })
     };
     let (p, q) = (model("p.stl"), model("q.stl"));
@@ -222,6 +225,7 @@ fn others_are_picked_only_whole() {
         j.models.push(ModelDef {
             expressions: Default::default(),
             box_size: None,
+            body: None,
             name: n.into(),
             path: format!("{n}.stl"),
             units: None,
@@ -305,6 +309,7 @@ fn picks_on_placed_models_are_saved_where_their_file_has_them() {
         units: "mm".into(),
         notes: Vec::new(),
         warnings: Vec::new(),
+        bodies: Vec::new(),
     };
     // "p" small and turned, to the right; "q" stretched upwards, to the left.
     let places = [
@@ -331,6 +336,7 @@ fn picks_on_placed_models_are_saved_where_their_file_has_them() {
         j.models.push(ModelDef {
             expressions: Default::default(),
             box_size: None,
+            body: None,
             name: name.into(),
             path: format!("{name}.stl"),
             units: None,
@@ -428,6 +434,7 @@ fn a_pick_on_a_copy_is_saved_on_the_body() {
     j.models.push(ModelDef {
         expressions: Default::default(),
         box_size: None,
+        body: None,
         name: "p".into(),
         path: "p.stl".into(),
         units: None,

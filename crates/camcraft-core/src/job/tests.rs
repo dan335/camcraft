@@ -125,6 +125,7 @@ fn a_job_round_trips() {
     j.models.push(ModelDef {
         expressions: Default::default(),
         box_size: None,
+        body: None,
         name: "stl".into(),
         path: "../meshes/other.stl".into(),
         units: Some(LengthUnit::Inch),
@@ -1491,6 +1492,7 @@ fn a_setup_needs_the_models_its_stock_is_around() {
     j.models.push(ModelDef {
         expressions: Default::default(),
         box_size: None,
+        body: None,
         name: "fixture".into(),
         path: "fixture.step".into(),
         units: None,

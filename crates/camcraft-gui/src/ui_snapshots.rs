@@ -954,6 +954,7 @@ fn setup_panel() {
     ] {
         job.models.push(ModelDef {
             box_size: None,
+            body: None,
             name: name.into(),
             path: repo(&format!("fixtures/step/{file}")).display().to_string(),
             units: None,
@@ -1610,6 +1611,7 @@ fn model_transform() {
     let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
     let hinge = ModelDef {
         box_size: None,
+        body: None,
         path: repo("fixtures/step/hinge_jig.step").display().to_string(),
         ..job.models[0].clone()
     };
@@ -1618,6 +1620,7 @@ fn model_transform() {
         .iter()
         .map(|n| ModelDef {
             box_size: None,
+            body: None,
             name: (*n).into(),
             ..hinge.clone()
         })
@@ -4223,6 +4226,7 @@ fn fixtures() {
     job.models[0].path = repo("fixtures/step/sled_base.step").display().to_string();
     job.models.push(ModelDef {
         box_size: None,
+        body: None,
         name: "rail_guide".into(),
         path: repo("fixtures/step/rail_guide.step").display().to_string(),
         units: None,

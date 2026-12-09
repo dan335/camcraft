@@ -21,7 +21,7 @@ use crate::{
 /// logged.
 fn load(path: &Path, units: Option<UnitArg>, tolerance: f64) -> Fallible<Model> {
     let units = units_of(units.map(UnitArg::length));
-    let model = load_model(path, units, tolerance).map_err(explain)?;
+    let model = load_model(path, units, None, tolerance).map_err(explain)?;
     log_notes(None, &model);
     Ok(model)
 }
@@ -32,6 +32,7 @@ fn flag_job(args: &PostArgs) -> Fallible<(JobSpec, Model)> {
     let def = ModelDef {
         expressions: Default::default(),
         box_size: None,
+        body: None,
         name: "model".into(),
         path: args.model.display().to_string(),
         units: args.units.map(UnitArg::length),

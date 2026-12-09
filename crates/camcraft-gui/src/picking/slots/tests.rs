@@ -6,6 +6,7 @@ fn doc_with_op() -> Document {
     doc.job.models.push(camcraft_core::job::ModelDef {
         expressions: Default::default(),
         box_size: None,
+        body: None,
         name: "p".into(),
         path: "p.stl".into(),
         units: None,

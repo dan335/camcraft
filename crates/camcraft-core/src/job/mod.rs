@@ -108,6 +108,7 @@ pub mod entries;
 mod error;
 pub mod expr;
 mod expressions;
+pub mod face_up;
 mod fixture;
 mod geometry;
 mod heights;
@@ -124,6 +125,7 @@ pub mod quantity;
 mod resolve;
 pub mod settings;
 mod setup;
+mod split;
 mod starts;
 mod strategy_spec;
 mod tool;
@@ -217,6 +219,7 @@ pub use resolve::{
     SPINDLE_SPEED, Share, Spot, ToolUsed, engrave_depth,
 };
 pub use setup::{Along, BoxOf, Origin, Setup};
+pub use split::Part;
 pub use strategy_spec::{
     Compensation, ContourOrder, CutDirection, FaceDirection, GRAIN_FINISH, GRAIN_FINISH_SHOWN,
     GRAIN_SPLIT, PassOrder, ProfileSide, ProjectDirection, REVIEWED, RadialDirection, StandIn,

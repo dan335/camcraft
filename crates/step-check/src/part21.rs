@@ -221,6 +221,110 @@ pub fn facts(text: &str) -> Result<StepFacts, Part21Error> {
     })
 }
 
+/// The names a file gives its bodies, as it writes them: each kind in the
+/// order of the entities' numbers, which is the order a kernel that reads
+/// them by number builds them in. A body the file leaves unnamed has an empty
+/// name.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BodyNames {
+    /// Each `MANIFOLD_SOLID_BREP` or `BREP_WITH_VOIDS`.
+    pub solids: Vec<String>,
+    /// Each `SHELL_BASED_SURFACE_MODEL`.
+    pub shells: Vec<String>,
+    /// Whether the file has a product structure (a `PRODUCT_DEFINITION`), so
+    /// that its products' names are its own.
+    pub products: bool,
+}
+
+/// Read the names a STEP file's text gives its bodies.
+pub fn body_names(text: &str) -> Result<BodyNames, Part21Error> {
+    let entities = entities(text)?;
+    let mut out = BodyNames::default();
+    for body in entities.values() {
+        let name = || args(body).first().map(|a| string(a)).unwrap_or_default();
+        match kind(body) {
+            "MANIFOLD_SOLID_BREP" | "BREP_WITH_VOIDS" => out.solids.push(name()),
+            "SHELL_BASED_SURFACE_MODEL" => out.shells.push(name()),
+            "PRODUCT_DEFINITION" => out.products = true,
+            _ => {}
+        }
+    }
+    Ok(out)
+}
+
+/// The text of a string argument as written (`'Leg''s top'`): the quotes
+/// taken off, a doubled quote made one, a backslash doubled made one, and
+/// the escapes for other characters (`\X2\00E9\X0\`, `\X4\…\X0\`, `\X\E9`)
+/// read. Empty for anything that is not a string, such as `$`.
+fn string(arg: &str) -> String {
+    let Some(inner) = arg
+        .strip_prefix('\'')
+        .and_then(|a| a.strip_suffix('\''))
+    else {
+        return String::new();
+    };
+    let inner = inner.replace("''", "'");
+    let mut out = String::new();
+    let mut rest = inner.as_str();
+    while let Some(at) = rest.find('\\') {
+        let (before, from) = rest.split_at(at);
+        out.push_str(before);
+        rest = from;
+        // Each escape, the characters it stands for and what follows it.
+        let hex = |s: &str, width: usize| -> Option<Vec<u32>> {
+            (s.len() % width == 0)
+                .then(|| {
+                    s.as_bytes()
+                        .chunks(width)
+                        .map(|c| u32::from_str_radix(std::str::from_utf8(c).ok()?, 16).ok())
+                        .collect()
+                })
+                .flatten()
+        };
+        let read = if let Some(after) = rest.strip_prefix("\\\\") {
+            Some(("\\".to_string(), after))
+        } else if let Some(after) = rest.strip_prefix("\\X2\\") {
+            after.split_once("\\X0\\").and_then(|(code, after)| {
+                let units: Vec<u16> = hex(code, 4)?
+                    .into_iter()
+                    .map(|u| u16::try_from(u).ok())
+                    .collect::<Option<_>>()?;
+                Some((String::from_utf16_lossy(&units), after))
+            })
+        } else if let Some(after) = rest.strip_prefix("\\X4\\") {
+            after.split_once("\\X0\\").and_then(|(code, after)| {
+                let text = hex(code, 8)?
+                    .into_iter()
+                    .map(|c| char::from_u32(c).unwrap_or(char::REPLACEMENT_CHARACTER))
+                    .collect();
+                Some((text, after))
+            })
+        } else if let Some(after) = rest.strip_prefix("\\X\\") {
+            after
+                .get(..2)
+                .and_then(|code| hex(code, 2))
+                .and_then(|c| c.first().copied().and_then(char::from_u32))
+                .zip(after.get(2..))
+                .map(|(c, after)| (c.to_string(), after))
+        } else {
+            None
+        };
+        match read {
+            Some((text, after)) => {
+                out.push_str(&text);
+                rest = after;
+            }
+            // Not an escape this reads: the backslash as it is.
+            None => {
+                out.push('\\');
+                rest = rest.get(1..).unwrap_or_default();
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 /// The face `id`, once for each place the file puts it.
 ///
 /// A face lies inside the box around everything it refers to: its edges, their

@@ -12,7 +12,7 @@ use camcraft_core::run::RunError;
 use camcraft_core::setup::Bodies;
 use camcraft_geom::mesh::{Aabb, TriMesh};
 use camcraft_geom::topology::{Body, FaceSource};
-use camcraft_import::step::{FileCheck, StepError, read_step};
+use camcraft_import::step::{FileCheck, StepBody, StepError, read_step_body};
 use camcraft_import::stl::{ImportError, Units, read_stl};
 use glam::DVec3;
 
@@ -46,6 +46,10 @@ pub struct Model {
     pub notes: Vec<String>,
     /// Anything about the import worth a person's attention.
     pub warnings: Vec<String>,
+    /// The bodies of its file, in order, for a STEP file: whether the model
+    /// is one of them or all of them, what its file holds. Empty for an STL
+    /// and a box, which hold none.
+    pub bodies: Vec<StepBody>,
 }
 
 impl Model {
@@ -69,6 +73,7 @@ impl Model {
             units: self.units.clone(),
             notes: self.notes.clone(),
             warnings: self.warnings.clone(),
+            bodies: self.bodies.clone(),
         })
     }
 }
@@ -113,11 +118,14 @@ fn round_up(x: f64) -> f64 {
 /// Read a model, choosing the reader by extension.
 ///
 /// An STL carries no units, so `units` is required for one. A STEP file states its
-/// own, and `units`, if given, must agree with it. `tolerance` is the job's
+/// own, and `units`, if given, must agree with it. `body`, where given, is
+/// which body of a STEP file to load, counted from one
+/// ([`ModelDef::body`]); an STL has none. `tolerance` is the job's
 /// machining tolerance; a STEP file is tessellated to a quarter of it.
 pub fn load_model(
     path: &Path,
     units: Option<Units>,
+    body: Option<u32>,
     tolerance: f64,
 ) -> Result<Model, SessionError> {
     let ext = path
@@ -126,12 +134,17 @@ pub fn load_model(
         .unwrap_or_default();
     let mut notes = Vec::new();
     let mut warnings = Vec::new();
+    let mut bodies = Vec::new();
     let name = path.display().to_string();
     // The file is read once, here: what it holds is both loaded and, as its
     // content, kept for the fingerprint.
     let content;
+    let which = body;
     let (body, label) = match ext.as_str() {
         "stl" => {
+            if which.is_some() {
+                return Err(SessionError::NoBodies);
+            }
             let units = units.ok_or(SessionError::StlNeedsUnits)?;
             let bytes = std::fs::read(path).map_err(|source| ImportError::Io {
                 path: name.clone(),
@@ -159,7 +172,14 @@ pub fn load_model(
                 source,
             })?;
             content = Some(content_of(&bytes));
-            let (body, report) = read_step(&name, &bytes, tessellation_tolerance(tolerance))
+            // Counted from one in a job, from nought by the reader.
+            let index = match which {
+                Some(0) => return Err(SessionError::BodyNought),
+                Some(b) => Some(b as usize - 1),
+                None => None,
+            };
+            let tessellation = tessellation_tolerance(tolerance);
+            let (body, report) = read_step_body(&name, &bytes, tessellation, index)
                 .map_err(|e| match e {
                     StepError::FinerThanFile { edges, .. } => SessionError::FinerThanFile {
                         least: round_up(machining_tolerance(edges)),
@@ -201,6 +221,20 @@ pub fn load_model(
                 "tessellated in {:.1} s",
                 started.elapsed().as_secs_f64()
             ));
+            if let Some(i) = index {
+                let named = report
+                    .bodies
+                    .get(i)
+                    .and_then(|b| b.name.as_deref())
+                    .map(|n| format!(" ('{n}')"))
+                    .unwrap_or_default();
+                notes.push(format!(
+                    "body {} of the file's {}{named}",
+                    i + 1,
+                    report.bodies.len()
+                ));
+            }
+            bodies = report.bodies;
             (body, format!("{} (from file)", report.unit.name))
         }
         _ => return Err(SessionError::UnknownFormat(path.display().to_string())),
@@ -232,6 +266,7 @@ pub fn load_model(
         units: label,
         notes,
         warnings,
+        bodies,
     })
 }
 
@@ -255,7 +290,22 @@ pub fn box_model(size: [f64; 3]) -> Result<Model, SessionError> {
         units: "mm".into(),
         notes: vec![format!("a box {x} x {y} x {z} mm, made by the job")],
         warnings: Vec::new(),
+        bodies: Vec::new(),
     })
+}
+
+/// The bodies of the model file at `path`, in order, listed without meshing
+/// it ([`camcraft_import::step::step_bodies`]): a STEP file's, which may be
+/// several parts drawn together; none for an STL, which has no bodies.
+pub fn file_bodies(path: &Path) -> Result<Vec<StepBody>, SessionError> {
+    let ext = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    match ext.as_str() {
+        "step" | "stp" => Ok(camcraft_import::step::step_bodies(path)?),
+        _ => Ok(Vec::new()),
+    }
 }
 
 /// What a model's units, as a job states them, mean to the reader.
@@ -283,7 +333,7 @@ pub fn load_job_model(
                     path: path.display().to_string(),
                 });
             }
-            load_model(&path, units_of(model.units), tolerance)
+            load_model(&path, units_of(model.units), model.body, tolerance)
         }
     };
     loaded
@@ -489,20 +539,20 @@ mod tests {
 
     #[test]
     fn the_reader_is_chosen_by_extension() {
-        let err = load_model(Path::new("part.obj"), Some(Units::Millimetres), 0.05);
+        let err = load_model(Path::new("part.obj"), Some(Units::Millimetres), None, 0.05);
         assert!(matches!(err, Err(SessionError::UnknownFormat(_))));
     }
 
     #[test]
     fn an_stl_without_units_is_refused_before_it_is_read() {
         // The file does not exist: refusing must not depend on reading it.
-        let err = load_model(Path::new("does-not-exist.stl"), None, 0.05);
+        let err = load_model(Path::new("does-not-exist.stl"), None, None, 0.05);
         assert!(matches!(err, Err(SessionError::StlNeedsUnits)));
     }
 
     #[test]
     fn step_units_that_contradict_the_file_are_refused() {
-        let err = load_model(&fixture("hinge_jig.step"), Some(Units::Millimetres), 0.05);
+        let err = load_model(&fixture("hinge_jig.step"), Some(Units::Millimetres), None, 0.05);
         match err {
             Err(SessionError::UnitsDisagree { said, file }) => {
                 assert_eq!(said, "mm");
@@ -517,7 +567,7 @@ mod tests {
     /// reads it, 0.006 at a quarter, rounded up.
     #[test]
     fn a_tolerance_finer_than_the_file_names_one_that_reads_it() {
-        let err = load_model(&fixture("round_edge_loose_fit.step"), None, 0.01);
+        let err = load_model(&fixture("round_edge_loose_fit.step"), None, None, 0.01);
         let Err(SessionError::FinerThanFile { least, .. }) = &err else {
             panic!("expected the file to be too coarse, got {:?}", err.err());
         };
@@ -544,9 +594,9 @@ mod tests {
 
     #[test]
     fn step_units_that_agree_are_accepted_and_the_file_decides() {
-        let m = load_model(&fixture("hinge_jig.step"), Some(Units::Inches), 0.05).unwrap();
+        let m = load_model(&fixture("hinge_jig.step"), Some(Units::Inches), None, 0.05).unwrap();
         assert_eq!(m.units, "inch (from file)");
-        let m = load_model(&fixture("hinge_jig.step"), None, 0.05).unwrap();
+        let m = load_model(&fixture("hinge_jig.step"), None, None, 0.05).unwrap();
         assert!((m.bounds.extent().x - 25.4).abs() < 0.1);
         assert!(m.notes.iter().any(|n| n.starts_with("read STEP in inch")));
     }
@@ -558,6 +608,7 @@ mod tests {
         let mut def = ModelDef {
             expressions: Default::default(),
             box_size: None,
+            body: None,
             name: "hinge".into(),
             path: fixture("hinge_jig.step").display().to_string(),
             units: None,
@@ -598,7 +649,7 @@ mod tests {
             (fixture("hinge_jig.step"), None),
             (stl, Some(Units::Millimetres)),
         ] {
-            let m = load_model(&path, units, 0.05).unwrap();
+            let m = load_model(&path, units, None, 0.05).unwrap();
             let read = crate::fingerprint::file_content(&path).unwrap();
             assert_eq!(m.content.as_deref(), Some(read.as_str()), "{path:?}");
             let moved = m
@@ -619,6 +670,7 @@ mod tests {
         let m = ModelDef {
             expressions: Default::default(),
             box_size: None,
+            body: None,
             name: "gone".into(),
             path: "nowhere/part.step".into(),
             units: None,
@@ -631,5 +683,47 @@ mod tests {
             }
             other => panic!("expected a missing model, got {other:?}"),
         }
+    }
+
+    /// One body of a file of five loads alone, where the file puts it, with
+    /// its faces and the file's list of bodies; a body the file does not have
+    /// is refused, saying how many it has, and an STL has none.
+    #[test]
+    fn one_body_of_a_file_loads_alone() {
+        let pins = fixture("lego_3_pins.step");
+        let mut def = ModelDef {
+            expressions: Default::default(),
+            box_size: None,
+            body: Some(2),
+            name: "pin".into(),
+            path: pins.display().to_string(),
+            units: None,
+            transform: Default::default(),
+        };
+        let m = load_job_model(Path::new("/"), &def, 0.1).unwrap();
+        assert_eq!(m.bodies.len(), 5);
+        let listed = &m.bodies[1];
+        assert_eq!(listed.name.as_deref(), Some("Body2"));
+        assert_eq!(m.body.topology().faces().len(), listed.faces);
+        assert!(m.bounds.min.distance(listed.min) < 1e-9);
+        assert!(m.bounds.max.distance(listed.max) < 1e-9);
+        assert!(
+            m.notes.iter().any(|n| n == "body 2 of the file's 5 ('Body2')"),
+            "{:?}",
+            m.notes
+        );
+        def.body = Some(6);
+        let why = load_job_model(Path::new("/"), &def, 0.1)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            why.starts_with("model 'pin': ") && why.ends_with("holds 5 bodies, so it has no body 6"),
+            "{why}"
+        );
+        let stl = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/stl/dish.stl");
+        assert!(matches!(
+            load_model(&stl, Some(Units::Millimetres), Some(1), 0.05),
+            Err(SessionError::NoBodies)
+        ));
     }
 }

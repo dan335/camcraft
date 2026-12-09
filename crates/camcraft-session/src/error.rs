@@ -30,6 +30,13 @@ pub enum SessionError {
         /// What the file declares.
         file: String,
     },
+    /// One body was asked for of an STL file, which has none: only a STEP
+    /// file holds bodies.
+    #[error("an STL file holds no bodies to choose one of: leave body out")]
+    NoBodies,
+    /// Body 0 was asked for: a file's bodies are counted from one.
+    #[error("a file's bodies are counted from 1: there is no body 0")]
+    BodyNought,
     /// Not a format this can read.
     #[error("{0}: not a model this can read; expected .stl, .step or .stp")]
     UnknownFormat(String),
