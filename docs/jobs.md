@@ -1418,8 +1418,10 @@ tool's preset for its stock's material, and in a metal the tool has none
 for, one worked out ([decision 0083](decisions/0083-metals.md#stage-4-as-built)).
 `worked_out = true` marks a preset camcraft worked out and no one has
 changed since, its `comment` saying from what. `ramp_angle`, in degrees,
-over 0 and under 90, is copied into the operation's `linking.ramp_angle`. A
-`grade` on a preset that does not say it is for steel is refused. A tool may
+over 0 and under 90, is copied into the operation's `linking.ramp_angle`.
+Its `stock_to_leave` is copied into the operation's
+`passes.stock_to_leave`, and is held as an operation's is with that tool:
+less than the tool's radius taken away beside. A `grade` on a preset that does not say it is for steel is refused. A tool may
 say its `coating`: `"uncoated"`, `"tin"`, `"ticn"`, `"altin"` (TiAlN or
 AlTiN), `"alcrn"`, `"zrn"` or `"dlc"`; it is for the person's records, and
 nothing sets a speed or a feed from it. Each is left out by default.

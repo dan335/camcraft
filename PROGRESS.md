@@ -1,6 +1,6 @@
 # Progress
 
-camcraft 0.20.0, updated 2026-12-08.
+camcraft 0.20.0, updated 2026-12-09.
 
 What camcraft does: each of its 3-axis milling operations, and the settings,
 tools, setups and posts a job on a router or a small mill uses; then what comes next, what the
@@ -349,7 +349,7 @@ operations.
 | Feed optimisation                      | done        | Every strategy but drilling, bore, circular, thread, engrave, adaptive clearing, 3D and 2D, and the 3D spiral ([0016](docs/decisions/0016-feed-optimisation.md)). |
 | Shaft and holder                       | done        | Off, pull away, trim or fail ([0021](docs/decisions/0021-shank-and-holder.md)). |
 | Expressions                            | done        | `tool_diameter * 0.4`: the tool's and the operation's values and the job's variables by name, and functions such as `Math.min`; on operations, stocks, models and setups, a bare number in the job's unit ([jobs](docs/jobs.md#expressions), [0078](docs/decisions/0078-variables-and-the-jobs-unit.md)). In the app every number field works out arithmetic typed into it (`11+15/16`). |
-| Variables                              | done        | `[variables]`, numbers and formulas read by name in any formula, worked out in the order they need, loops refused; the job's `unit` for bare numbers, changed with what every formula comes to kept (`Job::change_unit`: the old unit written in, checked before and after; the app does not call it yet). In the app the tree's first root, a table to edit in place, and a formula typed into any number field of a stock, model, setup or operation, kept in the field itself, with the names it may read listed as it is typed and a menu to make a variable from a field's value ([app](docs/app.md#variables), [jobs](docs/jobs.md#variables), [0078](docs/decisions/0078-variables-and-the-jobs-unit.md)). |
+| Variables                              | done        | `[variables]`, numbers and formulas read by name in any formula, worked out in the order they need, loops refused; the job's `unit` for bare numbers, changed with what every formula comes to kept (`Job::change_unit`: the old unit written in, checked before and after, which the app's unit chooser calls, [0089](docs/decisions/0089-one-field-for-every-input.md)). In the app the tree's first root, a table to edit in place, and a formula typed into any number field of a stock, model, setup or operation, kept in the field itself, with the names it may read listed as it is typed and a menu to make a variable from a field's value ([app](docs/app.md#variables), [jobs](docs/jobs.md#variables), [0078](docs/decisions/0078-variables-and-the-jobs-unit.md)). |
 | Defaults for new operations            | done        | As expressions where they follow the tool ([0020](docs/decisions/0020-defaults.md)). |
 | Tabs                                   | partial     | On profiles. |
 | Rest machining                         | partial     | Adaptive and pocket clearing, from earlier operations. |
@@ -438,7 +438,7 @@ operations.
 |------------------------------------------|-------------|-------|
 | Jobs as documents, in tabs, with undo    | done        | ([0019](docs/decisions/0019-undo.md)) |
 | Tree of models, stocks, setups and outputs | done      | Status dot and machining time on each operation; the Outputs group's NC programs, each with a dot saying whether its programs are still what the job makes ([0075](docs/decisions/0075-nc-programs.md)). No row for the job: a click on the tree's empty space shows its panel. As tall as its rows need, up to a share of the column it is dragged to, and remembered. |
-| Properties on tabs                       | done        | Help with a sketch on hover. |
+| Properties on tabs                       | done        | Help with a sketch on hover. Every input is one of `ui::field`'s: a number field held to the range the job's checks hold its setting to, from one place, a select, a row of choices, a box to tick, a value that may be left out, each worked by keyboard and naming its setting ([0088](docs/decisions/0088-what-is-typed-is-taken-first.md), [0089](docs/decisions/0089-one-field-for-every-input.md)). |
 | Picking in the view                      | done        | |
 | Generating by itself                     | done        | As editing settles, keeping what still stands ([0013](docs/decisions/0013-generating-by-itself.md), [0017](docs/decisions/0017-what-a-run-keeps.md)), told by stage keys the session writes and stamps on each run, compared with the job as it is now, and planned by one session store the command line shares; a change to only what is read off a run (material, the machine's motion or spindle, the post) reads its last run again alone ([0086](docs/decisions/0086-a-run-is-kept-by-what-each-stage-is-made-from.md)). Not yet: a feed change keeping the passes (stage 5). |
 | View cube                                | done        | |

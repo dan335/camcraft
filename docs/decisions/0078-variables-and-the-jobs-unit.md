@@ -11,6 +11,8 @@ after 0.15.0
 > formula's bare numbers come to: the old unit is written into them, and
 > every formula is checked to come to what it did
 > ([Expressions](../jobs.md#expressions), `Job::change_unit`).
+> Why, and the job's unit as the unit its fields show and read:
+> [decision 0089](0089-one-field-for-every-input.md).
 
 ## Question
 

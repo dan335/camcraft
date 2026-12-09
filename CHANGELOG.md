@@ -6,6 +6,33 @@ the same notes at more length.
 
 ## Unreleased
 
+- **A field takes what its setting's check takes, and no more.** Each
+  number field's range is now the rule the job's checks hold its setting
+  to, from one place, so a field no longer takes what the checks then
+  refuse, or refuses what they take. Where a check holds one setting
+  against another, the field does too: a fine stepdown less than the
+  stepdown, a tool's flute length no longer than its shoulder, its
+  shoulder than its stickout and its stickout than the whole tool, a bull
+  nose's diameter at least twice its corner, a sheet's sides more than
+  twice its border, a machine's fastest speed no slower than its slowest.
+  A ramp's angle may be anything more than 0° and less than 90°, as the
+  checks always had it, where an operation's field stopped at 45°, a
+  bore's at 89° and a preset's at 89.9°; a spindle speed is at least
+  1 rev/min in every field; a tool number's field no longer stops at 9999,
+  which no check asked for. The checks now also refuse a
+  work zero offset that is no number, leads given to a thread or to a
+  pocket's finishing passes outside their range (they were used without
+  being checked), and a preset's stock to leave beside that would take the
+  whole tool's radius. No program changes.
+- **Choices work by keyboard, one way each.** Every list that drops opens
+  with Space or Enter, goes through its choices with Up and Down, takes one
+  with Space or Enter and closes with Escape, the keyboard going back to
+  it. A row of choices side by side is reached by Tab at the one chosen,
+  and Left and Right choose the one beside it. A tick box ticks with Space.
+  The units in Settings and a work zero's height (Top, Middle, Bottom) are
+  rows of choices where they were round buttons, and a tool's centre
+  cutting is *Not said*, *Yes* or *No* side by side, as a machine's
+  reversing spindle already was. No program changes.
 - **A formula is typed into its field, and variables are easy to make.**
   Every number field keeps its formula in itself: at rest it shows what the
   formula comes to with an ƒ before it, and hovered, the formula and what

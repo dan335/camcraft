@@ -30,7 +30,12 @@ keeps the keyboard in the field, or on Tab, Shift+Tab or clicking away;
 Escape puts back what the field had, and a field left as it was changes
 nothing. Text that is no number, or a number outside what the setting takes,
 is not taken: it stays in the field, framed red with a notch in its corner,
-and a line under the row says why and what the setting still is. Nothing is
+and a line under the row says why and what the setting still is. What a
+field takes is what the job's checks take for its setting, from the one
+place both read, and where a check holds a setting against another (a fine
+stepdown less than the stepdown, a tool's flute length no longer than its
+shoulder) the field does too
+([decision 0089](decisions/0089-one-field-for-every-input.md)). Nothing is
 clamped: a value already outside what the field takes is shown marked and
 left as it is. Typed into, a field shows its value in full, all of it
 selected by the first click; a second click places the cursor. Up and Down
@@ -40,8 +45,11 @@ be dragged, right or up for more and left or down for less, once the pointer
 has plainly moved: the drag is one change, and Escape while dragging puts it
 back; a field keeping a formula does not drag. Tab goes through the fields
 in reading order, past the ↺ and × buttons beside them, and whatever the keyboard was moved to is ringed in the
-accent colour. What is typed and not yet taken is taken before anything
-reads the job or takes the field away: saving, generating, posting, closing
+accent colour. A list that drops opens with Space or Enter; Up and Down go
+through it, Space or Enter takes one and Escape closes it, the keyboard
+going back to what it dropped from. In a row of choices side by side, Tab comes to the
+one chosen and Left and Right choose the one beside it. Space ticks a box.
+What is typed and not yet taken is taken before anything reads the job or takes the field away: saving, generating, posting, closing
 a job or the app, undo and redo, another thing chosen in the tree, another
 tab, Ctrl+Tab, another tool or machine chosen in a library. Text refused in
 a field taken away is said in the job's log, with what the setting still
