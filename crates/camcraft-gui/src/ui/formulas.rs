@@ -13,7 +13,7 @@
 use std::rc::Rc;
 
 use camcraft_core::job::expr::Amount;
-use camcraft_core::job::quantity::Scope;
+use camcraft_core::job::quantity::{Quantity, Scope};
 use camcraft_core::job::{EXPRESSION_NAMES, ExpressionOf, Job, Keeps, LengthUnit, formula_setting};
 
 use crate::document::Document;
@@ -30,6 +30,9 @@ pub struct FormulaHelp {
     pub unit: String,
 }
 
+/// What the setting at a place measures, where it may keep a formula.
+pub type Keeping = Rc<dyn Fn(&str) -> Option<Quantity>>;
+
 /// A form's formulas: why any cannot be worked out, what they may read, and
 /// which settings may keep one.
 #[derive(Clone)]
@@ -38,9 +41,12 @@ pub struct Formulas {
     pub faults: Vec<(String, String)>,
     /// What they may read.
     pub help: FormulaHelp,
-    /// Whether the setting at a place, as the thing's file has it, may keep a
-    /// formula ([`formula_setting`]).
-    pub keeps: Rc<dyn Fn(&str) -> bool>,
+    /// What the setting at a place, as the thing's file has it, measures,
+    /// where it may keep a formula ([`formula_setting`]).
+    pub keeps: Keeping,
+    /// Millimetres in the job's unit, which a bare number in a formula of a
+    /// length or a feed is in.
+    pub unit: f64,
 }
 
 /// The formulas of `thing`, which is `of` in `doc`, their values shown in `m`.
@@ -54,7 +60,8 @@ pub fn of<T: Keeps + Clone + 'static>(
     Formulas {
         faults: doc.faults_of(of),
         help: help(&doc.job, T::SCOPE, m),
-        keeps: Rc::new(move |path| formula_setting(&snapshot, path).is_some()),
+        keeps: Rc::new(move |path| formula_setting(&snapshot, path)),
+        unit: doc.job.unit.millimetres(),
     }
 }
 

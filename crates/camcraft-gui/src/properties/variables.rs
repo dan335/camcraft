@@ -129,7 +129,15 @@ pub(super) fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure, selected: 
                     }
                     // Its number or formula, applied as typed, in all the
                     // room left between its name and the remove button.
-                    let mut buffer = text.clone();
+                    // While it is typed into, the field shows what was
+                    // typed, not what the job made of it: a number is kept
+                    // as the number it is and a formula without the spaces
+                    // round it, so "10." read back is "10", and the point
+                    // would be gone before the "25" after it.
+                    let formula_id = id.with("formula");
+                    let mut buffer = ui
+                        .data(|d| d.get_temp::<String>(formula_id))
+                        .unwrap_or_else(|| text.clone());
                     let color = match fault {
                         Some(_) => widgets::Level::Err.color(),
                         None if on => theme::egui_color(theme::accent()),
@@ -140,7 +148,7 @@ pub(super) fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure, selected: 
                         .add_sized(
                             egui::vec2(width, height),
                             egui::TextEdit::singleline(&mut buffer)
-                                .id(id.with("formula"))
+                                .id(formula_id)
                                 .font(egui::TextStyle::Monospace)
                                 .text_color(color)
                                 .desired_width(width),
@@ -150,7 +158,12 @@ pub(super) fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure, selected: 
                         actions.push(Action::Select(name.clone()));
                     }
                     if field.changed() {
-                        actions.push(Action::Set(name.clone(), buffer));
+                        actions.push(Action::Set(name.clone(), buffer.clone()));
+                    }
+                    if field.has_focus() {
+                        ui.data_mut(|d| d.insert_temp(formula_id, buffer));
+                    } else {
+                        ui.data_mut(|d| d.remove::<String>(formula_id));
                     }
                 });
             });

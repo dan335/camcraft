@@ -4,6 +4,23 @@ What changed in each release, newest first. Each release's page
 ([Releases](https://github.com/dan335/camcraft/releases)) has the downloads and
 the same notes at more length.
 
+## Unreleased
+
+- **Fixed: a decimal point typed into a variable was lost.** The Variables
+  panel applies a variable as it is typed and showed it read back from the
+  job, where a number is kept as the number it is: `10.` came back as `10`,
+  so `10.25` typed became 1025 and `0.25` became 25. A formula lost each
+  space typed at its end the same way, so `a + 1` became `a+1`. While it is
+  typed into, the field now shows what was typed. No program changes.
+- **Fixed: in a job in inches, a field's ƒx started its formula from the
+  millimetres.** A new formula starts as the number its setting holds, and
+  it was written as the job file keeps it, in millimetres, whatever the
+  job's unit: in a job in inches a stepover of 0.25 in started as `6.35`,
+  which the job reads as inches, so the setting became 6.35 in. A length or
+  a feed now starts as the number in the job's unit, `0.25`, and comes to
+  what the field held. A job in millimetres was not affected, and no
+  program changes.
+
 ## 0.20.0 — 2026-12-08
 
 A machine can number the job's tools as its tool changer keeps them, and a

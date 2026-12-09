@@ -20,6 +20,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::marker::PhantomData;
 use std::sync::{LazyLock, Mutex, PoisonError};
 
+use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::settings::{at, put};
 use eframe::egui;
 use serde::Serialize;
@@ -27,7 +28,7 @@ use serde::de::DeserializeOwned;
 use toml::{Table, Value};
 
 use crate::help::{Help, Topic};
-use crate::ui::formulas::{FormulaHelp, Formulas};
+use crate::ui::formulas::{FormulaHelp, Formulas, Keeping};
 use crate::ui::typed;
 use crate::ui::widgets::{self, ExpressionEdit};
 
@@ -174,29 +175,43 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
     /// things (a surface group's, a sheet's part's): its place, which names
     /// its formula, moves when one before it is taken out.
     fn keeps(&self, path: &str) -> bool {
-        let Some(e) = &self.expressions else {
-            return false;
-        };
+        self.quantity(path).is_some()
+    }
+
+    /// What the setting at `path` measures, where it may keep a formula here
+    /// ([`Defaults::keeps`]).
+    fn quantity(&self, path: &str) -> Option<Quantity> {
+        let e = self.expressions.as_ref()?;
         let mut keys = path.split('.').peekable();
         while let Some(k) = keys.next() {
             if k.parse::<usize>().is_ok() && keys.peek().is_some() {
-                return false;
+                return None;
             }
         }
-        !path.contains(',') && (e.keeps)(&format!("{}{path}", e.prefix))
+        if path.contains(',') {
+            return None;
+        }
+        (e.keeps)(&format!("{}{path}", e.prefix))
     }
 
     /// What a new formula for the setting at `path` starts as, the number it
-    /// holds, where the setting may keep one ([`Defaults::keeps`]). Empty
-    /// where it holds none yet.
+    /// holds, where the setting may keep one ([`Defaults::keeps`]): a length
+    /// or a feed in the job's unit, which a formula's bare number is read
+    /// in, so the formula comes to what the field held. Empty where it holds
+    /// none yet.
     fn expression_start(&self, path: &str) -> Option<String> {
-        if !self.keeps(path) {
-            return None;
-        }
+        let quantity = self.quantity(path)?;
+        let unit = match &self.expressions {
+            Some(e) if quantity.measured() => e.unit,
+            _ => 1.0,
+        };
         Some(
             match at(&self.now, path).or_else(|| at(&self.default, path)) {
-                Some(Value::Float(v)) => v.to_string(),
-                Some(Value::Integer(v)) => v.to_string(),
+                Some(Value::Float(v)) => bare(*v, unit),
+                Some(Value::Integer(v)) if unit.to_bits() == 1.0_f64.to_bits() => v.to_string(),
+                // A length kept as a whole number of millimetres.
+                #[allow(clippy::cast_precision_loss)]
+                Some(Value::Integer(v)) => bare(*v as f64, unit),
                 _ => String::new(),
             },
         )
@@ -884,6 +899,20 @@ fn part_name(path: &str) -> String {
     }
 }
 
+/// `value`, kept in millimetres, as a formula's bare number in a job whose
+/// unit is `unit` millimetres. In inches it is written to twelve figures:
+/// 6.35 mm is 0.25, not the 0.24999999999999997 the division leaves.
+fn bare(value: f64, unit: f64) -> String {
+    if unit.to_bits() == 1.0_f64.to_bits() {
+        return value.to_string();
+    }
+    let shown = value / unit;
+    format!("{shown:.11e}")
+        .parse::<f64>()
+        .unwrap_or(shown)
+        .to_string()
+}
+
 /// A form's thing's formulas ([`Defaults::formulas`]), each by its setting's
 /// place in the form's thing.
 struct Expressions {
@@ -895,8 +924,11 @@ struct Expressions {
     edits: Vec<(String, ExpressionEdit)>,
     /// What they may read, for their hover.
     help: FormulaHelp,
-    /// Whether the setting at a place in the whole thing may keep one.
-    keeps: std::rc::Rc<dyn Fn(&str) -> bool>,
+    /// What the setting at a place in the whole thing measures, where it
+    /// may keep one.
+    keeps: Keeping,
+    /// Millimetres in the job's unit.
+    unit: f64,
     /// Where the form's thing is in the thing whose formulas they are.
     prefix: String,
     /// Whether they are kept under the form's thing's own `expressions`.
@@ -916,6 +948,7 @@ impl Expressions {
             edits: Vec::new(),
             help: f.help,
             keeps: f.keeps,
+            unit: f.unit,
             prefix,
             inside,
         }
@@ -959,9 +992,8 @@ mod tests {
                 names: Vec::new(),
                 unit: "millimetres".into(),
             },
-            keeps: std::rc::Rc::new(|p| {
-                camcraft_core::job::formula_setting(&adaptive(), p).is_some()
-            }),
+            keeps: std::rc::Rc::new(|p| camcraft_core::job::formula_setting(&adaptive(), p)),
+            unit: 1.0,
         }
     }
 
@@ -997,6 +1029,26 @@ mod tests {
         assert_eq!(
             Defaults::of(&op, &def).expression_start("passes.stepover"),
             None
+        );
+        // In a job in inches a formula's bare number is inches, so a length
+        // or a feed starts as its inches and comes to what the field held;
+        // an angle is degrees in any job.
+        op.passes.stepover = 6.35;
+        op.passes.feed = 2540.0;
+        op.linking.ramp_angle = 2.5;
+        let inches = Formulas {
+            unit: 25.4,
+            ..formulas()
+        };
+        let d = Defaults::of(&op, &def).formulas(inches);
+        assert_eq!(
+            d.expression_start("passes.stepover").as_deref(),
+            Some("0.25")
+        );
+        assert_eq!(d.expression_start("passes.feed").as_deref(), Some("100"));
+        assert_eq!(
+            d.expression_start("linking.ramp_angle").as_deref(),
+            Some("2.5")
         );
 
         let stepover = |op: &Operation| {

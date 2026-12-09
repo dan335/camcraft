@@ -406,3 +406,39 @@ fn the_variables_panel_edits_them_in_place() {
         Selection::Variable("variable_1".into())
     );
 }
+
+/// A variable's number and formula typed a key at a time are what was typed:
+/// the point of "10.25" is not lost when "10." is read back from the job as
+/// the number 10, which made it 1025, nor a formula's spaces when it is kept
+/// without the one at its end.
+#[test]
+fn a_variable_typed_a_key_at_a_time_is_what_was_typed() {
+    let (mut doc, _) = owners_job(LengthUnit::Inch);
+    // First by name, so theirs are the first two rows: a name's field and a
+    // formula's each.
+    for name in ["a", "b"] {
+        doc.job
+            .variables
+            .insert(name.into(), Variable::Formula(String::new()));
+    }
+    doc.selection = Selection::Variables;
+    let mut h = panel(doc, Measure::Imperial);
+    for (k, text) in [(1, "10.25"), (3, "a + 1")] {
+        h.get_all_by_role(egui::accesskit::Role::TextInput)
+            .nth(k)
+            .unwrap()
+            .click();
+        h.run();
+        for c in text.chars() {
+            h.get_all_by_role(egui::accesskit::Role::TextInput)
+                .nth(k)
+                .unwrap()
+                .type_text(&c.to_string());
+            h.run();
+        }
+    }
+    h.run();
+    let variables = &h.state().job.variables;
+    assert_eq!(variables["a"], Variable::Number(10.25));
+    assert_eq!(variables["b"], Variable::Formula("a + 1".into()));
+}
