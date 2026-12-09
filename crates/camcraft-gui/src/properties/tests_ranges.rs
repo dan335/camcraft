@@ -267,7 +267,7 @@ fn every_fields_range_is_the_checks() {
 
 /// A segment of a holder or a nose that tapers, so its file gives both its
 /// diameters.
-fn taper() -> HolderSegment {
+pub(super) fn taper() -> HolderSegment {
     HolderSegment {
         upper_diameter: 32.0,
         ..HolderSegment::cylinder(20.0, 15.0)
@@ -276,7 +276,7 @@ fn taper() -> HolderSegment {
 
 /// A tool of `kind` with every length, a tapering holder and a preset
 /// given.
-fn full_tool(kind: ToolKind) -> ToolSpec {
+pub(super) fn full_tool(kind: ToolKind) -> ToolSpec {
     let holder = camcraft_session::builtin_holders()
         .into_iter()
         .next()

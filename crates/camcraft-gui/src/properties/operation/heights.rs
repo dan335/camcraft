@@ -15,10 +15,11 @@ use glam::DVec2;
 use super::OperationTab;
 use crate::document::{Document, Selection};
 use crate::help::topics::heights as ht;
+use crate::ui::field::choice;
 use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
-use crate::ui::widgets::{self, error, form, hint};
+use crate::ui::widgets::{error, form, hint};
 use crate::view::viewport::{Plane, PlaneKind};
 use crate::worker::DocId;
 
@@ -377,7 +378,7 @@ pub(in crate::properties) fn height_field(
                 .setting(offset),
         );
         ui.label("from");
-        widgets::select(ui, id, &mut h.reference, &from, |r| match r {
+        choice::select(ui, id, &mut h.reference, &from, |r| match r {
             HeightRef::StockTop => "stock top",
             HeightRef::StockBottom => "stock bottom",
             HeightRef::ModelTop => "model top",
@@ -404,7 +405,7 @@ fn optional_height(
         offset: 0.0,
     };
     ui.horizontal(|ui| {
-        widgets::optional(ui, h, start, absent, |ui, h| {
+        choice::optional(ui, h, start, absent, |ui, h| {
             height_field(ui, m, ids, h, picks);
         });
     });

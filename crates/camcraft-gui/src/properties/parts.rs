@@ -15,9 +15,11 @@ use crate::help::topics::model as topics;
 use crate::help::{Help, Topic};
 use crate::picking::slots::Slot;
 use crate::ui::field;
+use crate::ui::field::choice;
 use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
+use crate::ui::typed;
 use crate::ui::widgets::{self, Icon, Size, Variant, error, form, hint, list_row_background};
 
 /// A list of names included from a larger one: a card with each included name
@@ -296,14 +298,11 @@ pub(super) fn model(
             ui.end_row();
             if is_stl(&def.path) {
                 widgets::row(ui, &topics::UNITS, |ui| {
-                    widgets::segmented(
-                        ui,
-                        &mut def.units,
-                        &[
-                            (Some(LengthUnit::Mm), "mm"),
-                            (Some(LengthUnit::Inch), "inch"),
-                        ],
-                    );
+                    let units = [
+                        (Some(LengthUnit::Mm), "mm"),
+                        (Some(LengthUnit::Inch), "inch"),
+                    ];
+                    typed::named("units", || choice::segmented(ui, &mut def.units, &units));
                 });
             }
         });
@@ -443,8 +442,7 @@ fn transform(
                     scale(v, axis, &format!("scale.{k}"), ui);
                 }
             }
-            if ui
-                .checkbox(&mut uniform, "uniform")
+            if choice::toggle(ui, &mut uniform, "uniform")
                 .help(&topics::UNIFORM)
                 .changed()
                 && uniform

@@ -26,6 +26,7 @@ use crate::document::{Document, SheetNow};
 use crate::help::Help;
 use crate::help::topics::stock as topics;
 use crate::ui::field;
+use crate::ui::field::choice;
 use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
@@ -809,29 +810,28 @@ fn sheet_fields(ui: &mut egui::Ui, d: &mut Form<StockSpec>, m: Measure, a: &mut 
             });
         }
         d.row(ui, &topics::FROM, "from", |ui| {
-            egui::ComboBox::from_id_salt("sheet-from")
-                .selected_text(corner_text(a.from))
-                .show_ui(ui, |ui| {
-                    for c in [
-                        Corner::FrontLeft,
-                        Corner::FrontRight,
-                        Corner::BackLeft,
-                        Corner::BackRight,
-                    ] {
-                        ui.selectable_value(&mut a.from, c, corner_text(c));
-                    }
-                })
-                .response
+            choice::select(
+                ui,
+                "sheet-from",
+                &mut a.from,
+                &[
+                    Corner::FrontLeft,
+                    Corner::FrontRight,
+                    Corner::BackLeft,
+                    Corner::BackRight,
+                ],
+                |c| corner_text(*c),
+            )
         });
         d.row(ui, &topics::ALONG, "along", |ui| {
-            widgets::segmented(
+            choice::segmented(
                 ui,
                 &mut a.along,
                 &[(Direction::X, "X"), (Direction::Y, "Y")],
             )
         });
         d.row(ui, &topics::SEAT, "seat", |ui| {
-            widgets::segmented(
+            choice::segmented(
                 ui,
                 &mut a.seat,
                 &[(Seat::Bottom, "bottom"), (Seat::Top, "top")],
@@ -911,22 +911,19 @@ fn turns_choice(
         (Some(Rotation::Step(step)), "By any whole number of a step"),
     ]);
     let kind = |r: &Option<Rotation>| r.as_ref().map(std::mem::discriminant);
-    egui::ComboBox::from_id_salt(id)
-        .selected_text(text(r))
-        .show_ui(ui, |ui| {
-            for (choice, why) in choices {
-                let on = kind(r) == kind(&choice);
-                if ui
-                    .selectable_label(on, text(&choice))
-                    .on_hover_text(why)
-                    .clicked()
-                    && !on
-                {
-                    *r = choice;
-                }
+    let mut chosen = None;
+    let shown = text(r);
+    let response = choice::Select::new(id, shown).show(ui, |list| {
+        for (choice, why) in choices {
+            if list.option_said(kind(r) == kind(&choice), text(&choice), why) {
+                chosen = Some(choice);
             }
-        })
-        .response
+        }
+    });
+    if let Some(c) = chosen {
+        *r = c;
+    }
+    response
 }
 
 /// What one part's row of the parts card shows of it besides its settings.
@@ -1057,7 +1054,10 @@ fn part_row(
                 });
             });
             d.reset(ui, &format!("parts.{k}.copies"));
-            turns_choice(ui, ("part-grain", k), &mut p.rotation, Some(sheet)).help(&topics::GRAIN);
+            d.field(ui, &format!("parts.{k}.rotation"), |ui| {
+                turns_choice(ui, ("part-grain", k), &mut p.rotation, Some(sheet))
+                    .help(&topics::GRAIN)
+            });
             d.reset(ui, &format!("parts.{k}.rotation"));
             if let Some(Rotation::Step(step)) = &mut p.rotation {
                 d.field(ui, &format!("parts.{k}.rotation.step"), |ui| {

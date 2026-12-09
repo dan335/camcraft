@@ -13,6 +13,7 @@ use super::geometry::{Swatch, each_alone, legend, pick_list, select_button};
 use crate::help::topics::geometry as geo;
 use crate::picking::slots::{PickList, Slot};
 use crate::properties::{PropAction, ViewPicks};
+use crate::ui::field::choice;
 use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
@@ -168,7 +169,7 @@ fn group_form(
 
 /// Machine or avoid, side by side.
 fn action_choice(ui: &mut egui::Ui, action: &mut SurfaceAction) -> egui::Response {
-    widgets::segmented(
+    choice::segmented(
         ui,
         action,
         &[

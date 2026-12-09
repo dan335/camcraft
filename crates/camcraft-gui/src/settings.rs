@@ -11,9 +11,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::help::topics::app;
 use crate::ui::field;
+use crate::ui::field::choice;
 use crate::ui::form::Form;
 use crate::ui::measure::Measure;
-use crate::ui::theme;
 use crate::ui::themes::{self, Choice};
 use crate::ui::widgets;
 
@@ -108,12 +108,8 @@ impl Settings {
                     ui.label(widgets::section_label("Input"));
                     ui.end_row();
                     d.row(ui, &app::UNITS, "measure", |ui| {
-                        // Side by side, further apart than a button is from
-                        // its own label, so each label reads with its button.
-                        ui.spacing_mut().item_spacing.x = theme::SPACE_4;
-                        for m in Measure::ALL {
-                            ui.radio_value(&mut self.measure, m, m.name());
-                        }
+                        let units = Measure::ALL.map(|m| (m, m.name()));
+                        choice::segmented(ui, &mut self.measure, &units);
                     });
                     // What it is about, under its choices.
                     ui.label("");
@@ -133,13 +129,13 @@ impl Settings {
                         );
                     });
                     d.row(ui, &app::DRAG, "drag", |ui| {
-                        ui.checkbox(&mut self.drag, "drag a number to change it");
+                        choice::toggle(ui, &mut self.drag, "drag a number to change it");
                     });
                     widgets::form_break(ui);
                     ui.label(widgets::section_label("App"));
                     ui.end_row();
                     d.row(ui, &app::GENERATE, "generate", |ui| {
-                        ui.checkbox(&mut self.generate, "as soon as editing settles");
+                        choice::toggle(ui, &mut self.generate, "as soon as editing settles");
                     });
                     widgets::form_break(ui);
                     d.row(ui, &app::THEME, "theme", |ui| self.theme_choice(ui));
@@ -171,10 +167,20 @@ impl Settings {
     /// The Theme setting: the desktop's, the design system's, Omarchy's, and
     /// each palette in the themes folder, with a way to that folder beside it.
     fn theme_choice(&mut self, ui: &mut egui::Ui) {
-        egui::ComboBox::from_id_salt("theme")
-            .selected_text(self.theme.title())
-            .height(480.0)
-            .show_ui(ui, |ui| themes::pick(ui, &mut self.theme));
+        let theme = &mut self.theme;
+        choice::Select::new("theme", theme.title()).show(ui, |list| {
+            for (heading, choices) in themes::offered() {
+                if !heading.is_empty() {
+                    list.heading(heading);
+                }
+                for c in choices {
+                    let title = c.title();
+                    if list.option(*theme == c, title) {
+                        *theme = c;
+                    }
+                }
+            }
+        });
         if ui
             .button("Themes folder")
             .on_hover_text(themes::folder().map_or_else(String::new, |f| {

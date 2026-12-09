@@ -12,9 +12,11 @@ use crate::help::Help;
 use crate::help::topics::setup as topics;
 use crate::picking::describe::describe_box_point;
 use crate::picking::slots::Slot;
+use crate::ui::field::choice;
 use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
+use crate::ui::typed;
 use crate::ui::widgets::{self, Icon, Size, Variant, error, form, hint};
 
 /// What the work zero is measured from.
@@ -94,13 +96,13 @@ pub(super) fn show(
                         d.reset(ui, "origin.x,origin.y");
                         ui.add_space(theme::SPACE_4);
                         ui.vertical(|ui| {
-                            for (a, label) in [
+                            let heights = [
                                 (Along::Max, "Top"),
                                 (Along::Center, "Middle"),
                                 (Along::Min, "Bottom"),
-                            ] {
-                                ui.radio_value(z, a, label).help(&topics::WORK_ZERO_HEIGHT);
-                            }
+                            ];
+                            typed::named("origin.z", || choice::segmented(ui, z, &heights))
+                                .help(&topics::WORK_ZERO_HEIGHT);
                             d.reset(ui, "origin.z");
                         });
                     });
@@ -133,11 +135,11 @@ fn on_row(ui: &mut egui::Ui, d: &mut Form<Setup>, origin: &mut Origin) {
         let label = widgets::hint_text(topics::WORK_ZERO_ON.title);
         ui.label(d.tint(label, "origin.kind,origin.of"))
             .help(&topics::WORK_ZERO_ON);
-        egui::ComboBox::from_id_salt("origin-on")
-            .selected_text(on.name())
-            .show_ui(ui, |ui| {
+        let select = choice::Select::new("origin-on", on.name());
+        typed::named("origin.kind,origin.of", || {
+            select.show(ui, |list| {
                 for choice in [On::Stock, On::ModelBox, On::ModelZero] {
-                    if ui.selectable_label(on == choice, choice.name()).clicked() && on != choice {
+                    if list.option(on == choice, choice.name()) {
                         *origin = match choice {
                             On::ModelZero => Origin::ModelOrigin { offset },
                             _ => {
@@ -163,8 +165,8 @@ fn on_row(ui: &mut egui::Ui, d: &mut Form<Setup>, origin: &mut Origin) {
                     }
                 }
             })
-            .response
-            .help(&topics::WORK_ZERO_ON);
+        })
+        .help(&topics::WORK_ZERO_ON);
         d.reset(ui, "origin.kind,origin.of");
     });
 }

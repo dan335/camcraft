@@ -15,6 +15,7 @@ use eframe::egui;
 
 use crate::tools::drawing::{kind_name, paint_tool};
 use crate::tools::table::{column_header, dim, name_cell, number, number_cell, tool_table};
+use crate::ui::field::choice;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Size, Variant, hint_text};
@@ -352,7 +353,7 @@ impl ToolPicker {
             .collect();
         ui.scope(|ui| {
             ui.spacing_mut().combo_width = 220.0;
-            widgets::select(ui, "picker-preset", &mut self.preset, &choices, |p| {
+            choice::select(ui, "picker-preset", &mut self.preset, &choices, |p| {
                 p.as_deref().unwrap_or(none).to_string()
             });
         });

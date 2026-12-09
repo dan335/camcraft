@@ -14,6 +14,7 @@ use super::{PropAction, ViewPicks, cannot_generate, fixtures, header, work_zero}
 use crate::document::{Document, Selection};
 use crate::help::topics::setup as topics;
 use crate::picking::slots::Slot;
+use crate::ui::field::choice;
 use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
@@ -273,25 +274,31 @@ fn starts_from(ui: &mut egui::Ui, value: &mut Option<String>, offered: &[String]
     const FRESH: &str = "A fresh block";
     let left = |name: &str| format!("What '{name}' left");
     let shown = value.as_deref().map_or_else(|| FRESH.to_string(), left);
-    egui::ComboBox::from_id_salt("starts-from")
-        .selected_text(shown)
-        .show_ui(ui, |ui| {
-            ui.selectable_value(value, None, FRESH);
-            for name in offered {
-                ui.selectable_value(value, Some(name.clone()), left(name));
+    let mut options = vec![None];
+    options.extend(offered.iter().cloned().map(Some));
+    let name = |v: &Option<String>| v.as_deref().map_or_else(|| FRESH.to_string(), left);
+    let mut chosen = value.clone();
+    choice::Select::new("starts-from", shown).show(ui, |list| {
+        for o in &options {
+            if list.option(*value == *o, name(o)) {
+                chosen = o.clone();
             }
-        });
+        }
+    });
+    *value = chosen;
 }
 
 fn axis_combo(ui: &mut egui::Ui, id: &str, value: &mut Axis, square_to: Option<Axis>) {
-    egui::ComboBox::from_id_salt(id)
-        .selected_text(value.label())
-        .show_ui(ui, |ui| {
-            for a in Axis::ALL {
-                let ok = square_to.is_none_or(|z| Orientation { z, x: a }.check().is_ok());
-                ui.add_enabled_ui(ok, |ui| {
-                    ui.selectable_value(value, a, a.label());
-                });
-            }
-        });
+    let mut chosen = *value;
+    choice::Select::new(id, value.label()).show(ui, |list| {
+        for a in Axis::ALL {
+            let ok = square_to.is_none_or(|z| Orientation { z, x: a }.check().is_ok());
+            list.enabled(ok, |list| {
+                if list.option(chosen == a, a.label()) {
+                    chosen = a;
+                }
+            });
+        }
+    });
+    *value = chosen;
 }

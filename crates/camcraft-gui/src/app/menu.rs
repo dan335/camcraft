@@ -8,6 +8,7 @@ use super::{App, log_color};
 use crate::browser;
 use crate::document::{Selection, Status};
 use crate::file_dialog::FileRequest;
+use crate::ui::field::choice;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, Size, Variant};
 
@@ -134,28 +135,34 @@ impl App {
 
     /// Which windows show, and the theme.
     fn view_menu(&mut self, ui: &mut egui::Ui) {
-        if ui.checkbox(&mut self.tools.open, "Tool library").clicked() {
+        if choice::toggle(ui, &mut self.tools.open, "Tool library").clicked() {
             ui.close();
         }
-        if ui
-            .checkbox(&mut self.machines.open, "Machine library")
-            .clicked()
-        {
+        if choice::toggle(ui, &mut self.machines.open, "Machine library").clicked() {
             ui.close();
         }
-        if ui.checkbox(&mut self.checks_open, "Checks").clicked() {
+        if choice::toggle(ui, &mut self.checks_open, "Checks").clicked() {
             ui.close();
         }
-        if ui.checkbox(&mut self.log_open, "Log").clicked() {
+        if choice::toggle(ui, &mut self.log_open, "Log").clicked() {
             ui.close();
         }
-        if ui.checkbox(&mut self.settings_open, "Settings").clicked() {
+        if choice::toggle(ui, &mut self.settings_open, "Settings").clicked() {
             ui.close();
         }
         ui.separator();
         ui.menu_button("Theme", |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
-                crate::ui::themes::pick(ui, &mut self.settings.theme);
+                for (heading, choices) in crate::ui::themes::offered() {
+                    if !heading.is_empty() {
+                        ui.separator();
+                        ui.label(widgets::hint_text(heading));
+                    }
+                    for c in choices {
+                        let title = c.title();
+                        ui.selectable_value(&mut self.settings.theme, c, title);
+                    }
+                }
             });
         });
     }

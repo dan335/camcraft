@@ -10,6 +10,7 @@ use crate::analyze::summary::Summary;
 use crate::document::SetupState;
 use crate::help::Help;
 use crate::help::topics::app;
+use crate::ui::field::choice;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Size, Variant};
@@ -93,7 +94,7 @@ pub(super) fn comparing(
                 }
                 if state.view.picked.ops(count).len() == 2 {
                     let mut side = state.view.picked.side_by_side;
-                    widgets::segmented(
+                    choice::segmented(
                         ui,
                         &mut side,
                         &[(false, "added up"), (true, "side by side")],

@@ -39,9 +39,11 @@ use crate::help::Help as _;
 use crate::help::topics::output as topics;
 use crate::machines::choice::{MachineChoice, machine_select};
 use crate::ui::field;
+use crate::ui::field::choice;
 use crate::ui::file_manager;
 use crate::ui::form::Form;
 use crate::ui::theme;
+use crate::ui::typed;
 use crate::ui::widgets::{self, Size, Variant, form, hint};
 
 /// How many of the files an NC program writes are named, the rest counted.
@@ -208,7 +210,7 @@ pub(super) fn show(
                 });
                 ui.end_row();
                 d.row(ui, &topics::FILES, "files", |ui| {
-                    widgets::select(
+                    choice::select(
                         ui,
                         "files",
                         &mut o.files,
@@ -218,7 +220,7 @@ pub(super) fn show(
                 });
                 file_rows(ui, &written);
                 d.row(ui, &topics::AUTO, "auto", |ui| {
-                    ui.checkbox(&mut o.auto, "When generated and passed");
+                    choice::toggle(ui, &mut o.auto, "When generated and passed");
                 });
             });
         },
@@ -240,8 +242,7 @@ pub(super) fn show(
                 }
                 let k = o.setups.iter().position(|s| s.name == *setup);
                 let mut on = k.is_some();
-                if ui
-                    .checkbox(&mut on, setup.as_str())
+                if typed::named("setup", || choice::toggle(ui, &mut on, setup.as_str()))
                     .help(&topics::SETUP)
                     .changed()
                 {
@@ -379,7 +380,7 @@ fn setup_block(
     widgets::sub_form(ui, ("output-setup", program, setup), |ui| {
         d.row(ui, &topics::WCS, &format!("setup.{k}.wcs"), |ui| {
             let offsets: Vec<_> = (54..=59).collect();
-            widgets::select(ui, ("wcs", program, setup), &mut entry.wcs, &offsets, |w| {
+            choice::select(ui, ("wcs", program, setup), &mut entry.wcs, &offsets, |w| {
                 format!("G{w}")
             });
         });
@@ -482,8 +483,7 @@ fn in_lines<'a>(ui: &egui::Ui, operations: &'a [String], room: f32) -> Vec<Vec<&
 /// Whether it was ticked now.
 fn all_box(ui: &mut egui::Ui, operations: &[String], entry: &mut OutputSetup) -> bool {
     let mut all = entry.operations.is_none();
-    if ui
-        .checkbox(&mut all, "All")
+    if choice::toggle(ui, &mut all, "All")
         .on_hover_text("every operation, those added later too")
         .changed()
     {
@@ -504,8 +504,7 @@ fn operation_box(
     entry: &mut OutputSetup,
 ) {
     let mut on = entry.takes(op);
-    if ui
-        .checkbox(&mut on, op)
+    if choice::toggle(ui, &mut on, op)
         .on_hover_text(format!("operation '{op}' of '{setup}'"))
         .changed()
     {

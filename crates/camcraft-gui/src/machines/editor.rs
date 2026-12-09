@@ -17,6 +17,7 @@ use crate::help::topics::machine as topics;
 use crate::tools::drawing::paint_tool;
 use crate::tools::editor::segments;
 use crate::ui::field;
+use crate::ui::field::choice;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, Size, Tab, Variant, form, hint};
@@ -87,7 +88,7 @@ fn general(ui: &mut egui::Ui, machine: &mut Machine) -> bool {
                 .map(str::to_string)
                 .collect();
             let file = !camcraft_session::is_builtin_post(&machine.post);
-            widgets::select(ui, "post", &mut machine.post, &builtin, String::clone);
+            choice::select(ui, "post", &mut machine.post, &builtin, String::clone);
             if widgets::button(ui, Variant::Secondary, Size::Sm, None, "File…")
                 .on_hover_text("a machine profile of your own")
                 .clicked()
@@ -106,7 +107,8 @@ fn general(ui: &mut egui::Ui, machine: &mut Machine) -> bool {
             );
         });
         widgets::row(ui, &topics::HOLDERS, |ui| {
-            ui.checkbox(
+            choice::toggle(
+                ui,
                 &mut machine.holders,
                 "its tools sit in holders of their own, as on a tool changer",
             );
@@ -159,14 +161,14 @@ fn spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)])
         });
         widgets::row(ui, &topics::SLOWEST, |ui| {
             let field = rpm("min_rpm", limits::LEAST_RPM, (None, fastest));
-            widgets::optional(ui, &mut machine.min_rpm, 0, "not said", field);
+            choice::optional(ui, &mut machine.min_rpm, 0, "not said", field);
         });
         widgets::row(ui, &topics::FASTEST, |ui| {
             let field = rpm("max_rpm", limits::MOST_RPM, (below_fastest, None));
-            widgets::optional(ui, &mut machine.max_rpm, 24_000, "not said", field);
+            choice::optional(ui, &mut machine.max_rpm, 24_000, "not said", field);
         });
         widgets::row(ui, &topics::POWER, |ui| {
-            widgets::optional(ui, &mut machine.power, 2.2, "not said", |ui, kw| {
+            choice::optional(ui, &mut machine.power, 2.2, "not said", |ui, kw| {
                 ui.add(
                     field::number(kw)
                         .of(Quantity::Power)
@@ -182,7 +184,7 @@ fn spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)])
         let rated_start = machine.max_rpm.unwrap_or(24_000);
         widgets::row(ui, &topics::RATED, |ui| {
             let field = rpm("rated_rpm", limits::RATED_RPM, (None, fastest));
-            widgets::optional(
+            choice::optional(
                 ui,
                 &mut machine.rated_rpm,
                 rated_start,
@@ -191,14 +193,14 @@ fn spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)])
             );
         });
         widgets::row(ui, &topics::REVERSES, |ui| {
-            widgets::segmented(
+            choice::segmented(
                 ui,
                 &mut machine.reverses,
                 &[(None, "Not said"), (Some(true), "Yes"), (Some(false), "No")],
             );
         });
         widgets::row(ui, &topics::COOLANT, |ui| {
-            widgets::optional(
+            choice::optional(
                 ui,
                 &mut machine.coolant,
                 Vec::new(),
@@ -206,7 +208,7 @@ fn spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)])
                 |ui, had| {
                     for (kind, name) in [(Coolant::Flood, "Flood"), (Coolant::Mist, "Mist")] {
                         let mut has = had.contains(&kind);
-                        if ui.checkbox(&mut has, name).changed() {
+                        if choice::toggle(ui, &mut has, name).changed() {
                             had.retain(|c| *c != kind);
                             if has {
                                 had.push(kind);
@@ -217,7 +219,8 @@ fn spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)])
             );
         });
         widgets::row(ui, &topics::CONVENTIONAL, |ui| {
-            ui.checkbox(
+            choice::toggle(
+                ui,
                 &mut machine.rough_conventional,
                 "its screws have play: rough conventional",
             );
@@ -306,7 +309,7 @@ fn fastest_feed(ui: &mut egui::Ui, machine: &mut Machine, m: Measure) {
     };
     form(ui, "machine-fastest-feed", |ui| {
         widgets::row(ui, &topics::FASTEST_FEED, |ui| {
-            widgets::optional(
+            choice::optional(
                 ui,
                 &mut machine.fastest_feed,
                 slower.unwrap_or(5000.0),

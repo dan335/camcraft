@@ -14,9 +14,11 @@ use crate::help::Help;
 use crate::help::topics::geometry as geo;
 use crate::picking::slots::{Kind, PickList, Slot};
 use crate::properties::{PropAction, ViewPicks};
+use crate::ui::field::choice;
 use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
+use crate::ui::typed;
 use crate::ui::widgets::{self, Icon, Size, Variant, error, form, hint, list_row_background};
 
 /// Operation `index` of `setup`, `op`, as far as what it cuts goes, with a tool
@@ -297,7 +299,7 @@ fn outline_form(ui: &mut egui::Ui, d: &mut Form<Operation>, op: &mut Operation) 
             if pocket { &geo::POCKET } else { &geo::CONTOUR },
             "outline",
             |ui| {
-                widgets::select(
+                choice::select(
                     ui,
                     "outline",
                     &mut op.outline,
@@ -311,7 +313,7 @@ fn outline_form(ui: &mut egui::Ui, d: &mut Form<Operation>, op: &mut Operation) 
         );
         if let StrategySpec::Profile { side, .. } = &mut op.strategy {
             d.row(ui, &geo::SIDE, "side", |ui| {
-                widgets::select(
+                choice::select(
                     ui,
                     "side",
                     side,
@@ -406,8 +408,10 @@ fn rest_form(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, op: &mut Op
         return false;
     };
     ui.horizontal(|ui| {
-        ui.checkbox(rest_machining, "Rest machining: only what was left")
-            .help(&geo::REST_MACHINING);
+        typed::named("rest_machining", || {
+            choice::toggle(ui, rest_machining, "Rest machining: only what was left")
+        })
+        .help(&geo::REST_MACHINING);
         d.reset(ui, "rest_machining");
     });
     if *rest_machining {
@@ -448,7 +452,7 @@ fn boundary_form(
     };
     form(ui, "geometry", |ui| {
         d.row(ui, &geo::BOUNDARY, "boundary.kind", |ui| {
-            widgets::select(ui, "boundary", &mut g.kind, kinds, |b| match b {
+            choice::select(ui, "boundary", &mut g.kind, kinds, |b| match b {
                 Boundary::Stock => "the stock",
                 Boundary::BoundingBox => "the part's bounding box",
                 Boundary::Silhouette => "the part's silhouette",
@@ -457,7 +461,7 @@ fn boundary_form(
         });
         if g.kind != Boundary::Stock {
             d.row(ui, &geo::CONTAINMENT, "boundary.containment", |ui| {
-                widgets::select(
+                choice::select(
                     ui,
                     "containment",
                     &mut g.containment,

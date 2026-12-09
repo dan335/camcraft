@@ -30,6 +30,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 
 use crate::app::App;
+use crate::ui::field::choice;
 
 fn output_dir() -> PathBuf {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/ui-snapshots");
@@ -3744,7 +3745,7 @@ fn field_states() {
                     row(ui, "hovered", false, hover, &mut f.at);
                     row(ui, "typed into", false, typed_into, &mut f.at);
                     widgets::setting_row(ui, "keyboard", &STEPOVER, false, |ui| {
-                        ui.checkbox(&mut f.boxed, "a box");
+                        choice::toggle(ui, &mut f.boxed, "a box");
                     });
                     row(ui, "partly selected", false, partly, &mut f.at);
                     row(ui, "differs", true, differs, &mut f.at);
@@ -3773,7 +3774,7 @@ fn field_states() {
                         ui.add(field::number(out).range(0.0..=100.0).unit("%"));
                     });
                     widgets::setting_row(ui, "not given", &STEPOVER, false, |ui| {
-                        widgets::optional(ui, &mut f.absent, 1.0, "not given", |ui, v| {
+                        choice::optional(ui, &mut f.absent, 1.0, "not given", |ui, v| {
                             ui.add(
                                 m.field(v, camcraft_core::job::quantity::Quantity::Length)
                                     .at_least(0.0)

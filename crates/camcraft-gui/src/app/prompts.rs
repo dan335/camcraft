@@ -11,6 +11,7 @@ use eframe::egui;
 use super::App;
 use crate::document::Document;
 use crate::file_dialog::FileRequest;
+use crate::ui::field::choice;
 use crate::ui::widgets::{self, Size, Variant};
 use crate::worker::DocId;
 
@@ -291,7 +292,11 @@ impl App {
                             }
                         });
                     let mut ticked = anyway.get();
-                    ui.checkbox(&mut ticked, "I know why, and want these programs anyway");
+                    choice::toggle(
+                        ui,
+                        &mut ticked,
+                        "I know why, and want these programs anyway",
+                    );
                     anyway.set(ticked);
                 }
             },

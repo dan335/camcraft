@@ -61,6 +61,7 @@
 //!
 //! [`look`] draws each state from the palette alone.
 
+pub mod choice;
 pub mod formula;
 pub mod look;
 pub mod pending;
@@ -1289,6 +1290,7 @@ impl egui::Widget for Number<'_> {
         self.making(ui, id, &fx);
         let value = (self.get_set)(None);
         response.widget_info(|| egui::WidgetInfo::drag_value(enabled, value));
+        typed::note_input(typed::Input::Number, response.id);
         // Its value as text, at rest and typed into alike, so a reader of
         // the screen hears the same field as it goes from one to the other.
         let spoken = if focused {

@@ -9,6 +9,7 @@ use eframe::egui;
 use super::{COPY_OUT, ToolDrag, ToolManager, breadcrumb, copy_out_hint};
 use crate::tools::drawing::kind_name;
 use crate::tools::table::{column_header, dim, name_cell, number, number_cell, tool_table};
+use crate::ui::field::choice;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, Size, Variant};
 
@@ -35,7 +36,7 @@ impl ToolManager {
         ui.horizontal(|ui| {
             breadcrumb(ui, &self.folder);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.checkbox(&mut self.include_subfolders, "Include subfolders");
+                choice::toggle(ui, &mut self.include_subfolders, "Include subfolders");
             });
         });
         self.selection_bar(ui, &all_folders);

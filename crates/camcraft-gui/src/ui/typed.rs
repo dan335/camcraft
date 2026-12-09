@@ -99,6 +99,18 @@ pub fn row<R>(opens: Opens, add: impl FnOnce() -> R) -> (R, Drawn) {
     )
 }
 
+/// What `add` draws edits `setting`: a choice or a name drawn outside a
+/// form's rows, which keeps no formula, so nothing of its row is kept.
+pub fn named<R>(setting: &str, add: impl FnOnce() -> R) -> R {
+    let opens = Opens {
+        key: Some(egui::Id::new(("setting", setting))),
+        lines: false,
+        setting: Some(setting.to_string()),
+        form: None,
+    };
+    row(opens, add).0
+}
+
 /// Whether a row is being drawn.
 pub fn is_open() -> bool {
     ROW.with(|r| r.borrow().open)
@@ -273,6 +285,48 @@ pub struct Field {
     pub whole: bool,
     /// It is worked out from another setting.
     pub derived: bool,
+}
+
+/// The kinds of input there are, each one of `ui::field`'s: what a test
+/// holds every control that takes a value to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Input {
+    /// [`crate::ui::field::Number`].
+    Number,
+    /// [`crate::ui::field::text`].
+    Text,
+    /// [`crate::ui::field::choice::Select`].
+    Select,
+    /// One of a [`crate::ui::field::choice::segmented`]'s choices.
+    Segmented,
+    /// [`crate::ui::field::choice::toggle`].
+    Toggle,
+    /// What gives or takes away a value that may be left out
+    /// ([`crate::ui::field::choice::optional`]).
+    LeftOut,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Every input drawn, by kind, the id it answers to and the setting of
+    /// the row it is in: a test's record that every control taking a value
+    /// is one of `ui::field`'s, and in a job's panels names its setting.
+    pub static INPUTS: RefCell<Vec<(Input, egui::Id, Option<String>)>> =
+        const { RefCell::new(Vec::new()) };
+}
+
+/// Note an input drawn, `id` the one it answers to, for the tests ([`INPUTS`]); outside
+/// them, nothing.
+#[cfg_attr(not(test), allow(unused_variables))]
+pub fn note_input(kind: Input, id: egui::Id) {
+    #[cfg(test)]
+    {
+        let row = ROW.with(|r| {
+            let r = r.borrow();
+            r.opens.setting.clone().filter(|_| r.open)
+        });
+        INPUTS.with(|i| i.borrow_mut().push((kind, id, row)));
+    }
 }
 
 /// Note a number field drawn, for the tests ([`FIELDS`]): `field`, its row

@@ -44,9 +44,11 @@ use crate::machines::Which;
 use crate::picking::slots::{PickList, Shown, Slot};
 use crate::tools::drawing::kind_name;
 use crate::ui::field;
+use crate::ui::field::choice;
 use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
+use crate::ui::typed;
 use crate::ui::widgets::{self, Icon, Size, Variant, form, hint};
 use camcraft_session::library::follow::Libraries;
 
@@ -296,11 +298,13 @@ fn name_field(
     (doc, what): (&mut Document, &Selection),
     width: f32,
 ) -> bool {
-    ui.add(
-        field::checked(current, |to| rename(doc, what, to))
-            .id(id)
-            .width(width),
-    )
+    typed::named("name", || {
+        ui.add(
+            field::checked(current, |to| rename(doc, what, to))
+                .id(id)
+                .width(width),
+        )
+    })
     .changed()
 }
 
@@ -322,14 +326,11 @@ fn unit_row(ui: &mut egui::Ui, doc: &mut Document) {
     let mut unit = doc.job.unit;
     form(ui, "job-unit", |ui| {
         widgets::row(ui, &crate::help::topics::variables::JOB_UNIT, |ui| {
-            widgets::segmented(
-                ui,
-                &mut unit,
-                &[
-                    (LengthUnit::Mm, "millimetres"),
-                    (LengthUnit::Inch, "inches"),
-                ],
-            );
+            let units = [
+                (LengthUnit::Mm, "millimetres"),
+                (LengthUnit::Inch, "inches"),
+            ];
+            typed::named("unit", || choice::segmented(ui, &mut unit, &units));
         });
         // What it is about, under its choices.
         ui.label("");
@@ -482,6 +483,10 @@ mod tests_formulas;
 #[cfg(all(test, feature = "ui-snapshots"))]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests_ranges;
+
+#[cfg(all(test, feature = "ui-snapshots"))]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod tests_inputs;
 
 #[cfg(all(test, feature = "ui-snapshots"))]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]

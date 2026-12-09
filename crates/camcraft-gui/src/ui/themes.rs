@@ -20,7 +20,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::ui::desktop;
 use crate::ui::theme::{self, Palette};
-use crate::ui::widgets;
 
 /// How often the theme's file is looked at for a change: soon enough to seem
 /// to follow it, and a few hundred bytes read.
@@ -118,32 +117,26 @@ impl Choice {
     }
 }
 
-/// The themes there are to choose, `choice` set to the one clicked: the
-/// desktop's, the design system's, Omarchy's, and the person's own, each
-/// under its heading. Whether it changed.
-pub fn pick(ui: &mut egui::Ui, choice: &mut Choice) -> bool {
-    let was = choice.clone();
-    let mut offer = |ui: &mut egui::Ui, c: Choice| {
-        let title = c.title();
-        ui.selectable_value(choice, c, title);
-    };
-    offer(ui, Choice::System);
-    offer(ui, Choice::Camcraft);
-    ui.separator();
-    ui.label(widgets::hint_text("Omarchy's"));
-    for (name, _) in BUNDLED {
-        offer(ui, Choice::Bundled((*name).to_owned()));
-    }
-    // Looked at only while the list is open: a few small files.
+/// The themes there are to choose, by group under its heading: the
+/// desktop's and the design system's under none, Omarchy's, and the
+/// person's own where there are any. The folder is looked at only while
+/// they are offered: a few small files.
+pub fn offered() -> Vec<(&'static str, Vec<Choice>)> {
+    let mut groups = vec![
+        ("", vec![Choice::System, Choice::Camcraft]),
+        (
+            "Omarchy's",
+            BUNDLED
+                .iter()
+                .map(|(name, _)| Choice::Bundled((*name).to_owned()))
+                .collect(),
+        ),
+    ];
     let own = folder().map(|f| listed(&f)).unwrap_or_default();
     if !own.is_empty() {
-        ui.separator();
-        ui.label(widgets::hint_text("Yours"));
-        for name in own {
-            offer(ui, Choice::File(name));
-        }
+        groups.push(("Yours", own.into_iter().map(Choice::File).collect()));
     }
-    *choice != was
+    groups
 }
 
 /// A palette file's name as a title: `tokyo-night` as *Tokyo Night*.

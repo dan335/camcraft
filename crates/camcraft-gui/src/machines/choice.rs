@@ -8,7 +8,7 @@ use camcraft_session::library::follow::Libraries;
 use eframe::egui;
 
 use super::Which;
-use crate::ui::theme;
+use crate::ui::field::choice;
 use crate::ui::widgets;
 
 /// What was chosen for an NC program's machine: it has one, always
@@ -34,45 +34,37 @@ pub fn machine_select(
     offered: &Libraries<'_>,
 ) -> Option<MachineChoice> {
     let mut chosen = None;
-    let r = egui::ComboBox::from_id_salt("machine")
-        .selected_text(current)
+    let r = choice::Select::new("machine", current)
         .width(220.0)
         // A long name is cut short, not let widen the panel: the whole of it
         // on hover.
         .truncate()
-        // Tall enough for every heading and machine: a person has few.
-        .height(480.0)
-        .show_ui(ui, |ui| {
-            ui.set_min_width(240.0);
+        .show(ui, |list| {
             if !job.is_empty() {
-                heading(ui, "In this job");
+                list.heading("In this job");
                 for name in job {
-                    if ui.selectable_label(current == name, name).clicked() {
+                    if list.option(current == name, name) {
                         chosen = Some(MachineChoice::Job(name.clone()));
                     }
                 }
             }
-            heading(ui, "My machines");
+            list.heading("My machines");
             match offered.machines {
-                None => {
-                    ui.label(widgets::hint_text("The machine library could not be read."));
-                }
+                None => list.note("The machine library could not be read."),
                 Some(mine) if mine.is_empty() => {
-                    ui.label(widgets::hint_text(
-                        "None yet: add them in the machine library.",
-                    ));
+                    list.note("None yet: add them in the machine library.");
                 }
                 Some(mine) => {
                     for name in mine.keys() {
-                        if ui.selectable_label(false, name).clicked() {
+                        if list.option(false, name) {
                             chosen = Some(MachineChoice::Library(Which::Mine(name.clone())));
                         }
                     }
                 }
             }
-            heading(ui, "System");
+            list.heading("System");
             for (name, _) in offered.system_machines {
-                if ui.selectable_label(false, *name).clicked() {
+                if list.option(false, *name) {
                     chosen = Some(MachineChoice::Library(Which::System((*name).to_string())));
                 }
             }
@@ -80,17 +72,8 @@ pub fn machine_select(
     // Cut short, its whole name on hover.
     let font = egui::TextStyle::Button.resolve(ui.style());
     let wide = widgets::text_width(ui, current, &font);
-    if wide
-        > r.response.rect.width() - ui.spacing().icon_width - 2.0 * ui.spacing().button_padding.x
-    {
-        r.response.on_hover_text(current);
+    if wide > r.rect.width() - ui.spacing().icon_width - 2.0 * ui.spacing().button_padding.x {
+        r.on_hover_text(current);
     }
     chosen
-}
-
-/// A heading over a group of the machines offered.
-fn heading(ui: &mut egui::Ui, text: &str) {
-    ui.add_space(theme::SPACE_3);
-    ui.label(widgets::section_label(text));
-    ui.add_space(theme::SPACE_1);
 }

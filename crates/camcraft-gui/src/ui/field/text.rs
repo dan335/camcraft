@@ -460,6 +460,7 @@ impl egui::Widget for Text<'_> {
                 format!("{why}; still '{}'", self.value),
             );
         }
+        typed::note_input(typed::Input::Text, id);
         r
     }
 }

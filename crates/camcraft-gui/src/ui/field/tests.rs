@@ -613,3 +613,115 @@ fn a_click_that_moves_a_little_changes_nothing() {
     assert_eq!(h.state().0, 5.0);
     assert!(has_keyboard(&h, 0));
 }
+
+/// The node that has the keyboard, by what it reads as.
+fn keyboard_on<S>(h: &Harness<'_, S>) -> String {
+    h.query_all_by(|n| n.is_focused())
+        .map(|n| {
+            let n = n.accesskit_node();
+            n.label().or(n.value()).unwrap_or_default()
+        })
+        .next()
+        .unwrap_or_default()
+}
+
+/// Tab comes to a segmented control's choice that is chosen, not to the
+/// others; Left and Right choose the one beside it, the keyboard going with
+/// the choice, and stop at its ends.
+#[test]
+fn a_segmented_control_is_worked_by_the_arrows() {
+    let mut h = Harness::new_ui_state(
+        |ui, (v, other): &mut (u8, f64)| {
+            ui.add(number(other).id_salt("before"));
+            choice::segmented(ui, v, &[(0, "one"), (1, "two"), (2, "three")]);
+        },
+        (1_u8, 1.0),
+    );
+    h.run();
+    h.key_press(egui::Key::Tab);
+    h.run();
+    h.key_press(egui::Key::Tab);
+    h.run();
+    assert_eq!(keyboard_on(&h), "two", "Tab comes to the one chosen");
+    h.key_press(egui::Key::ArrowRight);
+    h.run();
+    h.run();
+    assert_eq!(h.state().0, 2);
+    assert_eq!(keyboard_on(&h), "three");
+    h.key_press(egui::Key::ArrowRight);
+    h.run();
+    assert_eq!(h.state().0, 2, "stops at its end");
+    h.key_press(egui::Key::ArrowLeft);
+    h.run();
+    h.key_press(egui::Key::ArrowLeft);
+    h.run();
+    h.run();
+    assert_eq!(h.state().0, 0);
+    assert_eq!(keyboard_on(&h), "one");
+}
+
+/// Space or Enter on a select drops its list with the keyboard on the one
+/// chosen; Down goes to the next, Enter takes it and closes the list, and
+/// the keyboard goes back to the select. Escape closes it, taking nothing.
+#[test]
+fn a_select_is_worked_by_the_keyboard() {
+    let mut h = Harness::new_ui_state(
+        |ui, v: &mut u8| {
+            choice::select(ui, "pick", v, &[0, 1, 2], |v| format!("choice {v}"));
+        },
+        0_u8,
+    );
+    h.run();
+    h.key_press(egui::Key::Tab);
+    h.run();
+    h.key_press(egui::Key::Space);
+    h.run();
+    h.run();
+    assert_eq!(
+        keyboard_on(&h),
+        "choice 0",
+        "in its list, on the one chosen"
+    );
+    assert!(
+        !h.get_by_role(egui::accesskit::Role::ComboBox).is_focused(),
+        "in its list, not on the select"
+    );
+    h.key_press(egui::Key::ArrowDown);
+    h.run();
+    h.run();
+    assert_eq!(keyboard_on(&h), "choice 1");
+    h.key_press(egui::Key::Enter);
+    h.run();
+    h.run();
+    assert_eq!(*h.state(), 1);
+    assert!(h.query_by_label("choice 2").is_none(), "closed once taken");
+    assert!(
+        h.get_by_role(egui::accesskit::Role::ComboBox).is_focused(),
+        "back on the select"
+    );
+    h.key_press(egui::Key::Enter);
+    h.run();
+    h.run();
+    h.key_press(egui::Key::Escape);
+    h.run();
+    h.run();
+    assert!(h.query_by_label("choice 2").is_none(), "Escape closes it");
+    assert_eq!(*h.state(), 1, "taking nothing");
+}
+
+/// Space ticks a toggle with the keyboard on it, as a click does.
+#[test]
+fn space_ticks_a_toggle() {
+    let mut h = Harness::new_ui_state(
+        |ui, on: &mut bool| {
+            choice::toggle(ui, on, "on");
+        },
+        false,
+    );
+    h.run();
+    h.key_press(egui::Key::Tab);
+    h.run();
+    h.key_press(egui::Key::Space);
+    h.run();
+    assert!(*h.state());
+}

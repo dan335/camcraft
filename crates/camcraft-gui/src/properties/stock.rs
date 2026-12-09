@@ -18,9 +18,11 @@ use super::{ViewPicks, header};
 use crate::document::{Document, Level, Selection};
 use crate::help::Help;
 use crate::help::topics::stock as topics;
+use crate::ui::field::choice;
 use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
+use crate::ui::typed;
 use crate::ui::widgets::{self, Size, Variant, form, hint};
 
 /// How tall the drawing is, as the tool's.
@@ -288,39 +290,32 @@ fn kind_choice(ui: &mut egui::Ui, spec: &mut StockSpec, fit: Option<Aabb>, seata
         StockSpec::FixedBox(_) => "fixed box",
         StockSpec::Arranged(_) => "arranged sheet",
     };
-    egui::ComboBox::from_id_salt("stock-kind")
-        .selected_text(text(spec))
-        .show_ui(ui, |ui| {
-            let size = box_size(fit);
-            let choices = [
-                (
-                    StockSpec::default(),
-                    "A box round the models, grown by margins",
-                ),
-                (
-                    StockSpec::FixedBox(FixedBox::centred(size)),
-                    "A box of a size you give, placed against the models",
-                ),
-                (
-                    StockSpec::Arranged(Arranged {
-                        parts: seatable.iter().map(|m| SheetPart::of(m)).collect(),
-                        ..Arranged::new(NEW_SHEET)
-                    }),
-                    "A sheet that lays its parts out on itself",
-                ),
-            ];
-            for (choice, why) in choices {
-                let on = std::mem::discriminant(spec) == std::mem::discriminant(&choice);
-                if ui
-                    .selectable_label(on, text(&choice))
-                    .on_hover_text(why)
-                    .clicked()
-                    && !on
-                {
-                    *spec = choice;
-                }
+    choice::Select::new("stock-kind", text(spec)).show(ui, |list| {
+        let size = box_size(fit);
+        let choices = [
+            (
+                StockSpec::default(),
+                "A box round the models, grown by margins",
+            ),
+            (
+                StockSpec::FixedBox(FixedBox::centred(size)),
+                "A box of a size you give, placed against the models",
+            ),
+            (
+                StockSpec::Arranged(Arranged {
+                    parts: seatable.iter().map(|m| SheetPart::of(m)).collect(),
+                    ..Arranged::new(NEW_SHEET)
+                }),
+                "A sheet that lays its parts out on itself",
+            ),
+        ];
+        for (choice, why) in choices {
+            let on = std::mem::discriminant(spec) == std::mem::discriminant(&choice);
+            if list.option_said(on, text(&choice), why) {
+                *spec = choice;
             }
-        });
+        }
+    });
 }
 
 /// One axis of a fixed box, as a person names its sides.
@@ -378,7 +373,7 @@ fn axes(ui: &mut egui::Ui, d: &mut Form<StockSpec>, m: Measure, b: &mut FixedBox
                     ui.add(m.field(size, Quantity::Length).within(limits::SIZE))
                         .help(&topics::SIZE);
                 });
-                place_choice(ui, axis, place);
+                typed::named(&letter, || place_choice(ui, axis, place));
                 ui.horizontal(|ui| {
                     match place {
                         Place::Center {} => {}
@@ -413,10 +408,9 @@ fn place_choice(ui: &mut egui::Ui, axis: &Axis, p: &mut Place) {
         Place::At { .. } => at.as_str(),
     };
     let keep = p.value().unwrap_or(0.0);
-    egui::ComboBox::from_id_salt(("stock-place", axis.letter))
+    choice::Select::new(("stock-place", axis.letter), text(p))
         .width(PLACE_WIDTH)
-        .selected_text(text(p))
-        .show_ui(ui, |ui| {
+        .show(ui, |list| {
             for (choice, why) in [
                 (Place::Center {}, "Centred on the models"),
                 (Place::Min { offset: keep }, axis.low_hint),
@@ -427,17 +421,11 @@ fn place_choice(ui: &mut egui::Ui, axis: &Axis, p: &mut Place) {
                 ),
             ] {
                 let on = std::mem::discriminant(p) == std::mem::discriminant(&choice);
-                if ui
-                    .selectable_label(on, text(&choice))
-                    .on_hover_text(why)
-                    .clicked()
-                    && !on
-                {
+                if list.option_said(on, text(&choice), why) {
                     *p = choice;
                 }
             }
         })
-        .response
         .help(&topics::POSITION);
 }
 

@@ -413,20 +413,6 @@ pub fn error(ui: &mut egui::Ui, text: &str) -> egui::Response {
     ui.add(egui::Label::new(error_text(text)).wrap())
 }
 
-/// As [`optional`], for a value kept as zero when it is left out: a setting
-/// the job file holds as a number, with none for nothing.
-pub fn optional_positive(
-    ui: &mut egui::Ui,
-    value: &mut f64,
-    default: f64,
-    absent: &str,
-    add: impl FnOnce(&mut egui::Ui, &mut f64),
-) {
-    let mut given = (*value > 0.0).then_some(*value);
-    optional(ui, &mut given, default, absent, add);
-    *value = given.unwrap_or(0.0);
-}
-
 /// How wide `text` is on one line in `font`, in points.
 pub fn text_width(ui: &egui::Ui, text: &str, font: &egui::FontId) -> f32 {
     ui.ctx().fonts_mut(|f| {
@@ -434,99 +420,6 @@ pub fn text_width(ui: &egui::Ui, text: &str, font: &egui::FontId) -> f32 {
             .size()
             .x
     })
-}
-
-#[cfg(all(test, feature = "ui-snapshots"))]
-thread_local! {
-    /// What the last value that may be left out said it is without it
-    /// ([`optional`]), for the tests to hold a row's words to its setting's.
-    pub static ABSENT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
-}
-
-/// A value that may be left out: `absent`, quiet, saying what is used without it,
-/// to click to give it `default`; or its field, from `add`, and a button to take
-/// it out again. In place of a checkbox beside every field.
-pub fn optional<T>(
-    ui: &mut egui::Ui,
-    value: &mut Option<T>,
-    default: T,
-    absent: &str,
-    add: impl FnOnce(&mut egui::Ui, &mut T),
-) {
-    #[cfg(all(test, feature = "ui-snapshots"))]
-    ABSENT.with(|a| *a.borrow_mut() = Some(absent.to_string()));
-    let clear = if let Some(v) = value.as_mut() {
-        // Its fields' menus offer to leave it out, as the × does.
-        let ((), asked) = crate::ui::field::may_leave_out(ui, |ui| add(ui, v));
-        aside_icon_button(ui, Icon::X, &format!("clear: {absent}")).clicked() || asked
-    } else {
-        // `--text-4`, the quietest, as the system gives "not given".
-        let given = ui
-            .add(
-                egui::Button::new(
-                    egui::RichText::new(absent).color(theme::egui_color(theme::text_4())),
-                )
-                .frame(false),
-            )
-            .on_hover_text("Give it")
-            .clicked();
-        if given {
-            *value = Some(default);
-        }
-        false
-    };
-    if clear {
-        *value = None;
-    }
-}
-
-/// One of `options`, as `Select.jsx`: the one chosen, and the rest in a list
-/// that drops from it, each read as `name` gives it. The response is the
-/// control's, changed when another is chosen.
-pub fn select<T: Clone + PartialEq, W: Into<egui::WidgetText>>(
-    ui: &mut egui::Ui,
-    id: impl egui::AsIdSalt,
-    value: &mut T,
-    options: &[T],
-    name: impl Fn(&T) -> W,
-) -> egui::Response {
-    let mut changed = false;
-    let mut response = egui::ComboBox::from_id_salt(id)
-        .selected_text(name(value))
-        .show_ui(ui, |ui| {
-            for option in options {
-                changed |= ui
-                    .selectable_value(value, option.clone(), name(option))
-                    .changed();
-            }
-        })
-        .response;
-    if changed {
-        response.mark_changed();
-    }
-    response
-}
-
-/// One of a few, all in sight side by side: a segmented control, the one chosen
-/// lit. Each of `options` is a value and what it reads as. The response covers
-/// them all, changed when another is chosen.
-pub fn segmented<T: Clone + PartialEq>(
-    ui: &mut egui::Ui,
-    value: &mut T,
-    options: &[(T, &str)],
-) -> egui::Response {
-    let mut changed = false;
-    let mut response = ui
-        .horizontal(|ui| {
-            for (option, name) in options {
-                changed |= ui.selectable_value(value, option.clone(), *name).changed();
-            }
-        })
-        .response;
-    if changed {
-        response.mark_changed();
-    }
-    response
 }
 
 /// What a dialog holds, as `Dialog.jsx`, in the window that holds it (an
@@ -967,6 +860,10 @@ pub fn tabs(ui: &mut egui::Ui, selected: &mut usize, tabs: &[Tab<'_>]) -> bool {
                         on,
                         tab.label,
                     )
+                });
+                // A tab, which shows what is under it: no value of anything.
+                ui.ctx().accesskit_node_builder(response.id, |b| {
+                    b.set_role(egui::accesskit::Role::Tab);
                 });
                 if response.clicked() && !on {
                     *selected = i;

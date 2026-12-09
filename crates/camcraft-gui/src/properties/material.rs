@@ -15,7 +15,9 @@ use eframe::egui;
 
 use crate::help::topics::stock as topics;
 use crate::ui::field;
+use crate::ui::field::choice;
 use crate::ui::theme;
+use crate::ui::typed;
 use crate::ui::widgets::{self, Icon, form, hint};
 
 /// The density a density typed in starts at, kg/m³: a middling hardwood's,
@@ -65,7 +67,9 @@ pub(super) fn card(ui: &mut egui::Ui, material: &mut Option<Material>, unit: Len
                 ui.add_space(theme::SPACE_3);
                 form(ui, "material-start", |ui| {
                     widgets::row_as(ui, "Made of", &topics::KIND, |ui| {
-                        if let Some(kind) = kind_select(ui, "material-start", None) {
+                        let picked =
+                            typed::named("material", || kind_select(ui, "material-start", None));
+                        if let Some(kind) = picked {
                             *material = Some(Material::of(kind));
                         }
                     });
@@ -73,7 +77,9 @@ pub(super) fn card(ui: &mut egui::Ui, material: &mut Option<Material>, unit: Len
                 return;
             };
             form(ui, "material", |ui| {
-                widgets::row(ui, &topics::KIND, |ui| kind_choice(ui, given));
+                widgets::row(ui, &topics::KIND, |ui| {
+                    typed::named("material.kind", || kind_choice(ui, given));
+                });
                 if given.kind.is_wood() {
                     widgets::row(ui, &topics::WOOD, |ui| wood_choice(ui, given));
                 } else if given.kind.is_metal() {
@@ -163,24 +169,18 @@ fn what_it_does(m: &Material) -> String {
 /// one: the kind picked, where another is.
 fn kind_select(ui: &mut egui::Ui, id: &str, current: Option<MaterialKind>) -> Option<MaterialKind> {
     let mut picked = None;
-    egui::ComboBox::from_id_salt(id)
-        .selected_text(current.map_or("a kind of material…", MaterialKind::name))
-        .height(480.0)
-        .show_ui(ui, |ui| {
-            for family in Family::ALL {
-                ui.add_space(theme::SPACE_1);
-                ui.label(widgets::section_label(family.name()));
-                for kind in family.kinds() {
-                    if ui
-                        .selectable_label(current == Some(kind), kind.name())
-                        .clicked()
-                    {
-                        picked = Some(kind);
-                    }
+    let shown = current.map_or("a kind of material…", MaterialKind::name);
+    choice::Select::new(id, shown).show(ui, |list| {
+        for family in Family::ALL {
+            list.heading(family.name());
+            for kind in family.kinds() {
+                if list.option(current == Some(kind), kind.name()) {
+                    picked = Some(kind);
                 }
             }
-        });
-    picked.filter(|&k| Some(k) != current)
+        }
+    });
+    picked
 }
 
 /// The kind of material. What does not fit the new kind goes with a change:
@@ -208,7 +208,7 @@ fn grade_choice(ui: &mut egui::Ui, m: &mut Material) {
         .chain(m.kind.grades().map(Some))
         .collect();
     let mut picked = m.grade;
-    widgets::select(ui, "material-grade", &mut picked, &options, |g| match g {
+    choice::select(ui, "material-grade", &mut picked, &options, |g| match g {
         None => "not said: mild".to_string(),
         Some(g) => g.name().to_string(),
     });
@@ -227,7 +227,7 @@ fn wood_choice(ui: &mut egui::Ui, m: &mut Material) {
         .chain(std::iter::once(Wood::Density))
         .collect();
     let mut picked = now;
-    widgets::select(ui, "material-wood", &mut picked, &options, |w| match w {
+    choice::select(ui, "material-wood", &mut picked, &options, |w| match w {
         Wood::Unsaid => "not said".to_string(),
         Wood::Species(s) => format!("{} ({:.0} kg/m³)", s.name(), s.density()),
         Wood::Density => "density typed in…".to_string(),
@@ -247,7 +247,7 @@ fn wood_choice(ui: &mut egui::Ui, m: &mut Material) {
 /// A board's or plastic's density: not said, or typed in.
 fn density_choice(ui: &mut egui::Ui, m: &mut Material) {
     let mut typed = m.density.is_some();
-    widgets::select(ui, "material-density", &mut typed, &[false, true], |t| {
+    choice::select(ui, "material-density", &mut typed, &[false, true], |t| {
         if *t { "typed in…" } else { "not said" }
     });
     if typed != m.density.is_some() {
@@ -265,7 +265,7 @@ fn grain_choice(ui: &mut egui::Ui, m: &mut Material) {
     };
     let mut picked = now;
     let options = [Runs::Unsaid, Runs::X, Runs::Y, Runs::Angle];
-    widgets::select(ui, "material-grain", &mut picked, &options, |r| match r {
+    choice::select(ui, "material-grain", &mut picked, &options, |r| match r {
         Runs::Unsaid => "not said",
         Runs::X => "along X",
         Runs::Y => "along Y",

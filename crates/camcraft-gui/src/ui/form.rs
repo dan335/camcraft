@@ -31,6 +31,7 @@ use serde::de::DeserializeOwned;
 use toml::{Table, Value};
 
 use crate::help::{Help, Topic};
+use crate::ui::field::choice;
 use crate::ui::field::formula::Given;
 use crate::ui::formulas::{Formulas, given_in};
 use crate::ui::typed::{self, ExpressionEdit};
@@ -310,7 +311,7 @@ impl<T: Serialize + DeserializeOwned> Form<T> {
     ) -> R {
         let changed = self.changed(path);
         #[cfg(all(test, feature = "ui-snapshots"))]
-        widgets::ABSENT.with(|a| a.borrow_mut().take());
+        choice::ABSENT.with(|a| a.borrow_mut().take());
         let opens = typed::Opens {
             key: Some(egui::Id::new(("setting", path))),
             lines: true,
@@ -325,7 +326,7 @@ impl<T: Serialize + DeserializeOwned> Form<T> {
                     path,
                     text,
                     topic,
-                    widgets::ABSENT.with(|a| a.borrow_mut().take()),
+                    choice::ABSENT.with(|a| a.borrow_mut().take()),
                 );
                 out
             })
@@ -408,7 +409,7 @@ impl<T: Serialize + DeserializeOwned> Form<T> {
         #[cfg(all(test, feature = "ui-snapshots"))]
         note_row(path, topic.title, topic, None);
         ui.horizontal(|ui| {
-            ui.checkbox(&mut on, label).help(topic);
+            typed::named(path, || choice::toggle(ui, &mut on, label).help(topic));
             self.reset_group(ui, path);
         });
         match (on, group.is_some()) {
@@ -433,7 +434,9 @@ impl<T: Serialize + DeserializeOwned> Form<T> {
         let changed = self.group_changed(path);
         #[cfg(all(test, feature = "ui-snapshots"))]
         note_row(path, topic.title, topic, None);
-        let (out, reset) = widgets::setting_row(ui, topic.title, topic, changed, add);
+        let (out, reset) = widgets::setting_row(ui, topic.title, topic, changed, |ui| {
+            typed::named(path, || add(ui))
+        });
         if reset {
             self.push(path, Layer::Default);
         }

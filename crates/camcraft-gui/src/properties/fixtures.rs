@@ -22,9 +22,11 @@ use crate::help::topics::fixtures as topics;
 use crate::help::{Help, Topic};
 use crate::picking::slots::Slot;
 use crate::ui::field;
+use crate::ui::field::choice;
 use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
+use crate::ui::typed;
 use crate::ui::widgets::{self, Icon, Size, Variant, form, hint};
 
 /// How wide the choice of where a fixture stands along an axis is.
@@ -256,16 +258,15 @@ fn card(
                 // A name another of the setup's fixtures has, or none, is
                 // refused in the field, which says why.
                 widgets::row(ui, &topics::NAME, |ui| {
-                    ui.add(
-                        field::checked(&name, |to| {
-                            let others = names.iter().map(String::as_str);
-                            let to = checked_name(to, "fixture", others, &name)?;
-                            asked = Some(Asked::Rename(name.clone(), to));
-                            Ok(())
-                        })
-                        .id(id.with("name"))
-                        .width(160.0),
-                    );
+                    let name_field = field::checked(&name, |to| {
+                        let others = names.iter().map(String::as_str);
+                        let to = checked_name(to, "fixture", others, &name)?;
+                        asked = Some(Asked::Rename(name.clone(), to));
+                        Ok(())
+                    })
+                    .id(id.with("name"))
+                    .width(160.0);
+                    typed::named("name", || ui.add(name_field));
                 });
                 // A box and a post: their own size, then where they stand and
                 // how high, which a model gives itself.
@@ -315,7 +316,7 @@ fn card(
                             offered.insert(0, model.clone());
                         }
                         widgets::row(ui, &topics::MODEL, |ui| {
-                            widgets::select(ui, id.with("model"), model, &offered, String::clone);
+                            choice::select(ui, id.with("model"), model, &offered, String::clone);
                         });
                         None
                     }
@@ -449,10 +450,9 @@ fn place_choice(ui: &mut egui::Ui, axis: &Axis, name: &str, p: &mut FixturePlace
         FixturePlace::At { .. } => at.as_str(),
     };
     let keep = p.value().unwrap_or(0.0);
-    egui::ComboBox::from_id_salt(("fixture-place", name, axis.letter))
+    choice::Select::new(("fixture-place", name, axis.letter), text(p))
         .width(PLACE_WIDTH)
-        .selected_text(text(p))
-        .show_ui(ui, |ui| {
+        .show(ui, |list| {
             for (choice, why) in [
                 (
                     FixturePlace::Center {},
@@ -466,17 +466,11 @@ fn place_choice(ui: &mut egui::Ui, axis: &Axis, name: &str, p: &mut FixturePlace
                 ),
             ] {
                 let on = std::mem::discriminant(p) == std::mem::discriminant(&choice);
-                if ui
-                    .selectable_label(on, text(&choice))
-                    .on_hover_text(why)
-                    .clicked()
-                    && !on
-                {
+                if list.option_said(on, text(&choice), why) {
                     *p = choice;
                 }
             }
         })
-        .response
         .help(axis.topic);
 }
 

@@ -24,6 +24,7 @@ use crate::help::topics::{feeds, library as lib, passes as pass};
 use crate::help::{Help, Topic};
 use crate::tools::drawing::kind_name;
 use crate::ui::field;
+use crate::ui::field::choice;
 use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
@@ -192,7 +193,7 @@ fn general(ui: &mut egui::Ui, d: &mut Form<ToolSpec>, tool: &mut ToolSpec) {
         "the maker's part number",
     );
     d.row(ui, &lib::MATERIAL, "material", |ui| {
-        widgets::select(
+        choice::select(
             ui,
             "material",
             &mut tool.material,
@@ -208,21 +209,15 @@ fn general(ui: &mut egui::Ui, d: &mut Form<ToolSpec>, tool: &mut ToolSpec) {
         let choices: Vec<Option<Coating>> = std::iter::once(None)
             .chain(Coating::ALL.map(Some))
             .collect();
-        widgets::select(ui, "coating", &mut tool.coating, &choices, |c| {
+        choice::select(ui, "coating", &mut tool.coating, &choices, |c| {
             c.map_or(NOT_GIVEN, Coating::name)
         });
     });
     d.row(ui, &lib::CENTRE_CUTTING, "centre_cutting", |ui| {
-        widgets::select(
+        choice::segmented(
             ui,
-            "centre_cutting",
             &mut tool.centre_cutting,
-            &[None, Some(true), Some(false)],
-            |c| match c {
-                None => NOT_GIVEN,
-                Some(true) => "yes",
-                Some(false) => "no: it cannot plunge",
-            },
+            &[(None, "Not said"), (Some(true), "Yes"), (Some(false), "No")],
         );
     });
 }
@@ -236,7 +231,7 @@ fn cutter(
 ) {
     let was = tool.kind;
     d.row(ui, &lib::KIND, "kind", |ui| {
-        widgets::select(
+        choice::select(
             ui,
             "kind",
             &mut tool.kind,
@@ -328,7 +323,7 @@ fn cutter(
         });
     }
     row(ui, d, &lib::FLUTES, errors, "flutes", |ui| {
-        widgets::optional(ui, &mut tool.flutes, 2, NOT_GIVEN, |ui, f| {
+        choice::optional(ui, &mut tool.flutes, 2, NOT_GIVEN, |ui, f| {
             ui.add(m.field(f, Quantity::Count).within(limits::FLUTES));
         });
     });
@@ -394,7 +389,7 @@ fn holder(
                 name: String::new(),
                 segments: vec![HolderSegment::cylinder(32.0, 20.0)],
             };
-            widgets::optional(ui, &mut tool.holder, default, NOT_GIVEN, |ui, h| {
+            choice::optional(ui, &mut tool.holder, default, NOT_GIVEN, |ui, h| {
                 ui.add(
                     field::text(&mut h.name)
                         .hint("name, e.g. ER20")
@@ -533,7 +528,7 @@ fn post(ui: &mut egui::Ui, d: &mut Form<ToolSpec>, tool: &mut ToolSpec) {
     });
     // A left-hand cutter's counter-clockwise is in the row's help.
     d.row(ui, &lib::SPINDLE_TURNS, "spindle", |ui| {
-        widgets::select(
+        choice::select(
             ui,
             "spindle",
             &mut tool.spindle,
@@ -548,7 +543,7 @@ fn post(ui: &mut egui::Ui, d: &mut Form<ToolSpec>, tool: &mut ToolSpec) {
         );
     });
     d.row(ui, &lib::COOLANT, "coolant", |ui| {
-        widgets::select(
+        choice::select(
             ui,
             "coolant",
             &mut tool.coolant,
@@ -855,7 +850,7 @@ fn preset_fields(
         let choices: Vec<Option<MaterialKind>> = std::iter::once(None)
             .chain(MaterialKind::ALL.map(Some))
             .collect();
-        widgets::select(ui, "preset-for", &mut p.material, &choices, |k| {
+        choice::select(ui, "preset-for", &mut p.material, &choices, |k| {
             k.map_or("any material", MaterialKind::name)
         });
     });
@@ -865,13 +860,13 @@ fn preset_fields(
         row(ui, d, &lib::PRESET_GRADE, errors, "presets.grade", |ui| {
             let choices: Vec<Option<Grade>> =
                 std::iter::once(None).chain(Grade::ALL.map(Some)).collect();
-            widgets::select(ui, "preset-grade", &mut p.grade, &choices, |g| {
+            choice::select(ui, "preset-grade", &mut p.grade, &choices, |g| {
                 g.map_or("mild, as not said", Grade::name)
             });
         });
     }
     row(ui, d, &lib::PRESET_SPINDLE, errors, "presets.rpm", |ui| {
-        widgets::optional(ui, &mut p.rpm, tool_rpm, NOT_GIVEN, |ui, rpm| {
+        choice::optional(ui, &mut p.rpm, tool_rpm, NOT_GIVEN, |ui, rpm| {
             ui.add(m.field(rpm, Quantity::Speed).within(limits::RPM));
         });
     });
@@ -937,7 +932,7 @@ fn preset_fields(
         errors,
         "presets.ramp_angle",
         |ui| {
-            widgets::optional(ui, &mut p.ramp_angle, 3.0, NOT_GIVEN, |ui, a| {
+            choice::optional(ui, &mut p.ramp_angle, 3.0, NOT_GIVEN, |ui, a| {
                 ui.add(m.field(a, Quantity::Angle).within(job_limits::RAMP_ANGLE));
             });
         },
@@ -967,7 +962,7 @@ fn preset_fields(
         errors,
         "presets.stock_to_leave",
         |ui| {
-            widgets::optional(
+            choice::optional(
                 ui,
                 &mut p.stock_to_leave,
                 StockToLeave::default(),
@@ -1138,7 +1133,7 @@ fn opt_length<T: Serialize + DeserializeOwned>(
     field: &str,
 ) {
     row(ui, d, topic, errors, field, |ui| {
-        widgets::optional(ui, value, start, NOT_GIVEN, |ui, v| {
+        choice::optional(ui, value, start, NOT_GIVEN, |ui, v| {
             let f = m.field(v, Quantity::Length).within(range);
             let f = match held.0 {
                 Some(least) => f.at_least(least),
@@ -1185,7 +1180,7 @@ fn opt_feed<T: Serialize + DeserializeOwned>(
     field: &str,
 ) {
     row(ui, d, topic, errors, field, |ui| {
-        widgets::optional(ui, value, 1000.0, NOT_GIVEN, |ui, v| {
+        choice::optional(ui, value, 1000.0, NOT_GIVEN, |ui, v| {
             ui.add(m.field(v, Quantity::Feed).within(limits::PRESET));
         });
     });

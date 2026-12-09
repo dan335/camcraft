@@ -15,9 +15,11 @@ use crate::browser::strategy_label;
 use crate::help::topics::passes as pass;
 use crate::help::{Help, Topic};
 use crate::ui::field;
+use crate::ui::field::choice;
 use crate::ui::form::Form;
 use crate::ui::measure::{Measure, follow_radial};
 use crate::ui::theme;
+use crate::ui::typed;
 
 use super::left_out;
 use crate::ui::widgets::{self, form, hint};
@@ -151,7 +153,7 @@ fn strategy_rows(
         } => {
             climb_direction(ui, d, &pass::DIRECTION_2D, direction);
             d.row(ui, &pass::RAMP_FLAT_AREAS, "flat_areas", |ui| {
-                ui.checkbox(flat_areas, "a level on each flat face");
+                choice::toggle(ui, flat_areas, "a level on each flat face");
             });
             slopes(ui, d, m, slope_from, slope_to);
         }
@@ -274,7 +276,7 @@ fn strategy_rows(
         } => {
             min_cutting_radius_row(ui, d, m, min_cutting_radius);
             d.row(ui, &pass::MACHINE_CAVITIES, "machine_cavities", |ui| {
-                ui.checkbox(machine_cavities, "go down into closed pockets");
+                choice::toggle(ui, machine_cavities, "go down into closed pockets");
             });
             widgets::dependent(ui, *machine_cavities, |ui| {
                 slot_clearing_row(ui, d, slot_clearing);
@@ -283,7 +285,7 @@ fn strategy_rows(
             flat_areas_row(ui, d, flat_areas);
             widgets::dependent(ui, *flat_areas, |ui| {
                 d.row(ui, &pass::MIN_FLAT_STEPDOWN, "min_flat_stepdown", |ui| {
-                    widgets::optional_positive(
+                    choice::optional_positive(
                         ui,
                         min_flat_stepdown,
                         0.5,
@@ -340,7 +342,7 @@ fn strategy_rows(
                     Own::Engrave { depth, .. } => depth.unwrap_or_default(),
                     _ => 0.0,
                 };
-                widgets::optional(ui, depth, start, words_of(&entries::DEPTH), |ui, v| {
+                choice::optional(ui, depth, start, words_of(&entries::DEPTH), |ui, v| {
                     ui.add(m.entry(v, &entries::DEPTH));
                 });
             });
@@ -365,7 +367,7 @@ fn strategy_rows(
                     Own::Face { pass_extension, .. } => pass_extension,
                     _ => 0.0,
                 };
-                widgets::optional(
+                choice::optional(
                     ui,
                     pass_extension,
                     start,
@@ -435,7 +437,7 @@ fn strategy_rows(
                 ui.add(m.entry(backoff_distance, &entries::BACKOFF_DISTANCE));
             });
             d.row(ui, &pass::SLOT_REPEAT, "repeat", |ui| {
-                ui.checkbox(repeat, "along the floor a second time");
+                choice::toggle(ui, repeat, "along the floor a second time");
             });
             preserve_order_row(ui, d, preserve_order);
         }
@@ -479,7 +481,7 @@ fn thread_rows(
         },
     );
     d.row(ui, &pass::THREAD_HAND, "hand", |ui| {
-        widgets::segmented(
+        choice::segmented(
             ui,
             hand,
             &[(ThreadHand::Right, "right"), (ThreadHand::Left, "left")],
@@ -517,7 +519,7 @@ fn trace_rows(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, strategy: 
         return;
     };
     d.row(ui, &pass::COMPENSATION, "compensation", |ui| {
-        widgets::segmented(
+        choice::segmented(
             ui,
             compensation,
             &[
@@ -537,7 +539,7 @@ fn trace_rows(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, strategy: 
         ui.add(m.entry(max_angle, &entries::MAX_ANGLE));
     });
     d.row(ui, &pass::TRACE_REPEAT, "repeat", |ui| {
-        ui.checkbox(repeat, "cut the last pass twice");
+        choice::toggle(ui, repeat, "cut the last pass twice");
     });
     preserve_order_row(ui, d, preserve_order);
 }
@@ -564,7 +566,7 @@ fn drill_rows(
         return;
     };
     d.row(ui, &pass::PECK_BY_DEPTH, "peck_by_depth", |ui| {
-        ui.checkbox(peck_by_depth, "by each hole's depth");
+        choice::toggle(ui, peck_by_depth, "by each hole's depth");
     });
     // By depth, the peck is how deep each goes: a diameter unless set.
     let topic = if *peck_by_depth {
@@ -573,7 +575,7 @@ fn drill_rows(
         &pass::PECK
     };
     d.row(ui, topic, "peck", |ui| {
-        widgets::optional(ui, peck, 2.0, peck_said, |ui, p| {
+        choice::optional(ui, peck, 2.0, peck_said, |ui, p| {
             ui.add(m.entry(p, &entries::PECK));
         });
     });
@@ -582,7 +584,7 @@ fn drill_rows(
     let spotting = spot.is_some();
     d.row(ui, &pass::BREAK_THROUGH, "break_through", |ui| {
         ui.add_enabled_ui(!spotting, |ui| {
-            widgets::optional(
+            choice::optional(
                 ui,
                 break_through,
                 BREAK_THROUGH,
@@ -597,12 +599,12 @@ fn drill_rows(
     });
     d.row(ui, &pass::SPOT, "spot", |ui| {
         let start = (diameter / 2.0).max(0.1);
-        widgets::optional(ui, spot, start, words_of(&entries::SPOT), |ui, s| {
+        choice::optional(ui, spot, start, words_of(&entries::SPOT), |ui, s| {
             ui.add(m.entry(s, &entries::SPOT).prefix("Ø"));
         });
     });
     d.row(ui, &pass::DWELL, "dwell", |ui| {
-        widgets::optional(ui, dwell, 0.5, words_of(&entries::DWELL), |ui, d| {
+        choice::optional(ui, dwell, 0.5, words_of(&entries::DWELL), |ui, d| {
             ui.add(m.entry(d, &entries::DWELL));
             ui.label(widgets::hint_text("at the bottom"));
         });
@@ -688,7 +690,7 @@ fn helix(
     pitch: &mut f64,
 ) {
     d.row(ui, &pass::USE_RAMP_ANGLE, "use_ramp_angle", |ui| {
-        ui.checkbox(use_ramp_angle, "set the helix by its angle");
+        choice::toggle(ui, use_ramp_angle, "set the helix by its angle");
     });
     widgets::dependent(ui, *use_ramp_angle, |ui| {
         d.row(ui, &pass::BORE_RAMP_ANGLE, "ramp_angle", |ui| {
@@ -789,7 +791,7 @@ fn feed_optimization(
             &pass::REDUCED_FEED_RADIUS,
             "passes.feed_optimization.reduced_feed_radius",
             |ui| {
-                widgets::optional(
+                choice::optional(
                     ui,
                     &mut f.reduced_feed_radius,
                     given.radius,
@@ -805,7 +807,7 @@ fn feed_optimization(
             &pass::REDUCED_FEED_DISTANCE,
             "passes.feed_optimization.reduced_feed_distance",
             |ui| {
-                widgets::optional(
+                choice::optional(
                     ui,
                     &mut f.reduced_feed_distance,
                     given.distance,
@@ -827,7 +829,7 @@ fn feed_optimization(
                     m.feed_number(given.feed),
                     m.feed_unit()
                 );
-                widgets::optional(ui, &mut f.reduced_feed, given.feed, &half, |ui, v| {
+                choice::optional(ui, &mut f.reduced_feed, given.feed, &half, |ui, v| {
                     ui.add(m.entry(v, &entries::REDUCED_FEED));
                 });
             },
@@ -837,7 +839,11 @@ fn feed_optimization(
             &pass::ONLY_INNER_CORNERS,
             "passes.feed_optimization.only_inner_corners",
             |ui| {
-                ui.checkbox(&mut f.only_inner_corners, "those turning into the material");
+                choice::toggle(
+                    ui,
+                    &mut f.only_inner_corners,
+                    "those turning into the material",
+                );
             },
         );
     });
@@ -898,7 +904,7 @@ fn holder(
             // trimming, as the run takes it; shown so, and kept until changed.
             let known = modes.iter().any(|(mode, _)| *mode == h.mode);
             let mut shown = if known { h.mode } else { HolderMode::Trim };
-            widgets::segmented(ui, &mut shown, modes);
+            choice::segmented(ui, &mut shown, modes);
             if shown != h.mode && (known || shown != HolderMode::Trim) {
                 h.mode = shown;
             }
@@ -929,7 +935,7 @@ fn holder(
 fn smoothing(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, passes: &mut Passes) {
     form(ui, "smoothing", |ui| {
         d.row(ui, &pass::SMOOTHING, "passes.smoothing", |ui| {
-            ui.checkbox(&mut passes.smoothing, "fit arcs and longer lines");
+            choice::toggle(ui, &mut passes.smoothing, "fit arcs and longer lines");
         });
         widgets::dependent(ui, passes.smoothing, |ui| {
             d.row(
@@ -937,7 +943,7 @@ fn smoothing(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, passes: &mu
                 &pass::SMOOTHING_TOLERANCE,
                 "passes.smoothing_tolerance",
                 |ui| {
-                    widgets::optional(
+                    choice::optional(
                         ui,
                         &mut passes.smoothing_tolerance,
                         0.01,
@@ -1007,7 +1013,7 @@ fn finishing(
             &pass::FINISHING_STEPOVER,
             "passes.finishing.stepover",
             |ui| {
-                widgets::optional(ui, &mut f.stepover, given.stepover, &tenth, |ui, v| {
+                choice::optional(ui, &mut f.stepover, given.stepover, &tenth, |ui, v| {
                     ui.add(m.entry(v, &entries::FINISHING_STEPOVER));
                 });
             },
@@ -1016,7 +1022,7 @@ fn finishing(
             return;
         }
         d.row(ui, &pass::FINISHING_FEED, "passes.finishing.feed", |ui| {
-            widgets::optional(
+            choice::optional(
                 ui,
                 &mut f.feed,
                 given.feed,
@@ -1031,7 +1037,7 @@ fn finishing(
             &pass::FINISHING_REPEAT,
             "passes.finishing.repeat",
             |ui| {
-                ui.checkbox(&mut f.repeat, "cut the last one twice");
+                choice::toggle(ui, &mut f.repeat, "cut the last one twice");
             },
         );
     });
@@ -1055,7 +1061,7 @@ fn round_passes(
         stepover,
     );
     d.row(ui, &pass::REPEAT_PASS, "repeat", |ui| {
-        ui.checkbox(repeat, "cut the last one twice");
+        choice::toggle(ui, repeat, "cut the last one twice");
     });
 }
 
@@ -1071,7 +1077,7 @@ fn passes_out(
     (stepover, diameter): (&mut f64, Option<f64>),
 ) {
     d.row(ui, multiple_topic, "multiple_passes", |ui| {
-        ui.checkbox(multiple, format!("more than one out to the {to}"));
+        choice::toggle(ui, multiple, format!("more than one out to the {to}"));
     });
     widgets::dependent(ui, *multiple, |ui| {
         d.row(ui, stepovers_topic, "stepovers", |ui| {
@@ -1087,7 +1093,7 @@ fn passes_out(
 /// a radius.
 fn min_cutting_radius_row(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, r: &mut f64) {
     d.row(ui, &pass::MIN_CUTTING_RADIUS, "min_cutting_radius", |ui| {
-        widgets::optional_positive(
+        choice::optional_positive(
             ui,
             r,
             1.0,
@@ -1104,7 +1110,7 @@ fn min_cutting_radius_row(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure
 /// not shown.
 fn slot_clearing_row(ui: &mut egui::Ui, d: &mut Form<Operation>, slot_clearing: &mut bool) {
     d.row(ui, &pass::SLOT_CLEARING, "slot_clearing", |ui| {
-        ui.checkbox(slot_clearing, "open each area along its middle first");
+        choice::toggle(ui, slot_clearing, "open each area along its middle first");
     });
 }
 
@@ -1133,14 +1139,14 @@ const TURN: f64 = 360.0;
 /// Whether a level is added on each flat face and peak.
 fn flat_areas_row(ui: &mut egui::Ui, d: &mut Form<Operation>, flat_areas: &mut bool) {
     d.row(ui, &pass::FLAT_AREAS, "flat_areas", |ui| {
-        ui.checkbox(flat_areas, "a level on each flat face and peak");
+        choice::toggle(ui, flat_areas, "a level on each flat face and peak");
     });
 }
 
 /// Whether the picks are cut in the order they were picked.
 fn preserve_order_row(ui: &mut egui::Ui, d: &mut Form<Operation>, preserve_order: &mut bool) {
     d.row(ui, &pass::PRESERVE_ORDER, "preserve_order", |ui| {
-        ui.checkbox(preserve_order, "in the order picked");
+        choice::toggle(ui, preserve_order, "in the order picked");
     });
 }
 
@@ -1172,10 +1178,12 @@ fn multiple_depths(
     let r = ui
         .horizontal(|ui| {
             let r = ui
-                .add_enabled(
-                    !(required && on),
-                    egui::Checkbox::new(&mut on, "Step down in levels"),
-                )
+                .add_enabled_ui(!(required && on), |ui| {
+                    typed::named("passes.stepdown", || {
+                        choice::toggle(ui, &mut on, "Step down in levels")
+                    })
+                })
+                .inner
                 .help(&pass::MULTIPLE_DEPTHS)
                 .on_disabled_hover_text(format!(
                     "{} always cuts in levels",
@@ -1225,7 +1233,7 @@ fn multiple_depths(
         | StrategySpec::Adaptive2d { even_stepdowns, .. } = &mut op.strategy
         {
             d.row(ui, &pass::EVEN_STEPDOWNS, "even_stepdowns", |ui| {
-                ui.checkbox(even_stepdowns, "all the same depth");
+                choice::toggle(ui, even_stepdowns, "all the same depth");
             });
         }
         // A trace's levels are above its curves, so many of them.
@@ -1241,7 +1249,7 @@ fn multiple_depths(
             });
             order_row(ui, d, &pass::TRACE_ORDER, order, BY_DEPTH_OR_CURVE);
             d.row(ui, &pass::BOTH_WAYS, "both_ways", |ui| {
-                ui.checkbox(both_ways, "back and forth along open curves");
+                choice::toggle(ui, both_ways, "back and forth along open curves");
             });
         }
         // Ticked, it starts at a quarter of the stepdown.
@@ -1249,7 +1257,7 @@ fn multiple_depths(
             let start = *stepdown / 4.0;
             let most = *stepdown;
             d.row(ui, &pass::FINE_STEPDOWN, "passes.fine_stepdown", |ui| {
-                widgets::optional(
+                choice::optional(
                     ui,
                     &mut op.passes.fine_stepdown,
                     start,
@@ -1280,7 +1288,7 @@ fn multiple_depths(
                 &pass::MIN_AXIAL_ENGAGEMENT,
                 "min_axial_engagement",
                 |ui| {
-                    widgets::optional_positive(
+                    choice::optional_positive(
                         ui,
                         min_axial_engagement,
                         0.5,
@@ -1305,7 +1313,7 @@ fn shallow(
     (on, min_stepdown, max_stepover): (&mut bool, &mut f64, &mut f64),
 ) {
     d.row(ui, &pass::SHALLOW_AREAS, "shallow_areas", |ui| {
-        ui.checkbox(on, "levels between where the slope is shallow");
+        choice::toggle(ui, on, "levels between where the slope is shallow");
     });
     widgets::dependent(ui, *on, |ui| {
         d.row(
@@ -1366,10 +1374,11 @@ fn stock_to_leave(
     let mut on = leaves_stock(r);
     let ticked = ui
         .horizontal(|ui| {
-            let r = ui
-                .checkbox(&mut on, "Leave stock for a finishing pass")
-                .help(&pass::STOCK_TO_LEAVE)
-                .changed();
+            let r = typed::named("passes.stock_to_leave", || {
+                choice::toggle(ui, &mut on, "Leave stock for a finishing pass")
+            })
+            .help(&pass::STOCK_TO_LEAVE)
+            .changed();
             d.reset(ui, "passes.stock_to_leave");
             r
         })
@@ -1425,7 +1434,7 @@ fn tabs(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, tabs: &mut Optio
     };
     widgets::sub_form(ui, "tabs", |ui| {
         d.row(ui, &pass::TAB_SHAPE, "passes.tabs.shape", |ui| {
-            widgets::select(
+            choice::select(
                 ui,
                 "tab-shape",
                 &mut t.shape,
@@ -1466,7 +1475,7 @@ fn direction_row<T: Clone + PartialEq>(
     ways: &[(T, &str)],
 ) {
     d.row(ui, topic, "direction", |ui| {
-        widgets::segmented(ui, direction, ways);
+        choice::segmented(ui, direction, ways);
     });
 }
 
@@ -1520,7 +1529,7 @@ fn climb_or_conventional(
     conventional: &mut bool,
 ) {
     d.row(ui, topic, path, |ui| {
-        widgets::segmented(
+        choice::segmented(
             ui,
             conventional,
             &[(false, "climb"), (true, "conventional")],
@@ -1562,22 +1571,12 @@ fn spiral_3d_direction(
     let was = spiral_3d_shown(spindle, *direction);
     let mut anticlockwise = was;
     d.row(ui, &pass::DIRECTION_SPIRAL_3D, "direction", |ui| {
-        let mut changed = false;
-        let mut response = ui
-            .horizontal(|ui| {
-                for way in [false, true] {
-                    let hover = spiral_3d_walls(spindle, way);
-                    changed |= ui
-                        .selectable_value(&mut anticlockwise, way, spiral_3d_way(way))
-                        .on_hover_text(hover)
-                        .changed();
-                }
-            })
-            .response;
-        if changed {
-            response.mark_changed();
-        }
-        response
+        choice::segmented_said(
+            ui,
+            &mut anticlockwise,
+            &[false, true].map(|way| (way, spiral_3d_way(way))),
+            |way| spiral_3d_walls(spindle, *way).to_string(),
+        )
     });
     // Left as it was unless changed.
     if anticlockwise != was {
@@ -1631,7 +1630,7 @@ fn order_row<T: Clone + PartialEq>(
     orders: &[(T, &str)],
 ) {
     d.row(ui, topic, "order", |ui| {
-        widgets::segmented(ui, order, orders);
+        choice::segmented(ui, order, orders);
     });
 }
 
@@ -1692,7 +1691,7 @@ fn slopes(
 /// A pattern's centre, given or `absent`, as X and Y from the work zero.
 fn centre_field(ui: &mut egui::Ui, m: Measure, centre: &mut Option<[f64; 2]>, entry: &Entry) {
     let absent = words_of(entry);
-    widgets::optional(ui, centre, [0.0, 0.0], absent, |ui, c| {
+    choice::optional(ui, centre, [0.0, 0.0], absent, |ui, c| {
         let [x, y] = c;
         for (k, (axis, v)) in [("X", x), ("Y", y)].into_iter().enumerate() {
             ui.label(axis);
@@ -1725,7 +1724,7 @@ fn centred(
         });
     });
     d.row(ui, &pass::OUTER_RADIUS, "outer_radius", |ui| {
-        widgets::optional(
+        choice::optional(
             ui,
             &mut given,
             least_outer + 10.0,

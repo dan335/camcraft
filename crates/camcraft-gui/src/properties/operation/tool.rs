@@ -12,9 +12,11 @@ use crate::help::topics::feeds;
 use crate::properties::PropAction;
 use crate::tools::drawing::paint_tool;
 use crate::tools::editor::{chip_load_row, feed_per_rev_row, surface_speed_row};
+use crate::ui::field::choice;
 use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
+use crate::ui::typed;
 use crate::ui::widgets::{self, Size, Variant, error, form, hint};
 
 /// The tool of operation `index` of `setup`, `tool_name`, and its preset,
@@ -170,7 +172,7 @@ fn feed_speed(
 ) {
     let absent = format!("{}, {turning} rev/min", RPM.words().unwrap_or_default());
     d.row(ui, &feeds::SPINDLE, "passes.rpm", |ui| {
-        widgets::optional(ui, &mut op.passes.rpm, turning, &absent, |ui, rpm| {
+        choice::optional(ui, &mut op.passes.rpm, turning, &absent, |ui, rpm| {
             ui.add(m.entry(rpm, &RPM));
         });
     });
@@ -247,20 +249,19 @@ fn preset_row(ui: &mut egui::Ui, doc: &mut Document, setup: &str, index: usize, 
     };
     let none = "none";
     widgets::row(ui, &feeds::PRESET, |ui| {
-        egui::ComboBox::from_id_salt(("op-preset", setup, index))
-            .selected_text(op.preset.as_deref().unwrap_or(none))
-            .show_ui(ui, |ui| {
+        let shown = op.preset.as_deref().unwrap_or(none).to_string();
+        let select = choice::Select::new(("op-preset", setup, index), shown);
+        typed::named("preset", || {
+            select.show(ui, |list| {
                 for p in &presets {
-                    if ui
-                        .selectable_label(op.preset.as_deref() == Some(p.name.as_str()), &p.name)
-                        .clicked()
-                    {
+                    if list.option(op.preset.as_deref() == Some(p.name.as_str()), &p.name) {
                         op.apply_preset(p);
                     }
                 }
-                if ui.selectable_label(op.preset.is_none(), none).clicked() {
+                if list.option(op.preset.is_none(), none) {
                     op.preset = None;
                 }
-            });
+            })
+        });
     });
 }

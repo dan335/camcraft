@@ -9,6 +9,7 @@ use camcraft_core::job::{
 
 use super::{left_out, said};
 
+use crate::ui::field::choice;
 use crate::ui::form::Form;
 use eframe::egui;
 
@@ -33,7 +34,7 @@ pub(super) fn linking(
         });
         if uses.stay_down {
             d.row(ui, &link::RETRACTION, "linking.retraction", |ui| {
-                widgets::select(
+                choice::select(
                     ui,
                     "retraction",
                     &mut op.linking.retraction,
@@ -79,7 +80,7 @@ fn stay_down(
     if let StrategySpec::Trace { keep_tool_down, .. } = &mut op.strategy {
         as_resolved = *keep_tool_down;
         d.row(ui, &link::KEEP_TOOL_DOWN, "keep_tool_down", |ui| {
-            ui.checkbox(keep_tool_down, "between passes, where they are near");
+            choice::toggle(ui, keep_tool_down, "between passes, where they are near");
         });
         kept_down = *keep_tool_down;
     }
@@ -107,7 +108,7 @@ fn stay_down(
     };
     widgets::dependent(ui, kept_down, |ui| {
         d.row(ui, &link::STAY_DOWN, "linking.stay_down", |ui| {
-            widgets::optional(ui, &mut op.linking.stay_down, start, &absent, |ui, v| {
+            choice::optional(ui, &mut op.linking.stay_down, start, &absent, |ui, v| {
                 ui.add(m.entry(v, &entries::STAY_DOWN).prefix("up to"));
             });
         });
@@ -187,10 +188,10 @@ fn lead_radius(
     {
         let was = (*lead_in, *lead_out);
         d.row(ui, &link::LEAD_IN, "lead_in", |ui| {
-            ui.checkbox(lead_in, "down onto each pass along an arc");
+            choice::toggle(ui, lead_in, "down onto each pass along an arc");
         });
         d.row(ui, &link::LEAD_OUT, "lead_out", |ui| {
-            ui.checkbox(lead_out, "up off each pass along an arc");
+            choice::toggle(ui, lead_out, "up off each pass along an arc");
         });
         leads_on = *lead_in || *lead_out;
         as_resolved = was == (*lead_in, *lead_out);
@@ -212,7 +213,7 @@ fn lead_radius(
     );
     widgets::dependent(ui, leads_on, |ui| {
         d.row(ui, &link::LEAD_RADIUS, "linking.lead_radius", |ui| {
-            widgets::optional(ui, &mut op.linking.lead_radius, start, &absent, |ui, v| {
+            choice::optional(ui, &mut op.linking.lead_radius, start, &absent, |ui, v| {
                 ui.add(m.entry(v, &entries::LEAD_RADIUS));
             });
         });
@@ -239,7 +240,7 @@ fn ramp(
         m.feed_unit()
     );
     d.row(ui, &link::RAMP_FEED, "linking.ramp_feed", |ui| {
-        widgets::optional(ui, &mut op.linking.ramp_feed, start, &absent, |ui, v| {
+        choice::optional(ui, &mut op.linking.ramp_feed, start, &absent, |ui, v| {
             ui.add(m.entry(v, &entries::RAMP_FEED));
         });
     });
@@ -283,7 +284,7 @@ fn ramp(
         &link::MOST_PER_LAP
     };
     d.row(ui, topic, "linking.ramp_stepdown", |ui| {
-        widgets::optional(
+        choice::optional(
             ui,
             &mut op.linking.ramp_stepdown,
             start,
@@ -320,7 +321,7 @@ fn entry(
     d.row(ui, &link::ENTRY, "linking.entry", |ui| {
         // A profile goes down beside its lead; a pocket where its
         // first ring starts.
-        widgets::select(ui, "entry", &mut entry, uses.entries, |e| {
+        choice::select(ui, "entry", &mut entry, uses.entries, |e| {
             match (e, uses.leads) {
                 (Entry::Helix, true) => "helix beside the lead",
                 (Entry::Plunge, true) => "plunge beside the lead",
@@ -342,7 +343,7 @@ fn entry(
             &said(&entries::HELIX_DIAMETER, op),
         );
         d.row(ui, &link::HELIX_DIAMETER, "linking.helix_diameter", |ui| {
-            widgets::optional(
+            choice::optional(
                 ui,
                 &mut op.linking.helix_diameter,
                 start,
@@ -385,7 +386,7 @@ fn leads(
         } else {
             "onto the finishing passes and off"
         };
-        ui.checkbox(&mut on, what);
+        choice::toggle(ui, &mut on, what);
     });
     match (on, op.linking.leads.is_some()) {
         (true, false) => op.linking.leads = Some(Leads::default()),
@@ -431,7 +432,7 @@ fn leads(
                 let rule = entry.rule_words().unwrap_or_default();
                 let tenth = left_out(m, diameter.is_some(), start, rule);
                 d.row(ui, topic, entry.path, |ui| {
-                    widgets::optional(ui, v, start, &tenth, |ui, v| {
+                    choice::optional(ui, v, start, &tenth, |ui, v| {
                         ui.add(m.entry(v, entry));
                     });
                 });
@@ -448,7 +449,7 @@ fn leads(
     {
         widgets::dependent(ui, leads_on, |ui| {
             d.row(ui, &link::LEAD_TO_CENTER, "lead_to_center", |ui| {
-                ui.checkbox(lead_to_center, "from the hole's centre and back");
+                choice::toggle(ui, lead_to_center, "from the hole's centre and back");
             });
         });
     }
@@ -462,11 +463,11 @@ fn leads(
     {
         widgets::dependent(ui, leads_on, |ui| {
             d.row(ui, &link::HELICAL_LEADS, "helical_leads", |ui| {
-                ui.checkbox(helical_leads, "rising with the thread, at its pitch");
+                choice::toggle(ui, helical_leads, "rising with the thread, at its pitch");
             });
         });
         d.row(ui, &link::THREAD_TO_CENTER, "lead_to_center", |ui| {
-            ui.checkbox(lead_to_center, "from the hole's centre and back");
+            choice::toggle(ui, lead_to_center, "from the hole's centre and back");
         });
     }
 }
@@ -475,14 +476,14 @@ fn leads(
 /// round to do it.
 fn reorder(ui: &mut egui::Ui, d: &mut Form<Operation>, op: &mut Operation) {
     d.row(ui, &link::REORDER, "linking.reorder", |ui| {
-        ui.checkbox(&mut op.linking.reorder, "to shorten travel");
+        choice::toggle(ui, &mut op.linking.reorder, "to shorten travel");
     });
     // One that cuts both ways turns a pass round wherever that is
     // nearer, asked or not.
     let one_way = !op.strategy.cuts_both_ways();
     widgets::dependent(ui, op.linking.reorder && one_way, |ui| {
         d.row(ui, &link::REVERSE, "linking.allow_reverse", |ui| {
-            ui.checkbox(&mut op.linking.allow_reverse, "allow (changes climb)");
+            choice::toggle(ui, &mut op.linking.allow_reverse, "allow (changes climb)");
         });
     });
 }

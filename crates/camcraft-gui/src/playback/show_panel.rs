@@ -9,6 +9,7 @@ use crate::document::{RanSetup, SetupState, SetupView};
 use crate::help::Help;
 use crate::help::topics::app;
 use crate::stock::stock_view::{CLASSES, Class, ColorMode, cell_color, class_name};
+use crate::ui::field::choice;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, hint_text, section_label};
@@ -21,7 +22,7 @@ fn bit(ui: &mut egui::Ui, mask: &mut u32, index: usize, label: impl Into<egui::W
         return;
     };
     let mut on = *mask & flag != 0;
-    if ui.checkbox(&mut on, label).changed() {
+    if choice::toggle(ui, &mut on, label).changed() {
         if on {
             *mask |= flag;
         } else {
@@ -100,7 +101,7 @@ pub fn controls(ui: &mut egui::Ui, state: &mut SetupState, m: Measure) -> Option
         // Setting up, the part with what places it, or the material in its
         // place; the material once there is a run to show it from.
         ui.add_enabled_ui(fits, |ui| {
-            widgets::segmented(
+            choice::segmented(
                 ui,
                 &mut view.material,
                 &[(false, "part"), (true, "cut stock")],
@@ -119,26 +120,21 @@ pub fn controls(ui: &mut egui::Ui, state: &mut SetupState, m: Measure) -> Option
         .is_some_and(|p| !p.fixtures.is_empty());
     let view = &mut state.view;
     if back || !material {
-        ui.checkbox(&mut view.looks.of_mut(look).part, "part")
-            .help(&app::SHOW_PART);
-        ui.checkbox(&mut view.view.stock, "stock outline")
-            .help(&app::SHOW_STOCK);
-        ui.checkbox(&mut view.view.origin, "work zero")
-            .help(&app::SHOW_WORK_ZERO);
+        choice::toggle(ui, &mut view.looks.of_mut(look).part, "part").help(&app::SHOW_PART);
+        choice::toggle(ui, &mut view.view.stock, "stock outline").help(&app::SHOW_STOCK);
+        choice::toggle(ui, &mut view.view.origin, "work zero").help(&app::SHOW_WORK_ZERO);
     }
     // Only for a setup with some: a box that shows nothing says nothing.
     if has_fixtures {
-        ui.checkbox(&mut view.view.fixtures, "fixtures")
-            .help(&app::SHOW_FIXTURES);
+        choice::toggle(ui, &mut view.view.fixtures, "fixtures").help(&app::SHOW_FIXTURES);
     }
     let Some(ran) = &state.ran else {
         return None;
     };
     if back {
-        ui.checkbox(&mut view.show_cutter, "cutter")
-            .help(&app::SHOW_CUTTER);
+        choice::toggle(ui, &mut view.show_cutter, "cutter").help(&app::SHOW_CUTTER);
     }
-    ui.checkbox(&mut view.looks.of_mut(look).toolpaths, "toolpaths")
+    choice::toggle(ui, &mut view.looks.of_mut(look).toolpaths, "toolpaths")
         .help(&app::SHOW_TOOLPATHS);
     // Stopping there, as every other jump does, rather than playing on.
     if let Some(end) = toolpaths(ui, view, &ran.scene, back) {
@@ -236,7 +232,7 @@ fn marks_on_path(n: usize) -> String {
 fn color_by(ui: &mut egui::Ui, view: &mut SetupView, scene: &Scene) -> ColorBy {
     ui.horizontal(|ui| {
         ui.label("colour by");
-        widgets::select(
+        choice::select(
             ui,
             "color-by",
             &mut view.view.color_by,
@@ -290,10 +286,18 @@ fn material(ui: &mut egui::Ui, state: &mut SetupState) {
     ui.label(section_label("Cut stock"));
     ui.horizontal(|ui| {
         ui.label("colours");
-        ui.selectable_value(&mut view.transport.color, ColorMode::Material, "stock")
-            .on_hover_text("red where it cuts into the part");
-        ui.selectable_value(&mut view.transport.color, ColorMode::Compare, "compare")
-            .on_hover_text("coloured by how far it is from the part");
+        choice::segmented_said(
+            ui,
+            &mut view.transport.color,
+            &[
+                (ColorMode::Material, "stock"),
+                (ColorMode::Compare, "compare"),
+            ],
+            |c| match c {
+                ColorMode::Material => "red where it cuts into the part".into(),
+                _ => "coloured by how far it is from the part".into(),
+            },
+        );
     });
     let mode = view.transport.color;
     // As the thread last counted them, without locking the image it writes.
