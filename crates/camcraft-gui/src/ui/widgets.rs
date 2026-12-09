@@ -267,6 +267,7 @@ fn form_row_open<R>(
     topic: &Topic,
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
+    crate::ui::typed::label_row(text);
     let depth = dependent_depth(ui);
     #[allow(clippy::cast_precision_loss)]
     let indent = depth as f32 * DEPENDENT_INDENT;
@@ -510,6 +511,9 @@ pub fn expression(
     // As wide as the row has room for, its × and a ↺ after it, and never
     // narrower than a short formula: a formula is read, not a number.
     let width = formula_room(ui);
+    // A formula is written as it is typed until it has a field of its own
+    // in `ui::field`, which reads it as the number fields read theirs.
+    #[allow(clippy::disallowed_methods)]
     let field = ui
         .add(
             egui::TextEdit::singleline(&mut buffer)
@@ -1151,12 +1155,21 @@ pub fn remembered_tabs(
         .or_else(|| ui.data(|d| d.get_temp::<usize>(id)))
         .unwrap_or(first)
         .min(list.len().saturating_sub(1));
+    let was = page;
     tabs(ui, &mut page, list);
     ui.data_mut(|d| {
         d.insert_temp(id, page);
         d.insert_temp(asked, wanted);
     });
     ui.add_space(theme::SPACE_4);
+    // Another tab chosen while a field of this one is typed into: this one
+    // is drawn once more, for the field to take what is typed and let the
+    // keyboard go, and the one chosen shows from the next frame.
+    if page != was && crate::ui::field::pending::under_way(ui.ctx()) {
+        crate::ui::field::pending::finish(ui.ctx(), true);
+        ui.ctx().request_repaint();
+        return was;
+    }
     page
 }
 

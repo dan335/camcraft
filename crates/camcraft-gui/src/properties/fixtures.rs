@@ -13,7 +13,7 @@ use eframe::egui;
 
 use super::operation::heights::height_field;
 use super::{PropAction, ViewPicks, renamed};
-use crate::document::{Document, NEW_ABOVE, NEW_BOX, NEW_CYLINDER, NewFixture, fixture_default};
+use crate::document::{Document, NEW_ABOVE, checked_name, NEW_BOX, NEW_CYLINDER, NewFixture, fixture_default};
 use crate::help::topics::fixtures as topics;
 use crate::help::{Help, Topic};
 use crate::picking::slots::Slot;
@@ -124,6 +124,7 @@ pub(super) fn show(
     let inside = focused
         .and_then(|f| ui.ctx().read_response(f))
         .map(|r| r.rect);
+    let names: Vec<String> = s.fixtures.iter().map(|f| f.name.clone()).collect();
     for (i, f) in s.fixtures.iter_mut().enumerate() {
         if i > 0 {
             ui.add_space(theme::SPACE_3);
@@ -136,7 +137,7 @@ pub(super) fn show(
                 m,
                 f,
                 &models,
-                (setup, picks, why_not),
+                (setup, picks, why_not, &names),
                 actions,
             )
         });
@@ -221,7 +222,7 @@ fn card(
     m: Measure,
     f: &mut FixtureDef,
     models: &[String],
-    (setup, picks, why_not): (&str, ViewPicks<'_>, Option<&str>),
+    (setup, picks, why_not, names): (&str, ViewPicks<'_>, Option<&str>, &[String]),
     actions: &mut Vec<PropAction>,
 ) -> Option<Asked> {
     let mut asked = None;
@@ -247,11 +248,20 @@ fn card(
         },
         |ui| {
             form(ui, id.with("form"), |ui| {
-                if let Some(to) = widgets::row(ui, &topics::NAME, |ui| {
-                    name_edit(ui, id.with("name"), &name)
-                }) {
-                    asked = Some(Asked::Rename(name.clone(), to));
-                }
+                // A name another of the setup's fixtures has, or none, is
+                // refused in the field, which says why.
+                widgets::row(ui, &topics::NAME, |ui| {
+                    ui.add(
+                        field::checked(&name, |to| {
+                            let others = names.iter().map(String::as_str);
+                            let to = checked_name(to, "fixture", others, &name)?;
+                            asked = Some(Asked::Rename(name.clone(), to));
+                            Ok(())
+                        })
+                        .id(id.with("name"))
+                        .width(160.0),
+                    );
+                });
                 // A box and a post: their own size, then where they stand and
                 // how high, which a model gives itself.
                 let placed = match &mut f.shape {
@@ -457,30 +467,6 @@ fn place_choice(ui: &mut egui::Ui, axis: &Axis, name: &str, p: &mut FixturePlace
         })
         .response
         .help(axis.topic);
-}
-
-/// A fixture's name, applied when the field is left: the new one, if it
-/// changed. Left by choosing something else in the tree, what was typed is
-/// dropped, as the fixture's card is gone.
-fn name_edit(ui: &mut egui::Ui, id: egui::Id, current: &str) -> Option<String> {
-    let mut buffer = ui
-        .data(|d| d.get_temp::<String>(id))
-        .unwrap_or_else(|| current.to_string());
-    let r = ui.add(
-        egui::TextEdit::singleline(&mut buffer)
-            .id(id)
-            .desired_width(160.0),
-    );
-    if r.lost_focus() {
-        ui.data_mut(|d| d.remove::<String>(id));
-        return (buffer.trim() != current).then_some(buffer);
-    }
-    if r.has_focus() {
-        ui.data_mut(|d| d.insert_temp(id, buffer));
-    } else {
-        ui.data_mut(|d| d.remove::<String>(id));
-    }
-    None
 }
 
 #[cfg(test)]

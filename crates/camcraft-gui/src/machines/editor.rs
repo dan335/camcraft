@@ -97,9 +97,9 @@ fn general(ui: &mut egui::Ui, machine: &mut Machine) -> bool {
         });
         widgets::row(ui, &topics::DESCRIPTION, |ui| {
             ui.add(
-                egui::TextEdit::singleline(&mut machine.description)
-                    .hint_text("e.g. a 4 by 4 ft router, 80 mm spindle")
-                    .desired_width(360.0),
+                field::text(&mut machine.description)
+                    .hint("e.g. a 4 by 4 ft router, 80 mm spindle")
+                    .width(360.0),
             );
         });
         widgets::row(ui, &topics::HOLDERS, |ui| {
@@ -136,9 +136,9 @@ fn spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)])
     form(ui, "machine-spindle", |ui| {
         widgets::row(ui, &topics::SPINDLE, |ui| {
             ui.add(
-                egui::TextEdit::singleline(&mut machine.spindle)
-                    .hint_text("e.g. ER20")
-                    .desired_width(160.0),
+                field::text(&mut machine.spindle)
+                    .hint("e.g. ER20")
+                    .width(160.0),
             );
         });
         widgets::row(ui, &topics::SLOWEST, |ui| {

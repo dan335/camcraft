@@ -733,7 +733,7 @@ fn free<'a>(base: &str, taken: impl Iterator<Item = &'a str>) -> String {
 }
 
 /// `to`, trimmed, if it can name a `what` among `names` in place of `from`.
-fn checked_name<'a>(
+pub(crate) fn checked_name<'a>(
     to: &str,
     what: &str,
     mut names: impl Iterator<Item = &'a str>,

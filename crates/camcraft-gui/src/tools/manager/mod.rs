@@ -42,6 +42,7 @@ use eframe::egui;
 
 use crate::tools::drawing::paint_tool;
 use crate::tools::editor::{WorkFor, tool_fields};
+use crate::ui::field;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, Level, Size, Variant};
@@ -123,9 +124,8 @@ pub struct ToolManager {
     include_subfolders: bool,
     /// The tool being edited: its folder and name.
     selected: Option<(FolderPath, String)>,
-    name_buffer: String,
     /// A folder being renamed, and the name so far.
-    renaming: Option<(FolderPath, String)>,
+    renaming: Option<FolderPath>,
     /// A folder with tools in it, to be deleted once confirmed.
     confirm_delete: Option<FolderPath>,
     filter: String,
@@ -178,7 +178,6 @@ impl ToolManager {
             own_folder: Vec::new(),
             include_subfolders: true,
             selected: None,
-            name_buffer: String::new(),
             renaming: None,
             confirm_delete: None,
             filter: String::new(),
@@ -255,7 +254,6 @@ impl ToolManager {
     }
 
     fn select(&mut self, tool: Option<(FolderPath, String)>) {
-        self.name_buffer = tool.as_ref().map(|(_, n)| n.clone()).unwrap_or_default();
         self.selected = tool;
     }
 
@@ -356,10 +354,10 @@ impl ToolManager {
                     .inner_margin(egui::Margin::symmetric(12, 10)),
             )
             .show(ui, |ui| self.table(ui));
-        // An edit is finished once no field is being typed in or dragged: it
-        // becomes one step to undo, and is saved.
-        let ctx = ui.ctx();
-        if ctx.memory(|m| m.focused().is_none()) && ctx.dragged_id().is_none() {
+        // A field writes only what is taken from it, on Enter or on leaving
+        // it, or at the end of a drag: each frame's edits, once nothing is
+        // dragged, are one step to undo, and saved.
+        if crate::ui::field::pending::settled(ui.ctx()) {
             self.library.checkpoint();
             self.save_library();
         }
@@ -419,9 +417,9 @@ impl ToolManager {
                     .color(theme::egui_color(theme::text_3())),
             );
             ui.add(
-                egui::TextEdit::singleline(&mut self.filter)
-                    .hint_text("Filter by name or description")
-                    .desired_width(260.0),
+                field::filter(&mut self.filter)
+                    .hint("Filter by name or description")
+                    .width(260.0),
             );
             if !self.filter.is_empty()
                 && widgets::icon_button(ui, Icon::X, "clear the filter").clicked()
@@ -554,32 +552,31 @@ impl ToolManager {
             return;
         };
 
-        // Which tool this is: its folder, then its name, edited in place and
-        // applied when editing finishes, beside its number.
+        // Which tool this is: its folder, then its name, edited in place,
+        // beside its number. A name another tool of the folder has, or none,
+        // is refused in the field, which says why.
         let locked = is_system(&folder);
         breadcrumb(ui, &folder);
         ui.horizontal(|ui| {
-            let r = ui.add_enabled(
+            let mut renamed = None;
+            let width = ui.available_width() - 64.0;
+            let library = &mut self.library;
+            ui.add_enabled(
                 !locked,
-                egui::TextEdit::singleline(&mut self.name_buffer)
-                    .font(egui::FontId::new(
-                        theme::TEXT_MD,
-                        egui::FontFamily::Name(theme::SEMIBOLD.into()),
-                    ))
-                    .desired_width(ui.available_width() - 64.0),
+                field::checked(&name, |to| {
+                    library.rename(&folder, &name, to)?;
+                    renamed = Some(to.to_string());
+                    Ok(())
+                })
+                .id(ui.id().with("tool name"))
+                .font(egui::FontId::new(
+                    theme::TEXT_MD,
+                    egui::FontFamily::Name(theme::SEMIBOLD.into()),
+                ))
+                .width(width),
             );
-            if r.lost_focus() && self.name_buffer != name {
-                let new = self.name_buffer.trim().to_string();
-                match self.library.rename(&folder, &name, &new) {
-                    Ok(()) => {
-                        self.selected = Some((folder.clone(), new.clone()));
-                        self.name_buffer = new;
-                    }
-                    Err(e) => {
-                        self.message = Some(Message::err(e));
-                        self.name_buffer = name.clone();
-                    }
-                }
+            if let Some(new) = renamed {
+                self.selected = Some((folder.clone(), new));
             }
             widgets::tag(ui, &format!("T{}", original.number)).on_hover_text("its tool number");
         });

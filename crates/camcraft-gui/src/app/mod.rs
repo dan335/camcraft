@@ -13,6 +13,7 @@
 //! The menu bar, the job tabs and the start screen are in [`menu`], the questions
 //! the app stops to ask in [`prompts`], and posting in [`post`].
 
+mod finishing;
 mod generating;
 mod menu;
 mod post;
@@ -41,6 +42,7 @@ use crate::properties::{self, HeightPlanes, PropAction, ViewPicks};
 use crate::settings::Settings;
 use crate::tools::manager::ToolManager;
 use crate::tools::picker::{Outcome, Picked, ToolPicker};
+use crate::ui::field::pending;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::themes::Follower;
@@ -145,15 +147,9 @@ pub struct App {
     replace: Option<(DocId, PathBuf)>,
     /// Whether posting setups that did not pass their checks has been confirmed.
     post_anyway: bool,
-    /// The field that had the keyboard last frame, to tell when it moves on.
-    focus: Option<egui::Id>,
-}
-
-/// Whether an edit is finished, the keyboard with the field `now` having had
-/// it with `was`, and something `dragging` or not: nothing typed in or
-/// dragged, or the keyboard gone on to another field, as Tab takes it.
-fn edit_finished(was: Option<egui::Id>, now: Option<egui::Id>, dragging: bool) -> bool {
-    !dragging && (now.is_none() || (was.is_some() && was != now))
+    /// What waits on what is typed into a field being taken, done once the
+    /// panels are drawn, in the same frame ([`finishing`]).
+    after: Vec<finishing::After>,
 }
 
 impl App {
@@ -199,7 +195,7 @@ impl App {
             post_plan: None,
             replace: None,
             post_anyway: false,
-            focus: None,
+            after: Vec::new(),
         }
     }
 
@@ -680,22 +676,23 @@ impl App {
 
     fn shortcuts(&mut self, ctx: &egui::Context) {
         use egui::{Key, KeyboardShortcut, Modifiers};
-        let typing = ctx.memory(|m| m.focused().is_some());
         let pressed =
             |mods, key| ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(mods, key)));
         let shift = Modifiers::COMMAND | Modifiers::SHIFT;
         let id = self.doc().map(|d| d.id);
+        // Each once what is typed into a field is taken; those that take
+        // the field away let it go.
         if pressed(shift, Key::S) {
             if let Some(id) = id {
-                self.save_as(id);
+                self.once_taken(ctx, false, move |app, _| app.save_as(id));
             }
         } else if pressed(Modifiers::COMMAND, Key::S)
             && let Some(id) = id
         {
-            self.save_job(id, None);
+            self.once_taken(ctx, false, move |app, _| app.save_job(id, None));
         }
         if pressed(Modifiers::COMMAND, Key::N) {
-            self.new_job();
+            self.once_taken(ctx, true, |app, _| app.new_job());
         }
         if pressed(Modifiers::COMMAND, Key::O) {
             self.dialog.open(FileRequest::OpenJobs);
@@ -703,16 +700,19 @@ impl App {
         if pressed(Modifiers::COMMAND, Key::W)
             && let Some(id) = id
         {
-            self.close(id);
+            self.once_taken(ctx, true, move |app, _| app.close(id));
         }
-        // Esc stops picking, unless a window over everything wants it.
+        // Esc stops picking, unless a window over everything wants it, or a
+        // field: Escape there is the field's.
         let modal = self.prompt.is_some() || self.picker.is_some();
-        if !typing && !modal && ctx.input(|i| i.key_pressed(Key::Escape)) {
+        if !pending::text_has_keyboard(ctx) && !modal && ctx.input(|i| i.key_pressed(Key::Escape))
+        {
             self.picking.escape();
         }
         // While a library's window is open, its edits are what undo: the
         // machine library's when it is the only one open or the one on top,
-        // else the tool library's.
+        // else the tool library's. A field typed into undoes its typing.
+        let typing = pending::edited(ctx) || pending::writes_as_typed(ctx);
         if !typing {
             let redo = pressed(shift, Key::Z) || pressed(Modifiers::COMMAND, Key::Y);
             let undo = !redo && pressed(Modifiers::COMMAND, Key::Z);
@@ -730,10 +730,18 @@ impl App {
         }
         let n = self.docs.len();
         if n > 1 {
-            if pressed(Modifiers::CTRL | Modifiers::SHIFT, Key::Tab) {
-                self.active = (self.active + n - 1) % n;
+            let by = if pressed(Modifiers::CTRL | Modifiers::SHIFT, Key::Tab) {
+                n - 1
             } else if pressed(Modifiers::CTRL, Key::Tab) {
-                self.active = (self.active + 1) % n;
+                1
+            } else {
+                0
+            };
+            if by > 0 {
+                self.once_taken(ctx, true, move |app, _| {
+                    let n = app.docs.len().max(1);
+                    app.active = (app.active + by) % n;
+                });
             }
         }
     }
@@ -745,7 +753,13 @@ impl App {
             return;
         };
         let id = doc.id;
+        let was = doc.selection.clone();
         let actions = side::tree_above(ui, |ui| browser::show(ui, doc, m));
+        // Something else chosen while a field is typed into: the panel is
+        // drawn once more as it was, for the field to take what is typed and
+        // let the keyboard go, and the choice is made after it, this frame.
+        let chosen = (doc.selection != was && pending::under_way(&ctx))
+            .then(|| std::mem::replace(&mut doc.selection, was));
         let mut focus = None;
         egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
@@ -768,17 +782,30 @@ impl App {
         if let Some((at, around)) = focus {
             self.viewport.focus(at, around);
         }
+        if let Some(to) = chosen {
+            self.once_taken(&ctx, true, move |app, _| {
+                if let Some(doc) = app.find(id) {
+                    doc.selection = to;
+                }
+            });
+        }
+        // Each reads the job as it is once what is typed is taken.
         for a in actions {
-            match a {
-                BrowserAction::AddModels => self.dialog.open(FileRequest::AddModels(id, None)),
-                BrowserAction::Locate(name) => self.dialog.open(FileRequest::Locate(id, name)),
-                BrowserAction::Show(name) => self.show_model(id, &name),
-                BrowserAction::Generate(name) => self.generate(&ctx, &name),
-                BrowserAction::Stop(name) => self.stop_generating(&name),
-                BrowserAction::Post(name) => self.post_outputs(&ctx, id, &[name], false),
-                BrowserAction::PostAll => self.post_all(&ctx, id),
-                BrowserAction::ShowFolder(name) => self.show_output_folder(id, &name),
-            }
+            self.once_taken(&ctx, false, move |app, ctx| app.browser_action(ctx, id, a));
+        }
+    }
+
+    /// Do what the tree asked of job `id`.
+    fn browser_action(&mut self, ctx: &egui::Context, id: DocId, a: BrowserAction) {
+        match a {
+            BrowserAction::AddModels => self.dialog.open(FileRequest::AddModels(id, None)),
+            BrowserAction::Locate(name) => self.dialog.open(FileRequest::Locate(id, name)),
+            BrowserAction::Show(name) => self.show_model(id, &name),
+            BrowserAction::Generate(name) => self.generate(ctx, &name),
+            BrowserAction::Stop(name) => self.stop_generating(&name),
+            BrowserAction::Post(name) => self.post_outputs(ctx, id, &[name], false),
+            BrowserAction::PostAll => self.post_all(ctx, id),
+            BrowserAction::ShowFolder(name) => self.show_output_folder(id, &name),
         }
     }
 
@@ -875,6 +902,11 @@ impl App {
                         asked = Some((setup.clone(), what));
                     }
                 });
+            // Generated with what is typed into a field above, which is
+            // drawn after the footer: taken as it is drawn.
+            if asked.is_some() && pending::under_way(&ctx) {
+                pending::finish(&ctx, false);
+            }
         }
         let panel = egui::ScrollArea::vertical()
             .auto_shrink([false, false])
@@ -1327,11 +1359,10 @@ impl App {
     /// The end of each frame: an edit finished becomes a step to undo, closing
     /// with unsaved jobs asks first, and work running keeps the spinners turning.
     fn end_frame(&mut self, ctx: &egui::Context) {
-        // An edit is finished once no field is being typed in or dragged, or
-        // the keyboard has moved on to another field: then it becomes one step
-        // to undo.
-        let focus = ctx.memory(|m| m.focused());
-        if edit_finished(self.focus, focus, ctx.dragged_id().is_some()) {
+        // A field writes only what is taken from it, on Enter or on leaving
+        // it, or at the end of a drag: each frame's edits, once nothing is
+        // dragged, are one step to undo.
+        if pending::settled(ctx) {
             for d in &mut self.docs {
                 d.checkpoint();
             }
@@ -1339,7 +1370,6 @@ impl App {
             self.tools.settle();
             self.machines.settle();
         }
-        self.focus = focus;
         // Whatever the keyboard has, ringed alike: a field, a button, a box.
         crate::ui::field::paint_focus_ring(ctx);
 
@@ -1372,9 +1402,10 @@ impl eframe::App for App {
         for (id, task, reply) in self.worker.poll() {
             self.accept(&ctx, id, task, reply);
         }
-        // Not while a field is being typed in or dragged: dragging the tolerance
-        // would otherwise tessellate every model at every step of the drag.
-        let editing = ctx.memory(|m| m.focused().is_some()) || ctx.dragged_id().is_some();
+        // Not while something is dragged, nor typed into that writes as it
+        // is typed: a field writes only what is taken from it.
+        let editing = !pending::settled(&ctx);
+        Self::finish_before_closing(&ctx);
         if !editing {
             self.load_models(&ctx);
         }
@@ -1456,6 +1487,7 @@ impl eframe::App for App {
                 .frame(egui::Frame::NONE)
                 .show(ui, |ui| self.centre(ui, frame, m));
         }
+        self.after_fields(&ctx);
         self.end_frame(&ctx);
     }
 
@@ -1472,8 +1504,7 @@ impl eframe::App for App {
 #[cfg(test)]
 #[allow(clippy::indexing_slicing)]
 mod tests {
-    use super::{Document, edit_finished, remove_doc};
-    use eframe::egui::Id;
+    use super::{Document, remove_doc};
 
     /// A reading kept to compare with goes when its job closes: it is the
     /// job's own, and closing takes the job out with all it holds; the other
@@ -1505,19 +1536,5 @@ mod tests {
         remove_doc(&mut docs, &mut active, 1);
         assert!(docs.iter().all(|d| d.kept.is_none()));
         assert!(docs.is_empty());
-    }
-
-    /// An edit is finished once nothing is typed in or dragged, or once the
-    /// keyboard goes on to another field: two fields typed into with Tab
-    /// between are two steps to undo.
-    #[test]
-    fn an_edit_is_finished_field_by_field() {
-        let (a, b) = (Some(Id::new("a")), Some(Id::new("b")));
-        assert!(edit_finished(None, None, false), "nothing being edited");
-        assert!(edit_finished(a, None, false), "the field let go");
-        assert!(edit_finished(a, b, false), "on to the next field");
-        assert!(!edit_finished(a, a, false), "still typing");
-        assert!(!edit_finished(None, a, false), "just started typing");
-        assert!(!edit_finished(None, None, true), "dragging");
     }
 }

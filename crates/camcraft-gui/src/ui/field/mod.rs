@@ -36,8 +36,12 @@
 //! [`look`] draws each state from the palette alone.
 
 pub mod look;
+pub mod pending;
 pub mod read;
 pub mod show;
+mod text;
+
+pub use text::{checked, filter, text};
 #[cfg(all(test, feature = "ui-snapshots"))]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests;
@@ -320,6 +324,47 @@ impl Number<'_> {
         }
     }
 
+    /// Take what is typed into `e` at `place`, where it was changed: the
+    /// value set, a formula handed to the row, or the text refused. Whether
+    /// the value was set.
+    fn take(&mut self, e: &mut Edit, place: &typed::Place) -> bool {
+        if e.text == e.from {
+            return false;
+        }
+        match self.attempt(&e.text, place) {
+            Outcome::Took(v) => {
+                (self.get_set)(Some(v));
+                *e = Edit::of(self.edit_text(v), v);
+                true
+            }
+            Outcome::Handed => {
+                e.from = e.text.clone();
+                e.refused = None;
+                false
+            }
+            Outcome::Refused(why) => {
+                e.refused = Some((e.text.clone(), why));
+                false
+            }
+        }
+    }
+
+    /// Where `e` holds text refused, say in the job's log that it was not
+    /// taken, why, and that the setting is still `kept`: its field is about
+    /// to be taken away.
+    fn say_left(&self, ctx: &egui::Context, e: &Edit, kept: f64) {
+        if let Some((text, why)) = &e.refused {
+            let label = typed::row_label().unwrap_or_else(|| "A field".into());
+            pending::say(
+                ctx,
+                format!(
+                    "{label}: '{text}' was not taken: {why}; it is still {}",
+                    self.words(kept)
+                ),
+            );
+        }
+    }
+
     /// `from` moved to `to`, stopped at the field's range: at its end where
     /// that is in it, or where it was; never further out of it than it was.
     fn stopped(&self, from: f64, to: f64) -> f64 {
@@ -490,6 +535,7 @@ impl egui::Widget for Number<'_> {
 
         // Left: what was typed is taken, where it was changed.
         if !focused {
+            let leaving = pending::leaving(ui.ctx(), id);            pending::done(ui.ctx(), id);
             edit = edit.filter(|e| e.value == value.to_bits());
             if let Some(mut e) = edit.take() {
                 let tried = e.refused.as_ref().is_some_and(|(t, _)| *t == e.text);
@@ -508,6 +554,12 @@ impl egui::Widget for Number<'_> {
                         }
                     }
                 }
+            }
+            // About to be taken away: what it refused is said in the log,
+            // there being no field left to say it.
+            if leaving && let Some(e) = edit.take() {
+                self.say_left(ui.ctx(), &e, value);
+                ui.data_mut(|d| d.remove_temp::<Edit>(id));
             }
         }
         let value = (self.get_set)(None);
@@ -604,22 +656,16 @@ impl egui::Widget for Number<'_> {
                 e.text = self.edit_text(to);
                 select_all = true;
             }
-            if enter {
-                if e.text != e.from {
-                    match self.attempt(&e.text, &place) {
-                        Outcome::Took(v) => {
-                            (self.get_set)(Some(v));
-                            changed = true;
-                            e = Edit::of(self.edit_text(v), v);
-                        }
-                        Outcome::Handed => {
-                            e.from = e.text.clone();
-                            e.refused = None;
-                        }
-                        Outcome::Refused(why) => e.refused = Some((e.text.clone(), why)),
-                    }
-                }
+            // Asked to finish, as before the job is saved: taken as Enter
+            // takes it, and, where the field is about to go, let go.
+            let asked = pending::asked(ui.ctx());
+            if enter || asked.is_some() {
+                changed |= self.take(&mut e, &place);
                 select_all = true;
+            }
+            if asked == Some(true) {
+                self.say_left(ui.ctx(), &e, value);
+                leave = true;
             }
             if select_all {
                 select_all_of(ui.ctx(), id, &e.text);
@@ -631,6 +677,8 @@ impl egui::Widget for Number<'_> {
                 top: 0,
                 bottom: 0,
             };
+            // The one place a number is typed into a text edit.
+            #[allow(clippy::disallowed_methods)]
             let mut r = child.add(
                 egui::TextEdit::singleline(&mut e.text)
                     .id(id)
@@ -645,11 +693,24 @@ impl egui::Widget for Number<'_> {
                     .return_key(None)
                     .event_filter(KEYS),
             );
+            // The keyboard taken away as the field was drawn, by a click
+            // elsewhere: what is typed is taken now, before anything drawn
+            // after it reads the job.
+            let lost = !leave && !ui.memory(|m| m.has_focus(id));
+            if lost {
+                changed |= self.take(&mut e, &place);
+            }
             if leave {
                 ui.memory_mut(|m| m.surrender_focus(id));
                 ui.data_mut(|d| d.remove_temp::<Edit>(id));
+                pending::done(ui.ctx(), id);
             } else {
                 ui.data_mut(|d| d.insert_temp(id, e.clone()));
+                if lost {
+                    pending::done(ui.ctx(), id);
+                } else {
+                    pending::typing(ui.ctx(), id, e.text != e.from);
+                }
             }
             if changed {
                 r.mark_changed();
@@ -671,16 +732,7 @@ impl egui::Widget for Number<'_> {
                     },
                 ),
             );
-            self.say_why(
-                ui,
-                id,
-                rect,
-                &place,
-                refused,
-                wrong_now.as_deref(),
-                value,
-                true,
-            );
+            self.say_why(ui, id, rect, &place, refused, wrong_now.as_deref(), value);
             r
         } else {
             let draggable = enabled && !place.with_formula && edit.is_none();
@@ -787,17 +839,7 @@ impl egui::Widget for Number<'_> {
                     },
                 ),
             );
-            let hovered = r.hovered();
-            self.say_why(
-                ui,
-                id,
-                rect,
-                &place,
-                refused,
-                wrong_now.as_deref(),
-                value,
-                hovered,
-            );
+            self.say_why(ui, id, rect, &place, refused, wrong_now.as_deref(), value);
             r
         };
         let value = (self.get_set)(None);
@@ -894,9 +936,7 @@ impl Number<'_> {
     }
 
     /// Say why what was typed, `refused`, or the value as it is, `wrong`,
-    /// is wrong: on a line under the field's row, where it is in one that
-    /// says so, or under the field itself while it is typed into or under
-    /// the pointer.
+    /// is wrong ([`say_line`]).
     #[allow(clippy::too_many_arguments)]
     fn say_why(
         &self,
@@ -907,25 +947,32 @@ impl Number<'_> {
         refused: Option<(String, String)>,
         wrong: Option<&str>,
         value: f64,
-        near: bool,
     ) {
         let line = match (refused, wrong) {
             (Some((_, why)), _) => format!("{why}; still {}", self.words(value)),
             (None, Some(why)) => why.to_string(),
             (None, None) => return,
         };
-        if place.lines {
-            typed::refused(line);
-        } else if near {
-            egui::Area::new(id.with("why"))
-                .order(egui::Order::Foreground)
-                .fixed_pos(rect.left_bottom() + egui::vec2(0.0, 2.0))
-                .interactable(false)
-                .show(ui.ctx(), |ui| {
-                    egui::Frame::popup(ui.style()).show(ui, |ui| {
-                        ui.label(widgets::error_text(line));
-                    });
-                });
-        }
+        say_line(ui, id, rect, place.lines, line);
     }
+}
+
+/// Say `line`, why a field's text or value is wrong: on a line under its
+/// row, where it is in a row that draws one (`in_row`), or else just under
+/// the field, over what is below it, for as long as it is wrong. A frame
+/// marked wrong is never without its reason in sight.
+fn say_line(ui: &egui::Ui, id: egui::Id, rect: egui::Rect, in_row: bool, line: String) {
+    if in_row {
+        typed::refused(line);
+        return;
+    }
+    egui::Area::new(id.with("why"))
+        .order(egui::Order::Foreground)
+        .fixed_pos(rect.left_bottom() + egui::vec2(0.0, 2.0))
+        .interactable(false)
+        .show(ui.ctx(), |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                ui.label(widgets::error_text(line));
+            });
+        });
 }

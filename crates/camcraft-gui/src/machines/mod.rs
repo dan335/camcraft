@@ -38,6 +38,7 @@ use eframe::egui;
 use crate::help::Help;
 use crate::help::topics::machine as topics;
 use crate::tools::manager::short_path;
+use crate::ui::field;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, Level, Size, Variant, list_row_background};
@@ -116,7 +117,6 @@ pub struct MachineManager {
     system: Vec<(&'static str, Machine)>,
     /// The machine being edited.
     selected: Option<Which>,
-    name_buffer: String,
     /// The name field takes the keyboard next frame, as for a new machine.
     focus_name: bool,
     message: Option<Said>,
@@ -166,7 +166,6 @@ impl MachineManager {
             library_unsaved: None,
             system: camcraft_session::builtin_machines(),
             selected: None,
-            name_buffer: String::new(),
             focus_name: false,
             message,
             closing: false,
@@ -219,10 +218,6 @@ impl MachineManager {
     }
 
     fn select(&mut self, which: Option<Which>) {
-        self.name_buffer = which
-            .as_ref()
-            .map(|w| w.name().to_string())
-            .unwrap_or_default();
         self.selected = which;
     }
 
@@ -344,10 +339,10 @@ impl MachineManager {
                     .auto_shrink([false, false])
                     .show(ui, |ui| self.editor(ui));
             });
-        // An edit is finished once no field is being typed in or dragged: it
-        // becomes one step to undo, and is saved.
-        let ctx = ui.ctx();
-        if ctx.memory(|m| m.focused().is_none()) && ctx.dragged_id().is_none() {
+        // A field writes only what is taken from it, on Enter or on leaving
+        // it, or at the end of a drag: each frame's edits, once nothing is
+        // dragged, are one step to undo, and saved.
+        if crate::ui::field::pending::settled(ui.ctx()) {
             self.library.checkpoint();
             self.save_library();
         }
@@ -534,29 +529,25 @@ impl MachineManager {
             return;
         };
         let locked = matches!(which, Which::System(_));
-        // Its name, edited in place and applied when editing finishes, beside
-        // what its spindle takes.
+        // Its name, edited in place, beside what its spindle takes. A name
+        // another machine has, or none, is refused in the field, which says
+        // why.
         ui.horizontal(|ui| {
-            let r = ui
-                .add_enabled(
-                    !locked,
-                    egui::TextEdit::singleline(&mut self.name_buffer)
-                        .font(egui::FontId::new(
-                            theme::TEXT_MD,
-                            egui::FontFamily::Name(theme::SEMIBOLD.into()),
-                        ))
-                        .desired_width(360.0),
-                )
-                .help(&topics::NAME);
+            let id = ui.id().with("machine name");
+            let name = which.name().to_string();
+            ui.add_enabled(
+                !locked,
+                field::checked(&name, |to| self.rename(&name, to))
+                .id(id)
+                .font(egui::FontId::new(
+                    theme::TEXT_MD,
+                    egui::FontFamily::Name(theme::SEMIBOLD.into()),
+                ))
+                .width(360.0),
+            )
+            .help(&topics::NAME);
             if std::mem::take(&mut self.focus_name) {
-                r.request_focus();
-            }
-            if r.lost_focus()
-                && let Which::Mine(name) = &which
-                && self.name_buffer != *name
-            {
-                let to = self.name_buffer.clone();
-                self.rename(name, &to);
+                ui.memory_mut(|m| m.request_focus(id));
             }
             if !original.spindle.is_empty() {
                 widgets::tag(ui, &original.spindle).on_hover_text("what its spindle takes");

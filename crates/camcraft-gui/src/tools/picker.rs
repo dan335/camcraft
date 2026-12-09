@@ -128,7 +128,9 @@ impl ToolPicker {
                         ui.vertical(|ui| {
                             ui.set_width(380.0);
                             ui.add(
-                                egui::TextEdit::singleline(&mut self.filter).hint_text("filter"),
+                                crate::ui::field::filter(&mut self.filter)
+                                    .hint("filter")
+                                    .width(ui.available_width()),
                             );
                             self.table(ui, job, library, m, body.y - 30.0);
                         });

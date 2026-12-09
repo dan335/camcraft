@@ -409,7 +409,7 @@ impl ToolManager {
                 self.folder = path.clone();
                 self.own_folder = path.clone();
                 self.select(None);
-                self.renaming = Some((path, name));
+                self.renaming = Some(path);
             }
             Err(e) => self.message = Some(Message::err(e.to_string())),
         }

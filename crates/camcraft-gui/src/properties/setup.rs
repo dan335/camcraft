@@ -10,7 +10,7 @@ use camcraft_core::setup::frame::{Axis, Orientation};
 use eframe::egui;
 
 use super::parts::{Names, names};
-use super::{PropAction, ViewPicks, cannot_generate, fixtures, header, renamed, work_zero};
+use super::{PropAction, ViewPicks, cannot_generate, fixtures, header, work_zero};
 use crate::document::{Document, Selection};
 use crate::help::topics::setup as topics;
 use crate::picking::slots::Slot;
@@ -43,15 +43,13 @@ pub(super) fn show(
         return None;
     }
     let id = ui.id().with(("setup", name));
-    if let Some(to) = header(
+    if header(
         ui,
         "Setup",
         id,
         name,
-        (doc.id, Selection::Setup(name.into())),
+        (doc, Selection::Setup(name.into())),
     ) {
-        let r = doc.rename_setup(name, &to);
-        renamed(doc, r);
         return None;
     }
     cannot_generate(ui, doc, name);

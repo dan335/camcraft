@@ -174,18 +174,11 @@ impl MachineManager {
         }
     }
 
-    /// Rename the person's machine `from` to `to`, and keep it selected.
-    pub(super) fn rename(&mut self, from: &str, to: &str) {
-        match self.library.rename(from, to) {
-            Ok(()) => {
-                let to = to.trim().to_string();
-                self.selected = Some(Which::Mine(to.clone()));
-                self.name_buffer = to;
-            }
-            Err(e) => {
-                self.message = Some(Said::err(e));
-                self.name_buffer = from.to_string();
-            }
-        }
+    /// Rename the person's machine `from` to `to`, and keep it selected; or
+    /// say why not.
+    pub(super) fn rename(&mut self, from: &str, to: &str) -> Result<(), String> {
+        self.library.rename(from, to)?;
+        self.selected = Some(Which::Mine(to.trim().to_string()));
+        Ok(())
     }
 }

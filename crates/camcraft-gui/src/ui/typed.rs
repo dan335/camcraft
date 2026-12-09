@@ -42,6 +42,11 @@ struct Row {
     typed: Vec<(usize, String)>,
     /// Why what was typed into its fields is refused, a line each.
     lines: Vec<String>,
+    /// How many text fields it has drawn so far.
+    texts: usize,
+    /// What it is called, as its label says it: to name it in the job's
+    /// log, where what was typed into a field of it taken away is refused.
+    label: String,
 }
 
 thread_local! {
@@ -122,6 +127,38 @@ pub fn field_made() -> Place {
             lines: r.open && r.opens.lines,
             with_formula: r.open && r.opens.with_formula.contains(&k),
         }
+    })
+}
+
+/// What the row being drawn is called, where one is being drawn and has a
+/// label.
+pub fn row_label() -> Option<String> {
+    ROW.with(|r| {
+        let r = r.borrow();
+        (r.open && !r.label.is_empty()).then(|| r.label.clone())
+    })
+}
+
+/// The row being drawn is called `label`, as its label says.
+pub fn label_row(label: &str) {
+    ROW.with(|r| {
+        let mut r = r.borrow_mut();
+        if r.open {
+            label.clone_into(&mut r.label);
+        }
+    });
+}
+
+/// A text field is being made: what names the row being drawn, where one
+/// does, its place among the row's text fields, and whether the row says
+/// under itself why what was typed is refused. Text fields take no place
+/// among the row's number fields, whose places name their settings.
+pub fn text_made() -> (Option<egui::Id>, usize, bool) {
+    ROW.with(|r| {
+        let mut r = r.borrow_mut();
+        let k = r.texts;
+        r.texts += 1;
+        (r.opens.key.filter(|_| r.open), k, r.open && r.opens.lines)
     })
 }
 

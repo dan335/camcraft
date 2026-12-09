@@ -36,7 +36,16 @@ be dragged, right or up for more and left or down for less, once the pointer
 has plainly moved: the drag is one change, and Escape while dragging puts it
 back. Tab goes through the fields in reading order, past the *ƒx*, ↺ and ×
 buttons beside them, and whatever the keyboard was moved to is ringed in the
-accent colour. The tool library has its own undo, with Undo and Redo in
+accent colour. What is typed and not yet taken is taken before anything
+reads the job or takes the field away: saving, generating, posting, closing
+a job or the app, undo and redo, another thing chosen in the tree, another
+tab, Ctrl+Tab, another tool or machine chosen in a library. Text refused in
+a field taken away is said in the job's log, with what the setting still
+is. Each value taken is a step to undo, and Ctrl+Z while typing undoes only
+the typing. A name, a description, a program's file name and a filter are
+fields of the same kind: taken on Enter, Tab or clicking away, put back by
+Escape, a name that cannot be used refused with why; a filter acts as it is
+typed, and Escape clears it. The tool library has its own undo, with Undo and Redo in
 its window and the same keys while it is open, so a tool or folder deleted
 there comes back. A job's models load in the background; a model not where the job says is asked
 about, and can be found elsewhere. Save As keeps relative model paths pointing at
@@ -588,8 +597,9 @@ variable, shows them all as a table to edit in place: each one's name, its
 number or formula in all the room the panel has beside it, × to delete it,
 and under the formula what it comes to (a length in the units the app shows, a
 plain number plainly). The one selected is lit; clicking
-into a row selects it. A name is checked as it is typed, and taken when its
-field is left: renamed, every formula that reads it reads the new name.
+into a row selects it. A name is taken on Enter or when its field is left,
+and one that cannot be used is refused with why: renamed, every formula
+that reads it reads the new name.
 A number or formula is taken as it is typed, and what it and everything
 reading it come to follow. One that cannot be worked out says why in red
 beside its row: a loop of variables reading each other names those in it.

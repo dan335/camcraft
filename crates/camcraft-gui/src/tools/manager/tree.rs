@@ -6,6 +6,7 @@ use camcraft_session::library::{Folder, FolderPath};
 use eframe::egui;
 
 use super::{LOCKED, Message, ToolDrag, ToolManager};
+use crate::ui::field;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, list_row_background};
 
@@ -15,7 +16,8 @@ pub(super) enum TreeAction {
     NewIn(FolderPath),
     StartRename(FolderPath),
     Rename(FolderPath, String),
-    CancelRename,
+    /// The rename ended with nothing renamed: why, where a name was refused.
+    CancelRename(Option<String>),
     Delete(FolderPath),
     Drop(ToolDrag, FolderPath),
 }
@@ -47,9 +49,10 @@ impl ToolManager {
         ui.add_space(theme::SPACE_2);
         let mut actions = Vec::new();
         ui.spacing_mut().item_spacing.y = 0.0;
+        let root = &self.library.edited;
         folder_row(
             ui,
-            &self.library.edited,
+            (root, root),
             &mut Vec::new(),
             &self.folder,
             &mut self.renaming,
@@ -84,10 +87,7 @@ impl ToolManager {
                 }
             }
             TreeAction::NewIn(path) => self.new_folder(&path),
-            TreeAction::StartRename(path) => {
-                let name = path.last().cloned().unwrap_or_default();
-                self.renaming = Some((path, name));
-            }
+            TreeAction::StartRename(path) => self.renaming = Some(path),
             TreeAction::Rename(path, to) => {
                 self.renaming = None;
                 match self.library.edit().rename(&path, &to) {
@@ -106,7 +106,12 @@ impl ToolManager {
                     Err(e) => self.message = Some(Message::err(e.to_string())),
                 }
             }
-            TreeAction::CancelRename => self.renaming = None,
+            TreeAction::CancelRename(why) => {
+                self.renaming = None;
+                if let Some(why) = why {
+                    self.message = Some(Message::err(why));
+                }
+            }
             TreeAction::Delete(path) => {
                 if self.library.edited.at(&path).is_some_and(|f| f.count() > 0) {
                     self.confirm_delete = Some(path);
@@ -119,13 +124,14 @@ impl ToolManager {
     }
 }
 
-/// One folder's row in the tree, then the folders inside it.
+/// One folder's row in the tree, then the folders inside it: `folder`, in
+/// the library `root`.
 fn folder_row(
     ui: &mut egui::Ui,
-    folder: &Folder,
+    (root, folder): (&Folder, &Folder),
     path: &mut FolderPath,
     selected: &FolderPath,
-    renaming: &mut Option<(FolderPath, String)>,
+    renaming: &mut Option<FolderPath>,
     actions: &mut Vec<TreeAction>,
 ) {
     let depth = path.len();
@@ -179,7 +185,7 @@ fn folder_row(
             ui.data_mut(|d| d.insert_persisted(open_id, open));
         }
     }
-    folder_name(&mut row, folder, path, is, renaming, actions);
+    folder_name(&mut row, (root, folder), path, is, renaming, actions);
     folder_actions(&response, path, actions);
 
     if open {
@@ -190,34 +196,53 @@ fn folder_row(
         }
         for (name, sub) in subs {
             path.push(name.clone());
-            folder_row(ui, sub, path, selected, renaming, actions);
+            folder_row(ui, (root, sub), path, selected, renaming, actions);
             path.pop();
         }
     }
 }
 
-/// A folder's name and how many tools it holds, or the field renaming it.
+/// A folder's name and how many tools it holds, or the field renaming it:
+/// the keyboard in it as it starts, a name the library refuses refused there
+/// with its reason, and the rename over once the field is left.
 fn folder_name(
     row: &mut egui::Ui,
-    folder: &Folder,
+    (root, folder): (&Folder, &Folder),
     path: &FolderPath,
     is: bool,
-    renaming: &mut Option<(FolderPath, String)>,
+    renaming: &mut Option<FolderPath>,
     actions: &mut Vec<TreeAction>,
 ) {
-    let editing = renaming.as_ref().is_some_and(|(at, _)| at == path);
-    if editing {
-        if let Some((_, buffer)) = renaming.as_mut() {
-            let r = row.add(egui::TextEdit::singleline(buffer).desired_width(140.0));
-            if !r.has_focus() && !r.lost_focus() {
-                r.request_focus();
-            }
-            if r.lost_focus() {
-                if row.input(|i| i.key_pressed(egui::Key::Escape)) {
-                    actions.push(TreeAction::CancelRename);
-                } else {
-                    actions.push(TreeAction::Rename(path.clone(), buffer.clone()));
+    if renaming.as_ref() == Some(path) {
+        let id = row.id().with(("rename folder", path));
+        let name = path.last().cloned().unwrap_or_default();
+        let (mut renamed, mut refused) = (false, None);
+        row.add(
+            field::checked(name, |to| {
+                // Tried on a copy, for the library's own reason where it
+                // refuses.
+                if let Err(e) = root.clone().rename(path, to) {
+                    refused = Some(format!("'{to}' was not taken: {e}"));
+                    return Err(e.to_string());
                 }
+                actions.push(TreeAction::Rename(path.clone(), to.to_string()));
+                renamed = true;
+                Ok(())
+            })
+            .id(id)
+            .width(140.0),
+        );
+        let has = row.memory(|m| m.has_focus(id));
+        let had = row.data(|d| d.get_temp::<bool>(id.with("had")).unwrap_or(false));
+        row.data_mut(|d| d.insert_temp(id.with("had"), has));
+        if !has {
+            if had {
+                row.data_mut(|d| d.remove_temp::<bool>(id.with("had")));
+                if !renamed {
+                    actions.push(TreeAction::CancelRename(refused));
+                }
+            } else {
+                row.memory_mut(|m| m.request_focus(id));
             }
         }
     } else {

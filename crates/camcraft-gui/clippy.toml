@@ -1,4 +1,6 @@
 disallowed-methods = [
     { path = "egui::DragValue::new", reason = "use ui::field::number, which takes what is typed when it is left, never clamps, and keeps the keyboard" },
     { path = "egui::Slider::new", reason = "use ui::field::number: a slider takes a value at every movement and clamps what it is given" },
+    { path = "egui::TextEdit::singleline", reason = "use ui::field::text, checked or filter, which take what is typed on Enter or leaving, never at a key, and are never lost when the field goes" },
+    { path = "egui::Ui::text_edit_singleline", reason = "use ui::field::text, checked or filter, which take what is typed on Enter or leaving, never at a key, and are never lost when the field goes" },
 ]

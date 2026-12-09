@@ -169,7 +169,7 @@ fn kind_changed(tool: &mut ToolSpec) {
 
 fn general(ui: &mut egui::Ui, d: &mut Defaults<ToolSpec>, tool: &mut ToolSpec) {
     d.row(ui, &lib::DESCRIPTION, "comment", |ui| {
-        ui.add(egui::TextEdit::singleline(&mut tool.comment).desired_width(220.0));
+        ui.add(field::text(&mut tool.comment).width(220.0));
     });
     opt_text(
         ui,
@@ -393,9 +393,9 @@ fn holder(
             };
             widgets::optional(ui, &mut tool.holder, default, NOT_GIVEN, |ui, h| {
                 ui.add(
-                    egui::TextEdit::singleline(&mut h.name)
-                        .hint_text("name, e.g. ER20")
-                        .desired_width(160.0),
+                    field::text(&mut h.name)
+                        .hint("name, e.g. ER20")
+                        .width(160.0),
                 );
             });
             // A standard one, copied onto the tool to be changed there.
@@ -827,13 +827,13 @@ fn preset_fields(
     errors: &[ToolFieldError],
 ) {
     row(ui, d, &lib::PRESET_NAME, errors, "presets.name", |ui| {
-        ui.add(egui::TextEdit::singleline(&mut p.name).desired_width(180.0));
+        ui.add(field::text(&mut p.name).width(180.0));
     });
     d.row(ui, &lib::NOTE, "comment", |ui| {
         ui.add(
-            egui::TextEdit::singleline(&mut p.comment)
-                .hint_text("e.g. from the maker's chart")
-                .desired_width(180.0),
+            field::text(&mut p.comment)
+                .hint("e.g. from the maker's chart")
+                .width(180.0),
         );
     });
     d.row(ui, &lib::PRESET_FOR, "material", |ui| {
@@ -1196,17 +1196,16 @@ fn opt_text(
     hint: &str,
 ) {
     d.row(ui, topic, path, |ui| {
-        let mut text = value.clone().unwrap_or_default();
-        if ui
-            .add(
-                egui::TextEdit::singleline(&mut text)
-                    .hint_text(hint)
-                    .desired_width(220.0),
-            )
-            .changed()
-        {
-            *value = (!text.trim().is_empty()).then_some(text);
-        }
+        // Nothing typed is none given.
+        let now = value.clone().unwrap_or_default();
+        ui.add(
+            field::checked(now, |text| {
+                *value = (!text.is_empty()).then(|| text.to_string());
+                Ok(())
+            })
+            .hint(hint)
+            .width(220.0),
+        );
     });
 }
 

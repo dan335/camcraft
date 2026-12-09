@@ -12,7 +12,8 @@
 
 use eframe::egui;
 
-use super::{name_field, renamed};
+use super::renamed;
+use crate::ui::field;
 use crate::document::{Asking, Document, Selection, variable_text};
 use crate::help::Help;
 use crate::help::topics::variables as topics;
@@ -104,10 +105,8 @@ pub(super) fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure, selected: 
         for (name, text) in rows {
             let on = selected == Some(name.as_str());
             let id = ui.id().with(("variable", &name));
-            let what = Selection::Variable(name.clone());
             let name_id = id.with("name");
             let fault = values.get(&name).and_then(|v| v.as_ref().err());
-            let mut typed = None;
             ui.horizontal(|ui| {
                 // Its name: the focus in it selects it; asked from the tree,
                 // it takes the focus.
@@ -115,8 +114,20 @@ pub(super) fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure, selected: 
                     ui.memory_mut(|mem| mem.request_focus(name_id));
                     ui.data_mut(|d| d.remove::<String>(rename_id()));
                 }
-                let to = name_field(ui, name_id, &name, (doc.id, what.clone()), name_width);
-                typed = ui.data(|d| d.get_temp::<String>(name_id));
+                // A name another variable has, or that no formula could
+                // read, is refused in the field, which says why.
+                let mut to = None;
+                ui.add(
+                    field::checked(&name, |typed| match doc.variable_name_fault(&name, typed) {
+                        Some(why) => Err(why),
+                        None => {
+                            to = Some(typed.to_string());
+                            Ok(())
+                        }
+                    })
+                    .id(name_id)
+                    .width(name_width),
+                );
                 if ui.memory(|mem| mem.has_focus(name_id)) && !on {
                     actions.push(Action::Select(name.clone()));
                 }
@@ -144,6 +155,9 @@ pub(super) fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure, selected: 
                         None => theme::egui_color(theme::text_1()),
                     };
                     let width = ui.available_width().max(widgets::FORMULA_LEAST);
+                    // Written as it is typed until a variable's value has a
+                    // field of its own in `ui::field`, as the formulas will.
+                    #[allow(clippy::disallowed_methods)]
                     let field = ui
                         .add_sized(
                             egui::vec2(width, height),
@@ -168,10 +182,7 @@ pub(super) fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure, selected: 
                 });
             });
             // Under its formula: what it comes to, or what is wrong with it,
-            // in red: its name as typed, then its formula.
-            let name_fault = typed
-                .as_deref()
-                .and_then(|t| doc.variable_name_fault(&name, t));
+            // in red.
             ui.horizontal(|ui| {
                 ui.add_space(indent);
                 ui.vertical(|ui| {
@@ -182,7 +193,7 @@ pub(super) fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure, selected: 
                         )
                         .help(&topics::VALUE);
                     }
-                    for why in name_fault.iter().chain(fault) {
+                    if let Some(why) = fault {
                         ui.add(egui::Label::new(widgets::error_text(why)).wrap());
                     }
                 });

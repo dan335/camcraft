@@ -1,0 +1,292 @@
+//! What is typed into a field is never lost and never left out: taken before
+//! the job is saved, generated, closed or undone, before another operation
+//! or tab is chosen, and in the tool library before another tool is. Each
+//! case is run on the whole app, as a person does it, a frame at a time.
+
+use std::path::PathBuf;
+
+use camcraft_core::job::{FixedBox, LengthUnit, Place, StockSpec, StrategySpec, ToolSpec};
+use eframe::egui;
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable as _;
+
+use super::super::App;
+use super::super::prompts::Prompt;
+use crate::document::Selection;
+
+/// A folder of the test's own, empty.
+fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir()
+        .join("camcraft-finishing")
+        .join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// What the tests type over the first operation's clearance height.
+const TYPED: f64 = 12.25;
+
+/// The app with one job open: a plate cut from a fixed box by two adaptive
+/// operations, `first` and `second`, with a tool, the first's clearance
+/// 11.5 mm over the stock and its Heights tab showing. Libraries of its own.
+fn app(name: &str) -> Harness<'static, App> {
+    let dir = scratch(name);
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1400.0, 1000.0))
+        .build_eframe(|cc| App::new(cc));
+    h.state_mut().generate_by_itself_for_snapshot(false);
+    h.state_mut()
+        .own_libraries_for_snapshot(&dir.join("libraries"));
+    let (mut doc, setup) = crate::document::with_plate();
+    doc.job.unit = LengthUnit::Mm;
+    doc.job.stocks[0].spec = StockSpec::FixedBox(FixedBox {
+        size: [30.0, 30.0, 10.0],
+        models: Vec::new(),
+        place: [
+            Place::Center {},
+            Place::Center {},
+            Place::Max { offset: 0.0 },
+        ],
+    });
+    doc.job.tools.insert(
+        "t".into(),
+        ToolSpec {
+            diameter: 6.35,
+            flutes: Some(2),
+            rpm: 18_000,
+            ..ToolSpec::default()
+        },
+    );
+    for name in ["first", "second"] {
+        let i = doc
+            .add_operation(&setup, StrategySpec::named("adaptive").unwrap())
+            .unwrap();
+        doc.use_tool(&setup, i, "t".into(), None);
+        doc.rename_operation(&setup, i, name).unwrap();
+    }
+    doc.job.setups[0].operations[0].heights.clearance.offset = 11.5;
+    doc.selection = Selection::Operation(setup, 0);
+    // Its model is made here, not read from a file: saved elsewhere, it is
+    // not found there, which is not asked about.
+    doc.asked_missing = true;
+    doc.checkpoint();
+    let app = h.state_mut();
+    app.docs.push(doc);
+    app.active = 0;
+    let ctx = h.ctx.clone();
+    crate::properties::show_tab_of(&ctx, "heights.clearance");
+    h.run_steps(3);
+    h
+}
+
+/// The first operation's clearance, as the job holds it.
+fn clearance(h: &Harness<'_, App>) -> f64 {
+    h.state().docs[0].job.setups[0].operations[0]
+        .heights
+        .clearance
+        .offset
+}
+
+/// The number field that says it holds `value`.
+fn field<'h>(h: &'h Harness<'_, App>, value: &str) -> egui_kittest::Node<'h> {
+    h.get_all_by_role(egui::accesskit::Role::SpinButton)
+        .find(|n| n.value().as_deref() == Some(value))
+        .unwrap_or_else(|| panic!("no field holds {value}"))
+}
+
+/// Click the field holding `value` and type `text` into it, a key a frame,
+/// pressing nothing after.
+fn type_over(h: &mut Harness<'_, App>, value: &str, text: &str) {
+    field(h, value).click();
+    h.run_steps(2);
+    for c in text.chars() {
+        h.input_mut().events.push(egui::Event::Text(c.to_string()));
+        h.step();
+    }
+}
+
+/// Click the first thing on screen labelled `label`, or saying it: egui
+/// gives a label's text as its value.
+fn click(h: &mut Harness<'_, App>, label: &str) {
+    h.query_all_by(|n| {
+        n.label().as_deref() == Some(label) || n.value().as_deref() == Some(label)
+    })
+    .next()
+    .unwrap_or_else(|| panic!("nothing says {label}"))
+    .click();
+    h.step();
+}
+
+/// Ctrl+S while typing saves what is typed.
+#[test]
+fn saving_while_typing_saves_what_is_typed() {
+    let mut h = app("save");
+    let path = scratch("save-job").join("job.camcraft");
+    h.state_mut().docs[0].save_to(&path).unwrap();
+    h.run_steps(2);
+    type_over(&mut h, "11.5 mm", "12.25");
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::S);
+    h.step();
+    assert_eq!(clearance(&h), TYPED, "not taken: {:?}", h.state().docs[0].log);
+    let saved = std::fs::read_to_string(&path).unwrap();
+    assert!(saved.contains("12.25"), "saved without it");
+    assert!(!h.state().docs[0].dirty(), "saved with it");
+}
+
+/// Another operation chosen in the tree while typing: the first keeps
+/// what was typed.
+#[test]
+fn choosing_another_operation_keeps_what_is_typed() {
+    let mut h = app("choose");
+    type_over(&mut h, "11.5 mm", "12.25");
+    click(&mut h, "2. second");
+    h.run_steps(2);
+    assert_eq!(clearance(&h), TYPED);
+    assert!(matches!(
+        h.state().docs[0].selection,
+        Selection::Operation(_, 1)
+    ));
+}
+
+/// A name typed and another operation chosen before the name's field is
+/// left: the name is kept, though its field is gone once the other shows.
+#[test]
+fn a_name_typed_is_kept_when_something_else_is_chosen() {
+    let mut h = app("name");
+    h.get_by(|n| {
+        n.role() == egui::accesskit::Role::TextInput && n.value().as_deref() == Some("first")
+    })
+    .focus();
+    h.run_steps(2);
+    // At the end of what it holds, whatever is selected as it comes in.
+    h.key_press(egui::Key::End);
+    h.step();
+    h.input_mut().events.push(egui::Event::Text(" pass".into()));
+    h.step();
+    click(&mut h, "2. second");
+    h.run_steps(2);
+    assert_eq!(h.state().docs[0].job.setups[0].operations[0].name, "first pass");
+}
+
+/// Another tab chosen while typing: what was typed is kept.
+#[test]
+fn changing_tab_keeps_what_is_typed() {
+    let mut h = app("tab");
+    type_over(&mut h, "11.5 mm", "12.25");
+    click(&mut h, "Passes");
+    h.run_steps(2);
+    assert_eq!(clearance(&h), TYPED);
+}
+
+/// Generate pressed while typing: the run is sent the job with what was
+/// typed in it.
+#[test]
+fn generating_while_typing_uses_what_is_typed() {
+    let mut h = app("generate");
+    type_over(&mut h, "11.5 mm", "12.25");
+    click(&mut h, "Generate");
+    let doc = &h.state().docs[0];
+    let state = doc.setups.values().next().unwrap();
+    let running = state
+        .machines()
+        .into_iter()
+        .find_map(|m| state.run_for(m.as_deref()).running)
+        .expect("a run was started");
+    assert_eq!(
+        running.job.setups[0].operations[0].heights.clearance.offset,
+        TYPED,
+        "the run was sent without what was typed"
+    );
+}
+
+/// Ctrl+W while typing: what is typed is taken first, so closing asks
+/// about the job it changed.
+#[test]
+fn closing_while_typing_asks_about_what_is_typed() {
+    let mut h = app("close");
+    let path = scratch("close-job").join("job.camcraft");
+    h.state_mut().docs[0].save_to(&path).unwrap();
+    h.run_steps(2);
+    assert!(!h.state().docs[0].dirty());
+    type_over(&mut h, "11.5 mm", "12.25");
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::W);
+    h.step();
+    assert_eq!(h.state().docs.len(), 1, "closed without asking");
+    assert_eq!(clearance(&h), TYPED);
+    let id = h.state().docs[0].id;
+    assert!(h.state().prompt == Some(Prompt::Close(id)));
+}
+
+/// Text refused in a field taken away is said in the job's log: what was
+/// typed, why not, and what still holds.
+#[test]
+fn text_refused_in_a_field_taken_away_is_said_in_the_log() {
+    let mut h = app("refused");
+    type_over(&mut h, "11.5 mm", "3+");
+    click(&mut h, "2. second");
+    h.run_steps(2);
+    assert_eq!(clearance(&h), 11.5);
+    let log = &h.state().docs[0].log;
+    assert!(
+        log.iter()
+            .any(|(_, l)| l.contains("'3+' was not taken") && l.contains("11.5")),
+        "the log says nothing of it: {log:?}"
+    );
+}
+
+/// Each value taken is one step to undo, with Enter as with leaving; Ctrl+Z
+/// while typing undoes only the typing.
+#[test]
+fn each_value_taken_is_a_step_to_undo() {
+    let mut h = app("undo");
+    type_over(&mut h, "11.5 mm", "12.25");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    for c in "13".chars() {
+        h.input_mut().events.push(egui::Event::Text(c.to_string()));
+        h.step();
+    }
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    assert_eq!(clearance(&h), 13.0);
+    // Typed, not taken: Ctrl+Z is the typing's.
+    h.input_mut().events.push(egui::Event::Text("9".into()));
+    h.step();
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    h.run_steps(2);
+    assert_eq!(clearance(&h), 13.0, "Ctrl+Z while typing undid the job");
+    // Nothing typed: Ctrl+Z is the job's, a value at a time.
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    h.run_steps(2);
+    assert_eq!(clearance(&h), TYPED);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    h.run_steps(2);
+    assert_eq!(clearance(&h), 11.5);
+}
+
+/// In the tool library, another tool chosen while one's diameter is typed
+/// into: the first keeps it, and the library is saved with it.
+#[test]
+fn choosing_another_tool_keeps_what_is_typed() {
+    let mut h = app("library");
+    let tool = |d| ToolSpec {
+        diameter: d,
+        flutes: Some(2),
+        ..ToolSpec::default()
+    };
+    let tools = &mut h.state_mut().tools;
+    tools.show_for_snapshot("broad", Some(tool(7.5)));
+    tools.show_for_snapshot("narrow", Some(tool(2.5)));
+    tools.show_for_snapshot("broad", None);
+    tools.open = true;
+    h.run_steps(3);
+    type_over(&mut h, "7.5 mm", "8.25");
+    click(&mut h, "narrow");
+    h.run_steps(3);
+    let library = h.state().tools.library();
+    assert_eq!(library.tools["broad"].diameter, 8.25);
+    assert_eq!(library.tools["narrow"].diameter, 2.5);
+}

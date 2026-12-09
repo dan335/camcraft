@@ -172,20 +172,20 @@ fn a_system_machine_is_copied_out_not_changed() {
     assert_eq!(m.system[0].1, machine, "the System machine is as it was");
 }
 
-/// A rename onto a taken name or none is refused and the name put back; a
-/// rename keeps the machine selected under its new name.
+/// A rename onto a taken name or none is refused, the machine keeping its
+/// name; a rename keeps the machine selected under its new name.
 #[test]
 fn a_machine_is_renamed_only_to_a_free_name() {
     let mut m = MachineManager::with_library(fresh("rename"));
     m.new_machine();
     m.new_machine();
     assert_eq!(m.library.edited.len(), 2);
-    m.rename("machine-2", "machine");
+    assert!(m.rename("machine-2", "machine").is_err());
     assert!(m.library.edited.contains_key("machine-2"));
-    assert_eq!(m.name_buffer, "machine-2");
-    m.rename("machine-2", "   ");
+    assert_eq!(m.selected, Some(mine("machine-2")));
+    assert!(m.rename("machine-2", "   ").is_err());
     assert!(m.library.edited.contains_key("machine-2"));
-    m.rename("machine-2", " my router ");
+    m.rename("machine-2", " my router ").unwrap();
     assert!(m.library.edited.contains_key("my router"));
     assert_eq!(m.selected, Some(mine("my router")));
 }

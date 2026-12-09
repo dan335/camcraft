@@ -31,12 +31,13 @@ use camcraft_core::job::{Files, NcProgram, OutputSetup, file_safe, is_file_name}
 use camcraft_session::library::follow::{Libraries, Standing};
 use eframe::egui;
 
-use super::{PropAction, header, renamed};
+use super::{PropAction, header};
 use crate::document::{Document, OutputState, Selection};
 use crate::help::Help as _;
 use crate::help::topics::output as topics;
 use crate::machines::choice::{MachineChoice, machine_select};
 use crate::ui::defaults::Defaults;
+use crate::ui::field;
 use crate::ui::file_manager;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Size, Variant, form, hint};
@@ -79,15 +80,13 @@ pub(super) fn show(
         return;
     }
     let id = ui.id().with(("output", name));
-    if let Some(to) = header(
+    if header(
         ui,
         "NC program",
         id,
         name,
-        (doc.id, Selection::Output(name.into())),
+        (doc, Selection::Output(name.into())),
     ) {
-        let r = doc.rename_output(name, &to);
-        renamed(doc, r);
         return;
     }
     standing(ui, doc, name, actions);
@@ -306,14 +305,15 @@ fn tool_numbers(
                 hint(ui, "It writes no tool yet.");
                 return;
             }
-            form(ui, "output-tool-numbers", |ui| {
+            // Each machine's card its own form, so its fields are its own.
+            form(ui, ("output-tool-numbers", machine), |ui| {
                 for (tool, own, given) in tools {
                     let (now, reset) = widgets::setting_row(
                         ui,
                         tool,
                         &topics::TOOL_NUMBERS,
                         given.is_some(),
-                        |ui| number_field(ui, (machine, tool), *own, *given),
+                        |ui| number_field(ui, *own, *given),
                     );
                     let now = if reset { None } else { now };
                     if now != *given {
@@ -326,46 +326,15 @@ fn tool_numbers(
     out
 }
 
-/// The number machine `machine` gives tool `tool`, `given`, typed: left
-/// empty, none, and the tool's own, `own`, shown greyed; one that is not a
-/// whole number from 1 is kept in the field, said so, and not taken. The
-/// number as it now stands.
-fn number_field(
-    ui: &mut egui::Ui,
-    (machine, tool): (&str, &str),
-    own: u32,
-    given: Option<u32>,
-) -> Option<u32> {
-    let id = egui::Id::new(("output-tool-number", machine, tool));
-    let mut text = ui
-        .data(|d| d.get_temp::<String>(id))
-        .unwrap_or_else(|| given.map(|n| n.to_string()).unwrap_or_default());
-    ui.label(widgets::hint_text("T"));
+/// The number the machine gives a tool, `given`, in a count field from 1:
+/// the tool's own, `own`, where none is given, which the row's ↺ goes back
+/// to. The number as it now stands.
+fn number_field(ui: &mut egui::Ui, own: u32, given: Option<u32>) -> Option<u32> {
+    let mut n = given.unwrap_or(own);
     let r = ui
-        .add(
-            egui::TextEdit::singleline(&mut text)
-                .hint_text(own.to_string())
-                .desired_width(48.0),
-        )
+        .add(field::number(&mut n).at_least(1.0).prefix("T"))
         .help(&topics::TOOL_NUMBERS);
-    let typed = text.trim();
-    match typed.parse::<u32>() {
-        _ if typed.is_empty() => {
-            ui.data_mut(|d| d.remove::<String>(id));
-            None
-        }
-        Ok(n) if n > 0 => {
-            ui.data_mut(|d| d.remove::<String>(id));
-            Some(n)
-        }
-        _ => {
-            if r.has_focus() || r.lost_focus() {
-                ui.data_mut(|d| d.insert_temp(id, text.clone()));
-            }
-            ui.label(widgets::error_text("a whole number, 1 or more"));
-            given
-        }
-    }
+    if r.changed() { Some(n) } else { given }
 }
 
 /// Room left at the end of a line in a form for a ↺.
@@ -821,34 +790,27 @@ pub fn output_dot(ui: &mut egui::Ui, state: &OutputState) {
 }
 
 /// The name setup `setup`'s programs are named after by NC program
-/// `program`, typed: left empty, its own name made safe as a file name,
-/// shown greyed; one that is not a file name is kept in the field, said so,
-/// and not taken.
+/// `program`: left empty, its own name made safe as a file name, shown
+/// quiet; one that is not a file name is refused in the field, which says
+/// why.
 fn file_field(ui: &mut egui::Ui, (program, setup): (&str, &str), entry: &mut OutputSetup) {
-    let id = egui::Id::new(("output-file", program, setup));
-    let mut text = ui
-        .data(|d| d.get_temp::<String>(id))
-        .unwrap_or_else(|| entry.file.clone().unwrap_or_default());
-    let r = ui
-        .add(
-            egui::TextEdit::singleline(&mut text)
-                .hint_text(file_safe(setup))
-                .desired_width(140.0),
-        )
-        .help(&topics::FILE);
-    let typed = text.trim();
-    if typed.is_empty() {
-        entry.file = None;
-        ui.data_mut(|d| d.remove::<String>(id));
-    } else if is_file_name(typed) {
-        entry.file = Some(typed.to_string());
-        ui.data_mut(|d| d.remove::<String>(id));
-    } else {
-        if r.has_focus() || r.lost_focus() {
-            ui.data_mut(|d| d.insert_temp(id, text.clone()));
-        }
-        ui.label(widgets::error_text("letters, digits, - and _"));
-    }
+    let now = entry.file.clone().unwrap_or_default();
+    ui.add(
+        field::checked(now, |typed| {
+            if typed.is_empty() {
+                entry.file = None;
+            } else if is_file_name(typed) {
+                entry.file = Some(typed.to_string());
+            } else {
+                return Err("a file name here is letters, digits, - and _".into());
+            }
+            Ok(())
+        })
+        .id(egui::Id::new(("output-file", program, setup)))
+        .hint(file_safe(setup))
+        .width(140.0),
+    )
+    .help(&topics::FILE);
 }
 
 /// How an NC program's files are written, in plain words.

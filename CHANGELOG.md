@@ -6,6 +6,21 @@ the same notes at more length.
 
 ## Unreleased
 
+- **Fixed: what was typed into a field could be lost or left out.** A
+  number typed and not yet taken was saved without it by Ctrl+S, left out
+  of a Generate, lost when another operation or tab was chosen, and not
+  asked about when the job was closed. Now saving, generating, posting,
+  closing a job or the app, undo and redo, choosing in the tree, another
+  tab, Ctrl+Tab and choosing in the tool or machine library each take what
+  is typed first. Text refused in a field that is then taken away is said
+  in the job's log, with what the setting still is. Each value taken is one
+  step to undo, and Ctrl+Z while typing undoes only the typing. Names, free
+  text, a program's file name and the filters are fields of the same kind:
+  taken on Enter, Tab or clicking away, put back by Escape, refused with a
+  line saying why; a filter acts as it is typed and Escape clears it. A
+  program's tool number is a number field. The filter of the list of parts
+  to add no longer holds the keyboard. Escape in a field no longer stops
+  picking in the view. No program changes.
 - **Every number field is new, and behaves the same everywhere.** What is
   typed is taken on Enter, Tab or clicking away, and Escape puts the field
   back; Enter keeps the keyboard in the field. Tabbing through a field no

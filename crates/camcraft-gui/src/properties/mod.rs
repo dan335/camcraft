@@ -43,10 +43,10 @@ use crate::machines::Which;
 use crate::picking::slots::{PickList, Shown, Slot};
 use crate::tools::drawing::kind_name;
 use crate::ui::defaults::Defaults;
+use crate::ui::field;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, Size, Variant, form, hint};
-use crate::worker::DocId;
 use camcraft_session::library::follow::Libraries;
 
 /// Something the panel asks the app to do.
@@ -125,18 +125,6 @@ pub fn show(
     let mut fixture = None;
     // Deleting a variable formulas read waits on an answer.
     variables::asking(ui.ctx(), doc);
-    // A name being typed when something else was chosen: its field will not be
-    // drawn to say it was left, so it is applied here.
-    if let Some(p) = ui.data(|d| d.get_temp::<PendingName>(pending_id()))
-        && p.doc == doc.id
-        && p.what != doc.selection
-    {
-        ui.data_mut(|d| {
-            d.remove::<PendingName>(pending_id());
-            d.remove::<String>(p.field);
-        });
-        apply_name(doc, &p.what, &p.to);
-    }
     match doc.selection.clone() {
         Selection::Job => job(ui, doc, m),
         Selection::Variables => variables::show(ui, doc, m, None),
@@ -258,102 +246,56 @@ fn group(
     }
 }
 
-/// A name typed into a field that has it still, and what it renames.
-#[derive(Clone)]
-struct PendingName {
-    doc: DocId,
-    field: egui::Id,
-    what: Selection,
-    to: String,
-}
-
-fn pending_id() -> egui::Id {
-    egui::Id::new("pending-name")
-}
-
-/// Rename `what` of `doc` to `to`, saying why not if it cannot be.
-fn apply_name(doc: &mut Document, what: &Selection, to: &str) {
-    let r = match what {
+/// Rename `what` of `doc` to `to`, or say why it cannot be.
+fn rename(doc: &mut Document, what: &Selection, to: &str) -> Result<(), String> {
+    match what {
         Selection::Variable(name) => doc.rename_variable(name, to),
         Selection::Model(name) => doc.rename_model(name, to),
         Selection::Stock(name) => doc.rename_stock(name, to),
         Selection::Setup(name) => doc.rename_setup(name, to),
         Selection::Operation(setup, index) => doc.rename_operation(setup, *index, to),
         Selection::Output(name) => doc.rename_output(name, to),
-        _ => return,
-    };
-    renamed(doc, r);
+        _ => Err("it has no name to change".into()),
+    }
 }
 
-/// The top of an entity's panel: what it is, and its name, applied when editing
-/// finishes. The new name, if it changed.
+/// The top of an entity's panel: what it is, and its name, `current`, in a
+/// field that renames `what`. Whether it was renamed, the rest of the panel
+/// then to be drawn under its new name.
 fn header(
     ui: &mut egui::Ui,
     kind: &str,
     id: egui::Id,
     current: &str,
-    (doc, what): (DocId, Selection),
-) -> Option<String> {
+    (doc, what): (&mut Document, Selection),
+) -> bool {
     ui.label(widgets::section_label(kind));
     ui.add_space(theme::SPACE_2);
-    let mut rename = None;
+    let mut renamed = false;
     form(ui, id.with("header"), |ui| {
-        rename = widgets::row(ui, &app::NAME, |ui| {
-            name_field(ui, id.with("name"), current, (doc, what), 200.0)
+        renamed = widgets::row(ui, &app::NAME, |ui| {
+            name_field(ui, id.with("name"), current, (doc, &what), 200.0)
         });
     });
-    rename
+    renamed
 }
 
-/// A name, applied when editing finishes: the new one, if it changed. Editing
-/// finishes when the field is left, however it is left: while it is typed in,
-/// it is noted as pending ([`PendingName`]), so choosing something else in the
-/// tree, which takes this field away before it can say it was left, applies it
-/// all the same. The field is `width` wide.
+/// A name, `current`, in a field `width` wide that renames `what` once what
+/// is typed is taken ([`field::checked`]): a name another has, or none, is
+/// refused there and says why. Whether it was renamed.
 fn name_field(
     ui: &mut egui::Ui,
     id: egui::Id,
     current: &str,
-    (doc, what): (DocId, Selection),
+    (doc, what): (&mut Document, &Selection),
     width: f32,
-) -> Option<String> {
-    let mut buffer = ui
-        .data(|d| d.get_temp::<String>(id))
-        .unwrap_or_else(|| current.to_string());
-    // Sized, so a form's grid gives it the room it asks for.
-    let r = ui.add_sized(
-        egui::vec2(width, ui.spacing().interact_size.y),
-        egui::TextEdit::singleline(&mut buffer)
+) -> bool {
+    ui.add(
+        field::checked(current, |to| rename(doc, what, to))
             .id(id)
-            .desired_width(width),
-    );
-    let pending = ui
-        .data(|d| d.get_temp::<PendingName>(pending_id()))
-        .is_some_and(|p| p.field == id);
-    if r.lost_focus() || (pending && !r.has_focus()) {
-        ui.data_mut(|d| {
-            d.remove::<String>(id);
-            d.remove::<PendingName>(pending_id());
-        });
-        return (buffer.trim() != current).then_some(buffer);
-    }
-    if r.has_focus() {
-        ui.data_mut(|d| {
-            d.insert_temp(
-                pending_id(),
-                PendingName {
-                    doc,
-                    field: id,
-                    what,
-                    to: buffer.clone(),
-                },
-            );
-            d.insert_temp(id, buffer);
-        });
-    } else {
-        ui.data_mut(|d| d.remove::<String>(id));
-    }
-    None
+            .width(width),
+    )
+    .changed()
 }
 
 /// Why setup `name` cannot be generated, if it cannot: the tree's dot says it
@@ -496,53 +438,6 @@ mod tests {
             machines: Some(&NONE),
             system_machines: &[],
         }
-    }
-
-    /// A name typed into a setup's field, and then another thing chosen in the
-    /// tree before the field is left: the name is kept, though the field is gone
-    /// before it could say it was left.
-    #[test]
-    fn a_name_typed_is_kept_when_something_else_is_chosen() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../examples/rail-jig.camcraft");
-        let job = camcraft_session::read_job(&path).unwrap();
-        let mut doc = Document::opened(1, Some(path), job);
-        doc.selection = Selection::Setup("top".into());
-        // The fonts the panel uses take a frame to arrive.
-        let mut fonts = false;
-        let mut h = Harness::new_ui_state(
-            move |ui, doc: &mut Document| {
-                if !fonts {
-                    theme::apply(ui.ctx());
-                    fonts = true;
-                    return;
-                }
-                show(
-                    ui,
-                    doc,
-                    Measure::Metric,
-                    ViewPicks::default(),
-                    &no_machines(),
-                );
-            },
-            doc,
-        );
-        h.run();
-        let field = |h: &Harness<'_, Document>| {
-            h.get_by(|n| {
-                n.role() == egui::accesskit::Role::TextInput && n.value().as_deref() == Some("top")
-            })
-            .focus();
-        };
-        field(&h);
-        h.run();
-        h.get_by_role(egui::accesskit::Role::TextInput)
-            .type_text(" side");
-        h.run();
-        // The tree, drawn first, chooses something else.
-        h.state_mut().selection = Selection::Job;
-        h.run();
-        assert_eq!(h.state().job.setups[0].name, "top side");
     }
 
     /// Every input of every operation tab, for every strategy, is bound to a

@@ -26,7 +26,7 @@ impl App {
         let ctx = ui.ctx().clone();
         let id = self.doc().map(|d| d.id);
         if ui.button("New").clicked() {
-            self.new_job();
+            self.once_taken(&ctx, true, |app, _| app.new_job());
             ui.close();
         }
         if ui.button("Open…").clicked() {
@@ -37,7 +37,7 @@ impl App {
             ui.menu_button("Open Recent", |ui| {
                 for path in self.recent.clone() {
                     if ui.button(path.display().to_string()).clicked() {
-                        self.open_job(&ctx, path);
+                        self.once_taken(&ctx, true, |app, ctx| app.open_job(ctx, path));
                         ui.close();
                     }
                 }
@@ -48,20 +48,20 @@ impl App {
             if ui.button("Save").clicked()
                 && let Some(id) = id
             {
-                self.save_job(id, None);
+                self.once_taken(&ctx, false, move |app, _| app.save_job(id, None));
                 ui.close();
             }
             if ui.button("Save As…").clicked()
                 && let Some(id) = id
             {
-                self.save_as(id);
+                self.once_taken(&ctx, false, move |app, _| app.save_as(id));
                 ui.close();
             }
             ui.separator();
             if ui.button("Close").clicked()
                 && let Some(id) = id
             {
-                self.close(id);
+                self.once_taken(&ctx, true, move |app, _| app.close(id));
                 ui.close();
             }
         });
@@ -83,11 +83,11 @@ impl App {
                 .clicked()
         };
         if item(ui, "Undo", &undo, keys(egui::Key::Z)) {
-            self.undo(&ctx);
+            self.once_taken(&ctx, true, |app, ctx| app.undo(ctx));
             ui.close();
         }
         if item(ui, "Redo", &redo, keys(egui::Key::Y)) {
-            self.redo(&ctx);
+            self.once_taken(&ctx, true, |app, ctx| app.redo(ctx));
             ui.close();
         }
     }
@@ -116,9 +116,9 @@ impl App {
             .add_enabled(active.is_some(), egui::Button::new("Generate again"))
             .on_hover_text("generates the setup now, keeping what still stands")
             .clicked()
-            && let Some(name) = &active
+            && let Some(name) = active.clone()
         {
-            self.generate(&ctx, name);
+            self.once_taken(&ctx, false, move |app, ctx| app.generate(ctx, &name));
             ui.close();
         }
         if ui
@@ -126,7 +126,7 @@ impl App {
             .on_hover_text("generates every setup now, keeping what still stands")
             .clicked()
         {
-            self.generate_all(&ctx);
+            self.once_taken(&ctx, false, |app, ctx| app.generate_all(ctx));
             ui.close();
         }
     }
@@ -203,7 +203,10 @@ impl App {
     }
 
     pub(super) fn tabs(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
         let mut close = None;
+        let mut chosen = None;
+        let mut new = false;
         ui.horizontal(|ui| {
             for (i, doc) in self.docs.iter().enumerate() {
                 let mut title = doc.title();
@@ -215,8 +218,8 @@ impl App {
                     Some(p) => r.on_hover_text(p.display().to_string()),
                     None => r.on_hover_text("not saved yet"),
                 };
-                if r.clicked() {
-                    self.active = i;
+                if r.clicked() && i != self.active {
+                    chosen = Some(doc.id);
                 }
                 if widgets::icon_button(ui, widgets::Icon::X, "close this job").clicked() {
                     close = Some(doc.id);
@@ -224,11 +227,22 @@ impl App {
                 ui.separator();
             }
             if widgets::icon_button(ui, widgets::Icon::Plus, "new job").clicked() {
-                self.new_job();
+                new = true;
             }
         });
+        // Each once what is typed into a field of the job showing is taken.
+        if let Some(id) = chosen {
+            self.once_taken(&ctx, true, move |app, _| {
+                if let Some(i) = app.docs.iter().position(|d| d.id == id) {
+                    app.active = i;
+                }
+            });
+        }
+        if new {
+            self.once_taken(&ctx, true, |app, _| app.new_job());
+        }
         if let Some(id) = close {
-            self.close(id);
+            self.once_taken(&ctx, true, move |app, _| app.close(id));
         }
     }
 

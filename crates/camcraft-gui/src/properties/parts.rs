@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use camcraft_core::job::{ExpressionOf, LengthUnit, Setup, Transform};
 use eframe::egui;
 
-use super::{PropAction, ViewPicks, header, renamed};
+use super::{PropAction, ViewPicks, header};
 use crate::document::{Document, ModelSlot, Selection, is_stl};
 use crate::help::topics::model as topics;
 use crate::help::{Help, Topic};
@@ -149,15 +149,29 @@ fn add_list(
     actions: &mut Vec<PropAction>,
 ) -> Option<String> {
     let filter_id = n.id.with("filter");
-    let mut filter: String = ui.data(|d| d.get_temp(filter_id)).unwrap_or_default();
+    // Opened again: the filter starts empty, and has the keyboard once.
+    let pass = ui.ctx().cumulative_pass_nr();
+    let opened = ui
+        .data(|d| d.get_temp::<u64>(filter_id.with("drawn")))
+        .is_none_or(|last| last + 1 < pass);
+    ui.data_mut(|d| d.insert_temp(filter_id.with("drawn"), pass));
+    let mut filter: String = if opened {
+        String::new()
+    } else {
+        ui.data(|d| d.get_temp(filter_id)).unwrap_or_default()
+    };
     let mut picked = None;
     if others.len() > 6 {
+        let field_id = filter_id.with("field");
         ui.add(
-            egui::TextEdit::singleline(&mut filter)
-                .hint_text("filter")
-                .desired_width(f32::INFINITY),
-        )
-        .request_focus();
+            field::filter(&mut filter)
+                .hint("filter")
+                .id(field_id)
+                .width(ui.available_width()),
+        );
+        if opened {
+            ui.memory_mut(|m| m.request_focus(field_id));
+        }
     }
     let wanted = filter.to_lowercase();
     let shown: Vec<&&String> = others
@@ -239,10 +253,8 @@ pub(super) fn model(
         doc.selection = Selection::Models;
         return;
     };
-    let what = (doc.id, Selection::Model(name.to_string()));
-    if let Some(to) = header(ui, "Model", ui.id().with(("model", name)), name, what) {
-        let r = doc.rename_model(name, &to);
-        renamed(doc, r);
+    let what = Selection::Model(name.to_string());
+    if header(ui, "Model", ui.id().with(("model", name)), name, (doc, what)) {
         return;
     }
     let failed = matches!(doc.models.get(name), Some(ModelSlot::Failed { .. }));

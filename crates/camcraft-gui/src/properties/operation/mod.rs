@@ -22,7 +22,7 @@ use camcraft_core::load::metal::Metal;
 use camcraft_session::library::follow::Libraries;
 use eframe::egui;
 
-use super::{PropAction, ViewPicks, cannot_generate, header, renamed};
+use super::{PropAction, ViewPicks, cannot_generate, header};
 use crate::browser::strategy_label;
 use crate::document::{Document, Selection};
 use crate::picking::slots::Slot;
@@ -204,11 +204,9 @@ pub(super) fn show(
         return None;
     };
     let id = ui.id().with(("operation", setup, index));
-    let what = (doc.id, Selection::Operation(setup.to_string(), index));
-    if let Some(to) = header(ui, "Operation", id, &current, what) {
-        let r = doc.rename_operation(setup, index, &to);
-        renamed(doc, r);
-    }
+    let what = Selection::Operation(setup.to_string(), index);
+    // Renamed, it is drawn again under its new name at once.
+    header(ui, "Operation", id, &current, (doc, what));
     cannot_generate(ui, doc, setup);
     let op = doc.operation(setup, index)?;
     form(ui, id.with("strategy"), |ui| {

@@ -12,7 +12,7 @@ use glam::DVec3;
 use super::material;
 use super::parts::{Names, all_model_bounds, model_sizes, names, size_text, used_by};
 use super::sheet::{self, on_other_sheets};
-use super::{ViewPicks, header, renamed};
+use super::{ViewPicks, header};
 use crate::document::{Document, Level, Selection};
 use crate::help::Help;
 use crate::help::topics::stock as topics;
@@ -39,15 +39,13 @@ pub(super) fn stock(
         return None;
     };
     let id = ui.id().with(("stock", name));
-    if let Some(to) = header(
+    if header(
         ui,
         "Stock",
         id,
         name,
-        (doc.id, Selection::Stock(name.into())),
+        (doc, Selection::Stock(name.into())),
     ) {
-        let r = doc.rename_stock(name, &to);
-        renamed(doc, r);
         return None;
     }
     let model_names: Vec<String> = doc.job.models.iter().map(|x| x.name.clone()).collect();
