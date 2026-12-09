@@ -6,6 +6,11 @@ the same notes at more length.
 
 ## Unreleased
 
+- **The README is rewritten.** It is shorter and says first what camcraft
+  does and how to get it, with a new picture of the app playing a job back.
+  It and the other documents say camcraft is in very early development, and
+  no longer describe the one machine its programs have been cut on. No
+  program changes.
 - **Fixed: a decimal point typed into a variable was lost.** The Variables
   panel applies a variable as it is typed and showed it read back from the
   job, where a number is kept as the number it is: `10.` came back as `10`,

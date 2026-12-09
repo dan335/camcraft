@@ -9,11 +9,11 @@ simulator cannot check, and the open questions.
 
 > [!WARNING]
 > **Programs from camcraft are known to have been cut on one machine only.**
-> Since 2026-12-01 the owner has cut wood with them on his own hobby router,
-> which has a Masso controller, and the first cut came out as intended. No
-> other machine or controller is known to have run one. Every row here is
-> done in the software and checked against a simulated part; a row says
-> nothing of how it cuts on a machine. See
+> Since 2026-12-01 the owner has cut wood with them on his own machine, and
+> the first cut came out as intended. No other machine or controller is
+> known to have run one. Every row here is done in the software and checked
+> against a simulated part; a row says nothing of how it cuts on a machine.
+> See
 > [What the simulator cannot check](#what-the-simulator-cannot-check).
 
 - **done**: does what it is for, with the settings a 3-axis job uses.
@@ -205,9 +205,9 @@ Roughly in the order they matter:
    a user's own window, from test cuts where a user makes them; and
    pocket clearing's micron-long steps, which the planner takes for corners
    and the chips for stops.
-8. **Cut on more machines.** Programs have been cut on one router, with a
-   Masso controller, since 2026-12-01; none yet on a machine with another
-   controller, and no canned drilling cycle on any. See
+8. **Cut on more machines.** Programs have been cut on one machine, since
+   2026-12-01; none yet on a machine with another controller, and no canned
+   drilling cycle on any. See
    [What the simulator cannot check](#what-the-simulator-cannot-check).
 9. **How high a machine can lift.** Fixtures on the setup are done
    ([decision 0080](docs/decisions/0080-fixtures.md); see
@@ -465,9 +465,9 @@ The simulator verifies against a *simulated* part. It cannot check the things th
 actually break cutters on the day:
 
 - **Only one machine is known to have run camcraft's programs.** The owner's
-  hobby router, with a Masso controller, has cut wood with them since
-  2026-12-01. No machine with another controller is known to have run one,
-  so the Centroid, GRBL and CutControl posts are untried. The Masso profiles were built from the controller's documented
+  machine has cut wood with them since 2026-12-01. No machine with another
+  controller is known to have run one, so the Centroid, GRBL and CutControl
+  posts are untried. The Masso profiles were built from the controller's documented
   G-code reference, the Centroid ones for an Avid router from the CNC12 post
   processor Avid publishes. Dry-run a post well above the work before it
   cuts on your machine. The tests read every program back as a controller

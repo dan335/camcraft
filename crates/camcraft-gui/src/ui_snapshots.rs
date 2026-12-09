@@ -135,10 +135,16 @@ fn graphics() -> eframe::egui_wgpu::WgpuSetup {
 /// The app, generating only when a picture asks it to, so a setup pictured
 /// before it is generated never races a run.
 fn harness() -> Harness<'static, App> {
+    harness_of(egui::vec2(1400.0, 1250.0), 1.0)
+}
+
+/// As [`harness`], the window `size` points and each point `pixels` pixels.
+fn harness_of(size: egui::Vec2, pixels: f32) -> Harness<'static, App> {
     // As the app has it, so a picture taken while it generates is drawn.
     crate::leave_a_core_for_the_window();
     let mut h = Harness::builder()
-        .with_size(egui::vec2(1400.0, 1250.0))
+        .with_size(size)
+        .with_pixels_per_point(pixels)
         .wgpu_setup(graphics())
         .build_eframe(|cc| App::new(cc));
     h.state_mut().generate_by_itself_for_snapshot(false);
@@ -2798,6 +2804,127 @@ tool = "rough-6-flat"
         .focus_for_snapshot(glam::DVec3::new(20.0, 12.0, 30.0), 18.0);
     h.run_steps(3);
     shoot(&mut h, "lego_close");
+}
+
+/// The README's picture (`docs/images/app.png`): the app in a window sixteen
+/// by nine, 1920 by 1080 pixels, playing a job back part-way, so the material
+/// is seen half cut with the cutter in it and the readout beside it. Two jobs
+/// are drawn, each of operations the owner has reviewed, so nothing in the
+/// tree is marked untested: the made-up dish half-way through its 3D spiral,
+/// smooth inside and still in terraces outside, and the clamped block
+/// part-way through its roughing and its finishing, its clamps beside it. The
+/// README shows `readme_block_finish.png`, copied from `target/ui-snapshots`
+/// by hand.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn readme_picture() {
+    use camcraft_core::path::toolpath::MoveRole;
+    let dir = output_dir().join("readme");
+    std::fs::create_dir_all(&dir).unwrap();
+    let text = |file: &str| {
+        std::fs::read_to_string(repo(file))
+            .unwrap()
+            .replace("\r\n", "\n")
+    };
+    let at = |file: &str| format!("path = '{}'", repo(file).display());
+    // Flutes on the tools and a wood for the stock, so the readout says the
+    // chip each tooth takes.
+    let wood = "material = { kind = \"hardwood\", species = \"hard-maple\" }\n";
+    let flutes = |job: String| job.replace("rpm = 18000\n", "rpm = 18000\nflutes = 2\n");
+
+    // The dish, roughed in levels half as deep as the held job's, so the
+    // terraces the spiral has not reached yet are seen.
+    let dish = flutes(text("fixtures/jobs/dish.camcraft"))
+        .replace("path = \"../stl/dish.stl\"", &at("fixtures/stl/dish.stl"))
+        .replace(
+            "margin = [6.0, 6.0, 0.0]\n",
+            &format!("margin = [6.0, 6.0, 0.0]\n{wood}"),
+        )
+        .replace("stepdown = 6.0", "stepdown = 3.0");
+    assert!(dish.contains("hard-maple") && dish.contains("stepdown = 3.0"));
+
+    // The clamped block, faced, roughed and its walls finished by a contour.
+    let block = text("fixtures/jobs/clamped.camcraft");
+    let (head, rest) = block
+        .split_once("[[setup.operation]]\nname = \"profile\"")
+        .unwrap();
+    let (_, tail) = rest.split_once("# What the machine is told").unwrap();
+    let block = flutes(format!(
+        "{head}[[setup.operation]]\nname = \"finish\"\nstrategy = \"contour\"\n\
+         tool = \"flat-6\"\npasses = {{ stepdown = 2.0, feed = 1500.0 }}\n\
+         heights = {{ clearance = {{ ref = \"stock-top\", offset = 6.0 }} }}\n\n\
+         # What the machine is told{tail}"
+    ))
+    .replace(
+        "path = \"../step/ops_block.step\"",
+        &at("fixtures/step/ops_block.step"),
+    )
+    .replace(
+        "path = \"../stl/vise-jaws.stl\"",
+        &at("fixtures/stl/vise-jaws.stl"),
+    )
+    .replace(
+        "margin = [10.0, 10.0, 2.0]\n",
+        &format!("margin = [10.0, 10.0, 2.0]\n{wood}"),
+    );
+    assert!(block.contains("hard-maple") && block.contains("strategy = \"contour\""));
+
+    // Each job, and the pictures of it: the operation the playhead is in, how
+    // far through it, and whether the toolpaths are drawn.
+    let jobs: [(&str, String, &[(usize, f64, bool, &str)]); 2] = [
+        (
+            "dish",
+            dish,
+            &[
+                (1, 0.45, false, "readme_dish_spiral"),
+                (1, 0.45, true, "readme_dish_spiral_paths"),
+                (0, 0.6, false, "readme_dish_rough"),
+            ],
+        ),
+        (
+            "block",
+            block,
+            &[
+                (1, 0.62, false, "readme_block_rough"),
+                (1, 0.62, true, "readme_block_rough_paths"),
+                (2, 0.5, false, "readme_block_finish"),
+            ],
+        ),
+    ];
+    for (name, job, shots) in jobs {
+        let path = dir.join(format!("{name}.camcraft"));
+        std::fs::write(&path, job).unwrap();
+        let mut h = harness_of(egui::vec2(1600.0, 900.0), 1.2);
+        h.run_steps(2);
+        let ctx = h.ctx.clone();
+        h.state_mut().open_job(&ctx, path);
+        settle(&mut h);
+        h.state_mut().start_run(&ctx);
+        settle(&mut h);
+        for note in &h.state().outcome().unwrap().notes {
+            println!("{name}: {note}");
+        }
+        for &(op, fraction, paths, shot) in shots {
+            h.state_mut().playback_for_snapshot(paths);
+            h.state_mut().set_view_for_snapshot(op, fraction, u32::MAX);
+            // On the first move from there that cuts, so the readout says
+            // what the tool is doing and not that it is in air.
+            let (from, _) = h.state_mut().playhead_for_snapshot().unwrap();
+            let seen = std::cell::Cell::new(0_usize);
+            let cutting = |s: &crate::view::scene::Segment| {
+                let index = seen.replace(seen.get() + 1);
+                index >= from.shown
+                    && usize::try_from(s.op) == Ok(op)
+                    && s.role == MoveRole::Cut
+                    && s.cut.chip.is_some()
+            };
+            if h.state_mut().stand_at_for_snapshot(cutting).is_none() {
+                println!("{shot}: no cutting move from there");
+            }
+            catch_up(&mut h, 120);
+            shoot(&mut h, shot);
+        }
+    }
 }
 
 /// The lego brick in a block well past it, roughed only in a channel round its

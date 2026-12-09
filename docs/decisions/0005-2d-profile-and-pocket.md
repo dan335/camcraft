@@ -85,7 +85,8 @@ since [decision 0006](0006-2d-linking-and-arcs.md).)
 
 **Version 7, since removed.** It was version 7, so an older build would refuse it by
 name. Job versioning was removed on 2026-09-27: there is one format, and no
-backwards compatibility while camcraft is pre-alpha (`docs/jobs.md`, Format).
+backwards compatibility while camcraft is in very early development
+(`docs/jobs.md`, Format).
 
 ## Rules kept
 

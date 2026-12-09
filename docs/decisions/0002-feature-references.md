@@ -111,7 +111,8 @@ picked faces, it would machine the whole part. So:
   misreading it.
 
 *Superseded 2026-09-27:* job versioning was removed. There is one format and no
-backwards compatibility while camcraft is pre-alpha (`docs/jobs.md`, Format).
+backwards compatibility while camcraft is in very early development
+(`docs/jobs.md`, Format).
 
 ## Consequences
 

@@ -8,9 +8,8 @@ fixtures, the releases built from them and every program those releases write.
 camcraft is given away as it is. Nobody promises that it works, that it suits
 your purpose, that its results are right, or that it does not infringe anyone's
 rights.
-It is pre-alpha. Its programs are known to have been cut on one machine
-only, a hobby router with a Masso controller, and that says nothing about how
-they will run on yours.
+It is in very early development. Its programs are known to have been cut on
+one machine only, and that says nothing about how they will run on yours.
 
 ## Its programs can be wrong
 

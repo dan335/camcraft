@@ -1,6 +1,6 @@
 # CamCraft Design System
 
-**camcraft** is 3-axis CAM for CNC routers. It takes a 3D model (`.stl` / `.step`) and a job description (`job.toml`) and emits G-code (`.nc`). Model in a CAD program; machine with camcraft. Status at time of writing: **0.1-a, pre-alpha** — a Rust workspace scaffold, headless (CLI + library), no GUI planned for 0.1.
+**camcraft** is 3-axis CAM for CNC routers. It takes a 3D model (`.stl` / `.step`) and a job description (`job.toml`) and emits G-code (`.nc`). Model in a CAD program; machine with camcraft. Status at time of writing: **0.1-a, very early development** — a Rust workspace scaffold, headless (CLI + library), no GUI planned for 0.1.
 
 ## Sources
 
