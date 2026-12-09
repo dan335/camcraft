@@ -278,7 +278,15 @@ Roughly in the order they matter:
    clearance is held as three convex pieces, so a V-bit or chamfer mill
    keeps clear of faces avoided. Next, stage 2, the profile as data behind
    the cutter; tapered ball mills come with stage 5.
-18. The work offset manager in the toolbar; tool libraries that carry holders.
+18. **Layouts**
+   ([decision 0091](docs/decisions/0091-layouts.md)), approved 2026-12-09,
+   nothing built: a model is only a shape; a layout owns its stocks and its
+   parts, each a model with its position, rotation and scale; a setup holds
+   layouts at places on the bed, the same one more than once where wanted,
+   so a model can stand differently in each setup and several of one board
+   can be cut at once. In five stages; next, stage 2, layouts in the core
+   and in the file (format 4), with no program moved.
+19. The work offset manager in the toolbar; tool libraries that carry holders.
 
 ## 2D operations
 

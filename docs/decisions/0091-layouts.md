@@ -1,0 +1,293 @@
+# 0091 — Layouts: material and the parts laid out in it
+
+**Status:** decided, 2026-12-09, the plan the owner approved that day.
+Nothing of it is built. No program held before it may move at any stage. ·
+**Milestone:** none yet
+
+## Question
+
+A job has five models and two setups. The first setup cuts models 1, 2 and
+3, the second cuts models 3, 4 and 5, and model 3 stands in another place,
+turned another way, in each. A job cannot say that: a model has one
+transform, in the job's one set of coordinates, and every setup sees it
+there. A setup chooses which models it cuts, which way up the whole job is
+and where its work zero is, and nothing else about where anything stands.
+
+The same gap shows a second way: four of the same board cut at once, each at
+its own place on the bed, cannot be said either, short of making every model
+four times and picking every face four times.
+
+Where does a model's place belong, what owns the material, and what does a
+setup hold?
+
+## What is so today
+
+- **A model carries its transform** (`ModelDef::transform`), and is loaded
+  and placed once for the whole job.
+- **A stock is a rule, not a block.** "Around the models", or a box of a
+  fixed size placed against them, names its models or, naming none, means
+  the models of whichever setup uses it. So one stock used by two setups
+  that cut other models is two blocks, and the app's stock panel works out
+  one block for each setup that uses it.
+- **A sheet that arranges its parts is a stock that places models**: it
+  lists its parts and their copies and works out where each stands
+  ([decision 0031](0031-arranged-sheets.md)). A model on a sheet may have no
+  position of its own, may be on one sheet only, and a setup that cuts it
+  must use that sheet. Three rules hold those two ways of placing a model
+  apart.
+- **A setup that starts from what another left** (`starts_from`,
+  [decision 0079](0079-material-beneath-the-top.md)) needs the same blocks
+  with the same parts in the same places in them. Because a stock is a rule,
+  the run has to work each block out twice and refuse where they differ
+  (`RunError::StartOtherBlocks`).
+- **A pick is kept in its file's coordinates**, by its model's name
+  ([decision 0002](0002-feature-references.md)), and is found on the model
+  wherever that is placed. So nothing picked depends on where a model
+  stands.
+- **A model used as a fixture** stands where its model's transform puts it
+  ([decision 0080](0080-fixtures.md)), though a fixture is otherwise the
+  setup's own.
+
+## The design chosen
+
+Three things, each owning what is its own.
+
+- **A model is a shape**: a file or a box, the body of its file, an STL's
+  units. It has no transform and stands nowhere.
+- **A layout is material and the parts laid out in it.** It owns its stocks,
+  and its parts: each part a model and where it is, its position, rotation
+  and scale, all three, in the layout's own coordinates. A part on a sheet
+  has no position, since the sheet works it out, and may say its copies and
+  the turns it may be laid at, as a sheet's part does today. A model may be
+  a part of any number of layouts, placed and scaled as each says.
+- **A setup holds layouts on the machine.** It has a list of places; each
+  place names a layout, says which way up it is, and where it stands on the
+  bed. The same layout may be named several times, so four of one board cut
+  at once is one layout at four places. The setup keeps its work zero, one
+  for the whole setup, its fixtures, its operations and `starts_from`.
+
+Which way up is the setting a setup has today (`Orientation`: which of the
+block's six faces is up, and which of four quarter turns it is spun to),
+moved from the setup to the place. A place is that and a position, and no
+other angle: a block spun by 30 degrees on the bed is no longer a box square
+to the machine's axes, and the simulated stock and the carrying of material
+from one setup to the next both rest on blocks that are. Parts inside a
+layout are not limited so; they turn to any angle, as a model does today.
+
+A setup as it is today is one place, the way up it has, at no offset. That
+is how every job written before this is read, and why none of its programs
+moves.
+
+### Why the stock is the layout's
+
+Every kind of stock is measured from placed parts or places them. A block
+around the parts and a box placed against them are nothing without the
+parts' places; a sheet decides its parts' places. So a stock cannot be
+described apart from a layout, and a layout that is cut has a stock. They
+are one thing, as they are one thing on the bench: a board, and the parts
+drawn on it.
+
+Owned by its layout, a stock is a block and no longer a rule: it is worked
+out once, from the layout's parts. Two setups that hold the same layout hold
+the same block, by what they are and not by a check.
+
+### What follows
+
+- **`starts_from` is said by layouts.** A setup that starts from another
+  holds the same layouts as many times each, and each of its places takes up
+  the material its fellow left: the first place of a layout from the first,
+  the second from the second. Each place may be turned over and stand
+  elsewhere, so four boards are each flipped where they stand. The check
+  that blocks match to the bit falls away, with its error.
+- **The rules that held a sheet and a transform apart fall away**: a model
+  on two sheets (it may now be a part of two layouts, so nested on two
+  sheets), a setup that cuts a sheet's model without the sheet, and a
+  position on a sheet's part, which has none to give.
+- **A pick is on its model wherever the setup has it**, at every place and
+  every copy, which is the rule a sheet's copies follow today: one pick cuts
+  them all, and an operation runs along its picks place by place. A work
+  zero picked on a model still needs the model to stand once in the setup.
+- **Paths are worked out over everything the setup holds, together**, as
+  they are over a sheet's copies today. So a link from one board to the
+  next, a fixture between them and the travel are all checked and timed.
+  Four of a layout take about four times as long to work out; working one
+  out and repeating it is not done here.
+- **A setup may cut only some of its layouts' parts**, as it may today on a
+  sheet, where the rest stand as material, neither machined nor checked
+  (CC225). It says which models; saying none means all.
+- **A fixture that is a model says where it stands itself**, on the bed, as
+  a fixture is the setup's own. The same vise can then stand elsewhere in
+  another setup.
+- **The work zero** is found as now: the bed's own zero, a point on the box
+  round all the setup's stock or all its parts, or a point picked on a
+  model.
+
+## What was weighed and not chosen
+
+- **Layouts beside stocks, both at the top of the job**, a layout only a
+  choice of models and their transforms. The stock would still be a rule
+  worked out again for each layout that used it, a sheet would still be a
+  stock that places models beside a layout that places models, and a setup
+  would name a layout and stocks that have to agree with it. It keeps the
+  knot and adds a node.
+- **Stocks and a layout under each setup.** A block outlives a setup: a top
+  and a bottom setup share one, and the second starts from what the first
+  left of it. Under the setup it would be written once for each and have to
+  be kept the same by hand.
+- **A transform for each model in each setup, and nothing else changed.**
+  It answers the first case only. A stock would stay a rule, the same board
+  could not be repeated, and a part moved in one setup and not in the one
+  that starts from it would leave the carried material standing where the
+  part no longer is, with nothing to say so.
+- **Scale kept on the model**, as what the part is rather than where it is.
+  The owner chose the whole transform on the layout: one place to look for
+  everything that changes a model's points, and a model that is only a
+  shape.
+- **Any angle for a layout's place.** Set aside for the reason above.
+- **The name.** "Layout": the parts are laid out on the board. "Workpiece"
+  is used by some for the raw material alone and sits badly on a sheet of
+  thirty parts; "arrangement" says only the sheet's kind; "placement" is one
+  part's place, not the whole.
+
+## The job file
+
+A new format, 4 ([decision 0047](0047-a-saved-job-keeps-its-meaning.md)):
+one migration step, with its tests, and builds before it do not read a job
+written in it. A sketch; the keys are settled with the step, in stage 2:
+
+```toml
+[[model]]
+name = "bracket"
+path = "bracket.step"
+
+[[layout]]
+name = "board"
+
+[[layout.part]]
+model = "bracket"
+transform = { position = [60.0, 5.0, 0.0], rotation = [0.0, 0.0, 30.0] }
+
+[[layout.stock]]
+name = "block"
+kind = "around-models"
+margin = [2.0, 2.0, 2.0]
+
+[[setup]]
+name = "top"
+
+[[setup.place]]
+layout = "board"
+
+[[setup.place]]
+layout = "board"
+position = [400.0, 0.0, 0.0]
+```
+
+**The step makes one layout for each group of setups that cut the same
+blocks today**: setups joined by `starts_from`, setups that use the same
+sheet, and setups that name the same stocks and the same models. Each
+layout takes its setups' models as parts, each with its model's transform,
+and their stocks; a stock that named no models is around its layout's
+parts. A setup that cut fewer models than its layout has says which. Each
+setup gets one place, with the way up it had. A formula on a model's
+transform goes with it to the part.
+
+What the step does where a job does not fall plainly into layouts, none of
+it a guess, and no program that ran before moved by it:
+
+- **A part says which sheet it is on.** A layout has one list of parts; a
+  part a sheet arranges names the sheet (`sheet`), and says its copies and
+  the turns it may be laid at (`turns`, a sheet part's `rotation` until
+  now, renamed so that it is not taken for the transform's). The sheet no
+  longer lists parts. So a layout may hold a sheet and a block together, as
+  a setup may use both today.
+- **A block around no models named, shared along `starts_from`**, was
+  around each setup's own models, and where those differ the later setup
+  could not run (`StartOtherBlocks`). The step names in the stock the
+  models of the setup the others start from, the one that starts from fresh
+  blocks: that setup's block and program are as they were, and a setup that
+  was refused now starts from what it left, which is what the refusal told
+  the user to write.
+- **A model used as a fixture** takes its model's transform as its own, on
+  the bed; in a setup that is not the default way up, turned by the setup's
+  way up. The turn is put into the transform's angles, so its points may
+  differ from before in the last bits of a number, and a test holds them to
+  a millionth of a millimetre.
+- **A model no setup, stock or fixture uses** stood somewhere and cut
+  nothing. It stays a model and its transform is dropped; the step's note
+  says so.
+- **What was posted reads as changed, once.** The record of a posted
+  program (`OutputSetup::posted`) is a fingerprint of the setup and its
+  models as they are written, and they are written anew. Taking the
+  fingerprint of the old shape for ever would keep the old shape alive in
+  the code for nothing else. So the fingerprint is of the new shape, under
+  a new name, and every program posted by a build before this one reads as
+  needing to be posted again. The release notes say so.
+
+## In the app
+
+```
+Variables
+Models        a file or a box each; add, remove, replace
+Layouts
+  board
+    block     its stock: material and shape
+    bracket   a part: its position, rotation and scale
+Setups
+  top         its places, work zero, fixtures
+    …         its operations
+NC programs
+```
+
+- A model chosen is shown alone, as its file has it. A layout chosen is
+  shown in its own coordinates. A setup is shown as now, with every place.
+- Face up… and Face down… turn a part in its layout
+  ([decision 0090](0090-a-model-may-be-one-body-of-its-file.md)), so a model
+  can lie one way in one layout and another in the next.
+- **Nothing more is asked of a job of one part.** Adding a model to a new
+  job makes a layout holding it, a block around it and a setup with that
+  layout at one place, as adding one makes a stock and a setup today.
+- The word "layout" is used in the code and in two documents for a setup
+  made ready to run (`Prepared`). It is given another word there, so that a
+  layout is one thing.
+
+## Stages
+
+Each leaves `main` working and every held program as it was, on Windows and
+on Linux.
+
+1. **This record.**
+2. **Layouts in the core and in the file.** Format 4 with its step, its
+   tests and the defaults record; the job has models, layouts and setups
+   with places. A setup with more than one place, or one moved from where
+   its layout is, is refused until stage 3. `prepare`, the placed bodies,
+   the sheets' arranging, the checks of a job, `starts_from`, the session's
+   stage keys and the fingerprint work from them, and the command line and
+   the app with them: the app shows the Layouts node, a layout's stocks and
+   parts under it, and edits a part where it edited a model. The held jobs,
+   written in formats 1 to 3, are read through the step and post the
+   programs they posted, which proves the change. (As first written, the
+   plan built layouts in memory from format 3 and changed the file two
+   stages later. That needed a way to write a job with layouts back into
+   format 3, work thrown away at once, so the file changes here, and once.)
+3. **Several places in a setup**, the same layout more than once, and
+   material carried place by place. The carried start is today one rigid
+   turn of one grid; place by place it is one for each place, on grids that
+   need not line up with each other. This is the hard part of the plan.
+4. **The rest of the app**: a setup's places, making and copying a layout,
+   putting a model into several, and what the view shows for each.
+5. **Held jobs and their pictures**: the five models and two setups of the
+   question, and one layout at four places, each judged by a rendered
+   picture of its paths; the app's and the command line's documents,
+   CHANGELOG and PROGRESS.
+
+## Not done
+
+- **An NC program that repeats a setup at several work offsets**, for
+  blocks that cannot be set down a known distance apart and are each
+  touched off. The owner wants it, later; it is an NC program's setting and
+  changes nothing here.
+- A model placed by hand more than once in one layout, and a part pinned by
+  hand on a sheet that arranges the rest.
+- A path worked out once for a layout and repeated at each of its places.
+- A place at an angle that is not one of the twenty-four.
