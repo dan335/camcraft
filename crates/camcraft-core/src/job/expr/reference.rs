@@ -1,10 +1,11 @@
 //! The evaluator as it was before a job had a unit of its own and a value
 //! knew whether it was a length, kept word for word but for this head and
-//! a number's flag for a unit written after it, which it passes over: what
+//! a number's flag for a unit written after it, which it passes over, and
+//! a part's kind read beside where it is written: what
 //! [`super::Expr::number`] is held to, so a job in millimetres works every
 //! expression out to exactly what it did.
 
-use super::{Binary, Expr, ExprError, Node, Unary};
+use super::{Binary, Expr, ExprError, Kind, Node, Unary};
 
 /// What part of an expression came to.
 #[derive(Debug, Clone, PartialEq)]
@@ -58,34 +59,34 @@ fn truth(v: &Value) -> bool {
 
 /// Where `node` starts, as far as it says.
 fn start(node: &Node) -> usize {
-    match node {
-        Node::Name(_, at) | Node::Call(_, _, at) => *at,
-        Node::Unary(_, n) | Node::Binary(_, n, _) | Node::Choose(n, _, _) => start(n),
-        Node::Number(..) | Node::Text(_) => 1,
+    match &node.kind {
+        Kind::Name(_, at) | Kind::Call(_, _, at) => *at,
+        Kind::Unary(_, n) | Kind::Binary(_, n, _) | Kind::Choose(n, _, _) => start(n),
+        Kind::Number(..) | Kind::Text(_) => 1,
     }
 }
 
 fn eval(node: &Node, value: &dyn Fn(&str) -> Option<Value>) -> Result<Value, ExprError> {
     let num = |n: &Node| eval(n, value).and_then(|v| number_of(&v, start(n)));
-    Ok(match node {
-        Node::Number(n, _) => Value::Number(*n),
-        Node::Text(t) => Value::Text(t.clone()),
-        Node::Name(name, at) => match name.as_str() {
+    Ok(match &node.kind {
+        Kind::Number(n, _) => Value::Number(*n),
+        Kind::Text(t) => Value::Text(t.clone()),
+        Kind::Name(name, at) => match name.as_str() {
             "true" => Value::Bool(true),
             "false" => Value::Bool(false),
             "Math.PI" | "PI" => Value::Number(std::f64::consts::PI),
             _ => value(name).ok_or_else(|| fault(format!("there is no value `{name}`"), *at))?,
         },
-        Node::Unary(Unary::Minus, n) => Value::Number(-num(n)?),
-        Node::Unary(Unary::Not, n) => Value::Bool(!truth(&eval(n, value)?)),
-        Node::Choose(test, then, otherwise) => {
+        Kind::Unary(Unary::Minus, n) => Value::Number(-num(n)?),
+        Kind::Unary(Unary::Not, n) => Value::Bool(!truth(&eval(n, value)?)),
+        Kind::Choose(test, then, otherwise) => {
             if truth(&eval(test, value)?) {
                 eval(then, value)?
             } else {
                 eval(otherwise, value)?
             }
         }
-        Node::Binary(op, a, b) => match op {
+        Kind::Binary(op, a, b) => match op {
             Binary::And => Value::Bool(truth(&eval(a, value)?) && truth(&eval(b, value)?)),
             Binary::Or => Value::Bool(truth(&eval(a, value)?) || truth(&eval(b, value)?)),
             Binary::Eq | Binary::Ne => {
@@ -114,7 +115,7 @@ fn eval(node: &Node, value: &dyn Fn(&str) -> Option<Value>) -> Result<Value, Exp
             Binary::Gt => Value::Bool(num(a)? > num(b)?),
             Binary::Ge => Value::Bool(num(a)? >= num(b)?),
         },
-        Node::Call(name, args, at) => call(name, args, *at, value)?,
+        Kind::Call(name, args, at) => call(name, args, *at, value)?,
     })
 }
 

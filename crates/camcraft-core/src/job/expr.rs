@@ -22,6 +22,9 @@
 //!   `Math.pow`; and `Math.PI`, `true`, `false`.
 //! - Any other name is a value the caller gives ([`Expr::number`]), as
 //!   `tool_diameter` or `stepover`.
+//!
+//! [`unit::write_unit`] writes a formula again so that it comes to what it
+//! did in another job's unit; [`rename`] renames a name it reads.
 
 use std::fmt;
 
@@ -109,8 +112,42 @@ pub struct Expr {
     lengths: bool,
 }
 
+/// A part of an expression, and where it is written.
 #[derive(Debug, Clone, PartialEq)]
-enum Node {
+struct Node {
+    kind: Kind,
+    span: Span,
+}
+
+/// Where a part of an expression is in its text, counting characters from
+/// zero, each end past the last: its own text, and its text with the
+/// brackets written round it, the same where there are none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Span {
+    from: usize,
+    to: usize,
+    outer_from: usize,
+    outer_to: usize,
+}
+
+impl Node {
+    /// `kind`, written from `from` to `to`, with no brackets round it.
+    fn new(kind: Kind, from: usize, to: usize) -> Self {
+        Self {
+            kind,
+            span: Span {
+                from,
+                to,
+                outer_from: from,
+                outer_to: to,
+            },
+        }
+    }
+}
+
+/// What a part of an expression is.
+#[derive(Debug, Clone, PartialEq)]
+enum Kind {
     /// A number, and whether a length unit was written after it, which it
     /// is then in millimetres.
     Number(f64, bool),
@@ -183,13 +220,13 @@ impl Expr {
     /// unit where it meets a length or goes into one.
     pub fn has_bare_numbers(&self) -> bool {
         fn bare(node: &Node) -> bool {
-            match node {
-                Node::Number(_, unit) => !unit,
-                Node::Text(_) | Node::Name(..) => false,
-                Node::Unary(_, n) => bare(n),
-                Node::Binary(_, a, b) => bare(a) || bare(b),
-                Node::Choose(a, b, c) => bare(a) || bare(b) || bare(c),
-                Node::Call(_, args, _) => args.iter().any(bare),
+            match &node.kind {
+                Kind::Number(_, unit) => !unit,
+                Kind::Text(_) | Kind::Name(..) => false,
+                Kind::Unary(_, n) => bare(n),
+                Kind::Binary(_, a, b) => bare(a) || bare(b),
+                Kind::Choose(a, b, c) => bare(a) || bare(b) || bare(c),
+                Kind::Call(_, args, _) => args.iter().any(bare),
             }
         }
         bare(&self.node)
@@ -241,24 +278,24 @@ impl Expr {
 
 /// Every name `node` reads, into `out`.
 fn names_in<'n>(node: &'n Node, out: &mut Vec<(&'n str, usize)>) {
-    match node {
-        Node::Name(name, at) => {
+    match &node.kind {
+        Kind::Name(name, at) => {
             if !is_word(name) {
                 out.push((name, *at));
             }
         }
-        Node::Number(..) | Node::Text(_) => {}
-        Node::Unary(_, n) => names_in(n, out),
-        Node::Binary(_, a, b) => {
+        Kind::Number(..) | Kind::Text(_) => {}
+        Kind::Unary(_, n) => names_in(n, out),
+        Kind::Binary(_, a, b) => {
             names_in(a, out);
             names_in(b, out);
         }
-        Node::Choose(a, b, c) => {
+        Kind::Choose(a, b, c) => {
             names_in(a, out);
             names_in(b, out);
             names_in(c, out);
         }
-        Node::Call(_, args, _) => args.iter().for_each(|a| names_in(a, out)),
+        Kind::Call(_, args, _) => args.iter().for_each(|a| names_in(a, out)),
     }
 }
 
@@ -360,10 +397,11 @@ impl Parser {
         let then = self.choose()?;
         self.expect(":")?;
         let otherwise = self.choose()?;
-        Ok(Node::Choose(
-            Box::new(test),
-            Box::new(then),
-            Box::new(otherwise),
+        let (from, to) = (test.span.outer_from, otherwise.span.outer_to);
+        Ok(Node::new(
+            Kind::Choose(Box::new(test), Box::new(then), Box::new(otherwise)),
+            from,
+            to,
         ))
     }
 
@@ -377,7 +415,9 @@ impl Parser {
         'more: loop {
             for (token, op) in ops {
                 if self.eat(token) {
-                    node = Node::Binary(*op, Box::new(node), Box::new(next(self)?));
+                    let right = next(self)?;
+                    let (from, to) = (node.span.outer_from, right.span.outer_to);
+                    node = Node::new(Kind::Binary(*op, Box::new(node), Box::new(right)), from, to);
                     continue 'more;
                 }
             }
@@ -417,8 +457,12 @@ impl Parser {
     }
 
     fn unary(&mut self) -> Result<Node, ExprError> {
+        self.space();
+        let from = self.at;
         if self.eat("-") {
-            return Ok(Node::Unary(Unary::Minus, Box::new(self.unary()?)));
+            let n = self.unary()?;
+            let to = n.span.outer_to;
+            return Ok(Node::new(Kind::Unary(Unary::Minus, Box::new(n)), from, to));
         }
         if self.eat("+") {
             return self.unary();
@@ -426,7 +470,9 @@ impl Parser {
         // Not `!=`, which only follows something.
         if self.peek() == Some('!') {
             self.at += 1;
-            return Ok(Node::Unary(Unary::Not, Box::new(self.unary()?)));
+            let n = self.unary()?;
+            let to = n.span.outer_to;
+            return Ok(Node::new(Kind::Unary(Unary::Not, Box::new(n)), from, to));
         }
         self.power()
     }
@@ -436,10 +482,11 @@ impl Parser {
         let base = self.primary()?;
         if self.eat("^") {
             let exponent = self.unary()?;
-            return Ok(Node::Binary(
-                Binary::Pow,
-                Box::new(base),
-                Box::new(exponent),
+            let (from, to) = (base.span.outer_from, exponent.span.outer_to);
+            return Ok(Node::new(
+                Kind::Binary(Binary::Pow, Box::new(base), Box::new(exponent)),
+                from,
+                to,
             ));
         }
         Ok(base)
@@ -449,9 +496,12 @@ impl Parser {
         match self.peek() {
             None => Err(self.error("expected a value")),
             Some('(') => {
+                let open = self.at;
                 self.at += 1;
-                let inner = self.choose()?;
+                let mut inner = self.choose()?;
                 self.expect(")")?;
+                inner.span.outer_from = open;
+                inner.span.outer_to = self.at;
                 Ok(inner)
             }
             Some(q @ ('\'' | '"')) => {
@@ -470,7 +520,7 @@ impl Parser {
                     self.at += 1;
                 }
                 self.at += 1;
-                Ok(Node::Text(text))
+                Ok(Node::new(Kind::Text(text), start, self.at))
             }
             Some(c) if c.is_ascii_digit() || c == '.' => self.number(),
             Some(c) if c.is_alphabetic() || c == '_' => self.name(),
@@ -511,9 +561,10 @@ impl Parser {
             message: format!("`{text}` is not a number"),
             at: start + 1,
         })?;
+        let digits_end = self.at;
         Ok(match self.unit() {
-            Some(mm) => Node::Number(n * mm, true),
-            None => Node::Number(n, false),
+            Some(mm) => Node::new(Kind::Number(n * mm, true), start, self.at),
+            None => Node::new(Kind::Number(n, false), start, digits_end),
         })
     }
 
@@ -567,8 +618,9 @@ impl Parser {
             .unwrap_or_default()
             .iter()
             .collect();
+        let end = self.at;
         if !self.eat("(") {
-            return Ok(Node::Name(name, start + 1));
+            return Ok(Node::new(Kind::Name(name, start + 1), start, end));
         }
         let mut args = Vec::new();
         if !self.eat(")") {
@@ -581,7 +633,7 @@ impl Parser {
                 break;
             }
         }
-        Ok(Node::Call(name, args, start + 1))
+        Ok(Node::new(Kind::Call(name, args, start + 1), start, self.at))
     }
 }
 
@@ -611,10 +663,10 @@ fn truth(v: &Value) -> bool {
 
 /// Where `node` starts, as far as it says.
 fn start(node: &Node) -> usize {
-    match node {
-        Node::Name(_, at) | Node::Call(_, _, at) => *at,
-        Node::Unary(_, n) | Node::Binary(_, n, _) | Node::Choose(n, _, _) => start(n),
-        Node::Number(..) | Node::Text(_) => 1,
+    match &node.kind {
+        Kind::Name(_, at) | Kind::Call(_, _, at) => *at,
+        Kind::Unary(_, n) | Kind::Binary(_, n, _) | Kind::Choose(n, _, _) => start(n),
+        Kind::Number(..) | Kind::Text(_) => 1,
     }
 }
 
@@ -661,30 +713,30 @@ impl Cx<'_> {
             Ok(self.common(x, y))
         };
         let number = |value: f64, power: i32| Value::Number(Amount { value, power });
-        Ok(match node {
-            Node::Number(n, false) => Value::plain(*n),
-            Node::Number(mm, true) => Value::length(*mm),
-            Node::Text(t) => Value::Text(t.clone()),
-            Node::Name(name, at) => match name.as_str() {
+        Ok(match &node.kind {
+            Kind::Number(n, false) => Value::plain(*n),
+            Kind::Number(mm, true) => Value::length(*mm),
+            Kind::Text(t) => Value::Text(t.clone()),
+            Kind::Name(name, at) => match name.as_str() {
                 "true" => Value::Bool(true),
                 "false" => Value::Bool(false),
                 "Math.PI" | "PI" => Value::plain(std::f64::consts::PI),
                 _ => (self.value)(name)
                     .ok_or_else(|| fault(format!("there is no value `{name}`"), *at))?,
             },
-            Node::Unary(Unary::Minus, n) => {
+            Kind::Unary(Unary::Minus, n) => {
                 let a = num(n)?;
                 number(-a.value, a.power)
             }
-            Node::Unary(Unary::Not, n) => Value::Bool(!truth(&self.eval(n)?)),
-            Node::Choose(test, then, otherwise) => {
+            Kind::Unary(Unary::Not, n) => Value::Bool(!truth(&self.eval(n)?)),
+            Kind::Choose(test, then, otherwise) => {
                 if truth(&self.eval(test)?) {
                     self.eval(then)?
                 } else {
                     self.eval(otherwise)?
                 }
             }
-            Node::Binary(op, a, b) => match op {
+            Kind::Binary(op, a, b) => match op {
                 Binary::And => Value::Bool(truth(&self.eval(a)?) && truth(&self.eval(b)?)),
                 Binary::Or => Value::Bool(truth(&self.eval(a)?) || truth(&self.eval(b)?)),
                 Binary::Eq | Binary::Ne => {
@@ -737,7 +789,7 @@ impl Cx<'_> {
                     Value::Bool(x >= y)
                 }
             },
-            Node::Call(name, args, at) => self.call(name, args, *at)?,
+            Kind::Call(name, args, at) => self.call(name, args, *at)?,
         })
     }
 
@@ -882,6 +934,10 @@ impl fmt::Display for Amount {
     }
 }
 
+pub mod unit;
+
+#[cfg(test)]
+pub(crate) mod random;
 #[cfg(test)]
 pub(crate) mod reference;
 #[cfg(test)]
