@@ -409,6 +409,43 @@ fn the_variables_panel_edits_them_in_place() {
     );
 }
 
+/// A plain number every formula reads as a length shows with the job's
+/// unit, in the panel and in the tree; one no formula reads shows bare (one
+/// read as a plain number too: core's `how_each_variable_is_read`); and what
+/// each is stays as it was.
+#[test]
+fn a_variable_read_as_a_length_shows_its_unit() {
+    let (mut doc, _) = owners_job(LengthUnit::Inch);
+    doc.job.variables = [
+        ("depth".to_string(), Variable::Number(0.5)),
+        ("copies".to_string(), Variable::Number(3.0)),
+    ]
+    .into();
+    doc.job.stocks[0]
+        .expressions
+        .insert("size.2".into(), "depth".into());
+    let before = doc.job.variables.clone();
+    doc.selection = Selection::Variables;
+    let h = panel(doc, Measure::Imperial);
+    assert!(
+        h.query_by_label_contains("comes to 0.5 in").is_some(),
+        "depth, read as a length"
+    );
+    assert!(
+        h.query_by_label_contains("comes to 3  ·").is_some(),
+        "copies, read by none"
+    );
+    assert_eq!(h.state().job.variables, before);
+    let job = &h.state().job;
+    let r = job.variable_readings();
+    let shown = |name: &str| {
+        let a = job.variable_values()[name].clone().unwrap();
+        crate::ui::formulas::variable_amount_text(job, r.get(name).copied(), a, Measure::Imperial)
+    };
+    assert_eq!(shown("depth"), "0.5 in", "as the tree shows it");
+    assert_eq!(shown("copies"), "3");
+}
+
 /// Type `text` a key at a time into whatever field has the keyboard.
 fn keys(h: &mut Harness<'_, Document>, text: &str) {
     for c in text.chars() {

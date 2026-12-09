@@ -25,7 +25,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use toml::{Table, Value as Toml};
 
-pub use unit::{Rewrite, UnitChange, Unkept};
+pub use unit::{Reading, Rewrite, UnitChange, Unkept};
 pub use variables::{Variable, VariableValues, variable_name_fault};
 
 use super::quantity::{self, Quantity, Scope};

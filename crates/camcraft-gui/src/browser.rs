@@ -378,6 +378,7 @@ pub struct Tree {
 /// in red, with why on hovering, where it cannot be worked out.
 fn variables(ui: &mut egui::Ui, d: &Document, edits: &RefCell<Vec<Edit>>, m: Measure) {
     let values = d.job.variable_values();
+    let readings = d.job.variable_readings();
     branch(
         ui,
         ("variables", d.id),
@@ -402,7 +403,11 @@ fn variables(ui: &mut egui::Ui, d: &Document, edits: &RefCell<Vec<Edit>>, m: Mea
                             r.on_hover_text(why)
                         }
                         Ok(a) => {
-                            beside(ui, crate::ui::formulas::amount_text(*a, m));
+                            let reading = readings.get(name).copied();
+                            beside(
+                                ui,
+                                crate::ui::formulas::variable_amount_text(&d.job, reading, *a, m),
+                            );
                             r
                         }
                     };

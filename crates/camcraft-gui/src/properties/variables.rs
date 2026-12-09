@@ -25,7 +25,7 @@ use crate::document::{Asking, Document, Selection, variable_text};
 use crate::help::Help;
 use crate::help::topics::variables as topics;
 use crate::ui::field::{self, formula, formula::Live, formula::Reads};
-use crate::ui::formulas::{amount_text, variable_reads};
+use crate::ui::formulas::{variable_amount_text, variable_reads};
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, Size, Variant, hint};
@@ -71,6 +71,9 @@ pub(super) fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure, selected: 
     );
     ui.add_space(theme::SPACE_3);
     let values = doc.job.variable_values();
+    // How formulas read each: a plain number all read as a length is shown
+    // as one.
+    let readings = doc.job.variable_readings();
     let rename = ui.data(|d| d.get_temp::<String>(rename_id()));
     let mut actions: Vec<Action> = Vec::new();
     // The name as wide as the widest, the remove button at the end, and the
@@ -118,6 +121,7 @@ pub(super) fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure, selected: 
             let fault = values.get(&name).and_then(|v| v.as_ref().err());
             let reads = Rc::new(variable_reads(&doc.job, &values, &name, m));
             let readers = doc.readers_of_variable(&name);
+            let reading = readings.get(&name).copied();
             ui.horizontal(|ui| {
                 // Its name: the keyboard in it selects it; asked from the
                 // tree, it takes the keyboard.
@@ -153,7 +157,7 @@ pub(super) fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure, selected: 
                 let live = |t: &str| match value_fault(&name, t, &reads) {
                     Some(why) => Live::Cannot(why),
                     None => match doc.try_variable(&name, t) {
-                        Ok(a) => Live::Comes(amount_text(a, m)),
+                        Ok(a) => Live::Comes(variable_amount_text(&doc.job, reading, a, m)),
                         Err(why) => Live::Cannot(why),
                     },
                 };
@@ -198,7 +202,7 @@ pub(super) fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure, selected: 
                             .label(
                                 widgets::hint_text(format!(
                                     "comes to {}  ·  {read}",
-                                    amount_text(*a, m)
+                                    variable_amount_text(&doc.job, reading, *a, m)
                                 ))
                                 .size(theme::TEXT_SM),
                             )

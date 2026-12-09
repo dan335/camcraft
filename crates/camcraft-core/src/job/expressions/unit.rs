@@ -92,6 +92,20 @@ impl UnitChange {
     }
 }
 
+/// How the formulas that read a variable take it
+/// ([`Job::variable_readings`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reading {
+    /// Every one as a length: a plain number in it is in the job's unit.
+    Length,
+    /// Every one as a plain number.
+    Number,
+    /// Some as a length, some not.
+    Both,
+    /// No formula reads it.
+    Unread,
+}
+
 /// How near two amounts must be to be the same: of one power of length,
 /// and within a billionth of the larger (of one, below one). A setting
 /// keeps nine places ([`super::work_out`]), so a billionth of a millimetre
@@ -147,8 +161,12 @@ fn wanted(readings: Option<&Vec<Option<i32>>>) -> Option<i32> {
     readings.iter().all(|r| *r == Some(first)).then_some(first)
 }
 
+/// The power of length each reading of a variable wants it as, `None`
+/// where it is read as it is, by the variable read.
+type Readings = BTreeMap<String, Vec<Option<i32>>>;
+
 /// Each reading in `written`, into `readings`, by the variable read.
-fn note(readings: &mut BTreeMap<String, Vec<Option<i32>>>, written: Option<&Written>) {
+fn note(readings: &mut Readings, written: Option<&Written>) {
     for r in written.iter().flat_map(|w| &w.readings) {
         readings.entry(r.name.clone()).or_default().push(r.length);
     }
@@ -264,19 +282,7 @@ impl Job {
         let spelled = spelled(from);
         let unit = from.millimetres();
         let values = self.variable_values();
-
-        // How each variable is read: by the settings' formulas, then by the
-        // variables', each once all that read it are known.
-        let mut readings: BTreeMap<String, Vec<Option<i32>>> = BTreeMap::new();
-        let none_made = |_: &str| false;
-        let first = Writing {
-            spelled,
-            made: &none_made,
-        };
-        for f in self.formulas_of(&values, Some(first)) {
-            note(&mut readings, f.written.as_ref());
-        }
-        let wants = self.variable_wants(&values, &mut readings, first);
+        let (_, wants) = self.readings(&values);
         let made = |n: &str| wants.get(n).is_some_and(Option::is_some);
         let writing = Writing {
             spelled,
@@ -392,6 +398,47 @@ impl Job {
         change
     }
 
+    /// How every formula of the job reads each variable, by name, as
+    /// changing the job's unit would find ([`Job::change_unit`]): as a
+    /// length or as a number. What each variable is, is not changed.
+    pub fn variable_readings(&self) -> BTreeMap<String, Reading> {
+        let (readings, _) = self.readings(&self.variable_values());
+        self.variables
+            .keys()
+            .map(|name| {
+                let r = readings.get(name).map_or(&[][..], Vec::as_slice);
+                let reading = if r.is_empty() {
+                    Reading::Unread
+                } else if r.iter().all(|q| *q == Some(1)) {
+                    Reading::Length
+                } else if r.iter().all(Option::is_none) {
+                    Reading::Number
+                } else {
+                    Reading::Both
+                };
+                (name.clone(), reading)
+            })
+            .collect()
+    }
+
+    /// Each reading of each variable, by the variable read, and the power
+    /// of length each is to become where the job's unit changes: the
+    /// settings' formulas' readings, then the variables', each once all
+    /// that read it are known ([`Job::variable_wants`]).
+    fn readings(&self, values: &VariableValues) -> (Readings, BTreeMap<String, Option<i32>>) {
+        let mut readings = Readings::new();
+        let none_made = |_: &str| false;
+        let first = Writing {
+            spelled: spelled(self.unit),
+            made: &none_made,
+        };
+        for f in self.formulas_of(values, Some(first)) {
+            note(&mut readings, f.written.as_ref());
+        }
+        let wants = self.variable_wants(values, &mut readings, first);
+        (readings, wants)
+    }
+
     /// Every formula of the job's models, stocks, setups and operations, in
     /// the order of [`Job::formula_maps_mut`], worked out with `values`, and
     /// written again where `writing` is given.
@@ -492,7 +539,7 @@ impl Job {
     fn variable_wants(
         &self,
         values: &VariableValues,
-        readings: &mut BTreeMap<String, Vec<Option<i32>>>,
+        readings: &mut Readings,
         writing: Writing<'_>,
     ) -> BTreeMap<String, Option<i32>> {
         // The variables that read each.

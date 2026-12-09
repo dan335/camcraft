@@ -338,6 +338,37 @@ fn a_variable_read_both_ways() {
     assert_kept(&before, &job);
 }
 
+/// How each variable is read is what changing the unit finds, and asking
+/// changes nothing: one read as a length by all, one as a number, one both
+/// ways, one by none, and one read as a length through another.
+#[test]
+fn how_each_variable_is_read() {
+    let job = job_with(
+        Mm,
+        &[
+            ("stock_height", "38"),
+            ("flutes", "2"),
+            ("depth", "3"),
+            ("spare", "1"),
+            ("half", "stock_height / 2"),
+        ],
+        &[
+            ("passes.stepdown", "half"),
+            ("passes.rpm", "flutes * 9000"),
+            ("linking.safe_distance", "depth"),
+            ("passes.stepover", "tool_diameter * depth / 10"),
+        ],
+    );
+    let before = job.clone();
+    let r = job.variable_readings();
+    assert_eq!(r["half"], Reading::Length);
+    assert_eq!(r["stock_height"], Reading::Length, "through half");
+    assert_eq!(r["flutes"], Reading::Number);
+    assert_eq!(r["depth"], Reading::Both);
+    assert_eq!(r["spare"], Reading::Unread);
+    assert_eq!(job, before, "asking changes nothing");
+}
+
 /// A variable read through another: the one read as a length becomes one,
 /// its formula's bare amounts given the unit, and so the one it reads.
 #[test]

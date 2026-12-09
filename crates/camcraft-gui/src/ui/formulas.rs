@@ -15,7 +15,8 @@ use std::rc::Rc;
 use camcraft_core::job::expr::{Amount, Value};
 use camcraft_core::job::quantity::{Quantity, Scope};
 use camcraft_core::job::{
-    EXPRESSION_NAMES, ExpressionOf, Job, Keeps, ToolSpec, Trial, VariableValues, formula_setting,
+    EXPRESSION_NAMES, ExpressionOf, Job, Keeps, Reading, ToolSpec, Trial, VariableValues,
+    formula_setting,
 };
 
 use crate::document::Document;
@@ -93,11 +94,12 @@ pub fn of<T: Keeps + Clone + 'static>(
 /// variables come to, shown in `m`: the variables, each with what it comes
 /// to, then the names it may read beside them.
 pub fn reads(job: &Job, values: &VariableValues, scope: Scope, m: Measure) -> Reads {
+    let readings = job.variable_readings();
     let variables = values
         .iter()
         .map(|(name, v)| {
             let shown = match v {
-                Ok(a) => amount_text(*a, m),
+                Ok(a) => variable_amount_text(job, readings.get(name).copied(), *a, m),
                 Err(_) => "cannot be worked out".into(),
             };
             (name.clone(), shown)
@@ -130,6 +132,18 @@ pub fn amount_text(a: Amount, m: Measure) -> String {
         0 => trimmed(a.value),
         1 => m.length_trimmed(a.value),
         p => format!("{} mm^{p}", trimmed(a.value)),
+    }
+}
+
+/// What a variable of `job` comes to, `a`, as the app shows it in `m`: as
+/// [`amount_text`], but a plain number every formula that reads it reads as
+/// a length is shown as that length, in the job's unit, as they read it.
+/// What the variable is, is not changed.
+pub fn variable_amount_text(job: &Job, reading: Option<Reading>, a: Amount, m: Measure) -> String {
+    if a.power == 0 && reading == Some(Reading::Length) {
+        amount_text(Amount::length(a.value * job.unit.millimetres()), m)
+    } else {
+        amount_text(a, m)
     }
 }
 
