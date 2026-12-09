@@ -552,4 +552,128 @@ mod field_tests {
         assert!(seen.iter().all(|&v| v == 0.5), "{seen:?}");
         assert_eq!(*h.state(), 0.07);
     }
+
+    /// A length past the most its field takes, as a job read from a file
+    /// may hold, is shown as it is: drawing it does not clamp it.
+    #[test]
+    #[ignore = "fails until stage 1 of the inputs rework: run with --features ui-snapshots -- --ignored"]
+    fn a_length_out_of_range_is_not_touched_by_drawing_it() {
+        let mut h = Harness::new_ui_state(
+            |ui, mm: &mut f64| {
+                Measure::Metric.length_field(ui, mm, 0.1, 100.0, "");
+            },
+            150.0,
+        );
+        h.run();
+        assert_eq!(*h.state(), 150.0);
+    }
+
+    /// A setting whose formula comes to more than its field takes keeps the
+    /// formula and the value when its form is drawn: the field does not
+    /// clamp the value, which the form then read as typed over the formula.
+    #[test]
+    #[ignore = "fails until stage 1 of the inputs rework: run with --features ui-snapshots -- --ignored"]
+    fn drawing_a_formulas_value_out_of_range_keeps_the_formula() {
+        use crate::ui::defaults::Defaults;
+        use crate::ui::formulas::{FormulaHelp, Formulas};
+        use camcraft_core::job::{Operation, StrategySpec};
+        let def = Operation::new("rough", StrategySpec::named("adaptive").unwrap());
+        let mut op = def.clone();
+        op.passes.stepover = 150.0;
+        op.expressions
+            .insert("passes.stepover".into(), "tool_diameter * 25".into());
+        let mut h = Harness::new_ui_state(
+            move |ui, op: &mut Operation| {
+                let keeps = def.clone();
+                let formulas = Formulas {
+                    faults: Vec::new(),
+                    help: FormulaHelp {
+                        names: Vec::new(),
+                        unit: "millimetres".into(),
+                    },
+                    keeps: std::rc::Rc::new(move |p| {
+                        camcraft_core::job::formula_setting(&keeps, p)
+                    }),
+                    unit: 1.0,
+                };
+                let mut d = Defaults::of(&*op, &def).formulas(formulas);
+                egui::Grid::new("form").show(ui, |ui| {
+                    d.row(
+                        ui,
+                        &crate::help::topics::passes::STEPOVER,
+                        "passes.stepover",
+                        |ui| {
+                            Measure::Metric.length_field(
+                                ui,
+                                &mut op.passes.stepover,
+                                0.01,
+                                100.0,
+                                "",
+                            );
+                        },
+                    );
+                });
+                d.apply(op);
+            },
+            op,
+        );
+        h.run();
+        assert_eq!(h.state().passes.stepover, 150.0);
+        assert_eq!(
+            h.state()
+                .expressions
+                .get("passes.stepover")
+                .map(String::as_str),
+            Some("tool_diameter * 25")
+        );
+    }
+
+    /// Up steps a length by its field's step from what it holds, exactly:
+    /// 1219.2 mm stepped by a millimetre is 1220.2 mm, not rounded to 1220.
+    #[test]
+    #[ignore = "fails until stage 1 of the inputs rework: run with --features ui-snapshots -- --ignored"]
+    fn up_steps_from_the_exact_value() {
+        let mut h = Harness::new_ui_state(
+            |ui, mm: &mut f64| {
+                Measure::Metric.length_field(ui, mm, 1.0, 5000.0, "");
+            },
+            1219.2,
+        );
+        h.run();
+        h.get_by_role(egui::accesskit::Role::SpinButton).click();
+        h.run();
+        h.key_press(egui::Key::ArrowUp);
+        h.run();
+        h.key_press(egui::Key::Enter);
+        h.run();
+        assert_eq!(
+            h.state().to_bits(),
+            (1219.2_f64 + 1.0).to_bits(),
+            "{}",
+            h.state()
+        );
+    }
+
+    /// A length's field is as wide while typed into as at rest: its unit
+    /// stays, and nothing beside it moves when it is clicked.
+    #[test]
+    #[ignore = "fails until stage 1 of the inputs rework: run with --features ui-snapshots -- --ignored"]
+    fn a_field_is_as_wide_typed_into_as_at_rest() {
+        let mut h = Harness::new_ui_state(
+            |ui, mm: &mut f64| {
+                Measure::Metric.length_field(ui, mm, 0.01, 100.0, "");
+            },
+            2.0,
+        );
+        h.run();
+        let width = |h: &Harness<'_, f64>| {
+            h.get_by_role(egui::accesskit::Role::SpinButton)
+                .rect()
+                .width()
+        };
+        let at_rest = width(&h);
+        h.get_by_role(egui::accesskit::Role::SpinButton).click();
+        h.run();
+        assert_eq!(width(&h), at_rest, "editing");
+    }
 }

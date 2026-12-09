@@ -1271,3 +1271,146 @@ fn galley(ui: &egui::Ui, text: egui::RichText) -> std::sync::Arc<egui::Galley> {
         egui::TextStyle::Body,
     )
 }
+
+#[cfg(all(test, feature = "ui-snapshots"))]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod number_tests {
+    use super::*;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable as _;
+
+    /// Two number fields, the first bound to `value` and drawn by `first`,
+    /// the second only somewhere for the keyboard to go.
+    fn two_fields<T: Clone + 'static>(
+        value: T,
+        first: impl Fn(&mut egui::Ui, &mut T) + 'static,
+    ) -> Harness<'static, (T, f64)> {
+        let mut h = Harness::new_ui_state(
+            move |ui, (v, other): &mut (T, f64)| {
+                first(ui, v);
+                ui.add(number(other));
+            },
+            (value, 1.0),
+        );
+        h.run();
+        h
+    }
+
+    /// Type `text` into the first number field, a key a frame, and press
+    /// Enter.
+    fn type_into<T>(h: &mut Harness<'_, T>, text: &str) {
+        h.get_all_by_role(egui::accesskit::Role::SpinButton)
+            .next()
+            .unwrap()
+            .click();
+        h.run();
+        for c in text.chars() {
+            h.get_all_by_role(egui::accesskit::Role::SpinButton)
+                .next()
+                .unwrap()
+                .type_text(&c.to_string());
+            h.run();
+        }
+        h.key_press(egui::Key::Enter);
+        h.run();
+    }
+
+    /// Whether a line on screen says what the field still holds: `still`
+    /// and what follows it.
+    fn says<T>(h: &Harness<'_, T>, still: &str) -> bool {
+        h.query_all_by(|n| n.label().is_some_and(|l| l.contains(still)))
+            .next()
+            .is_some()
+    }
+
+    /// An angle clicked into and tabbed out of, not edited, is as it was:
+    /// not the two decimals its field showed.
+    #[test]
+    #[ignore = "fails until stage 1 of the inputs rework: run with --features ui-snapshots -- --ignored"]
+    fn an_angle_tabbed_through_is_as_it_was() {
+        let mut h = two_fields(2.345_f64, |ui, a: &mut f64| {
+            ui.add(number(a).speed(1.0).range(0.0..=90.0).suffix("°"));
+        });
+        h.get_all_by_role(egui::accesskit::Role::SpinButton)
+            .next()
+            .unwrap()
+            .click();
+        h.run();
+        h.key_press(egui::Key::Tab);
+        h.run();
+        assert_eq!(
+            h.state().0.to_bits(),
+            2.345_f64.to_bits(),
+            "{}",
+            h.state().0
+        );
+    }
+
+    /// A fraction typed into a whole number's field is refused, not cut to
+    /// the whole number under it: the count stays, and a line says so.
+    #[test]
+    #[ignore = "fails until stage 1 of the inputs rework: run with --features ui-snapshots -- --ignored"]
+    fn a_count_refuses_a_fraction() {
+        let mut h = two_fields(3_u32, |ui, n: &mut u32| {
+            ui.add(number(n).range(1..=20));
+        });
+        type_into(&mut h, "2.9");
+        assert_eq!(h.state().0, 3, "2.9 is no count");
+        assert!(says(&h, "still 3"), "said why");
+    }
+
+    /// Text that is no number is kept in the field and said to be wrong,
+    /// not thrown away for the number the field had.
+    #[test]
+    #[ignore = "fails until stage 1 of the inputs rework: run with --features ui-snapshots -- --ignored"]
+    fn text_that_is_no_number_is_kept_and_refused() {
+        let mut h = two_fields(3.0_f64, |ui, v: &mut f64| {
+            ui.add(number(v).range(0.0..=10.0));
+        });
+        type_into(&mut h, "abc");
+        assert_eq!(h.state().0, 3.0);
+        let shown = h
+            .get_all_by_role(egui::accesskit::Role::SpinButton)
+            .next()
+            .unwrap()
+            .value();
+        assert_eq!(shown.as_deref(), Some("abc"), "the text kept");
+        assert!(says(&h, "still 3"), "said why");
+    }
+
+    /// A press on a field that moves a little before it is let go is a
+    /// click, which puts the keyboard in it, and changes nothing.
+    #[test]
+    #[ignore = "fails until stage 1 of the inputs rework: run with --features ui-snapshots -- --ignored"]
+    fn a_click_that_moves_a_little_changes_nothing() {
+        let mut h = two_fields(5.0_f64, |ui, v: &mut f64| {
+            ui.add(number(v).speed(1.0).range(0.0..=100.0));
+        });
+        let at = h
+            .get_all_by_role(egui::accesskit::Role::SpinButton)
+            .next()
+            .unwrap()
+            .rect()
+            .center();
+        let press = |h: &mut Harness<'_, (f64, f64)>, pos: egui::Pos2, pressed: bool| {
+            h.input_mut().events.push(egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+            h.run();
+        };
+        h.input_mut().events.push(egui::Event::PointerMoved(at));
+        h.run();
+        press(&mut h, at, true);
+        for dx in 1..=3 {
+            h.input_mut()
+                .events
+                .push(egui::Event::PointerMoved(at + egui::vec2(dx as f32, 0.0)));
+            h.run();
+        }
+        press(&mut h, at + egui::vec2(3.0, 0.0), false);
+        assert_eq!(h.state().0, 5.0);
+    }
+}

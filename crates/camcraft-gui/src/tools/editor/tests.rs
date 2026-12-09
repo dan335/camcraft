@@ -142,3 +142,82 @@ fn a_grade_goes_with_the_steel() {
     no_grade_unless_steel(&mut p, Some(MaterialKind::Hardwood));
     assert_eq!(p.grade, Some(Grade::Mild), "not changed");
 }
+
+/// The rows that set one setting from another, clicked into and tabbed out of
+/// without an edit: what they set is as it was.
+#[cfg(feature = "ui-snapshots")]
+mod tabbed_through {
+    use super::*;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable as _;
+
+    /// The surface speed and a preset's chip load of `tool`, in a form.
+    fn speeds(tool: ToolSpec) -> Harness<'static, ToolSpec> {
+        let mut h = Harness::new_ui_state(
+            |ui, tool: &mut ToolSpec| {
+                let mut d = Defaults::of(&*tool, &tool.clone());
+                form(ui, "speeds", |ui| {
+                    let mut rpm = Some(tool.rpm);
+                    let m = Measure::Metric;
+                    surface_speed_row(ui, (&mut d, "rpm"), &mut rpm, tool.diameter, m);
+                    if let Some(r) = rpm {
+                        tool.rpm = r;
+                    }
+                    let (flutes, rpm) = (tool.flutes, Some(tool.rpm));
+                    if let Some(p) = tool.presets.first_mut() {
+                        chip_load_row(ui, (&mut d, "feed"), &mut p.feed, rpm, flutes, m);
+                    }
+                });
+                d.apply(tool);
+            },
+            tool,
+        );
+        h.run();
+        h
+    }
+
+    fn tool() -> ToolSpec {
+        ToolSpec {
+            diameter: 6.35,
+            flutes: Some(2),
+            rpm: 18_000,
+            presets: vec![Preset {
+                name: "Roughing".into(),
+                feed: Some(1000.0),
+                ..Preset::default()
+            }],
+            ..ToolSpec::default()
+        }
+    }
+
+    /// Click the `k`th number field and press Tab.
+    fn tab_through(h: &mut Harness<'_, ToolSpec>, k: usize) {
+        h.get_all_by_role(egui::accesskit::Role::SpinButton)
+            .nth(k)
+            .unwrap()
+            .click();
+        h.run();
+        h.key_press(egui::Key::Tab);
+        h.run();
+    }
+
+    /// The surface speed, shown to a tenth, does not set the spindle speed
+    /// from that tenth when only tabbed through.
+    #[test]
+    #[ignore = "fails until stage 1 of the inputs rework: run with --features ui-snapshots -- --ignored"]
+    fn the_surface_speed_tabbed_through_leaves_the_spindle_speed() {
+        let mut h = speeds(tool());
+        tab_through(&mut h, 0);
+        assert_eq!(h.state().rpm, 18_000);
+    }
+
+    /// The chip load, shown to four places, does not set the feed from them
+    /// when only tabbed through.
+    #[test]
+    #[ignore = "fails until stage 1 of the inputs rework: run with --features ui-snapshots -- --ignored"]
+    fn the_chip_load_tabbed_through_leaves_the_feed() {
+        let mut h = speeds(tool());
+        tab_through(&mut h, 1);
+        assert_eq!(h.state().presets[0].feed, Some(1000.0));
+    }
+}
