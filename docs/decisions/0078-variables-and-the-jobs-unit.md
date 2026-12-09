@@ -7,6 +7,11 @@ formulas are worked out and checked, the command line, and the app (amended
 2026-12-03, below). No program a job already posts moves. · **Milestone:**
 after 0.15.0
 
+> **Amended 2026-12-09.** Changing the job's unit no longer changes what a
+> formula's bare numbers come to: the old unit is written into them, and
+> every formula is checked to come to what it did
+> ([Expressions](../jobs.md#expressions), `Job::change_unit`).
+
 ## Question
 
 The owner wants to name values once, `x`, `y`, `stock_height`,

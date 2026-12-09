@@ -7,7 +7,7 @@ use crate::job::{
     FixedBox, JOB_VERSION, JobError, LengthUnit, Origin, Place, Preset, StrategySpec,
 };
 
-fn tool() -> ToolSpec {
+pub(super) fn tool() -> ToolSpec {
     toml::from_str("kind = \"flat\"\ndiameter = 6.0\nnumber = 1\nrpm = 18000\nflute_length = 20.0")
         .unwrap()
 }
@@ -68,7 +68,7 @@ fn a_setting_follows_its_expression() {
 }
 
 /// A job's variables, numbers and formulas each, by name.
-fn variables(pairs: &[(&str, &str)]) -> BTreeMap<String, Variable> {
+pub(super) fn variables(pairs: &[(&str, &str)]) -> BTreeMap<String, Variable> {
     pairs
         .iter()
         .map(|(name, v)| {
@@ -221,7 +221,7 @@ fn a_variables_name() {
 /// The owner's job, in inches: x, y, stock_height and target_height, read by
 /// a stock, a model, a setup and an operation, its heights among its
 /// settings; and the same in millimetres, where a bare number is one.
-fn owners_job(unit: LengthUnit) -> Job {
+pub(super) fn owners_job(unit: LengthUnit) -> Job {
     let mut job = Job {
         unit,
         variables: variables(&[
