@@ -257,10 +257,7 @@ pub fn body_names(text: &str) -> Result<BodyNames, Part21Error> {
 /// the escapes for other characters (`\X2\00E9\X0\`, `\X4\…\X0\`, `\X\E9`)
 /// read. Empty for anything that is not a string, such as `$`.
 fn string(arg: &str) -> String {
-    let Some(inner) = arg
-        .strip_prefix('\'')
-        .and_then(|a| a.strip_suffix('\''))
-    else {
+    let Some(inner) = arg.strip_prefix('\'').and_then(|a| a.strip_suffix('\'')) else {
         return String::new();
     };
     let inner = inner.replace("''", "'");
@@ -272,7 +269,8 @@ fn string(arg: &str) -> String {
         rest = from;
         // Each escape, the characters it stands for and what follows it.
         let hex = |s: &str, width: usize| -> Option<Vec<u32>> {
-            (s.len() % width == 0)
+            s.len()
+                .is_multiple_of(width)
                 .then(|| {
                     s.as_bytes()
                         .chunks(width)

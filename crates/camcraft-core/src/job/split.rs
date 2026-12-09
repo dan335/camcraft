@@ -48,7 +48,10 @@ impl Job {
             return Err("its file holds one body".into());
         }
         for (k, p) in parts.iter().enumerate() {
-            let taken = self.models.iter().any(|m| m.name == p.name && m.name != name)
+            let taken = self
+                .models
+                .iter()
+                .any(|m| m.name == p.name && m.name != name)
                 || parts.iter().take(k).any(|q| q.name == p.name);
             if taken {
                 return Err(format!("the name '{}' is taken", p.name));
@@ -153,7 +156,11 @@ impl StockSpec {
             }
             StockSpec::Arranged(a) => {
                 if let Some(at) = a.parts.iter().position(|p| p.model == whole) {
-                    let laid = a.parts.get(at).cloned().unwrap_or_else(|| SheetPart::of(whole));
+                    let laid = a
+                        .parts
+                        .get(at)
+                        .cloned()
+                        .unwrap_or_else(|| SheetPart::of(whole));
                     let each = parts.iter().map(|name| SheetPart {
                         model: name.clone(),
                         ..laid.clone()
@@ -166,5 +173,10 @@ impl StockSpec {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::float_cmp
+)]
 mod tests;

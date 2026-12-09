@@ -46,13 +46,9 @@ fn tidy(degrees: f64) -> f64 {
     } else {
         degrees
     };
-    if d == -180.0 {
-        180.0
-    } else if d == 0.0 {
-        0.0
-    } else {
-        d
-    }
+    // An angle from `atan2` is a half turn at least, and a half turn either
+    // way is the same; adding nought makes `-0` nought.
+    if d <= -180.0 { 180.0 } else { d + 0.0 }
 }
 
 /// Transform `t` turned so that direction `normal`, in the model's file's
@@ -61,7 +57,12 @@ fn tidy(degrees: f64) -> f64 {
 /// moved so that it stays where it was: the centre of the box round `points`,
 /// the file's points, keeps its X and Y, and the lowest of them its height. On
 /// a sheet, which places its parts, it is not moved.
-pub fn turned_up(t: &Transform, normal: DVec3, points: &[DVec3], placed: bool) -> Option<Transform> {
+pub fn turned_up(
+    t: &Transform,
+    normal: DVec3,
+    points: &[DVec3],
+    placed: bool,
+) -> Option<Transform> {
     // A normal goes as the inverse of a scale goes: a face of a box stretched
     // along X leans less towards X.
     let n = normal / DVec3::from_array(t.scale);

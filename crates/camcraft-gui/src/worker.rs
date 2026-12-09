@@ -31,8 +31,8 @@ use camcraft_geom::topology::Body;
 use camcraft_session::fingerprint::{file_content, known};
 use camcraft_session::{
     JobFile, LaidOut, Model, Models, Posting, Ran, SessionError, StepBody, Underway, Written,
-    file_bodies, load_job_model,
-    open_job, plan_posting_with, read_again, run_setup_from, write_posting,
+    file_bodies, load_job_model, open_job, plan_posting_with, read_again, run_setup_from,
+    write_posting,
 };
 use eframe::egui;
 

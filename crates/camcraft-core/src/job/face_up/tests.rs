@@ -21,7 +21,10 @@ fn a_direction_along_an_axis_turns_up_in_quarter_turns() {
     ] {
         let r = rotation_up(n).unwrap();
         assert_eq!(r, want, "{n}");
-        assert!(r.iter().all(|a| !(a.is_sign_negative() && *a == 0.0)), "{n}: -0");
+        assert!(
+            r.iter().all(|a| !(a.is_sign_negative() && *a == 0.0)),
+            "{n}: -0"
+        );
         let t = Transform {
             rotation: r,
             ..Transform::default()

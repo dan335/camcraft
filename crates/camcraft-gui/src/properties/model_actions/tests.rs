@@ -11,9 +11,9 @@ use egui_kittest::kittest::Queryable as _;
 use crate::document::{Document, Selection};
 use crate::picking::slots::Slot;
 use crate::properties::{PropAction, ViewPicks, show};
-use camcraft_session::library::follow::Libraries;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
+use camcraft_session::library::follow::Libraries;
 
 /// No tools nor machines: these tests are not about them.
 fn no_machines() -> Libraries<'static> {
@@ -26,12 +26,12 @@ fn no_machines() -> Libraries<'static> {
     }
 }
 
+/// The job, and the slot armed as the app would have it.
+type Panel = Harness<'static, (Document, Option<Slot>)>;
+
 /// The plate's panel, picking as the app would arm and disarm it: what it
 /// asked for, and the harness.
-fn panel() -> (
-    Harness<'static, (Document, Option<Slot>)>,
-    Rc<RefCell<Vec<PropAction>>>,
-) {
+fn panel() -> (Panel, Rc<RefCell<Vec<PropAction>>>) {
     let (mut doc, _) = crate::document::with_plate();
     doc.selection = Selection::Model("p".into());
     let asked: Rc<RefCell<Vec<PropAction>>> = Rc::default();

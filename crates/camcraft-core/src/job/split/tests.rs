@@ -103,7 +103,10 @@ fn a_split_model_is_its_parts_everywhere() {
         .map(|p| (p.model.as_str(), p.copies))
         .collect();
     assert_eq!(laid, [("wall", 2), ("roof", 2), ("floor", 2)]);
-    assert_eq!(j.stocks[1].spec.models(), ["other", "wall", "roof", "floor"]);
+    assert_eq!(
+        j.stocks[1].spec.models(),
+        ["other", "wall", "roof", "floor"]
+    );
     let op = &j.setups[0].operations[0];
     assert_eq!(
         op.selection.faces,

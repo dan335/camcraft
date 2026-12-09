@@ -179,8 +179,8 @@ pub fn load_model(
                 None => None,
             };
             let tessellation = tessellation_tolerance(tolerance);
-            let (body, report) = read_step_body(&name, &bytes, tessellation, index)
-                .map_err(|e| match e {
+            let (body, report) =
+                read_step_body(&name, &bytes, tessellation, index).map_err(|e| match e {
                     StepError::FinerThanFile { edges, .. } => SessionError::FinerThanFile {
                         least: round_up(machining_tolerance(edges)),
                         source: e,
@@ -552,7 +552,12 @@ mod tests {
 
     #[test]
     fn step_units_that_contradict_the_file_are_refused() {
-        let err = load_model(&fixture("hinge_jig.step"), Some(Units::Millimetres), None, 0.05);
+        let err = load_model(
+            &fixture("hinge_jig.step"),
+            Some(Units::Millimetres),
+            None,
+            0.05,
+        );
         match err {
             Err(SessionError::UnitsDisagree { said, file }) => {
                 assert_eq!(said, "mm");
@@ -702,13 +707,15 @@ mod tests {
         };
         let m = load_job_model(Path::new("/"), &def, 0.1).unwrap();
         assert_eq!(m.bodies.len(), 5);
-        let listed = &m.bodies[1];
+        let listed = m.bodies.get(1).unwrap();
         assert_eq!(listed.name.as_deref(), Some("Body2"));
         assert_eq!(m.body.topology().faces().len(), listed.faces);
         assert!(m.bounds.min.distance(listed.min) < 1e-9);
         assert!(m.bounds.max.distance(listed.max) < 1e-9);
         assert!(
-            m.notes.iter().any(|n| n == "body 2 of the file's 5 ('Body2')"),
+            m.notes
+                .iter()
+                .any(|n| n == "body 2 of the file's 5 ('Body2')"),
             "{:?}",
             m.notes
         );
@@ -717,7 +724,8 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(
-            why.starts_with("model 'pin': ") && why.ends_with("holds 5 bodies, so it has no body 6"),
+            why.starts_with("model 'pin': ")
+                && why.ends_with("holds 5 bodies, so it has no body 6"),
             "{why}"
         );
         let stl = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/stl/dish.stl");

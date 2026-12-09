@@ -40,7 +40,9 @@ pub(super) fn actions(
                 Variant::Secondary
             };
             let r = ui
-                .add_enabled_ui(loaded, |ui| widgets::button(ui, variant, Size::Sm, None, label))
+                .add_enabled_ui(loaded, |ui| {
+                    widgets::button(ui, variant, Size::Sm, None, label)
+                })
                 .inner
                 .help(topic);
             if r.clicked() {

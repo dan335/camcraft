@@ -322,7 +322,14 @@ pub fn apply(
                 })
             })
         }
-        (Slot::FaceUp { model, down }, Target::Face { model: on, face, at }) => {
+        (
+            Slot::FaceUp { model, down },
+            Target::Face {
+                model: on,
+                face,
+                at,
+            },
+        ) => {
             if on == model {
                 doc.turn_face_up(model, *face, *at, *down)
             } else {

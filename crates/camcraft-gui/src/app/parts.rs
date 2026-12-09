@@ -169,7 +169,9 @@ impl App {
             .faces()
             .iter()
             .enumerate()
-            .filter(|(_, f)| matches!(f.kind, FaceKind::Plane { normal, .. } if normal.z.abs() < 0.5))
+            .filter(
+                |(_, f)| matches!(f.kind, FaceKind::Plane { normal, .. } if normal.z.abs() < 0.5),
+            )
             .max_by(|(_, a), (_, b)| a.area.total_cmp(&b.area))
             .and_then(|(k, _)| u32::try_from(k).ok());
         let Some(face) = face else {

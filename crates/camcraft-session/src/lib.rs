@@ -63,13 +63,13 @@ pub mod store;
 mod test_support;
 pub mod timing;
 
+pub use camcraft_import::step::StepBody;
 pub use error::SessionError;
 pub use finish::{FinishSpec, single_operation};
 pub use job_file::{
     BUILD, BUILD_NAME, JobFile, job_text, open_job, parse_job, parse_job_file, read_job, write_job,
 };
 pub use machines::{MotionKind, builtin_holders, builtin_machine, builtin_machines, motion_kinds};
-pub use camcraft_import::step::StepBody;
 pub use model::{
     Loaded, Model, Models, file_bodies, load_job_model, load_model, load_models, models_of,
     sheet_notes, units_of,

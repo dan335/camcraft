@@ -1269,8 +1269,16 @@ mod tests {
             assert!(mesh.max.distance(b.max) <= tolerance, "body {i}");
         }
         match read_step_body(PINS, &bytes, tolerance, Some(5)) {
-            Err(e @ StepError::NoSuchBody { index: 5, count: 5, .. }) => {
-                assert!(e.to_string().ends_with("holds 5 bodies, so it has no body 6"), "{e}");
+            Err(
+                e @ StepError::NoSuchBody {
+                    index: 5, count: 5, ..
+                },
+            ) => {
+                assert!(
+                    e.to_string()
+                        .ends_with("holds 5 bodies, so it has no body 6"),
+                    "{e}"
+                );
             }
             other => panic!("expected no sixth body, got {:?}", other.map(|(_, r)| r)),
         }
