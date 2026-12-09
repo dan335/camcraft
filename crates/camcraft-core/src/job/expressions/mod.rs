@@ -11,8 +11,11 @@
 //! job's unit ([`Job::unit`]), and taken in it where it meets a length
 //! ([`crate::job::expr::Expr::amount`]); what each setting measures is
 //! [`super::quantity`]'s. In a job in millimetres every formula comes to what
-//! it did before the job had a unit.
+//! it did before the job had a unit. Changing the job's unit
+//! ([`Job::change_unit`]) writes the old unit into what was read in it, so
+//! every formula comes to what it did.
 
+mod unit;
 mod variables;
 
 use std::collections::BTreeMap;
@@ -22,6 +25,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use toml::{Table, Value as Toml};
 
+pub use unit::{Rewrite, UnitChange, Unkept};
 pub use variables::{Variable, VariableValues, variable_name_fault};
 
 use super::quantity::{self, Quantity, Scope};
@@ -123,6 +127,21 @@ pub const NAMES: [(&str, &str); 21] = [
 /// Whether `name` is one of [`NAMES`].
 fn is_name(name: &str) -> bool {
     NAMES.iter().any(|(n, _)| *n == name)
+}
+
+/// The power of length each of [`NAMES`] reads as, with a tool or without
+/// ([`Operation::expression_value`]): 1 for a length or a feed, 0 for a
+/// speed, an angle or a count; `None` for the tool's type, which is text,
+/// and for any other name.
+fn name_power(name: &str) -> Option<i32> {
+    match name {
+        "tool_taperAngle"
+        | "tool_numberOfFlutes"
+        | "tool_threadProfileAngle"
+        | "tool_spindleSpeed" => Some(0),
+        "tool_type" => None,
+        _ => is_name(name).then_some(1),
+    }
 }
 
 impl Operation {
@@ -430,27 +449,14 @@ fn work_out_once<T: Keeps>(thing: &mut T, names: &Names<'_>) -> Worked {
                 continue;
             }
         };
-        let kind = quantity::of(T::SCOPE, setting).and_then(|q| {
-            let number = match thing.variant() {
-                Some(variant) => number_kind::<T>(&table, setting, variant),
-                None => number_kind_uncached::<T>(&table, setting),
-            };
-            Some((q, number?))
-        });
-        let Some((q, number)) = kind else {
+        let Some((q, number)) = setting_kind(thing, &table, setting) else {
             faults.push((setting.clone(), "there is no number setting there".into()));
             continue;
         };
-        // Clear of what arithmetic leaves past the ninth place, as 6.35 * 0.4
-        // does: kept as it is written.
-        let value = (amount.for_setting(q.measured(), names.unit) * 1e9).round() / 1e9;
-        let put_as = match number {
-            Number::Real => Toml::Float(value),
-            // A count or a speed, to the nearest.
-            #[allow(clippy::cast_possible_truncation)]
-            Number::Whole if value >= 0.0 => Toml::Integer(value.round() as i64),
-            Number::Whole => {
-                faults.push((setting.clone(), "it comes to less than zero".into()));
+        let put_as = match put_as(amount, q, number, names.unit) {
+            Ok(v) => v,
+            Err(e) => {
+                faults.push((setting.clone(), e));
                 continue;
             }
         };
@@ -472,6 +478,33 @@ fn work_out_once<T: Keeps>(thing: &mut T, names: &Names<'_>) -> Worked {
         }
     }
     worked
+}
+
+/// What the setting at `setting` of `thing`, `table` it as its file has it,
+/// measures and the kind of number it holds: `None` where it is no number
+/// setting a formula may set.
+fn setting_kind<T: Keeps>(thing: &T, table: &Table, setting: &str) -> Option<(Quantity, Number)> {
+    let q = quantity::of(T::SCOPE, setting)?;
+    let number = match thing.variant() {
+        Some(variant) => number_kind::<T>(table, setting, variant),
+        None => number_kind_uncached::<T>(table, setting),
+    }?;
+    Some((q, number))
+}
+
+/// What `amount` puts into a setting that measures `q` and holds a
+/// `number`, in a job whose unit is `unit` millimetres; or why it cannot.
+fn put_as(amount: Amount, q: Quantity, number: Number, unit: f64) -> Result<Toml, String> {
+    // Clear of what arithmetic leaves past the ninth place, as 6.35 * 0.4
+    // does: kept as it is written.
+    let value = (amount.for_setting(q.measured(), unit) * 1e9).round() / 1e9;
+    match number {
+        Number::Real => Ok(Toml::Float(value)),
+        // A count or a speed, to the nearest.
+        #[allow(clippy::cast_possible_truncation)]
+        Number::Whole if value >= 0.0 => Ok(Toml::Integer(value.round() as i64)),
+        Number::Whole => Err("it comes to less than zero".into()),
+    }
 }
 
 /// Work out a setup's own formulas, its operations left aside: what they

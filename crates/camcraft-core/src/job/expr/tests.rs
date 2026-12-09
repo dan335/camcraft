@@ -1,3 +1,4 @@
+use super::random::Random;
 use super::*;
 
 /// The values a test's expressions read: a quarter-inch ball, and a
@@ -269,80 +270,4 @@ fn in_millimetres_every_formula_is_what_it_was() {
     }
     // Enough come to a number for the test to say something of them.
     assert!(numbers > 4000, "{numbers}");
-}
-
-/// A small generator of numbers, enough to write formulas at random the
-/// same every run.
-struct Random(u64);
-
-impl Random {
-    fn next(&mut self, below: usize) -> usize {
-        // xorshift64*
-        self.0 ^= self.0 >> 12;
-        self.0 ^= self.0 << 25;
-        self.0 ^= self.0 >> 27;
-        let n = self.0.wrapping_mul(0x2545_f491_4f6c_dd1d);
-        usize::try_from(n >> 33).unwrap() % below
-    }
-
-    fn pick<'a>(&mut self, from: &[&'a str]) -> &'a str {
-        from[self.next(from.len())]
-    }
-
-    /// A formula, nested no deeper than `depth`.
-    fn expression(&mut self, depth: u32) -> String {
-        let leaf = depth == 0 || self.next(3) == 0;
-        if leaf {
-            return match self.next(4) {
-                0 | 1 => {
-                    let n =
-                        self.pick(&["0", "1", "2", "0.5", "3.175", "1e-3", "25.4", "0.001", "7"]);
-                    let unit = self.pick(&["", "", "", "mm", "in", " in", "cm", "ft"]);
-                    format!("{n}{unit}")
-                }
-                2 => self
-                    .pick(&[
-                        "tool_diameter",
-                        "tool_fluteLength",
-                        "tool_cornerRadius",
-                        "tolerance",
-                        "tool_type",
-                        "nonsense",
-                        "true",
-                        "false",
-                        "Math.PI",
-                    ])
-                    .to_string(),
-                _ => self.pick(&["'ball end mill'", "'x'", "''"]).to_string(),
-            };
-        }
-        let d = depth - 1;
-        match self.next(6) {
-            0 => format!("{}{}", self.pick(&["-", "!", "+"]), self.expression(d)),
-            1 | 2 => {
-                let op = self.pick(&[
-                    "+", "-", "*", "/", "^", "==", "!=", "<", "<=", ">", ">=", "&&", "||",
-                ]);
-                format!("{} {op} {}", self.expression(d), self.expression(d))
-            }
-            3 => format!(
-                "{} ? {} : {}",
-                self.expression(d),
-                self.expression(d),
-                self.expression(d)
-            ),
-            4 => {
-                let f = self.pick(&[
-                    "min", "max", "abs", "sqrt", "floor", "ceil", "round", "floorto", "ceilto",
-                    "roundto", "sin", "cos", "tan", "asin", "acos", "atan", "pow", "nope",
-                    "minimum",
-                ]);
-                let n = self.next(4);
-                let sep = self.pick(&["; ", ", "]);
-                let args: Vec<String> = (0..n).map(|_| self.expression(d)).collect();
-                format!("Math.{f}({})", args.join(sep))
-            }
-            _ => format!("({})", self.expression(d)),
-        }
-    }
 }

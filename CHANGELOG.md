@@ -38,6 +38,11 @@ the same notes at more length.
   change, which Escape cancels. The stay-down level's slider is a field.
   Whatever has the keyboard after Tab is drawn with the same ring. No
   program changes.
+- **Changing a job's unit keeps what its formulas come to.** Where a formula
+  read a number without a unit in the old unit, the old unit is written into
+  it (`stock_height - 6` becomes `stock_height - 6mm`), and every formula is
+  checked to come to the same; if any would not, the unit is not changed. No
+  program changes.
 - **The README's picture has a light version.** `docs/images/app-light.png`
   is the same picture of the app drawn on the Catppuccin Latte theme, for a
   light page. No program changes.

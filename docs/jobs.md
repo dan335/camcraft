@@ -1759,6 +1759,26 @@ mm/min and degrees, whatever it says. In a job in millimetres a bare number is
 millimetres, as it always was
 ([decision 0078](decisions/0078-variables-and-the-jobs-unit.md)).
 
+**Changing the job's unit** keeps what every formula and variable comes to
+(`Job::change_unit`). Wherever a bare amount was read in the old unit, the
+old unit is written in: a number without a unit gets it (`stock_height - 6`
+becomes `stock_height - 6mm`), through `+`, `-`, a minus sign, `Math.min`,
+`Math.max`, `Math.abs` and both branches of `? :`; anything else bare there,
+a product, a quotient, a rounding, a value a setting gives, is multiplied by
+it (`(a * b) * 1mm`); and a length rounded to a whole number of the job's
+unit is rounded to a whole number of the old one (`Math.floor(tool_diameter
+/ 1mm) * 1mm`). A variable given as a number becomes a length (`38` becomes
+`"38mm"`) where every reading of it, followed through other variables, wants
+it as one; where some do and some do not it stays a number and those that do
+read it `stock_height * 1mm`; where none does it is left as it is. A formula
+that reads nothing in the job's unit is not touched, so a job with no such
+formula has its unit changed and nothing else. Every formula and variable is
+worked out before and after: each must come to the same, to a billionth, and
+each setting's formula must put the same number into it, to the ninth place
+a setting keeps. If any would not, the unit is not changed, and what would
+have moved is said. A formula that could not be worked out before is written
+by the same rule and said to be unchecked.
+
 ### Variables
 
 A job's variables are names given a number or a formula, read by name in any
