@@ -20,6 +20,7 @@ mod fixtures;
 mod follow;
 mod history;
 mod outputs;
+mod parts;
 mod run;
 mod setup_state;
 #[cfg(test)]

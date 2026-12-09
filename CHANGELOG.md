@@ -6,6 +6,21 @@ the same notes at more length.
 
 ## Unreleased
 
+- **A STEP file of several parts can be a model for each part.** A thing
+  drawn as several bodies in one file (the sides, top and back of a box)
+  asks, as it is added, whether it is one model or a model for each part,
+  listing the parts with their names and sizes. A part is its body alone,
+  where the file puts it, `body = 3` in the job file, named by its name in
+  the file where it has a free one. A whole-file model already in a job has
+  *Split into its parts* in its panel, which puts its parts wherever it was
+  used and carries the faces picked on it to their part, or says why it
+  cannot. No program changes.
+- **Face up… and Face down… turn a model by a face.** In a model's panel,
+  click either, then a flat face of the model in the view: the model turns
+  so that face is up (or down, onto the table), with whole angles where the
+  face is square, and stays where it stood. Esc or the button again stops
+  it. Laying flat parts on a sheet each with its largest face up is a click
+  each. No program changes.
 - **The README's picture has a light version.** `docs/images/app-light.png`
   is the same picture of the app drawn on the Catppuccin Latte theme, for a
   light page. No program changes.

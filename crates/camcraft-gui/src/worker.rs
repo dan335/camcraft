@@ -30,7 +30,8 @@ use camcraft_geom::shadow::Shadow;
 use camcraft_geom::topology::Body;
 use camcraft_session::fingerprint::{file_content, known};
 use camcraft_session::{
-    JobFile, LaidOut, Model, Models, Posting, Ran, SessionError, Underway, Written, load_job_model,
+    JobFile, LaidOut, Model, Models, Posting, Ran, SessionError, StepBody, Underway, Written,
+    file_bodies, load_job_model,
     open_job, plan_posting_with, read_again, run_setup_from, write_posting,
 };
 use eframe::egui;
@@ -69,6 +70,14 @@ pub enum Task {
     Arrange {
         /// Which arrangement, to tell it from one since asked for.
         seq: u64,
+    },
+    /// Listing the bodies of a model file being added, to ask whether it is
+    /// one model or a model for each part.
+    Bodies {
+        /// The file.
+        path: PathBuf,
+        /// The setup whose panel it was added from, which takes it too.
+        setup: Option<String>,
     },
     /// Reading a machine profile file an NC program posts with, by where it
     /// is: for what it says, to tell whether the NC program is current.
@@ -186,6 +195,11 @@ pub enum Request {
         /// from, and no model file is read again.
         models: HashMap<PathBuf, String>,
     },
+    /// List the bodies of a model file, without meshing it.
+    Bodies {
+        /// The file.
+        path: PathBuf,
+    },
     /// Read a machine profile file, for what it says as the fingerprint
     /// takes it ([`file_content`]).
     ReadProfile {
@@ -220,6 +234,8 @@ pub enum Reply {
     Planned(Box<Result<Posting, SessionError>>),
     /// Programs written: how many.
     Written(Result<Written, SessionError>),
+    /// A model file's bodies, listed, or why they could not be.
+    Bodies(Result<Vec<StepBody>, SessionError>),
     /// A machine profile file read: what it says, as the fingerprint takes
     /// it.
     ProfileRead(Result<String, SessionError>),
@@ -262,6 +278,7 @@ impl Worker {
             Request::Run { .. } => "running setup",
             Request::Shadow { .. } => "working out the part's silhouette",
             Request::Post { .. } => "rendering programs",
+            Request::Bodies { .. } => "reading a model file's parts",
             Request::ReadProfile { .. } => "reading a machine profile",
             Request::Write { .. } => "writing programs",
         };
@@ -444,6 +461,7 @@ pub(crate) fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
                 &mut known(&models),
             )))
         }
+        Request::Bodies { path } => Reply::Bodies(file_bodies(&path)),
         Request::ReadProfile { path } => Reply::ProfileRead(file_content(&path)),
         Request::Write { posting } => Reply::Written(write_posting(&posting)),
     }

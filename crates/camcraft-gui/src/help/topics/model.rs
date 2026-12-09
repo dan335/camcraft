@@ -13,4 +13,12 @@ topics! {
         "Grows or shrinks the model. 1× is the size in its file.";
     UNIFORM: "Uniform",
         "Keeps the scale the same along X, Y and Z.";
+    PART: "Part",
+        "Which part of its file this model is, counted in the file's order. The rest of the file is left out.";
+    FACE_UP: "Face up",
+        "Click a flat face in the view to turn it up. The model's middle keeps its X and Y and its lowest point its height. Esc stops.";
+    FACE_DOWN: "Face down",
+        "Click a flat face in the view to turn it down, onto the table. The model's middle keeps its X and Y and its lowest point its height.";
+    SPLIT: "Split into its parts",
+        "Makes a model of each part its file holds, in its place wherever this one is used. Faces picked on it go to their part.";
 }

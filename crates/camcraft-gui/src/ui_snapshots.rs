@@ -4646,3 +4646,48 @@ fn metal_power() {
     shoot(&mut h, "analyze_metal_power_light");
     crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
 }
+
+/// A STEP file of five parts added to a new job: the question it asks, each
+/// part a model of its own once answered, and one of them turned so that its
+/// largest flat side is up, as Face up… and a click on that side do.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn step_parts() {
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut().new_job();
+    h.run_steps(2);
+    h.state_mut()
+        .add_models_for_snapshot(&ctx, vec![repo("fixtures/step/lego_3_pins.step")]);
+    settle(&mut h);
+    h.run_steps(2);
+    shoot(&mut h, "parts_question");
+
+    h.get_by_label("A model for each part").click();
+    settle(&mut h);
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    let added: Vec<(String, Option<u32>)> = doc
+        .job
+        .models
+        .iter()
+        .map(|m| (m.name.clone(), m.body))
+        .collect();
+    println!("added {added:?}");
+    assert_eq!(added.len(), 5);
+    assert_eq!(doc.job.setups[0].models.len(), 5);
+    assert!(doc.wanted_loads().is_empty(), "every part loaded");
+    shoot(&mut h, "parts_added");
+
+    assert!(h.state_mut().face_up_for_snapshot("Body2", false));
+    settle(&mut h);
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    let t = doc.job.model("Body2").unwrap().transform;
+    println!("Body2 turned: {t:?}");
+    println!(
+        "Body2 now {:?}",
+        doc.models["Body2"].model().unwrap().bounds
+    );
+    h.run_steps(4);
+    shoot(&mut h, "part_face_up");
+}

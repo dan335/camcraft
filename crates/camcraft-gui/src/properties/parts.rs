@@ -232,6 +232,7 @@ pub(super) fn model(
     doc: &mut Document,
     m: Measure,
     name: &str,
+    picks: ViewPicks<'_>,
     actions: &mut Vec<PropAction>,
 ) {
     let Some(i) = doc.job.models.iter().position(|x| x.name == name) else {
@@ -245,6 +246,7 @@ pub(super) fn model(
         return;
     }
     let failed = matches!(doc.models.get(name), Some(ModelSlot::Failed { .. }));
+    let part = doc.job.models.get(i).and_then(|def| doc.body_said(def));
     let sheet = doc.job.sheet_of(name).map(|(s, _)| s.name.clone());
     let of = ExpressionOf::Model(name.to_string());
     let formulas = doc
@@ -275,6 +277,9 @@ pub(super) fn model(
             widgets::key_label(ui, "File");
             ui.add(egui::Label::new(widgets::mono(&def.path, theme::TEXT_SM)).wrap());
             ui.end_row();
+            if let Some(part) = &part {
+                widgets::row(ui, &topics::PART, |ui| ui.label(part.as_str()));
+            }
             if is_stl(&def.path) {
                 widgets::row(ui, &topics::UNITS, |ui| {
                     widgets::segmented(
@@ -327,6 +332,12 @@ pub(super) fn model(
         && widgets::button(ui, Variant::Secondary, Size::Sm, None, "Find it elsewhere…").clicked()
     {
         actions.push(PropAction::Locate(name.to_string()));
+    }
+    ui.add_space(theme::SPACE_2);
+    super::model_actions::actions(ui, doc, name, picks, actions);
+    if !doc.job.models.iter().any(|x| x.name == name) {
+        // Split into its parts: it is gone.
+        return;
     }
     ui.add_space(theme::SPACE_2);
     used_by(
@@ -454,7 +465,7 @@ pub(super) fn used_by(
 
 /// A box's size as it is read, X by Y by Z with the unit said once, to
 /// `decimals` in millimetres: `171.83 × 118.62 × 44.45 mm`.
-pub(super) fn size_text(m: Measure, size: glam::DVec3, decimals: usize) -> String {
+pub(crate) fn size_text(m: Measure, size: glam::DVec3, decimals: usize) -> String {
     format!(
         "{} × {} × {}",
         m.number(size.x, decimals),

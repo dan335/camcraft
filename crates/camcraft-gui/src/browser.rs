@@ -460,7 +460,10 @@ fn models(
                         Some(ModelSlot::Failed { why, .. }) => r.on_hover_text(why),
                         _ if fault.is_some() => r.on_hover_text(fault.unwrap_or_default()),
                         _ if m.box_size.is_some() => r.on_hover_text("a box, made in the job"),
-                        _ => r.on_hover_text(&m.path),
+                        _ => match d.body_said(m) {
+                            Some(body) => r.on_hover_text(format!("{}, {body}", m.path)),
+                            None => r.on_hover_text(&m.path),
+                        },
                     };
                     r.context_menu(|ui| {
                         item(ui, "Duplicate", edits, || {

@@ -258,6 +258,47 @@ impl Picking {
             .map(|(_, s, _)| s)
     }
 
+    /// Click face `face` of `model`, at the middle of its first triangle, into
+    /// the armed slot of `doc`, as a click in the view does, once the scene is
+    /// laid out: a slot one click fills is done after it. Whether anything
+    /// changed. Only the snapshot harness asks.
+    #[cfg(all(test, feature = "ui-snapshots"))]
+    pub fn click_face_for_snapshot(&mut self, doc: &mut Document, model: &str, face: u32) -> bool {
+        let scene = self
+            .scene
+            .as_ref()
+            .filter(|(d, ..)| *d == doc.id)
+            .map(|(.., s)| s);
+        let (Some(scene), Some(slot)) = (scene, self.armed(doc.id).cloned()) else {
+            return false;
+        };
+        let Some(body) = scene.model(model).map(ray::PickModel::body) else {
+            return false;
+        };
+        let at = body
+            .topology()
+            .faces()
+            .get(face as usize)
+            .and_then(|f| f.triangles.first())
+            .and_then(|&t| body.mesh().triangle(t as usize))
+            .map(|[a, b, c]| (a + b + c) / 3.0)
+            .unwrap_or_default();
+        let t = Target::Face {
+            model: model.to_string(),
+            face,
+            at,
+        };
+        let tolerance = doc.job.tolerance;
+        let current = |r: &FeatureRef, kind: Kind| {
+            kind.find(scene.model(&r.model)?.body(), r, tolerance).ok()
+        };
+        let changed = slots::apply(doc, &slot, &t, current);
+        if changed && slot.single() {
+            self.disarm();
+        }
+        changed
+    }
+
     /// Click edge `edge` of `model` into the armed slot of `doc`, as a click in the
     /// view does, once the scene is laid out. Whether anything changed. Only the
     /// snapshot harness asks.
