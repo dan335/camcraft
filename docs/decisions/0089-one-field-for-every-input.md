@@ -4,7 +4,7 @@
 settled the five points below. Built the same day, in stages, on the inputs
 rework. No program a job already posts moves. Revises
 [decision 0078](0078-variables-and-the-jobs-unit.md) on what changing the job's unit
-does to its formulas. · **Milestone:** unreleased
+does to its formulas. · **Milestone:** 0.21.0
 
 ## Question
 

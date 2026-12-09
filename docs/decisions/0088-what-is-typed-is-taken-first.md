@@ -1,6 +1,6 @@
 # 0088 — What is typed is taken first
 
-**Status:** built, 2026-12-09, on the inputs rework's stage 2 · **Milestone:** unreleased
+**Status:** built, 2026-12-09, on the inputs rework's stage 2 · **Milestone:** 0.21.0
 
 ## Question
 

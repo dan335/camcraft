@@ -31,7 +31,9 @@ A job (`.camcraft`, TOML) has three groups, and its NC programs.
   box or an STL has no bodies, and a job file naming one for it is refused,
   as is `body = 0`. The whole file is read and checked against what it says
   of itself as ever, and the part kept is its body's faces alone, so a part
-  is exactly its piece of the whole file, face for face. Its name in the file
+  is exactly its piece of the whole file, face for face. Added in 0.21.0,
+  in format 3: 0.20.0 and the builds before it do not read a job that names
+  a body. Its name in the file
   is shown in the app wherever its parts are listed; the job keys a part by
   its number, which the file's order keeps, not by that name, which a file
   need not give nor keep apart.

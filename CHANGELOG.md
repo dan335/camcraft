@@ -4,7 +4,21 @@ What changed in each release, newest first. Each release's page
 ([Releases](https://github.com/dan335/camcraft/releases)) has the downloads and
 the same notes at more length.
 
-## Unreleased
+## 0.21.0 — 2026-12-09
+
+Every input of the app is one field with one set of rules. What is typed is
+taken on Enter, Tab or leaving and by nothing else, nothing is clamped, a
+value that cannot be taken stays in its field with why, and Tab goes from
+field to field. A formula is typed into the field it is for, with the
+variables it may read listed under it. A job is shown and read in its own
+unit, millimetres or inches, and changing that unit keeps what every formula
+comes to. Each field's range is the rule the job's checks hold its setting
+to. A STEP file of several parts can be a model for each part, and a model
+is turned by clicking the face that goes up. No held program moves. The
+checks refuse three things they let through before: a work zero offset that
+is no number, leads out of range on a thread or a pocket's finishing passes,
+and a preset's stock to leave that takes the tool's whole radius. A job that
+names a model's `body` is not read by 0.20.0 or a build before it.
 
 - **A field takes what its setting's check takes, and no more.** Each
   number field's range is now the rule the job's checks hold its setting
