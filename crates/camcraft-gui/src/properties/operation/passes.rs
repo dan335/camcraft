@@ -17,6 +17,7 @@ use crate::browser::strategy_label;
 use crate::help::topics::passes as pass;
 use crate::help::{Help, Topic};
 use crate::ui::defaults::Defaults;
+use crate::ui::field;
 use crate::ui::measure::{Measure, follow_radial};
 use crate::ui::theme;
 
@@ -170,7 +171,7 @@ fn strategy_rows(
                 m.length_field(ui, overthickness, 0.05, 100.0, "");
             });
             d.row(ui, &pass::PENCIL_STEPOVERS, "stepovers", |ui| {
-                ui.add(widgets::number(stepovers).range(0..=1000));
+                ui.add(field::number(stepovers).range(0..=1000));
             });
         }
         StrategySpec::Project {
@@ -610,11 +611,13 @@ fn drill_rows(
     d.row(ui, &pass::DWELL, "dwell", |ui| {
         widgets::optional(ui, dwell, 0.5, words_of(&entries::DWELL), |ui, d| {
             ui.add(
-                widgets::number(d)
-                    .speed(0.05)
+                field::number(d)
+                    .step(0.05)
                     .range(0.0..=60.0)
-                    .suffix(" s at the bottom"),
+                    .decimals(2)
+                    .unit("s"),
             );
+            ui.label(widgets::hint_text("at the bottom"));
         });
     });
 }
@@ -672,10 +675,11 @@ fn helix(
     widgets::dependent(ui, *use_ramp_angle, |ui| {
         d.row(ui, &pass::BORE_RAMP_ANGLE, "ramp_angle", |ui| {
             ui.add(
-                widgets::number(ramp_angle)
-                    .speed(0.1)
+                field::number(ramp_angle)
+                    .step(0.1)
                     .range(0.1..=89.0)
-                    .suffix("°"),
+                    .decimals(2)
+                    .unit("°"),
             );
         });
     });
@@ -686,24 +690,30 @@ fn helix(
     });
 }
 
-/// The angles a radial pattern's spokes run between, put right as they are set
-/// if the job would refuse them.
+/// The angles a radial pattern's spokes run between: the end past the start
+/// by no more than a turn, as the job's check has them. Each is held to the
+/// other as it is typed, and one typed past the other is refused with why.
 fn radial_angles(
     ui: &mut egui::Ui,
     d: &mut Defaults<Operation>,
     angle_from: &mut f64,
     angle_to: &mut f64,
 ) {
+    let (from, to) = (*angle_from, *angle_to);
     d.row(ui, &pass::RADIAL_ANGLES, "angle_from,angle_to", |ui| {
-        ui.add(degrees(angle_from, -360.0..=360.0).prefix("from "));
-        ui.add(degrees(angle_to, -360.0..=720.0).prefix("to "));
+        field::narrow(ui, |ui| {
+            ui.add(
+                degrees(angle_from, (to - 360.0).max(-360.0)..=360.0)
+                    .less_than(to)
+                    .prefix("from"),
+            );
+            ui.add(
+                degrees(angle_to, -360.0..=(from + 360.0).min(720.0))
+                    .more_than(from)
+                    .prefix("to"),
+            );
+        });
     });
-    if *angle_to <= *angle_from {
-        *angle_to = *angle_from + 1.0;
-    }
-    if *angle_to > *angle_from + 360.0 {
-        *angle_to = *angle_from + 360.0;
-    }
 }
 
 /// Feed optimisation: ticked to slow the cuts at their corners,
@@ -879,7 +889,7 @@ fn holder(
                 &pass::SHANK_CLEARANCE,
                 "passes.holder.shank_clearance",
                 |ui| {
-                    m.length_field(ui, &mut h.shank_clearance, 0.0, 100.0, "");
+                    m.length_field(ui, &mut h.shank_clearance, 0.05, 100.0, "");
                 },
             );
             d.row(
@@ -887,7 +897,7 @@ fn holder(
                 &pass::HOLDER_CLEARANCE,
                 "passes.holder.holder_clearance",
                 |ui| {
-                    m.length_field(ui, &mut h.holder_clearance, 0.0, 100.0, "");
+                    m.length_field(ui, &mut h.holder_clearance, 0.05, 100.0, "");
                 },
             );
         });
@@ -965,7 +975,7 @@ fn finishing(
                 "passes.finishing.passes",
                 |ui| {
                     let mut n = given.passes;
-                    ui.add(widgets::number(&mut n).range(1..=20));
+                    ui.add(field::number(&mut n).range(1..=20));
                     f.passes = (n != FINISHING_PASSES).then_some(n);
                 },
             );
@@ -1043,7 +1053,7 @@ fn passes_out(
     });
     widgets::dependent(ui, *multiple, |ui| {
         d.row(ui, stepovers_topic, "stepovers", |ui| {
-            ui.add(widgets::number(stepovers).range(1..=1000));
+            ui.add(field::number(stepovers).range(1..=1000));
         });
         d.row(ui, &pass::STEPOVER, "passes.stepover", |ui| {
             m.length_field(ui, stepover, 0.05, 100.0, "");
@@ -1095,9 +1105,13 @@ fn angle_row(ui: &mut egui::Ui, d: &mut Defaults<Operation>, angle: &mut f64) {
     });
 }
 
-/// A field of degrees within `range`, dragged a degree at a time.
-fn degrees(value: &mut f64, range: RangeInclusive<f64>) -> egui::DragValue<'_> {
-    widgets::number(value).speed(1.0).range(range).suffix("°")
+/// A field of degrees within `range`, stepped a degree at a time.
+fn degrees(value: &mut f64, range: RangeInclusive<f64>) -> field::Number<'_> {
+    field::number(value)
+        .step(1.0)
+        .range(range)
+        .decimals(2)
+        .unit("°")
 }
 
 /// Whether a level is added on each flat face and peak.
@@ -1201,7 +1215,7 @@ fn multiple_depths(
         } = &mut op.strategy
         {
             d.row(ui, &pass::STEPDOWNS, "stepdowns", |ui| {
-                ui.add(widgets::number(stepdowns).range(1..=1000));
+                ui.add(field::number(stepdowns).range(1..=1000));
             });
             order_row(ui, d, &pass::TRACE_ORDER, order, BY_DEPTH_OR_CURVE);
             d.row(ui, &pass::BOTH_WAYS, "both_ways", |ui| {
@@ -1610,22 +1624,31 @@ const BY_DEPTH_OR_CURVE: &[(ContourOrder, &str)] = &[
     (ContourOrder::ByArea, "by curve"),
 ];
 
-/// The range of slopes a finishing pass keeps to, put right as it is set if the
-/// job would refuse it.
+/// The range of slopes a finishing pass keeps to: from at least level to
+/// less than the end, which is at most upright, as the job's check has
+/// them. Each is held to the other as it is typed, and one typed past the
+/// other is refused with why.
 fn slopes(
     ui: &mut egui::Ui,
     d: &mut Defaults<Operation>,
     slope_from: &mut f64,
     slope_to: &mut f64,
 ) {
+    let (from, to) = (*slope_from, *slope_to);
     d.row(ui, &pass::SLOPES, "slope_from,slope_to", |ui| {
-        ui.add(degrees(slope_from, 0.0..=89.0).prefix("from "));
-        ui.add(degrees(slope_to, 1.0..=90.0).prefix("to "));
+        field::narrow(ui, |ui| {
+            ui.add(
+                degrees(slope_from, 0.0..=90.0)
+                    .less_than(to.min(90.0))
+                    .prefix("from"),
+            );
+            ui.add(
+                degrees(slope_to, 0.0..=90.0)
+                    .more_than(from.max(0.0))
+                    .prefix("to"),
+            );
+        });
     });
-    if *slope_from >= *slope_to {
-        *slope_to = (*slope_from + 1.0).min(90.0);
-        *slope_from = slope_from.min(*slope_to - 1.0);
-    }
 }
 
 /// A pattern's centre, given or `absent`, as X and Y from the work zero.
@@ -1639,7 +1662,8 @@ fn centre_field(ui: &mut egui::Ui, m: Measure, centre: &mut Option<[f64; 2]>, ab
     });
 }
 
-/// A pattern about a centre's centre and radii, the inner kept inside the outer.
+/// A pattern about a centre's centre and radii, the inner inside the outer,
+/// as the job's check has them: each held to the other as it is typed.
 fn centred(
     ui: &mut egui::Ui,
     d: &mut Defaults<Operation>,
@@ -1651,26 +1675,28 @@ fn centred(
     d.row(ui, &pass::CENTRE, "centre", |ui| {
         centre_field(ui, m, centre, words_of(&entries::CENTRE));
     });
-    d.row(ui, &pass::INNER_RADIUS, "inner_radius", |ui| {
-        m.length_field(ui, inner, 0.1, 10_000.0, "");
-    });
     // Zero is none given.
     let mut given = (*outer > 0.0).then_some(*outer);
+    let (least_outer, most_inner) = (*inner, given);
+    d.row(ui, &pass::INNER_RADIUS, "inner_radius", |ui| {
+        let f = m.length_number(inner, 0.1, 10_000.0, "");
+        ui.add(match most_inner {
+            Some(outer) => f.less_than(outer),
+            None => f,
+        });
+    });
     d.row(ui, &pass::OUTER_RADIUS, "outer_radius", |ui| {
         widgets::optional(
             ui,
             &mut given,
-            *inner + 10.0,
+            least_outer + 10.0,
             words_of(&entries::OUTER_RADIUS),
             |ui, r| {
-                m.length_field(ui, r, 0.1, 10_000.0, "");
+                ui.add(m.length_number(r, 0.1, 10_000.0, "").more_than(least_outer));
             },
         );
     });
     *outer = given.unwrap_or(0.0);
-    if *outer > 0.0 && *inner >= *outer {
-        *outer = *inner + 1.0;
-    }
 }
 
 #[cfg(test)]
@@ -1862,12 +1888,17 @@ mod field_tests {
                 op,
             );
             h.run();
-            let given = h.get_by_label("to the far face");
-            assert_eq!(
-                given.accesskit_node().is_disabled(),
-                spot.is_some(),
-                "spot {spot:?}"
-            );
+            // A new drilling breaks through: its field and the × that
+            // clears it.
+            let clear = h.get_by_label("clear: to the far face");
+            let field = h.get_by_value("point + 1 mm");
+            for n in [clear, field] {
+                assert_eq!(
+                    n.accesskit_node().is_disabled(),
+                    spot.is_some(),
+                    "spot {spot:?}"
+                );
+            }
         }
     }
 }

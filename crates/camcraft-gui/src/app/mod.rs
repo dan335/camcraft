@@ -1340,6 +1340,8 @@ impl App {
             self.machines.settle();
         }
         self.focus = focus;
+        // Whatever the keyboard has, ringed alike: a field, a button, a box.
+        crate::ui::field::paint_focus_ring(ctx);
 
         if ctx.input(|i| i.viewport().close_requested()) && self.docs.iter().any(Document::dirty) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);

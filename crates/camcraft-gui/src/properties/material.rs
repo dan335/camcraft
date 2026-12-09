@@ -11,6 +11,7 @@ use camcraft_core::job::{Family, Grade, Grain, GrainAxis, Material, MaterialKind
 use eframe::egui;
 
 use crate::help::topics::stock as topics;
+use crate::ui::field;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, form, hint};
 
@@ -90,11 +91,11 @@ pub(super) fn card(ui: &mut egui::Ui, material: &mut Option<Material>) {
                     widgets::row_as(ui, label, &topics::DENSITY, |ui| {
                         if let Some(d) = given.density.as_mut() {
                             ui.add(
-                                widgets::number(d)
-                                    .speed(5.0)
+                                field::number(d)
+                                    .step(5.0)
                                     .range(DENSITIES)
-                                    .max_decimals(0)
-                                    .suffix(" kg/m³"),
+                                    .decimals(0)
+                                    .unit("kg/m³"),
                             );
                         }
                     });
@@ -105,10 +106,11 @@ pub(super) fn card(ui: &mut egui::Ui, material: &mut Option<Material>) {
                 if let Some(Grain::Angle(a)) = given.grain.as_mut() {
                     widgets::row(ui, &topics::GRAIN_ANGLE, |ui| {
                         ui.add(
-                            widgets::number(a)
-                                .speed(1.0)
+                            field::number(a)
+                                .step(1.0)
                                 .range(-180.0..=180.0)
-                                .suffix("°"),
+                                .decimals(2)
+                                .unit("°"),
                         );
                     });
                 }

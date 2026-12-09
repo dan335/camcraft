@@ -3459,10 +3459,10 @@ fn help_popups() {
                 ui.add_space(24.0);
                 widgets::form(ui, "help-form", |ui| {
                     widgets::row(ui, &topics::passes::STEPOVER, |ui| {
-                        f.field = ui.add(widgets::number(&mut f.stepover)).rect;
+                        f.field = ui.add(crate::ui::field::number(&mut f.stepover)).rect;
                     });
                     widgets::row(ui, &topics::passes::STEPDOWN, |ui| {
-                        ui.add(widgets::number(&mut f.stepdown));
+                        ui.add(crate::ui::field::number(&mut f.stepdown));
                     });
                 });
             },
@@ -3485,6 +3485,189 @@ fn help_popups() {
         }
         Err(err) => println!("skipped help hover: could not render ({err})"),
     }
+}
+
+/// A number field in every state it has, down a form, on camcraft's palette,
+/// a light one and three more: at rest, under the pointer, typed into,
+/// partly selected, differing from its default, with a formula, refused, out
+/// of range, not given and disabled; and a box the keyboard was moved to
+/// with Tab, ringed. Three pictures a palette: the pointer over one field
+/// and the keyboard on the box; the keyboard in a field, all of it
+/// selected; and part of it selected.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn field_states() {
+    use crate::help::topics::passes::STEPOVER;
+    use crate::ui::{field, typed, widgets};
+
+    #[derive(Default)]
+    struct Form {
+        values: [f64; 9],
+        absent: Option<f64>,
+        boxed: bool,
+        /// Where each field was drawn, by its row's name.
+        at: Vec<(&'static str, egui::Rect)>,
+    }
+    let fonts_loaded = |ui: &egui::Ui| {
+        ui.ctx()
+            .fonts(|f| f.definitions().font_data.contains_key("plex"))
+    };
+    let start = || Form {
+        values: [6.35, 12.5, 3.175, 25.4, 0.6, 2.0, 30.0, 150.0, 4.0],
+        ..Form::default()
+    };
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(560.0, 470.0))
+        .wgpu_setup(graphics())
+        .build_ui_state(
+            move |ui, f: &mut Form| {
+                if !fonts_loaded(ui) {
+                    return;
+                }
+                f.at.clear();
+                ui.add_space(12.0);
+                let m = crate::ui::measure::Measure::Metric;
+                widgets::form(ui, "field-states", |ui| {
+                    let [
+                        rest,
+                        hover,
+                        typed_into,
+                        partly,
+                        differs,
+                        formula,
+                        refused,
+                        out,
+                        disabled,
+                    ] = &mut f.values;
+                    let row = |ui: &mut egui::Ui,
+                               name: &'static str,
+                               changed: bool,
+                               v: &mut f64,
+                               at: &mut Vec<_>| {
+                        widgets::setting_row(ui, name, &STEPOVER, changed, |ui| {
+                            let r = m.length_field(ui, v, 0.1, 100.0, "");
+                            at.push((name, r.rect));
+                        });
+                    };
+                    row(ui, "at rest", false, rest, &mut f.at);
+                    row(ui, "hovered", false, hover, &mut f.at);
+                    row(ui, "typed into", false, typed_into, &mut f.at);
+                    widgets::setting_row(ui, "keyboard", &STEPOVER, false, |ui| {
+                        ui.checkbox(&mut f.boxed, "a box");
+                    });
+                    row(ui, "partly selected", false, partly, &mut f.at);
+                    row(ui, "differs", true, differs, &mut f.at);
+                    widgets::setting_row(ui, "formula", &STEPOVER, false, |ui| {
+                        let opens = typed::Opens {
+                            key: Some(egui::Id::new("field-states formula")),
+                            lines: false,
+                            formulas: true,
+                            with_formula: vec![0],
+                        };
+                        typed::row(opens, || m.length_field(ui, formula, 0.1, 100.0, ""));
+                    });
+                    row(ui, "refused", false, refused, &mut f.at);
+                    widgets::setting_row(ui, "out of range", &STEPOVER, false, |ui| {
+                        ui.add(field::number(out).range(0.0..=100.0).unit("%"));
+                    });
+                    widgets::setting_row(ui, "not given", &STEPOVER, false, |ui| {
+                        widgets::optional(ui, &mut f.absent, 1.0, "not given", |ui, v| {
+                            m.length_field(ui, v, 0.1, 100.0, "");
+                        });
+                    });
+                    widgets::setting_row(ui, "disabled", &STEPOVER, false, |ui| {
+                        ui.add_enabled_ui(false, |ui| {
+                            m.length_field(ui, disabled, 0.1, 100.0, "");
+                        });
+                    });
+                });
+                field::paint_focus_ring(ui.ctx());
+            },
+            start(),
+        );
+    crate::ui::theme::apply(&h.ctx);
+    h.run_steps(3);
+    let centre = |h: &Harness<'_, Form>, name: &str| {
+        h.state()
+            .at
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, r)| r.center())
+            .unwrap()
+    };
+    let click = |h: &mut Harness<'_, Form>, at: egui::Pos2| {
+        h.input_mut().events.push(egui::Event::PointerMoved(at));
+        h.run_steps(2);
+        for pressed in [true, false] {
+            h.input_mut().events.push(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+            h.run_steps(2);
+        }
+    };
+    let light = |name: &str| {
+        let (_, colors) = crate::ui::themes::BUNDLED
+            .iter()
+            .find(|(n, _)| *n == name)
+            .unwrap();
+        crate::ui::desktop::palette_of(colors, false).unwrap()
+    };
+    let palettes = [
+        ("camcraft", crate::ui::theme::Palette::CAMCRAFT),
+        ("catppuccin_latte", light("catppuccin-latte")),
+        ("tokyo_night", light("tokyo-night")),
+        ("gruvbox", light("gruvbox")),
+        ("flexoki_light", light("flexoki-light")),
+    ];
+    for (name, palette) in palettes {
+        crate::ui::theme::set_palette(&h.ctx, palette);
+        *h.state_mut() = start();
+        h.run_steps(3);
+        // Refused: typed into and left, its text kept.
+        let at = centre(&h, "refused");
+        click(&mut h, at);
+        for c in "3+".chars() {
+            h.input_mut().events.push(egui::Event::Text(c.to_string()));
+            h.run_steps(2);
+        }
+        h.key_press(egui::Key::Enter);
+        h.run_steps(2);
+        // The keyboard moved to the box with Tab, the pointer over a field.
+        let at = centre(&h, "typed into");
+        click(&mut h, at);
+        h.key_press(egui::Key::Tab);
+        h.run_steps(2);
+        let at = centre(&h, "hovered");
+        h.input_mut().events.push(egui::Event::PointerMoved(at));
+        h.run_steps(3);
+        shoot(&mut h, &format!("field_states_{name}"));
+        // Typed into: all of it selected by the click.
+        let at = centre(&h, "typed into");
+        click(&mut h, at);
+        h.input_mut()
+            .events
+            .push(egui::Event::PointerMoved(egui::pos2(540.0, 460.0)));
+        h.run_steps(3);
+        shoot(&mut h, &format!("field_states_{name}_typed_into"));
+        // Partly selected: the last three characters.
+        let at = centre(&h, "partly selected");
+        click(&mut h, at);
+        h.key_press(egui::Key::End);
+        for _ in 0..3 {
+            h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::ArrowLeft);
+        }
+        h.input_mut()
+            .events
+            .push(egui::Event::PointerMoved(egui::pos2(540.0, 460.0)));
+        h.run_steps(3);
+        shoot(&mut h, &format!("field_states_{name}_partly_selected"));
+        h.key_press(egui::Key::Escape);
+        h.run_steps(2);
+    }
+    crate::ui::theme::set_palette(&h.ctx, crate::ui::theme::Palette::CAMCRAFT);
 }
 
 /// The Settings window on its own, close up: as it opens, every setting at its

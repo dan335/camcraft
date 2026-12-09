@@ -202,7 +202,6 @@ fn check<S>(h: &mut Harness<'_, S>, title: &str) -> Vec<String> {
 /// nothing nor on a ƒx, ↺ or ×, every number field reached, and the job as
 /// it was.
 #[test]
-#[ignore = "fails until stage 1 of the inputs rework: run with --features ui-snapshots -- --ignored"]
 fn tab_goes_through_an_operations_inputs() {
     let mut wrong = Vec::new();
     for (k, name) in ["Tool", "Geometry", "Heights", "Passes", "Linking"]
@@ -229,7 +228,6 @@ fn tab_goes_through_an_operations_inputs() {
 
 /// Tab through a stock's panel, as through an operation's.
 #[test]
-#[ignore = "fails until stage 1 of the inputs rework: run with --features ui-snapshots -- --ignored"]
 fn tab_goes_through_a_stocks_inputs() {
     let (mut doc, _) = job();
     doc.selection = Selection::Stock(doc.job.stocks[0].name.clone());
@@ -247,7 +245,6 @@ fn tab_goes_through_a_stocks_inputs() {
 
 /// Tab through each page of the tool editor, as through a panel.
 #[test]
-#[ignore = "fails until stage 1 of the inputs rework: run with --features ui-snapshots -- --ignored"]
 fn tab_goes_through_the_tool_editors_inputs() {
     use crate::tools::editor::{WorkFor, tool_fields};
     let mut wrong = Vec::new();

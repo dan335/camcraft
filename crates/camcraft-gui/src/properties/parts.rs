@@ -13,6 +13,7 @@ use crate::help::topics::model as topics;
 use crate::help::{Help, Topic};
 use crate::picking::slots::Slot;
 use crate::ui::defaults::Defaults;
+use crate::ui::field;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, Size, Variant, error, form, hint, list_row_background};
@@ -265,10 +266,9 @@ pub(super) fn model(
                     .enumerate()
                 {
                     d.row_as(ui, axis, &topics::BOX_SIZE, &format!("box.{k}"), |ui| {
-                        m.length_field(ui, v, 0.1, 100_000.0, "");
+                        // No side of a box is nothing long.
+                        ui.add(m.length_number(v, 0.1, 100_000.0, "").at_least(0.01));
                     });
-                    // No side of a box is nothing long.
-                    *v = v.max(0.01);
                 }
                 return;
             }
@@ -376,34 +376,39 @@ fn transform(
             Some(sheet) => {
                 hint(ui, &format!("placed by sheet '{sheet}'"));
             }
-            None => {
+            None => field::narrow(ui, |ui| {
                 for (axis, v) in ["X ", "Y ", "Z "].into_iter().zip(t.position.iter_mut()) {
                     m.signed_length_field(ui, v, 0.1, 100_000.0, axis);
                 }
-            }
+            }),
         });
         d.row(ui, &topics::ROTATION, "rotation", |ui| {
-            for (axis, v) in ["X ", "Y ", "Z "].into_iter().zip(t.rotation.iter_mut()) {
-                ui.add(
-                    widgets::number(v)
-                        .speed(1.0)
-                        .range(-360.0..=360.0)
-                        .prefix(axis)
-                        .suffix("°"),
-                );
-            }
+            field::narrow(ui, |ui| {
+                for (axis, v) in ["X ", "Y ", "Z "].into_iter().zip(t.rotation.iter_mut()) {
+                    ui.add(
+                        field::number(v)
+                            .step(1.0)
+                            .range(-360.0..=360.0)
+                            .decimals(2)
+                            .prefix(axis)
+                            .unit("°"),
+                    );
+                }
+            });
         });
         d.row(ui, &topics::SCALE, "scale", |ui| {
             let scale = |v: &mut f64, prefix: &str, ui: &mut egui::Ui| {
-                ui.add(
-                    widgets::number(v)
-                        .speed(0.01)
-                        .range(0.001..=1000.0)
-                        .prefix(prefix)
-                        .suffix("×")
-                        .max_decimals(4),
-                )
-                .changed()
+                field::narrow(ui, |ui| {
+                    ui.add(
+                        field::number(v)
+                            .step(0.01)
+                            .range(0.001..=1000.0)
+                            .prefix(prefix)
+                            .unit("×")
+                            .decimals(4),
+                    )
+                    .changed()
+                })
             };
             if uniform {
                 let mut s = t.scale[0];

@@ -21,6 +21,7 @@ use crate::help::topics::{feeds, library as lib, passes as pass};
 use crate::help::{Help, Topic};
 use crate::tools::drawing::kind_name;
 use crate::ui::defaults::Defaults;
+use crate::ui::field;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, Size, Tab, Variant, form};
@@ -265,10 +266,11 @@ fn cutter(
             let mut a = tool.angle.unwrap_or(DRILL_POINT);
             if ui
                 .add(
-                    widgets::number(&mut a)
-                        .speed(0.5)
+                    field::number(&mut a)
+                        .step(0.5)
                         .range(60.0..=179.0)
-                        .suffix("°"),
+                        .decimals(2)
+                        .unit("°"),
                 )
                 .changed()
             {
@@ -280,11 +282,13 @@ fn cutter(
         row(ui, d, &lib::ANGLE, errors, "angle", |ui| {
             if let Some(a) = tool.angle.as_mut() {
                 ui.add(
-                    widgets::number(a)
-                        .speed(0.5)
+                    field::number(a)
+                        .step(0.5)
                         .range(1.0..=179.0)
-                        .suffix("° included"),
+                        .decimals(2)
+                        .unit("°"),
                 );
+                ui.label(widgets::hint_text("included"));
             }
         });
         length(
@@ -307,20 +311,22 @@ fn cutter(
             let mut a = tool.thread_profile();
             if ui
                 .add(
-                    widgets::number(&mut a)
-                        .speed(0.5)
+                    field::number(&mut a)
+                        .step(0.5)
                         .range(1.0..=179.0)
-                        .suffix("° included"),
+                        .decimals(2)
+                        .unit("°"),
                 )
                 .changed()
             {
                 tool.angle = ((a - THREAD_PROFILE).abs() > 1e-9).then_some(a);
             }
+            ui.label(widgets::hint_text("included"));
         });
     }
     row(ui, d, &lib::FLUTES, errors, "flutes", |ui| {
         widgets::optional(ui, &mut tool.flutes, 2, NOT_GIVEN, |ui, f| {
-            ui.add(widgets::number(f).range(0..=16));
+            ui.add(field::number(f).range(0..=16));
         });
     });
     let flutes = tool.assumed_flute_length();
@@ -489,9 +495,10 @@ fn speeds(
         form(ui, "spindle", |ui| {
             row(ui, d, &lib::TOOL_SPINDLE, errors, "rpm", |ui| {
                 ui.add(
-                    widgets::number(&mut tool.rpm)
+                    field::number(&mut tool.rpm)
                         .range(0..=FASTEST_RPM)
-                        .suffix(" rev/min"),
+                        .step(50.0)
+                        .unit("rev/min"),
                 );
             });
             let mut rpm = Some(tool.rpm);
@@ -507,11 +514,7 @@ fn speeds(
 
 fn post(ui: &mut egui::Ui, d: &mut Defaults<ToolSpec>, tool: &mut ToolSpec) {
     widgets::row(ui, &lib::NUMBER, |ui| {
-        ui.add(
-            widgets::number(&mut tool.number)
-                .range(1..=9999)
-                .prefix("T"),
-        );
+        ui.add(field::number(&mut tool.number).range(1..=9999).prefix("T"));
     });
     // A left-hand cutter's counter-clockwise is in the row's help.
     d.row(ui, &lib::SPINDLE_TURNS, "spindle", |ui| {
@@ -855,9 +858,10 @@ fn preset_fields(
     row(ui, d, &lib::PRESET_SPINDLE, errors, "presets.rpm", |ui| {
         widgets::optional(ui, &mut p.rpm, tool_rpm, NOT_GIVEN, |ui, rpm| {
             ui.add(
-                widgets::number(rpm)
+                field::number(rpm)
                     .range(0..=FASTEST_RPM)
-                    .suffix(" rev/min"),
+                    .step(50.0)
+                    .unit("rev/min"),
             );
         });
     });
@@ -925,10 +929,11 @@ fn preset_fields(
         |ui| {
             widgets::optional(ui, &mut p.ramp_angle, 3.0, NOT_GIVEN, |ui, a| {
                 ui.add(
-                    widgets::number(a)
+                    field::number(a)
                         .range(0.1..=89.9)
-                        .max_decimals(1)
-                        .suffix("°"),
+                        .step(0.5)
+                        .decimals(1)
+                        .unit("°"),
                 );
             });
         },
@@ -990,14 +995,15 @@ pub fn surface_speed_row<T: Serialize + DeserializeOwned>(
             let vc = cutting::surface_speed(diameter, f64::from(r));
             let mut shown = m.show_surface(vc);
             let response = ui.add(
-                widgets::number(&mut shown)
-                    .speed(1.0)
+                field::number(&mut shown)
+                    .worked_out()
+                    .step(1.0)
                     .range(
                         0.0..=m
                             .show_surface(cutting::surface_speed(diameter, f64::from(FASTEST_RPM))),
                     )
-                    .max_decimals(1)
-                    .suffix(format!(" {}", m.surface_unit())),
+                    .decimals(1)
+                    .unit(m.surface_unit()),
             );
             if response.changed() {
                 *rpm = Some(whole_rpm(cutting::rpm_for(diameter, m.read_surface(shown))));
@@ -1021,18 +1027,18 @@ pub fn chip_load_row<T: Serialize + DeserializeOwned>(
     d.row(ui, &feeds::CHIP_LOAD, path, |ui| {
         match (*feed, rpm, flutes) {
             (Some(now), Some(rpm), Some(z)) if rpm > 0 && z > 0 => {
-                let fz = cutting::chip_load(now, f64::from(rpm), z);
-                let mut shown = m.show(fz);
+                let mut fz = cutting::chip_load(now, f64::from(rpm), z);
                 let response = ui.add(
-                    widgets::number(&mut shown)
-                        .speed(m.show(0.001))
-                        .range(0.0..=m.show(2.0))
-                        .min_decimals(m.decimals(3))
-                        .max_decimals(m.decimals(4))
-                        .suffix(format!(" {}/tooth", m.unit())),
+                    field::number(&mut fz)
+                        .worked_out()
+                        .scale(m.read(1.0))
+                        .step(0.001)
+                        .range(0.0..=2.0)
+                        .decimals(m.decimals(4))
+                        .unit(format!("{}/tooth", m.unit())),
                 );
                 if response.changed() {
-                    *feed = Some(cutting::feed_for(m.read(shown), f64::from(rpm), z));
+                    *feed = Some(cutting::feed_for(fz, f64::from(rpm), z));
                 }
             }
             (_, _, None) | (_, _, Some(0)) => {
@@ -1057,17 +1063,18 @@ pub fn feed_per_rev_row<T: Serialize + DeserializeOwned>(
     d.row(ui, &feeds::FEED_PER_REV, path, |ui| match (*feed, rpm) {
         (Some(now), Some(rpm)) if rpm > 0 => {
             let n = f64::from(rpm);
-            let mut shown = m.show(now / n);
+            let mut per_rev = now / n;
             let response = ui.add(
-                widgets::number(&mut shown)
-                    .speed(m.show(0.001))
-                    .range(0.0..=m.show(5.0))
-                    .min_decimals(m.decimals(3))
-                    .max_decimals(m.decimals(4))
-                    .suffix(format!(" {}/rev", m.unit())),
+                field::number(&mut per_rev)
+                    .worked_out()
+                    .scale(m.read(1.0))
+                    .step(0.001)
+                    .range(0.0..=5.0)
+                    .decimals(m.decimals(4))
+                    .unit(format!("{}/rev", m.unit())),
             );
             if response.changed() {
-                *feed = Some(m.read(shown) * n);
+                *feed = Some(per_rev * n);
             }
         }
         _ => {
@@ -1125,7 +1132,7 @@ fn row<T: Serialize + DeserializeOwned>(
             w.hovered.bg_stroke = err;
             w.active.bg_stroke = err;
         }
-        add(ui);
+        field::marked(ui, !why.is_empty(), add);
     });
     for why in why {
         ui.label("");

@@ -9,7 +9,7 @@ use camcraft_core::job::{Leave, StockToLeave};
 use eframe::egui;
 use serde::{Deserialize, Serialize};
 
-use crate::ui::widgets;
+use crate::ui::field;
 
 use camcraft_geom::MM_PER_INCH;
 
@@ -186,17 +186,29 @@ impl Measure {
         }
     }
 
-    /// An editor for a length kept in millimetres, shown in this unit. `speed` and
+    /// An editor for a length kept in millimetres, shown in this unit. `step` and
     /// `max` are in millimetres.
     pub fn length_field(
         self,
         ui: &mut egui::Ui,
         mm: &mut f64,
-        speed: f64,
+        step: f64,
         max: f64,
         prefix: &str,
     ) -> egui::Response {
-        self.field(ui, mm, speed, 0.0, max, prefix, self.unit(), 4)
+        ui.add(self.length_number(mm, step, max, prefix))
+    }
+
+    /// The field [`length_field`](Self::length_field) adds, to be held to
+    /// more before it is: a radius beyond another.
+    pub fn length_number<'a>(
+        self,
+        mm: &'a mut f64,
+        step: f64,
+        max: f64,
+        prefix: &str,
+    ) -> field::Number<'a> {
+        self.field_number(mm, step, 0.0, max, prefix, self.unit(), 4)
     }
 
     /// As [`length_field`](Self::length_field), for a length that may be negative:
@@ -205,11 +217,11 @@ impl Measure {
         self,
         ui: &mut egui::Ui,
         mm: &mut f64,
-        speed: f64,
+        step: f64,
         limit: f64,
         prefix: &str,
     ) -> egui::Response {
-        self.field(ui, mm, speed, -limit, limit, prefix, self.unit(), 4)
+        self.field(ui, mm, step, -limit, limit, prefix, self.unit(), 4)
     }
 
     /// Editors for stock to leave, radial (wall) and axial (floor), as
@@ -234,6 +246,8 @@ impl Measure {
     }
 
     /// An editor for the stock to leave on the walls, no lower than `least`.
+    /// A value already lower, as a tool changed for a larger can leave, is
+    /// shown marked and kept until it is typed over.
     pub fn wall_to_leave_field(
         self,
         ui: &mut egui::Ui,
@@ -242,11 +256,12 @@ impl Measure {
         prefix: &str,
     ) -> egui::Response {
         // Beside, the tool cannot shrink to nothing: a hundredth of a millimetre short.
-        let min = (least + 0.01).max(-50.0).min(*mm);
+        let min = (least + 0.01).max(-50.0);
         self.field(ui, mm, 0.01, min, 50.0, prefix, self.unit(), 4)
     }
 
-    /// An editor for the stock to leave on the floors, no lower than `least`.
+    /// An editor for the stock to leave on the floors, no lower than `least`,
+    /// as [`Measure::wall_to_leave_field`].
     pub fn floor_to_leave_field(
         self,
         ui: &mut egui::Ui,
@@ -254,7 +269,7 @@ impl Measure {
         least: f64,
         prefix: &str,
     ) -> egui::Response {
-        let min = least.max(-50.0).min(*mm);
+        let min = least.max(-50.0);
         self.field(ui, mm, 0.01, min, 50.0, prefix, self.unit(), 4)
     }
 
@@ -288,48 +303,51 @@ impl Measure {
         self.field(ui, mm, 0.001, 0.0, max, "", self.unit(), decimals)
     }
 
-    /// An editor for `mm`, shown to `decimals` places at most, and to exactly
-    /// that many in inches.
+    /// An editor for `mm`, as [`Measure::field_number`] makes it.
     #[allow(clippy::too_many_arguments)]
     fn field(
         self,
         ui: &mut egui::Ui,
         mm: &mut f64,
-        speed: f64,
+        step: f64,
         min: f64,
         max: f64,
         prefix: &str,
         unit: &str,
         decimals: usize,
     ) -> egui::Response {
-        let mut shown = self.show(*mm);
+        ui.add(self.field_number(mm, step, min, max, prefix, unit, decimals))
+    }
+
+    /// A field for `mm`, kept in millimetres and shown in this unit to
+    /// `decimals` places at most; `step`, `min` and `max` in millimetres.
+    /// What is typed is read in this unit, and only a change is written
+    /// back ([`field`]), so showing a value never rounds it.
+    #[allow(clippy::too_many_arguments)]
+    fn field_number<'a>(
+        self,
+        mm: &'a mut f64,
+        step: f64,
+        min: f64,
+        max: f64,
+        prefix: &str,
+        unit: &str,
+        decimals: usize,
+    ) -> field::Number<'a> {
+        let mut f = field::number(mm)
+            .scale(self.scale())
+            .step(step)
+            .range(min..=max)
+            .prefix(prefix)
+            .unit(unit)
+            .decimals(decimals);
         // A length typed with its unit (`2in`, `50mm`) is millimetres, shown
         // here in this field's unit. Only a length's field takes one: a feed
         // or an acceleration is not a length.
-        let length = unit == self.unit();
-        let typed = move |text: &str| match crate::ui::typed::worked_out(text)? {
-            crate::ui::typed::Typed::Plain(v) => Some(v),
-            crate::ui::typed::Typed::Millimetres(mm) => length.then(|| self.show(mm)),
-        };
-        let mut drag = widgets::number_parsed(&mut shown, typed)
-            .speed(self.show(speed))
-            .range(self.show(min)..=self.show(max))
-            .prefix(prefix)
-            .suffix(format!(" {unit}"))
-            .max_decimals(decimals);
-        if self == Self::Imperial {
-            drag = drag.min_decimals(decimals);
+        if unit == self.unit() {
+            f = f.lengths();
         }
-        let response = ui.add(drag);
-        // Only a change is written back, so showing a value never rounds it. A
-        // field left after being clicked into reads back the text it showed,
-        // which holds only so many places: that is the value as shown, and no
-        // change, or looking at a job in inches would round what is in it.
-        let as_shown = egui::emath::round_to_decimals(self.show(*mm), decimals);
-        if response.changed() && shown.to_bits() != as_shown.to_bits() {
-            *mm = self.read(shown);
-        }
-        response
+        f
     }
 }
 
@@ -556,7 +574,6 @@ mod field_tests {
     /// A length past the most its field takes, as a job read from a file
     /// may hold, is shown as it is: drawing it does not clamp it.
     #[test]
-    #[ignore = "fails until stage 1 of the inputs rework: run with --features ui-snapshots -- --ignored"]
     fn a_length_out_of_range_is_not_touched_by_drawing_it() {
         let mut h = Harness::new_ui_state(
             |ui, mm: &mut f64| {
@@ -572,7 +589,6 @@ mod field_tests {
     /// formula and the value when its form is drawn: the field does not
     /// clamp the value, which the form then read as typed over the formula.
     #[test]
-    #[ignore = "fails until stage 1 of the inputs rework: run with --features ui-snapshots -- --ignored"]
     fn drawing_a_formulas_value_out_of_range_keeps_the_formula() {
         use crate::ui::defaults::Defaults;
         use crate::ui::formulas::{FormulaHelp, Formulas};
@@ -617,7 +633,9 @@ mod field_tests {
             },
             op,
         );
-        h.run();
+        // Frames, not until it stands still: in a grid with no width of its
+        // own, the formula's field narrows a frame at a time to its least.
+        h.run_steps(8);
         assert_eq!(h.state().passes.stepover, 150.0);
         assert_eq!(
             h.state()
@@ -631,7 +649,6 @@ mod field_tests {
     /// Up steps a length by its field's step from what it holds, exactly:
     /// 1219.2 mm stepped by a millimetre is 1220.2 mm, not rounded to 1220.
     #[test]
-    #[ignore = "fails until stage 1 of the inputs rework: run with --features ui-snapshots -- --ignored"]
     fn up_steps_from_the_exact_value() {
         let mut h = Harness::new_ui_state(
             |ui, mm: &mut f64| {
@@ -657,7 +674,6 @@ mod field_tests {
     /// A length's field is as wide while typed into as at rest: its unit
     /// stays, and nothing beside it moves when it is clicked.
     #[test]
-    #[ignore = "fails until stage 1 of the inputs rework: run with --features ui-snapshots -- --ignored"]
     fn a_field_is_as_wide_typed_into_as_at_rest() {
         let mut h = Harness::new_ui_state(
             |ui, mm: &mut f64| {

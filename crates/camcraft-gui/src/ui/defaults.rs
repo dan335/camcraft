@@ -415,7 +415,33 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
         let mut under = false;
         #[cfg(all(test, feature = "ui-snapshots"))]
         widgets::ABSENT.with(|a| a.borrow_mut().take());
-        let ((out, reset), drawn) = typed::row(|| {
+        // Which of its fields' settings keep a formula now, for each to show
+        // its ƒ.
+        let with_formula: Vec<usize> = match fields {
+            Some(fields) => (0..fields.len())
+                .filter(|k| fields.get(*k).is_some_and(|p| givens.contains_key(*p)))
+                .collect(),
+            None => {
+                let n = at(&self.now, path)
+                    .or_else(|| at(&self.default, path))
+                    .and_then(Value::as_array)
+                    .map_or(1, Vec::len);
+                (0..n)
+                    .filter(|k| {
+                        self.targets(path, *k, n)
+                            .iter()
+                            .any(|t| givens.contains_key(t))
+                    })
+                    .collect()
+            }
+        };
+        let opens = typed::Opens {
+            key: Some(egui::Id::new(("setting", path))),
+            lines: true,
+            formulas: true,
+            with_formula,
+        };
+        let ((out, reset), drawn) = typed::row(opens, || {
             widgets::setting_row(ui, text, topic, changed, |ui| {
                 // The field shows what its formula comes to; a number typed
                 // over it takes the formula's place ([`Defaults::apply`]).
@@ -476,7 +502,12 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
             _ => Vec::new(),
         };
         for (k, text) in drawn.typed {
-            for t in targets.get(k).into_iter().flatten() {
+            let to = targets.get(k).map_or(&[][..], Vec::as_slice);
+            if to.is_empty() {
+                refuse_formula(ui, &drawn.ids, k, text);
+                continue;
+            }
+            for t in to {
                 edits.push((t.clone(), ExpressionEdit::To(text.clone())));
             }
         }
@@ -544,7 +575,13 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
         let id = ui.id().with(("expression", path));
         let mut edit = None;
         let mut under = false;
-        let (out, drawn) = typed::row(|| {
+        let opens = typed::Opens {
+            key: Some(egui::Id::new(("setting", path))),
+            lines: false,
+            formulas: true,
+            with_formula: if given.is_some() { vec![0] } else { Vec::new() },
+        };
+        let (out, drawn) = typed::row(opens, || {
             ui.horizontal(|ui| {
                 let out = add(ui);
                 if let Some(help) = &help {
@@ -589,14 +626,12 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
         });
         let mut edits: Vec<(String, ExpressionEdit)> =
             edit.map(|e| (path.to_string(), e)).into_iter().collect();
-        if can {
-            edits.extend(
-                drawn
-                    .typed
-                    .into_iter()
-                    .filter(|(k, _)| *k == 0)
-                    .map(|(_, text)| (path.to_string(), ExpressionEdit::To(text))),
-            );
+        for (k, text) in drawn.typed {
+            if can && k == 0 {
+                edits.push((path.to_string(), ExpressionEdit::To(text)));
+            } else {
+                refuse_formula(ui, &drawn.ids, k, text);
+            }
         }
         if let Some(e) = self.expressions.as_mut() {
             e.edits.extend(edits);
@@ -845,6 +880,14 @@ impl<T: Serialize + DeserializeOwned> Defaults<T> {
         e.edits.clear();
         e.given.clear();
         edits
+    }
+}
+
+/// Refuse `text`, a formula typed into the field at place `k` of a row
+/// whose fields are named `ids`, where its setting may keep none.
+fn refuse_formula(ui: &egui::Ui, ids: &[egui::Id], k: usize, text: String) {
+    if let Some(id) = ids.get(k) {
+        crate::ui::field::refuse(ui.ctx(), *id, text, "a formula cannot be kept here".into());
     }
 }
 

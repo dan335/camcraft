@@ -13,6 +13,7 @@ use crate::help::Help;
 use crate::help::topics::machine as topics;
 use crate::tools::drawing::paint_tool;
 use crate::tools::editor::{FASTEST_RPM, segments};
+use crate::ui::field;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, Size, Tab, Variant, form, hint};
@@ -126,10 +127,10 @@ fn spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)])
     // From nought: a nought where one must turn is shown, and said wrong.
     let rpm = |ui: &mut egui::Ui, v: &mut u32| {
         ui.add(
-            widgets::number(v)
+            field::number(v)
                 .range(0..=FASTEST_RPM)
-                .speed(50.0)
-                .suffix(" rev/min"),
+                .step(50.0)
+                .unit("rev/min"),
         );
     };
     form(ui, "machine-spindle", |ui| {
@@ -149,11 +150,11 @@ fn spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)])
         widgets::row(ui, &topics::POWER, |ui| {
             widgets::optional(ui, &mut machine.power, 2.2, "not said", |ui, kw| {
                 ui.add(
-                    widgets::number(kw)
+                    field::number(kw)
                         .range(0.01..=1000.0)
-                        .speed(0.05)
-                        .max_decimals(2)
-                        .suffix(" kW"),
+                        .step(0.05)
+                        .decimals(2)
+                        .unit("kW"),
                 );
             });
         });

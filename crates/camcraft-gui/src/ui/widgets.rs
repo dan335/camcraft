@@ -11,34 +11,6 @@ use eframe::egui;
 use crate::help::{self, Help, Topic};
 use crate::ui::theme::{self, Tint};
 
-/// A number field, dragged or typed into. What is typed is taken when Enter is
-/// pressed or the field is left, not at every key: a number part typed, as "0."
-/// is on the way to "0.07", is never clamped to the field's range, written to
-/// the job, or acted on (a stock to leave of nought unticks its box, and hides
-/// the field being typed into). Every number field is made here.
-///
-/// Arithmetic typed in is worked out, `11+15/16` to 11.9375, and the field
-/// shows what it comes to ([`crate::ui::typed`]); what is no arithmetic is not
-/// taken, and the field keeps what it had. A formula that reads a name is
-/// handed to the row the field is in, to keep as its setting's
-/// ([`crate::ui::typed::row`]).
-pub fn number<Num: egui::emath::Numeric>(value: &mut Num) -> egui::DragValue<'_> {
-    number_parsed(value, crate::ui::typed::plain)
-}
-
-/// As [`number`], what is typed read by `parse`: a field for a length, say,
-/// which takes a unit after a number.
-#[allow(clippy::disallowed_methods)]
-pub fn number_parsed<'a, Num: egui::emath::Numeric>(
-    value: &'a mut Num,
-    parse: impl Fn(&str) -> Option<f64> + 'a,
-) -> egui::DragValue<'a> {
-    let k = crate::ui::typed::field_made();
-    egui::DragValue::new(value)
-        .update_while_editing(false)
-        .custom_parser(crate::ui::typed::or_formula(k, parse))
-}
-
 /// The text size of controls at their default size, as `Button.jsx`, `Input.jsx`
 /// and `Tabs.jsx` set it: a step under body text, so a row of controls reads
 /// quieter than what it edits.
@@ -260,23 +232,60 @@ pub fn dependent<R>(
     Some(out)
 }
 
-/// A row of a [`form`]: its label, `text` in `tint`, then what `add` puts
-/// beside it, with `topic`'s help on hovering either. A row that hangs from
-/// others ([`dependent`]) is indented under them, with a guide for each down
-/// the row and half the gaps either side, so a run of them reads as one line.
+/// A row of a [`form`]: its label, `text`, in the accent and marked where
+/// its setting is `changed` from its default, then what `add` puts beside
+/// it, with `topic`'s help on hovering either. A row that hangs from others
+/// ([`dependent`]) is indented under them, with a guide for each down the
+/// row and half the gaps either side, so a run of them reads as one line.
+///
+/// Its number fields are named by its label, unless a form that knows
+/// their setting has opened the row ([`crate::ui::typed::row`]); why what
+/// was typed into one is refused is said on a line under it.
 fn form_row<R>(
     ui: &mut egui::Ui,
     text: &str,
-    tint: [u8; 3],
+    changed: bool,
+    topic: &Topic,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    if crate::ui::typed::is_open() {
+        return form_row_open(ui, text, changed, topic, add);
+    }
+    let opens = crate::ui::typed::Opens {
+        key: Some(egui::Id::new(("row", text))),
+        lines: true,
+        ..Default::default()
+    };
+    crate::ui::typed::row(opens, || form_row_open(ui, text, changed, topic, add)).0
+}
+
+/// [`form_row`], in the row opened for it.
+fn form_row_open<R>(
+    ui: &mut egui::Ui,
+    text: &str,
+    changed: bool,
     topic: &Topic,
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
     let depth = dependent_depth(ui);
     #[allow(clippy::cast_precision_loss)]
     let indent = depth as f32 * DEPENDENT_INDENT;
+    let tint = if changed {
+        theme::accent()
+    } else {
+        theme::text_3()
+    };
     let label = ui.horizontal(|ui| {
         ui.add_space(indent);
-        ui.label(egui::RichText::new(text).color(theme::egui_color(tint)))
+        let label = ui.label(egui::RichText::new(text).color(theme::egui_color(tint)));
+        if changed {
+            // A mark beside the label, so a setting changed is not told by
+            // colour alone.
+            let (dot, _) = ui.allocate_exact_size(egui::vec2(DOT, DOT), egui::Sense::hover());
+            ui.painter()
+                .rect_filled(dot, 0.0, theme::egui_color(theme::accent()));
+        }
+        label
     });
     let field = ui.horizontal(add);
     let (label, field_rect) = (label.inner.rect, field.response.rect);
@@ -298,6 +307,11 @@ fn form_row<R>(
     let id = ui.id().with(("help", text));
     help::over(ui, label.union(field_rect), id, topic);
     ui.end_row();
+    for line in crate::ui::typed::take_lines() {
+        ui.label("");
+        ui.add(egui::Label::new(error_text(line)).wrap());
+        ui.end_row();
+    }
     field.inner
 }
 
@@ -331,13 +345,8 @@ pub fn setting_row<R>(
     changed: bool,
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> (R, bool) {
-    let tint = if changed {
-        theme::accent()
-    } else {
-        theme::text_3()
-    };
     let mut reset = false;
-    let out = form_row(ui, text, tint, topic, |ui| {
+    let out = form_row(ui, text, changed, topic, |ui| {
         let out = add(ui);
         if changed {
             reset = reset_button(ui).clicked();
@@ -347,14 +356,19 @@ pub fn setting_row<R>(
     (out, reset)
 }
 
-/// The ↺ that puts a setting back to its default.
+/// The ↺ that puts a setting back to its default. Tab passes it by, from
+/// one input to the next.
 pub fn reset_button(ui: &mut egui::Ui) -> egui::Response {
     let glyph = Icon::RotateCcw
         .text(SMALL_TEXT)
         .color(theme::egui_color(theme::accent()));
-    ui.add(egui::Button::new(glyph).frame(false))
+    ui.add(egui::Button::new(glyph).frame(false).sense(ASIDE))
         .on_hover_text("Back to the default")
 }
+
+/// What a button beside an input senses: a click, and not the keyboard, so
+/// Tab goes from input to input past it (a ↺, an ƒx, a ×).
+pub const ASIDE: egui::Sense = egui::Sense::CLICK;
 
 /// As [`row`], labelled `text`.
 pub fn row_as<R>(
@@ -363,7 +377,7 @@ pub fn row_as<R>(
     topic: &Topic,
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
-    form_row(ui, text, theme::text_3(), topic, add)
+    form_row(ui, text, false, topic, add)
 }
 
 /// Text that explains, quieter than what it explains: `--text-3`, as `readme.md`
@@ -481,7 +495,7 @@ pub fn expression(
             .first()
             .map_or("tolerance", |(name, _)| name.as_str());
         let clicked = ui
-            .add(egui::Button::new(fx).frame(false))
+            .add(egui::Button::new(fx).frame(false).sense(ASIDE))
             .on_hover_text(format!(
                 "Work it out from a formula, such as {example} * 2: or type one into the field"
             ))
@@ -520,7 +534,7 @@ pub fn expression(
                 "Math.min(a; b), Math.max, Math.sqrt, a ? b : c, 2mm, 0.1in",
             ));
         });
-    if icon_button(ui, Icon::X, "remove the expression").clicked() {
+    if aside_icon_button(ui, Icon::X, "remove the expression").clicked() {
         return Some(ExpressionEdit::Dropped);
     }
     field.changed().then_some(ExpressionEdit::To(buffer))
@@ -547,7 +561,7 @@ pub fn optional<T>(
     ABSENT.with(|a| *a.borrow_mut() = Some(absent.to_string()));
     let clear = if let Some(v) = value.as_mut() {
         add(ui, v);
-        icon_button(ui, Icon::X, &format!("clear: {absent}")).clicked()
+        aside_icon_button(ui, Icon::X, &format!("clear: {absent}")).clicked()
     } else {
         // `--text-4`, the quietest, as the system gives "not given".
         let given = ui
@@ -684,6 +698,18 @@ pub fn button(
     icon: Option<Icon>,
     label: &str,
 ) -> egui::Response {
+    button_sensing(ui, variant, size, icon, label, egui::Sense::click())
+}
+
+/// [`button`], sensing `sense`.
+fn button_sensing(
+    ui: &mut egui::Ui,
+    variant: Variant,
+    size: Size,
+    icon: Option<Icon>,
+    label: &str,
+    sense: egui::Sense,
+) -> egui::Response {
     let (fill, text, stroke) = button_colors(variant);
     let icon_galley = icon.map(|i| galley(ui, i.text(ICON).color(text)));
     let label_galley =
@@ -701,8 +727,7 @@ pub fn button(
     } else {
         content + 2.0 * size.padding()
     };
-    let (rect, response) =
-        ui.allocate_exact_size(egui::vec2(width, size.height()), egui::Sense::click());
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, size.height()), sense);
     response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label)
     });
@@ -734,6 +759,16 @@ pub fn button(
 /// the tooltip.
 pub fn icon_button(ui: &mut egui::Ui, icon: Icon, label: &str) -> egui::Response {
     let response = button(ui, Variant::Ghost, Size::Sm, Some(icon), "");
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label)
+    });
+    response.on_hover_text(label)
+}
+
+/// An [`icon_button`] beside an input, that Tab passes by ([`ASIDE`]): the
+/// × that takes a value or a formula out.
+pub fn aside_icon_button(ui: &mut egui::Ui, icon: Icon, label: &str) -> egui::Response {
+    let response = button_sensing(ui, Variant::Ghost, Size::Sm, Some(icon), "", ASIDE);
     response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label)
     });
@@ -1270,147 +1305,4 @@ fn galley(ui: &egui::Ui, text: egui::RichText) -> std::sync::Arc<egui::Galley> {
         f32::INFINITY,
         egui::TextStyle::Body,
     )
-}
-
-#[cfg(all(test, feature = "ui-snapshots"))]
-#[allow(clippy::unwrap_used, clippy::float_cmp)]
-mod number_tests {
-    use super::*;
-    use egui_kittest::Harness;
-    use egui_kittest::kittest::Queryable as _;
-
-    /// Two number fields, the first bound to `value` and drawn by `first`,
-    /// the second only somewhere for the keyboard to go.
-    fn two_fields<T: Clone + 'static>(
-        value: T,
-        first: impl Fn(&mut egui::Ui, &mut T) + 'static,
-    ) -> Harness<'static, (T, f64)> {
-        let mut h = Harness::new_ui_state(
-            move |ui, (v, other): &mut (T, f64)| {
-                first(ui, v);
-                ui.add(number(other));
-            },
-            (value, 1.0),
-        );
-        h.run();
-        h
-    }
-
-    /// Type `text` into the first number field, a key a frame, and press
-    /// Enter.
-    fn type_into<T>(h: &mut Harness<'_, T>, text: &str) {
-        h.get_all_by_role(egui::accesskit::Role::SpinButton)
-            .next()
-            .unwrap()
-            .click();
-        h.run();
-        for c in text.chars() {
-            h.get_all_by_role(egui::accesskit::Role::SpinButton)
-                .next()
-                .unwrap()
-                .type_text(&c.to_string());
-            h.run();
-        }
-        h.key_press(egui::Key::Enter);
-        h.run();
-    }
-
-    /// Whether a line on screen says what the field still holds: `still`
-    /// and what follows it.
-    fn says<T>(h: &Harness<'_, T>, still: &str) -> bool {
-        h.query_all_by(|n| n.label().is_some_and(|l| l.contains(still)))
-            .next()
-            .is_some()
-    }
-
-    /// An angle clicked into and tabbed out of, not edited, is as it was:
-    /// not the two decimals its field showed.
-    #[test]
-    #[ignore = "fails until stage 1 of the inputs rework: run with --features ui-snapshots -- --ignored"]
-    fn an_angle_tabbed_through_is_as_it_was() {
-        let mut h = two_fields(2.345_f64, |ui, a: &mut f64| {
-            ui.add(number(a).speed(1.0).range(0.0..=90.0).suffix("°"));
-        });
-        h.get_all_by_role(egui::accesskit::Role::SpinButton)
-            .next()
-            .unwrap()
-            .click();
-        h.run();
-        h.key_press(egui::Key::Tab);
-        h.run();
-        assert_eq!(
-            h.state().0.to_bits(),
-            2.345_f64.to_bits(),
-            "{}",
-            h.state().0
-        );
-    }
-
-    /// A fraction typed into a whole number's field is refused, not cut to
-    /// the whole number under it: the count stays, and a line says so.
-    #[test]
-    #[ignore = "fails until stage 1 of the inputs rework: run with --features ui-snapshots -- --ignored"]
-    fn a_count_refuses_a_fraction() {
-        let mut h = two_fields(3_u32, |ui, n: &mut u32| {
-            ui.add(number(n).range(1..=20));
-        });
-        type_into(&mut h, "2.9");
-        assert_eq!(h.state().0, 3, "2.9 is no count");
-        assert!(says(&h, "still 3"), "said why");
-    }
-
-    /// Text that is no number is kept in the field and said to be wrong,
-    /// not thrown away for the number the field had.
-    #[test]
-    #[ignore = "fails until stage 1 of the inputs rework: run with --features ui-snapshots -- --ignored"]
-    fn text_that_is_no_number_is_kept_and_refused() {
-        let mut h = two_fields(3.0_f64, |ui, v: &mut f64| {
-            ui.add(number(v).range(0.0..=10.0));
-        });
-        type_into(&mut h, "abc");
-        assert_eq!(h.state().0, 3.0);
-        let shown = h
-            .get_all_by_role(egui::accesskit::Role::SpinButton)
-            .next()
-            .unwrap()
-            .value();
-        assert_eq!(shown.as_deref(), Some("abc"), "the text kept");
-        assert!(says(&h, "still 3"), "said why");
-    }
-
-    /// A press on a field that moves a little before it is let go is a
-    /// click, which puts the keyboard in it, and changes nothing.
-    #[test]
-    #[ignore = "fails until stage 1 of the inputs rework: run with --features ui-snapshots -- --ignored"]
-    fn a_click_that_moves_a_little_changes_nothing() {
-        let mut h = two_fields(5.0_f64, |ui, v: &mut f64| {
-            ui.add(number(v).speed(1.0).range(0.0..=100.0));
-        });
-        let at = h
-            .get_all_by_role(egui::accesskit::Role::SpinButton)
-            .next()
-            .unwrap()
-            .rect()
-            .center();
-        let press = |h: &mut Harness<'_, (f64, f64)>, pos: egui::Pos2, pressed: bool| {
-            h.input_mut().events.push(egui::Event::PointerButton {
-                pos,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: egui::Modifiers::NONE,
-            });
-            h.run();
-        };
-        h.input_mut().events.push(egui::Event::PointerMoved(at));
-        h.run();
-        press(&mut h, at, true);
-        for dx in 1..=3 {
-            h.input_mut()
-                .events
-                .push(egui::Event::PointerMoved(at + egui::vec2(dx as f32, 0.0)));
-            h.run();
-        }
-        press(&mut h, at + egui::vec2(3.0, 0.0), false);
-        assert_eq!(h.state().0, 5.0);
-    }
 }

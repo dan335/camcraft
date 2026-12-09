@@ -204,7 +204,6 @@ mod tabbed_through {
     /// The surface speed, shown to a tenth, does not set the spindle speed
     /// from that tenth when only tabbed through.
     #[test]
-    #[ignore = "fails until stage 1 of the inputs rework: run with --features ui-snapshots -- --ignored"]
     fn the_surface_speed_tabbed_through_leaves_the_spindle_speed() {
         let mut h = speeds(tool());
         tab_through(&mut h, 0);
@@ -214,7 +213,6 @@ mod tabbed_through {
     /// The chip load, shown to four places, does not set the feed from them
     /// when only tabbed through.
     #[test]
-    #[ignore = "fails until stage 1 of the inputs rework: run with --features ui-snapshots -- --ignored"]
     fn the_chip_load_tabbed_through_leaves_the_feed() {
         let mut h = speeds(tool());
         tab_through(&mut h, 1);

@@ -6,6 +6,23 @@ the same notes at more length.
 
 ## Unreleased
 
+- **Every number field is new, and behaves the same everywhere.** What is
+  typed is taken on Enter, Tab or clicking away, and Escape puts the field
+  back; Enter keeps the keyboard in the field. Tabbing through a field no
+  longer changes it: before, a spindle speed tabbed through could become
+  18001 rev/min and a feed 1198.87 mm/min, and the stay-down level's slider
+  could leave the word "most" behind as a formula. Tab now goes from field
+  to field in reading order and skips the ƒx, ↺ and × buttons. A field
+  typed into shows its value in full, all of it selected on the first
+  click. Nothing is clamped any more: a value out of range, or text that is
+  no number, is kept in the field with a red frame and a line saying why
+  and what the setting still is, and a value already out of range is shown
+  marked and left alone. Up and Down step from the exact value (Shift ten
+  times, Alt a tenth) and stop at the range; the mouse wheel does nothing;
+  dragging a field starts only after a deliberate movement and is one
+  change, which Escape cancels. The stay-down level's slider is a field.
+  Whatever has the keyboard after Tab is drawn with the same ring. No
+  program changes.
 - **The README's picture has a light version.** `docs/images/app-light.png`
   is the same picture of the app drawn on the Catppuccin Latte theme, for a
   light page. No program changes.

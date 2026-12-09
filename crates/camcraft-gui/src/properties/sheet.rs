@@ -26,6 +26,7 @@ use crate::document::{Document, SheetNow};
 use crate::help::Help;
 use crate::help::topics::stock as topics;
 use crate::ui::defaults::Defaults;
+use crate::ui::field;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, error_text, form, hint, list_row_background};
@@ -755,14 +756,18 @@ fn said_instead(s: &Shown) -> Option<(String, egui::Color32)> {
 fn sheet_fields(ui: &mut egui::Ui, d: &mut Defaults<StockSpec>, m: Measure, a: &mut Arranged) {
     form(ui, "sheet", |ui| {
         d.row(ui, &topics::SHEET_SIZE, "size", |ui| {
-            for (axis, v) in ["X ", "Y ", "Z "].into_iter().zip(a.size.iter_mut()) {
-                m.length_field(ui, v, 1.0, 100_000.0, axis);
-            }
+            field::narrow(ui, |ui| {
+                for (axis, v) in ["X ", "Y ", "Z "].into_iter().zip(a.size.iter_mut()) {
+                    m.length_field(ui, v, 1.0, 100_000.0, axis);
+                }
+            });
         });
         d.row(ui, &topics::CORNER, "corner", |ui| {
-            for (axis, v) in ["X ", "Y ", "Z "].into_iter().zip(a.corner.iter_mut()) {
-                m.signed_length_field(ui, v, 1.0, 100_000.0, axis);
-            }
+            field::narrow(ui, |ui| {
+                for (axis, v) in ["X ", "Y ", "Z "].into_iter().zip(a.corner.iter_mut()) {
+                    m.signed_length_field(ui, v, 1.0, 100_000.0, axis);
+                }
+            });
         });
         d.row(ui, &topics::SPACING, "spacing", |ui| {
             m.length_field(ui, &mut a.spacing, 0.1, 1000.0, "")
@@ -811,11 +816,12 @@ fn sheet_fields(ui: &mut egui::Ui, d: &mut Defaults<StockSpec>, m: Measure, a: &
 }
 
 /// A field for a step between turns, in degrees.
-fn step_field(step: &mut f64) -> egui::DragValue<'_> {
-    widgets::number(step)
-        .speed(1.0)
+fn step_field(step: &mut f64) -> field::Number<'_> {
+    field::number(step)
+        .step(1.0)
         .range(*STEP_DEGREES.start()..=*STEP_DEGREES.end())
-        .suffix("°")
+        .decimals(2)
+        .unit("°")
 }
 
 /// A corner of a sheet, as a person names it.
@@ -1015,17 +1021,18 @@ fn part_row(
         egui::Layout::left_to_right(egui::Align::Center),
         |ui| {
             ui.add_space(10.0 + ui.spacing().item_spacing.x);
-            let unit = if p.copies == 1 { " copy" } else { " copies" };
+            let unit = if p.copies == 1 { "copy" } else { "copies" };
             // A part's place in the list moves as parts before it go, so its
             // numbers keep no formulas: their cells say so.
             d.cell(ui, &format!("parts.{k}.copies"), |ui| {
-                ui.add(
-                    widgets::number(&mut p.copies)
-                        .speed(0.1)
-                        .range(1..=MOST_COPIES)
-                        .suffix(unit),
-                )
-                .help(&topics::COPIES);
+                field::narrow(ui, |ui| {
+                    ui.add(
+                        field::number(&mut p.copies)
+                            .range(1..=MOST_COPIES)
+                            .unit(unit),
+                    )
+                    .help(&topics::COPIES);
+                });
             });
             d.reset(ui, &format!("parts.{k}.copies"));
             turns_choice(ui, ("part-grain", k), &mut p.rotation, Some(sheet)).help(&topics::GRAIN);

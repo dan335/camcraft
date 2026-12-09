@@ -13,6 +13,7 @@ use crate::ui::defaults::Defaults;
 use eframe::egui;
 
 use crate::help::topics::linking as link;
+use crate::ui::field;
 use crate::ui::measure::Measure;
 use crate::ui::widgets::{self, form};
 
@@ -139,21 +140,21 @@ fn adaptive_stay_down(
     };
     d.row(ui, &link::STAY_DOWN_LEVEL, "stay_down_level", |ui| {
         ui.add(
-            egui::Slider::new(stay_down_level, 0.0..=100.0)
-                .step_by(10.0)
-                .suffix("%")
-                // Arithmetic typed into its number is worked out, and a
-                // formula kept, as in every number field.
-                .custom_parser(crate::ui::typed::or_formula(
-                    crate::ui::typed::field_made(),
-                    crate::ui::typed::plain,
-                ))
-                .custom_formatter(|v, _| match v {
-                    v if v <= 0.0 => "least".into(),
-                    v if v >= 100.0 => "most".into(),
-                    v => format!("{v:.0}"),
-                }),
+            field::number(stay_down_level)
+                .range(0.0..=100.0)
+                .step(10.0)
+                .decimals(1)
+                .unit("%"),
         );
+        // What the ends mean, beside the number.
+        let end = match *stay_down_level {
+            v if v <= 0.0 => "the least",
+            v if v >= 100.0 => "the most",
+            _ => "",
+        };
+        if !end.is_empty() {
+            ui.label(widgets::hint_text(end));
+        }
     });
     d.row(
         ui,
@@ -231,10 +232,11 @@ fn ramp(
 ) {
     d.row(ui, &link::RAMP_ANGLE, "linking.ramp_angle", |ui| {
         ui.add(
-            widgets::number(&mut op.linking.ramp_angle)
-                .speed(0.1)
+            field::number(&mut op.linking.ramp_angle)
+                .step(0.1)
                 .range(0.1..=45.0)
-                .suffix("°"),
+                .decimals(2)
+                .unit("°"),
         );
     });
     let start = r.feeds.ramp;
@@ -444,10 +446,11 @@ fn leads(
             }
             d.row(ui, &link::LEAD_SWEEP, "linking.leads.sweep", |ui| {
                 ui.add(
-                    widgets::number(&mut l.sweep)
-                        .speed(1.0)
+                    field::number(&mut l.sweep)
+                        .step(1.0)
                         .range(1.0..=180.0)
-                        .suffix("°"),
+                        .decimals(2)
+                        .unit("°"),
                 );
             });
         });

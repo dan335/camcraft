@@ -391,7 +391,11 @@ fn job(ui: &mut egui::Ui, doc: &mut Document, m: Measure) {
         };
         ui.end_row();
         d.row(ui, &app::TOLERANCE, "tolerance", |ui| {
-            m.length_field(ui, &mut doc.job.tolerance, 0.001, 10.0, "");
+            // No finer than a thousandth of a millimetre.
+            ui.add(
+                m.length_number(&mut doc.job.tolerance, 0.001, 10.0, "")
+                    .at_least(0.001),
+            );
             if metal {
                 hint(ui, "a metal's default");
             }
@@ -413,9 +417,6 @@ fn job(ui: &mut egui::Ui, doc: &mut Document, m: Measure) {
     // The log says what the formulas' bare numbers now mean.
     if doc.job.unit != unit_before {
         doc.say_unit_changed();
-    }
-    if doc.job.tolerance < 0.001 {
-        doc.job.tolerance = 0.001;
     }
 
     ui.add_space(theme::SPACE_4);

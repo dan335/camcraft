@@ -13,6 +13,7 @@ use crate::properties::PropAction;
 use crate::tools::drawing::paint_tool;
 use crate::tools::editor::{FASTEST_RPM, chip_load_row, feed_per_rev_row, surface_speed_row};
 use crate::ui::defaults::Defaults;
+use crate::ui::field;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Size, Variant, error, form, hint};
@@ -172,9 +173,10 @@ fn feed_speed(
     d.row(ui, &feeds::SPINDLE, "passes.rpm", |ui| {
         widgets::optional(ui, &mut op.passes.rpm, turning, &absent, |ui, rpm| {
             ui.add(
-                widgets::number(rpm)
+                field::number(rpm)
                     .range(1..=FASTEST_RPM)
-                    .suffix(" rev/min"),
+                    .step(50.0)
+                    .unit("rev/min"),
             );
         });
     });

@@ -21,8 +21,22 @@ the setting showing. Every number field takes arithmetic as well as a number:
 is worked out when Enter is pressed or the field is left, and the field shows
 what it comes to. A field for a length also takes a unit after a number
 (`2in`, `50mm`, `1in + 5mm`) and shows the length in its own unit; a field
-for anything else does not take one. What is no arithmetic is not taken, and
-the field keeps what it had. The tool library has its own undo, with Undo and Redo in
+for anything else does not take one. What is typed is taken on Enter, which
+keeps the keyboard in the field, or on Tab, Shift+Tab or clicking away;
+Escape puts back what the field had, and a field left as it was changes
+nothing. Text that is no number, or a number outside what the setting takes,
+is not taken: it stays in the field, framed red with a notch in its corner,
+and a line under the row says why and what the setting still is. Nothing is
+clamped: a value already outside what the field takes is shown marked and
+left as it is. Typed into, a field shows its value in full, all of it
+selected by the first click; a second click places the cursor. Up and Down
+step from the exact value, Shift ten steps and Alt a tenth, and stop at the
+ends of what it takes; the mouse wheel does not change a field. A field can
+be dragged, right or up for more and left or down for less, once the pointer
+has plainly moved: the drag is one change, and Escape while dragging puts it
+back. Tab goes through the fields in reading order, past the *ƒx*, ↺ and ×
+buttons beside them, and whatever the keyboard was moved to is ringed in the
+accent colour. The tool library has its own undo, with Undo and Redo in
 its window and the same keys while it is open, so a tool or folder deleted
 there comes back. A job's models load in the background; a model not where the job says is asked
 about, and can be found elsewhere. Save As keeps relative model paths pointing at

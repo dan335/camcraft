@@ -18,6 +18,7 @@ use crate::help::topics::fixtures as topics;
 use crate::help::{Help, Topic};
 use crate::picking::slots::Slot;
 use crate::ui::defaults::Defaults;
+use crate::ui::field;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, Size, Variant, form, hint};
@@ -262,15 +263,18 @@ fn card(
                         top,
                     } => {
                         d.row(ui, &topics::SIZE, "size", |ui| {
-                            m.length_field(ui, &mut size[0], 0.1, 10_000.0, "X ");
-                            m.length_field(ui, &mut size[1], 0.1, 10_000.0, "Y ");
+                            field::narrow(ui, |ui| {
+                                m.length_field(ui, &mut size[0], 0.1, 10_000.0, "X ");
+                                m.length_field(ui, &mut size[1], 0.1, 10_000.0, "Y ");
+                            });
                         });
                         d.row(ui, &topics::ANGLE, "angle", |ui| {
                             ui.add(
-                                widgets::number(angle)
-                                    .speed(1.0)
+                                field::number(angle)
+                                    .step(1.0)
                                     .range(-360.0..=360.0)
-                                    .suffix("°"),
+                                    .decimals(2)
+                                    .unit("°"),
                             );
                         });
                         Some((x, y, top))
