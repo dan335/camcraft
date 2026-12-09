@@ -255,7 +255,13 @@ pub(super) fn model(
         return;
     };
     let what = Selection::Model(name.to_string());
-    if header(ui, "Model", ui.id().with(("model", name)), name, (doc, what)) {
+    if header(
+        ui,
+        "Model",
+        ui.id().with(("model", name)),
+        name,
+        (doc, what),
+    ) {
         return;
     }
     let failed = matches!(doc.models.get(name), Some(ModelSlot::Failed { .. }));

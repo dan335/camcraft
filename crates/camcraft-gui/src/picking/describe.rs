@@ -272,11 +272,7 @@ mod tests {
             .map(|f| u32::try_from(f).unwrap())
             .unwrap();
         let face = |b: &Body| describe_face(b, "p", wall, Measure::Metric);
-        assert!(
-            face(&body).contains("· cylinder Ø8 ·"),
-            "{}",
-            face(&body)
-        );
+        assert!(face(&body).contains("· cylinder Ø8 ·"), "{}", face(&body));
         assert!(describe_edge(&body, "p", rim, Measure::Metric).contains("Ø8 circle"));
         let cone = FaceSurface::Cone {
             origin: DVec3::ZERO,

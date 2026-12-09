@@ -14,7 +14,9 @@ use eframe::egui;
 
 use super::operation::heights::height_field;
 use super::{PropAction, ViewPicks, renamed};
-use crate::document::{Document, NEW_ABOVE, checked_name, NEW_BOX, NEW_CYLINDER, NewFixture, fixture_default};
+use crate::document::{
+    Document, NEW_ABOVE, NEW_BOX, NEW_CYLINDER, NewFixture, checked_name, fixture_default,
+};
 use crate::help::topics::fixtures as topics;
 use crate::help::{Help, Topic};
 use crate::picking::slots::Slot;

@@ -364,7 +364,13 @@ impl egui::Widget for Text<'_> {
             ),
         );
         if let Some((_, why)) = refused {
-            say_line(ui, id, rect, lines, format!("{why}; still '{}'", self.value));
+            say_line(
+                ui,
+                id,
+                rect,
+                lines,
+                format!("{why}; still '{}'", self.value),
+            );
         }
         r
     }

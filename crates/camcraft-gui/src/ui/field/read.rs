@@ -73,8 +73,8 @@ fn decimal_comma(text: &str) -> Option<String> {
     let t = text.trim();
     let (whole, rest) = t.split_once(',')?;
     let digits_from = usize::from(whole.starts_with('-'));
-    let whole_ok = whole.len() > digits_from
-        && whole.bytes().skip(digits_from).all(|b| b.is_ascii_digit());
+    let whole_ok =
+        whole.len() > digits_from && whole.bytes().skip(digits_from).all(|b| b.is_ascii_digit());
     let places = rest.bytes().take_while(u8::is_ascii_digit).count();
     let unit = rest.get(places..)?.trim();
     let unit_ok = unit.is_empty() || unit.bytes().all(|b| b.is_ascii_alphabetic());

@@ -784,7 +784,10 @@ fn job_unit() {
     let doc = h.state_mut().doc_for_snapshot().unwrap();
     assert_eq!(doc.job.unit, LengthUnit::Inch);
     println!("log: {:?}", doc.log.last());
-    println!("margin.2: {:?}", doc.job.stocks[0].expressions.get("margin.2"));
+    println!(
+        "margin.2: {:?}",
+        doc.job.stocks[0].expressions.get("margin.2")
+    );
     shoot(&mut h, "job_unit_inch");
 }
 
@@ -3722,7 +3725,7 @@ fn settings_window() {
 
     let changed = Settings {
         measure: Measure::Imperial,
-        mm_decimals: 2,
+        decimals: crate::settings::Decimals { mm: 2, inch: 4 },
         drag: false,
         generate: false,
         theme: Choice::Bundled(BUNDLED[0].0.to_owned()),

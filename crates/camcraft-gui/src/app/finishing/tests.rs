@@ -16,9 +16,7 @@ use crate::document::Selection;
 
 /// A folder of the test's own, empty.
 fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir()
-        .join("camcraft-finishing")
-        .join(name);
+    let dir = std::env::temp_dir().join("camcraft-finishing").join(name);
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -109,12 +107,10 @@ fn type_over(h: &mut Harness<'_, App>, value: &str, text: &str) {
 /// Click the first thing on screen labelled `label`, or saying it: egui
 /// gives a label's text as its value.
 fn click(h: &mut Harness<'_, App>, label: &str) {
-    h.query_all_by(|n| {
-        n.label().as_deref() == Some(label) || n.value().as_deref() == Some(label)
-    })
-    .next()
-    .unwrap_or_else(|| panic!("nothing says {label}"))
-    .click();
+    h.query_all_by(|n| n.label().as_deref() == Some(label) || n.value().as_deref() == Some(label))
+        .next()
+        .unwrap_or_else(|| panic!("nothing says {label}"))
+        .click();
     h.step();
 }
 
@@ -128,7 +124,12 @@ fn saving_while_typing_saves_what_is_typed() {
     type_over(&mut h, "11.5 mm", "12.25");
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::S);
     h.step();
-    assert_eq!(clearance(&h), TYPED, "not taken: {:?}", h.state().docs[0].log);
+    assert_eq!(
+        clearance(&h),
+        TYPED,
+        "not taken: {:?}",
+        h.state().docs[0].log
+    );
     let saved = std::fs::read_to_string(&path).unwrap();
     assert!(saved.contains("12.25"), "saved without it");
     assert!(!h.state().docs[0].dirty(), "saved with it");
@@ -166,7 +167,10 @@ fn a_name_typed_is_kept_when_something_else_is_chosen() {
     h.step();
     click(&mut h, "2. second");
     h.run_steps(2);
-    assert_eq!(h.state().docs[0].job.setups[0].operations[0].name, "first pass");
+    assert_eq!(
+        h.state().docs[0].job.setups[0].operations[0].name,
+        "first pass"
+    );
 }
 
 /// Another tab chosen while typing: what was typed is kept.
@@ -194,8 +198,7 @@ fn generating_while_typing_uses_what_is_typed() {
         .find_map(|m| state.run_for(m.as_deref()).running)
         .expect("a run was started");
     assert_eq!(
-        running.job.setups[0].operations[0].heights.clearance.offset,
-        TYPED,
+        running.job.setups[0].operations[0].heights.clearance.offset, TYPED,
         "the run was sent without what was typed"
     );
 }
@@ -216,6 +219,67 @@ fn closing_while_typing_asks_about_what_is_typed() {
     assert_eq!(clearance(&h), TYPED);
     let id = h.state().docs[0].id;
     assert!(h.state().prompt == Some(Prompt::Close(id)));
+}
+
+/// Ctrl+Tab to another job while typing: the first keeps what was typed.
+#[test]
+fn ctrl_tab_while_typing_keeps_what_is_typed() {
+    let mut h = app("ctrl-tab");
+    let (other, _) = crate::document::with_plate();
+    h.state_mut().docs.push(other);
+    h.run_steps(2);
+    type_over(&mut h, "11.5 mm", "12.25");
+    h.key_press_modifiers(egui::Modifiers::CTRL, egui::Key::Tab);
+    h.run_steps(2);
+    assert_eq!(h.state().active, 1, "Ctrl+Tab went to the other job");
+    assert_eq!(clearance(&h), TYPED);
+}
+
+/// The Edit menu's Undo while typing: what was typed is taken as a step
+/// of its own, and Undo takes back that step, not the one before it.
+#[test]
+fn the_menus_undo_while_typing_undoes_what_was_typed() {
+    let mut h = app("menu-undo");
+    type_over(&mut h, "11.5 mm", "12.25");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    for c in "13".chars() {
+        h.input_mut().events.push(egui::Event::Text(c.to_string()));
+        h.step();
+    }
+    click(&mut h, "Edit");
+    h.run_steps(2);
+    assert_eq!(clearance(&h), 13.0, "taken as the menu was opened");
+    h.query_all_by(|n| n.label().is_some_and(|l| l.starts_with("Undo")))
+        .next()
+        .expect("the menu's Undo")
+        .click();
+    h.run_steps(2);
+    assert_eq!(clearance(&h), TYPED, "Undo took back 13, and only it");
+}
+
+/// The window closed while typing: what is typed is taken first, so the
+/// app asks about the job it changed instead of closing.
+#[test]
+fn closing_the_window_while_typing_asks_about_what_is_typed() {
+    let mut h = app("quit");
+    let path = scratch("quit-job").join("job.camcraft");
+    h.state_mut().docs[0].save_to(&path).unwrap();
+    h.run_steps(2);
+    assert!(!h.state().docs[0].dirty());
+    type_over(&mut h, "11.5 mm", "12.25");
+    h.input_mut()
+        .viewports
+        .entry(egui::ViewportId::ROOT)
+        .or_default()
+        .events
+        .push(egui::ViewportEvent::Close);
+    h.step();
+    assert_eq!(clearance(&h), TYPED);
+    assert!(
+        h.state().prompt == Some(Prompt::Quit),
+        "closed without asking"
+    );
 }
 
 /// Text refused in a field taken away is said in the job's log: what was

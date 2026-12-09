@@ -58,7 +58,9 @@ pub(super) fn typing(ctx: &egui::Context, id: egui::Id, edited: bool) {
 /// The field `id` no longer has the keyboard.
 pub(super) fn done(ctx: &egui::Context, id: egui::Id) {
     ctx.data_mut(|d| {
-        if d.get_temp::<UnderWay>(under_way_id()).is_some_and(|u| u.id == id) {
+        if d.get_temp::<UnderWay>(under_way_id())
+            .is_some_and(|u| u.id == id)
+        {
             d.remove::<UnderWay>(under_way_id());
         }
     });
@@ -101,9 +103,8 @@ pub fn writes_as_typed(ctx: &egui::Context) -> bool {
     let field = ctx
         .data(|d| d.get_temp::<UnderWay>(under_way_id()))
         .map(|u| u.id);
-    ctx.memory(|m| m.focused()).is_some_and(|id| {
-        Some(id) != field && egui::TextEdit::load_state(ctx, id).is_some()
-    })
+    ctx.memory(|m| m.focused())
+        .is_some_and(|id| Some(id) != field && egui::TextEdit::load_state(ctx, id).is_some())
 }
 
 /// Whether the edits of this frame are finished, each to be a step to undo:

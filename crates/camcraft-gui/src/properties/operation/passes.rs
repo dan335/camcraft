@@ -3,8 +3,8 @@
 
 use std::ops::RangeInclusive;
 
-use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::entries;
+use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::{
     Compensation, ContourOrder, CutDirection, Depths, FINISHING_PASSES, FaceDirection,
     HolderClearance, HolderMode, Leave, Links, Operation, Own, PassOrder, Passes, ProjectDirection,

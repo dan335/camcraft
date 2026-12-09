@@ -149,12 +149,16 @@ pub fn way(q: Quantity, unit: LengthUnit, input: Input) -> Way {
     }
 }
 
-/// `shown` at rest: to `decimals` places at most, the zeros after the last
-/// that counts left off, and no minus on a nought.
+/// `shown` at rest: to `decimals` places at most, but never fewer than
+/// three significant figures, so a small value is not rounded to another
+/// (a 0.05 mm tolerance is `0.00197 in`, not `0.002 in`, which is 0.0508
+/// mm); the zeros after the last that counts left off, and no minus on a
+/// nought.
 pub fn at_rest(shown: f64, decimals: usize) -> String {
     if !shown.is_finite() {
         return shown.to_string();
     }
+    let decimals = decimals.max(places_for_figures(shown, 3));
     let text = format!("{shown:.decimals$}");
     let text = if text.contains('.') {
         text.trim_end_matches('0').trim_end_matches('.').to_string()
@@ -165,6 +169,18 @@ pub fn at_rest(shown: f64, decimals: usize) -> String {
         "-0" => "0".into(),
         _ => text.replacen('-', "\u{2212}", 1),
     }
+}
+
+/// The places `v` needs to show `figures` significant figures: none for a
+/// nought or a value with that many before its point, at most twelve.
+fn places_for_figures(v: f64, figures: i32) -> usize {
+    if v == 0.0 {
+        return 0;
+    }
+    // The power of ten of a finite, non-zero value: a small whole number.
+    #[allow(clippy::cast_possible_truncation)]
+    let power = v.abs().log10().floor() as i32;
+    usize::try_from(figures - 1 - power).map_or(0, |p| p.min(12))
 }
 
 /// `shown` to edit: all its places, as the shortest text that reads back
@@ -204,7 +220,9 @@ mod tests {
         assert_eq!(at_rest(15.0, 4), "15");
         assert_eq!(at_rest(0.033_333, 4), "0.0333");
         assert_eq!(at_rest(-2.5, 3), "\u{2212}2.5");
-        assert_eq!(at_rest(-0.000_01, 3), "0");
+        assert_eq!(at_rest(-0.0, 3), "0");
+        // Small, it keeps three figures rather than round to nought.
+        assert_eq!(at_rest(-0.000_01, 3), "\u{2212}0.00001");
         assert_eq!(at_rest(1200.04, 1), "1200");
     }
 
@@ -223,6 +241,30 @@ mod tests {
         assert_eq!(to_edit(-3.0, false), "-3");
     }
 
+    /// A small value keeps three significant figures at rest, in either
+    /// unit, so it is never shown as another: the tolerance, a chip load, a
+    /// small stock to leave.
+    #[test]
+    fn a_small_value_keeps_three_figures() {
+        let input = Input::default();
+        let shown = |q, unit, mm: f64| {
+            let w = way(q, unit, input);
+            at_rest(mm / w.per, w.decimals)
+        };
+        let (mm, inch) = (LengthUnit::Mm, LengthUnit::Inch);
+        assert_eq!(shown(Quantity::Length, mm, 0.05), "0.05");
+        assert_eq!(shown(Quantity::Length, inch, 0.05), "0.00197");
+        assert_eq!(shown(Quantity::ChipLoad, mm, 0.0127), "0.0127");
+        assert_eq!(shown(Quantity::ChipLoad, inch, 0.0127), "0.0005");
+        assert_eq!(shown(Quantity::ChipLoad, inch, 0.01), "0.000394");
+        assert_eq!(shown(Quantity::Length, mm, 0.003), "0.003");
+        assert_eq!(shown(Quantity::Length, mm, 0.0004), "0.0004");
+        assert_eq!(shown(Quantity::Length, inch, 0.003), "0.000118");
+        // A value with figures enough before its point keeps its places.
+        assert_eq!(shown(Quantity::Length, mm, 12.3456), "12.346");
+        assert_eq!(at_rest(18_000.4, 0), "18000");
+    }
+
     /// Each quantity has one way in each system, places from Settings for a
     /// length, and its imperial unit where it has one.
     #[test]
@@ -230,12 +272,22 @@ mod tests {
         let input = Input::default();
         let mm = |q| way(q, LengthUnit::Mm, input);
         let inch = |q| way(q, LengthUnit::Inch, input);
-        assert_eq!((mm(Quantity::Length).unit, mm(Quantity::Length).decimals), ("mm", 3));
-        assert_eq!((inch(Quantity::Length).unit, inch(Quantity::Length).decimals), ("in", 4));
+        assert_eq!(
+            (mm(Quantity::Length).unit, mm(Quantity::Length).decimals),
+            ("mm", 3)
+        );
+        assert_eq!(
+            (inch(Quantity::Length).unit, inch(Quantity::Length).decimals),
+            ("in", 4)
+        );
         assert_eq!(inch(Quantity::Feed).unit, "in/min");
         assert_eq!(inch(Quantity::SurfaceSpeed).unit, "ft/min");
         assert_eq!(inch(Quantity::Density).unit, "lb/ft³");
-        assert_eq!(inch(Quantity::Power).unit, "kW", "a spindle's power stays in kW");
+        assert_eq!(
+            inch(Quantity::Power).unit,
+            "kW",
+            "a spindle's power stays in kW"
+        );
         assert_eq!(inch(Quantity::Angle), mm(Quantity::Angle));
         // An inch is 25.4 mm, a foot a minute 0.3048 m a minute, a pound a
         // cubic foot 16.018 kg/m³.

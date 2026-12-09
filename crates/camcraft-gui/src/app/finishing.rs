@@ -43,7 +43,8 @@ impl App {
     /// Once the panels are drawn: what fields taken away refused, said in
     /// the job's log, and what waited on them, done.
     pub(super) fn after_fields(&mut self, ctx: &egui::Context) {
-        let said = pending::take_said(ctx);        match self.docs.get_mut(self.active) {
+        let said = pending::take_said(ctx);
+        match self.docs.get_mut(self.active) {
             Some(doc) => {
                 for line in said {
                     doc.note(Level::Warn, line);

@@ -1,8 +1,8 @@
 //! An operation's Tool tab: the tool it cuts with and its preset, where the
 //! tool follows the tool library, then the speeds and feeds it cuts at.
 
-use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::entries::RPM;
+use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::{Operation, Preset, Resolved, StrategySpec};
 use camcraft_session::library::follow::{Libraries, Standing};
 use camcraft_session::presets;

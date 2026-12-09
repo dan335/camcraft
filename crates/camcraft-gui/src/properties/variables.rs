@@ -13,10 +13,10 @@
 use eframe::egui;
 
 use super::renamed;
-use crate::ui::field;
 use crate::document::{Asking, Document, Selection, variable_text};
 use crate::help::Help;
 use crate::help::topics::variables as topics;
+use crate::ui::field;
 use crate::ui::formulas::amount_text;
 use crate::ui::measure::Measure;
 use crate::ui::theme;

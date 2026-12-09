@@ -11,8 +11,8 @@
 
 use std::sync::Arc;
 
-use camcraft_core::job::quantity::Quantity;
 use camcraft_core::arrange::{Arrangement, Corner, Direction, Laid, PartLaid, SheetLayout};
+use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::{
     Arranged, Job, MOST_COPIES, Rotation, STEP_DEGREES, Seat, SheetPart, StockSpec,
 };

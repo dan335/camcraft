@@ -538,12 +538,12 @@ impl MachineManager {
             ui.add_enabled(
                 !locked,
                 field::checked(&name, |to| self.rename(&name, to))
-                .id(id)
-                .font(egui::FontId::new(
-                    theme::TEXT_MD,
-                    egui::FontFamily::Name(theme::SEMIBOLD.into()),
-                ))
-                .width(360.0),
+                    .id(id)
+                    .font(egui::FontId::new(
+                        theme::TEXT_MD,
+                        egui::FontFamily::Name(theme::SEMIBOLD.into()),
+                    ))
+                    .width(360.0),
             )
             .help(&topics::NAME);
             if std::mem::take(&mut self.focus_name) {

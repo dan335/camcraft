@@ -144,11 +144,11 @@ impl Document {
     /// ([`camcraft_core::job::Job::change_unit`]), and say in the log what was
     /// written again: how many formulas and variables now carry their unit,
     /// with one of them. Where a formula would not come to the same, nothing
-    /// changes, and the reasons, one a line, are the error.
-    pub fn change_unit(&mut self, to: LengthUnit) -> Result<(), String> {
+    /// changes, and each such formula is the error.
+    pub fn change_unit(&mut self, to: LengthUnit) -> Result<(), Vec<UnitRefused>> {
         let change = self.job.change_unit(to);
         if !change.made() {
-            let lines: Vec<String> = change
+            return Err(change
                 .unkept
                 .iter()
                 .map(|u| {
@@ -156,16 +156,20 @@ impl Document {
                         Ok(a) => format!("would come to {a}"),
                         Err(why) => format!("could not be worked out ({why})"),
                     };
-                    format!(
-                        "{}: `{}` written `{}` came to {} and {would}",
-                        self.named(&u.of, &u.setting),
-                        u.before,
-                        u.after,
-                        u.was
-                    )
+                    UnitRefused {
+                        of: u.of.clone(),
+                        setting: u.setting.clone(),
+                        formula: u.before.clone(),
+                        line: format!(
+                            "{}: `{}` written `{}` came to {} and {would}",
+                            self.named(&u.of, &u.setting),
+                            u.before,
+                            u.after,
+                            u.was
+                        ),
+                    }
                 })
-                .collect();
-            return Err(lines.join("\n"));
+                .collect());
         }
         // A formula's, where one was written, as the example.
         let Some(first) = change
@@ -208,6 +212,15 @@ impl Document {
         Ok(())
     }
 
+    /// Whether the job still has the formula `r` names, as it was: one
+    /// fixed or removed since, it has not.
+    pub fn still_has(&self, r: &UnitRefused) -> bool {
+        self.job
+            .formulas()
+            .iter()
+            .any(|(of, setting, text)| *of == r.of && *setting == r.setting && *text == r.formula)
+    }
+
     /// A formula's owner and setting, as a person names them: a variable by
     /// its name alone.
     fn named(&self, of: &ExpressionOf, setting: &str) -> String {
@@ -218,6 +231,20 @@ impl Document {
             format!("{whose}, {setting}")
         }
     }
+}
+
+/// A formula that kept the job's unit from being changed: it would not come
+/// to what it did.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UnitRefused {
+    /// Whose it is.
+    pub of: ExpressionOf,
+    /// Its setting; empty for a variable.
+    pub setting: String,
+    /// Its text, as it was.
+    pub formula: String,
+    /// What is said of it.
+    pub line: String,
 }
 
 #[cfg(test)]

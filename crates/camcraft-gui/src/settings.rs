@@ -24,10 +24,8 @@ pub struct Settings {
     /// Millimetres or inches for a new job, and for the tool and machine
     /// libraries, which belong to no job. A job shows its own unit.
     pub measure: Measure,
-    /// The most places a length shows in millimetres.
-    pub mm_decimals: usize,
-    /// The most places a length shows in inches.
-    pub inch_decimals: usize,
+    /// The most places a length shows, in each unit.
+    pub decimals: Decimals,
     /// A number field changes as it is dragged: on unless turned off.
     pub drag: bool,
     /// Generate each setup as soon as editing it settles, rather than only
@@ -46,12 +44,32 @@ pub struct Settings {
     pub choose_tool_library: bool,
 }
 
+/// The most places a length shows in millimetres and in inches: one
+/// setting, put back to its default together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Decimals {
+    /// In millimetres.
+    pub mm: usize,
+    /// In inches.
+    pub inch: usize,
+}
+
+impl Default for Decimals {
+    fn default() -> Self {
+        let input = field::show::Input::default();
+        Self {
+            mm: input.mm_decimals,
+            inch: input.inch_decimals,
+        }
+    }
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
             measure: Measure::default(),
-            mm_decimals: field::show::Input::default().mm_decimals,
-            inch_decimals: field::show::Input::default().inch_decimals,
+            decimals: Decimals::default(),
             drag: true,
             generate: true,
             theme: Choice::default(),
@@ -65,8 +83,8 @@ impl Settings {
     /// How number fields show and change numbers, as these say.
     pub fn input(&self) -> field::show::Input {
         field::show::Input {
-            mm_decimals: self.mm_decimals,
-            inch_decimals: self.inch_decimals,
+            mm_decimals: self.decimals.mm,
+            inch_decimals: self.decimals.inch,
             drag: self.drag,
         }
     }
@@ -84,9 +102,10 @@ impl Settings {
             .min_width(widgets::WINDOW_WIDTH)
             .show(ctx, |ui| {
                 let mut d = Defaults::of(&*self, &Settings::default());
-                ui.label(widgets::section_label("Input"));
-                ui.add_space(theme::SPACE_2);
-                widgets::form(ui, "settings-input", |ui| {
+                // One form, so the labels of both parts are one column.
+                widgets::form(ui, "settings", |ui| {
+                    ui.label(widgets::section_label("Input"));
+                    ui.end_row();
                     d.row(ui, &app::UNITS, "measure", |ui| {
                         // Side by side, further apart than a button is from
                         // its own label, so each label reads with its button.
@@ -102,10 +121,10 @@ impl Settings {
                         "A job shows its own unit, chosen on its Job panel. Files and programs stay in millimetres.",
                     );
                     ui.end_row();
-                    d.row(ui, &app::DECIMALS, "mm_decimals", |ui| {
-                        ui.add(field::number(&mut self.mm_decimals).range(0..=6).unit("mm"));
+                    d.row(ui, &app::DECIMALS, "decimals", |ui| {
+                        ui.add(field::number(&mut self.decimals.mm).range(0..=6).unit("mm"));
                         ui.add(
-                            field::number(&mut self.inch_decimals)
+                            field::number(&mut self.decimals.inch)
                                 .range(0..=8)
                                 .unit("in"),
                         );
@@ -113,11 +132,9 @@ impl Settings {
                     d.row(ui, &app::DRAG, "drag", |ui| {
                         ui.checkbox(&mut self.drag, "drag a number to change it");
                     });
-                });
-                ui.add_space(theme::SPACE_5);
-                ui.label(widgets::section_label("App"));
-                ui.add_space(theme::SPACE_2);
-                widgets::form(ui, "settings", |ui| {
+                    widgets::form_break(ui);
+                    ui.label(widgets::section_label("App"));
+                    ui.end_row();
                     d.row(ui, &app::GENERATE, "generate", |ui| {
                         ui.checkbox(&mut self.generate, "as soon as editing settles");
                     });
@@ -181,8 +198,7 @@ mod tests {
     fn settings_are_remembered_and_old_storage_still_reads() {
         let imperial = Settings {
             measure: Measure::Imperial,
-            mm_decimals: 2,
-            inch_decimals: 5,
+            decimals: Decimals { mm: 2, inch: 5 },
             drag: false,
             generate: false,
             theme: Choice::File("tokyo-night".into()),

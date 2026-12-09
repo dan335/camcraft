@@ -368,7 +368,6 @@ mod tests {
         assert_eq!(Measure::Metric.feed_number(1200.0), "1200");
         assert_eq!(Measure::Imperial.feed_number(254.0), "10.0");
     }
-
 }
 
 #[cfg(all(test, feature = "ui-snapshots"))]
@@ -647,14 +646,14 @@ mod field_tests {
         assert_eq!(typed(length(Measure::Metric), 1.0, "2cm"), (20.0, false));
         assert_eq!(typed(length(Measure::Metric), 1.0, "0,5"), (0.5, false));
         assert_eq!(typed(feed, 1000.0, "40 in/min"), (1016.0, false));
-        assert_eq!(typed(feed, 1000.0, "2in"), (1000.0, true), "a length in a feed");
+        assert_eq!(
+            typed(feed, 1000.0, "2in"),
+            (1000.0, true),
+            "a length in a feed"
+        );
         assert_eq!(typed(length(Measure::Metric), 1.0, "45°"), (1.0, true));
         let angle = |ui: &mut egui::Ui, v: &mut f64| {
-            ui.add(
-                field::number(v)
-                    .of(Quantity::Angle)
-                    .range(0.0..=90.0),
-            );
+            ui.add(field::number(v).of(Quantity::Angle).range(0.0..=90.0));
         };
         assert_eq!(typed(angle, 10.0, "45 deg"), (45.0, false));
         assert_eq!(typed(angle, 10.0, "1mm"), (10.0, true));
@@ -674,14 +673,14 @@ mod field_tests {
                 );
                 Measure::Metric.length_field(ui, mm, 0.1, 100.0, "");
             },
-            2.345,
+            12.345,
         );
         h.run();
         assert_eq!(
             h.get_by_role(egui::accesskit::Role::SpinButton)
                 .value()
                 .as_deref(),
-            Some("2.3 mm")
+            Some("12.3 mm")
         );
     }
 

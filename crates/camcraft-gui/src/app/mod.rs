@@ -231,8 +231,10 @@ impl App {
 
     /// A new, empty job in its own tab.
     pub fn new_job(&mut self) {
-        self.docs
-            .push(Document::untitled(next_key(), self.settings.measure.length_unit()));
+        self.docs.push(Document::untitled(
+            next_key(),
+            self.settings.measure.length_unit(),
+        ));
         self.active = self.docs.len() - 1;
     }
 
@@ -708,8 +710,7 @@ impl App {
         // Esc stops picking, unless a window over everything wants it, or a
         // field: Escape there is the field's.
         let modal = self.prompt.is_some() || self.picker.is_some();
-        if !pending::text_has_keyboard(ctx) && !modal && ctx.input(|i| i.key_pressed(Key::Escape))
-        {
+        if !pending::text_has_keyboard(ctx) && !modal && ctx.input(|i| i.key_pressed(Key::Escape)) {
             self.picking.escape();
         }
         // While a library's window is open, its edits are what undo: the

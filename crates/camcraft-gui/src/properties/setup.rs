@@ -43,13 +43,7 @@ pub(super) fn show(
         return None;
     }
     let id = ui.id().with(("setup", name));
-    if header(
-        ui,
-        "Setup",
-        id,
-        name,
-        (doc, Selection::Setup(name.into())),
-    ) {
+    if header(ui, "Setup", id, name, (doc, Selection::Setup(name.into()))) {
         return None;
     }
     cannot_generate(ui, doc, name);

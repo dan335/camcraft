@@ -182,6 +182,36 @@ fn deleting_a_variable_that_is_read_asks_first() {
     assert!(!doc.job.variables.contains_key("target_height"));
 }
 
+/// A formula that kept the unit from changing is held to only while the job
+/// has it as it was: changed, or its variable deleted, it is not.
+#[test]
+fn a_refusal_lasts_while_its_formula_does() {
+    let (mut doc, _) = owners_job(LengthUnit::Mm);
+    doc.job
+        .variables
+        .insert("depth".into(), Variable::Formula("stock_height / 2".into()));
+    let refused = UnitRefused {
+        of: ExpressionOf::Variable("depth".into()),
+        setting: String::new(),
+        formula: "stock_height / 2".into(),
+        line: String::new(),
+    };
+    assert!(doc.still_has(&refused));
+    doc.job
+        .variables
+        .insert("depth".into(), Variable::Formula("stock_height / 3".into()));
+    assert!(!doc.still_has(&refused), "fixed");
+    let on_stock = UnitRefused {
+        of: ExpressionOf::Stock("Stock 1".into()),
+        setting: "size.2".into(),
+        formula: "stock_height".into(),
+        line: String::new(),
+    };
+    assert!(doc.still_has(&on_stock));
+    doc.job.stocks[0].expressions.clear();
+    assert!(!doc.still_has(&on_stock), "removed");
+}
+
 /// The job's unit changed is a step to undo, every formula comes to what it
 /// did, and the log says how many now carry their unit, with one.
 #[test]

@@ -111,7 +111,7 @@ pub use setup_state::{
 };
 #[cfg(test)]
 pub(crate) use tests::with_plate;
-pub use variables::{Asking, variable_text};
+pub use variables::{Asking, UnitRefused, variable_text};
 
 /// A number never handed out before, for telling uploads apart.
 pub fn next_key() -> u64 {

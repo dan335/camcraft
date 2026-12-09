@@ -14,7 +14,9 @@ the same notes at more length.
   *Units for new jobs* (also what the tool and machine libraries show),
   under a new *Input* heading with the most places a length shows (3 in
   millimetres, 4 in inches) and whether dragging a number changes it.
-  Trailing zeros are left off in inches as in millimetres. A number may be
+  Trailing zeros are left off in inches as in millimetres, and a small
+  value keeps three significant figures, so a 0.05 mm tolerance shows as
+  0.00197 in, not 0.002 in. A number may be
   typed with its unit in any field of that kind: `1ft` or `2cm` in a length,
   `40 in/min` in a feed, `45°` or `45 deg` in an angle, `40%` in a
   percentage; one of another kind is refused with why. A plain number's
@@ -56,8 +58,9 @@ the same notes at more length.
 - **Changing a job's unit keeps what its formulas come to.** Where a formula
   read a number without a unit in the old unit, the old unit is written into
   it (`stock_height - 6` becomes `stock_height - 6mm`), and every formula is
-  checked to come to the same; if any would not, the unit is not changed. No
-  program changes.
+  checked to come to the same; if any would not, the unit is not changed,
+  and what is said of those formulas stays until they are fixed or removed.
+  No program changes.
 - **The README's picture has a light version.** `docs/images/app-light.png`
   is the same picture of the app drawn on the Catppuccin Latte theme, for a
   light page. No program changes.

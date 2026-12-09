@@ -582,7 +582,8 @@ impl egui::Widget for Number<'_> {
 
         // Left: what was typed is taken, where it was changed.
         if !focused {
-            let leaving = pending::leaving(ui.ctx(), id);            pending::done(ui.ctx(), id);
+            let leaving = pending::leaving(ui.ctx(), id);
+            pending::done(ui.ctx(), id);
             edit = edit.filter(|e| e.value == value.to_bits());
             if let Some(mut e) = edit.take() {
                 let tried = e.refused.as_ref().is_some_and(|(t, _)| *t == e.text);

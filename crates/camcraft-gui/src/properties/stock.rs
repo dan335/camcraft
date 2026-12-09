@@ -39,13 +39,7 @@ pub(super) fn stock(
         return None;
     };
     let id = ui.id().with(("stock", name));
-    if header(
-        ui,
-        "Stock",
-        id,
-        name,
-        (doc, Selection::Stock(name.into())),
-    ) {
+    if header(ui, "Stock", id, name, (doc, Selection::Stock(name.into()))) {
         return None;
     }
     let model_names: Vec<String> = doc.job.models.iter().map(|x| x.name.clone()).collect();

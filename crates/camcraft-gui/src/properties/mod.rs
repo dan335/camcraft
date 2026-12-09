@@ -37,7 +37,7 @@ pub use variables::rename_next as rename_variable_next;
 use camcraft_core::job::LengthUnit;
 use eframe::egui;
 
-use crate::document::{Document, Level, Selection};
+use crate::document::{Document, Level, Selection, UnitRefused};
 use crate::help::topics::app;
 use crate::machines::Which;
 use crate::picking::slots::{PickList, Shown, Slot};
@@ -319,7 +319,10 @@ fn unit_row(ui: &mut egui::Ui, doc: &mut Document) {
             widgets::segmented(
                 ui,
                 &mut unit,
-                &[(LengthUnit::Mm, "millimetres"), (LengthUnit::Inch, "inches")],
+                &[
+                    (LengthUnit::Mm, "millimetres"),
+                    (LengthUnit::Inch, "inches"),
+                ],
             );
         });
         // What it is about, under its choices.
@@ -337,16 +340,33 @@ fn unit_row(ui: &mut egui::Ui, doc: &mut Document) {
                 d.insert_temp(refused_id, why);
             }
             None => {
-                d.remove_temp::<String>(refused_id);
+                d.remove_temp::<Vec<UnitRefused>>(refused_id);
             }
         });
     }
-    if let Some(why) = ui.data(|d| d.get_temp::<String>(refused_id)) {
+    // Said while the job still has a formula it names as it was: fixed or
+    // removed, it goes.
+    let refused: Vec<UnitRefused> = ui
+        .data(|d| d.get_temp::<Vec<UnitRefused>>(refused_id))
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|r| doc.still_has(r))
+        .collect();
+    if refused.is_empty() {
+        ui.data_mut(|d| d.remove_temp::<Vec<UnitRefused>>(refused_id));
+    } else {
+        let why = refused
+            .iter()
+            .map(|r| r.line.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
         ui.add_space(theme::SPACE_2);
         widgets::diagnostic(
             ui,
             widgets::Level::Err,
-            &format!("The unit was not changed: these formulas would not come to what they do.\n{why}"),
+            &format!(
+                "The unit was not changed: these formulas would not come to what they do.\n{why}"
+            ),
             |_| {},
         );
     }

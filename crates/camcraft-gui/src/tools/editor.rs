@@ -6,8 +6,8 @@
 //! short form rather than one long scroll. A tab with a field in error carries a
 //! red dot, so a problem out of sight is still seen.
 
-use camcraft_core::job::quantity::Quantity;
 use camcraft_core::cutter::cutting;
+use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::{
     Coating, Coolant, DRILL_POINT, Grade, Holder, HolderSegment, Leave, Machine, Material,
     MaterialKind, Preset, SpindleDirection, StockToLeave, THREAD_PROFILE, ToolFieldError, ToolKind,
