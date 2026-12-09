@@ -20,6 +20,7 @@ mod fixtures;
 mod follow;
 mod history;
 mod outputs;
+mod parts;
 mod run;
 mod setup_state;
 #[cfg(test)]
@@ -110,7 +111,7 @@ pub use setup_state::{
     Transport, ViewMode,
 };
 #[cfg(test)]
-pub(crate) use tests::with_plate;
+pub(crate) use tests::{with_pins, with_plate};
 pub use variables::{Asking, UnitRefused, variable_text};
 
 /// A number never handed out before, for telling uploads apart.
@@ -146,6 +147,8 @@ pub struct ModelKey {
     pub box_size: Option<[u64; 3]>,
     /// What an STL's numbers mean.
     pub units: Option<LengthUnit>,
+    /// Which body of its file it is, where it is one.
+    pub body: Option<u32>,
     /// The machining tolerance it was tessellated for, as bits.
     pub tolerance: u64,
     /// Its position, rotation and scale, as bits.
@@ -171,6 +174,7 @@ impl ModelKey {
             },
             box_size: def.box_size.map(|s| s.map(f64::to_bits)),
             units: def.units,
+            body: def.body,
             tolerance: tolerance.to_bits(),
             transform,
         }
@@ -182,6 +186,7 @@ impl ModelKey {
         self.path == other.path
             && self.box_size == other.box_size
             && self.units == other.units
+            && self.body == other.body
             && self.tolerance == other.tolerance
     }
 }

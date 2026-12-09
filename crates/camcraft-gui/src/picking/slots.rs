@@ -91,6 +91,14 @@ pub enum Slot {
         /// How many groups the operation had.
         groups: usize,
     },
+    /// The face of model `model` to turn up, or down where `down`: one click
+    /// on a face of it sets its rotation ([`Document::turn_face_up`]).
+    FaceUp {
+        /// The model, by name.
+        model: String,
+        /// Whether the face goes down rather than up.
+        down: bool,
+    },
 }
 
 impl Slot {
@@ -101,14 +109,17 @@ impl Slot {
             Slot::Models { .. } => Accept::Models,
             Slot::Stocks { .. } => Accept::Stocks,
             Slot::PlaceFixture { .. } => Accept::Place,
-            Slot::Faces { .. } | Slot::GroupFaces { .. } => Accept::Faces,
+            Slot::Faces { .. } | Slot::GroupFaces { .. } | Slot::FaceUp { .. } => Accept::Faces,
             Slot::Edges { .. } | Slot::Curves { .. } | Slot::Chains { .. } => Accept::Edges,
         }
     }
 
     /// Whether one pick fills it, so it is done after the first click.
     pub fn single(&self) -> bool {
-        matches!(self, Slot::WorkZero { .. } | Slot::PlaceFixture { .. })
+        matches!(
+            self,
+            Slot::WorkZero { .. } | Slot::PlaceFixture { .. } | Slot::FaceUp { .. }
+        )
     }
 
     /// What the view says while it is armed.
@@ -138,6 +149,12 @@ impl Slot {
             }
             Slot::GroupFaces { .. } => {
                 "Click faces to add them to the group, moving them out of any other, or take them out · Esc or Done to finish"
+            }
+            Slot::FaceUp { down: false, .. } => {
+                "Click a flat face of the model to turn it up · Esc to stop"
+            }
+            Slot::FaceUp { down: true, .. } => {
+                "Click a flat face of the model to turn it down · Esc to stop"
             }
         }
     }
@@ -175,6 +192,9 @@ impl Slot {
                         && o.surfaces.groups.len() == *groups
                         && group < groups
                 }) && doc.selection == Selection::Operation(setup.clone(), *op)
+            }
+            Slot::FaceUp { model, .. } => {
+                doc.job.model(model).is_some() && doc.selection == Selection::Model(model.clone())
             }
         }
     }
@@ -301,6 +321,24 @@ pub fn apply(
                     current(r, Kind::Edge)
                 })
             })
+        }
+        (
+            Slot::FaceUp { model, down },
+            Target::Face {
+                model: on,
+                face,
+                at,
+            },
+        ) => {
+            if on == model {
+                doc.turn_face_up(model, *face, *at, *down)
+            } else {
+                doc.note(
+                    crate::document::Level::Info,
+                    format!("That face is of '{on}': click a face of '{model}' to turn it."),
+                );
+                false
+            }
         }
         _ => false,
     }

@@ -239,6 +239,43 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   of a file, and the same transform. It is saved in the job (`box`), and is
   picked from and cut as a model from a file is: a board to flatten is a box
   the board's size, in a stock a little thicker.
+
+  A STEP file of more than one body, the parts of a thing drawn together,
+  asks as it is added how to add it: a window names the file and how many
+  parts it holds, lists each with the name it would be given and its size,
+  and offers *A model for each part*, *One model* or *Cancel* (Esc and a
+  click outside it cancel too, adding nothing). Each part is named by its
+  body's name in the file where it has one that no model has, or else by
+  the file's name and its number (*stool 2*), and is that body alone
+  (`body` in the job file), where the file puts it. A file of one body asks
+  nothing. Several files chosen at once ask one question each, in turn, each
+  about its own parts: a cabinet and its drawer may want different answers.
+  A part's panel says which it is (*Part: body 3 of 6, 'Leg'*), and the
+  tree says so under the pointer. A whole-file model whose file holds
+  several parts has **Split into its *n* parts** in its panel: a model for
+  each, in its place in every setup and stock that names it (a sheet gives
+  each the copies and grain the whole had), as one edit. A face picked on
+  it goes to the part that holds that face, the same face of it; a pick
+  that cannot go exactly to one part refuses the split, with why in the
+  log, and nothing changes: an edge pick (an edge may lie on two parts), a
+  work zero picked on the model, the model used as a fixture, and a face
+  that no part holds.
+
+  **Face up…** and **Face down…**, in a model's panel, wait for a click on a
+  flat face of that model in the view, and turn the model so that face
+  points up, or down onto the table: its rotation set to whole angles where
+  the face is square to the file's axes, with no turn about Z beyond what is
+  needed, a formula in it replaced as typing a number would. The model then
+  sits where it did: its middle keeps its X and Y and its lowest point its
+  height (a model on a sheet has no position, and the sheet lays it again).
+  The face's own plane says which way is out in a STEP file; in an STL, the
+  triangle clicked does. A curved face of a STEP file is refused in the log,
+  and the view keeps waiting for a flat one. It is one edit to undo; what
+  was typed into a field before the click is taken first, an edit of its
+  own. While
+  it waits its button is lit and the view says what it waits for; Esc, or
+  the button again, stops it. Both are buttons, so Tab reaches them and
+  Enter or Space presses them.
 - **Stock**: laid out as the tool library lays out a tool. Its shape is around
   models, a fixed box or an arranged sheet. For a box, at the top is a
   drawing of the block (amber) around the models, from the top and the front,

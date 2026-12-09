@@ -264,6 +264,7 @@ fn add_offers_only_models_no_other_sheet_holds() {
         job.models.push(ModelDef {
             expressions: Default::default(),
             box_size: None,
+            body: None,
             name: name.into(),
             path: format!("{name}.stl"),
             units: None,

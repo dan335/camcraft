@@ -156,8 +156,28 @@ impl Job {
                             why: "is a box, which is in millimetres and takes no units",
                         });
                     }
+                    if model.body.is_some() {
+                        return Err(JobError::ModelSource {
+                            model: model.name.clone(),
+                            why: "is a box, which has no bodies to choose one of: leave body out",
+                        });
+                    }
                 }
-                (None, false) => {}
+                (None, false) => match model.body {
+                    Some(b) if !limits::model::BODY.holds(f64::from(b)) => {
+                        return Err(JobError::ModelSource {
+                            model: model.name.clone(),
+                            why: "names body 0, and a file's bodies are counted from 1",
+                        });
+                    }
+                    Some(_) if model.is_stl() => {
+                        return Err(JobError::ModelSource {
+                            model: model.name.clone(),
+                            why: "is an STL file, which has no bodies to choose one of: leave body out",
+                        });
+                    }
+                    _ => {}
+                },
                 (Some(_), false) => {
                     return Err(JobError::ModelSource {
                         model: model.name.clone(),

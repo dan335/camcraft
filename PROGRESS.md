@@ -34,14 +34,14 @@ of work are [not planned](#not-planned).
 | [Drilling](#drilling)                         |    5 |       1 |
 | [Shared settings](#shared-settings)           |   12 |       3 |
 | [Linking and entries](#linking-and-entries)   |    4 |       1 |
-| [Models](#models)                             |    4 |       2 |
+| [Models](#models)                             |    5 |       2 |
 | [Setups and stock](#setups-and-stock)         |    6 |       3 |
 | [Tools](#tools)                               |    9 |       1 |
 | [Simulation and checks](#simulation-and-checks) |  7 |     1 |
 | [Posts and programs](#posts-and-programs)     |    7 |       2 |
 | [App](#app)                                   |    7 |       1 |
 | [Project](#project)                           |    4 |       1 |
-| **All**                                       |   66 |      41 |
+| **All**                                       |   67 |      41 |
 
 ## What is next
 
@@ -372,7 +372,8 @@ operations.
 | STEP                                  | done        | Pure Rust (ogeom 0.11.5, its last release under MIT or Apache-2.0), in the file's units, each import checked against the file ([0001](docs/decisions/0001-step-backend.md)). Each face keeps the surface the file puts it on and each edge the curves it runs along, beside the shapes fitted to the triangles, and read by nothing yet ([0044](docs/decisions/0044-exact-shapes-from-the-kernel.md), stage 1 of 3). |
 | STL                                   | done        | |
 | A box made in the job                 | done        | *Add box* in the app, `box = [x, y, z]` in the job file, with no file to read. |
-| Position, rotation and scale          | done        | |
+| Position, rotation and scale          | done        | Face up… and Face down… turn a model by a flat face clicked, where it stands ([0090](docs/decisions/0090-a-model-may-be-one-body-of-its-file.md)). |
+| A STEP file of several parts          | done        | A model may be one body of its file (`body = n`), its piece of the whole file face for face; the app asks, as such a file is added, for one model or one for each part, and splits a whole-file model into its parts, carrying its face picks ([0090](docs/decisions/0090-a-model-may-be-one-body-of-its-file.md)). |
 | Arcs from the model's round edges     | partial     | A STEP model's own circles and arcs, however few points they are drawn in, and an ellipse followed as itself within half the tolerance; an STL model's fitted to its points ([0044](docs/decisions/0044-exact-shapes-from-the-kernel.md)). |
 | Fine tolerances on large curved parts | partial     | Held to 0.01 mm since ogeom 0.11 ([ogeom-rs#216](https://github.com/gilbertorconde/ogeom-rs/issues/216)), and a round whose edge stands a file's slop off it since 0.11.2 ([ogeom-rs#261](https://github.com/gilbertorconde/ogeom-rs/issues/261)). |
 

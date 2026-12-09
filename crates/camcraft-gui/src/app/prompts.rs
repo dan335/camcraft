@@ -1,6 +1,7 @@
 //! The questions the app stops to ask: close or quit with unsaved changes, find
 //! models that are missing, post programs although something stands in the
-//! way, and save a job over a file the file dialog did not ask about. Each is
+//! way, save a job over a file the file dialog did not ask about, and add a
+//! STEP file of several parts as one model or a model for each (`parts`). Each is
 //! the design system's Dialog: a title, what it is about, and the answers on
 //! the right, the one that cannot be undone in red.
 
@@ -31,6 +32,9 @@ pub(super) enum Prompt {
     Post,
     /// Save a job over a file the file dialog did not ask about? See `replace`.
     Replace,
+    /// Add a STEP file of several parts as one model, or a model for each?
+    /// See `asked`.
+    Parts,
 }
 
 /// A dialog's button, at the size its footer has them.
@@ -48,6 +52,8 @@ impl App {
                 self.prompt = Some(Prompt::Post);
             } else if self.replace.is_some() {
                 self.prompt = Some(Prompt::Replace);
+            } else if !self.asked.is_empty() {
+                self.prompt = Some(Prompt::Parts);
             }
         }
         let Some(prompt) = self.prompt.clone() else {
@@ -63,6 +69,7 @@ impl App {
                 Prompt::Missing(id) => self.missing_prompt(ui, *id, &mut then, &mut done),
                 Prompt::Post => self.post_prompt(ui, ctx, &mut then, &mut done),
                 Prompt::Replace => self.replace_prompt(ui, &mut then, &mut done),
+                Prompt::Parts => self.parts_prompt(ui, &mut then, &mut done),
             }
         });
         if let Some(f) = then {
@@ -80,6 +87,7 @@ impl App {
                     }
                 }
                 Prompt::Replace => self.replace = None,
+                Prompt::Parts => self.parts_cancelled(),
                 Prompt::Close(_) | Prompt::Quit | Prompt::Missing(_) => {}
             }
         }

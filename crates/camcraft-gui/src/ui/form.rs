@@ -492,13 +492,7 @@ impl<T: Serialize + DeserializeOwned> Form<T> {
             .as_ref()
             .map(|e| e.prefix.clone())
             .unwrap_or_default();
-        for (path, edit) in edits {
-            let path = format!("{prefix}{path}");
-            match edit {
-                ExpressionEdit::To(text) => kept.insert(path, text),
-                ExpressionEdit::Dropped => kept.remove(&path),
-            };
-        }
+        take_kept(kept, &prefix, edits);
         self.apply(value);
     }
 
@@ -576,6 +570,24 @@ impl<T: Serialize + DeserializeOwned> Form<T> {
         e.edits.clear();
         e.given.clear();
         edits
+    }
+}
+
+/// Put `edits`, what fields did to formulas, into the formulas `kept`, each
+/// kept by `prefix` and its setting's place in the thing they are of: a
+/// form's, or what writes settings as typing numbers into them would, as a
+/// face of a model turned up does.
+pub fn take_kept(
+    kept: &mut BTreeMap<String, String>,
+    prefix: &str,
+    edits: impl IntoIterator<Item = (String, ExpressionEdit)>,
+) {
+    for (path, edit) in edits {
+        let path = format!("{prefix}{path}");
+        match edit {
+            ExpressionEdit::To(text) => kept.insert(path, text),
+            ExpressionEdit::Dropped => kept.remove(&path),
+        };
     }
 }
 

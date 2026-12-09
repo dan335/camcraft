@@ -99,7 +99,8 @@ pub fn ghosts(scene: &PickScene, slot: &Slot) -> Highlight {
         | Slot::Edges { .. }
         | Slot::Curves { .. }
         | Slot::Chains { .. }
-        | Slot::GroupFaces { .. } => {}
+        | Slot::GroupFaces { .. }
+        | Slot::FaceUp { .. } => {}
     }
     h
 }

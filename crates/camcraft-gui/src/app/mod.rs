@@ -16,6 +16,7 @@
 mod finishing;
 mod generating;
 mod menu;
+mod parts;
 mod post;
 mod prompts;
 mod side;
@@ -150,6 +151,9 @@ pub struct App {
     /// What waits on what is typed into a field being taken, done once the
     /// panels are drawn, in the same frame ([`finishing`]).
     after: Vec<finishing::After>,
+    /// STEP files of several bodies chosen to add, each waiting on its
+    /// question, in turn ([`Prompt::Parts`]).
+    asked: std::collections::VecDeque<parts::Asked>,
 }
 
 impl App {
@@ -196,6 +200,7 @@ impl App {
             replace: None,
             post_anyway: false,
             after: Vec::new(),
+            asked: std::collections::VecDeque::new(),
         }
     }
 
@@ -509,6 +514,21 @@ impl App {
                 }
                 Err(e) => self.log.push((Level::Error, explain(&e))),
             },
+            (Task::Bodies { path, setup }, Reply::Bodies(listed)) => {
+                // One body, or a file that could not be listed, is added
+                // whole: loading it says what is wrong with it, as ever.
+                let asked = parts::Asked {
+                    doc: id,
+                    path,
+                    setup,
+                    bodies: listed.unwrap_or_default(),
+                };
+                if asked.bodies.len() > 1 {
+                    self.asked.push_back(asked);
+                } else {
+                    self.add_asked(&asked, parts::Choice::Whole);
+                }
+            }
             (Task::Load { name, key }, Reply::Loaded(result)) => {
                 if let Some(doc) = self.find(id) {
                     doc.loaded(&name, &key, result);
@@ -1098,15 +1118,7 @@ impl App {
                     }
                 }
             }
-            FileRequest::AddModels(id, setup) => {
-                if let Some(doc) = self.find(id) {
-                    let names = doc.add_models(&paths);
-                    if let Some(setup) = setup {
-                        doc.include_models(&setup, &names);
-                    }
-                    doc.note(Level::Info, format!("added {}", names.join(", ")));
-                }
-            }
+            FileRequest::AddModels(id, setup) => self.add_model_files(ctx, id, paths, setup),
             FileRequest::Locate(id, name) => {
                 if let (Some(doc), Some(path)) = (self.find(id), paths.first()) {
                     doc.locate_model(&name, path);

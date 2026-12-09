@@ -221,6 +221,7 @@ fn laid_out(body: &Body) -> Prepared {
     j.models.push(ModelDef {
         expressions: Default::default(),
         box_size: None,
+        body: None,
         name: "p".into(),
         path: "p.stl".into(),
         units: None,
@@ -490,6 +491,7 @@ fn laid_out_standing(body: &Body, stands: &[Stand]) -> Prepared {
     j.models.push(ModelDef {
         expressions: Default::default(),
         box_size: None,
+        body: None,
         name: "p".into(),
         path: "p.stl".into(),
         units: None,

@@ -195,6 +195,7 @@ fn several_placed_models_are_cut_where_they_are() {
         .iter()
         .map(|&(name, position, rotation, scale)| ModelDef {
             box_size: None,
+            body: None,
             name: name.into(),
             transform: Transform {
                 position,

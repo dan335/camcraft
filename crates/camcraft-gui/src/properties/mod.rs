@@ -18,6 +18,7 @@
 
 mod fixtures;
 mod material;
+mod model_actions;
 mod operation;
 mod output;
 mod parts;
@@ -29,6 +30,7 @@ mod work_zero;
 
 pub use operation::{HeightPlanes, OperationTab, show_tab_of};
 pub use output::output_dot;
+pub(crate) use parts::size_text;
 /// Where a sheet's chosen part is kept: the snapshots choose one.
 #[cfg(all(test, feature = "ui-snapshots"))]
 pub(crate) use sheet::chosen_id;
@@ -143,7 +145,7 @@ pub fn show(
                 .then_some((Icon::Upload, "No models yet", "Add models…")),
             || actions.push(PropAction::AddModels(None)),
         ),
-        Selection::Model(name) => parts::model(ui, doc, m, &name, &mut actions),
+        Selection::Model(name) => parts::model(ui, doc, m, &name, picks, &mut actions),
         Selection::Stocks => {
             let mut add = false;
             group(

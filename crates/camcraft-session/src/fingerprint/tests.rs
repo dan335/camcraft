@@ -324,6 +324,25 @@ fn a_model_file_changed_changes_the_fingerprint() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Which body of its file a model is decides what is cut, so another body
+/// changes the fingerprint, of the same file; the whole file, which names
+/// none, is what it was before bodies could be named.
+#[test]
+fn the_body_a_model_is_changes_the_fingerprint() {
+    let dir = scratch("body");
+    let job = job_in(&dir);
+    let first = of(&job, &dir);
+    let body = |b: Option<u32>| {
+        let mut j = job.clone();
+        j.models[0].body = b;
+        of(&j, &dir)
+    };
+    assert_eq!(body(None), first);
+    assert_ne!(body(Some(1)), first);
+    assert_ne!(body(Some(1)), body(Some(2)));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A setup that starts from what another left is fingerprinted with that
 /// setup, which made the material it is planned against: a change to the
 /// top changes the bottom's fingerprint. From fresh blocks, the top is

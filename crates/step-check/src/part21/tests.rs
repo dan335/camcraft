@@ -422,3 +422,28 @@ fn spacing_between_tokens_changes_nothing() {
         assert_eq!(format!("{spaced:?}"), format!("{tight:?}"));
     }
 }
+
+/// Each body's name, each kind in the order of the entities' numbers however
+/// the file lists them, with its escapes read; an unnamed one empty.
+#[test]
+fn bodies_are_named_in_the_order_of_their_numbers() {
+    let file = r"ISO-10303-21;
+HEADER;
+ENDSEC;
+DATA;
+#30=MANIFOLD_SOLID_BREP('Leg''s top',#1);
+#12=MANIFOLD_SOLID_BREP('Caf\X2\00E9\X0\ \X\E9 back\\slash',#1);
+#40=BREP_WITH_VOIDS('',#1,(#2));
+#7=SHELL_BASED_SURFACE_MODEL($,(#3));
+ENDSEC;
+END-ISO-10303-21;
+";
+    let names = body_names(file).unwrap();
+    assert_eq!(
+        names.solids,
+        ["Caf\u{e9} \u{e9} back\\slash", "Leg's top", ""]
+    );
+    assert_eq!(names.shells, [""]);
+    assert!(!names.products);
+    assert!(body_names(ASSEMBLY).unwrap().products);
+}

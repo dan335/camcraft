@@ -7,7 +7,7 @@ Chosen to span what the importer actually has to survive, not what's convenient.
 |---|---|---|---|---|---|
 | `hinge_jig.step` | inch | 39 | planar | 25.4×31.8×33.3 | smallest sane case |
 | `lego_4x2_01.step` | inch | 76 | plane, cone | 100.6×49.8×38.1 | cylinders and fillets |
-| `lego_3_pins.step` | inch | 234 | plane, cylinder, cone | 129.5×164.1×47.6 | a larger part of the same kinds of face; read by the importer's sweep of this folder and counted in decision 0044's table of shapes, used by no job |
+| `lego_3_pins.step` | inch | 234 | plane, cylinder, cone | 129.5×164.1×47.6 | a larger part of the same kinds of face; five bodies, `Body1` to `Body5`, the file's parts, read one at a time by the tests of a model that is one body of its file (decision 0090); read by the importer's sweep of this folder and counted in decision 0044's table of shapes, used by no job |
 | `door_handle_guide.step` | inch | 89 | plane, cone | 57.1×215.9×33.0 | a real router jig |
 | `rail_guide.step` | inch | 134 | plane, cone | 237.0×40.6×12.7 | many faces, all analytic |
 | `sled_base.step` | inch | 387 | plane, cone, **6 B-spline** | 237.0×227.0×76.2 | largest; mixed analytic + NURBS |

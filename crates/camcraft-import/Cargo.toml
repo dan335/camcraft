@@ -11,6 +11,7 @@ authors.workspace      = true
 [dependencies]
 camcraft-geom.workspace = true
 glam.workspace          = true
+ogeom-algo.workspace    = true
 ogeom-core.workspace    = true
 ogeom-geom.workspace    = true
 ogeom-io.workspace      = true

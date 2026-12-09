@@ -15,6 +15,7 @@ fn job(size: [f64; 3], corner: [f64; 3], parts: &[&str]) -> Job {
         j.models.push(ModelDef {
             expressions: Default::default(),
             box_size: None,
+            body: None,
             name: (*p).to_string(),
             path: format!("{p}.stl"),
             units: None,

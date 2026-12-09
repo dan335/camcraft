@@ -138,7 +138,7 @@ impl Document {
 
     /// How the job names `file`: relative to it when it has been saved, whole when
     /// it has not.
-    fn job_path_for(&self, file: &Path) -> String {
+    pub(super) fn job_path_for(&self, file: &Path) -> String {
         match &self.path {
             Some(_) => relative_path(&self.dir(), file),
             None => file.display().to_string(),
@@ -157,6 +157,7 @@ impl Document {
             self.job.models.push(ModelDef {
                 expressions: Default::default(),
                 box_size: None,
+                body: None,
                 name: name.clone(),
                 path: self.job_path_for(file),
                 // An STL says nothing of its units; millimetres is a start the
@@ -188,6 +189,7 @@ impl Document {
             name: name.clone(),
             path: String::new(),
             box_size: Some(SIZE),
+            body: None,
             units: None,
             transform: Default::default(),
         });

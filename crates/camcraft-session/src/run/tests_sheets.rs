@@ -27,6 +27,7 @@ fn on_a_sheet(size: [f64; 3]) -> Job {
         .into_iter()
         .map(|name| camcraft_core::job::ModelDef {
             box_size: None,
+            body: None,
             name: name.into(),
             ..hinge.clone()
         })

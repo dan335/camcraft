@@ -55,6 +55,7 @@ pub(crate) fn with_plate() -> (Document, String) {
     let def = ModelDef {
         expressions: Default::default(),
         box_size: None,
+        body: None,
         name: "p".into(),
         path: "p.stl".into(),
         units: Some(LengthUnit::Mm),
@@ -73,6 +74,7 @@ pub(crate) fn with_plate() -> (Document, String) {
         units: "mm".into(),
         notes: Vec::new(),
         warnings: Vec::new(),
+        bodies: Vec::new(),
     });
     let key = ModelKey::of(&doc.dir(), &def, doc.job.tolerance);
     doc.models
@@ -81,6 +83,37 @@ pub(crate) fn with_plate() -> (Document, String) {
     doc.job.setups[0].models = vec!["p".into()];
     let setup = doc.job.setups[0].name.clone();
     (doc, setup)
+}
+
+/// The public file of five pins, `Body1` to `Body5`.
+fn pins() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/step/lego_3_pins.step")
+}
+
+/// A job of model `name`, body `body` of the pins' file (the whole of it for
+/// `None`), loaded as the app would load it, its one setup machining it.
+pub(crate) fn with_pins(name: &str, body: Option<u32>) -> Document {
+    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    let tolerance = 0.1;
+    doc.job.tolerance = tolerance;
+    let def = ModelDef {
+        expressions: Default::default(),
+        box_size: None,
+        body,
+        name: name.into(),
+        path: pins().display().to_string(),
+        units: None,
+        transform: Default::default(),
+    };
+    let model =
+        camcraft_session::load_job_model(std::path::Path::new("/"), &def, tolerance).unwrap();
+    let bvh = Arc::new(MeshBvh::new(model.body.mesh()));
+    let key = ModelKey::of(&doc.dir(), &def, tolerance);
+    doc.models
+        .insert(name.into(), ModelSlot::Ready(key, Arc::new(model), bvh));
+    doc.job.models.push(def);
+    doc.job.setups[0].models = vec![name.into()];
+    doc
 }
 
 /// Moving the work zero moves everything drawn, by as much the other way:
@@ -196,6 +229,7 @@ fn a_model_added_from_the_stock_casts_the_shadow_again() {
     let def = ModelDef {
         expressions: Default::default(),
         box_size: None,
+        body: None,
         name: "q".into(),
         path: "q.stl".into(),
         units: Some(LengthUnit::Mm),
@@ -215,6 +249,7 @@ fn a_model_added_from_the_stock_casts_the_shadow_again() {
         units: "mm".into(),
         notes: Vec::new(),
         warnings: Vec::new(),
+        bodies: Vec::new(),
     });
     let key = ModelKey::of(&doc.dir(), &def, doc.job.tolerance);
     doc.models
@@ -509,6 +544,7 @@ fn a_file_named_another_way_is_the_same_key() {
         let def = ModelDef {
             expressions: Default::default(),
             box_size: None,
+            body: None,
             name: "part".into(),
             path,
             units: None,

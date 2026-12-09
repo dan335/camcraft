@@ -57,6 +57,13 @@ pub struct ModelDef {
     /// to be flattened or cut to size needs no drawing made elsewhere.
     #[serde(default, rename = "box", skip_serializing_if = "Option::is_none")]
     pub box_size: Option<[f64; 3]>,
+    /// Which body of its file it is, counted from one in the file's order of
+    /// bodies, where the file holds several parts and this model is one of
+    /// them; `None` for the whole file. Its points stay where the file puts
+    /// them, so the whole file and its parts agree in place. Only a STEP file
+    /// has bodies: an STL or a box takes none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<u32>,
     /// What an STL's numbers mean. Required for STL, which does not say; never
     /// guessed. STEP carries its own units.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -69,6 +76,15 @@ pub struct ModelDef {
     /// ([`Operation::expressions`](super::Operation::expressions)).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub expressions: BTreeMap<String, String>,
+}
+
+impl ModelDef {
+    /// Whether its file is an STL, by its name, as the reader is chosen.
+    pub fn is_stl(&self) -> bool {
+        std::path::Path::new(&self.path)
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("stl"))
+    }
 }
 
 /// Where a model sits in the job: its file's points scaled, then turned, then

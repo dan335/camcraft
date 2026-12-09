@@ -53,6 +53,9 @@ pub mod model {
     /// to a plane, and one below it mirrors the part, a left hand cut for a
     /// right.
     pub const SCALE: Range = from(1e-6, "finite and at least 0.000001");
+    /// Which body of its file it is, where it is one: a file's bodies are
+    /// counted from 1.
+    pub const BODY: Range = from(1.0, "at least 1: a file's bodies are counted from 1");
 }
 
 /// A stock's: one around its models, a box, or a sheet.

@@ -736,6 +736,7 @@ version = "0.20.0"
 dependencies = [
  "camcraft-geom",
  "glam 0.33.9",
+ "ogeom-algo",
  "ogeom-core",
  "ogeom-geom",
  "ogeom-io",

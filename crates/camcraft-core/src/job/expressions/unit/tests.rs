@@ -194,6 +194,7 @@ fn what_reads_no_unit_is_left_as_it_is() {
         name: "board".into(),
         path: String::new(),
         box_size: Some([10.0, 10.0, 10.0]),
+        body: None,
         units: None,
         transform: crate::job::Transform::default(),
         expressions: [(
@@ -605,6 +606,7 @@ fn every_job_comes_to_what_it_did() {
             name: "board".into(),
             path: String::new(),
             box_size: Some([10.0, 10.0, 10.0]),
+            body: None,
             units: None,
             transform: crate::job::Transform::default(),
             expressions: [(
