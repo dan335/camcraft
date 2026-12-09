@@ -153,8 +153,10 @@ fn ring_shapes(p: &Palette, rect: egui::Rect) -> [egui::Shape; 2] {
 /// `:focus-visible` does, on everything but a field being typed into.
 fn keyboard_moving(ctx: &egui::Context) -> bool {
     let id = egui::Id::new("focus ring: keyboard moving");
+    // What came in, before any of it was taken: a list or a row of choices
+    // takes its arrows.
     let moved = ctx.input(|i| {
-        i.events.iter().any(|e| {
+        i.raw.events.iter().any(|e| {
             matches!(
                 e,
                 egui::Event::Key {

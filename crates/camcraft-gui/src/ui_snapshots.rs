@@ -3881,6 +3881,154 @@ fn field_states() {
     crate::ui::theme::set_palette(&h.ctx, crate::ui::theme::Palette::CAMCRAFT);
 }
 
+/// The choices, in a column as wide as the properties panel starts: a select
+/// closed, and one dropped by the keyboard with the keyboard on a choice; a
+/// yes, no or neither and Settings' units, each a row of choices with the
+/// keyboard on it in turn; a box ticked and one not, the keyboard on one;
+/// and a value left out and one given. On the default palette and a light
+/// one.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn choices() {
+    use crate::help::topics::{app, library, stock};
+    use crate::ui::measure::Measure;
+    use crate::ui::{field, widgets};
+    use camcraft_core::job::quantity::Quantity;
+
+    struct Choices {
+        machine: u8,
+        kind: u8,
+        centre_cutting: Option<bool>,
+        measure: Measure,
+        coolant: bool,
+        probe: bool,
+        left_out: Option<f64>,
+        given: Option<f64>,
+        /// The select the keyboard starts from.
+        start: Option<egui::Id>,
+    }
+    let start = || Choices {
+        machine: 0,
+        kind: 2,
+        centre_cutting: Some(true),
+        measure: Measure::Metric,
+        coolant: true,
+        probe: false,
+        left_out: None,
+        given: Some(12.0),
+        start: None,
+    };
+    let fonts_loaded = |ui: &egui::Ui| {
+        ui.ctx()
+            .fonts(|f| f.definitions().font_data.contains_key("plex"))
+    };
+    let kinds = [
+        "Softwood",
+        "Hardwood",
+        "Plywood",
+        "MDF",
+        "Aluminium",
+        "Mild steel",
+    ];
+    let machines = ["A router with a long name for its column", "Small mill"];
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(380.0, 300.0))
+        .wgpu_setup(graphics())
+        .build_ui_state(
+            move |ui, c: &mut Choices| {
+                if !fonts_loaded(ui) {
+                    return;
+                }
+                // The panel's ground all the way down, under the list.
+                ui.set_min_size(ui.available_size());
+                ui.add_space(12.0);
+                let m = Measure::Metric;
+                widgets::form(ui, "choices", |ui| {
+                    widgets::row_as(ui, "Machine", &stock::KIND, |ui| {
+                        choice::select(ui, "machine", &mut c.machine, &[0, 1], |k| {
+                            machines[usize::from(*k)]
+                        });
+                    });
+                    widgets::row_as(ui, "Material", &stock::KIND, |ui| {
+                        let r = choice::select(ui, "kind", &mut c.kind, &[0, 1, 2, 3, 4, 5], |k| {
+                            kinds[usize::from(*k)]
+                        });
+                        c.start = Some(r.id);
+                    });
+                    widgets::row(ui, &library::CENTRE_CUTTING, |ui| {
+                        choice::segmented(
+                            ui,
+                            &mut c.centre_cutting,
+                            &[(None, "Not said"), (Some(true), "Yes"), (Some(false), "No")],
+                        );
+                    });
+                    widgets::row(ui, &app::UNITS, |ui| {
+                        let units = Measure::ALL.map(|m| (m, m.name()));
+                        choice::segmented(ui, &mut c.measure, &units);
+                    });
+                    widgets::row_as(ui, "Coolant", &stock::KIND, |ui| {
+                        choice::toggle(ui, &mut c.coolant, "flood the cut");
+                    });
+                    widgets::row_as(ui, "Probe", &stock::KIND, |ui| {
+                        choice::toggle(ui, &mut c.probe, "touch off each tool");
+                    });
+                    widgets::row_as(ui, "Left out", &stock::KIND, |ui| {
+                        choice::optional(ui, &mut c.left_out, 6.0, "as the tool's", |ui, v| {
+                            ui.add(m.field(v, Quantity::Length).at_least(0.0));
+                        });
+                    });
+                    widgets::row_as(ui, "Given", &stock::KIND, |ui| {
+                        choice::optional(ui, &mut c.given, 6.0, "as the tool's", |ui, v| {
+                            ui.add(m.field(v, Quantity::Length).at_least(0.0));
+                        });
+                    });
+                });
+                field::paint_focus_ring(ui.ctx());
+            },
+            start(),
+        );
+    crate::ui::theme::apply(&h.ctx);
+    h.run_steps(3);
+    let (_, colors) = crate::ui::themes::BUNDLED
+        .iter()
+        .find(|(n, _)| *n == "catppuccin-latte")
+        .unwrap();
+    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
+    // The keyboard on the material's select, then `tabs` Tabs on.
+    let keyboard_to = |h: &mut Harness<'_, Choices>, tabs: usize| {
+        let at = h.state().start.unwrap();
+        h.ctx.memory_mut(|m| m.request_focus(at));
+        h.run_steps(2);
+        for _ in 0..tabs {
+            h.key_press(egui::Key::Tab);
+            h.run_steps(2);
+        }
+        h.run_steps(2);
+    };
+    for (name, palette) in [
+        ("camcraft", crate::ui::theme::Palette::CAMCRAFT),
+        ("catppuccin_latte", light),
+    ] {
+        crate::ui::theme::set_palette(&h.ctx, palette);
+        *h.state_mut() = start();
+        h.run_steps(3);
+        // Dropped by the keyboard, the keyboard moved down one.
+        keyboard_to(&mut h, 0);
+        h.key_press(egui::Key::Space);
+        h.run_steps(3);
+        h.key_press(egui::Key::ArrowDown);
+        h.run_steps(3);
+        shoot(&mut h, &format!("choices_select_open_{name}"));
+        h.key_press(egui::Key::Escape);
+        h.run_steps(3);
+        // The yes, no or neither; the units; the box ticked.
+        for (tabs, what) in [(1, "yes_no"), (2, "units"), (3, "box")] {
+            keyboard_to(&mut h, tabs);
+            shoot(&mut h, &format!("choices_{what}_{name}"));
+        }
+    }
+}
+
 /// The Settings window on its own, close up: as it opens, every setting at its
 /// default; then with every one changed, so each row ends in its ↺.
 #[test]

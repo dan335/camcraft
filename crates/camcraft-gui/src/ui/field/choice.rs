@@ -96,19 +96,34 @@ impl Select {
         // and having nothing the keyboard can be put on.
         let keys_in =
             (!was_open || waiting) && button.is_some_and(|b| ctx.memory(|m| m.has_focus(b)));
+        // What it shows, its button around it, never wider than the room
+        // its column has: cut short there, and whole on hover.
+        let text = self.shown.text().to_string();
+        let font = egui::TextStyle::Button.resolve(ui.style());
+        let around = ui.spacing().icon_width
+            + ui.spacing().icon_spacing
+            + 2.0 * ui.spacing().button_padding.x;
+        let needed = widgets::text_width(ui, &text, &font) + around;
+        let room = ui.available_width();
+        let (width, truncate) = match self.width {
+            Some(w) if w > room => (Some(room), true),
+            None if needed > room => (Some(room), true),
+            w => (w, self.truncate),
+        };
+        let cut = truncate && width.is_some_and(|w| needed > w);
         #[allow(clippy::disallowed_methods)]
         let mut combo = egui::ComboBox::from_id_salt(self.id)
             .selected_text(self.shown)
             // Tall enough for every heading and choice a list has.
             .height(480.0);
-        if let Some(w) = self.width {
+        if let Some(w) = width {
             combo = combo.width(w);
         }
-        if self.truncate {
+        if truncate {
             combo = combo.truncate();
         }
         let shown = combo.show_ui(ui, |ui| {
-            if let Some(w) = self.width {
+            if let Some(w) = width {
                 ui.set_min_width(w);
             }
             let mut list = List {
@@ -131,6 +146,9 @@ impl Select {
         }
         ctx.data_mut(|d| d.insert_temp(state, (open, has_keys, waiting, Some(button))));
         typed::note_input(Input::Select, response.id);
+        if cut {
+            response = response.on_hover_text(text);
+        }
         if taken {
             response.mark_changed();
         }

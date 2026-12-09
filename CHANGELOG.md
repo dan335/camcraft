@@ -32,7 +32,10 @@ the same notes at more length.
   The units in Settings and a work zero's height (Top, Middle, Bottom) are
   rows of choices where they were round buttons, and a tool's centre
   cutting is *Not said*, *Yes* or *No* side by side, as a machine's
-  reversing spindle already was. No program changes.
+  reversing spindle already was. The keyboard's ring shows on a choice
+  reached with the arrows after a list was opened with the mouse, and a
+  list's choice too long for its column is cut short, the whole of it on
+  hover, where it ran off the panel. No program changes.
 - **A formula is typed into its field, and variables are easy to make.**
   Every number field keeps its formula in itself: at rest it shows what the
   formula comes to with an ƒ before it, and hovered, the formula and what

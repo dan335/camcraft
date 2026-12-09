@@ -9,7 +9,6 @@ use eframe::egui;
 
 use super::Which;
 use crate::ui::field::choice;
-use crate::ui::widgets;
 
 /// What was chosen for an NC program's machine: it has one, always
 /// ([decision 0081]).
@@ -34,7 +33,7 @@ pub fn machine_select(
     offered: &Libraries<'_>,
 ) -> Option<MachineChoice> {
     let mut chosen = None;
-    let r = choice::Select::new("machine", current)
+    choice::Select::new("machine", current)
         .width(220.0)
         // A long name is cut short, not let widen the panel: the whole of it
         // on hover.
@@ -69,11 +68,5 @@ pub fn machine_select(
                 }
             }
         });
-    // Cut short, its whole name on hover.
-    let font = egui::TextStyle::Button.resolve(ui.style());
-    let wide = widgets::text_width(ui, current, &font);
-    if wide > r.rect.width() - ui.spacing().icon_width - 2.0 * ui.spacing().button_padding.x {
-        r.on_hover_text(current);
-    }
     chosen
 }
