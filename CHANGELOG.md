@@ -6,6 +6,9 @@ the same notes at more length.
 
 ## Unreleased
 
+- **The README's picture has a light version.** `docs/images/app-light.png`
+  is the same picture of the app drawn on the Catppuccin Latte theme, for a
+  light page. No program changes.
 - **The README is rewritten.** It is shorter and says first what camcraft
   does and how to get it, with a new picture of the app playing a job back.
   It and the other documents say camcraft is in very early development, and

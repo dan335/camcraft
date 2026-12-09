@@ -2812,9 +2812,12 @@ tool = "rough-6-flat"
 /// are drawn, each of operations the owner has reviewed, so nothing in the
 /// tree is marked untested: the made-up dish half-way through its 3D spiral,
 /// smooth inside and still in terraces outside, and the clamped block
-/// part-way through its roughing and its finishing, its clamps beside it. The
-/// README shows `readme_block_finish.png`, copied from `target/ui-snapshots`
-/// by hand.
+/// part-way through its roughing and its finishing, its clamps beside it. Each
+/// is drawn on the design system's dark palette and again, `_light`, on
+/// Catppuccin Latte, for a light page. The README shows
+/// `readme_block_finish.png`, and `docs/images/app-light.png` is
+/// `readme_block_finish_light.png`, both copied from `target/ui-snapshots` by
+/// hand.
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn readme_picture() {
@@ -2868,6 +2871,12 @@ fn readme_picture() {
         &format!("margin = [10.0, 10.0, 2.0]\n{wood}"),
     );
     assert!(block.contains("hard-maple") && block.contains("strategy = \"contour\""));
+
+    let (_, colors) = crate::ui::themes::BUNDLED
+        .iter()
+        .find(|(n, _)| *n == "catppuccin-latte")
+        .unwrap();
+    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
 
     // Each job, and the pictures of it: the operation the playhead is in, how
     // far through it, and whether the toolpaths are drawn.
@@ -2923,6 +2932,12 @@ fn readme_picture() {
             }
             catch_up(&mut h, 120);
             shoot(&mut h, shot);
+            // The same again on the light palette, for a light page.
+            crate::ui::theme::set_palette(&ctx, light);
+            h.run_steps(3);
+            shoot(&mut h, &format!("{shot}_light"));
+            crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+            h.run_steps(3);
         }
     }
 }

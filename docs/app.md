@@ -1283,7 +1283,9 @@ setups in tabs, the setup panel, the tool manager, the machine library, an
 operation's surface groups, the lego brick and a full sheet playing, and what
 the tool does under the playhead with the path coloured by each measure
 (`cut_analysis`). `docs/images/app.png`, the README's picture, is its
-`readme_block_finish.png`, drawn sixteen by nine by `readme_picture`.
+`readme_block_finish.png`, drawn sixteen by nine by `readme_picture`, and
+`docs/images/app-light.png` is the same picture on the Catppuccin Latte
+theme, its `readme_block_finish_light.png`, for a light page.
 
 The harness draws on the computer's graphics card, as the app's window does,
 and in software only where it has none: the pictures are for looking at, not
