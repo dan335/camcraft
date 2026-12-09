@@ -614,6 +614,107 @@ fn a_click_that_moves_a_little_changes_nothing() {
     assert!(has_keyboard(&h, 0));
 }
 
+/// Press at `from`, move to `to` a few frames at a time, and let go there.
+fn sweep<S>(h: &mut Harness<'_, S>, from: egui::Pos2, to: egui::Pos2) {
+    let button = |h: &mut Harness<'_, S>, pos: egui::Pos2, pressed: bool| {
+        h.input_mut().events.push(egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run();
+    };
+    h.input_mut().events.push(egui::Event::PointerMoved(from));
+    h.run();
+    button(h, from, true);
+    for k in 1..=8_u8 {
+        let at = from + (to - from) * (f32::from(k) / 8.0);
+        h.input_mut().events.push(egui::Event::PointerMoved(at));
+        h.run();
+    }
+    button(h, to, false);
+}
+
+/// The text field drawn.
+fn text_field<'h, S>(h: &'h Harness<'_, S>) -> egui_kittest::Node<'h> {
+    h.get_by_role(egui::accesskit::Role::TextInput)
+}
+
+/// A press beside what a text field holds, drawn across it, selects what
+/// it was drawn across, though the press is what brought the keyboard: what
+/// is typed next takes its place.
+#[test]
+fn a_press_drawn_across_a_text_field_selects_what_it_crossed() {
+    let mut h = two_fields(String::from("abcdef"), |ui, v: &mut String| {
+        ui.add(text(v));
+    });
+    let rect = text_field(&h).rect();
+    sweep(
+        &mut h,
+        rect.right_center() - egui::vec2(3.0, 0.0),
+        rect.left_center() + egui::vec2(1.0, 0.0),
+    );
+    type_text(&mut h, "x");
+    press(&mut h, egui::Key::Enter, egui::Modifiers::NONE);
+    assert_eq!(h.state().0, "x");
+}
+
+/// Drawn to the right from among what it holds, only what was crossed is
+/// selected: what stood before the press is kept.
+#[test]
+fn a_press_drawn_rightwards_from_among_the_text_keeps_what_was_before_it() {
+    let mut h = two_fields(String::from("wwwwwwwwwwww"), |ui, v: &mut String| {
+        ui.add(text(v).width(400.0));
+    });
+    let rect = text_field(&h).rect();
+    // Twelve letters at this size are more than 60 points wide.
+    sweep(
+        &mut h,
+        rect.left_center() + egui::vec2(40.0, 0.0),
+        rect.right_center() - egui::vec2(3.0, 0.0),
+    );
+    type_text(&mut h, "x");
+    press(&mut h, egui::Key::Enter, egui::Modifiers::NONE);
+    let got = h.state().0.clone();
+    assert!(
+        got.starts_with('w') && got.ends_with('x') && got.len() < 12,
+        "{got}"
+    );
+}
+
+/// A click on a text field, which brings the keyboard, selects all of it.
+#[test]
+fn a_click_on_a_text_field_selects_all_of_it() {
+    let mut h = two_fields(String::from("abcdef"), |ui, v: &mut String| {
+        ui.add(text(v));
+    });
+    text_field(&h).click();
+    h.run();
+    type_text(&mut h, "x");
+    press(&mut h, egui::Key::Enter, egui::Modifiers::NONE);
+    assert_eq!(h.state().0, "x");
+}
+
+/// A number field being typed into selects what a press is drawn across.
+#[test]
+fn a_press_drawn_across_a_number_typed_into_selects_it() {
+    let mut h = two_fields(1234.5_f64, |ui, v: &mut f64| {
+        ui.add(number(v));
+    });
+    click(&mut h, 0);
+    press(&mut h, egui::Key::End, egui::Modifiers::NONE);
+    let rect = nth(&h, 0).rect();
+    sweep(
+        &mut h,
+        rect.right_center() - egui::vec2(3.0, 0.0),
+        rect.left_center() + egui::vec2(3.0, 0.0),
+    );
+    type_text(&mut h, "7");
+    press(&mut h, egui::Key::Enter, egui::Modifiers::NONE);
+    assert_eq!(h.state().0, 7.0);
+}
+
 /// The node that has the keyboard, by what it reads as.
 fn keyboard_on<S>(h: &Harness<'_, S>) -> String {
     h.query_all_by(|n| n.is_focused())

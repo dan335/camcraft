@@ -259,7 +259,13 @@ impl egui::Widget for Text<'_> {
             .filter(|e| e.from == self.value || (focused && e.typed()))
             .unwrap_or_else(|| Edit::of(&self.value));
 
-        let mut select_all = gained;
+        // All of it selected as the keyboard comes in by Tab. Brought by a
+        // press, the text edit has put the cursor where the press was, and
+        // what the press is then drawn across is selected from there: all
+        // of it is selected only once the press is let go as a click.
+        let by_press_id = id.with("keyboard by a press");
+        let mut by_press = ui.data(|d| d.get_temp::<bool>(by_press_id).unwrap_or(false));
+        let mut select_all = gained && !by_press;
         let mut leave = false;
         // Open wide while a formula is typed: one it held, or one begun.
         let names = self
@@ -405,6 +411,23 @@ impl egui::Widget for Text<'_> {
                     .event_filter(KEYS),
             )
         };
+        let (pressed, down) = ctx.input(|i| (i.pointer.any_pressed(), i.pointer.any_down()));
+        if pressed && !focused && r.is_pointer_button_down_on() {
+            by_press = true;
+        }
+        if by_press && r.clicked() && !leave {
+            select_all_of(&ctx, id, &e.text);
+        }
+        if by_press && !down {
+            by_press = false;
+        }
+        ui.data_mut(|d| {
+            if by_press {
+                d.insert_temp(by_press_id, true);
+            } else {
+                d.remove_temp::<bool>(by_press_id);
+            }
+        });
         // A filter shows less as it is typed.
         if filter && e.text != before {
             changed |= self.take(&e.text).unwrap_or(false);

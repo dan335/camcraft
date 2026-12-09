@@ -4,6 +4,17 @@ What changed in each release, newest first. Each release's page
 ([Releases](https://github.com/dan335/camcraft/releases)) has the downloads and
 the same notes at more length.
 
+## Unreleased
+
+### Fixed
+
+- **A press drawn across a text field that did not have the keyboard selected
+  the wrong part of it.** The field selected all of its text as the press
+  brought the keyboard, and the drag then ran from the start of the text, so
+  a press at the right drawn to the left selected nothing and left the cursor
+  at the left. What the press is drawn across is now selected, and a click
+  still selects all of it.
+
 ## 0.21.0 — 2026-12-09
 
 Every input of the app is one field with one set of rules. What is typed is
