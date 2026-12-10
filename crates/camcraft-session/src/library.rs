@@ -17,15 +17,16 @@
 //! before folders is a file of top-level tools, and reads as one.
 //!
 //! It lives in the user's app-data folder (`~/Library/Application Support/camcraft/
-//! tools.toml` on macOS), in a folder the person chooses instead
-//! ([`library_path_in`]), or wherever `CAMCRAFT_TOOL_LIBRARY` points.
+//! tools.toml` on macOS), in the shared folder the person chooses instead
+//! ([`crate::shared`]), or wherever `CAMCRAFT_TOOL_LIBRARY` points, which is
+//! over both.
 //!
-//! A folder chosen may be one several computers share. Each reads the whole
+//! The shared folder is one several computers share. Each reads the whole
 //! file and writes the whole file, so one that wrote over a file another had
 //! changed since would lose the other's changes: whoever keeps a library open
-//! keeps the text it last read or wrote ([`Library::read`],
-//! [`Library::save_text`]) and asks what is there now ([`Library::text_at`])
-//! before writing.
+//! keeps the text it last read or wrote and writes only over that
+//! ([`crate::shared::Kept`], with [`Library::from_text`] and
+//! [`Library::text`]).
 //!
 //! Beside the user's own tools the library shows the [`system`] library, a folder
 //! of common bits that is built in, cannot be changed, and is never saved.
@@ -388,7 +389,8 @@ pub struct Library {
     pub root: Folder,
 }
 
-/// Where the library lives.
+/// Where this computer keeps the library: in its app-data folder, or where
+/// `CAMCRAFT_TOOL_LIBRARY` says.
 pub fn library_path() -> Result<PathBuf, LibraryError> {
     if let Some(p) = std::env::var_os(LIBRARY_ENV) {
         return Ok(PathBuf::from(p));
@@ -396,16 +398,6 @@ pub fn library_path() -> Result<PathBuf, LibraryError> {
     directories::ProjectDirs::from("", "", "camcraft")
         .map(|d| d.data_dir().join("tools.toml"))
         .ok_or(LibraryError::NoHome)
-}
-
-/// Where the library lives for a person who keeps it in `folder`: there, as
-/// `tools.toml`; with no folder chosen, where [`library_path`] says.
-/// `CAMCRAFT_TOOL_LIBRARY` is over both.
-pub fn library_path_in(folder: Option<&Path>) -> Result<PathBuf, LibraryError> {
-    match folder {
-        Some(folder) if std::env::var_os(LIBRARY_ENV).is_none() => Ok(folder.join("tools.toml")),
-        _ => library_path(),
-    }
 }
 
 impl Library {
@@ -420,15 +412,19 @@ impl Library {
         let Some(text) = Self::text_at(path)? else {
             return Ok((Self::default(), None));
         };
-        let library = toml::from_str(&text).map_err(|source| LibraryError::Parse {
-            path: path.display().to_string(),
-            source,
-        })?;
+        let library = Self::from_text(&text, path)?;
         Ok((library, Some(text)))
     }
 
-    /// What the file at `path` holds now, or nothing where there is none: to
-    /// tell whether it has been written since it was read here.
+    /// The library `text` read from the file at `path`.
+    pub fn from_text(text: &str, path: &Path) -> Result<Self, LibraryError> {
+        toml::from_str(text).map_err(|source| LibraryError::Parse {
+            path: path.display().to_string(),
+            source,
+        })
+    }
+
+    /// What the file at `path` holds now, or nothing where there is none.
     pub fn text_at(path: &Path) -> Result<Option<String>, LibraryError> {
         match std::fs::read_to_string(path) {
             Ok(text) => Ok(Some(text)),
@@ -450,27 +446,7 @@ impl Library {
     /// [`Self::save`], handing back the text written: what the file holds
     /// until someone writes it again.
     pub fn save_text(&self, path: &Path) -> Result<String, LibraryError> {
-        let mut own = self.clone();
-        own.root.folders.remove(system::SYSTEM);
-        own.write(path)
-    }
-
-    fn write(&self, path: &Path) -> Result<String, LibraryError> {
-        for (folder, name, tool) in self.root.walk() {
-            if let Some(source) = tool.check().into_iter().next() {
-                let mut at = folder;
-                at.push(name.to_string());
-                return Err(LibraryError::BadTool {
-                    name: at.join("/"),
-                    source,
-                });
-            }
-        }
-        let body = toml::to_string(self)?;
-        let text = format!(
-            "# camcraft tool library. Written by the tool manager. A tool here is the\n\
-             # same [tools.<name>] a job keeps; folders are [folders.<name>].\n\n{body}"
-        );
+        let text = self.text()?;
         let io = |source| LibraryError::Io {
             path: path.display().to_string(),
             source,
@@ -480,6 +456,29 @@ impl Library {
         }
         write_atomically(path, &text).map_err(io)?;
         Ok(text)
+    }
+
+    /// What [`Self::save`] writes, for whoever writes it by the shared
+    /// folder's rule ([`crate::shared::Kept`]): the System library left out,
+    /// and refused for a tool that does not check clean.
+    pub fn text(&self) -> Result<String, LibraryError> {
+        let mut own = self.clone();
+        own.root.folders.remove(system::SYSTEM);
+        for (folder, name, tool) in own.root.walk() {
+            if let Some(source) = tool.check().into_iter().next() {
+                let mut at = folder;
+                at.push(name.to_string());
+                return Err(LibraryError::BadTool {
+                    name: at.join("/"),
+                    source,
+                });
+            }
+        }
+        let body = toml::to_string(&own)?;
+        Ok(format!(
+            "# camcraft tool library. Written by the tool manager. A tool here is the\n\
+             # same [tools.<name>] a job keeps; folders are [folders.<name>].\n\n{body}"
+        ))
     }
 }
 

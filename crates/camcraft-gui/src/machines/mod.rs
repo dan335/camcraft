@@ -12,8 +12,10 @@
 //! its spindle's nose with a drawing of it holding a bit, what its spindle
 //! does, and how it moves. The
 //! library saves itself whenever an edit is finished and every machine checks
-//! clean, to the user's app-data folder beside the tool library
-//! (`camcraft_session::library::machines`). What an edit does to the library,
+//! clean, beside the tool library, in the user's app-data folder or the shared
+//! folder (`camcraft_session::library::machines`), never over a file changed
+//! since it was read here, as the tool library is not
+//! ([`camcraft_session::shared::Kept`]). What an edit does to the library,
 //! apart from how it is drawn, is in [`library`].
 //!
 //! [decision 0055]: ../../../../docs/decisions/0055-a-library-of-machines.md
@@ -30,9 +32,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use camcraft_core::job::Machine;
-use camcraft_session::library::machines::{
-    MachineLibrary, clear_repeated_ids, machine_library_path,
-};
+use camcraft_session::library::machines::{MachineLibrary, MachineLibraryError, clear_repeated_ids};
+use camcraft_session::shared::Kept;
 use eframe::egui;
 
 use crate::help::Help;
@@ -107,7 +108,12 @@ pub struct MachineManager {
     pub open: bool,
     /// How lengths and speeds are shown; the machines stay in millimetres.
     pub measure: Measure,
-    library_path: Option<PathBuf>,
+    /// The library's file, as last read or written here: another
+    /// computer's write shows as a change, and is never written over. None
+    /// where there is nowhere to keep it.
+    file: Option<Kept>,
+    /// Whether the window was showing last frame, to tell its opening.
+    was_open: bool,
     library: Edited<BTreeMap<String, Machine>>,
     library_error: Option<String>,
     /// Why the library's last edits could not be saved: tried again once
@@ -128,14 +134,16 @@ pub struct MachineManager {
 }
 
 impl MachineManager {
-    /// A manager for the user's own library.
-    pub fn new() -> Self {
-        match machine_library_path() {
-            Ok(path) => Self::with_library(path),
-            Err(e) => {
+    /// A manager for the person's library, kept at `path`: in the shared
+    /// folder, or on this computer ([`camcraft_session::shared::Places`]).
+    /// None, there is nowhere to keep it, and it says so.
+    pub fn at(path: Option<PathBuf>) -> Self {
+        match path {
+            Some(path) => Self::with_library(path),
+            None => {
                 let mut m = Self::with_library(PathBuf::new());
-                m.library_path = None;
-                m.library_error = Some(e.to_string());
+                m.file = None;
+                m.library_error = Some(MachineLibraryError::NoHome.to_string());
                 m
             }
         }
@@ -143,31 +151,25 @@ impl MachineManager {
 
     /// A manager for the library at `path`.
     pub fn with_library(path: PathBuf) -> Self {
-        let (mut library, library_error) = match MachineLibrary::load(&path) {
-            Ok(lib) => (lib, None),
-            Err(e) => (MachineLibrary::default(), Some(e.to_string())),
+        let (mut library, file, library_error) = match library::read(path.clone()) {
+            Ok((lib, file)) => (lib, file, None),
+            Err(e) => (MachineLibrary::default(), Kept::at(path), Some(e)),
         };
         // Two machines of a file edited by hand with one id: the later read
         // as having none, never guessed at, and said.
         let repeated = clear_repeated_ids(&mut library.machines);
-        let message = (!repeated.is_empty()).then(|| Said {
-            level: Level::Warn,
-            text: format!(
-                "given an id another machine has, so read as having none: {}",
-                repeated.join(", ")
-            ),
-        });
         Self {
             open: false,
             measure: Measure::default(),
-            library_path: Some(path),
+            file: Some(file),
+            was_open: false,
             library: Edited::new(library.machines),
             library_error,
             library_unsaved: None,
             system: camcraft_session::builtin_machines(),
             selected: None,
             focus_name: false,
-            message,
+            message: library::repeated_said(&repeated),
             closing: false,
             profile_requested: None,
         }
@@ -290,6 +292,11 @@ impl MachineManager {
     }
 
     fn show_window(&mut self, ctx: &egui::Context) {
+        // Opened: another computer may have changed the library since.
+        if self.open && !self.was_open {
+            self.refresh();
+        }
+        self.was_open = self.open;
         if !self.open {
             return;
         }
@@ -439,7 +446,16 @@ impl MachineManager {
                 Level::Err.color()
             };
             ui.add(egui::Label::new(egui::RichText::new(text).color(color)).truncate());
-            if let Some(p) = &self.library_path {
+            // Not read or not saved: read it again, as once a shared folder is
+            // back, or to take what another computer wrote.
+            if level == Level::Err
+                && widgets::button(ui, Variant::Secondary, Size::Sm, None, "Read again")
+                    .on_hover_text("Reads the library from its file. Changes not saved are lost.")
+                    .clicked()
+            {
+                self.reload();
+            }
+            if let Some(p) = self.file.as_ref().map(Kept::path) {
                 ui.label(
                     widgets::mono(short_path(p), theme::TEXT_XS)
                         .color(theme::egui_color(theme::text_4())),

@@ -56,6 +56,7 @@ mod saved_picks;
 mod say;
 pub mod scorecard;
 pub mod sense;
+pub mod shared;
 mod spindle;
 pub mod stage;
 pub mod store;

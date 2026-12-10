@@ -18,6 +18,7 @@ mod machines;
 mod playback;
 mod properties;
 mod settings;
+mod shared;
 mod tools;
 
 // A job as the app holds it, its edits to undo, and the work done off the UI

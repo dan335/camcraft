@@ -1,11 +1,15 @@
 //! The person's settings: how the app shows things, remembered between runs.
 //!
 //! They live in eframe's storage with the rest of what the app remembers, not in
-//! any job, so opening someone else's job never changes them.
+//! any job, so opening someone else's job never changes them. Those that are
+//! the same on every computer, the [`Preferences`], are kept in the shared
+//! folder too where one is chosen ([`crate::shared`], decision 0092): where
+//! it is, and how the window is laid out, stay each computer's own.
 
 use std::path::PathBuf;
 
-use camcraft_session::library::{LIBRARY_ENV, library_path_in};
+use camcraft_session::library::LIBRARY_ENV;
+use camcraft_session::library::machines::MACHINE_LIBRARY_ENV;
 use eframe::egui;
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +20,7 @@ use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::themes::{self, Choice};
 use crate::ui::widgets;
+use crate::shared::Shared;
 
 /// What is remembered.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -34,14 +39,71 @@ pub struct Settings {
     /// The window's colours: the desktop's, the design system's, or a
     /// palette file's.
     pub theme: Choice,
-    /// The folder the tool library is kept in, as `tools.toml`, where one is
-    /// chosen: one several computers share, say. Not chosen, it is in the
-    /// person's app-data folder.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tool_library: Option<PathBuf>,
+    /// The shared folder, where one is chosen: the tool and machine
+    /// libraries, the themes and the [`Preferences`], the same on every
+    /// computer that uses it ([`crate::shared`]). Not chosen, each is kept on
+    /// this computer. Read from where an older camcraft kept the folder it
+    /// kept the tool library in, which becomes the shared folder.
+    #[serde(alias = "tool_library", skip_serializing_if = "Option::is_none")]
+    pub shared_folder: Option<PathBuf>,
     /// The person asked to choose that folder; the app opens the dialog.
     #[serde(skip)]
-    pub choose_tool_library: bool,
+    pub choose_shared_folder: bool,
+}
+
+/// The settings that are the same on every computer that uses the shared
+/// folder, kept there as `settings.toml`: all but the folder itself.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Preferences {
+    /// [`Settings::measure`].
+    pub measure: Measure,
+    /// [`Settings::decimals`].
+    pub decimals: Decimals,
+    /// [`Settings::drag`].
+    pub drag: bool,
+    /// [`Settings::generate`].
+    pub generate: bool,
+    /// [`Settings::theme`].
+    pub theme: Choice,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Settings::default().preferences()
+    }
+}
+
+impl Preferences {
+    /// What `settings.toml` holds for them.
+    pub fn text(&self) -> String {
+        let body = toml::to_string(self).unwrap_or_default();
+        format!(
+            "# camcraft settings, the same on every computer that uses this folder.\n\
+             # Written by the app. Where the folder is, and the window's size and\n\
+             # layout, are each computer's own.\n\n{body}"
+        )
+    }
+
+    /// Those `text` holds, or why it holds none.
+    pub fn read(text: &str) -> Result<Self, toml::de::Error> {
+        toml::from_str(text)
+    }
+
+    /// `theirs`, as another computer left them, with each that was changed
+    /// here from `base` to `ours` since they were last read here.
+    pub fn merge(base: &Self, ours: &Self, theirs: &Self) -> Self {
+        fn pick<T: PartialEq + Clone>(base: &T, ours: &T, theirs: &T) -> T {
+            if ours == base { theirs } else { ours }.clone()
+        }
+        Self {
+            measure: pick(&base.measure, &ours.measure, &theirs.measure),
+            decimals: pick(&base.decimals, &ours.decimals, &theirs.decimals),
+            drag: pick(&base.drag, &ours.drag, &theirs.drag),
+            generate: pick(&base.generate, &ours.generate, &theirs.generate),
+            theme: pick(&base.theme, &ours.theme, &theirs.theme),
+        }
+    }
 }
 
 /// The most places a length shows in millimetres and in inches: one
@@ -73,13 +135,40 @@ impl Default for Settings {
             drag: true,
             generate: true,
             theme: Choice::default(),
-            tool_library: None,
-            choose_tool_library: false,
+            shared_folder: None,
+            choose_shared_folder: false,
         }
     }
 }
 
 impl Settings {
+    /// Those that are the same on every computer.
+    pub fn preferences(&self) -> Preferences {
+        Preferences {
+            measure: self.measure,
+            decimals: self.decimals,
+            drag: self.drag,
+            generate: self.generate,
+            theme: self.theme.clone(),
+        }
+    }
+
+    /// Take `preferences`, as another computer or the shared folder has them.
+    pub fn take(&mut self, preferences: Preferences) {
+        let Preferences {
+            measure,
+            decimals,
+            drag,
+            generate,
+            theme,
+        } = preferences;
+        self.measure = measure;
+        self.decimals = decimals;
+        self.drag = drag;
+        self.generate = generate;
+        self.theme = theme;
+    }
+
     /// How number fields show and change numbers, as these say.
     pub fn input(&self) -> field::show::Input {
         field::show::Input {
@@ -93,7 +182,7 @@ impl Settings {
     /// shown, then the rest. Each setting has nothing to do with the next,
     /// so they stand a group's gap apart; and each field is one line, as a
     /// form's row lines its field up with its label for one line.
-    pub fn show(&mut self, ctx: &egui::Context, open: &mut bool) {
+    pub fn show(&mut self, ctx: &egui::Context, open: &mut bool, shared: &Shared) {
         egui::Window::new("Settings")
             .open(open)
             .collapsible(false)
@@ -140,25 +229,38 @@ impl Settings {
                     widgets::form_break(ui);
                     d.row(ui, &app::THEME, "theme", |ui| self.theme_choice(ui));
                     widgets::form_break(ui);
-                    d.row(ui, &app::TOOL_LIBRARY, "tool_library", |ui| {
-                        // Somewhere else is over a folder chosen here.
-                        let elsewhere = std::env::var_os(LIBRARY_ENV).is_some();
-                        if ui
-                            .add_enabled(!elsewhere, egui::Button::new("Choose folder…"))
-                            .on_disabled_hover_text(format!("{LIBRARY_ENV} says where it is"))
-                            .clicked()
-                        {
-                            self.choose_tool_library = true;
+                    d.row(ui, &app::SHARED_FOLDER, "shared_folder", |ui| {
+                        if ui.button("Choose folder…").clicked() {
+                            self.choose_shared_folder = true;
                         }
                     });
-                    // Where it is, under the way to change it.
+                    // Where it is, under the way to change it, then what it
+                    // holds, in words that need no help.
+                    ui.label("");
+                    let (level, text) = shared.line();
+                    if level == widgets::Level::Ok {
+                        widgets::hint(ui, &text);
+                    } else {
+                        ui.add(egui::Label::new(egui::RichText::new(text).color(level.color())).wrap());
+                    }
+                    ui.end_row();
                     ui.label("");
                     widgets::hint(
                         ui,
-                        &library_path_in(self.tool_library.as_deref())
-                            .map_or_else(|e| e.to_string(), |p| p.display().to_string()),
+                        "Your tools, machines, themes and these settings: the same on every computer that uses this folder.",
                     );
                     ui.end_row();
+                    // A library its variable keeps elsewhere, said.
+                    for env in [LIBRARY_ENV, MACHINE_LIBRARY_ENV] {
+                        if let Some(at) = std::env::var_os(env) {
+                            ui.label("");
+                            widgets::hint(
+                                ui,
+                                &format!("{env} keeps that library at {}", PathBuf::from(at).display()),
+                            );
+                            ui.end_row();
+                        }
+                    }
                 });
                 d.apply(self);
             });
@@ -211,12 +313,83 @@ mod tests {
             drag: false,
             generate: false,
             theme: Choice::File("tokyo-night".into()),
-            tool_library: Some(PathBuf::from("/shared/tools")),
-            choose_tool_library: false,
+            shared_folder: Some(PathBuf::from("/shared/camcraft")),
+            choose_shared_folder: false,
         };
         let stored = toml::to_string(&imperial).unwrap();
         assert_eq!(toml::from_str::<Settings>(&stored).unwrap(), imperial);
         assert_eq!(toml::from_str::<Settings>("").unwrap(), Settings::default());
+    }
+
+    /// The folder an older camcraft kept the tool library in is the shared
+    /// folder, from where the app keeps its settings, with no question: it
+    /// holds `tools.toml` already, which the shared folder keeps there.
+    #[test]
+    fn the_tool_library_folder_becomes_the_shared_folder() {
+        let mut kept = Kept::default();
+        let mut older = Settings {
+            measure: Measure::Imperial,
+            ..Settings::default()
+        };
+        older.shared_folder = Some(PathBuf::from("/shared/tools"));
+        eframe::set_value(&mut kept, "settings", &older);
+        let stored = kept.get_string("settings").unwrap();
+        let renamed = stored.replace("shared_folder", "tool_library");
+        assert_ne!(renamed, stored);
+        kept.set_string("settings", renamed);
+        let read: Settings = eframe::get_value(&kept, "settings").unwrap();
+        assert_eq!(read, older);
+        // Saved again, under its new name only.
+        eframe::set_value(&mut kept, "settings", &read);
+        let again = kept.get_string("settings").unwrap();
+        assert!(again.contains("shared_folder") && !again.contains("tool_library"));
+    }
+
+    /// The preferences are written and read back as they are; a file with
+    /// fewer reads the rest as the defaults, and one setting with a key this
+    /// build does not know is read without it.
+    #[test]
+    fn preferences_are_kept_as_text() {
+        let mine = Preferences {
+            measure: Measure::Imperial,
+            decimals: Decimals { mm: 1, inch: 3 },
+            drag: false,
+            generate: false,
+            theme: Choice::Bundled("nord".into()),
+        };
+        assert_eq!(Preferences::read(&mine.text()).unwrap(), mine);
+        let some = Preferences::read("drag = false\nlater = 1\n").unwrap();
+        assert_eq!(
+            some,
+            Preferences {
+                drag: false,
+                ..Preferences::default()
+            }
+        );
+        let mut settings = Settings::default();
+        settings.take(mine.clone());
+        assert_eq!(settings.preferences(), mine);
+    }
+
+    /// What was changed here goes over what another computer left; the rest
+    /// is theirs.
+    #[test]
+    fn preferences_changed_on_two_computers_are_both_kept() {
+        let base = Preferences::default();
+        let ours = Preferences {
+            measure: Measure::Imperial,
+            ..base.clone()
+        };
+        let theirs = Preferences {
+            generate: false,
+            theme: Choice::Camcraft,
+            ..base.clone()
+        };
+        let merged = Preferences::merge(&base, &ours, &theirs);
+        assert_eq!(merged.measure, Measure::Imperial);
+        assert!(!merged.generate);
+        assert_eq!(merged.theme, Choice::Camcraft);
+        assert_eq!(merged.decimals, base.decimals);
     }
 
     /// Where the app keeps its settings: eframe's storage, by key.

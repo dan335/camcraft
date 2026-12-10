@@ -10,9 +10,12 @@
 //!
 //! The file is `[machines.<name>]`, a table for each machine, the same table a
 //! job has. It lives beside the tool library, in the user's app-data folder
-//! (`~/Library/Application Support/camcraft/machines.toml` on macOS), or
-//! wherever `CAMCRAFT_MACHINE_LIBRARY` points. Machines are few, so there are
-//! no folders.
+//! (`~/Library/Application Support/camcraft/machines.toml` on macOS), in the
+//! shared folder chosen ([`crate::shared`]), or wherever
+//! `CAMCRAFT_MACHINE_LIBRARY` points, which is over both. Machines are few,
+//! so there are no folders. Each computer writes the whole file, so it is
+//! never written over a file changed since it was read here, as the tool
+//! library is not ([`crate::shared::Kept`]).
 //!
 //! A machine's post may be a profile file of the person's own
 //! ([decision 0081]). In the file it is found from the library file's folder,
@@ -87,7 +90,8 @@ pub struct MachineLibrary {
     pub machines: BTreeMap<String, Machine>,
 }
 
-/// Where the machine library lives: beside the tool library.
+/// Where this computer keeps the machine library: beside the tool library, or
+/// where `CAMCRAFT_MACHINE_LIBRARY` says.
 pub fn machine_library_path() -> Result<PathBuf, MachineLibraryError> {
     if let Some(p) = std::env::var_os(MACHINE_LIBRARY_ENV) {
         return Ok(PathBuf::from(p));
@@ -126,6 +130,22 @@ fn folder_of(path: &Path) -> PathBuf {
     crate::fs::job_dir(path)
 }
 
+/// The profile files the library `text` names from its own folder, as it
+/// names them: those that go with it when it is copied to another folder.
+/// Those named by where they are on the computer, and a text that is not a
+/// library, name none.
+pub(crate) fn files_named(text: &str) -> Vec<PathBuf> {
+    let Ok(lib) = toml::from_str::<MachineLibrary>(text) else {
+        return Vec::new();
+    };
+    lib.machines
+        .values()
+        .filter(|m| names_a_file(&m.post))
+        .map(|m| Path::new(&m.post).components().collect::<PathBuf>())
+        .filter(|p| p.is_relative())
+        .collect()
+}
+
 impl MachineLibrary {
     /// Read the library at `path`. A library that does not exist yet is
     /// empty. Each machine's profile file is held by where it is on the
@@ -133,13 +153,20 @@ impl MachineLibrary {
     /// it from there.
     pub fn load(path: &Path) -> Result<Self, MachineLibraryError> {
         let name = path.display().to_string();
-        let text = match std::fs::read_to_string(path) {
-            Ok(t) => t,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
-            Err(source) => return Err(MachineLibraryError::Io { path: name, source }),
-        };
-        let mut lib: Self = toml::from_str(&text)
-            .map_err(|source| MachineLibraryError::Parse { path: name, source })?;
+        match std::fs::read_to_string(path) {
+            Ok(text) => Self::from_text(&text, path),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(source) => Err(MachineLibraryError::Io { path: name, source }),
+        }
+    }
+
+    /// The library `text` read from a file at `path`, each profile file
+    /// held as [`Self::load`] holds it.
+    pub fn from_text(text: &str, path: &Path) -> Result<Self, MachineLibraryError> {
+        let mut lib: Self = toml::from_str(text).map_err(|source| MachineLibraryError::Parse {
+            path: path.display().to_string(),
+            source,
+        })?;
         let folder = folder_of(path);
         for m in lib.machines.values_mut() {
             if names_a_file(&m.post) {
@@ -175,6 +202,20 @@ impl MachineLibrary {
     /// machine that does not check clean ([`Machine::fault`]), so the library
     /// never holds one a job would refuse.
     pub fn save(&self, path: &Path) -> Result<(), MachineLibraryError> {
+        let text = self.text_at(path)?;
+        let io = |source| MachineLibraryError::Io {
+            path: path.display().to_string(),
+            source,
+        };
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(io)?;
+        }
+        write_atomically(path, &text).map_err(io)
+    }
+
+    /// What [`Self::save`] writes to a file at `path`, for whoever writes it
+    /// by the shared folder's rule ([`crate::shared::Kept`]).
+    pub fn text_at(&self, path: &Path) -> Result<String, MachineLibraryError> {
         for (name, machine) in &self.machines {
             if let Some(fault) = machine.fault() {
                 return Err(MachineLibraryError::BadMachine {
@@ -184,18 +225,10 @@ impl MachineLibrary {
             }
         }
         let body = toml::to_string(&self.as_written_at(path))?;
-        let text = format!(
+        Ok(format!(
             "# camcraft machine library. Written by the app's machine library. A machine\n\
              # here is the same [machines.<name>] a job keeps.\n\n{body}"
-        );
-        let io = |source| MachineLibraryError::Io {
-            path: path.display().to_string(),
-            source,
-        };
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(io)?;
-        }
-        write_atomically(path, &text).map_err(io)
+        ))
     }
 }
 

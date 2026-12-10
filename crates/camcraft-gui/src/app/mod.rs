@@ -42,6 +42,7 @@ use crate::playback;
 use crate::playback::transport;
 use crate::properties::{self, HeightPlanes, PropAction, ViewPicks};
 use crate::settings::Settings;
+use crate::shared::{Said, Shared};
 use crate::tools::manager::ToolManager;
 use crate::tools::picker::{Outcome, Picked, ToolPicker};
 use crate::ui::field::pending;
@@ -129,6 +130,8 @@ pub struct App {
     machines: MachineManager,
     picker: Option<ToolPicker>,
     settings: Settings,
+    /// Where everything the shared folder holds is kept now.
+    shared: Shared,
     /// Keeps the window drawn in the theme the settings choose.
     themes: Follower,
     settings_open: bool,
@@ -166,10 +169,14 @@ impl App {
             .storage
             .and_then(|s| eframe::get_value(s, STORAGE_FOLDERS))
             .unwrap_or_default();
-        let settings: Settings = cc
+        let mut settings: Settings = cc
             .storage
             .and_then(|s| eframe::get_value(s, STORAGE_SETTINGS))
             .unwrap_or_default();
+        // Everything the shared folder holds, from it where one is chosen.
+        let mut said = Vec::new();
+        let shared = Shared::start(&mut settings, &mut said);
+        crate::ui::themes::keep_in(shared.themes());
         let mut themes = Follower::default();
         themes.show(&cc.egui_ctx, &settings.theme);
         let recent = cc
@@ -186,18 +193,19 @@ impl App {
             operation_tab: None,
             planes: HeightPlanes::default(),
             dialog: AppFileDialog::new(folders),
-            tools: ToolManager::kept(settings.tool_library.as_deref()),
-            machines: MachineManager::new(),
+            tools: ToolManager::at(shared.places().tools.clone()),
+            machines: MachineManager::at(shared.places().machines.clone()),
             picker: None,
             settings,
+            shared,
             themes,
             settings_open: false,
-            log_open: false,
+            log_open: said.iter().any(|(level, _)| *level == Level::Error),
             checks_open: false,
             recent,
             prompt: None,
             close_after_save: None,
-            log: Vec::new(),
+            log: said,
             post_plan: None,
             replace: None,
             post_anyway: false,
@@ -1146,10 +1154,10 @@ impl App {
                     self.tools.import_csv(path);
                 }
             }
-            // The setting only: the library follows it ([`Self::keep_tool_library`]).
-            FileRequest::ToolLibrary => {
+            // The setting only: everything follows it ([`Self::keep_shared`]).
+            FileRequest::SharedFolder => {
                 if let Some(folder) = paths.into_iter().next() {
-                    self.settings.tool_library = Some(folder);
+                    self.settings.shared_folder = Some(folder);
                 }
             }
             // Kept in the library by where it is: the library writes it from
@@ -1165,22 +1173,30 @@ impl App {
         }
     }
 
-    /// Keep the tool library where Settings says, when that has changed: in
-    /// the folder chosen, or back in the person's own. Where it cannot be
-    /// kept there the setting goes back to where it is, and why is logged.
-    fn keep_tool_library(&mut self) {
-        let wanted = self.settings.tool_library.as_deref();
-        if wanted == self.tools.kept_in() {
-            return;
+    /// Keep everything the shared folder holds where Settings says
+    /// ([`Shared::follow`]), and the preferences written to it once editing
+    /// settles; what happened in the Log, which opens for a failure.
+    fn keep_shared(&mut self, ctx: &egui::Context, editing: bool) {
+        let focused = ctx.input(|i| i.focused);
+        let mut said = self.shared.follow(
+            &mut self.settings,
+            &mut self.tools,
+            &mut self.machines,
+            (focused, self.settings_open),
+        );
+        if !editing {
+            said.extend(self.shared.write_preferences(&mut self.settings));
         }
-        if let Err(why) = self.tools.keep_in(wanted) {
-            self.log.push((
-                Level::Error,
-                format!("the tool library stays where it is: {why}"),
-            ));
+        crate::ui::themes::keep_in(self.shared.themes());
+        self.say(said);
+    }
+
+    /// Put `said` in the Log, opening it for a failure.
+    fn say(&mut self, said: Vec<Said>) {
+        if said.iter().any(|(level, _)| *level == Level::Error) {
             self.log_open = true;
-            self.settings.tool_library = self.tools.kept_in().map(Path::to_path_buf);
         }
+        self.log.extend(said);
     }
 
     /// Show model `name` of job `id` in the system's file manager, and say so
@@ -1509,11 +1525,12 @@ impl eframe::App for App {
 
         egui::Panel::top("menu").show(ui, |ui| self.menu(ui));
         egui::Panel::top("tabs").show(ui, |ui| self.tabs(ui));
-        self.settings.show(&ctx, &mut self.settings_open);
-        if std::mem::take(&mut self.settings.choose_tool_library) {
-            self.dialog.open(FileRequest::ToolLibrary);
+        self.settings
+            .show(&ctx, &mut self.settings_open, &self.shared);
+        if std::mem::take(&mut self.settings.choose_shared_folder) {
+            self.dialog.open(FileRequest::SharedFolder);
         }
-        self.keep_tool_library();
+        self.keep_shared(&ctx, editing);
         self.themes.show(&ctx, &self.settings.theme);
         self.log_window(&ctx);
         self.checks_window(&ctx);

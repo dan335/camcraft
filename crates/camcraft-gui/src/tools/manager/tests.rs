@@ -562,41 +562,42 @@ fn a_shared_library_is_not_written_over_anothers_changes() {
     assert!(!a.library.edited.tools.contains_key("b2"));
 }
 
-/// The library moves to a folder chosen: a folder with no library gets this
-/// one, and a folder that has one is the one used, this computer's own left
-/// where it was. A folder that cannot be written leaves everything as it is.
+/// The library kept somewhere else: what is there is used, this computer's
+/// own left where it was; edits are saved there from then on. A place that
+/// cannot be read leaves everything as it is, and one with edits that could
+/// not be saved where it is now is not left.
 #[test]
-fn the_library_is_kept_in_a_folder_chosen() {
-    if std::env::var_os(camcraft_session::library::LIBRARY_ENV).is_some() {
-        return;
-    }
+fn the_library_is_kept_where_it_is_moved() {
     let own = fresh_dir("own").join("tools.toml");
-    let shared = fresh_dir("chosen");
+    let shared = fresh_dir("chosen").join("tools.toml");
     let mut first = ToolManager::with_library(own.clone());
     add(&mut first, "x");
-    first.keep_in(Some(&shared)).unwrap();
-    assert_eq!(first.kept_in(), Some(shared.as_path()));
-    let there = shared.join("tools.toml");
-    assert!(Library::load(&there).unwrap().root.tools.contains_key("x"));
+    let mut there = ToolManager::with_library(shared.clone());
+    add(&mut there, "y");
+
+    first.save_before_leaving().unwrap();
+    first.keep_at(Some(shared.clone())).unwrap();
+    assert_eq!(first.path(), Some(shared.as_path()));
+    let tools = &first.library.edited.tools;
+    assert!(tools.contains_key("y") && !tools.contains_key("x"));
+    assert!(first.library.edited.folders.contains_key(SYSTEM));
     add(&mut first, "x2");
-    assert!(Library::load(&there).unwrap().root.tools.contains_key("x2"));
+    assert!(Library::load(&shared).unwrap().root.tools.contains_key("x2"));
     assert!(!Library::load(&own).unwrap().root.tools.contains_key("x2"));
+    assert!(Library::load(&own).unwrap().root.tools.contains_key("x"));
 
-    // A second computer, with a library of its own, pointed at the folder.
-    let other = fresh_dir("other").join("tools.toml");
-    let mut second = ToolManager::with_library(other.clone());
-    add(&mut second, "y");
-    second.keep_in(Some(&shared)).unwrap();
-    let tools = &second.library.edited.tools;
-    assert!(tools.contains_key("x") && tools.contains_key("x2"));
-    assert!(!tools.contains_key("y"));
-    assert!(Library::load(&other).unwrap().root.tools.contains_key("y"));
-    assert!(second.library.edited.folders.contains_key(SYSTEM));
+    // A file there that is not a library: it cannot be read, so nothing moves.
+    let broken = fresh_dir("broken").join("tools.toml");
+    std::fs::write(&broken, "[[[ not a library").unwrap();
+    assert!(first.keep_at(Some(broken)).is_err());
+    assert_eq!(first.path(), Some(shared.as_path()));
 
-    // A file in the way of the folder: nothing can be kept there.
-    let blocked = shared.join("tools.toml").join("no-folder-here");
-    assert!(second.keep_in(Some(&blocked)).is_err());
-    assert_eq!(second.kept_in(), Some(shared.as_path()));
-    add(&mut second, "z");
-    assert!(Library::load(&there).unwrap().root.tools.contains_key("z"));
+    // An edit the shared file will not take, as another computer wrote it
+    // since: the library stays where it is until it is read again.
+    there.reload();
+    add(&mut there, "z");
+    add(&mut first, "w");
+    assert!(first.dirty());
+    let why = first.save_before_leaving().unwrap_err();
+    assert!(why.contains("changed since it was read here"), "{why}");
 }

@@ -3,13 +3,41 @@
 //! as they are.
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use camcraft_core::job::Machine;
-use camcraft_session::library::machines::MachineLibrary;
+use camcraft_session::library::machines::{MachineLibrary, clear_repeated_ids};
 use camcraft_session::library::{free_name, new_id};
+use camcraft_session::shared::Kept;
 
 use super::{LOCKED, MachineManager, Said, Which};
+use crate::ui::widgets::Level;
 use crate::undo::Edited;
+
+/// The library at `path` and its file as read: an empty library where there
+/// is no file yet.
+pub(super) fn read(path: PathBuf) -> Result<(MachineLibrary, Kept), String> {
+    let file = Kept::read(path).map_err(|e| e.to_string())?;
+    let library = match file.text() {
+        Some(text) => {
+            MachineLibrary::from_text(text, file.path()).map_err(|e| e.to_string())?
+        }
+        None => MachineLibrary::default(),
+    };
+    Ok((library, file))
+}
+
+/// What to say of the machines read as having no id, `repeated`, where any
+/// were: two machines of a file edited by hand had one.
+pub(super) fn repeated_said(repeated: &[String]) -> Option<Said> {
+    (!repeated.is_empty()).then(|| Said {
+        level: Level::Warn,
+        text: format!(
+            "given an id another machine has, so read as having none: {}",
+            repeated.join(", ")
+        ),
+    })
+}
 
 /// The person's machines as edited, kept as a job's edits are, to undo and
 /// redo ([decision 0019]).
@@ -54,11 +82,16 @@ impl MachineManager {
             // Writing now would replace the file that failed to load with only
             // what has been added since.
             Some("the library file could not be read, so it is not written over".into())
-        } else if let Some(path) = self.library_path.clone() {
+        } else if let Some(file) = &mut self.file {
             let lib = MachineLibrary {
                 machines: self.library.edited.clone(),
             };
-            lib.save(&path).err().map(|e| e.to_string())
+            // Written only over what was read here: a folder several
+            // computers share may hold another's changes by now.
+            match lib.text_at(file.path()) {
+                Ok(text) => file.write(&text).err().map(|e| e.to_string()),
+                Err(e) => Some(e.to_string()),
+            }
         } else {
             Some("there is nowhere to keep the library".into())
         };
@@ -71,6 +104,91 @@ impl MachineManager {
     /// Whether anything is unsaved.
     pub fn dirty(&self) -> bool {
         self.library.dirty()
+    }
+
+    /// Where the library's file is, where there is somewhere to keep it.
+    pub fn path(&self) -> Option<&Path> {
+        self.file.as_ref().map(Kept::path)
+    }
+
+    /// Show `library`, read from `file`, in place of the one showing: nothing
+    /// of the old one is selected or to be undone.
+    fn take(&mut self, mut library: MachineLibrary, file: Kept) {
+        let repeated = clear_repeated_ids(&mut library.machines);
+        self.library = Edited::new(library.machines);
+        self.file = Some(file);
+        self.library_error = None;
+        self.library_unsaved = None;
+        self.select(None);
+        self.closing = false;
+        self.message = repeated_said(&repeated);
+    }
+
+    /// Read the library from its file again, whatever has been edited since:
+    /// what another computer wrote, or what could not be read before.
+    pub fn reload(&mut self) {
+        let Some(path) = self.path().map(Path::to_path_buf) else {
+            return;
+        };
+        match read(path) {
+            Ok((library, file)) => {
+                self.take(library, file);
+                self.message
+                    .get_or_insert_with(|| Said::ok("read again from its file".into()));
+            }
+            Err(e) => self.library_error = Some(e),
+        }
+    }
+
+    /// Read the library again if its file has changed since it was read or
+    /// written here and nothing edited here would be lost: what another
+    /// computer wrote to a folder they share. Asked as the window opens and
+    /// as the app comes to the front, not every frame: a network folder is
+    /// slow to answer.
+    pub fn refresh(&mut self) {
+        if self.dirty() || self.library_error.is_some() {
+            return;
+        }
+        if self.file.as_ref().is_some_and(Kept::changed) {
+            self.reload();
+        }
+    }
+
+    /// Save what is edited where the library is kept now, and say why not
+    /// where it cannot be: before it is kept somewhere else.
+    pub fn save_before_leaving(&mut self) -> Result<(), String> {
+        // Looked at again, so what is edited is saved where it was kept first.
+        let _ = self.library.edit();
+        self.save_library();
+        if self.dirty() && self.library_error.is_none() {
+            return Err(format!(
+                "the machine library has changes that could not be saved where it is now: {}",
+                self.library_unsaved.as_deref().unwrap_or("not saved")
+            ));
+        }
+        Ok(())
+    }
+
+    /// Keep the library at `path` from now on: what is there is the library,
+    /// an empty one where there is no file yet ([`camcraft_session::shared`]
+    /// fills a folder before). Call [`Self::save_before_leaving`] first.
+    /// Nothing changes where the file there cannot be read, and why is said.
+    pub fn keep_at(&mut self, path: Option<PathBuf>) -> Result<(), String> {
+        if path.as_deref() == self.path() {
+            return Ok(());
+        }
+        let Some(path) = path else {
+            self.file = None;
+            self.library_error = Some(
+                camcraft_session::library::machines::MachineLibraryError::NoHome.to_string(),
+            );
+            return Ok(());
+        };
+        let (library, file) = read(path.clone())
+            .map_err(|e| format!("the machine library stays where it is: {e}"))?;
+        self.take(library, file);
+        self.message = Some(Said::ok(format!("kept in {}", path.display())));
+        Ok(())
     }
 
     /// Give the person's machine `name` an id where it has none, for a job

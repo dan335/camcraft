@@ -9,10 +9,12 @@
 //! Omarchy's `colors.toml` format, so an Omarchy theme can be dropped in on
 //! any system: a `name.toml`, or a theme's folder as it is,
 //! `name/colors.toml`. A file chosen is watched as Omarchy's is, so a palette
-//! being written is seen as it is saved. See decision 0018.
+//! being written is seen as it is saved. See decision 0018. The themes
+//! folder is the shared folder's where one is chosen and there
+//! ([`keep_in`], decision 0092), this computer's own otherwise.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Mutex, PoisonError, RwLock, Weak};
 use std::time::Duration;
 
 use eframe::egui;
@@ -153,9 +155,27 @@ fn title(name: &str) -> String {
         .join(" ")
 }
 
-/// camcraft's themes folder, in its config folder.
+/// The themes folder chosen, where it is not this computer's own.
+static SHARED: RwLock<Option<PathBuf>> = RwLock::new(None);
+
+/// Use the themes in `folder` from now on: the shared folder's; or, `None`,
+/// this computer's own.
+pub fn keep_in(folder: Option<PathBuf>) {
+    *SHARED.write().unwrap_or_else(PoisonError::into_inner) = folder;
+}
+
+/// camcraft's themes folder: the shared folder's where [`keep_in`] says,
+/// otherwise in this computer's config folder.
 pub fn folder() -> Option<PathBuf> {
-    directories::ProjectDirs::from("", "", "camcraft").map(|d| d.config_dir().join("themes"))
+    shared().or_else(|| {
+        directories::ProjectDirs::from("", "", "camcraft")
+            .map(|d| d.config_dir().join(camcraft_session::shared::THEMES))
+    })
+}
+
+/// The themes folder [`keep_in`] says, where it is not this computer's own.
+fn shared() -> Option<PathBuf> {
+    SHARED.read().unwrap_or_else(PoisonError::into_inner).clone()
 }
 
 /// Where the palette `name` is in `folder`: a file of its own first, then a
@@ -233,8 +253,9 @@ impl Watch {
 #[derive(Default)]
 pub struct Follower {
     watch: Arc<Mutex<Watch>>,
-    /// The theme the window is drawn in, once one has been.
-    shown: Option<Choice>,
+    /// The theme the window is drawn in, once one has been, and the shared
+    /// themes folder it was looked for in, where it was.
+    shown: Option<(Choice, Option<PathBuf>)>,
     /// Whether the thread that watches has been started: not until there is
     /// a file to watch.
     watching: bool,
@@ -245,10 +266,11 @@ impl Follower {
     /// design system's palette where it has no file, or its file does not
     /// read as one.
     pub fn show(&mut self, ctx: &egui::Context, choice: &Choice) {
-        if self.shown.as_ref() == Some(choice) {
+        let shown = Some((choice.clone(), shared()));
+        if self.shown == shown {
             return;
         }
-        self.shown = Some(choice.clone());
+        self.shown = shown;
         let (files, fixed) = match choice.source() {
             Source::Fixed(palette) => (Vec::new(), Some(palette)),
             Source::Files(files) => (files, None),

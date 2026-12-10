@@ -15,8 +15,8 @@ topics! {
         "The window's colours: the desktop's theme, camcraft's own, one Omarchy ships, or a colors.toml palette of your own in the themes folder.";
     GENERATE: "Generate",
         "Works out each setup's toolpaths by itself as soon as an edit settles, keeping what still stands. Off, a setup is generated only when asked.";
-    TOOL_LIBRARY: "Tool library",
-        "The folder tools.toml is kept in. One that several computers share gives each the same tools; a library already there is used. The arrow puts it back.";
+    SHARED_FOLDER: "Shared folder",
+        "A folder for what should be the same on every computer you use: your tools, machines, themes and these settings. Choose the same folder, on a shared drive or a synced one, on each; what it already holds is used, and what it lacks is copied in from this computer. Nothing changed on another computer is written over. The arrow keeps everything on this computer again.";
     STOP_AT_PROBLEMS: "Stop at problems",
         "Pauses playback on reaching a failed check, a warning or a steep descent.";
     STOP_AT_OPERATION_END: "Stop at each operation's end",

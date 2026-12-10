@@ -37,7 +37,8 @@ use camcraft_core::job::ToolSpec;
 #[cfg(all(test, feature = "ui-snapshots"))]
 use camcraft_session::library::system::SYSTEM;
 use camcraft_session::library::system::is_system;
-use camcraft_session::library::{Folder, FolderPath, Library, folder_label, library_path_in};
+use camcraft_session::library::{Folder, FolderPath, Library, LibraryError, folder_label};
+use camcraft_session::shared::Kept;
 use eframe::egui;
 
 use crate::tools::drawing::paint_tool;
@@ -102,12 +103,10 @@ pub struct ToolManager {
     pub open: bool,
     /// How lengths and feeds are shown; the tools themselves stay in millimetres.
     pub measure: Measure,
-    library_path: Option<PathBuf>,
-    /// The folder the person keeps the library in, where they chose one.
-    kept_in: Option<PathBuf>,
-    /// What the library's file held when last read or written here, nothing
-    /// where there was no file: another computer's write shows as a change.
-    on_disk: Option<String>,
+    /// The library's file, as last read or written here: another
+    /// computer's write shows as a change, and is never written over. None
+    /// where there is nowhere to keep it.
+    file: Option<Kept>,
     /// Whether the window was showing last frame, to tell its opening.
     was_open: bool,
     library: Edited<Folder>,
@@ -141,35 +140,32 @@ pub struct ToolManager {
 }
 
 impl ToolManager {
-    /// A manager for the user's own library, kept in `folder` where they
-    /// chose one.
-    pub fn kept(folder: Option<&Path>) -> Self {
-        let mut m = match library_path_in(folder) {
-            Ok(path) => Self::with_library(path),
-            Err(e) => {
+    /// A manager for the person's library, kept at `path`: in the shared
+    /// folder, or on this computer ([`camcraft_session::shared::Places`]).
+    /// None, there is nowhere to keep it, and it says so.
+    pub fn at(path: Option<PathBuf>) -> Self {
+        match path {
+            Some(path) => Self::with_library(path),
+            None => {
                 let mut m = Self::with_library(PathBuf::new());
-                m.library_path = None;
-                m.library_error = Some(e.to_string());
+                m.file = None;
+                m.library_error = Some(LibraryError::NoHome.to_string());
                 m
             }
-        };
-        m.kept_in = folder.map(Path::to_path_buf);
-        m
+        }
     }
 
     /// A manager for the library at `path`, with the System library in it.
     pub fn with_library(path: PathBuf) -> Self {
-        let (library, on_disk, library_error) = match Library::read(&path) {
-            Ok((lib, text)) => (lib, text, None),
-            Err(e) => (Library::default(), None, Some(e.to_string())),
+        let (library, file, library_error) = match library::read(path.clone()) {
+            Ok((lib, file)) => (lib, file, None),
+            Err(e) => (Library::default(), Kept::at(path), Some(e)),
         };
         let (root, repeated) = library::as_read(library);
         let mut manager = Self {
             open: false,
             measure: Measure::default(),
-            library_path: Some(path),
-            kept_in: None,
-            on_disk,
+            file: Some(file),
             was_open: false,
             library: Edited::new(root),
             library_error,
@@ -507,7 +503,7 @@ impl ToolManager {
             {
                 self.reload();
             }
-            if let Some(p) = &self.library_path {
+            if let Some(p) = self.file.as_ref().map(Kept::path) {
                 ui.label(
                     widgets::mono(short_path(p), theme::TEXT_XS)
                         .color(theme::egui_color(theme::text_4())),

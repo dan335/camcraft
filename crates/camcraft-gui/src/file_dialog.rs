@@ -67,8 +67,9 @@ pub enum FileRequest {
     OutputFolder(DocId, String),
     /// Tool library CSV files to bring into the tool library.
     ImportTools,
-    /// The folder to keep the tool library in.
-    ToolLibrary,
+    /// The shared folder: the libraries, themes and settings the same on
+    /// every computer that uses it.
+    SharedFolder,
 }
 
 impl FileRequest {
@@ -79,7 +80,7 @@ impl FileRequest {
             | Self::AddModels(id, _)
             | Self::Locate(id, _)
             | Self::OutputFolder(id, _) => Some(*id),
-            Self::OpenJobs | Self::Profile(_) | Self::ImportTools | Self::ToolLibrary => None,
+            Self::OpenJobs | Self::Profile(_) | Self::ImportTools | Self::SharedFolder => None,
         }
     }
 
@@ -90,7 +91,7 @@ impl FileRequest {
             Self::Profile(..) => Kind::Profiles,
             Self::OutputFolder(..) => Kind::Post,
             Self::ImportTools => Kind::Tools,
-            Self::ToolLibrary => Kind::Library,
+            Self::SharedFolder => Kind::Library,
         }
     }
 
@@ -99,7 +100,7 @@ impl FileRequest {
             Self::OpenJobs | Self::AddModels(..) | Self::ImportTools => How::Many,
             Self::Locate(..) | Self::Profile(..) => How::One,
             Self::SaveJob(_) => How::Save,
-            Self::OutputFolder(..) | Self::ToolLibrary => How::Folder,
+            Self::OutputFolder(..) | Self::SharedFolder => How::Folder,
         }
     }
 
@@ -112,7 +113,7 @@ impl FileRequest {
             Self::Profile(..) => "Choose a machine profile",
             Self::OutputFolder(..) => "Write programs into",
             Self::ImportTools => "Import tools from CSV files",
-            Self::ToolLibrary => "Keep the tool library in",
+            Self::SharedFolder => "Choose the shared folder",
         }
     }
 
@@ -126,7 +127,7 @@ impl FileRequest {
             Self::AddModels(..) | Self::Locate(..) => &[MODELS, ALL],
             Self::Profile(..) => &[PROFILES, ALL],
             Self::ImportTools => &[TOOLS, ALL],
-            Self::OutputFolder(..) | Self::ToolLibrary => &[],
+            Self::OutputFolder(..) | Self::SharedFolder => &[],
         }
     }
 }
@@ -536,7 +537,7 @@ mod tests {
         FileRequest::Profile(String::new()),
         FileRequest::OutputFolder(1, String::new()),
         FileRequest::ImportTools,
-        FileRequest::ToolLibrary,
+        FileRequest::SharedFolder,
     ];
 
     /// Each kind of file is offered by its extensions, in both cases, with
@@ -884,7 +885,7 @@ mod tests {
                     r,
                     FileRequest::OpenJobs
                         | FileRequest::ImportTools
-                        | FileRequest::ToolLibrary
+                        | FileRequest::SharedFolder
                         | FileRequest::Profile(_)
                 )
             );

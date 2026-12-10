@@ -2,21 +2,29 @@
 //! a tool library CSV in, and making, copying, moving and removing tools and
 //! folders, the System library's kept as they are.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use camcraft_core::job::ToolSpec;
 use camcraft_session::library::system::{add_system, is_system};
 use camcraft_session::library::{
-    Folder, FolderPath, Library, folder_label, free_name, library_path_in, new_id, tool_csv,
+    Folder, FolderPath, Library, folder_label, free_name, new_id, tool_csv,
 };
+use camcraft_session::shared::Kept;
 
 use super::{LOCKED, Message, ToolManager};
 use crate::ui::widgets::Level;
 use crate::undo::Edited;
 
-/// Why a library is not written over a file changed since it was read here.
-const CHANGED_ELSEWHERE: &str = "its file has been changed since it was read here, by another \
-                                 computer or by hand, so it is not written over; read it again";
+/// The library at `path` and its file as read: an empty library where there
+/// is no file yet.
+pub(super) fn read(path: PathBuf) -> Result<(Library, Kept), String> {
+    let file = Kept::read(path).map_err(|e| e.to_string())?;
+    let library = match file.text() {
+        Some(text) => Library::from_text(text, file.path()).map_err(|e| e.to_string())?,
+        None => Library::default(),
+    };
+    Ok((library, file))
+}
 
 /// "1 tool", "3 tools".
 fn count(n: usize, what: &str) -> String {
@@ -86,22 +94,15 @@ impl ToolManager {
             // Writing now would replace the file that failed to load with only
             // what has been added since.
             Some("the library file could not be read, so it is not written over".into())
-        } else if let Some(path) = self.library_path.clone() {
+        } else if let Some(file) = &mut self.file {
             let lib = Library {
                 root: self.library.edited.clone(),
             };
             // Written only over what was read here: a folder several
             // computers share may hold another's changes by now.
-            match Library::text_at(&path) {
+            match lib.text() {
+                Ok(text) => file.write(&text).err().map(|e| e.to_string()),
                 Err(e) => Some(e.to_string()),
-                Ok(now) if now != self.on_disk => Some(CHANGED_ELSEWHERE.into()),
-                Ok(_) => match lib.save_text(&path) {
-                    Ok(text) => {
-                        self.on_disk = Some(text);
-                        None
-                    }
-                    Err(e) => Some(e.to_string()),
-                },
             }
         } else {
             Some("there is nowhere to keep the library".into())
@@ -117,17 +118,17 @@ impl ToolManager {
         self.library.dirty()
     }
 
-    /// The folder the person keeps the library in, where they chose one.
-    pub fn kept_in(&self) -> Option<&Path> {
-        self.kept_in.as_deref()
+    /// Where the library's file is, where there is somewhere to keep it.
+    pub fn path(&self) -> Option<&Path> {
+        self.file.as_ref().map(Kept::path)
     }
 
-    /// Show `library`, read from text `on_disk`, in place of the one showing:
+    /// Show `library`, read from `file`, in place of the one showing:
     /// nothing of the old one is selected, shown or to be undone.
-    fn take(&mut self, library: Library, on_disk: Option<String>) {
+    fn take(&mut self, library: Library, file: Kept) {
         let (root, repeated) = as_read(library);
         self.library = Edited::new(root);
-        self.on_disk = on_disk;
+        self.file = Some(file);
         self.library_error = None;
         self.library_unsaved = None;
         self.folder.clear();
@@ -231,15 +232,15 @@ impl ToolManager {
     /// Read the library from its file again, whatever has been edited since:
     /// what another computer wrote, or what could not be read before.
     pub fn reload(&mut self) {
-        let Some(path) = self.library_path.clone() else {
+        let Some(path) = self.path().map(Path::to_path_buf) else {
             return;
         };
-        match Library::read(&path) {
-            Ok((library, text)) => {
-                self.take(library, text);
+        match read(path) {
+            Ok((library, file)) => {
+                self.take(library, file);
                 self.message = Some(Message::ok("read again from its file".into()));
             }
-            Err(e) => self.library_error = Some(e.to_string()),
+            Err(e) => self.library_error = Some(e),
         }
     }
 
@@ -251,54 +252,45 @@ impl ToolManager {
         if self.dirty() || self.library_error.is_some() {
             return;
         }
-        let Some(path) = self.library_path.clone() else {
-            return;
-        };
-        if Library::text_at(&path).is_ok_and(|now| now != self.on_disk) {
+        if self.file.as_ref().is_some_and(Kept::changed) {
             self.reload();
         }
     }
 
-    /// Keep the library in `folder` from now on, or where it is kept when no
-    /// folder is chosen. A library already there is the one used, so a second
-    /// computer pointed at a shared folder reads what the first put there; a
-    /// folder with none gets this one. What is edited is saved where it was
-    /// kept first. Nothing changes if it cannot be done, and why is said.
-    pub fn keep_in(&mut self, folder: Option<&Path>) -> Result<(), String> {
-        let path = library_path_in(folder).map_err(|e| e.to_string())?;
-        if self.library_path.as_deref() == Some(path.as_path()) {
-            self.kept_in = folder.map(Path::to_path_buf);
-            return Ok(());
-        }
+    /// Save what is edited where the library is kept now, and say why not
+    /// where it cannot be: before it is kept somewhere else.
+    pub fn save_before_leaving(&mut self) -> Result<(), String> {
         // Looked at again, so what is edited is saved where it was kept first.
         let _ = self.library.edit();
         self.save_library();
         if self.dirty() && self.library_error.is_none() {
             return Err(format!(
-                "the library has changes that could not be saved where it is now: {}",
+                "the tool library has changes that could not be saved where it is now: {}",
                 self.library_unsaved.as_deref().unwrap_or("not saved")
             ));
         }
-        let said = match Library::read(&path).map_err(|e| e.to_string())? {
-            (library, Some(text)) => {
-                self.take(library, Some(text));
-                format!("using the library already in {}", path.display())
-            }
-            (_, None) => {
-                let own = Library {
-                    root: self.library.edited.clone(),
-                };
-                let text = own.save_text(&path).map_err(|e| e.to_string())?;
-                self.on_disk = Some(text);
-                self.library.saved();
-                self.library_error = None;
-                self.library_unsaved = None;
-                format!("the library is now kept in {}", path.display())
-            }
+        Ok(())
+    }
+
+    /// Keep the library at `path` from now on: what is there is the library,
+    /// an empty one where there is no file yet ([`camcraft_session::shared`]
+    /// fills a folder before). Call [`Self::save_before_leaving`] first.
+    /// Nothing changes where the file there cannot be read, and why is said.
+    pub fn keep_at(&mut self, path: Option<PathBuf>) -> Result<(), String> {
+        if path.as_deref() == self.path() {
+            return Ok(());
+        }
+        let Some(path) = path else {
+            self.file = None;
+            self.library_error = Some(
+                camcraft_session::library::LibraryError::NoHome.to_string(),
+            );
+            return Ok(());
         };
-        self.library_path = Some(path);
-        self.kept_in = folder.map(Path::to_path_buf);
-        self.message = Some(Message::ok(said));
+        let (library, file) = read(path.clone())
+            .map_err(|e| format!("the tool library stays where it is: {e}"))?;
+        self.take(library, file);
+        self.message = Some(Message::ok(format!("kept in {}", path.display())));
         Ok(())
     }
 

@@ -4273,55 +4273,82 @@ fn choices() {
     }
 }
 
-/// The Settings window on its own, close up: as it opens, every setting at its
-/// default; then with every one changed, so each row ends in its ↺.
+/// The Settings window on its own, close up, dark and light: as it opens,
+/// every setting at its default and no shared folder; then with every one
+/// changed, so each row ends in its ↺, and a shared folder there; then with
+/// one that cannot be reached, said in the warning colour.
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn settings_window() {
+    use std::path::PathBuf;
+
     use crate::settings::Settings;
+    use crate::shared::Shared;
     use crate::ui::measure::Measure;
+    use crate::ui::theme::Palette;
     use crate::ui::themes::{BUNDLED, Choice};
 
+    let folder = PathBuf::from(if cfg!(windows) {
+        r"S:\Sync\camcraft"
+    } else {
+        "/mnt/sync/camcraft"
+    });
     let changed = Settings {
         measure: Measure::Imperial,
         decimals: crate::settings::Decimals { mm: 2, inch: 4 },
         drag: false,
         generate: false,
         theme: Choice::Bundled(BUNDLED[0].0.to_owned()),
+        shared_folder: Some(folder.clone()),
         ..Settings::default()
     };
-    for (name, settings) in [
-        ("settings_window", Settings::default()),
-        ("settings_window_changed", changed),
+    let gone = Settings {
+        shared_folder: Some(folder.clone()),
+        ..Settings::default()
+    };
+    let (_, latte) = BUNDLED
+        .iter()
+        .find(|(n, _)| *n == "catppuccin-latte")
+        .unwrap();
+    let light = crate::ui::desktop::palette_of(latte, false).unwrap();
+    for (name, settings, there) in [
+        ("settings_window", Settings::default(), true),
+        ("settings_window_changed", changed, true),
+        ("settings_window_unreached", gone, false),
     ] {
-        let mut h = Harness::builder()
-            .with_size(egui::vec2(620.0, 560.0))
-            .wgpu_setup(graphics())
-            .build_ui_state(
-                {
-                    // The fonts it uses take a frame to arrive.
-                    let mut fonts = false;
-                    move |ui, s: &mut Settings| {
-                        if !fonts {
-                            crate::ui::theme::apply(ui.ctx());
-                            fonts = true;
-                            return;
+        for (shade, palette) in [("", Palette::CAMCRAFT), ("_light", light.clone())] {
+            let shared = Shared::for_snapshot(settings.shared_folder.clone(), there);
+            let mut h = Harness::builder()
+                .with_size(egui::vec2(620.0, 640.0))
+                .wgpu_setup(graphics())
+                .build_ui_state(
+                    {
+                        // The fonts it uses take a frame to arrive.
+                        let mut fonts = false;
+                        move |ui, s: &mut Settings| {
+                            if !fonts {
+                                crate::ui::theme::apply(ui.ctx());
+                                crate::ui::theme::set_palette(ui.ctx(), palette.clone());
+                                fonts = true;
+                                return;
+                            }
+                            let mut open = true;
+                            s.show(ui.ctx(), &mut open, &shared);
                         }
-                        let mut open = true;
-                        s.show(ui.ctx(), &mut open);
-                    }
-                },
-                settings,
-            );
-        crate::ui::theme::apply(&h.ctx);
-        h.run_steps(4);
-        match h.render() {
-            Ok(image) => {
-                let path = output_dir().join(format!("{name}.png"));
-                image.save(&path).unwrap();
-                println!("wrote {}", path.display());
+                    },
+                    settings.clone(),
+                );
+            crate::ui::theme::apply(&h.ctx);
+            h.run_steps(4);
+            let name = format!("{name}{shade}");
+            match h.render() {
+                Ok(image) => {
+                    let path = output_dir().join(format!("{name}.png"));
+                    image.save(&path).unwrap();
+                    println!("wrote {}", path.display());
+                }
+                Err(err) => println!("skipped {name}: could not render ({err})"),
             }
-            Err(err) => println!("skipped {name}: could not render ({err})"),
         }
     }
 }
