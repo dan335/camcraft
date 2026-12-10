@@ -236,7 +236,7 @@ fn copies_with_no_room_are_counted() {
         found(&ran, "CC109"),
         [(
             Level::Pass,
-            "sheet 'sheet' holds all 4 copies of its 2 parts".to_string()
+            "sheet 'sheet' holds all 4 copies of its 2 models".to_string()
         )]
     );
     assert_eq!(ran.prepared.pieces.len(), 4);
