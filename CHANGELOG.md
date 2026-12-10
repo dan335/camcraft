@@ -107,6 +107,40 @@ panel (stage 4 of the same decision).
   cut. The chip graph says why an operation has no chips once for operations
   alike, not in each one's stretch. No program changes.
 
+The menu bar is now File and Edit, and the tree does more of the work:
+
+- The job has a row of its own at the top of the tree, its unit beside it.
+  Selecting it shows the job's panel, where the unit is changed;
+  right-clicking it saves the job, shows its file in its folder or opens its
+  log. The unit at the end of the job tabs is gone.
+- The Add menu is gone: a + at the right end of each row of the tree that
+  can have something added (Variables, Models, Layouts and each layout,
+  Setups and each setup, NC programs) adds it, or opens a menu of what it
+  can, in the words of the row's right-click menu. The + key (or =) does the
+  same for the row that has the keyboard, or the row selected. In a narrow
+  tree the rows are shortened rather than push the +'s out of sight.
+- The Setup menu is gone: a setup is generated again or stopped from its
+  right-click menu, and every setup with *Generate all again* on the Setups
+  row's.
+- The View menu is gone. **Tools**, **Machines** and **Settings**, at the
+  right end of the line of job tabs, open the tool library, the machine
+  library and Settings, are lit while open and close their window when
+  pressed again; those windows, the log and the checks open under that line,
+  so the buttons stay in reach. The job's log opens from the Job row's menu
+  or the **Log** button on the Job panel (with no job open, from a **Log**
+  button beside Tools); a setup's checks from its menu, the **Checks**
+  button on its panel beside where it stands, or its dot where they warned
+  or were refused. The theme is chosen in Settings.
+- The tree's Outputs group is called **NC programs**, on its panel and in
+  the setup panel's link too; the job file still says `[[output]]`.
+- The machine library's Motion tab is laid out as its Spindle tab: the same
+  rows always, each saying *not said* until given, one **Start from…** menu
+  that compares the four kinds of machine at a glance (their examples and
+  where their figures come from on hover), a × to take the figures out
+  again, and one short hint, in place of four cards of text.
+- The log says "1 variable now carries its unit" where it said "carry
+  their". No program changes.
+
 ## 0.22.0 — 2026-12-10
 
 A job has layouts ([decision 0091](docs/decisions/0091-layouts.md)): a

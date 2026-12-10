@@ -98,7 +98,8 @@ or the **Log** button at the top of the Job panel; with no job open, a
 in it. A setup's checks open from its right-click menu, from the
 **Checks** button on its panel beside where it stands (*passed its checks,
 with warnings*), or by clicking its dot in the tree where they warned or
-failed; the Checks window shows the setup showing. A setup is generated again, or
+were refused, each of which selects the setup; the Checks window shows the
+setup in hand. A setup is generated again, or
 stopped, from its right-click menu in the tree, and every setup from the
 Setups row's (*Generate all again*). Programs are written from the tree's NC programs group
 ([Posting](#posting)). Operations are in three groups, in a setup's + and
