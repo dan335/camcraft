@@ -149,8 +149,9 @@ impl App {
         }
     }
 
-    /// Turn a face of model `model` up, or down where `down`, as clicking it
-    /// in the view after Face up… or Face down… does: its largest flat face
+    /// Turn a face of model `model`'s part in the first layout that has it
+    /// up, or down where `down`, as clicking it in the view after Face up…
+    /// or Face down… does: its largest flat face
     /// that does not already face that way. Whether it turned. Only the
     /// snapshot harness asks.
     #[cfg(all(test, feature = "ui-snapshots"))]
@@ -160,7 +161,16 @@ impl App {
         let Some(doc) = self.docs.get_mut(self.active) else {
             return false;
         };
-        let Some((loaded, _)) = doc.models.get(model).and_then(|s| s.loaded()) else {
+        let Some(layout) = doc
+            .job
+            .layouts
+            .iter()
+            .find(|l| l.holds(model))
+            .map(|l| l.name.clone())
+        else {
+            return false;
+        };
+        let Some((loaded, _)) = doc.part_loaded(&layout, model) else {
             return false;
         };
         let face = loaded
@@ -177,11 +187,13 @@ impl App {
         let Some(face) = face else {
             return false;
         };
-        doc.selection = crate::document::Selection::Model(model.to_string());
+        doc.selection = crate::document::Selection::Part(layout.clone(), model.to_string());
+        doc.show_layout(&layout);
         let id = doc.id;
         self.picking.arm(
             id,
             Slot::FaceUp {
+                layout,
                 model: model.to_string(),
                 down,
             },

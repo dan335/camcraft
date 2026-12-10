@@ -1,11 +1,11 @@
 //! A job's sheets arranged live: what an arrangement is kept by, nothing
-//! generated or laid out while one is being worked out, and a model put on a
+//! generated or laid out while one is being worked out, and a part put on a
 //! sheet losing its position with the edit.
 
 use std::collections::BTreeMap;
 
 use camcraft_core::arrange::{Laid, Outcome, arrange};
-use camcraft_core::job::{Arranged, SheetPart, StockSpec, StrategySpec, ToolSpec, Transform};
+use camcraft_core::job::{Arranged, StockSpec, StrategySpec, ToolSpec, Transform};
 use camcraft_geom::topology::Body;
 
 use super::*;
@@ -15,8 +15,8 @@ fn on_a_sheet() -> (Document, String) {
     let (mut doc, setup) = with_plate();
     let mut sheet = Arranged::new([200.0, 100.0, 18.0]);
     sheet.corner = [500.0, 0.0, 0.0];
-    sheet.parts = vec![SheetPart::of("p")];
-    doc.job.stocks[0].spec = StockSpec::Arranged(sheet);
+    doc.job.layouts[0].stocks[0].spec = StockSpec::Arranged(sheet);
+    doc.job.layouts[0].parts[0].sheet = Some("Stock 1".into());
     doc.job.tools.insert("t".into(), ToolSpec::default());
     let op = doc
         .add_operation(&setup, StrategySpec::Parallel { angle: 0.0 })
@@ -27,7 +27,7 @@ fn on_a_sheet() -> (Document, String) {
 }
 
 fn sheet(doc: &mut Document) -> &mut Arranged {
-    let StockSpec::Arranged(a) = &mut doc.job.stocks[0].spec else {
+    let StockSpec::Arranged(a) = &mut doc.job.layouts[0].stocks[0].spec else {
         panic!("not a sheet");
     };
     a
@@ -37,11 +37,7 @@ fn sheet(doc: &mut Document) -> &mut Arranged {
 /// back.
 fn arrange_now(doc: &mut Document) {
     let a = doc.arrange_wanted().unwrap();
-    let bodies: BTreeMap<&str, &Body> = a
-        .models
-        .iter()
-        .map(|(n, m)| (n.as_str(), &m.body))
-        .collect();
+    let bodies: BTreeMap<(&str, &str), &Body> = a.models.bodies();
     let mut outlines = a.outlines;
     let arranged = arrange(&a.job, &bodies, &mut outlines, &a.control.watch(0));
     doc.arranged(a.seq, a.key, arranged, outlines);
@@ -62,19 +58,21 @@ fn an_arrangement_is_kept_by_what_it_is_laid_from() {
     sheet(&mut doc).spacing = 10.0;
     assert_eq!(doc.arrange_key().unwrap(), first);
 
-    // Turned, it is laid again once placed again, as the body it is laid by
-    // is the one loaded.
-    doc.job.models[0].transform.rotation = [0.0, 0.0, 30.0];
-    assert_eq!(doc.arrange_key().unwrap(), first, "not placed yet");
-    let key = ModelKey::of(&doc.dir(), &doc.job.models[0], doc.job.tolerance);
+    // Turned, it is laid again once placed, as the body it is laid by is the
+    // one placed; nothing is arranged meanwhile.
+    doc.job.layouts[0].parts[0].transform.rotation = [0.0, 0.0, 30.0];
+    let part = doc.job.layouts[0].parts[0].clone();
+    let key = doc.part_key(&part).unwrap();
     let model = doc.models["p"]
         .model()
         .unwrap()
-        .placed(&doc.job.models[0].transform)
+        .placed(&part.transform)
         .unwrap();
     let bvh = Arc::new(MeshBvh::new(model.mesh()));
-    doc.placing("p", key.clone());
-    doc.loaded("p", &key, Ok((Arc::new(model), bvh)));
+    let at = SlotOf::Part("Layout 1".into(), "p".into());
+    doc.loading(&at, key.clone());
+    assert!(doc.arrange_wanted().is_none(), "not placed yet");
+    doc.loaded(&at, &key, Ok((Arc::new(model), bvh)));
     assert_ne!(doc.arrange_key().unwrap(), first);
 
     let (plain, _) = with_plate();
@@ -105,9 +103,14 @@ fn nothing_is_generated_while_a_sheet_is_arranged() {
     arrange_now(&mut doc);
     assert!(doc.arrange_wanted().is_none(), "kept");
     assert_eq!(doc.cannot_generate(&setup, None), None);
-    let stands = doc.stands_now("p").unwrap().to_vec();
+    let stands = doc.stands_now("Layout 1", "p").unwrap().to_vec();
     assert_eq!(stands.len(), 1);
-    let b = doc.bodies().get("p").unwrap().bounds().unwrap();
+    let b = doc
+        .bodies_of("Layout 1")
+        .get("p")
+        .unwrap()
+        .bounds()
+        .unwrap();
     assert!(b.min.x >= 510.0 - 1e-6 && b.max.x <= 690.0 + 1e-6, "{b:?}");
     assert_eq!(b.min.z, 0.0, "on the sheet's bottom");
     doc.refresh_ready(&setup);
@@ -127,7 +130,10 @@ fn nothing_is_generated_while_a_sheet_is_arranged() {
     assert_eq!(doc.refresh_ready(&setup), None);
     assert_eq!(doc.setups[&setup].ready.as_ref().unwrap().key, laid);
     assert!(!doc.read_stands(0, &kept));
-    assert!(doc.bodies().get("p").is_some(), "shown where it was");
+    assert!(
+        doc.bodies_of("Layout 1").get("p").is_some(),
+        "shown where it was"
+    );
 
     // Edited again before it is done: the one in flight is stopped.
     sheet(&mut doc).spacing = 6.0;
@@ -153,7 +159,7 @@ fn a_part_left_out_is_said_to_be() {
     sheet(&mut doc).size = [30.0, 30.0, 18.0];
     sheet(&mut doc).border = 1.0;
     arrange_now(&mut doc);
-    let SheetNow::Laid(_, laid) = doc.sheet_now("Stock 1") else {
+    let SheetNow::Laid(_, laid) = doc.sheet_now("Layout 1", "Stock 1") else {
         panic!("not laid");
     };
     let left: Vec<Outcome> = laid
@@ -161,8 +167,15 @@ fn a_part_left_out_is_said_to_be() {
         .flat_map(|p| p.copies.iter().map(|c| c.outcome))
         .collect();
     assert_eq!(left, [Outcome::TooLarge]);
-    assert_eq!(doc.stands_now("p"), Some(&[][..]));
-    assert!(matches!(doc.sheet_now("nothing"), SheetNow::NotASheet));
+    assert_eq!(doc.stands_now("Layout 1", "p"), Some(&[][..]));
+    assert!(matches!(
+        doc.sheet_now("Layout 1", "nothing"),
+        SheetNow::NotASheet
+    ));
+    assert!(matches!(
+        doc.sheet_now("nothing", "Stock 1"),
+        SheetNow::NotASheet
+    ));
 }
 
 /// While a sheet is arranged again its panel draws it as it was last laid,
@@ -170,56 +183,57 @@ fn a_part_left_out_is_said_to_be() {
 #[test]
 fn a_sheet_being_arranged_is_drawn_as_it_was_last_laid() {
     let (mut doc, _) = on_a_sheet();
-    assert!(doc.sheet_last_laid("Stock 1").is_none());
+    assert!(doc.sheet_last_laid("Layout 1", "Stock 1").is_none());
     arrange_now(&mut doc);
     sheet(&mut doc).spacing = 4.0;
-    assert!(matches!(doc.sheet_now("Stock 1"), SheetNow::Arranging));
-    let last = doc.sheet_last_laid("Stock 1").unwrap();
     assert!(matches!(
-        last.sheet("Stock 1").unwrap().laid,
+        doc.sheet_now("Layout 1", "Stock 1"),
+        SheetNow::Arranging
+    ));
+    let last = doc.sheet_last_laid("Layout 1", "Stock 1").unwrap();
+    assert!(matches!(
+        last.sheet("Layout 1", "Stock 1").unwrap().laid,
         Laid::Done { .. }
     ));
-    assert!(doc.sheet_last_laid("nothing").is_none());
+    assert!(doc.sheet_last_laid("Layout 1", "nothing").is_none());
 }
 
-/// Put on a sheet, a model's position goes, with the same edit; a copy of a
+/// Put on a sheet, a part's position goes, with the same edit; a copy of a
 /// model on a sheet is on it too, where the sheet puts it, with no position
 /// of its own.
 #[test]
-fn a_model_put_on_a_sheet_has_no_position() {
+fn a_part_put_on_a_sheet_has_no_position() {
     let (mut doc, _) = with_plate();
-    doc.job.models[0].transform = Transform {
+    doc.job.layouts[0].parts[0].transform = Transform {
         position: [30.0, 5.0, 0.0],
         rotation: [0.0, 0.0, 90.0],
         ..Transform::default()
     };
     doc.checkpoint();
-    let mut sheet = Arranged::new([200.0, 100.0, 18.0]);
-    sheet.parts = vec![SheetPart::of("p")];
-    doc.job.stocks[0].spec = StockSpec::Arranged(sheet);
-    doc.placed_by_sheets(&["p".to_string()]);
-    assert_eq!(doc.job.models[0].transform.position, [0.0; 3]);
-    assert_eq!(
-        doc.job.models[0].transform.rotation,
-        [0.0, 0.0, 90.0],
-        "its own"
-    );
+    let sheet = Arranged::new([200.0, 100.0, 18.0]);
+    doc.job.layouts[0].stocks[0].spec = StockSpec::Arranged(sheet);
+    put_on_sheet(&mut doc.job.layouts[0].parts[0], "Stock 1");
+    let part = &doc.job.layouts[0].parts[0];
+    assert_eq!(part.transform.position, [0.0; 3]);
+    assert_eq!(part.transform.rotation, [0.0, 0.0, 90.0], "its own");
+    assert_eq!(part.sheet.as_deref(), Some("Stock 1"));
     doc.checkpoint();
     doc.undo();
     assert_eq!(
-        doc.job.models[0].transform.position,
+        doc.job.layouts[0].parts[0].transform.position,
         [30.0, 5.0, 0.0],
         "one step"
     );
     assert!(matches!(
-        doc.job.stocks[0].spec,
+        doc.job.layouts[0].stocks[0].spec,
         StockSpec::AroundModels { .. }
     ));
     doc.redo();
 
     let copy = doc.duplicate_model("p").unwrap();
-    assert_eq!(doc.job.stocks[0].spec.models(), ["p", copy.as_str()]);
-    assert_eq!(doc.job.model(&copy).unwrap().transform.position, [0.0; 3]);
+    let laid = doc.job.layouts[0].part(&copy).unwrap();
+    assert_eq!(laid.sheet.as_deref(), Some("Stock 1"));
+    assert_eq!(laid.transform.position, [0.0; 3]);
     doc.job.check_common().unwrap();
 }
 
@@ -239,9 +253,9 @@ fn a_pick_on_any_real_copy_is_one_pick_drawn_on_every_copy() {
 
     let (mut doc, setup) = on_a_sheet();
     sheet(&mut doc).size = [400.0, 100.0, 18.0];
-    sheet(&mut doc).parts[0].copies = 3;
+    doc.job.layouts[0].parts[0].copies = 3;
     arrange_now(&mut doc);
-    let stands = doc.stands_now("p").unwrap().to_vec();
+    let stands = doc.stands_now("Layout 1", "p").unwrap().to_vec();
     assert_eq!(stands.len(), 3);
     doc.refresh_ready(&setup);
     let prepared = doc.setups[&setup]
@@ -252,7 +266,7 @@ fn a_pick_on_any_real_copy_is_one_pick_drawn_on_every_copy() {
         .clone()
         .unwrap();
     assert_eq!(prepared.pieces.len(), 3);
-    let bodies = doc.bodies();
+    let bodies = doc.bodies_of("Layout 1");
     let (model, bvh) = doc.models["p"].loaded().unwrap();
     let scene = PickScene::new(
         &prepared,
@@ -262,7 +276,6 @@ fn a_pick_on_any_real_copy_is_one_pick_drawn_on_every_copy() {
             bvh.clone(),
             bodies.get("p").unwrap().stands.to_vec(),
         )],
-        Vec::new(),
         Vec::new(),
     );
     assert_eq!(scene.models[0].copies.len(), 3);

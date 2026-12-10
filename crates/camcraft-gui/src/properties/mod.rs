@@ -145,25 +145,20 @@ pub fn show(
                 .then_some((Icon::Upload, "No models yet", "Add models…")),
             || actions.push(PropAction::AddModels(None)),
         ),
-        Selection::Model(name) => parts::model(ui, doc, m, &name, picks, &mut actions),
-        Selection::Stocks => {
-            let mut add = false;
-            group(
-                ui,
-                "Stocks",
-                "Blocks of material, in the models' own coordinates. Setups that turn the \
-                 part over see the same block from the other side.",
-                doc.job
-                    .stocks
-                    .is_empty()
-                    .then_some((Icon::Plus, "No stock yet", "New stock")),
-                || add = true,
-            );
-            if add {
-                doc.add_stock();
-            }
+        Selection::Model(name) => parts::model(ui, doc, m, &name, &mut actions),
+        Selection::Layouts => group(
+            ui,
+            "Layouts",
+            "Where the models stand, each a part placed by its layout, and the blocks of \
+             material they are cut from. Each setup holds a layout, the way up it chooses.",
+            None,
+            || {},
+        ),
+        Selection::Layout(name) => layout(ui, doc, &name),
+        Selection::Stock(layout, name) => lit = stock::stock(ui, doc, m, (&layout, &name)),
+        Selection::Part(layout, model) => {
+            parts::part(ui, doc, m, (&layout, &model), picks, &mut actions);
         }
-        Selection::Stock(name) => lit = stock::stock(ui, doc, m, &name),
         Selection::Setups => {
             let mut add = false;
             group(
@@ -256,12 +251,70 @@ fn group(
     }
 }
 
+/// Layout `name`'s panel: its name, what it holds, and a way to add a stock.
+fn layout(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
+    let Some(l) = doc.job.layout(name) else {
+        doc.selection = Selection::Layouts;
+        return;
+    };
+    let (stocks, parts) = (l.stocks.len(), l.parts.len());
+    let what = Selection::Layout(name.to_string());
+    if header(
+        ui,
+        "Layout",
+        ui.id().with(("layout", name)),
+        name,
+        (doc, what),
+    ) {
+        return;
+    }
+    let count = |n: usize, one: &str, many: &str| match n {
+        1 => format!("1 {one}"),
+        n => format!("{n} {many}"),
+    };
+    hint(
+        ui,
+        &format!(
+            "{} and {}, each a model where this layout places it.",
+            count(stocks, "stock", "stocks"),
+            count(parts, "part", "parts")
+        ),
+    );
+    ui.add_space(theme::SPACE_3);
+    if widgets::button(
+        ui,
+        Variant::Secondary,
+        Size::Sm,
+        Some(Icon::Plus),
+        "New stock",
+    )
+    .clicked()
+    {
+        doc.add_stock(name);
+    }
+    ui.add_space(theme::SPACE_3);
+    let users: Vec<&str> = doc
+        .job
+        .setups
+        .iter()
+        .filter(|s| s.holds(name))
+        .map(|s| s.name.as_str())
+        .collect();
+    if users.is_empty() {
+        hint(ui, "No setup holds it.");
+    } else {
+        hint(ui, &format!("Held by {}.", users.join(", ")));
+    }
+}
+
 /// Rename `what` of `doc` to `to`, or say why it cannot be.
 fn rename(doc: &mut Document, what: &Selection, to: &str) -> Result<(), String> {
     match what {
         Selection::Variable(name) => doc.rename_variable(name, to),
-        Selection::Model(name) => doc.rename_model(name, to),
-        Selection::Stock(name) => doc.rename_stock(name, to),
+        // A part is named by its model.
+        Selection::Model(name) | Selection::Part(_, name) => doc.rename_model(name, to),
+        Selection::Layout(name) => doc.rename_layout(name, to),
+        Selection::Stock(layout, name) => doc.rename_stock(layout, name, to),
         Selection::Setup(name) => doc.rename_setup(name, to),
         Selection::Operation(setup, index) => doc.rename_operation(setup, *index, to),
         Selection::Output(name) => doc.rename_output(name, to),
@@ -861,7 +914,7 @@ mod tests {
                 .count()
         };
         ASKED.with(|a| a.borrow_mut().clear());
-        let stock = h.state().job.stocks[0].name.clone();
+        let stock = h.state().job.layouts[0].stocks[0].name.clone();
         for (what, selection, tab) in [
             (
                 "setup's parts",
@@ -871,8 +924,14 @@ mod tests {
             ("setup's position", Selection::Setup(setup.clone()), Some(1)),
             ("NC program", Selection::Output("masso".into()), None),
             ("Outputs", Selection::Outputs, None),
-            ("stock", Selection::Stock(stock.clone()), None),
+            ("layout", Selection::Layout("Layout 1".into()), None),
+            (
+                "stock",
+                Selection::Stock("Layout 1".into(), stock.clone()),
+                None,
+            ),
             ("model", Selection::Model("p".into()), None),
+            ("part", Selection::Part("Layout 1".into(), "p".into()), None),
             ("job", Selection::Job, None),
         ] {
             h.state_mut().selection = selection;
@@ -918,11 +977,10 @@ mod tests {
         }
         let wrong = no_such_settings();
         assert!(wrong.is_empty(), "no such setting: {wrong:?}");
-        h.state_mut().selection = Selection::Stock(stock.clone());
-
         // A box of its own size: what a fixed box starts as, for the models.
-        h.state_mut().selection = Selection::Stock(stock);
-        h.state_mut().job.stocks[0].spec = StockSpec::FixedBox(FixedBox::centred([1.0; 3]));
+        h.state_mut().selection = Selection::Stock("Layout 1".into(), stock.clone());
+        h.state_mut().job.layouts[0].stocks[0].spec =
+            StockSpec::FixedBox(FixedBox::centred([1.0; 3]));
         h.run();
         h.run();
         let wrong = no_such_settings();
@@ -932,41 +990,46 @@ mod tests {
         // too: nothing changed as a new one starts, every row a setting. No
         // worker arranges it here, so its drawing spins as it waits: a few
         // frames are drawn, not as many as it takes to stop.
-        use camcraft_core::job::{Arranged, Rotation, SheetPart};
+        use camcraft_core::job::{Arranged, Rotation};
         let mut sheet = Arranged::new([2440.0, 1220.0, 18.0]);
-        sheet.parts = vec![SheetPart::of("p")];
-        h.state_mut().job.stocks[0].spec = StockSpec::Arranged(sheet.clone());
+        h.state_mut().job.layouts[0].stocks[0].spec = StockSpec::Arranged(sheet.clone());
+        crate::document::put_on_sheet(&mut h.state_mut().job.layouts[0].parts[0], &stock);
         h.run_steps(4);
         // Its kind is not one: a job file must give it, so it has no
         // default to go back to.
         assert_eq!(resets(&h), 0, "a sheet: changed as new");
         sheet.rotation = Rotation::Step(15.0);
-        h.state_mut().job.stocks[0].spec = StockSpec::Arranged(sheet.clone());
+        h.state_mut().job.layouts[0].stocks[0].spec = StockSpec::Arranged(sheet.clone());
         ASKED.with(|a| a.borrow_mut().clear());
         h.run_steps(4);
         let wrong = no_such_settings();
         assert!(wrong.is_empty(), "no such setting: {wrong:?}");
-        // Its part of several copies, with a grain of its own by a step, so
-        // that step's row is drawn too: its copies, its grain and its step
-        // each changed, every row a setting.
-        sheet.parts[0].copies = 4;
-        sheet.parts[0].rotation = Some(Rotation::Step(30.0));
-        h.state_mut().job.stocks[0].spec = StockSpec::Arranged(sheet);
-        ASKED.with(|a| a.borrow_mut().clear());
-        h.run_steps(4);
-        let wrong = no_such_settings();
-        assert!(wrong.is_empty(), "no such setting: {wrong:?}");
-        let asked: Vec<String> =
-            ASKED.with(|a| a.borrow().iter().map(|(_, p, _)| p.clone()).collect());
-        for path in [
-            "parts.0.copies",
-            "parts.0.rotation",
-            "parts.0.rotation.step",
+        // Its part of several copies, with turns of its own by a step, so
+        // that step's row is drawn too: its copies, its turns and its step
+        // each changed, every row a setting, on the sheet's panel and on the
+        // part's.
+        {
+            let part = &mut h.state_mut().job.layouts[0].parts[0];
+            part.copies = 4;
+            part.turns = Some(Rotation::Step(30.0));
+        }
+        for selection in [
+            Selection::Stock("Layout 1".into(), stock.clone()),
+            Selection::Part("Layout 1".into(), "p".into()),
         ] {
-            assert!(
-                asked.iter().any(|p| p == path),
-                "{path} not drawn: {asked:?}"
-            );
+            h.state_mut().selection = selection;
+            ASKED.with(|a| a.borrow_mut().clear());
+            h.run_steps(4);
+            let wrong = no_such_settings();
+            assert!(wrong.is_empty(), "no such setting: {wrong:?}");
+            let asked: Vec<String> =
+                ASKED.with(|a| a.borrow().iter().map(|(_, p, _)| p.clone()).collect());
+            for path in ["copies", "turns", "turns.step"] {
+                assert!(
+                    asked.iter().any(|p| p == path),
+                    "{path} not drawn: {asked:?}"
+                );
+            }
         }
 
         // A new tool of each kind, with a preset, on every page.

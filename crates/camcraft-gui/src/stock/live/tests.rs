@@ -14,16 +14,16 @@ use camcraft_core::job::Job;
 fn keeps_up() {
     let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let path = repo.join("examples/rail-jig.camcraft");
-    let jig: Job = toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let jig: Job = crate::test_jobs::read(&std::fs::read_to_string(&path).unwrap()).unwrap();
     println!("== router jig");
     keeps_up_on(&jig, &repo.join("examples"));
-    let lego: Job = toml::from_str(LEGO).unwrap();
+    let lego: Job = crate::test_jobs::read(LEGO).unwrap();
     println!("== lego brick");
     keeps_up_on(&lego, &repo);
     let sheet = std::env::var("CAMCRAFT_SHEET_JOB").ok();
     if let Some(path) = sheet {
         let path = std::path::PathBuf::from(path);
-        let job: Job = toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let job: Job = crate::test_jobs::read(&std::fs::read_to_string(&path).unwrap()).unwrap();
         println!("== sheet");
         keeps_up_on(&job, path.parent().unwrap());
     }

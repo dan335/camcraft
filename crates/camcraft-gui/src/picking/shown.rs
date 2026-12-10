@@ -80,13 +80,12 @@ pub fn shown(
     let Some(s) = doc.setup(setup) else {
         return out;
     };
-    // The setup's models, one its sheet had no room for among them: a pick on
-    // it is on nothing, and says so.
+    // Its layout's parts, machined or not, one its sheet had no room for
+    // among them: a pick on it is on nothing, and says so.
     let bodies = Bodies::standing(
         scene
             .models
             .iter()
-            .filter(|m| m.in_setup || s.models.iter().any(|n| n == m.name()))
             .map(|m| (m.name(), m.body(), m.stands())),
     );
     let among = Among {

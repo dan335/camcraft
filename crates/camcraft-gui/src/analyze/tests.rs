@@ -97,7 +97,7 @@ fn shares_after(line: &str, after: &str) -> [f64; 3] {
 /// in material and the largest chip; and one operation's are its own.
 #[test]
 fn the_figures_agree_with_the_runs_report() {
-    let job: Job = toml::from_str(JOB).unwrap();
+    let job: Job = crate::test_jobs::read(JOB).unwrap();
     let ran = run_setup_zero(&job, &repo(""));
     let scene = Scene::build(
         &job,
@@ -193,7 +193,7 @@ fn the_figures_agree_with_the_runs_report() {
 /// chips, and the time in material is still read.
 #[test]
 fn no_flutes_says_why() {
-    let mut job: Job = toml::from_str(JOB).unwrap();
+    let mut job: Job = crate::test_jobs::read(JOB).unwrap();
     job.tools.get_mut("flat").unwrap().flutes = None;
     let ran = run_setup_zero(&job, &repo(""));
     let scene = Scene::build(
@@ -565,7 +565,7 @@ fn a_slot_at_two_feeds_differs_by_its_time() {
 /// operations side by side each read as they do alone.
 #[test]
 fn a_kept_reading_is_what_was_shown() {
-    let job: Job = toml::from_str(JOB).unwrap();
+    let job: Job = crate::test_jobs::read(JOB).unwrap();
     let ran = run_setup_zero(&job, &repo(""));
     let scene = Scene::build(
         &job,
@@ -1093,8 +1093,8 @@ fn a_lift_a_fixture_forced_could_not_have_stayed_down() {
 #[test]
 fn the_power_agrees_with_the_runs_report() {
     use camcraft_core::job::{Material, MaterialKind};
-    let mut job: Job = toml::from_str(JOB).unwrap();
-    job.stocks[0].material = Some(Material::of(MaterialKind::Steel));
+    let mut job: Job = crate::test_jobs::read(JOB).unwrap();
+    job.layouts[0].stocks[0].material = Some(Material::of(MaterialKind::Steel));
     let router = job.machines.get_mut("router").unwrap();
     router.max_rpm = Some(24_000);
     router.power = Some(2.5);
@@ -1165,7 +1165,7 @@ fn the_power_agrees_with_the_runs_report() {
     assert_eq!(p.typical, None);
 
     // In wood, nothing of it.
-    let wood: Job = toml::from_str(JOB).unwrap();
+    let wood: Job = crate::test_jobs::read(JOB).unwrap();
     let ran = run_setup_zero(&wood, &repo(""));
     let scene = Scene::build(
         &wood,

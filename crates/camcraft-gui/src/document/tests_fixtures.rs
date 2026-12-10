@@ -266,8 +266,6 @@ fn with_a_vise(doc: &mut Document) {
     let mut def = doc.job.models[0].clone();
     def.name = "v".into();
     def.path = "v.stl".into();
-    // Beside the part, where a vise's jaw would be.
-    def.transform.position = [60.0, 0.0, 0.0];
     let ModelSlot::Ready(_, model, bvh) = &doc.models["p"] else {
         panic!("the plate is loaded");
     };
@@ -279,20 +277,28 @@ fn with_a_vise(doc: &mut Document) {
     doc.checkpoint();
 }
 
-/// Only a model the job takes as a fixture is offered: not the setup's own
-/// part. One added follows its model through a rename, which the log says,
+/// Every model the job takes as a fixture is offered, the setup's own
+/// part's too, since a fixture stands where it says, apart from any part.
+/// One added follows its model through a rename, which the log says,
 /// and goes with it when it is removed, which the log says too; undone, it
 /// is back.
 #[test]
 fn a_model_fixture_goes_with_its_model() {
     let (mut doc, setup) = with_plate();
     with_a_vise(&mut doc);
-    assert_eq!(doc.fixture_models(&setup), ["v"]);
+    assert_eq!(doc.fixture_models(&setup), ["p", "v"]);
     assert_eq!(
         doc.add_fixture(&setup, &NewFixture::Model("v".into()))
             .as_deref(),
         Some("v")
     );
+    // Beside the part, where a vise's jaw would be.
+    let FixtureShape::Model { transform, .. } =
+        &mut doc.setup_mut(&setup).unwrap().fixtures[0].shape
+    else {
+        panic!("a model fixture");
+    };
+    transform.position = [60.0, 0.0, 0.0];
     doc.checkpoint();
     assert_eq!(
         doc.undo_name().unwrap(),
@@ -307,7 +313,7 @@ fn a_model_fixture_goes_with_its_model() {
         said.contains(&format!("fixture 'v' of setup '{setup}'")),
         "{said}"
     );
-    assert_eq!(doc.fixture_models(&setup), ["vise"]);
+    assert_eq!(doc.fixture_models(&setup), ["p", "vise"]);
 
     doc.checkpoint();
     doc.remove_model("vise");
@@ -334,7 +340,7 @@ fn a_pick_stands_the_fixture_where_clicked() {
     ];
     for turn in turns {
         let (mut doc, setup) = with_plate();
-        doc.setup_mut(&setup).unwrap().orientation = turn;
+        doc.setup_mut(&setup).unwrap().places[0].orientation = turn;
         doc.add_fixture(&setup, &NewFixture::Box);
         doc.checkpoint();
         let p = laid_out(&mut doc, &setup);

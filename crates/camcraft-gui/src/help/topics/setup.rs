@@ -1,7 +1,9 @@
-//! A setup's panel: where its material starts, which way the part sits, and
-//! its work zero.
+//! A setup's panel: the layout it holds, where its material starts, which
+//! way the part sits, and its work zero.
 
 topics! {
+    LAYOUT: "Layout",
+        "The layout the setup holds: its parts where it places them, and its stocks. The setup machines its parts and cuts its stocks.";
     STARTS_FROM: "Starts from",
         "A fresh block, or what another setup left of it. Its simulation, checks and playback begin from there, and it is generated after that setup.";
     UP_Z: "Up (Z)",

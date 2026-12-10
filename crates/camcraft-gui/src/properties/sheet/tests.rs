@@ -3,7 +3,7 @@
 //! it is laid, and which models its parts card offers.
 
 use camcraft_core::arrange::{CopyLaid, Outcome, Stand};
-use camcraft_core::job::{ModelDef, StockDef};
+use camcraft_core::job::StockDef;
 use camcraft_geom::contour::Region;
 use eframe::egui;
 
@@ -71,6 +71,7 @@ fn parts() -> Vec<PartLaid> {
 
 fn sheet(parts: Vec<PartLaid>) -> LaidSheet {
     LaidSheet {
+        layout: "bed".into(),
         stock: "sheet".into(),
         models: parts.iter().map(|p| p.model.clone()).collect(),
         laid: Laid::Done {
@@ -255,39 +256,31 @@ fn each_part_says_how_many_of_its_copies_are_placed() {
     assert_eq!(short, ["block"]);
 }
 
-/// A sheet's parts card offers every model of the job no other sheet holds,
-/// and, where those are all there are left, says why it offers nothing.
+/// A sheet's parts card offers every part of the layout no other sheet
+/// holds, and, where those are all there are left, says why it offers
+/// nothing.
 #[test]
 fn add_offers_only_models_no_other_sheet_holds() {
-    let mut job = Job::default();
-    for name in ["a", "b", "c", "d"] {
-        job.models.push(ModelDef {
-            expressions: Default::default(),
-            box_size: None,
-            body: None,
-            name: name.into(),
-            path: format!("{name}.stl"),
-            units: None,
-            transform: Default::default(),
-        });
-    }
-    let sheet_of = |models: &[&str]| {
-        let mut a = Arranged::new([200.0, 100.0, 18.0]);
-        a.parts = models.iter().map(|m| SheetPart::of(m)).collect();
-        StockSpec::Arranged(a)
-    };
+    let mut job = Layout::new("bed");
+    job.parts = vec![
+        LayoutPart::on_sheet("a", "first"),
+        LayoutPart::on_sheet("b", "second"),
+        LayoutPart::of("c"),
+        LayoutPart::of("d"),
+    ];
+    let sheet = || StockSpec::Arranged(Arranged::new([200.0, 100.0, 18.0]));
     job.stocks = vec![
         StockDef {
             expressions: Default::default(),
             name: "first".into(),
             material: None,
-            spec: sheet_of(&["a"]),
+            spec: sheet(),
         },
         StockDef {
             expressions: Default::default(),
             name: "second".into(),
             material: None,
-            spec: sheet_of(&["b"]),
+            spec: sheet(),
         },
         StockDef {
             expressions: Default::default(),
@@ -302,7 +295,7 @@ fn add_offers_only_models_no_other_sheet_holds() {
         why,
         "The others are on sheet 'second': a model goes on one sheet only."
     );
-    let all: Vec<String> = job.models.iter().map(|m| m.name.clone()).collect();
+    let all: Vec<String> = job.models().map(str::to_string).collect();
     let names = Names {
         id: egui::Id::new("parts"),
         title: "Parts",
@@ -344,12 +337,12 @@ fn add_offers_only_models_no_other_sheet_holds() {
 fn a_parts_colour_follows_its_place_on_the_sheet() {
     assert_eq!(tone(0), tone(TONES));
     assert_ne!(tone(0), tone(1));
-    let mut a = Arranged::new([200.0, 100.0, 18.0]);
-    a.parts = vec![SheetPart::of("pin"), SheetPart::of("ring")];
+    let a = Arranged::new([200.0, 100.0, 18.0]);
     let s = Shown {
+        layout: "bed".into(),
         stock: "sheet".into(),
         bed: Bed::of(&a),
-        order: a.parts.iter().map(|p| p.model.clone()).collect(),
+        order: vec!["pin".into(), "ring".into()],
         now: Now::Lost("stopped".into()),
     };
     assert_eq!(s.tone_of("ring", 0), 1);

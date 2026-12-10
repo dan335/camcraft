@@ -3,7 +3,7 @@
 
 use super::*;
 use camcraft_core::control::Control;
-use camcraft_core::job::{Files, Origin, Preset, StrategySpec, ToolSpec};
+use camcraft_core::job::{Files, LayoutPart, Origin, Preset, StrategySpec, ToolSpec};
 use camcraft_core::run::{Plan, RunError, Stage};
 use camcraft_session::Ran;
 use glam::DVec3;
@@ -49,7 +49,8 @@ fn example() -> Document {
     Document::opened(1, Some(path), job)
 }
 
-/// A new job whose setup machines a plate with a hole, loaded as if from disk.
+/// A new job whose setup machines a plate with a hole, the one part of its
+/// layout, loaded as if from disk.
 pub(crate) fn with_plate() -> (Document, String) {
     let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
     let def = ModelDef {
@@ -59,7 +60,6 @@ pub(crate) fn with_plate() -> (Document, String) {
         name: "p".into(),
         path: "p.stl".into(),
         units: Some(LengthUnit::Mm),
-        transform: Default::default(),
     };
     let body = camcraft_geom::topology::Body::derived(camcraft_geom::synthetic::plate_with_hole(
         20.0, 5.0, 4.0, 32,
@@ -80,9 +80,39 @@ pub(crate) fn with_plate() -> (Document, String) {
     doc.models
         .insert("p".into(), ModelSlot::Ready(key, model, bvh));
     doc.job.models.push(def);
-    doc.job.setups[0].models = vec!["p".into()];
+    doc.job.layouts[0].parts.push(LayoutPart::of("p"));
     let setup = doc.job.setups[0].name.clone();
     (doc, setup)
+}
+
+/// `doc`'s models loaded as the app loads them: each file read once by
+/// itself, then each part its layout moves placed from it.
+pub(crate) fn load_all(doc: &mut Document) {
+    let dir = doc.dir();
+    loop {
+        let wanted = doc.wanted_loads();
+        if wanted.is_empty() {
+            break;
+        }
+        for Load {
+            what,
+            def,
+            key,
+            how,
+        } in wanted
+        {
+            doc.loading(&what, key.clone());
+            let loaded = match how {
+                Wanted::Read => camcraft_session::load_job_model(&dir, &def, doc.job.tolerance),
+                Wanted::Place(model, transform) => model.placed(&transform),
+            }
+            .map(|m| {
+                let bvh = Arc::new(MeshBvh::new(m.mesh()));
+                (Arc::new(m), bvh)
+            });
+            doc.loaded(&what, &key, loaded);
+        }
+    }
 }
 
 /// The public file of five pins, `Body1` to `Body5`.
@@ -103,7 +133,6 @@ pub(crate) fn with_pins(name: &str, body: Option<u32>) -> Document {
         name: name.into(),
         path: pins().display().to_string(),
         units: None,
-        transform: Default::default(),
     };
     let model =
         camcraft_session::load_job_model(std::path::Path::new("/"), &def, tolerance).unwrap();
@@ -112,7 +141,7 @@ pub(crate) fn with_pins(name: &str, body: Option<u32>) -> Document {
     doc.models
         .insert(name.into(), ModelSlot::Ready(key, Arc::new(model), bvh));
     doc.job.models.push(def);
-    doc.job.setups[0].models = vec![name.into()];
+    doc.job.layouts[0].parts.push(LayoutPart::of(name));
     doc
 }
 
@@ -136,7 +165,7 @@ fn a_moved_work_zero_says_how_far_the_drawing_moved() {
     );
     assert_eq!(doc.refresh_ready(&setup), None, "nothing changed since");
     // Turned over, the picture changes altogether: nothing to keep.
-    doc.job.setups[0].orientation = doc.job.setups[0].orientation.flipped();
+    doc.job.setups[0].places[0].orientation = doc.job.setups[0].places[0].orientation.flipped();
     assert_eq!(doc.refresh_ready(&setup), None);
 }
 
@@ -193,7 +222,7 @@ fn a_ready_setups_shadow_is_cast_off_the_window_once() {
     assert!(doc.turned_shadow(0).is_some());
 
     // Another stock: laid out again, with the shadow at once.
-    doc.job.stocks[0].spec = StockSpec::AroundModels {
+    doc.job.layouts[0].stocks[0].spec = StockSpec::AroundModels {
         models: Vec::new(),
         margin: [5.0, 5.0, 1.0],
         below: 0.0,
@@ -204,7 +233,7 @@ fn a_ready_setups_shadow_is_cast_off_the_window_once() {
 
     // Turned over, the part casts another shadow, asked for afresh; one that
     // cannot be cast says why, and is not asked for again.
-    doc.job.setups[0].orientation = doc.job.setups[0].orientation.flipped();
+    doc.job.setups[0].places[0].orientation = doc.job.setups[0].places[0].orientation.flipped();
     doc.refresh_ready(&setup);
     let (failing, _) = doc.shadows_wanted().into_iter().next().unwrap();
     doc.casting(failing);
@@ -216,16 +245,16 @@ fn a_ready_setups_shadow_is_cast_off_the_window_once() {
     );
 }
 
-/// A model the setup's stock names but the setup does not machine casts no
-/// shadow, so adding it to the setup casts the part's shadow afresh, with it.
-/// The shadow was kept by every model the stock named: one cast before the
-/// model was added was taken after, and a silhouette boundary left out every
-/// copy of the model added (a user's sheet of two trays, two copies each,
-/// cut only one tray's two).
+/// A part of the setup's layout the setup does not machine casts no shadow,
+/// so machining it casts the part's shadow afresh, with it. The shadow was
+/// kept by every part the stock was around: one cast before the part was
+/// machined was taken after, and a silhouette boundary left out every copy of
+/// the part (a user's sheet of two trays, two copies each, cut only one
+/// tray's two).
 #[test]
 fn a_model_added_from_the_stock_casts_the_shadow_again() {
     let (mut doc, setup) = with_plate();
-    // A second plate beside the first, named by the stock, not yet machined.
+    // A second plate beside the first, a part of the layout, not yet machined.
     let def = ModelDef {
         expressions: Default::default(),
         box_size: None,
@@ -233,7 +262,6 @@ fn a_model_added_from_the_stock_casts_the_shadow_again() {
         name: "q".into(),
         path: "q.stl".into(),
         units: Some(LengthUnit::Mm),
-        transform: Default::default(),
     };
     let mesh = camcraft_geom::synthetic::plate_with_hole(20.0, 5.0, 4.0, 32)
         .mapped(|p| p + DVec3::new(60.0, 0.0, 0.0))
@@ -255,8 +283,10 @@ fn a_model_added_from_the_stock_casts_the_shadow_again() {
     doc.models
         .insert("q".into(), ModelSlot::Ready(key, model, bvh));
     doc.job.models.push(def);
-    doc.job.stocks[0].spec = StockSpec::AroundModels {
-        models: vec!["p".into(), "q".into()],
+    doc.job.layouts[0].parts.push(LayoutPart::of("q"));
+    doc.job.setups[0].models = vec!["p".into()];
+    doc.job.layouts[0].stocks[0].spec = StockSpec::AroundModels {
+        models: Vec::new(),
         margin: [5.0, 5.0, 1.0],
         below: 0.0,
     };
@@ -279,7 +309,7 @@ fn a_model_added_from_the_stock_casts_the_shadow_again() {
     let one = silhouette(&doc).unwrap();
     assert!((one.area() - plate).abs() < 5.0, "{}", one.area());
 
-    doc.job.setups[0].models.push("q".into());
+    assert!(doc.set_machined(&setup, "q", true));
     doc.refresh_ready(&setup);
     assert!(
         doc.turned_shadow(0).is_none(),
@@ -333,7 +363,7 @@ fn a_stocks_grain_is_drawn_on_its_underside() {
             .collect()
     };
     assert!(grain(&doc).is_empty());
-    doc.job.stocks[0].material = Some(Material {
+    doc.job.layouts[0].stocks[0].material = Some(Material {
         grain: Some(Grain::Along(GrainAxis::Y)),
         ..Material::of(MaterialKind::Hardwood)
     });
@@ -347,19 +377,25 @@ fn a_stocks_grain_is_drawn_on_its_underside() {
         assert!(d.x.abs() < 1e-9 && d.y.abs() > 0.0, "{l:?}");
         assert!((l.a.z - under).abs() < 1e-9 && (l.b.z - under).abs() < 1e-9);
     }
-    doc.job.stocks[0].material = Some(Material::of(MaterialKind::Mdf));
+    doc.job.layouts[0].stocks[0].material = Some(Material::of(MaterialKind::Mdf));
     doc.refresh_ready(&setup);
     assert!(grain(&doc).is_empty());
     assert_eq!(ready(&doc).key, key);
 }
 
+/// A new job is Layout 1 with Stock 1, and Setup 1 holding Layout 1.
 #[test]
-fn a_new_job_is_one_setup_from_one_stock() {
+fn a_new_job_is_one_setup_holding_one_layout_of_one_stock() {
     let doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
     assert_eq!(doc.title(), "Untitled");
     assert!(!doc.dirty());
     assert_eq!(doc.job.setups.len(), 1);
-    assert_eq!(doc.job.setups[0].stocks, ["Stock 1"]);
+    assert_eq!(doc.job.layouts.len(), 1);
+    assert_eq!(doc.job.layouts[0].name, "Layout 1");
+    assert_eq!(doc.job.layouts[0].stocks[0].name, "Stock 1");
+    assert!(doc.job.layouts[0].parts.is_empty());
+    assert_eq!(doc.job.setups[0].name, "Setup 1");
+    assert_eq!(doc.job.setups[0].layout(), Some("Layout 1"));
     assert!(doc.job.check_common().is_ok());
 }
 
@@ -426,7 +462,8 @@ fn a_job_is_saved_where_it_is_told() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Models added to a new job land in its setup, and save relative to the job.
+/// Models added to a new job are parts of its layout, which its setup
+/// machines, and save relative to the job.
 #[test]
 fn models_are_added_and_saved_relative() {
     let dir = std::env::temp_dir().join(format!("camcraft-doc-save-{}", std::process::id()));
@@ -439,7 +476,8 @@ fn models_are_added_and_saved_relative() {
     let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
     let names = doc.add_models(std::slice::from_ref(&model));
     assert_eq!(names, ["part"]);
-    assert_eq!(doc.job.setups[0].models, ["part"]);
+    assert!(doc.job.layouts[0].holds("part"));
+    assert!(doc.machines(&doc.job.setups[0].name.clone(), "part"));
     assert!(Path::new(&doc.job.models[0].path).is_absolute());
 
     doc.save_to(&dir.join("jobs/first.camcraft")).unwrap();
@@ -548,7 +586,6 @@ fn a_file_named_another_way_is_the_same_key() {
             name: "part".into(),
             path,
             units: None,
-            transform: Default::default(),
         };
         ModelKey::of(dir, &def, 0.05)
     };
@@ -690,13 +727,61 @@ fn an_operation_is_renamed_as_anything_else_is() {
     );
 }
 
+/// A model renamed is renamed in its parts, what setups machine, stocks'
+/// lists and fixtures; a layout renamed, in every place that names it; a
+/// stock renamed, within its layout.
 #[test]
 fn renames_carry_every_reference() {
+    use camcraft_core::job::{FixtureDef, FixtureShape};
     let mut doc = example();
+    doc.job.setups[0].models = vec!["sled_base".into()];
+    doc.job.layouts[0].stocks[0].spec = StockSpec::AroundModels {
+        models: vec!["sled_base".into()],
+        margin: [2.0; 3],
+        below: 0.0,
+    };
+    doc.job.setups[0].fixtures.push(FixtureDef {
+        name: "jig".into(),
+        shape: FixtureShape::Model {
+            model: "sled_base".into(),
+            transform: Default::default(),
+        },
+        clearance: 5.0,
+    });
+    doc.selection = Selection::Part("block".into(), "sled_base".into());
     doc.rename_model("sled_base", "sled").unwrap();
+    assert_eq!(doc.job.layouts[0].parts[0].model, "sled");
     assert_eq!(doc.job.setups[0].models, ["sled"]);
-    doc.rename_stock("block", "blank").unwrap();
-    assert_eq!(doc.job.setups[0].stocks, ["blank"]);
+    assert_eq!(doc.job.layouts[0].stocks[0].spec.models(), ["sled"]);
+    assert!(matches!(&doc.job.setups[0].fixtures[0].shape,
+        FixtureShape::Model { model, .. } if model == "sled"));
+    assert_eq!(
+        doc.selection,
+        Selection::Part("block".into(), "sled".into())
+    );
+    doc.job.setups[0].fixtures.clear();
+
+    doc.selection = Selection::Stock("block".into(), "block".into());
+    doc.rename_layout("block", "bed").unwrap();
+    assert_eq!(doc.job.layouts[0].name, "bed");
+    assert_eq!(doc.job.setups[0].layout(), Some("bed"));
+    assert_eq!(
+        doc.selection,
+        Selection::Stock("bed".into(), "block".into())
+    );
+    assert!(doc.rename_layout("nothing", "x").is_err());
+    assert!(doc.rename_layout("bed", " ").is_err());
+
+    doc.rename_stock("bed", "block", "blank").unwrap();
+    assert_eq!(doc.job.layouts[0].stocks[0].name, "blank");
+    assert_eq!(
+        doc.selection,
+        Selection::Stock("bed".into(), "blank".into())
+    );
+    assert!(
+        doc.rename_stock("block", "blank", "x").is_err(),
+        "no such layout now"
+    );
     doc.setups.insert("top".into(), SetupState::default());
     doc.selection = Selection::Operation("top".into(), 1);
     doc.rename_setup("top", "front").unwrap();
@@ -741,32 +826,50 @@ fn a_start_follows_its_setup() {
 #[test]
 fn a_stock_is_duplicated() {
     let mut doc = example();
-    let copy = doc.duplicate_stock("block").unwrap();
+    let copy = doc.duplicate_stock("block", "block").unwrap();
     assert_eq!(copy, "block copy");
-    assert_eq!(doc.job.stocks[1].name, "block copy");
-    assert_eq!(doc.job.stocks[1].spec, doc.job.stocks[0].spec);
-    assert_eq!(doc.selection, Selection::Stock(copy.clone()));
-    assert_eq!(doc.duplicate_stock("block").unwrap(), "block copy 2");
-    doc.remove_stock(&copy);
-    assert!(doc.duplicate_stock("nothing").is_none());
+    assert_eq!(doc.job.layouts[0].stocks[1].name, "block copy");
+    assert_eq!(
+        doc.job.layouts[0].stocks[1].spec,
+        doc.job.layouts[0].stocks[0].spec
+    );
+    assert_eq!(
+        doc.selection,
+        Selection::Stock("block".into(), copy.clone())
+    );
+    assert_eq!(
+        doc.duplicate_stock("block", "block").unwrap(),
+        "block copy 2"
+    );
+    doc.remove_stock("block", &copy);
+    assert_eq!(doc.job.layouts[0].stocks.len(), 2);
+    assert!(doc.duplicate_stock("block", "nothing").is_none());
+    assert!(doc.duplicate_stock("nothing", "block").is_none());
 }
 
 /// A model duplicated is another of the same part beside it: the same file,
-/// turned and scaled the same, moved along X by its width and a gap, machined
-/// wherever the original is, and placed from the one loaded, not read again.
+/// and in each layout the original is a part of, a part of the copy turned
+/// and scaled the same, moved along X by its width and a gap, machined
+/// wherever the original is; its file is the one loaded, not read again, and
+/// its parts are placed from it.
 #[test]
 fn a_model_is_duplicated_beside_itself() {
     use camcraft_core::job::Transform;
     let (mut doc, setup) = with_plate();
-    doc.job.stocks[0].spec = StockSpec::AroundModels {
+    doc.job.layouts[0].stocks[0].spec = StockSpec::AroundModels {
         models: vec!["p".into()],
         margin: [2.0; 3],
         below: 0.0,
     };
-    doc.job.models[0].transform = Transform {
-        rotation: [0.0, 0.0, 30.0],
+    doc.job.setups[0].models = vec!["p".into()];
+    doc.job.layouts[0].parts[0].transform = Transform {
+        rotation: [0.0, 0.0, 90.0],
         ..Transform::default()
     };
+    // A second layout, the plate in it as its file has it.
+    let mut other = camcraft_core::job::Layout::new("other");
+    other.parts.push(LayoutPart::of("p"));
+    doc.job.layouts.push(other);
     let copy = doc.duplicate_model("p").unwrap();
     assert_eq!(copy, "p copy");
     assert_eq!(doc.selection, Selection::Model(copy.clone()));
@@ -775,25 +878,88 @@ fn a_model_is_duplicated_beside_itself() {
         (c.name.as_str(), &c.path, c.units),
         ("p copy", &p.path, p.units)
     );
-    assert_eq!(c.transform.rotation, p.transform.rotation);
+    for l in &doc.job.layouts {
+        let (p, c) = (l.part("p").unwrap(), l.part("p copy").unwrap());
+        assert_eq!(c.transform.rotation, p.transform.rotation);
+    }
+    // Where the plate stands as its file has it, the copy stands its width
+    // and a gap beside it; turned, it is not placed yet, so its copy is put
+    // where the original is, to be moved.
     assert_eq!(
-        c.transform.position,
+        doc.job.layouts[1]
+            .part("p copy")
+            .unwrap()
+            .transform
+            .position,
         [50.0, 0.0, 0.0],
         "40 wide and 10 apart"
     );
     assert_eq!(doc.setup(&setup).unwrap().models, ["p", "p copy"]);
-    assert!(matches!(&doc.job.stocks[0].spec,
+    assert!(matches!(&doc.job.layouts[0].stocks[0].spec,
         StockSpec::AroundModels { models, .. } if models == &["p", "p copy"]));
-    // The original waits to be turned; the copy is placed from it.
+    // The copy's file is the one loaded; its turned part is placed from it.
+    assert!(matches!(
+        doc.models.get("p copy"),
+        Some(ModelSlot::Ready(..))
+    ));
     let wanted = doc.wanted_loads();
+    assert!(
+        wanted.iter().all(|l| matches!(l.how, Wanted::Place(..))),
+        "nothing read again: {wanted:?}"
+    );
     assert!(
         wanted
             .iter()
-            .any(|(def, _, how)| def.name == "p copy" && matches!(how, Wanted::Place(_))),
+            .any(|l| l.what == SlotOf::Part("Layout 1".into(), "p copy".into())),
         "{wanted:?}"
     );
     assert_eq!(doc.duplicate_model("p").unwrap(), "p copy 2");
     assert!(doc.duplicate_model("nothing").is_none());
+}
+
+/// A part's transform edited moves it where its layout puts it, placed again
+/// from its model's file rather than read; one undo puts it back, and its
+/// file serves it again, and a redo finds it placed already.
+#[test]
+fn a_parts_transform_is_edited_and_undone() {
+    use camcraft_core::job::Transform;
+    let (mut doc, _) = with_plate();
+    doc.checkpoint();
+    assert!(doc.wanted_loads().is_empty(), "as its file puts it");
+    doc.job.layouts[0].parts[0].transform = Transform {
+        position: [5.0, 0.0, 0.0],
+        ..Transform::default()
+    };
+    doc.checkpoint();
+    let wanted = doc.wanted_loads();
+    assert_eq!(wanted.len(), 1);
+    let load = wanted[0].clone();
+    assert_eq!(load.what, SlotOf::Part("Layout 1".into(), "p".into()));
+    let Wanted::Place(file, t) = &load.how else {
+        panic!("placed, not read: {load:?}");
+    };
+    let placed = file.placed(t).unwrap();
+    doc.loading(&load.what, load.key.clone());
+    assert!(doc.wanted_loads().is_empty(), "being placed");
+    let bvh = Arc::new(MeshBvh::new(placed.mesh()));
+    doc.loaded(&load.what, &load.key, Ok((Arc::new(placed), bvh)));
+    assert!(doc.wanted_loads().is_empty());
+    let file = doc.models["p"].model().unwrap().bounds;
+    let moved = doc.part_model("Layout 1", "p").unwrap().bounds;
+    assert!((moved.min.x - file.min.x - 5.0).abs() < 1e-9);
+
+    doc.undo();
+    assert_eq!(doc.job.layouts[0].parts[0].transform, Transform::default());
+    assert_eq!(
+        doc.selection,
+        Selection::Part("Layout 1".into(), "p".into())
+    );
+    assert!(doc.wanted_loads().is_empty(), "its file serves it");
+    let back = doc.part_model("Layout 1", "p").unwrap().bounds;
+    assert!((back.min.x - file.min.x).abs() < 1e-9);
+    doc.redo();
+    assert_eq!(doc.job.layouts[0].parts[0].transform.position[0], 5.0);
+    assert!(doc.wanted_loads().is_empty(), "placed there before");
 }
 
 /// While a setup runs, each operation waits until its work starts, then says
@@ -1253,7 +1419,7 @@ fn a_material_changed_reads_the_run_again_keeping_every_path() {
     );
     let before = paths(&doc);
 
-    doc.job.stocks[0].material = Some(Material {
+    doc.job.layouts[0].stocks[0].material = Some(Material {
         grain: Some(Grain::Angle(30.0)),
         ..Material::of(MaterialKind::Softwood)
     });
@@ -1322,7 +1488,7 @@ fn the_grain_turned_lays_a_grain_finish_again() {
     let finish = &mut doc.job.setups[0].operations[1];
     finish.strategy = StrategySpec::named(GRAIN_FINISH).unwrap();
     finish.passes.holder.mode = HolderMode::Off;
-    doc.job.stocks[0].material = Some(Material {
+    doc.job.layouts[0].stocks[0].material = Some(Material {
         grain: Some(Grain::Along(GrainAxis::X)),
         ..Material::of(MaterialKind::Hardwood)
     });
@@ -1338,7 +1504,7 @@ fn the_grain_turned_lays_a_grain_finish_again() {
     let along_x = paths(&doc.setups["top"].ran.as_ref().unwrap().ran);
     assert!(!along_x[1].moves().is_empty(), "the grain finish cut");
 
-    if let Some(m) = doc.job.stocks[0].material.as_mut() {
+    if let Some(m) = doc.job.layouts[0].stocks[0].material.as_mut() {
         m.grain = Some(Grain::Along(GrainAxis::Y));
     }
     doc.invalidate_changed_operations();
@@ -1514,21 +1680,27 @@ fn a_model_in_use_is_removed_with_its_picks() {
             d.remove_model("sled_base");
             assert_eq!(d.selection, Selection::Models);
         },
-        "Removed model 'sled_base', taking it out of setup 'top'.",
+        "Removed model 'sled_base', taking it out of layout 'block' and setup 'top'.",
     );
-    assert!(after.models.is_empty() && after.setups[0].models.is_empty());
+    assert!(after.models.is_empty() && after.layouts[0].parts.is_empty());
     assert!(after.setups[0].operations[0].selection.is_empty());
     assert_eq!(after.setups[0].origin, Origin::default());
     // Undone, it is shown where it was.
     assert_eq!(doc.selection, Selection::Model("sled_base".into()));
 }
 
-/// A model two setups machine is taken out of both.
+/// A model two setups name among the parts they machine is taken out of
+/// both.
 #[test]
 fn a_model_two_setups_machine_is_taken_out_of_both() {
     let mut doc = example();
     let second = doc.add_setup();
-    let said = format!("Removed model 'sled_base', taking it out of setups 'top' and '{second}'.");
+    for s in &mut doc.job.setups {
+        s.models = vec!["sled_base".into()];
+    }
+    let said = format!(
+        "Removed model 'sled_base', taking it out of layout 'block' and setups 'top' and '{second}'."
+    );
     let after = removed_then_undone(&mut doc, |d| d.remove_model("sled_base"), &said);
     assert_eq!(after.setups.len(), 2);
     assert!(after.setups.iter().all(|s| s.models.is_empty()));
@@ -1540,17 +1712,18 @@ fn a_model_two_setups_machine_is_taken_out_of_both() {
 fn a_model_a_stock_is_around_is_taken_out_of_it() {
     use camcraft_core::job::StockSpec;
     let mut doc = example();
-    let StockSpec::AroundModels { models, .. } = &mut doc.job.stocks[0].spec else {
+    let StockSpec::AroundModels { models, .. } = &mut doc.job.layouts[0].stocks[0].spec else {
         panic!("the example's block is around its models");
     };
     *models = vec!["sled_base".into()];
+    doc.job.setups[0].models = vec!["sled_base".into()];
     let copy = doc.duplicate_model("sled_base").unwrap();
     let after = removed_then_undone(
         &mut doc,
         |d| d.remove_model("sled_base"),
-        "Removed model 'sled_base', taking it out of setup 'top' and stock 'block'.",
+        "Removed model 'sled_base', taking it out of layout 'block' and setup 'top'.",
     );
-    assert_eq!(after.stocks[0].spec.models(), [copy.as_str()]);
+    assert_eq!(after.layouts[0].stocks[0].spec.models(), [copy.as_str()]);
     assert_eq!(after.setups[0].models, [copy]);
     after.check_setup(0).unwrap();
 }
@@ -1564,33 +1737,37 @@ fn a_model_on_a_sheet_is_taken_off_it() {
     let after = removed_then_undone(
         &mut doc,
         |d| d.remove_model("block"),
-        "Removed model 'block', taking it out of setup 'top' and stock 'sheet'.",
+        "Removed model 'block', taking it out of layout 'sheet' and setup 'top'.",
     );
-    assert_eq!(after.stocks[0].spec.models(), ["plate"]);
-    assert_eq!(after.setups[0].models, ["plate"]);
+    let parts: Vec<&str> = after.layouts[0].models().collect();
+    assert_eq!(parts, ["plate"]);
     after.check_common().unwrap();
 }
 
-/// A stock a setup starts from is removed, and taken out of the setup.
+/// A stock is removed from its layout, and its layout shown; a sheet's
+/// parts are freed, each standing where its transform puts it.
 #[test]
-fn a_stock_in_use_is_removed_from_its_setup() {
+fn a_stock_is_removed_from_its_layout() {
     let mut doc = example();
     let after = removed_then_undone(
         &mut doc,
         |d| {
-            d.remove_stock("block");
-            assert_eq!(d.selection, Selection::Stocks);
+            d.remove_stock("block", "block");
+            assert_eq!(d.selection, Selection::Layout("block".into()));
         },
-        "Removed stock 'block', taking it out of setup 'top'.",
+        "Removed stock 'block' of layout 'block'.",
     );
-    assert!(after.stocks.is_empty() && after.setups[0].stocks.is_empty());
-    // Used by nothing, it is removed all the same, and the log says only that.
-    let copy = doc.duplicate_stock("block").unwrap();
-    doc.remove_stock(&copy);
-    assert_eq!(
-        doc.log.last().map(|(_, t)| t.as_str()),
-        Some("Removed stock 'block copy'.")
+    assert!(after.layouts[0].stocks.is_empty());
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sheet.camcraft");
+    let job = camcraft_session::read_job(&path).unwrap();
+    let mut doc = Document::opened(1, Some(path), job);
+    let after = removed_then_undone(
+        &mut doc,
+        |d| d.remove_stock("sheet", "sheet"),
+        "Removed stock 'sheet' of layout 'sheet'. Its parts 'plate' and 'block' stand where \
+         their transforms put them now.",
     );
+    assert!(after.layouts[0].parts.iter().all(|p| p.sheet.is_none()));
 }
 
 /// A setup left with no model, its last removed, forgets its run, plays
@@ -1609,7 +1786,7 @@ fn a_setup_left_with_no_model_forgets_its_run() {
     assert!(!crate::playback::paths_fit(state));
     assert_eq!(
         doc.cannot_generate("top", None).as_deref(),
-        Some("setup 'top' has no model")
+        Some("setup 'top' has no model: its layout has no part, or it machines none of them")
     );
 }
 
@@ -1655,7 +1832,7 @@ fn a_new_operation_in_a_metal_starts_as_the_metal_wants() {
     let wood = doc.job.setups[0].operations[wood].clone();
     assert_eq!(wood.linking.entry, None);
     assert_eq!(wood.passes.stock_to_leave.radial, 0.5);
-    for s in &mut doc.job.stocks {
+    for s in doc.job.layouts.iter_mut().flat_map(|l| &mut l.stocks) {
         s.material = Some(Material::of(MaterialKind::Steel));
     }
     for m in doc.job.machines.values_mut() {
@@ -2045,9 +2222,9 @@ fn results_know_when_they_are_out_of_date() {
     doc.job.tolerance = 0.1;
     assert!(!same(&doc));
     doc.job.tolerance = 0.05;
-    doc.job.stocks[0].name = "other".into();
+    doc.job.layouts[0].stocks[0].name = "other".into();
     assert!(!same(&doc));
-    doc.job.stocks[0].name = "block".into();
+    doc.job.layouts[0].stocks[0].name = "block".into();
     assert!(same(&doc));
     doc.job.tools.remove("rough-6-flat");
     assert!(!same(&doc));
@@ -2061,11 +2238,11 @@ fn free_names_count_up() {
     assert_eq!(free("part", std::iter::empty()), "part");
 }
 
-/// A model moved is placed again from the one loaded, not read again, and shown
-/// where it was until it is; one placement at a time, the latest winning, and
-/// nothing generated until the model is where the job says.
+/// A part moved is placed again from its model loaded, not read again, and
+/// shown where it was until it is; one placement at a time, the latest
+/// winning, and nothing generated until the part is where its layout says.
 #[test]
-fn a_moved_model_is_placed_again_not_read() {
+fn a_moved_part_is_placed_again_not_read() {
     use camcraft_core::job::Transform;
     let (mut doc, setup) = with_plate();
     doc.job.tools.insert("t".into(), ToolSpec::default());
@@ -2075,17 +2252,34 @@ fn a_moved_model_is_placed_again_not_read() {
     doc.job.setups[0].operations[op].tool = Some("t".into());
     assert_eq!(doc.cannot_generate(&setup, None), None);
     assert!(doc.wanted_loads().is_empty());
-    doc.job.models[0].transform = Transform {
-        position: [50.0, 0.0, 0.0],
-        ..Transform::default()
+    let at = SlotOf::Part("Layout 1".into(), "p".into());
+    // Placed once, where nothing of it stood before.
+    let place = |doc: &mut Document, x: f64| {
+        doc.job.layouts[0].parts[0].transform = Transform {
+            position: [x, 0.0, 0.0],
+            ..Transform::default()
+        };
+        let wanted = doc.wanted_loads();
+        let [load] = wanted.as_slice() else {
+            panic!("expected one placement, got {wanted:?}");
+        };
+        let Wanted::Place(model, t) = &load.how else {
+            panic!("expected a placement, got {load:?}");
+        };
+        assert_eq!(load.what, SlotOf::Part("Layout 1".into(), "p".into()));
+        (load.key.clone(), model.placed(t).unwrap())
     };
-    let wanted = doc.wanted_loads();
-    let [(def, key, Wanted::Place(model))] = wanted.as_slice() else {
-        panic!("expected a placement, got {wanted:?}");
-    };
-    doc.placing(&def.name, key.clone());
+    let (key, placed) = place(&mut doc, 20.0);
+    doc.loading(&at, key.clone());
+    let bvh = Arc::new(MeshBvh::new(placed.mesh()));
+    doc.loaded(&at, &key, Ok((Arc::new(placed), bvh)));
+    assert_eq!(doc.cannot_generate(&setup, None), None);
+
+    // Moved again: shown where it was until placed there.
+    let (key, placed) = place(&mut doc, 50.0);
+    doc.loading(&at, key.clone());
     assert!(
-        doc.models["p"].model().is_some(),
+        doc.part_model("Layout 1", "p").is_some(),
         "still shown where it was"
     );
     assert!(
@@ -2094,26 +2288,31 @@ fn a_moved_model_is_placed_again_not_read() {
         "{:?}",
         doc.cannot_generate(&setup, None)
     );
-    doc.job.models[0].transform.position[1] = 10.0;
+    doc.job.layouts[0].parts[0].transform.position[1] = 10.0;
     assert!(doc.wanted_loads().is_empty(), "one placement at a time");
 
-    let placed = model.placed(&def.transform).unwrap();
     let bvh = Arc::new(MeshBvh::new(placed.mesh()));
     let before = doc.log.len();
-    doc.loaded("p", key, Ok((Arc::new(placed), bvh)));
-    let bounds = doc.models["p"].model().unwrap().bounds;
+    doc.loaded(&at, &key, Ok((Arc::new(placed), bvh)));
+    let bounds = doc.part_model("Layout 1", "p").unwrap().bounds;
     assert!((bounds.min.x - 30.0).abs() < 1e-9, "{bounds:?}");
     assert_eq!(doc.log.len(), before, "nothing new to say of its file");
     // The later move is placed next.
     assert!(matches!(
         doc.wanted_loads().as_slice(),
-        [(_, _, Wanted::Place(_))]
+        [Load {
+            how: Wanted::Place(..),
+            ..
+        }]
     ));
-    // Another file is read.
+    // Another file is read, and its part placed once it is.
     doc.job.models[0].path = "q.stl".into();
     assert!(matches!(
         doc.wanted_loads().as_slice(),
-        [(_, _, Wanted::Read)]
+        [Load {
+            how: Wanted::Read,
+            ..
+        }]
     ));
 }
 
@@ -2223,14 +2422,8 @@ fn a_new_operation_takes_the_preset_for_its_stock() {
     };
     // The stock says nothing: the first.
     assert_eq!(added(&mut doc).preset.as_deref(), Some("soft"));
-    let stock = doc.job.setups[0].stocks[0].clone();
     let set = |doc: &mut Document, m: Material| {
-        doc.job
-            .stocks
-            .iter_mut()
-            .find(|s| s.name == stock)
-            .unwrap()
-            .material = Some(m);
+        doc.job.layouts[0].stocks[0].material = Some(m);
     };
     set(&mut doc, Material::of(MaterialKind::Hardwood));
     let hard = added(&mut doc);
@@ -2500,9 +2693,9 @@ fn a_job_with_an_untested_operation_opens_and_runs() {
     assert!(doc.setups["top"].ran.is_some());
 }
 
-/// Add box adds a box as a model, selected, with a size to start from, to a
-/// setup that has no models yet; a second gets a name of its own; and a job
-/// saved elsewhere leaves a box, which has no file, as it is.
+/// Add box adds a box as a model, selected, with a size to start from, as a
+/// part of the layout of the setup in hand; a second gets a name of its own;
+/// and a job saved elsewhere leaves a box, which has no file, as it is.
 #[test]
 fn a_box_is_added_as_a_model_with_no_file() {
     let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
@@ -2513,16 +2706,94 @@ fn a_box_is_added_as_a_model_with_no_file() {
     assert!(def.path.is_empty());
     assert!(def.box_size.is_some_and(|s| s.iter().all(|v| *v > 0.0)));
     assert_eq!(doc.selection, Selection::Model(second.clone()));
-    assert_eq!(doc.job.setups[0].models, std::slice::from_ref(&first));
+    let parts: Vec<&str> = doc.job.layouts[0].models().collect();
+    assert_eq!(parts, [first.as_str(), second.as_str()]);
+    assert!(doc.job.setups[0].models.is_empty(), "it machines them all");
 
     // Wanted as a model is, keyed by its size: a size changed is loaded again.
     let wanted = doc.wanted_loads();
     assert_eq!(wanted.len(), 2);
-    let key = wanted[0].1.clone();
+    let key = wanted[0].key.clone();
     assert_eq!(key.path, PathBuf::new());
     doc.job.models[0].box_size = Some([10.0, 20.0, 30.0]);
-    assert_ne!(doc.wanted_loads()[0].1, key);
+    assert_ne!(doc.wanted_loads()[0].key, key);
 
     super::rebase(&mut doc.job, Path::new("/a"), Path::new("/b/c"));
     assert!(doc.job.models.iter().all(|m| m.path.is_empty()));
+}
+
+/// A model added to a job with no layout makes one, holding it, with a block
+/// around it, held by the setup in hand where it holds none, else by a new
+/// setup; added where a layout is, it is a part of the layout of the setup
+/// in hand, and of what that setup machines where it names its parts.
+#[test]
+fn a_model_added_goes_into_the_layout_in_hand() {
+    use camcraft_core::job::StockSpec;
+    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    doc.job.layouts.clear();
+    doc.job.setups[0].places.clear();
+    let first = doc.add_box();
+    assert_eq!(doc.job.layouts.len(), 1);
+    let l = &doc.job.layouts[0];
+    assert_eq!(l.name, "Layout 1");
+    assert_eq!(l.models().collect::<Vec<_>>(), [first.as_str()]);
+    assert!(
+        matches!(&l.stocks[0].spec, StockSpec::AroundModels { models, .. } if models.is_empty())
+    );
+    assert_eq!(doc.job.setups.len(), 1, "the setup in hand holds it");
+    assert_eq!(doc.job.setups[0].layout(), Some("Layout 1"));
+
+    // A job with no setup and no layout gets both.
+    let mut bare = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    bare.job.layouts.clear();
+    bare.job.setups.clear();
+    bare.active = None;
+    let only = bare.add_box();
+    assert_eq!(bare.job.setups.len(), 1);
+    assert_eq!(bare.job.setups[0].layout(), Some("Layout 1"));
+    assert_eq!(
+        bare.active.as_deref(),
+        Some(bare.job.setups[0].name.as_str())
+    );
+    assert!(bare.job.layouts[0].holds(&only));
+    bare.job.check_common().unwrap();
+
+    // A second layout, held by a second setup in hand that names its parts:
+    // the box goes there, and into what it machines.
+    let mut other = camcraft_core::job::Layout::new("other");
+    other
+        .parts
+        .push(camcraft_core::job::LayoutPart::of(first.clone()));
+    doc.job.layouts.push(other);
+    let setup = doc.add_setup();
+    let s = doc.setup_mut(&setup).unwrap();
+    s.places = vec![camcraft_core::job::LayoutPlace::of("other")];
+    s.models = vec![first.clone()];
+    doc.selection = Selection::Setup(setup.clone());
+    let second = doc.add_box();
+    assert!(doc.job.layouts[1].holds(&second));
+    assert!(
+        !doc.job.layouts[0].holds(&second),
+        "only the layout in hand"
+    );
+    assert_eq!(doc.setup(&setup).unwrap().models, [first, second]);
+}
+
+/// What a setup machines is narrowed part by part, but never to nothing: the
+/// last part left cannot be taken out. Taking one out of a setup that
+/// machines them all names the rest.
+#[test]
+fn the_last_part_machined_cannot_be_taken_out() {
+    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    let a = doc.add_box();
+    let b = doc.add_box();
+    let setup = doc.job.setups[0].name.clone();
+    assert!(doc.machines(&setup, &a) && doc.machines(&setup, &b));
+    assert!(doc.set_machined(&setup, &a, false));
+    assert_eq!(doc.job.setups[0].models, std::slice::from_ref(&b));
+    assert!(!doc.machines(&setup, &a));
+    assert!(!doc.set_machined(&setup, &b, false), "the last");
+    assert_eq!(doc.job.setups[0].models, std::slice::from_ref(&b));
+    assert!(doc.set_machined(&setup, &a, true));
+    assert!(doc.machines(&setup, &a) && doc.machines(&setup, &b));
 }

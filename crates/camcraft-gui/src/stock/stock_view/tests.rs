@@ -68,7 +68,7 @@ fn leftover_deepens_with_what_is_left() {
 fn a_metal_counts_finer_leftover_than_wood() {
     let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     for (material, left) in [("steel", true), ("hardwood", false)] {
-        let job: Job = toml::from_str(&format!(
+        let job: Job = crate::test_jobs::read(&format!(
             r#"
 version = 3
 [tools.flat]
@@ -109,7 +109,7 @@ tool = "flat"
 /// amber are exactly the columns the verifier counted as gouged and left over.
 #[test]
 fn the_picture_counts_what_the_verdict_counts() {
-    let job: Job = toml::from_str(
+    let job: Job = crate::test_jobs::read(
             r#"
 version = 3
 tolerance = 0.1

@@ -38,7 +38,7 @@ fn app(name: &str) -> Harness<'static, App> {
         .own_libraries_for_snapshot(&dir.join("libraries"));
     let (mut doc, setup) = crate::document::with_plate();
     doc.job.unit = LengthUnit::Mm;
-    doc.job.stocks[0].spec = StockSpec::FixedBox(FixedBox {
+    doc.job.layouts[0].stocks[0].spec = StockSpec::FixedBox(FixedBox {
         size: [30.0, 30.0, 10.0],
         models: Vec::new(),
         place: [

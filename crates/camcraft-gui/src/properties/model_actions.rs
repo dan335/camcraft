@@ -1,6 +1,6 @@
-//! What a model's panel offers to do to it beyond its settings: turn a face of
-//! it up or down, clicked in the view, and split a file of several parts into
-//! a model for each.
+//! What a part's and a model's panels offer to do beyond their settings: turn
+//! a face of a part up or down, clicked in the view, which turns it in its
+//! layout; and split a model's file of several parts into a model for each.
 
 use eframe::egui;
 
@@ -11,26 +11,30 @@ use crate::help::topics::model as topics;
 use crate::picking::slots::Slot;
 use crate::ui::widgets::{self, Size, Variant};
 
-/// The actions of model `name`'s panel, in a row: Face up…, Face down…, each
-/// waiting for a click on a face of it while armed and stopping at a second
-/// click, and Split into its parts, where its file holds several.
-pub(super) fn actions(
+/// The actions of layout `layout`'s part of model `model`'s panel, in a row:
+/// Face up…, Face down…, each waiting for a click on a face of it while armed
+/// and stopping at a second click.
+pub(super) fn faces(
     ui: &mut egui::Ui,
-    doc: &mut Document,
-    name: &str,
+    doc: &Document,
+    (layout, model): (&str, &str),
     picks: ViewPicks<'_>,
     actions: &mut Vec<PropAction>,
 ) {
-    let loaded = matches!(doc.models.get(name), Some(ModelSlot::Ready(..)));
-    let parts = doc.splits_into(name);
-    let mut split = false;
+    let loaded = doc
+        .job
+        .layout(layout)
+        .and_then(|l| l.part(model))
+        .and_then(|p| doc.part_slot(layout, p))
+        .is_some_and(|s| matches!(s, ModelSlot::Ready(..)));
     ui.horizontal_wrapped(|ui| {
         for (down, label, topic) in [
             (false, "Face up…", &topics::FACE_UP),
             (true, "Face down…", &topics::FACE_DOWN),
         ] {
             let slot = Slot::FaceUp {
-                model: name.to_string(),
+                layout: layout.to_string(),
+                model: model.to_string(),
                 down,
             };
             let armed = picks.armed == Some(&slot);
@@ -53,18 +57,25 @@ pub(super) fn actions(
                 });
             }
         }
-        if parts > 1 {
-            split = widgets::button(
-                ui,
-                Variant::Secondary,
-                Size::Sm,
-                None,
-                &format!("Split into its {parts} parts"),
-            )
-            .help(&topics::SPLIT)
-            .clicked();
-        }
     });
+}
+
+/// Split into its parts, on model `name`'s panel, where its file holds
+/// several.
+pub(super) fn split(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
+    let parts = doc.splits_into(name);
+    if parts < 2 {
+        return;
+    }
+    let split = widgets::button(
+        ui,
+        Variant::Secondary,
+        Size::Sm,
+        None,
+        &format!("Split into its {parts} parts"),
+    )
+    .help(&topics::SPLIT)
+    .clicked();
     if split {
         doc.split_into_parts(name);
     }

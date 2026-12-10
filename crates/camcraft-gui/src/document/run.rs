@@ -2,7 +2,7 @@
 //! with each operation, where each setup and operation stands, and each setup laid
 //! out for drawing.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -22,20 +22,13 @@ use camcraft_session::{
 use glam::{DVec2, DVec3};
 
 use super::{
-    Document, Halt, Level, ModelKey, ModelSlot, OpWork, RanSetup, Ready, Running, Selection,
-    SetupState, next_key,
+    Document, Given, Halt, Level, ModelKey, ModelSlot, OpWork, RanSetup, Ready, Running, Selection,
+    SetupState, SlotOf, next_key,
 };
 use crate::playback::transport::marks;
 use crate::view::scene::{Scene, box_edges};
 use crate::view::viewport::{Highlight, Outline, OutlineKind};
 use crate::worker::Request;
-
-impl Document {
-    /// What model `name` was loaded as, if it has been asked for.
-    fn model_key(&self, name: &str) -> Option<&ModelKey> {
-        self.models.get(name).map(ModelSlot::key)
-    }
-}
 
 /// The keys of what each setup is made from now ([`camcraft_session::stage`]),
 /// for each machine asked for, and of what each is laid out from: made once
@@ -55,7 +48,9 @@ pub struct StageMemo {
 
 /// What the keys [`StageMemo`] keeps were made from: the job, where it is
 /// saved, each model's slot (each loaded one kept, so another can never be
-/// taken for it by where it was), and each arrangement kept.
+/// taken for it by where it was), and each arrangement kept. The parts
+/// placed are not: no key is made from where a body was placed, which the
+/// job says.
 #[derive(Debug)]
 struct MadeFrom {
     job: Job,
@@ -224,8 +219,8 @@ impl Document {
 }
 
 /// What a setup's part's shadow in its turned frame is cast from: how the part
-/// sits, and each of its models in the setup's order, as loaded (its file,
-/// units, tolerance and placement, [`ModelKey`]), or `None` for one not
+/// sits, and each part it machines in its order, as loaded and placed (its
+/// file, units, tolerance and placement, [`ModelKey`]), or `None` for one not
 /// loaded, and where its copies stand. Two setups made ready with the same cast the same
 /// shadow there, whatever their stock or work zero, which only moves it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -387,16 +382,32 @@ impl Document {
         state
     }
 
-    /// The models setup `index` needs, if every one is loaded.
-    pub fn models_for_run(&self, index: usize) -> Option<BTreeMap<String, Arc<Model>>> {
-        self.job
-            .models_for(index)
+    /// The models setup `index` needs, if every one is loaded, and each part
+    /// of its layout, if every one is placed as the layout has it now.
+    pub fn models_for_run(&self, index: usize) -> Option<Given> {
+        let mut given = Given::default();
+        for m in self.job.models_for(index) {
+            let model = self.models.get(&m.name)?.model()?;
+            given.files.insert(m.name.clone(), model.clone());
+        }
+        let setup = self.job.setups.get(index)?;
+        for layout in setup
+            .places
             .iter()
-            .map(|m| {
-                let model = self.models.get(&m.name)?.model()?;
-                Some((m.name.clone(), model.clone()))
-            })
-            .collect()
+            .filter_map(|p| self.job.layout(&p.layout))
+        {
+            for part in &layout.parts {
+                let key = self.part_key(part)?;
+                match self.part_slot(&layout.name, part)? {
+                    ModelSlot::Ready(k, model, _) if *k == key => {
+                        let at = (layout.name.clone(), part.model.clone());
+                        given.parts.insert(at, model.clone());
+                    }
+                    _ => return None,
+                }
+            }
+        }
+        Some(given)
     }
 
     /// Why setup `name`, or its operation `only` alone, cannot be generated
@@ -446,12 +457,27 @@ impl Document {
                 Some(ModelSlot::Ready(k, ..))
                     if *k != ModelKey::of(&dir, m, self.job.tolerance) =>
                 {
-                    return Some(format!("'{}' is being placed", m.name));
+                    return Some(format!("'{}' is loading", m.name));
                 }
                 Some(ModelSlot::Ready(..)) => {}
                 Some(ModelSlot::Loading(_)) => return Some(format!("'{}' is loading", m.name)),
                 Some(ModelSlot::Failed { why, .. }) => return Some(why.clone()),
                 None => return Some(format!("'{}' is not loaded", m.name)),
+            }
+        }
+        // Each part of its layout placed where the layout puts it now.
+        for layout in setup
+            .places
+            .iter()
+            .filter_map(|p| self.job.layout(&p.layout))
+        {
+            for part in &layout.parts {
+                let want = self.part_key(part);
+                match self.part_slot(&layout.name, part) {
+                    Some(ModelSlot::Ready(k, ..)) if Some(k) == want.as_ref() => {}
+                    Some(ModelSlot::Failed { why, .. }) => return Some(why.clone()),
+                    _ => return Some(format!("'{}' is being placed", part.model)),
+                }
             }
         }
         // Nothing is cut where it may yet stand otherwise.
@@ -1273,11 +1299,10 @@ impl Document {
         }
         let laid_from = (
             self.ready_key(index)?,
-            self.ready_models()
-                .map(|(n, k)| (n.clone(), k.clone()))
-                .collect(),
+            self.ready_models().map(|(n, k)| (n, k.clone())).collect(),
         );
-        let meshes = self.bodies();
+        let layout = self.job.setups.get(index)?.layout().unwrap_or_default();
+        let meshes = self.bodies_of(layout);
         let prepared = match prepare(&self.job, index, &meshes) {
             // A work zero picked on something no longer there: draw the part from
             // the model's own zero instead, without the axes, which would be a lie,
@@ -1411,17 +1436,23 @@ impl Document {
     /// What setup `index`'s part's shadow would be cast from now.
     fn shadow_key(&self, index: usize) -> Option<ShadowKey> {
         let setup = self.job.setups.get(index)?;
-        // The models the part is merged from, and only those: a model its
-        // stock or a fixture names but it does not machine casts nothing, so
-        // one added to the setup from its sheet changes the key.
+        let place = setup.places.first()?;
+        let layout = self.job.layout(&place.layout)?;
+        // The parts the part is merged from, and only those: a part it
+        // stands as material but does not machine casts nothing, so one it
+        // takes to machining changes the key.
         Some(ShadowKey {
-            orientation: setup.orientation,
+            orientation: place.orientation,
             models: setup
-                .models
-                .iter()
-                .map(|name| {
-                    let stands = self.stands_now(name).map(<[Stand]>::to_vec);
-                    (self.model_key(name).cloned(), stands)
+                .machined(layout)
+                .into_iter()
+                .filter_map(|name| layout.part(name))
+                .map(|part| {
+                    let stands = self
+                        .stands_now(&layout.name, &part.model)
+                        .map(<[Stand]>::to_vec);
+                    let key = self.part_slot(&layout.name, part).map(ModelSlot::key);
+                    (key.cloned(), stands)
                 })
                 .collect(),
         })
@@ -1435,14 +1466,21 @@ impl Document {
             .map(|(_, s)| Arc::clone(s))
     }
 
-    /// The models loaded, by name, each with what it was loaded as: one that
-    /// finishes loading, or is placed again, changes the setup made ready without
-    /// changing the job.
-    fn ready_models(&self) -> impl Iterator<Item = (&String, &ModelKey)> {
-        self.models
+    /// The models and parts loaded, each with what it was loaded and placed
+    /// as: one that finishes loading, or is placed again, changes the setup
+    /// made ready without changing the job.
+    fn ready_models(&self) -> impl Iterator<Item = (SlotOf, &ModelKey)> {
+        let models = self
+            .models
             .iter()
             .filter(|(_, s)| s.model().is_some())
-            .map(|(n, s)| (n, s.key()))
+            .map(|(n, s)| (SlotOf::Model(n.clone()), s.key()));
+        let parts = self
+            .parts
+            .iter()
+            .filter(|(_, s)| s.model().is_some())
+            .map(|((l, n), s)| (SlotOf::Part(l.clone(), n.clone()), s.key()));
+        models.chain(parts)
     }
 
     /// Which way setup `index`'s stock's grain runs in its level, where the
@@ -1450,7 +1488,7 @@ impl Document {
     fn grain_of(&self, index: usize) -> Option<DVec2> {
         let setup = self.job.setups.get(index)?;
         let frame = Frame {
-            orientation: setup.orientation,
+            orientation: setup.places.first()?.orientation,
             origin: DVec3::ZERO,
         };
         frame.level(self.job.grain_of(setup)?.direction())
@@ -1477,7 +1515,7 @@ impl Document {
                 && l.laid_from
                     .1
                     .iter()
-                    .map(|(n, k)| (n, k))
+                    .map(|(n, k)| (n.clone(), k))
                     .eq(self.ready_models())
         })
     }

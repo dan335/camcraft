@@ -19,7 +19,7 @@ fn owners_job(unit: LengthUnit) -> (Document, String) {
     doc.job
         .variables
         .insert("target_height".into(), Variable::Number(0.75));
-    doc.job.stocks[0].spec = StockSpec::FixedBox(FixedBox {
+    doc.job.layouts[0].stocks[0].spec = StockSpec::FixedBox(FixedBox {
         size: [30.0, 30.0, 10.0],
         models: Vec::new(),
         place: [
@@ -28,7 +28,7 @@ fn owners_job(unit: LengthUnit) -> (Document, String) {
             Place::Max { offset: 0.0 },
         ],
     });
-    doc.job.stocks[0]
+    doc.job.layouts[0].stocks[0]
         .expressions
         .insert("size.2".into(), "stock_height".into());
     doc.job.tools.insert(
@@ -51,7 +51,7 @@ fn owners_job(unit: LengthUnit) -> (Document, String) {
 }
 
 fn height(doc: &Document) -> f64 {
-    match &doc.job.stocks[0].spec {
+    match &doc.job.layouts[0].stocks[0].spec {
         StockSpec::FixedBox(b) => b.size[2],
         _ => f64::NAN,
     }
@@ -101,15 +101,18 @@ fn a_variable_renamed_renames_its_readers() {
     doc.selection = Selection::Variable("stock_height".into());
     doc.rename_variable("stock_height", "h").unwrap();
     assert_eq!(doc.selection, Selection::Variable("h".into()));
-    assert_eq!(doc.job.stocks[0].expressions["size.2"], "h");
+    assert_eq!(doc.job.layouts[0].stocks[0].expressions["size.2"], "h");
     assert_eq!(
         doc.operation(&setup, 0).unwrap().expressions["passes.stepdown"],
         "(h - 1.2) / 2"
     );
     doc.checkpoint();
     assert!(
-        doc.faults_of(&ExpressionOf::Stock("Stock 1".into()))
-            .is_empty()
+        doc.faults_of(&ExpressionOf::Stock {
+            layout: "Layout 1".into(),
+            stock: "Stock 1".into(),
+        })
+        .is_empty()
     );
     assert_eq!(
         (
@@ -127,9 +130,12 @@ fn a_variable_renamed_renames_its_readers() {
     assert!(doc.variable_name_fault("h", "tool_diameter").is_some());
     assert!(doc.variable_name_fault("h", "h").is_none());
     doc.undo();
-    assert_eq!(doc.job.stocks[0].expressions["size.2"], "stock_height");
+    assert_eq!(
+        doc.job.layouts[0].stocks[0].expressions["size.2"],
+        "stock_height"
+    );
     doc.redo();
-    assert_eq!(doc.job.stocks[0].expressions["size.2"], "h");
+    assert_eq!(doc.job.layouts[0].stocks[0].expressions["size.2"], "h");
 }
 
 /// Deleting a variable formulas read asks first, naming each reader and
@@ -147,7 +153,7 @@ fn deleting_a_variable_that_is_read_asks_first() {
     assert_eq!(
         readers,
         [
-            "stock 'Stock 1', size.2".to_string(),
+            "stock 'Stock 1' of layout 'Layout 1', size.2".to_string(),
             format!("operation '{op}' of setup '{setup}', passes.stepdown"),
         ]
     );
@@ -159,7 +165,10 @@ fn deleting_a_variable_that_is_read_asks_first() {
         doc.undo_name().as_deref(),
         Some("delete variable stock_height")
     );
-    let faults = doc.faults_of(&ExpressionOf::Stock("Stock 1".into()));
+    let faults = doc.faults_of(&ExpressionOf::Stock {
+        layout: "Layout 1".into(),
+        stock: "Stock 1".into(),
+    });
     assert_eq!(faults.len(), 1, "{faults:?}");
     assert!(faults[0].1.contains("stock_height"));
     assert!((height(&doc) - 38.1).abs() < 1e-9, "its last number");
@@ -173,8 +182,11 @@ fn deleting_a_variable_that_is_read_asks_first() {
     assert!(doc.job.variables.contains_key("stock_height"));
     doc.checkpoint();
     assert!(
-        doc.faults_of(&ExpressionOf::Stock("Stock 1".into()))
-            .is_empty()
+        doc.faults_of(&ExpressionOf::Stock {
+            layout: "Layout 1".into(),
+            stock: "Stock 1".into(),
+        })
+        .is_empty()
     );
 
     doc.ask_delete_variable("target_height");
@@ -202,13 +214,16 @@ fn a_refusal_lasts_while_its_formula_does() {
         .insert("depth".into(), Variable::Formula("stock_height / 3".into()));
     assert!(!doc.still_has(&refused), "fixed");
     let on_stock = UnitRefused {
-        of: ExpressionOf::Stock("Stock 1".into()),
+        of: ExpressionOf::Stock {
+            layout: "Layout 1".into(),
+            stock: "Stock 1".into(),
+        },
         setting: "size.2".into(),
         formula: "stock_height".into(),
         line: String::new(),
     };
     assert!(doc.still_has(&on_stock));
-    doc.job.stocks[0].expressions.clear();
+    doc.job.layouts[0].stocks[0].expressions.clear();
     assert!(!doc.still_has(&on_stock), "removed");
 }
 
@@ -254,7 +269,7 @@ fn what_reads_a_variable_is_generated_again_and_nothing_else() {
         .insert("stock_height".into(), Variable::Number(3.0));
     job.variables
         .insert("target_height".into(), Variable::Number(8.0));
-    job.stocks[0]
+    job.layouts[0].stocks[0]
         .expressions
         .insert("margin.2".into(), "stock_height".into());
     job.setups[0].operations[1].expressions.insert(
@@ -294,8 +309,8 @@ fn what_reads_a_variable_is_generated_again_and_nothing_else() {
     // Read by the stock: everything cut from it.
     doc.set_variable("stock_height", "4");
     doc.work_out_expressions();
-    let StockSpec::AroundModels { margin, .. } = &doc.job.stocks[0].spec else {
-        panic!("{:?}", doc.job.stocks[0].spec)
+    let StockSpec::AroundModels { margin, .. } = &doc.job.layouts[0].stocks[0].spec else {
+        panic!("{:?}", doc.job.layouts[0].stocks[0].spec)
     };
     assert_eq!(margin[2], 4.0);
     assert_eq!(doc.op_status("top", 0), OpStatus::Stale);

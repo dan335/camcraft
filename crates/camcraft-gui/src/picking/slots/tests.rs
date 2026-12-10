@@ -3,16 +3,22 @@ use camcraft_core::job::{Along, PointRef, Snap};
 
 fn doc_with_op() -> Document {
     let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
-    doc.job.models.push(camcraft_core::job::ModelDef {
-        expressions: Default::default(),
-        box_size: None,
-        body: None,
-        name: "p".into(),
-        path: "p.stl".into(),
-        units: None,
-        transform: Default::default(),
-    });
+    for m in ["p", "q"] {
+        doc.job.models.push(camcraft_core::job::ModelDef {
+            expressions: Default::default(),
+            box_size: None,
+            body: None,
+            name: m.into(),
+            path: format!("{m}.stl"),
+            units: None,
+        });
+    }
     let setup = doc.job.setups[0].name.clone();
+    for m in ["p", "q"] {
+        doc.job.layouts[0]
+            .parts
+            .push(camcraft_core::job::LayoutPart::of(m));
+    }
     doc.job.setups[0].models = vec!["p".into()];
     doc.add_operation(
         &setup,
@@ -226,10 +232,10 @@ fn a_work_zero_keeps_its_offset() {
     assert!(!apply(&mut doc, &slot, &face(1), never));
 }
 
-/// A model or stock clicked is added to the setup; clicked again, taken out.
-/// A face means nothing to them.
+/// A part clicked is added to what the setup machines; clicked again, taken
+/// out, but never the last. A face means nothing to it.
 #[test]
-fn models_and_stocks_toggle() {
+fn models_toggle() {
     let mut doc = doc_with_op();
     let setup = doc.job.setups[0].name.clone();
     let never = |_: &FeatureRef, _| None;
@@ -242,23 +248,10 @@ fn models_and_stocks_toggle() {
     assert_eq!(doc.job.setups[0].models, ["p", "q"]);
     assert!(apply(&mut doc, &models, &q, never));
     assert_eq!(doc.job.setups[0].models, ["p"]);
+    let p = Target::Model { model: "p".into() };
+    assert!(!apply(&mut doc, &models, &p, never), "the last");
+    assert_eq!(doc.job.setups[0].models, ["p"]);
     assert!(!apply(&mut doc, &models, &face(1), never));
-
-    let stocks = Slot::Stocks {
-        setup: setup.clone(),
-    };
-    let before = doc.job.setups[0].stocks.clone();
-    let other = Target::Stock {
-        stock: "Other".into(),
-    };
-    assert!(apply(&mut doc, &stocks, &other, never));
-    assert_eq!(
-        doc.job.setups[0].stocks.last().map(String::as_str),
-        Some("Other")
-    );
-    assert!(apply(&mut doc, &stocks, &other, never));
-    assert_eq!(doc.job.setups[0].stocks, before);
-    assert!(!apply(&mut doc, &stocks, &q, never));
 
     doc.selection = Selection::Setup(setup);
     assert!(models.still_valid(&doc));

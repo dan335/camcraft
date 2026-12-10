@@ -1,5 +1,7 @@
-//! The job's tree: Models, Stocks, Setups, each setup with its operations,
-//! and Outputs, the job's NC programs, each with the setups it writes.
+//! The job's tree: Models, the shapes; Layouts, each with its stocks and its
+//! parts, each a model where the layout places it ([decision 0091]); Setups,
+//! each with its operations; and Outputs, the job's NC programs, each with
+//! the setups it writes.
 //!
 //! Clicking selects, and the properties panel edits what is selected; a click
 //! on the tree's empty space selects the job itself, whose panel shows with
@@ -10,6 +12,7 @@
 //! and is still what the job makes ([decision 0075]).
 //!
 //! [decision 0075]: ../../../docs/decisions/0075-nc-programs.md
+//! [decision 0091]: ../../../docs/decisions/0091-layouts.md
 
 use std::cell::RefCell;
 
@@ -56,7 +59,8 @@ enum Edit {
     RenameVariable(String),
     /// Delete a variable, asking first where formulas read it.
     DeleteVariable(String),
-    AddStock,
+    /// Add a stock to a layout.
+    AddStock(String),
     AddBox,
     AddSetup,
     DuplicateSetup(String),
@@ -72,8 +76,9 @@ enum Edit {
     SetEnabled(String, usize, bool),
     RemoveModel(String),
     DuplicateModel(String),
-    DuplicateStock(String),
-    RemoveStock(String),
+    /// A stock of a layout, by the layout's name and its.
+    DuplicateStock(String, String),
+    RemoveStock(String, String),
     AddOutput,
     DuplicateOutput(String),
     RemoveOutput(String),
@@ -332,7 +337,7 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure) -> Tree {
     // First: everything below can read them.
     variables(ui, d, &edits, m);
     models(ui, d, &edits, &actions);
-    stocks(ui, d, &edits);
+    layouts(ui, d, &edits);
     setups(ui, d, (&edits, &actions));
     outputs(ui, d, &edits, &actions);
     // The rows, the space before the next thing laid out, and the least of
@@ -491,35 +496,114 @@ fn models(
     );
 }
 
-/// The Stocks group: each stock.
-fn stocks(ui: &mut egui::Ui, d: &Document, edits: &RefCell<Vec<Edit>>) {
+/// The Layouts group: each layout, with its stocks and then its parts, each
+/// a model where the layout places it, a spinner while it is placed, and why
+/// not when it failed.
+fn layouts(ui: &mut egui::Ui, d: &Document, edits: &RefCell<Vec<Edit>>) {
     branch(
         ui,
-        ("stocks", d.id),
+        ("layouts", d.id),
         |ui| {
-            let r = row(ui, d, Selection::Stocks, "Stocks", edits);
-            r.context_menu(|ui| {
-                item(ui, "New stock", edits, || Edit::AddStock);
-            });
+            row(ui, d, Selection::Layouts, "Layouts", edits)
+                .on_hover_text("where the models stand, and the stocks they are cut from");
         },
         |ui| {
-            for s in &d.job.stocks {
-                leaf(ui, |ui| {
-                    let (text, fault) = marked(d, &ExpressionOf::Stock(s.name.clone()), &s.name);
-                    let mut r = row(ui, d, Selection::Stock(s.name.clone()), text, edits);
-                    if let Some(why) = fault {
-                        r = r.on_hover_text(why);
-                    }
-                    r.context_menu(|ui| {
-                        item(ui, "Duplicate", edits, || {
-                            Edit::DuplicateStock(s.name.clone())
+            for l in &d.job.layouts {
+                branch(
+                    ui,
+                    ("layout", d.id, &l.name),
+                    |ui| {
+                        let r = row(ui, d, Selection::Layout(l.name.clone()), &l.name, edits);
+                        r.context_menu(|ui| {
+                            item(ui, "New stock", edits, || Edit::AddStock(l.name.clone()));
                         });
-                        item(ui, "Remove", edits, || Edit::RemoveStock(s.name.clone()));
-                    });
-                });
+                    },
+                    |ui| {
+                        for s in &l.stocks {
+                            stock_row(ui, d, &l.name, &s.name, edits);
+                        }
+                        for p in &l.parts {
+                            part_row(ui, d, &l.name, p, edits);
+                        }
+                    },
+                );
             }
         },
     );
+}
+
+/// The row of stock `stock` of layout `layout`.
+fn stock_row(
+    ui: &mut egui::Ui,
+    d: &Document,
+    layout: &str,
+    stock: &str,
+    edits: &RefCell<Vec<Edit>>,
+) {
+    leaf(ui, |ui| {
+        let of = ExpressionOf::Stock {
+            layout: layout.to_string(),
+            stock: stock.to_string(),
+        };
+        let (text, fault) = marked(d, &of, stock);
+        let selection = Selection::Stock(layout.to_string(), stock.to_string());
+        let mut r = row(ui, d, selection, text, edits);
+        beside(ui, "stock");
+        if let Some(why) = fault {
+            r = r.on_hover_text(why);
+        }
+        r.context_menu(|ui| {
+            item(ui, "Duplicate", edits, || {
+                Edit::DuplicateStock(layout.to_string(), stock.to_string())
+            });
+            item(ui, "Remove", edits, || {
+                Edit::RemoveStock(layout.to_string(), stock.to_string())
+            });
+        });
+    });
+}
+
+/// The row of layout `layout`'s part `p`: its model, and the sheet that lays
+/// it, where one does.
+fn part_row(
+    ui: &mut egui::Ui,
+    d: &Document,
+    layout: &str,
+    p: &camcraft_core::job::LayoutPart,
+    edits: &RefCell<Vec<Edit>>,
+) {
+    leaf(ui, |ui| {
+        let slot = d.part_slot(layout, p);
+        let of = ExpressionOf::Part {
+            layout: layout.to_string(),
+            model: p.model.clone(),
+        };
+        let (text, fault) = marked(d, &of, &p.model);
+        let text = match slot {
+            Some(ModelSlot::Failed { .. }) => widgets::error_text(&p.model),
+            _ => text,
+        };
+        let selection = Selection::Part(layout.to_string(), p.model.clone());
+        let r = row(ui, d, selection, text, edits);
+        if let Some(ModelSlot::Loading(_)) = slot {
+            ui.add(egui::Spinner::new().size(10.0));
+        }
+        match &p.sheet {
+            Some(sheet) if p.copies > 1 => beside(ui, format!("{} on {sheet}", p.copies)),
+            Some(sheet) => beside(ui, format!("on {sheet}")),
+            None => beside(ui, "part"),
+        };
+        match slot {
+            Some(ModelSlot::Failed { why, .. }) => r.on_hover_text(why),
+            _ => match fault {
+                Some(why) => r.on_hover_text(why),
+                None => r.on_hover_text(format!(
+                    "model '{}' as layout '{layout}' places it",
+                    p.model
+                )),
+            },
+        };
+    });
 }
 
 /// The Setups group: each setup with its operations.
@@ -1078,6 +1162,10 @@ fn apply(ctx: &egui::Context, doc: &mut Document, edit: Edit) {
         Edit::Select(s) => {
             match &s {
                 Selection::Setup(n) | Selection::Operation(n, _) => doc.active = Some(n.clone()),
+                // Seen where a setup holds it.
+                Selection::Layout(l) | Selection::Stock(l, _) | Selection::Part(l, _) => {
+                    doc.show_layout(l);
+                }
                 _ => {}
             }
             doc.selection = s;
@@ -1092,8 +1180,8 @@ fn apply(ctx: &egui::Context, doc: &mut Document, edit: Edit) {
         Edit::DeleteVariable(n) => {
             doc.ask_delete_variable(&n);
         }
-        Edit::AddStock => {
-            doc.add_stock();
+        Edit::AddStock(l) => {
+            doc.add_stock(&l);
         }
         Edit::AddBox => {
             doc.add_box();
@@ -1101,8 +1189,8 @@ fn apply(ctx: &egui::Context, doc: &mut Document, edit: Edit) {
         Edit::DuplicateModel(n) => {
             doc.duplicate_model(&n);
         }
-        Edit::DuplicateStock(n) => {
-            doc.duplicate_stock(&n);
+        Edit::DuplicateStock(l, n) => {
+            doc.duplicate_stock(&l, &n);
         }
         Edit::AddSetup => {
             doc.add_setup();
@@ -1137,8 +1225,8 @@ fn apply(ctx: &egui::Context, doc: &mut Document, edit: Edit) {
         Edit::RemoveModel(n) => {
             doc.remove_model(&n);
         }
-        Edit::RemoveStock(n) => {
-            doc.remove_stock(&n);
+        Edit::RemoveStock(l, n) => {
+            doc.remove_stock(&l, &n);
         }
         Edit::AddOutput => {
             doc.add_output();
@@ -1246,6 +1334,61 @@ mod tests {
         assert_eq!(h.state().last().map(StrategySpec::name), Some("parallel"));
     }
 
+    /// Under Layouts, each layout, its stocks and then its parts, each part
+    /// saying it is one; a click on a part selects it in its layout, and on
+    /// the layout, the layout, which the view then shows.
+    #[test]
+    fn the_layouts_group_holds_each_layouts_stocks_and_parts() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/rail-jig.camcraft");
+        let job = camcraft_session::read_job(&path).unwrap();
+        let doc = Document::opened(1, Some(path), job);
+        let mut h = Harness::new_ui_state(
+            |ui, doc: &mut Document| {
+                show(ui, doc, Measure::Metric);
+            },
+            doc,
+        );
+        h.run();
+        let top = |h: &Harness<'_, Document>, label: &str| -> Vec<f32> {
+            let mut at: Vec<f32> = h.get_all_by_label(label).map(|n| n.rect().top()).collect();
+            at.sort_by(f32::total_cmp);
+            at
+        };
+        let layouts = top(&h, "Layouts")[0];
+        // The layout and its stock, both "block", under Layouts.
+        let blocks = top(&h, "block");
+        assert_eq!(blocks.len(), 2, "{blocks:?}");
+        assert!(layouts < blocks[0] && blocks[0] < blocks[1]);
+        // The model under Models, above; its part under its layout's stock.
+        let sleds = top(&h, "sled_base");
+        assert_eq!(sleds.len(), 2, "{sleds:?}");
+        assert!(sleds[0] < layouts && blocks[1] < sleds[1]);
+        assert!(
+            h.query_by_label("part").is_some(),
+            "the part says it is one"
+        );
+
+        let part = h
+            .get_all_by_label("sled_base")
+            .max_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+            .unwrap();
+        part.click();
+        h.run();
+        assert_eq!(
+            h.state().selection,
+            Selection::Part("block".into(), "sled_base".into())
+        );
+        let layout = h
+            .get_all_by_label("block")
+            .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+            .unwrap();
+        layout.click();
+        h.run();
+        assert_eq!(h.state().selection, Selection::Layout("block".into()));
+        assert_eq!(h.state().active.as_deref(), Some("top"));
+    }
+
     /// Dragging an operation's row onto the top half of another's puts it
     /// before that one, and letting go anywhere else leaves the order alone.
     #[test]
@@ -1288,9 +1431,14 @@ mod tests {
         drag(&mut h, from, egui::pos2(onto.center().x, onto.top() + 2.0));
         assert_eq!(names(h.state()), ["finish copy", "rough", "finish"]);
 
-        // Dropped on the models, nothing moves.
+        // Dropped on the model, nothing moves.
         let from = h.get_by_label("1. finish copy").rect().center();
-        let away = h.get_by_label("sled_base").rect().center();
+        let away = h
+            .get_all_by_label("sled_base")
+            .next()
+            .unwrap()
+            .rect()
+            .center();
         drag(&mut h, from, away);
         assert_eq!(names(h.state()), ["finish copy", "rough", "finish"]);
         // Onto another setup's row: to the end of that setup.

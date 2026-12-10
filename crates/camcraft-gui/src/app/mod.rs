@@ -31,7 +31,7 @@ use eframe::egui;
 use crate::analyze;
 use crate::browser::{self, BrowserAction};
 use crate::document::{
-    Document, Level, ModelSlot, PanelTab, Selection, Status, ViewMode, Wanted, next_key,
+    Document, Level, Load, ModelSlot, PanelTab, Selection, Status, ViewMode, Wanted, next_key,
 };
 use crate::file_dialog::{self, AppFileDialog, FileRequest, Finished, SaveTo};
 use crate::libraries;
@@ -529,9 +529,9 @@ impl App {
                     self.add_asked(&asked, parts::Choice::Whole);
                 }
             }
-            (Task::Load { name, key }, Reply::Loaded(result)) => {
+            (Task::Load { what, key }, Reply::Loaded(result)) => {
                 if let Some(doc) = self.find(id) {
-                    doc.loaded(&name, &key, result);
+                    doc.loaded(&what, &key, result);
                 }
             }
             (Task::Run { seq, .. }, Reply::Progress(stage)) => {
@@ -624,28 +624,23 @@ impl App {
     fn load_models(&mut self, ctx: &egui::Context) {
         for doc in &mut self.docs {
             let dir = doc.dir();
-            for (def, key, how) in doc.wanted_loads() {
+            for Load {
+                what,
+                def,
+                key,
+                how,
+            } in doc.wanted_loads()
+            {
+                doc.loading(&what, key.clone());
                 let request = match how {
-                    Wanted::Read => {
-                        doc.loading(&def.name, key.clone());
-                        Request::Load {
-                            dir: dir.clone(),
-                            model: def.clone(),
-                            tolerance: doc.job.tolerance,
-                        }
-                    }
-                    Wanted::Place(model) => {
-                        doc.placing(&def.name, key.clone());
-                        Request::Place {
-                            model,
-                            transform: def.transform,
-                        }
-                    }
+                    Wanted::Read => Request::Load {
+                        dir: dir.clone(),
+                        model: def,
+                        tolerance: doc.job.tolerance,
+                    },
+                    Wanted::Place(model, transform) => Request::Place { model, transform },
                 };
-                let task = Task::Load {
-                    name: def.name,
-                    key,
-                };
+                let task = Task::Load { what, key };
                 self.worker.start(ctx, doc.id, task, request);
             }
             // Each machine profile file its NC programs post with, read once,
@@ -673,6 +668,7 @@ impl App {
             let settled = !doc
                 .models
                 .values()
+                .chain(doc.parts.values())
                 .any(|s| matches!(s, ModelSlot::Loading(_)));
             if settled && !doc.asked_missing && !doc.missing_models().is_empty() {
                 doc.asked_missing = true;

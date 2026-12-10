@@ -38,7 +38,7 @@ use crate::document::{Document, Selection, next_key};
 use crate::ui::measure::Measure;
 use crate::view::viewport::{Content, Highlight, PointerEvent};
 use crate::worker::DocId;
-use ray::{PickScene, PickStock, Target};
+use ray::{PickScene, Target};
 use shown::Shown;
 use slots::{Kind, PickList, Slot};
 
@@ -445,16 +445,17 @@ impl Picking {
             .as_ref()
             .is_none_or(|(d, k, _)| (*d, *k) != (doc.id, ready))
         {
-            // The job's models: one undone out of it may still be loaded. One
-            // on a sheet never laid stands nowhere yet.
-            let bodies = doc.bodies();
-            let loaded = doc.models.iter().filter_map(|(name, slot)| {
-                doc.job.model(name)?;
-                let (model, bvh) = slot.loaded()?;
-                let stands = bodies.get(name)?.stands.to_vec();
-                Some((name.clone(), model.clone(), bvh.clone(), stands))
+            // Its layout's parts, each placed where the layout puts it: any
+            // of them may be picked, machined or not. One on a sheet never
+            // laid stands nowhere yet.
+            let layout = doc.layout_of_setup(setup).unwrap_or_default();
+            let bodies = doc.bodies_of(layout);
+            let parts = doc.job.layout(layout).map_or(&[][..], |l| &l.parts);
+            let loaded = parts.iter().filter_map(|p| {
+                let (model, bvh) = doc.part_slot(layout, p)?.loaded()?;
+                let stands = bodies.get(&p.model)?.stands.to_vec();
+                Some((p.model.clone(), model.clone(), bvh.clone(), stands))
             });
-            let stocks = stocks(doc, setup, prepared);
             // Where a click would stand each box and cylinder, drawn there.
             let fixtures = doc
                 .setup(setup)
@@ -468,7 +469,7 @@ impl Picking {
                         .collect()
                 })
                 .unwrap_or_default();
-            let scene = PickScene::new(prepared, loaded, stocks, fixtures);
+            let scene = PickScene::new(prepared, loaded, fixtures);
             self.scene = Some((doc.id, ready, scene));
             self.hovered = None;
             self.hover = None;
@@ -477,10 +478,10 @@ impl Picking {
             return;
         };
 
-        // What could be picked in, while models or stocks are being picked.
+        // What could be picked in, while parts are being picked.
         match self
             .armed(doc.id)
-            .filter(|s| matches!(s, Slot::Models { .. } | Slot::Stocks { .. }))
+            .filter(|s| matches!(s, Slot::Models { .. }))
         {
             None => self.ghost = None,
             Some(slot)
@@ -662,47 +663,6 @@ impl Picking {
         }
         true
     }
-}
-
-/// Every stock of the job where setup `setup`, laid out as `prepared`, has it or
-/// would have it: its own first, then the others, which can be picked into it.
-fn stocks(
-    doc: &Document,
-    setup: &str,
-    prepared: &camcraft_core::setup::Prepared,
-) -> Vec<PickStock> {
-    let Some(s) = doc.setup(setup) else {
-        return Vec::new();
-    };
-    let mut out: Vec<PickStock> = s
-        .stocks
-        .iter()
-        .zip(&prepared.stocks)
-        .map(|(name, b)| PickStock {
-            name: name.clone(),
-            bounds: *b,
-            in_setup: true,
-        })
-        .collect();
-    let bodies = doc.bodies();
-    for def in doc
-        .job
-        .stocks
-        .iter()
-        .filter(|d| !s.stocks.contains(&d.name))
-    {
-        // One that cannot be placed, around a model not loaded, is left out.
-        if let Ok(bounds) =
-            camcraft_core::setup::stock_in_frame(&def.spec, &s.models, &prepared.frame, &bodies)
-        {
-            out.push(PickStock {
-                name: def.name.clone(),
-                bounds,
-                in_setup: false,
-            });
-        }
-    }
-    out
 }
 
 /// Where a saved pick is now, as if it were under the pointer.

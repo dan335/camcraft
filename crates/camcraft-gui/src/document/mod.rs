@@ -19,6 +19,7 @@ mod edit;
 mod fixtures;
 mod follow;
 mod history;
+mod layouts;
 mod outputs;
 mod parts;
 mod run;
@@ -89,7 +90,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use camcraft_core::arrange::{Arrangement, Outlines};
 use camcraft_core::control::Control;
 use camcraft_core::job::{
-    ExpressionFault, ExpressionOf, Job, LengthUnit, ModelDef, StockDef, StockSpec,
+    ExpressionFault, ExpressionOf, Job, Layout, LayoutPlace, LengthUnit, ModelDef, StockDef,
+    StockSpec, Transform,
 };
 use camcraft_core::setup::Bodies;
 use camcraft_geom::bvh::MeshBvh;
@@ -99,9 +101,10 @@ use camcraft_session::{Model, SessionError, write_job};
 use crate::worker::DocId;
 
 pub use arrange::{ArrangeKey, SheetNow};
-pub use edit::{Wanted, is_stl, made_in};
+pub use edit::{Load, Wanted, is_stl, made_in};
 pub use fixtures::{NEW_ABOVE, NEW_BOX, NEW_CYLINDER, NewFixture, fixture_default};
 use history::Step;
+pub use layouts::{Given, put_on_sheet};
 
 use crate::undo::History;
 pub use outputs::OutputState;
@@ -111,7 +114,7 @@ pub use setup_state::{
     Transport, ViewMode,
 };
 #[cfg(test)]
-pub(crate) use tests::{with_pins, with_plate};
+pub(crate) use tests::{load_all, with_pins, with_plate};
 pub use variables::{Asking, UnitRefused, variable_text};
 
 /// A number never handed out before, for telling uploads apart.
@@ -132,9 +135,11 @@ pub enum Level {
 }
 
 /// What a model was loaded from and where it was placed: when this changes, it
-/// is loaded again, or only placed again when its file is the same. Where its
-/// copies stand on a sheet is not here: a sheet arranged again moves them, and
-/// never places the body again ([`arrange`]).
+/// is loaded again, or only placed again when its file is the same. A model
+/// as its file has it is placed nowhere, its transform the default; a part of
+/// a layout is placed where its transform puts it. Where its copies stand on
+/// a sheet is not here: a sheet arranged again moves them, and never places
+/// the body again ([`arrange`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModelKey {
     /// The file, by the name that tells it from any other ([`named`]): a job
@@ -156,16 +161,9 @@ pub struct ModelKey {
 }
 
 impl ModelKey {
-    /// The key for `def` in a job in `dir`, at `tolerance`.
+    /// The key for `def` in a job in `dir`, at `tolerance`, as its file has
+    /// it.
     pub fn of(dir: &Path, def: &ModelDef, tolerance: f64) -> Self {
-        let t = &def.transform;
-        let mut transform = [0; 9];
-        for (bits, v) in transform
-            .iter_mut()
-            .zip(t.position.iter().chain(&t.rotation).chain(&t.scale))
-        {
-            *bits = v.to_bits();
-        }
         Self {
             // A box has no file.
             path: match def.box_size {
@@ -176,19 +174,40 @@ impl ModelKey {
             units: def.units,
             body: def.body,
             tolerance: tolerance.to_bits(),
-            transform,
+            transform: transform_bits(&Transform::default()),
         }
     }
 
-    /// Whether `other` is loaded from the same file the same way, wherever it is
-    /// placed.
-    pub fn same_file(&self, other: &ModelKey) -> bool {
-        self.path == other.path
-            && self.box_size == other.box_size
-            && self.units == other.units
-            && self.body == other.body
-            && self.tolerance == other.tolerance
+    /// The key of the same file placed by `t`: a part's.
+    #[must_use]
+    pub fn placed(&self, t: &Transform) -> Self {
+        Self {
+            transform: transform_bits(t),
+            ..self.clone()
+        }
     }
+}
+
+/// `t`'s position, rotation and scale, as bits.
+fn transform_bits(t: &Transform) -> [u64; 9] {
+    let mut bits = [0; 9];
+    for (b, v) in bits
+        .iter_mut()
+        .zip(t.position.iter().chain(&t.rotation).chain(&t.scale))
+    {
+        *b = v.to_bits();
+    }
+    bits
+}
+
+/// What a load fills: a model as its file has it, by name, or a part of a
+/// layout placed elsewhere than its file puts it, by layout and model.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum SlotOf {
+    /// A model, by name.
+    Model(String),
+    /// A part, by its layout's name and its model's.
+    Part(String, String),
 }
 
 /// A model, as far as loading it has got.
@@ -244,12 +263,16 @@ pub enum Selection {
     Variable(String),
     /// The models group.
     Models,
-    /// One model, by name.
+    /// One model, by name: a shape, a file or a box.
     Model(String),
-    /// The stocks group.
-    Stocks,
-    /// One stock, by name.
-    Stock(String),
+    /// The layouts group.
+    Layouts,
+    /// One layout, by name.
+    Layout(String),
+    /// One stock of a layout: the layout's name and the stock's.
+    Stock(String, String),
+    /// One part of a layout: the layout's name and its model's.
+    Part(String, String),
     /// The setups group.
     Setups,
     /// One setup, by name.
@@ -281,11 +304,18 @@ pub struct Document {
     /// The job when last checkpointed, and what came before and after it.
     checkpoint: Job,
     history: History<Step>,
-    /// Its models, by name, as far as loading has got.
+    /// Its models, by name, each as its file has it, as far as loading has
+    /// got.
     pub models: BTreeMap<String, ModelSlot>,
-    /// Models being placed again, by name, with where to: each still shown where
-    /// it was until it is.
-    placing: BTreeMap<String, ModelKey>,
+    /// Its layouts' parts placed elsewhere than their files put them, by
+    /// layout and model, as far as placing has got: one model may stand
+    /// otherwise in each layout ([decision 0091]).
+    ///
+    /// [decision 0091]: ../../../../docs/decisions/0091-layouts.md
+    pub parts: BTreeMap<(String, String), ModelSlot>,
+    /// Parts being placed again, by layout and model, with where to: each
+    /// still shown where it was until it is.
+    placing: BTreeMap<(String, String), ModelKey>,
     /// Its setups' state, by name.
     pub setups: BTreeMap<String, SetupState>,
     /// What is selected in its tree.
@@ -342,35 +372,41 @@ pub struct Document {
 }
 
 impl Document {
-    /// Every model loaded, by name, as the engine takes them: each its body and
-    /// where its copies stand, as its sheet is laid now, or was last while it
-    /// is arranged again. A model on a sheet never laid stands nowhere yet,
-    /// and is left out.
-    pub fn bodies(&self) -> Bodies<'_> {
-        Bodies::standing(self.models.iter().filter_map(|(n, slot)| {
-            let m = slot.model()?;
-            Some((n.as_str(), &m.body, self.stands_shown(n)?))
+    /// Layout `layout`'s parts loaded, by model, as the engine takes them:
+    /// each its body, placed where the layout puts it, and where its copies
+    /// stand, as its sheet is laid now, or was last while it is arranged
+    /// again; and every model loaded as its file has it, for fixtures. A part
+    /// on a sheet never laid stands nowhere yet, and is left out.
+    pub fn bodies_of(&self, layout: &str) -> Bodies<'_> {
+        let parts = self.job.layout(layout).map_or(&[][..], |l| &l.parts);
+        Bodies::standing(parts.iter().filter_map(|p| {
+            let m = self.part_slot(layout, p)?.model()?;
+            Some((
+                p.model.as_str(),
+                &m.body,
+                self.stands_shown(layout, &p.model)?,
+            ))
         }))
+        .with_files(
+            self.models
+                .iter()
+                .filter_map(|(n, slot)| Some((n.as_str(), &slot.model()?.body))),
+        )
     }
 
-    /// A new, empty job: one stock around whatever models are added, and one setup
-    /// using it, its formulas' bare numbers in `unit`, the one the app shows;
-    /// and one NC program writing the setup, on the job's one machine,
-    /// [`NEW_MACHINE`], which says nothing but that it posts with
-    /// [`DEFAULT_POST`](camcraft_core::job::DEFAULT_POST).
+    /// A new, empty job: one layout with one stock around whatever models are
+    /// added, and one setup holding it, its formulas' bare numbers in `unit`,
+    /// the one the app shows; and one NC program writing the setup, on the
+    /// job's one machine, [`NEW_MACHINE`], which says nothing but that it
+    /// posts with [`DEFAULT_POST`](camcraft_core::job::DEFAULT_POST).
     pub fn untitled(id: DocId, unit: LengthUnit) -> Self {
         let mut job = Job {
             unit,
             ..Job::default()
         };
-        job.stocks.push(StockDef {
-            expressions: Default::default(),
-            name: "Stock 1".into(),
-            material: None,
-            spec: StockSpec::default(),
-        });
+        job.layouts.push(new_layout("Layout 1", "Stock 1"));
         let mut setup = edit::fresh_setup("Setup 1");
-        setup.stocks = vec!["Stock 1".into()];
+        setup.places = vec![LayoutPlace::of("Layout 1")];
         job.setups.push(setup);
         // One NC program, named after its machine's post, writing it beside
         // the job, on a machine that says nothing but its post.
@@ -400,6 +436,7 @@ impl Document {
             job,
             history: History::default(),
             models: BTreeMap::new(),
+            parts: BTreeMap::new(),
             placing: BTreeMap::new(),
             setups: BTreeMap::new(),
             selection,
@@ -664,7 +701,9 @@ impl Document {
         let setups: Vec<&str> = self.job.setups.iter().map(|s| s.name.as_str()).collect();
         let ok = match &self.selection {
             Selection::Model(m) => self.job.model(m).is_some(),
-            Selection::Stock(s) => self.job.stock(s).is_some(),
+            Selection::Layout(l) => self.job.layout(l).is_some(),
+            Selection::Stock(l, s) => self.job.layout(l).is_some_and(|l| l.stock(s).is_some()),
+            Selection::Part(l, m) => self.job.layout(l).is_some_and(|l| l.holds(m)),
             Selection::Setup(s) => setups.contains(&s.as_str()),
             Selection::Operation(s, i) => self.operation(s, *i).is_some(),
             _ => true,
@@ -720,11 +759,25 @@ fn moved_post(post: &str, from: &Path, to: &Path) -> String {
     }
 }
 
-/// A name not in `taken`. Setups and stocks count from one ("Setup 1", "Setup
-/// 2"); anything else keeps `base` until it is taken ("rough", "rough 2").
+/// A layout called `name` holding no part yet, with one stock called `stock`
+/// around whatever parts it is given.
+fn new_layout(name: &str, stock: &str) -> Layout {
+    let mut layout = Layout::new(name);
+    layout.stocks.push(StockDef {
+        expressions: Default::default(),
+        name: stock.into(),
+        material: None,
+        spec: StockSpec::default(),
+    });
+    layout
+}
+
+/// A name not in `taken`. Setups, layouts and stocks count from one ("Setup
+/// 1", "Setup 2"); anything else keeps `base` until it is taken ("rough",
+/// "rough 2").
 fn free<'a>(base: &str, taken: impl Iterator<Item = &'a str>) -> String {
     let taken: Vec<&str> = taken.collect();
-    let counted = matches!(base, "Setup" | "Stock");
+    let counted = matches!(base, "Setup" | "Stock" | "Layout");
     (1..)
         .map(|n| {
             if n == 1 && !counted {
@@ -757,12 +810,6 @@ pub(crate) fn checked_name<'a>(
         return Err(format!("there is already {a} {what} called '{to}'"));
     }
     Ok(to.to_string())
-}
-
-fn rename_in(names: &mut [String], from: &str, to: &str) {
-    for n in names.iter_mut().filter(|n| *n == from) {
-        *n = to.to_string();
-    }
 }
 
 /// Where the item at `k` ends up when the one at `from` is moved to `to`.

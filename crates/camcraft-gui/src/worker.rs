@@ -14,7 +14,7 @@
 //! too, and a program is rendered and written here, so a long one never holds
 //! the window up.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, OnceLock};
@@ -27,16 +27,14 @@ use camcraft_core::setup::Prepared;
 use camcraft_core::threads::Threads;
 use camcraft_geom::bvh::MeshBvh;
 use camcraft_geom::shadow::Shadow;
-use camcraft_geom::topology::Body;
 use camcraft_session::fingerprint::{file_content, known};
 use camcraft_session::{
-    JobFile, LaidOut, Model, Models, Posting, Ran, SessionError, StepBody, Underway, Written,
-    file_bodies, load_job_model, open_job, plan_posting_with, read_again, run_setup_from,
-    write_posting,
+    JobFile, LaidOut, Model, Posting, Ran, SessionError, StepBody, Underway, Written, file_bodies,
+    load_job_model, open_job, plan_posting_with, read_again, run_setup_from, write_posting,
 };
 use eframe::egui;
 
-use crate::document::ArrangeKey;
+use crate::document::{ArrangeKey, Given};
 use crate::view::scene::Scene;
 
 /// Which open job a piece of work is for.
@@ -47,10 +45,11 @@ pub type DocId = u64;
 pub enum Task {
     /// Opening a job file into a new tab.
     Open,
-    /// Loading one of the job's models, by name, as it was asked for then.
+    /// Loading one of the job's models, or placing a part of one of its
+    /// layouts, as it was asked for then.
     Load {
-        /// The model's name.
-        name: String,
+        /// The model, or the part.
+        what: crate::document::SlotOf,
         /// What was asked for, to tell a reply from one since superseded.
         key: crate::document::ModelKey,
     },
@@ -135,8 +134,8 @@ pub enum Request {
         key: ArrangeKey,
         /// The job, as it is in the app, saved or not.
         job: Box<Job>,
-        /// The bodies of its sheets' parts, by model.
-        models: BTreeMap<String, Arc<Model>>,
+        /// The bodies of its sheets' parts, by layout and model.
+        models: Given,
         /// The outlines kept so far, for it to cast none again.
         outlines: Outlines,
         /// What stops it: the window holds the same.
@@ -150,8 +149,8 @@ pub enum Request {
         setup: usize,
         /// The machine it is generated for, by name, or none.
         machine: Option<String>,
-        /// Its models, loaded, by name.
-        models: BTreeMap<String, Arc<Model>>,
+        /// Its models, loaded, by name, and its layout's parts, placed.
+        models: Given,
         /// Where its sheets stand their models.
         arrangement: Arc<Arrangement>,
         /// What to do with each operation; none, to work them all out.
@@ -360,9 +359,7 @@ pub(crate) fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
             mut outlines,
             control,
         } => {
-            let bodies: BTreeMap<&str, &Body> =
-                models.iter().map(|(n, m)| (n.as_str(), &m.body)).collect();
-            let arranged = arrange(&job, &bodies, &mut outlines, &control.watch(0));
+            let arranged = arrange(&job, &models.bodies(), &mut outlines, &control.watch(0));
             Reply::Arranged(Box::new((key, arranged, outlines)))
         }
         Request::Run {
@@ -377,8 +374,7 @@ pub(crate) fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
             from,
             control,
         } => {
-            let refs =
-                Models::arranged(models.iter().map(|(n, m)| (n.as_str(), &**m)), &arrangement);
+            let refs = models.models(&arrangement);
             let scene_of = |ran: &Ran| {
                 job.setups
                     .get(setup)

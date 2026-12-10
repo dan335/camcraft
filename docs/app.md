@@ -83,7 +83,8 @@ Cancel: rfd, which shows the dialog, answers both alike.
 
 The window is the job's tree on the left with the Show panel under it, the
 view in the middle with the transport under it, and the properties panel on
-the right. The Add menu adds models, stocks, setups and operations; View opens
+the right. The Add menu adds models, stocks (to the layout in hand), setups
+and operations; View opens
 the tool library, the machine library, the checks, the log and Settings in
 their own windows, and picks the theme; the Setup menu generates. Programs are written from the tree's Outputs group
 ([Posting](#posting)). Operations are in three groups, in the Add menu and
@@ -110,12 +111,19 @@ Every operation that was planned is built.
 ## The tree
 
 Five groups: Variables, first, since everything below can read them;
-Models, Stocks, Setups, each setup with its operations, and
+Models, the shapes the job's files hold; Layouts, each layout with its
+stocks and then its parts, the models it places with where it places them
+([decision 0091](decisions/0091-layouts.md)); Setups, each setup with its
+operations; and
 Outputs, the job's NC programs, each with the setups it writes and the work
-offset of each ([decision 0075](decisions/0075-nc-programs.md)). Each variable
+offset of each ([decision 0075](decisions/0075-nc-programs.md)). A part's
+row says beside it *part*, or *on sheet* and how many copies where a sheet
+lays it, and turns while it is placed. Right-click a layout for *New stock*,
+a stock to duplicate or remove it. Selecting a layout, one of its stocks or
+one of its parts shows that layout in the view. Each variable
 shows what it comes to beside its name, and is red, with why on hovering,
 where it cannot be worked out; right-click Variables to add one, a variable
-to rename or delete it. A model, stock, setup or operation with a formula
+to rename or delete it. A model, part, stock, setup or operation with a formula
 that cannot be worked out is red too, with which setting and why on
 hovering. There is no
 row for the job itself: a click on the tree's empty space, below its last
@@ -173,16 +181,37 @@ the selected NC program's, where it writes the setup, else the first NC
 program's that writes it. Changing one NC program's machine leaves another
 machine's results as they were.
 
-Removing a model removes it however it is used: it is taken out of every setup
-that machines it, with every pick on it (faces, edges and surface groups'
+A model added is a part of a layout. In a job with no layout it makes one,
+*Layout 1* (or the next number free), holding it, with a block around its
+parts, *Stock 1*, held by the setup in hand where that holds no layout, or
+else by a new setup. Otherwise it is a part of the layout of the setup in
+hand (the one selected, or one of whose operations is, else the active one,
+else the first), where its file puts it; where that setup names the parts it
+machines, it names the new one too. A new job is *Layout 1* with *Stock 1*
+round its parts, and *Setup 1* holding it, so the first model added is a part
+of it and machined.
+
+Removing a model removes it however it is used: it is taken out of every
+layout that places it and every setup that names it among the parts it
+machines, with every pick on it (faces, edges and surface groups'
 faces its operations picked, and a work zero picked on it, which goes back to
 the design's own zero), and out of every stock that names it (a box placed
 against it is placed against the rest it names, or, naming none, around the
-setup's models; a sheet no longer lays it, nor its copies). Removing a stock
-takes it out of every setup that starts from it. Either is one edit, which
-one undo puts back whole, and the log says what was removed and what it was
-taken out of. A setup left with no model, or no stock, says so and generates
-nothing until it has one again.
+layout's parts; a sheet no longer lays it, nor its copies). Removing a stock
+takes it out of its layout; the parts its sheet laid stand where their
+transforms put them, one copy each, and the log names them. Either is one
+edit, which one undo puts back whole, and the log says what was removed and
+what it was taken out of. A setup left with no part, or no stock, says so and
+generates nothing until it has one again.
+
+Renaming a model renames its parts, the setups' lists of what they machine,
+the stocks that name it and the fixtures that are it. Renaming a layout
+renames every setup's place that holds it; a stock is renamed within its
+layout, and the parts its sheet lays follow it. Duplicating a model puts a
+part of the copy beside each part of the original, along X by the part's
+width and 10 mm (to the next whole millimetre), or on the same sheet with the
+same copies and turns, and every setup that names the original among what it
+machines names the copy too.
 
 A result goes out of date when anything it was made from changes (the operation,
 its tool, or where the part and stock sit), and says so. A changed operation
@@ -204,8 +233,8 @@ An arranged sheet is laid out again, off the window's thread, whenever one of
 its settings or parts changes, or a part's model loads or is turned or scaled;
 a newer change stops the one in flight. A change to a sheet is a change to the
 stock, and where its parts stand is where the part sits, so every setup that
-uses that sheet is out of date and its whole run goes; setups on other stocks,
-and other sheets, keep theirs. Until the sheet is laid again, nothing that uses
+uses that sheet is out of date and its whole run goes; setups holding other
+layouts, and other sheets, keep theirs. Until the sheet is laid again, nothing that uses
 it is generated or laid out again: the setup says *'sheet' is being arranged*,
 and the view keeps the parts where they were last laid. The last few
 arrangements are kept by what they were laid from, so an edit undone or redone
@@ -219,17 +248,10 @@ millimetres or inches, then its file, its tolerance and the tools in it. In a jo
 default, 0.01 mm, is the metal's: a stock made a metal before the job has an
 operation takes it, unless the tolerance is finer, and the panel says so.
 
-- **Model**: its file, units for an STL, and its transform: position, rotation
-  and scale, uniform unless unticked, with a reset back to where the file puts
-  it. A model moved is placed again from the one loaded, not read again, and
-  shown where it was until it is; a setup waits for it before generating.
-  Right-click a model in the tree to duplicate it: another of the same part,
-  beside it along X by its width and 10 mm (to the next whole millimetre), in
-  every setup and stock that has
-  the original. A model on an arranged sheet has no position to give: its
-  panel says *placed by sheet 'sheet'* in its place, and its rotation and scale
-  say which way up it stands. Its duplicate is on the sheet too, as a part of
-  its own with the same copies and grain, where the sheet lays it. *Show in
+- **Model**: a shape, as its file has it: its file, units for an STL, the body
+  of the file it is, and its size; which layouts it is a part of. Where it
+  stands is its parts', not its own. Right-click a model in the tree to
+  duplicate it (see [The tree](#the-tree)). *Show in
   folder*, in the same menu, shows the model's file in the system's file
   manager: picked out in its folder on Windows and macOS, its folder opened
   on Linux, where no one command picks a file out in every file manager. A
@@ -250,24 +272,35 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   (`body` in the job file), where the file puts it. A file of one body asks
   nothing. Several files chosen at once ask one question each, in turn, each
   about its own parts: a cabinet and its drawer may want different answers.
-  A part's panel says which it is (*Part: body 3 of 6, 'Leg'*), and the
+  A model of one body says which it is (*Part: body 3 of 6, 'Leg'*), and the
   tree says so under the pointer. A whole-file model whose file holds
   several parts has **Split into its *n* parts** in its panel: a model for
-  each, in its place in every setup and stock that names it (a sheet gives
-  each the copies and grain the whole had), as one edit. A face picked on
+  each, in its place in every layout, setup and stock that names it (a sheet
+  gives each the copies and turns the whole had), as one edit. A face picked on
   it goes to the part that holds that face, the same face of it; a pick
   that cannot go exactly to one part refuses the split, with why in the
   log, and nothing changes: an edge pick (an edge may lie on two parts), a
   work zero picked on the model, the model used as a fixture, and a face
   that no part holds.
 
-  **Face up…** and **Face down…**, in a model's panel, wait for a click on a
-  flat face of that model in the view, and turn the model so that face
+- **Part**: a model where one layout places it. Its name is its model's, and
+  renaming it renames the model. Its transform: position, rotation and
+  scale, uniform unless unticked, with a reset back to where the file puts
+  it. A part moved is placed again from its model loaded, not read again,
+  and shown where it was until it is; a setup waits for it before
+  generating. A part on an arranged sheet has no position to give: its
+  panel says *placed by sheet 'sheet'* in its place, its rotation and scale
+  say which way up it stands, and its copies and the turns it may take (as
+  the sheet, or its own) are on it, as they are on the sheet's panel. Under
+  them, which setups machine it.
+
+  **Face up…** and **Face down…**, in a part's panel, wait for a click on a
+  flat face of that part in the view, and turn the part so that face
   points up, or down onto the table: its rotation set to whole angles where
   the face is square to the file's axes, with no turn about Z beyond what is
-  needed, a formula in it replaced as typing a number would. The model then
+  needed, a formula in it replaced as typing a number would. The part then
   sits where it did: its middle keeps its X and Y and its lowest point its
-  height (a model on a sheet has no position, and the sheet lays it again).
+  height (a part on a sheet has no position, and the sheet lays it again).
   The face's own plane says which way is out in a STEP file; in an STL, the
   triangle clicked does. A curved face of a STEP file is refused in the log,
   and the view keeps waiting for a flat one. It is one edit to undo; what
@@ -276,8 +309,12 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   it waits its button is lit and the view says what it waits for; Esc, or
   the button again, stops it. Both are buttons, so Tab reaches them and
   Enter or Space presses them.
-- **Stock**: laid out as the tool library lays out a tool. Its shape is around
-  models, a fixed box or an arranged sheet. For a box, at the top is a
+- **Layout**: its name, how many stocks and parts it has, *New stock*, and
+  which setups hold it.
+- **Stock**: one of its layout's, laid out as the tool library lays out a
+  tool. Its shape is around models, a fixed box or an arranged sheet, and it
+  is around, or placed against, its layout's parts, or those of them it
+  names. For a box, at the top is a
   drawing of the block (amber) around the models, from the top and the front,
   with its size under each view; below, the block's size, the size of the
   models it is around or placed against, and its corners in model coordinates.
@@ -285,8 +322,8 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   sits against the models and the offset; around models, one row per margin.
 
   An arranged sheet ([jobs](jobs.md#a-job-file)) starts as a whole board,
-  2440 by 1220 and 18 thick, holding the models of the setups that use the
-  stock that no other sheet holds. At the top is a drawing of it from above, to
+  2440 by 1220 and 18 thick, holding the parts of its layout that no other
+  sheet holds. At the top is a drawing of it from above, to
   scale: the sheet in amber with its border dashed inside it, the corner packing
   starts from marked, every copy's outline where it stands, holes too, in its
   part's colour, and a bar beside the sheet as far along it as the parts reach.
@@ -306,10 +343,11 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   the sheet, or its own).
   Pointing at a copy in the drawing lights its part's row; pointing at a row,
   or choosing it, lights the part's copies in the drawing and in the view. Add
-  offers no model another sheet holds, and says why when that leaves none to
-  add. A model put on the sheet loses its position with the same edit, so an
-  undo puts both back. Spacing and border, and pack from and along, have
-  sketches in their help.
+  offers no part another sheet holds, and says why when that leaves none to
+  add. A part put on the sheet loses its position with the same edit, so an
+  undo puts both back; one taken off it, or the stock made another shape,
+  stands where its transform puts it. Spacing and border, and pack from and
+  along, have sketches in their help.
 
   Every stock has a *Material* card under its fields
   ([decision 0061](decisions/0061-what-the-stock-is-made-of.md)). Not said,
@@ -335,14 +373,18 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   chip*, the Analyze tab and the checks, CC238 and the walls against the
   grain, CC240, follow the new material.
 - **Setup**, on tabs:
-  - *Parts*: cards for the models and stocks it includes, each with a remove
-    button; a model taken out takes its picks in the setup with it, as
-    removing it from the job does. Add lists the job's others; **Select in view…** picks them in the view,
-    where the job's other models and stocks show faintly where the setup would
-    put them. Under them, **Starts from**: *A fresh block*, or what one of the
+  - *Parts*: its **Layout**, chosen from the job's (another one machines
+    every part of it), then **Parts machined**, a card of the layout's parts
+    it machines, each with a remove button but the last, since a setup
+    machines something; a part taken out takes its picks in the setup with
+    it, as removing it from the job does. Add lists the layout's others;
+    **Select in view…** picks them in the view, where the layout's other
+    parts show faintly. Under it, a line naming the layout's stocks it is cut
+    from. Then **Starts from**: *A fresh block*, or what one of the
     job's other setups left ([decision 0079](decisions/0079-material-beneath-the-top.md)).
     It offers only the setups the job takes: not the setup itself, not one
-    that starts from it, however far back, and not one on other stocks. Set,
+    that starts from it, however far back, and not one holding another
+    layout. Set,
     a line under it says the setup is simulated, checked and played back from
     what that setup left, and generated after it. A copy of a setup starts
     where its original does; a new setup, and the setting put back, starts
@@ -351,8 +393,8 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     vises standing on the table, a card each: its name, which can be changed,
     and its shape. A box has its size along X and Y and its angle, a
     cylinder its diameter, a model fixture which of the job's models it is,
-    offering only those the job takes as one (not the setup's own parts,
-    nor a model its stock is built round, nor one a sheet lays). A box or a
+    any of them, the setup's own parts' too, since it has its own position
+    and rotation on the bed, from where its file puts it. A box or a
     cylinder has **X** and **Y**, each from the stock's left or right (front
     or back) side by an offset, at the stock's middle, or at a coordinate
     from the work zero; under an offset, in words, where it puts the
@@ -377,7 +419,8 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     of date. The card under the pointer, or holding the field being edited,
     is lit in the view, its fixture drawn in the amber of picked faces. A model renamed or removed says in the log which
     fixtures went with it.
-  - *Position*: orientation (the 24 square ways, with Turn over) and work zero,
+  - *Position*: which way up its layout is (the 24 square ways, with Turn
+    over), and work zero,
     chosen from a small top view of the box with a height, or picked on the part,
     with its offset folded away.
   Above the tabs, a line names the NC programs that write it, each a link to

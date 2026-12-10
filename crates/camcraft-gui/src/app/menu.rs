@@ -184,8 +184,14 @@ impl App {
             doc.add_box();
             ui.close();
         }
-        if ui.button("Stock").clicked() {
-            doc.add_stock();
+        // A stock of the layout in hand: a job with none has none to add to.
+        let layout = doc.layout_in_hand();
+        if ui
+            .add_enabled(layout.is_some(), egui::Button::new("Stock"))
+            .clicked()
+            && let Some(l) = layout
+        {
+            doc.add_stock(&l);
             ui.close();
         }
         if ui.button("Setup").clicked() {

@@ -1,4 +1,7 @@
 use super::*;
+use std::collections::BTreeMap;
+
+use camcraft_session::Models;
 use camcraft_session::fs::job_dir;
 use std::time::{Duration, Instant};
 
@@ -46,7 +49,7 @@ fn a_run_through_the_worker_matches_the_session_directly() {
         &ctx,
         7,
         Task::Load {
-            name: def.name.clone(),
+            what: crate::document::SlotOf::Model(def.name.clone()),
             key,
         },
         Request::Load {
@@ -64,7 +67,21 @@ fn a_run_through_the_worker_matches_the_session_directly() {
         camcraft_session::fs::resolve(&job_dir(&path), &def.path),
         model.content.clone().unwrap(),
     )]);
-    let models = BTreeMap::from([(def.name.clone(), model)]);
+    // Each part where its file puts it, as the example's are.
+    let parts = job
+        .layouts
+        .iter()
+        .flat_map(|l| l.parts.iter().map(|p| (l.name.clone(), p)))
+        .map(|(l, p)| {
+            assert_eq!(p.transform, Transform::default());
+            (l, p.model.clone())
+        })
+        .map(|at| (at, model.clone()))
+        .collect();
+    let models = Given {
+        files: BTreeMap::from([(def.name.clone(), model)]),
+        parts,
+    };
 
     // Something quicker than the example's roughing: its finish alone.
     let mut job = job;
@@ -107,7 +124,8 @@ fn a_run_through_the_worker_matches_the_session_directly() {
     let (ran, scene) = (*ran).unwrap();
     assert!(worker.idle());
 
-    let refs: Models<'_> = models.iter().map(|(n, m)| (n.as_str(), &**m)).collect();
+    let arrangement = camcraft_core::arrange::Arrangement::default();
+    let refs: Models<'_> = models.models(&arrangement);
     let direct = camcraft_session::run_setup(&job, 0, &refs).unwrap();
     let (a, b) = (&ran.result, &direct.result);
     assert_eq!(a.operations.len(), b.operations.len());
@@ -226,11 +244,28 @@ fn generate_times() {
         let dir = job_dir(&path);
         let all: Vec<usize> = (0..job.setups.len()).collect();
         let loaded = camcraft_session::load_models(&job, &dir, &all).unwrap();
-        let models: BTreeMap<String, Arc<camcraft_session::Model>> = loaded
-            .models
-            .into_iter()
-            .map(|(n, m)| (n, Arc::new(m)))
-            .collect();
+        let mut models = Given {
+            files: loaded
+                .models
+                .into_iter()
+                .map(|(n, m)| (n, Arc::new(m)))
+                .collect(),
+            parts: loaded
+                .placed
+                .into_iter()
+                .map(|(at, m)| (at, Arc::new(m)))
+                .collect(),
+        };
+        // A part where its file puts it is its file's model.
+        for l in &job.layouts {
+            for p in &l.parts {
+                let at = (l.name.clone(), p.model.clone());
+                if !models.parts.contains_key(&at) {
+                    let m = models.files[&p.model].clone();
+                    models.parts.insert(at, m);
+                }
+            }
+        }
         let arrangement = Arc::new(loaded.arrangement);
         let generate = |read: bool| {
             let started = Instant::now();

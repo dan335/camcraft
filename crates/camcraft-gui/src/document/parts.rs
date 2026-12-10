@@ -1,6 +1,6 @@
 //! A file of several parts: a model added for each of its bodies, a model
-//! that is the whole file split into its parts, and a model turned so that a
-//! face of it is up.
+//! that is the whole file split into its parts, and a part of a layout turned
+//! so that a face of it is up.
 
 use std::path::Path;
 
@@ -63,8 +63,8 @@ impl Document {
     }
 
     /// Add a model for each of `bodies`, the bodies of STEP file `file`, in
-    /// order, each named as [`part_names`](Self::part_names) names it; a
-    /// setup that has no models yet takes them, as [`add_models`] adds. The
+    /// order, each named as [`part_names`](Self::part_names) names it, each a
+    /// part of the layout of the setup in hand, as [`add_models`] adds. The
     /// names given.
     ///
     /// [`add_models`]: Document::add_models
@@ -79,14 +79,9 @@ impl Document {
                 name: name.clone(),
                 path: path.clone(),
                 units: None,
-                transform: Default::default(),
             });
         }
-        for setup in &mut self.job.setups {
-            if setup.models.is_empty() {
-                setup.models.clone_from(&names);
-            }
-        }
+        self.take_in(&names);
         if let Some(first) = names.first() {
             self.selection = Selection::Model(first.clone());
         }
@@ -172,6 +167,7 @@ impl Document {
             return None;
         }
         self.models.remove(name);
+        self.parts.retain(|(_, m), _| m != name);
         if let Some(n) = names.first() {
             self.selection = Selection::Model(n.clone());
         }
@@ -186,17 +182,23 @@ impl Document {
         Some(names)
     }
 
-    /// Turn model `model` so that face `face` of it, clicked at `at` where
-    /// the job places it, points up, or down where `down`: its rotation set
-    /// so ([`turned_up`]), and, where it has a position of its own, moved so
-    /// that it stays where it was. Each setting it writes, its rotation and,
-    /// so placed, its position, is written as a number typed into it is: its
-    /// formula ends ([`take_kept`], as a field's form does). What was taken
-    /// before it is a step to undo of its own, and the turn is one. A face that is
-    /// not flat is refused, said in the log, and nothing changes. Whether it
-    /// changed.
-    pub fn turn_face_up(&mut self, model: &str, face: u32, at: DVec3, down: bool) -> bool {
-        let Some(loaded) = self.models.get(model).and_then(ModelSlot::model).cloned() else {
+    /// Turn layout `layout`'s part of model `model` so that face `face` of
+    /// it, clicked at `at` where the layout places it, points up, or down
+    /// where `down`: its rotation set so ([`turned_up`]), and, where it has a
+    /// position of its own, moved so that it stays where it was. Each setting
+    /// it writes, its rotation and, so placed, its position, is written as a
+    /// number typed into it is: its formula ends ([`take_kept`], as a field's
+    /// form does). What was taken before it is a step to undo of its own, and
+    /// the turn is one. A face that is not flat is refused, said in the log,
+    /// and nothing changes. Whether it changed.
+    pub fn turn_face_up(
+        &mut self,
+        (layout, model): (&str, &str),
+        face: u32,
+        at: DVec3,
+        down: bool,
+    ) -> bool {
+        let Some(loaded) = self.part_model(layout, model).cloned() else {
             return false;
         };
         let file = &loaded.file;
@@ -212,11 +214,11 @@ impl Document {
             return false;
         };
         let normal = if down { -normal } else { normal };
-        let placed = self.job.sheet_of(model).is_none();
-        let Some(i) = self.job.models.iter().position(|m| m.name == model) else {
+        let Some(l) = self.job.layout(layout) else {
             return false;
         };
-        let Some(was) = self.job.models.get(i).cloned() else {
+        let placed = l.copies(model).1.is_none();
+        let Some(was) = l.part(model).cloned() else {
             return false;
         };
         let Some(t) = turned_up(&was.transform, normal, file.mesh().vertices(), placed) else {
@@ -235,8 +237,8 @@ impl Document {
         // What was taken before it, a field's value as the view was clicked,
         // is a step of its own; the turn is one.
         self.checkpoint();
-        if let Some(def) = self.job.models.get_mut(i) {
-            *def = turned;
+        if let Some(part) = self.job.layout_mut(layout).and_then(|l| l.part_mut(model)) {
+            *part = turned;
         }
         self.checkpoint();
         true

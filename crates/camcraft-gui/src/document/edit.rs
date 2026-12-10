@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use camcraft_core::job::{
-    Job, LengthUnit, Machine, MadeFor, Material, ModelDef, Operation, Origin, OutputSetup, Setup,
-    StockDef, StockSpec, StrategySpec, ToolSpec,
+    Job, LayoutPart, LayoutPlace, LengthUnit, Machine, MadeFor, Material, ModelDef, Operation,
+    Origin, OutputSetup, Setup, StrategySpec, ToolSpec, Transform,
 };
 use camcraft_geom::bvh::MeshBvh;
 use camcraft_session::fs::relative_path;
@@ -17,8 +17,8 @@ use crate::tools::editor::WorkFor;
 use camcraft_session::{Model, SessionError};
 
 use super::{
-    Document, Level, ModelKey, ModelSlot, Selection, checked_name, free, moved_index, rename_in,
-    shift,
+    Document, Level, ModelKey, ModelSlot, Selection, SlotOf, checked_name, free, layouts,
+    moved_index, shift,
 };
 
 /// Whether `path` names an STL, which says nothing of its units.
@@ -33,76 +33,130 @@ pub fn is_stl(path: impl AsRef<Path>) -> bool {
 pub enum Wanted {
     /// Read from its file.
     Read,
-    /// Placed again: this, loaded from the same file, placed elsewhere.
-    Place(Arc<Model>),
+    /// Placed: this, its model loaded as its file has it, placed by this.
+    Place(Arc<Model>, Transform),
+}
+
+/// A model to load, or a part to place.
+#[derive(Debug, Clone)]
+pub struct Load {
+    /// What it fills.
+    pub what: SlotOf,
+    /// Its model.
+    pub def: ModelDef,
+    /// What it is asked for as, to tell a reply from one since superseded.
+    pub key: ModelKey,
+    /// How it is had.
+    pub how: Wanted,
 }
 
 impl Document {
     // ---- models ---------------------------------------------------------------
 
     /// Models that should be loaded and are not, or are loaded from something that
-    /// has since changed: each with what to load it as, and how. One being placed
-    /// waits for that to finish, so a model dragged about is placed as often as it
-    /// can be and no more.
-    pub fn wanted_loads(&self) -> Vec<(ModelDef, ModelKey, Wanted)> {
+    /// has since changed, and parts of layouts that should be placed and are not,
+    /// or are placed otherwise: each with what to load it as, and how. A part is
+    /// placed once its model is loaded, from it; one being placed waits for that
+    /// to finish, so a part dragged about is placed as often as it can be and no
+    /// more.
+    pub fn wanted_loads(&self) -> Vec<Load> {
         let dir = self.dir();
-        self.job
-            .models
-            .iter()
-            .filter_map(|def| {
-                let key = ModelKey::of(&dir, def, self.job.tolerance);
-                let current = self.models.get(&def.name);
-                // An STL waits for its units rather than failing without them.
-                if is_stl(&def.path) && def.units.is_none() {
-                    return None;
-                }
-                if self.placing.contains_key(&def.name) || current.map(ModelSlot::key) == Some(&key)
-                {
-                    return None;
-                }
-                let how = match current {
-                    Some(ModelSlot::Ready(k, model, _)) if k.same_file(&key) => {
-                        Wanted::Place(model.clone())
-                    }
-                    _ => Wanted::Read,
+        let mut out = Vec::new();
+        for def in &self.job.models {
+            // An STL waits for its units rather than failing without them.
+            if is_stl(&def.path) && def.units.is_none() {
+                continue;
+            }
+            let key = ModelKey::of(&dir, def, self.job.tolerance);
+            let current = self.models.get(&def.name);
+            if current.map(ModelSlot::key) != Some(&key) {
+                out.push(Load {
+                    what: SlotOf::Model(def.name.clone()),
+                    def: def.clone(),
+                    key,
+                    how: Wanted::Read,
+                });
+                continue;
+            }
+            let Some(ModelSlot::Ready(_, model, _)) = current else {
+                continue;
+            };
+            for layout in &self.job.layouts {
+                let Some(part) = layout.part(&def.name) else {
+                    continue;
                 };
-                Some((def.clone(), key, how))
-            })
-            .collect()
+                if part.transform == Transform::default() {
+                    continue;
+                }
+                let at = (layout.name.clone(), def.name.clone());
+                let placed = key.placed(&part.transform);
+                if self.placing.contains_key(&at)
+                    || self.parts.get(&at).map(ModelSlot::key) == Some(&placed)
+                {
+                    continue;
+                }
+                out.push(Load {
+                    what: SlotOf::Part(at.0, at.1),
+                    def: def.clone(),
+                    key: placed,
+                    how: Wanted::Place(model.clone(), part.transform),
+                });
+            }
+        }
+        out
     }
 
-    /// A model has started loading.
-    pub fn loading(&mut self, name: &str, key: ModelKey) {
-        self.models
-            .insert(name.to_string(), ModelSlot::Loading(key));
+    /// A model has started loading, or a part being placed: a part placed
+    /// before is shown where it was until it is.
+    pub fn loading(&mut self, what: &SlotOf, key: ModelKey) {
+        match what {
+            SlotOf::Model(name) => {
+                self.models.insert(name.clone(), ModelSlot::Loading(key));
+            }
+            SlotOf::Part(layout, model) => {
+                match self.parts.entry((layout.clone(), model.clone())) {
+                    std::collections::btree_map::Entry::Occupied(at) => {
+                        self.placing.insert(at.key().clone(), key);
+                    }
+                    std::collections::btree_map::Entry::Vacant(at) => {
+                        at.insert(ModelSlot::Loading(key));
+                    }
+                }
+            }
+        }
     }
 
-    /// A loaded model has started being placed again, and is shown where it was
-    /// until it is.
-    pub fn placing(&mut self, name: &str, key: ModelKey) {
-        self.placing.insert(name.to_string(), key);
-    }
-
-    /// A model has loaded, or failed to. A reply for something since asked for
-    /// differently is dropped.
+    /// A model has loaded, or a part has been placed, or either failed to. A
+    /// reply for something since asked for differently is dropped.
     pub fn loaded(
         &mut self,
-        name: &str,
+        what: &SlotOf,
         key: &ModelKey,
         result: Result<(Arc<Model>, Arc<MeshBvh>), SessionError>,
     ) {
-        let placed = self.placing.get(name) == Some(key);
-        if placed {
-            self.placing.remove(name);
-        }
-        match self.models.get(name) {
-            Some(ModelSlot::Loading(k)) if k == key => {}
-            Some(ModelSlot::Ready(..)) if placed => {}
-            _ => return,
-        }
+        let (name, placed) = match what {
+            SlotOf::Model(name) => {
+                if !matches!(self.models.get(name), Some(ModelSlot::Loading(k)) if k == key) {
+                    return;
+                }
+                (name.clone(), false)
+            }
+            SlotOf::Part(layout, model) => {
+                let at = (layout.clone(), model.clone());
+                let again = self.placing.get(&at) == Some(key);
+                if again {
+                    self.placing.remove(&at);
+                }
+                let first = matches!(self.parts.get(&at), Some(ModelSlot::Loading(k)) if k == key);
+                if !(again || first) {
+                    return;
+                }
+                (model.clone(), true)
+            }
+        };
         let slot = match result {
             Ok((model, bvh)) => {
-                // Placed again, it says nothing new of its file.
+                // Placed, it says nothing new of its file.
                 if !placed {
                     for n in &model.notes {
                         self.log.push((Level::Info, format!("{name}: {n}")));
@@ -124,7 +178,10 @@ impl Document {
                 }
             }
         };
-        self.models.insert(name.to_string(), slot);
+        match what {
+            SlotOf::Model(name) => self.models.insert(name.clone(), slot),
+            SlotOf::Part(layout, model) => self.parts.insert((layout.clone(), model.clone()), slot),
+        };
     }
 
     /// The names of models whose files are not where the job says.
@@ -145,8 +202,9 @@ impl Document {
         }
     }
 
-    /// Add model files, each under a name from its file name. A setup that has no
-    /// models yet takes them. Returns the names given.
+    /// Add model files, each under a name from its file name, each a part of
+    /// the layout of the setup in hand where its file puts it
+    /// ([`Document::take_in`]). Returns the names given.
     pub fn add_models(&mut self, files: &[PathBuf]) -> Vec<String> {
         let mut names = Vec::new();
         for file in files {
@@ -163,23 +221,19 @@ impl Document {
                 // An STL says nothing of its units; millimetres is a start the
                 // person sees, and can change, before anything is cut.
                 units: is_stl(file).then_some(LengthUnit::Mm),
-                transform: Default::default(),
             });
             names.push(name);
         }
-        for setup in &mut self.job.setups {
-            if setup.models.is_empty() {
-                setup.models.clone_from(&names);
-            }
-        }
+        self.take_in(&names);
         if let Some(last) = names.last() {
             self.selection = Selection::Model(last.clone());
         }
         names
     }
 
-    /// Add a box as a model, of a size to start from that its panel changes. A
-    /// setup that has no models yet takes it. Returns the name given.
+    /// Add a box as a model, of a size to start from that its panel changes,
+    /// a part of the layout of the setup in hand ([`Document::take_in`]).
+    /// Returns the name given.
     pub fn add_box(&mut self) -> String {
         /// A board 300 by 150 and 25 thick, millimetres.
         const SIZE: [f64; 3] = [300.0, 150.0, 25.0];
@@ -191,27 +245,25 @@ impl Document {
             box_size: Some(SIZE),
             body: None,
             units: None,
-            transform: Default::default(),
         });
-        for setup in &mut self.job.setups {
-            if setup.models.is_empty() {
-                setup.models.push(name.clone());
-            }
-        }
+        self.take_in(std::slice::from_ref(&name));
         self.selection = Selection::Model(name.clone());
         name
     }
 
-    /// Have setup `setup` machine `names` too, and show it: models added from its
-    /// panel are added to it.
+    /// Have setup `setup` machine `names` too, each a part of its layout, and
+    /// show it: models added from its panel are added to it.
     pub fn include_models(&mut self, setup: &str, names: &[String]) {
-        let Some(s) = self.setup_mut(setup) else {
-            return;
-        };
-        for n in names {
-            if !s.models.contains(n) {
-                s.models.push(n.clone());
+        let layout = self.layout_of_setup(setup).map(str::to_string);
+        if let Some(l) = layout.and_then(|l| self.job.layout_mut(&l)) {
+            for n in names {
+                if !l.holds(n) {
+                    l.parts.push(LayoutPart::of(n.clone()));
+                }
             }
+        }
+        for n in names {
+            self.set_machined(setup, n, true);
         }
         self.selection = Selection::Setup(setup.to_string());
     }
@@ -224,7 +276,8 @@ impl Document {
         }
     }
 
-    /// Rename a model, and every reference to it.
+    /// Rename a model, and every reference to it: its parts, what setups
+    /// machine, stocks' lists, fixtures and picks.
     pub fn rename_model(&mut self, from: &str, to: &str) -> Result<(), String> {
         let to = checked_name(to, "model", self.job.models.iter().map(|m| &*m.name), from)?;
         if to == from {
@@ -238,6 +291,12 @@ impl Document {
         if let Some(slot) = self.models.remove(from) {
             self.models.insert(to.clone(), slot);
         }
+        layouts::rekey(&mut self.parts, |(l, m)| {
+            (m == from).then(|| (l.clone(), to.clone()))
+        });
+        layouts::rekey(&mut self.placing, |(l, m)| {
+            (m == from).then(|| (l.clone(), to.clone()))
+        });
         // A fixture that is it is renamed in its setup with it: said, as
         // removing it says which went with it.
         let fixtures: Vec<String> = self
@@ -253,19 +312,22 @@ impl Document {
             }
             self.note(Level::Info, said);
         }
-        if self.selection == Selection::Model(from.to_string()) {
-            self.selection = Selection::Model(to);
-        }
+        self.selection = match &self.selection {
+            Selection::Model(m) if m == from => Selection::Model(to),
+            Selection::Part(l, m) if m == from => Selection::Part(l.clone(), to),
+            other => other.clone(),
+        };
         Ok(())
     }
 
-    /// Copy a model, as another of the same part: the same file, turned and scaled
-    /// the same, beside it along X by its width and a gap, rounded up to a whole
-    /// millimetre, so it is seen as another; or, on a sheet, where the sheet
-    /// lays it, as its sheet places it. Every setup and stock that names it
-    /// names the copy too, so it is machined with it. Its picks stay the
-    /// original's. Loaded, the copy starts from the one loaded rather than
-    /// reading the file again.
+    /// Copy a model, as another of the same part: the same file, and, in each
+    /// layout the original is a part of, a part of the copy turned and scaled
+    /// the same, beside it along X by its width and a gap, rounded up to a
+    /// whole millimetre, so it is seen as another; or, on a sheet, laid by
+    /// the same sheet, as many copies with the same turns. Every setup and
+    /// stock that names it names the copy too, so it is machined with it. Its
+    /// picks stay the original's. Loaded, the copy starts from the one loaded
+    /// rather than reading the file again.
     pub fn duplicate_model(&mut self, name: &str) -> Option<String> {
         /// Between the original and its copy, millimetres.
         const GAP: f64 = 10.0;
@@ -276,46 +338,51 @@ impl Document {
             self.job.models.iter().map(|m| m.name.as_str()),
         );
         let new = copy.name.clone();
-        let slot = self.models.get(name).cloned();
-        if let Some(ModelSlot::Ready(_, model, _)) = &slot
-            && self.job.sheet_of(name).is_none()
-        {
-            // In whole millimetres, so the copy's position reads as typed.
-            copy.transform.position[0] += (model.bounds.extent().x + GAP).ceil();
-        }
+        // How wide each part of it is, as its layout places it.
+        let widths: BTreeMap<String, f64> = self
+            .job
+            .layouts
+            .iter()
+            .filter_map(|l| {
+                let model = self.part_model(&l.name, name)?;
+                Some((l.name.clone(), model.bounds.extent().x))
+            })
+            .collect();
         self.job.models.insert(i + 1, copy);
+        for l in &mut self.job.layouts {
+            let Some(at) = l.parts.iter().position(|p| p.model == name) else {
+                continue;
+            };
+            let Some(mut part) = l.parts.get(at).cloned() else {
+                continue;
+            };
+            part.model.clone_from(&new);
+            if part.sheet.is_none()
+                && let Some(w) = widths.get(&l.name)
+            {
+                // In whole millimetres, so the copy's position reads as typed.
+                part.transform.position[0] += (w + GAP).ceil();
+            }
+            l.parts.insert(at + 1, part);
+            for s in &mut l.stocks {
+                s.spec.copy_model(name, &new);
+            }
+        }
         for s in &mut self.job.setups {
             if s.models.iter().any(|m| m == name) {
                 s.models.push(new.clone());
             }
         }
-        for s in &mut self.job.stocks {
-            s.spec.copy_model(name, &new);
-        }
-        // Where the original is: the copy is placed again from it, not read.
-        if let Some(slot @ ModelSlot::Ready(..)) = slot {
+        // Its file is the original's: the copy is placed from it, not read.
+        if let Some(slot @ ModelSlot::Ready(..)) = self.models.get(name).cloned() {
             self.models.insert(new.clone(), slot);
         }
         self.selection = Selection::Model(new.clone());
         Some(new)
     }
 
-    /// Clear the position of each of `names` a sheet now holds: its sheet
-    /// places it, so a position would do nothing, and the job refuses one.
-    /// Made with the edit that put it there, it is undone with it.
-    pub fn placed_by_sheets(&mut self, names: &[String]) {
-        for name in names {
-            if self.job.sheet_of(name).is_none() {
-                continue;
-            }
-            if let Some(m) = self.job.models.iter_mut().find(|m| m.name == *name) {
-                m.transform.position = [0.0; 3];
-            }
-        }
-    }
-
-    /// Remove a model, taking it out of every setup and stock that names it,
-    /// and removing every fixture that is it
+    /// Remove a model, taking it out of every layout, setup and stock that
+    /// names it, and removing every fixture that is it
     /// ([`camcraft_core::job::Job::remove_model`]), in one edit that one undo
     /// puts back whole, and say so in the log.
     pub fn remove_model(&mut self, name: &str) {
@@ -323,74 +390,15 @@ impl Document {
             return;
         };
         self.models.remove(name);
+        self.parts.retain(|(_, m), _| m != name);
+        self.placing.retain(|(_, m), _| m != name);
         self.selection = Selection::Models;
-        let from = [listed("setup", &out.setups), listed("stock", &out.stocks)];
+        let from = [listed("layout", &out.layouts), listed("setup", &out.setups)];
         let mut said = removed("model", name, &from);
         for (setup, fixture) in &out.fixtures {
             said += &format!(" Fixture '{fixture}' of setup '{setup}' went with it.");
         }
         self.note(Level::Info, said);
-    }
-
-    // ---- stocks ---------------------------------------------------------------
-
-    /// Add a stock around the models of whichever setup uses it.
-    pub fn add_stock(&mut self) -> String {
-        let name = free("Stock", self.job.stocks.iter().map(|s| s.name.as_str()));
-        self.job.stocks.push(StockDef {
-            expressions: Default::default(),
-            name: name.clone(),
-            material: None,
-            spec: StockSpec::default(),
-        });
-        self.selection = Selection::Stock(name.clone());
-        name
-    }
-
-    /// A copy of stock `name`, after it, and shown. No setup uses it yet.
-    pub fn duplicate_stock(&mut self, name: &str) -> Option<String> {
-        let i = self.job.stocks.iter().position(|s| s.name == name)?;
-        let mut copy = self.job.stocks.get(i)?.clone();
-        copy.name = free(
-            &format!("{name} copy"),
-            self.job.stocks.iter().map(|s| s.name.as_str()),
-        );
-        let new = copy.name.clone();
-        self.job.stocks.insert(i + 1, copy);
-        self.selection = Selection::Stock(new.clone());
-        Some(new)
-    }
-
-    /// Rename a stock, and every setup's reference to it.
-    pub fn rename_stock(&mut self, from: &str, to: &str) -> Result<(), String> {
-        let to = checked_name(to, "stock", self.job.stocks.iter().map(|s| &*s.name), from)?;
-        if to == from {
-            return Ok(());
-        }
-        let Some(s) = self.job.stocks.iter_mut().find(|s| s.name == from) else {
-            return Err(format!("there is no stock '{from}'"));
-        };
-        s.name.clone_from(&to);
-        for s in &mut self.job.setups {
-            rename_in(&mut s.stocks, from, &to);
-        }
-        if self.selection == Selection::Stock(from.to_string()) {
-            self.selection = Selection::Stock(to);
-        }
-        Ok(())
-    }
-
-    /// Remove a stock, taking it out of every setup that starts from it, in
-    /// one edit that one undo puts back whole, and say so in the log.
-    pub fn remove_stock(&mut self, name: &str) {
-        let Some(setups) = self.job.remove_stock(name) else {
-            return;
-        };
-        self.selection = Selection::Stocks;
-        self.note(
-            Level::Info,
-            removed("stock", name, &[listed("setup", &setups)]),
-        );
     }
 
     // ---- setups ---------------------------------------------------------------
@@ -421,16 +429,21 @@ impl Document {
     }
 
     /// What setup `name` would be, new: its settings as [`Document::add_setup`]
-    /// gives them, and its models, stocks and operations its own, which are
-    /// chosen, not set. What each of its settings shows as changed from, and
+    /// gives them, and the layouts it holds, the parts it machines and its
+    /// operations its own, which are chosen, not set; each place the way its
+    /// layout is drawn. What each of its settings shows as changed from, and
     /// goes back to. A new setup starts from fresh blocks, so a setup that
     /// starts from another shows that as changed, and goes back to fresh
     /// blocks.
     pub fn setup_defaults(&self, name: &str) -> Option<Setup> {
         let s = self.setup(name)?;
         Some(Setup {
+            places: s
+                .places
+                .iter()
+                .map(|p| LayoutPlace::of(p.layout.clone()))
+                .collect(),
             models: s.models.clone(),
-            stocks: s.stocks.clone(),
             operations: s.operations.clone(),
             ..fresh_setup(name)
         })
@@ -459,17 +472,18 @@ impl Document {
             .collect()
     }
 
-    /// Add a setup machining every model, from the first stock.
+    /// Add a setup holding the layout of the setup in hand, or the job's
+    /// first, and machining every part of it.
     pub fn add_setup(&mut self) -> String {
         let name = free("Setup", self.job.setups.iter().map(|s| s.name.as_str()));
         let mut setup = fresh_setup(&name);
-        setup.models = self.job.models.iter().map(|m| m.name.clone()).collect();
-        setup.stocks = self
-            .job
-            .stocks
-            .first()
-            .map(|s| vec![s.name.clone()])
-            .unwrap_or_default();
+        let layout = self
+            .setup_in_hand()
+            .and_then(|s| self.layout_of_setup(&s).map(str::to_string))
+            .or_else(|| self.job.layouts.first().map(|l| l.name.clone()));
+        if let Some(layout) = layout {
+            setup.places = vec![LayoutPlace::of(layout)];
+        }
         self.job.setups.push(setup);
         write_new_setup(&mut self.job, &name);
         self.show(&name);
@@ -905,7 +919,7 @@ pub(crate) fn fresh_setup(name: &str) -> Setup {
 /// Setup `name`, new to `job`, written by every NC program that writes every
 /// other setup of it, and by no other: one that writes some of them was
 /// chosen for those.
-fn write_new_setup(job: &mut Job, name: &str) {
+pub(super) fn write_new_setup(job: &mut Job, name: &str) {
     let others: Vec<String> = job
         .setups
         .iter()
@@ -921,7 +935,7 @@ fn write_new_setup(job: &mut Job, name: &str) {
 
 /// `names` of things of `kind`, as a sentence says them: `setup 'top'`, or
 /// `setups 'top' and 'bottom'`; `None` for none.
-fn listed(kind: &str, names: &[String]) -> Option<String> {
+pub(super) fn listed(kind: &str, names: &[String]) -> Option<String> {
     let quoted: Vec<String> = names.iter().map(|n| format!("'{n}'")).collect();
     match quoted.as_slice() {
         [] => None,

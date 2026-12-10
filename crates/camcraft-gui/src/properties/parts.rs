@@ -1,12 +1,15 @@
-//! What a setup is made of: the model panel, and the list of names a setup (or a
-//! stock) includes, with a way to add more from a filtered list or by clicking
-//! them in the view. The stock panel is in `stock`.
+//! What a setup is made of: the model panel, a model's shape; the part panel,
+//! a model where a layout places it ([decision 0091]); and the list of names a
+//! setup (or a stock) includes, with a way to add more from a filtered list or
+//! by clicking them in the view. The stock panel is in `stock`.
+//!
+//! [decision 0091]: ../../../../docs/decisions/0091-layouts.md
 
 use std::collections::BTreeMap;
 
 use camcraft_core::job::limits::model as limits;
 use camcraft_core::job::quantity::Quantity;
-use camcraft_core::job::{ExpressionOf, LengthUnit, Setup, Transform};
+use camcraft_core::job::{ExpressionOf, LayoutPart, LengthUnit, Setup, Transform};
 use eframe::egui;
 
 use super::{PropAction, ViewPicks, header};
@@ -75,7 +78,7 @@ pub(super) fn names(
     actions: &mut Vec<PropAction>,
 ) -> Option<String> {
     names_with(ui, n, included, picks, actions, |ui, _, name| {
-        row(ui, name, !n.all.iter().any(|x| x == name))
+        row(ui, name, !n.all.iter().any(|x| x == name), true)
     })
 }
 
@@ -215,8 +218,9 @@ fn add_list(
     picked
 }
 
-/// One included name, with a way to take it out at its right: whether it was.
-fn row(ui: &mut egui::Ui, name: &str, missing: bool) -> bool {
+/// One included name, with a way to take it out at its right where it is
+/// `removable`: whether it was.
+pub(super) fn row(ui: &mut egui::Ui, name: &str, missing: bool, removable: bool) -> bool {
     let (rect, response) = ui.allocate_exact_size(
         egui::vec2(ui.available_width(), theme::CONTROL_SM),
         egui::Sense::hover(),
@@ -238,20 +242,23 @@ fn row(ui: &mut egui::Ui, name: &str, missing: bool) -> bool {
         response.on_hover_text("not in the job");
     }
     let mut out = false;
-    child.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        if widgets::icon_button(ui, Icon::X, "Remove").clicked() {
-            out = true;
-        }
-    });
+    if removable {
+        child.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if widgets::icon_button(ui, Icon::X, "Remove").clicked() {
+                out = true;
+            }
+        });
+    }
     out
 }
 
+/// Model `name`'s panel: its file, or a box's size, and how it loaded; the
+/// layouts it is a part of; and splitting a file of several parts.
 pub(super) fn model(
     ui: &mut egui::Ui,
     doc: &mut Document,
     m: Measure,
     name: &str,
-    picks: ViewPicks<'_>,
     actions: &mut Vec<PropAction>,
 ) {
     let Some(i) = doc.job.models.iter().position(|x| x.name == name) else {
@@ -270,7 +277,6 @@ pub(super) fn model(
     }
     let failed = matches!(doc.models.get(name), Some(ModelSlot::Failed { .. }));
     let part = doc.job.models.get(i).and_then(|def| doc.body_said(def));
-    let sheet = doc.job.sheet_of(name).map(|(s, _)| s.name.clone());
     let of = ExpressionOf::Model(name.to_string());
     let formulas = doc
         .job
@@ -280,7 +286,7 @@ pub(super) fn model(
     if let (Some(def), Some(formulas)) = (doc.job.models.get_mut(i), formulas) {
         // Its own as it is: a box's size has no default to differ from.
         let same = def.clone();
-        let mut d = Form::of(&*def, &same).formulas(formulas.clone());
+        let mut d = Form::of(&*def, &same).formulas(formulas);
         form(ui, "model", |ui| {
             if let Some(size) = &mut def.box_size {
                 // A box made in the job: its size in place of a file.
@@ -312,13 +318,40 @@ pub(super) fn model(
             }
         });
         d.apply(def);
-        ui.add_space(theme::SPACE_3);
-        let (t, kept) = (&mut def.transform, &mut def.expressions);
-        transform(ui, m, (name, sheet.as_deref()), (t, kept), formulas);
     }
 
     ui.add_space(theme::SPACE_3);
-    match doc.models.get(name) {
+    loaded_line(ui, m, doc.models.get(name));
+    if failed
+        && widgets::button(ui, Variant::Secondary, Size::Sm, None, "Find it elsewhere…").clicked()
+    {
+        actions.push(PropAction::Locate(name.to_string()));
+    }
+    ui.add_space(theme::SPACE_2);
+    super::model_actions::split(ui, doc, name);
+    if !doc.job.models.iter().any(|x| x.name == name) {
+        // Split into its parts: it is gone.
+        return;
+    }
+    ui.add_space(theme::SPACE_2);
+    let layouts: Vec<&str> = doc
+        .job
+        .layouts
+        .iter()
+        .filter(|l| l.holds(name))
+        .map(|l| l.name.as_str())
+        .collect();
+    if layouts.is_empty() {
+        hint(ui, "No layout places it.");
+    } else {
+        hint(ui, &format!("A part of {}.", layouts.join(", ")));
+    }
+}
+
+/// What is said of a model or a part as it loads: its size, triangles and
+/// units once loaded, or that it is loading, or why it failed.
+fn loaded_line(ui: &mut egui::Ui, m: Measure, slot: Option<&ModelSlot>) {
+    match slot {
         Some(ModelSlot::Ready(_, model, _)) => {
             ui.label(
                 widgets::mono(
@@ -346,36 +379,158 @@ pub(super) fn model(
             hint(ui, "not loaded");
         }
     }
-    if failed
-        && widgets::button(ui, Variant::Secondary, Size::Sm, None, "Find it elsewhere…").clicked()
-    {
-        actions.push(PropAction::Locate(name.to_string()));
-    }
-    ui.add_space(theme::SPACE_2);
-    super::model_actions::actions(ui, doc, name, picks, actions);
-    if !doc.job.models.iter().any(|x| x.name == name) {
-        // Split into its parts: it is gone.
+}
+
+/// Layout `layout`'s part of model `model`'s panel: where the layout places
+/// it, its copies and turns where a sheet lays it, turning a face of it up or
+/// down, and which setups machine it. Its name is its model's: renamed here,
+/// the model is.
+pub(super) fn part(
+    ui: &mut egui::Ui,
+    doc: &mut Document,
+    m: Measure,
+    (layout, model): (&str, &str),
+    picks: ViewPicks<'_>,
+    actions: &mut Vec<PropAction>,
+) {
+    let Some(i) = doc
+        .job
+        .layout(layout)
+        .and_then(|l| l.parts.iter().position(|p| p.model == model))
+    else {
+        doc.selection = match doc.job.layout(layout) {
+            Some(_) => Selection::Layout(layout.to_string()),
+            None => Selection::Layouts,
+        };
+        return;
+    };
+    let what = Selection::Part(layout.to_string(), model.to_string());
+    if header(
+        ui,
+        "Part",
+        ui.id().with(("part", layout, model)),
+        model,
+        (doc, what),
+    ) {
         return;
     }
+    hint(
+        ui,
+        &format!("Model '{model}' as layout '{layout}' places it."),
+    );
+    ui.add_space(theme::SPACE_3);
+    let of = ExpressionOf::Part {
+        layout: layout.to_string(),
+        model: model.to_string(),
+    };
+    let formulas = doc
+        .job
+        .layout(layout)
+        .and_then(|l| l.parts.get(i))
+        .map(|p| crate::ui::formulas::of(doc, &of, p, None, m));
+    let sheet_turns = doc
+        .job
+        .layout(layout)
+        .and_then(|l| l.parts.get(i)?.sheet.as_deref().and_then(|s| l.stock(s)))
+        .and_then(|s| match &s.spec {
+            camcraft_core::job::StockSpec::Arranged(a) => Some(a.rotation),
+            _ => None,
+        });
+    if let (Some(p), Some(formulas)) = (
+        doc.job.layout_mut(layout).and_then(|l| l.parts.get_mut(i)),
+        formulas,
+    ) {
+        let sheet = p.sheet.clone();
+        if let Some(sheet) = &sheet {
+            on_sheet(ui, m, p, (sheet, sheet_turns), formulas.clone());
+            ui.add_space(theme::SPACE_3);
+        }
+        let (t, kept) = (&mut p.transform, &mut p.expressions);
+        transform(
+            ui,
+            m,
+            ((layout, model), sheet.as_deref()),
+            (t, kept),
+            formulas,
+        );
+    }
+    ui.add_space(theme::SPACE_3);
+    let slot = doc
+        .job
+        .layout(layout)
+        .and_then(|l| l.parts.get(i))
+        .and_then(|p| doc.part_slot(layout, p));
+    loaded_line(ui, m, slot);
+    ui.add_space(theme::SPACE_2);
+    super::model_actions::faces(ui, doc, (layout, model), picks, actions);
     ui.add_space(theme::SPACE_2);
     used_by(
         ui,
         doc,
-        |s| s.models.iter().any(|x| x == name),
+        |s| {
+            s.holds(layout)
+                && doc
+                    .job
+                    .layout(layout)
+                    .is_some_and(|l| s.machined(l).contains(&model))
+        },
         "No setup machines it.",
         "Machined by",
     );
 }
 
-/// Where model `name` sits in the job: its position, its rotation about the
-/// job's X, then Y, then Z, and its scale, uniform unless unlocked. On a
-/// sheet, `sheet`, the sheet places it: its rotation and scale say which face
-/// is up, and it has no position to give. Its numbers may keep formulas, the
-/// model's, `kept`, each at `transform.` and its place.
+/// What sheet `sheet` asks of part `p`, which it lays: how many copies, and
+/// the turns they may take, the sheet's, `turns`, or the part's own.
+fn on_sheet(
+    ui: &mut egui::Ui,
+    m: Measure,
+    p: &mut LayoutPart,
+    (sheet, turns): (&str, Option<camcraft_core::job::Rotation>),
+    formulas: crate::ui::formulas::Formulas,
+) {
+    ui.label(widgets::section_label(&format!("On sheet {sheet}")));
+    ui.add_space(theme::SPACE_2);
+    let def = LayoutPart {
+        copies: 1,
+        turns: None,
+        ..p.clone()
+    };
+    let mut d = Form::of(&*p, &def).formulas(formulas);
+    form(ui, "on-sheet", |ui| {
+        d.row(ui, &crate::help::topics::stock::COPIES, "copies", |ui| {
+            let unit = if p.copies == 1 { "copy" } else { "copies" };
+            ui.add(
+                m.field(&mut p.copies, Quantity::Count)
+                    .within(camcraft_core::job::limits::stock::COPIES)
+                    .unit(unit),
+            );
+        });
+        d.row(ui, &crate::help::topics::stock::GRAIN, "turns", |ui| {
+            super::sheet::turns_choice(ui, "part-turns", &mut p.turns, turns);
+        });
+        if let Some(camcraft_core::job::Rotation::Step(step)) = &mut p.turns {
+            d.row(
+                ui,
+                &crate::help::topics::stock::GRAIN_STEP,
+                "turns.step",
+                |ui| {
+                    ui.add(super::sheet::step_field(m, step));
+                },
+            );
+        }
+    });
+    d.apply(p);
+}
+
+/// Where layout `layout`'s part of model `name` sits: its position, its
+/// rotation about the job's X, then Y, then Z, and its scale, uniform unless
+/// unlocked. On a sheet, `sheet`, the sheet places it: its rotation and scale
+/// say which face is up, and it has no position to give. Its numbers may keep
+/// formulas, the part's, `kept`, each at `transform.` and its place.
 fn transform(
     ui: &mut egui::Ui,
     m: Measure,
-    (name, sheet): (&str, Option<&str>),
+    (name, sheet): ((&str, &str), Option<&str>),
     (t, kept): (&mut Transform, &mut BTreeMap<String, String>),
     formulas: crate::ui::formulas::Formulas,
 ) {
@@ -466,7 +621,7 @@ fn transform(
     ui.data_mut(|d| d.insert_temp(id, uniform));
 }
 
-/// Which setups use a model or stock, those `uses` holds for: "`some` A, B.", or
+/// Which setups use a part or stock, those `uses` holds for: "`some` A, B.", or
 /// `none` when no setup does.
 pub(super) fn used_by(
     ui: &mut egui::Ui,
@@ -500,27 +655,30 @@ pub(crate) fn size_text(m: Measure, size: glam::DVec3, decimals: usize) -> Strin
     )
 }
 
-/// Each loaded model's own size, as its rotation and scale place it: one
-/// copy's, however many a sheet lays.
-pub(super) fn model_sizes(doc: &Document) -> Vec<(String, glam::DVec3)> {
-    let bodies = doc.bodies();
-    doc.job
-        .models
+/// Each loaded part of layout `layout`'s own size, as its rotation and scale
+/// place it: one copy's, however many a sheet lays.
+pub(super) fn model_sizes(doc: &Document, layout: &str) -> Vec<(String, glam::DVec3)> {
+    let bodies = doc.bodies_of(layout);
+    let Some(l) = doc.job.layout(layout) else {
+        return Vec::new();
+    };
+    l.parts
         .iter()
-        .filter_map(|d| {
-            let size = bodies.body(&d.name)?.mesh().bounds()?.extent();
-            Some((d.name.clone(), size))
+        .filter_map(|p| {
+            let size = bodies.body(&p.model)?.mesh().bounds()?.extent();
+            Some((p.model.clone(), size))
         })
         .collect()
 }
 
-/// The box around every copy of every loaded model, in model coordinates.
-pub(super) fn all_model_bounds(doc: &Document) -> Option<camcraft_geom::mesh::Aabb> {
-    // The job's models: one undone out of it may still be loaded, for a redo.
-    let bodies = doc.bodies();
+/// The box around every copy of every loaded part of layout `layout`, in
+/// model coordinates.
+pub(super) fn all_model_bounds(doc: &Document, layout: &str) -> Option<camcraft_geom::mesh::Aabb> {
+    let bodies = doc.bodies_of(layout);
     doc.job
-        .models
+        .layout(layout)?
+        .parts
         .iter()
-        .filter_map(|d| bodies.get(&d.name)?.bounds())
+        .filter_map(|p| bodies.get(&p.model)?.bounds())
         .reduce(|a, b| a.union(&b))
 }

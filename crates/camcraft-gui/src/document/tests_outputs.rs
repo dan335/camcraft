@@ -82,15 +82,7 @@ fn state(doc: &mut Document, output: &str) -> OutputState {
 /// `doc`'s models loaded as the app loads them, each file read once by
 /// itself, and the machine profile files its NC programs post with read.
 fn load(doc: &mut Document) {
-    let dir = doc.dir();
-    for (def, key, _) in doc.wanted_loads() {
-        doc.loading(&def.name, key.clone());
-        let loaded = camcraft_session::load_job_model(&dir, &def, doc.job.tolerance).map(|m| {
-            let bvh = Arc::new(MeshBvh::new(m.mesh()));
-            (Arc::new(m), bvh)
-        });
-        doc.loaded(&def.name, &key, loaded);
-    }
+    crate::document::load_all(doc);
     for path in doc.wanted_profile_reads() {
         let read = camcraft_session::fingerprint::file_content(&path);
         doc.profile_read(&path, read);

@@ -1,15 +1,17 @@
-//! A setup's panel: what it machines and from what, and what holds it (Parts:
-//! its fixtures are in [`fixtures`]), and how the part
-//! sits and where zero is (Position). What the machine is told is its NC
-//! programs' ([decision 0075]): a line says which write it, each a way to it.
+//! A setup's panel: the layout it holds and which of its parts it machines,
+//! and what holds it (Parts: its fixtures are in [`fixtures`]), and which way
+//! up it holds the layout and where zero is (Position). Its stocks are its
+//! layout's ([decision 0091]). What the machine is told is its NC programs'
+//! ([decision 0075]): a line says which write it, each a way to it.
 //!
 //! [decision 0075]: ../../../../docs/decisions/0075-nc-programs.md
+//! [decision 0091]: ../../../../docs/decisions/0091-layouts.md
 
-use camcraft_core::job::Setup;
+use camcraft_core::job::{LayoutPlace, Setup};
 use camcraft_core::setup::frame::{Axis, Orientation};
 use eframe::egui;
 
-use super::parts::{Names, names};
+use super::parts::{Names, names_with, row};
 use super::{PropAction, ViewPicks, cannot_generate, fixtures, header, work_zero};
 use crate::document::{Document, Selection};
 use crate::help::topics::setup as topics;
@@ -50,15 +52,26 @@ pub(super) fn show(
     cannot_generate(ui, doc, name);
     written_by(ui, doc, name);
 
-    // Picking in the view needs the setup laid out: a model and a stock to lay out.
+    // Picking in the view needs the setup laid out: a layout with a part and
+    // a stock to lay out.
     let laid_out = doc
         .setups
         .get(name)
         .and_then(|s| s.ready.as_ref())
         .is_some_and(|l| l.prepared.is_ok());
-    let why_not = (!laid_out).then_some("give the setup a model and a stock first");
-    let model_names: Vec<String> = doc.job.models.iter().map(|x| x.name.clone()).collect();
-    let stock_names: Vec<String> = doc.job.stocks.iter().map(|x| x.name.clone()).collect();
+    let why_not = (!laid_out).then_some("give the setup's layout a part and a stock first");
+    let layout_names: Vec<String> = doc.job.layouts.iter().map(|l| l.name.clone()).collect();
+    let held = doc.setup(name).and_then(|s| doc.job.layout_of(s));
+    // Its layout's parts, and those it machines.
+    let part_names: Vec<String> =
+        held.map_or_else(Vec::new, |l| l.models().map(str::to_string).collect());
+    let machined: Vec<String> = match (doc.setup(name), held) {
+        (Some(s), Some(l)) => s.machined(l).into_iter().map(str::to_string).collect(),
+        _ => Vec::new(),
+    };
+    let stock_names: Vec<String> = held.map_or_else(Vec::new, |l| {
+        l.stocks.iter().map(|x| x.name.clone()).collect()
+    });
     let origin_lost = picks
         .shown
         .and_then(|s| s.origin.as_ref())
@@ -76,12 +89,12 @@ pub(super) fn show(
 
     let tabs = [
         Tab::new("Parts")
-            .count(s.models.len())
-            .flagged(s.models.is_empty() || s.stocks.is_empty()),
+            .count(machined.len())
+            .flagged(machined.is_empty() || stock_names.is_empty()),
         Tab::new("Position").flagged(origin_lost),
     ];
     let picking = match picks.armed {
-        Some(Slot::Models { .. } | Slot::Stocks { .. } | Slot::PlaceFixture { .. }) => Some(PARTS),
+        Some(Slot::Models { .. } | Slot::PlaceFixture { .. }) => Some(PARTS),
         Some(Slot::WorkZero { .. }) => Some(POSITION),
         _ => None,
     };
@@ -96,14 +109,22 @@ pub(super) fn show(
     match page {
         PARTS => {
             fixtures_shown = true;
-            let out = names(
+            form(ui, "layout", |ui| {
+                d.row(ui, &topics::LAYOUT, "place.0.layout", |ui| {
+                    layout_choice(ui, s, &layout_names);
+                });
+            });
+            ui.add_space(theme::SPACE_3);
+            let mut list = machined.clone();
+            let last = machined.len() == 1;
+            names_with(
                 ui,
                 &Names {
                     id: id.with("models"),
-                    title: "Models",
+                    title: "Parts machined",
                     topic: None,
-                    all: &model_names,
-                    empty: "None yet: add some to machine them.",
+                    all: &part_names,
+                    empty: "Its layout has no parts yet: add models to machine them.",
                     pick: Some((
                         Slot::Models {
                             setup: name.to_string(),
@@ -116,36 +137,33 @@ pub(super) fn show(
                     )),
                     withheld: None,
                 },
-                &mut s.models,
+                &mut list,
                 picks,
                 actions,
+                // The last it machines stays: machining none would machine
+                // them all.
+                |ui, _, part| row(ui, part, !part_names.iter().any(|x| x == part), !last),
             );
-            // Taken out, its picks go with it, as removing it from the job
-            // takes them: the setup could not read them, and would not run.
-            if let Some(model) = out {
-                s.take_model_out(&model);
+            if list != machined && !list.is_empty() {
+                // Taken out, its picks go with it, as removing it from the
+                // job takes them: the setup could not read them, and would
+                // not run.
+                for gone in machined.iter().filter(|m| !list.contains(m)) {
+                    s.take_model_out(gone);
+                }
+                // Every part, where it named none, names none still.
+                let every = part_names.iter().all(|p| list.contains(p));
+                if !(s.models.is_empty() && every) {
+                    s.models = list;
+                }
             }
-            ui.add_space(theme::SPACE_4);
-            names(
+            ui.add_space(theme::SPACE_3);
+            hint(
                 ui,
-                &Names {
-                    id: id.with("stocks"),
-                    title: "Stock",
-                    topic: None,
-                    all: &stock_names,
-                    empty: "None yet: the setup needs material to cut.",
-                    pick: Some((
-                        Slot::Stocks {
-                            setup: name.to_string(),
-                        },
-                        why_not,
-                    )),
-                    more: None,
-                    withheld: None,
+                &match stock_names.as_slice() {
+                    [] => "Its layout has no stock yet: the setup needs material to cut.".into(),
+                    names => format!("Cut from its layout's {}.", names.join(", ")),
                 },
-                &mut s.stocks,
-                picks,
-                actions,
             );
             ui.add_space(theme::SPACE_4);
             form(ui, "starts-from", |ui| {
@@ -165,7 +183,11 @@ pub(super) fn show(
             }
         }
         _ => {
-            orientation(ui, &mut d, &mut s.orientation);
+            if let Some(place) = s.places.first_mut() {
+                orientation(ui, &mut d, &mut place.orientation);
+            } else {
+                hint(ui, "It holds no layout to turn: choose one under Parts.");
+            }
             ui.add_space(theme::SPACE_4);
             work_zero::show(ui, &mut d, m, name, &mut s.origin, picks, actions);
         }
@@ -243,11 +265,11 @@ fn orientation(ui: &mut egui::Ui, d: &mut Form<Setup>, o: &mut Orientation) {
         },
         |ui| {
             form(ui, "orientation", |ui| {
-                d.row(ui, &topics::UP_Z, "orientation.z", |ui| {
+                d.row(ui, &topics::UP_Z, "place.0.orientation.z", |ui| {
                     axis_combo(ui, "orient-z", &mut o.z, None);
                 });
                 let z = o.z;
-                d.row(ui, &topics::ALONG_X, "orientation.x", |ui| {
+                d.row(ui, &topics::ALONG_X, "place.0.orientation.x", |ui| {
                     axis_combo(ui, "orient-x", &mut o.x, Some(z));
                 });
             });
@@ -264,6 +286,33 @@ fn orientation(ui: &mut egui::Ui, d: &mut Form<Setup>, o: &mut Orientation) {
         {
             o.x = x;
         }
+    }
+}
+
+/// The layout setup `s` holds, chosen among `layouts`: another chosen, it
+/// holds that one the same way up, and machines every part of it, as the
+/// parts it named were the other's.
+fn layout_choice(ui: &mut egui::Ui, s: &mut Setup, layouts: &[String]) {
+    let now = s.layout().unwrap_or_default().to_string();
+    let shown = if now.is_empty() { "none" } else { now.as_str() };
+    let mut chosen = None;
+    choice::Select::new("setup-layout", shown).show(ui, |list| {
+        for l in layouts {
+            if list.option(*l == now, l.as_str()) {
+                chosen = Some(l.clone());
+            }
+        }
+    });
+    if let Some(l) = chosen.filter(|l| *l != now) {
+        let place = match s.places.first() {
+            Some(p) => LayoutPlace {
+                layout: l,
+                ..p.clone()
+            },
+            None => LayoutPlace::of(l),
+        };
+        s.places = vec![place];
+        s.models.clear();
     }
 }
 

@@ -308,7 +308,7 @@ fn card(
                         });
                         Some((x, y, top))
                     }
-                    FixtureShape::Model { model } => {
+                    FixtureShape::Model { model, transform } => {
                         // The one it is stays on the list, offered or not,
                         // so it reads as what it is.
                         let mut offered = models.to_vec();
@@ -318,6 +318,38 @@ fn card(
                         widgets::row(ui, &topics::MODEL, |ui| {
                             choice::select(ui, id.with("model"), model, &offered, String::clone);
                         });
+                        // Where it stands on the bed: its own, not a part's.
+                        for (topic, values, quantity, limit, path) in [
+                            (
+                                &crate::help::topics::model::POSITION,
+                                &mut transform.position,
+                                Quantity::Length,
+                                camcraft_core::job::limits::model::POSITION,
+                                "transform.position",
+                            ),
+                            (
+                                &crate::help::topics::model::ROTATION,
+                                &mut transform.rotation,
+                                Quantity::Angle,
+                                camcraft_core::job::limits::model::ROTATION,
+                                "transform.rotation",
+                            ),
+                        ] {
+                            d.row(ui, topic, path, |ui| {
+                                field::narrow(ui, |ui| {
+                                    let axes =
+                                        ["X ", "Y ", "Z "].into_iter().zip(values.iter_mut());
+                                    for (k, (axis, v)) in axes.enumerate() {
+                                        ui.add(
+                                            m.field(v, quantity)
+                                                .within(limit)
+                                                .prefix(axis)
+                                                .setting(format!("{path}.{k}")),
+                                        );
+                                    }
+                                });
+                            });
+                        }
                         None
                     }
                 };

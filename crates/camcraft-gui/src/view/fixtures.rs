@@ -105,6 +105,7 @@ mod tests {
         let model = FixtureDef {
             shape: FixtureShape::Model {
                 model: "vise".into(),
+                transform: Default::default(),
             },
             ..f
         };

@@ -36,7 +36,7 @@ pub(super) fn owners_job(unit: LengthUnit) -> (Document, String) {
     doc.job
         .variables
         .insert("target_height".into(), Variable::Number(0.75));
-    doc.job.stocks[0].spec = StockSpec::FixedBox(FixedBox {
+    doc.job.layouts[0].stocks[0].spec = StockSpec::FixedBox(FixedBox {
         size: [30.0, 30.0, 10.0],
         models: Vec::new(),
         place: [
@@ -142,12 +142,19 @@ fn typed_formula(
 #[test]
 fn a_formula_typed_into_a_field_is_kept() {
     let (doc, setup) = owners_job(LengthUnit::Inch);
-    let stock = doc.job.stocks[0].name.clone();
-    let added = typed_formula(Selection::Stock(stock.clone()), None, "stock_height * 2");
+    let stock = doc.job.layouts[0].stocks[0].name.clone();
+    let added = typed_formula(
+        Selection::Stock("Layout 1".into(), stock.clone()),
+        None,
+        "stock_height * 2",
+    );
     assert_eq!(
         added,
         [(
-            ExpressionOf::Stock(stock.clone()),
+            ExpressionOf::Stock {
+                layout: "Layout 1".into(),
+                stock: stock.clone()
+            },
             "size.0".to_string(),
             "stock_height * 2".to_string()
         )]
@@ -206,7 +213,7 @@ fn a_formula_typed_into_a_field_is_kept() {
     assert!(h.state().faults_of(&added[0].0).is_empty());
 
     // Arithmetic is a number, as ever.
-    let stock_arith = typed_formula(Selection::Stock(stock), None, "2*3");
+    let stock_arith = typed_formula(Selection::Stock("Layout 1".into(), stock), None, "2*3");
     assert!(stock_arith.is_empty(), "{stock_arith:?}");
 }
 
@@ -215,20 +222,20 @@ fn a_formula_typed_into_a_field_is_kept() {
 #[test]
 fn a_number_typed_over_a_formula_ends_it() {
     let (mut doc, _) = owners_job(LengthUnit::Mm);
-    let stock = doc.job.stocks[0].name.clone();
-    doc.job.stocks[0]
+    let stock = doc.job.layouts[0].stocks[0].name.clone();
+    doc.job.layouts[0].stocks[0]
         .expressions
         .insert("size.0".into(), "stock_height * 20".into());
-    doc.selection = Selection::Stock(stock);
+    doc.selection = Selection::Stock("Layout 1".into(), stock);
     let mut h = panel(doc, Measure::Metric);
     h.run();
-    let size = |doc: &Document| match &doc.job.stocks[0].spec {
+    let size = |doc: &Document| match &doc.job.layouts[0].stocks[0].spec {
         StockSpec::FixedBox(b) => b.size[0],
         _ => f64::NAN,
     };
     assert!((size(h.state()) - 30.0).abs() < 1e-9);
     type_into(&mut h, 0, "42");
-    assert!(h.state().job.stocks[0].expressions.is_empty());
+    assert!(h.state().job.layouts[0].stocks[0].expressions.is_empty());
     assert!((size(h.state()) - 42.0).abs() < 1e-9);
 }
 
@@ -241,11 +248,11 @@ fn a_formulas_value_shows_in_the_apps_unit() {
         (LengthUnit::Mm, Measure::Imperial, "0.0591"),
     ] {
         let (mut doc, _) = owners_job(unit);
-        let stock = doc.job.stocks[0].name.clone();
-        doc.job.stocks[0]
+        let stock = doc.job.layouts[0].stocks[0].name.clone();
+        doc.job.layouts[0].stocks[0]
             .expressions
             .insert("size.0".into(), "stock_height".into());
-        doc.selection = Selection::Stock(stock);
+        doc.selection = Selection::Stock("Layout 1".into(), stock);
         let mut h = panel(doc, m);
         h.run();
         let value = h
@@ -293,22 +300,10 @@ pub(super) fn every_panel(
     (setup, boxed): (&str, &str),
     look: &mut dyn FnMut(&mut Harness<'_, Document>, &str, &str),
 ) {
-    use camcraft_core::job::{Arranged, Finishing, Leads, Rotation, SheetPart, Tabs};
-    let stock = h.state().job.stocks[0].name.clone();
-    // Stocks of each shape.
-    h.state_mut().selection = Selection::Stock(stock);
-    look(h, "fixed box", "stock.0");
-    h.state_mut().job.stocks[0].spec = StockSpec::default();
-    look(h, "around models", "stock.0");
-    let mut sheet = Arranged::new([2440.0, 1220.0, 18.0]);
-    sheet.rotation = Rotation::Step(15.0);
-    sheet.parts = vec![SheetPart {
-        rotation: Some(Rotation::Step(30.0)),
-        ..SheetPart::of("p")
-    }];
-    h.state_mut().job.stocks[0].spec = StockSpec::Arranged(sheet);
-    look(h, "sheet", "stock.0");
-    // Models: a box, and a file moved.
+    use camcraft_core::job::{Arranged, Finishing, Leads, Rotation, Tabs};
+    let stock = h.state().job.layouts[0].stocks[0].name.clone();
+    // Models and their parts: a box, and a file moved, each as it stands
+    // before any sheet places it.
     for name in [boxed, "p"] {
         let k = h
             .state()
@@ -319,7 +314,36 @@ pub(super) fn every_panel(
             .unwrap();
         h.state_mut().selection = Selection::Model(name.into());
         look(h, name, &format!("model.{k}"));
+        let k = h.state().job.layouts[0]
+            .parts
+            .iter()
+            .position(|p| p.model == name)
+            .unwrap();
+        h.state_mut().selection = Selection::Part("Layout 1".into(), name.into());
+        look(h, &format!("part {name}"), &format!("layout.0.part.{k}"));
     }
+    // Stocks of each shape.
+    h.state_mut().selection = Selection::Stock("Layout 1".into(), stock.clone());
+    look(h, "fixed box", "layout.0.stock.0");
+    h.state_mut().job.layouts[0].stocks[0].spec = StockSpec::default();
+    look(h, "around models", "layout.0.stock.0");
+    let mut sheet = Arranged::new([2440.0, 1220.0, 18.0]);
+    sheet.rotation = Rotation::Step(15.0);
+    h.state_mut().job.layouts[0].stocks[0].spec = StockSpec::Arranged(sheet);
+    // The plate its one part, turned by a step of its own.
+    let at = h.state().job.layouts[0]
+        .parts
+        .iter()
+        .position(|p| p.model == "p")
+        .unwrap();
+    {
+        let part = &mut h.state_mut().job.layouts[0].parts[at];
+        crate::document::put_on_sheet(part, &stock);
+        part.turns = Some(Rotation::Step(30.0));
+    }
+    look(h, "sheet", "layout.0.stock.0");
+    h.state_mut().selection = Selection::Part("Layout 1".into(), "p".into());
+    look(h, "part on a sheet", &format!("layout.0.part.{at}"));
     // A setup's tabs.
     h.state_mut().selection = Selection::Setup(setup.into());
     for k in 0..2_usize {
@@ -444,7 +468,7 @@ fn the_variables_panel_edits_them_in_place() {
         "board".into(),
         Variable::Formula("stock_height * 1in".into()),
     );
-    doc.job.stocks[0]
+    doc.job.layouts[0].stocks[0]
         .expressions
         .insert("size.2".into(), "board".into());
     doc.selection = Selection::Variables;
@@ -480,7 +504,7 @@ fn a_variable_read_as_a_length_shows_its_unit() {
         ("copies".to_string(), Variable::Number(3.0)),
     ]
     .into();
-    doc.job.stocks[0]
+    doc.job.layouts[0].stocks[0]
         .expressions
         .insert("size.2".into(), "depth".into());
     let before = doc.job.variables.clone();
@@ -625,7 +649,7 @@ fn the_variables_panel_goes_by_tab() {
 
 /// The fixed box's size along X, in millimetres.
 fn size_x(doc: &Document) -> f64 {
-    match &doc.job.stocks[0].spec {
+    match &doc.job.layouts[0].stocks[0].spec {
         StockSpec::FixedBox(b) => b.size[0],
         _ => f64::NAN,
     }
@@ -635,7 +659,10 @@ fn size_x(doc: &Document) -> f64 {
 /// keyboard in its first number field, the box's size along X (30 mm).
 fn in_the_stocks_first_field() -> Harness<'static, Document> {
     let (mut doc, _) = owners_job(LengthUnit::Mm);
-    doc.selection = Selection::Stock(doc.job.stocks[0].name.clone());
+    doc.selection = Selection::Stock(
+        doc.job.layouts[0].name.clone(),
+        doc.job.layouts[0].stocks[0].name.clone(),
+    );
     let mut h = panel(doc, Measure::Metric);
     h.get_all_by_role(egui::accesskit::Role::SpinButton)
         .next()
@@ -652,7 +679,7 @@ fn in_the_stocks_first_field() -> Harness<'static, Document> {
 fn a_formula_is_not_in_the_job_until_it_is_taken() {
     let mut h = in_the_stocks_first_field();
     keys(&mut h, "stock_height * 20");
-    assert!(h.state().job.stocks[0].expressions.is_empty());
+    assert!(h.state().job.layouts[0].stocks[0].expressions.is_empty());
     assert!((size_x(h.state()) - 30.0).abs() < 1e-9);
     assert!(
         h.query_by_label_contains("comes to 30 mm").is_some(),
@@ -668,7 +695,7 @@ fn a_formula_is_not_in_the_job_until_it_is_taken() {
     h.run();
     h.run();
     assert_eq!(
-        h.state().job.stocks[0].expressions["size.0"],
+        h.state().job.layouts[0].stocks[0].expressions["size.0"],
         "stock_height * 20",
         "Up did nothing to the formula"
     );
@@ -694,7 +721,7 @@ fn the_name_list_goes_by_keyboard() {
     h.run();
     h.run();
     assert_eq!(
-        h.state().job.stocks[0].expressions["size.0"],
+        h.state().job.layouts[0].stocks[0].expressions["size.0"],
         "target_height / 3"
     );
     // Escape: the list closed, the text left; then the field put back.
@@ -717,7 +744,7 @@ fn a_name_no_variable_has_is_refused_and_can_be_made() {
     keys(&mut h, "stock_hieght * 2");
     h.key_press(egui::Key::Enter);
     h.run();
-    assert!(h.state().job.stocks[0].expressions.is_empty());
+    assert!(h.state().job.layouts[0].stocks[0].expressions.is_empty());
     assert!((size_x(h.state()) - 30.0).abs() < 1e-9);
     assert!(
         h.query_by_label_contains("there is no variable 'stock_hieght'")
@@ -738,7 +765,10 @@ fn a_name_no_variable_has_is_refused_and_can_be_made() {
     h.run();
     let doc = h.state();
     assert_eq!(doc.job.variables["stock_hieght"], Variable::Number(12.0));
-    assert_eq!(doc.job.stocks[0].expressions["size.0"], "stock_hieght * 2");
+    assert_eq!(
+        doc.job.layouts[0].stocks[0].expressions["size.0"],
+        "stock_hieght * 2"
+    );
     assert!((size_x(doc) - 24.0).abs() < 1e-9, "{}", size_x(doc));
 }
 
@@ -763,7 +793,7 @@ fn a_variable_is_made_from_a_field_by_the_keyboard() {
     h.run();
     let doc = h.state();
     assert_eq!(doc.job.variables["size"], Variable::Formula("30mm".into()));
-    assert_eq!(doc.job.stocks[0].expressions["size.0"], "size");
+    assert_eq!(doc.job.layouts[0].stocks[0].expressions["size.0"], "size");
 }
 
 /// A right-click opens the field's menu at the pointer: Remove the formula
@@ -771,10 +801,13 @@ fn a_variable_is_made_from_a_field_by_the_keyboard() {
 #[test]
 fn the_menu_removes_a_formula_keeping_its_value() {
     let (mut doc, _) = owners_job(LengthUnit::Mm);
-    doc.job.stocks[0]
+    doc.job.layouts[0].stocks[0]
         .expressions
         .insert("size.0".into(), "stock_height * 20".into());
-    doc.selection = Selection::Stock(doc.job.stocks[0].name.clone());
+    doc.selection = Selection::Stock(
+        doc.job.layouts[0].name.clone(),
+        doc.job.layouts[0].stocks[0].name.clone(),
+    );
     let mut h = panel(doc, Measure::Metric);
     h.run();
     h.get_all_by_role(egui::accesskit::Role::SpinButton)
@@ -787,7 +820,7 @@ fn the_menu_removes_a_formula_keeping_its_value() {
         .click();
     h.run();
     h.run();
-    assert!(h.state().job.stocks[0].expressions.is_empty());
+    assert!(h.state().job.layouts[0].stocks[0].expressions.is_empty());
     assert!((size_x(h.state()) - 30.0).abs() < 1e-9);
 }
 
@@ -796,10 +829,13 @@ fn the_menu_removes_a_formula_keeping_its_value() {
 #[test]
 fn a_held_formula_that_cannot_be_worked_out_says_why() {
     let (mut doc, _) = owners_job(LengthUnit::Mm);
-    doc.job.stocks[0]
+    doc.job.layouts[0].stocks[0]
         .expressions
         .insert("size.0".into(), "gone * 2".into());
-    doc.selection = Selection::Stock(doc.job.stocks[0].name.clone());
+    doc.selection = Selection::Stock(
+        doc.job.layouts[0].name.clone(),
+        doc.job.layouts[0].stocks[0].name.clone(),
+    );
     let mut h = panel(doc, Measure::Metric);
     h.run();
     let shown = h
@@ -820,10 +856,13 @@ fn a_held_formula_that_cannot_be_worked_out_says_why() {
 #[test]
 fn a_field_with_a_formula_does_not_drag() {
     let (mut doc, _) = owners_job(LengthUnit::Mm);
-    doc.job.stocks[0]
+    doc.job.layouts[0].stocks[0]
         .expressions
         .insert("size.0".into(), "stock_height * 20".into());
-    doc.selection = Selection::Stock(doc.job.stocks[0].name.clone());
+    doc.selection = Selection::Stock(
+        doc.job.layouts[0].name.clone(),
+        doc.job.layouts[0].stocks[0].name.clone(),
+    );
     let mut h = panel(doc, Measure::Metric);
     h.run();
     let at = h
@@ -853,7 +892,7 @@ fn a_field_with_a_formula_does_not_drag() {
     press(&mut h, at + egui::vec2(80.0, 0.0), false);
     assert!((size_x(h.state()) - 30.0).abs() < 1e-9);
     assert_eq!(
-        h.state().job.stocks[0].expressions["size.0"],
+        h.state().job.layouts[0].stocks[0].expressions["size.0"],
         "stock_height * 20"
     );
 }
@@ -863,10 +902,13 @@ fn a_field_with_a_formula_does_not_drag() {
 #[test]
 fn a_formulas_hover_says_what_it_reads() {
     let (mut doc, _) = owners_job(LengthUnit::Mm);
-    doc.job.stocks[0]
+    doc.job.layouts[0].stocks[0]
         .expressions
         .insert("size.0".into(), "stock_height * 20".into());
-    doc.selection = Selection::Stock(doc.job.stocks[0].name.clone());
+    doc.selection = Selection::Stock(
+        doc.job.layouts[0].name.clone(),
+        doc.job.layouts[0].stocks[0].name.clone(),
+    );
     let mut h = panel(doc, Measure::Metric);
     h.run();
     h.get_all_by_role(egui::accesskit::Role::SpinButton)

@@ -9,7 +9,7 @@
 use std::path::Path;
 
 use super::*;
-use camcraft_core::job::{StockDef, StrategySpec, ToolKind, ToolSpec};
+use camcraft_core::job::{StrategySpec, ToolKind, ToolSpec};
 use camcraft_core::run::Plan;
 use camcraft_core::setup::frame::Orientation;
 use camcraft_session::checks::{Finding, Level as CheckLevel};
@@ -43,7 +43,7 @@ fn two_sided_plate() -> (Document, String, String) {
         .unwrap();
     let s = doc.setup_mut(&bottom).unwrap();
     s.operations[across].tool = Some("t".into());
-    s.orientation = Orientation::default().flipped();
+    s.places[0].orientation = Orientation::default().flipped();
     s.starts_from = Some(top.clone());
     doc.job.validate().unwrap();
     (doc, top, bottom)
@@ -94,14 +94,11 @@ fn ran(doc: &Document, name: &str) -> camcraft_session::Ran {
 fn the_choice_offers_only_what_the_job_takes() {
     let (mut doc, top, bottom) = two_sided_plate();
     let side = doc.duplicate_setup(&top).unwrap();
-    doc.job.stocks.push(StockDef {
-        name: "offcut".into(),
-        material: None,
-        expressions: Default::default(),
-        spec: Default::default(),
-    });
+    let mut offcut = doc.job.layouts[0].clone();
+    offcut.name = "offcut".into();
+    doc.job.layouts.push(offcut);
     let other = doc.duplicate_setup(&top).unwrap();
-    doc.setup_mut(&other).unwrap().stocks = vec!["offcut".into()];
+    doc.setup_mut(&other).unwrap().places[0].layout = "offcut".into();
 
     assert_eq!(
         doc.starts_offered(&top),
@@ -110,7 +107,7 @@ fn the_choice_offers_only_what_the_job_takes() {
     );
     assert_eq!(doc.starts_offered(&bottom), [top.clone(), side.clone()]);
     assert_eq!(doc.starts_offered(&side), [top.clone(), bottom.clone()]);
-    assert!(doc.starts_offered(&other).is_empty(), "on other stocks");
+    assert!(doc.starts_offered(&other).is_empty(), "another layout");
 
     // A copy of the bottom starts from the top too; one of a setup whose
     // start the job refuses, from fresh blocks.
@@ -428,15 +425,7 @@ fn the_bottom_plays_back_from_what_the_top_left() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/jobs/two-sides.camcraft");
     let job = camcraft_session::read_job(&path).unwrap();
     let mut doc = Document::opened(1, Some(path), job);
-    let dir = doc.dir();
-    for (def, key, _) in doc.wanted_loads() {
-        doc.loading(&def.name, key.clone());
-        let loaded = camcraft_session::load_job_model(&dir, &def, doc.job.tolerance).map(|m| {
-            let bvh = Arc::new(MeshBvh::new(m.mesh()));
-            (Arc::new(m), bvh)
-        });
-        doc.loaded(&def.name, &key, loaded);
-    }
+    crate::document::load_all(&mut doc);
     generate(&mut doc, "top");
     generate(&mut doc, "bottom");
 

@@ -23,21 +23,9 @@ use crate::worker::{Reply, Request, execute};
 /// `doc`'s models loaded as the app loads them, and its sheets arranged as
 /// the worker arranges them.
 fn load(doc: &mut Document) {
-    let dir = doc.dir();
-    for (def, key, _) in doc.wanted_loads() {
-        doc.loading(&def.name, key.clone());
-        let loaded = camcraft_session::load_job_model(&dir, &def, doc.job.tolerance).map(|m| {
-            let bvh = Arc::new(MeshBvh::new(m.mesh()));
-            (Arc::new(m), bvh)
-        });
-        doc.loaded(&def.name, &key, loaded);
-    }
+    crate::document::load_all(doc);
     if let Some(a) = doc.arrange_wanted() {
-        let bodies: BTreeMap<&str, &Body> = a
-            .models
-            .iter()
-            .map(|(n, m)| (n.as_str(), &m.body))
-            .collect();
+        let bodies: BTreeMap<(&str, &str), &Body> = a.models.bodies();
         let mut outlines = a.outlines;
         let arranged = arrange(&a.job, &bodies, &mut outlines, &a.control.watch(0));
         doc.arranged(a.seq, a.key, arranged, outlines);
@@ -208,8 +196,8 @@ fn a_material_changed_asks_for_the_last_run_read_alone() {
     };
     assert!(!run(&mut doc), "nothing to read again");
 
-    let was = doc.job.stocks[0].material;
-    doc.job.stocks[0].material = Some(Material::of(
+    let was = doc.job.layouts[0].stocks[0].material;
+    doc.job.layouts[0].stocks[0].material = Some(Material::of(
         if was.is_some_and(|m| m.kind == MaterialKind::Softwood) {
             MaterialKind::Hardwood
         } else {

@@ -12,6 +12,12 @@ use camcraft_session::{LaidOut, Ran, load_models, models_of, run_setup_on, run_s
 /// once, by whichever test asks first, and the others wait for that run.
 type Runs = Mutex<Vec<(Job, PathBuf, Arc<OnceLock<Ran>>)>>;
 
+/// A job read from its text as the app reads a file: one of an older
+/// format taken through the steps to this one.
+pub fn read(text: &str) -> Result<Job, camcraft_session::SessionError> {
+    camcraft_session::parse_job(text, "test")
+}
+
 /// Load `job`'s models from `dir` and run its first setup, reading what each
 /// tool meets as the app does: once for each job and folder, by whichever
 /// test asks first, and each given its own copy. The same job runs to the

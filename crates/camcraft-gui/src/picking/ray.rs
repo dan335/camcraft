@@ -66,10 +66,8 @@ pub enum Accept {
     /// Points on the models (corners, round edges' centres, edges' middles), or
     /// on the stock's box.
     Points,
-    /// Whole models, the setup's and the job's others.
+    /// Whole parts of the setup's layout, those it machines and the others.
     Models,
-    /// Whole stocks, likewise.
-    Stocks,
     /// Any point on the stock's box, or on the table round it: where a
     /// fixture is to stand.
     Place,
@@ -125,15 +123,10 @@ pub enum Target {
         /// Where it is in the setup's frame.
         setup: DVec3,
     },
-    /// A whole model, in the setup or not.
+    /// A whole part of the setup's layout, machined or not.
     Model {
-        /// The model.
+        /// The part's model.
         model: String,
-    },
-    /// A whole stock, in the setup or not.
-    Stock {
-        /// The stock.
-        stock: String,
     },
     /// A point on the stock's box or on the table round it, where a
     /// fixture's middle is to stand.
@@ -147,17 +140,6 @@ pub enum Target {
         /// the slot being filled says which fixture it is ([`super::slots::widen`]).
         footprint: Vec<glam::DVec2>,
     },
-}
-
-/// One stock block, as picking needs it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct PickStock {
-    /// The stock's name.
-    pub name: String,
-    /// Where it is, in the setup's frame.
-    pub bounds: Aabb,
-    /// Whether the setup starts from it.
-    pub in_setup: bool,
 }
 
 /// One model, as picking needs it: its faces and edges, its one index, and where
@@ -234,8 +216,6 @@ pub struct PickScene {
     pub frame: Frame,
     /// The box around the setup's stock, in the setup's frame.
     pub stock: Option<Aabb>,
-    /// Every stock block of the job, the setup's and the others.
-    pub stocks: Vec<PickStock>,
     /// Each box and cylinder fixture of the setup, by name, with its outline
     /// seen from above about its middle: what is shown where a click would
     /// stand it.
@@ -245,15 +225,14 @@ pub struct PickScene {
 }
 
 impl PickScene {
-    /// Ready `prepared` for picking, with the job's models as loaded, their
-    /// indexes and where their copies stand, and its stocks. Models it does
-    /// not machine come after its own. A model it machines stands where
+    /// Ready `prepared` for picking, with its layout's parts as loaded and
+    /// placed, their indexes and where their copies stand. Parts it does not
+    /// machine come after its own. A part it machines stands where
     /// `prepared` was laid out with it. Its box and cylinder fixtures'
     /// outlines, `fixtures`, are shown where a click would stand one.
     pub fn new(
         prepared: &Prepared,
         loaded: impl IntoIterator<Item = (String, Arc<Model>, Arc<MeshBvh>, Vec<Stand>)>,
-        stocks: Vec<PickStock>,
         fixtures: Vec<(String, Vec<glam::DVec2>)>,
     ) -> Self {
         let frame = prepared.frame;
@@ -337,7 +316,6 @@ impl PickScene {
             models,
             frame,
             stock: Some(prepared.stock_bounds()),
-            stocks,
             fixtures,
             eps: (1e-3 * size).max(1e-3),
         }
@@ -421,16 +399,7 @@ impl PickScene {
                     model: self.models.get(hit.model)?.name.clone(),
                 })
             }
-            Accept::Stocks => {
-                let (_, s) = self
-                    .stocks
-                    .iter()
-                    .filter_map(|s| Some((ray_box(eye, dir, &s.bounds)?, s)))
-                    .min_by(|a, b| a.0.total_cmp(&b.0))?;
-                Some(Target::Stock {
-                    stock: s.name.clone(),
-                })
-            }
+
             Accept::Points => self
                 .model_point(sight, proj, cursor)
                 .or_else(|| self.stock_point(sight, proj, cursor)),

@@ -1,8 +1,8 @@
 //! Picking into the job: which property a click in the view fills, what it takes,
 //! and what a click does to the job.
 //!
-//! A property that takes picks is a *slot*: a setup's work zero, its models or its
-//! stocks, where one of its fixtures stands, an operation's faces or its edges,
+//! A property that takes picks is a *slot*: a setup's work zero, which of its
+//! layout's parts it machines, where one of its fixtures stands, an operation's faces or its edges,
 //! or the faces of one of its surface groups. Its Select button arms the view for it, so the view offers
 //! only what the slot takes; a click then writes straight into the job, where it is
 //! one step to undo like any other edit. A work zero takes one point and is done; a
@@ -29,14 +29,9 @@ pub enum Slot {
         /// The setup, by name.
         setup: String,
     },
-    /// The models setup `setup` machines. The job's others are shown faintly, to
-    /// be clicked in.
+    /// The parts of its layout setup `setup` machines. Its layout's others are
+    /// shown faintly, to be clicked in.
     Models {
-        /// The setup, by name.
-        setup: String,
-    },
-    /// The stocks setup `setup` starts from, likewise.
-    Stocks {
         /// The setup, by name.
         setup: String,
     },
@@ -91,10 +86,13 @@ pub enum Slot {
         /// How many groups the operation had.
         groups: usize,
     },
-    /// The face of model `model` to turn up, or down where `down`: one click
-    /// on a face of it sets its rotation ([`Document::turn_face_up`]).
+    /// The face of layout `layout`'s part of model `model` to turn up, or
+    /// down where `down`: one click on a face of it sets the part's rotation
+    /// ([`Document::turn_face_up`]).
     FaceUp {
-        /// The model, by name.
+        /// The layout, by name.
+        layout: String,
+        /// The part's model, by name.
         model: String,
         /// Whether the face goes down rather than up.
         down: bool,
@@ -107,7 +105,6 @@ impl Slot {
         match self {
             Slot::WorkZero { .. } => Accept::Points,
             Slot::Models { .. } => Accept::Models,
-            Slot::Stocks { .. } => Accept::Stocks,
             Slot::PlaceFixture { .. } => Accept::Place,
             Slot::Faces { .. } | Slot::GroupFaces { .. } | Slot::FaceUp { .. } => Accept::Faces,
             Slot::Edges { .. } | Slot::Curves { .. } | Slot::Chains { .. } => Accept::Edges,
@@ -129,10 +126,7 @@ impl Slot {
                 "Click a corner, a round edge for its centre, or a point on the stock · Esc to stop"
             }
             Slot::Models { .. } => {
-                "Click models to add them to the setup or take them out · Esc or Done to finish"
-            }
-            Slot::Stocks { .. } => {
-                "Click stocks to add them to the setup or take them out · Esc or Done to finish"
+                "Click parts to machine them in the setup or not · Esc or Done to finish"
             }
             Slot::PlaceFixture { .. } => {
                 "Click on the stock, or the table beside it, where the fixture's middle goes · Esc to stop"
@@ -164,7 +158,7 @@ impl Slot {
     /// selecting something else, stops picking into it.
     pub fn still_valid(&self, doc: &Document) -> bool {
         match self {
-            Slot::WorkZero { setup } | Slot::Models { setup } | Slot::Stocks { setup } => {
+            Slot::WorkZero { setup } | Slot::Models { setup } => {
                 doc.setup(setup).is_some() && doc.selection == Selection::Setup(setup.clone())
             }
             Slot::PlaceFixture { setup, fixture } => {
@@ -193,8 +187,9 @@ impl Slot {
                         && group < groups
                 }) && doc.selection == Selection::Operation(setup.clone(), *op)
             }
-            Slot::FaceUp { model, .. } => {
-                doc.job.model(model).is_some() && doc.selection == Selection::Model(model.clone())
+            Slot::FaceUp { layout, model, .. } => {
+                doc.job.layout(layout).is_some_and(|l| l.holds(model))
+                    && doc.selection == Selection::Part(layout.clone(), model.clone())
             }
         }
     }
@@ -257,17 +252,16 @@ pub fn apply(
                 offset,
             })
         }
-        (Slot::Models { setup }, Target::Model { model }) => doc
-            .setup_mut(setup)
-            .is_some_and(|s| toggle_name(&mut s.models, model)),
-        (Slot::Stocks { setup }, Target::Stock { stock }) => doc
-            .setup_mut(setup)
-            .is_some_and(|s| toggle_name(&mut s.stocks, stock)),
+        // The last part it machines it keeps ([`Document::set_machined`]).
+        (Slot::Models { setup }, Target::Model { model }) => {
+            let on = !doc.machines(setup, model);
+            doc.set_machined(setup, model, on)
+        }
         (Slot::PlaceFixture { setup, fixture }, Target::OnStock { at, stock, .. }) => {
             doc.place_fixture(setup, fixture, at.truncate(), stock)
         }
         (Slot::Faces { setup, op }, Target::Face { model, face, at }) => {
-            let at = own(doc, model, *at);
+            let at = own(doc, setup, model, *at);
             doc.operation_mut(setup, *op).is_some_and(|o| {
                 toggle(&mut o.selection.faces, model, *face, at, |r| {
                     current(r, Kind::Face)
@@ -280,7 +274,7 @@ pub fn apply(
             },
             Target::Face { model, face, at },
         ) => {
-            let at = own(doc, model, *at);
+            let at = own(doc, setup, model, *at);
             doc.operation_mut(setup, *op).is_some_and(|o| {
                 let current = |r: &FeatureRef| current(r, Kind::Face);
                 // A face is in one group: picked into this one, it leaves any
@@ -301,7 +295,7 @@ pub fn apply(
             Slot::Edges { setup, op } | Slot::Curves { setup, op } | Slot::Chains { setup, op },
             Target::Edge { model, edge, at },
         ) => {
-            let at = own(doc, model, *at);
+            let at = own(doc, setup, model, *at);
             doc.operation_mut(setup, *op).is_some_and(|o| {
                 toggle(&mut o.selection.edges, model, *edge, at, |r| {
                     current(r, Kind::Edge)
@@ -314,7 +308,7 @@ pub fn apply(
         ) => {
             let edges: Vec<(u32, DVec3)> = edges
                 .iter()
-                .map(|&(e, at)| (e, own(doc, model, at)))
+                .map(|&(e, at)| (e, own(doc, setup, model, at)))
                 .collect();
             doc.operation_mut(setup, *op).is_some_and(|o| {
                 toggle_loop(&mut o.selection.edges, model, &edges, |r| {
@@ -323,7 +317,11 @@ pub fn apply(
             })
         }
         (
-            Slot::FaceUp { model, down },
+            Slot::FaceUp {
+                layout,
+                model,
+                down,
+            },
             Target::Face {
                 model: on,
                 face,
@@ -331,7 +329,7 @@ pub fn apply(
             },
         ) => {
             if on == model {
-                doc.turn_face_up(model, *face, *at, *down)
+                doc.turn_face_up((layout, model), *face, *at, *down)
             } else {
                 doc.note(
                     crate::document::Level::Info,
@@ -344,12 +342,11 @@ pub fn apply(
     }
 }
 
-/// Where `at`, on `model` where the job places it, is in the model's own
-/// coordinates: where a pick is saved, so it moves with its model.
-fn own(doc: &Document, model: &str, at: DVec3) -> DVec3 {
-    doc.models
-        .get(model)
-        .and_then(|s| s.model())
+/// Where `at`, on `model` where setup `setup`'s layout places it, is in the
+/// model's own coordinates: where a pick is saved, so it moves with its part.
+fn own(doc: &Document, setup: &str, model: &str, at: DVec3) -> DVec3 {
+    doc.layout_of_setup(setup)
+        .and_then(|l| doc.part_model(l, model))
         .map_or(at, |m| DVec3::from_array(features::unplaced(&m.body, at)))
 }
 
@@ -510,16 +507,6 @@ fn toggle_loop(
                 });
             }
         }
-    }
-    true
-}
-
-/// Take `name` out of `names` if it is there, or else add it.
-fn toggle_name(names: &mut Vec<String>, name: &str) -> bool {
-    if names.iter().any(|n| n == name) {
-        names.retain(|n| n != name);
-    } else {
-        names.push(name.to_string());
     }
     true
 }

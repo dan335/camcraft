@@ -4,11 +4,9 @@
 //! and machines.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use camcraft_core::control::Control;
 use camcraft_core::job::{Job, Machine, Motion, ToolSpec};
-use camcraft_geom::bvh::MeshBvh;
 use camcraft_session::Posted;
 use camcraft_session::library::Library;
 use camcraft_session::library::follow::{Place, Standing};
@@ -251,15 +249,7 @@ fn linking_alone_changes_nothing() {
 
 /// `doc`'s models loaded as the app loads them.
 fn load(doc: &mut Document) {
-    let dir = doc.dir();
-    for (def, key, _) in doc.wanted_loads() {
-        doc.loading(&def.name, key.clone());
-        let loaded = camcraft_session::load_job_model(&dir, &def, doc.job.tolerance).map(|m| {
-            let bvh = Arc::new(MeshBvh::new(m.mesh()));
-            (Arc::new(m), bvh)
-        });
-        doc.loaded(&def.name, &key, loaded);
-    }
+    crate::document::load_all(doc);
 }
 
 /// An edit of the job undone after the library changed does not bring back

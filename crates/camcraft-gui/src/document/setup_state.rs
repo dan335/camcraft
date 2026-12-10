@@ -13,7 +13,7 @@ use camcraft_session::stage::{Key, SetupKeys};
 use camcraft_session::{Ran, SetupStore};
 
 use super::run::ShadowKey;
-use super::{ModelKey, next_key};
+use super::{ModelKey, SlotOf, next_key};
 use crate::playback::transport::{Mark, marks};
 use crate::stock::live::LiveStock;
 use crate::stock::stock_view::ColorMode;
@@ -69,7 +69,7 @@ pub struct RanSetup {
 pub struct Ready {
     /// What it was laid out from ([`camcraft_session::stage::ready`]), and
     /// which of its models had loaded, each as it was loaded.
-    pub(super) laid_from: (Key, Vec<(String, ModelKey)>),
+    pub(super) laid_from: (Key, Vec<(SlotOf, ModelKey)>),
     /// The part and stock in the setup's frame, or why not. Shared with the
     /// worker that casts its shadow ([`Document::shadows_wanted`]).
     ///

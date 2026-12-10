@@ -29,7 +29,7 @@ fn no_machines() -> Libraries<'static> {
 fn job() -> (Document, String) {
     let (mut doc, setup) = crate::document::with_plate();
     doc.job.unit = LengthUnit::Mm;
-    doc.job.stocks[0].spec = StockSpec::FixedBox(FixedBox {
+    doc.job.layouts[0].stocks[0].spec = StockSpec::FixedBox(FixedBox {
         size: [30.0, 30.0, 10.0],
         models: Vec::new(),
         place: [
@@ -228,7 +228,10 @@ fn tab_goes_through_an_operations_inputs() {
 #[test]
 fn tab_goes_through_a_stocks_inputs() {
     let (mut doc, _) = job();
-    doc.selection = Selection::Stock(doc.job.stocks[0].name.clone());
+    doc.selection = Selection::Stock(
+        doc.job.layouts[0].name.clone(),
+        doc.job.layouts[0].stocks[0].name.clone(),
+    );
     let mut h = panel(doc);
     let job_before = h.state().job.clone();
     let mut wrong = check(&mut h, "stock");

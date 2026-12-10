@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 
 use camcraft_core::job::settings::put;
-use camcraft_core::job::{Job, Operation, Setup};
+use camcraft_core::job::{Job, Layout, Operation, Setup};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use toml::{Table, Value};
@@ -43,21 +43,43 @@ pub struct Place {
 
 /// The edit that took the job from `before` to `after`.
 pub fn change(before: &Job, after: &Job) -> Change {
-    // A model or stock added, removed or renamed is the edit: the setups and
-    // stocks that name it change with it, as part of it.
+    // A model, layout or stock added, removed or renamed is the edit: the
+    // layouts, setups and stocks that name it change with it, as part of it.
     let models = named_list(
         "model",
         &names(&before.models, |m| &m.name),
         &names(&after.models, |m| &m.name),
         |name| Some(Selection::Model(name.to_string())),
     );
-    let stocks = named_list(
-        "stock",
-        &names(&before.stocks, |s| &s.name),
-        &names(&after.stocks, |s| &s.name),
-        |name| Some(Selection::Stock(name.to_string())),
-    );
-    if let Some(c) = models.or(stocks) {
+    let layouts = || {
+        named_list(
+            "layout",
+            &names(&before.layouts, |l| &l.name),
+            &names(&after.layouts, |l| &l.name),
+            |name| Some(Selection::Layout(name.to_string())),
+        )
+    };
+    let stocks = || {
+        same_layouts(before, after).find_map(|(b, a)| {
+            named_list(
+                "stock",
+                &names(&b.stocks, |s| &s.name),
+                &names(&a.stocks, |s| &s.name),
+                |name| Some(Selection::Stock(a.name.clone(), name.to_string())),
+            )
+        })
+    };
+    let parts = || {
+        same_layouts(before, after).find_map(|(b, a)| {
+            named_list(
+                "part",
+                &names(&b.parts, |p| &p.model),
+                &names(&a.parts, |p| &p.model),
+                |name| Some(Selection::Part(a.name.clone(), name.to_string())),
+            )
+        })
+    };
+    if let Some(c) = models.or_else(layouts).or_else(stocks).or_else(parts) {
         return c;
     }
     // A variable added, removed, renamed or given another number or formula
@@ -133,8 +155,8 @@ pub fn change(before: &Job, after: &Job) -> Change {
             });
         }
     }
-    // Models and stocks edited in place, each by its setting: one worked out
-    // from a formula is not what was edited.
+    // Models, parts and stocks edited in place, each by its setting: one
+    // worked out from a formula is not what was edited.
     if found.is_empty() {
         for a in &after.models {
             if let Some(b) = before.models.iter().find(|m| m.name == a.name) {
@@ -147,15 +169,28 @@ pub fn change(before: &Job, after: &Job) -> Change {
                 ));
             }
         }
-        for a in &after.stocks {
-            if let Some(b) = before.stocks.iter().find(|s| s.name == a.name) {
-                found.extend(settings_change(
-                    b,
-                    a,
-                    &format!("stock {}", a.name),
-                    Some(Selection::Stock(a.name.clone())),
-                    |p| a.expressions.contains_key(p),
-                ));
+        for (bl, al) in same_layouts(before, after) {
+            for a in &al.parts {
+                if let Some(b) = bl.part(&a.model) {
+                    found.extend(settings_change(
+                        b,
+                        a,
+                        &format!("part {}", a.model),
+                        Some(Selection::Part(al.name.clone(), a.model.clone())),
+                        |p| a.expressions.contains_key(p),
+                    ));
+                }
+            }
+            for a in &al.stocks {
+                if let Some(b) = bl.stock(&a.name) {
+                    found.extend(settings_change(
+                        b,
+                        a,
+                        &format!("stock {}", a.name),
+                        Some(Selection::Stock(al.name.clone(), a.name.clone())),
+                        |p| a.expressions.contains_key(p),
+                    ));
+                }
             }
         }
     }
@@ -197,6 +232,17 @@ pub fn change(before: &Job, after: &Job) -> Change {
 
 fn names<T>(items: &[T], name: impl Fn(&T) -> &String) -> Vec<&str> {
     items.iter().map(|i| name(i).as_str()).collect()
+}
+
+/// Each layout of `after` with the one of `before` of its name.
+fn same_layouts<'a>(
+    before: &'a Job,
+    after: &'a Job,
+) -> impl Iterator<Item = (&'a Layout, &'a Layout)> {
+    after
+        .layouts
+        .iter()
+        .filter_map(|a| Some((before.layout(&a.name)?, a)))
 }
 
 /// A list of named things added to, taken from, renamed in or reordered:
@@ -594,11 +640,13 @@ mod tests {
         assert_eq!(change(&before, &tighter).what, "tolerance");
     }
 
-    /// A model removed, with the setups and stocks that named it, is one
-    /// edit named for it, not several: they change with it.
+    /// A model removed, with the layouts, setups and stocks that named it,
+    /// is one edit named for it, not several: they change with it. A stock,
+    /// a layout and a part are named for themselves, and a part's setting
+    /// for the part, shown where it is.
     #[test]
     fn a_model_removed_is_named_for_itself() {
-        use camcraft_core::job::{ModelDef, StockDef, StockSpec};
+        use camcraft_core::job::{Layout, LayoutPart, LayoutPlace, ModelDef, StockDef, StockSpec};
         let mut before = job();
         before.models.push(ModelDef {
             expressions: Default::default(),
@@ -607,9 +655,10 @@ mod tests {
             name: "part".into(),
             path: "part.step".into(),
             units: None,
-            transform: Default::default(),
         });
-        before.stocks.push(StockDef {
+        let mut layout = Layout::new("bed");
+        layout.parts.push(LayoutPart::of("part"));
+        layout.stocks.push(StockDef {
             expressions: Default::default(),
             name: "block".into(),
             material: None,
@@ -619,16 +668,36 @@ mod tests {
                 below: 0.0,
             },
         });
+        before.layouts.push(layout);
+        before.setups[0].places = vec![LayoutPlace::of("bed")];
         before.setups[0].models = vec!["part".into()];
-        before.setups[0].stocks = vec!["block".into()];
         let mut after = before.clone();
         after.remove_model("part").unwrap();
         assert_ne!(before.setups, after.setups, "a setup named it");
-        assert_ne!(before.stocks, after.stocks, "a stock named it");
+        assert_ne!(
+            before.layouts, after.layouts,
+            "a layout and a stock named it"
+        );
         assert_eq!(change(&before, &after).what, "delete model part");
         let mut no_stock = before.clone();
-        no_stock.remove_stock("block").unwrap();
+        no_stock.remove_stock("bed", "block").unwrap();
         assert_eq!(change(&before, &no_stock).what, "delete stock block");
+        let mut renamed_layout = before.clone();
+        renamed_layout.layouts[0].name = "table".into();
+        renamed_layout.setups[0].places[0].layout = "table".into();
+        let c = change(&before, &renamed_layout);
+        assert_eq!(c.what, "rename layout bed to table");
+        assert_eq!(
+            c.at.map(|p| p.selection),
+            Some(Selection::Layout("table".into()))
+        );
+        let mut moved = before.clone();
+        moved.layouts[0].parts[0].transform.position[0] = 5.0;
+        let c = change(&before, &moved);
+        assert_eq!(
+            c.at.map(|p| p.selection),
+            Some(Selection::Part("bed".into(), "part".into()))
+        );
         let mut renamed = before.clone();
         renamed.models[0].name = "bracket".into();
         renamed.rename_model_refs("part", "bracket");

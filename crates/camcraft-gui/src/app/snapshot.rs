@@ -69,10 +69,10 @@ impl App {
         let Some(setup) = doc.active.clone() else {
             return false;
         };
-        let Some(model) = doc.setup(&setup).and_then(|s| s.models.first().cloned()) else {
+        let Some((layout, model)) = first_part(doc, &setup) else {
             return false;
         };
-        let Some((loaded, _)) = doc.models.get(&model).and_then(|s| s.loaded()) else {
+        let Some((loaded, _)) = doc.part_loaded(&layout, &model) else {
             return false;
         };
         let body = &loaded.body;
@@ -584,13 +584,21 @@ impl App {
     }
 }
 
+/// The first part setup `setup` machines, by its layout and its model.
+fn first_part(doc: &Document, setup: &str) -> Option<(String, String)> {
+    let s = doc.setup(setup)?;
+    let l = doc.job.layout_of(s)?;
+    let model = s.machined(l).first()?.to_string();
+    Some((l.name.clone(), model))
+}
+
 /// The faces of setup `setup`'s first model that face up, largest first, as
 /// picks, and how many faces it has.
 fn faces_up(doc: &Document, setup: &str) -> Option<(Vec<camcraft_core::job::FeatureRef>, usize)> {
     use camcraft_core::job::FeatureRef;
     use camcraft_geom::topology::FaceKind;
-    let model = doc.setup(setup)?.models.first()?.clone();
-    let (loaded, _) = doc.models.get(&model)?.loaded()?;
+    let (layout, model) = first_part(doc, setup)?;
+    let (loaded, _) = doc.part_loaded(&layout, &model)?;
     let t = loaded.body.topology();
     let mut up: Vec<(u32, f64, [f64; 3])> = t
         .faces()

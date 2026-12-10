@@ -20,15 +20,7 @@ fn two_sides(edit: impl FnOnce(&mut Job)) -> Document {
     edit(&mut job);
     job.validate().unwrap();
     let mut doc = Document::opened(1, Some(path), job);
-    let dir = doc.dir();
-    for (def, key, _) in doc.wanted_loads() {
-        doc.loading(&def.name, key.clone());
-        let loaded = camcraft_session::load_job_model(&dir, &def, doc.job.tolerance).map(|m| {
-            let bvh = Arc::new(MeshBvh::new(m.mesh()));
-            (Arc::new(m), bvh)
-        });
-        doc.loaded(&def.name, &key, loaded);
-    }
+    crate::document::load_all(&mut doc);
     doc
 }
 

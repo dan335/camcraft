@@ -20,11 +20,12 @@ fn body(name: Option<&str>, faces: usize) -> StepBody {
 
 /// Each part is named by its body's name where it has one that no model
 /// has, or else by the file and its number; the models added are the file's
-/// bodies in order, and a setup without models takes them all.
+/// bodies in order, each a part of the setup's layout, and a setup that
+/// names the parts it machines names them too.
 #[test]
 fn parts_are_named_by_their_bodies_or_their_file() {
     let (mut doc, _) = with_plate();
-    doc.job.setups[0].models.clear();
+    doc.job.setups[0].models = vec!["p".into()];
     let bodies = [
         body(Some("Leg"), 6),
         body(None, 6),
@@ -49,7 +50,12 @@ fn parts_are_named_by_their_bodies_or_their_file() {
             ("stool 5", Some(5), "stool.step"),
         ]
     );
-    assert_eq!(doc.job.setups[0].models, names);
+    let parts: Vec<&str> = doc.job.layouts[0].models().collect();
+    assert_eq!(
+        parts,
+        ["p", "Leg", "stool 2", "stool 3", "stool 4", "stool 5"]
+    );
+    assert_eq!(doc.job.setups[0].models[1..], names);
     assert_eq!(doc.selection, Selection::Model("Leg".into()));
     // Asked again, "Leg" is taken: the file's name and the number instead,
     // and one taken too counted on.
@@ -60,17 +66,21 @@ fn parts_are_named_by_their_bodies_or_their_file() {
 }
 
 /// A whole file of five bodies splits into five models, each its body, in
-/// its place in the setup; the job's undo has one step for it, and the log
-/// says so. A part, and a file of one body, offer no split.
+/// its place in the layout and in what the setup machines; the job's undo
+/// has one step for it, and the log says so. A part, and a file of one body,
+/// offer no split.
 #[test]
 fn a_whole_file_splits_into_its_parts() {
     let mut doc = with_pins("pins", None);
+    doc.job.setups[0].models = vec!["pins".into()];
     assert_eq!(doc.splits_into("pins"), 5);
     let names = doc.split_into_parts("pins").unwrap();
     assert_eq!(names, ["Body1", "Body2", "Body3", "Body4", "Body5"]);
     let bodies: Vec<_> = doc.job.models.iter().map(|m| m.body).collect();
     assert_eq!(bodies, [1, 2, 3, 4, 5].map(Some));
     assert_eq!(doc.job.setups[0].models, names);
+    let parts: Vec<&str> = doc.job.layouts[0].models().collect();
+    assert_eq!(parts, names);
     assert!(!doc.models.contains_key("pins"), "the whole is gone");
     assert_eq!(doc.selection, Selection::Model("Body1".into()));
     assert!(
@@ -111,8 +121,8 @@ fn a_side_of_a_plate_turned_up_keeps_its_place() {
         (a + b + c) / 3.0
     };
     let west = side(DVec3::NEG_X);
-    assert!(doc.turn_face_up("p", west, on(west), false));
-    let t = &doc.job.models[0].transform;
+    assert!(doc.turn_face_up(("Layout 1", "p"), west, on(west), false));
+    let t = &doc.job.layouts[0].parts[0].transform;
     assert_eq!(t.rotation, [0.0, 90.0, 0.0]);
     // The plate is [-20, 20] across and [0, 5] high: turned, it is 5 across
     // X and 40 high, standing on what was its west side.
@@ -121,10 +131,13 @@ fn a_side_of_a_plate_turned_up_keeps_its_place() {
 
     let east = side(DVec3::X);
     let (mut again, _) = with_plate();
-    assert!(again.turn_face_up("p", east, on(east), true));
-    assert_eq!(again.job.models[0].transform, doc.job.models[0].transform);
+    assert!(again.turn_face_up(("Layout 1", "p"), east, on(east), true));
+    assert_eq!(
+        again.job.layouts[0].parts[0].transform,
+        doc.job.layouts[0].parts[0].transform
+    );
     // Turned so again, nothing changes: no step to undo.
-    assert!(!doc.turn_face_up("p", west, on(west), false));
+    assert!(!doc.turn_face_up(("Layout 1", "p"), west, on(west), false));
 }
 
 /// A formula of the rotation or the position is replaced, as typing a
@@ -132,7 +145,7 @@ fn a_side_of_a_plate_turned_up_keeps_its_place() {
 #[test]
 fn a_turn_replaces_the_formulas_it_sets() {
     let (mut doc, _) = with_plate();
-    let kept = &mut doc.job.models[0].expressions;
+    let kept = &mut doc.job.layouts[0].parts[0].expressions;
     kept.insert("transform.rotation.0".into(), "tilt".into());
     kept.insert("transform.position.2".into(), "lift".into());
     kept.insert("transform.scale.0".into(), "grow".into());
@@ -145,8 +158,8 @@ fn a_turn_replaces_the_formulas_it_sets() {
         .position(|f| matches!(f.kind, FaceKind::Plane { normal, .. } if normal.z > 0.999))
         .unwrap() as u32;
     // Its top is up already: no turn, but its formulas are numbers now.
-    assert!(doc.turn_face_up("p", top, DVec3::new(10.0, 10.0, 5.0), false));
-    let kept: Vec<&str> = doc.job.models[0]
+    assert!(doc.turn_face_up(("Layout 1", "p"), top, DVec3::new(10.0, 10.0, 5.0), false));
+    let kept: Vec<&str> = doc.job.layouts[0].parts[0]
         .expressions
         .keys()
         .map(String::as_str)
@@ -172,11 +185,14 @@ fn a_turn_is_one_step_after_what_was_taken_before() {
     let [a, b, c] = model.mesh().triangle(f.triangles[0] as usize).unwrap();
     // A value taken, not yet a step, then the turn.
     doc.job.tolerance = 0.05;
-    let was = doc.job.models[0].transform;
-    assert!(doc.turn_face_up("p", west as u32, (a + b + c) / 3.0, false));
-    assert_ne!(doc.job.models[0].transform, was);
+    let was = doc.job.layouts[0].parts[0].transform;
+    assert!(doc.turn_face_up(("Layout 1", "p"), west as u32, (a + b + c) / 3.0, false));
+    assert_ne!(doc.job.layouts[0].parts[0].transform, was);
     doc.undo();
-    assert_eq!(doc.job.models[0].transform, was, "the turn undone alone");
+    assert_eq!(
+        doc.job.layouts[0].parts[0].transform, was,
+        "the turn undone alone"
+    );
     assert_eq!(doc.job.tolerance, 0.05, "what came before still taken");
     doc.undo();
     assert_eq!(
@@ -207,9 +223,9 @@ fn a_flat_face_of_a_step_part_turns_up_and_a_round_one_does_not() {
         })
         .next()
         .unwrap();
-    let before = doc.job.models[0].clone();
-    assert!(!doc.turn_face_up("pin", curved, DVec3::ZERO, false));
-    assert_eq!(doc.job.models[0], before);
+    let before = doc.job.layouts[0].parts[0].clone();
+    assert!(!doc.turn_face_up(("Layout 1", "pin"), curved, DVec3::ZERO, false));
+    assert_eq!(doc.job.layouts[0].parts[0], before);
     assert!(
         doc.log
             .last()
@@ -217,8 +233,8 @@ fn a_flat_face_of_a_step_part_turns_up_and_a_round_one_does_not() {
         "{:?}",
         doc.log
     );
-    assert!(doc.turn_face_up("pin", flat, DVec3::ZERO, false));
-    let t = &doc.job.models[0].transform;
+    assert!(doc.turn_face_up(("Layout 1", "pin"), flat, DVec3::ZERO, false));
+    let t = &doc.job.layouts[0].parts[0].transform;
     for a in t.rotation {
         assert_eq!(a, a.round(), "a whole angle: {:?}", t.rotation);
     }

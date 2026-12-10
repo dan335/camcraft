@@ -1,7 +1,10 @@
 //! An arranged sheet's panel: a drawing of how it lays its parts out, seen
 //! from above and to scale, with what it places and leaves out under it; its
 //! settings, a row each; and its parts, a card with a row for each that says
-//! how many of the part's copies it places and how large the part is.
+//! how many of the part's copies it places and how large the part is. A
+//! sheet's parts are the parts of its layout that name it; how many copies
+//! each asks for and the turns they may take are the part's own, edited here
+//! as on the part's panel.
 //!
 //! Pointing at a copy in the drawing lights its part's row; pointing at a
 //! row, or choosing it, lights the part's copies in the drawing and in the
@@ -14,7 +17,7 @@ use std::sync::Arc;
 use camcraft_core::arrange::{Arrangement, Corner, Direction, Laid, LaidSheet, PartLaid};
 use camcraft_core::job::limits::stock as limits;
 use camcraft_core::job::quantity::Quantity;
-use camcraft_core::job::{Arranged, Job, Rotation, Seat, SheetPart, StockSpec};
+use camcraft_core::job::{Arranged, Layout, LayoutPart, Rotation, Seat, StockSpec};
 use camcraft_geom::contour::Contour;
 use camcraft_geom::mesh::distance_to_segment;
 use eframe::egui;
@@ -52,6 +55,7 @@ const STALE: f32 = 0.35;
 /// the panel edits it, so it is drawn as it was laid however the panel's
 /// fields change it this frame.
 pub(super) struct Shown {
+    layout: String,
     stock: String,
     bed: Bed,
     /// Its parts' models in its order, which tells each its colour.
@@ -70,19 +74,21 @@ enum Now {
 }
 
 impl Shown {
-    /// Sheet `stock` of `doc`, laid out as `a`, as it stands now; `None` for
-    /// a stock that is not one of the job's sheets.
-    pub fn of(doc: &Document, stock: &str, a: &Arranged) -> Option<Self> {
-        let now = match doc.sheet_now(stock) {
+    /// Sheet `stock` of layout `layout`, laid out as `a`, as it stands now;
+    /// `None` for a stock that is not one of the job's sheets.
+    pub fn of(doc: &Document, layout: &Layout, stock: &str, a: &Arranged) -> Option<Self> {
+        let l = layout.name.as_str();
+        let now = match doc.sheet_now(l, stock) {
             SheetNow::NotASheet => return None,
             SheetNow::Laid(arrangement, _) => Now::Laid(Arc::clone(arrangement)),
-            SheetNow::Arranging => Now::Arranging(doc.sheet_last_laid(stock)),
+            SheetNow::Arranging => Now::Arranging(doc.sheet_last_laid(l, stock)),
             SheetNow::Lost(why) => Now::Lost(why.to_string()),
         };
         Some(Self {
+            layout: l.to_string(),
             stock: stock.to_string(),
             bed: Bed::of(a),
-            order: a.parts.iter().map(|p| p.model.clone()).collect(),
+            order: layout.sheet_parts(stock).map(|p| p.model.clone()).collect(),
             now,
         })
     }
@@ -91,7 +97,7 @@ impl Shown {
     /// being arranged again.
     fn drawn(&self) -> Option<&LaidSheet> {
         match &self.now {
-            Now::Laid(a) | Now::Arranging(Some(a)) => a.sheet(&self.stock),
+            Now::Laid(a) | Now::Arranging(Some(a)) => a.sheet(&self.layout, &self.stock),
             Now::Arranging(None) | Now::Lost(_) => None,
         }
     }
@@ -106,7 +112,7 @@ impl Shown {
     fn current(&self) -> Option<&LaidSheet> {
         match &self.now {
             Now::Laid(a) => a
-                .sheet(&self.stock)
+                .sheet(&self.layout, &self.stock)
                 .filter(|s| matches!(s.laid, Laid::Done { .. })),
             Now::Arranging(_) | Now::Lost(_) => None,
         }
@@ -360,17 +366,17 @@ fn left_out(p: &PartLaid) -> Vec<(String, &'static str)> {
     out
 }
 
-/// The models on the job's sheets other than `stock`, which a model on one
-/// keeps off this one, and what the parts card's popup says when they are
-/// all it has left to offer; `None` where no other sheet holds any.
-pub(super) fn on_other_sheets(job: &Job, stock: &str) -> Option<(Vec<String>, String)> {
+/// The parts of `layout` its sheets other than `stock` lay, which a part on
+/// one keeps off this one, and what the parts card's popup says when they are
+/// all it has left to offer; `None` where no other sheet lays any.
+pub(super) fn on_other_sheets(layout: &Layout, stock: &str) -> Option<(Vec<String>, String)> {
     let mut models: Vec<String> = Vec::new();
     let mut sheets: Vec<String> = Vec::new();
-    for s in job.stocks.iter().filter(|s| s.name != stock) {
-        let StockSpec::Arranged(a) = &s.spec else {
+    for s in layout.stocks.iter().filter(|s| s.name != stock) {
+        if !matches!(s.spec, StockSpec::Arranged(_)) {
             continue;
-        };
-        for p in &a.parts {
+        }
+        for p in layout.sheet_parts(&s.name) {
             if !models.contains(&p.model) {
                 models.push(p.model.clone());
                 if !sheets.contains(&s.name) {
@@ -405,21 +411,23 @@ fn tone(k: usize) -> egui::Color32 {
     })
 }
 
-/// The id a sheet's chosen part is kept under, from frame to frame: its
-/// model's name.
-pub(crate) fn chosen_id(doc: DocId, stock: &str) -> egui::Id {
-    egui::Id::new(("sheet-part", doc, stock))
+/// The id sheet `stock` of layout `layout`'s chosen part is kept under, from
+/// frame to frame: its model's name.
+pub(crate) fn chosen_id(doc: DocId, layout: &str, stock: &str) -> egui::Id {
+    egui::Id::new(("sheet-part", doc, layout, stock))
 }
 
 /// What a sheet's panel needs of the job besides the sheet.
 pub(super) struct Context<'a> {
     /// The job.
     pub doc: DocId,
+    /// The sheet's layout.
+    pub layout: &'a str,
     /// The sheet's name in it.
     pub stock: &'a str,
     /// Where its parts card keeps its popup's state.
     pub id: egui::Id,
-    /// Every model of the job, in order.
+    /// Every part of its layout, by model, in order.
     pub models: &'a [String],
     /// The models on other sheets, and why they are not offered, if any are
     /// ([`on_other_sheets`]).
@@ -430,23 +438,27 @@ pub(super) struct Context<'a> {
     /// ([`model_sizes`](super::parts::model_sizes)): what the sheet's size is
     /// chosen against.
     pub sizes: &'a [(String, DVec3)],
+    /// Each of its parts' formulas, by model.
+    pub formulas: &'a [(String, crate::ui::formulas::Formulas)],
 }
 
 /// Sheet `a`'s panel, its settings against `d`: the drawing of it with what
-/// it places and leaves out, its settings and its parts card. The model whose
-/// copies it lights, if any, for the view to light too.
+/// it places and leaves out, its settings and its parts card, laying `parts`,
+/// its layout's, that name it. The model whose copies it lights, if any, for
+/// the view to light too.
 pub(super) fn panel(
     ui: &mut egui::Ui,
     d: &mut Form<StockSpec>,
     m: Measure,
-    a: &mut Arranged,
+    (a, all): (&mut Arranged, &mut Vec<LayoutPart>),
     cx: &Context<'_>,
 ) -> Option<String> {
-    let key = chosen_id(cx.doc, cx.stock);
+    let key = chosen_id(cx.doc, cx.layout, cx.stock);
+    let on_it = |p: &LayoutPart| p.sheet.as_deref() == Some(cx.stock);
     // Only a part it has can be chosen.
     let mut chosen = ui
         .data(|data| data.get_temp::<String>(key))
-        .filter(|c| a.holds(c));
+        .filter(|c| all.iter().any(|p| p.model == *c && on_it(p)));
 
     let drawing = cx.shown.as_ref().map(|s| (Drawing::allocate(ui, s), s));
     let pointed: Option<String> = drawing
@@ -468,7 +480,11 @@ pub(super) fn panel(
     ui.add_space(theme::SPACE_4);
 
     let mut row_hovered = None;
-    let mut parts: Vec<String> = a.parts.iter().map(|p| p.model.clone()).collect();
+    let mut parts: Vec<String> = all
+        .iter()
+        .filter(|p| on_it(p))
+        .map(|p| p.model.clone())
+        .collect();
     let sheet_turns = a.rotation;
     names_with(
         ui,
@@ -488,7 +504,7 @@ pub(super) fn panel(
         ViewPicks::default(),
         &mut Vec::new(),
         |ui, k, name| {
-            let Some(p) = a.parts.get_mut(k) else {
+            let Some(p) = all.iter_mut().find(|p| p.model == name) else {
                 return false;
             };
             let shown = cx.shown.as_ref();
@@ -500,7 +516,18 @@ pub(super) fn panel(
                 lit: pointed.as_deref() == Some(name),
                 chosen: chosen.as_deref() == Some(name),
             };
-            let out = part_row(ui, d, m, p, sheet_turns, &row);
+            // One copy, turned as the sheet allows, is where it starts.
+            let def = LayoutPart {
+                copies: 1,
+                turns: None,
+                ..p.clone()
+            };
+            let mut pd = Form::of(&*p, &def);
+            if let Some((_, f)) = cx.formulas.iter().find(|(n, _)| n == name) {
+                pd = pd.formulas(f.clone());
+            }
+            let out = part_row(ui, &mut pd, m, p, sheet_turns, &row);
+            pd.apply(p);
             if out.hovered {
                 row_hovered = Some(name.to_string());
             }
@@ -510,11 +537,14 @@ pub(super) fn panel(
             out.remove
         },
     );
-    // Each part kept as it is, those added after.
-    a.parts.retain(|p| parts.contains(&p.model));
-    for p in &parts {
-        if !a.holds(p) {
-            a.parts.push(SheetPart::of(p));
+    // Each part taken off stands where its transform puts it; each put on,
+    // the sheet places.
+    for p in all.iter_mut() {
+        let wanted = parts.contains(&p.model);
+        if on_it(p) && !wanted {
+            p.sheet = None;
+        } else if wanted && !on_it(p) {
+            crate::document::put_on_sheet(p, cx.stock);
         }
     }
 
@@ -841,7 +871,7 @@ fn sheet_fields(ui: &mut egui::Ui, d: &mut Form<StockSpec>, m: Measure, a: &mut 
 }
 
 /// A field for a step between turns, an angle.
-fn step_field(m: Measure, step: &mut f64) -> field::Number<'_> {
+pub(super) fn step_field(m: Measure, step: &mut f64) -> field::Number<'_> {
     m.field(step, Quantity::Angle).within(limits::STEP)
 }
 
@@ -879,7 +909,7 @@ fn rotation_text(r: &Rotation) -> &'static str {
 /// that may take the sheet's instead, `None`: what `r` is then. A step chosen
 /// starts at 15 degrees; one chosen again keeps the step it had. The choice's
 /// response.
-fn turns_choice(
+pub(super) fn turns_choice(
     ui: &mut egui::Ui,
     id: impl egui::AsIdSalt,
     r: &mut Option<Rotation>,
@@ -952,7 +982,7 @@ struct RowDone {
 /// How tall a part's row is: three lines, its name, its size and its controls.
 const ROW: f32 = 3.0 * theme::CONTROL_SM + 2.0 * theme::SPACE_2;
 
-/// Part `p`'s row of the parts card, its settings against `d`: a swatch of
+/// Part `p`'s row of the parts card, its own settings against `d`: a swatch of
 /// its colour in the drawing, its model, how many of its copies are placed
 /// and a way to take it out; under them, its model's size, one copy's, which
 /// is what the sheet's size is chosen against; under that, how many copies it
@@ -962,9 +992,9 @@ const ROW: f32 = 3.0 * theme::CONTROL_SM + 2.0 * theme::SPACE_2;
 /// was.
 fn part_row(
     ui: &mut egui::Ui,
-    d: &mut Form<StockSpec>,
+    d: &mut Form<LayoutPart>,
     m: Measure,
-    p: &mut SheetPart,
+    p: &mut LayoutPart,
     sheet: Rotation,
     row: &PartRow<'_>,
 ) -> RowDone {
@@ -1040,9 +1070,7 @@ fn part_row(
         |ui| {
             ui.add_space(10.0 + ui.spacing().item_spacing.x);
             let unit = if p.copies == 1 { "copy" } else { "copies" };
-            // A part's place in the list moves as parts before it go, so its
-            // numbers keep no formulas: their fields say so.
-            d.field(ui, &format!("parts.{k}.copies"), |ui| {
+            d.field(ui, "copies", |ui| {
                 field::narrow(ui, |ui| {
                     // A count says what it counts after it: a copy, or copies.
                     ui.add(
@@ -1053,17 +1081,16 @@ fn part_row(
                     .help(&topics::COPIES);
                 });
             });
-            d.reset(ui, &format!("parts.{k}.copies"));
-            d.field(ui, &format!("parts.{k}.rotation"), |ui| {
-                turns_choice(ui, ("part-grain", k), &mut p.rotation, Some(sheet))
-                    .help(&topics::GRAIN)
+            d.reset(ui, "copies");
+            d.field(ui, "turns", |ui| {
+                turns_choice(ui, ("part-grain", k), &mut p.turns, Some(sheet)).help(&topics::GRAIN)
             });
-            d.reset(ui, &format!("parts.{k}.rotation"));
-            if let Some(Rotation::Step(step)) = &mut p.rotation {
-                d.field(ui, &format!("parts.{k}.rotation.step"), |ui| {
+            d.reset(ui, "turns");
+            if let Some(Rotation::Step(step)) = &mut p.turns {
+                d.field(ui, "turns.step", |ui| {
                     ui.add(step_field(m, step)).help(&topics::GRAIN_STEP);
                 });
-                d.reset(ui, &format!("parts.{k}.rotation.step"));
+                d.reset(ui, "turns.step");
             }
         },
     );

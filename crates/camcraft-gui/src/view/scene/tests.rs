@@ -47,7 +47,7 @@ passes = { stepover = 2.0, feed = 2000.0 }
 fn scene() -> (Job, SetupResult, Scene) {
     static RUN: std::sync::OnceLock<(Job, SetupResult, Scene)> = std::sync::OnceLock::new();
     RUN.get_or_init(|| {
-        let job: Job = toml::from_str(JOB).unwrap();
+        let job: Job = crate::test_jobs::read(JOB).unwrap();
         let ran = run_setup_zero(&job, &repo(""));
         let scene = Scene::build(
             &job,
@@ -276,7 +276,7 @@ selection = {{ edges = [
 linking = {{ plunge_feed = 300.0 }}
 "#
     );
-    let job: Job = toml::from_str(&text).unwrap();
+    let job: Job = crate::test_jobs::read(&text).unwrap();
     let ran = run_setup_zero(&job, &repo(""));
     (job, ran)
 }
@@ -436,7 +436,7 @@ fn shares_after(line: &str, after: &str) -> [f64; 3] {
 /// removed; and the fastest the machine goes on each is its plan's.
 #[test]
 fn each_move_keeps_its_chips_as_the_report_says_them() {
-    let job: Job = toml::from_str(JOB_CHIPS).unwrap();
+    let job: Job = crate::test_jobs::read(JOB_CHIPS).unwrap();
     let ran = run_setup_zero(&job, &repo(""));
     let scene = Scene::build(
         &job,

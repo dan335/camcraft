@@ -381,7 +381,7 @@ fn two_setups_in_tabs() {
     job.models[0].path = repo("fixtures/step/sled_base.step").display().to_string();
     let mut bottom = job.setups[0].clone();
     bottom.name = "bottom".into();
-    bottom.orientation = Orientation::default().flipped();
+    bottom.places[0].orientation = Orientation::default().flipped();
     bottom.origin = Origin::BoxPoint {
         of: BoxOf::Stock,
         x: Along::Center,
@@ -764,7 +764,7 @@ fn job_unit() {
     job.unit = LengthUnit::Mm;
     job.variables
         .insert("stock_height".into(), Variable::Number(6.0));
-    job.stocks[0]
+    job.layouts[0].stocks[0]
         .expressions
         .insert("margin.2".into(), "stock_height - 3".into());
     let path = dir.join("job-unit.camcraft");
@@ -787,7 +787,7 @@ fn job_unit() {
     println!("log: {:?}", doc.log.last());
     println!(
         "margin.2: {:?}",
-        doc.job.stocks[0].expressions.get("margin.2")
+        doc.job.layouts[0].stocks[0].expressions.get("margin.2")
     );
     shoot(&mut h, "job_unit_inch");
 }
@@ -816,7 +816,7 @@ fn variables() {
     ] {
         job.variables.insert(name.into(), v);
     }
-    job.stocks[0]
+    job.layouts[0].stocks[0]
         .expressions
         .insert("margin.2".into(), "stock_height - 3mm".into());
     job.setups[0].operations[0]
@@ -841,7 +841,7 @@ fn variables() {
     shoot(&mut h, "variables_panel");
 
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Stock("block".into());
+        doc.selection = Selection::Stock("block".into(), "block".into());
     }
     h.run_steps(12);
     shoot(&mut h, "variables_stock");
@@ -889,7 +889,7 @@ fn variables() {
     h.run_steps(12);
     shoot(&mut h, "variables_operation_heights_small");
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Stock("block".into());
+        doc.selection = Selection::Stock("block".into(), "block".into());
     }
     h.run_steps(12);
     h.get_by_label("underneath").scroll_to_me();
@@ -916,7 +916,7 @@ fn formula_fields() {
         .insert("stock_height".into(), Variable::Number(19.0));
     job.variables
         .insert("width".into(), Variable::Number(120.0));
-    job.stocks[0]
+    job.layouts[0].stocks[0]
         .expressions
         .insert("margin.2".into(), "stock_height - 18".into());
     job.setups[0].operations[0]
@@ -1128,9 +1128,10 @@ fn setup_starts_from_nothing() {
 fn setup_panel() {
     use crate::document::Selection;
     use crate::picking::slots::Slot;
-    use camcraft_core::job::{FixedBox, ModelDef, StockDef, StockSpec};
+    use camcraft_core::job::{FixedBox, LayoutPart, ModelDef, StockDef, StockSpec};
 
-    // The example, with two more models and a second stock the setup does not use.
+    // The example, with two more parts the setup does not machine and a
+    // second stock.
     let dir = output_dir().join("setup-panel");
     std::fs::create_dir_all(&dir).unwrap();
     let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
@@ -1145,11 +1146,12 @@ fn setup_panel() {
             name: name.into(),
             path: repo(&format!("fixtures/step/{file}")).display().to_string(),
             units: None,
-            transform: Default::default(),
             expressions: Default::default(),
         });
+        job.layouts[0].parts.push(LayoutPart::of(name));
     }
-    job.stocks.push(StockDef {
+    job.setups[0].models = vec!["sled_base".into()];
+    job.layouts[0].stocks.push(StockDef {
         name: "offcut".into(),
         material: None,
         expressions: Default::default(),
@@ -1207,11 +1209,6 @@ fn setup_panel() {
     });
     h.run_steps(4);
     shoot(&mut h, "setup_pick_models");
-    h.state_mut().arm_for_snapshot(Slot::Stocks {
-        setup: "top".into(),
-    });
-    h.run_steps(4);
-    shoot(&mut h, "setup_pick_stocks");
     h.state_mut().escape_for_snapshot();
 
     // A machine of the job's own on its NC program's panel: no Motion card,
@@ -1288,7 +1285,7 @@ fn setup_panel() {
     let saved = h.state_mut().doc_for_snapshot().map(|doc| doc.job.clone());
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
         let steel = camcraft_core::job::Material::of(camcraft_core::job::MaterialKind::Steel);
-        doc.job.stocks[0].material = Some(steel);
+        doc.job.layouts[0].stocks[0].material = Some(steel);
         doc.job.machines.insert(
             "MR-1".into(),
             camcraft_session::builtin_machine("Langmuir MR-1").unwrap(),
@@ -1456,30 +1453,32 @@ fn setup_panel() {
     // A fixed box at a corner, wherever the models are; then one placed against the
     // setup's models, with the block it comes to.
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Stock("offcut".into());
+        doc.selection = Selection::Stock("block".into(), "offcut".into());
     }
     h.run_steps(3);
     shoot(&mut h, "stock_fixed_at_corner");
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Stock("block".into());
+        doc.selection = Selection::Stock("block".into(), "block".into());
     }
     h.run_steps(3);
     shoot(&mut h, "stock_around_models");
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Stock("offcut".into());
+        doc.selection = Selection::Stock("block".into(), "offcut".into());
     }
-    if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        if let Some(s) = doc.job.stocks.iter_mut().find(|s| s.name == "offcut") {
-            s.spec = StockSpec::FixedBox(FixedBox {
-                place: [
-                    camcraft_core::job::Place::Center {},
-                    camcraft_core::job::Place::Min { offset: 5.0 },
-                    camcraft_core::job::Place::Max { offset: 1.5 },
-                ],
-                ..FixedBox::centred([200.0, 120.0, 30.0])
-            });
-        }
-        doc.job.setups[0].stocks = vec!["offcut".into()];
+    if let Some(doc) = h.state_mut().doc_for_snapshot()
+        && let Some(s) = doc.job.layouts[0]
+            .stocks
+            .iter_mut()
+            .find(|s| s.name == "offcut")
+    {
+        s.spec = StockSpec::FixedBox(FixedBox {
+            place: [
+                camcraft_core::job::Place::Center {},
+                camcraft_core::job::Place::Min { offset: 5.0 },
+                camcraft_core::job::Place::Max { offset: 1.5 },
+            ],
+            ..FixedBox::centred([200.0, 120.0, 30.0])
+        });
     }
     h.run_steps(4);
     shoot(&mut h, "stock_fixed_placed");
@@ -1501,11 +1500,11 @@ fn stock_material() {
     h.state_mut()
         .open_job(&ctx, repo("examples/rail-jig.camcraft"));
     settle(&mut h);
-    let stock = h.state_mut().doc_for_snapshot().unwrap().job.stocks[0]
+    let stock = h.state_mut().doc_for_snapshot().unwrap().job.layouts[0].stocks[0]
         .name
         .clone();
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Stock(stock.clone());
+        doc.selection = Selection::Stock("block".into(), stock.clone());
     }
     h.run_steps(3);
     shoot(&mut h, "stock_material_not_said");
@@ -1518,13 +1517,13 @@ fn stock_material() {
     shoot(&mut h, "stock_material_kinds");
     h.get_by_label("hardwood").click();
     h.run_steps(3);
-    let picked = h.state_mut().doc_for_snapshot().unwrap().job.stocks[0].material;
+    let picked = h.state_mut().doc_for_snapshot().unwrap().job.layouts[0].stocks[0].material;
     assert_eq!(picked, Some(Material::of(MaterialKind::Hardwood)));
     shoot(&mut h, "stock_material_picked");
 
     let set = |h: &mut Harness<'_, App>, m: Material| {
         if let Some(doc) = h.state_mut().doc_for_snapshot() {
-            doc.job.stocks[0].material = Some(m);
+            doc.job.layouts[0].stocks[0].material = Some(m);
         }
         h.run_steps(4);
     };
@@ -1573,7 +1572,7 @@ fn stock_material() {
     shoot(&mut h, "stock_material_steel_grades");
     h.get_by_label("alloy, pre-hardened").click();
     h.run_steps(3);
-    let picked = h.state_mut().doc_for_snapshot().unwrap().job.stocks[0].material;
+    let picked = h.state_mut().doc_for_snapshot().unwrap().job.layouts[0].stocks[0].material;
     assert_eq!(
         picked.and_then(|m| m.grade),
         Some(camcraft_core::job::Grade::AlloyPreHardened)
@@ -1726,7 +1725,7 @@ stocks = ["sheet"]
     settle(&mut h);
     let id = {
         let doc = h.state_mut().doc_for_snapshot().unwrap();
-        doc.selection = Selection::Stock("sheet".into());
+        doc.selection = Selection::Stock("sheet".into(), "sheet".into());
         doc.active = Some("top".into());
         doc.id
     };
@@ -1738,7 +1737,7 @@ stocks = ["sheet"]
     {
         use camcraft_geom::contour::Region;
         let doc = h.state_mut().doc_for_snapshot().unwrap();
-        let SheetNow::Laid(_, sheet) = doc.sheet_now("sheet") else {
+        let SheetNow::Laid(_, sheet) = doc.sheet_now("sheet", "sheet") else {
             panic!("the sheet was not laid");
         };
         let Laid::Done { parts, .. } = &sheet.laid else {
@@ -1765,7 +1764,7 @@ stocks = ["sheet"]
     // and in the view.
     ctx.data_mut(|d| {
         d.insert_temp(
-            crate::properties::chosen_id(id, "sheet"),
+            crate::properties::chosen_id(id, "sheet", "sheet"),
             "brick".to_string(),
         );
     });
@@ -1775,7 +1774,8 @@ stocks = ["sheet"]
     // Spaced further apart: drawn faint as it was last laid while it is
     // arranged again, if the picture is taken before it is.
     if let Some(doc) = h.state_mut().doc_for_snapshot()
-        && let Some(StockSpec::Arranged(a)) = doc.job.stocks.first_mut().map(|s| &mut s.spec)
+        && let Some(StockSpec::Arranged(a)) =
+            doc.job.layouts[0].stocks.first_mut().map(|s| &mut s.spec)
     {
         a.spacing = 8.0;
     }
@@ -1784,14 +1784,15 @@ stocks = ["sheet"]
 }
 
 /// The file dialog, open on the job filter: drawn inside the app, themed with it.
-/// A model's panel with its transform, and three copies of a part moved, turned
-/// and scaled through the app, one unevenly: each placed again from the one
-/// loaded, the stock around all three, generated clean and played back.
+/// A part's panel with its transform, and three parts of one file moved,
+/// turned and scaled through the app, one unevenly: each placed from the
+/// model loaded, the stock around all three, generated clean and played
+/// back.
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn model_transform() {
     use crate::document::Selection;
-    use camcraft_core::job::{ModelDef, Transform};
+    use camcraft_core::job::{LayoutPart, ModelDef, Transform};
 
     let dir = output_dir().join("model-transform");
     std::fs::create_dir_all(&dir).unwrap();
@@ -1812,7 +1813,8 @@ fn model_transform() {
             ..hinge.clone()
         })
         .collect();
-    job.setups[0].models = names.iter().map(|n| (*n).to_string()).collect();
+    job.layouts[0].parts = names.iter().map(|n| LayoutPart::of(*n)).collect();
+    job.setups[0].models.clear();
     let path = dir.join("model-transform.camcraft");
     camcraft_session::write_job(&path, &job).unwrap();
 
@@ -1822,7 +1824,7 @@ fn model_transform() {
     h.state_mut().open_job(&ctx, path);
     settle(&mut h);
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Model("b".into());
+        doc.selection = Selection::Part("block".into(), "b".into());
     }
     h.run_steps(4);
     shoot(&mut h, "models_at_file");
@@ -1833,7 +1835,7 @@ fn model_transform() {
         ([0.0, 60.0, 0.0], [0.0, 0.0, -90.0], [1.2, 1.0, 0.6]),
     ];
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        for (m, (position, rotation, scale)) in doc.job.models.iter_mut().zip(places) {
+        for (m, (position, rotation, scale)) in doc.job.layouts[0].parts.iter_mut().zip(places) {
             m.transform = Transform {
                 position,
                 rotation,
@@ -1845,7 +1847,7 @@ fn model_transform() {
     let doc = h.state_mut().doc_for_snapshot().unwrap();
     assert!(doc.wanted_loads().is_empty(), "placed where the job says");
     for n in names {
-        println!("{n}: {:?}", doc.models[n].model().unwrap().bounds);
+        println!("{n}: {:?}", doc.part_model("block", n).unwrap().bounds);
     }
     // All three in sight: the box round them.
     h.state_mut()
@@ -1883,12 +1885,12 @@ fn model_transform() {
     let doc = h.state_mut().doc_for_snapshot().unwrap();
     assert!(doc.wanted_loads().is_empty(), "the copy is placed");
     let (b, c) = (
-        doc.models["b"].model().unwrap().bounds,
-        doc.models[&copy].model().unwrap().bounds,
+        doc.part_model("block", "b").unwrap().bounds,
+        doc.part_model("block", &copy).unwrap().bounds,
     );
     let gap = c.min.x - b.max.x;
     assert!((10.0..11.0).contains(&gap), "{b:?} {c:?}");
-    assert!(doc.setup("top").unwrap().models.contains(&copy));
+    assert!(doc.machines("top", &copy));
     h.state_mut()
         .focus_for_snapshot(glam::DVec3::new(60.0, 28.0, 5.0), 100.0);
     h.run_steps(4);
@@ -4782,11 +4784,6 @@ fn fixtures() {
         name: "rail_guide".into(),
         path: repo("fixtures/step/rail_guide.step").display().to_string(),
         units: None,
-        transform: Transform {
-            // Along the stock's back, a stop to push it against.
-            position: [0.0, 45.0, 0.0],
-            ..Transform::default()
-        },
         expressions: Default::default(),
     });
     let over = |offset: f64| Height {
@@ -4819,6 +4816,11 @@ fn fixtures() {
             name: "stop".into(),
             shape: FixtureShape::Model {
                 model: "rail_guide".into(),
+                // Along the stock's back, a stop to push it against.
+                transform: Transform {
+                    position: [0.0, 45.0, 0.0],
+                    ..Transform::default()
+                },
             },
             clearance: 5.0,
         },
@@ -5224,18 +5226,18 @@ fn step_parts() {
         .collect();
     println!("added {added:?}");
     assert_eq!(added.len(), 5);
-    assert_eq!(doc.job.setups[0].models.len(), 5);
+    assert_eq!(doc.job.layouts[0].parts.len(), 5);
     assert!(doc.wanted_loads().is_empty(), "every part loaded");
     shoot(&mut h, "parts_added");
 
     assert!(h.state_mut().face_up_for_snapshot("Body2", false));
     settle(&mut h);
     let doc = h.state_mut().doc_for_snapshot().unwrap();
-    let t = doc.job.model("Body2").unwrap().transform;
+    let t = doc.job.layouts[0].part("Body2").unwrap().transform;
     println!("Body2 turned: {t:?}");
     println!(
         "Body2 now {:?}",
-        doc.models["Body2"].model().unwrap().bounds
+        doc.part_model("Layout 1", "Body2").unwrap().bounds
     );
     h.run_steps(4);
     shoot(&mut h, "part_face_up");

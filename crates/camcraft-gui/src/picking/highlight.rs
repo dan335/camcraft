@@ -2,13 +2,11 @@
 //! be picked into the setup: faces, edges, points and boxes, in the setup's frame.
 
 use camcraft_core::job::Snap;
-use camcraft_geom::mesh::Aabb;
 use camcraft_geom::topology::Body;
 use glam::{DVec3, Vec3};
 
 use crate::picking::ray::{PickModel, PickScene, Target};
 use crate::picking::slots::Slot;
-use crate::view::scene::box_edges;
 use crate::view::viewport::{Highlight, Outline, OutlineKind};
 
 /// What is under the pointer, drawn over the part: on every copy of its model,
@@ -68,17 +66,12 @@ pub fn hovered(scene: &PickScene, target: &Target) -> Highlight {
                 h.faces = every_copy(scene, pm).collect();
             }
         }
-        Target::Stock { stock } => {
-            if let Some(s) = scene.stocks.iter().find(|s| &s.name == stock) {
-                h.lines = box_lines(&s.bounds, OutlineKind::Hover);
-            }
-        }
     }
     h
 }
 
-/// What could be picked into the setup for `slot` but is not in it: the job's
-/// other models, or its other stocks, drawn faintly where the setup would put
+/// What could be picked into the setup for `slot` but is not in it: its
+/// layout's parts it does not machine, drawn faintly where the layout puts
 /// them.
 pub fn ghosts(scene: &PickScene, slot: &Slot) -> Highlight {
     let mut h = Highlight::default();
@@ -88,11 +81,7 @@ pub fn ghosts(scene: &PickScene, slot: &Slot) -> Highlight {
                 h.faces.extend(every_copy(scene, m));
             }
         }
-        Slot::Stocks { .. } => {
-            for s in scene.stocks.iter().filter(|s| !s.in_setup) {
-                h.lines.extend(box_lines(&s.bounds, OutlineKind::Ghost));
-            }
-        }
+
         Slot::WorkZero { .. }
         | Slot::PlaceFixture { .. }
         | Slot::Faces { .. }
@@ -113,14 +102,6 @@ fn every_copy<'a>(scene: &'a PickScene, pm: &'a PickModel) -> impl Iterator<Item
             .filter_map(|t| mesh.triangle(t))
             .map(move |t| t.map(|p| scene.frame.to_setup_as(&c.stand, p).as_vec3()))
     })
-}
-
-/// A box's twelve edges.
-fn box_lines(b: &Aabb, kind: OutlineKind) -> Vec<Outline> {
-    box_edges(b)
-        .into_iter()
-        .map(|(a, b)| Outline { a, b, kind })
-        .collect()
 }
 
 /// The triangles of face `face` of `body`, in the setup's frame.

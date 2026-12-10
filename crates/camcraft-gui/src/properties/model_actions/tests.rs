@@ -1,5 +1,6 @@
-//! A model's actions, drawn headless in its panel: Face up… waits for a click
-//! and a second click on it stops the waiting, by pointer or by keyboard.
+//! A part's and a model's actions, drawn headless in their panels: Face up…
+//! waits for a click and a second click on it stops the waiting, by pointer
+//! or by keyboard; a whole file splits into its parts.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -29,16 +30,16 @@ fn no_machines() -> Libraries<'static> {
 /// The job, and the slot armed as the app would have it.
 type Panel = Harness<'static, (Document, Option<Slot>)>;
 
-/// The plate's panel, picking as the app would arm and disarm it: what it
-/// asked for, and the harness.
+/// The plate's part's panel, picking as the app would arm and disarm it:
+/// what it asked for, and the harness.
 fn panel() -> (Panel, Rc<RefCell<Vec<PropAction>>>) {
     let (doc, _) = crate::document::with_plate();
-    panel_of(doc, "p")
+    panel_of(doc, Selection::Part("Layout 1".into(), "p".into()))
 }
 
-/// As [`panel`], of model `name` of `doc`.
-fn panel_of(mut doc: Document, name: &str) -> (Panel, Rc<RefCell<Vec<PropAction>>>) {
-    doc.selection = Selection::Model(name.into());
+/// As [`panel`], of what `selection` names in `doc`.
+fn panel_of(mut doc: Document, selection: Selection) -> (Panel, Rc<RefCell<Vec<PropAction>>>) {
+    doc.selection = selection;
     let asked: Rc<RefCell<Vec<PropAction>>> = Rc::default();
     let (said, mut fonts) = (asked.clone(), false);
     let h = Harness::builder()
@@ -77,6 +78,7 @@ fn face_up_waits_for_a_click_and_a_second_click_stops_it() {
     h.run();
     h.run();
     let up = Slot::FaceUp {
+        layout: "Layout 1".into(),
         model: "p".into(),
         down: false,
     };
@@ -91,14 +93,23 @@ fn face_up_waits_for_a_click_and_a_second_click_stops_it() {
     assert_eq!(
         h.state().1,
         Some(Slot::FaceUp {
+            layout: "Layout 1".into(),
             model: "p".into(),
             down: true,
         })
     );
     assert_eq!(asked.borrow().first(), Some(&PropAction::Arm(up)));
+    let (doc, _) = crate::document::with_plate();
+    let (mut h, _) = panel_of(doc, Selection::Model("p".into()));
+    h.run();
+    h.run();
     assert!(
         h.query_by_label_contains("Split into").is_none(),
         "an STL has no parts"
+    );
+    assert!(
+        h.query_by_label("Face up…").is_none(),
+        "a part's, not a model's"
     );
 }
 
@@ -117,11 +128,13 @@ fn face_up_is_started_and_stopped_from_the_keyboard() {
     }
 }
 
-/// Tab goes from Face up… to Face down… to Split into its parts, each ringed
-/// where the keyboard is; Space presses them as Enter does.
+/// Tab goes from Face up… to Face down…, each ringed where the keyboard is;
+/// Space presses them as Enter does, and Split into its parts on the model's
+/// panel too.
 #[test]
 fn tab_reaches_each_action_and_space_presses_it() {
-    let (mut h, _) = panel_of(crate::document::with_pins("pins", None), "pins");
+    let doc = crate::document::with_pins("pins", None);
+    let (mut h, _) = panel_of(doc, Selection::Part("Layout 1".into(), "pins".into()));
     h.run();
     h.run();
     let focused = |h: &Panel| {
@@ -131,22 +144,23 @@ fn tab_reaches_each_action_and_space_presses_it() {
     };
     h.get_by_label("Face up…").focus();
     h.run();
-    for next in ["Face down…", "Split into its 5 parts"] {
-        h.key_press(egui::Key::Tab);
-        h.run();
-        assert_eq!(focused(&h), [next]);
-    }
-    h.get_by_label("Face down…").focus();
+    h.key_press(egui::Key::Tab);
     h.run();
+    assert_eq!(focused(&h), ["Face down…"]);
     h.key_press(egui::Key::Space);
     h.run();
     assert_eq!(
         h.state().1,
         Some(Slot::FaceUp {
+            layout: "Layout 1".into(),
             model: "pins".into(),
             down: true,
         })
     );
+    let doc = crate::document::with_pins("pins", None);
+    let (mut h, _) = panel_of(doc, Selection::Model("pins".into()));
+    h.run();
+    h.run();
     h.get_by_label("Split into its 5 parts").focus();
     h.run();
     h.key_press(egui::Key::Space);

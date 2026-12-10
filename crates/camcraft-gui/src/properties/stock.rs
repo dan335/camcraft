@@ -2,11 +2,15 @@
 //! the block around the part, its size and corners in figures, then its fields.
 //! For a fixed box, those are one row per axis with the size, the place and the
 //! offset side by side. For a box around models, they are one row per margin.
-//! An arranged sheet has a panel of its own, in `sheet`.
+//! An arranged sheet has a panel of its own, in `sheet`. A stock is its
+//! layout's ([decision 0091]): the models it is around or placed against are
+//! that layout's parts, and a sheet lays the parts that name it.
+//!
+//! [decision 0091]: ../../../../docs/decisions/0091-layouts.md
 
 use camcraft_core::job::limits::stock as limits;
 use camcraft_core::job::quantity::Quantity;
-use camcraft_core::job::{Arranged, FixedBox, Place, SheetPart, StockSpec};
+use camcraft_core::job::{Arranged, ExpressionOf, FixedBox, Layout, Place, StockSpec};
 use camcraft_geom::mesh::Aabb;
 use eframe::egui;
 use glam::DVec3;
@@ -30,80 +34,121 @@ const PICTURE: f32 = 180.0;
 /// How wide a place chooser is, so the rows' offsets line up.
 const PLACE_WIDTH: f32 = 116.0;
 
-/// Stock `name`'s panel. The model whose every copy it lights, for the view
-/// to light too: a sheet's part under the pointer, or chosen.
+/// Stock `name` of layout `layout`'s panel. The model whose every copy it
+/// lights, for the view to light too: a sheet's part under the pointer, or
+/// chosen.
 pub(super) fn stock(
     ui: &mut egui::Ui,
     doc: &mut Document,
     m: Measure,
-    name: &str,
+    (layout, name): (&str, &str),
 ) -> Option<String> {
-    let Some(i) = doc.job.stocks.iter().position(|x| x.name == name) else {
-        doc.selection = Selection::Stocks;
+    let Some(i) = doc
+        .job
+        .layout(layout)
+        .and_then(|l| l.stocks.iter().position(|x| x.name == name))
+    else {
+        doc.selection = match doc.job.layout(layout) {
+            Some(_) => Selection::Layout(layout.to_string()),
+            None => Selection::Layouts,
+        };
         return None;
     };
-    let id = ui.id().with(("stock", name));
-    if header(ui, "Stock", id, name, (doc, Selection::Stock(name.into()))) {
+    let id = ui.id().with(("stock", layout, name));
+    let what = Selection::Stock(layout.to_string(), name.to_string());
+    if header(ui, "Stock", id, name, (doc, what)) {
         return None;
     }
-    let model_names: Vec<String> = doc.job.models.iter().map(|x| x.name.clone()).collect();
+    let l = doc.job.layout(layout)?;
+    let part_names: Vec<String> = l.models().map(str::to_string).collect();
     // A sheet as it is laid out before this frame's edits: drawn, then edited.
-    let shown = doc.job.stocks.get(i).and_then(|s| match &s.spec {
-        StockSpec::Arranged(a) => sheet::Shown::of(doc, name, a),
+    let shown = l.stocks.get(i).and_then(|s| match &s.spec {
+        StockSpec::Arranged(a) => sheet::Shown::of(doc, l, name, a),
         StockSpec::AroundModels { .. } | StockSpec::FixedBox(_) => None,
     });
     // Each part's own size, for a sheet's rows: a sheet is sized against them.
     let sizes = if shown.is_some() {
-        model_sizes(doc)
+        model_sizes(doc, layout)
     } else {
         Vec::new()
     };
-    let elsewhere = on_other_sheets(&doc.job, name);
-    let fit = all_model_bounds(doc);
-    let seatable = seatable(doc, name);
-    // The models put on the sheet by this frame's edits, whose positions it
-    // takes over.
-    let before: Vec<String> = doc
-        .job
+    let elsewhere = on_other_sheets(l, name);
+    let fit = all_model_bounds(doc, layout);
+    let seatable = seatable(l, name);
+    // Each of its parts' formulas, for a sheet's rows.
+    let part_formulas: Vec<(String, crate::ui::formulas::Formulas)> = l
+        .sheet_parts(name)
+        .map(|p| {
+            let of = ExpressionOf::Part {
+                layout: layout.to_string(),
+                model: p.model.clone(),
+            };
+            (
+                p.model.clone(),
+                crate::ui::formulas::of(doc, &of, p, None, m),
+            )
+        })
+        .collect();
+    let was_sheet = l
         .stocks
         .get(i)
-        .map(|s| owned(&s.spec))
-        .unwrap_or_default();
-    let spec = doc.job.stocks.get_mut(i).map(|s| &mut s.spec)?;
+        .is_some_and(|s| matches!(s.spec, StockSpec::Arranged(_)));
+    let spec = doc
+        .job
+        .layout_mut(layout)?
+        .stocks
+        .get_mut(i)
+        .map(|s| &mut s.spec)?;
     let mut shape = Form::of(&*spec, &StockSpec::default());
     form(ui, "stock", |ui| {
         shape.row(ui, &topics::SHAPE, "kind", |ui| {
-            kind_choice(ui, spec, fit, &seatable);
+            kind_choice(ui, spec, fit);
         });
     });
     shape.apply(spec);
+    let is_sheet = matches!(spec, StockSpec::Arranged(_));
+    // Made a sheet, it lays the parts no other sheet does; made a box, it
+    // lays none, each then standing where its transform puts it.
+    if is_sheet != was_sheet
+        && let Some(l) = doc.job.layout_mut(layout)
+    {
+        for p in &mut l.parts {
+            if is_sheet && seatable.contains(&p.model) {
+                crate::document::put_on_sheet(p, name);
+            } else if !is_sheet && p.sheet.as_deref() == Some(name) {
+                p.sheet = None;
+            }
+        }
+    }
     ui.add_space(theme::SPACE_4);
 
     // The block as it stands before this frame's edits: drawn, then edited. A
     // sheet draws itself.
-    if !matches!(spec, StockSpec::Arranged(_)) {
+    if !is_sheet {
         let placed = doc
             .job
-            .stocks
-            .get(i)
-            .map(|s| placements(doc, name, &s.spec))
-            .unwrap_or_default();
-        if let Some(first) = placed.first() {
-            paint_stock(ui, first, m);
+            .layout(layout)
+            .and_then(|l| placement(doc, l, l.stocks.get(i)?));
+        if let Some(p) = &placed {
+            paint_stock(ui, p, m);
             ui.add_space(theme::SPACE_3);
         }
-        corners(ui, &placed, m);
+        corners(ui, placed.as_ref(), m);
         ui.add_space(theme::SPACE_4);
     }
 
     let doc_id = doc.id;
-    let of = camcraft_core::job::ExpressionOf::Stock(name.to_string());
+    let of = ExpressionOf::Stock {
+        layout: layout.to_string(),
+        stock: name.to_string(),
+    };
     let formulas = doc
         .job
-        .stocks
-        .get(i)
+        .layout(layout)
+        .and_then(|l| l.stocks.get(i))
         .map(|s| crate::ui::formulas::of(doc, &of, s, None, m))?;
-    let stock = doc.job.stocks.get_mut(i)?;
+    let Layout { parts, stocks, .. } = doc.job.layout_mut(layout)?;
+    let stock = stocks.get_mut(i)?;
     let (spec, kept) = (&mut stock.spec, &mut stock.expressions);
     let def = default_of(spec, fit);
     let mut d = Form::of(&*spec, &def).formulas_kept(formulas, kept, "");
@@ -112,14 +157,16 @@ pub(super) fn stock(
         StockSpec::Arranged(a) => {
             let cx = sheet::Context {
                 doc: doc_id,
+                layout,
                 stock: name,
                 id: id.with("parts"),
-                models: &model_names,
+                models: &part_names,
                 elsewhere: elsewhere.as_ref(),
                 shown,
                 sizes: &sizes,
+                formulas: &part_formulas,
             };
-            lit = sheet::panel(ui, &mut d, m, a, &cx);
+            lit = sheet::panel(ui, &mut d, m, (a, parts), &cx);
         }
         StockSpec::AroundModels {
             models,
@@ -128,7 +175,7 @@ pub(super) fn stock(
         } => {
             margins(ui, &mut d, m, margin, below);
             ui.add_space(theme::SPACE_4);
-            models_list(ui, (id.with("around"), "Around"), &model_names, models);
+            models_list(ui, (id.with("around"), "Around"), &part_names, models);
         }
         StockSpec::FixedBox(b) => {
             axes(ui, &mut d, m, b);
@@ -151,22 +198,16 @@ pub(super) fn stock(
             models_list(
                 ui,
                 (id.with("against"), "Placed against"),
-                &model_names,
+                &part_names,
                 &mut b.models,
             );
         }
     }
     d.apply_kept(spec, kept);
-    let added: Vec<String> = owned(spec)
-        .into_iter()
-        .filter(|m| !before.contains(m))
-        .collect();
-    // Its sheet places a model put on it, with the same edit.
-    doc.placed_by_sheets(&added);
     ui.add_space(theme::SPACE_5);
     let mut made_metal = false;
     let unit = doc.job.unit;
-    if let Some(stock) = doc.job.stocks.get_mut(i) {
+    if let Some(stock) = doc.job.layout_mut(layout).and_then(|l| l.stocks.get_mut(i)) {
         let was_metal = stock.material.is_some_and(|m| m.kind.is_metal());
         material::card(ui, &mut stock.material, unit);
         made_metal = !was_metal && stock.material.is_some_and(|m| m.kind.is_metal());
@@ -186,8 +227,8 @@ pub(super) fn stock(
     used_by(
         ui,
         doc,
-        |s| s.stocks.iter().any(|x| x == name),
-        "No setup uses it.",
+        |s| s.holds(layout),
+        "No setup holds its layout.",
         "Used by",
     );
     lit
@@ -197,21 +238,13 @@ pub(super) fn stock(
 /// 2440 by 1220, 18 thick.
 const NEW_SHEET: [f64; 3] = [2440.0, 1220.0, 18.0];
 
-/// What a sheet made of stock `name` starts with: the models of the setups
-/// using it that no other sheet holds.
-fn seatable(doc: &Document, name: &str) -> Vec<String> {
-    doc.job
-        .models
+/// What a sheet made of stock `name` of layout `l` starts with: its parts
+/// that no other sheet lays.
+fn seatable(l: &Layout, name: &str) -> Vec<String> {
+    l.parts
         .iter()
-        .map(|m| m.name.clone())
-        .filter(|m| {
-            let used = doc
-                .job
-                .setups
-                .iter()
-                .any(|s| s.stocks.iter().any(|x| x == name) && s.models.contains(m));
-            used && doc.job.sheet_of(m).is_none_or(|(s, _)| s.name == name)
-        })
+        .filter(|p| p.sheet.as_deref().is_none_or(|s| s == name))
+        .map(|p| p.model.clone())
         .collect()
 }
 
@@ -232,12 +265,8 @@ fn default_of(spec: &StockSpec, fit: Option<Aabb>) -> StockSpec {
             models: b.models.clone(),
             ..FixedBox::centred(box_size(fit))
         }),
-        // Its size and which parts it holds are its own, which nothing
-        // defaults; each part is one copy, turned as the sheet allows.
-        StockSpec::Arranged(a) => StockSpec::Arranged(Arranged {
-            parts: a.parts.iter().map(|p| SheetPart::of(&p.model)).collect(),
-            ..Arranged::new(a.size)
-        }),
+        // Its size is its own, which nothing defaults.
+        StockSpec::Arranged(a) => StockSpec::Arranged(Arranged::new(a.size)),
     }
 }
 
@@ -262,7 +291,7 @@ fn models_list(
             title,
             topic: None,
             all,
-            empty: "The models of the setup using it.",
+            empty: "Every part of its layout.",
             pick: None,
             more: None,
             withheld: None,
@@ -273,18 +302,10 @@ fn models_list(
     );
 }
 
-/// The models `spec` arranges, if it is a sheet.
-fn owned(spec: &StockSpec) -> Vec<String> {
-    match spec {
-        StockSpec::Arranged(a) => a.parts.iter().map(|p| p.model.clone()).collect(),
-        StockSpec::AroundModels { .. } | StockSpec::FixedBox(_) => Vec::new(),
-    }
-}
-
 /// The choice of a stock's kind. A new choice starts as a new one of its kind
-/// starts: a fixed box sized to the models `fit`, a sheet holding
-/// `seatable`, the models of the setups using it that no other sheet holds.
-fn kind_choice(ui: &mut egui::Ui, spec: &mut StockSpec, fit: Option<Aabb>, seatable: &[String]) {
+/// starts: a fixed box sized to the models `fit`, a sheet laying the parts of
+/// its layout no other sheet lays.
+fn kind_choice(ui: &mut egui::Ui, spec: &mut StockSpec, fit: Option<Aabb>) {
     let text = |s: &StockSpec| match s {
         StockSpec::AroundModels { .. } => "around models",
         StockSpec::FixedBox(_) => "fixed box",
@@ -302,10 +323,7 @@ fn kind_choice(ui: &mut egui::Ui, spec: &mut StockSpec, fit: Option<Aabb>, seata
                 "A box of a size you give, placed against the models",
             ),
             (
-                StockSpec::Arranged(Arranged {
-                    parts: seatable.iter().map(|m| SheetPart::of(m)).collect(),
-                    ..Arranged::new(NEW_SHEET)
-                }),
+                StockSpec::Arranged(Arranged::new(NEW_SHEET)),
                 "A sheet that lays its parts out on itself",
             ),
         ];
@@ -474,74 +492,39 @@ fn margins(
         });
 }
 
-/// Where a stock is for one setup using it: the block and the models it is
-/// around or placed against, in model coordinates.
+/// Where a stock is: the block and the models it is around or placed
+/// against, in model coordinates.
 struct Placement {
-    /// The setup, or empty when no setup uses it.
-    setup: String,
     stock: Aabb,
     /// The models, when the block depends on them.
     part: Option<Aabb>,
 }
 
-/// Stock `name`, a box shaped `spec`, for each setup using it. Setups that
-/// give the same block share one; a stock no setup uses is placed only when
-/// it names its own models. One around a model not loaded is left out.
-fn placements(doc: &Document, name: &str, spec: &StockSpec) -> Vec<Placement> {
-    let bodies = doc.bodies();
-    // Around every copy of the models, as the block is.
-    let bounds = |models: &[String]| camcraft_core::setup::bounds_of(models, &bodies).ok();
-    let own: Vec<String> = spec.models().into_iter().map(String::from).collect();
-    let place = |setup: &str, models: &[String]| {
-        let stock = camcraft_core::setup::stock_block(spec, models, &bodies).ok()?;
-        let part = Some(bounds(if own.is_empty() { models } else { &own })?);
-        Some(Placement {
-            setup: setup.to_string(),
-            stock,
-            part,
-        })
-    };
-    let mut out: Vec<Placement> = Vec::new();
-    for s in doc
-        .job
-        .setups
-        .iter()
-        .filter(|s| s.stocks.iter().any(|x| x == name))
-    {
-        if let Some(p) = place(&s.name, &s.models)
-            && !out.iter().any(|o| o.stock == p.stock)
-        {
-            out.push(p);
-        }
-    }
-    if out.is_empty() && !own.is_empty() {
-        out.extend(place("", &own));
-    }
-    // A box at a corner is where it is whatever the models: any loaded one
-    // places it.
-    if out.is_empty()
-        && let StockSpec::FixedBox(b) = spec
-        && !b.placed()
-        && let Some(any) = bodies.names().next()
-        && let Ok(stock) = camcraft_core::setup::stock_block(spec, &[any.to_string()], &bodies)
-    {
-        out.push(Placement {
-            setup: String::new(),
-            stock,
-            part: None,
-        });
-    }
-    out
+/// Stock `stock` of layout `l`, a box, where its layout's parts loaded put
+/// it; `None` while one it is around is not loaded.
+fn placement(
+    doc: &Document,
+    l: &Layout,
+    stock: &camcraft_core::job::StockDef,
+) -> Option<Placement> {
+    let bodies = doc.bodies_of(&l.name);
+    let block = camcraft_core::setup::stock_block(l, stock, &bodies).ok()?;
+    let around: Vec<String> = l
+        .block_models(stock)
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+    let part = camcraft_core::setup::bounds_of(&around, &bodies).ok();
+    Some(Placement { stock: block, part })
 }
 
 /// The block's size, the size of the models it is around or placed against,
-/// and its corners in model coordinates, for each distinct placement, named
-/// by setup when there is more than one.
-fn corners(ui: &mut egui::Ui, placed: &[Placement], m: Measure) {
-    if placed.is_empty() {
-        hint(ui, "Its size shows once a setup uses it.");
+/// and its corners in model coordinates.
+fn corners(ui: &mut egui::Ui, placed: Option<&Placement>, m: Measure) {
+    let Some(p) = placed else {
+        hint(ui, "Its size shows once its layout's parts are loaded.");
         return;
-    }
+    };
     let point = |p: DVec3| {
         format!(
             "{}, {}, {}",
@@ -552,28 +535,21 @@ fn corners(ui: &mut egui::Ui, placed: &[Placement], m: Measure) {
     };
     let value = |text: String| widgets::mono(text, theme::TEXT_SM);
     form(ui, "stock-corners", |ui| {
-        for p in placed {
-            if placed.len() > 1 {
-                widgets::key_label(ui, "In");
-                ui.label(&p.setup);
-                ui.end_row();
-            }
-            widgets::key_label(ui, "Stock");
-            ui.label(value(size_text(m, p.stock.extent(), 2)));
-            ui.end_row();
-            if let Some(part) = &p.part {
-                widgets::key_label(ui, "Models");
-                ui.label(value(size_text(m, part.extent(), 2)))
-                    .on_hover_text("The box round the models it is sized or placed against");
-                ui.end_row();
-            }
-            widgets::key_label(ui, "From");
-            ui.label(value(point(p.stock.min)));
-            ui.end_row();
-            widgets::key_label(ui, "To");
-            ui.label(value(point(p.stock.max)));
+        widgets::key_label(ui, "Stock");
+        ui.label(value(size_text(m, p.stock.extent(), 2)));
+        ui.end_row();
+        if let Some(part) = &p.part {
+            widgets::key_label(ui, "Models");
+            ui.label(value(size_text(m, part.extent(), 2)))
+                .on_hover_text("The box round the models it is sized or placed against");
             ui.end_row();
         }
+        widgets::key_label(ui, "From");
+        ui.label(value(point(p.stock.min)));
+        ui.end_row();
+        widgets::key_label(ui, "To");
+        ui.label(value(point(p.stock.max)));
+        ui.end_row();
     });
 }
 

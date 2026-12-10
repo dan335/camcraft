@@ -3,12 +3,36 @@ use crate::picking::describe::{describe_box_point, describe_circle};
 use crate::ui::measure::Measure;
 use crate::view::camera::Camera;
 use camcraft_core::arrange::WHERE_IT_IS;
-use camcraft_core::job::{Job, ModelDef, Setup, StockDef, StockSpec};
+use camcraft_core::job::{
+    Job, Layout, LayoutPart, LayoutPlace, ModelDef, Setup, StockDef, StockSpec,
+};
 use camcraft_core::setup::{Bodies, prepare};
 use camcraft_geom::synthetic;
 use camcraft_geom::topology::FaceKind;
 use eframe::egui::{Rect, pos2, vec2};
 use glam::{Vec3, dvec3};
+
+/// `j`'s models the parts of one layout, round which one stock stands, held
+/// by setup "top", which machines `machined` of them.
+fn held_by_top(j: &mut Job, machined: &[&str]) {
+    let mut l = Layout::new("bed");
+    l.parts = j
+        .models
+        .iter()
+        .map(|m| LayoutPart::of(m.name.clone()))
+        .collect();
+    l.stocks.push(StockDef {
+        expressions: Default::default(),
+        name: "s".into(),
+        material: None,
+        spec: StockSpec::default(),
+    });
+    j.layouts.push(l);
+    let mut s = Setup::new("top");
+    s.places = vec![LayoutPlace::of("bed")];
+    s.models = machined.iter().map(|m| m.to_string()).collect();
+    j.setups.push(s);
+}
 
 /// The plate with a hole, 40 square and 5 thick, laid out with the stock 2 mm
 /// round it and the work zero at the model's own.
@@ -42,24 +66,13 @@ fn laid_out() -> (PickScene, Arc<Model>, Prepared) {
         name: "p".into(),
         path: "p.stl".into(),
         units: None,
-        transform: Default::default(),
     });
-    j.stocks.push(StockDef {
-        expressions: Default::default(),
-        name: "s".into(),
-        material: None,
-        spec: StockSpec::default(),
-    });
-    let mut s = Setup::new("top");
-    s.models = vec!["p".into()];
-    s.stocks = vec!["s".into()];
-    j.setups.push(s);
+    held_by_top(&mut j, &["p"]);
     let bodies: Bodies<'_> = [("p", &model.body)].into_iter().collect();
     let prepared = prepare(&j, 0, &bodies).unwrap();
     let scene = PickScene::new(
         &prepared,
         [("p".to_string(), model.clone(), bvh, WHERE_IT_IS.to_vec())],
-        Vec::new(),
         Vec::new(),
     );
     (scene, model, prepared)
@@ -229,38 +242,19 @@ fn others_are_picked_only_whole() {
             name: n.into(),
             path: format!("{n}.stl"),
             units: None,
-            transform: Default::default(),
         });
     }
-    j.stocks.push(StockDef {
-        expressions: Default::default(),
-        name: "s".into(),
-        material: None,
-        spec: StockSpec::default(),
-    });
-    let mut s = Setup::new("top");
-    s.models = vec!["p".into()];
-    s.stocks = vec!["s".into()];
-    j.setups.push(s);
-    let bodies: Bodies<'_> = [("p", &p.body)].into_iter().collect();
+    held_by_top(&mut j, &["p"]);
+    let bodies: Bodies<'_> = [("p", &p.body), ("q", &q.body)].into_iter().collect();
     let prepared = prepare(&j, 0, &bodies).unwrap();
-    // "q" lies exactly on "p", but only "p" is the setup's, so only its faces
-    // are picked. The job's other stock is off to one side.
-    let far = Aabb {
-        min: dvec3(100.0, 100.0, 0.0),
-        max: dvec3(110.0, 110.0, 5.0),
-    };
+    // "q" lies exactly on "p", but only "p" is what the setup machines, so
+    // only its faces are picked.
     let scene = PickScene::new(
         &prepared,
         [
             ("q".to_string(), q, bvh.clone(), WHERE_IT_IS.to_vec()),
             ("p".to_string(), p, bvh, WHERE_IT_IS.to_vec()),
         ],
-        vec![PickStock {
-            name: "other".into(),
-            bounds: far,
-            in_setup: false,
-        }],
         Vec::new(),
     );
     assert_eq!(scene.models[0].name(), "p", "the setup's own come first");
@@ -278,14 +272,7 @@ fn others_are_picked_only_whole() {
         pick_at(&scene, face, Accept::Models),
         Some(Target::Model { .. })
     ));
-    assert!(pick_at(&scene, face, Accept::Stocks).is_none());
     let off = proj.screen(dvec3(105.0, 105.0, 5.0)).unwrap();
-    assert_eq!(
-        pick_at(&scene, off, Accept::Stocks),
-        Some(Target::Stock {
-            stock: "other".into()
-        })
-    );
     assert!(pick_at(&scene, off, Accept::Models).is_none());
 }
 
@@ -340,29 +327,22 @@ fn picks_on_placed_models_are_saved_where_their_file_has_them() {
             name: name.into(),
             path: format!("{name}.stl"),
             units: None,
-            transform,
         });
         let m = Arc::new(at_file.placed(&transform).unwrap());
         let bvh = Arc::new(MeshBvh::new(m.mesh()));
         loaded.push((name.to_string(), m, bvh, WHERE_IT_IS.to_vec()));
     }
-    j.stocks.push(StockDef {
-        expressions: Default::default(),
-        name: "s".into(),
-        material: None,
-        spec: StockSpec::default(),
-    });
-    let mut s = Setup::new("top");
-    s.models = vec!["p".into(), "q".into()];
-    s.stocks = vec!["s".into()];
-    j.setups.push(s);
+    held_by_top(&mut j, &["p", "q"]);
+    for (part, (_, transform)) in j.layouts[0].parts.iter_mut().zip(places) {
+        part.transform = transform;
+    }
     let bodies: Bodies<'_> = loaded
         .iter()
         .map(|(n, m, ..)| (n.as_str(), &m.body))
         .collect();
     let prepared = prepare(&j, 0, &bodies).unwrap();
     let (p, q) = (loaded[0].1.clone(), loaded[1].1.clone());
-    let scene = PickScene::new(&prepared, loaded, Vec::new(), Vec::new());
+    let scene = PickScene::new(&prepared, loaded, Vec::new());
     let to_setup = |at: DVec3| prepared.frame.to_setup(at);
 
     let mut c = Camera::framing(Vec3::new(0.0, 0.0, 5.0), 90.0);
@@ -438,25 +418,14 @@ fn a_pick_on_a_copy_is_saved_on_the_body() {
         name: "p".into(),
         path: "p.stl".into(),
         units: None,
-        transform: Default::default(),
     });
-    j.stocks.push(StockDef {
-        expressions: Default::default(),
-        name: "s".into(),
-        material: None,
-        spec: StockSpec::default(),
-    });
-    let mut s = Setup::new("top");
-    s.models = vec!["p".into()];
-    s.stocks = vec!["s".into()];
-    j.setups.push(s);
+    held_by_top(&mut j, &["p"]);
     let bodies = Bodies::standing([("p", &two.body, stands.as_slice())]);
     let prepared = prepare(&j, 0, &bodies).unwrap();
     let bvh = Arc::new(MeshBvh::new(two.mesh()));
     let scene = PickScene::new(
         &prepared,
         [("p".to_string(), two.clone(), bvh, stands.clone())],
-        Vec::new(),
         Vec::new(),
     );
     assert_eq!(scene.models[0].copies.len(), 2);

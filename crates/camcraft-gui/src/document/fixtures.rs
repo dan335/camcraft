@@ -9,6 +9,7 @@
 
 use camcraft_core::job::{
     FIXTURE_CLEARANCE, FixtureDef, FixturePlace, FixtureShape, Height, HeightRef, LengthUnit,
+    Transform,
 };
 use camcraft_geom::MM_PER_INCH;
 use camcraft_geom::mesh::Aabb;
@@ -69,6 +70,7 @@ pub fn new_fixture(new: &NewFixture, name: String) -> FixtureDef {
         },
         NewFixture::Model(model) => FixtureShape::Model {
             model: model.clone(),
+            transform: Transform::default(),
         },
     };
     FixtureDef {
@@ -97,8 +99,9 @@ pub fn fixture_default(f: &FixtureDef) -> FixtureDef {
             y: *y,
             top: NEW_TOP,
         },
-        FixtureShape::Model { model } => FixtureShape::Model {
+        FixtureShape::Model { model, transform } => FixtureShape::Model {
             model: model.clone(),
+            transform: *transform,
         },
     };
     FixtureDef {
@@ -152,16 +155,28 @@ fn other_side(place: FixturePlace) -> FixturePlace {
 impl Document {
     /// Add a fixture of kind `new` to setup `setup`, after its others, and
     /// show the setup: a box or a cylinder called "clamp", standing half on
-    /// the stock's left side; a model called as it is. Its name, if the setup
-    /// is there.
+    /// the stock's left side; a model called as it is, standing where the
+    /// setup's layout stands it where that has it, else where its file does.
+    /// Its name, if the setup is there.
     pub fn add_fixture(&mut self, setup: &str, new: &NewFixture) -> Option<String> {
+        let placed = match new {
+            NewFixture::Model(model) => self
+                .layout_of_setup(setup)
+                .and_then(|l| self.job.layout(l)?.part(model))
+                .map(|p| p.transform),
+            NewFixture::Box | NewFixture::Cylinder => None,
+        };
         let s = self.setup_mut(setup)?;
         let base = match new {
             NewFixture::Box | NewFixture::Cylinder => "clamp",
             NewFixture::Model(model) => model.as_str(),
         };
         let name = free(base, s.fixtures.iter().map(|f| f.name.as_str()));
-        s.fixtures.push(new_fixture(new, name.clone()));
+        let mut fixture = new_fixture(new, name.clone());
+        if let (FixtureShape::Model { transform, .. }, Some(t)) = (&mut fixture.shape, placed) {
+            *transform = t;
+        }
+        s.fixtures.push(fixture);
         self.show(setup);
         Some(name)
     }

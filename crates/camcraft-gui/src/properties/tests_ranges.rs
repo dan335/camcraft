@@ -146,7 +146,10 @@ fn try_ends<T: AsFile>(
 /// put in its setting.
 fn without_formulas(mut job: Job) -> Job {
     job.models.iter_mut().for_each(|m| m.expressions.clear());
-    job.stocks.iter_mut().for_each(|s| s.expressions.clear());
+    for l in &mut job.layouts {
+        l.stocks.iter_mut().for_each(|s| s.expressions.clear());
+        l.parts.iter_mut().for_each(|p| p.expressions.clear());
+    }
     for setup in &mut job.setups {
         setup.expressions.clear();
         setup
@@ -167,13 +170,27 @@ fn job_said(job: &Job) -> String {
 
 /// Where the thing a field's form edits is in the job, the panel showing
 /// what is at `base`: a fixture is the first of its setup's, the job itself
-/// at its top, and anything else what the panel shows.
-fn in_job(base: &str) -> impl Fn(&Field) -> String + '_ {
+/// at its top, a part on a sheet's panel the first of its layout's that the
+/// sheet holds, and anything else what the panel shows.
+fn in_job<'a>(base: &'a str, job: &'a Job) -> impl Fn(&Field) -> String + 'a {
     move |f: &Field| {
         let of = f.of.rsplit("::").next().unwrap_or_default();
         match of {
             "Job" => String::new(),
             "FixtureDef" => format!("{base}.fixture.0."),
+            "LayoutPart" if base.contains(".stock.") => {
+                let (layout, stock) = base.split_once(".stock.").unwrap_or_default();
+                let l = layout
+                    .rsplit('.')
+                    .next()
+                    .and_then(|k| k.parse::<usize>().ok())
+                    .and_then(|k| job.layouts.get(k));
+                let at = l.and_then(|l| {
+                    let name = &l.stocks.get(stock.parse::<usize>().ok()?)?.name;
+                    l.parts.iter().position(|p| p.sheet.as_ref() == Some(name))
+                });
+                format!("{layout}.part.{}.", at.unwrap_or(usize::MAX))
+            }
             _ if base.is_empty() => String::new(),
             _ => format!("{base}."),
         }
@@ -191,7 +208,7 @@ fn every_fields_range_is_the_checks() {
     let boxed = doc.add_box();
     doc.job.setups[0].origin =
         camcraft_core::job::Origin::stock_corner().with_offset([1.0, 1.0, 1.0]);
-    doc.job.stocks[0].spec = StockSpec::FixedBox(FixedBox {
+    doc.job.layouts[0].stocks[0].spec = StockSpec::FixedBox(FixedBox {
         size: [30.0, 30.0, 10.0],
         models: Vec::new(),
         place: [
@@ -201,14 +218,14 @@ fn every_fields_range_is_the_checks() {
         ],
     });
     let wood = MaterialKind::ALL.into_iter().find(|k| k.is_wood()).unwrap();
-    doc.job.stocks[0].material = Some(Material {
+    doc.job.layouts[0].stocks[0].material = Some(Material {
         density: Some(600.0),
         grain: Some(Grain::Angle(30.0)),
         ..Material::of(wood)
     });
     // Scaled, so its file gives each way's.
-    for model in &mut doc.job.models {
-        model.transform.scale = [2.0; 3];
+    for part in &mut doc.job.layouts[0].parts {
+        part.transform.scale = [2.0; 3];
     }
     let mut h = panel(doc, Measure::Metric);
     let mut wrong = Vec::new();
@@ -216,7 +233,7 @@ fn every_fields_range_is_the_checks() {
     let mut look = |h: &mut Harness<'_, Document>, what: &str, base: &str| {
         let fields = drawn(h);
         let job = without_formulas(h.state().job.clone());
-        let place = in_job(base);
+        let place = in_job(base, &job);
         tried += try_ends((what, &job), &fields, &place, &job_said, &mut wrong);
     };
     h.state_mut().selection = Selection::Job;
