@@ -5,10 +5,13 @@ Date: 2026-11-26
 *Overturned in part 2026-12-10* by
 [decision 0093](0093-what-is-shown.md): Analyze is to be no mode of a
 setup and no tab in the panel, but the lower part of the simulation's dock
-under the view (its stage 3). Built so far (its stage 1): while a model or a
-layout is shown, the panel is the selected thing's, not the hidden setup's
-analysis, and a *show me* selects the operation its move is in, which reads
-that operation alone, as the tree selecting it does.
+under the view (its stage 3). Built: while a model or a layout is shown,
+the panel is the selected thing's, not the hidden setup's analysis, and a
+*show me* selects the operation its move is in, which reads that operation
+alone, as the tree selecting it does (its stage 1); the tab is gone, and
+the analysis is in the dock under the view, opened, its graphs directly
+under the timeline on one time axis and the rest in a column beside them
+(its stages 2 and 3, 2026-12-10). What it measures is as this record says.
 
 ## Context
 

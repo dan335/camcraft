@@ -4,7 +4,7 @@ Open-source CAM for 3-axis CNC routers and small mills, written in Rust. It
 turns a STEP or STL model into G-code, and simulates every program against
 the material before it will write it.
 
-![The camcraft app playing a job back: a clamped block part-way through its finishing, the cutter in it and what the cut asks of the tool beside it](docs/images/app.png)
+![The camcraft app playing a job back: a clamped block part-way through its finishing, the cutter in it, and under it the cut's graphs on the timeline and what it asks of the tool](docs/images/app.png)
 
 > [!WARNING]
 > **Use at your own risk.** camcraft is in very early development. Its G-code

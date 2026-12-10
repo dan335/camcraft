@@ -139,7 +139,7 @@ The tree is as tall as its rows need, with a little empty space below
 them, so a small job leaves the rest of the left column to what is under it;
 it grows as rows are added, up to six tenths of the column, and scrolls past
 that. The divider under it drags up or down to set how far it may reach,
-leaving what is below room for the run's banner and the playback controls;
+leaving what is below room for the run's result and the Show box;
 where it was dragged to is remembered between sessions, as the panels'
 widths are.
 Each setup and each operation has its own status dot (not run, running with
@@ -182,10 +182,10 @@ delete it; right-click Outputs to add one or post them all. Renaming or
 deleting a setup or an operation carries through the NC programs that write
 it, as part of the same edit.
 
-Which machine's run of a setup the view, the checks, playback and Analyze show
+Which machine's run of a setup the view, the checks and the dock show
 is a choice of its own, kept with the setup's view
 ([decision 0093](decisions/0093-what-is-shown.md)): where NC programs write
-the setup for more than one machine, *as run on*, at the right of the bar
+the setup for more than one machine, *as run on*, at the right of the dock
 under the view, chooses which, and it starts on the first NC program's
 machine. Selecting an NC program changes nothing of it; its panel has, under
 each setup it writes, *Show it as run on …*, which selects the setup and
@@ -410,8 +410,8 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   grain, which it lays its lines along: a change works out again a grain
   finish where the grain turned, and every operation after it, and nothing
   else. The setup is out of date, and made again it keeps every other
-  operation's path and reads it anew, so playback's Info tab, *Colour by
-  chip*, the Analyze tab and the checks, CC238 and the walls against the
+  operation's path and reads it anew, so *At the playhead*, *Colour by
+  chip*, the analysis and the checks, CC238 and the walls against the
   grain, CC240, follow the new material.
 - **Setup**, on tabs:
   - *Parts*: **Parts machined**, a card of the parts of every layout it
@@ -775,7 +775,7 @@ Deleting a variable that formulas read asks first, listing each (*stock
 they last came to. Each of these is one step to undo, named for the variable.
 
 The job's unit is the unit the job is shown and read in: its panels' fields,
-the view's readouts, playback, Analyze, and a number without a unit in a
+the view's readouts, the dock, and a number without a unit in a
 formula. It is chosen at the top of the Job panel, millimetres or inches,
 and shown at the end of the line of job tabs, which goes to it when clicked.
 The file and the programs stay in millimetres, so the choice changes nothing
@@ -993,7 +993,7 @@ its own*.
 
 The checks window lists the findings of the setup in hand by operation, under
 a HALT banner when anything fails; a click on one at a move selects the
-operation the move is in, so the view shows its setup, switches to Playback,
+operation the move is in, so the view shows its setup, switches Simulate on,
 takes the playhead there and flies the camera there. **Steep descents** are listed deepest first
 in the Show panel, and work the same way.
 
@@ -1058,13 +1058,16 @@ says why in a line: *Two of its places overlap: move one under Position*, or
 *It cannot be laid out: its panel says why*; with nothing laid out yet, *Add
 a model to the job to see it here*.
 
-The view has three modes for each setup, switched by the **Setup**,
-**Playback** and **Analyze** tabs on the bar under it. Each setup keeps its own mode, camera and playhead.
-While a model or a layout is shown, nothing of a setup is: the panel on the
-right is the selected thing's, the box under the tree says that a model or a
-layout has no program of its own, and the setup left is paused, not playing
-unseen. Selecting it, or one of its operations, again shows it where it was
-left. Another setup selected leaves the first paused too.
+**Simulate**, the switch at the left of the dock under the view (or M),
+shows a setup cut ([Simulate and the dock](#simulate-and-the-dock)). It is
+the job's, one switch for every setup, kept while the job is open and not
+saved in it. Each setup keeps its own camera and playhead. While a model or
+a layout is shown, nothing of a setup is: the panel on the right is the
+selected thing's, the dock says that a model or a layout has no program of
+its own and to select a setup, or one of its operations, to see it cut, and
+the setup left is paused, not playing unseen. Selecting it, or one of its
+operations, again shows it where it was left. Another setup selected leaves
+the first paused too, and shows its own playhead, paused.
 
 **The view cube**, in its top right corner, turns the view. Click
 the middle of a face to look straight at it (Top, Bottom, Front, Back, Left,
@@ -1076,32 +1079,34 @@ foreshortened; from anywhere else, **perspective**. Orbiting away from a
 straight view is perspective again at once. Straight down, +Y is up the screen
 and the front at the bottom. Picking works the same in both.
 
-**Setup** is for setting the job up: the part, the stock's outline, and the
-selection's toolpaths in full, coloured by move role or by what the tool does
-on each move ([Playback](#playback)) (an operation's alone, or the whole
-setup's), as screen-space lines that stay readable on Retina. There is
+**Simulate off**, the view shows the setup as designed: the part, the
+stock's outline, and the selection's toolpaths in full, coloured by move
+role or by what the tool does on each move (an operation's alone, or the
+whole setup's), as screen-space lines that stay readable on Retina. There is
 no cutter. An operation's picked geometry shows only on its Geometry tab, and
 its height planes only on its Heights tab.
 
-**Part or cut stock**, at the top of the Show panel while setting up (or M),
-puts the stock as the selected operation leaves it cut in place of the part,
-its outline and work zero; with no operation selected, as the whole setup
-leaves it. It follows each edit as the setup is generated again, so a change to
-an operation is seen in what it cuts, not only in its toolpaths. Each end of an
-operation is kept from the run, so it is put back, not cut again. The
-toolpaths over it are off until asked for, as in Playback. Until the new run
-comes in, the last one's stock stays in view rather than the view going blank.
+**Simulate on**, the view shows the material as it stands at the playhead,
+and the job's own cutter there, hidden by the material and part in front of
+it. The toolpaths (as far as the playhead) and the part are off until asked
+for, with the toolpaths button on the dock or the Show panel, which also has
+toggles by role and by operation. Selecting an operation takes the playhead
+to its end, unless it already stands in it, so what an operation leaves is
+seen by selecting it. Simulating needs a run laid out as the setup is now:
+until there is one, the view shows the setup as designed and the dock says
+why, Simulate staying on.
 
-**Playback** is for watching the program cut: the material as it stands at the
-playhead, and the job's own cutter there, hidden by the material and part in front
-of it. The toolpaths (as far as the playhead) and the part are off until asked
-for, with the toolpaths button on the bar or the Show panel, which also has
-toggles by role and by operation. Playback needs a run that fits the setup as it
-is; without one the Playback and Analyze tabs are greyed out, and an out-of-date
-run drops the view back to Setup and says so beside the tabs.
+**An edit never switches Simulate off.** A change to an operation cuts the
+run back to the operations before it: what they cut stays in view and the
+dock says *Out of date*. As the setup is generated again, the playhead
+stands at the time it stood at before, as far as the new run goes, paused,
+so a change is seen in what it cuts, not only in its toolpaths. Each end of
+an operation is kept from the run, so it is put back, not cut again. A
+change to the part, the stock or the layout shows the setup as designed
+until the new run comes.
 
 **Fixtures**, the setup's clamps, screws and vises, are drawn solid in a
-violet of their own, neither part nor material, in Setup and in Playback,
+violet of their own, neither part nor material, as designed and simulated,
 each with an outline round it at its top as far out as its clearance: its
 footprint seen from above grown by the clearance (a model fixture's
 footprint is the outline that wraps it). The *fixtures* box in the Show
@@ -1118,7 +1123,7 @@ come within a clearance; and drilling, bore, circular, thread, slot,
 engraving and a chamfer round a hole leave out a feature they cannot cut
 whole. The Checks say, as a note under each operation a fixture changed
 (CC249), what it left and where. A lift a fixture
-forced is not counted in the Analyze tab among the lifts that could have
+forced is not counted in the analysis among the lifts that could have
 stayed down ([jobs.md](jobs.md#fixtures)).
 
 Part and material are lit by one rig, dcpwood's viewers' turned to Z up: a warm
@@ -1140,22 +1145,45 @@ verifier's counts, and a test holds them equal. The checks' CC206 says how much 
 left above it, and where the largest places are, each by the X and Y it lies
 between, to find them by.
 
-## Playback
+## Simulate and the dock
 
-Playing back, the bar under the view has the timeline (one span per operation, as long as
-it takes to run, failed checks marked red, warnings and steep descents amber; click
-or drag to go anywhere), start, previous operation, step back, play backwards,
-play, step on, next operation and end, the estimated machining clock, the speed
-(¼× to 10,000×) and where playing stops by itself (at problems, on by default; at
-the end of each operation) and the toolpaths button. Under it, the operation and
-the move under way. Going to the end of an operation, or of the program, is
-immediate: the stock there is kept from the run.
+The dock under the view is one strip
+([decision 0093](decisions/0093-what-is-shown.md)). Simulate off, it is one
+line: the switch; what the setup shown is, *Generated*, *Out of date*,
+*Generating: 42%*, *Not generated*, *Stopped* or *Generating it failed*,
+each saying more on hover; *Generate* where it is not generated or out of
+date and no setup of the job is generating; and at the right *as run on*,
+where the setup is written for more than one machine. A model or a layout
+shown, the line says it has no program of its own.
 
-Keys, when no field has the keyboard, while playing back: Space plays and pauses
-(and in Setup, switches to Playback and plays); J, K and L shuttle
-backwards, pause and forwards, and J or L again goes faster; Left and Right step a
-move (Shift: a hundred); Up and Down go to the previous and next operation; Home
-and End; `[` and `]` change the speed.
+Simulate on, under the line: start, previous operation, step back, play
+backwards, play, step on, next operation and end, the estimated machining
+clock, and at the right the toolpaths button, where playing stops by itself
+(at problems, on by default; at the end of each operation) and the speed
+(¼× to 10,000×), all on one row, or wrapped where the dock is narrow; under
+them, the operation and the move under way; and under that the timeline,
+one span per operation, as long as it takes to run, failed checks marked
+red, warnings and steep descents amber: click or drag to go anywhere. Going
+to the end of an operation, or of the program, is immediate: the stock
+there is kept from the run.
+
+**Opened**, by the arrow at the line's right or a double click on the
+timeline, the dock holds also what the tool does at the playhead and the
+analysis ([The analysis](#the-analysis)). Its height is dragged at its top
+edge, at most two thirds of the view; that height, and whether the dock is
+opened, are kept on this computer. A double click on the timeline, or the
+arrow, closes it again.
+
+**Selecting an operation** while simulating takes the playhead to it: where
+the playhead already stands in that operation it stays, otherwise it goes
+to the operation's end, paused. Selecting the setup moves nothing, and
+playing never changes what is selected.
+
+Keys, when no field has the keyboard: M switches Simulate; Space plays and
+pauses, switching Simulate on first. While simulating, J, K and L shuttle
+backwards, pause and forwards, and J or L again goes faster; Left and Right
+step a move (Shift: a hundred); Up and Down go to the previous and next
+operation; Home and End; `[` and `]` change the speed.
 
 Machining time is length over feed, rapids at an assumed 5000 mm/min, unless
 the machine its run is generated for, its NC program's, says how it moves
@@ -1163,19 +1191,16 @@ the machine its run is generated for, its NC program's, says how it moves
 tree and on the clock, is the machine's, speeding up and slowing down as it
 does, and its hover gives the time at the feeds asked beside it. A
 drilling's *Dwell* is in its time where it happens: the tool stands at the
-bottom of each hole for it, the clock running, and the Analyze graphs read
+bottom of each hole for it, the clock running, and the graphs read
 nothing there, as nothing moves. How the material keeps up is in
 [simulation.md](simulation.md).
 
 Every run in the app reads what each tool meets as it cuts, as `camcraft job
 --chips` does ([jobs.md](jobs.md#the-chip-each-tooth-takes)), and each move
 keeps what the tool did on it
-([decision 0056](decisions/0056-what-the-tool-did-in-the-app.md)). Playing
-back, the panel on the right has two tabs at its top, *Info* and
-*Properties*. *Properties* is the panel for what is selected in the tree, as
-setting up, an operation's with its footer; *Info*, the tab shown each time
-playback starts from Setup, says what the tool does on the move under way, a
-row each: the operation, and its tool by its name in the job and how wide it
+([decision 0056](decisions/0056-what-the-tool-did-in-the-app.md)). The
+dock opened, *At the playhead* says what the tool does on the move under
+way, a row each: the operation, and its tool by its name in the job and how wide it
 is; the kind of move, in its colour, and which move it is of how many; the
 fastest the
 machine gets to on it of the feed asked (*2,690 of 5,842 mm/min*), or only
@@ -1199,14 +1224,10 @@ found at the move, each then shown under the rows as the checks window
 shows it. In air the cutting rows are a dash and the chip says *in air*; a
 tool that does not say its flutes, or an operation with no spindle speed,
 says so where its chip would be. Every row keeps its place whatever the
-move, so the panel does not jump as it plays, and each explains itself on
-hover. The tab chosen is kept while playing back, through clicks in the
-tree and through a visit to Analyze; choosing an operation in the tree does
-not turn the panel to its properties. Nothing of it is drawn over the view,
-where it hid the path it spoke of; the marks on the path, the legend and the
-line on how to move the view stay there. On the Analyze tab the same rows
-sit at its top, above what scrolls, under *At the playhead*, which folds
-and stays folded.
+move, so they do not jump as it plays, and each explains itself on hover.
+The panel on the right stays the selected thing's. Nothing of it is drawn
+over the view, where it hid the path it spoke of; the marks on the path, the
+legend and the line on how to move the view stay there.
 
 *Colour by*, in the Show panel over the toolpaths, colours them by the kind
 of move, as they always were; by the chip, thin, in the window or thick; by
@@ -1219,23 +1240,32 @@ twice as wide, so they are told by their width as well as their colour. The
 colours are the path's blue, green and amber and the error's red, no measure
 putting the green beside the red, deepened on a light theme.
 
-What the checks found at a move is marked on the path while it plays back,
+What the checks found at a move is marked on the path while simulated,
 a diamond where the move ends, red, amber, or for a note as CC238 and CC239
 are, the text's colour. Hovered, it says what was found; clicked, the
 playhead goes there.
 
-### Analyze
+### The analysis
 
-*Analyze*, the third tab beside Setup and Playback, plays the setup back as
-Playback does, and puts in the panel on the right, in place of the
-properties, what the operations read do
-([decision 0057](decisions/0057-the-analyze-tab.md)). An operation selected
-in the tree is read alone; anything else, the whole setup. A button for each
-operation at the top reads it too or leaves it out, and *all* reads the
-setup again; what the buttons pick stands until the tree's selection
+The dock opened lays out what the operations read do
+([decision 0057](decisions/0057-the-analyze-tab.md), and
+[decision 0093](decisions/0093-what-is-shown.md) for where). An operation
+selected in the tree is read alone; anything else, the whole setup. The
+timeline is drawn along what is read, starting where the graphs' scale
+ends, and the graphs over time lie directly under it on the same time axis,
+so a time is at one place across the timeline and every graph: the playhead
+is one line through them all, and a click or a drag on a graph moves it as
+one on the timeline does. Closed, the timeline is the whole program again.
+Beside the graphs a column scrolls of its own: *At the playhead*, the
+operations read, the figures, the time by chip and the flags. Where the
+dock is too narrow for both, three tabs over the timeline, *Over time*, *At
+the playhead* and *Figures*, show one at a time.
+
+A button for each operation reads it too or leaves it out, and *all* reads
+the setup again; what the buttons pick stands until the tree's selection
 changes. A line under them says plainly what is read and what chose it:
 *Reading 1. rough and 2. finish, as picked here; the tree has 1. rough
-selected.* It reads top to bottom:
+selected.* What it holds:
 
 - **Figures**: the time, on the machine and at the feeds asked; how far the
   tool goes at a feed; how long in material and in air; how the time cutting
@@ -1258,8 +1288,8 @@ selected.* It reads top to bottom:
   deeper than half its bit or all of it; and the share of the time in
   material at the entry feeds ([decision 0058](decisions/0058-does-the-path-make-sense.md),
   and [the job guide](jobs.md#does-the-path-make-sense) for the notes).
-- **Over time**, on one time axis, the operations end to end with a line and
-  a name where each starts: the chip per tooth, its bit's window shaded and
+- **Over time**, on the timeline's time axis, the operations end to end,
+  named on the timeline over them: the chip per tooth, its bit's window shaded and
   named; in a metal, the power each move asks, what the spindle has at each
   operation's speed dashed and named across it, a column past it drawn as a
   chip too thick is; the speed the machine reaches, and the feed asked, dashed above it;
@@ -1278,12 +1308,12 @@ selected.* It reads top to bottom:
 - **Flags**: what the checks found in the operations read, each at a move
   with *show me*, which takes the playhead there.
 
-Each label and graph explains itself on hover. Nothing on the tab fails a
-job.
+Each label and graph explains itself on hover. Nothing in the analysis
+fails a job.
 
 **Two cuts side by side** ([decision 0059](decisions/0059-two-cuts-side-by-side.md)).
-*Keep to compare* holds what the tab reads now: change the job, make it
-again, and the tab sets the reading now against the kept one. The figures
+*Keep to compare* holds what is read now: change the job, make it again,
+and the analysis sets the reading now against the kept one. The figures
 and the sense figures sit in three columns, kept, now and the difference,
 now less kept, with that as a share of the kept where the figure is a
 quantity; a share's difference is in points. Each graph draws both, each
@@ -1300,10 +1330,11 @@ out, and set against another, one that applies to one side shows a dash on
 the other. No colour says which is better: a difference
 is a number with its sign.
 
-Every way of going to a move, *show me* on the tab, *go there* in the checks
-window, a mark clicked on the path, a steep descent in the Show panel,
-selects the operation the move is in, so the view shows its setup and the
-panel that operation (on this tab, reading it alone), and frames the move
+Every way of going to a move, *show me* in the dock, *go there* in the
+checks window, a mark clicked on the path, a steep descent in the Show
+panel, switches Simulate on and selects the operation the move is in, so
+the view shows its setup cut to the move and the panel that operation (the
+analysis reading it alone), and frames the move
 the same way: some of its tool's diameters round it, so the place is seen
 with what is round it.
 

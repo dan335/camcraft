@@ -139,7 +139,7 @@ was given it. No other path of the computer it ran on is in it.
 
 ### What the tool met: `operations[].load`
 
-What the app's Analyze tab and the checks CC238 to CC246 read
+What the app's analysis and the checks CC238 to CC246 read
 ([decision 0057](decisions/0057-the-analyze-tab.md),
 [0058](decisions/0058-does-the-path-make-sense.md)).
 

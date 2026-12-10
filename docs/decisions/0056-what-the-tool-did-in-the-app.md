@@ -5,8 +5,11 @@
 *Overturned in part 2026-12-10* by
 [decision 0093](0093-what-is-shown.md): the panel on the right is always
 the selected thing's, and what the tool does at the playhead moves under the
-view (its stage 2). Built so far (its stage 1): while a model or a layout is
-shown, the panel is the selected thing's, never a hidden setup's *Info*.
+view (its stage 2). Built: while a model or a layout is shown, the panel
+is the selected thing's, never a hidden setup's *Info* (its stage 1); the
+*Info* and *Properties* tabs are gone, the panel is always the selected
+thing's, and *At the playhead* is in the dock under the view, opened (its
+stage 2, 2026-12-10).
 
 ## Question
 

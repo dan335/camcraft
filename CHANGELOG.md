@@ -56,6 +56,31 @@ selected that has a shape: a model, a layout or a setup
   place added) is fitted again; a layout or a model keeps its camera, where
   it was framed afresh. No program changes.
 
+One switch, **Simulate**, now shows a setup cut, and a dock under the view
+holds what playing back and Analyze did (stages 2 and 3 of the same
+decision). The Setup, Playback and Analyze tabs, the panel's Info and
+Properties tabs, and *part / cut stock* in the Show box are gone.
+
+- Simulate is the job's, one for every setup, kept while the job is open
+  and not saved. M switches it; Space plays, switching it on first.
+- The dock's line says what the setup shown is (generated, out of date,
+  generating and how far, not generated) with **Generate** where it wants
+  it, and *as run on*. Simulating, it holds the transport and the timeline;
+  opened, by its arrow or a double click on the timeline, what the tool does
+  at the playhead and the analysis. Its height is dragged at its top edge
+  and kept on this computer.
+- Opened, the timeline lies over the analysis's graphs on the same time
+  axis, so the playhead is one line through them all; beside them, what is
+  at the playhead, what is read, the figures, the time by chip and the
+  flags. Where the dock is narrow, they are three tabs.
+- The panel on the right is always the selected thing's.
+- Selecting an operation while simulating takes the playhead to its end,
+  unless it already stands in it: what an operation leaves is seen by
+  selecting it, in place of *go to end* in the Show box.
+- An edit no longer drops the view out of the simulation: what still stands
+  stays in view, the dock says *out of date*, and the new run comes back to
+  the time the playhead stood at, paused. No program changes.
+
 ## 0.22.0 — 2026-12-10
 
 A job has layouts ([decision 0091](docs/decisions/0091-layouts.md)): a

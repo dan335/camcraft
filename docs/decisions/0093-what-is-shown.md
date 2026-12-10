@@ -1,8 +1,9 @@
 # 0093 — What the view, the panel and the dock show
 
 **Status:** decided, 2026-12-10, the plan the owner approved that day; to be
-built in five stages. Stage 1 is built, as *As built, stage 1* says. It
-overturns in part [decision 0056](0056-what-the-tool-did-in-the-app.md)
+built in five stages. Stages 1 to 3 are built, as their *As built* sections
+say. It overturns in part
+[decision 0056](0056-what-the-tool-did-in-the-app.md)
 (the panel's *Info* and *Properties* tabs while playing back),
 [decision 0057](0057-the-analyze-tab.md) (Analyze a mode of each setup, its
 tab in the panel on the right) and the rule of
@@ -298,10 +299,152 @@ again.
   without selecting the operation: the view already shows its setup.
 - The panel's *Info* and *Properties* tabs while playing back, and Analyze
   in the panel, are as decisions 0056 and 0057 have them while a setup is
-  shown; stage 2 and 3 move them into the dock.
+  shown; stage 2 and 3 move them into the dock (done: see below).
 - A machine chosen under *as run on* whose run is not generated yet shows
   the setup as designed, Playback greyed, as an out-of-date run does; stage
-  2's Simulate, never dropped, is the answer.
+  2's Simulate, never dropped, is the answer (done: it shows the setup as
+  designed, Simulate still on, until the run comes).
 - *Add box* selects the model, not the part it became (corrected after
   stage 1 was handed back): a box's size is the first thing set, and it is
   on the model's panel. A model from a file selects its part.
+
+## As built, stage 2
+
+**Simulate is the job's.** `Document::simulating` and `Document::simulate`
+hold one switch for the open job, not saved with it. Each setup's mode
+(`ViewMode`), the panel's *Info* and *Properties* tabs (`PanelTab`) and the
+*part / cut stock* choice (`SetupView::material`, its look and its M) are
+gone. The playback code takes `on`, the switch, where it took the setup's
+mode: a setup is simulated while the switch is on and its last run is laid
+out as the setup is now (`playback::playing_back(state, on)`); otherwise it
+is drawn as designed. Nothing switches it off but the switch and M: there
+is no longer a rule that drops a setup back to setting up. A pick armed
+shows the part and not the material, as it did before
+(`Picking::decorate`).
+
+**The dock** is `crate::dock`, one function, `dock::show`, fed by the
+document, drawn as a panel at the bottom of the middle of the window:
+
+- Simulate off: one line, the switch, what the setup shown is (*Generated*,
+  *Out of date*, *Generating: 42%*, *Not generated*, *Stopped*, *Generating
+  it failed*), *Generate* where it is not generated or out of date and no
+  setup of the job is generating, and *as run on* where there is a choice.
+- Simulate on, the setup's run fitting: the line, then the transport and
+  the timeline.
+- On and opened (the arrow at the line's right, or a double click on the
+  timeline): *At the playhead* and the analysis, laid out as stage 3 says.
+  Its height is dragged at its top edge, egui keeping it per computer with
+  the window's layout, and it takes at most two thirds of the view; whether
+  it is opened is kept the same way.
+- A model or a layout shown: the line says it has no program of its own and
+  to select a setup or one of its operations to see it cut. The note stage 1
+  put under the tree is this line now.
+
+The generating banner under the tree went with it: the dock's line says
+what it said, its longer words on hover. The panel on the right is always
+the selected thing's. Too narrow for the transport's buttons and how it
+plays on one row (640 points), the row wraps; the clock is never broken
+across lines.
+
+**Selecting an operation while simulating** (`Document::playhead_to`, from
+`select`): the playhead stays if it stands in that operation, else it goes
+to the operation's end, paused. Standing in an operation is
+`Document::playhead_operation`: that of the move part made, or of the last
+move made, so an operation's end is in it, and the start of the program is
+in the first. That function is also what the tree's mark of the operation
+the playhead is in will read; the mark itself is the tree's, left to the
+work on the tree. Selecting the setup moves nothing; nothing moves with
+Simulate off. A *go there* switches Simulate on, then selects its
+operation, the playhead already at its move.
+
+**Keys**: M switches Simulate whatever is shown; Space plays and pauses,
+switching Simulate on first. The rest work while the setup shown is
+simulated.
+
+**An edit.** A change to an operation cuts the run back to the operations
+before it, as before; their material stays shown, the line says *Out of
+date*. Where the playhead stood past what is left, the time it stood at is
+kept (`SetupView::resume`); each new run, as it comes, stands the playhead
+at that time, as far as the run goes, paused, and lets the time go once the
+run reaches it or the playhead is moved. A change that leaves nothing
+standing, or that lays the setup out otherwise, shows the setup as designed
+until the new run comes, Simulate still on, so the material comes back by
+itself.
+
+**The Show box** keeps its place under the tree. Its *part / cut stock* is
+gone, and so is each operation's *go to end*: selecting the operation does
+that now. The outline, work zero and part toggles are offered whether
+simulated or not.
+
+**Tests**, a rule each, in `document/tests_simulate.rs`: as designed or
+cut to the playhead; the job's switch, kept whatever is shown and not
+saved; the playhead rule for an operation selected; the operation the
+playhead is in; an edit keeps Simulate and the new run comes back to the
+same time; a finding gone to; another setup's own playhead; M and Space.
+The picture test `the_dock` takes each state, and asserts that no label,
+button, box or tab in the dock lies over another at the window's size
+(1400 by 1250 points) and at a narrow one (1100 by 820). At the app's least
+width (820) the panels leave the middle about 120 points, too few for the
+transport's buttons, which run past it, clipped: that is pictured
+(`dock_least`), not held apart.
+
+## As built, stage 3
+
+**The graphs under the timeline.** Opened, the dock draws the transport's
+buttons and the move under way, then the timeline, then the graphs
+directly under it. The timeline is drawn along what the analysis reads
+(`transport::Along`: the analysis's own axis, the operations read end to
+end, and its length), inset on the left by the graphs' gutter, where their
+scale is written, so a time is at one x on the timeline and on every graph:
+the playhead is one line through them all, and a click or a drag on a graph
+stands the playhead as one on the timeline does. The graphs are drawn as
+they were (`analyze/panel/graphs.rs`), but for the lane that named the
+operations over them, which the timeline now does. Closed, the timeline is
+the whole program across the dock, as before. The analysis is drawn by
+functions of its own (`analyze::prepare`, `reading`, `figures`,
+`over_time`, `chips_and_flags`) so the dock lays them out; none draws
+anything a second way.
+
+**What is read decides the axis.** The setup selected, the whole setup is
+read, and the opened timeline is the whole program. An operation selected,
+it alone is read, and the opened timeline is that operation, stretched
+across the dock: the graphs are as fine as before, and the timeline over
+them says the same time. Where the playhead stands outside what is read,
+neither draws it. A reading kept is drawn on its own time from its own
+start, as before, the axis as long as the longer of the two, so the
+timeline is the reading now on that axis. Two operations side by side are
+each drawn over their own whole length, as before; the timeline is the
+solid one's.
+
+**Beside the graphs**, a column 300 points wide, after a gap with a rule
+down it: *At the playhead*, the operations read with *keep to compare*, the
+figures and whether the path makes sense (set against what is kept in
+columns, as before), the time by chip and the flags, scrolled on its own.
+Where the dock is narrower than the graphs' least (360 points), the gap and
+that column, three tabs over the timeline, *Over time*, *At the playhead*
+and *Figures*, the timeline under them in each.
+
+**Pictures.** Every picture the Analyze tab had is still taken, in the dock
+opened: the setup, one operation, two, the pointer on a graph, light, the
+least width, the lower part and the sense figures (now the column beside
+the graphs scrolled), *show me*, inches, two bits, kept against now with
+its graphs and its lower part, light and at the least width, side by side,
+no flutes, and a metal's power graph. *At the playhead folded* is gone with
+the fold. The README's picture is taken with the dock opened, and
+`docs/images/app.png` and `app-light.png` were taken anew from it.
+
+**Done otherwise than the plan.**
+
+- In stage 2 the timeline was over the transport's buttons, as Playback had
+  it; stage 3 draws it under them, closed too, so that opened the graphs
+  lie directly under it and it does not move when the dock is opened.
+- *At the playhead* folds no more: it has the top of the column, or a tab,
+  of its own.
+- The opened timeline follows what is read rather than the whole program.
+  The plan says the graphs lie on the timeline's own axis; the analysis's
+  axis is what is read, and a whole program's axis under one operation read
+  would draw its graphs a few pixels wide. So the timeline takes the
+  analysis's axis while the dock is opened.
+- What is read and *keep to compare* sit in the column beside the graphs,
+  under *At the playhead*, as the plan's order has it; in a short dock they
+  are scrolled to.

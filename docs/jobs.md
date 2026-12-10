@@ -2719,7 +2719,7 @@ run of mostly 3D finishing, so the command line reads it only when asked;
 not asked, a run says nothing of chips. The app reads it on every run, and
 shows it under the playhead and in the path's colours
 ([decision 0056](decisions/0056-what-the-tool-did-in-the-app.md),
-[app.md](app.md#playback)).
+[app.md](app.md#simulate-and-the-dock)).
 
 Each chip is set against the window a bit of its diameter wants in what the
 stock is made of ([above](#a-job-file), [decision 0061](decisions/0061-what-the-stock-is-made-of.md)),
@@ -2799,7 +2799,7 @@ bit is wide, that cuts a wall conventional turned 20° to 80° against the
 grain, and still there when the operation is done (a clearing pass's side,
 which its next pass takes away, is not counted): its share of the
 operation's length in material, and where the longest such stretch runs;
-the app marks it on the path and lists it on the Analyze tab with the other
+the app marks it on the path and lists it in the analysis with the other
 notes. Round a disc it is two opposite quarters, a third
 of the edge. It is a flag, not a prediction: a board's grain wanders. A
 surface a ball or flat finishes over a slope is not noted: its edge runs
