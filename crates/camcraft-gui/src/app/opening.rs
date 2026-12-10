@@ -177,7 +177,7 @@ impl OpenFailed {
         let advice = match cause {
             Cause::Gone => format!(
                 "It is no longer at {}. It may have been moved, renamed or deleted.",
-                start::shown(&folder(&path))
+                start::shown(&start::folder_of(&path))
             ),
             Cause::SignIn => format!(
                 "This computer is not signed in to {place}. Open it in the file manager, \
@@ -234,13 +234,6 @@ fn sentence(text: &str) -> String {
     out
 }
 
-/// The folder `path` is in, whole.
-fn folder(path: &Path) -> PathBuf {
-    camcraft_session::fs::tidy(path)
-        .parent()
-        .map_or_else(PathBuf::new, Path::to_path_buf)
-}
-
 /// The share `path` is on, `\\server\share`, where it is on one.
 fn share(path: &Path) -> Option<String> {
     let tidy = camcraft_session::fs::tidy(path);
@@ -271,7 +264,7 @@ pub(crate) fn place(path: &Path) -> String {
     {
         return format!("{}:", char::from(d));
     }
-    start::shown(&folder(path))
+    start::shown(&start::folder_of(path))
 }
 
 /// What the person asked of a failure shown.

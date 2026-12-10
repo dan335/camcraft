@@ -200,6 +200,14 @@ Opening a job says more, on the start screen and off it:
   quieter. Try again opens it again where that may help, and × puts the
   message away. With jobs open, the same is said in a dialog, where before
   nothing was said at all.
+- **The start screen's recent jobs say where each is.** Under each name,
+  quieter, is its folder, the home folder as `~` and a long one shortened in
+  the middle, with the whole path on hovering; two jobs of one name in
+  different folders are always told apart. A file opened by two ways of
+  writing its path (`..`, another case, `/` for `\`) is one row, and a list
+  kept by an earlier build with a file twice is read with it once. A × on
+  each row takes it off the list; a job that could not be reached stays
+  until then.
 
 ## 0.22.0 — 2026-12-10
 

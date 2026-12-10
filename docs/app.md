@@ -63,6 +63,23 @@ there comes back. A job's models load in the background; a model not where the j
 about, and can be found elsewhere. Save As keeps relative model paths pointing at
 the same files.
 
+With no job open the window shows the start screen: New job, Open job…, and
+under Recent the ten jobs opened or saved last, the latest first, as Open
+Recent lists them. Each row is the job's name, which opens it, and under it,
+quieter, the folder it is in: the home folder as `~`, a long folder
+shortened in the middle to its start (the share, the drive or `~`), `…` and
+its last folders, and the whole path on hovering. Where two rows of one name
+would show the same shortened folder, both show their folders whole, so jobs
+of one name in different folders can always be told apart. A file is one
+row however its path was written (`/` or `\`, another case on Windows,
+relative, with `..`, or with the `\\?\` Windows puts before a path it has
+resolved); a drive letter and the share it stands for are two names only the
+file system can tie, and the list asks it nothing, so they stay two rows,
+as they would be two tabs. Nothing leaves the list by itself: a job that
+could not be reached stays, since the share may be back tomorrow, and the ×
+on a row takes it off. Tab goes through the names and the ×s in turn, and
+Enter does what the one the keyboard is on does.
+
 A job that cannot be opened, from the start screen, File › Open, Open Recent
 or the command line, is said once, in plain words: on the start screen under
 its row in the list (or under the list), with jobs open in a dialog over

@@ -69,6 +69,132 @@ pub(super) fn name_of(path: &Path) -> String {
     )
 }
 
+/// The folder the file `path` names is in, whole.
+pub(super) fn folder_of(path: &Path) -> PathBuf {
+    camcraft_session::fs::tidy(path)
+        .parent()
+        .map_or_else(PathBuf::new, Path::to_path_buf)
+}
+
+// ---- the list ---------------------------------------------------------------
+
+/// Put `path` first in the list `recent`, made whole and plain
+/// ([`camcraft_session::fs::tidy`]), in place of the same file under any
+/// other name of it there: written with `/` or `\`, in another case on
+/// Windows, relative to the folder the app was started in, with `.` or `..`
+/// in it, or with the `\\?\` Windows puts before a path it has resolved
+/// ([`camcraft_session::fs::named`]). Nothing is asked of the file system,
+/// which may be a share asleep: a drive letter and the share it stands for
+/// are two names only the file system can tie, and stay two rows, as they
+/// would be two tabs.
+pub(super) fn remember(recent: &mut Vec<PathBuf>, path: &Path) {
+    let path = camcraft_session::fs::tidy(path);
+    forget(recent, &path);
+    recent.insert(0, path);
+    recent.truncate(super::RECENT);
+}
+
+/// Take the file `path` names off the list `recent`.
+pub(super) fn forget(recent: &mut Vec<PathBuf>, path: &Path) {
+    let named = camcraft_session::fs::named(path);
+    recent.retain(|p| camcraft_session::fs::named(p) != named);
+}
+
+/// The list as an earlier build kept it, which kept a file once for each
+/// way it was written: each path made whole and plain, and each file once,
+/// where it came first.
+pub(super) fn tidied(kept: &[PathBuf]) -> Vec<PathBuf> {
+    let mut recent = Vec::new();
+    for path in kept.iter().rev() {
+        remember(&mut recent, path);
+    }
+    recent
+}
+
+/// `folder`, as shown ([`shown_from`]), shortened in the middle until
+/// `fits` takes it: its start (the share, the drive, the root or `~`), `…`,
+/// and as many of its last folders as fit, the last one at least.
+pub(super) fn shorten(folder: &str, fits: &dyn Fn(&str) -> bool) -> String {
+    if fits(folder) {
+        return folder.to_string();
+    }
+    let sep = std::path::MAIN_SEPARATOR;
+    let parts: Vec<Component<'_>> = Path::new(folder).components().collect();
+    let mut start = PathBuf::new();
+    let mut from = 0;
+    while let Some(c @ (Component::Prefix(_) | Component::RootDir)) = parts.get(from) {
+        start.push(c);
+        from += 1;
+    }
+    if from == 0 && parts.first().is_some_and(|c| c.as_os_str() == "~") {
+        start.push("~");
+        from = 1;
+    }
+    let folders: Vec<String> = parts
+        .iter()
+        .skip(from)
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    let mut lead = start.display().to_string();
+    if !lead.ends_with(sep) {
+        lead.push(sep);
+    }
+    for keep in (1..folders.len()).rev() {
+        let tail = folders
+            .get(folders.len() - keep..)
+            .unwrap_or_default()
+            .join(&sep.to_string());
+        let short = format!("{lead}…{sep}{tail}");
+        if fits(&short) {
+            return short;
+        }
+    }
+    match folders.last() {
+        Some(last) if folders.len() > 1 => format!("…{sep}{last}"),
+        _ => folder.to_string(),
+    }
+}
+
+/// Where each job of `recent` is, as its row says it: its folder, `~` for
+/// the home folder `home`, shortened to what `fits`; and whether it is
+/// whole, to be wrapped. Two rows of one name whose shortened folders would
+/// read the same, as two folders differing only in their middle do, show
+/// their folders whole, so the two can always be told apart.
+pub(super) fn folders_of(
+    recent: &[PathBuf],
+    home: Option<&Path>,
+    fits: &dyn Fn(&str) -> bool,
+) -> Vec<(String, bool)> {
+    // Each row: its name as Windows or the system compares names, its
+    // folder whole, and shortened.
+    let rows: Vec<(String, String, String)> = recent
+        .iter()
+        .map(|p| {
+            let whole = shown_from(&folder_of(p), home);
+            let short = shorten(&whole, fits);
+            let name = name_of(p);
+            let name = if cfg!(windows) {
+                name.to_lowercase()
+            } else {
+                name
+            };
+            (name, whole, short)
+        })
+        .collect();
+    rows.iter()
+        .map(|(name, whole, short)| {
+            let alike = rows
+                .iter()
+                .any(|(n, w, s)| n == name && s == short && w != whole);
+            if alike {
+                (whole.clone(), true)
+            } else {
+                (short.clone(), short == whole)
+            }
+        })
+        .collect()
+}
+
 impl App {
     /// With no job open: what can be done. It scrolls where a long list and
     /// a failure said under it are taller than the window.
@@ -125,24 +251,65 @@ impl App {
         }
     }
 
-    /// The jobs opened lately, each a link that opens it, and what opening
-    /// one failed of under its row; a failure of a job not in the list under
-    /// the list. What was asked of the failure.
+    /// The jobs opened lately: on each row a link of its name that opens it,
+    /// a × that takes it off the list, and under them, quieter, the folder it
+    /// is in, whole on hovering; and what opening one failed of under its
+    /// row, or under the list for a job not in it. Tab goes through the
+    /// names and the ×s in turn, and Enter opens the name it is on. What was
+    /// asked of the failure.
     fn recent_list(&mut self, ui: &mut egui::Ui) -> Option<Asked> {
         let ctx = ui.ctx().clone();
         let mut asked = None;
         let mut failure_shown = false;
+        let mut forgotten = None;
         if !self.recent.is_empty() {
             ui.add_space(theme::SPACE_5);
             ui.label(widgets::section_label("Recent"));
-            for path in self.recent.clone() {
-                if ui
-                    .link(name_of(&path))
-                    .on_hover_text(path.display().to_string())
-                    .clicked()
-                {
-                    self.open_job(&ctx, path.clone());
-                }
+            ui.add_space(theme::SPACE_2);
+            let font = egui::FontId::proportional(theme::TEXT_SM);
+            let room = ui.available_width();
+            let fits = |s: &str| widgets::text_width(ui, s, &font) <= room;
+            let folders = folders_of(&self.recent, home(), &fits);
+            let quiet = theme::egui_color(theme::text_3());
+            // A row's folder close under its name, the rows apart.
+            ui.spacing_mut().item_spacing.y = theme::SPACE_1;
+            for (path, (folder, whole)) in self.recent.clone().into_iter().zip(folders) {
+                let full = path.display().to_string();
+                // Its own id, from its file, so the keyboard stays on its
+                // name or × while what is drawn above it changes, as the
+                // spinner does once it is opened.
+                let row = egui::Id::new(("recent job", camcraft_session::fs::named(&path)));
+                ui.scope_builder(egui::UiBuilder::new().id(row), |ui| {
+                    ui.horizontal(|ui| {
+                        let cross = theme::CONTROL_SM + ui.spacing().item_spacing.x;
+                        let name_room = (ui.available_width() - cross).max(0.0);
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(name_room, theme::CONTROL_SM),
+                            egui::Layout::left_to_right(egui::Align::Center),
+                            |ui| {
+                                ui.set_width(name_room);
+                                if ui.link(name_of(&path)).on_hover_text(&full).clicked() {
+                                    self.open_job(&ctx, path.clone());
+                                }
+                            },
+                        );
+                        if widgets::icon_button(ui, Icon::X, "Remove from the list").clicked() {
+                            forgotten = Some(path.clone());
+                        }
+                    });
+                });
+                let folder = egui::Label::new(
+                    egui::RichText::new(folder)
+                        .size(theme::TEXT_SM)
+                        .color(quiet),
+                );
+                let folder = if whole {
+                    folder.wrap()
+                } else {
+                    folder.truncate()
+                };
+                ui.add(folder).on_hover_text(&full);
+                ui.add_space(theme::SPACE_3);
                 if self.opening.as_ref().is_some_and(|f| f.is_of(&path)) {
                     ui.add_space(theme::SPACE_2);
                     asked = asked.or(self.failure_card(ui));
@@ -154,6 +321,12 @@ impl App {
         if !failure_shown && self.opening.is_some() {
             ui.add_space(theme::SPACE_5);
             asked = asked.or(self.failure_card(ui));
+        }
+        // Only as asked: a job that could not be reached stays, since the
+        // place it is in may be back tomorrow, and the file system is not
+        // asked from here whether one is still there.
+        if let Some(path) = forgotten {
+            forget(&mut self.recent, &path);
         }
         asked
     }

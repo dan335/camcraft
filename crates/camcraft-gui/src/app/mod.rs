@@ -207,10 +207,11 @@ impl App {
         crate::ui::themes::keep_in(shared.themes());
         let mut themes = Follower::default();
         themes.show(&cc.egui_ctx, &settings.theme);
-        let recent = cc
+        let recent: Vec<PathBuf> = cc
             .storage
             .and_then(|s| eframe::get_value(s, STORAGE_RECENT))
             .unwrap_or_default();
+        let recent = start::tidied(&recent);
         Self {
             docs: Vec::new(),
             active: 0,
@@ -305,10 +306,10 @@ impl App {
             .start(ctx, next_key(), Task::Open, Request::Open { path });
     }
 
+    /// Put job `path` first among the jobs opened lately, once
+    /// ([`start::remember`]).
     fn remember(&mut self, path: &Path) {
-        self.recent.retain(|p| p != path);
-        self.recent.insert(0, path.to_path_buf());
-        self.recent.truncate(RECENT);
+        start::remember(&mut self.recent, path);
     }
 
     /// Save job `id` to `path`, or where it was when `path` is `None`, asking where
