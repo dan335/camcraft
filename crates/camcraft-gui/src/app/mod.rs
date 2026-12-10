@@ -155,6 +155,9 @@ pub struct App {
     /// Keeps the window drawn in the theme the settings choose.
     themes: Follower,
     settings_open: bool,
+    /// Where the dock's top was last drawn, or infinity with no job open:
+    /// the windows are kept above it ([`App::dock`]).
+    dock_top: f32,
     /// Whether the log window is open.
     log_open: bool,
     /// Whether the checks window is open.
@@ -221,6 +224,7 @@ impl App {
             shared,
             themes,
             settings_open: false,
+            dock_top: f32::INFINITY,
             log_open: said.iter().any(|(level, _)| *level == Level::Error),
             checks_open: false,
             recent,
@@ -1350,6 +1354,9 @@ impl App {
             Some(doc) => crate::dock::show(ui, doc, run_on.as_ref(), m),
             None => Vec::new(),
         };
+        // What is left above it is the rest of the window: its foot is the
+        // dock's top, which the windows keep above next frame.
+        self.dock_top = ui.available_rect_before_wrap().bottom();
         // Drawn before the panel beside the view, the dock is asked before
         // a field there has given up what is typed in it: each is done once
         // it has, as the tree's are.
@@ -1562,11 +1569,12 @@ impl eframe::App for App {
         egui::Panel::top("menu").show(ui, |ui| self.menu(ui));
         let tabs = egui::Panel::top("tabs").show(ui, |ui| self.tabs(ui));
         // The windows stay under the tabs' line, so the menus, the tabs and
-        // the buttons that open and close them are never covered.
+        // the buttons that open and close them are never covered, and above
+        // the dock, as it was last drawn, so its line is not either.
         let screen = ctx.content_rect();
         let under = egui::Rect::from_min_max(
             egui::pos2(screen.left(), tabs.response.rect.bottom()),
-            screen.max,
+            egui::pos2(screen.right(), self.dock_top.min(screen.bottom())),
         );
         self.tools.show(&ctx, under);
         self.machines.show(&ctx, under);
@@ -1599,6 +1607,7 @@ impl eframe::App for App {
         self.prompts(&ctx);
 
         if self.docs.is_empty() {
+            self.dock_top = f32::INFINITY;
             egui::CentralPanel::default().show(ui, |ui| self.start_screen(ui));
         } else {
             // The dock first, so it runs the window's width under the panels.

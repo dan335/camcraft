@@ -178,6 +178,11 @@ impl Settings {
         }
     }
 
+    /// The id of its window, which is also its layer's.
+    pub fn window_id() -> egui::Id {
+        egui::Id::new("camcraft-settings")
+    }
+
     /// The settings window, while `open`: Input, how numbers are typed and
     /// shown, then the rest. Each setting has nothing to do with the next,
     /// so they stand a group's gap apart; and each field is one line, as a
@@ -191,6 +196,7 @@ impl Settings {
         area: egui::Rect,
     ) {
         egui::Window::new("Settings")
+            .id(Self::window_id())
             .open(open)
             .constrain_to(area)
             .collapsible(false)

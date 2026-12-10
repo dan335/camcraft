@@ -91,7 +91,8 @@ job tabs, **Tools**,
 and Settings in their own windows, each lit while its window is open and
 closing it when pressed again; they are there with no job open too, and in
 a narrow window the job tabs give way to them, scrolling sideways. Their
-windows open under that line, so the buttons stay in reach. Settings
+windows open under that line, so the buttons stay in reach, and above the
+dock, so its line stays in sight. Settings
 chooses the theme. The job's log opens from the Job row's right-click menu
 or the **Log** button at the top of the Job panel; with no job open, a
 **Log** button beside **Tools** opens the app's own, where it has anything

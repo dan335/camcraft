@@ -126,7 +126,7 @@ The menu bar is now File and Edit, and the tree does more of the work:
   right end of the line of job tabs, open the tool library, the machine
   library and Settings, are lit while open and close their window when
   pressed again; those windows, the log and the checks open under that line,
-  so the buttons stay in reach. The job's log opens from the Job row's menu
+  so the buttons stay in reach, and above the dock. The job's log opens from the Job row's menu
   or the **Log** button on the Job panel (with no job open, from a **Log**
   button beside Tools); a setup's checks from its menu, the **Checks**
   button on its panel beside where it stands, or its dot where they warned

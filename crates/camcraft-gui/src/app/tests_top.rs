@@ -88,6 +88,37 @@ fn in_a_narrow_window() {
     each_opens_and_closes(&mut h);
 }
 
+/// Each window, opened from the line of tabs, stays above the dock across
+/// the foot of the window, so the dock's line, and what it says the setup
+/// is, are never covered.
+#[test]
+fn the_windows_stay_above_the_dock() {
+    let mut h = app("above-dock", 1400.0, 1);
+    let ids = [
+        ("Tools", egui::Id::new("camcraft-tool-manager")),
+        ("Machines", crate::machines::MachineManager::window_id()),
+        ("Settings", crate::settings::Settings::window_id()),
+    ];
+    for (text, id) in ids {
+        button(&h, text).click();
+        h.run_steps(4);
+        let dock = h
+            .ctx
+            .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("dock-rect")))
+            .expect("the dock is drawn");
+        let window = h
+            .ctx
+            .memory(|m| m.area_rect(id))
+            .unwrap_or_else(|| panic!("{text}'s window is not open"));
+        assert!(
+            window.bottom() <= dock.top() + 0.5,
+            "{text}'s window {window:?} runs over the dock {dock:?}"
+        );
+        button(&h, text).click();
+        h.run_steps(3);
+    }
+}
+
 /// The menu bar is File and Edit: what View held is on the line of tabs, the
 /// tree's rows and the panels, the theme in Settings; what Add held is on the
 /// tree's +'s.
