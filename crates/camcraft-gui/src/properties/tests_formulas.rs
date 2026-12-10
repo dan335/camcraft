@@ -75,7 +75,14 @@ pub(super) fn panel(doc: Document, m: Measure) -> Harness<'static, Document> {
                 }
                 doc.work_out_expressions();
                 egui::ScrollArea::vertical().show(ui, |ui| {
-                    show(ui, doc, m, ViewPicks::default(), &no_machines());
+                    show(
+                        ui,
+                        doc,
+                        m,
+                        ViewPicks::default(),
+                        &no_machines(),
+                        crate::properties::Open::default(),
+                    );
                 });
             },
             doc,

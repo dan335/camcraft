@@ -70,7 +70,7 @@ do there, and on Windows, macOS and other Linux desktops?
   They are compiled in, not copied into the themes folder, so a release's
   changes to them reach everyone and the folder holds only what the person
   put there; a theme no longer bundled falls back to the design system's.
-  **View → Theme** lists them too.
+  Settings' **Theme** lists them.
 - **Palette files are Omarchy's format**, in camcraft's config folder's
   `themes/` (`%APPDATA%\camcraft\config	hemes` on Windows,
   `~/.config/camcraft/themes` on Linux): a `name.toml`, or an Omarchy theme's

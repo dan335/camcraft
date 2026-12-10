@@ -62,7 +62,14 @@ fn panel(doc: Document) -> Harness<'static, (Document, Picking)> {
                     armed: None,
                     shown: picking.shown(doc.id),
                 };
-                show(ui, doc, Measure::Metric, picks, &no_machines());
+                show(
+                    ui,
+                    doc,
+                    Measure::Metric,
+                    picks,
+                    &no_machines(),
+                    crate::properties::Open::default(),
+                );
             },
             (doc, Picking::default()),
         );

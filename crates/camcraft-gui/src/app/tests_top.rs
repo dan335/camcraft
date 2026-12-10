@@ -88,18 +88,156 @@ fn in_a_narrow_window() {
     each_opens_and_closes(&mut h);
 }
 
-/// The View menu no longer opens the libraries or Settings.
+/// The menu bar is File, Edit and Add: what View held is on the line of
+/// tabs, the tree's rows and the panels, the theme in Settings.
 #[test]
-fn the_view_menu_has_no_libraries() {
-    let mut h = app("view", 1400.0, 1);
-    button(&h, "View").click();
+fn the_menu_bar_is_file_edit_add() {
+    use egui_kittest::kittest::NodeT as _;
+    let h = app("bar", 1400.0, 1);
+    let bar: Vec<String> = h
+        .query_all_by(|n| n.role() == egui::accesskit::Role::Button)
+        .filter(|n| n.rect().top() < 28.0)
+        .filter_map(|n| n.accesskit_node().label())
+        .collect();
+    assert_eq!(bar, ["File", "Edit", "Add"]);
+}
+
+/// Right-click the button saying `row` and click `item` in its menu.
+fn from_menu(h: &mut Harness<'_, App>, row: &str, item: &str) {
+    button(h, row).click_secondary();
     h.run_steps(3);
-    let says = |h: &Harness<'_, App>, text: &str| {
-        h.query_all_by(|n| n.label().as_deref() == Some(text) || n.value().as_deref() == Some(text))
-            .count()
+    button(h, item).click();
+    h.run_steps(3);
+}
+
+/// The job's log opens from the Job row's menu, and from the Job panel's
+/// Log button, lit while it is open and closing it pressed again.
+#[test]
+fn the_log_from_the_job() {
+    let mut h = app("log", 1400.0, 1);
+    from_menu(&mut h, "Job", "Log");
+    assert!(h.state().log_open, "the Job row's menu");
+    h.state_mut().log_open = false;
+    button(&h, "Job").click();
+    h.run_steps(3);
+    // The panel's, not the window's title.
+    button(&h, "Log").click();
+    h.run_steps(3);
+    assert!(h.state().log_open, "the Job panel's button");
+    button(&h, "Log").click();
+    h.run_steps(3);
+    assert!(!h.state().log_open, "pressed again");
+}
+
+/// With no job open, the app's own log has a button beside Settings where
+/// it has anything in it, and none where it has nothing.
+#[test]
+fn the_apps_log_on_the_start_screen() {
+    let mut h = app("app-log", 1400.0, 0);
+    let log = |h: &Harness<'_, App>| {
+        h.query_all_by(|n| {
+            n.role() == egui::accesskit::Role::Button && n.label().as_deref() == Some("Log")
+        })
+        .count()
     };
-    assert_eq!(says(&h, "Checks"), 1, "View is not open");
-    for gone in ["Tool library", "Machine library"] {
-        assert_eq!(says(&h, gone), 0, "{gone} is still in View");
+    assert_eq!(log(&h), 0, "nothing in it");
+    h.state_mut().log.push((
+        crate::document::Level::Warn,
+        "a file could not be read".into(),
+    ));
+    h.run_steps(3);
+    assert_eq!(log(&h), 1);
+    button(&h, "Log").click();
+    h.run_steps(3);
+    assert!(h.state().log_open);
+}
+
+/// A setup's checks open from its menu in the tree, which shows it, and
+/// from its panel's Checks button beside where it stands.
+#[test]
+fn the_checks_from_a_setup() {
+    let mut h = app("checks", 1400.0, 1);
+    let setup = h.state().docs[0].job.setups[0].name.clone();
+    h.state_mut().docs[0].select(crate::document::Selection::Job);
+    h.run_steps(3);
+    from_menu(&mut h, &setup, "Checks");
+    assert!(h.state().checks_open, "the setup's menu");
+    assert_eq!(
+        h.state().docs[0].selection,
+        crate::document::Selection::Setup(setup.clone())
+    );
+    h.state_mut().checks_open = false;
+    h.run_steps(3);
+    assert!(
+        h.query_all_by(|n| n.value().as_deref() == Some("not generated"))
+            .count()
+            >= 1,
+        "where it stands is not said on its panel"
+    );
+    button(&h, "Checks").click();
+    h.run_steps(3);
+    assert!(h.state().checks_open, "the panel's button");
+    button(&h, "Checks").click();
+    h.run_steps(3);
+    assert!(!h.state().checks_open, "pressed again");
+}
+
+/// A setup whose checks warned: its dot in the tree opens them. One not
+/// generated: its dot does nothing.
+#[test]
+fn a_warned_setups_dot_opens_its_checks() {
+    use camcraft_session::checks::{Finding, Group, Level};
+    let mut h = super::tests_job::app("dot", camcraft_core::job::LengthUnit::Mm);
+    let setup = h.state().docs[0].job.setups[0].name.clone();
+    h.run_steps(3);
+    let dot = |h: &Harness<'_, App>| {
+        let row = button(h, &setup).rect();
+        // The dot's slot is 10 points wide, a spacing before the row.
+        egui::pos2(row.left() - crate::ui::theme::SPACE_3 - 5.0, row.center().y)
+    };
+    let at = dot(&h);
+    h.hover_at(at);
+    h.step();
+    click_at(&mut h, at);
+    assert!(
+        !h.state().checks_open,
+        "a dot of nothing to read opened them"
+    );
+    super::tests_job::generated(&mut h);
+    let state = h.state_mut().docs[0].setups.get_mut(&setup).unwrap();
+    state.ran.as_mut().unwrap().ran.checks.groups.push(Group {
+        op: None,
+        title: setup.clone(),
+        findings: vec![Finding {
+            level: Level::Warn,
+            code: "CC000",
+            message: "worth a look".into(),
+            detail: String::new(),
+            at_move: None,
+        }],
+    });
+    assert_eq!(
+        h.state().docs[0].status(&setup),
+        crate::document::Status::Warnings
+    );
+    h.run_steps(3);
+    let at = dot(&h);
+    h.hover_at(at);
+    h.step();
+    click_at(&mut h, at);
+    assert!(h.state().checks_open, "the warned dot did not open them");
+}
+
+/// Press and let go the primary button at `at`, a frame each.
+fn click_at(h: &mut Harness<'_, App>, at: egui::Pos2) {
+    for pressed in [true, false] {
+        h.input_mut().events.push(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.step();
     }
+    h.run_steps(2);
 }

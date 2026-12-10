@@ -546,7 +546,7 @@ impl App {
         format!("ran {ran}, paths fit {fit}, live (caught up, settled) {live:?}; {places}")
     }
 
-    /// Open or close the Checks window, as the View menu does. Only the
+    /// Open or close the Checks window, as a setup's Checks button does. Only the
     /// snapshot harness asks.
     pub fn checks_for_snapshot(&mut self, open: bool) {
         self.checks_open = open;

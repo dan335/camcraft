@@ -47,14 +47,36 @@ enum PlaceAsk {
     Remove(usize),
 }
 
+/// Where setup `name` stands, as its dot in the tree says, and its Checks
+/// button beside it, lit while the checks are open: what they found, at
+/// each move.
+fn standing(
+    ui: &mut egui::Ui,
+    doc: &Document,
+    name: &str,
+    checks_open: bool,
+    actions: &mut Vec<PropAction>,
+) {
+    let status = doc.worst_status(name);
+    ui.horizontal(|ui| {
+        ui.label(widgets::hint_text(crate::browser::status_text(status)));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if super::window_button(ui, checks_open, "Checks", "what its checks found") {
+                actions.push(PropAction::ToggleChecks);
+            }
+        });
+    });
+    ui.add_space(theme::SPACE_3);
+}
+
 /// Setup `name`'s panel. The fixture its Parts tab lights in the view, if
-/// any ([`fixtures::show`]).
+/// any ([`fixtures::show`]). `checks_open` lights its Checks button.
 pub(super) fn show(
     ui: &mut egui::Ui,
     doc: &mut Document,
     m: Measure,
     name: &str,
-    picks: ViewPicks<'_>,
+    (picks, checks_open): (ViewPicks<'_>, bool),
     actions: &mut Vec<PropAction>,
 ) -> Option<String> {
     if doc.setup(name).is_none() {
@@ -65,6 +87,7 @@ pub(super) fn show(
     if header(ui, "Setup", id, name, (doc, Selection::Setup(name.into()))) {
         return None;
     }
+    standing(ui, doc, name, checks_open, actions);
     cannot_generate(ui, doc, name);
     written_by(ui, doc, name);
 

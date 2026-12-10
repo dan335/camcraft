@@ -89,6 +89,20 @@ pub enum PropAction {
     Disarm,
     /// Row `i` of a list of picked faces or edges is under the pointer.
     HoverRow(PickList, usize),
+    /// Open the job's log, or close it.
+    ToggleLog,
+    /// Open the checks of the setup showing, or close them.
+    ToggleChecks,
+}
+
+/// Which of the app's windows the panel opens are open, lit on its buttons
+/// while they are.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Open {
+    /// The log.
+    pub log: bool,
+    /// The checks.
+    pub checks: bool,
 }
 
 /// What the panel needs to know of picking in the view.
@@ -116,13 +130,15 @@ pub struct Panel {
 }
 
 /// The panel for `doc`'s selection; its tools and machines follow
-/// `libraries`, from which an NC program's machine is chosen too.
+/// `libraries`, from which an NC program's machine is chosen too; `open`
+/// lights the buttons of the windows it opens.
 pub fn show(
     ui: &mut egui::Ui,
     doc: &mut Document,
     m: Measure,
     picks: ViewPicks<'_>,
     libraries: &Libraries<'_>,
+    open: Open,
 ) -> Panel {
     let mut actions = Vec::new();
     let mut operation_tab = None;
@@ -131,7 +147,7 @@ pub fn show(
     // Deleting a variable formulas read waits on an answer.
     variables::asking(ui.ctx(), doc);
     match doc.selection.clone() {
-        Selection::Job => job(ui, doc, m),
+        Selection::Job => job(ui, doc, m, open.log, &mut actions),
         Selection::Variables => variables::show(ui, doc, m, None),
         Selection::Variable(name) => variables::show(ui, doc, m, Some(&name)),
         Selection::Models => group(
@@ -198,7 +214,9 @@ pub fn show(
                 doc.add_setup();
             }
         }
-        Selection::Setup(name) => fixture = setup::show(ui, doc, m, &name, picks, &mut actions),
+        Selection::Setup(name) => {
+            fixture = setup::show(ui, doc, m, &name, (picks, open.checks), &mut actions);
+        }
         Selection::Operation(setup, index) => {
             operation_tab = operation::show(
                 ui,
@@ -488,6 +506,20 @@ fn cannot_generate(ui: &mut egui::Ui, doc: &Document, name: &str) {
     }
 }
 
+/// A button that opens a window, `about` it on hover, lit while it is open
+/// and closing it when pressed again: whether it was pressed.
+pub(crate) fn window_button(ui: &mut egui::Ui, open: bool, text: &str, about: &str) -> bool {
+    let r = ui
+        .add(egui::Button::selectable(open, text))
+        .on_hover_text(if open {
+            format!("{about}: click to close it")
+        } else {
+            about.to_string()
+        });
+    crate::ui::typed::note_input(crate::ui::typed::Input::Window, r.id);
+    r.clicked()
+}
+
 /// The job's unit, the first thing on its panel: what its fields, readouts
 /// and formulas show and read. Changed, every formula keeps what it comes
 /// to ([`Document::change_unit`]); where one would not, the unit stays, and
@@ -551,8 +583,23 @@ fn unit_row(ui: &mut egui::Ui, doc: &mut Document) {
     ui.add_space(theme::SPACE_4);
 }
 
-fn job(ui: &mut egui::Ui, doc: &mut Document, m: Measure) {
-    ui.label(widgets::section_label("Job"));
+/// The job's panel: its unit, file, tolerance and tools, and a way to its
+/// log, lit while the log is open.
+fn job(
+    ui: &mut egui::Ui,
+    doc: &mut Document,
+    m: Measure,
+    log_open: bool,
+    actions: &mut Vec<PropAction>,
+) {
+    ui.horizontal(|ui| {
+        ui.label(widgets::section_label("Job"));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if window_button(ui, log_open, "Log", "what happened in this job") {
+                actions.push(PropAction::ToggleLog);
+            }
+        });
+    });
     ui.add_space(theme::SPACE_2);
     // A job of metal starts at a metal's tolerance, and goes back to it.
     let new = camcraft_core::job::Job {
@@ -721,6 +768,7 @@ mod tests {
                     Measure::Metric,
                     ViewPicks::default(),
                     &no_machines(),
+                    crate::properties::Open::default(),
                 );
             },
             doc,
@@ -916,6 +964,7 @@ mod tests {
                     Measure::Metric,
                     ViewPicks::default(),
                     &no_machines(),
+                    crate::properties::Open::default(),
                 );
             },
             doc,
@@ -1024,6 +1073,7 @@ mod tests {
                     Measure::Metric,
                     ViewPicks::default(),
                     &no_machines(),
+                    crate::properties::Open::default(),
                 );
             },
             doc,
@@ -1239,6 +1289,7 @@ mod tests {
                     Measure::Metric,
                     ViewPicks::default(),
                     &no_machines(),
+                    crate::properties::Open::default(),
                 );
                 said.borrow_mut().extend(panel.actions);
             },
@@ -1301,7 +1352,14 @@ mod tests {
                         armed: armed.as_ref(),
                         shown: None,
                     };
-                    let panel = show(ui, doc, Measure::Metric, picks, &no_machines());
+                    let panel = show(
+                        ui,
+                        doc,
+                        Measure::Metric,
+                        picks,
+                        &no_machines(),
+                        crate::properties::Open::default(),
+                    );
                     for a in panel.actions {
                         match &a {
                             PropAction::Arm(slot) => *armed = Some(slot.clone()),

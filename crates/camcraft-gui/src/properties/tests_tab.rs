@@ -74,6 +74,7 @@ fn panel(doc: Document) -> Harness<'static, Document> {
                     Measure::Metric,
                     ViewPicks::default(),
                     &no_machines(),
+                    crate::properties::Open::default(),
                 );
             },
             doc,

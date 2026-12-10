@@ -835,6 +835,14 @@ impl App {
         match a {
             BrowserAction::Save => self.save_job(id, None),
             BrowserAction::ShowJob => self.show_job_file(id),
+            BrowserAction::ShowLog => self.log_open = true,
+            BrowserAction::ShowChecks(name) => {
+                // Selected, as its row selects it, so the checks are its.
+                if let Some(doc) = self.find(id) {
+                    doc.select(Selection::Setup(name));
+                }
+                self.checks_open = true;
+            }
             BrowserAction::AddModels => self.dialog.open(FileRequest::AddModels(id, None)),
             BrowserAction::Locate(name) => self.dialog.open(FileRequest::Locate(id, name)),
             BrowserAction::Show(name) => self.show_model(id, &name),
@@ -861,6 +869,10 @@ impl App {
             shown: self.picking.shown(id),
         };
         let libs = libraries::libraries(&self.tools, &self.machines);
+        let open = properties::Open {
+            log: self.log_open,
+            checks: self.checks_open,
+        };
         // An operation's panel ends with where generating it stands, kept in
         // sight below its fields however far they scroll.
         let mut asked = None;
@@ -881,7 +893,7 @@ impl App {
         }
         let panel = egui::ScrollArea::vertical()
             .auto_shrink([false, false])
-            .show(ui, |ui| properties::show(ui, doc, m, picks, &libs))
+            .show(ui, |ui| properties::show(ui, doc, m, picks, &libs, open))
             .inner;
         self.operation_tab = panel.operation_tab;
         if self.picking.light_model(id, panel.lit) | self.picking.light_fixture(id, panel.fixture) {
@@ -943,18 +955,23 @@ impl App {
                         libraries::renumber(doc, &mut self.tools, &name);
                     }
                 }
+                PropAction::ToggleLog => self.log_open = !self.log_open,
+                PropAction::ToggleChecks => self.checks_open = !self.checks_open,
             }
         }
     }
 
     /// What the checks found for the setup in hand, in its own window, opened
-    /// from the View menu. A finding at a move, clicked, selects its
-    /// operation and brings the view to it.
-    fn checks_window(&mut self, ctx: &egui::Context) {
+    /// from the setup's menu in the tree, its Checks button or its dot where
+    /// they warned or were refused. A finding at a move, clicked, selects its
+    /// operation and brings the view to it. Kept inside `area`, under the line
+    /// of job tabs.
+    fn checks_window(&mut self, ctx: &egui::Context, area: egui::Rect) {
         let mut open = self.checks_open;
         let mut focus = None;
         let mut of = None;
         egui::Window::new("Checks")
+            .constrain_to(area)
             .open(&mut open)
             .default_size([420.0, 360.0])
             .resizable(true)
@@ -985,11 +1002,14 @@ impl App {
         }
     }
 
-    /// What happened, in its own window, opened from the View menu: the tree,
-    /// the panels and the view already say what matters as it happens.
-    fn log_window(&mut self, ctx: &egui::Context) {
+    /// What happened, in its own window, opened from the Job row's menu or
+    /// the Job panel's Log button, or with no job open the Log button beside
+    /// Settings: the tree, the panels and the view already say what matters
+    /// as it happens. Kept inside `area`, under the line of job tabs.
+    fn log_window(&mut self, ctx: &egui::Context, area: egui::Rect) {
         let mut open = self.log_open;
         egui::Window::new("Log")
+            .constrain_to(area)
             .open(&mut open)
             .default_size([640.0, 280.0])
             .resizable(true)
@@ -1539,8 +1559,8 @@ impl eframe::App for App {
 
         egui::Panel::top("menu").show(ui, |ui| self.menu(ui));
         let tabs = egui::Panel::top("tabs").show(ui, |ui| self.tabs(ui));
-        // The windows the tabs' line opens stay under it, so their buttons
-        // are never covered and close them again.
+        // The windows stay under the tabs' line, so the menus, the tabs and
+        // the buttons that open and close them are never covered.
         let screen = ctx.content_rect();
         let under = egui::Rect::from_min_max(
             egui::pos2(screen.left(), tabs.response.rect.bottom()),
@@ -1561,8 +1581,8 @@ impl eframe::App for App {
         }
         self.keep_shared(&ctx, editing);
         self.themes.show(&ctx, &self.settings.theme);
-        self.log_window(&ctx);
-        self.checks_window(&ctx);
+        self.log_window(&ctx, under);
+        self.checks_window(&ctx, under);
         self.file_dialog_results(&ctx, frame);
         // A tab set to close once saved closes on that save or not at all: the
         // save it waits for was cancelled, or failed, once nothing is asking

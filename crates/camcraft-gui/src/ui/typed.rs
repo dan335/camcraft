@@ -306,6 +306,10 @@ pub enum Input {
     /// What gives or takes away a value that may be left out
     /// ([`crate::ui::field::choice::optional`]).
     LeftOut,
+    /// A button that opens one of the app's windows, lit while it is open
+    /// ([`crate::properties::window_button`]): no value of the job, so it
+    /// names no setting.
+    Window,
 }
 
 #[cfg(test)]

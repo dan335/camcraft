@@ -39,6 +39,10 @@ pub enum BrowserAction {
     Save,
     /// Show the job's file in the system's file manager.
     ShowJob,
+    /// Open the job's log.
+    ShowLog,
+    /// Show setup `name`, and open its checks.
+    ShowChecks(String),
     /// Pick model files to add.
     AddModels,
     /// Find model `name`'s file.
@@ -122,12 +126,13 @@ fn none_yet() -> egui::Color32 {
 }
 
 /// Where a setup stands, as a status dot: filled for a result, hollow for none or
-/// one out of date; a spinner while it runs.
-fn status_dot(ui: &mut egui::Ui, status: Status) {
+/// one out of date; a spinner while it runs. Where its checks warned or
+/// failed, a click on it opens them: whether it was clicked.
+fn status_dot(ui: &mut egui::Ui, status: Status) -> bool {
     let (color, filled) = match status {
         Status::Running => {
             ui.add(egui::Spinner::new().size(10.0));
-            return;
+            return false;
         }
         Status::NotRun => (none_yet(), false),
         Status::Verified => (widgets::Level::Ok.color(), true),
@@ -136,7 +141,15 @@ fn status_dot(ui: &mut egui::Ui, status: Status) {
         Status::Refused => (widgets::Level::Err.color(), true),
         Status::Failed => (widgets::Level::Err.color(), false),
     };
-    widgets::status_dot(ui, color, filled).on_hover_text(status_text(status));
+    let dot = widgets::status_dot(ui, color, filled);
+    if !matches!(status, Status::Warnings | Status::Refused) {
+        dot.on_hover_text(status_text(status));
+        return false;
+    }
+    ui.interact(dot.rect, dot.id.with("checks"), egui::Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(format!("{}: click to read them", status_text(status)))
+        .clicked()
 }
 
 /// Where an operation stands: a dot filling as far as it has got while it is
@@ -416,6 +429,15 @@ fn job(
                 .clicked()
             {
                 actions.borrow_mut().push(BrowserAction::ShowJob);
+                ui.close();
+            }
+            ui.separator();
+            if ui
+                .button("Log")
+                .on_hover_text("what happened in this job")
+                .clicked()
+            {
+                actions.borrow_mut().push(BrowserAction::ShowLog);
                 ui.close();
             }
         });
@@ -759,7 +781,11 @@ fn setup(
         ("setup", d.id, &name),
         |ui| {
             let status = d.worst_status(&name);
-            status_dot(ui, status);
+            if status_dot(ui, status) {
+                actions
+                    .borrow_mut()
+                    .push(BrowserAction::ShowChecks(name.clone()));
+            }
             let shown = d.active.as_deref() == Some(name.as_str());
             let (mut text, fault) = marked(d, &ExpressionOf::Setup(name.clone()), &name);
             if shown {
@@ -1254,6 +1280,16 @@ fn setup_menu(
     (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
 ) {
     generate_item(ui, doc, name, actions);
+    if ui
+        .button("Checks")
+        .on_hover_text("what its checks found, at each move")
+        .clicked()
+    {
+        actions
+            .borrow_mut()
+            .push(BrowserAction::ShowChecks(name.to_string()));
+        ui.close();
+    }
     ui.separator();
     operation_menus(ui, |strategy| {
         edits

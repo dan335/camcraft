@@ -83,13 +83,21 @@ Cancel: rfd, which shows the dialog, answers both alike.
 
 The window is the job's tree on the left, the view in the middle with its
 Display panel, the properties panel on the right, and the dock across the
-foot of the window under all three. The Add menu adds models, stocks (to the layout in hand), setups
-and operations; View opens the checks and the log in their own windows,
-and picks the theme. At the right end of the line of job tabs, **Tools**,
+foot of the window under all three. The menu bar is File, Edit and Add; the
+Add menu adds models, stocks (to the layout in hand), setups and operations.
+At the right end of the line of job tabs, **Tools**,
 **Machines** and **Settings** open the tool library, the machine library
 and Settings in their own windows, each lit while its window is open and
 closing it when pressed again; they are there with no job open too, and in
-a narrow window the job tabs give way to them, scrolling sideways. A setup is generated again, or
+a narrow window the job tabs give way to them, scrolling sideways. Their
+windows open under that line, so the buttons stay in reach. Settings
+chooses the theme. The job's log opens from the Job row's right-click menu
+or the **Log** button at the top of the Job panel; with no job open, a
+**Log** button beside **Tools** opens the app's own, where it has anything
+in it. A setup's checks open from its right-click menu, from the
+**Checks** button on its panel beside where it stands (*passed its checks,
+with warnings*), or by clicking its dot in the tree where they warned or
+failed; the Checks window shows the setup showing. A setup is generated again, or
 stopped, from its right-click menu in the tree, and every setup from the
 Setups row's (*Generate all again*). Programs are written from the tree's Outputs group
 ([Posting](#posting)). Operations are in three groups, in the Add menu and
@@ -1637,7 +1645,7 @@ own: palette files in Omarchy's `colors.toml` format, kept in camcraft's
 themes folder (**Themes folder** opens it; it is the shared folder's
 `themes` where one is chosen), a `name.toml`, or an Omarchy
 theme's folder dropped in as it is. The one chosen is watched too.
-**View → Theme** lists the same. The surfaces, hairlines, text and accent are
+The surfaces, hairlines, text and accent are
 the theme's; what says something keeps the design system's colours: the
 moves by role, the axes, picks and boundaries in the view, the material, and
 ok, warning and error. A light variant of the design system, for *System* to

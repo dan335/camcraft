@@ -54,9 +54,10 @@ fn strays<S>(h: &mut Harness<'_, S>, what: &str, named: bool, wrong: &mut Vec<St
             wrong.push(format!("{said} is none of ui::field's"));
             continue;
         };
-        // A number field names its own; any other the row's it is in.
+        // A number field names its own; any other the row's it is in. A
+        // window's button is no value of the job.
         let names = match kind {
-            Input::Number => true,
+            Input::Number | Input::Window => true,
             _ => row.is_some(),
         };
         if named && !names {

@@ -1,7 +1,7 @@
 # Themes
 
 The themes Omarchy ships, bundled in the app (`src/ui/themes.rs`, `BUNDLED`) and listed under
-Settings' Theme and View → Theme. Each is its theme's `colors.toml`, unchanged, named for its
+Settings' Theme. Each is its theme's `colors.toml`, unchanged, named for its
 folder in Omarchy.
 
 | Source | Licence |

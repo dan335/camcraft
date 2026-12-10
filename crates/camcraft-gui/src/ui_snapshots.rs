@@ -161,8 +161,10 @@ fn harness_of(size: egui::Vec2, pixels: f32) -> Harness<'static, App> {
 }
 
 /// The line under the menu bar: the libraries' and Settings' buttons at its
-/// right end on the start screen, with a job open and the tool library
-/// opened from its button, and in a narrow window with six jobs open.
+/// right end on the start screen, there with the app's Log beside them once
+/// it has a line, with a job open and the tool library opened from its
+/// button, and in a narrow window with six jobs open; and the Job panel's
+/// Log and a setup's Checks, each lit with its window open.
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn top_line() {
@@ -176,7 +178,15 @@ fn top_line() {
     let mut h = harness_of(egui::vec2(1400.0, 800.0), 1.0);
     h.run_steps(3);
     shoot(&mut h, "top_line_start");
+    // A job that is not there: the app's own log has a line, and its Log
+    // button shows beside Tools.
     let ctx = h.ctx.clone();
+    h.state_mut()
+        .open_job(&ctx, output_dir().join("no-such-job.camcraft"));
+    settle(&mut h);
+    press(&mut h, "Log");
+    shoot(&mut h, "top_line_start_log");
+    press(&mut h, "Log");
     h.state_mut()
         .open_job(&ctx, repo("examples/rail-jig.camcraft"));
     settle(&mut h);
@@ -186,6 +196,15 @@ fn top_line() {
     press(&mut h, "Machines");
     shoot(&mut h, "top_line_machine_library");
     press(&mut h, "Machines");
+    // The job's log from its panel, and a setup's checks from its own.
+    press(&mut h, "Job");
+    press(&mut h, "Log");
+    shoot(&mut h, "top_line_job_log");
+    press(&mut h, "Log");
+    press(&mut h, "top");
+    press(&mut h, "Checks");
+    shoot(&mut h, "top_line_setup_checks");
+    press(&mut h, "Checks");
 
     let mut h = harness_of(egui::vec2(640.0, 600.0), 1.0);
     for _ in 0..6 {

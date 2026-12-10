@@ -55,7 +55,14 @@ fn panel_of(mut doc: Document, selection: Selection) -> (Panel, Rc<RefCell<Vec<P
                     armed: armed.as_ref(),
                     shown: None,
                 };
-                let panel = show(ui, doc, Measure::Metric, picks, &no_machines());
+                let panel = show(
+                    ui,
+                    doc,
+                    Measure::Metric,
+                    picks,
+                    &no_machines(),
+                    crate::properties::Open::default(),
+                );
                 for a in panel.actions {
                     match &a {
                         PropAction::Arm(slot) => *armed = Some(slot.clone()),

@@ -8,7 +8,6 @@ use super::{App, log_color};
 use crate::browser;
 use crate::document::{Document, Selection};
 use crate::file_dialog::FileRequest;
-use crate::ui::field::choice;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, Size, Variant};
 use crate::worker::DocId;
@@ -19,7 +18,6 @@ impl App {
             ui.menu_button("File", |ui| self.file_menu(ui));
             ui.menu_button("Edit", |ui| self.edit_menu(ui));
             ui.menu_button("Add", |ui| self.add_menu(ui));
-            ui.menu_button("View", |ui| self.view_menu(ui));
         });
     }
 
@@ -94,32 +92,6 @@ impl App {
         }
     }
 
-    /// Whether the checks and the log show, and the theme. The libraries and
-    /// Settings are buttons at the end of the tabs' line.
-    fn view_menu(&mut self, ui: &mut egui::Ui) {
-        if choice::toggle(ui, &mut self.checks_open, "Checks").clicked() {
-            ui.close();
-        }
-        if choice::toggle(ui, &mut self.log_open, "Log").clicked() {
-            ui.close();
-        }
-        ui.separator();
-        ui.menu_button("Theme", |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                for (heading, choices) in crate::ui::themes::offered() {
-                    if !heading.is_empty() {
-                        ui.separator();
-                        ui.label(widgets::hint_text(heading));
-                    }
-                    for c in choices {
-                        let title = c.title();
-                        ui.selectable_value(&mut self.settings.theme, c, title);
-                    }
-                }
-            });
-        });
-    }
-
     /// Add to the showing job: models, a box, a stock, a setup, or an operation to the
     /// selected setup (or the one showing), from its group: 2D, 3D or drilling.
     fn add_menu(&mut self, ui: &mut egui::Ui) {
@@ -170,7 +142,8 @@ impl App {
     }
 
     /// The line under the menu bar: the jobs' tabs, and at its right end the
-    /// tool library, the machine library and Settings.
+    /// tool library, the machine library and Settings, and with no job open
+    /// the app's log where it has anything in it.
     pub(super) fn tabs(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let mut close = None;
@@ -181,12 +154,19 @@ impl App {
         let tools = &mut self.tools.open;
         let machines = &mut self.machines.open;
         let settings = &mut self.settings_open;
+        let log = &mut self.log_open;
         let docs = &self.docs;
         let active = self.active;
+        // The app's own log, of what happened with no job open: a job's is
+        // its own, from its row and its panel.
+        let app_log = docs.is_empty() && !self.log.is_empty();
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             window_button(ui, settings, "Settings", "Settings");
             window_button(ui, machines, "Machines", "Machine library");
             window_button(ui, tools, "Tools", "Tool library");
+            if app_log {
+                window_button(ui, log, "Log", "what happened with no job open");
+            }
             ui.separator();
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 egui::ScrollArea::horizontal()
@@ -250,14 +230,7 @@ fn job_tabs(
 /// A button that opens the window `name` while `open` is not, and closes it
 /// while it is, lit while it is open.
 fn window_button(ui: &mut egui::Ui, open: &mut bool, text: &str, name: &str) {
-    let r = ui
-        .add(egui::Button::selectable(*open, text))
-        .on_hover_text(if *open {
-            format!("{name}: click to close it")
-        } else {
-            name.to_string()
-        });
-    if r.clicked() {
+    if crate::properties::window_button(ui, *open, text, name) {
         *open = !*open;
     }
 }
