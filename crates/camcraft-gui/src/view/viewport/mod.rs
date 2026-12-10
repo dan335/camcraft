@@ -169,7 +169,7 @@ impl Viewport {
 
     /// Whether what is shown is to be fitted again on the next frame that
     /// has it. Only the tests ask.
-    #[cfg(test)]
+    #[cfg(all(test, feature = "ui-snapshots"))]
     pub fn fits_again(&self) -> bool {
         self.fit_again
     }
