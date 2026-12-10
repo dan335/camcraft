@@ -247,6 +247,34 @@ fn in_air_the_cutting_figures_are_blank() {
     assert!(f.time.starts_with("0:00 of "), "{}", f.time);
 }
 
+/// A fed move of a micron, or of none, read as meeting nothing ahead of it,
+/// is not said to be in air: the tool stands where the moves either side
+/// cut, and the move takes too little to cut, whatever its tool says.
+#[test]
+fn a_move_of_almost_nothing_is_not_in_air() {
+    for (to, said) in [
+        (
+            DVec3::new(0.001, 0.0, 0.0),
+            "none: it moves 0.001 mm, too little to cut",
+        ),
+        (DVec3::ZERO, "none: it does not move, too little to cut"),
+    ] {
+        let mut s = scene(Some(Err(Unknown::Flutes)), true, cutting());
+        s.segments[2].b = to;
+        s.segments[2].cut = Cut {
+            contact: Contact::Air,
+            ..Cut::default()
+        };
+        let f = figures(&s, Playhead::at(2), Measure::Metric).unwrap();
+        assert_eq!(f.chip, ChipFigure::None(said.into()));
+    }
+    // A rapid is in air, however short.
+    let mut s = scene(chips(), true, cutting());
+    s.segments[0].b = DVec3::ZERO;
+    let f = figures(&s, Playhead::default(), Measure::Metric).unwrap();
+    assert_eq!(f.chip, ChipFigure::InAir);
+}
+
 /// A tool that does not say its flutes, an operation with no spindle speed
 /// and a run that did not read what the tool met each say why there is no
 /// chip; how deep and wide it cut is still said where it was read.

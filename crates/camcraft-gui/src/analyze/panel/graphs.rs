@@ -266,8 +266,15 @@ fn graph(ui: &mut egui::Ui, f: &Frame<'_>, cols: &Columns, g: &Graph) -> Option<
     theirs(&painter, f, g, (plot, step), &y_of);
     asked(&painter, f, cols, g, (plot, step), &y_of);
     playhead(&painter, f, plot);
-    nothing_to_show(ui, &painter, f, (cols, g), plot);
-    pointer(&painter, f, cols, g, (plot, &response))
+    let aside = nothing_to_show(ui, &painter, f, (cols, g), plot);
+    let go = pointer(&painter, f, cols, g, (plot, &response));
+    for note in aside {
+        ui.horizontal(|ui| {
+            ui.add_space(GUTTER);
+            ui.add(egui::Label::new(widgets::hint_text(note).size(theme::TEXT_XS)).wrap());
+        });
+    }
+    go
 }
 
 /// A graph's title and unit, and what its lines are, where it says.
@@ -540,46 +547,35 @@ fn asked(
     }
 }
 
-/// Where a stretch of a graph has nothing to show, why, written in it.
+/// Where a graph has nothing to show, why, said once for each stretch of
+/// operations that has the same reason, over the stretch where it is wide
+/// enough to be read there. Returns what is said of stretches too narrow
+/// for it, for a line under the graph.
 fn nothing_to_show(
     ui: &egui::Ui,
     painter: &egui::Painter,
     f: &Frame<'_>,
     (cols, g): (&Columns, &Graph),
     plot: egui::Rect,
-) {
+) -> Vec<String> {
     let empty = cols.most(g.bars).is_none();
-    for (k, s) in f.axis.sections.iter().enumerate() {
-        let why = match g.bars {
-            Trace::Chip if f.window(s.op).is_none() => f
-                .summary
-                .no_chips
+    let mut aside = Vec::new();
+    for Reason { why, from, to, ops } in reasons(f, empty, g) {
+        let (a, b) = (
+            x_of(f, plot, from),
+            to.map_or(plot.right(), |b| x_of(f, plot, b)),
+        );
+        if b - a < NOTE_LEAST {
+            let names: Vec<String> = ops
                 .iter()
-                .find(|(op, _)| *op == s.op)
-                .map(|(_, why)| format!("no chips: {why}")),
-            Trace::Power if f.power(s.op).is_none() => f
-                .summary
-                .no_power
-                .iter()
-                .find(|(op, _)| *op == s.op)
-                .map(|(_, why)| format!("no power: {why}")),
-            _ if empty && k == 0 => Some(if g.bars == Trace::Reached {
-                "no machine says how it moves: only the feeds asked".into()
-            } else {
-                "not read on this run".into()
-            }),
-            _ => None,
-        };
-        let Some(why) = why else { continue };
-        let a = x_of(f, plot, s.at);
-        let b = if empty && !matches!(g.bars, Trace::Chip | Trace::Power) {
-            plot.right()
-        } else {
-            f.axis
-                .sections
-                .get(k + 1)
-                .map_or(plot.right(), |n| x_of(f, plot, n.at))
-        };
+                .filter_map(|&op| Some(format!("{}. {}", op + 1, f.scene.ops.get(op)?.name)))
+                .collect();
+            aside.push(match why.split_once(": ") {
+                Some((head, rest)) => format!("{head} in {}: {rest}", names.join(", ")),
+                None => format!("{why} in {}", names.join(", ")),
+            });
+            continue;
+        }
         let galley = egui::WidgetText::from(
             egui::RichText::new(why)
                 .size(theme::TEXT_XS)
@@ -588,7 +584,7 @@ fn nothing_to_show(
         .into_galley(
             ui,
             Some(egui::TextWrapMode::Wrap),
-            (b - a - 8.0).max(24.0),
+            b - a - 8.0,
             egui::TextStyle::Body,
         );
         let at = egui::pos2(
@@ -604,6 +600,76 @@ fn nothing_to_show(
         );
         painter.galley(at, galley, theme::egui_color(theme::text_2()));
     }
+    aside
+}
+
+/// The least width a stretch is given its reason in, in points: narrower,
+/// it is said under the graph.
+const NOTE_LEAST: f32 = 150.0;
+
+/// Why a graph shows nothing over a stretch of its axis.
+struct Reason {
+    why: String,
+    /// Where the stretch starts on the axis, and where it ends: at the end
+    /// where `None`.
+    from: f64,
+    to: Option<f64>,
+    /// The operations in it.
+    ops: Vec<usize>,
+}
+
+/// Why graph `g` shows nothing where it does: one reason for each run of
+/// operations with the same. `empty`, nothing at all is shown.
+fn reasons(f: &Frame<'_>, empty: bool, g: &Graph) -> Vec<Reason> {
+    let mut runs: Vec<Reason> = Vec::new();
+    let sections = &f.axis.sections;
+    for (k, s) in sections.iter().enumerate() {
+        let why = match g.bars {
+            Trace::Chip if f.window(s.op).is_none() => f
+                .summary
+                .no_chips
+                .iter()
+                .find(|(op, _)| *op == s.op)
+                .map(|(_, why)| format!("no chips: {why}")),
+            Trace::Power if f.power(s.op).is_none() => f
+                .summary
+                .no_power
+                .iter()
+                .find(|(op, _)| *op == s.op)
+                .map(|(_, why)| format!("no power: {why}")),
+            _ if empty && k == 0 => {
+                let why = if g.bars == Trace::Reached {
+                    "no machine says how it moves: only the feeds asked"
+                } else {
+                    "not read on this run"
+                };
+                // Across the whole graph.
+                runs.push(Reason {
+                    why: why.into(),
+                    from: s.at,
+                    to: None,
+                    ops: vec![s.op],
+                });
+                break;
+            }
+            _ => None,
+        };
+        let end = sections.get(k + 1).map(|n| n.at);
+        match (why, runs.last_mut()) {
+            (Some(why), Some(last)) if last.why == why && last.to == Some(s.at) => {
+                last.to = end;
+                last.ops.push(s.op);
+            }
+            (Some(why), _) => runs.push(Reason {
+                why,
+                from: s.at,
+                to: end,
+                ops: vec![s.op],
+            }),
+            (None, _) => {}
+        }
+    }
+    runs
 }
 
 /// Under the pointer: the time, and what the column reads. Returns the

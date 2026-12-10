@@ -223,10 +223,26 @@ fn removal(scene: &Scene, index: usize, m: Measure) -> Option<String> {
     Some(m.removal(rate))
 }
 
+/// A fed move shorter than this, in millimetres, takes too little to read a
+/// chip from: the run reads what is ahead of the tool along a move, and a
+/// step of a micron, or none, has nothing ahead, though the tool stands in
+/// the material.
+const TOO_SHORT: f64 = 0.01;
+
 /// The chip on move `s` of `op`, as the panel says it.
 fn chip(s: &Segment, op: &OpSpan, m: Measure) -> ChipFigure {
     let cut = &s.cut;
     match cut.contact {
+        // Not in air: in the material or not, it takes nothing.
+        Contact::Air if s.feed.is_some() && s.a.distance(s.b) < TOO_SHORT => {
+            let along = s.a.distance(s.b);
+            let moves = if m.number(along, 3) == m.number(0.0, 3) {
+                "it does not move".to_string()
+            } else {
+                format!("it moves {}", m.length(along, 3))
+            };
+            return ChipFigure::None(format!("none: {moves}, too little to cut"));
+        }
         Contact::Air => return ChipFigure::InAir,
         Contact::Unread => return ChipFigure::None("not read on this run".into()),
         Contact::Material => {}
