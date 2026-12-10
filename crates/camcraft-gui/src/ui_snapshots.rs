@@ -3543,12 +3543,19 @@ passes = {{ stepdown = 1.0, stepover = 0.8, feed = 1500.0 }}
     h.state_mut().start_run(&ctx);
     settle(&mut h);
     println!("sheet run: {:.1} s", started.elapsed().as_secs_f64());
+    // The material is swept on one thread, through the whole of the finest
+    // grid there is: alone on this PC it caught up in about three times as
+    // long as the run took (124 s after 39 s, 2026-12-10), and as much slower
+    // again as the run where other jobs share the processor. So it is given
+    // eight runs' time, and five minutes at least: a material that never
+    // catches up still fails, and a busy machine does not.
+    let limit = started.elapsed().as_secs().saturating_mul(8).max(300);
 
     for (fraction, name) in [(0.4, "sheet_part_surfaced"), (1.0, "sheet_surfaced")] {
         h.state_mut().playback_for_snapshot(false);
         h.state_mut().set_view_for_snapshot(0, fraction, u32::MAX);
         let started = Instant::now();
-        catch_up(&mut h, 300);
+        catch_up(&mut h, limit);
         println!(
             "{name}: caught up in {:.1} s",
             started.elapsed().as_secs_f64()
