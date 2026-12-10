@@ -31,7 +31,8 @@ same program.
   cut asks of the tool.
 - **Layouts, setups and fixtures:** a layout places models as parts in their
   material, each its own way; several setups to a job, a layout turned over
-  among them, and the clamps, screws and vises the toolpaths go round.
+  among them, a setup holding layouts at several places on the bed, and the
+  clamps, screws and vises the toolpaths go round.
 - **Sheets:** a sheet lays its parts out on itself, copies of a part too, and
   cuts them out.
 - **Tools and materials:** a built-in library of router bits and tools for

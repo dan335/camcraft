@@ -866,7 +866,7 @@ writes nothing else.
 - `--below`: from underneath, with `--view top` (+X then runs to the left) or
   `iso`. A setup that starts from another has an underside worth seeing.
 - `--show part,stock,paths,outline,fixtures`: any of the part, the material
-  as cut, the paths, the stock's box, and the setup's fixtures with their
+  as cut, the paths, each block's box, and the setup's fixtures with their
   clearances; `stock,paths` when not given, and `fixtures` too where the
   setup has some.
 - `--size W` or `WxH`: in pixels, 64 to 8192 a side, the legend under the
@@ -898,7 +898,8 @@ What it draws:
   when the picture is shown at half its size. From above every
   path is seen; from anywhere else a path behind the material, by more than
   half a millimetre, is hidden.
-- **The stock's box**, its twelve edges in dark grey, hidden where the
+- **The stock's boxes**, each block's twelve edges in dark grey (a setup
+  holding its layouts at several places has a block at each), hidden where the
   material or the part stands in front of them, as a path is.
 - **The fixtures**, the setup's clamps, screws and vises, each solid in
   **violet**, the app's colour for them, and its clearance as a violet line

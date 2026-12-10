@@ -377,6 +377,82 @@ setup's narrowing if the setup narrows. A job with no layout gets one
 holding it (*Layout 1*), a block around it (*Stock 1*), and the setup in
 hand holds that layout if it holds none, else a new setup does.
 
+## As built, stage 3
+
+A setup holds one place or more, of one layout or of several, each place
+any of the twenty-four ways up and at any position; `Places` and
+`PlaceMoved` are gone. With one place at no position everything is laid out
+as before, to the bit: every held program posts as it did on Windows and on
+Linux.
+
+- **Each place has its frame**: the layout turned its way, measured from the
+  setup's work zero less the place's position. A copy of a part is laid out
+  by its own place's frame (`Seat`: its place, its body, its stand, its
+  frame), so a model two layouts place differently is each layout's body
+  where it stands. Copies are numbered across the places, place by place,
+  as a sheet numbers its own, and an operation runs along its picks copy by
+  copy as on a sheet.
+- **The work zero is one for the setup and lies on the bed**: the model's
+  own zero is where the places' positions are measured from; a box point is
+  of the box round every place's blocks or every copy machined; a picked
+  point needs its model to stand once in the whole setup, so a model at two
+  places refuses it (`ZeroOnCopies`, which now says how the copies come to
+  stand, and `NotOnce` when laying out). Fixtures stand on the bed measured
+  from the work zero; no place moves them. A position adds only where it is
+  not nought, so a place at none keeps every coordinate's sign as before.
+- **New refusals**: places whose blocks overlap seen from above, naming both
+  (`PlacesOverlap`): the simulator's columns and the carried material are
+  taken block by block, so two blocks over one spot would be one material.
+  A setup's layouts' stocks are of one material (`MixedMaterials` across
+  layouts). `starts_from` needs the same layouts, each as many times
+  (`StartOtherLayout`, whose message now says so). `MorphOnCopies` counts
+  the copies a model stands at every place.
+- **The narrowing** (`models`) holds at every place; a model it names must be
+  a part of one of the setup's layouts (`NotAPart`, which names them all).
+- **Carried material, place by place**: one `Removed` for each earlier setup
+  and each of its places, the k-th place of a layout here continuing the
+  k-th place of that layout there, turned from that place's frame into this
+  one's. The grid lines up with the named setup's first place only, as the
+  plan proposed; the others are read between its columns, keeping material
+  wherever any column had it. Measured on the two-sided plate at two places
+  (`each_place_starts_from_what_was_cut_at_it`), column by column 0.5 mm
+  apart against the one-place start (7,921 columns): the place lined up
+  is off by more than 0.01 mm in 125 columns, the other in 184, each by
+  at most 6 mm, the height of the wall there, and no column of either
+  holds another count of pieces. Even the lined-up place is not exact, for
+  two blocks make the simulator's grid coarser (0.049 mm against 0.033 mm
+  for one): every difference is a column at a wall reading its other side.
+  Not lining up costs about half as many columns again.
+- **Grain**: where every place lays the stock's grain alike, it is one way,
+  as before. Where places are turned so it runs different ways, walls are
+  read against it block by block, each the way its own place lays it
+  (CC240), and a grain finish is refused (`GrainDiffers`, CC113): no one way
+  runs along it in all of them. Neither silently takes one place's grain.
+- **The stage keys and the record of a posted program** already took every
+  place in order, its layout, way up and position (stage 2); nothing new.
+- **The picture** draws each block's box, not one box round them all.
+
+**What the operations do across places**, measured on the hinge jig at four
+places (`one_layout_at_four_places_is_cut_at_each`): 58,807.7 mm³
+removed, against four times one place's 14,596.5 mm³, 0.72 % more, the
+four-place grid being 0.058 mm against 0.023 mm. Each place's cutting
+moves round the walls are the one place's moved by its position, to the
+micrometre; how high the tool lifts between them is not, for it depends
+on the material round about.
+Facing is not: it faces the box round every block, as it faces several
+blocks of one layout, so its passes spread evenly over all four and run on
+through the gaps between them. A boundary given as the box round the models
+is the box round every copy machined, as on a sheet. Neither is changed
+here.
+
+**In the app**, until stage 4 edits places: a job with several places
+opens, is laid out, drawn, picked from and run, each copy where its place
+stands it (the pick scene has a copy at each place, with its place's frame;
+a pick's point is saved where the model's file has it, whichever layout's
+copy was clicked). The setup's panel still sets the first place's layout
+and way up only, and nothing adds, moves or removes a place. The grain is
+drawn on the stock only where every place lays it alike.
+
 ## Not done
 
 - **An NC program that repeats a setup at several work offsets**, for

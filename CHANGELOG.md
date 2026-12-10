@@ -16,6 +16,17 @@ the same notes at more length.
   some of its parts, the others standing in the material. Its stocks are
   its layout's, so a top and a bottom setup of one layout always share
   their blocks.
+- **A setup can hold layouts at several places** (`[[setup.place]]`, each
+  with a position on the bed and a way up): a board cut four at a time is
+  one layout at four places, and two different layouts can be cut in one
+  setup. A setup that starts from it, turned over, starts each place from
+  what was cut at that place. The work zero is one for the setup; a work
+  zero or a Morph picked on a model standing at two places is refused, as
+  on a sheet's copies, and so are places whose blocks overlap. Where places
+  are turned so the grain runs different ways, walls are read against the
+  grain block by block and a grain finish is refused. `camcraft picture`
+  draws each block's box. The app runs and draws such a job; editing
+  places in it comes next.
 - **Jobs are saved in format 4**, which 0.21.0 and the builds before it do
   not read. A job of an earlier format is read as format 4, every program
   posting as it did, and is written in format 4 when it is saved: setups

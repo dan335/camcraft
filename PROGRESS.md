@@ -284,10 +284,11 @@ Roughly in the order they matter:
    model with its position, rotation and scale; a setup holds layouts at
    places on the bed, the same one more than once where wanted, so a model
    can stand differently in each setup and several of one board can be cut
-   at once. In five stages. Stage 2 is done: format 4, with its step from
-   format 3, layouts in the core, the session, the command line and the
-   app, one place a setup at position zero, no program moved. Next, stage
-   3, several places in a setup and material carried place by place.
+   at once. In five stages. Stages 2 and 3 are done: format 4, with its
+   step from format 3, layouts in the core, the session, the command line
+   and the app; a setup holds its layouts at several places, each its own
+   way up, and a setup that starts from it starts each place from what was
+   cut at it; no program moved. Next, stage 4, the app's editing of places.
 19. The work offset manager in the toolbar; tool libraries that carry holders.
 
 ## 2D operations

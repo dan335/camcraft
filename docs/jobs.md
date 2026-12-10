@@ -53,8 +53,9 @@ A job (`.camcraft`, TOML) has three groups, and its NC programs.
     coordinate. So it follows the parts when they move. A top and a bottom
     setup holding the same layout share its blocks and see them from each
     side.
-- **Setups**, in the order they are machined: the layout each holds
-  (`[[setup.place]]`, below), what of it it machines, work zero (the
+- **Setups**, in the order they are machined: the layouts each holds, each
+  at a place on the bed (`[[setup.place]]`, below), what of them it
+  machines, work zero (the
   model's, a point on the stock or model box, or a point picked on a model,
   plus an offset), and its operations. Everything past making it ready
   (`core::setup::prepare`) is in the setup's own frame, so strategies,
@@ -96,16 +97,60 @@ layout = "board"
 orientation = { z = "+z", x = "+x" }
 ```
 
-**What a setup holds** is said by its place (`[[setup.place]]`): `layout`,
-the layout it cuts, and `orientation`, which way up the layout is on the
-machine, one of the 24 square ways a part sits (the default, `+z` up and
-`+x` along X, when left out). A place has a `position` too, where on the
-bed the layout stands; this build cuts one place a setup, at position zero,
-and refuses a setup with none, with more than one, with one moved, or with
-one naming a layout the job does not have, saying what to change. A setup
-machines every part of its layout unless its `models` narrows it, `models =
-["bracket"]`, naming parts of the layout; the parts it does not machine
+**What a setup holds** is said by its places (`[[setup.place]]`), one or
+more. Each names `layout`, the layout it stands, and `orientation`, which
+way up the layout is there, one of the 24 square ways a part sits (the
+default, `+z` up and `+x` along X, when left out), and `position`, in
+millimetres, where on the bed it stands the layout turned that way: X, Y
+and Z from where it would stand at none (`[0.0, 0.0, 0.0]`, the default).
+A setup may hold different layouts, or one layout at several places, each
+its own way up: a board cut four at a time is one layout at four places.
+
+```toml
+[[setup]]
+name = "four up"
+
+[[setup.place]]
+layout = "board"
+
+[[setup.place]]
+layout = "board"
+position = [150.0, 0.0, 0.0]
+
+[[setup.place]]
+layout = "board"
+position = [0.0, 120.0, 0.0]
+orientation = { z = "+z", x = "+y" }
+```
+
+A setup with no place, a place naming a layout the job does not have, or a
+position out of range is refused. Laid out, two places whose blocks overlap
+seen from above are refused, naming both: move one by its position until
+they are clear. Every stock of every layout a setup holds is one material.
+A setup machines every part of the layouts it holds, at every place, unless
+its `models` narrows it, `models = ["bracket"]`, naming parts of its
+layouts: the narrowing holds at every place. The parts it does not machine
 stand in the material, neither machined nor checked, and CC225 says so.
+
+**The work zero is one for the setup**, whatever its places. From the
+model's own zero (`model-origin`) it is the point the places' positions
+are measured from: with one place at no position, it is the layout's own
+zero turned with it, as it always was. At a point of the stock's or the
+models' box (`box-point`) it is that point of the box round every place's
+blocks, or round every copy machined. Picked on a model, it needs the
+model to stand once in the whole setup: a model at two places, or laid
+twice by a sheet, stands more than once, and the pick is refused (put it
+on the stock). Fixtures stand on the bed where they say, measured from the
+work zero, and no place moves them.
+
+Operations work on every place at once, as they do on a sheet's copies: a
+pick on a model is on every copy of it at every place, an operation runs
+along its picks copy by copy, place by place, and a Morph picked on a model
+that stands at two places is refused, as on a sheet. Where the places stand
+the stock's grain different ways, as places turned differently do, walls
+are read against the grain block by block, each the way its own place lays
+it (CC240), and a grain finish is refused (CC113): no one way runs along
+the grain in all of them.
 
 Format 4 ([decision 0091](decisions/0091-layouts.md)), read from 0.22.0:
 until then a model had its `transform`, a job its stocks, and a setup listed
@@ -269,10 +314,11 @@ refuses a sheet the layout does not have, copies or turns on a part no sheet
 lays, copies outside 1 to 1000, a size not more than zero, a spacing or
 border below zero, a border that leaves no room, a step outside 1 to 180
 degrees, a position on a part a sheet places, a work zero picked on a part
-its sheet lays more than once (the pick is on every copy, so it is no one
-place: put it on the stock), and a Morph whose curves are picked on one
-(Morph cannot yet morph across copies). A model may be laid on sheets of two
-layouts, each laying it its own way.
+its setup stands more than once, laid twice by its sheet or standing at two
+places (the pick is on every copy, so it is no one place: put it on the
+stock), and a Morph whose curves are picked on one (Morph cannot yet morph
+across copies). A model may be laid on sheets of two layouts, each laying it
+its own way.
 
 An operation has a strategy (parallel, scallop, 3D spiral, contour, ramp, pencil, project, morph, flat, spiral,
 radial or morphed spiral finishing, adaptive clearing, pocket clearing, a 2D profile, a 2D
@@ -388,7 +434,8 @@ cut by a 3D spiral of its own, the smallest first, which starts with a turn
 along the split's edge over the lines' ends; `direction` is its, as the 3D
 spiral's. Gentle ground narrower than the tool is the turns' (a narrow rim);
 a steep knoll that goes round nothing is the lines'. It refuses, cutting
-nothing, where the stock does not say which way its grain runs (CC113) and
+nothing, where the stock does not say which way its grain runs or the
+setup's places stand it different ways (CC113), and
 where the steeper ground is no ring round gentler ground, as a wall along
 one side only or a bank across from edge to edge (CC114), saying where and
 what to try: another split angle, or a boundary that keeps to one wall. A ring the
@@ -1563,8 +1610,11 @@ orientation = { z = "-z", x = "+x" }
 - Refused: a name that is not one of the job's setups, a setup that starts
   from itself or a chain that comes back round (the error names the setups
   round it), and two setups, one starting from the other, that do not hold
-  the same layout: a setup can start only from what was cut out of its own
-  layout's blocks.
+  the same layouts, each as many times: a setup can start only from what was
+  cut out of its own layouts' blocks. Where they are held at several
+  places, the first place of a layout here continues the first place of
+  that layout there, the second the second, and so on, whatever their
+  positions and ways up.
 - In the app, the setup's panel sets it under **Starts from**, offering only
   the setups the job takes. Renaming a setup in the app renames it wherever a
   setup starts from it; removing it starts those setups from fresh blocks,
@@ -1579,10 +1629,15 @@ How the material is carried:
   simulated and checked against it.
 - Each setup a run starts from is run for the same machine, where it is cut
   on that machine too; else for its own first machine.
+- What an earlier setup removed at one of its places is carried to the
+  place here that continues it, turned from that place's frame into this
+  one's: each place starts from what was cut at it.
 - The material is laid on a grid that lines up with the grid of the setup it
-  names: the same columns, turned, at that setup's spacing or a whole
-  fraction of it, so a floor that setup cut is carried exactly, not smeared
-  between columns. Where no such grid is as fine as this setup needs, or the
+  names, as its first place is turned here: the same columns, turned, at
+  that setup's spacing or a whole fraction of it, so a floor that setup cut
+  is carried exactly, not smeared between columns. The other places are read
+  between that grid's columns, as below. Where no such grid is as fine as
+  this setup needs, or the
   grid would grow past the most cells a stock is given, the setup keeps its
   own grid, and what was cut is read between the earlier columns, the
   material kept wherever any of them still had it: never less than was
@@ -2833,7 +2888,7 @@ with.
 | CC110 | fail    | a part stands above or below its sheet                           |
 | CC111 | fail    | the tool comes within an avoided surface's clearance             |
 | CC112 | fail    | the tool cuts into the part, dropped onto the part itself        |
-| CC113 | fail    | a grain finish cut nothing: the stock does not say which way its grain runs, or is a metal, which has none |
+| CC113 | fail    | a grain finish cut nothing: the stock does not say which way its grain runs, or is a metal, which has none, or the setup's places stand its grain different ways |
 | CC114 | fail    | a grain finish cut nothing: its steeper ground is no ring round gentler ground, saying where |
 | CC115 | fail    | adaptive clearing ended a level on a bound on its work: not to be run |
 | CC116 | fail    | the setup starts from a setup that did not pass                  |
