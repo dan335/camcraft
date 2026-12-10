@@ -3,7 +3,8 @@
 # (fixtures/step/README.md, fixtures/stl/README.md) in one block; the
 # second machines the plate again, turned a quarter round and set down
 # elsewhere, with the dish and the cone in another block. Each faced,
-# roughed and its walls cut. Whole programs posted from this job are held
+# roughed and its walls cut, and the second finished with a ball over the
+# dish's slopes and the cone. Whole programs posted from this job are held
 # byte for byte (crates/camcraft-session/src/golden.rs).
 
 version = 4
@@ -18,6 +19,16 @@ flute_length = 40.0
 shank_diameter = 6.0
 stickout = 50.0
 comment = "6mm flat"
+
+[tools.ball-4]
+kind = "ball"
+diameter = 4.0
+number = 2
+rpm = 18000
+flute_length = 12.0
+shank_diameter = 4.0
+stickout = 20.0
+comment = "4mm ball"
 
 [[model]]
 name = "jig"
@@ -132,6 +143,15 @@ name = "walls"
 strategy = "contour"
 tool = "flat-6"
 passes = { stepdown = 2.0, feed = 1200.0 }
+
+# The dish's slopes and the cone, which the rough and the walls leave in
+# steps, finished with a 4 mm ball in one spiral over the block, which
+# also takes the 0.2 mm the rough leaves on the plate's floors.
+[[setup.operation]]
+name = "finish"
+strategy = "3d-spiral"
+tool = "ball-4"
+passes = { stepover = 0.8, feed = 2000.0 }
 
 # Posted for the router, the first setup at work offset G54 and the second
 # at G55.

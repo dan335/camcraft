@@ -3,9 +3,9 @@
 # the second of them a quarter turn round, and cut from above: the blocks
 # faced, each roughed and its walls cut down to 3 mm above the jig's
 # bottom. Then all four turned over and cut from below, each starting from
-# what was cut at its own place: the skin under each faced off, the
-# recess under it cleared and the last of its outside cut. Whole programs
-# posted from this job are held byte for byte
+# what was cut at its own place: the skin under each faced off, the recess
+# under it cleared, the last of its outside cut and the recess's floor
+# finished. Whole programs posted from this job are held byte for byte
 # (crates/camcraft-session/src/golden.rs).
 
 version = 4
@@ -83,8 +83,9 @@ heights = { bottom = { ref = "model-bottom", offset = 3.0 } }
 # From below: the four turned over where they stood, each place continuing
 # the same place above, the second still a quarter round. The rough clears
 # what is left, the skin under the jig and the recess in one arm of its
-# underside; the walls are cut 4 mm down from the jig's bottom, now its
-# top, a millimetre past where the top's cuts stopped.
+# underside, leaving 0.2 mm on the recess's floor; the walls are cut 4 mm
+# down from the jig's bottom, now its top, a millimetre past where the
+# top's cuts stopped; and a flat finish takes the floor down to size.
 [[setup]]
 name = "bottom"
 starts_from = "top"
@@ -118,7 +119,7 @@ passes = { stepover = 4.0, feed = 1500.0 }
 name = "rough"
 strategy = "adaptive"
 tool = "flat-6"
-passes = { stepover = 1.5, stepdown = 4.0, feed = 1500.0, stock_to_leave = { radial = 0.3, axial = 0.0 } }
+passes = { stepover = 1.5, stepdown = 4.0, feed = 1500.0, stock_to_leave = { radial = 0.3, axial = 0.2 } }
 
 [[setup.operation]]
 name = "walls"
@@ -126,6 +127,14 @@ strategy = "contour"
 tool = "flat-6"
 passes = { stepdown = 2.0, feed = 1200.0 }
 heights = { bottom = { ref = "model-top", offset = -4.0 } }
+
+# The recess's floor finished, the 0.2 mm the rough left on it taken off,
+# block by block.
+[[setup.operation]]
+name = "floor"
+strategy = "flat"
+tool = "flat-6"
+passes = { stepover = 3.0, feed = 1200.0 }
 
 # Posted for the router, the top at work offset G54 and the bottom at G55.
 [[output]]
