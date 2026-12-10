@@ -1219,9 +1219,9 @@ fn setup_panel() {
     shoot(&mut h, "setup_pick_models");
     h.state_mut().escape_for_snapshot();
 
-    // A machine of the job's own on its NC program's panel: no Motion card,
-    // which is the machine library's; it says it is not from the library,
-    // with the way to the library, where a machine is made.
+    // A machine of the job's own on its NC program's panel: none of how it
+    // moves, which is the machine library's; it says it is not from the
+    // library, with the way to the library, where a machine is made.
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
         doc.job
             .machines
@@ -1231,8 +1231,8 @@ fn setup_panel() {
     }
     h.run_steps(3);
     assert!(
-        h.query_by_label("Start from these").is_none(),
-        "no Motion card on an NC program's panel"
+        h.query_by_label("Top speed X").is_none(),
+        "nothing of how it moves on an NC program's panel"
     );
     h.get_by_label("Open machine library");
     shoot(&mut h, "output_machine_not_in_library");
@@ -3097,10 +3097,11 @@ fn machine_window(
     h
 }
 
-/// A machine that does not say how it moves, on its Motion tab: the kinds of
-/// machine to start from laid out to compare, on the dark palette and a light
-/// one; started from one; in inches; and at the window's least width. The
-/// palette is the whole window's: run alone.
+/// A machine that does not say how it moves, on its Motion tab: its rows
+/// not said, on the dark palette and a light one; the kinds of machine to
+/// start from, in Start from…'s menu; started from one; in inches, the rows
+/// and the menu; and the menu at the window's least width. The palette is
+/// the whole window's: run alone.
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn machine_motion_kinds() {
@@ -3117,7 +3118,7 @@ fn machine_motion_kinds() {
             ..Machine::default()
         },
     );
-    let wide = egui::vec2(1080.0, 900.0);
+    let wide = egui::vec2(1080.0, 720.0);
     let mut h = machine_window(manager, wide);
     h.get_by_label("Motion").click();
     h.run_steps(3);
@@ -3133,18 +3134,18 @@ fn machine_motion_kinds() {
     crate::ui::theme::set_palette(&h.ctx, crate::ui::theme::Palette::CAMCRAFT);
     h.run_steps(3);
 
-    // Started from the heaviest: its figures, and which kind they started from.
+    // The kinds to compare, in the menu, the pointer on the fast gantry's.
     let kinds = camcraft_session::motion_kinds();
     let last = kinds.len() - 1;
-    h.get_all_by_label("Start from these")
-        .nth(last)
-        .unwrap()
-        .scroll_to_me();
+    h.get_by_label("Start from…").click();
     h.run_steps(3);
-    h.get_all_by_label("Start from these")
-        .nth(last)
-        .unwrap()
-        .click();
+    h.get_by_label(kinds[2].name).hover();
+    // Long enough for its hover to come up.
+    h.run_steps(60);
+    shoot(&mut h, "machine_motion_start_from");
+
+    // Started from the heaviest: its figures, and which kind they are.
+    h.get_by_label(kinds[last].name).click();
     h.run_steps(3);
     shoot(&mut h, "machine_motion_started");
     let mut manager = h.into_state();
@@ -3153,19 +3154,30 @@ fn machine_motion_kinds() {
         Some(kinds[last].motion)
     );
 
-    // The kinds again, in inches, and at the window's least width.
-    if let Some(m) = manager.library_edit_for_snapshot().get_mut("my router") {
-        m.motion = None;
-    }
+    // In inches: the figures started from, then the menu over rows not said.
     manager.measure = crate::ui::measure::Measure::Imperial;
     let mut h = machine_window(manager, wide);
     h.get_by_label("Motion").click();
     h.run_steps(3);
+    shoot(&mut h, "machine_motion_started_imperial");
+    let mut manager = h.into_state();
+    if let Some(m) = manager.library_edit_for_snapshot().get_mut("my router") {
+        m.motion = None;
+    }
+    let mut h = machine_window(manager, wide);
+    h.get_by_label("Motion").click();
+    h.run_steps(3);
+    h.get_by_label("Start from…").click();
+    h.run_steps(3);
     shoot(&mut h, "machine_motion_kinds_imperial");
+
+    // The menu at the window's least width.
     let mut manager = h.into_state();
     manager.measure = crate::ui::measure::Measure::Metric;
-    let mut h = machine_window(manager, egui::vec2(860.0, 900.0));
+    let mut h = machine_window(manager, egui::vec2(860.0, 720.0));
     h.get_by_label("Motion").click();
+    h.run_steps(3);
+    h.get_by_label("Start from…").click();
     h.run_steps(3);
     shoot(&mut h, "machine_motion_kinds_narrow");
 }

@@ -168,6 +168,35 @@ that their larger routers are driven so, but not the speeds and
 accelerations they are set up with, so there is none. The kinds stay starts,
 never defaults: nothing is given figures without a person choosing a kind.
 
+### Amended 2026-12-10: the Motion tab in rows, the kinds in a menu
+
+The owner found the Motion tab a wall of text beside the Spindle tab: four
+boxes of kinds, each with its examples, a table, its source and a button,
+then seven fields with two lines of prose under them. So the tab is laid out
+as the Spindle tab is:
+
+- **The same rows always**: each axis's top speed and acceleration, the
+  junction deviation and the fastest feed. Not said, each row reads *not
+  said* and is no field: the seven figures stay all given or none, as the
+  job keeps them, and a figure typed into one row alone could not be kept
+  without inventing the other six.
+- **One Start from… button**, as the Spindle tab's, opening a menu of the
+  kinds, lightest built first, each line its name and its top speed and
+  acceleration across and in Z in the app's units, in columns to compare at
+  a glance; its examples and the source of its figures on hover. It stays
+  once the figures are given, to start again from another kind.
+- **One way back to not said**: the × ending the first row, as a value that
+  may be left out ends its row, and the fields' menus.
+- **One short hint** under the rows: where the figures come from (the
+  controller's axis settings), what not said means, and while the figures
+  are still a kind's, that they are that kind's, a start and not this
+  machine's. The rest is in the rows' help: Top speed and Acceleration say
+  to copy the controller's settings and that a timed run fits them better;
+  each kind's examples and sources are in its line's hover.
+
+The kinds, their figures, examples and sources, and what nothing chosen
+means are as above.
+
 ## Result
 
 **Tests with answers worked out by hand** (`path/motion/tests.rs`): a long

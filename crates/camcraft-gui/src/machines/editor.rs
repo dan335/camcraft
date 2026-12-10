@@ -1,6 +1,6 @@
 //! The fields of one machine, drawn and edited, as the machine library edits
-//! its machines, and the card of how a machine moves among them: the only
-//! place a machine is edited, which every job that has it follows.
+//! its machines: the only place a machine is edited, which every job that
+//! has it follows.
 //!
 //! The fields are on tabs, as a tool's are: what it is, its nose with a
 //! drawing of it holding a bit, what its spindle does, and how it moves. A tab
@@ -9,7 +9,7 @@
 use camcraft_core::job::entries::Range;
 use camcraft_core::job::limits::machine as limits;
 use camcraft_core::job::quantity::Quantity;
-use camcraft_core::job::{Coolant, Machine, MachineFault, Motion, ToolKind, ToolSpec};
+use camcraft_core::job::{Coolant, Machine, MachineFault, ToolKind, ToolSpec};
 use eframe::egui;
 
 use crate::help::Help;
@@ -64,16 +64,7 @@ pub fn machine_fields(
     ui.add_enabled_ui(editable, |ui| match page {
         NOSE => nose(ui, machine, system, m),
         SPINDLE => spindle(ui, machine, system),
-        MOTION => {
-            motion_card(
-                ui,
-                m,
-                &mut machine.motion,
-                "Every job it is chosen for follows these.",
-            );
-            ui.add_space(theme::SPACE_4);
-            fastest_feed(ui, machine, m);
-        }
+        MOTION => motion(ui, machine, m),
         _ => profile = general(ui, machine),
     });
     profile
@@ -293,39 +284,6 @@ fn start_spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Mach
     .on_hover_text("a System mill's spindle figures, in place of these, to change here");
 }
 
-/// The fastest feed a program may ask of it outside rapids, where it says.
-fn fastest_feed(ui: &mut egui::Ui, machine: &mut Machine, m: Measure) {
-    let slower = machine
-        .motion
-        .as_ref()
-        .map(|motion| motion.top_speed[0].min(motion.top_speed[1]));
-    let absent = match slower {
-        Some(v) => format!(
-            "the slower of its X and Y top speeds, {} {}",
-            m.speed_number(v),
-            m.feed_unit()
-        ),
-        None => "not said".to_string(),
-    };
-    form(ui, "machine-fastest-feed", |ui| {
-        widgets::row(ui, &topics::FASTEST_FEED, |ui| {
-            choice::optional(
-                ui,
-                &mut machine.fastest_feed,
-                slower.unwrap_or(5000.0),
-                &absent,
-                |ui, v| {
-                    ui.add(
-                        m.field(v, Quantity::Feed)
-                            .within(limits::FASTEST_FEED)
-                            .setting("fastest_feed"),
-                    );
-                },
-            );
-        });
-    });
-}
-
 /// The nose: a drawing of it holding a bit, beside its segments.
 fn nose(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)], m: Measure) {
     ui.horizontal_top(|ui| {
@@ -460,260 +418,617 @@ fn scale_bit(m: Measure, machine: &Machine) -> (ToolSpec, String) {
     (tool, said)
 }
 
-/// How a machine moves, `motion`, shown in `m`'s units: none until a kind of
-/// machine is picked to start from, each kind laid out with its examples, its
-/// figures and where they come from, to compare; then its figures to edit,
-/// and a button to take them away again. `note` ends it, saying who shares the
-/// figures, before where better ones come from.
-pub fn motion_card(ui: &mut egui::Ui, m: Measure, motion: &mut Option<Motion>, note: &str) {
-    let mut clear = false;
-    let given_now = motion.is_some();
+/// The axes, in the order a machine's figures keep them.
+const AXES: [&str; 3] = ["X", "Y", "Z"];
+
+/// What a row says while the machine says nothing of how it moves.
+const NOT_SAID: &str = "not said";
+
+/// What the × on the first row of the Motion tab says, and does.
+const CLEAR_MOTION: &str = "clear: not said, every figure of how it moves";
+
+/// How the machine moves and the fastest feed it is asked, in `m`'s units,
+/// in rows laid out as the Spindle tab's ([decision 0053]): each axis's
+/// *Top speed* and *Acceleration* and the *Junction deviation*, then the
+/// *Fastest feed*. The seven figures of how it moves are all given or none:
+/// while none is, each row says "not said" and is no field, since a figure
+/// typed into one could not be kept without inventing the other six.
+/// **Start from…** puts a kind of machine's figures in every row; the ×
+/// ending the first row, or any of their fields' menus, takes them all out
+/// again. A short hint ends it: where the figures come from, and whose they
+/// still are when they are a kind's.
+///
+/// [decision 0053]: ../../../../docs/decisions/0053-how-a-machine-moves.md
+fn motion(ui: &mut egui::Ui, machine: &mut Machine, m: Measure) {
     let kinds = camcraft_session::motion_kinds();
-    widgets::card(
-        ui,
-        Some(topics::MOTION.title),
-        |ui| {
-            if given_now {
-                clear = widgets::icon_button(ui, Icon::X, "say nothing of how it moves").clicked();
-            }
-        },
-        |ui| {
-            let Some(given) = motion.as_mut() else {
-                hint(
-                    ui,
-                    "Not said: times are length over feed. Start from the kind of machine \
-                     most like yours, then put in its own figures.",
-                )
-                .help(&topics::MOTION);
-                ui.add_space(theme::SPACE_3);
-                if let Some(kind) = pick_kind(ui, m, &kinds) {
-                    *motion = Some(kind.motion);
-                }
-                return;
-            };
-            // The kind the figures are still those of, if any.
-            let started = kinds.iter().find(|k| k.motion == *given).map(|k| k.name);
-            // An axis a row, so the panel keeps its width.
-            form(ui, "motion", |ui| {
-                for (k, (axis, v)) in ["X", "Y", "Z"].iter().zip(&mut given.top_speed).enumerate() {
-                    let label = format!("{} {axis}", topics::TOP_SPEED.title);
-                    widgets::row_as(ui, &label, &topics::TOP_SPEED, |ui| {
-                        ui.add(
-                            m.field(v, Quantity::Feed)
-                                .within(limits::TOP_SPEED)
-                                .setting(format!("motion.top_speed.{k}")),
-                        )
-                    });
-                }
-                for (k, (axis, v)) in ["X", "Y", "Z"]
-                    .iter()
-                    .zip(&mut given.acceleration)
-                    .enumerate()
-                {
-                    let label = format!("{} {axis}", topics::ACCELERATION.title);
-                    widgets::row_as(ui, &label, &topics::ACCELERATION, |ui| {
-                        ui.add(
-                            m.field(v, Quantity::Acceleration)
-                                .within(limits::ACCELERATION)
-                                .setting(format!("motion.acceleration.{k}")),
-                        )
-                    });
-                }
-                widgets::row(ui, &topics::JUNCTION, |ui| {
-                    // A deviation is in thousandths: a length's step would
-                    // be a hundred of it.
+    // The kind the figures are still those of, if any.
+    let started = machine
+        .motion
+        .and_then(|given| kinds.iter().find(|k| k.motion == given))
+        .map(|k| k.name);
+    let slower = machine
+        .motion
+        .map(|given| given.top_speed[0].min(given.top_speed[1]));
+    let mut clear = false;
+    form(ui, "machine-motion", |ui| {
+        for (k, axis) in AXES.iter().enumerate() {
+            let label = format!("{} {axis}", topics::TOP_SPEED.title);
+            widgets::row_as(ui, &label, &topics::TOP_SPEED, |ui| {
+                let figure = machine.motion.as_mut().and_then(|g| g.top_speed.get_mut(k));
+                clear |= motion_figure(ui, figure, k == 0, |ui, v| {
                     ui.add(
-                        m.field(&mut given.junction_deviation, Quantity::Length)
-                            .within(limits::JUNCTION_DEVIATION)
-                            .step(0.001)
-                            .setting("motion.junction_deviation"),
-                    )
+                        m.field(v, Quantity::Feed)
+                            .within(limits::TOP_SPEED)
+                            .setting(format!("motion.top_speed.{k}")),
+                    );
                 });
             });
-            ui.add_space(theme::SPACE_2);
-            // Whose figures these are, then where better ones come from.
-            let start = match started {
-                Some(kind) => format!(
-                    "Started from “{kind}”: a start, not your machine. Put in its own top \
-                     speeds and accelerations from its controller's axis settings; a timed \
-                     run of it fits them better."
+        }
+        for (k, axis) in AXES.iter().enumerate() {
+            let label = format!("{} {axis}", topics::ACCELERATION.title);
+            widgets::row_as(ui, &label, &topics::ACCELERATION, |ui| {
+                let figure = machine
+                    .motion
+                    .as_mut()
+                    .and_then(|g| g.acceleration.get_mut(k));
+                clear |= motion_figure(ui, figure, false, |ui, v| {
+                    ui.add(
+                        m.field(v, Quantity::Acceleration)
+                            .within(limits::ACCELERATION)
+                            .setting(format!("motion.acceleration.{k}")),
+                    );
+                });
+            });
+        }
+        widgets::row(ui, &topics::JUNCTION, |ui| {
+            let figure = machine.motion.as_mut().map(|g| &mut g.junction_deviation);
+            clear |= motion_figure(ui, figure, false, |ui, v| {
+                // A deviation is in thousandths: a length's step would be a
+                // hundred of it.
+                ui.add(
+                    m.field(v, Quantity::Length)
+                        .within(limits::JUNCTION_DEVIATION)
+                        .step(0.001)
+                        .setting("motion.junction_deviation"),
+                );
+            });
+        });
+        widgets::row(ui, &topics::FASTEST_FEED, |ui| {
+            let absent = match slower {
+                Some(v) => format!(
+                    "the slower of its X and Y top speeds, {} {}",
+                    m.speed_number(v),
+                    m.feed_unit()
                 ),
-                None => "Its controller's axis settings are a start; a timed run of the \
-                         machine fits them better."
-                    .to_string(),
+                None => NOT_SAID.to_string(),
             };
-            hint(ui, format!("{note} {start}").trim());
-        },
-    );
+            choice::optional(
+                ui,
+                &mut machine.fastest_feed,
+                slower.unwrap_or(5000.0),
+                &absent,
+                |ui, v| {
+                    ui.add(
+                        m.field(v, Quantity::Feed)
+                            .within(limits::FASTEST_FEED)
+                            .setting("fastest_feed"),
+                    );
+                },
+            );
+        });
+    });
     if clear {
-        *motion = None;
+        machine.motion = None;
     }
+    ui.add_space(theme::SPACE_3);
+    if let Some(kind) = start_motion(ui, m, &kinds) {
+        machine.motion = Some(kind.motion);
+    }
+    ui.add_space(theme::SPACE_4);
+    let said = match (machine.motion.is_some(), started) {
+        (false, _) => "From its controller's axis settings. Not said, a run takes its length \
+                       over its feeds: start from the kind of machine most like it."
+            .to_string(),
+        (true, Some(kind)) => format!(
+            "The figures of “{kind}”: a start, not this machine's. Put in its own from its \
+             controller's axis settings."
+        ),
+        (true, None) => {
+            "From its controller's axis settings: its runs are timed with them.".to_string()
+        }
+    };
+    hint(ui, &said).help(&topics::MOTION);
 }
 
-/// The width from which the kinds stand two to a row, to be compared without
-/// scrolling; in a narrower panel they stand one above another.
-const TWO_KINDS: f32 = 640.0;
+/// One figure of how the machine moves, in its row: where the machine says
+/// how it moves, its field, `add`, which its menu offers to leave out, and
+/// where `first` the × that takes every figure out; where it does not,
+/// "not said", which is no field. Whether every figure was asked to be taken
+/// out.
+fn motion_figure(
+    ui: &mut egui::Ui,
+    figure: Option<&mut f64>,
+    first: bool,
+    add: impl FnOnce(&mut egui::Ui, &mut f64),
+) -> bool {
+    let Some(v) = figure else {
+        // `--text-4`, the quietest, as the Spindle tab's figures not said.
+        ui.label(egui::RichText::new(NOT_SAID).color(theme::egui_color(theme::text_4())));
+        return false;
+    };
+    let ((), asked) = field::may_leave_out(ui, |ui| add(ui, v));
+    let cleared = first && {
+        let r = widgets::aside_icon_button(ui, Icon::X, CLEAR_MOTION);
+        crate::ui::typed::note_input(crate::ui::typed::Input::LeftOut, r.id);
+        r.clicked()
+    };
+    asked || cleared
+}
 
-/// The kinds of machine to start a motion from, each in a box of its own
-/// with its examples, its figures in `m`'s units and where they come from,
-/// lightest first, two to a row where there is room, and a button to start
-/// from it. The one picked, if one was.
-fn pick_kind<'k>(
+/// A menu of the kinds of machine to start how it moves from, lightest built
+/// first, a line each: its name, and its top speed and acceleration across
+/// and in Z in `m`'s units, in columns to compare at a glance, saying on
+/// hover what machines are of the kind and where its figures come from. The
+/// one chosen, if one was.
+fn start_motion<'k>(
     ui: &mut egui::Ui,
     m: Measure,
     kinds: &'k [camcraft_session::MotionKind],
 ) -> Option<&'k camcraft_session::MotionKind> {
     let mut picked = None;
-    let per_row = if ui.available_width() >= TWO_KINDS {
-        2
-    } else {
-        1
-    };
-    for (row, pair) in kinds.chunks(per_row).enumerate() {
-        if row > 0 {
-            ui.add_space(theme::SPACE_3);
-        }
-        ui.columns(per_row, |columns| {
-            for ((j, kind), column) in pair.iter().enumerate().zip(columns.iter_mut()) {
-                if kind_box(column, m, row * per_row + j, kind) {
-                    picked = Some(kind);
-                }
+    ui.menu_button("Start from…", |ui| {
+        let table = KindTable::new(ui, m, kinds);
+        table.header(ui, m);
+        for (kind, figures) in kinds.iter().zip(&table.figures) {
+            if table.line(ui, kind, figures).clicked() {
+                picked = Some(kind);
+                ui.close();
             }
-        });
-    }
+        }
+    })
+    .response
+    .on_hover_text("a kind of machine's figures, in place of these, to change here");
     picked
 }
 
-/// Kind `i`, `kind`, in a box: its name, its examples, its figures, where
-/// they come from, and a button to start from it, which says if it was
-/// clicked.
-fn kind_box(ui: &mut egui::Ui, m: Measure, i: usize, kind: &camcraft_session::MotionKind) -> bool {
-    egui::Frame::new()
-        .stroke(egui::Stroke::new(1.0, theme::egui_color(theme::border())))
-        .corner_radius(theme::RADIUS_SM)
-        .inner_margin(egui::Margin::symmetric(12, 10))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            // Ragged on the right: a column's justified layout would spread a
-            // wrapped line's words across it.
-            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                kind_box_body(ui, m, i, kind)
-            })
-            .inner
-        })
-        .inner
+/// The menu of kinds laid out as a table: how wide its columns are, and each
+/// kind's figures as they read in them.
+struct KindTable {
+    /// The width of the names, then of the top speeds, then of the
+    /// accelerations.
+    widths: [f32; 3],
+    /// Each kind's top speed and acceleration, across then in Z.
+    figures: Vec<[String; 2]>,
 }
 
-/// What [`kind_box`] holds, laid out down it.
-fn kind_box_body(
-    ui: &mut egui::Ui,
-    m: Measure,
-    i: usize,
-    kind: &camcraft_session::MotionKind,
-) -> bool {
-    ui.spacing_mut().item_spacing.y = theme::SPACE_2;
-    ui.add(
-        egui::Label::new(
-            widgets::medium(kind.name, theme::TEXT_BASE).color(theme::egui_color(theme::text_1())),
-        )
-        .wrap(),
-    );
-    hint(ui, kind.examples);
-    ui.add_space(theme::SPACE_1);
-    kind_figures(ui, m, i, &kind.motion);
-    ui.add_space(theme::SPACE_1);
-    ui.add(
-        egui::Label::new(
-            egui::RichText::new(kind.source)
-                .size(theme::TEXT_SM)
-                .color(theme::egui_color(theme::text_4())),
-        )
-        .wrap(),
-    );
-    ui.add_space(theme::SPACE_2);
-    widgets::button(ui, Variant::Secondary, Size::Sm, None, "Start from these")
-        .on_hover_text(format!("start from the figures of “{}”", kind.name))
-        .clicked()
+/// The gap between the table's columns.
+const COLUMN_GAP: f32 = theme::SPACE_5;
+
+/// A kind's top speed and its acceleration as its line in the menu reads
+/// them, each across then in Z, in `m`'s units. Every kind is as quick in X
+/// as in Y, so across is X. In millimetres each is whole; in inches a speed
+/// is whole in/min and an acceleration to a tenth of an in/s², a light
+/// router's Z being 2 in/s².
+fn figures_of(m: Measure, kind: &camcraft_session::MotionKind) -> [String; 2] {
+    let number = |v: f64, places: usize| match m {
+        Measure::Metric => m.speed_number(v),
+        Measure::Imperial => {
+            let text = format!("{:.places$}", m.show(v));
+            match text.strip_suffix(".0") {
+                Some(whole) => whole.to_string(),
+                None => text,
+            }
+        }
+    };
+    let pair = |a: f64, z: f64, places| format!("{} / {}", number(a, places), number(z, places));
+    let t = &kind.motion;
+    [
+        pair(t.top_speed[0], t.top_speed[2], 0),
+        pair(t.acceleration[0], t.acceleration[2], 1),
+    ]
 }
 
-/// A kind's figures in a small table: top speed and acceleration across, X
-/// and Y, and in Z, in `m`'s units.
-fn kind_figures(ui: &mut egui::Ui, m: Measure, i: usize, motion: &Motion) {
-    let accel = |a: f64| match m {
-        Measure::Metric => format!("{a:.0} {}", m.acceleration_unit()),
-        Measure::Imperial => format!("{:.1} {}", m.show(a), m.acceleration_unit()),
-    };
-    let speed = |v: f64| format!("{} {}", m.speed_number(v), m.feed_unit());
-    let value = |text: String| {
-        widgets::mono(text, theme::TEXT_SM).color(theme::egui_color(theme::text_2()))
-    };
-    egui::Grid::new(("motion-kind", i))
-        .num_columns(3)
-        .spacing([theme::SPACE_4, theme::SPACE_1])
-        .show(ui, |ui| {
-            ui.label("");
-            widgets::key_label(ui, topics::TOP_SPEED.title);
-            widgets::key_label(ui, topics::ACCELERATION.title);
-            ui.end_row();
-            // Every kind is as quick in X as in Y.
-            widgets::key_label(ui, "Across");
-            ui.label(value(speed(motion.top_speed[0])));
-            ui.label(value(accel(motion.acceleration[0])));
-            ui.end_row();
-            widgets::key_label(ui, "Z");
-            ui.label(value(speed(motion.top_speed[2])));
-            ui.label(value(accel(motion.acceleration[2])));
-            ui.end_row();
+impl KindTable {
+    fn new(ui: &egui::Ui, m: Measure, kinds: &[camcraft_session::MotionKind]) -> Self {
+        let figures: Vec<[String; 2]> = kinds.iter().map(|k| figures_of(m, k)).collect();
+        let name_font = egui::TextStyle::Button.resolve(ui.style());
+        let mono = egui::FontId::monospace(theme::TEXT_SM);
+        let small = egui::FontId::proportional(theme::TEXT_SM);
+        let names = kinds
+            .iter()
+            .map(|k| widgets::text_width(ui, k.name, &name_font))
+            .fold(0.0, f32::max);
+        let column = |i: usize, heading: &str, under: &str| {
+            figures
+                .iter()
+                .filter_map(|f| f.get(i))
+                .map(|f| widgets::text_width(ui, f, &mono))
+                .chain([
+                    widgets::text_width(ui, heading, &small),
+                    widgets::text_width(ui, under, &small),
+                ])
+                .fold(0.0, f32::max)
+        };
+        let headings = Self::headings(m);
+        Self {
+            widths: [
+                names,
+                column(0, headings[0].0, &headings[0].1),
+                column(1, headings[1].0, &headings[1].1),
+            ],
+            figures,
+        }
+    }
+
+    /// Each column of figures' heading, and the line under it saying what
+    /// its two figures are and their unit.
+    fn headings(m: Measure) -> [(&'static str, String); 2] {
+        [
+            (
+                topics::TOP_SPEED.title,
+                format!("across / Z, {}", m.feed_unit()),
+            ),
+            (
+                topics::ACCELERATION.title,
+                format!("across / Z, {}", m.acceleration_unit()),
+            ),
+        ]
+    }
+
+    /// The whole width of a line, its padding in.
+    fn width(&self, ui: &egui::Ui) -> f32 {
+        self.widths.iter().sum::<f32>() + 2.0 * COLUMN_GAP + 2.0 * ui.spacing().button_padding.x
+    }
+
+    /// Where the names start in a line starting at `left`, and where each
+    /// column of figures ends, the figures being right-aligned.
+    fn edges(&self, ui: &egui::Ui, left: f32) -> (f32, [f32; 2]) {
+        let [names, speeds, accelerations] = self.widths;
+        let start = left + ui.spacing().button_padding.x;
+        let speeds_end = start + names + COLUMN_GAP + speeds;
+        (start, [speeds_end, speeds_end + COLUMN_GAP + accelerations])
+    }
+
+    /// The headings over the figures, quiet, right-aligned over them.
+    fn header(&self, ui: &mut egui::Ui, m: Measure) {
+        let small = egui::FontId::proportional(theme::TEXT_SM);
+        let line = ui.ctx().fonts_mut(|f| f.row_height(&small));
+        let (rect, _) = ui.allocate_exact_size(
+            egui::vec2(self.width(ui), 2.0 * line + theme::SPACE_1),
+            egui::Sense::hover(),
+        );
+        let (_, rights) = self.edges(ui, rect.left());
+        let painter = ui.painter();
+        for ((heading, under), right) in Self::headings(m).iter().zip(rights) {
+            painter.text(
+                egui::pos2(right, rect.top()),
+                egui::Align2::RIGHT_TOP,
+                *heading,
+                small.clone(),
+                theme::egui_color(theme::text_3()),
+            );
+            painter.text(
+                egui::pos2(right, rect.top() + line),
+                egui::Align2::RIGHT_TOP,
+                under,
+                small.clone(),
+                theme::egui_color(theme::text_4()),
+            );
+        }
+        ui.add_space(theme::SPACE_1);
+    }
+
+    /// A kind's line, clicked or pressed as a menu's button is: its name,
+    /// and its `figures` right-aligned in their columns; what it is on hover.
+    fn line(
+        &self,
+        ui: &mut egui::Ui,
+        kind: &camcraft_session::MotionKind,
+        figures: &[String; 2],
+    ) -> egui::Response {
+        let size = egui::vec2(self.width(ui), ui.spacing().interact_size.y);
+        let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), kind.name)
         });
+        if ui.is_rect_visible(rect) {
+            let visuals = ui.style().interact(&response);
+            let painter = ui.painter();
+            painter.rect_filled(rect, visuals.corner_radius, visuals.weak_bg_fill);
+            let (start, rights) = self.edges(ui, rect.left());
+            let y = rect.center().y;
+            painter.text(
+                egui::pos2(start, y),
+                egui::Align2::LEFT_CENTER,
+                kind.name,
+                egui::TextStyle::Button.resolve(ui.style()),
+                visuals.text_color(),
+            );
+            for (text, right) in figures.iter().zip(rights) {
+                painter.text(
+                    egui::pos2(right, y),
+                    egui::Align2::RIGHT_CENTER,
+                    text,
+                    egui::FontId::monospace(theme::TEXT_SM),
+                    theme::egui_color(theme::text_2()),
+                );
+            }
+        }
+        response.on_hover_text(format!("{} {}", kind.examples, kind.source))
+    }
 }
 
 #[cfg(all(test, feature = "ui-snapshots"))]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
+    use egui::accesskit::Role;
     use egui_kittest::Harness;
-    use egui_kittest::kittest::Queryable as _;
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
 
-    /// A machine that does not say how it moves gains no figures until a
-    /// kind of machine is picked to start from; then it has that kind's, to
-    /// edit, and the cross takes them away again.
-    #[test]
-    fn motion_starts_only_from_a_kind_picked() {
+    /// The Motion tab of `machine`, as the machine library draws it, editable.
+    fn motion_tab(machine: Machine) -> Harness<'static, Machine> {
         let mut fonts = false;
-        // Tall enough for every kind to be in sight, to be clicked.
         let mut h = Harness::builder()
-            .with_size(egui::vec2(480.0, 1400.0))
+            .with_size(egui::vec2(900.0, 800.0))
             .build_ui_state(
-                move |ui, given: &mut Option<Motion>| {
+                move |ui, machine: &mut Machine| {
                     if !fonts {
                         theme::apply(ui.ctx());
                         fonts = true;
                         return;
                     }
-                    motion_card(ui, Measure::Metric, given, "");
+                    let id = ui.id().with("machine-page");
+                    ui.data_mut(|d| d.insert_temp(id, MOTION));
+                    machine_fields(ui, machine, &[], Measure::Metric, true);
                 },
-                None,
+                machine,
             );
         h.run();
-        assert_eq!(*h.state(), None, "nothing is invented");
-        let kinds = camcraft_session::motion_kinds();
-        for (i, kind) in kinds.iter().enumerate() {
-            // Each kind is laid out to compare, with a button of its own.
-            h.get_by_label(kind.name);
-            h.get_all_by_label("Start from these")
-                .nth(i)
-                .unwrap()
-                .click();
-            h.run();
-            assert_eq!(
-                *h.state(),
-                Some(kind.motion),
-                "exactly {}'s figures",
-                kind.name
-            );
-            h.get_by_label("say nothing of how it moves").click();
-            h.run();
-            assert_eq!(*h.state(), None);
+        h.run();
+        h
+    }
+
+    /// The labels of the rows of the Motion tab, in order.
+    fn rows() -> Vec<String> {
+        let mut rows = Vec::new();
+        for title in [topics::TOP_SPEED.title, topics::ACCELERATION.title] {
+            rows.extend(AXES.iter().map(|a| format!("{title} {a}")));
         }
+        rows.push(topics::JUNCTION.title.to_string());
+        rows.push(topics::FASTEST_FEED.title.to_string());
+        rows
+    }
+
+    /// How many number fields are drawn.
+    fn fields(h: &Harness<'_, Machine>) -> usize {
+        h.query_all_by_role(Role::SpinButton).count()
+    }
+
+    /// Open Start from… and choose `kind`, by its line's name.
+    fn start_from<S>(h: &mut Harness<'_, S>, kind: &str) {
+        h.get_by_label("Start from…").click();
+        h.run();
+        h.run();
+        h.get_by_label(kind).click();
+        h.run();
+        h.run();
+    }
+
+    /// A machine that says nothing of how it moves shows every row, each
+    /// saying "not said", and no field to type a figure into.
+    #[test]
+    fn not_said_shows_the_rows_and_no_fields() {
+        let h = motion_tab(Machine::default());
+        for row in rows() {
+            h.get_by_label(&row);
+        }
+        assert_eq!(fields(&h), 0, "no figure to type into");
+        assert_eq!(
+            h.query_all_by_label(NOT_SAID).count(),
+            8,
+            "the seven figures and the fastest feed"
+        );
+        assert!(h.query_by_label(CLEAR_MOTION).is_none());
+    }
+
+    /// Start from… lists every kind with its figures; each chosen puts its
+    /// figures, exactly, in every row, the first row's × taking them out.
+    #[test]
+    fn starting_from_a_kind_fills_every_row() {
+        let mut h = motion_tab(Machine::default());
+        for kind in camcraft_session::motion_kinds() {
+            start_from(&mut h, kind.name);
+            assert_eq!(h.state().motion, Some(kind.motion), "{}", kind.name);
+            assert_eq!(fields(&h), 7, "{}: a field a figure", kind.name);
+            assert!(
+                h.query_by_label_contains(&format!("The figures of “{}”", kind.name))
+                    .is_some(),
+                "says whose they are"
+            );
+            h.get_by_label(CLEAR_MOTION).click();
+            h.run();
+            h.run();
+            assert_eq!(h.state().motion, None);
+            assert_eq!(fields(&h), 0);
+        }
+        // The menu's lines, read at a glance: the fast gantry's, across then
+        // in Z.
+        let fast = camcraft_session::motion_kinds()[2];
+        assert_eq!(
+            figures_of(Measure::Metric, &fast),
+            ["15,240 / 7,620".to_string(), "700 / 700".to_string()]
+        );
+        assert_eq!(
+            figures_of(Measure::Imperial, &fast),
+            ["600 / 300".to_string(), "27.6 / 27.6".to_string()]
+        );
+    }
+
+    /// How many lines of text say what a figure must be.
+    fn must_be(h: &Harness<'_, Machine>) -> usize {
+        h.query_all_by(|n| {
+            n.role() == Role::Label && n.value().is_some_and(|v| v.contains("must be"))
+        })
+        .count()
+    }
+
+    /// A figure the machine cannot have is said over the tabs and under its
+    /// row; so is a fastest feed of nought.
+    #[test]
+    fn a_fault_shows_at_its_row() {
+        let mut motion = camcraft_session::motion_kinds()[1].motion;
+        motion.acceleration[1] = 0.0;
+        let h = motion_tab(Machine {
+            motion: Some(motion),
+            ..Machine::default()
+        });
+        assert!(
+            h.query_by_label_contains("its Y acceleration must be above zero")
+                .is_some(),
+            "said over the tabs"
+        );
+        // Over the tabs, and under its row in the field's own words.
+        assert!(must_be(&h) >= 2, "said under its row");
+        let h = motion_tab(Machine {
+            fastest_feed: Some(0.0),
+            ..Machine::default()
+        });
+        assert!(
+            h.query_by_label_contains("its fastest feed must be above zero")
+                .is_some()
+        );
+        assert!(must_be(&h) >= 2);
+    }
+
+    /// Tab goes through every field and Start from…; Space opens it, Down
+    /// goes to a kind and Enter takes it; Escape closes it taking nothing.
+    #[test]
+    fn the_motion_tab_is_worked_by_the_keyboard() {
+        let mut h = motion_tab(Machine::default());
+        // Into the tab's rows, from nothing.
+        h.key_press(egui::Key::Escape);
+        h.run();
+        let focused = |h: &Harness<'_, Machine>| {
+            h.query_all_by(|n| n.is_focused())
+                .map(|n| n.accesskit_node().label().unwrap_or_default().to_string())
+                .next()
+        };
+        let tab_to = |h: &mut Harness<'_, Machine>, label: &str| {
+            for _ in 0..40 {
+                h.key_press(egui::Key::Tab);
+                h.run();
+                if focused(h).as_deref() == Some(label) {
+                    return true;
+                }
+            }
+            false
+        };
+        assert!(tab_to(&mut h, "Start from…"));
+        h.key_press(egui::Key::Space);
+        h.run();
+        h.run();
+        let kinds = camcraft_session::motion_kinds();
+        assert!(
+            h.query_by_label(kinds[0].name).is_some(),
+            "the menu is open"
+        );
+        h.key_press(egui::Key::Escape);
+        h.run();
+        h.run();
+        assert!(
+            h.query_by_label(kinds[0].name).is_none(),
+            "Escape closes it"
+        );
+        assert_eq!(h.state().motion, None, "taking nothing");
+
+        assert!(tab_to(&mut h, "Start from…"));
+        h.key_press(egui::Key::Enter);
+        h.run();
+        h.run();
+        h.key_press(egui::Key::ArrowDown);
+        h.run();
+        h.run();
+        assert_eq!(
+            focused(&h).as_deref(),
+            Some(kinds[0].name),
+            "on the first kind"
+        );
+        h.key_press(egui::Key::ArrowDown);
+        h.run();
+        h.run();
+        assert_eq!(focused(&h).as_deref(), Some(kinds[1].name));
+        h.key_press(egui::Key::Enter);
+        h.run();
+        h.run();
+        assert_eq!(h.state().motion, Some(kinds[1].motion));
+
+        // Every field of the figures, and the fastest feed's words, reached.
+        let mut seen = Vec::new();
+        for _ in 0..40 {
+            h.key_press(egui::Key::Tab);
+            h.run();
+            if let Some(n) = h.query_all_by(|n| n.is_focused()).next() {
+                seen.push(n.accesskit_node().role());
+            }
+        }
+        let fields = seen.iter().filter(|r| **r == Role::SpinButton).count();
+        assert!(fields >= 7, "{seen:?}");
+        assert_eq!(
+            h.state().motion,
+            Some(kinds[1].motion),
+            "Tab changes nothing"
+        );
+    }
+
+    /// In the machine library, starting from a kind is one step to undo, and
+    /// taking the figures out is another.
+    #[test]
+    fn starting_and_clearing_are_each_one_undo() {
+        use crate::machines::MachineManager;
+        let path = std::env::temp_dir()
+            .join(format!("camcraft-motion-undo-{}", std::process::id()))
+            .join("machines.toml");
+        let _ = std::fs::remove_file(&path);
+        let mut manager = MachineManager::with_library(path);
+        manager.show_for_snapshot("router", Machine::default());
+        let mut fonts = false;
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(1080.0, 800.0))
+            .build_ui_state(
+                move |ui, m: &mut MachineManager| {
+                    if !fonts {
+                        theme::apply(ui.ctx());
+                        fonts = true;
+                        return;
+                    }
+                    m.ui(ui);
+                },
+                manager,
+            );
+        h.run();
+        h.get_by_label("Motion").click();
+        h.run();
+        let kind = camcraft_session::motion_kinds()[3];
+        let motion =
+            |h: &Harness<'_, MachineManager>| h.state().library_for_snapshot()["router"].motion;
+        start_from(&mut h, kind.name);
+        assert_eq!(motion(&h), Some(kind.motion));
+        h.get_by_label(CLEAR_MOTION).click();
+        h.run();
+        h.run();
+        assert_eq!(motion(&h), None);
+        h.get_by_label("Undo").click();
+        h.run();
+        h.run();
+        assert_eq!(
+            motion(&h),
+            Some(kind.motion),
+            "the figures back, all of them"
+        );
+        h.get_by_label("Undo").click();
+        h.run();
+        h.run();
+        assert_eq!(motion(&h), None, "before it was started");
     }
 }

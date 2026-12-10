@@ -1519,18 +1519,21 @@ edited on the right, on tabs:
   are starting points. A program asking a speed it does not turn at, or to
   turn backwards where it cannot, fails its checks (CC118, CC119); coolant it
   does not have is noted (CC250) ([jobs.md](jobs.md#what-its-spindle-does)).
-- *Motion*: how it moves. Until it is given, times are length over feed,
-  and it is given by starting from a kind of machine. The kinds are laid out
-  to compare, lightest built first: a light router driven by belts, a router
-  driven by lead screws, a fast gantry router with ball screws, and a heavy
-  cast-iron router with ball screws, each with machines of the kind as
-  examples, its top speed and acceleration across and in Z in the app's
-  units, where its figures come from, and **Start from these**. Its figures
-  fill the fields: each axis's *Top speed* and *Acceleration* and the
-  *Junction deviation*, to be replaced with the machine's own, from its
-  controller's axis settings ([jobs.md](jobs.md#how-a-machine-moves)); while
-  they are still the kind's, the card says which kind they started from. The
-  cross takes it away again. Under it, its *Fastest feed*, the fastest a
+- *Motion*: how it moves, in rows laid out as the Spindle tab's: each axis's
+  *Top speed* and *Acceleration*, the *Junction deviation*, and the *Fastest
+  feed*. The first seven are given all together or not at all: until they
+  are, each row says *not said* and has no field, and a run's time is its
+  length over its feeds. **Start from…** opens a menu of kinds of machine,
+  lightest built first: a light router driven by belts, a router driven by
+  lead screws, a fast gantry router with ball screws, and a heavy cast-iron
+  router with ball screws, each line its top speed and acceleration across
+  and in Z in the app's units, to compare, and on hover the machines of the
+  kind and where its figures come from. One chosen fills every row, to be
+  replaced with the machine's own from its controller's axis settings
+  ([jobs.md](jobs.md#how-a-machine-moves)); while they are still the kind's,
+  the hint under the rows says whose they are. Start from… stays, to start
+  again from another kind, and the × ending the first row takes them all out
+  again; each is one step to undo. The *Fastest feed* is the fastest a
   program may ask outside rapids, left out the slower of its X and Y top
   speeds. Adaptive clearing reads it only where the machine says how it
   moves; a preset worked out for a metal holds its feed to it too.

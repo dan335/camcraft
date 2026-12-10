@@ -31,7 +31,7 @@ topics! {
     NOSE_SEGMENT: "Nose segment",
         "One step of what reaches down around the bit, from the nut's face up: its diameter (Ø) at the bottom and top, and its length (L). A ruler is close enough.";
     MOTION: "Motion",
-        "How the machine moves, so a run's times are its own. Start from the kind most like your machine, then put in its own figures from its controller.";
+        "How the machine moves, so a run's times are its own; not said, they are its length over its feeds. Start from the kind most like it, then put in its own.";
     TOP_SPEED: "Top speed",
         "The fastest each axis goes, X, Y and Z. Rapids go at it. Copy your controller's maximum rates; a timed run of the machine fits them better.";
     ACCELERATION: "Acceleration",
