@@ -2,11 +2,15 @@
 
 **Status:** decided, 2026-12-09, the plan the owner approved that day;
 built in five stages, as the *As built* sections say. No program held
-before it moved. · **Milestone:** 0.22.0
+before it moved. Its rule that a layout or a model shown again is framed
+afresh was overturned by [decision 0093](0093-what-is-shown.md), and its
+word for a model laid in a layout by
+[decision 0094](0094-tree-groups-and-drag-and-drop.md). ·
+**Milestone:** 0.22.0
 
 **The word, since.** This record calls a model laid in a layout a *part*,
 as the job file's key does (`[[layout.part]]`). The app does not: since
-2026-12-10, in the tree, the panels, the help, the steps to undo and the
+2026-12-10 ([decision 0094](0094-tree-groups-and-drag-and-drop.md)), in the tree, the panels, the help, the steps to undo and the
 checks' words, a model laid in a layout is a *model*, and *part* means
 only the finished shape the cut is judged against, as in *below the part*
 or *Verified*. The owner asked for one word for one thing: a person adds a

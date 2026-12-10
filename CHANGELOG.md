@@ -38,10 +38,9 @@ selected that has a shape: a model, a layout or a setup
   the panel on the right and leaves the view as it was, where it used to
   fall back to a setup. A caption in the view's top left corner names what
   is shown, *Setup top › 2. finish*; a click on it selects that again.
-- While a model or a layout is shown, nothing of a setup is: the panel is
-  the model's or the layout's, never a hidden setup's playback figures or
-  analysis, and the setup left is paused rather than playing unseen.
-  Selecting it again shows it where it was left.
+- While a model or a layout is shown, nothing of a setup is on screen: the
+  panel is the model's or the layout's, and the setup left is paused rather
+  than playing unseen. Selecting it again shows it where it was left.
 - A *go there* (a check, a steep descent, a flag's *show me*, a mark on the
   path) selects the operation the move is in, so the view shows its setup
   and the panel that operation, then goes to the move as before.
@@ -49,20 +48,21 @@ selected that has a shape: a model, a layout or a setup
   layout, or the setup made for it, not the bare model. A box added still
   selects the model, whose panel has its size.
 - Selecting an NC program no longer changes which machine's run a setup
-  shows. Where a setup is written for more than one machine, *as run on*
-  under the view chooses it; an NC program's panel has a link for each of
-  its setups that shows it as run on its machine.
+  shows. Where a setup is written for more than one machine, *as run on*,
+  at the right of the dock's line, chooses it; an NC program's panel has a
+  link for each of its setups that shows it as run on its machine.
 - A setup shown again after something it shows changed (a block larger, a
   place added) is fitted again; a layout or a model keeps its camera, where
   it was framed afresh. No program changes.
 
-One switch, **Simulate**, now shows a setup cut, and a dock under the view
-holds what playing back and Analyze did (stages 2 and 3 of the same
-decision). The Setup, Playback and Analyze tabs, the panel's Info and
-Properties tabs, and *part / cut stock* in the Show box are gone.
+One switch, **Simulate**, now shows a setup cut, and a dock across the foot
+of the window holds what playing back and Analyze did (stages 2 and 3 of
+the same decision). The Setup, Playback and Analyze tabs, the panel's Info
+and Properties tabs, and *part / cut stock* in the Show box are gone.
 
 - Simulate is the job's, one for every setup, kept while the job is open
-  and not saved. M switches it; Space plays, switching it on first.
+  and not saved. M switches it, where it switched between the part and the
+  cut stock; Space plays, switching it on first.
 - The dock's line says what the setup shown is (generated, out of date,
   generating and how far, not generated) with **Generate** where it wants
   it, and *as run on*. Simulating, it holds the transport and the timeline;
@@ -114,9 +114,10 @@ The menu bar is now File and Edit, and the tree does more of the work:
   right-clicking it saves the job, shows its file in its folder or opens its
   log. The unit at the end of the job tabs is gone.
 - The Add menu is gone: a + at the right end of each row of the tree that
-  can have something added (Variables, Models, Layouts and each layout's groups,
-  Setups and each setup, NC programs) adds it, or opens a menu of what it
-  can, in the words of the row's right-click menu. The + key (or =) does the
+  can have something added (Variables, Models, Layouts and each layout's
+  Stocks and Models, Setups and each setup, NC programs) adds it, or opens a
+  menu of what it can, in the words of the row's right-click menu. The + key
+  (or =) does the
   same for the row that has the keyboard, or the row selected. In a narrow
   tree the rows are shortened rather than push the +'s out of sight.
 - The Setup menu is gone: a setup is generated again or stopped from its
@@ -126,11 +127,11 @@ The menu bar is now File and Edit, and the tree does more of the work:
   right end of the line of job tabs, open the tool library, the machine
   library and Settings, are lit while open and close their window when
   pressed again; those windows, the log and the checks open under that line,
-  so the buttons stay in reach, and above the dock. The job's log opens from the Job row's menu
-  or the **Log** button on the Job panel (with no job open, from a **Log**
-  button beside Tools); a setup's checks from its menu, the **Checks**
-  button on its panel beside where it stands, or its dot where they warned
-  or were refused. The theme is chosen in Settings.
+  so the buttons stay in reach, and above the dock. The job's log opens
+  from the Job row's menu or the **Log** button on the Job panel (with no
+  job open, from a **Log** button beside Tools); a setup's checks from its
+  menu, the **Checks** button on its panel beside where it stands, or its
+  dot where they warned or were refused. The theme is chosen in Settings.
 - A right-click on a row of the tree selects it, then opens its menu, so a
   command on another setup's operation shows that setup and that operation
   first. A + selects nothing.

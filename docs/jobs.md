@@ -1900,8 +1900,8 @@ clicking on the stock, and drawn in the view with their clearances
 
 A setting can be worked out from an expression, a formula, kept under
 `expressions` with the setting's place in the file as its key. An operation
-keeps them, and so do a stock (a sheet too), a model, a layout's part and a
-setup:
+keeps them, and so do a stock (a sheet too), a model, a layout's model
+(`[[layout.part]]`) and a setup:
 
 ```toml
 [[layout.stock]]
@@ -1921,7 +1921,7 @@ expressions = { "size.2" = "stock_height", "z.offset" = "stock_height - target_h
 
 A stock's are of its shape (its size, margins, placing, a sheet's corner,
 spacing and border), not of its material; a model's are its box and its
-`body`; a part's its `transform`, and on a sheet its `copies` and
+`body`; a layout's model's its `transform`, and on a sheet its `copies` and
 `turns.step`; a setup's its work zero (`origin.offset.2`). A tool,
 a machine and a material keep none, nor does the job's tolerance.
 
@@ -1946,7 +1946,7 @@ trigonometric functions, their arguments split by `;` or `,`. Expressions read
 the settings as they stand, and are worked out in turns until none changes, so
 one may read what another sets. An expression that cannot be worked out, or
 that reads a variable that cannot be, stops the setup it belongs to (that of
-a model it machines, a part or a stock of a layout it holds, the setup's
+a model it machines, a model or a stock of a layout it holds, the setup's
 own, or an operation of it that runs) from running, and says whose it is
 and why.
 
@@ -2096,13 +2096,14 @@ without it, and cuts as it did.
 Format 4 made a job of layouts ([decision 0091](decisions/0091-layouts.md)).
 A model is a shape: it lost its `transform`, and the formulas of it. The
 job's stocks went into layouts (`[[layout]]`, each with a `name`): a layout
-has its stocks (`[[layout.stock]]`, whose `models` name parts of it) and its
-parts (`[[layout.part]]`: `model`, `transform` and the formulas of it, and
-for a part a sheet lays, `sheet`, `copies` and `turns`). A sheet no longer
-lists its `parts`, and what was a sheet part's `rotation` is its `turns`. A
+has its stocks (`[[layout.stock]]`, whose `models` name models laid in it)
+and the models laid in it (`[[layout.part]]`: `model`, `transform` and the
+formulas of it, and for one a sheet lays, `sheet`, `copies` and `turns`). A
+sheet no longer lists its `parts`, and what was a sheet part's `rotation` is
+its `turns`. A
 setup lost its `stocks` and its `orientation`: it holds layouts at places
 (`[[setup.place]]`: `layout`, `orientation` and `position`), and its
-`models`, where given, names which of their parts it machines. A model
+`models`, where given, names which of their models it machines. A model
 fixture has a `transform` of its own, on the bed. A format-3 file is read
 as format 4 by the step [A job file](#a-job-file) describes: setups that
 cut the same blocks become one layout, each setup holding it at one place
@@ -2966,8 +2967,8 @@ with.
 | CC106 | fail    | simulator: a rapid touched material                              |
 | CC107 | fail    | simulator: the finished stock is below the part (a gouge)        |
 | CC108 | fail    | simulator: the shank, holder or spindle nose met the material    |
-| CC109 | fail    | a sheet left a copy of a part out, or could not be arranged      |
-| CC110 | fail    | a part stands above or below its sheet                           |
+| CC109 | fail    | a sheet left a copy of a model out, or could not be arranged     |
+| CC110 | fail    | a model stands above or below its sheet                          |
 | CC111 | fail    | the tool comes within an avoided surface's clearance             |
 | CC112 | fail    | the tool cuts into the part, dropped onto the part itself        |
 | CC113 | fail    | a grain finish cut nothing: the stock does not say which way its grain runs, or is a metal, which has none, or the setup's places stand its grain different ways |
@@ -3002,7 +3003,7 @@ with.
 | CC222 | note    | a bore's or circular's passes past a hole's middle left out      |
 | CC223 | warn    | an engraving cuts into the part: its shape is sunk less deep     |
 | CC224 | warn    | a thread's helical lead goes below a hole's floor                |
-| CC225 | warn    | its layout or a sheet holds parts the setup neither machines nor checks |
+| CC225 | warn    | its layout or a sheet holds models the setup neither machines nor checks |
 | CC226 | warn    | the tool cuts into the stock to leave it was asked to keep       |
 | CC227 | warn    | a 3D spiral turns sharply, crossing an edge that is no rim flat  |
 | CC228 | warn    | a 3D spiral farther from itself a revolution before than the stepover |
@@ -3180,10 +3181,10 @@ tool, its width and its tip offset, and a thread's from its picked holes and its
 pitch diameter offset. Every operation of the setup may cut within them.
 
 A sheet's checks are the setup's, once for each sheet it uses. CC109 says how
-many copies of which part were left out and why: too large for the sheet,
+many copies of which model were left out and why: too large for the sheet,
 inside its border, at every turn they may take, or each fitting alone but not
-beside the others. It holds every part of the sheet, not only those the setup
-machines, since a sheet that leaves a part out is not the sheet the job
+beside the others. It holds every model of the sheet, not only those the setup
+machines, since a sheet that leaves a model out is not the sheet the job
 describes. CC110 holds every copy placed to the sheet's thickness, to within the
 tolerance, as the seat stands it.
 

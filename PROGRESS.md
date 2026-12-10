@@ -281,8 +281,8 @@ Roughly in the order they matter:
    the cutter; tapered ball mills come with stage 5.
 18. **Layouts**
    ([decision 0091](docs/decisions/0091-layouts.md)), approved 2026-12-09:
-   a model is only a shape; a layout owns its stocks and its parts, each a
-   model with its position, rotation and scale; a setup holds layouts at
+   a model is only a shape; a layout owns its stocks and the models laid
+   in it, each with its position, rotation and scale; a setup holds layouts at
    places on the bed, the same one more than once where wanted, so a model
    can stand differently in each setup and several of one board can be cut
    at once. Built in five stages: format 4, with its
@@ -297,26 +297,28 @@ Roughly in the order they matter:
    a model into several, and shows a model or a layout alone. All five
    stages are done. What is left is the record's *Not done*: one program
    repeating a setup at several work offsets, a place's position from a
-   formula, a model placed twice by hand in one layout, a part pinned by
+   formula, a model placed twice by hand in one layout, a model pinned by
    hand on a sheet that arranges the rest, a path worked out once and
    repeated at each place, a place at an angle.
 19. **What the view, the panel and the dock show**
    ([decision 0093](docs/decisions/0093-what-is-shown.md)): each part of
-   the window has one job, in five stages. Stage 1 is done: one way to
+   the window has one job, in five stages, all done. Stage 1: one way to
    select, the view keeping what it showed for a thing with no shape, a
    caption naming it, nothing of a hidden setup on screen or playing, a
-   *go there* selecting its operation, a model added selecting its part,
-   and the machine whose run is shown a choice of its own. Stages 2 and 3
-   are done: one Simulate switch for the job in place of each setup's three
-   tabs, the panel always the selection's, a dock with the transport, what
-   is at the playhead and the analysis, its graphs under the timeline on
-   one time axis. Stage 4 is done: the dock the window's width, and the
-   Show box the view's Display panel, the tree the whole left column. The
-   tree's part is done too: a right-click selects its row, the setup shown
-   is the one in bold, and the operation the playhead is in is marked.
-   Generating is shown in the dock as bars, overall, by setup and by
-   operation, and on the tree's rows; the card at the foot of an
-   operation's panel is gone.
+   *go there* selecting its operation, a model added selecting it as its
+   layout lays it, and the machine whose run is shown a choice of its own.
+   Stages 2 and 3: one Simulate switch for the job in place of each setup's
+   three tabs, the panel always the selection's, a dock with the transport,
+   what is at the playhead and the analysis, its graphs under the timeline
+   on one time axis. Stage 4: the dock the window's width, and the Show box
+   the view's Display panel, the tree the whole left column. The tree's
+   share: a right-click selects its row, the setup shown is the one in
+   bold, and the operation the playhead is in is marked. Generating is
+   shown in the dock as bars, overall, by setup and by operation, and on
+   the tree's rows; the card at the foot of an operation's panel is gone.
+   Stage 5, the documents, brought up to date before 0.23.0. Left for the
+   owner to say, outside the plan: selecting by a click in the view, and
+   the checks in the dock beside the analysis in place of their window.
 20. The work offset manager in the toolbar; tool libraries that carry holders.
 
 ## 2D operations
@@ -411,7 +413,7 @@ operations.
 | STEP                                  | done        | Pure Rust (ogeom 0.11.5, its last release under MIT or Apache-2.0), in the file's units, each import checked against the file ([0001](docs/decisions/0001-step-backend.md)). Each face keeps the surface the file puts it on and each edge the curves it runs along, beside the shapes fitted to the triangles, and read by nothing yet ([0044](docs/decisions/0044-exact-shapes-from-the-kernel.md), stage 1 of 3). |
 | STL                                   | done        | |
 | A box made in the job                 | done        | *Add box* in the app, `box = [x, y, z]` in the job file, with no file to read. |
-| Position, rotation and scale          | done        | A layout's part's, so a model stands as each layout places it ([0091](docs/decisions/0091-layouts.md)). Face up… and Face down… turn a part by a flat face clicked, where it stands ([0090](docs/decisions/0090-a-model-may-be-one-body-of-its-file.md)). |
+| Position, rotation and scale          | done        | A layout's model's, so a model stands as each layout places it ([0091](docs/decisions/0091-layouts.md)). Face up… and Face down… turn a layout's model by a flat face clicked, where it stands ([0090](docs/decisions/0090-a-model-may-be-one-body-of-its-file.md)). |
 | A STEP file of several parts          | done        | A model may be one body of its file (`body = n`), its piece of the whole file face for face; the app asks, as such a file is added, for one model or one for each part, and splits a whole-file model into its parts, carrying its face picks ([0090](docs/decisions/0090-a-model-may-be-one-body-of-its-file.md)). |
 | Arcs from the model's round edges     | partial     | A STEP model's own circles and arcs, however few points they are drawn in, and an ellipse followed as itself within half the tolerance; an STL model's fitted to its points ([0044](docs/decisions/0044-exact-shapes-from-the-kernel.md)). |
 | Fine tolerances on large curved parts | partial     | Held to 0.01 mm since ogeom 0.11 ([ogeom-rs#216](https://github.com/gilbertorconde/ogeom-rs/issues/216)), and a round whose edge stands a file's slop off it since 0.11.2 ([ogeom-rs#261](https://github.com/gilbertorconde/ogeom-rs/issues/261)). |
@@ -425,11 +427,11 @@ operations.
 | Work offset                            | done        | Each NC program says the work offset each setup is cut at on its machine ([0075](docs/decisions/0075-nc-programs.md)). |
 | Box stock                              | done        | Around models with margins, or a fixed box placed against them. |
 | Fixtures on the setup                  | done        | A setup lists the clamps, screws, vises and jigs standing on the table, a box, a cylinder or one of the job's models at a transform of its own on the bed, each with a clearance, in the job file and on the setup's Parts tab, placed by numbers or by a click on the stock and drawn with their clearance. The moves between cuts go over or round them; adaptive clearing, pocket clearing, contour, ramp, flat, a 2D pocket and 2D adaptive plan their passes round them, the shank, holder and spindle nose included; every other operation leaves out what would come within a clearance, or a hole or feature it cannot cut whole, and CC249 notes what was left; CC117 fails a program that comes within one ([0080](docs/decisions/0080-fixtures.md)). Held by `fixtures/jobs/clamped.camcraft`, a strap clamp, a screw and a vise. Not yet: how high the machine can lift. |
-| Sheets that arrange their parts        | partial     | A sheet of a given size that lays its parts out on itself by their true shape seen from above, holes and all, laid again whenever a part, the sheet or a setting changes, never stored; every arrangement checked exactly. Spacing, border, rotation (none, half turn, quarter turns or a step), the corner packing starts from, the axis it is used up along, the face parts stand on; up to 1000 copies of a part and a grain of its own; parts in other parts' holes; a pick cuts every copy; CC109, CC110 and CC225 ([0031](docs/decisions/0031-arranged-sheets.md)). Parts may stand up to a quarter of the spacing further apart than asked. |
+| Sheets that arrange their models       | partial     | A sheet of a given size that lays its models out on itself by their true shape seen from above, holes and all, laid again whenever a model, the sheet or a setting changes, never stored; every arrangement checked exactly. Spacing, border, rotation (none, half turn, quarter turns or a step), the corner packing starts from, the axis it is used up along, the face models stand on; up to 1000 copies of a model and a grain of its own; models in other models' holes; a pick cuts every copy; CC109, CC110 and CC225 ([0031](docs/decisions/0031-arranged-sheets.md)). Models may stand up to a quarter of the spacing further apart than asked. |
 | Stock material and grain               | done        | A stock's kind of material, its wood from a list of species or its density, and which way its grain runs, in the job (`material`) and on its panel's Material card; the grain drawn on the stock's underside in the view. Every run in the app, and the command line with `--chips`, holds the chips to that kind's chart and notes walls cut against the grain (CC240) ([0061](docs/decisions/0061-what-the-stock-is-made-of.md)). |
 | Metal stock                            | partial     | Steel of four grades, wrought aluminium and brass as a stock's kind; their chips held to a window from published figures for the grade and the tool's material ([0083](docs/decisions/0083-metals.md), stage 1 of its stages 0 to 8). The machine's spindle and its checks (stage 2) and one file a tool (stage 6). Each move's power, torque and the bend of its tool from the metal's cutting force (stage 3), in the log, the JSON report, the readout and the analysis: torque over the spindle's (CC251), a bend past camcraft's limit, 0.025 mm roughing or the tolerance finishing, which waits on the owner (CC252), and a surface speed outside the metal's band, a drill's for a drill (CC253), noted. Paths and defaults for metal (stage 5): new operations entering by helix or ramp at the metal's angle, roughing leaving 0.2 mm and conventional where the machine asks, a 0.01 mm tolerance, material left counted from 0.1 mm, a tool that cannot plunge failing a plunge into material (CC120), coolant the metal does not want noted (CC254), and finishing and spring passes on 2D profile and contour. Speeds and feeds from the material (stage 4): a preset says its material, a new operation takes its tool's for the stock's, and where there is none one is worked out, held to the spindle's range, half its torque, the tool's bend and the machine's fastest feed, checked against the MR-1's chart; the System library's tools for metal. Holes (stage 7): a drill's preset worked out by the revolution from the metal's drill figures and held to half the spindle's torque, pecks by depth, holes through drilled through, spotting and spot drills, a dwell posted as a pause in the control's unit. A held steel job (stage 8) is not started. Nothing camcraft writes has cut metal yet. |
 | Orientation                            | partial     | The 24 square ways a part sits. |
-| Layouts at places                      | done        | A layout holds its parts and stocks; a setup holds layouts at places on the bed, each its own way up and position, the same one more than once; a setup turned over starts each place from what was cut at it; blocks apart are each cut whole, nearest next, a rapid at the clearance height between them, a 2D operation from each block's own top; held by `fixtures/jobs/two-layouts.camcraft` and `fixtures/jobs/four-places.camcraft` ([0091](docs/decisions/0091-layouts.md)). In the app a setup's Position tab lists its places (layout, way up, position, Add place, Duplicate, Remove), layouts are made, duplicated and removed, a model is put into several, and a model or a layout chosen is shown alone. A place's position takes no formula. |
+| Layouts at places                      | done        | A layout holds its models and stocks; a setup holds layouts at places on the bed, each its own way up and position, the same one more than once; a setup turned over starts each place from what was cut at it; blocks apart are each cut whole, nearest next, a rapid at the clearance height between them, a 2D operation from each block's own top; held by `fixtures/jobs/two-layouts.camcraft` and `fixtures/jobs/four-places.camcraft` ([0091](docs/decisions/0091-layouts.md)). In the app a setup's Position tab lists its places (layout, way up, position, Add place, Duplicate, Remove), layouts are made, duplicated and removed, a model is put into several, and a model or a layout chosen is shown alone. A place's position takes no formula. |
 
 ## Tools
 
@@ -477,7 +479,7 @@ operations.
 
 | Feature                                  | Status      | Notes |
 |------------------------------------------|-------------|-------|
-| Jobs as documents, in tabs, with undo    | done        | ([0019](docs/decisions/0019-undo.md)) |
+| Jobs as documents, in tabs, with undo    | done        | ([0019](docs/decisions/0019-undo.md)). A start screen with the recent jobs and the folder each is in; a job that cannot be opened said once, in plain words chosen by why. |
 | Tree of the job, models, layouts, setups and NC programs | done | Models as shapes only; Layouts, each with two groups, Stocks and Models, a model laid in it with a panel of its own for where it stands (its transform, Face up and Face down, its copies and turns on a sheet); a setup's Models tab says which models it machines and its Position tab lists its places, each a layout, its way up and its position ([0091](docs/decisions/0091-layouts.md)). Status dot and machining time on each operation; the NC programs group's programs, each with a dot saying whether its programs are still what the job makes ([0075](docs/decisions/0075-nc-programs.md)). The Job row first, its unit beside it; a click on the tree's empty space selects the job too. A + at the end of each row that can have something added, in place of the Add menu; the menu bar is File and Edit. Rows dragged to where they go, stocks and models between layouts, a layout onto a setup, operations and setups, layouts and models into order, Ctrl for a copy, each also in the row's menu with Shift+F10 opening it ([0094](docs/decisions/0094-tree-groups-and-drag-and-drop.md)). As tall as its rows need, up to a share of the column it is dragged to, and remembered. |
 | Properties on tabs                       | done        | Help with a sketch on hover. Every input is one of `ui::field`'s: a number field held to the range the job's checks hold its setting to, from one place, a select, a row of choices, a box to tick, a value that may be left out, each worked by keyboard and naming its setting ([0088](docs/decisions/0088-what-is-typed-is-taken-first.md), [0089](docs/decisions/0089-one-field-for-every-input.md)). |
 | Picking in the view                      | done        | |
@@ -485,7 +487,7 @@ operations.
 | View cube                                | done        | |
 | Millimetres or inches                    | done        | Each job is shown and read in its own unit, chosen on its Job panel; changing it writes the old unit into its formulas so nothing moves. New jobs and the libraries take Settings' *Units for new jobs*. |
 | Themes                                   | partial     | Omarchy's, bundled or your own ([0018](docs/decisions/0018-themes.md)). |
-| What the view shows                      | partial     | The view shows the thing selected, or the last selected that has a shape, and a caption names it; nothing of a hidden setup is on screen or playing; a *go there* selects its operation; which machine's run a setup shows is chosen under the view. One Simulate switch for the job; the panel always the selection's; a dock across the window with the setup's state and the run's result, the transport, what is at the playhead and the analysis, its graphs on the timeline's axis; the view's Display panel, what is drawn and how for what it shows, a legend left in its corner when shut. Stages 1 to 4 of [0093](docs/decisions/0093-what-is-shown.md). |
+| What the view shows                      | partial     | The view shows the thing selected, or the last selected that has a shape, and a caption names it; nothing of a hidden setup is on screen or playing; a *go there* selects its operation; which machine's run a setup shows is chosen under the view. One Simulate switch for the job; the panel always the selection's; a dock across the window with the setup's state and the run's result, the transport, what is at the playhead and the analysis, its graphs on the timeline's axis; the view's Display panel, what is drawn and how for what it shows, a legend left in its corner when shut; generating shown as bars in the dock and on the tree's rows. All five stages of [0093](docs/decisions/0093-what-is-shown.md); not yet selecting by a click in the view, nor the checks in the dock. |
 | Shared folder                            | done        | One folder in Settings for the tool and machine libraries, the machines' post files, your own themes and the settings the same everywhere, so every computer that uses it has the same; a folder with a file uses it, one without gets this computer's, nothing is written over another computer's change, and one that cannot be reached leaves this computer's own in use ([0092](docs/decisions/0092-the-shared-folder.md)). |
 
 ## Project

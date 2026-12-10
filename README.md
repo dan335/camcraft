@@ -27,14 +27,14 @@ same program.
 - **Checked before it is written:** every program is simulated against the
   stock. One that gouges the part, comes too near a fixture or fails another
   check is refused, and camcraft says why.
-- **Playback:** watch the material come off move by move, and read what each
+- **Simulate:** watch the material come off move by move, and read what each
   cut asks of the tool.
-- **Layouts, setups and fixtures:** a layout places models as parts in their
+- **Layouts, setups and fixtures:** a layout places models in their
   material, each its own way; several setups to a job, a layout turned over
   among them, a setup holding layouts at several places on the bed, and the
   clamps, screws and vises the toolpaths go round.
-- **Sheets:** a sheet lays its parts out on itself, copies of a part too, and
-  cuts them out.
+- **Sheets:** a sheet lays its models out on itself, copies of a model too,
+  and cuts them out.
 - **Tools and materials:** a built-in library of router bits and tools for
   metal beside your own, and the chip each tooth takes read against what the
   wood, plastic or metal wants.

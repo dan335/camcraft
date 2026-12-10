@@ -1,7 +1,8 @@
 # 0092 — The shared folder
 
-**Status:** decided, 2026-12-10, the design the owner approved that day.
-No program moves: this is the app's settings only. · **Milestone:** 0.23.0
+**Status:** decided, 2026-12-10, the design the owner approved that day;
+built, with what was left to the worker settled as its section says. No
+program moves: this is the app's settings only. · **Milestone:** 0.23.0
 
 ## Question
 

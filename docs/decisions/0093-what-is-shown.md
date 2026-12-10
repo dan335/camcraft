@@ -1,9 +1,11 @@
 # 0093 — What the view, the panel and the dock show
 
-**Status:** decided, 2026-12-10, the plan the owner approved that day; to be
+**Status:** decided, 2026-12-10, the plan the owner approved that day;
 built in five stages. Stages 1 to 4 are built, as their *As built* sections
-say; the dock was made as wide as the window after stage 3 (*As built,
-stage 4*). It overturns in part
+say, and so are the tree's share and generating in the dock; the dock was
+made as wide as the window after stage 3 (*As built, stage 4*). Stage 5,
+the documents, went with each stage, and they were gone over together
+before 0.23.0. It overturns in part
 [decision 0056](0056-what-the-tool-did-in-the-app.md)
 (the panel's *Info* and *Properties* tabs while playing back),
 [decision 0057](0057-the-analyze-tab.md) (Analyze a mode of each setup, its
@@ -11,6 +13,12 @@ tab in the panel on the right) and the rule of
 [decision 0091](0091-layouts.md) that a layout or a model shown again is
 framed afresh. No program moves: this is the app's window only. ·
 **Milestone:** 0.23.0
+
+**The word.** Much of this record was written before
+[decision 0094](0094-tree-groups-and-drag-and-drop.md) gave a model laid
+in a layout one name. Where it says a *part* of a layout (*a stock or a
+part*, *a model added selects its part*), read *a model laid in it*, as the
+app now says; *part* elsewhere is the finished shape.
 
 ## Question
 

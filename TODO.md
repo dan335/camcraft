@@ -5,6 +5,36 @@ Where a note below says "local main" or names a branch (`cut-analysis`,
 went out in a release by 0.15.0, and the history was begun again on
 2026-12-01 as one commit, so commits named before that date name nothing.
 
+## State, 2026-12-10, before release 0.23.0
+
+What went in since 0.22.0, none of it listed below before; CHANGELOG.md has
+each in full. No program moved.
+
+- **The shared folder**
+  ([decision 0092](docs/decisions/0092-the-shared-folder.md)): one setting
+  for the tool and machine libraries, the themes and the preferences that
+  are the same on every computer, in place of Settings' *Tool library*.
+- **What is shown**
+  ([decision 0093](docs/decisions/0093-what-is-shown.md)), all five
+  stages: one way to select and the view's caption; one Simulate switch in
+  place of each setup's Setup, Playback and Analyze; the dock across the
+  window with the transport, *At the playhead* and the analysis; the view's
+  Display panel in place of the Show box; generating as bars in the dock
+  and on the tree's rows. Left for the owner to say: selecting by a click
+  in the view, and the checks in the dock.
+- **The tree**: a Job row with the unit, a + on each row that adds, the
+  menu bar File and Edit, Tools, Machines and Settings as buttons, the NC
+  programs group, the setup shown in bold and a mark on the operation the
+  playhead is in; a layout's Stocks and Models groups, dragging rows, and
+  *model* for a model laid in a layout
+  ([decision 0094](docs/decisions/0094-tree-groups-and-drag-and-drop.md)).
+  The machine library's Motion tab laid out as its Spindle tab.
+- **The start screen**: each recent job's folder, and a job that cannot be
+  opened said once, in plain words.
+- Left over: the sheet's line in the log (`5 of 5 part(s) placed`, which
+  two tests read) still says *part* for a model laid in a layout; and the
+  README's pictures show the window before the tree's work.
+
 ## State, 2026-12-10, before release 0.22.0
 
 What went in since 0.19.0 (releases 0.20.0 and 0.21.0, and layouts for

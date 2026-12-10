@@ -265,8 +265,8 @@ the same occlusion, worked out on the bottoms turned upside down. The side of
 a pocket cut from the other side is shaded as a wall above is, upside down, so
 a pocket seen from below reads as a pocket. The ends and sides of voids are not
 shaded. A column with more than two voids is drawn with those above them
-filled; the playback panel says how many there are, under the material's
-legend. A stock with nothing beneath is traced as it always was. The same ray is written in Rust (`beneath/trace.rs`)
+filled; the view's Display panel says how many there are, under the
+material's legend. A stock with nothing beneath is traced as it always was. The same ray is written in Rust (`beneath/trace.rs`)
 and held to rays worked out by hand; without the voids' pyramid a ray along a
 slot 2040 cells long runs out of its 1024 steps, with it it takes 262.
 

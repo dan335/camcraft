@@ -160,8 +160,8 @@ Every operation that was planned is built.
 
 First the Job row, the job itself, with its unit beside it in quiet text
 (*mm* or *in*) and no twisty; choosing it shows the job's panel, where the
-unit is changed, and right-clicking it offers *Save* and *Show in folder*
-(its file, once saved). It is the tree's first row, so the arrow keys reach
+unit is changed, and right-clicking it offers *Save*, *Show in folder*
+(its file, once saved) and *Log*. It is the tree's first row, so the arrow keys reach
 it from Variables, and Enter or Space chooses it. As anything chosen does,
 it shows its panel whether Simulate is on or not, and leaves the view as it
 was ([decision 0093](decisions/0093-what-is-shown.md)).
@@ -609,7 +609,9 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   Above the tabs, a line names the NC programs that write it, each a link to
   its panel, or says that none does, with a link to NC programs; and, where
   it is cut on more than one machine, which machine's run the view shows,
-  chosen under the view beside *as run on*.
+  chosen with *as run on* at the right of the dock's line. Above that line,
+  at the panel's top, is where the setup stands, as its dot says it
+  (*passed its checks, with warnings*), with **Checks** beside it.
 - **NC program**: everything of one machine
   ([decision 0075](decisions/0075-nc-programs.md)), read top to bottom as
   what it writes, for which machine, where, and whether that is current.
@@ -960,7 +962,8 @@ Hovering any field, its label or the field itself, pops up its
 name, a sentence or two on what it does, and for many a small sketch with the
 dimension it sets in amber: stepover between two passes, the four heights through
 the stock, a tool's stickout. It covers every panel, the tool library, settings,
-playback's stops and its readout under the playhead. The text lives in `src/help/topics/`, one file per panel,
+the Display panel, and the dock: Simulate's stops, *At the playhead* and the
+analysis. The text lives in `src/help/topics/`, one file per panel,
 with the rules for writing it; the sketches are painted, not pictures, in
 `src/help/figures/`. Every form row goes through `widgets::row` or
 `widgets::field_label`, which take a topic, so a field cannot be added without
@@ -1117,7 +1120,8 @@ setup's menu in the tree) stops it outright; what it made
 stands, and it is generated again once it changes, or with **Generate again**.
 A run that fails marks the operation it failed at and is not tried again until
 the setup changes. Generating by itself can be turned off in Settings; then a
-setup is generated only with Generate again.
+setup is generated only when asked: **Generate** on the dock's line, or
+*Generate again* in its menu.
 
 A run that a strategy refuses says why in the log and on the operation's
 panel: a 3D spiral over a floor with two deep places, for one, *the floor has
@@ -1191,7 +1195,7 @@ says why in a line: *Two of its places overlap: move one under Position*, or
 *It cannot be laid out: its panel says why*; with nothing laid out yet, *Add
 a model with the + beside Models to see it here*.
 
-**Simulate**, the switch at the left of the dock under the view (or M),
+**Simulate**, the switch at the left of the dock (or M),
 shows a setup cut ([Simulate and the dock](#simulate-and-the-dock)). It is
 the job's, one switch for every setup, kept while the job is open and not
 saved in it. Each setup keeps its own camera and playhead. While a model or
