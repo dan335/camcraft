@@ -11,7 +11,7 @@ use camcraft_core::control::{Control, share};
 use camcraft_core::job::{Job, JobError, Operation, Origin};
 use camcraft_core::run::{Made, Plan, Stage, machine_shapes, reaches_passes};
 use camcraft_core::setup::frame::{Frame, Orientation};
-use camcraft_core::setup::{PrepareError, Prepared, prepare};
+use camcraft_core::setup::{Bodies, PrepareError, Prepared, prepare};
 use camcraft_geom::mesh::Aabb;
 use camcraft_geom::shadow::Shadow;
 use camcraft_session::stage::{self, Key, SetupKeys};
@@ -228,6 +228,43 @@ impl Document {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShadowKey {
     places: Vec<PlaceShadow>,
+}
+
+impl Ready {
+    /// The one setup of `job`, made to show a layout or a model alone
+    /// ([`super::alone`]), laid out from `bodies` as a setup made ready is,
+    /// from the model's own zero, and never run: its blocks drawn where
+    /// `blocks`, else only its parts and the axes at that zero. Its shadow
+    /// is never cast, as nothing is picked on it that needs one.
+    pub(super) fn alone(job: &Job, bodies: &Bodies<'_>, blocks: bool) -> Self {
+        let laid = prepare(job, 0, bodies);
+        // The grain as the layout's stocks lay it, the layout as drawn.
+        let grain = job
+            .setups
+            .first()
+            .and_then(|s| job.grain_of(s))
+            .and_then(|g| Frame::default().level(g.direction()))
+            .filter(|_| blocks);
+        let mut lines = laid
+            .as_ref()
+            .map(|p| outline(p, true, grain))
+            .unwrap_or_default();
+        if !blocks {
+            lines.retain(|o| !matches!(o.kind, OutlineKind::Stock | OutlineKind::Grain));
+        }
+        Self {
+            laid_from: None,
+            exact: true,
+            overlap: false,
+            prepared: laid.map(Arc::new).map_err(|e| e.to_string()),
+            shadow_failed: None,
+            shadow_key: ShadowKey { places: Vec::new() },
+            outline: lines,
+            grain,
+            outline_key: next_key(),
+            key: next_key(),
+        }
+    }
 }
 
 /// What one place of a setup casts its shadow from ([`ShadowKey`]).
@@ -1334,6 +1371,7 @@ impl Document {
             .unwrap_or_default();
         // Laid out as the job has it, its work zero found: what a run may take.
         let exact = matches!(prepared, Ok((_, true)));
+        let overlap = matches!(prepared, Err(PrepareError::PlacesOverlap { .. }));
         let prepared = prepared
             .map(|(p, _)| Arc::new(p))
             .map_err(|e| e.to_string());
@@ -1360,8 +1398,9 @@ impl Document {
             .map(|p| laid(p));
         let after = prepared.as_ref().ok().map(|p| laid(p));
         state.ready = Some(Ready {
-            laid_from,
+            laid_from: Some(laid_from),
             exact,
+            overlap,
             prepared,
             shadow_failed: None,
             shadow_key,
@@ -1540,12 +1579,13 @@ impl Document {
     fn ready_now(&self, index: usize) -> Option<&Ready> {
         let setup = self.job.setups.get(index)?;
         self.setups.get(&setup.name)?.ready.as_ref().filter(|l| {
-            self.ready_key(index) == Some(l.laid_from.0)
-                && l.laid_from
-                    .1
-                    .iter()
-                    .map(|(n, k)| (n.clone(), k))
-                    .eq(self.ready_models())
+            l.laid_from.as_ref().is_some_and(|(key, models)| {
+                self.ready_key(index) == Some(*key)
+                    && models
+                        .iter()
+                        .map(|(n, k)| (n.clone(), k))
+                        .eq(self.ready_models())
+            })
         })
     }
 

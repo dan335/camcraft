@@ -156,14 +156,20 @@ impl Document {
     /// Add a fixture of kind `new` to setup `setup`, after its others, and
     /// show the setup: a box or a cylinder called "clamp", standing half on
     /// the stock's left side; a model called as it is, standing where the
-    /// setup's layout stands it where that has it, else where its file does.
+    /// first of the setup's layouts to have it as a part places it, else
+    /// where its file does.
     /// Its name, if the setup is there.
     pub fn add_fixture(&mut self, setup: &str, new: &NewFixture) -> Option<String> {
         let placed = match new {
-            NewFixture::Model(model) => self
-                .layout_of_setup(setup)
-                .and_then(|l| self.job.layout(l)?.part(model))
-                .map(|p| p.transform),
+            // A fixture stands once: where the first of the setup's layouts
+            // to have it as a part, in the order of its places, places it.
+            NewFixture::Model(model) => self.setup(setup).and_then(|s| {
+                self.job
+                    .layouts_of(s)
+                    .into_iter()
+                    .find_map(|l| l.part(model))
+                    .map(|p| p.transform)
+            }),
             NewFixture::Box | NewFixture::Cylinder => None,
         };
         let s = self.setup_mut(setup)?;

@@ -293,3 +293,111 @@ fn tab_goes_through_the_tool_editors_inputs() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// Press Tab from where the keyboard is until it is on an input whose
+/// description has `label`, at most [`MOST`] times. Whether it got there.
+fn tab_to<S>(h: &mut Harness<'_, S>, label: &str) -> bool {
+    for _ in 0..MOST {
+        h.key_press(egui::Key::Tab);
+        h.run();
+        if focused(h).1.contains(label) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Tab through a setup's places, two of them, on its Position tab, as
+/// through an operation's: every number field reached, each place's
+/// layout, way up and position, its Remove and Duplicate and Add place; and
+/// Space on Add place and Enter on a place's Duplicate each add a place.
+#[test]
+fn tab_goes_through_a_setups_places() {
+    let (mut doc, setup) = job();
+    doc.add_place(&setup);
+    doc.checkpoint();
+    doc.selection = Selection::Setup(setup);
+    let mut h = panel(doc);
+    h.ctx
+        .data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 1usize));
+    h.run();
+    let job_before = h.state().job.clone();
+    let fields = number_fields(&h);
+    let steps = walk(&mut h, MOST);
+    let mut wrong = faults(&steps, &fields);
+    // Two places' three position fields, and the work zero's.
+    assert!(fields.len() >= 6, "{fields:#?}");
+    for label in [
+        "\"As drawn\"",
+        "\"Turn over\"",
+        "\"Remove\"",
+        "\"Duplicate\"",
+        "\"Add place\"",
+    ] {
+        if !steps.iter().any(|(_, s)| s.contains(label)) {
+            wrong.push(format!("never reached: {label}"));
+        }
+    }
+    if h.state().job != job_before {
+        wrong.push(format!(
+            "the job changed: {:?}",
+            changes(&job_before, &h.state().job)
+        ));
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}\n{steps:#?}");
+
+    h.key_press(egui::Key::Escape);
+    h.run();
+    assert!(tab_to(&mut h, "\"Add place\""));
+    h.key_press(egui::Key::Space);
+    h.run();
+    h.run();
+    assert_eq!(h.state().job.setups[0].places.len(), 3);
+    h.key_press(egui::Key::Escape);
+    h.run();
+    assert!(tab_to(&mut h, "\"Duplicate\""));
+    h.key_press(egui::Key::Enter);
+    h.run();
+    h.run();
+    assert_eq!(h.state().job.setups[0].places.len(), 4);
+}
+
+/// Tab through a layout's panel reaches the part to add, New stock,
+/// Duplicate and Remove; Space on Duplicate makes a copy of it.
+#[test]
+fn tab_goes_through_a_layouts_panel() {
+    let (mut doc, _) = job();
+    doc.job.models.push(camcraft_core::job::ModelDef {
+        name: "q".into(),
+        ..doc.job.models[0].clone()
+    });
+    // Held beside another, it may be removed.
+    let other = doc.add_layout();
+    doc.job.setups[0]
+        .places
+        .push(camcraft_core::job::LayoutPlace::of(other));
+    let layout = doc.job.layouts[0].name.clone();
+    doc.selection = Selection::Layout(layout);
+    doc.checkpoint();
+    let mut h = panel(doc);
+    let steps = walk(&mut h, MOST);
+    let mut wrong = faults(&steps, &[]);
+    for label in [
+        "\"choose a model\"",
+        "\"New stock\"",
+        "\"Duplicate\"",
+        "\"Remove\"",
+    ] {
+        if !steps.iter().any(|(_, s)| s.contains(label)) {
+            wrong.push(format!("never reached: {label}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}\n{steps:#?}");
+    h.key_press(egui::Key::Escape);
+    h.run();
+    assert!(tab_to(&mut h, "\"Duplicate\""));
+    h.key_press(egui::Key::Space);
+    h.run();
+    h.run();
+    assert_eq!(h.state().job.layouts.len(), 3);
+}

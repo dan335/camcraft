@@ -49,7 +49,9 @@ impl App {
 
     /// The showing setup's state. Only the snapshot harness asks.
     fn state_for_snapshot(&mut self) -> Option<&mut crate::document::SetupState> {
-        self.active_state_mut()
+        let d = self.docs.get_mut(self.active)?;
+        let name = d.active.clone()?;
+        d.setups.get_mut(&name)
     }
 
     /// The showing job. Only the snapshot harness asks.
@@ -606,11 +608,16 @@ impl App {
     }
 }
 
-/// The first part setup `setup` machines, by its layout and its model.
+/// The first part setup `setup` machines, by the first of its layouts, in
+/// the order of its places, to have it, and its model.
 fn first_part(doc: &Document, setup: &str) -> Option<(String, String)> {
     let s = doc.setup(setup)?;
-    let l = doc.job.layout_of(s)?;
-    let model = s.machined(l).first()?.to_string();
+    let model = doc.setup_machined(setup).into_iter().next()?;
+    let l = doc
+        .job
+        .layouts_of(s)
+        .into_iter()
+        .find(|l| l.holds(&model))?;
     Some((l.name.clone(), model))
 }
 

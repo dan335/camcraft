@@ -1,0 +1,320 @@
+//! The document's tests of layouts at work ([decision 0091], stage 4): a
+//! setup's places added, copied, moved and removed, layouts made, copied
+//! and removed, a model a part of two layouts, and what the view shows.
+//!
+//! [decision 0091]: ../../../../docs/decisions/0091-layouts.md
+
+use super::layouts::PLACE_GAP;
+use super::*;
+use crate::document::with_plate;
+use crate::view::viewport::OutlineKind;
+
+/// A plate job whose one layout is "Layout 1", whose setup is returned.
+fn plate() -> (Document, String) {
+    with_plate()
+}
+
+/// The box round each place's blocks of the first setup.
+fn boxes(doc: &Document) -> Vec<camcraft_geom::mesh::Aabb> {
+    doc.place_boxes(0).into_iter().map(Option::unwrap).collect()
+}
+
+/// Added, a place is the last one's layout the same way up, moved along X
+/// so that its block stands a whole millimetre or so more than the gap
+/// clear of every block, and stands at a whole millimetre; a copy of the
+/// first goes after the last, clear of all; removing one keeps the rest,
+/// never the last; and each is one step to undo and to redo.
+#[test]
+fn places_are_added_copied_and_removed() {
+    let (mut doc, setup) = plate();
+    doc.job.setups[0].places[0].orientation = doc.job.setups[0].places[0].orientation.flipped();
+    doc.checkpoint();
+
+    assert_eq!(doc.add_place(&setup), Some(1));
+    let places = &doc.job.setups[0].places;
+    assert_eq!(places[1].layout, places[0].layout);
+    assert_eq!(places[1].orientation, places[0].orientation);
+    assert_eq!(places[1].position[0].fract(), 0.0, "a whole millimetre");
+    let b = boxes(&doc);
+    let gap = b[1].min.x - b[0].max.x;
+    assert!(
+        (PLACE_GAP..PLACE_GAP + 1.0).contains(&gap),
+        "the blocks stand {gap} mm apart"
+    );
+    assert_eq!(b[1].min.y, b[0].min.y, "moved along X only");
+    doc.checkpoint();
+
+    assert_eq!(doc.duplicate_place(&setup, 0), Some(2));
+    let b = boxes(&doc);
+    assert!(
+        b[2].min.x - b[1].max.x >= PLACE_GAP,
+        "clear of the last too"
+    );
+    doc.checkpoint();
+
+    // A place moved by hand stays where it is put.
+    doc.job.setups[0].places[1].position[1] = 50.0;
+    doc.checkpoint();
+
+    assert!(doc.remove_place(&setup, 0));
+    assert_eq!(doc.job.setups[0].places.len(), 2);
+    assert_eq!(doc.job.setups[0].places[0].position[1], 50.0);
+    assert!(doc.remove_place(&setup, 0));
+    assert!(!doc.remove_place(&setup, 0), "never the last");
+    assert_eq!(doc.job.setups[0].places.len(), 1);
+    doc.checkpoint();
+
+    let count = |doc: &Document| doc.job.setups[0].places.len();
+    let moved = |doc: &Document| doc.job.setups[0].places[1].position[1];
+    doc.undo();
+    assert_eq!((count(&doc), moved(&doc)), (3, 50.0), "the removals undone");
+    doc.undo();
+    assert_eq!((count(&doc), moved(&doc)), (3, 0.0), "the move undone");
+    doc.undo();
+    assert_eq!(count(&doc), 2, "the copy undone");
+    doc.redo();
+    doc.redo();
+    assert_eq!((count(&doc), moved(&doc)), (3, 50.0));
+}
+
+/// Two places whose blocks overlap from above are not laid out, and the
+/// setup made ready says so, for its panel to say under its places: moved
+/// clear, as Add place puts them, it is laid out again.
+#[test]
+fn places_that_overlap_are_said_to() {
+    let (mut doc, setup) = plate();
+    let first = doc.job.setups[0].places[0].clone();
+    doc.job.setups[0].places.push(first);
+    doc.refresh_ready(&setup);
+    let ready = doc.setups[&setup].ready.as_ref().unwrap();
+    assert!(ready.overlap);
+    let why = ready.prepared.as_ref().unwrap_err();
+    assert!(why.contains("overlap"), "{why}");
+    assert!(why.contains("place 1") && why.contains("place 2"), "{why}");
+
+    doc.remove_place(&setup, 1);
+    doc.add_place(&setup);
+    doc.refresh_ready(&setup);
+    let ready = doc.setups[&setup].ready.as_ref().unwrap();
+    assert!(!ready.overlap);
+    assert_eq!(ready.prepared.as_ref().unwrap().places.len(), 2);
+}
+
+/// A place given another layout takes the setup's narrowing and picks out
+/// of the models no place holds now, and keeps those another place holds.
+#[test]
+fn a_place_that_changes_layout_keeps_only_what_is_held() {
+    let (mut doc, setup) = plate();
+    let other = doc.add_layout();
+    doc.add_part(&other, "p");
+    doc.job.models.push(ModelDef {
+        name: "q".into(),
+        ..doc.job.models[0].clone()
+    });
+    doc.add_part("Layout 1", "q");
+    doc.job.setups[0].models = vec!["p".into(), "q".into()];
+    doc.job.setups[0].places.push(LayoutPlace::of("Layout 1"));
+    doc.job.setups[0].places[0].layout = other.clone();
+    doc.keep_to_places(&setup);
+    assert_eq!(doc.job.setups[0].models, ["p", "q"], "place 2 holds both");
+
+    doc.job.setups[0].places[1].layout = other;
+    doc.keep_to_places(&setup);
+    assert_eq!(doc.job.setups[0].models, ["p"], "no place holds q now");
+    assert_eq!(doc.setup_parts(&setup), ["p"]);
+}
+
+/// A new layout is "Layout n" with one stock, chosen; a copy has the
+/// original's stocks and parts, each where it places it, under a name no
+/// layout has, its parts placed as the original's are; and either is one
+/// step to undo.
+#[test]
+fn layouts_are_made_and_copied() {
+    let (mut doc, _) = plate();
+    doc.job.layouts[0].parts[0].transform.position = [5.0, 0.0, 0.0];
+    load_all(&mut doc);
+    doc.checkpoint();
+
+    let new = doc.add_layout();
+    assert_eq!(new, "Layout 2");
+    assert_eq!(doc.selection, Selection::Layout(new.clone()));
+    assert_eq!(doc.job.layout(&new).unwrap().stocks.len(), 1);
+    doc.checkpoint();
+
+    let copy = doc.duplicate_layout("Layout 1").unwrap();
+    assert_eq!(copy, "Layout 1 copy");
+    assert_eq!(doc.job.layouts[1].name, copy, "after the original");
+    let (a, b) = (
+        doc.job.layout("Layout 1").unwrap(),
+        doc.job.layout(&copy).unwrap(),
+    );
+    assert_eq!(a.parts, b.parts);
+    assert_eq!(a.stocks, b.stocks);
+    assert!(
+        matches!(
+            doc.part_slot(&copy, &b.parts[0]),
+            Some(ModelSlot::Ready(..))
+        ),
+        "placed as the original's is, not placed again"
+    );
+    doc.checkpoint();
+    assert_eq!(doc.duplicate_layout("Layout 1").unwrap(), "Layout 1 copy 2");
+    doc.checkpoint();
+    assert_eq!(doc.job.layouts.len(), 4);
+
+    doc.undo();
+    assert_eq!(doc.job.layouts.len(), 3);
+    doc.undo();
+    assert_eq!(doc.job.layouts.len(), 2);
+    doc.undo();
+    assert_eq!(doc.job.layouts.len(), 1);
+    doc.redo();
+    assert_eq!(doc.job.layouts.len(), 2);
+}
+
+/// A layout that a setup holds alone is not removed, and why is said; one
+/// that a setup holds beside another is, its places going from the setup,
+/// which stops naming what no place holds now, and the log says which
+/// setups lost places; one undo puts it all back.
+#[test]
+fn a_layout_is_removed_unless_a_setup_holds_no_other() {
+    let (mut doc, setup) = plate();
+    let why = doc.layout_kept("Layout 1").unwrap();
+    assert!(why.contains(&format!("setup '{setup}'")), "{why}");
+    assert_eq!(doc.remove_layout("Layout 1"), Err(why));
+
+    let other = doc.duplicate_layout("Layout 1").unwrap();
+    doc.job.models.push(ModelDef {
+        name: "q".into(),
+        ..doc.job.models[0].clone()
+    });
+    doc.add_part(&other, "q");
+    doc.job.setups[0].places.push(LayoutPlace::of(&other));
+    doc.job.setups[0].models = vec!["p".into(), "q".into()];
+    doc.checkpoint();
+    assert_eq!(doc.layout_kept(&other), None);
+    doc.remove_layout(&other).unwrap();
+    assert!(doc.job.layout(&other).is_none());
+    assert_eq!(doc.job.setups[0].places.len(), 1);
+    assert_eq!(doc.job.setups[0].models, ["p"]);
+    assert_eq!(doc.selection, Selection::Layouts);
+    let said = &doc.log.last().unwrap().1;
+    assert!(said.contains(&format!("setup '{setup}'")), "{said}");
+    doc.checkpoint();
+    doc.undo();
+    assert!(doc.job.layout(&other).is_some());
+    assert_eq!(doc.job.setups[0].places.len(), 2);
+    assert_eq!(doc.job.setups[0].models, ["p", "q"]);
+}
+
+/// A model already in the job is made a part of a second layout without
+/// being read again, with a transform of its own there; its panel's line
+/// names both layouts; taken out of the second, the model stays, a part of
+/// the first; and removing the model says both layouts lose a part.
+#[test]
+fn a_model_is_a_part_of_two_layouts() {
+    let (mut doc, _) = plate();
+    let other = doc.add_layout();
+    assert!(doc.add_part(&other, "p"));
+    assert!(!doc.add_part(&other, "p"), "a part of it already");
+    assert!(!doc.add_part(&other, "nothing"), "no such model");
+    assert_eq!(doc.selection, Selection::Part(other.clone(), "p".into()));
+    assert!(doc.wanted_loads().is_empty(), "nothing read again");
+    doc.job.layout_mut(&other).unwrap().parts[0]
+        .transform
+        .position = [0.0, 30.0, 0.0];
+    load_all(&mut doc);
+    let moved = doc.part_model(&other, "p").unwrap().bounds;
+    let as_drawn = doc.part_model("Layout 1", "p").unwrap().bounds;
+    assert!(
+        (moved.min.y - as_drawn.min.y - 30.0).abs() < 1e-6,
+        "its own place"
+    );
+    let holding: Vec<&str> = doc
+        .job
+        .layouts
+        .iter()
+        .filter(|l| l.holds("p"))
+        .map(|l| l.name.as_str())
+        .collect();
+    assert_eq!(holding, ["Layout 1", other.as_str()]);
+
+    assert!(doc.remove_part(&other, "p"));
+    assert!(doc.job.model("p").is_some(), "the model stays");
+    assert!(doc.job.layout("Layout 1").unwrap().holds("p"));
+    assert!(!doc.job.layout(&other).unwrap().holds("p"));
+    assert!(!doc.parts.contains_key(&(other.clone(), "p".into())));
+
+    doc.add_part(&other, "p");
+    doc.remove_model("p");
+    let said = &doc.log.last().unwrap().1;
+    assert!(said.contains("layouts 'Layout 1' and 'Layout 2'"), "{said}");
+}
+
+/// A model added while a layout is chosen goes into that layout, and while
+/// a setup is chosen into its first place's.
+#[test]
+fn a_model_added_goes_into_the_layout_in_hand() {
+    let (mut doc, setup) = plate();
+    let other = doc.add_layout();
+    doc.job.setups[0].places.push(LayoutPlace::of(&other));
+    doc.selection = Selection::Layout(other.clone());
+    let b = doc.add_box();
+    assert!(doc.job.layout(&other).unwrap().holds(&b));
+    assert!(!doc.job.layout("Layout 1").unwrap().holds(&b));
+    doc.selection = Selection::Setup(setup);
+    let c = doc.add_box();
+    assert!(doc.job.layout("Layout 1").unwrap().holds(&c));
+}
+
+/// What the view shows: a setup with every place; a layout chosen, or its
+/// stock or part, alone in its own coordinates, its blocks and parts; a
+/// model chosen, alone as its file has it, no block drawn.
+#[test]
+fn the_view_shows_a_setup_a_layout_or_a_model() {
+    let (mut doc, setup) = plate();
+    let file = doc.models["p"].model().unwrap().bounds.center().x;
+    doc.job.layouts[0].parts[0].transform.position = [100.0, 0.0, 0.0];
+    load_all(&mut doc);
+    for _ in 0..3 {
+        doc.add_place(&setup);
+    }
+    doc.refresh_ready(&setup);
+    doc.selection = Selection::Setup(setup.clone());
+    doc.refresh_alone();
+    assert_eq!(doc.showing(), Some(Showing::Setup(setup.clone())));
+    assert!(doc.alone.is_none());
+    let state = doc.shown_state().unwrap();
+    let laid = state.ready.as_ref().unwrap().prepared.as_ref().unwrap();
+    assert_eq!(laid.places.len(), 4);
+    assert_eq!(laid.stocks.len(), 4, "a block at each place");
+
+    doc.selection = Selection::Part("Layout 1".into(), "p".into());
+    doc.refresh_alone();
+    assert_eq!(doc.showing(), Some(Showing::Layout("Layout 1".into())));
+    let ready = doc.shown_state().unwrap().ready.as_ref().unwrap();
+    let laid = ready.prepared.as_ref().unwrap();
+    assert_eq!(laid.places.len(), 1);
+    assert_eq!(laid.stocks.len(), 1);
+    // In the layout's own coordinates: the part where it places it.
+    assert!((laid.model_bounds.center().x - file - 100.0).abs() < 1e-6);
+    assert!(ready.outline.iter().any(|o| o.kind == OutlineKind::Stock));
+    let key = ready.key;
+    doc.refresh_alone();
+    let again = doc.shown_state().unwrap().ready.as_ref().unwrap().key;
+    assert_eq!(again, key, "laid out once until something changes");
+
+    doc.selection = Selection::Model("p".into());
+    doc.refresh_alone();
+    assert_eq!(doc.showing(), Some(Showing::Model("p".into())));
+    let ready = doc.shown_state().unwrap().ready.as_ref().unwrap();
+    let laid = ready.prepared.as_ref().unwrap();
+    // As its file has it, not where the layout places it.
+    assert!((laid.model_bounds.center().x - file).abs() < 1e-6);
+    assert!(!ready.outline.iter().any(|o| o.kind == OutlineKind::Stock));
+
+    doc.selection = Selection::Setups;
+    doc.refresh_alone();
+    assert_eq!(doc.showing(), Some(Showing::Setup(setup)));
+    assert!(doc.alone.is_none());
+}

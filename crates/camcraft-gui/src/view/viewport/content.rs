@@ -257,11 +257,16 @@ pub struct PointerEvent {
     pub projector: Projector,
 }
 
+/// What the view says with nothing laid out to show.
+pub const NO_MODEL: &str = "Add a model to the job to see it here";
+
 /// What the viewport is asked to draw, with numbers that change whenever the
 /// underlying data does, so each piece is uploaded once.
 pub struct Content<'a> {
     /// The part mesh.
     pub part: Option<(u64, &'a TriMesh)>,
+    /// What the view says where there is no part to draw: why not.
+    pub empty: &'static str,
     /// The setup's fixtures, each a mesh in the setup's frame, drawn solid
     /// while [`View::fixtures`] is ticked.
     pub fixtures: Option<(u64, &'a [PlacedFixture])>,
@@ -346,6 +351,7 @@ impl Content<'_> {
     pub fn empty() -> Self {
         Content {
             part: None,
+            empty: NO_MODEL,
             fixtures: None,
             fixture_lit: None,
             part_bounds: None,

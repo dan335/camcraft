@@ -27,6 +27,7 @@ pub mod slots;
 
 use std::borrow::Cow;
 
+use camcraft_core::arrange::WHERE_IT_IS;
 use camcraft_core::job::{
     self, Boundary, FeatureRef, MachiningBoundary, Operation, Origin, Outline, StockToLeave,
     StrategySpec, Surfaces, ToolSpec,
@@ -34,7 +35,7 @@ use camcraft_core::job::{
 #[cfg(all(test, feature = "ui-snapshots"))]
 use eframe::egui;
 
-use crate::document::{Document, Selection, next_key};
+use crate::document::{Document, ModelSlot, Selection, Showing, next_key};
 use crate::ui::measure::Measure;
 use crate::view::viewport::{Content, Highlight, PointerEvent};
 use crate::worker::DocId;
@@ -429,18 +430,26 @@ impl Picking {
             self.armed = None;
         }
 
-        // The showing setup, laid out, ready to pick from.
-        let laid = doc.active.as_ref().and_then(|name| {
-            let ready = doc.setups.get(name)?.ready.as_ref()?;
+        // What the view shows, laid out, ready to pick from: the setup
+        // showing, or the layout or model shown alone.
+        let showing = doc.showing();
+        let laid = showing.as_ref().and_then(|showing| {
+            let ready = doc.shown_state()?.ready.as_ref()?;
             let prepared = ready.prepared.as_ref().ok()?;
-            Some((name, ready.key, prepared, ready.silhouette()))
+            Some((showing, ready.key, prepared, ready.silhouette()))
         });
-        let Some((setup, ready, prepared, silhouette)) = laid else {
+        let Some((showing, ready, prepared, silhouette)) = laid else {
             self.scene = None;
             self.shown = None;
             self.hovered = None;
             self.hover = None;
             return;
+        };
+        // The setup showing, whose picks are shown: none for a layout or a
+        // model alone.
+        let setup = match showing {
+            Showing::Setup(s) => Some(s.as_str()),
+            Showing::Layout(_) | Showing::Model(_) => None,
         };
         if self
             .scene
@@ -449,27 +458,46 @@ impl Picking {
         {
             // Its layouts' parts, each placed where its layout puts it: any
             // of them may be picked, machined or not. One on a sheet never
-            // laid stands nowhere yet.
-            let layouts = doc
-                .setup(setup)
-                .map(|s| doc.job.layouts_of(s))
-                .unwrap_or_default();
-            let loaded = layouts.iter().flat_map(|l| {
-                l.parts.iter().filter_map(|p| {
-                    let (model, bvh) = doc.part_slot(&l.name, p)?.loaded()?;
-                    let stands = doc.stands_shown(&l.name, &p.model)?.to_vec();
-                    Some((
-                        l.name.clone(),
-                        p.model.clone(),
-                        model.clone(),
-                        bvh.clone(),
-                        stands,
-                    ))
+            // laid stands nowhere yet. A model alone is its file's, as the
+            // one layout of its name holds it.
+            let layouts = match showing {
+                Showing::Setup(setup) => doc
+                    .setup(setup)
+                    .map(|s| doc.job.layouts_of(s))
+                    .unwrap_or_default(),
+                Showing::Layout(l) => doc.job.layout(l).into_iter().collect(),
+                Showing::Model(_) => Vec::new(),
+            };
+            let mut loaded: Vec<_> = layouts
+                .iter()
+                .flat_map(|l| {
+                    l.parts.iter().filter_map(|p| {
+                        let (model, bvh) = doc.part_slot(&l.name, p)?.loaded()?;
+                        let stands = doc.stands_shown(&l.name, &p.model)?.to_vec();
+                        Some((
+                            l.name.clone(),
+                            p.model.clone(),
+                            model.clone(),
+                            bvh.clone(),
+                            stands,
+                        ))
+                    })
                 })
-            });
+                .collect();
+            if let Showing::Model(name) = showing
+                && let Some((model, bvh)) = doc.models.get(name).and_then(ModelSlot::loaded)
+            {
+                loaded.push((
+                    name.clone(),
+                    name.clone(),
+                    model.clone(),
+                    bvh.clone(),
+                    WHERE_IT_IS.to_vec(),
+                ));
+            }
             // Where a click would stand each box and cylinder, drawn there.
-            let fixtures = doc
-                .setup(setup)
+            let fixtures = setup
+                .and_then(|setup| doc.setup(setup))
                 .map(|s| {
                     s.fixtures
                         .iter()
@@ -510,8 +538,8 @@ impl Picking {
         // The selection's picks: the setup's work zero, or an operation's faces and
         // edges, when they belong to the setup showing.
         let op = match &doc.selection {
-            Selection::Setup(s) if s == setup => Some(None),
-            Selection::Operation(s, i) if s == setup => Some(Some(*i)),
+            Selection::Setup(s) if Some(s.as_str()) == setup => Some(None),
+            Selection::Operation(s, i) if Some(s.as_str()) == setup => Some(Some(*i)),
             _ => None,
         };
         // The surface group being picked into, of the operation selected.
@@ -521,16 +549,17 @@ impl Picking {
                 op: o,
                 group,
                 ..
-            }) if s == setup && op == Some(Some(*o)) => Some(*group),
+            }) if Some(s.as_str()) == setup && op == Some(Some(*o)) => Some(*group),
             _ => None,
         };
         let from = op.and_then(|op| {
+            let setup = setup?;
             let s = doc.setup(setup)?;
             let operation = op.and_then(|i| s.operations.get(i));
             Some(ShownFrom {
                 doc: doc.id,
                 ready,
-                setup: Cow::Borrowed(setup.as_str()),
+                setup: Cow::Borrowed(setup),
                 op,
                 origin: Cow::Borrowed(&s.origin),
                 selection: operation.map(|o| Cow::Borrowed(&o.selection)),
@@ -553,7 +582,7 @@ impl Picking {
             Some(from) if self.shown.as_ref().is_none_or(|(f, ..)| *f != from) => {
                 let shown = shown::shown(
                     doc,
-                    (setup, from.op, from.group),
+                    (&from.setup, from.op, from.group),
                     (prepared, silhouette),
                     scene,
                     m,
@@ -567,7 +596,7 @@ impl Picking {
         self.shown_row = self.row.take();
         let row = self.shown_row.and_then(|(list, i)| {
             let (from, ..) = self.shown.as_ref()?;
-            let operation = doc.operation(setup, from.op?)?;
+            let operation = doc.operation(&from.setup, from.op?)?;
             let r = list.of(operation)?.get(i)?;
             // A trace's edges as the chain they run on along; a chamfer's
             // as the loop, or the chain where there is none; others' loops.

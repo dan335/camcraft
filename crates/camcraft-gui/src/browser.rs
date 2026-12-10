@@ -21,7 +21,7 @@ use camcraft_core::run::Stage;
 use eframe::egui;
 
 use crate::document::{
-    Document, ModelSlot, OpStatus, OpWork, Selection, Status, nothing_to_generate,
+    Document, Level, ModelSlot, OpStatus, OpWork, Selection, Status, nothing_to_generate,
 };
 use crate::properties::output_dot;
 use crate::ui::file_manager;
@@ -61,6 +61,14 @@ enum Edit {
     DeleteVariable(String),
     /// Add a stock to a layout.
     AddStock(String),
+    AddLayout,
+    DuplicateLayout(String),
+    RemoveLayout(String),
+    /// Make a model of the job a part of a layout: the layout's name, the
+    /// model's.
+    AddPart(String, String),
+    /// Take a part out of a layout, its model staying in the job.
+    RemovePart(String, String),
     AddBox,
     AddSetup,
     DuplicateSetup(String),
@@ -505,7 +513,10 @@ fn layouts(ui: &mut egui::Ui, d: &Document, edits: &RefCell<Vec<Edit>>) {
         ("layouts", d.id),
         |ui| {
             row(ui, d, Selection::Layouts, "Layouts", edits)
-                .on_hover_text("where the models stand, and the stocks they are cut from");
+                .on_hover_text("where the models stand, and the stocks they are cut from")
+                .context_menu(|ui| {
+                    item(ui, "New layout", edits, || Edit::AddLayout);
+                });
         },
         |ui| {
             for l in &d.job.layouts {
@@ -514,9 +525,7 @@ fn layouts(ui: &mut egui::Ui, d: &Document, edits: &RefCell<Vec<Edit>>) {
                     ("layout", d.id, &l.name),
                     |ui| {
                         let r = row(ui, d, Selection::Layout(l.name.clone()), &l.name, edits);
-                        r.context_menu(|ui| {
-                            item(ui, "New stock", edits, || Edit::AddStock(l.name.clone()));
-                        });
+                        r.context_menu(|ui| layout_menu(ui, d, l, edits));
                     },
                     |ui| {
                         for s in &l.stocks {
@@ -530,6 +539,50 @@ fn layouts(ui: &mut egui::Ui, d: &Document, edits: &RefCell<Vec<Edit>>) {
             }
         },
     );
+}
+
+/// Layout `l`'s menu: a stock or a part added to it, a copy of it, and
+/// removing it, which says why not where a setup holds no other.
+fn layout_menu(
+    ui: &mut egui::Ui,
+    d: &Document,
+    l: &camcraft_core::job::Layout,
+    edits: &RefCell<Vec<Edit>>,
+) {
+    item(ui, "New stock", edits, || Edit::AddStock(l.name.clone()));
+    let others: Vec<&str> = d
+        .job
+        .models
+        .iter()
+        .map(|m| m.name.as_str())
+        .filter(|m| !l.holds(m))
+        .collect();
+    ui.add_enabled_ui(!others.is_empty(), |ui| {
+        ui.menu_button("Add part", |ui| {
+            for m in &others {
+                item(ui, m, edits, || {
+                    Edit::AddPart(l.name.clone(), (*m).to_string())
+                });
+            }
+        })
+        .response
+        .on_disabled_hover_text("every model of the job is a part of it already");
+    });
+    ui.separator();
+    item(ui, "Duplicate", edits, || {
+        Edit::DuplicateLayout(l.name.clone())
+    });
+    let kept = d.layout_kept(&l.name);
+    ui.add_enabled_ui(kept.is_none(), |ui| {
+        let r = ui.button("Remove");
+        if r.clicked() {
+            edits.borrow_mut().push(Edit::RemoveLayout(l.name.clone()));
+            ui.close();
+        }
+        if let Some(why) = &kept {
+            r.on_disabled_hover_text(why);
+        }
+    });
 }
 
 /// The row of stock `stock` of layout `layout`.
@@ -593,7 +646,7 @@ fn part_row(
             Some(sheet) => beside(ui, format!("on {sheet}")),
             None => beside(ui, "part"),
         };
-        match slot {
+        let r = match slot {
             Some(ModelSlot::Failed { why, .. }) => r.on_hover_text(why),
             _ => match fault {
                 Some(why) => r.on_hover_text(why),
@@ -603,6 +656,11 @@ fn part_row(
                 )),
             },
         };
+        r.context_menu(|ui| {
+            item(ui, "Take out of layout", edits, || {
+                Edit::RemovePart(layout.to_string(), p.model.clone())
+            });
+        });
     });
 }
 
@@ -1160,13 +1218,10 @@ fn setup_menu(
 fn apply(ctx: &egui::Context, doc: &mut Document, edit: Edit) {
     match edit {
         Edit::Select(s) => {
-            match &s {
-                Selection::Setup(n) | Selection::Operation(n, _) => doc.active = Some(n.clone()),
-                // Seen where a setup holds it.
-                Selection::Layout(l) | Selection::Stock(l, _) | Selection::Part(l, _) => {
-                    doc.show_layout(l);
-                }
-                _ => {}
+            // A layout, a stock or a part chosen is seen alone, as is a
+            // model ([`Document::showing`]).
+            if let Selection::Setup(n) | Selection::Operation(n, _) = &s {
+                doc.active = Some(n.clone());
             }
             doc.selection = s;
         }
@@ -1182,6 +1237,23 @@ fn apply(ctx: &egui::Context, doc: &mut Document, edit: Edit) {
         }
         Edit::AddStock(l) => {
             doc.add_stock(&l);
+        }
+        Edit::AddLayout => {
+            doc.add_layout();
+        }
+        Edit::DuplicateLayout(l) => {
+            doc.duplicate_layout(&l);
+        }
+        Edit::RemoveLayout(l) => {
+            if let Err(why) = doc.remove_layout(&l) {
+                doc.note(Level::Warn, format!("Layout '{l}' was not removed: {why}."));
+            }
+        }
+        Edit::AddPart(l, m) => {
+            doc.add_part(&l, &m);
+        }
+        Edit::RemovePart(l, m) => {
+            doc.remove_part(&l, &m);
         }
         Edit::AddBox => {
             doc.add_box();

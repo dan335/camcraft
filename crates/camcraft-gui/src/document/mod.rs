@@ -14,6 +14,7 @@
 //! the job is in [`edit`], its setups' fixtures in [`fixtures`]; running it, and
 //! what came of a run, in [`run`].
 
+mod alone;
 mod arrange;
 mod edit;
 mod fixtures;
@@ -48,6 +49,14 @@ mod tests_fixtures;
     clippy::float_cmp
 )]
 mod tests_keys;
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::float_cmp
+)]
+mod tests_layouts;
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
@@ -100,6 +109,7 @@ use camcraft_session::{Model, SessionError, write_job};
 
 use crate::worker::DocId;
 
+pub use alone::{Alone, Showing};
 pub use arrange::{ArrangeKey, SheetNow};
 pub use edit::{Load, Wanted, is_stl, made_in};
 pub use fixtures::{NEW_ABOVE, NEW_BOX, NEW_CYLINDER, NewFixture, fixture_default};
@@ -320,8 +330,11 @@ pub struct Document {
     pub setups: BTreeMap<String, SetupState>,
     /// What is selected in its tree.
     pub selection: Selection,
-    /// The setup the view shows.
+    /// The setup the view shows, while no layout or model is chosen to be
+    /// shown alone ([`Document::showing`]).
     pub active: Option<String>,
+    /// The layout or model shown alone, laid out ([`alone`]).
+    pub alone: Option<Alone>,
     /// What has happened, for the log.
     pub log: Vec<(Level, String)>,
     /// Missing models have been asked about.
@@ -471,6 +484,7 @@ impl Document {
             setups: BTreeMap::new(),
             selection,
             active,
+            alone: None,
             log: Vec::new(),
             asked_missing: false,
             seq: 0,

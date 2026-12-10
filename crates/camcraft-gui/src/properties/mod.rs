@@ -146,14 +146,36 @@ pub fn show(
             || actions.push(PropAction::AddModels(None)),
         ),
         Selection::Model(name) => parts::model(ui, doc, m, &name, &mut actions),
-        Selection::Layouts => group(
-            ui,
-            "Layouts",
-            "Where the models stand, each a part placed by its layout, and the blocks of \
-             material they are cut from. Each setup holds a layout, the way up it chooses.",
-            None,
-            || {},
-        ),
+        Selection::Layouts => {
+            let mut add = false;
+            group(
+                ui,
+                "Layouts",
+                "Where the models stand, each a part placed by its layout, and the blocks of \
+                 material they are cut from. A setup stands layouts at its places, each the way \
+                 up it chooses.",
+                doc.job
+                    .layouts
+                    .is_empty()
+                    .then_some((Icon::Plus, "No layouts yet", "New layout")),
+                || add = true,
+            );
+            if !doc.job.layouts.is_empty() {
+                ui.add_space(theme::SPACE_3);
+                add |= widgets::button(
+                    ui,
+                    Variant::Secondary,
+                    Size::Sm,
+                    Some(Icon::Plus),
+                    "New layout",
+                )
+                .on_hover_text("a layout with one stock, to place models in")
+                .clicked();
+            }
+            if add {
+                doc.add_layout();
+            }
+        }
         Selection::Layout(name) => layout(ui, doc, &name),
         Selection::Stock(layout, name) => lit = stock::stock(ui, doc, m, (&layout, &name)),
         Selection::Part(layout, model) => {
@@ -251,7 +273,9 @@ fn group(
     }
 }
 
-/// Layout `name`'s panel: its name, what it holds, and a way to add a stock.
+/// Layout `name`'s panel: its name, what it holds, ways to add a stock or
+/// make a model of the job a part of it, to copy it, and to remove it, or
+/// why it cannot be.
 fn layout(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
     let Some(l) = doc.job.layout(name) else {
         doc.selection = Selection::Layouts;
@@ -281,16 +305,100 @@ fn layout(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
         ),
     );
     ui.add_space(theme::SPACE_3);
-    if widgets::button(
-        ui,
-        Variant::Secondary,
-        Size::Sm,
-        Some(Icon::Plus),
-        "New stock",
-    )
-    .clicked()
-    {
-        doc.add_stock(name);
+    // The job's models it does not hold, any of which it may take as a part.
+    let others: Vec<String> = doc
+        .job
+        .models
+        .iter()
+        .filter(|m| doc.job.layout(name).is_some_and(|l| !l.holds(&m.name)))
+        .map(|m| m.name.clone())
+        .collect();
+    let mut part = None;
+    form(ui, "layout-part", |ui| {
+        widgets::row(ui, &crate::help::topics::model::ADD_PART, |ui| {
+            let shown = if others.is_empty() {
+                "every model is a part"
+            } else {
+                "choose a model"
+            };
+            ui.add_enabled_ui(!others.is_empty(), |ui| {
+                choice::Select::new(("add-part", name), shown).show(ui, |list| {
+                    for m in &others {
+                        if list.option(false, m.as_str()) {
+                            part = Some(m.clone());
+                        }
+                    }
+                });
+            });
+        });
+    });
+    if let Some(m) = part {
+        doc.add_part(name, &m);
+    }
+    ui.add_space(theme::SPACE_3);
+    let kept = doc.layout_kept(name);
+    let mut asked = None;
+    ui.horizontal_wrapped(|ui| {
+        if widgets::button(
+            ui,
+            Variant::Secondary,
+            Size::Sm,
+            Some(Icon::Plus),
+            "New stock",
+        )
+        .clicked()
+        {
+            asked = Some(LayoutAsk::Stock);
+        }
+        if widgets::button(
+            ui,
+            Variant::Secondary,
+            Size::Sm,
+            Some(Icon::Copy),
+            "Duplicate",
+        )
+        .on_hover_text("a copy of it, with its stocks and its parts where it places them")
+        .clicked()
+        {
+            asked = Some(LayoutAsk::Duplicate);
+        }
+        let remove = ui
+            .add_enabled_ui(kept.is_none(), |ui| {
+                widgets::button(
+                    ui,
+                    Variant::Secondary,
+                    Size::Sm,
+                    Some(Icon::Trash),
+                    "Remove",
+                )
+            })
+            .inner
+            .on_hover_text("remove it, its stocks and its parts: their models stay in the job");
+        if remove.clicked() {
+            asked = Some(LayoutAsk::Remove);
+        }
+    });
+    if let Some(why) = &kept {
+        ui.add_space(theme::SPACE_2);
+        hint(ui, &format!("It cannot be removed: {why}."));
+    }
+    match asked {
+        Some(LayoutAsk::Stock) => {
+            doc.add_stock(name);
+        }
+        Some(LayoutAsk::Duplicate) => {
+            doc.duplicate_layout(name);
+        }
+        Some(LayoutAsk::Remove) => {
+            if let Err(why) = doc.remove_layout(name) {
+                doc.note(
+                    Level::Warn,
+                    format!("Layout '{name}' was not removed: {why}."),
+                );
+            }
+            return;
+        }
+        None => {}
     }
     ui.add_space(theme::SPACE_3);
     let users: Vec<&str> = doc
@@ -305,6 +413,14 @@ fn layout(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
     } else {
         hint(ui, &format!("Held by {}.", users.join(", ")));
     }
+}
+
+/// What a layout's panel asks for, done once it is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LayoutAsk {
+    Stock,
+    Duplicate,
+    Remove,
 }
 
 /// Rename `what` of `doc` to `to`, or say why it cannot be.

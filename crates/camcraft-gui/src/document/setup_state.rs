@@ -68,8 +68,9 @@ pub struct RanSetup {
 #[derive(Debug, Clone)]
 pub struct Ready {
     /// What it was laid out from ([`camcraft_session::stage::ready`]), and
-    /// which of its models had loaded, each as it was loaded.
-    pub(super) laid_from: (Key, Vec<(SlotOf, ModelKey)>),
+    /// which of its models had loaded, each as it was loaded; none for a
+    /// layout or a model laid out to be shown alone ([`Ready::alone`]).
+    pub(super) laid_from: Option<(Key, Vec<(SlotOf, ModelKey)>)>,
     /// The part and stock in the setup's frame, or why not. Shared with the
     /// worker that casts its shadow ([`Document::shadows_wanted`]).
     ///
@@ -79,6 +80,10 @@ pub struct Ready {
     /// picked on something no longer there, and is drawn from the model's
     /// own zero instead. Only then may a run take it.
     pub(super) exact: bool,
+    /// Whether it could not be laid out because blocks of two of its places
+    /// overlap, seen from above: said under its places, where they are
+    /// moved apart.
+    pub overlap: bool,
     /// Why the part's shadow could not be cast, once the worker has tried.
     pub(super) shadow_failed: Option<String>,
     /// What its part's shadow is cast from, to keep it by and find it again.

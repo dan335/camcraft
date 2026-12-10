@@ -1859,6 +1859,12 @@ fn model_transform() {
     h.run_steps(4);
     shoot(&mut h, "models_placed");
 
+    // The setup chosen, as it is generated and played back: a part chosen
+    // shows its layout alone.
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.selection = Selection::Setup("top".into());
+    }
+    h.run_steps(2);
     h.state_mut().start_run(&ctx);
     settle(&mut h);
     let outcome = h.state().outcome().expect("the run produced a result");
@@ -1899,6 +1905,177 @@ fn model_transform() {
         .focus_for_snapshot(glam::DVec3::new(60.0, 28.0, 5.0), 100.0);
     h.run_steps(4);
     shoot(&mut h, "models_duplicated");
+}
+
+/// Layouts at several places: a setup standing one layout at four places,
+/// three added by Add place, its places' panel and the view; a setup
+/// standing two layouts; a layout chosen, shown alone in its own
+/// coordinates; and a model that is a part of two layouts, its panel and
+/// the model alone.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn layouts_at_places() {
+    use crate::document::Selection;
+
+    let dir = output_dir().join("layouts-at-places");
+    std::fs::create_dir_all(&dir).unwrap();
+    let job = format!(
+        r#"version = 4
+tolerance = 0.05
+
+[tools.rough-6-flat]
+kind = "flat"
+diameter = 6.0
+number = 1
+
+[[model]]
+name = "hinge"
+path = '{}'
+
+[[model]]
+name = "lego"
+path = '{}'
+
+[[layout]]
+name = "jig"
+
+[[layout.part]]
+model = "hinge"
+
+[[layout.stock]]
+name = "block"
+kind = "around-models"
+margin = [3.0, 3.0, 2.0]
+
+[[layout]]
+name = "bricks"
+
+[[layout.part]]
+model = "lego"
+
+[[layout.part]]
+model = "hinge"
+transform = {{ position = [0.0, 70.0, 0.0], rotation = [0.0, 0.0, 90.0] }}
+
+[[layout.stock]]
+name = "board"
+kind = "around-models"
+margin = [5.0, 5.0, 2.0]
+
+[[setup]]
+name = "four"
+
+[[setup.place]]
+layout = "jig"
+
+[[setup.operation]]
+name = "rough"
+strategy = "pocket-clearing"
+tool = "rough-6-flat"
+passes = {{ stepdown = 3.0, stepover = 3.0, feed = 2000.0 }}
+
+[[setup]]
+name = "two"
+
+[[setup.place]]
+layout = "jig"
+
+[[setup.place]]
+layout = "bricks"
+position = [160.0, 0.0, 0.0]
+"#,
+        repo("fixtures/step/hinge_jig.step").display(),
+        repo("fixtures/step/lego_4x2_01.step").display(),
+    );
+    let path = dir.join("layouts-at-places.camcraft");
+    std::fs::write(&path, job).unwrap();
+
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    // Its places' panel, where they are added.
+    h.ctx
+        .data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 1usize));
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    doc.selection = Selection::Setup("four".into());
+    doc.active = Some("four".into());
+    for _ in 0..3 {
+        assert!(doc.add_place("four").is_some(), "its blocks are measured");
+    }
+    settle(&mut h);
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    // Every block it lays, said, and the box round them all.
+    let laid = |doc: &crate::document::Document, setup: &str| {
+        let ready = doc.setups[setup].ready.as_ref().unwrap();
+        let prepared = ready.prepared.as_ref().unwrap();
+        for place in &prepared.places {
+            println!(
+                "{setup}: {} at {:?}: blocks {:?}",
+                place.layout,
+                place.position,
+                &prepared.stocks[place.blocks.clone()]
+            );
+        }
+        prepared.stock_bounds()
+    };
+    let all = laid(doc, "four");
+    println!("four places: {:?}", doc.job.setups[0].places);
+    // The view is tall and narrow: the box's whole diagonal fits across it.
+    h.state_mut()
+        .focus_for_snapshot(all.center(), all.extent().as_vec3().length());
+    h.run_steps(4);
+    shoot(&mut h, "places_four");
+
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    doc.selection = Selection::Setup("two".into());
+    doc.active = Some("two".into());
+    settle(&mut h);
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    for (layout, model) in [("jig", "hinge"), ("bricks", "lego"), ("bricks", "hinge")] {
+        println!(
+            "{layout} {model}: {:?}",
+            doc.part_model(layout, model).map(|m| m.bounds)
+        );
+    }
+    let all = laid(doc, "two");
+    h.state_mut()
+        .focus_for_snapshot(all.center(), all.extent().as_vec3().length());
+    h.run_steps(4);
+    shoot(&mut h, "places_two_layouts");
+
+    // Two places overlapping: said under them.
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    doc.job.setups[1].places[1].position = [10.0, 0.0, 0.0];
+    settle(&mut h);
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    let ready = doc.setups["two"].ready.as_ref().unwrap();
+    println!(
+        "overlap: {:?}, {}",
+        ready.prepared.as_ref().err(),
+        ready.overlap
+    );
+    assert!(ready.overlap, "the blocks overlap");
+    shoot(&mut h, "places_overlap");
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    doc.job.setups[1].places[1].position = [160.0, 0.0, 0.0];
+
+    // A layout chosen: alone, in its own coordinates.
+    doc.selection = Selection::Layout("bricks".into());
+    settle(&mut h);
+    shoot(&mut h, "layout_alone");
+
+    // A model in two layouts: its panel names both, and it is shown alone,
+    // as its file has it.
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    doc.selection = Selection::Model("hinge".into());
+    settle(&mut h);
+    shoot(&mut h, "model_in_two_layouts");
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    doc.selection = Selection::Part("bricks".into(), "hinge".into());
+    settle(&mut h);
+    shoot(&mut h, "part_in_second_layout");
 }
 
 /// The tool manager, rendered from its real UI: the library with a fully

@@ -40,8 +40,8 @@ use crate::view::viewcube::{self, Action};
 use gpu::Gpu;
 
 pub use content::{
-    Content, FaceTint, Highlight, Marker, Outline, OutlineKind, Plane, PlaneKind, PointerEvent,
-    StockChange, StockRef, StockShow, View,
+    Content, FaceTint, Highlight, Marker, NO_MODEL, Outline, OutlineKind, Plane, PlaneKind,
+    PointerEvent, StockChange, StockRef, StockShow, View,
 };
 
 /// Toolpath width, in points.
@@ -408,7 +408,7 @@ fn paint_over(
         ui.painter().text(
             rect.center(),
             egui::Align2::CENTER_CENTER,
-            "Add a model to the job to see it here",
+            content.empty,
             theme::font(ui.style(), egui::TextStyle::Heading),
             faint,
         );

@@ -251,12 +251,14 @@ impl Document {
         name
     }
 
-    /// Have setup `setup` machine `names` too, each a part of its layout, and
-    /// show it: models added from its panel are added to it.
+    /// Have setup `setup` machine `names` too, each made a part of the
+    /// layout at its first place where no layout it holds has it, and show
+    /// it: models added from its panel are added to it.
     pub fn include_models(&mut self, setup: &str, names: &[String]) {
+        let held = self.setup_parts(setup);
         let layout = self.layout_of_setup(setup).map(str::to_string);
         if let Some(l) = layout.and_then(|l| self.job.layout_mut(&l)) {
-            for n in names {
+            for n in names.iter().filter(|n| !held.contains(n)) {
                 if !l.holds(n) {
                     l.parts.push(LayoutPart::of(n.clone()));
                 }
@@ -472,16 +474,14 @@ impl Document {
             .collect()
     }
 
-    /// Add a setup holding the layout of the setup in hand, or the job's
-    /// first, and machining every part of it.
+    /// Add a setup holding the layout in hand ([`Document::layout_in_hand`]:
+    /// the one chosen, or whose stock or part is, else the first place's of
+    /// the setup in hand, else the job's first) at one place, and machining
+    /// every part of it.
     pub fn add_setup(&mut self) -> String {
         let name = free("Setup", self.job.setups.iter().map(|s| s.name.as_str()));
         let mut setup = fresh_setup(&name);
-        let layout = self
-            .setup_in_hand()
-            .and_then(|s| self.layout_of_setup(&s).map(str::to_string))
-            .or_else(|| self.job.layouts.first().map(|l| l.name.clone()));
-        if let Some(layout) = layout {
+        if let Some(layout) = self.layout_in_hand() {
             setup.places = vec![LayoutPlace::of(layout)];
         }
         self.job.setups.push(setup);

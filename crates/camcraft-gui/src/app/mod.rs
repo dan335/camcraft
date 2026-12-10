@@ -31,7 +31,8 @@ use eframe::egui;
 use crate::analyze;
 use crate::browser::{self, BrowserAction};
 use crate::document::{
-    Document, Level, Load, ModelSlot, PanelTab, Selection, Status, ViewMode, Wanted, next_key,
+    Document, Level, Load, ModelSlot, PanelTab, Selection, Showing, Status, ViewMode, Wanted,
+    next_key,
 };
 use crate::file_dialog::{self, AppFileDialog, FileRequest, Finished, SaveTo};
 use crate::libraries;
@@ -109,8 +110,9 @@ pub struct App {
     docs: Vec<Document>,
     /// The tab showing.
     active: usize,
-    /// Whose camera the viewport holds: a job and a setup.
-    shown: Option<(DocId, String)>,
+    /// Whose camera the viewport holds: a job and what it shows, a setup, or
+    /// a layout or a model alone.
+    shown: Option<(DocId, Showing)>,
     worker: Worker,
     viewport: Viewport,
     /// Picking in the view: what is armed, under the pointer, and looked at.
@@ -1059,28 +1061,34 @@ impl App {
             });
     }
 
-    /// Hand the viewport the camera of the setup now showing, keeping the last one's.
+    /// Hand the viewport the camera of what is now showing, a setup, or a
+    /// layout or a model alone, keeping the last one's.
     fn swap_camera(&mut self) {
-        let now = self.doc().and_then(|d| Some((d.id, d.active.clone()?)));
+        let now = self.doc().and_then(|d| Some((d.id, d.showing()?)));
         if now == self.shown {
             return;
         }
         let camera = self.viewport.camera();
-        if let Some((id, name)) = self.shown.take()
+        if let Some((id, showing)) = self.shown.take()
             && let Some(state) = self
                 .docs
                 .iter_mut()
                 .find(|d| d.id == id)
-                .and_then(|d| d.setups.get_mut(&name))
+                .and_then(|d| state_of(d, &showing))
         {
             state.view.camera = Some(camera);
         }
-        if let Some((id, name)) = &now
+        if let Some((id, showing)) = &now
             && let Some(doc) = self.docs.iter_mut().find(|d| d.id == *id)
         {
-            let state = doc.setups.entry(name.clone()).or_default();
-            self.viewport
-                .use_camera(state.view.camera, state.view.framing);
+            let state = match showing {
+                Showing::Setup(name) => Some(doc.setups.entry(name.clone()).or_default()),
+                alone => state_of(doc, alone),
+            };
+            if let Some(state) = state {
+                self.viewport
+                    .use_camera(state.view.camera, state.view.framing);
+            }
         }
         self.shown = now;
     }
@@ -1238,21 +1246,34 @@ impl App {
         doc.use_tool(&setup, op, name, preset.as_deref());
     }
 
-    /// The showing setup's state, if there is one.
-    fn active_state_mut(&mut self) -> Option<&mut crate::document::SetupState> {
+    /// The showing setup's state, while the view shows it: not while a
+    /// layout or a model is shown alone.
+    fn shown_setup_mut(&mut self) -> Option<&mut crate::document::SetupState> {
         let d = self.docs.get_mut(self.active)?;
-        let name = d.active.clone()?;
-        d.setups.get_mut(&name)
+        match d.showing()? {
+            Showing::Setup(name) => d.setups.get_mut(&name),
+            _ => None,
+        }
     }
 
-    /// What the viewport should draw this frame.
+    /// What the viewport should draw this frame: the setup showing, or the
+    /// layout or model shown alone, its stock not drawn for a model.
     fn content(&self) -> Content<'_> {
         let shown = self.doc().and_then(|d| {
-            let name = d.active.as_ref()?;
-            Some((d.setups.get(name)?, name, &d.selection))
+            let showing = d.showing()?;
+            Some((d.shown_state()?, showing, &d.selection))
         });
         let mut content = match shown {
-            Some((state, name, selection)) => playback::content(state, name, selection),
+            Some((state, Showing::Setup(name), selection)) => {
+                playback::content(state, &name, selection)
+            }
+            Some((state, showing, selection)) => {
+                let mut c = playback::content(state, "", selection);
+                if matches!(showing, Showing::Model(_)) {
+                    c.stock_box = None;
+                }
+                c
+            }
             None => Content::empty(),
         };
         if let Some(doc) = self.doc() {
@@ -1270,6 +1291,8 @@ impl App {
             return;
         };
         doc.tidy_selection();
+        // A layout or a model chosen is laid out to be shown alone.
+        doc.refresh_alone();
         let Some(name) = doc.active.clone() else {
             return;
         };
@@ -1277,7 +1300,7 @@ impl App {
         // it. The camera is the viewport's if this setup is showing, else
         // the one kept for it.
         if let Some(by) = doc.refresh_ready(&name) {
-            if self.shown.as_ref() == Some(&(doc.id, name.clone())) {
+            if self.shown.as_ref() == Some(&(doc.id, Showing::Setup(name.clone()))) {
                 self.viewport.shift(by);
             } else if let Some(c) = doc
                 .setups
@@ -1299,9 +1322,13 @@ impl App {
             );
         }
         let only = playback::selected_operation(&doc.selection, &name);
+        // Its keys play it while it is what the view shows.
+        let shown = doc.showing() == Some(Showing::Setup(name.clone()));
         let state = doc.setups.entry(name).or_default();
         playback::settle_mode(state);
-        transport::keys(ctx, state);
+        if shown {
+            transport::keys(ctx, state);
+        }
         transport::tick(ctx, state);
         playback::follow_stock(ctx, state, only);
     }
@@ -1310,7 +1337,7 @@ impl App {
     /// view, and the view.
     fn centre(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame, m: Measure) {
         let ctx = ui.ctx().clone();
-        if let Some(state) = self.active_state_mut() {
+        if let Some(state) = self.shown_setup_mut() {
             egui::Panel::bottom("transport")
                 .frame(
                     egui::Frame::new()
@@ -1339,7 +1366,7 @@ impl App {
         self.viewport = viewport;
         // Playing back, a mark on the path clicked goes there.
         let mut clicked = None;
-        if let Some(state) = self.active_state_mut() {
+        if let Some(state) = self.shown_setup_mut() {
             clicked = playback::click_pin(state, event.as_ref());
         }
         if let Some((at, around)) = clicked {
@@ -1350,7 +1377,7 @@ impl App {
         // it changed; one that did not leaves it for one that does.
         if drew_live
             && frame.wgpu_render_state().is_some()
-            && let Some(live) = self.active_state_mut().and_then(|s| s.drawn_stock_mut())
+            && let Some(live) = self.shown_setup_mut().and_then(|s| s.drawn_stock_mut())
         {
             live.uploaded();
             // What one frame did not take, the next does.
@@ -1395,6 +1422,22 @@ impl App {
         if !self.worker.idle() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
+    }
+}
+
+/// The state of what `doc` shows as `showing`, where it has one: a setup's,
+/// or the layout's or model's laid out alone while it is shown.
+fn state_of<'a>(
+    doc: &'a mut Document,
+    showing: &Showing,
+) -> Option<&'a mut crate::document::SetupState> {
+    match showing {
+        Showing::Setup(name) => doc.setups.get_mut(name),
+        alone => doc
+            .alone
+            .as_mut()
+            .filter(|a| a.showing == *alone)
+            .map(|a| &mut a.state),
     }
 }
 

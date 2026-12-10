@@ -14,14 +14,23 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use camcraft_core::arrange::Arrangement;
-use camcraft_core::job::{LayoutPart, LayoutPlace, StockDef, StockSpec, Transform};
+use camcraft_core::job::{
+    Job, LayoutPart, LayoutPlace, Origin, Setup, StockDef, StockSpec, Transform,
+};
+use camcraft_core::setup::prepare;
 use camcraft_geom::bvh::MeshBvh;
+use camcraft_geom::mesh::Aabb;
 use camcraft_geom::topology::Body;
 use camcraft_session::{Model, Models};
 
 use super::{
     Document, Level, ModelKey, ModelSlot, Selection, checked_name, edit, free, new_layout,
 };
+
+/// How far apart a place added stands its blocks from those beside it, in
+/// millimetres: room for a clamp or a saw cut between them, and moved by
+/// its place's position where more is wanted.
+pub const PLACE_GAP: f64 = 10.0;
 
 /// Models and parts as a run or an arrangement is given them: each model as
 /// its file has it, and each part of a layout placed where the layout puts
@@ -96,7 +105,9 @@ impl Document {
         self.part_loaded(layout, model).map(|(m, _)| m)
     }
 
-    /// The layout setup `setup` holds, by name, where the job has it.
+    /// The layout setup `setup` holds at its first place, by name, where the
+    /// job has it: the one models added from its panel go into, as the one
+    /// it is first drawn from.
     pub fn layout_of_setup(&self, setup: &str) -> Option<&str> {
         let layout = self.setup(setup)?.layout()?;
         self.job.layout(layout).map(|l| l.name.as_str())
@@ -132,39 +143,20 @@ impl Document {
             .or_else(|| self.job.layouts.first().map(|l| l.name.clone()))
     }
 
-    /// Show a setup that holds layout `layout`, where the one shown does not:
-    /// a layout's stock or part chosen is seen where a setup has it.
-    pub fn show_layout(&mut self, layout: &str) {
-        let shown = self
-            .active
-            .as_deref()
-            .and_then(|s| self.setup(s))
-            .is_some_and(|s| s.holds(layout));
-        if !shown && let Some(s) = self.job.setups.iter().find(|s| s.holds(layout)) {
-            self.active = Some(s.name.clone());
-        }
-    }
-
-    /// Take models `names`, just added to the job, into the layout of the
-    /// setup in hand, each where its file puts it, and into what that setup
-    /// machines where it says which parts it does; or, in a job that has no
+    /// Take models `names`, just added to the job, into the layout in hand
+    /// ([`Document::layout_in_hand`]: the one chosen, or whose stock or part
+    /// is, else the setup in hand's first place's), each where its file puts
+    /// it, and into what the setup in hand machines where it holds that
+    /// layout and says which parts it machines; or, in a job that has no
     /// layout, into a new one with a block around them, held by the setup in
     /// hand where it holds none, else by a new setup. The layout taken in to.
     pub(super) fn take_in(&mut self, names: &[String]) -> Option<String> {
         let in_hand = self.setup_in_hand();
-        // The setup whose layout takes them, and that layout.
-        let held = in_hand
-            .as_deref()
-            .and_then(|s| Some((s.to_string(), self.layout_of_setup(s)?.to_string())))
-            .or_else(|| {
-                self.job.setups.iter().find_map(|s| {
-                    let l = self.job.layout_of(s)?;
-                    Some((s.name.clone(), l.name.clone()))
-                })
-            });
-        let (holder, layout) = match held {
-            Some((holder, layout)) => (Some(holder), layout),
-            None if !self.job.layouts.is_empty() => (None, self.job.layouts.first()?.name.clone()),
+        let (holder, layout) = match self.layout_in_hand() {
+            Some(layout) => {
+                let holder = in_hand.filter(|s| self.setup(s).is_some_and(|s| s.holds(&layout)));
+                (holder, layout)
+            }
             None => {
                 let layout = free("Layout", self.job.layouts.iter().map(|l| l.name.as_str()));
                 self.job.layouts.push(new_layout(&layout, "Stock 1"));
@@ -205,32 +197,56 @@ impl Document {
         Some(layout)
     }
 
-    /// Whether setup `setup` machines model `model` of its layout's parts.
-    pub fn machines(&self, setup: &str, model: &str) -> bool {
+    /// The models of the parts of every layout setup `setup` holds, each
+    /// once, in the order of its places and of each layout's parts.
+    pub fn setup_parts(&self, setup: &str) -> Vec<String> {
         let Some(s) = self.setup(setup) else {
-            return false;
+            return Vec::new();
         };
-        self.job
-            .layout_of(s)
-            .is_some_and(|l| s.machined(l).contains(&model))
+        let mut all: Vec<String> = Vec::new();
+        for l in self.job.layouts_of(s) {
+            for m in l.models() {
+                if !all.iter().any(|a| a == m) {
+                    all.push(m.to_string());
+                }
+            }
+        }
+        all
     }
 
-    /// Have setup `setup` machine part `model` of its layout, or not, where
+    /// The models setup `setup` machines, at every place that holds a layout
+    /// with a part of each: those it names that are parts of its layouts,
+    /// or, naming none, every one of them.
+    pub fn setup_machined(&self, setup: &str) -> Vec<String> {
+        let all = self.setup_parts(setup);
+        match self.setup(setup) {
+            Some(s) if !s.models.is_empty() => s
+                .models
+                .iter()
+                .filter(|m| all.contains(m))
+                .cloned()
+                .collect(),
+            Some(_) => all,
+            None => Vec::new(),
+        }
+    }
+
+    /// Whether setup `setup` machines model `model`, a part of one of its
+    /// layouts.
+    pub fn machines(&self, setup: &str, model: &str) -> bool {
+        self.setup_machined(setup).iter().any(|m| m == model)
+    }
+
+    /// Have setup `setup` machine part `model` of its layouts, or not, where
     /// `on` is false: said by the models it names, none meaning every part.
     /// The last part it machines it keeps, as naming none would machine them
     /// all. Whether it changed.
     pub fn set_machined(&mut self, setup: &str, model: &str, on: bool) -> bool {
-        let Some(s) = self.setup(setup) else {
-            return false;
-        };
-        let Some(layout) = self.job.layout_of(s) else {
-            return false;
-        };
-        if !layout.holds(model) {
+        let all = self.setup_parts(setup);
+        if !all.iter().any(|m| m == model) {
             return false;
         }
-        let all: Vec<String> = layout.models().map(str::to_string).collect();
-        let machined: Vec<String> = s.machined(layout).into_iter().map(str::to_string).collect();
+        let machined = self.setup_machined(setup);
         let Some(s) = self.setup_mut(setup) else {
             return false;
         };
@@ -251,7 +267,267 @@ impl Document {
         }
     }
 
+    // ---- places ---------------------------------------------------------------
+
+    /// The box round the blocks at each of setup `index`'s places, on the
+    /// bed, measured from the models' own zero: each place laid out alone,
+    /// so that places whose blocks overlap are measured too. `None` for a
+    /// place that cannot be laid out yet, as while its parts load.
+    pub fn place_boxes(&self, index: usize) -> Vec<Option<Aabb>> {
+        let Some(s) = self.job.setups.get(index) else {
+            return Vec::new();
+        };
+        let bodies = self.bodies_of_setup(index);
+        s.places
+            .iter()
+            .map(|place| {
+                let layout = self.job.layout(&place.layout)?;
+                let alone = Setup {
+                    places: vec![place.clone()],
+                    models: s
+                        .models
+                        .iter()
+                        .filter(|m| layout.holds(m))
+                        .cloned()
+                        .collect(),
+                    origin: Origin::ModelOrigin { offset: [0.0; 3] },
+                    starts_from: None,
+                    fixtures: Vec::new(),
+                    operations: Vec::new(),
+                    expressions: Default::default(),
+                    ..s.clone()
+                };
+                let job = Job {
+                    tolerance: self.job.tolerance,
+                    unit: self.job.unit,
+                    models: self.job.models.clone(),
+                    layouts: vec![layout.clone()],
+                    setups: vec![alone],
+                    ..Job::default()
+                };
+                let laid = prepare(&job, 0, &bodies).ok()?;
+                Aabb::union_all(&laid.stocks)
+            })
+            .collect()
+    }
+
+    /// Add a place to setup `setup`: a copy of its last place, the same
+    /// layout the same way up, moved along X clear of every block the setup
+    /// stands ([`Document::duplicate_place`]). Its index, or `None` where the
+    /// blocks cannot be measured yet.
+    pub fn add_place(&mut self, setup: &str) -> Option<usize> {
+        let last = self.setup(setup)?.places.len().checked_sub(1)?;
+        self.duplicate_place(setup, last)
+    }
+
+    /// Add a copy of place `k` of setup `setup` after its last: the same
+    /// layout the same way up, moved along X by as much as puts its blocks
+    /// [`PLACE_GAP`] to the right of every block the setup stands, rounded
+    /// up to a whole millimetre. Its index, or `None` where there is no such
+    /// place or the blocks cannot be measured yet.
+    pub fn duplicate_place(&mut self, setup: &str, k: usize) -> Option<usize> {
+        let index = self.setup_index(setup)?;
+        let boxes = self.place_boxes(index);
+        let own = (*boxes.get(k)?)?;
+        let right = boxes
+            .iter()
+            .flatten()
+            .map(|b| b.max.x)
+            .fold(own.max.x, f64::max);
+        let s = self.job.setups.get_mut(index)?;
+        let mut copy = s.places.get(k)?.clone();
+        let x = copy.position[0] + (right - own.min.x) + PLACE_GAP;
+        copy.position[0] = x.ceil();
+        s.places.push(copy);
+        Some(s.places.len() - 1)
+    }
+
+    /// Remove place `k` of setup `setup`, never its last: what it machines
+    /// stops naming a model no place left holds, and its picks on one go
+    /// ([`Document::keep_to_places`]). Whether it was removed.
+    pub fn remove_place(&mut self, setup: &str, k: usize) -> bool {
+        let Some(s) = self.setup_mut(setup) else {
+            return false;
+        };
+        if s.places.len() < 2 || k >= s.places.len() {
+            return false;
+        }
+        s.places.remove(k);
+        self.keep_to_places(setup);
+        true
+    }
+
+    /// Take out of setup `setup` every model it names, as one it machines or
+    /// one a pick is on, that none of its places holds a part of now: the
+    /// setup could not read it, and would not run. Called when its places
+    /// change, not before: a model a file names that no layout holds is said
+    /// to be wrong, not mended.
+    pub fn keep_to_places(&mut self, setup: &str) {
+        let held = self.setup_parts(setup);
+        let Some(s) = self.setup_mut(setup) else {
+            return;
+        };
+        let mut named: Vec<String> = s.models.clone();
+        if let Origin::Point { point, .. } = &s.origin {
+            named.push(point.model.clone());
+        }
+        for op in &s.operations {
+            let picks = op.selection.faces.iter().chain(&op.selection.edges);
+            named.extend(picks.map(|r| r.model.clone()));
+            for g in &op.surfaces.groups {
+                named.extend(g.faces.iter().map(|r| r.model.clone()));
+            }
+        }
+        for gone in named.iter().filter(|m| !held.contains(m)) {
+            s.take_model_out(gone);
+        }
+    }
+
     // ---- layouts --------------------------------------------------------------
+
+    /// Add a layout with one stock, "Layout n" with "Stock 1", and choose it.
+    /// Its name.
+    pub fn add_layout(&mut self) -> String {
+        let name = free("Layout", self.job.layouts.iter().map(|l| l.name.as_str()));
+        self.job.layouts.push(new_layout(&name, "Stock 1"));
+        self.selection = Selection::Layout(name.clone());
+        name
+    }
+
+    /// A copy of layout `name`, after it, with its stocks and its parts each
+    /// where it places them, under a name no layout has, and chosen. Its
+    /// parts are placed as the original's are, so nothing is placed again.
+    pub fn duplicate_layout(&mut self, name: &str) -> Option<String> {
+        let i = self.job.layouts.iter().position(|l| l.name == name)?;
+        let mut copy = self.job.layouts.get(i)?.clone();
+        copy.name = free(
+            &format!("{name} copy"),
+            self.job.layouts.iter().map(|l| l.name.as_str()),
+        );
+        let new = copy.name.clone();
+        self.job.layouts.insert(i + 1, copy);
+        let placed: Vec<(String, ModelSlot)> = self
+            .parts
+            .iter()
+            .filter(|((l, _), _)| l == name)
+            .map(|((_, m), slot)| (m.clone(), slot.clone()))
+            .collect();
+        for (m, slot) in placed {
+            self.parts.insert((new.clone(), m), slot);
+        }
+        self.selection = Selection::Layout(new.clone());
+        Some(new)
+    }
+
+    /// Why layout `name` cannot be removed, if it cannot: a setup holds no
+    /// other, and would be left holding nothing.
+    pub fn layout_kept(&self, name: &str) -> Option<String> {
+        let only: Vec<String> = self
+            .job
+            .setups
+            .iter()
+            .filter(|s| !s.places.is_empty() && s.places.iter().all(|p| p.layout == name))
+            .map(|s| s.name.clone())
+            .collect();
+        let who = edit::listed("setup", &only)?;
+        let verb = if only.len() == 1 { "holds" } else { "hold" };
+        Some(format!(
+            "{who} {verb} no other layout: give {} another layout first",
+            if only.len() == 1 { "it" } else { "each" }
+        ))
+    }
+
+    /// Remove layout `name`, with its stocks and parts: each setup that
+    /// holds it at some of its places loses those places, and stops naming
+    /// what no place left holds ([`Document::keep_to_places`]). Refused, and
+    /// why, where a setup holds no other ([`Document::layout_kept`]). One
+    /// edit, which one undo puts back whole, said in the log.
+    pub fn remove_layout(&mut self, name: &str) -> Result<(), String> {
+        if let Some(why) = self.layout_kept(name) {
+            return Err(why);
+        }
+        let Some(i) = self.job.layouts.iter().position(|l| l.name == name) else {
+            return Err(format!("there is no layout '{name}'"));
+        };
+        self.job.layouts.remove(i);
+        let losing: Vec<String> = self
+            .job
+            .setups
+            .iter()
+            .filter(|s| s.holds(name))
+            .map(|s| s.name.clone())
+            .collect();
+        for setup in &losing {
+            if let Some(s) = self.setup_mut(setup) {
+                s.places.retain(|p| p.layout != name);
+            }
+            self.keep_to_places(setup);
+        }
+        self.parts.retain(|(l, _), _| l != name);
+        self.placing.retain(|(l, _), _| l != name);
+        self.selection = Selection::Layouts;
+        let mut said = format!("Removed layout '{name}'.");
+        if let Some(who) = edit::listed("setup", &losing) {
+            said += &format!(" Its places in {who} went with it.");
+        }
+        self.note(Level::Info, said);
+        Ok(())
+    }
+
+    // ---- parts ----------------------------------------------------------------
+
+    /// Add model `model`, already in the job, to layout `layout` as a part,
+    /// where its file puts it, and choose the part. Whether it was added:
+    /// not where the layout holds it already.
+    pub fn add_part(&mut self, layout: &str, model: &str) -> bool {
+        if self.job.model(model).is_none() {
+            return false;
+        }
+        let Some(l) = self.job.layout_mut(layout) else {
+            return false;
+        };
+        if l.holds(model) {
+            return false;
+        }
+        l.parts.push(LayoutPart::of(model));
+        self.selection = Selection::Part(layout.to_string(), model.to_string());
+        true
+    }
+
+    /// Take model `model`'s part out of layout `layout`, the model staying
+    /// in the job: the layout's stocks stop naming it, and each setup that
+    /// holds the layout stops naming it where none of its places holds it
+    /// any more ([`Document::keep_to_places`]). One edit, said in the log.
+    /// Whether it was a part.
+    pub fn remove_part(&mut self, layout: &str, model: &str) -> bool {
+        let Some(l) = self.job.layout_mut(layout) else {
+            return false;
+        };
+        if !l.remove_model(model) {
+            return false;
+        }
+        let holders: Vec<String> = self
+            .job
+            .setups
+            .iter()
+            .filter(|s| s.holds(layout))
+            .map(|s| s.name.clone())
+            .collect();
+        for setup in &holders {
+            self.keep_to_places(setup);
+        }
+        let key = (layout.to_string(), model.to_string());
+        self.parts.remove(&key);
+        self.placing.remove(&key);
+        self.selection = Selection::Layout(layout.to_string());
+        self.note(
+            Level::Info,
+            format!("Took model '{model}' out of layout '{layout}'. The model stays in the job."),
+        );
+        true
+    }
+
+    // ---- a layout's name ------------------------------------------------------
 
     /// Rename a layout, and every place that names it.
     pub fn rename_layout(&mut self, from: &str, to: &str) -> Result<(), String> {

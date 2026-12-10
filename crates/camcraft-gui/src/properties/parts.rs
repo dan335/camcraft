@@ -464,6 +464,20 @@ pub(super) fn part(
     ui.add_space(theme::SPACE_2);
     super::model_actions::faces(ui, doc, (layout, model), picks, actions);
     ui.add_space(theme::SPACE_2);
+    if widgets::button(
+        ui,
+        Variant::Secondary,
+        Size::Sm,
+        Some(Icon::Trash),
+        "Take out of layout",
+    )
+    .on_hover_text("the model stays in the job, and in any other layout that has it")
+    .clicked()
+    {
+        doc.remove_part(layout, model);
+        return;
+    }
+    ui.add_space(theme::SPACE_2);
     used_by(
         ui,
         doc,

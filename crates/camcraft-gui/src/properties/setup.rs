@@ -1,35 +1,51 @@
-//! A setup's panel: the layout it holds and which of its parts it machines,
-//! and what holds it (Parts: its fixtures are in [`fixtures`]), and which way
-//! up it holds the layout and where zero is (Position). Its stocks are its
-//! layout's ([decision 0091]). What the machine is told is its NC programs'
+//! A setup's panel: which of its layouts' parts it machines, and what holds
+//! them (Parts: its fixtures are in [`fixtures`]), and where it stands each
+//! layout, which way up, and where zero is (Position). Its stocks are its
+//! layouts' ([decision 0091]). What the machine is told is its NC programs'
 //! ([decision 0075]): a line says which write it, each a way to it.
 //!
 //! [decision 0075]: ../../../../docs/decisions/0075-nc-programs.md
 //! [decision 0091]: ../../../../docs/decisions/0091-layouts.md
 
+use camcraft_core::job::limits::model as limits;
+use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::{LayoutPlace, Setup};
 use camcraft_core::setup::frame::{Axis, Orientation};
 use eframe::egui;
 
 use super::parts::{Names, names_with, row};
 use super::{PropAction, ViewPicks, cannot_generate, fixtures, header, work_zero};
-use crate::document::{Document, Selection};
+use crate::document::{Document, ModelSlot, Selection};
 use crate::help::topics::setup as topics;
 use crate::picking::slots::Slot;
-use crate::ui::field::choice;
+use crate::ui::field::{self, choice};
 use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
-use crate::ui::widgets::{self, Size, Tab, Variant, form, hint};
+use crate::ui::widgets::{self, Icon, Size, Tab, Variant, form, hint};
 
 /// Which tab a setup shows: the same for every setup, so moving between them
 /// keeps the place.
 const TAB: &str = "setup-tab";
 
-/// The setup's tabs, by their place: what it machines and from what, and how
-/// the part sits and where zero is.
+/// The setup's tabs, by their place: what it machines and from what, and
+/// where each layout stands and where zero is.
 const PARTS: usize = 0;
 const POSITION: usize = 1;
+
+/// Why a place cannot be copied yet.
+const WAIT: &str = "waits until its parts have loaded, to place the copy clear of the others";
+
+/// What a place's card asks for, done once the form is put back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PlaceAsk {
+    /// Another place, a copy of the last, clear of the rest.
+    Add,
+    /// A copy of this place, clear of the rest.
+    Duplicate(usize),
+    /// This place gone.
+    Remove(usize),
+}
 
 /// Setup `name`'s panel. The fixture its Parts tab lights in the view, if
 /// any ([`fixtures::show`]).
@@ -54,24 +70,39 @@ pub(super) fn show(
 
     // Picking in the view needs the setup laid out: a layout with a part and
     // a stock to lay out.
-    let laid_out = doc
-        .setups
-        .get(name)
-        .and_then(|s| s.ready.as_ref())
-        .is_some_and(|l| l.prepared.is_ok());
+    let ready = doc.setups.get(name).and_then(|s| s.ready.as_ref());
+    let laid_out = ready.is_some_and(|l| l.prepared.is_ok());
+    // Its places' blocks overlap: said under them, where they are moved.
+    let overlap = ready
+        .filter(|l| l.overlap)
+        .and_then(|l| l.prepared.as_ref().err().cloned());
     let why_not = (!laid_out).then_some("give the setup's layout a part and a stock first");
     let layout_names: Vec<String> = doc.job.layouts.iter().map(|l| l.name.clone()).collect();
-    let held = doc.setup(name).and_then(|s| doc.job.layout_of(s));
-    // Its layout's parts, and those it machines.
-    let part_names: Vec<String> =
-        held.map_or_else(Vec::new, |l| l.models().map(str::to_string).collect());
-    let machined: Vec<String> = match (doc.setup(name), held) {
-        (Some(s), Some(l)) => s.machined(l).into_iter().map(str::to_string).collect(),
-        _ => Vec::new(),
-    };
-    let stock_names: Vec<String> = held.map_or_else(Vec::new, |l| {
-        l.stocks.iter().map(|x| x.name.clone()).collect()
+    // Its layouts' parts, at any place, and those it machines.
+    let part_names = doc.setup_parts(name);
+    let machined = doc.setup_machined(name);
+    let held = doc
+        .setup(name)
+        .map(|s| doc.job.layouts_of(s))
+        .unwrap_or_default();
+    let stock_names: Vec<(String, Vec<String>)> = held
+        .iter()
+        .map(|l| {
+            let stocks = l.stocks.iter().map(|x| x.name.clone()).collect();
+            (l.name.clone(), stocks)
+        })
+        .collect();
+    // A place is copied clear of the others once its blocks can be
+    // measured: once every part it stands is loaded and placed.
+    let measurable = held.iter().all(|l| {
+        l.parts
+            .iter()
+            .all(|p| matches!(doc.part_slot(&l.name, p), Some(ModelSlot::Ready(..))))
     });
+    let start_refused = doc
+        .setup_index(name)
+        .and_then(|i| doc.job.check_starts(i).err())
+        .map(|e| e.to_string());
     let origin_lost = picks
         .shown
         .and_then(|s| s.origin.as_ref())
@@ -85,13 +116,17 @@ pub(super) fn show(
     // The setups it may start from: those the job would take.
     let offered = doc.starts_offered(name);
     let s = doc.setup_mut(name)?;
+    let layouts_before: Vec<String> = s.places.iter().map(|p| p.layout.clone()).collect();
     let mut d = Form::of(&*s, &def).formulas(formulas);
+    let mut asked = None;
 
     let tabs = [
         Tab::new("Parts")
             .count(machined.len())
-            .flagged(machined.is_empty() || stock_names.is_empty()),
-        Tab::new("Position").flagged(origin_lost),
+            .flagged(machined.is_empty() || stock_names.iter().all(|(_, s)| s.is_empty())),
+        Tab::new("Position")
+            .count(s.places.len())
+            .flagged(origin_lost || overlap.is_some()),
     ];
     let picking = match picks.armed {
         Some(Slot::Models { .. } | Slot::PlaceFixture { .. }) => Some(PARTS),
@@ -109,12 +144,6 @@ pub(super) fn show(
     match page {
         PARTS => {
             fixtures_shown = true;
-            form(ui, "layout", |ui| {
-                d.row(ui, &topics::LAYOUT, "place.0.layout", |ui| {
-                    layout_choice(ui, s, &layout_names);
-                });
-            });
-            ui.add_space(theme::SPACE_3);
             let mut list = machined.clone();
             let last = machined.len() == 1;
             names_with(
@@ -124,7 +153,7 @@ pub(super) fn show(
                     title: "Parts machined",
                     topic: None,
                     all: &part_names,
-                    empty: "Its layout has no parts yet: add models to machine them.",
+                    empty: "Its layouts have no parts yet: add models to machine them.",
                     pick: Some((
                         Slot::Models {
                             setup: name.to_string(),
@@ -157,47 +186,199 @@ pub(super) fn show(
                     s.models = list;
                 }
             }
+            if s.places.len() > 1 {
+                ui.add_space(theme::SPACE_2);
+                hint(
+                    ui,
+                    "Each is machined at every place whose layout has it: the places are under \
+                     Position.",
+                );
+            }
             ui.add_space(theme::SPACE_3);
-            hint(
-                ui,
-                &match stock_names.as_slice() {
-                    [] => "Its layout has no stock yet: the setup needs material to cut.".into(),
-                    names => format!("Cut from its layout's {}.", names.join(", ")),
-                },
-            );
+            hint(ui, &cut_from(&stock_names));
             ui.add_space(theme::SPACE_4);
             form(ui, "starts-from", |ui| {
                 d.row(ui, &topics::STARTS_FROM, "starts_from", |ui| {
                     starts_from(ui, &mut s.starts_from, &offered);
                 });
             });
-            if let Some(from) = &s.starts_from {
+            if let Some(why) = &start_refused {
+                ui.add_space(theme::SPACE_2);
+                widgets::diagnostic(ui, widgets::Level::Err, why, |_| {});
+            } else if let Some(from) = &s.starts_from {
                 ui.add_space(theme::SPACE_2);
                 hint(
                     ui,
                     &format!(
-                        "Simulated, checked and played back from what '{from}' left of the \
+                        "Simulated, checked and played back from what '{from}' left of each \
                          block, and generated after it."
                     ),
                 );
             }
         }
         _ => {
-            if let Some(place) = s.places.first_mut() {
-                orientation(ui, &mut d, &mut place.orientation);
-            } else {
-                hint(ui, "It holds no layout to turn: choose one under Parts.");
+            places(
+                ui,
+                (&mut d, m),
+                &mut s.places,
+                (&layout_names, measurable),
+                &mut asked,
+            );
+            if let Some(why) = &overlap {
+                ui.add_space(theme::SPACE_2);
+                widgets::diagnostic(ui, widgets::Level::Err, why, |_| {});
             }
             ui.add_space(theme::SPACE_4);
             work_zero::show(ui, &mut d, m, name, &mut s.origin, picks, actions);
         }
     }
     d.apply(s);
+    let layouts_now: Vec<String> = s.places.iter().map(|p| p.layout.clone()).collect();
+    match asked {
+        Some(PlaceAsk::Add) => {
+            doc.add_place(name);
+        }
+        Some(PlaceAsk::Duplicate(k)) => {
+            doc.duplicate_place(name, k);
+        }
+        Some(PlaceAsk::Remove(k)) => {
+            doc.remove_place(name, k);
+        }
+        None if layouts_now != layouts_before => doc.keep_to_places(name),
+        None => {}
+    }
     if !fixtures_shown {
         return None;
     }
     ui.add_space(theme::SPACE_4);
     fixtures::show(ui, doc, m, name, (picks, why_not), actions)
+}
+
+/// What the setup cuts, said of its layouts' stocks, `stocks`, each with
+/// its layout's name: "Cut from its layout's Stock 1." for one layout.
+fn cut_from(stocks: &[(String, Vec<String>)]) -> String {
+    match stocks {
+        [] => "It holds no layout yet: choose one under Position.".into(),
+        [(_, s)] if s.is_empty() => {
+            "Its layout has no stock yet: the setup needs material to cut.".into()
+        }
+        [(_, s)] => format!("Cut from its layout's {}.", s.join(", ")),
+        many => {
+            let each: Vec<String> = many
+                .iter()
+                .map(|(l, s)| match s.as_slice() {
+                    [] => format!("layout '{l}' has no stock yet"),
+                    s => format!("layout '{l}''s {}", s.join(", ")),
+                })
+                .collect();
+            format!("Cut from its layouts' stocks: {}.", each.join("; "))
+        }
+    }
+}
+
+/// The setup's places, `places`, each a card: its layout, chosen among
+/// `layouts`, which way up and where on the bed; with a way to copy or
+/// remove it, never the last, and to add another. A copy is placed clear of
+/// the others, so waits until they can be measured, `measurable`. What is
+/// asked of them goes in `asked`. Holding none, the layout chosen is its
+/// first.
+fn places(
+    ui: &mut egui::Ui,
+    (d, m): (&mut Form<Setup>, Measure),
+    places: &mut Vec<LayoutPlace>,
+    (layouts, measurable): (&[String], bool),
+    asked: &mut Option<PlaceAsk>,
+) {
+    if places.is_empty() {
+        // Holding nothing yet: the layout chosen is its first place.
+        hint(
+            ui,
+            "It holds no layout yet: choose one to stand at its first place.",
+        );
+        let mut first = String::new();
+        form(ui, ("place", 0), |ui| {
+            d.row(ui, &topics::LAYOUT, "place.0.layout", |ui| {
+                layout_choice(ui, 0, &mut first, layouts);
+            });
+        });
+        if !first.is_empty() {
+            places.push(LayoutPlace::of(first));
+        }
+        return;
+    }
+    let only = places.len() == 1;
+    for (k, place) in places.iter_mut().enumerate() {
+        if k > 0 {
+            ui.add_space(theme::SPACE_3);
+        }
+        let title = format!("Place {}", k + 1);
+        widgets::card_helped(
+            ui,
+            &title,
+            Some(&topics::PLACE),
+            |ui| {
+                let remove = ui
+                    .add_enabled_ui(!only, |ui| widgets::icon_button(ui, Icon::Trash, "Remove"))
+                    .inner
+                    .on_disabled_hover_text("A setup stands its layouts at one place at least");
+                if remove.clicked() {
+                    *asked = Some(PlaceAsk::Remove(k));
+                }
+                let copy = ui
+                    .add_enabled_ui(measurable, |ui| {
+                        widgets::icon_button(ui, Icon::Copy, "Duplicate")
+                    })
+                    .inner
+                    .on_disabled_hover_text(format!("Duplicating {WAIT}"));
+                if copy.clicked() {
+                    *asked = Some(PlaceAsk::Duplicate(k));
+                }
+            },
+            |ui| {
+                form(ui, ("place", k), |ui| {
+                    d.row(ui, &topics::LAYOUT, &format!("place.{k}.layout"), |ui| {
+                        layout_choice(ui, k, &mut place.layout, layouts);
+                    });
+                });
+                ui.add_space(theme::SPACE_2);
+                orientation(ui, d, k, &mut place.orientation);
+                ui.add_space(theme::SPACE_2);
+                form(ui, ("place-position", k), |ui| {
+                    let path = format!("place.{k}.position");
+                    d.row(ui, &topics::PLACE_POSITION, &path, |ui| {
+                        field::narrow(ui, |ui| {
+                            let axes = ["X ", "Y ", "Z "].into_iter().zip(&mut place.position);
+                            for (i, (axis, v)) in axes.enumerate() {
+                                ui.add(
+                                    m.field(v, Quantity::Length)
+                                        .within(limits::POSITION)
+                                        .prefix(axis)
+                                        .setting(format!("{path}.{i}")),
+                                );
+                            }
+                        });
+                    });
+                });
+            },
+        );
+    }
+    ui.add_space(theme::SPACE_3);
+    let add = ui
+        .add_enabled_ui(measurable, |ui| {
+            widgets::button(
+                ui,
+                Variant::Secondary,
+                Size::Sm,
+                Some(Icon::Plus),
+                "Add place",
+            )
+        })
+        .inner
+        .on_hover_text("another of the last place's layout, the same way up, beside the others")
+        .on_disabled_hover_text(format!("Adding a place {WAIT}"));
+    if add.clicked() {
+        *asked = Some(PlaceAsk::Add);
+    }
 }
 
 /// Which NC programs write setup `name`, each a link that selects it, and,
@@ -245,36 +426,44 @@ fn written_by(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
     ui.add_space(theme::SPACE_3);
 }
 
-/// Which way the part sits: the model directions that become the machine's Z and X.
-fn orientation(ui: &mut egui::Ui, d: &mut Form<Setup>, o: &mut Orientation) {
+/// Which way place `k` stands its layout, `o`: which of the layout's faces
+/// is on top, and which of its directions then runs along the machine's X.
+fn orientation(ui: &mut egui::Ui, d: &mut Form<Setup>, k: usize, o: &mut Orientation) {
     let mut turned = None;
     let flipped = o.flipped();
-    widgets::card(
-        ui,
-        Some("Orientation"),
-        |ui| {
-            if widgets::button(ui, Variant::Ghost, Size::Sm, None, "As modelled").clicked() {
-                turned = Some(Orientation::default());
-            }
-            if widgets::button(ui, Variant::Ghost, Size::Sm, None, "Turn over")
-                .on_hover_text("machine the other side: turn the part over about X")
-                .clicked()
-            {
-                turned = Some(flipped);
-            }
-        },
-        |ui| {
-            form(ui, "orientation", |ui| {
-                d.row(ui, &topics::UP_Z, "place.0.orientation.z", |ui| {
-                    axis_combo(ui, "orient-z", &mut o.z, None);
-                });
-                let z = o.z;
-                d.row(ui, &topics::ALONG_X, "place.0.orientation.x", |ui| {
-                    axis_combo(ui, "orient-x", &mut o.x, Some(z));
-                });
-            });
-        },
-    );
+    ui.horizontal(|ui| {
+        if widgets::button(ui, Variant::Ghost, Size::Sm, None, "As drawn")
+            .on_hover_text("the layout's top face up, as it is drawn")
+            .clicked()
+        {
+            turned = Some(Orientation::default());
+        }
+        if widgets::button(ui, Variant::Ghost, Size::Sm, None, "Turn over")
+            .on_hover_text("machine the other side: turn the layout over about X")
+            .clicked()
+        {
+            turned = Some(flipped);
+        }
+    });
+    form(ui, ("orientation", k), |ui| {
+        d.row(
+            ui,
+            &topics::UP_Z,
+            &format!("place.{k}.orientation.z"),
+            |ui| {
+                axis_combo(ui, ("place-up", k), &mut o.z, None);
+            },
+        );
+        let z = o.z;
+        d.row(
+            ui,
+            &topics::ALONG_X,
+            &format!("place.{k}.orientation.x"),
+            |ui| {
+                axis_combo(ui, ("place-along", k), &mut o.x, Some(z));
+            },
+        );
+    });
     if let Some(t) = turned {
         *o = t;
     }
@@ -289,30 +478,24 @@ fn orientation(ui: &mut egui::Ui, d: &mut Form<Setup>, o: &mut Orientation) {
     }
 }
 
-/// The layout setup `s` holds, chosen among `layouts`: another chosen, it
-/// holds that one the same way up, and machines every part of it, as the
-/// parts it named were the other's.
-fn layout_choice(ui: &mut egui::Ui, s: &mut Setup, layouts: &[String]) {
-    let now = s.layout().unwrap_or_default().to_string();
-    let shown = if now.is_empty() { "none" } else { now.as_str() };
+/// The layout place `k` holds, `layout`, chosen among `layouts`: another
+/// chosen, the place holds that one the same way up where it was.
+fn layout_choice(ui: &mut egui::Ui, k: usize, layout: &mut String, layouts: &[String]) {
+    let shown = if layout.is_empty() {
+        "none".to_string()
+    } else {
+        layout.clone()
+    };
     let mut chosen = None;
-    choice::Select::new("setup-layout", shown).show(ui, |list| {
+    choice::Select::new(("place-layout", k), shown).show(ui, |list| {
         for l in layouts {
-            if list.option(*l == now, l.as_str()) {
+            if list.option(*l == *layout, l.as_str()) {
                 chosen = Some(l.clone());
             }
         }
     });
-    if let Some(l) = chosen.filter(|l| *l != now) {
-        let place = match s.places.first() {
-            Some(p) => LayoutPlace {
-                layout: l,
-                ..p.clone()
-            },
-            None => LayoutPlace::of(l),
-        };
-        s.places = vec![place];
-        s.models.clear();
+    if let Some(l) = chosen {
+        *layout = l;
     }
 }
 
@@ -337,7 +520,7 @@ fn starts_from(ui: &mut egui::Ui, value: &mut Option<String>, offered: &[String]
     *value = chosen;
 }
 
-fn axis_combo(ui: &mut egui::Ui, id: &str, value: &mut Axis, square_to: Option<Axis>) {
+fn axis_combo(ui: &mut egui::Ui, id: impl egui::AsId, value: &mut Axis, square_to: Option<Axis>) {
     let mut chosen = *value;
     choice::Select::new(id, value.label()).show(ui, |list| {
         for a in Axis::ALL {

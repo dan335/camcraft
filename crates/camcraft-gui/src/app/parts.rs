@@ -187,9 +187,15 @@ impl App {
         let Some(face) = face else {
             return false;
         };
+        // Chosen, the part's layout is shown alone, and the click is on it.
         doc.selection = crate::document::Selection::Part(layout.clone(), model.to_string());
-        doc.show_layout(&layout);
+        doc.refresh_alone();
         let id = doc.id;
+        let m = self.measure();
+        self.picking.refresh(self.docs.get(self.active), m);
+        let Some(doc) = self.docs.get_mut(self.active) else {
+            return false;
+        };
         self.picking.arm(
             id,
             Slot::FaceUp {

@@ -25,7 +25,7 @@ use crate::document::{Look, PanelTab, Selection, SetupState, Shown, ViewMode};
 use crate::stock::live::{Goal, LiveStock};
 use crate::ui::theme;
 use crate::view::scene::{Playhead, Scene, Steep};
-use crate::view::viewport::{Content, Marker, PointerEvent, StockRef, StockShow, View};
+use crate::view::viewport::{Content, Marker, NO_MODEL, PointerEvent, StockRef, StockShow, View};
 
 pub use checks_window::checks;
 pub use readout::info;
@@ -331,8 +331,15 @@ pub fn content<'a>(state: &'a SetupState, name: &str, selection: &Selection) -> 
     // Setting up, the material stands for the stock: its outline and work zero
     // go with the part. Playing back, they are as ticked.
     let outlined = back || !material;
+    // Nothing laid out: why, where the setup cannot be.
+    let empty = match &state.ready {
+        Some(r) if r.overlap => "Two of its places overlap: move one under Position",
+        Some(r) if r.prepared.is_err() => "It cannot be laid out: its panel says why",
+        _ => NO_MODEL,
+    };
     Content {
         part,
+        empty,
         fixtures,
         fixture_lit: None,
         part_bounds,
