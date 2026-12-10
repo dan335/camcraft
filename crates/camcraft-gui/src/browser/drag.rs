@@ -75,6 +75,8 @@ struct Said {
     pass: u64,
     taken: bool,
     refused: Option<String>,
+    /// The row that said, which the carried label stands clear of.
+    row: Option<egui::Rect>,
 }
 
 fn said_id() -> egui::Id {
@@ -142,6 +144,7 @@ pub(super) fn drop_on(
     };
     ctx.data_mut(|d| {
         let said = d.get_temp_mut_or_default::<Said>(said_id());
+        said.row = Some(line);
         match &edit {
             Edit::Refused(why) => said.refused = Some(why.clone()),
             _ => said.taken = true,
@@ -177,7 +180,21 @@ pub(super) fn end(ui: &egui::Ui) {
         .unwrap_or_default();
     let copy = copying(ctx) && carried.what.copies();
     let font = theme::font(ui.style(), egui::TextStyle::Body);
-    widgets::drag_label_marked(ctx, &carried.label, font, copy, said.refused.as_deref());
+    // Clear of the row under the pointer, so what it is on stays readable;
+    // where no row said anything, of a row's height about the pointer.
+    let clip = ui.clip_rect();
+    let row = said.row.unwrap_or_else(|| {
+        let half = ui.spacing().interact_size.y * 0.6;
+        ctx.pointer_interact_pos().map_or(egui::Rect::NOTHING, |p| {
+            egui::Rect::from_x_y_ranges(clip.x_range(), p.y - half..=p.y + half)
+        })
+    });
+    widgets::drag_label_marked(
+        ctx,
+        (&carried.label, font),
+        (copy, said.refused.as_deref()),
+        Some((row, clip)),
+    );
     ctx.set_cursor_icon(match (said.taken, copy) {
         (false, _) => egui::CursorIcon::NotAllowed,
         (true, true) => egui::CursorIcon::Copy,

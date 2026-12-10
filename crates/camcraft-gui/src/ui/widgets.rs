@@ -745,19 +745,23 @@ pub fn list_row_background(ui: &egui::Ui, rect: egui::Rect, selected: bool, hove
 /// a raised surface as an open menu is.
 pub fn drag_label(ctx: &egui::Context, text: &str, font: egui::FontId) {
     ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
-    drag_label_marked(ctx, text, font, false, None);
+    drag_label_marked(ctx, (text, font), (false, None), None);
 }
 
 /// [`drag_label`], marked: with a small + at its top right where a copy is
 /// dropped (`copy`), and under it, quiet and in the error colour, why the
 /// place under the pointer will not take it (`refused`). Sets no cursor:
 /// the caller says what letting go would do.
+///
+/// Given `clear`, the row under the pointer and the space it may stand in,
+/// it stands clear of that row, so the row stays readable: below it and to
+/// the right of the pointer, or above it where there is no room below, and
+/// moved left where there is none to the right ([`clear_of`]).
 pub fn drag_label_marked(
     ctx: &egui::Context,
-    text: &str,
-    font: egui::FontId,
-    copy: bool,
-    refused: Option<&str>,
+    (text, font): (&str, egui::FontId),
+    (copy, refused): (bool, Option<&str>),
+    clear: Option<(egui::Rect, egui::Rect)>,
 ) {
     let Some(at) = ctx.pointer_interact_pos() else {
         return;
@@ -766,22 +770,42 @@ pub fn drag_label_marked(
         egui::Order::Tooltip,
         egui::Id::new("drag label"),
     ));
+    let pad = egui::vec2(12.0, 6.0);
     let galley = painter.layout_no_wrap(
         text.to_string(),
         font.clone(),
         theme::egui_color(theme::text_1()),
     );
-    let rect = egui::Rect::from_min_size(
-        at + egui::vec2(12.0, 4.0),
-        galley.size() + egui::vec2(12.0, 6.0),
+    let wrap = clear.map_or(320.0, |(_, space)| (space.width() - 24.0).max(160.0));
+    let why = refused.map(|why| {
+        painter.layout(
+            why.to_string(),
+            egui::FontId::new(font.size * 0.85, font.family.clone()),
+            theme::egui_color(theme::err()),
+            wrap,
+        )
+    });
+    let label = galley.size() + pad;
+    let under = why.as_ref().map(|g| g.size() + pad);
+    let whole = egui::vec2(
+        under.map_or(label.x, |u| u.x.max(label.x)),
+        label.y + under.map_or(0.0, |u| u.y + 3.0),
     );
-    painter.rect(
-        rect,
-        theme::RADIUS_SM,
-        theme::egui_color(theme::surface_raised()),
-        egui::Stroke::new(1.0, theme::egui_color(theme::border_strong())),
-        egui::StrokeKind::Inside,
-    );
+    let top_left = match clear {
+        None => at + egui::vec2(12.0, 4.0),
+        Some(clear) => clear_of(at, whole, clear),
+    };
+    let rect = egui::Rect::from_min_size(top_left, label);
+    let raised = |r: egui::Rect| {
+        painter.rect(
+            r,
+            theme::RADIUS_SM,
+            theme::egui_color(theme::surface_raised()),
+            egui::Stroke::new(1.0, theme::egui_color(theme::border_strong())),
+            egui::StrokeKind::Inside,
+        );
+    };
+    raised(rect);
     painter.galley(
         rect.min + egui::vec2(6.0, 3.0),
         galley,
@@ -796,31 +820,34 @@ pub fn drag_label_marked(
         painter.hline(centre.x - w..=centre.x + w, centre.y, stroke);
         painter.vline(centre.x, centre.y - w..=centre.y + w, stroke);
     }
-    if let Some(why) = refused {
-        let size = font.size * 0.85;
-        let galley = painter.layout(
-            why.to_string(),
-            egui::FontId::new(size, font.family),
-            theme::egui_color(theme::err()),
-            320.0,
-        );
-        let under = egui::Rect::from_min_size(
-            rect.left_bottom() + egui::vec2(0.0, 3.0),
-            galley.size() + egui::vec2(12.0, 6.0),
-        );
-        painter.rect(
-            under,
-            theme::RADIUS_SM,
-            theme::egui_color(theme::surface_raised()),
-            egui::Stroke::new(1.0, theme::egui_color(theme::border_strong())),
-            egui::StrokeKind::Inside,
-        );
+    if let (Some(galley), Some(size)) = (why, under) {
+        let below = egui::Rect::from_min_size(rect.left_bottom() + egui::vec2(0.0, 3.0), size);
+        raised(below);
         painter.galley(
-            under.min + egui::vec2(6.0, 3.0),
+            below.min + egui::vec2(6.0, 3.0),
             galley,
             theme::egui_color(theme::err()),
         );
     }
+}
+
+/// Where a carried label of size `whole` stands, its top left, with the
+/// pointer at `at`, clear of `row` and inside `space` where it can be:
+/// below the row and right of the pointer, above the row where there is no
+/// room below, moved left, as little as it must, where there is no room to
+/// the right.
+fn clear_of(
+    at: egui::Pos2,
+    whole: egui::Vec2,
+    (row, space): (egui::Rect, egui::Rect),
+) -> egui::Pos2 {
+    let x = (at.x + 12.0).min(space.right() - whole.x).max(space.left());
+    let y = if row.bottom() + 4.0 + whole.y <= space.bottom() {
+        row.bottom() + 4.0
+    } else {
+        row.top() - 4.0 - whole.y
+    };
+    egui::pos2(x, y)
 }
 
 /// One tab in [`tabs`].
@@ -1127,4 +1154,39 @@ fn galley(ui: &egui::Ui, text: egui::RichText) -> std::sync::Arc<egui::Galley> {
         f32::INFINITY,
         egui::TextStyle::Body,
     )
+}
+
+#[cfg(test)]
+mod tests_label {
+    use eframe::egui;
+
+    use super::clear_of;
+
+    /// A carried label stands clear of the row under the pointer: below it
+    /// and right of the pointer, above it at the foot of the space, moved
+    /// left just enough at its right edge; never over the row.
+    #[test]
+    fn a_carried_label_stands_clear_of_the_row() {
+        let space = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(320.0, 600.0));
+        let row = |y: f32| egui::Rect::from_x_y_ranges(0.0..=320.0, y..=y + 24.0);
+        let whole = egui::vec2(80.0, 40.0);
+        let over = |at: egui::Pos2, r: egui::Rect| {
+            let label = egui::Rect::from_min_size(clear_of(at, whole, (r, space)), whole);
+            assert!(!label.intersects(r), "{label:?} over {r:?}");
+            label
+        };
+        let label = over(egui::pos2(60.0, 112.0), row(100.0));
+        assert_eq!(
+            label.min,
+            egui::pos2(72.0, 128.0),
+            "below, right of the pointer"
+        );
+        let label = over(egui::pos2(60.0, 580.0), row(570.0));
+        assert!(label.max.y <= 570.0, "above, at the foot");
+        let label = over(egui::pos2(300.0, 112.0), row(100.0));
+        assert!(
+            (label.max.x - space.right()).abs() < 1e-3,
+            "moved left just enough"
+        );
+    }
 }

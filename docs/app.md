@@ -221,7 +221,9 @@ Rows are dragged to where they go
 | a layout, or one of the job's models | between its own kind | puts it there |
 
 With Ctrl held, a stock, a layout's model or an operation is copied rather
-than moved, and the label that follows the pointer has a small + on it. A
+than moved, and the label that follows the pointer has a small + on it.
+The label stands below the row the pointer is over, so that row stays
+readable. A
 name the target has already is given the next one free, as *Duplicate*
 does: a stock moved takes *Stock 2* where there is a *Stock 1*, a copy
 *Stock 1 copy*. A drag starts only once the pointer has plainly moved, so a

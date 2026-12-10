@@ -93,7 +93,9 @@ are put in order by dragging, or *Move up* and *Move down*:
 *How it looks.* A drag starts once the pointer has moved a few points, so a
 click selects and a double-click renames as before; nothing is selected
 until the drop, which selects what was dropped. The row's name follows the
-pointer, marked with a + while Ctrl is held. A line between rows shows a
+pointer, marked with a + while Ctrl is held, standing below the row the
+pointer is over (above it at the foot of the tree), so what it is over
+stays readable, the reason for a refusal with it. A line between rows shows a
 place between them, a row or group lit outlined in the accent one it would
 go into. A folded group or layout opens when the pointer rests on it, and
 the tree scrolls near its top and foot. Where nothing would take it, nothing
