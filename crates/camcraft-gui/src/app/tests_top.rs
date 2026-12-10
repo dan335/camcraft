@@ -88,10 +88,11 @@ fn in_a_narrow_window() {
     each_opens_and_closes(&mut h);
 }
 
-/// The menu bar is File, Edit and Add: what View held is on the line of
-/// tabs, the tree's rows and the panels, the theme in Settings.
+/// The menu bar is File and Edit: what View held is on the line of tabs, the
+/// tree's rows and the panels, the theme in Settings; what Add held is on the
+/// tree's +'s.
 #[test]
-fn the_menu_bar_is_file_edit_add() {
+fn the_menu_bar_is_file_and_edit() {
     use egui_kittest::kittest::NodeT as _;
     let h = app("bar", 1400.0, 1);
     let bar: Vec<String> = h
@@ -99,7 +100,7 @@ fn the_menu_bar_is_file_edit_add() {
         .filter(|n| n.rect().top() < 28.0)
         .filter_map(|n| n.accesskit_node().label())
         .collect();
-    assert_eq!(bar, ["File", "Edit", "Add"]);
+    assert_eq!(bar, ["File", "Edit"]);
 }
 
 /// Right-click the button saying `row` and click `item` in its menu.

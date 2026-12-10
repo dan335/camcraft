@@ -6,7 +6,9 @@
 //!
 //! Clicking selects, and the properties panel edits what is selected; the
 //! Job row, or a click on the tree's empty space, selects the job itself.
-//! Right-click adds, copies, moves and removes. Each
+//! The + at the right end of a row that can have something added adds it, or
+//! opens a menu of what it can; the + key does the same for the row chosen.
+//! Right-click adds too, and copies, moves and removes. Each
 //! setup shows where it stands: not run, running, verified, with warnings,
 //! refused, or out of date since it ran, for whichever of its machines asks
 //! most to be looked at. Each NC program shows whether it has been output
@@ -252,6 +254,81 @@ fn row(
     r
 }
 
+/// What a row's + adds.
+enum Adds<'a> {
+    /// One thing, named: the + adds it at once, and says so on hovering it.
+    One(&'a str, Box<dyn FnOnce() + 'a>),
+    /// Several, in the menu the + opens: what they are, on hovering it, and
+    /// the menu's items, the same as the row's right-click menu offers.
+    Menu(&'a str, Box<dyn FnOnce(&mut egui::Ui) + 'a>),
+}
+
+/// A row with a + at the right end of the tree, quiet, where it lines up
+/// with every other row's. `body` lays out the rest of the row in the room
+/// left, the name shortened where the tree is narrow, and returns the row's
+/// own response; `chosen` is whether the row is selected. The + adds what
+/// `adds` says when it is clicked, pressed with Space or Enter, or on the +
+/// key ([`plus_key`]); a menu it opens is gone through with the arrows and
+/// Enter.
+fn with_plus(
+    ui: &mut egui::Ui,
+    chosen: bool,
+    body: impl FnOnce(&mut egui::Ui) -> egui::Response,
+    adds: Adds<'_>,
+) -> egui::Response {
+    let about = match &adds {
+        Adds::One(about, _) | Adds::Menu(about, _) => *about,
+    };
+    // To the tree's right edge as far as it is seen, whatever else is wide.
+    let right = ui.max_rect().right().min(ui.clip_rect().right());
+    let size = egui::vec2(
+        (right - ui.cursor().left()).max(0.0),
+        ui.spacing().interact_size.y,
+    );
+    let (row, plus) = ui
+        .allocate_ui_with_layout(
+            size,
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+                let plus = widgets::icon_button(ui, widgets::Icon::Plus, about);
+                let row = ui
+                    .with_layout(egui::Layout::left_to_right(egui::Align::Center), body)
+                    .inner;
+                (row, plus)
+            },
+        )
+        .inner;
+    let key = plus_key(ui, chosen, &row, &plus);
+    match adds {
+        Adds::One(_, add) => {
+            if plus.clicked() || key {
+                add();
+            }
+        }
+        Adds::Menu(_, items) => {
+            if key {
+                egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&plus));
+                plus.request_focus();
+            }
+            egui::Popup::menu(&plus).show(items);
+        }
+    }
+    row
+}
+
+/// Whether the + key, or the = key it shares on many keyboards, is pressed
+/// for a row whose response is `row` and whose + is `plus`: while either has
+/// the keyboard, or while nothing has it and the row is `chosen`.
+fn plus_key(ui: &egui::Ui, chosen: bool, row: &egui::Response, plus: &egui::Response) -> bool {
+    let ours =
+        row.has_focus() || plus.has_focus() || (chosen && ui.memory(|m| m.focused().is_none()));
+    ours && ui.input(|i| {
+        !i.modifiers.command
+            && !i.modifiers.alt
+            && (i.key_pressed(egui::Key::Plus) || i.key_pressed(egui::Key::Equals))
+    })
+}
+
 /// A group or item with children, open by default.
 fn branch(
     ui: &mut egui::Ui,
@@ -362,6 +439,9 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure) -> Tree {
     let actions = RefCell::new(Vec::new());
     let edits = RefCell::new(Vec::new());
     let d: &Document = doc;
+    // A row too long for a narrow tree is shortened, not let run past its
+    // edge, where it would push the +'s out of sight.
+    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
 
     job(ui, d, (&edits, &actions));
     // First of the groups: everything below can read them.
@@ -466,11 +546,19 @@ fn variables(ui: &mut egui::Ui, d: &Document, edits: &RefCell<Vec<Edit>>, m: Mea
         ui,
         ("variables", d.id),
         |ui| {
-            let r = row(ui, d, Selection::Variables, "Variables", edits);
-            r.on_hover_text("names any number field can read in a formula")
-                .context_menu(|ui| {
-                    item(ui, "Add variable", edits, || Edit::AddVariable);
-                });
+            let add = || edits.borrow_mut().push(Edit::AddVariable);
+            with_plus(
+                ui,
+                d.selection == Selection::Variables,
+                |ui| {
+                    row(ui, d, Selection::Variables, "Variables", edits)
+                        .on_hover_text("names any number field can read in a formula")
+                },
+                Adds::One("Add variable", Box::new(add)),
+            )
+            .context_menu(|ui| {
+                item(ui, "Add variable", edits, || Edit::AddVariable);
+            });
         },
         |ui| {
             for (name, value) in &values {
@@ -525,11 +613,17 @@ fn models(
         ui,
         ("models", d.id),
         |ui| {
-            let r = row(ui, d, Selection::Models, "Models", edits);
-            r.context_menu(|ui| {
+            let adds = |ui: &mut egui::Ui| {
                 item(ui, "Add models…", actions, || BrowserAction::AddModels);
                 item(ui, "Add box", edits, || Edit::AddBox);
-            });
+            };
+            with_plus(
+                ui,
+                d.selection == Selection::Models,
+                |ui| row(ui, d, Selection::Models, "Models", edits),
+                Adds::Menu("add models or a box", Box::new(adds)),
+            )
+            .context_menu(adds);
         },
         |ui| {
             for m in &d.job.models {
@@ -582,11 +676,19 @@ fn layouts(ui: &mut egui::Ui, d: &Document, edits: &RefCell<Vec<Edit>>) {
         ui,
         ("layouts", d.id),
         |ui| {
-            row(ui, d, Selection::Layouts, "Layouts", edits)
-                .on_hover_text("where the models stand, and the stocks they are cut from")
-                .context_menu(|ui| {
-                    item(ui, "New layout", edits, || Edit::AddLayout);
-                });
+            let add = || edits.borrow_mut().push(Edit::AddLayout);
+            with_plus(
+                ui,
+                d.selection == Selection::Layouts,
+                |ui| {
+                    row(ui, d, Selection::Layouts, "Layouts", edits)
+                        .on_hover_text("where the models stand, and the stocks they are cut from")
+                },
+                Adds::One("New layout", Box::new(add)),
+            )
+            .context_menu(|ui| {
+                item(ui, "New layout", edits, || Edit::AddLayout);
+            });
         },
         |ui| {
             for l in &d.job.layouts {
@@ -594,8 +696,17 @@ fn layouts(ui: &mut egui::Ui, d: &Document, edits: &RefCell<Vec<Edit>>) {
                     ui,
                     ("layout", d.id, &l.name),
                     |ui| {
-                        let r = row(ui, d, Selection::Layout(l.name.clone()), &l.name, edits);
-                        r.context_menu(|ui| layout_menu(ui, d, l, edits));
+                        let selection = Selection::Layout(l.name.clone());
+                        with_plus(
+                            ui,
+                            d.selection == selection,
+                            |ui| row(ui, d, selection.clone(), &l.name, edits),
+                            Adds::Menu(
+                                "add a stock or a part",
+                                Box::new(|ui| layout_adds(ui, d, l, edits)),
+                            ),
+                        )
+                        .context_menu(|ui| layout_menu(ui, d, l, edits));
                     },
                     |ui| {
                         for s in &l.stocks {
@@ -611,9 +722,35 @@ fn layouts(ui: &mut egui::Ui, d: &Document, edits: &RefCell<Vec<Edit>>) {
     );
 }
 
-/// Layout `l`'s menu: a stock or a part added to it, a copy of it, and
-/// removing it, which says why not where a setup holds no other.
+/// Layout `l`'s menu: a stock or a part added to it ([`layout_adds`]), a copy
+/// of it, and removing it, which says why not where a setup holds no other.
 fn layout_menu(
+    ui: &mut egui::Ui,
+    d: &Document,
+    l: &camcraft_core::job::Layout,
+    edits: &RefCell<Vec<Edit>>,
+) {
+    layout_adds(ui, d, l, edits);
+    ui.separator();
+    item(ui, "Duplicate", edits, || {
+        Edit::DuplicateLayout(l.name.clone())
+    });
+    let kept = d.layout_kept(&l.name);
+    ui.add_enabled_ui(kept.is_none(), |ui| {
+        let r = ui.button("Remove");
+        if r.clicked() {
+            edits.borrow_mut().push(Edit::RemoveLayout(l.name.clone()));
+            ui.close();
+        }
+        if let Some(why) = &kept {
+            r.on_disabled_hover_text(why);
+        }
+    });
+}
+
+/// What can be added to layout `l`, in its menu and its +'s: a new stock, or
+/// a model of the job it does not hold yet as a part.
+fn layout_adds(
     ui: &mut egui::Ui,
     d: &Document,
     l: &camcraft_core::job::Layout,
@@ -637,21 +774,6 @@ fn layout_menu(
         })
         .response
         .on_disabled_hover_text("every model of the job is a part of it already");
-    });
-    ui.separator();
-    item(ui, "Duplicate", edits, || {
-        Edit::DuplicateLayout(l.name.clone())
-    });
-    let kept = d.layout_kept(&l.name);
-    ui.add_enabled_ui(kept.is_none(), |ui| {
-        let r = ui.button("Remove");
-        if r.clicked() {
-            edits.borrow_mut().push(Edit::RemoveLayout(l.name.clone()));
-            ui.close();
-        }
-        if let Some(why) = &kept {
-            r.on_disabled_hover_text(why);
-        }
     });
 }
 
@@ -745,8 +867,14 @@ fn setups(
         ui,
         ("setups", d.id),
         |ui| {
-            let r = row(ui, d, Selection::Setups, "Setups", edits);
-            r.context_menu(|ui| {
+            let add = || edits.borrow_mut().push(Edit::AddSetup);
+            with_plus(
+                ui,
+                d.selection == Selection::Setups,
+                |ui| row(ui, d, Selection::Setups, "Setups", edits),
+                Adds::One("New setup", Box::new(add)),
+            )
+            .context_menu(|ui| {
                 item(ui, "New setup", edits, || Edit::AddSetup);
                 ui.separator();
                 if ui
@@ -780,38 +908,27 @@ fn setup(
         ui,
         ("setup", d.id, &name),
         |ui| {
-            let status = d.worst_status(&name);
-            if status_dot(ui, status) {
-                actions
-                    .borrow_mut()
-                    .push(BrowserAction::ShowChecks(name.clone()));
-            }
-            let shown = d.active.as_deref() == Some(name.as_str());
-            let (mut text, fault) = marked(d, &ExpressionOf::Setup(name.clone()), &name);
-            if shown {
-                text = text.strong();
-            }
-            let mut r = row(ui, d, Selection::Setup(name.clone()), text, edits);
-            if let Some(why) = fault {
-                r = r.on_hover_text(why);
-            }
+            // The whole width of the tree, + and all, for an operation dropped
+            // on the setup.
+            let width = ui.max_rect().x_range();
+            let selection = Selection::Setup(name.clone());
+            let adds = |ui: &mut egui::Ui| {
+                operation_menus(ui, |strategy| {
+                    edits
+                        .borrow_mut()
+                        .push(Edit::AddOperation(name.clone(), strategy));
+                });
+            };
+            let r = with_plus(
+                ui,
+                d.selection == selection,
+                |ui| setup_row(ui, d, &name, edits, actions),
+                Adds::Menu("add an operation", Box::new(adds)),
+            );
             r.context_menu(|ui| setup_menu(ui, d, &name, (edits, actions)));
-            let line = egui::Rect::from_x_y_ranges(ui.max_rect().x_range(), r.rect.y_range());
+            let line = egui::Rect::from_x_y_ranges(width, r.rect.y_range());
             if let Some(edit) = setup_drop(ui, &name, s.operations.len(), line) {
                 edits.borrow_mut().push(edit);
-            }
-            if let Some(text) = stage_text(d, &name) {
-                beside(ui, text);
-            } else if let Some((t, hover)) = setup_time(d, &name, d.status(&name)) {
-                beside(ui, clock(t)).on_hover_text(hover);
-            }
-            // Which machine's run shows, where it is generated for more than one.
-            if let Some(i) = d.setup_index(&name)
-                && d.job.machines_of(i).len() > 1
-            {
-                let shown = d.shown_machine(i).unwrap_or("no machine").to_string();
-                beside(ui, format!("on {shown}"))
-                    .on_hover_text("the machine its run shown was generated for");
             }
         },
         |ui| {
@@ -826,11 +943,53 @@ fn setup(
             }
             if s.operations.is_empty() {
                 leaf(ui, |ui| {
-                    ui.label(hint_text("no operations: right-click the setup"));
+                    ui.label(hint_text("no operations: the setup's + adds one"));
                 });
             }
         },
     );
+}
+
+/// Setup `name`'s row, left of its +: its dot, which opens its checks where
+/// it warned or was refused, its name, strong while its run is the one shown,
+/// how far a run has got or how long it machines for, and which machine's run
+/// shows where it has more than one. Returns the name's response.
+fn setup_row(
+    ui: &mut egui::Ui,
+    d: &Document,
+    name: &str,
+    edits: &RefCell<Vec<Edit>>,
+    actions: &RefCell<Vec<BrowserAction>>,
+) -> egui::Response {
+    let status = d.worst_status(name);
+    if status_dot(ui, status) {
+        actions
+            .borrow_mut()
+            .push(BrowserAction::ShowChecks(name.to_string()));
+    }
+    let shown = d.active.as_deref() == Some(name);
+    let (mut text, fault) = marked(d, &ExpressionOf::Setup(name.to_string()), name);
+    if shown {
+        text = text.strong();
+    }
+    let mut r = row(ui, d, Selection::Setup(name.to_string()), text, edits);
+    if let Some(why) = fault {
+        r = r.on_hover_text(why);
+    }
+    if let Some(text) = stage_text(d, name) {
+        beside(ui, text);
+    } else if let Some((t, hover)) = setup_time(d, name, d.status(name)) {
+        beside(ui, clock(t)).on_hover_text(hover);
+    }
+    // Which machine's run shows, where it is generated for more than one.
+    if let Some(i) = d.setup_index(name)
+        && d.job.machines_of(i).len() > 1
+    {
+        let shown = d.shown_machine(i).unwrap_or("no machine").to_string();
+        beside(ui, format!("on {shown}"))
+            .on_hover_text("the machine its run shown was generated for");
+    }
+    r
 }
 
 /// The Outputs group: each NC program, where it stands, and the setups it
@@ -845,8 +1004,14 @@ fn outputs(
         ui,
         ("outputs", d.id),
         |ui| {
-            let r = row(ui, d, Selection::Outputs, "Outputs", edits);
-            r.context_menu(|ui| {
+            let add = || edits.borrow_mut().push(Edit::AddOutput);
+            with_plus(
+                ui,
+                d.selection == Selection::Outputs,
+                |ui| row(ui, d, Selection::Outputs, "Outputs", edits),
+                Adds::One("Add NC program", Box::new(add)),
+            )
+            .context_menu(|ui| {
                 item(ui, "Add NC program", edits, || Edit::AddOutput);
                 if !d.job.outputs.is_empty() {
                     item(ui, "Post all", actions, || BrowserAction::PostAll);
@@ -1226,8 +1391,8 @@ pub fn menu_items(
 }
 
 /// A submenu for each group of operations, then the Untested one, `add`
-/// called with what the one picked starts from. The Add menu and a setup's
-/// menu both show them.
+/// called with what the one picked starts from. A setup's + and its
+/// right-click menu both show them.
 pub fn operation_menus(ui: &mut egui::Ui, mut add: impl FnMut(StrategySpec)) {
     let mut button = |ui: &mut egui::Ui, (label, strategy): NewOperation| {
         if ui.button(label).clicked() {
@@ -1401,6 +1566,10 @@ fn apply(ctx: &egui::Context, doc: &mut Document, edit: Edit) {
         }
     }
 }
+
+#[cfg(all(test, feature = "ui-snapshots"))]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod tests_plus;
 
 #[cfg(all(test, feature = "ui-snapshots"))]
 #[allow(

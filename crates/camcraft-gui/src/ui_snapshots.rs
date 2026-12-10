@@ -216,6 +216,48 @@ fn top_line() {
     shoot(&mut h, "top_line_narrow_settings");
 }
 
+/// The tree's +'s: a new job with Models chosen, the view saying where a
+/// model is added; the router jig's whole tree, and the Models row's +
+/// opened; then a setup with a long name, the left column made narrow, the
+/// rows giving way to the +'s.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn tree_plus() {
+    let mut h = harness_of(egui::vec2(1400.0, 800.0), 1.0);
+    h.run_steps(2);
+    h.state_mut().new_job();
+    h.run_steps(4);
+    h.get_by_label("Models").click();
+    h.run_steps(4);
+    shoot(&mut h, "tree_plus_empty_job");
+
+    let ctx = h.ctx.clone();
+    h.state_mut()
+        .open_job(&ctx, repo("examples/rail-jig.camcraft"));
+    settle(&mut h);
+    shoot(&mut h, "tree_plus_full");
+    h.get_by_label("add models or a box").click();
+    h.run_steps(3);
+    shoot(&mut h, "tree_plus_models_menu");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.add_setup();
+        let last = doc.job.setups.len() - 1;
+        doc.job.setups[last].name = "underside, second clamping".into();
+    }
+    h.run_steps(3);
+    // The left column made 200 points wide, as dragging its edge leaves it.
+    let side = egui::Id::new("side");
+    let mut state = egui::containers::panel::PanelState::load(&ctx, side)
+        .expect("the left column keeps its size");
+    state.outer_rect.max.x = state.outer_rect.min.x + 200.0;
+    ctx.data_mut(|d| d.insert_persisted(side, state));
+    h.run_steps(4);
+    shoot(&mut h, "tree_plus_narrow");
+}
+
 /// The router jig from STEP with the example job, run: the view a person gets
 /// after pressing Run.
 #[test]
@@ -1283,9 +1325,9 @@ fn setup_panel() {
     // The list of models to add from.
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 0_usize));
     h.run_steps(2);
-    // The models card's button, not the Add menu in the menu bar above.
+    // The models card's button, above the fixtures card's.
     h.get_all_by_label("Add")
-        .find(|n| n.rect().top() > 40.0)
+        .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
         .unwrap()
         .click();
     h.run_steps(3);
@@ -1671,10 +1713,10 @@ fn stock_material() {
     shoot(&mut h, "stock_material_steel_graded");
 }
 
-/// The Add menu's operations: the 3D group, with only those reviewed; the
-/// Untested group, with the rest under the names of their groups; and the
-/// example's parallel finish, untested, its panel and its row in the tree
-/// saying so.
+/// The operations a setup's + offers: the 3D group, with only those
+/// reviewed; the Untested group, with the rest under the names of their
+/// groups; and the example's parallel finish, untested, its panel and its row
+/// in the tree saying so.
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn add_operation_menus() {
@@ -1687,11 +1729,7 @@ fn add_operation_menus() {
         .open_job(&ctx, repo("examples/rail-jig.camcraft"));
     settle(&mut h);
     let open = |h: &mut Harness<'_, App>, group: &str, name: &str| {
-        // The Add menu in the menu bar, not a card's Add button below it.
-        h.get_all_by_label("Add")
-            .find(|n| n.rect().top() < 40.0)
-            .unwrap()
-            .click();
+        h.get_by_label("add an operation").click();
         h.run_steps(2);
         // The group's submenu button, its arrow after its name.
         h.get_by_label_contains(group).click();

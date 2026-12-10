@@ -64,3 +64,9 @@ in the same order.
   is added for it: it goes through the same checks as any other's; what it
   lacks is the owner's review of whether its path makes sense.
 - Nothing about untested operations is written into a job file or a program.
+
+## Amended 2026-12-10
+
+The Add menu is gone from the menu bar: operations are added from a setup's
++ in the tree and from its right-click menu, which offer the same groups and
+the same *Untested* group as above.

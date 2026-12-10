@@ -1,0 +1,203 @@
+//! The + at the right end of each row that can have something added: one
+//! thing added at once, several in a menu with the words of the row's
+//! right-click menu, the + key for the row chosen or holding the keyboard,
+//! and the +'s in one column that a narrow tree keeps in sight.
+
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
+
+use super::*;
+
+/// The tree of the rail jig, what it asked the app to do kept beside it.
+fn tree(width: f32) -> Harness<'static, (Document, Vec<BrowserAction>)> {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/rail-jig.camcraft");
+    let job = camcraft_session::read_job(&path).unwrap();
+    let doc = Document::opened(1, Some(path), job);
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(width, 700.0))
+        .build_ui_state(
+            |ui, (doc, actions): &mut (Document, Vec<BrowserAction>)| {
+                actions.extend(show(ui, doc, Measure::Metric).actions);
+            },
+            (doc, Vec::new()),
+        );
+    h.run_steps(2);
+    h
+}
+
+/// Click the button labelled `label`, and let the tree take it.
+fn press(h: &mut Harness<'_, (Document, Vec<BrowserAction>)>, label: &str) {
+    h.get_by_label(label).click();
+    h.run_steps(2);
+}
+
+/// Where only one thing can be added, the + adds it at once, and is named
+/// for it.
+#[test]
+fn one_thing_is_added_at_once() {
+    let mut h = tree(360.0);
+    let before = |h: &Harness<'_, (Document, Vec<BrowserAction>)>| {
+        let j = &h.state().0.job;
+        [
+            j.variables.len(),
+            j.layouts.len(),
+            j.setups.len(),
+            j.outputs.len(),
+        ]
+    };
+    let was = before(&h);
+    for (k, label) in ["Add variable", "New layout", "New setup", "Add NC program"]
+        .into_iter()
+        .enumerate()
+    {
+        press(&mut h, label);
+        let mut want = was;
+        for n in want.iter_mut().take(k + 1) {
+            *n += 1;
+        }
+        assert_eq!(before(&h), want, "after {label}");
+    }
+}
+
+/// The Models row's + opens its menu: models from files, or a box.
+#[test]
+fn models_offer_files_or_a_box() {
+    let mut h = tree(360.0);
+    assert!(h.query_by_label("Add box").is_none(), "no menu yet");
+    press(&mut h, "add models or a box");
+    let models = h.state().0.job.models.len();
+    press(&mut h, "Add box");
+    assert_eq!(h.state().0.job.models.len(), models + 1);
+    press(&mut h, "add models or a box");
+    press(&mut h, "Add models…");
+    assert_eq!(h.state().1, [BrowserAction::AddModels]);
+}
+
+/// A layout's + opens its menu: a new stock, or a part, which is greyed while
+/// every model is a part of it already.
+#[test]
+fn a_layout_offers_a_stock_or_a_part() {
+    let mut h = tree(360.0);
+    press(&mut h, "add a stock or a part");
+    assert!(
+        h.get_by_label_contains("Add part")
+            .accesskit_node()
+            .is_disabled(),
+        "the jig's one model is a part of its layout already"
+    );
+    press(&mut h, "New stock");
+    assert_eq!(h.state().0.job.layouts[0].stocks.len(), 2);
+}
+
+/// A setup's + opens the groups of operations, as its right-click menu does.
+#[test]
+fn a_setup_offers_its_operations() {
+    let mut h = tree(360.0);
+    let count = h.state().0.job.setups[0].operations.len();
+    press(&mut h, "add an operation");
+    h.get_by_label_contains("3D").click();
+    h.run_steps(2);
+    press(&mut h, "Contour");
+    let ops = &h.state().0.job.setups[0].operations;
+    assert_eq!(ops.len(), count + 1);
+    assert_eq!(ops[count].strategy.name(), "contour");
+}
+
+/// The + key adds to the row holding the keyboard, or to the row chosen
+/// while nothing holds it; = does the same. A menu it opens is gone through
+/// with the arrows and Enter.
+#[test]
+fn the_plus_key() {
+    let mut h = tree(360.0);
+    let variables = h.state().0.job.variables.len();
+    h.get_by_label("Variables").focus();
+    h.run_steps(2);
+    h.key_press(egui::Key::Plus);
+    h.run_steps(2);
+    assert_eq!(h.state().0.job.variables.len(), variables + 1, "focused");
+
+    h.state_mut().0.selection = Selection::Setups;
+    h.ctx.memory_mut(|m| {
+        if let Some(id) = m.focused() {
+            m.surrender_focus(id);
+        }
+    });
+    h.run_steps(2);
+    let setups = h.state().0.job.setups.len();
+    h.key_press(egui::Key::Equals);
+    h.run_steps(2);
+    assert_eq!(h.state().0.job.setups.len(), setups + 1, "chosen");
+
+    h.state_mut().0.selection = Selection::Layout("block".into());
+    h.ctx.memory_mut(|m| {
+        if let Some(id) = m.focused() {
+            m.surrender_focus(id);
+        }
+    });
+    h.run_steps(2);
+    h.key_press(egui::Key::Plus);
+    h.run_steps(2);
+    assert!(h.query_by_label("New stock").is_some(), "its menu is open");
+    h.key_press(egui::Key::ArrowDown);
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    assert_eq!(h.state().0.job.layouts[0].stocks.len(), 2, "New stock");
+}
+
+/// Every + is at the right end of the tree, in one column, past the end of
+/// its row's name; in a narrow tree, a long name gives way to it.
+#[test]
+fn the_plusses_line_up_and_stay_in_sight() {
+    for (width, long) in [(360.0, false), (180.0, true)] {
+        let mut h = tree(width);
+        let name = "a setup with a name far longer than the tree is wide";
+        if long {
+            h.state_mut().0.add_setup();
+            let doc = &mut h.state_mut().0;
+            let last = doc.job.setups.len() - 1;
+            doc.job.setups[last].name = name.into();
+            h.run_steps(2);
+        }
+        let plusses: Vec<egui::Rect> = [
+            "Add variable",
+            "add models or a box",
+            "New layout",
+            "add a stock or a part",
+            "New setup",
+            "Add NC program",
+        ]
+        .into_iter()
+        .map(|l| h.get_by_label(l).rect())
+        .chain(h.get_all_by_label("add an operation").map(|n| n.rect()))
+        .collect();
+        for p in &plusses {
+            assert!(
+                (p.right() - plusses[0].right()).abs() < 0.5 && p.right() <= width,
+                "{width}: {plusses:?}"
+            );
+        }
+        for (row, plus) in [("Variables", "Add variable"), ("Setups", "New setup")] {
+            let row = h.get_by_label(row).rect();
+            assert!(
+                row.right() <= h.get_by_label(plus).rect().left(),
+                "{width}: {row:?}"
+            );
+        }
+        if long {
+            let row = h
+                .query_all_by(|n| {
+                    n.role() == egui::accesskit::Role::Button
+                        && n.label().is_some_and(|l| l.starts_with("a setup with"))
+                })
+                .next()
+                .unwrap()
+                .rect();
+            assert!(
+                row.right() <= plusses[0].left(),
+                "the long name runs under the +: {row:?}"
+            );
+        }
+    }
+}

@@ -83,9 +83,10 @@ Cancel: rfd, which shows the dialog, answers both alike.
 
 The window is the job's tree on the left, the view in the middle with its
 Display panel, the properties panel on the right, and the dock across the
-foot of the window under all three. The menu bar is File, Edit and Add; the
-Add menu adds models, stocks (to the layout in hand), setups and operations.
-At the right end of the line of job tabs, **Tools**,
+foot of the window under all three. The menu bar is File and Edit; things
+are added from the tree, with the + at the end of each row that can have
+something added ([The tree](#the-tree)). At the right end of the line of
+job tabs, **Tools**,
 **Machines** and **Settings** open the tool library, the machine library
 and Settings in their own windows, each lit while its window is open and
 closing it when pressed again; they are there with no job open too, and in
@@ -100,8 +101,8 @@ with warnings*), or by clicking its dot in the tree where they warned or
 failed; the Checks window shows the setup showing. A setup is generated again, or
 stopped, from its right-click menu in the tree, and every setup from the
 Setups row's (*Generate all again*). Programs are written from the tree's Outputs group
-([Posting](#posting)). Operations are in three groups, in the Add menu and
-a setup's right-click menu alike: 2D (face, 2D adaptive clearing, pocket,
+([Posting](#posting)). Operations are in three groups, in a setup's + and
+its right-click menu alike: 2D (face, 2D adaptive clearing, pocket,
 profile, slot, trace, thread, bore, circular, engrave, 2D chamfer), 3D
 (adaptive clearing, pocket clearing, then parallel, scallop, 3D spiral,
 grain finish, contour, ramp, flat, pencil, project, morph, spiral, radial and morphed
@@ -129,7 +130,24 @@ unit is changed, and right-clicking it offers *Save* and *Show in folder*
 (its file, once saved). It is the tree's first row, so the arrow keys reach
 it from Variables, and Enter or Space chooses it. As anything chosen does,
 it shows its panel whether Simulate is on or not, and leaves the view as it
-was ([decision 0093](decisions/0093-what-is-shown.md)). Under it five groups: Variables, first, since everything below can read them;
+was ([decision 0093](decisions/0093-what-is-shown.md)).
+
+A row that can have something added has a quiet + at the right end of the
+tree, the +'s in one column: Variables, Models, Layouts and each layout,
+Setups and each setup, and Outputs. Where the row adds one thing, the + adds
+it at once and says which on hovering (*Add variable*, *New layout*, *New
+setup*, *Add NC program*); otherwise it opens a menu of what it adds, in the
+same words as the row's right-click menu: Models' *Add models…* and *Add
+box*, a layout's *New stock* and *Add part*, a setup's groups of operations.
+In a narrow tree a long name gives way to the +. From the keyboard, Space or
+Enter presses a + that has the keyboard, and the **+** key (or **=**, on the
+same key on many keyboards) presses the + of the row that has the keyboard,
+or of the row chosen while nothing has it; a menu it opens is gone through
+with the arrow keys, and Enter picks. Generating every setup again stays in
+the Setups row's right-click menu: no small picture says it without meaning
+something else in the app.
+
+Under the Job row five groups: Variables, first, since everything below can read them;
 Models, the shapes the job's files hold; Layouts, each layout with its
 stocks and then its parts, the models it places with where it places them
 ([decision 0091](decisions/0091-layouts.md)); Setups, each setup with its
@@ -305,7 +323,7 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   manager: picked out in its folder on Windows and macOS, its folder opened
   on Linux, where no one command picks a file out in every file manager. A
   file that is gone has the folder it was in opened. **Add box**, in the
-  Models group's right-click menu, and *Box* in the Add menu, add a box as a
+  Models row's + and its right-click menu, adds a box as a
   model with no file: its panel has *Size X*, *Size Y* and *Size Z* in place
   of a file, and the same transform. It is saved in the job (`box`), and is
   picked from and cut as a model from a file is: a board to flatten is a box
@@ -1068,7 +1086,7 @@ where it is, the person having chosen what moved (a model is not yet loaded
 when it is added), though zooming out and panning always reach it all. A setup that cannot be laid out draws nothing, and the view
 says why in a line: *Two of its places overlap: move one under Position*, or
 *It cannot be laid out: its panel says why*; with nothing laid out yet, *Add
-a model to the job to see it here*.
+a model with the + beside Models to see it here*.
 
 **Simulate**, the switch at the left of the dock under the view (or M),
 shows a setup cut ([Simulate and the dock](#simulate-and-the-dock)). It is

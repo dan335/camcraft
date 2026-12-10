@@ -5,8 +5,7 @@
 use eframe::egui;
 
 use super::{App, log_color};
-use crate::browser;
-use crate::document::{Document, Selection};
+use crate::document::Document;
 use crate::file_dialog::FileRequest;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, Size, Variant};
@@ -17,7 +16,6 @@ impl App {
         egui::MenuBar::new().ui(ui, |ui| {
             ui.menu_button("File", |ui| self.file_menu(ui));
             ui.menu_button("Edit", |ui| self.edit_menu(ui));
-            ui.menu_button("Add", |ui| self.add_menu(ui));
         });
     }
 
@@ -90,55 +88,6 @@ impl App {
             self.once_taken(&ctx, true, |app, ctx| app.redo(ctx));
             ui.close();
         }
-    }
-
-    /// Add to the showing job: models, a box, a stock, a setup, or an operation to the
-    /// selected setup (or the one showing), from its group: 2D, 3D or drilling.
-    fn add_menu(&mut self, ui: &mut egui::Ui) {
-        let Some(doc) = self.docs.get_mut(self.active) else {
-            ui.label(widgets::hint_text("Open or start a job first."));
-            return;
-        };
-        let id = doc.id;
-        if ui.button("Model…").clicked() {
-            self.dialog.open(FileRequest::AddModels(id, None));
-            ui.close();
-            return;
-        }
-        if ui.button("Box").clicked() {
-            doc.add_box();
-            ui.close();
-        }
-        // A stock of the layout in hand: a job with none has none to add to.
-        let layout = doc.layout_in_hand();
-        if ui
-            .add_enabled(layout.is_some(), egui::Button::new("Stock"))
-            .clicked()
-            && let Some(l) = layout
-        {
-            doc.add_stock(&l);
-            ui.close();
-        }
-        if ui.button("Setup").clicked() {
-            doc.add_setup();
-            ui.close();
-        }
-        let target = match &doc.selection {
-            Selection::Setup(s) | Selection::Operation(s, _) => Some(s.clone()),
-            _ => doc.active.clone(),
-        };
-        ui.separator();
-        let menu = ui.add_enabled_ui(target.is_some(), |ui| {
-            browser::operation_menus(ui, |strategy| {
-                if let Some(setup) = &target {
-                    doc.add_operation(setup, strategy);
-                }
-            });
-        });
-        match &target {
-            Some(setup) => menu.response.on_hover_text(format!("to setup '{setup}'")),
-            None => menu.response.on_disabled_hover_text("the job has no setup"),
-        };
     }
 
     /// The line under the menu bar: the jobs' tabs, and at its right end the

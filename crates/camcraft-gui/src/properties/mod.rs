@@ -154,7 +154,7 @@ pub fn show(
             ui,
             "Models",
             "The design files this job machines. Each setup chooses which it includes. \
-             Right-click Models in the tree to add more.",
+             The + beside Models in the tree adds more.",
             doc.job
                 .models
                 .is_empty()
@@ -203,7 +203,7 @@ pub fn show(
                 ui,
                 "Setups",
                 "Each setup holds the part one way on the machine, and runs from its own \
-                 stock. Right-click a setup to generate it or add operations.",
+                 stock. A setup's + adds operations; right-click it to generate it.",
                 doc.job
                     .setups
                     .is_empty()
@@ -233,7 +233,7 @@ pub fn show(
                 ui,
                 "Outputs",
                 "The job's NC programs: one for each machine, each with its post, its folder and \
-                 the setups it writes. Right-click Outputs in the tree to add one.",
+                 the setups it writes. The + beside Outputs in the tree adds one.",
                 doc.job.outputs.is_empty().then_some((
                     Icon::Plus,
                     "No NC programs yet",

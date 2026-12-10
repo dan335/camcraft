@@ -258,7 +258,7 @@ pub struct PointerEvent {
 }
 
 /// What the view says with nothing laid out to show.
-pub const NO_MODEL: &str = "Add a model to the job to see it here";
+pub const NO_MODEL: &str = "Add a model with the + beside Models to see it here";
 
 /// What the viewport is asked to draw, with numbers that change whenever the
 /// underlying data does, so each piece is uploaded once.
