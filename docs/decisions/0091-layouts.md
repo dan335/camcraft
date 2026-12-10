@@ -647,8 +647,56 @@ apart, so nothing but unit tests held the finishes' keeping to each group.
   and the cone have nothing over the limit. The L-shaped band in the
   second setup's plan picture is that L.
 
+## As built, stage 4: the app
+
+- **A setup's places** are cards on its Position tab, one a place: its
+  layout, which face is up and which quarter turn (the control the setup
+  had), its position on the bed, Duplicate and Remove, the last never
+  removed. Add place and Duplicate stand the copy 10 mm clear of the
+  rightmost block along X, rounded up to a whole millimetre, and put it
+  last. Places whose blocks overlap flag the tab, with the core's message
+  under the cards and a line in the view saying why nothing is drawn; a
+  start refused for other layouts or counts is said under *Starts from*; a
+  work zero or a Morph picked on a model standing at two places is said at
+  the work zero and on the operation. What a setup machines it machines at
+  every place, and the Parts tab says so.
+- **A place's position is a number, not a formula.** The core's table of a
+  setup's formulas covers its work zero only, and the app was built
+  without changing the core. Adding a place's position to that table is
+  left for later (*Not done*).
+- **Layouts** are made (a layout with one stock), duplicated (its stocks
+  and parts with their transforms, under a free name) and removed from the
+  tree and the layout's panel. Removing one takes its places out of the
+  setups that hold it, and is refused, with the reason, where a setup
+  holds no other layout: a setup is never left with no place.
+- **A model in several layouts.** Add part, on a layout, makes a part of a
+  model already in the job without reading its file again; Take out of
+  layout, on a part, leaves the model in the job. A model's panel names the
+  layouts that hold it, and removing a model names the layouts that lose a
+  part.
+- **The view shows what is chosen**: a model alone at its file's own zero;
+  a layout, or one of its stocks or parts, alone in the layout's own
+  coordinates, without the Setup, Playback and Analyze bar; a setup with
+  every place. Picking builds its scene from what is shown.
+- **The view fits what it shows by the width and the height of the view
+  both.** It fitted by height only, which cut a layout shown alone, or a
+  row of places, off at the sides in a view taller than it is wide. A
+  setup keeps the camera it had when last left, and is not fitted again
+  for what changed while another thing was shown.
+- **Adding a model while a setup is in hand** puts it into the layout of
+  the setup's first place, the one the setup is drawn from first; with a
+  layout, a stock or a part chosen, into that layout. A model fixture's
+  transform, where it is first made one, comes from the first layout, in
+  the order of the places, that holds the model.
+- The picture of a sheet played back waited 300 s for the material and
+  failed on a busy machine, the material being swept on one thread at
+  about a third of the speed of the run; it waits eight times the run's
+  time, and 300 s at least. Not a fault of the app.
+
 ## Not done
 
+- **A place's position from a formula**: a setup's formulas cover its work
+  zero only.
 - **An NC program that repeats a setup at several work offsets**, for
   blocks that cannot be set down a known distance apart and are each
   touched off. The owner wants it, later; it is an NC program's setting and

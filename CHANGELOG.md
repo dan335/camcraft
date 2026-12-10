@@ -25,8 +25,7 @@ the same notes at more length.
   on a sheet's copies, and so are places whose blocks overlap. Where places
   are turned so the grain runs different ways, walls are read against the
   grain block by block and a grain finish is refused. `camcraft picture`
-  draws each block's box. The app runs and draws such a job; editing
-  places in it comes next.
+  draws each block's box.
 - **Facing no longer cuts the air between blocks that stand apart.** It
   faces each group of blocks that meet on its own, from that group's top,
   and goes to the nearest next: on four blocks 70 mm apart, the
@@ -68,6 +67,18 @@ the same notes at more length.
   block around it and a setup. Picking a setup's stock by clicking it in
   the view is gone: a setup's stocks are its layout's. A model fixture may
   be any of the job's models, and has its own position and rotation.
+- **In the app, a setup's Position tab lists its places**, each with its
+  layout, which face is up and which quarter turn, and its position on the
+  bed. Add place and a place's Duplicate stand a copy of a layout 10 mm
+  clear of the others, and a place can be removed, never the last. Places
+  whose blocks overlap are said under the places and in the view. A place's
+  position is a number; it takes no formula yet. Layouts can be made,
+  duplicated and removed from the tree or the layout's panel. A model
+  already in the job can be made a part of another layout with Add part,
+  and a part taken out of a layout without removing its model. Choosing a
+  model shows it alone, as its file has it; choosing a layout, or one of
+  its stocks or parts, shows that layout alone in its own coordinates; a
+  setup is shown with every place.
 - A few rules that held sheets and fixtures apart are gone, as layouts make
   them needless: a model may be laid on sheets of two layouts, and may be a
   part and a fixture both.
