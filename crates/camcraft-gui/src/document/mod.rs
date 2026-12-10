@@ -23,6 +23,7 @@ mod history;
 mod layouts;
 mod outputs;
 mod parts;
+pub mod progress;
 mod run;
 mod setup_state;
 mod simulate;
@@ -66,6 +67,14 @@ mod tests_layouts;
     clippy::float_cmp
 )]
 mod tests_outputs;
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::float_cmp
+)]
+mod tests_progress;
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
@@ -135,7 +144,8 @@ pub use layouts::{Given, put_on_sheet};
 
 use crate::undo::History;
 pub use outputs::OutputState;
-pub use run::{OpStatus, Status, nothing_to_generate, waiting_for};
+use run::waiting_for;
+pub use run::{OpStatus, Status, nothing_to_generate};
 pub use setup_state::{
     Halt, Look, OpWork, RanSetup, Ready, Running, SetupState, SetupView, Shown, Transport,
 };

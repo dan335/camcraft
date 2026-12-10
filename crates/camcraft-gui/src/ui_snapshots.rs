@@ -4726,7 +4726,8 @@ fn generating_as_it_goes() {
         h.step();
         let busy = h.state().busy().is_some();
         if busy && !shot {
-            for _ in 0..10 {
+            // Past the moment before the dock's bars appear.
+            for _ in 0..16 {
                 std::thread::sleep(Duration::from_millis(50));
                 h.step();
             }
@@ -4805,6 +4806,114 @@ fn tree_panel() {
             shoot(&mut h, &format!("tree_{which}_job_{window}_window"));
         }
     }
+}
+
+/// Generating shown in the dock ([decision 0093], as built: generating in
+/// the dock): a job whose second setup starts from what its first left,
+/// both generated at once: the bar for all, the first's split into its
+/// operations, the one in work named, the second waiting its turn, each
+/// with its Stop, and the tree's rows with their thin bars; at the size the
+/// app opens at and at the least it lets it be, dark and light, no text in
+/// the dock over another. Stop all stops both. Then the first generated
+/// again with Simulate on, the material of its last run kept: the bars over
+/// the transport; and Stop.
+///
+/// [decision 0093]: ../../../docs/decisions/0093-what-is-shown.md
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn generating_in_the_dock() {
+    use crate::document::Selection;
+
+    let dir = output_dir().join("generating-in-the-dock");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
+    job.models[0].path = repo("fixtures/step/sled_base.step").display().to_string();
+    let mut second = job.setups[0].clone();
+    second.name = "second".into();
+    second.starts_from = Some("top".into());
+    job.setups.push(second);
+    job.validate().unwrap();
+    let path = dir.join("two-setups.camcraft");
+    camcraft_session::write_job(&path, &job).unwrap();
+    let (_, colors) = crate::ui::themes::BUNDLED
+        .iter()
+        .find(|(n, _)| *n == "white")
+        .unwrap();
+    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
+    // Each frame a moment apart, as the window's are while it generates.
+    let wait = |h: &mut Harness<'_, App>, steps: usize| {
+        for _ in 0..steps {
+            std::thread::sleep(Duration::from_millis(50));
+            h.step();
+        }
+    };
+    let both = |h: &mut Harness<'_, App>, name: &str| {
+        shoot(h, name);
+        dock_text_apart(h, name);
+        crate::ui::theme::set_palette(&h.ctx.clone(), light);
+        h.run_steps(2);
+        shoot(h, &format!("{name}_light"));
+        crate::ui::theme::set_palette(&h.ctx.clone(), crate::ui::theme::Palette::CAMCRAFT);
+        h.run_steps(2);
+    };
+    let stop = |h: &mut Harness<'_, App>, label: &str| {
+        h.get_by(|n| {
+            n.role() == egui::accesskit::Role::Button && n.label().as_deref() == Some(label)
+        })
+        .click();
+        h.run_steps(3);
+        // The worker winds down what it had begun.
+        let deadline = Instant::now() + Duration::from_secs(120);
+        while h.state().busy().is_some() {
+            assert!(Instant::now() < deadline, "it never stopped");
+            wait(h, 1);
+        }
+        assert!(!h.state().generating_any_for_snapshot(), "{label} stops it");
+    };
+
+    for (size, window) in [
+        (egui::vec2(1280.0, 820.0), ""),
+        (egui::vec2(820.0, 520.0), "_least"),
+    ] {
+        let mut h = harness_of(size, 1.0);
+        let ctx = h.ctx.clone();
+        h.state_mut().open_job(&ctx, path.clone());
+        settle(&mut h);
+        h.state_mut()
+            .select_for_snapshot(Selection::Setup("top".into()));
+        h.state_mut().doc_for_snapshot().unwrap().active = Some("top".into());
+        h.run_steps(3);
+        h.state_mut().generate_all_for_snapshot(&ctx);
+        // Past the moment before the bars appear, and the first part way.
+        wait(&mut h, 24);
+        assert!(
+            h.state().generating_any_for_snapshot(),
+            "generated before it could be seen"
+        );
+        both(&mut h, &format!("generating_all{window}"));
+        stop(&mut h, "Stop all");
+    }
+
+    // Simulate on, the top generated, then changed and generated again:
+    // its last run's material kept, played back under the bars.
+    let mut h = harness_of(egui::vec2(1280.0, 820.0), 1.0);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    h.state_mut()
+        .select_for_snapshot(Selection::Setup("top".into()));
+    h.state_mut().doc_for_snapshot().unwrap().active = Some("top".into());
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    doc.simulate(true);
+    doc.job.setups[0].operations[1].passes.stepover *= 1.5;
+    h.run_steps(4);
+    h.state_mut().start_run(&ctx);
+    wait(&mut h, 16);
+    assert!(h.state().generating_any_for_snapshot());
+    both(&mut h, "generating_simulating");
+    stop(&mut h, "Stop");
 }
 
 /// The viewport alone, drawing a stock built by hand: what nothing runs yet,

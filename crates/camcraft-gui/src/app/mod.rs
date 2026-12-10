@@ -14,7 +14,6 @@
 //! the app stops to ask in [`prompts`], and posting in [`post`].
 
 mod finishing;
-mod generating;
 mod menu;
 mod parts;
 mod post;
@@ -475,6 +474,19 @@ impl App {
         }
     }
 
+    /// Stop generating every setup of the showing job that generates, or
+    /// waits its turn to, as the dock shows them ([`Document::bars`]).
+    fn stop_all(&mut self) {
+        let auto = self.settings.generate;
+        if let Some(doc) = self.docs.get_mut(self.active) {
+            let mut names: Vec<String> = doc.bars(auto).into_iter().map(|b| b.setup).collect();
+            names.dedup();
+            for name in names {
+                doc.stop_generating(&name);
+            }
+        }
+    }
+
     /// Generate, by themselves, the setups of every open job that want it
     /// ([`Document::wanting_runs`]), once editing each has settled; stop each
     /// run in flight from whatever has changed since it was sent; and take
@@ -879,24 +891,6 @@ impl App {
             log: self.log_open,
             checks: self.checks_open,
         };
-        // An operation's panel ends with where generating it stands, kept in
-        // sight below its fields however far they scroll.
-        let mut asked = None;
-        let auto = self.settings.generate;
-        if let Selection::Operation(setup, index) = &doc.selection {
-            egui::Panel::bottom("operation-generate")
-                .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(0, 8)))
-                .show(ui, |ui| {
-                    if let Some(what) = generating::footer(ui, doc, (setup, *index), auto) {
-                        asked = Some((setup.clone(), what));
-                    }
-                });
-            // Generated with what is typed into a field above, which is
-            // drawn after the footer: taken as it is drawn.
-            if asked.is_some() && pending::under_way(&ctx) {
-                pending::finish(&ctx, false);
-            }
-        }
         let panel = egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| properties::show(ui, doc, m, picks, &libs, open))
@@ -904,11 +898,6 @@ impl App {
         self.operation_tab = panel.operation_tab;
         if self.picking.light_model(id, panel.lit) | self.picking.light_fixture(id, panel.fixture) {
             ctx.request_repaint();
-        }
-        match asked {
-            Some((setup, generating::Asked::Stop)) => self.stop_generating(&setup),
-            Some((setup, generating::Asked::Generate)) => self.generate(&ctx, &setup),
-            None => {}
         }
         for a in panel.actions {
             match a {
@@ -1350,8 +1339,9 @@ impl App {
     fn dock(&mut self, ui: &mut egui::Ui, m: Measure) {
         let ctx = ui.ctx().clone();
         let run_on = self.run_on_choice();
+        let auto = self.settings.generate;
         let asked = match self.docs.get_mut(self.active) {
-            Some(doc) => crate::dock::show(ui, doc, run_on.as_ref(), m),
+            Some(doc) => crate::dock::show(ui, doc, run_on.as_ref(), m, auto),
             None => Vec::new(),
         };
         // What is left above it is the rest of the window: its foot is the
@@ -1368,6 +1358,8 @@ impl App {
                 crate::dock::Asked::Generate(setup) => app.generate(ctx, &setup),
                 crate::dock::Asked::RunOn(machine) => app.choose_run_on(&machine),
                 crate::dock::Asked::GoneTo(setup, gone) => app.gone_to(ctx, id, setup, gone),
+                crate::dock::Asked::Stop(setup) => app.stop_generating(&setup),
+                crate::dock::Asked::StopAll => app.stop_all(),
             });
         }
     }

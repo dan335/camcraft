@@ -250,6 +250,8 @@ pub struct Running {
     pub keys: Arc<SetupKeys>,
     /// To stop it, and to see how far each operation has got.
     pub control: Control,
+    /// When it was sent.
+    pub began: Instant,
     /// What it has started on of its own, not an operation's: laying out,
     /// verifying or checking; and since when.
     pub stage: (Stage, Instant),

@@ -149,6 +149,20 @@ The menu bar is now File and Edit, and the tree does more of the work:
 - The log says "1 variable now carries its unit" where it said "carry
   their". No program changes.
 
+Generating is shown as bars in the dock, under its line, while it goes on:
+one for everything generating, its percent and for how long, then one for
+each setup generating or waiting its turn, split into its operations, the
+one in work named at the right with its own percent and whether it is
+working out its passes or cutting them; an operation kept from the last run
+is full from the start, and drawn quiet. With Simulate on they are above
+the transport. **Stop**, or **Stop all**, is at the line's right, and each
+setup's row has its own where there are several. The bars appear after half
+a second, so a run over at once does not flash, and stay a moment at full
+when it is done. In the tree, the row of the setup and of each operation
+being worked on has a thin bar and its percent. The card at the foot of an
+operation's panel is gone: why a run failed, and why a setup cannot be
+generated, are now on the dock's line. No program changes.
+
 ## 0.22.0 — 2026-12-10
 
 A job has layouts ([decision 0091](docs/decisions/0091-layouts.md)): a

@@ -553,3 +553,60 @@ The three things of the plan that are the tree's, left by stages 1 to 3:
   dot's colour, and in a picture the mark beside a warned operation's dot
   read as one orange shape with it. It follows the playhead; the selection
   does not.
+
+## As built: generating in the dock
+
+The plan's *Being generated: the progress bars*, in the dock, which the
+table above gives "its progress while it is generated". It is not a
+decision of its own: where it is shown was decided here; how is below.
+
+- **The strip** (`progress::strip`, fed by `Document::bars`) is the dock's
+  content while anything of the job generates, under the line: above the
+  transport with Simulate on, in place of the line's *Generating: 42%* with
+  it off. First a bar for all, its percent and how long it has gone on;
+  then a row for each run in flight or waiting its turn: the setup's name
+  and its percent, its bar split into its operations, and what it is doing,
+  the operation in work named with its own percent and whether it is
+  working out its passes or cutting them. A run for one of several
+  machines names the machine.
+- **Each operation an equal share**, as the percent always counted: one
+  made or kept from the run before full, one under way as far as it has
+  said, one not begun empty, one turned off no part of it. A kept one is
+  drawn quiet, so it does not read as work done now. While a run lays out
+  its models and stock nothing measures it: its bar is empty and says so,
+  rather than show a number it does not have. A run waiting its turn (for
+  the setup it starts from, or for its run on another machine) shows none
+  of its own, says for which, and why on hovering; it shows only beside one
+  that runs.
+- **Readable at any width**: an operation's name is in its segment where it
+  fits, and on hovering where not; the one in work is named in words at the
+  row's right whatever the width. The strip takes the window's width, never
+  more than half of the dock's most, and scrolls past four runs.
+- **Stop**: the line's right end has *Stop*, or *Stop all* where more than
+  one run shows, which stops those waiting too; each row has its own where
+  there is more than one. Each is a button the keyboard reaches; Stop is
+  also in the setup row's menu.
+- **Its moments**: the strip appears once generating has gone on half a
+  second, so a run over at once does not flash, and stays 0.8 s at full once
+  what it showed is generated, so its end is seen; a run stopped or failed
+  goes at once, and the line says so. A run stopped is still in flight
+  while its work winds down, which can take a moment: its bar goes the
+  moment Stop is pressed, not when the work ends, and the line says
+  *Stopping* until it has.
+- **The tree** shows the same: the setup's row and the row of each
+  operation under way have a thin bar with the percent beside it
+  (`browser::worked_on`, the one place a row shows generating), the setup's
+  saying *verifying* or *checking* after its operations; the operation's dot
+  is hollow green while it is worked on, and its time follows once made.
+  The dot that filled as it went is gone: the bar says it.
+- **The card at the foot of an operation's panel is gone.** What it said
+  that nothing else did moved to the dock's line: why a run failed (in the
+  line, and whole on hovering), why a setup cannot be generated, beside the
+  greyed Generate. *Try again* is Generate; *Stop* is in the strip and the
+  row's menu.
+
+**Pictures.** `generating_in_the_dock` takes generate all on a job whose
+second setup starts from its first, at the size the app opens at and at
+the least, and generating with Simulate on over the last run's material
+kept, dark and light, holding the dock's text apart; `generating_as_it_goes`
+takes the example generating by itself.

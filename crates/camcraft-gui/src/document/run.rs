@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use camcraft_core::arrange::{Arrangement, Stand};
-use camcraft_core::control::{Control, share};
+use camcraft_core::control::Control;
 use camcraft_core::job::{Job, JobError, Operation, Origin};
 use camcraft_core::run::{Made, Plan, Stage, machine_shapes, reaches_passes};
 use camcraft_core::setup::frame::{Frame, Orientation};
@@ -687,6 +687,7 @@ impl Document {
             index,
             keys,
             control,
+            began: Instant::now(),
             stage: (Stage::Preparing, Instant::now()),
             ops: vec![None; count],
             kept,
@@ -769,40 +770,12 @@ impl Document {
         });
     }
 
-    /// How far setup `name`'s run in flight has got with its operations
-    /// together, from 0 to 1: each operation it makes an equal share, one
-    /// made or kept all of its own, one under way as far as it has got.
-    /// `None` until it has started on one.
+    /// How far setup `name`'s run in flight, for the machine it is shown
+    /// for, has got with its operations together, from 0 to 1
+    /// ([`super::progress::Bar::share`]). `None` until it has started on one.
     pub fn generated_share(&self, name: &str) -> Option<f64> {
         let machine = self.shown_machine_of(name);
-        let running = self.setups.get(name)?.run_for(machine.as_deref()).running?;
-        let ops = running
-            .job
-            .setups
-            .get(running.index)
-            .map_or(&[][..], |s| &s.operations);
-        let kept = |i: usize| running.kept.get(i).copied().unwrap_or(false);
-        let started = running.made > 0
-            || running.ops.iter().any(Option::is_some)
-            || running.kept.iter().any(|k| *k);
-        let making: Vec<usize> = (0..ops.len())
-            .filter(|&i| ops.get(i).is_some_and(|o| o.enabled))
-            .collect();
-        if !started || making.is_empty() {
-            return None;
-        }
-        let each = share(1, making.len());
-        let done: f64 = making
-            .iter()
-            .map(|&i| {
-                if i < running.made || kept(i) {
-                    1.0
-                } else {
-                    running.control.done(i)
-                }
-            })
-            .sum();
-        Some((done * each).clamp(0.0, 1.0))
+        self.bar_of(name, machine.as_deref())?.share()
     }
 
     /// Take into each run in flight the passes its operations' work has shown
@@ -1068,28 +1041,12 @@ impl Document {
     pub fn wanting_runs(&self) -> Vec<(String, Option<String>)> {
         let mut out = Vec::new();
         for (index, setup) in self.job.setups.iter().enumerate() {
-            if !setup.operations.iter().any(|o| o.enabled) {
-                continue;
-            }
             let shares = self.shares_runs(index);
             let mut one = false;
             for machine in self.machines_in_turn(index) {
-                let run = self.setups.get(&setup.name).map(|s| s.run_for(machine));
-                let busy = run.is_some_and(|r| r.running.is_some());
-                let held = run
-                    .and_then(|r| r.halted)
-                    .is_some_and(|(keys, _)| self.read_stands(index, keys));
-                if !busy
-                    && !held
-                    && matches!(
-                        self.status_for(&setup.name, machine),
-                        Status::NotRun | Status::Stale
-                    )
+                if self.wants_run(index, machine)
                     && !(shares && one)
                     && !self.waits(&setup.name, machine)
-                    && self
-                        .cannot_generate_for(&setup.name, machine, None)
-                        .is_none()
                 {
                     out.push((setup.name.clone(), machine.map(str::to_string)));
                     one = true;
@@ -1097,6 +1054,34 @@ impl Document {
             }
         }
         out
+    }
+
+    /// Whether the run of setup `index` for machine `machine` wants
+    /// generating by itself, whatever it waits for: it has something to
+    /// make, is out of date or has never been generated, can be, and is
+    /// neither running nor left as it is where it stands
+    /// ([`Document::wanting_runs`]).
+    pub(super) fn wants_run(&self, index: usize, machine: Option<&str>) -> bool {
+        let Some(setup) = self.job.setups.get(index) else {
+            return false;
+        };
+        if !setup.operations.iter().any(|o| o.enabled) {
+            return false;
+        }
+        let run = self.setups.get(&setup.name).map(|s| s.run_for(machine));
+        let busy = run.is_some_and(|r| r.running.is_some());
+        let held = run
+            .and_then(|r| r.halted)
+            .is_some_and(|(keys, _)| self.read_stands(index, keys));
+        !busy
+            && !held
+            && matches!(
+                self.status_for(&setup.name, machine),
+                Status::NotRun | Status::Stale
+            )
+            && self
+                .cannot_generate_for(&setup.name, machine, None)
+                .is_none()
     }
 
     /// The machines setup `index` is generated for, the one it is shown for
@@ -1624,8 +1609,9 @@ impl Document {
     }
 }
 
-/// What a setup waits for, said under its operations: setup `on`, which it
-/// starts from, standing at `status` ([`Document::waits_for_start`]).
+/// What a setup waits for, said on hovering its bar in the dock: setup
+/// `on`, which it starts from, standing at `status`
+/// ([`Document::waits_for_start`]).
 pub fn waiting_for(on: &str, status: Status) -> String {
     let stands = match status {
         Status::Running => "it is generating",

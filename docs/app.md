@@ -782,9 +782,9 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   stock's, a model's or a setup's can ([Formulas in fields](#formulas-in-fields)).
   Which rows a
   strategy shows is the core's to say (`StrategySpec::uses`), as is which
-  settings it reads. The panel's foot says where generating the operation
-  stands, with Stop while it is generated and Generate again where it was
-  stopped or failed. The strategy is fixed once the operation is made.
+  settings it reads. Where generating it stands is the dock's to say, and
+  the tree's ([Running and checking](#running-and-checking)). The strategy is fixed once the
+  operation is made.
 
 ## Variables
 
@@ -992,18 +992,32 @@ over the material and cut into it in order, so the result is the same as one
 after another. Generating takes every core but one, which keeps the window
 drawing.
 
-While it runs, the tree says how far the setup has got, and each operation a dot
-that fills as it is worked out, how far it is through and for how long; one
-waiting for the operations before it says so. Each operation's passes are drawn
-as they are found, in a quieter green than a cut, and the operation itself as
-soon as it is made, before the rest are; the playhead stays where it was. The
-operation's panel says what it is doing: working out its passes, or linking them
-and cutting them into the material.
+While it runs, half a second in, the dock shows it as bars under its line
+([Simulate and the dock](#simulate-and-the-dock)): one for everything
+generating, its percent and for how long, then one for each setup
+generating or waiting its turn, split into its operations, each an equal
+share. An operation made, or kept from the run before (drawn quiet), is
+full; the one in work fills as it goes and is named at the row's right with
+its percent and whether it is working out its passes or cutting them; the
+others' names are in their segments where they fit, and on hovering where
+not. While a setup lays out its models and stock nothing yet measures it,
+and its bar says so rather than show a number. A setup waiting its turn
+says for which. Once all is generated the bars stay a moment at full; a run
+stopped or failed goes at once, the line saying *Stopping* while its work
+winds down. **Stop** at the line's right stops it, or
+**Stop all** where more than one shows, which stops those waiting too; each
+setup's row has its own Stop where there is more than one. The tree says
+the same on each row being worked on, the setup's and each operation's, a
+thin bar with the percent, or *verifying* and *checking* once its
+operations are made; an operation waiting for those before it has a hollow
+dot that says so. Each operation's passes are drawn as they are found, in a
+quieter green than a cut, and the operation itself as soon as it is made,
+before the rest are; the playhead stays where it was.
 
 A setup that starts from what another left is generated after it: while the
 setup it starts from is generating, not generated, out of date, stopped or
-failed, it waits, and the tree and its footer say what for (*waits for
-'top'*). Asked for with **Generate again**, it generates that setup first,
+failed, it waits, and the tree says what for (*waits for 'top'*), as the
+dock does beside the setup it waits for. Asked for with **Generate again**, it generates that setup first,
 where it needs it, and follows. A change to that setup puts it out of date
 too, and stops it if it is generating; it stays drawn, out of date, until
 it is made again from what that setup leaves now. A change to it alone
@@ -1013,14 +1027,14 @@ and is not posted ([docs/jobs.md](jobs.md)). Removing that setup starts it
 from a fresh block, and the log says so; renaming it is followed. Where that
 setup has none of its operations turned on, it has nothing to generate, so
 there is nothing to start from: the setup does not wait for it, but cannot
-be generated, the tree saying *'top' has nothing to generate* and the footer
-and the panel why, until one of them is turned on or the setup starts from a
+be generated, the tree saying *'top' has nothing to generate* and the dock's
+line and the panel why, until one of them is turned on or the setup starts from a
 fresh block.
 
 A change to a setup that is being generated stops its run from the first
 operation the change touches: the ones before it go on and are kept, and the
-rest are generated again once editing settles. **Stop** (on the operation's
-panel, or the setup's menu in the tree) stops it outright; what it made
+rest are generated again once editing settles. **Stop** (in the dock, or the
+setup's menu in the tree) stops it outright; what it made
 stands, and it is generated again once it changes, or with **Generate again**.
 A run that fails marks the operation it failed at and is not tried again until
 the setup changes. Generating by itself can be turned off in Settings; then a
@@ -1208,14 +1222,18 @@ The dock is one strip across the foot of the window, under the tree, the
 view and the properties panel, as wide as the window
 ([decision 0093](decisions/0093-what-is-shown.md)). Simulate off, it is one
 line: the switch; what the setup shown is, *Generated*, *Out of date*,
-*Generating: 42%*, *Not generated*, *Stopped* or *Generating it failed*,
-each saying more on hover; beside *Generated*, what its run found,
+*Generating*, *Not generated* (and why, where it cannot be), *Stopped* or
+*Generating it failed* and why, each saying more on hover; beside *Generated*, what its run found,
 *Verified: no gouges.*, or in red *NOT verified* with how many columns it
 gouged and the deepest, and how many rapid moves went through the stock,
 by operation on hover; *Generate* where it is not generated or out of
 date and no setup of the job is generating; and at the right *as run on*,
 where the setup is written for more than one machine. A model or a layout
-shown, the line says it has no program of its own.
+shown, the line says it has no program of its own. While anything of the
+job generates, the line has Stop at its right and the generating bars under
+it ([Running and checking](#running-and-checking)), above the transport with Simulate on; they
+take the window's width, never more than half of what the dock may, and
+scroll past four setups.
 
 Simulate on, under the line: start, previous operation, step back, play
 backwards, play, step on, next operation and end, the estimated machining

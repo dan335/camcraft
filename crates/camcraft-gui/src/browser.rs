@@ -21,13 +21,14 @@
 use std::cell::RefCell;
 
 use camcraft_core::job::{ExpressionOf, LengthUnit, Operation, Setup, StrategySpec};
-use camcraft_core::run::Stage;
 use eframe::egui;
 
+use crate::document::progress::{Doing, Part};
 use crate::document::{
-    Document, Level, ModelSlot, OpStatus, OpWork, Selection, Status, nothing_to_generate,
+    Document, Level, ModelSlot, OpStatus, Selection, Status, nothing_to_generate,
 };
 use crate::help::{Help as _, topics};
+use crate::progress;
 use crate::properties::output_dot;
 use crate::ui::file_manager;
 use crate::ui::measure::Measure;
@@ -155,18 +156,15 @@ fn status_dot(ui: &mut egui::Ui, status: Status) -> bool {
         .clicked()
 }
 
-/// Where an operation stands: a dot filling as far as it has got while it is
-/// generated, a hollow dot while it waits or has not been made, a filled one
+/// Where an operation stands: a hollow green dot while it is generated, a
+/// hollow dot while it waits or has not been made, a filled one
 /// once made (amber with warnings), a hollow amber one once its setup has
 /// changed since, a hollow red one where its run failed, and a dash while it
 /// is turned off.
 fn op_marker(ui: &mut egui::Ui, status: OpStatus) {
     let (color, filled, text) = match status {
-        OpStatus::Running { work, done, .. } => {
-            widgets::status_gauge(ui, widgets::Level::Ok.color(), done)
-                .on_hover_text(work_text(work));
-            return;
-        }
+        // How far it has got is its bar's, beside its name ([`worked_on`]).
+        OpStatus::Running { .. } => (widgets::Level::Ok.color(), false, "being generated"),
         OpStatus::Disabled => {
             let (rect, response) =
                 ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
@@ -196,43 +194,58 @@ fn op_marker(ui: &mut egui::Ui, status: OpStatus) {
     widgets::status_dot(ui, color, filled).on_hover_text(text);
 }
 
-/// What an operation being generated is doing, in a few words.
-pub fn work_text(work: OpWork) -> &'static str {
-    match work {
-        OpWork::Planning => "working out its passes",
-        OpWork::Cutting => "linking its passes and cutting them into the material",
-    }
-}
-
-/// How far an operation being generated has got, and for how long: beside it.
-pub fn running_text(done: f64, since: std::time::Instant) -> String {
-    format!("{:.0}% · {}", done * 100.0, widgets::elapsed(since))
-}
-
-/// What a running setup is doing, in a few words: how far its operations have
-/// got together, or the steps either side of them; or, for one to be
-/// generated that starts from a setup not generated as it stands, which; or
-/// for one that starts from a setup with nothing to generate, which.
+/// For a setup not generating: for one to be generated that starts from a
+/// setup not generated as it stands, which; or for one that starts from a
+/// setup with nothing to generate, which.
 fn stage_text(d: &Document, name: &str) -> Option<String> {
-    let Some(running) = d.setups.get(name).and_then(|s| s.running.as_ref()) else {
-        if !matches!(d.status(name), Status::NotRun | Status::Stale) {
-            return None;
-        }
-        if let Some(on) = d.starts_from_nothing(name) {
-            return Some(nothing_to_generate(&on));
-        }
-        let machine = d.shown_machine_of(name);
-        let (on, _) = d.waits_for_start(name, machine.as_deref())?;
-        return Some(format!("waits for '{on}'"));
+    if !matches!(d.status(name), Status::NotRun | Status::Stale) {
+        return None;
+    }
+    if let Some(on) = d.starts_from_nothing(name) {
+        return Some(nothing_to_generate(&on));
+    }
+    let machine = d.shown_machine_of(name);
+    let (on, _) = d.waits_for_start(name, machine.as_deref())?;
+    Some(format!("waits for '{on}'"))
+}
+
+/// The thin bar and what it says on the row of setup `name` while its run,
+/// for the machine it is shown for, is in flight, or with `op` on the row
+/// of that operation of it while it is worked on ([`progress::row_bar`]):
+/// how far it has got, or what it is doing where nothing yet measures it.
+/// Whether it drew one: the row then says nothing else of its run. The only
+/// place a row of the tree shows generating.
+fn worked_on(ui: &mut egui::Ui, d: &Document, name: &str, op: Option<usize>) -> bool {
+    let machine = d.shown_machine_of(name);
+    let Some(bar) = d.bar_of(name, machine.as_deref()) else {
+        return false;
     };
-    Some(match running.stage.0 {
-        Stage::Verifying => "verifying".into(),
-        Stage::Checking => "checking".into(),
-        _ => match d.generated_share(name) {
-            Some(share) => format!("generating {:.0}%", share * 100.0),
-            None => "laying out".into(),
-        },
-    })
+    let since = bar.since.map(widgets::elapsed).unwrap_or_default();
+    match op {
+        None => {
+            let (share, text) = match bar.doing {
+                Doing::Verifying => (Some(1.0), "verifying".to_string()),
+                Doing::Checking => (Some(1.0), "checking".to_string()),
+                _ => match bar.share() {
+                    Some(share) => (Some(share), progress::percent(share)),
+                    None => (None, "laying out".to_string()),
+                },
+            };
+            let hover = format!("{} · {since}", progress::doing(&bar));
+            progress::row_bar(ui, share, &text, &hover);
+        }
+        Some(i) => {
+            let Some(segment) = bar.ops.iter().find(|s| s.index == i) else {
+                return false;
+            };
+            let Part::Working { done, .. } = segment.part else {
+                return false;
+            };
+            let hover = progress::part_text(segment.part);
+            progress::row_bar(ui, Some(done), &progress::percent(done), &hover);
+        }
+    }
+    true
 }
 
 /// Text quieter than a row's, and smaller, beside it.
@@ -980,10 +993,12 @@ fn setup_row(
     if let Some(why) = fault {
         r = r.on_hover_text(why);
     }
-    if let Some(text) = stage_text(d, name) {
-        beside(ui, text);
-    } else if let Some((t, hover)) = setup_time(d, name, d.status(name)) {
-        beside(ui, clock(t)).on_hover_text(hover);
+    if !worked_on(ui, d, name, None) {
+        if let Some(text) = stage_text(d, name) {
+            beside(ui, text);
+        } else if let Some((t, hover)) = setup_time(d, name, d.status(name)) {
+            beside(ui, clock(t)).on_hover_text(hover);
+        }
     }
     // Which machine's run shows, where it is generated for more than one.
     if let Some(i) = d.setup_index(name)
@@ -1166,9 +1181,9 @@ fn operation_row(
         if op.tool.is_none() {
             widgets::badge(ui, widgets::Level::Warn, "no tool");
         }
-        if let OpStatus::Running { since, done, .. } = status {
-            beside(ui, running_text(done, since));
-        } else if let Some((t, hover)) = time {
+        if !worked_on(ui, d, name, Some(i))
+            && let Some((t, hover)) = time
+        {
             beside(ui, clock(t)).on_hover_text(hover);
         }
         r.context_menu(|ui| operation_menu(ui, name, i, op, edits));

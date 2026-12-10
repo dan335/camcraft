@@ -19,7 +19,7 @@ use crate::worker::{Reply, execute};
 /// The plate of [`with_plate`], finished from above with a 3 mm flat, then
 /// turned over and finished again, twice, starting from what the top left:
 /// the job, and its top and bottom setups' names.
-fn two_sided_plate() -> (Document, String, String) {
+pub(super) fn two_sided_plate() -> (Document, String, String) {
     let (mut doc, top) = with_plate();
     doc.job.tools.insert(
         "t".into(),

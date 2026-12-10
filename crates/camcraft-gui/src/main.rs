@@ -18,6 +18,7 @@ mod file_dialog;
 mod libraries;
 mod machines;
 mod playback;
+mod progress;
 mod properties;
 mod settings;
 mod shared;

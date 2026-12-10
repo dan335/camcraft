@@ -314,7 +314,9 @@ Roughly in the order they matter:
    Show box the view's Display panel, the tree the whole left column. The
    tree's part is done too: a right-click selects its row, the setup shown
    is the one in bold, and the operation the playhead is in is marked.
-   Next: generating shown in the dock, as bars.
+   Generating is shown in the dock as bars, overall, by setup and by
+   operation, and on the tree's rows; the card at the foot of an
+   operation's panel is gone.
 20. The work offset manager in the toolbar; tool libraries that carry holders.
 
 ## 2D operations
