@@ -1,15 +1,17 @@
-//! The top of the window and the window with no job: the menu bar, the job tabs,
-//! and the start screen.
+//! The top of the window and the window with no job: the menu bar, the job
+//! tabs with the libraries' and Settings' buttons at their end, and the start
+//! screen.
 
 use eframe::egui;
 
 use super::{App, log_color};
 use crate::browser;
-use crate::document::Selection;
+use crate::document::{Document, Selection};
 use crate::file_dialog::FileRequest;
 use crate::ui::field::choice;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, Size, Variant};
+use crate::worker::DocId;
 
 impl App {
     pub(super) fn menu(&mut self, ui: &mut egui::Ui) {
@@ -92,21 +94,13 @@ impl App {
         }
     }
 
-    /// Which windows show, and the theme.
+    /// Whether the checks and the log show, and the theme. The libraries and
+    /// Settings are buttons at the end of the tabs' line.
     fn view_menu(&mut self, ui: &mut egui::Ui) {
-        if choice::toggle(ui, &mut self.tools.open, "Tool library").clicked() {
-            ui.close();
-        }
-        if choice::toggle(ui, &mut self.machines.open, "Machine library").clicked() {
-            ui.close();
-        }
         if choice::toggle(ui, &mut self.checks_open, "Checks").clicked() {
             ui.close();
         }
         if choice::toggle(ui, &mut self.log_open, "Log").clicked() {
-            ui.close();
-        }
-        if choice::toggle(ui, &mut self.settings_open, "Settings").clicked() {
             ui.close();
         }
         ui.separator();
@@ -175,33 +169,35 @@ impl App {
         };
     }
 
+    /// The line under the menu bar: the jobs' tabs, and at its right end the
+    /// tool library, the machine library and Settings.
     pub(super) fn tabs(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let mut close = None;
         let mut chosen = None;
         let mut new = false;
-        ui.horizontal(|ui| {
-            for (i, doc) in self.docs.iter().enumerate() {
-                let mut title = doc.title();
-                if doc.dirty() {
-                    title.push_str(" •");
-                }
-                let r = ui.selectable_label(i == self.active, title);
-                let r = match &doc.path {
-                    Some(p) => r.on_hover_text(p.display().to_string()),
-                    None => r.on_hover_text("not saved yet"),
-                };
-                if r.clicked() && i != self.active {
-                    chosen = Some(doc.id);
-                }
-                if widgets::icon_button(ui, widgets::Icon::X, "close this job").clicked() {
-                    close = Some(doc.id);
-                }
-                ui.separator();
-            }
-            if widgets::icon_button(ui, widgets::Icon::Plus, "new job").clicked() {
-                new = true;
-            }
+        // The libraries and Settings at the right end, always in sight: the
+        // jobs' tabs give way to them, scrolling where the row is too narrow.
+        let tools = &mut self.tools.open;
+        let machines = &mut self.machines.open;
+        let settings = &mut self.settings_open;
+        let docs = &self.docs;
+        let active = self.active;
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            window_button(ui, settings, "Settings", "Settings");
+            window_button(ui, machines, "Machines", "Machine library");
+            window_button(ui, tools, "Tools", "Tool library");
+            ui.separator();
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                egui::ScrollArea::horizontal()
+                    .id_salt("job-tabs")
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            job_tabs(ui, docs, active, (&mut chosen, &mut close, &mut new));
+                        });
+                    });
+            });
         });
         // Each once what is typed into a field of the job showing is taken.
         if let Some(id) = chosen {
@@ -218,7 +214,55 @@ impl App {
             self.once_taken(&ctx, true, move |app, _| app.close(id));
         }
     }
+}
 
+/// The jobs' tabs, each with its ×, and + for a new job: which was chosen,
+/// closed, and whether a new one was asked for.
+fn job_tabs(
+    ui: &mut egui::Ui,
+    docs: &[Document],
+    active: usize,
+    (chosen, close, new): (&mut Option<DocId>, &mut Option<DocId>, &mut bool),
+) {
+    for (i, doc) in docs.iter().enumerate() {
+        let mut title = doc.title();
+        if doc.dirty() {
+            title.push_str(" •");
+        }
+        let r = ui.selectable_label(i == active, title);
+        let r = match &doc.path {
+            Some(p) => r.on_hover_text(p.display().to_string()),
+            None => r.on_hover_text("not saved yet"),
+        };
+        if r.clicked() && i != active {
+            *chosen = Some(doc.id);
+        }
+        if widgets::icon_button(ui, widgets::Icon::X, "close this job").clicked() {
+            *close = Some(doc.id);
+        }
+        ui.separator();
+    }
+    if widgets::icon_button(ui, widgets::Icon::Plus, "new job").clicked() {
+        *new = true;
+    }
+}
+
+/// A button that opens the window `name` while `open` is not, and closes it
+/// while it is, lit while it is open.
+fn window_button(ui: &mut egui::Ui, open: &mut bool, text: &str, name: &str) {
+    let r = ui
+        .add(egui::Button::selectable(*open, text))
+        .on_hover_text(if *open {
+            format!("{name}: click to close it")
+        } else {
+            name.to_string()
+        });
+    if r.clicked() {
+        *open = !*open;
+    }
+}
+
+impl App {
     /// With no job open: what can be done.
     pub(super) fn start_screen(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();

@@ -160,6 +160,43 @@ fn harness_of(size: egui::Vec2, pixels: f32) -> Harness<'static, App> {
     h
 }
 
+/// The line under the menu bar: the libraries' and Settings' buttons at its
+/// right end on the start screen, with a job open and the tool library
+/// opened from its button, and in a narrow window with six jobs open.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn top_line() {
+    let press = |h: &mut Harness<'static, App>, text: &str| {
+        h.get_by(|n| {
+            n.role() == egui::accesskit::Role::Button && n.label().as_deref() == Some(text)
+        })
+        .click();
+        h.run_steps(4);
+    };
+    let mut h = harness_of(egui::vec2(1400.0, 800.0), 1.0);
+    h.run_steps(3);
+    shoot(&mut h, "top_line_start");
+    let ctx = h.ctx.clone();
+    h.state_mut()
+        .open_job(&ctx, repo("examples/rail-jig.camcraft"));
+    settle(&mut h);
+    press(&mut h, "Tools");
+    shoot(&mut h, "top_line_tool_library");
+    press(&mut h, "Tools");
+    press(&mut h, "Machines");
+    shoot(&mut h, "top_line_machine_library");
+    press(&mut h, "Machines");
+
+    let mut h = harness_of(egui::vec2(640.0, 600.0), 1.0);
+    for _ in 0..6 {
+        h.state_mut().new_job();
+    }
+    h.run_steps(4);
+    shoot(&mut h, "top_line_narrow");
+    press(&mut h, "Settings");
+    shoot(&mut h, "top_line_narrow_settings");
+}
+
 /// The router jig from STEP with the example job, run: the view a person gets
 /// after pressing Run.
 #[test]
@@ -4399,7 +4436,7 @@ fn settings_window() {
                                 return;
                             }
                             let mut open = true;
-                            s.show(ui.ctx(), &mut open, &shared);
+                            s.show(ui.ctx(), &mut open, &shared, ui.ctx().content_rect());
                         }
                     },
                     settings.clone(),

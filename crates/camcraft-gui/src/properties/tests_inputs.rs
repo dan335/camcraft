@@ -195,10 +195,12 @@ fn drawing<'a, S: 'a>(
 fn every_input_of_settings_is_a_field() {
     let mut h = drawing(crate::settings::Settings::default(), |ui, settings| {
         let mut open = true;
+        let ctx = ui.ctx().clone();
         settings.show(
-            &ui.ctx().clone(),
+            &ctx,
             &mut open,
             &crate::shared::Shared::default(),
+            ctx.content_rect(),
         );
     });
     let mut wrong = Vec::new();

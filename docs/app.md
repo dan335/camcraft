@@ -84,9 +84,12 @@ Cancel: rfd, which shows the dialog, answers both alike.
 The window is the job's tree on the left, the view in the middle with its
 Display panel, the properties panel on the right, and the dock across the
 foot of the window under all three. The Add menu adds models, stocks (to the layout in hand), setups
-and operations; View opens
-the tool library, the machine library, the checks, the log and Settings in
-their own windows, and picks the theme. A setup is generated again, or
+and operations; View opens the checks and the log in their own windows,
+and picks the theme. At the right end of the line of job tabs, **Tools**,
+**Machines** and **Settings** open the tool library, the machine library
+and Settings in their own windows, each lit while its window is open and
+closing it when pressed again; they are there with no job open too, and in
+a narrow window the job tabs give way to them, scrolling sideways. A setup is generated again, or
 stopped, from its right-click menu in the tree, and every setup from the
 Setups row's (*Generate all again*). Programs are written from the tree's Outputs group
 ([Posting](#posting)). Operations are in three groups, in the Add menu and
@@ -1375,7 +1378,7 @@ with what is round it.
 
 ## Tool library
 
-**View → Tool library** opens the per-user library, which saves itself as you edit. It is
+**Tools**, at the right end of the line of job tabs, opens the per-user library, which saves itself as you edit. It is
 one file, `tools.toml`, in the person's app-data folder
 (`%APPDATA%\camcraft\data` on Windows, `~/.local/share/camcraft` on Linux,
 `~/Library/Application Support/camcraft` on macOS), or in the
@@ -1481,8 +1484,8 @@ the work offset manager.
 
 ## Machine library
 
-**View → Machine library** opens the person's machines
-(`machines.toml` beside `tools.toml`, in the app-data folder or the
+**Machines**, at the right end of the line of job tabs, opens the person's
+machines (`machines.toml` beside `tools.toml`, in the app-data folder or the
 [shared folder](#shared-folder), or wherever `CAMCRAFT_MACHINE_LIBRARY`
 points), which saves itself as you edit, by the tool
 library's rule: once an edit is finished and every machine checks clean, with

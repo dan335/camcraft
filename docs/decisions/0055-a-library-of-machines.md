@@ -88,3 +88,9 @@ is not flagged, and there is no way to bring a library change into a job but
 choosing the machine again. A machine says nothing yet of its controller
 (the post a setup uses is chosen apart), its travel, its spindle's speeds,
 or where it goes for a tool change.
+
+## Amended 2026-12-10: where the window is opened
+
+The Machine library window is opened by the **Machines** button at the right
+end of the line of job tabs, beside **Tools** and **Settings**, no longer from
+the View menu; the button is lit while the window is open, and closes it.

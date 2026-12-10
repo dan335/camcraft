@@ -30,6 +30,14 @@ mod snapshot;
     clippy::indexing_slicing
 )]
 mod tests_job;
+#[cfg(all(test, feature = "ui-snapshots"))]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+mod tests_top;
 
 use std::path::{Path, PathBuf};
 
@@ -1528,19 +1536,26 @@ impl eframe::App for App {
                 .unwrap_or_default();
         }
         self.machines.measure = self.settings.measure;
-        self.tools.show(&ctx);
-        self.machines.show(&ctx);
+
+        egui::Panel::top("menu").show(ui, |ui| self.menu(ui));
+        let tabs = egui::Panel::top("tabs").show(ui, |ui| self.tabs(ui));
+        // The windows the tabs' line opens stay under it, so their buttons
+        // are never covered and close them again.
+        let screen = ctx.content_rect();
+        let under = egui::Rect::from_min_max(
+            egui::pos2(screen.left(), tabs.response.rect.bottom()),
+            screen.max,
+        );
+        self.tools.show(&ctx, under);
+        self.machines.show(&ctx, under);
         if std::mem::take(&mut self.tools.import_requested) {
             self.dialog.open(FileRequest::ImportTools);
         }
         if let Some(machine) = self.machines.profile_requested.take() {
             self.dialog.open(FileRequest::Profile(machine));
         }
-
-        egui::Panel::top("menu").show(ui, |ui| self.menu(ui));
-        egui::Panel::top("tabs").show(ui, |ui| self.tabs(ui));
         self.settings
-            .show(&ctx, &mut self.settings_open, &self.shared);
+            .show(&ctx, &mut self.settings_open, &self.shared, under);
         if std::mem::take(&mut self.settings.choose_shared_folder) {
             self.dialog.open(FileRequest::SharedFolder);
         }

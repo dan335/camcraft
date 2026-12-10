@@ -181,10 +181,18 @@ impl Settings {
     /// The settings window, while `open`: Input, how numbers are typed and
     /// shown, then the rest. Each setting has nothing to do with the next,
     /// so they stand a group's gap apart; and each field is one line, as a
-    /// form's row lines its field up with its label for one line.
-    pub fn show(&mut self, ctx: &egui::Context, open: &mut bool, shared: &Shared) {
+    /// form's row lines its field up with its label for one line. Kept
+    /// inside `area`: under the button that opens and closes it.
+    pub fn show(
+        &mut self,
+        ctx: &egui::Context,
+        open: &mut bool,
+        shared: &Shared,
+        area: egui::Rect,
+    ) {
         egui::Window::new("Settings")
             .open(open)
+            .constrain_to(area)
             .collapsible(false)
             .resizable(false)
             .frame(widgets::window_frame(&ctx.global_style()))

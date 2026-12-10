@@ -285,15 +285,16 @@ impl MachineManager {
         egui::Id::new("camcraft-machine-manager")
     }
 
-    /// Show the window, if open.
-    pub fn show(&mut self, ctx: &egui::Context) {
+    /// Show the window, if open, inside `area`: under the button that opens
+    /// and closes it.
+    pub fn show(&mut self, ctx: &egui::Context, area: egui::Rect) {
         crate::ui::typed::without_formulas(
             "a machine is in the library, which has no variables",
-            || self.show_window(ctx),
+            || self.show_window(ctx, area),
         );
     }
 
-    fn show_window(&mut self, ctx: &egui::Context) {
+    fn show_window(&mut self, ctx: &egui::Context, area: egui::Rect) {
         // Opened: another computer may have changed the library since.
         if self.open && !self.was_open {
             self.refresh();
@@ -303,7 +304,7 @@ impl MachineManager {
             return;
         }
         // A window inside the app's own, as the tool library is.
-        let screen = ctx.content_rect().shrink(16.0);
+        let screen = area.shrink(16.0);
         let mut open = true;
         egui::Window::new("Machine library")
             .id(Self::window_id())

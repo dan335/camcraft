@@ -278,8 +278,9 @@ impl ToolManager {
         self.library.edited.at(folder)?.tools.get(name)
     }
 
-    /// Show the window, if open.
-    pub fn show(&mut self, ctx: &egui::Context) {
+    /// Show the window, if open, inside `area`: under the button that opens
+    /// and closes it.
+    pub fn show(&mut self, ctx: &egui::Context, area: egui::Rect) {
         // Opened: another computer may have changed the library since.
         if self.open && !self.was_open {
             self.refresh();
@@ -290,7 +291,7 @@ impl ToolManager {
         }
         // A window inside the app's own, as Settings is, rather than an OS window:
         // a tiling window manager would tile an OS window beside the app.
-        let screen = ctx.content_rect().shrink(16.0);
+        let screen = area.shrink(16.0);
         let mut open = true;
         egui::Window::new("Tool library")
             .id(egui::Id::new("camcraft-tool-manager"))
