@@ -188,6 +188,19 @@ being worked on has a thin bar and its percent. The card at the foot of an
 operation's panel is gone: why a run failed, and why a setup cannot be
 generated, are now on the dock's line. No program changes.
 
+Opening a job says more, on the start screen and off it:
+
+- **A job that cannot be opened says why and what to do, once.** In place of
+  a red line of the system's words for each try, piling up under the start
+  screen's list, there is one message under the job's row: *Could not open*
+  and the file's name, what to do (it is no longer in its folder; this
+  computer is not signed in to the share, or could not reach it, so open it
+  in the file manager, sign in, then try again; this account may not read
+  it; or it is not a job), then the whole path and the system's own words,
+  quieter. Try again opens it again where that may help, and × puts the
+  message away. With jobs open, the same is said in a dialog, where before
+  nothing was said at all.
+
 ## 0.22.0 — 2026-12-10
 
 A job has layouts ([decision 0091](docs/decisions/0091-layouts.md)): a

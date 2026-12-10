@@ -215,8 +215,10 @@ pub enum Request {
 /// What came back.
 #[derive(Debug)]
 pub enum Reply {
-    /// A job file, read, and which format it was read from.
-    Opened(Box<Result<(PathBuf, JobFile), SessionError>>),
+    /// The job file asked for, and it read, with which format it was read
+    /// from, or why it could not be: either way the path, so what is said
+    /// of a failure is said of the file asked for.
+    Opened(PathBuf, Box<Result<JobFile, SessionError>>),
     /// A model, loaded, with the index picking in the view casts rays against:
     /// built here, off the UI thread, because a large model takes a while.
     Loaded(Result<(Arc<Model>, Arc<MeshBvh>), SessionError>),
@@ -339,7 +341,10 @@ fn run_threads() -> Result<Threads, SessionError> {
 /// Do `request`, telling `word` what it has got to as it goes, where it says.
 pub(crate) fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
     match request {
-        Request::Open { path } => Reply::Opened(Box::new(open_job(&path).map(|file| (path, file)))),
+        Request::Open { path } => {
+            let opened = open_job(&path);
+            Reply::Opened(path, Box::new(opened))
+        }
         Request::Load {
             dir,
             model,

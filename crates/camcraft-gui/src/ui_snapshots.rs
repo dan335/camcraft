@@ -418,6 +418,60 @@ fn tree_drag() {
     );
 }
 
+/// The start screen with jobs opened lately, three of one name in three
+/// folders (two on a share, one under the home folder) and a folder long
+/// enough to be shortened, and one of the three failing to open because this
+/// computer is not signed in to its share: on the dark palette and a light
+/// one, in a window of the app's least size and in a narrow one. The paths
+/// are made up and never read.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn start_screen_recent_and_a_failure() {
+    let home = directories::BaseDirs::new()
+        .map(|b| b.home_dir().to_path_buf())
+        .unwrap();
+    let (share, drive) = if cfg!(windows) {
+        (PathBuf::from(r"\\nas\workshop"), PathBuf::from(r"E:\"))
+    } else {
+        (PathBuf::from("/mnt/nas/workshop"), PathBuf::from("/srv"))
+    };
+    let tray = "walnut-tray.camcraft";
+    let recent = vec![
+        share.join("customers").join("spring orders").join(tray),
+        share.join("templates").join(tray),
+        home.join("Documents").join("camcraft").join(tray),
+        drive
+            .join("projects")
+            .join("2026 cabinet commission for the long hallway")
+            .join("drawer fronts and carcass parts")
+            .join("cabinet-doors.camcraft"),
+        drive.join("jigs").join("rail-jig.camcraft"),
+    ];
+    let (_, colors) = crate::ui::themes::BUNDLED
+        .iter()
+        .find(|(n, _)| *n == "white")
+        .unwrap();
+    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
+    let signed_out = if cfg!(windows) { 1326 } else { 126 };
+    for (size, name) in [
+        (egui::vec2(820.0, 520.0), "start_screen_recent"),
+        (egui::vec2(480.0, 900.0), "start_screen_recent_narrow"),
+    ] {
+        let mut h = harness_of(size, 1.0);
+        h.state_mut().recent_for_snapshot(recent.clone());
+        h.run_steps(3);
+        shoot(&mut h, name);
+        h.state_mut()
+            .open_failed_for_snapshot(&recent[1], signed_out);
+        h.run_steps(3);
+        shoot(&mut h, &format!("{name}_failed"));
+        let ctx = h.ctx.clone();
+        crate::ui::theme::set_palette(&ctx, light);
+        h.run_steps(3);
+        shoot(&mut h, &format!("{name}_failed_light"));
+    }
+}
+
 /// The router jig from STEP with the example job, run: the view a person gets
 /// after pressing Run.
 #[test]

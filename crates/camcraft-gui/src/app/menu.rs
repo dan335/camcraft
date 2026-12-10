@@ -1,14 +1,12 @@
-//! The top of the window and the window with no job: the menu bar, the job
-//! tabs with the libraries' and Settings' buttons at their end, and the start
-//! screen.
+//! The top of the window: the menu bar, and the job tabs with the
+//! libraries' and Settings' buttons at their end.
 
 use eframe::egui;
 
-use super::{App, log_color};
+use super::App;
 use crate::document::Document;
 use crate::file_dialog::FileRequest;
-use crate::ui::theme;
-use crate::ui::widgets::{self, Icon, Size, Variant};
+use crate::ui::widgets;
 use crate::worker::DocId;
 
 impl App {
@@ -181,57 +179,5 @@ fn job_tabs(
 fn window_button(ui: &mut egui::Ui, open: &mut bool, text: &str, name: &str) {
     if crate::properties::window_button(ui, *open, text, name) {
         *open = !*open;
-    }
-}
-
-impl App {
-    /// With no job open: what can be done.
-    pub(super) fn start_screen(&mut self, ui: &mut egui::Ui) {
-        let ctx = ui.ctx().clone();
-        ui.vertical_centered(|ui| {
-            ui.add_space(ui.available_height() * 0.25);
-            // The wordmark: Fira Code at 500, as the design system sets it where a
-            // logo would go.
-            ui.label(
-                egui::RichText::new("camcraft")
-                    .family(egui::FontFamily::Name(theme::MONO_MEDIUM.into()))
-                    .size(theme::TEXT_LG)
-                    .color(theme::egui_color(theme::text_1())),
-            );
-            ui.add_space(theme::SPACE_4);
-            if widgets::button(ui, Variant::Primary, Size::Md, Some(Icon::Plus), "New job")
-                .clicked()
-            {
-                self.new_job();
-            }
-            ui.add_space(theme::SPACE_3);
-            if widgets::button(ui, Variant::Secondary, Size::Md, None, "Open job…").clicked() {
-                self.dialog.open(FileRequest::OpenJobs);
-            }
-            if !self.worker.idle() {
-                ui.add_space(theme::SPACE_3);
-                ui.spinner();
-            }
-            if !self.recent.is_empty() {
-                ui.add_space(theme::SPACE_5);
-                ui.label(widgets::section_label("Recent"));
-                for path in self.recent.clone() {
-                    let name = path.file_name().map_or_else(
-                        || path.display().to_string(),
-                        |n| n.to_string_lossy().into_owned(),
-                    );
-                    if ui
-                        .link(name)
-                        .on_hover_text(path.display().to_string())
-                        .clicked()
-                    {
-                        self.open_job(&ctx, path);
-                    }
-                }
-            }
-            for (level, text) in &self.log {
-                ui.colored_label(log_color(*level), text);
-            }
-        });
     }
 }

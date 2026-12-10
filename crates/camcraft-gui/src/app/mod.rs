@@ -10,17 +10,20 @@
 //! app holds it and goes through `camcraft-session`, so the app never holds a
 //! second opinion about the engine.
 //!
-//! The menu bar, the job tabs and the start screen are in [`menu`], the questions
-//! the app stops to ask in [`prompts`], and posting in [`post`].
+//! The menu bar and the job tabs are in [`menu`], the start screen in
+//! [`start`], what is said when a job cannot be opened in [`opening`], the
+//! questions the app stops to ask in [`prompts`], and posting in [`post`].
 
 mod finishing;
 mod menu;
+mod opening;
 mod parts;
 mod post;
 mod prompts;
 mod shown;
 #[cfg(all(test, feature = "ui-snapshots"))]
 mod snapshot;
+mod start;
 #[cfg(all(test, feature = "ui-snapshots"))]
 #[allow(
     clippy::unwrap_used,
@@ -165,8 +168,11 @@ pub struct App {
     prompt: Option<Prompt>,
     /// Close this job once it has been saved.
     close_after_save: Option<DocId>,
-    /// What happened outside any job: a file that would not open.
+    /// What happened outside any job.
     log: Vec<(Level, String)>,
+    /// The job that could not be opened last, and why: one at a time, until
+    /// the next attempt to open one ([`opening`]).
+    opening: Option<opening::OpenFailed>,
     /// NC programs' files rendered and waiting on [`Prompt::Post`], for job
     /// `doc`: the NC programs, by name, and what would be written.
     post_plan: Option<(DocId, Vec<String>, Posting)>,
@@ -230,6 +236,7 @@ impl App {
             prompt: None,
             close_after_save: None,
             log: said,
+            opening: None,
             post_plan: None,
             replace: None,
             post_anyway: false,
@@ -281,8 +288,9 @@ impl App {
     /// one open under another name of the same file is found by its name
     /// alone ([`camcraft_session::fs::named`]), since the file system may be
     /// a network share that is asleep, and is not asked on the window's
-    /// thread.
+    /// thread. A failure said of the last attempt goes: this one replaces it.
     pub fn open_job(&mut self, ctx: &egui::Context, path: PathBuf) {
+        self.opening = None;
         let wanted = camcraft_session::fs::named(&path);
         let same = |p: &Path| camcraft_session::fs::named(p) == wanted;
         if let Some(i) = self
@@ -529,8 +537,11 @@ impl App {
 
     fn accept(&mut self, ctx: &egui::Context, id: DocId, task: Task, reply: Reply) {
         match (task, reply) {
-            (Task::Open, Reply::Opened(opened)) => match *opened {
-                Ok((path, file)) => {
+            (Task::Open, Reply::Opened(path, opened)) => match *opened {
+                Ok(file) => {
+                    if self.opening.as_ref().is_some_and(|f| f.is_of(&path)) {
+                        self.opening = None;
+                    }
                     let name = path.display().to_string();
                     let (saved_by, read_from_older) =
                         (file.saved_by(&name), file.read_from_older(&name));
@@ -559,7 +570,9 @@ impl App {
                     self.docs.push(doc);
                     self.active = self.docs.len() - 1;
                 }
-                Err(e) => self.log.push((Level::Error, explain(&e))),
+                // Said on the start screen, or over the jobs open
+                // ([`prompts`]), in place of what was said last.
+                Err(e) => self.opening = Some(opening::OpenFailed::new(path, &e)),
             },
             (Task::Bodies { path, setup }, Reply::Bodies(listed)) => {
                 // One body, or a file that could not be listed, is added

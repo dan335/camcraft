@@ -72,6 +72,22 @@ impl App {
         self.doc_mut()
     }
 
+    /// The jobs the start screen lists, first first. Only the snapshot
+    /// harness asks.
+    pub fn recent_for_snapshot(&mut self, recent: Vec<PathBuf>) {
+        self.recent = recent;
+    }
+
+    /// Say that opening `path` failed, reading it, with the system's error
+    /// `code`, as reading it would have said. Only the snapshot harness asks.
+    pub fn open_failed_for_snapshot(&mut self, path: &Path, code: i32) {
+        let e = camcraft_session::SessionError::JobIo {
+            path: path.display().to_string(),
+            source: std::io::Error::from_raw_os_error(code),
+        };
+        self.opening = Some(super::opening::OpenFailed::new(path.to_path_buf(), &e));
+    }
+
     /// Select operation `op` of the showing setup, make its boundary a selection,
     /// and click the longest edge along the bottom of its first model into it, as
     /// a click in the view does. Whether anything was picked. Only the snapshot

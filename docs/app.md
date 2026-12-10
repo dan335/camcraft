@@ -63,6 +63,21 @@ there comes back. A job's models load in the background; a model not where the j
 about, and can be found elsewhere. Save As keeps relative model paths pointing at
 the same files.
 
+A job that cannot be opened, from the start screen, File › Open, Open Recent
+or the command line, is said once, in plain words: on the start screen under
+its row in the list (or under the list), with jobs open in a dialog over
+them. It names the file, says what to do, and then, quieter, gives the whole
+path and the system's own words for whoever needs them. What to do is chosen
+by why it failed, told from the system's code for the failure and not from
+its words: a file no longer there may have been moved, renamed or deleted; a
+share or a drive that will not let this computer in, or cannot be reached
+(as after a restart, before signing in to the file server again), is named,
+`\\server\share` or `Z:`, with what to do: open it in the file manager, sign
+in, then try again, which Try again beside the message does; this account
+not allowed to read it says so; a file that is not a job keeps the words that
+say what is wrong with it. The next attempt to open a job takes the message
+away, and so does its ×: a failure tried again does not add a second one.
+
 Files are chosen in the operating system's own dialog: Explorer's on Windows,
 the desktop's file chooser on Linux, the open and save panels on macOS
 ([decision 0032](decisions/0032-native-file-dialogs.md)). It sorts, searches and

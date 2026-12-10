@@ -1,7 +1,8 @@
 //! The questions the app stops to ask: close or quit with unsaved changes, find
 //! models that are missing, post programs although something stands in the
 //! way, save a job over a file the file dialog did not ask about, and add a
-//! STEP file of several parts as one model or a model for each (`parts`). Each is
+//! STEP file of several parts as one model or a model for each (`parts`), and
+//! a job that could not be opened while others are open (`opening`). Each is
 //! the design system's Dialog: a title, what it is about, and the answers on
 //! the right, the one that cannot be undone in red.
 
@@ -35,6 +36,9 @@ pub(super) enum Prompt {
     /// Add a STEP file of several parts as one model, or a model for each?
     /// See `asked`.
     Parts,
+    /// A job could not be opened while others are open, where the start
+    /// screen is not there to say so: see `opening`.
+    Opening,
 }
 
 /// A dialog's button, at the size its footer has them.
@@ -54,6 +58,8 @@ impl App {
                 self.prompt = Some(Prompt::Replace);
             } else if !self.asked.is_empty() {
                 self.prompt = Some(Prompt::Parts);
+            } else if self.opening.is_some() && !self.docs.is_empty() {
+                self.prompt = Some(Prompt::Opening);
             }
         }
         let Some(prompt) = self.prompt.clone() else {
@@ -70,6 +76,7 @@ impl App {
                 Prompt::Post => self.post_prompt(ui, ctx, &mut then, &mut done),
                 Prompt::Replace => self.replace_prompt(ui, &mut then, &mut done),
                 Prompt::Parts => self.parts_prompt(ui, &mut then, &mut done),
+                Prompt::Opening => self.opening_prompt(ui, ctx, &mut then, &mut done),
             }
         });
         if let Some(f) = then {
@@ -88,9 +95,46 @@ impl App {
                 }
                 Prompt::Replace => self.replace = None,
                 Prompt::Parts => self.parts_cancelled(),
+                Prompt::Opening => self.opening = None,
                 Prompt::Close(_) | Prompt::Quit | Prompt::Missing(_) => {}
             }
         }
+    }
+
+    /// A job that could not be opened, said as the start screen says it
+    /// ([`super::opening`]): try again where that may work, or close.
+    fn opening_prompt(
+        &self,
+        ui: &mut egui::Ui,
+        ctx: &egui::Context,
+        then: &mut Option<Answer>,
+        done: &mut bool,
+    ) {
+        let Some(failed) = &self.opening else {
+            *done = true;
+            return;
+        };
+        widgets::dialog(
+            ui,
+            &failed.heading(),
+            |ui| {
+                ui.scope(|ui| {
+                    super::opening::as_alert(ui, &super::opening::alert_label(failed));
+                    super::opening::body(ui, failed);
+                });
+            },
+            |ui| {
+                if failed.retry && answer(ui, Variant::Primary, "Try again").clicked() {
+                    let ctx = ctx.clone();
+                    *then = Some(Box::new(move |app: &mut Self| {
+                        app.answer_failure(&ctx, super::opening::Asked::TryAgain);
+                    }));
+                }
+                if answer(ui, Variant::Ghost, "Close").clicked() {
+                    *done = true;
+                }
+            },
+        );
     }
 
     /// Save a job at a name the app completed with `.camcraft`, over a file

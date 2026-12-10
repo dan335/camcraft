@@ -1,5 +1,6 @@
 use super::*;
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use camcraft_session::Models;
 use camcraft_session::fs::job_dir;
@@ -37,11 +38,11 @@ fn a_run_through_the_worker_matches_the_session_directly() {
     let ctx = egui::Context::default();
     worker.start(&ctx, 7, Task::Open, Request::Open { path: example });
     assert!(!worker.idle());
-    let (doc, task, Reply::Opened(opened)) = wait(&mut worker) else {
+    let (doc, task, Reply::Opened(path, opened)) = wait(&mut worker) else {
         panic!("expected an opened job");
     };
     assert_eq!((doc, task), (7, Task::Open));
-    let (path, file) = (*opened).unwrap();
+    let file = (*opened).unwrap();
     let job = file.job;
     let def = job.models[0].clone();
     let key = crate::document::ModelKey::of(&job_dir(&path), &def, job.tolerance);
@@ -322,7 +323,9 @@ fn errors_come_back_as_replies() {
         },
     );
     match wait(&mut worker) {
-        (1, Task::Open, Reply::Opened(r)) if matches!(*r, Err(SessionError::JobIo { .. })) => {}
+        (1, Task::Open, Reply::Opened(path, r))
+            if path == Path::new("no-such-job.camcraft")
+                && matches!(*r, Err(SessionError::JobIo { .. })) => {}
         other => panic!("expected a read error, got {other:?}"),
     }
 }
