@@ -182,10 +182,16 @@ delete it; right-click Outputs to add one or post them all. Renaming or
 deleting a setup or an operation carries through the NC programs that write
 it, as part of the same edit.
 
-Which machine's run of a setup the view, the checks, playback and Analyze show:
-the selected NC program's, where it writes the setup, else the first NC
-program's that writes it. Changing one NC program's machine leaves another
-machine's results as they were.
+Which machine's run of a setup the view, the checks, playback and Analyze show
+is a choice of its own, kept with the setup's view
+([decision 0093](decisions/0093-what-is-shown.md)): where NC programs write
+the setup for more than one machine, *as run on*, at the right of the bar
+under the view, chooses which, and it starts on the first NC program's
+machine. Selecting an NC program changes nothing of it; its panel has, under
+each setup it writes, *Show it as run on …*, which selects the setup and
+chooses that program's machine. A machine chosen that no longer writes the
+setup gives way to the first NC program's again. Changing one NC program's
+machine leaves another machine's results as they were.
 
 A model added is a part of a layout. In a job with no layout it makes one,
 *Layout 1* (or the next number free), holding it, with a block around its
@@ -196,9 +202,11 @@ layout at the first place of the setup in hand (the one selected, or one of
 whose operations is, else the active one, else the first), even where that
 setup stands several layouts, since the first place is the one it is drawn
 from first; else the job's first layout. Where the setup in hand holds that
-layout and names the parts it machines, it names the new one too. *Add model
-files…* in a setup's panel adds to the layout at its first place, unless
-one of its layouts has the model already. A new job is *Layout 1* with
+layout and names the parts it machines, it names the new one too. The part
+it became is then selected, so the view shows it in its layout, or, where a
+setup was made for it, that setup. *Add model files…* in a setup's panel
+adds to the layout at its first place, unless one of its layouts has the
+model already, and the setup stays selected. A new job is *Layout 1* with
 *Stock 1* round its parts, and *Setup 1* holding it, so the first model
 added is a part of it and machined.
 
@@ -480,7 +488,8 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     model that stands at more than one place is refused, and says so.
   Above the tabs, a line names the NC programs that write it, each a link to
   its panel, or says that none does, with a link to Outputs; and, where it is
-  cut on more than one machine, which machine's run the view shows.
+  cut on more than one machine, which machine's run the view shows, chosen
+  under the view beside *as run on*.
 - **NC program**: everything of one machine
   ([decision 0075](decisions/0075-nc-programs.md)), read top to bottom as
   what it writes, for which machine, where, and whether that is current.
@@ -535,7 +544,9 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     ticked one the *Work offset* it is cut at on this machine, its *File
     name* (letters, digits, `-` and `_`; left empty, the setup's own name)
     and its *Operations*: *All*, those added later too, with **Choose…** to
-    tick them one by one, the list shown wherever not all are written.
+    tick them one by one, the list shown wherever not all are written; and
+    *Show it as run on …*, which selects the setup and shows its run on this
+    program's machine.
 
   A job made new in the app has one machine, *My machine*, which says
   nothing but that it posts for Masso, and one NC program on it, `masso`,
@@ -979,9 +990,10 @@ panel: a 3D spiral over a floor with two deep places, for one, *the floor has
 2 peaks, at (…), (…): one spiral goes round one; cut each with a boundary of
 its own*.
 
-The checks window lists each setup's findings by operation, under a HALT banner
-when anything fails; a click on one at a move switches to Playback, takes the
-playhead there and flies the camera there. **Steep descents** are listed deepest first
+The checks window lists the findings of the setup in hand by operation, under
+a HALT banner when anything fails; a click on one at a move selects the
+operation the move is in, so the view shows its setup, switches to Playback,
+takes the playhead there and flies the camera there. **Steep descents** are listed deepest first
 in the Show panel, and work the same way.
 
 ## Posting
@@ -1012,9 +1024,16 @@ failed, waits until the job changes.
 
 ## The view
 
-What the view shows follows the tree's selection
-([decision 0091](decisions/0091-layouts.md)). A setup, or one of its
-operations, is shown with every place: each block where its place stands it,
+What the view shows is the thing selected in the tree, or the last thing
+selected that has a shape ([decision 0093](decisions/0093-what-is-shown.md)).
+A model, a layout and a setup have one: selecting one shows it, a stock or a
+part shows its layout, and an operation its setup, that operation's
+toolpaths alone. Selecting anything else, the job, a variable, a group's
+heading or an NC program, changes the panel on the right and leaves the
+view as it was, its toolpaths too. A caption in the view's top left corner
+names what is shown, *Setup top › 2. finish*, *Layout block*, *Model
+sled_base*; a click on it selects that again. A setup, or one of its
+operations, is shown with every place ([decision 0091](decisions/0091-layouts.md)): each block where its place stands it,
 each copy of a part in it, turned its place's way. A layout, or one of its
 stocks or parts, is shown alone in the layout's own coordinates, as the
 layout is drawn, its axes at the models' own zero: its blocks and every
@@ -1022,8 +1041,9 @@ part, with no setup's toolpaths and no transport bar. A model is shown alone
 as its file has it, with no block. Hovering lights what is under the pointer
 in each, and *Face up…* and *Face down…* pick on the layout shown; the
 setup's picks (work zero, faces, edges) are made with the setup shown. Each
-keeps its own camera while it is shown; a layout or a model shown again is
-framed afresh. Framed, what is shown (the part, the blocks and the fixtures
+keeps its own camera while something else is shown, and is shown again as it
+was left, a setup fitted again where what it shows changed meanwhile (a block
+larger, a place added, the work zero moved). Framed, what is shown (the part, the blocks and the fixtures
 drawn) is fitted whole in the view, across it and up and down both, from
 the front right and above, whether the window is tall and narrow or wide and
 low; the house and R fit it so again. Until the view is orbited, panned or
@@ -1039,6 +1059,11 @@ a model to the job to see it here*.
 
 The view has three modes for each setup, switched by the **Setup**,
 **Playback** and **Analyze** tabs on the bar under it. Each setup keeps its own mode, camera and playhead.
+While a model or a layout is shown, nothing of a setup is: the panel on the
+right is the selected thing's, the box under the tree says that a model or a
+layout has no program of its own, and the setup left is paused, not playing
+unseen. Selecting it, or one of its operations, again shows it where it was
+left. Another setup selected leaves the first paused too.
 
 **The view cube**, in its top right corner, turns the view. Click
 the middle of a face to look straight at it (Top, Bottom, Front, Back, Left,
@@ -1276,8 +1301,10 @@ is a number with its sign.
 
 Every way of going to a move, *show me* on the tab, *go there* in the checks
 window, a mark clicked on the path, a steep descent in the Show panel,
-frames it the same way: some of its tool's diameters round it, so the place
-is seen with what is round it.
+selects the operation the move is in, so the view shows its setup and the
+panel that operation (on this tab, reading it alone), and frames the move
+the same way: some of its tool's diameters round it, so the place is seen
+with what is round it.
 
 ## Tool library
 

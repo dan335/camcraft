@@ -30,6 +30,31 @@ the window's size and layout, stay each computer's own.
   their library is, over the folder. The command line reads no library and
   no setting, as before. No program changes.
 
+What the view shows is now the thing selected in the tree, or the last thing
+selected that has a shape: a model, a layout or a setup
+([decision 0093](docs/decisions/0093-what-is-shown.md), stage 1 of five).
+
+- Selecting the job, a variable, a group's heading or an NC program changes
+  the panel on the right and leaves the view as it was, where it used to
+  fall back to a setup. A caption in the view's top left corner names what
+  is shown, *Setup top › 2. finish*; a click on it selects that again.
+- While a model or a layout is shown, nothing of a setup is: the panel is
+  the model's or the layout's, never a hidden setup's playback figures or
+  analysis, and the setup left is paused rather than playing unseen.
+  Selecting it again shows it where it was left.
+- A *go there* (a check, a steep descent, a flag's *show me*, a mark on the
+  path) selects the operation the move is in, so the view shows its setup
+  and the panel that operation, then goes to the move as before.
+- A model added selects the part it became, shown in its layout, or the
+  setup made for it, not the bare model.
+- Selecting an NC program no longer changes which machine's run a setup
+  shows. Where a setup is written for more than one machine, *as run on*
+  under the view chooses it; an NC program's panel has a link for each of
+  its setups that shows it as run on its machine.
+- A setup shown again after something it shows changed (a block larger, a
+  place added) is fitted again; a layout or a model keeps its camera, where
+  it was framed afresh. No program changes.
+
 ## 0.22.0 — 2026-12-10
 
 A job has layouts ([decision 0091](docs/decisions/0091-layouts.md)): a

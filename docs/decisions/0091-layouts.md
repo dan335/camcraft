@@ -685,7 +685,10 @@ apart, so nothing but unit tests held the finishes' keeping to each group.
   both.** It fitted by height only, which cut a layout shown alone, or a
   row of places, off at the sides in a view taller than it is wide. A
   setup keeps the camera it had when last left, and is not fitted again
-  for what changed while another thing was shown.
+  for what changed while another thing was shown. (Since
+  [decision 0093](0093-what-is-shown.md), stage 1: it is fitted again
+  where what it shows changed meanwhile, and a layout or a model keeps its
+  camera too.)
 - **Adding a model while a setup is in hand** puts it into the layout of
   the setup's first place, the one the setup is drawn from first; with a
   layout, a stock or a part chosen, into that layout. A model fixture's

@@ -2,6 +2,14 @@
 
 Date: 2026-11-26
 
+*Overturned in part 2026-12-10* by
+[decision 0093](0093-what-is-shown.md): Analyze is to be no mode of a
+setup and no tab in the panel, but the lower part of the simulation's dock
+under the view (its stage 3). Built so far (its stage 1): while a model or a
+layout is shown, the panel is the selected thing's, not the hidden setup's
+analysis, and a *show me* selects the operation its move is in, which reads
+that operation alone, as the tree selecting it does.
+
 ## Context
 
 Decision 0056 made every run in the app read what each tool meets and keep

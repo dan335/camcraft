@@ -39,9 +39,9 @@ of work are [not planned](#not-planned).
 | [Tools](#tools)                               |    9 |       1 |
 | [Simulation and checks](#simulation-and-checks) |  7 |     1 |
 | [Posts and programs](#posts-and-programs)     |    7 |       2 |
-| [App](#app)                                   |    8 |       1 |
+| [App](#app)                                   |    8 |       2 |
 | [Project](#project)                           |    4 |       1 |
-| **All**                                       |   69 |      41 |
+| **All**                                       |   69 |      42 |
 
 ## What is next
 
@@ -299,7 +299,17 @@ Roughly in the order they matter:
    formula, a model placed twice by hand in one layout, a part pinned by
    hand on a sheet that arranges the rest, a path worked out once and
    repeated at each place, a place at an angle.
-19. The work offset manager in the toolbar; tool libraries that carry holders.
+19. **What the view, the panel and the dock show**
+   ([decision 0093](docs/decisions/0093-what-is-shown.md)): each part of
+   the window has one job, in five stages. Stage 1 is done: one way to
+   select, the view keeping what it showed for a thing with no shape, a
+   caption naming it, nothing of a hidden setup on screen or playing, a
+   *go there* selecting its operation, a model added selecting its part,
+   and the machine whose run is shown a choice of its own. Next: a
+   right-click selecting its row; then one Simulate switch for the job in
+   place of each setup's three tabs (stage 2), the analysis under the view
+   (3), and the Show box on the view (4).
+20. The work offset manager in the toolbar; tool libraries that carry holders.
 
 ## 2D operations
 
@@ -467,6 +477,7 @@ operations.
 | View cube                                | done        | |
 | Millimetres or inches                    | done        | Each job is shown and read in its own unit, chosen on its Job panel; changing it writes the old unit into its formulas so nothing moves. New jobs and the libraries take Settings' *Units for new jobs*. |
 | Themes                                   | partial     | Omarchy's, bundled or your own ([0018](docs/decisions/0018-themes.md)). |
+| What the view shows                      | partial     | The view shows the thing selected, or the last selected that has a shape, and a caption names it; nothing of a hidden setup is on screen or playing; a *go there* selects its operation; which machine's run a setup shows is chosen under the view. Stage 1 of [0093](docs/decisions/0093-what-is-shown.md); the panel, the dock and one Simulate switch are its stages 2 to 4. |
 | Shared folder                            | done        | One folder in Settings for the tool and machine libraries, the machines' post files, your own themes and the settings the same everywhere, so every computer that uses it has the same; a folder with a file uses it, one without gets this computer's, nothing is written over another computer's change, and one that cannot be reached leaves this computer's own in use ([0092](docs/decisions/0092-the-shared-folder.md)). |
 
 ## Project
