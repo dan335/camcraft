@@ -120,7 +120,7 @@ fn typed_formula(
     text: &str,
 ) -> Vec<(ExpressionOf, String, String)> {
     let (mut doc, _) = owners_job(LengthUnit::Inch);
-    doc.selection = selection;
+    doc.select(selection);
     let before = formulas(&doc);
     let mut h = panel(doc, Measure::Metric);
     if let Some(k) = tab {
@@ -162,7 +162,7 @@ fn a_formula_typed_into_a_field_is_kept() {
     // A box of the job's own, its size the first field.
     let (mut doc, _) = owners_job(LengthUnit::Inch);
     let boxed = doc.add_box();
-    doc.selection = Selection::Model(boxed.clone());
+    doc.select(Selection::Model(boxed.clone()));
     let mut h = panel(doc, Measure::Metric);
     type_into(&mut h, 0, "stock_height");
     let m = h.state().job.model(&boxed).unwrap();
@@ -173,7 +173,7 @@ fn a_formula_typed_into_a_field_is_kept() {
     let (mut doc, _) = owners_job(LengthUnit::Inch);
     doc.job.setups[0].origin =
         camcraft_core::job::Origin::stock_corner().with_offset([1.0, 0.0, 0.0]);
-    doc.selection = Selection::Setup(setup.clone());
+    doc.select(Selection::Setup(setup.clone()));
     let before = formulas(&doc);
     let mut h = panel(doc, Measure::Metric);
     h.ctx
@@ -197,7 +197,7 @@ fn a_formula_typed_into_a_field_is_kept() {
 
     // An operation's, on its Heights tab.
     let (mut doc, _) = owners_job(LengthUnit::Inch);
-    doc.selection = Selection::Operation(setup.clone(), 0);
+    doc.select(Selection::Operation(setup.clone(), 0));
     let before = formulas(&doc);
     let mut h = panel(doc, Measure::Metric);
     h.ctx
@@ -227,7 +227,7 @@ fn a_number_typed_over_a_formula_ends_it() {
     doc.job.layouts[0].stocks[0]
         .expressions
         .insert("size.0".into(), "stock_height * 20".into());
-    doc.selection = Selection::Stock("Layout 1".into(), stock);
+    doc.select(Selection::Stock("Layout 1".into(), stock));
     let mut h = panel(doc, Measure::Metric);
     h.run();
     let size = |doc: &Document| match &doc.job.layouts[0].stocks[0].spec {
@@ -253,7 +253,7 @@ fn a_formulas_value_shows_in_the_apps_unit() {
         doc.job.layouts[0].stocks[0]
             .expressions
             .insert("size.0".into(), "stock_height".into());
-        doc.selection = Selection::Stock("Layout 1".into(), stock);
+        doc.select(Selection::Stock("Layout 1".into(), stock));
         let mut h = panel(doc, m);
         h.run();
         let value = h
@@ -313,18 +313,20 @@ pub(super) fn every_panel(
             .iter()
             .position(|m| m.name == name)
             .unwrap();
-        h.state_mut().selection = Selection::Model(name.into());
+        h.state_mut().select(Selection::Model(name.into()));
         look(h, name, &format!("model.{k}"));
         let k = h.state().job.layouts[0]
             .parts
             .iter()
             .position(|p| p.model == name)
             .unwrap();
-        h.state_mut().selection = Selection::Part("Layout 1".into(), name.into());
+        h.state_mut()
+            .select(Selection::Part("Layout 1".into(), name.into()));
         look(h, &format!("part {name}"), &format!("layout.0.part.{k}"));
     }
     // Stocks of each shape.
-    h.state_mut().selection = Selection::Stock("Layout 1".into(), stock.clone());
+    h.state_mut()
+        .select(Selection::Stock("Layout 1".into(), stock.clone()));
     look(h, "fixed box", "layout.0.stock.0");
     h.state_mut().job.layouts[0].stocks[0].spec = StockSpec::default();
     look(h, "around models", "layout.0.stock.0");
@@ -343,10 +345,11 @@ pub(super) fn every_panel(
         part.turns = Some(Rotation::Step(30.0));
     }
     look(h, "sheet", "layout.0.stock.0");
-    h.state_mut().selection = Selection::Part("Layout 1".into(), "p".into());
+    h.state_mut()
+        .select(Selection::Part("Layout 1".into(), "p".into()));
     look(h, "part on a sheet", &format!("layout.0.part.{at}"));
     // A setup's tabs.
-    h.state_mut().selection = Selection::Setup(setup.into());
+    h.state_mut().select(Selection::Setup(setup.into()));
     for k in 0..2_usize {
         h.ctx
             .data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), k));
@@ -394,7 +397,7 @@ pub(super) fn every_panel(
         op.passes.tabs = Some(Tabs::default());
         op.passes.finishing = Some(Finishing::default());
         op.linking.leads = Some(Leads::default());
-        doc.selection = Selection::Operation(setup.into(), i);
+        doc.select(Selection::Operation(setup.into(), i));
         for k in 0..5_usize {
             h.ctx
                 .data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), k));
@@ -472,7 +475,7 @@ fn the_variables_panel_edits_them_in_place() {
     doc.job.layouts[0].stocks[0]
         .expressions
         .insert("size.2".into(), "board".into());
-    doc.selection = Selection::Variables;
+    doc.select(Selection::Variables);
     let mut h = panel(doc, Measure::Metric);
     assert!(
         h.query_by_label_contains("38.1 mm  ·  read by 1 formula")
@@ -509,7 +512,7 @@ fn a_variable_read_as_a_length_shows_its_unit() {
         .expressions
         .insert("size.2".into(), "depth".into());
     let before = doc.job.variables.clone();
-    doc.selection = Selection::Variables;
+    doc.select(Selection::Variables);
     let h = panel(doc, Measure::Imperial);
     assert!(
         h.query_by_label_contains("comes to 0.5 in").is_some(),
@@ -564,7 +567,7 @@ fn a_variables_value_is_taken_when_entered() {
     for name in ["a", "b"] {
         doc.job.variables.insert(name.into(), Variable::Number(0.0));
     }
-    doc.selection = Selection::Variables;
+    doc.select(Selection::Variables);
     let mut h = panel(doc, Measure::Imperial);
     let value_of = |h: &mut Harness<'_, Document>, k: usize, text: &str| {
         // Out of any field first, so the fields are in their places.
@@ -627,7 +630,7 @@ fn the_variables_panel_goes_by_tab() {
     doc.job.variables.clear();
     doc.job.variables.insert("a".into(), Variable::Number(1.0));
     doc.job.variables.insert("b".into(), Variable::Number(2.0));
-    doc.selection = Selection::Variables;
+    doc.select(Selection::Variables);
     let mut h = panel(doc, Measure::Metric);
     h.get_all_by_role(egui::accesskit::Role::TextInput)
         .next()

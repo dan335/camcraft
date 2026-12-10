@@ -262,7 +262,7 @@ pub(super) fn model(
     actions: &mut Vec<PropAction>,
 ) {
     let Some(i) = doc.job.models.iter().position(|x| x.name == name) else {
-        doc.selection = Selection::Models;
+        doc.select(Selection::Models);
         return;
     };
     let what = Selection::Model(name.to_string());
@@ -398,10 +398,10 @@ pub(super) fn part(
         .layout(layout)
         .and_then(|l| l.parts.iter().position(|p| p.model == model))
     else {
-        doc.selection = match doc.job.layout(layout) {
+        doc.select(match doc.job.layout(layout) {
             Some(_) => Selection::Layout(layout.to_string()),
             None => Selection::Layouts,
-        };
+        });
         return;
     };
     let what = Selection::Part(layout.to_string(), model.to_string());

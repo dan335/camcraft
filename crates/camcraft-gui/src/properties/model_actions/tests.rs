@@ -39,7 +39,7 @@ fn panel() -> (Panel, Rc<RefCell<Vec<PropAction>>>) {
 
 /// As [`panel`], of what `selection` names in `doc`.
 fn panel_of(mut doc: Document, selection: Selection) -> (Panel, Rc<RefCell<Vec<PropAction>>>) {
-    doc.selection = selection;
+    doc.select(selection);
     let asked: Rc<RefCell<Vec<PropAction>>> = Rc::default();
     let (said, mut fonts) = (asked.clone(), false);
     let h = Harness::builder()

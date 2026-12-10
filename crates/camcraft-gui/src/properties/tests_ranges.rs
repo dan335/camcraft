@@ -236,7 +236,7 @@ fn every_fields_range_is_the_checks() {
         let place = in_job(base, &job);
         tried += try_ends((what, &job), &fields, &place, &job_said, &mut wrong);
     };
-    h.state_mut().selection = Selection::Job;
+    h.state_mut().select(Selection::Job);
     look(&mut h, "job", "");
     // A setup's fixtures, a box clamp then a round one, each the only one.
     for new in [NewFixture::Box, NewFixture::Cylinder] {
@@ -248,7 +248,7 @@ fn every_fields_range_is_the_checks() {
         {
             *y = FixturePlace::At { coordinate: 10.0 };
         }
-        doc.selection = Selection::Setup(setup.clone());
+        doc.select(Selection::Setup(setup.clone()));
         for k in 0..2_usize {
             h.ctx
                 .data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), k));
@@ -265,7 +265,7 @@ fn every_fields_range_is_the_checks() {
     let mut own = Machine::default();
     own.tool_numbers.insert("t".into(), 5);
     doc.job.machines.insert(machine.clone(), own);
-    doc.selection = Selection::Output(output);
+    doc.select(Selection::Output(output));
     look(&mut h, "NC program", &format!("machines.{machine}"));
     assert!(
         drawn(&mut h)

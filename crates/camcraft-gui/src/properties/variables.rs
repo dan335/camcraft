@@ -245,7 +245,7 @@ pub(super) fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure, selected: 
                 let name = doc.add_variable();
                 rename_next(ui.ctx(), &name);
             }
-            Action::Select(name) => doc.selection = Selection::Variable(name),
+            Action::Select(name) => doc.select(Selection::Variable(name)),
             Action::Rename(from, to) => {
                 let r = doc.rename_variable(&from, &to);
                 renamed(doc, r);

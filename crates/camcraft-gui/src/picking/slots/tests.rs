@@ -154,9 +154,9 @@ fn chamfer_edges_toggle_a_run_at_a_time() {
     assert!(!apply(&mut doc, &slot, &face(2), same));
     assert!(apply(&mut doc, &slot, &run, same));
     assert!(picked(&doc).is_empty());
-    doc.selection = Selection::Operation(setup.clone(), 0);
+    doc.select(Selection::Operation(setup.clone(), 0));
     assert!(slot.still_valid(&doc));
-    doc.selection = Selection::Setup(setup);
+    doc.select(Selection::Setup(setup));
     assert!(!slot.still_valid(&doc));
 }
 
@@ -253,9 +253,9 @@ fn models_toggle() {
     assert_eq!(doc.job.setups[0].models, ["p"]);
     assert!(!apply(&mut doc, &models, &face(1), never));
 
-    doc.selection = Selection::Setup(setup);
+    doc.select(Selection::Setup(setup));
     assert!(models.still_valid(&doc));
-    doc.selection = Selection::Job;
+    doc.select(Selection::Job);
     assert!(!models.still_valid(&doc));
 }
 
@@ -322,7 +322,7 @@ fn a_group_slot_lasts_while_its_groups_do() {
         faces: Vec::new(),
     };
     doc.job.setups[0].operations[0].surfaces.groups = vec![avoid.clone(), avoid.clone()];
-    doc.selection = Selection::Operation(setup.clone(), 0);
+    doc.select(Selection::Operation(setup.clone(), 0));
     let slot = Slot::GroupFaces {
         setup: setup.clone(),
         op: 0,
@@ -346,10 +346,10 @@ fn a_slot_lasts_while_its_owner_is_selected() {
         setup: setup.clone(),
         op: 0,
     };
-    doc.selection = Selection::Operation(setup.clone(), 0);
+    doc.select(Selection::Operation(setup.clone(), 0));
     assert!(slot.still_valid(&doc));
-    doc.selection = Selection::Setup(setup.clone());
+    doc.select(Selection::Setup(setup.clone()));
     assert!(!slot.still_valid(&doc));
-    doc.selection = Selection::Operation(setup.clone(), 3);
+    doc.select(Selection::Operation(setup.clone(), 3));
     assert!(!Slot::Faces { setup, op: 3 }.still_valid(&doc));
 }

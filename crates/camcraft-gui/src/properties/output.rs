@@ -80,7 +80,7 @@ pub(super) fn show(
     actions: &mut Vec<PropAction>,
 ) {
     if doc.output(name).is_none() {
-        doc.selection = Selection::Outputs;
+        doc.select(Selection::Outputs);
         return;
     }
     let id = ui.id().with(("output", name));
@@ -228,6 +228,10 @@ pub(super) fn show(
     ui.add_space(theme::SPACE_3);
 
     let mut ticks: Vec<(String, bool)> = Vec::new();
+    // A setup it writes, to see as run on its machine: selected, and shown
+    // as this program's machine runs it.
+    let mut see: Option<String> = None;
+    let machine = o.machine.clone();
     widgets::topic_card(
         ui,
         &topics::SETUPS,
@@ -251,6 +255,13 @@ pub(super) fn show(
                 let Some(k) = k else {
                     continue;
                 };
+                if ui
+                    .link(format!("Show it as run on {machine}"))
+                    .on_hover_text("selects the setup, and shows its run on this program's machine")
+                    .clicked()
+                {
+                    see = Some(setup.clone());
+                }
                 let Some(entry) = o.setups.get_mut(k) else {
                     continue;
                 };
@@ -261,6 +272,10 @@ pub(super) fn show(
     d.apply(o);
     for (setup, on) in ticks {
         doc.write_setup(name, &setup, on);
+    }
+    if let Some(setup) = see {
+        doc.select(Selection::Setup(setup.clone()));
+        doc.run_on(&setup, &machine);
     }
     if let Some((machine, _)) = &numbering
         && let Some(m) = doc.job.machines.get_mut(machine)

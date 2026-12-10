@@ -103,6 +103,9 @@ pub struct Viewport {
     gpu: Option<Gpu>,
     /// The framing key the camera was last framed for.
     framed: Option<u64>,
+    /// Fit what is shown again on the next frame that has it, from the angle
+    /// it is seen at: it changed while something else was shown.
+    fit_again: bool,
     /// The camera as last fitted, and the view's width over height then:
     /// while the camera is still so, untouched, it fits again when the
     /// view's shape changes.
@@ -127,6 +130,7 @@ impl Default for Viewport {
             camera: Camera::framing(Vec3::ZERO, Vec3::splat(30.0), 1.0),
             gpu: None,
             framed: None,
+            fit_again: false,
             fitted: None,
             turn: None,
             rect: None,
@@ -147,17 +151,27 @@ impl Viewport {
     }
 
     /// Look through `camera`, kept from before, or frame the next part shown under
-    /// `framing` afresh when there is none.
-    pub fn use_camera(&mut self, camera: Option<Camera>, framing: u64) {
+    /// `framing` afresh when there is none. Kept, and what it shows has
+    /// changed since it was (`changed`), it is fitted again from its angle.
+    pub fn use_camera(&mut self, camera: Option<Camera>, framing: u64, changed: bool) {
         self.turn = None;
         self.fitted = None;
+        self.fit_again = false;
         match camera {
             Some(c) => {
                 self.camera = c;
                 self.framed = Some(framing);
+                self.fit_again = changed;
             }
             None => self.framed = None,
         }
+    }
+
+    /// Whether what is shown is to be fitted again on the next frame that
+    /// has it. Only the tests ask.
+    #[cfg(test)]
+    pub fn fits_again(&self) -> bool {
+        self.fit_again
     }
 
     /// Move the view by `by`, for when everything it shows has moved that much.
@@ -302,13 +316,14 @@ impl Viewport {
             let centre = Vec3::from(v3(b.center()));
             let half = Vec3::from(v3(b.extent() * 0.5));
             let reach = half.length();
-            if self.framed != Some(content.framing) && content.part.is_some() {
+            if (self.framed != Some(content.framing) || self.fit_again) && content.part.is_some() {
                 if self.framed.is_some() {
                     self.camera.fit(centre, half, aspect);
                 } else {
                     self.camera = Camera::framing(centre, half, aspect);
                 }
                 self.framed = Some(content.framing);
+                self.fit_again = false;
                 self.camera.cover(reach);
                 self.fitted = Some((self.camera, aspect));
             } else if let Some((camera, was)) = self.fitted

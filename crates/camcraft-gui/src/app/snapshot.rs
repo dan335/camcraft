@@ -95,7 +95,7 @@ impl App {
         else {
             return false;
         };
-        doc.selection = crate::document::Selection::Operation(setup.clone(), op);
+        doc.select(crate::document::Selection::Operation(setup.clone(), op));
         if let Some(o) = doc.operation_mut(&setup, op) {
             cut_selection(o);
         }
@@ -121,7 +121,7 @@ impl App {
         let Some((up, faces)) = faces_up(doc, &setup) else {
             return 0;
         };
-        doc.selection = crate::document::Selection::Operation(setup.clone(), op);
+        doc.select(crate::document::Selection::Operation(setup.clone(), op));
         let Some(o) = doc.operation_mut(&setup, op) else {
             return faces;
         };
@@ -157,7 +157,7 @@ impl App {
         let (Some(largest), Some(next)) = (up.first(), up.get(1)) else {
             return false;
         };
-        doc.selection = crate::document::Selection::Operation(setup.clone(), op);
+        doc.select(crate::document::Selection::Operation(setup.clone(), op));
         let Some(o) = doc.operation_mut(&setup, op) else {
             return false;
         };
@@ -197,7 +197,7 @@ impl App {
     pub fn arm_work_zero_for_snapshot(&mut self) -> Option<(egui::Pos2, glam::DVec3)> {
         let doc = self.docs.get_mut(self.active)?;
         let setup = doc.active.clone()?;
-        doc.selection = crate::document::Selection::Setup(setup.clone());
+        doc.select(crate::document::Selection::Setup(setup.clone()));
         let id = doc.id;
         self.picking
             .arm(id, crate::picking::slots::Slot::WorkZero { setup });
@@ -386,7 +386,7 @@ impl App {
     /// Select `selection` in the tree. Only the snapshot harness asks.
     pub fn select_for_snapshot(&mut self, selection: crate::document::Selection) {
         if let Some(doc) = self.doc_mut() {
-            doc.selection = selection;
+            doc.select(selection);
         }
     }
 
@@ -557,9 +557,11 @@ impl App {
         self.checks_open = open;
     }
 
-    /// Go to the deepest steep descent, as clicking it would. Only the snapshot
-    /// harness asks.
-    pub fn jump_to_deepest_for_snapshot(&mut self) -> Option<f64> {
+    /// Go to the deepest steep descent, as clicking it would: its operation
+    /// selected, and the view brought in on it. Only the snapshot harness
+    /// asks.
+    pub fn jump_to_deepest_for_snapshot(&mut self, ctx: &egui::Context) -> Option<f64> {
+        let (id, setup) = self.doc().and_then(|d| Some((d.id, d.active.clone()?)))?;
         let state = self.state_for_snapshot()?;
         let deepest = state
             .ran
@@ -569,8 +571,8 @@ impl App {
             .iter()
             .copied()
             .max_by(|a, b| a.drop.total_cmp(&b.drop))?;
-        let (at, around) = playback::jump_to(state, deepest)?;
-        self.viewport.focus(at, around);
+        let gone = playback::jump_to(state, deepest)?;
+        self.gone_to(ctx, id, setup, gone);
         Some(deepest.drop)
     }
 

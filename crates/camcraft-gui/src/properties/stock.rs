@@ -48,10 +48,10 @@ pub(super) fn stock(
         .layout(layout)
         .and_then(|l| l.stocks.iter().position(|x| x.name == name))
     else {
-        doc.selection = match doc.job.layout(layout) {
+        doc.select(match doc.job.layout(layout) {
             Some(_) => Selection::Layout(layout.to_string()),
             None => Selection::Layouts,
-        };
+        });
         return None;
     };
     let id = ui.id().with(("stock", layout, name));

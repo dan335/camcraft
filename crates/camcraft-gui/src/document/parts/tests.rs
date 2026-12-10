@@ -56,7 +56,11 @@ fn parts_are_named_by_their_bodies_or_their_file() {
         ["p", "Leg", "stool 2", "stool 3", "stool 4", "stool 5"]
     );
     assert_eq!(doc.job.setups[0].models[1..], names);
-    assert_eq!(doc.selection, Selection::Model("Leg".into()));
+    // The part it became is selected, shown in its layout (decision 0093).
+    assert_eq!(
+        doc.selection,
+        Selection::Part("Layout 1".into(), "Leg".into())
+    );
     // Asked again, "Leg" is taken: the file's name and the number instead,
     // and one taken too counted on.
     assert_eq!(

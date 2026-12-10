@@ -207,7 +207,7 @@ fn tab_goes_through_an_operations_inputs() {
         .enumerate()
     {
         let (mut doc, setup) = job();
-        doc.selection = Selection::Operation(setup, 0);
+        doc.select(Selection::Operation(setup, 0));
         let mut h = panel(doc);
         h.ctx
             .data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), k));
@@ -316,7 +316,7 @@ fn tab_goes_through_a_setups_places() {
     let (mut doc, setup) = job();
     doc.add_place(&setup);
     doc.checkpoint();
-    doc.selection = Selection::Setup(setup);
+    doc.select(Selection::Setup(setup));
     let mut h = panel(doc);
     h.ctx
         .data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 1usize));
@@ -377,7 +377,7 @@ fn tab_goes_through_a_layouts_panel() {
         .places
         .push(camcraft_core::job::LayoutPlace::of(other));
     let layout = doc.job.layouts[0].name.clone();
-    doc.selection = Selection::Layout(layout);
+    doc.select(Selection::Layout(layout));
     doc.checkpoint();
     let mut h = panel(doc);
     let steps = walk(&mut h, MOST);

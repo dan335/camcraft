@@ -90,7 +90,7 @@ fn a_work_zero_on_a_model_at_two_places_is_refused_where_it_is_set() {
         },
         offset: [0.0; 3],
     };
-    doc.selection = Selection::Setup(setup.clone());
+    doc.select(Selection::Setup(setup.clone()));
     doc.active = Some(setup.clone());
     let why = doc.cannot_generate(&setup, None).expect("refused");
     assert!(
@@ -133,7 +133,7 @@ fn a_morph_on_a_model_at_two_places_is_refused_on_its_operation() {
         index: 0,
         at: [0.0; 3],
     }];
-    doc.selection = Selection::Operation(setup.clone(), op);
+    doc.select(Selection::Operation(setup.clone(), op));
     doc.active = Some(setup.clone());
     let why = doc.cannot_generate(&setup, Some(op)).expect("refused");
     assert!(

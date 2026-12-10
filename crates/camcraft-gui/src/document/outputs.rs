@@ -125,7 +125,7 @@ impl Document {
                 .collect(),
             ..NcProgram::new(name.clone(), machine)
         });
-        self.selection = Selection::Output(name.clone());
+        self.select(Selection::Output(name.clone()));
         name
     }
 
@@ -143,7 +143,7 @@ impl Document {
         }
         let new = copy.name.clone();
         self.job.outputs.insert(i + 1, copy);
-        self.selection = Selection::Output(new.clone());
+        self.select(Selection::Output(new.clone()));
         Some(new)
     }
 
@@ -173,7 +173,7 @@ impl Document {
             }
         }
         if self.selection == Selection::Output(from.to_string()) {
-            self.selection = Selection::Output(to);
+            self.select(Selection::Output(to));
         }
         Ok(())
     }
@@ -184,7 +184,7 @@ impl Document {
         self.outputs.written_from.remove(name);
         self.outputs.failed_from.remove(name);
         self.outputs.writing.retain(|n| n != name);
-        self.selection = Selection::Outputs;
+        self.select(Selection::Outputs);
     }
 
     /// Move NC program `name` up (`-1`) or down (`1`).

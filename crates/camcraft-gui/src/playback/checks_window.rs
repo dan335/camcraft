@@ -4,7 +4,6 @@
 
 use camcraft_session::checks::{Finding, Level};
 use eframe::egui;
-use glam::DVec3;
 
 use super::{finding_segment, go_to_move};
 use crate::document::SetupState;
@@ -14,7 +13,7 @@ use crate::ui::widgets::{self, hint_text, section_label};
 /// What the checks found for this setup's run, failures first; going to a finding
 /// that is at a move goes there. Returns a point to bring the camera in on, and
 /// how far round it to show.
-pub fn checks(ui: &mut egui::Ui, state: &mut SetupState) -> Option<(DVec3, f32)> {
+pub fn checks(ui: &mut egui::Ui, state: &mut SetupState) -> Option<super::GoneTo> {
     let ran = state.ran.as_ref()?;
     let checks = &ran.ran.checks;
     let scene = &ran.scene;

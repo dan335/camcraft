@@ -271,11 +271,11 @@ fn a_model_added_goes_into_the_layout_in_hand() {
     let (mut doc, setup) = plate();
     let other = doc.add_layout();
     doc.job.setups[0].places.push(LayoutPlace::of(&other));
-    doc.selection = Selection::Layout(other.clone());
+    doc.select(Selection::Layout(other.clone()));
     let b = doc.add_box();
     assert!(doc.job.layout(&other).unwrap().holds(&b));
     assert!(!doc.job.layout("Layout 1").unwrap().holds(&b));
-    doc.selection = Selection::Setup(setup);
+    doc.select(Selection::Setup(setup));
     let c = doc.add_box();
     assert!(doc.job.layout("Layout 1").unwrap().holds(&c));
 }
@@ -293,7 +293,7 @@ fn the_view_shows_a_setup_a_layout_or_a_model() {
         doc.add_place(&setup);
     }
     doc.refresh_ready(&setup);
-    doc.selection = Selection::Setup(setup.clone());
+    doc.select(Selection::Setup(setup.clone()));
     doc.refresh_alone();
     assert_eq!(doc.showing(), Some(Showing::Setup(setup.clone())));
     assert!(doc.alone.is_none());
@@ -302,7 +302,7 @@ fn the_view_shows_a_setup_a_layout_or_a_model() {
     assert_eq!(laid.places.len(), 4);
     assert_eq!(laid.stocks.len(), 4, "a block at each place");
 
-    doc.selection = Selection::Part("Layout 1".into(), "p".into());
+    doc.select(Selection::Part("Layout 1".into(), "p".into()));
     doc.refresh_alone();
     assert_eq!(doc.showing(), Some(Showing::Layout("Layout 1".into())));
     let ready = doc.shown_state().unwrap().ready.as_ref().unwrap();
@@ -317,7 +317,7 @@ fn the_view_shows_a_setup_a_layout_or_a_model() {
     let again = doc.shown_state().unwrap().ready.as_ref().unwrap().key;
     assert_eq!(again, key, "laid out once until something changes");
 
-    doc.selection = Selection::Model("p".into());
+    doc.select(Selection::Model("p".into()));
     doc.refresh_alone();
     assert_eq!(doc.showing(), Some(Showing::Model("p".into())));
     let ready = doc.shown_state().unwrap().ready.as_ref().unwrap();
@@ -326,7 +326,13 @@ fn the_view_shows_a_setup_a_layout_or_a_model() {
     assert!((laid.model_bounds.center().x - file).abs() < 1e-6);
     assert!(!ready.outline.iter().any(|o| o.kind == OutlineKind::Stock));
 
-    doc.selection = Selection::Setups;
+    // A group selected changes the panel and leaves the view on the model;
+    // the setup selected shows it again ([decision 0093]).
+    doc.select(Selection::Setups);
+    doc.refresh_alone();
+    assert_eq!(doc.showing(), Some(Showing::Model("p".into())));
+    assert!(doc.alone.is_some());
+    doc.select(Selection::Setup(setup.clone()));
     doc.refresh_alone();
     assert_eq!(doc.showing(), Some(Showing::Setup(setup)));
     assert!(doc.alone.is_none());

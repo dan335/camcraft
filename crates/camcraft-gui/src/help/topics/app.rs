@@ -23,6 +23,10 @@ topics! {
         "Pauses playback as each operation finishes.";
     SPEED: "Speed",
         "How much machining time plays each second. [ and ] change it.";
+    RUN_ON: "As run on",
+        "Which machine's run of the setup is shown, where its NC programs write it for more than one. Each machine may cut it otherwise.";
+    CAPTION: "What the view shows",
+        "What the view shows, named. Selecting the job or a group leaves the view on it. Click to select it again.";
     SHOW_MATERIAL: "Part or cut stock",
         "Shows the stock as cut by the selected operation, or by the whole setup. M switches.";
     SHOW_PART: "Part",

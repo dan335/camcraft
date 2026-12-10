@@ -10,7 +10,6 @@ pub(super) mod graphs;
 
 use camcraft_core::load::Window;
 use eframe::egui;
-use glam::DVec3;
 
 use super::analysis;
 use super::compare::{self, Kept};
@@ -49,7 +48,7 @@ pub fn show(
     (kept, setup): (&mut Option<Kept>, &str),
     tree: Option<usize>,
     m: Measure,
-) -> Option<(DVec3, f32)> {
+) -> Option<crate::playback::GoneTo> {
     state.view.picked.follow(tree);
     ui.horizontal(|ui| {
         ui.label(widgets::section_label("Analyze"))
@@ -273,7 +272,7 @@ impl Prepared {
 /// Take the playhead to the end of `segment`, a finding's move, as every "go
 /// there" does ([`crate::playback::go_to_move`]); where to bring the view in
 /// on, and how far round it to show.
-pub(crate) fn show_flag(state: &mut SetupState, segment: usize) -> Option<(DVec3, f32)> {
+pub(crate) fn show_flag(state: &mut SetupState, segment: usize) -> Option<crate::playback::GoneTo> {
     go_to_move(state, segment)
 }
 

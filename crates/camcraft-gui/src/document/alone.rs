@@ -1,13 +1,21 @@
-//! What the view shows ([decision 0091]): a setup, as it stands its layouts
-//! at its places; or, while a layout is chosen, or one of its stocks or
-//! parts, that layout alone in its own coordinates, its blocks and every
-//! part; or, while a model is chosen, that model alone, as its file has it.
+//! What the view shows ([decision 0091], [decision 0093]): a setup, as it
+//! stands its layouts at its places, or one of its operations in it; a
+//! layout alone in its own coordinates, its blocks and every part; or a model
+//! alone, as its file has it.
+//!
+//! What is shown is kept, not worked out from the selection each frame:
+//! selecting a thing with a shape shows it (a stock or a part its layout, an
+//! operation its setup), and selecting anything else (the job, a variable, a
+//! group, an NC program) leaves the view as it was. Every selection goes
+//! through [`Document::select`], which settles both, so the panel and the
+//! view cannot come apart. A setup left is paused: nothing plays unseen.
 //!
 //! A layout or a model shown alone is laid out as a setup of its own would
 //! be, holding it at one place the way it is drawn, from its own zero, so
 //! that the view draws it, and picking picks from it, as from a setup.
 //!
 //! [decision 0091]: ../../../../docs/decisions/0091-layouts.md
+//! [decision 0093]: ../../../../docs/decisions/0093-what-is-shown.md
 
 use std::sync::Arc;
 
@@ -15,7 +23,7 @@ use camcraft_core::arrange::{Stand, WHERE_IT_IS};
 use camcraft_core::job::{Job, Layout, LayoutPart, LayoutPlace, Origin, Setup, StockDef};
 use camcraft_core::setup::Bodies;
 
-use super::{Document, Ready, Selection, SetupState};
+use super::{Document, Ready, Selection, SetupState, SetupView};
 
 /// What the view shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,6 +34,23 @@ pub enum Showing {
     Layout(String),
     /// A model, by name, alone as its file has it.
     Model(String),
+}
+
+/// What is selected and shown, as it was, to put back: a choice in the tree
+/// put off while a field is still typed in ([`Document::put_back`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Chosen {
+    selection: Selection,
+    active: Option<String>,
+    shown: Option<Showing>,
+    shown_op: Option<usize>,
+}
+
+impl Chosen {
+    /// What was selected.
+    pub fn selection(&self) -> &Selection {
+        &self.selection
+    }
 }
 
 /// A layout or a model laid out to be shown alone.
@@ -41,18 +66,188 @@ pub struct Alone {
     pub state: SetupState,
 }
 
-impl Document {
-    /// What the view shows now: the layout or model chosen, alone, else the
-    /// setup it shows.
-    pub fn showing(&self) -> Option<Showing> {
-        match &self.selection {
-            Selection::Model(m) if self.job.model(m).is_some() => Some(Showing::Model(m.clone())),
-            Selection::Layout(l) | Selection::Stock(l, _) | Selection::Part(l, _)
-                if self.job.layout(l).is_some() =>
-            {
-                Some(Showing::Layout(l.clone()))
+impl Showing {
+    /// What `selection` shows, where it has a shape: a setup (an operation
+    /// its setup), a layout (a stock or a part its layout) or a model; with
+    /// the operation, for an operation.
+    pub fn of(selection: &Selection) -> Option<(Self, Option<usize>)> {
+        match selection {
+            Selection::Setup(s) => Some((Self::Setup(s.clone()), None)),
+            Selection::Operation(s, i) => Some((Self::Setup(s.clone()), Some(*i))),
+            Selection::Model(m) => Some((Self::Model(m.clone()), None)),
+            Selection::Layout(l) | Selection::Stock(l, _) | Selection::Part(l, _) => {
+                Some((Self::Layout(l.clone()), None))
             }
-            _ => self.active.clone().map(Showing::Setup),
+            Selection::Job
+            | Selection::Variables
+            | Selection::Variable(_)
+            | Selection::Models
+            | Selection::Layouts
+            | Selection::Setups
+            | Selection::Outputs
+            | Selection::Output(_) => None,
+        }
+    }
+}
+
+impl Document {
+    /// Select `selection`, the one way anything is selected: its panel is
+    /// shown, and, where it has a shape, the view shows it ([`Showing::of`]);
+    /// otherwise the view stays on what it showed.
+    pub fn select(&mut self, selection: Selection) {
+        if let Some((showing, op)) = Showing::of(&selection) {
+            self.show(showing, op);
+        }
+        self.selection = selection;
+    }
+
+    /// Show `showing` in the view, operation `op` of it for a setup. A setup
+    /// shown is the one in hand ([`Document::active`]); a setup left is
+    /// paused, so nothing plays unseen, and is shown again where it was left.
+    fn show(&mut self, showing: Showing, op: Option<usize>) {
+        if let Showing::Setup(s) = &showing {
+            self.active = Some(s.clone());
+        }
+        if self.shown.as_ref() != Some(&showing)
+            && let Some(Showing::Setup(left)) = &self.shown
+            && let Some(state) = self.setups.get_mut(left)
+        {
+            state.view.transport.playing = false;
+        }
+        self.shown = Some(showing);
+        self.shown_op = op;
+    }
+
+    /// What is selected and shown now, to put back.
+    pub fn chosen(&self) -> Chosen {
+        Chosen {
+            selection: self.selection.clone(),
+            active: self.active.clone(),
+            shown: self.shown.clone(),
+            shown_op: self.shown_op,
+        }
+    }
+
+    /// Put back what was selected and shown, `chosen`.
+    pub fn put_back(&mut self, chosen: Chosen) {
+        let Chosen {
+            selection,
+            active,
+            shown,
+            shown_op,
+        } = chosen;
+        self.selection = selection;
+        self.active = active;
+        self.shown = shown;
+        self.shown_op = shown_op;
+    }
+
+    /// What the view shows now, as last selected: a setup, a layout or a
+    /// model.
+    pub fn showing(&self) -> Option<Showing> {
+        self.shown.clone()
+    }
+
+    /// The setup the view shows, if it shows one rather than a layout or a
+    /// model alone.
+    pub fn shown_setup(&self) -> Option<&str> {
+        match &self.shown {
+            Some(Showing::Setup(s)) => Some(s),
+            _ => None,
+        }
+    }
+
+    /// The operation of setup `name` the view shows, if it shows one of its:
+    /// the last operation of it selected, until something else with a shape
+    /// is.
+    pub fn shown_operation(&self, name: &str) -> Option<usize> {
+        self.shown_op.filter(|_| self.shown_setup() == Some(name))
+    }
+
+    /// What the view shows, said as its caption says it: `Setup top ›
+    /// 2. finish`, `Layout board`, `Model bracket`; and what selecting it
+    /// again selects.
+    pub fn shown_caption(&self) -> Option<(String, Selection)> {
+        Some(match self.shown.as_ref()? {
+            Showing::Setup(s) => match self
+                .shown_operation(s)
+                .and_then(|i| Some((i, self.operation(s, i)?)))
+            {
+                Some((i, op)) => (
+                    format!("Setup {s} \u{203a} {}. {}", i + 1, op.name),
+                    Selection::Operation(s.clone(), i),
+                ),
+                None => (format!("Setup {s}"), Selection::Setup(s.clone())),
+            },
+            Showing::Layout(l) => (format!("Layout {l}"), Selection::Layout(l.clone())),
+            Showing::Model(m) => (format!("Model {m}"), Selection::Model(m.clone())),
+        })
+    }
+
+    /// What the view shows, where it has been renamed from `from` to `to`.
+    pub(super) fn rename_shown(&mut self, from: &Showing, to: Showing) {
+        if self.shown.as_ref() == Some(from) {
+            self.shown = Some(to.clone());
+        }
+        for (s, _) in &mut self.alone_views {
+            if s == from {
+                *s = to.clone();
+            }
+        }
+        if let Some(a) = &mut self.alone
+            && a.showing == *from
+        {
+            a.showing = to;
+        }
+    }
+
+    /// The operation shown of setup `setup`, which has moved from `from` to
+    /// `to` among its operations, with the others closing up and making room.
+    pub(super) fn reorder_shown(&mut self, setup: &str, from: usize, to: usize) {
+        if self.shown_setup() == Some(setup)
+            && let Some(k) = &mut self.shown_op
+        {
+            *k = super::moved_index(*k, from, to);
+        }
+    }
+
+    /// Keep what the view shows on something that exists: a setup, a layout
+    /// or a model gone, it shows the setup in hand; an operation gone, its
+    /// setup.
+    pub(super) fn tidy_shown(&mut self) {
+        let there = match &self.shown {
+            Some(Showing::Setup(s)) => self.setup(s).is_some(),
+            Some(Showing::Layout(l)) => self.job.layout(l).is_some(),
+            Some(Showing::Model(m)) => self.job.model(m).is_some(),
+            None => false,
+        };
+        if !there {
+            self.shown = self.active.clone().map(Showing::Setup);
+            self.shown_op = None;
+        }
+        if let Some(s) = self.shown_setup()
+            && let Some(i) = self.shown_op
+            && self.operation(s, i).is_none()
+        {
+            self.shown_op = None;
+        }
+    }
+
+    /// How the view looks at `showing`, to keep its camera while something
+    /// else is shown: a setup's, or a layout's or a model's, laid out alone
+    /// now or kept from when it last was.
+    pub fn view_of_mut(&mut self, showing: &Showing) -> Option<&mut SetupView> {
+        match showing {
+            Showing::Setup(name) => self.setups.get_mut(name).map(|s| &mut s.view),
+            alone => {
+                if self.alone.as_ref().is_some_and(|a| a.showing == *alone) {
+                    return self.alone.as_mut().map(|a| &mut a.state.view);
+                }
+                self.alone_views
+                    .iter_mut()
+                    .find(|(s, _)| s == alone)
+                    .map(|(_, v)| v)
+            }
         }
     }
 
@@ -81,11 +276,11 @@ impl Document {
             _ => None,
         };
         let (Some(showing), Some(job)) = (showing, made) else {
-            self.alone = None;
+            self.keep_alone_view();
             return;
         };
         let Some(layout) = job.layouts.first() else {
-            self.alone = None;
+            self.keep_alone_view();
             return;
         };
         let blocks = matches!(showing, Showing::Layout(_));
@@ -124,13 +319,20 @@ impl Document {
             )
         };
         let ready = Ready::alone(job, &bodies, blocks);
-        // The same thing laid out again keeps how it is looked at.
-        let view = self
-            .alone
-            .take()
-            .filter(|a| a.showing == showing)
-            .map(|a| a.state.view)
-            .unwrap_or_default();
+        // The same thing laid out again keeps how it is looked at; another
+        // is looked at as it was when it was last shown.
+        if self.alone.as_ref().is_some_and(|a| a.showing != showing) {
+            self.keep_alone_view();
+        }
+        let view = match self.alone.take() {
+            Some(a) => a.state.view,
+            None => self
+                .alone_views
+                .iter()
+                .position(|(s, _)| *s == showing)
+                .map(|i| self.alone_views.swap_remove(i).1)
+                .unwrap_or_default(),
+        };
         self.alone = Some(Alone {
             showing,
             from,
@@ -140,6 +342,15 @@ impl Document {
                 ..SetupState::default()
             },
         });
+    }
+
+    /// Let the layout or model laid out alone go, keeping how it was looked
+    /// at for when it is shown again.
+    fn keep_alone_view(&mut self) {
+        if let Some(a) = self.alone.take() {
+            self.alone_views.retain(|(s, _)| *s != a.showing);
+            self.alone_views.push((a.showing, a.state.view));
+        }
     }
 
     /// The job that lays layout `name` out alone: one setup holding it at

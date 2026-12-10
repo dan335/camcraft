@@ -637,7 +637,7 @@ fn a_rename_undone_keeps_the_setup_run() {
     doc.checkpoint();
     doc.rename_setup("top", "side").unwrap();
     doc.checkpoint();
-    doc.selection = Selection::Setup("side".into());
+    doc.select(Selection::Setup("side".into()));
     doc.undo();
     assert_eq!(doc.job.setups[0].name, "top");
     assert!(
@@ -748,7 +748,7 @@ fn renames_carry_every_reference() {
         },
         clearance: 5.0,
     });
-    doc.selection = Selection::Part("block".into(), "sled_base".into());
+    doc.select(Selection::Part("block".into(), "sled_base".into()));
     doc.rename_model("sled_base", "sled").unwrap();
     assert_eq!(doc.job.layouts[0].parts[0].model, "sled");
     assert_eq!(doc.job.setups[0].models, ["sled"]);
@@ -761,7 +761,7 @@ fn renames_carry_every_reference() {
     );
     doc.job.setups[0].fixtures.clear();
 
-    doc.selection = Selection::Stock("block".into(), "block".into());
+    doc.select(Selection::Stock("block".into(), "block".into()));
     doc.rename_layout("block", "bed").unwrap();
     assert_eq!(doc.job.layouts[0].name, "bed");
     assert_eq!(doc.job.setups[0].layout(), Some("bed"));
@@ -783,7 +783,7 @@ fn renames_carry_every_reference() {
         "no such layout now"
     );
     doc.setups.insert("top".into(), SetupState::default());
-    doc.selection = Selection::Operation("top".into(), 1);
+    doc.select(Selection::Operation("top".into(), 1));
     doc.rename_setup("top", "front").unwrap();
     assert!(doc.setups.contains_key("front"));
     assert_eq!(doc.active.as_deref(), Some("front"));
@@ -1028,7 +1028,7 @@ fn operations_are_reordered() {
     };
     doc.duplicate_operation("top", 1);
     assert_eq!(names(&doc), ["rough", "finish", "finish copy"]);
-    doc.selection = Selection::Operation("top".into(), 1);
+    doc.select(Selection::Operation("top".into(), 1));
     doc.reorder_operation("top", 2, 0);
     assert_eq!(names(&doc), ["finish copy", "rough", "finish"]);
     assert_eq!(doc.selection, Selection::Operation("top".into(), 2));
@@ -1191,8 +1191,7 @@ fn the_view_sets_up_or_plays_back() {
         "a new run plays back from its first move, the stock uncut"
     );
     state.view.at = Playhead::at(3);
-    let setup = Selection::Setup("top".into());
-    let c = content(state, "top", &setup);
+    let c = content(state, None);
     assert!(c.stock.is_none() && c.view.cutter.is_none());
     assert!(c.view.part && c.view.stock && c.view.roles != 0);
     assert_eq!(
@@ -1200,32 +1199,27 @@ fn the_view_sets_up_or_plays_back() {
         (whole, u32::MAX),
         "all, in full"
     );
-    let finish = Selection::Operation("top".into(), 1);
-    assert_eq!(
-        content(state, "top", &finish).view.ops,
-        0b10,
-        "the one selected"
-    );
-    let other = Selection::Operation("bottom".into(), 0);
-    assert_eq!(content(state, "top", &other).view.ops, u32::MAX);
+    // The operation shown: the document's to say (`Document::shown_operation`).
+    let finish = Some(1);
+    assert_eq!(content(state, finish).view.ops, 0b10, "the one shown");
 
     // The material asked for while setting up: in place of the part, its
     // stock's outline and work zero.
     state.view.material = true;
     assert!(showing_material(state) && !playing_back(state));
-    let c = content(state, "top", &finish);
+    let c = content(state, finish);
     assert!(!c.view.part && !c.view.stock && !c.view.origin);
     assert!(c.view.cutter.is_none());
     assert_eq!(c.view.roles, 0, "no toolpaths over it until asked for");
     state.view.looks.of_mut(Look::CutStock).toolpaths = true;
-    let c = content(state, "top", &finish);
-    assert!(c.view.roles != 0 && c.view.ops == 0b10, "the selection's");
+    let c = content(state, finish);
+    assert!(c.view.roles != 0 && c.view.ops == 0b10, "the one shown's");
     state.view.material = false;
 
     assert!(paths_fit(state) && !out_of_date(state));
     set_mode(state, ViewMode::Playback);
     assert!(playing_back(state));
-    let c = content(state, "top", &finish);
+    let c = content(state, finish);
     assert_eq!(c.view.shown, 3, "as far as the playhead");
     assert_eq!(
         c.view.ops,
@@ -1235,7 +1229,7 @@ fn the_view_sets_up_or_plays_back() {
     assert!(c.view.cutter.is_some());
     assert!(!c.view.part && c.view.roles == 0, "the material alone");
     state.view.looks.of_mut(Look::Playback).toolpaths = true;
-    assert_ne!(content(state, "top", &finish).view.roles, 0);
+    assert_ne!(content(state, finish).view.roles, 0);
 
     state.view.transport.playing = true;
     set_mode(state, ViewMode::Setup);
@@ -1274,7 +1268,7 @@ fn the_panel_says_what_the_tool_does_playing_back() {
     assert_eq!(state.view.panel, PanelTab::Info, "played back, Info first");
 
     state.view.panel = PanelTab::Properties;
-    doc.selection = Selection::Operation("top".into(), 0);
+    doc.select(Selection::Operation("top".into(), 0));
     let state = doc.setups.get_mut("top").unwrap();
     assert_eq!(
         state.view.panel,
@@ -1315,8 +1309,11 @@ fn analyzing_plays_back() {
     assert!(playing_back(state));
     let segment = 40;
     let at = state.ran.as_ref().unwrap().scene.segments[segment].b;
-    let (point, around) = crate::analyze::show_flag(state, segment).unwrap();
+    let gone = crate::analyze::show_flag(state, segment).unwrap();
+    let (point, around) = (gone.at, gone.around);
     assert_eq!(point, at);
+    let op = state.ran.as_ref().unwrap().scene.segments[segment].op as usize;
+    assert_eq!(gone.op, op, "the operation the move is in, to select");
     // The place in its surroundings: some tool diameters round it.
     assert!(around >= 25.0, "{around}");
     assert_eq!(state.view.at, Playhead::at(segment + 1));
@@ -2149,7 +2146,7 @@ fn undoing_shows_where_the_edit_was() {
     doc.checkpoint();
     doc.operation_mut(&setup, i).unwrap().linking.ramp_angle = 4.0;
     doc.checkpoint();
-    doc.selection = Selection::Job;
+    doc.select(Selection::Job);
     assert_eq!(doc.undo().as_deref(), Some("linking.ramp_angle"));
     assert_eq!(doc.selection, Selection::Operation(setup.clone(), i));
     assert_eq!(doc.redo().as_deref(), Some("linking.ramp_angle"));
@@ -2693,8 +2690,8 @@ fn a_job_with_an_untested_operation_opens_and_runs() {
     assert!(doc.setups["top"].ran.is_some());
 }
 
-/// Add box adds a box as a model, selected, with a size to start from, as a
-/// part of the layout of the setup in hand; a second gets a name of its own;
+/// Add box adds a box as a model with a size to start from, as a part of
+/// the layout of the setup in hand, the part selected; a second gets a name of its own;
 /// and a job saved elsewhere leaves a box, which has no file, as it is.
 #[test]
 fn a_box_is_added_as_a_model_with_no_file() {
@@ -2705,7 +2702,11 @@ fn a_box_is_added_as_a_model_with_no_file() {
     let def = doc.job.models.iter().find(|m| m.name == first).unwrap();
     assert!(def.path.is_empty());
     assert!(def.box_size.is_some_and(|s| s.iter().all(|v| *v > 0.0)));
-    assert_eq!(doc.selection, Selection::Model(second.clone()));
+    // The part it became is selected, shown in its layout (decision 0093).
+    assert_eq!(
+        doc.selection,
+        Selection::Part("Layout 1".into(), second.clone())
+    );
     let parts: Vec<&str> = doc.job.layouts[0].models().collect();
     assert_eq!(parts, [first.as_str(), second.as_str()]);
     assert!(doc.job.setups[0].models.is_empty(), "it machines them all");
@@ -2769,7 +2770,7 @@ fn a_model_added_goes_into_the_layout_in_hand() {
     let s = doc.setup_mut(&setup).unwrap();
     s.places = vec![camcraft_core::job::LayoutPlace::of("other")];
     s.models = vec![first.clone()];
-    doc.selection = Selection::Setup(setup.clone());
+    doc.select(Selection::Setup(setup.clone()));
     let second = doc.add_box();
     assert!(doc.job.layouts[1].holds(&second));
     assert!(

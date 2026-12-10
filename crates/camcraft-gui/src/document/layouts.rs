@@ -69,6 +69,15 @@ impl Given {
     }
 }
 
+/// Where models just added went ([`Document::take_in`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TakenIn {
+    /// The layout they became parts of.
+    pub layout: String,
+    /// The setup made to hold it, where the job had no layout to put them in.
+    pub setup: Option<String>,
+}
+
 impl Document {
     /// Part `part` of layout `layout` as far as loading and placing it has
     /// got: its model's slot where it stands where its file puts it; else,
@@ -149,8 +158,10 @@ impl Document {
     /// it, and into what the setup in hand machines where it holds that
     /// layout and says which parts it machines; or, in a job that has no
     /// layout, into a new one with a block around them, held by the setup in
-    /// hand where it holds none, else by a new setup. The layout taken in to.
-    pub(super) fn take_in(&mut self, names: &[String]) -> Option<String> {
+    /// hand where it holds none, else by a new setup. The layout taken in
+    /// to, and the setup made to hold it, where one was.
+    pub(super) fn take_in(&mut self, names: &[String]) -> Option<TakenIn> {
+        let mut made = None;
         let in_hand = self.setup_in_hand();
         let (holder, layout) = match self.layout_in_hand() {
             Some(layout) => {
@@ -172,7 +183,7 @@ impl Document {
                         setup.places = place;
                         self.job.setups.push(setup);
                         edit::write_new_setup(&mut self.job, &name);
-                        self.active = Some(name.clone());
+                        made = Some(name.clone());
                         name
                     }
                 };
@@ -194,7 +205,10 @@ impl Document {
                 }
             }
         }
-        Some(layout)
+        Some(TakenIn {
+            layout,
+            setup: made,
+        })
     }
 
     /// The models of the parts of every layout setup `setup` holds, each
@@ -395,7 +409,7 @@ impl Document {
     pub fn add_layout(&mut self) -> String {
         let name = free("Layout", self.job.layouts.iter().map(|l| l.name.as_str()));
         self.job.layouts.push(new_layout(&name, "Stock 1"));
-        self.selection = Selection::Layout(name.clone());
+        self.select(Selection::Layout(name.clone()));
         name
     }
 
@@ -420,7 +434,7 @@ impl Document {
         for (m, slot) in placed {
             self.parts.insert((new.clone(), m), slot);
         }
-        self.selection = Selection::Layout(new.clone());
+        self.select(Selection::Layout(new.clone()));
         Some(new)
     }
 
@@ -470,7 +484,7 @@ impl Document {
         }
         self.parts.retain(|(l, _), _| l != name);
         self.placing.retain(|(l, _), _| l != name);
-        self.selection = Selection::Layouts;
+        self.select(Selection::Layouts);
         let mut said = format!("Removed layout '{name}'.");
         if let Some(who) = edit::listed("setup", &losing) {
             said += &format!(" Its places in {who} went with it.");
@@ -495,7 +509,7 @@ impl Document {
             return false;
         }
         l.parts.push(LayoutPart::of(model));
-        self.selection = Selection::Part(layout.to_string(), model.to_string());
+        self.select(Selection::Part(layout.to_string(), model.to_string()));
         true
     }
 
@@ -524,7 +538,7 @@ impl Document {
         let key = (layout.to_string(), model.to_string());
         self.parts.remove(&key);
         self.placing.remove(&key);
-        self.selection = Selection::Layout(layout.to_string());
+        self.select(Selection::Layout(layout.to_string()));
         self.note(
             Level::Info,
             format!("Took model '{model}' out of layout '{layout}'. The model stays in the job."),
@@ -561,6 +575,10 @@ impl Document {
         rekey(&mut self.placing, |(l, m)| {
             (l == from).then(|| (to.clone(), m.clone()))
         });
+        self.rename_shown(
+            &super::Showing::Layout(from.to_string()),
+            super::Showing::Layout(to.clone()),
+        );
         self.selection = match &self.selection {
             Selection::Layout(l) if l == from => Selection::Layout(to),
             Selection::Stock(l, s) if l == from => Selection::Stock(to, s.clone()),
@@ -582,7 +600,7 @@ impl Document {
             material: None,
             spec: StockSpec::default(),
         });
-        self.selection = Selection::Stock(layout.to_string(), name.clone());
+        self.select(Selection::Stock(layout.to_string(), name.clone()));
         Some(name)
     }
 
@@ -598,7 +616,7 @@ impl Document {
         );
         let new = copy.name.clone();
         l.stocks.insert(i + 1, copy);
-        self.selection = Selection::Stock(layout.to_string(), new.clone());
+        self.select(Selection::Stock(layout.to_string(), new.clone()));
         Some(new)
     }
 
@@ -618,7 +636,7 @@ impl Document {
         s.name.clone_from(&to);
         l.rename_sheet(from, &to);
         if self.selection == Selection::Stock(layout.to_string(), from.to_string()) {
-            self.selection = Selection::Stock(layout.to_string(), to);
+            self.select(Selection::Stock(layout.to_string(), to));
         }
         Ok(())
     }
@@ -631,7 +649,7 @@ impl Document {
         let Some(freed) = self.job.remove_stock(layout, name) else {
             return;
         };
-        self.selection = Selection::Layout(layout.to_string());
+        self.select(Selection::Layout(layout.to_string()));
         let mut said = format!("Removed stock '{name}' of layout '{layout}'.");
         if let Some(parts) = edit::listed("part", &freed) {
             said += &format!(" Its {parts} stand where their transforms put them now.");

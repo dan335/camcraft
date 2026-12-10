@@ -92,11 +92,11 @@ fn every_input_of_a_jobs_panels_is_a_field_naming_its_setting() {
     let mut look = |h: &mut Harness<'_, Document>, what: &str, _: &str| {
         seen += strays(h, what, true, &mut wrong);
     };
-    h.state_mut().selection = Selection::Job;
+    h.state_mut().select(Selection::Job);
     look(&mut h, "job", "");
     every_panel(&mut h, (&setup, &boxed), &mut look);
     let output = h.state().job.outputs[0].name.clone();
-    h.state_mut().selection = Selection::Output(output);
+    h.state_mut().select(Selection::Output(output));
     look(&mut h, "NC program", "");
     wrong.sort();
     wrong.dedup();

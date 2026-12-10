@@ -47,7 +47,7 @@ impl Document {
         self.job
             .variables
             .insert(name.clone(), Variable::Number(0.0));
-        self.selection = Selection::Variable(name.clone());
+        self.select(Selection::Variable(name.clone()));
         name
     }
 
@@ -81,7 +81,7 @@ impl Document {
         let to = to.trim();
         self.job.rename_variable(from, to)?;
         if self.selection == Selection::Variable(from.to_string()) {
-            self.selection = Selection::Variable(to.to_string());
+            self.select(Selection::Variable(to.to_string()));
         }
         Ok(())
     }
@@ -134,7 +134,7 @@ impl Document {
             return;
         }
         if self.selection == Selection::Variable(name.to_string()) {
-            self.selection = Selection::Variables;
+            self.select(Selection::Variables);
         }
     }
 

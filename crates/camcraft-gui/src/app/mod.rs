@@ -19,6 +19,7 @@ mod menu;
 mod parts;
 mod post;
 mod prompts;
+mod shown;
 mod side;
 #[cfg(all(test, feature = "ui-snapshots"))]
 mod snapshot;
@@ -114,6 +115,9 @@ pub struct App {
     /// Whose camera the viewport holds: a job and what it shows, a setup, or
     /// a layout or a model alone.
     shown: Option<(DocId, Showing)>,
+    /// Where a "go there" brings the view in, once the setup it went to is
+    /// what the view shows ([`shown::Focus`]).
+    focus: Option<shown::Focus>,
     worker: Worker,
     viewport: Viewport,
     /// Picking in the view: what is armed, under the pointer, and looked at.
@@ -187,6 +191,7 @@ impl App {
             docs: Vec::new(),
             active: 0,
             shown: None,
+            focus: None,
             worker: Worker::default(),
             viewport: Viewport::default(),
             picking: Picking::default(),
@@ -783,17 +788,25 @@ impl App {
             return;
         };
         let id = doc.id;
-        let was = doc.selection.clone();
+        let was = doc.chosen();
         let actions = side::tree_above(ui, |ui| browser::show(ui, doc, m));
-        // Something else chosen while a field is typed into: the panel is
-        // drawn once more as it was, for the field to take what is typed and
-        // let the keyboard go, and the choice is made after it, this frame.
-        let chosen = (doc.selection != was && pending::under_way(&ctx))
-            .then(|| std::mem::replace(&mut doc.selection, was));
+        // Something else chosen while a field is typed into: the panel, and
+        // the view, are drawn once more as they were, for the field to take
+        // what is typed and let the keyboard go, and the choice is made after
+        // it, this frame.
+        let chosen = (doc.selection != *was.selection() && pending::under_way(&ctx)).then(|| {
+            let to = doc.selection.clone();
+            doc.put_back(was);
+            to
+        });
         let mut focus = None;
+        // The setup's, while it is what the view shows: nothing of a setup
+        // hidden behind a layout or a model alone.
+        let shown = doc.shown_setup().map(str::to_string);
         egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
-                let Some(name) = doc.active.clone() else {
+                let Some(name) = shown.clone() else {
+                    shown::alone_note(ui, doc);
                     return;
                 };
                 let status = doc.status(&name);
@@ -809,13 +822,13 @@ impl App {
                 focus = playback::controls(ui, state, m).or(focus);
             });
         });
-        if let Some((at, around)) = focus {
-            self.viewport.focus(at, around);
+        if let (Some(gone), Some(setup)) = (focus, shown) {
+            self.gone_to(&ctx, id, setup, gone);
         }
         if let Some(to) = chosen {
             self.once_taken(&ctx, true, move |app, _| {
                 if let Some(doc) = app.find(id) {
-                    doc.selection = to;
+                    doc.select(to);
                 }
             });
         }
@@ -846,8 +859,9 @@ impl App {
             return;
         };
         let id = doc.id;
-        // Analyzing, the tab in place of the properties.
-        if let Some(name) = doc.active.clone()
+        // Analyzing the setup the view shows, the tab in place of the
+        // properties; not while a layout or a model is shown alone.
+        if let Some(name) = doc.shown_setup().map(str::to_string)
             && let Some(state) = doc.setups.get_mut(&name)
             && state.view.mode == ViewMode::Analyze
             && playback::playing_back(state)
@@ -884,16 +898,15 @@ impl App {
                     analyze::show(ui, state, (&mut doc.kept, &name), tree, m)
                 })
                 .inner;
-            if let Some((at, around)) = focus {
-                self.viewport.focus(at, around);
-                ctx.request_repaint();
+            if let Some(gone) = focus {
+                self.gone_to(&ctx, id, name, gone);
             }
             return;
         }
-        // Playing back, the panel has two tabs: what the tool does under the
-        // playhead, and the selection's properties, as setting up. Which is
-        // kept through clicks in the tree.
-        if let Some(name) = doc.active.clone()
+        // Playing back the setup the view shows, the panel has two tabs: what
+        // the tool does under the playhead, and the selection's properties,
+        // as setting up. Which is kept through clicks in the tree.
+        if let Some(name) = doc.shown_setup().map(str::to_string)
             && let Some(state) = doc.setups.get_mut(&name)
             && playback::panel_tabs(state)
         {
@@ -1006,11 +1019,13 @@ impl App {
         }
     }
 
-    /// What the checks found for the setup showing, in its own window, opened
-    /// from the View menu. A finding at a move, clicked, brings the view to it.
+    /// What the checks found for the setup in hand, in its own window, opened
+    /// from the View menu. A finding at a move, clicked, selects its
+    /// operation and brings the view to it.
     fn checks_window(&mut self, ctx: &egui::Context) {
         let mut open = self.checks_open;
         let mut focus = None;
+        let mut of = None;
         egui::Window::new("Checks")
             .open(&mut open)
             .default_size([420.0, 360.0])
@@ -1024,6 +1039,7 @@ impl App {
                     ui.label(widgets::hint_text("No setup is showing."));
                     return;
                 };
+                of = Some((doc.id, name.clone()));
                 let state = doc.setups.entry(name.clone()).or_default();
                 if state.ran.is_none() {
                     ui.label(widgets::hint_text(format!(
@@ -1036,8 +1052,8 @@ impl App {
                 });
             });
         self.checks_open = open;
-        if let Some((at, around)) = focus {
-            self.viewport.focus(at, around);
+        if let (Some(gone), Some((id, setup))) = (focus, of) {
+            self.gone_to(ctx, id, setup, gone);
         }
     }
 
@@ -1078,13 +1094,15 @@ impl App {
         }
         let camera = self.viewport.camera();
         if let Some((id, showing)) = self.shown.take()
-            && let Some(state) = self
-                .docs
-                .iter_mut()
-                .find(|d| d.id == id)
-                .and_then(|d| state_of(d, &showing))
+            && let Some(doc) = self.docs.iter_mut().find(|d| d.id == id)
         {
-            state.view.camera = Some(camera);
+            // What it showed as it was left, to fit it again if that has
+            // changed when it is shown again.
+            let bounds = state_of(doc, &showing).and_then(|s| playback::bounds(s));
+            if let Some(view) = doc.view_of_mut(&showing) {
+                view.camera = Some(camera);
+                view.left_bounds = bounds;
+            }
         }
         if let Some((id, showing)) = &now
             && let Some(doc) = self.docs.iter_mut().find(|d| d.id == *id)
@@ -1094,8 +1112,11 @@ impl App {
                 alone => state_of(doc, alone),
             };
             if let Some(state) = state {
+                // Changed while something else was shown: fitted again.
+                let changed = state.view.left_bounds.is_some()
+                    && playback::bounds(state) != state.view.left_bounds;
                 self.viewport
-                    .use_camera(state.view.camera, state.view.framing);
+                    .use_camera(state.view.camera, state.view.framing, changed);
             }
         }
         self.shown = now;
@@ -1277,14 +1298,16 @@ impl App {
     fn content(&self) -> Content<'_> {
         let shown = self.doc().and_then(|d| {
             let showing = d.showing()?;
-            Some((d.shown_state()?, showing, &d.selection))
+            let only = match &showing {
+                Showing::Setup(name) => d.shown_operation(name),
+                _ => None,
+            };
+            Some((d.shown_state()?, showing, only))
         });
         let mut content = match shown {
-            Some((state, Showing::Setup(name), selection)) => {
-                playback::content(state, &name, selection)
-            }
-            Some((state, showing, selection)) => {
-                let mut c = playback::content(state, "", selection);
+            Some((state, Showing::Setup(_), only)) => playback::content(state, only),
+            Some((state, showing, _)) => {
+                let mut c = playback::content(state, None);
                 if matches!(showing, Showing::Model(_)) {
                     c.stock_box = None;
                 }
@@ -1337,22 +1360,26 @@ impl App {
                 Request::Shadow { prepared },
             );
         }
-        let only = playback::selected_operation(&doc.selection, &name);
-        // Its keys play it while it is what the view shows.
-        let shown = doc.showing() == Some(Showing::Setup(name.clone()));
+        let only = doc.shown_operation(&name);
+        // It plays only while it is what the view shows: its keys, its clock
+        // and its material. A layout or a model shown alone, it waits paused
+        // where it was left ([`Document::select`]).
+        let shown = doc.shown_setup() == Some(name.as_str());
         let state = doc.setups.entry(name).or_default();
         playback::settle_mode(state);
         if shown {
             transport::keys(ctx, state);
+            transport::tick(ctx, state);
+            playback::follow_stock(ctx, state, only);
         }
-        transport::tick(ctx, state);
-        playback::follow_stock(ctx, state, only);
     }
 
     /// The middle of the window, with a job open: the transport bar under the
     /// view, and the view.
     fn centre(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame, m: Measure) {
         let ctx = ui.ctx().clone();
+        let run_on = self.run_on_choice();
+        let mut chose = None;
         if let Some(state) = self.shown_setup_mut() {
             egui::Panel::bottom("transport")
                 .frame(
@@ -1360,10 +1387,16 @@ impl App {
                         .fill(theme::egui_color(theme::surface_1()))
                         .inner_margin(egui::Margin::symmetric(8, 6)),
                 )
-                .show(ui, |ui| transport::bar(ui, state, m));
+                .show(ui, |ui| {
+                    chose = transport::bar(ui, state, m, run_on.as_ref())
+                });
         }
+        if let Some(machine) = chose {
+            self.choose_run_on(&machine);
+        }
+        let view_rect = ui.available_rect_before_wrap();
         #[cfg(all(test, feature = "ui-snapshots"))]
-        let rect = ui.available_rect_before_wrap();
+        let rect = view_rect;
         // After the panel, so the heights drawn are the ones just edited.
         let tab = self.operation_tab;
         match self.docs.get(self.active) {
@@ -1385,10 +1418,15 @@ impl App {
         if let Some(state) = self.shown_setup_mut() {
             clicked = playback::click_pin(state, event.as_ref());
         }
-        if let Some((at, around)) = clicked {
-            self.viewport.focus(at, around);
-            ctx.request_repaint();
+        if let Some(gone) = clicked
+            && let Some(doc) = self.docs.get(self.active)
+            && let Some(setup) = doc.shown_setup().map(str::to_string)
+        {
+            let id = doc.id;
+            self.gone_to(&ctx, id, setup, gone);
         }
+        // What is shown, named in the view's corner; a click selects it.
+        let captioned = self.caption(ui, view_rect);
         // A frame with a GPU that drew the material uploads whatever of
         // it changed; one that did not leaves it for one that does.
         if drew_live
@@ -1401,8 +1439,8 @@ impl App {
                 ctx.request_repaint();
             }
         }
-        // A click that went to a mark picks nothing.
-        let event = event.filter(|_| clicked.is_none());
+        // A click that went to a mark, or to the caption, picks nothing.
+        let event = event.filter(|_| clicked.is_none() && !captioned);
         if let Some(doc) = self.docs.get_mut(self.active)
             && self.picking.pointer(doc, event)
         {
@@ -1499,6 +1537,7 @@ impl eframe::App for App {
         }
         self.keep_active_setup(&ctx);
         self.swap_camera();
+        self.bring_focus(&ctx);
         let m = self.measure();
         self.picking.refresh(self.docs.get(self.active), m);
         crate::ui::field::show::set_input(&ctx, self.settings.input());

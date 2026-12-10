@@ -278,7 +278,7 @@ fn group(
 /// why it cannot be.
 fn layout(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
     let Some(l) = doc.job.layout(name) else {
-        doc.selection = Selection::Layouts;
+        doc.select(Selection::Layouts);
         return;
     };
     let (stocks, parts) = (l.stocks.len(), l.parts.len());
@@ -741,7 +741,7 @@ mod tests {
             doc.job.setups[0].operations.clear();
             let i = doc.add_operation(&setup, strategy).unwrap();
             doc.use_tool(&setup, i, "t".into(), None);
-            doc.selection = Selection::Operation(setup.clone(), i);
+            doc.select(Selection::Operation(setup.clone(), i));
             for k in 0..5 {
                 tab(&mut h, k);
                 assert_eq!(resets(&h), 0, "{name}, tab {k}: changed at its defaults");
@@ -929,7 +929,7 @@ mod tests {
                 doc.job.setups[0].operations.clear();
                 let i = doc.add_operation(&setup, strategy).unwrap();
                 doc.use_tool(&setup, i, "t".into(), None);
-                doc.selection = Selection::Operation(setup.clone(), i);
+                doc.select(Selection::Operation(setup.clone(), i));
                 let op = h.state_mut().operation_mut(&setup, i).unwrap();
                 if more {
                     op.passes.tabs = Some(Tabs::default());
@@ -1054,7 +1054,7 @@ mod tests {
             ("part", Selection::Part("Layout 1".into(), "p".into()), None),
             ("job", Selection::Job, None),
         ] {
-            h.state_mut().selection = selection;
+            h.state_mut().select(selection);
             if let Some(k) = tab {
                 h.ctx
                     .data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), k));
@@ -1073,7 +1073,7 @@ mod tests {
             o.setups[0].operations = Some(Vec::new());
             o.setups[1].wcs = 55;
             o.setups[1].file = Some("second_side".into());
-            doc.selection = Selection::Output("masso".into());
+            doc.select(Selection::Output("masso".into()));
         }
         ASKED.with(|a| a.borrow_mut().clear());
         h.run();
@@ -1098,7 +1098,8 @@ mod tests {
         let wrong = no_such_settings();
         assert!(wrong.is_empty(), "no such setting: {wrong:?}");
         // A box of its own size: what a fixed box starts as, for the models.
-        h.state_mut().selection = Selection::Stock("Layout 1".into(), stock.clone());
+        h.state_mut()
+            .select(Selection::Stock("Layout 1".into(), stock.clone()));
         h.state_mut().job.layouts[0].stocks[0].spec =
             StockSpec::FixedBox(FixedBox::centred([1.0; 3]));
         h.run();
@@ -1137,7 +1138,7 @@ mod tests {
             Selection::Stock("Layout 1".into(), stock.clone()),
             Selection::Part("Layout 1".into(), "p".into()),
         ] {
-            h.state_mut().selection = selection;
+            h.state_mut().select(selection);
             ASKED.with(|a| a.borrow_mut().clear());
             h.run_steps(4);
             let wrong = no_such_settings();
@@ -1222,7 +1223,7 @@ mod tests {
             .find(|s| matches!(s, StrategySpec::Parallel { .. }))
             .unwrap();
         let i = doc.add_operation(&setup, parallel).unwrap();
-        doc.selection = Selection::Operation(setup.clone(), i);
+        doc.select(Selection::Operation(setup.clone(), i));
         let asked: Rc<RefCell<Vec<PropAction>>> = Rc::default();
         let (said, mut fonts) = (asked.clone(), false);
         let mut h = Harness::new_ui_state(
@@ -1282,7 +1283,7 @@ mod tests {
         let i = doc
             .add_operation(&setup, StrategySpec::Parallel { angle: 0.0 })
             .unwrap();
-        doc.selection = Selection::Operation(setup.clone(), i);
+        doc.select(Selection::Operation(setup.clone(), i));
         let asked: Rc<RefCell<Vec<PropAction>>> = Rc::default();
         let (said, mut fonts) = (asked.clone(), false);
         // The job, and the slot being picked into as the app would have it;

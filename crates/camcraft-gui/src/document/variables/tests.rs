@@ -98,7 +98,7 @@ fn a_variable_renamed_renames_its_readers() {
         doc.operation(&setup, 0).unwrap().passes.stepdown,
     );
     assert!((was.0 - 38.1).abs() < 1e-9, "1.5 in");
-    doc.selection = Selection::Variable("stock_height".into());
+    doc.select(Selection::Variable("stock_height".into()));
     doc.rename_variable("stock_height", "h").unwrap();
     assert_eq!(doc.selection, Selection::Variable("h".into()));
     assert_eq!(doc.job.layouts[0].stocks[0].expressions["size.2"], "h");

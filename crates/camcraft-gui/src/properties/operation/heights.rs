@@ -267,7 +267,7 @@ impl HeightPlanes {
 }
 
 /// The operation selected in `doc`, when `tab` is its Heights and its setup,
-/// the one showing, is laid out.
+/// the one the view shows, is laid out.
 fn shown(doc: &Document, tab: Option<OperationTab>) -> Option<Shown<'_>> {
     if tab != Some(OperationTab::Heights) {
         return None;
@@ -275,7 +275,7 @@ fn shown(doc: &Document, tab: Option<OperationTab>) -> Option<Shown<'_>> {
     let Selection::Operation(setup, index) = &doc.selection else {
         return None;
     };
-    if doc.active.as_ref() != Some(setup) {
+    if doc.shown_setup() != Some(setup.as_str()) {
         return None;
     }
     let ready = doc.setups.get(setup)?.ready.as_ref()?;
@@ -456,7 +456,7 @@ mod tests {
                 .update(&doc, Measure::Metric, Some(OperationTab::Passes))
                 .is_empty()
         );
-        doc.selection = Selection::Setup(setup);
+        doc.select(Selection::Setup(setup));
         assert!(planes.update(&doc, Measure::Metric, heights).is_empty());
     }
 }

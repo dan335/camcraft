@@ -188,7 +188,10 @@ impl App {
             return false;
         };
         // Chosen, the part's layout is shown alone, and the click is on it.
-        doc.selection = crate::document::Selection::Part(layout.clone(), model.to_string());
+        doc.select(crate::document::Selection::Part(
+            layout.clone(),
+            model.to_string(),
+        ));
         doc.refresh_alone();
         let id = doc.id;
         let m = self.measure();

@@ -316,8 +316,29 @@ pub fn tick(ctx: &egui::Context, state: &mut SetupState) {
 
 /// The bar: whether the setup is being set up or played back, and playing back,
 /// the timeline, then the buttons, where the program stands, and how it plays.
-pub fn bar(ui: &mut egui::Ui, state: &mut SetupState, m: Measure) {
+/// The machines a setup is written for, where more than one: its run on
+/// each differs, and which is shown is a choice of its own
+/// ([`crate::document::Document::run_on`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunOn {
+    /// Each machine, in the order the NC programs writing it name them.
+    pub machines: Vec<String>,
+    /// The one shown.
+    pub chosen: String,
+}
+
+/// The bar under the view, for setup `state`: setting up, playing back or
+/// analyzing, and playing back, the transport; and, where the setup is
+/// written for more than one machine, `run_on`, which is shown. The machine
+/// chosen, where another was.
+pub fn bar(
+    ui: &mut egui::Ui,
+    state: &mut SetupState,
+    m: Measure,
+    run_on: Option<&RunOn>,
+) -> Option<String> {
     let can = playback::paths_fit(state);
+    let mut chose = None;
     ui.horizontal(|ui| {
         let mut page = match state.view.mode {
             _ if !playing_back(state) => 0,
@@ -349,9 +370,23 @@ pub fn bar(ui: &mut egui::Ui, state: &mut SetupState, m: Measure) {
                 "Out of date: it plays back once it is generated again.",
             ));
         }
+        if let Some(run_on) = run_on {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let mut chosen = run_on.chosen.clone();
+                if choice::select(ui, "run-on", &mut chosen, &run_on.machines, |m| {
+                    widgets::mono(m, theme::TEXT_SM)
+                })
+                .help(&app::RUN_ON)
+                .changed()
+                {
+                    chose = Some(chosen);
+                }
+                ui.label(widgets::hint_text("as run on"));
+            });
+        }
     });
     if !playing_back(state) {
-        return;
+        return chose;
     }
     ui.add_space(theme::SPACE_2);
     timeline(ui, state);
@@ -452,6 +487,7 @@ pub fn bar(ui: &mut egui::Ui, state: &mut SetupState, m: Measure) {
     for c in commands {
         apply(state, c);
     }
+    chose
 }
 
 /// The clock, and whether the material has caught up with it.

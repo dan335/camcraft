@@ -15,7 +15,7 @@ use camcraft_geom::MM_PER_INCH;
 use camcraft_geom::mesh::Aabb;
 use glam::DVec2;
 
-use super::{Document, checked_name, free};
+use super::{Document, Selection, checked_name, free};
 
 /// A new box clamp's size, along X and Y, in millimetres: the footprint of a
 /// hold-down clamp on a router's table, its strap and the bolt through it,
@@ -183,7 +183,7 @@ impl Document {
             *transform = t;
         }
         s.fixtures.push(fixture);
-        self.show(setup);
+        self.select(Selection::Setup(setup.to_string()));
         Some(name)
     }
 

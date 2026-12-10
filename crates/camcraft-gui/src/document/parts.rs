@@ -81,9 +81,9 @@ impl Document {
                 units: None,
             });
         }
-        self.take_in(&names);
+        let taken = self.take_in(&names);
         if let Some(first) = names.first() {
-            self.selection = Selection::Model(first.clone());
+            self.select_taken_in(taken, first);
         }
         names
     }
@@ -169,7 +169,7 @@ impl Document {
         self.models.remove(name);
         self.parts.retain(|(_, m), _| m != name);
         if let Some(n) = names.first() {
-            self.selection = Selection::Model(n.clone());
+            self.select(Selection::Model(n.clone()));
         }
         self.note(
             Level::Info,

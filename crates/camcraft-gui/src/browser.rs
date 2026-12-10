@@ -1217,19 +1217,12 @@ fn setup_menu(
 
 fn apply(ctx: &egui::Context, doc: &mut Document, edit: Edit) {
     match edit {
-        Edit::Select(s) => {
-            // A layout, a stock or a part chosen is seen alone, as is a
-            // model ([`Document::showing`]).
-            if let Selection::Setup(n) | Selection::Operation(n, _) = &s {
-                doc.active = Some(n.clone());
-            }
-            doc.selection = s;
-        }
+        Edit::Select(s) => doc.select(s),
         Edit::AddVariable => {
             doc.add_variable();
         }
         Edit::RenameVariable(n) => {
-            doc.selection = Selection::Variable(n.clone());
+            doc.select(Selection::Variable(n.clone()));
             crate::properties::rename_variable_next(ctx, &n);
         }
         Edit::DeleteVariable(n) => {

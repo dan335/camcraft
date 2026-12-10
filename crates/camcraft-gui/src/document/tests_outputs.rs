@@ -208,7 +208,7 @@ fn a_machines_tool_numbers_name_files_and_are_undone() {
         doc.undo_name().as_deref(),
         Some(format!("tool numbers of machine {machine}").as_str())
     );
-    doc.selection = Selection::Job;
+    doc.select(Selection::Job);
     doc.undo();
     assert!(numbers(&mut doc).is_empty(), "undone");
     assert_eq!(
@@ -722,10 +722,17 @@ fn a_setup_is_generated_for_each_machine() {
     assert_eq!(runs[1].machine.as_deref(), Some("nose"));
     assert!(doc.output_blocker("masso").is_none() && doc.output_blocker("other").is_none());
 
-    // The view follows the selected NC program's machine.
+    // Which machine's run is shown is a choice of its own (decision 0093):
+    // selecting an NC program changes nothing; choosing the machine does,
+    // and it is kept through other selections.
     doc.follow_shown_machines();
     assert_eq!(doc.setups["top"].machine.as_deref(), Some("bare"));
-    doc.selection = Selection::Output("other".into());
+    doc.select(Selection::Output("other".into()));
+    doc.follow_shown_machines();
+    assert_eq!(doc.setups["top"].machine.as_deref(), Some("bare"));
+    doc.run_on("top", "nose");
+    assert_eq!(doc.shown_machine(0), Some("nose"));
+    doc.select(Selection::Output("masso".into()));
     doc.follow_shown_machines();
     assert_eq!(doc.setups["top"].machine.as_deref(), Some("nose"));
     assert_eq!(
@@ -743,6 +750,11 @@ fn a_setup_is_generated_for_each_machine() {
     let before = doc.status_for("top", Some("bare"));
     doc.job.machines.insert("third".into(), Machine::default());
     doc.output_mut("other").unwrap().machine = "third".into();
+    assert_eq!(
+        doc.shown_machine(0),
+        Some("bare"),
+        "the machine chosen writes it no more: the first's again"
+    );
     doc.invalidate_changed_operations();
     assert_eq!(doc.status_for("top", Some("bare")), before);
     assert_eq!(doc.status_for("top", Some("third")), Status::NotRun);

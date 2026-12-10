@@ -58,7 +58,7 @@ pub(super) fn show(
     actions: &mut Vec<PropAction>,
 ) -> Option<String> {
     if doc.setup(name).is_none() {
-        doc.selection = Selection::Setups;
+        doc.select(Selection::Setups);
         return None;
     }
     let id = ui.id().with(("setup", name));
@@ -417,11 +417,14 @@ fn written_by(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
             .map_or_else(|| "no machine".to_string(), |m| format!("machine '{m}'"));
         hint(
             ui,
-            &format!("Shown as generated for {shown}: select an NC program to see its machine's."),
+            &format!(
+                "Shown as run on {shown}. Its NC programs write it for more than one machine: \
+                 choose which under the view, beside \"as run on\"."
+            ),
         );
     }
     if let Some(selection) = go {
-        doc.selection = selection;
+        doc.select(selection);
     }
     ui.add_space(theme::SPACE_3);
 }

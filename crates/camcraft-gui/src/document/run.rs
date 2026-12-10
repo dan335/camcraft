@@ -22,7 +22,7 @@ use camcraft_session::{
 use glam::{DVec2, DVec3};
 
 use super::{
-    Document, Given, Halt, Level, ModelKey, ModelSlot, OpWork, RanSetup, Ready, Running, Selection,
+    Document, Given, Halt, Level, ModelKey, ModelSlot, OpWork, RanSetup, Ready, Running,
     SetupState, SlotOf, next_key,
 };
 use crate::playback::transport::marks;
@@ -380,18 +380,29 @@ impl Status {
 }
 
 impl Document {
-    /// The machine setup `index` is shown as generated for, by name: the
-    /// selected NC program's, where it writes the setup, else the first NC
-    /// program's that writes it ([`Job::first_machine`]).
+    /// The machine setup `index` is shown as generated for, by name: the one
+    /// chosen for it ([`Document::run_on`]), where an NC program writing it
+    /// is still for that machine, else the first NC program's that writes it
+    /// ([`Job::first_machine`]). Selecting an NC program does not change it.
     pub fn shown_machine(&self, index: usize) -> Option<&str> {
         let setup = self.job.setups.get(index)?;
-        if let Selection::Output(name) = &self.selection
-            && let Some(o) = self.job.output(name)
-            && o.includes(&setup.name)
+        let chosen = self
+            .setups
+            .get(&setup.name)
+            .and_then(|s| s.view.run_on.as_deref());
+        if let Some(m) = chosen
+            && self.job.machines_of(index).contains(&Some(m))
         {
-            return Some(&o.machine);
+            return Some(m);
         }
         self.job.first_machine(index)
+    }
+
+    /// Show setup `name` as run on machine `machine`: a choice kept with how
+    /// the setup is looked at.
+    pub fn run_on(&mut self, name: &str, machine: &str) {
+        self.setups.entry(name.to_string()).or_default().view.run_on = Some(machine.to_string());
+        self.follow_shown_machines();
     }
 
     /// The machine setup `name` is shown as generated for, by name.

@@ -191,13 +191,11 @@ fn main_window_after_a_run() {
     catch_up(&mut h, 60);
     shoot(&mut h, "setup_material");
     let doc = h.state_mut().doc_for_snapshot().unwrap();
-    let selected = std::mem::replace(
-        &mut doc.selection,
-        crate::document::Selection::Operation("top".into(), 0),
-    );
+    let selected = doc.selection.clone();
+    doc.select(crate::document::Selection::Operation("top".into(), 0));
     catch_up(&mut h, 60);
     shoot(&mut h, "setup_material_after_rough");
-    h.state_mut().doc_for_snapshot().unwrap().selection = selected;
+    h.state_mut().doc_for_snapshot().unwrap().select(selected);
     h.key_press(egui::Key::M);
     h.run_steps(2);
 
@@ -264,7 +262,7 @@ fn main_window_after_a_run() {
     println!("played from {before:?} to {stopped:?}");
 
     // Clicking the deepest steep descent: playhead, stock and camera all go there.
-    let deepest = h.state_mut().jump_to_deepest_for_snapshot();
+    let deepest = h.state_mut().jump_to_deepest_for_snapshot(&ctx);
     println!("deepest steep descent {deepest:?}");
     h.run_steps(3);
     shoot(&mut h, "steep_deepest");
@@ -342,7 +340,7 @@ fn omarchy_themes() {
     settle(&mut h);
     h.key_press(egui::Key::M);
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = crate::document::Selection::Operation("top".into(), 0);
+        doc.select(crate::document::Selection::Operation("top".into(), 0));
     }
     catch_up(&mut h, 60);
     // The first frame drawn after the stock is filled can outlast the GPU's
@@ -414,7 +412,7 @@ fn two_setups_in_tabs() {
 
     // The bottom setup: the part turned over, its zero on the stock's top.
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.show("bottom");
+        doc.select(crate::document::Selection::Setup("bottom".into()));
     }
     h.run_steps(3);
     shoot(&mut h, "two_sided_bottom");
@@ -426,7 +424,7 @@ fn two_setups_in_tabs() {
 
     // An operation's properties.
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Operation("top".into(), 1);
+        doc.select(Selection::Operation("top".into(), 1));
         doc.active = Some("top".into());
     }
     h.run_steps(3);
@@ -442,7 +440,7 @@ fn two_setups_in_tabs() {
     // An edit makes the job unsaved, and its result out of date; closing asks.
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
         doc.job.setups[1].operations[0].passes.stepover = 2.0;
-        doc.selection = Selection::Setup("bottom".into());
+        doc.select(Selection::Setup("bottom".into()));
         doc.active = Some("bottom".into());
     }
     h.run_steps(3);
@@ -504,7 +502,7 @@ fn nc_programs() {
     h.state_mut().open_job(&ctx, path);
     settle(&mut h);
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Output("masso".into());
+        doc.select(Selection::Output("masso".into()));
     }
     h.run_steps(4);
     shoot(&mut h, "nc_programs_tree_and_panel");
@@ -559,14 +557,14 @@ fn nc_programs() {
             second.wcs = 55;
             second.file = Some("top_copy".into());
         }
-        doc.selection = Selection::Output("masso".into());
+        doc.select(Selection::Output("masso".into()));
     }
     h.run_steps(4);
     shoot(&mut h, "nc_programs_two_setups");
 
     // A setup's panel, with the line naming the NC programs that write it.
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Setup("top".into());
+        doc.select(Selection::Setup("top".into()));
     }
     h.run_steps(4);
     shoot(&mut h, "nc_programs_setup_line");
@@ -611,7 +609,7 @@ fn output_panel_per_tool() {
             doc.output_files("mill"),
             ["top-01-T1.nc", "top-02-T2.nc", "top-03-T1.nc"]
         );
-        doc.selection = Selection::Output("mill".into());
+        doc.select(Selection::Output("mill".into()));
     }
     h.run_steps(4);
     shoot(&mut h, "output_panel_per_tool");
@@ -656,7 +654,7 @@ fn output_panel_tool_numbers() {
     settle(&mut h);
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
         assert_eq!(doc.output_files("masso"), ["top-01-T7.nc", "top-02-T2.nc"]);
-        doc.selection = Selection::Output("masso".into());
+        doc.select(Selection::Output("masso".into()));
     }
     h.run_steps(4);
     shoot(&mut h, "output_panel_tool_numbers");
@@ -725,7 +723,7 @@ fn output_panel_long() {
             second.wcs = 55;
         }
         o.setups.retain(|s| s.name != names[2]);
-        doc.selection = Selection::Output("masso".into());
+        doc.select(Selection::Output("masso".into()));
     }
     h.run_steps(4);
     // As wide as the panel of a short NC program: nothing long widened it.
@@ -780,7 +778,7 @@ fn job_unit() {
     h.state_mut().open_job(&ctx, path);
     settle(&mut h);
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Job;
+        doc.select(Selection::Job);
     }
     h.run_steps(6);
     shoot(&mut h, "job_unit_mm");
@@ -839,32 +837,32 @@ fn variables() {
     h.state_mut().open_job(&ctx, path);
     settle(&mut h);
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Variable("stock_height".into());
+        doc.select(Selection::Variable("stock_height".into()));
     }
     h.run_steps(12);
     shoot(&mut h, "variables_panel");
 
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Stock("block".into(), "block".into());
+        doc.select(Selection::Stock("block".into(), "block".into()));
     }
     h.run_steps(12);
     shoot(&mut h, "variables_stock");
 
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Operation("top".into(), 0);
+        doc.select(Selection::Operation("top".into(), 0));
     }
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 3_usize));
     h.run_steps(12);
     shoot(&mut h, "variables_operation_passes");
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Operation("top".into(), 1);
+        doc.select(Selection::Operation("top".into(), 1));
     }
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 2_usize));
     h.run_steps(12);
     shoot(&mut h, "variables_operation_heights");
 
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Job;
+        doc.select(Selection::Job);
     }
     h.run_steps(12);
     shoot(&mut h, "variables_job_unit");
@@ -882,18 +880,18 @@ fn variables() {
     // room they have, the stock's margins scrolled into view.
     h.set_size(egui::vec2(820.0, 520.0));
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Variables;
+        doc.select(Selection::Variables);
     }
     h.run_steps(12);
     shoot(&mut h, "variables_panel_small");
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Operation("top".into(), 1);
+        doc.select(Selection::Operation("top".into(), 1));
     }
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 2_usize));
     h.run_steps(12);
     shoot(&mut h, "variables_operation_heights_small");
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Stock("block".into(), "block".into());
+        doc.select(Selection::Stock("block".into(), "block".into()));
     }
     h.run_steps(12);
     h.get_by_label("underneath").scroll_to_me();
@@ -977,7 +975,7 @@ fn formula_fields() {
             shoot(h, &format!("formula_{what}_{}", theme.replace('-', "_")));
         };
         if let Some(doc) = h.state_mut().doc_for_snapshot() {
-            doc.selection = Selection::Operation("top".into(), 0);
+            doc.select(Selection::Operation("top".into(), 0));
         }
         ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 3_usize));
         h.run_steps(12);
@@ -1020,7 +1018,7 @@ fn formula_fields() {
         // The Variables panel: stock_height read by two formulas, width by
         // none.
         if let Some(doc) = h.state_mut().doc_for_snapshot() {
-            doc.selection = Selection::Variables;
+            doc.select(Selection::Variables);
         }
         h.run_steps(12);
         shot(&mut h, "variables_panel");
@@ -1060,7 +1058,7 @@ fn setup_starts_from() {
         .open_job(&ctx, repo("fixtures/jobs/two-sides.camcraft"));
     settle(&mut h);
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Setup("bottom".into());
+        doc.select(Selection::Setup("bottom".into()));
         doc.active = Some("bottom".into());
     }
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 0_usize));
@@ -1101,7 +1099,7 @@ fn setup_starts_from_nothing() {
         for op in &mut doc.setup_mut("top").unwrap().operations {
             op.enabled = false;
         }
-        doc.selection = Selection::Setup("bottom".into());
+        doc.select(Selection::Setup("bottom".into()));
         doc.active = Some("bottom".into());
         assert_eq!(doc.starts_from_nothing("bottom"), Some("top".into()));
         assert!(doc.cannot_generate("bottom", None).is_some());
@@ -1170,7 +1168,7 @@ fn setup_panel() {
     h.state_mut().open_job(&ctx, path);
     settle(&mut h);
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Setup("top".into());
+        doc.select(Selection::Setup("top".into()));
         doc.active = Some("top".into());
     }
     for (tab, name) in [(0_usize, "setup_parts"), (1, "setup_position")] {
@@ -1223,7 +1221,7 @@ fn setup_panel() {
             .machines
             .insert("router".into(), camcraft_core::job::Machine::default());
         doc.job.outputs[0].machine = "router".into();
-        doc.selection = Selection::Output(doc.job.outputs[0].name.clone());
+        doc.select(Selection::Output(doc.job.outputs[0].name.clone()));
     }
     h.run_steps(3);
     assert!(
@@ -1269,7 +1267,7 @@ fn setup_panel() {
 
     // An operation's panel, on its tabs.
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Operation("top".into(), 1);
+        doc.select(Selection::Operation("top".into(), 1));
     }
     for (tab, name) in [
         (0_usize, "operation_tool"),
@@ -1364,7 +1362,7 @@ fn setup_panel() {
 
     // A roughing operation's heights: clearance, top and bottom, as planes.
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Operation("top".into(), 0);
+        doc.select(Selection::Operation("top".into(), 0));
     }
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 2_usize));
     h.run_steps(3);
@@ -1430,7 +1428,7 @@ fn setup_panel() {
     // conventional and middle out or outside in; and its geometry, the
     // boundary with no faces to machine or avoid.
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Operation("top".into(), 1);
+        doc.select(Selection::Operation("top".into(), 1));
         let op = &mut doc.job.setups[0].operations[1];
         op.strategy = camcraft_core::job::StrategySpec::named("3d-spiral").unwrap_or(op.strategy);
     }
@@ -1457,17 +1455,17 @@ fn setup_panel() {
     // A fixed box at a corner, wherever the models are; then one placed against the
     // setup's models, with the block it comes to.
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Stock("block".into(), "offcut".into());
+        doc.select(Selection::Stock("block".into(), "offcut".into()));
     }
     h.run_steps(3);
     shoot(&mut h, "stock_fixed_at_corner");
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Stock("block".into(), "block".into());
+        doc.select(Selection::Stock("block".into(), "block".into()));
     }
     h.run_steps(3);
     shoot(&mut h, "stock_around_models");
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Stock("block".into(), "offcut".into());
+        doc.select(Selection::Stock("block".into(), "offcut".into()));
     }
     if let Some(doc) = h.state_mut().doc_for_snapshot()
         && let Some(s) = doc.job.layouts[0]
@@ -1508,7 +1506,7 @@ fn stock_material() {
         .name
         .clone();
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Stock("block".into(), stock.clone());
+        doc.select(Selection::Stock("block".into(), stock.clone()));
     }
     h.run_steps(3);
     shoot(&mut h, "stock_material_not_said");
@@ -1618,7 +1616,7 @@ fn add_operation_menus() {
     open(&mut h, "3D", "add_menu_3d_reviewed");
     open(&mut h, crate::browser::UNTESTED_GROUP, "add_menu_untested");
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Operation("top".into(), 1);
+        doc.select(Selection::Operation("top".into(), 1));
     }
     h.run_steps(3);
     shoot(&mut h, "operation_untested");
@@ -1729,7 +1727,7 @@ stocks = ["sheet"]
     settle(&mut h);
     let id = {
         let doc = h.state_mut().doc_for_snapshot().unwrap();
-        doc.selection = Selection::Stock("sheet".into(), "sheet".into());
+        doc.select(Selection::Stock("sheet".into(), "sheet".into()));
         doc.active = Some("top".into());
         doc.id
     };
@@ -1828,7 +1826,7 @@ fn model_transform() {
     h.state_mut().open_job(&ctx, path);
     settle(&mut h);
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Part("block".into(), "b".into());
+        doc.select(Selection::Part("block".into(), "b".into()));
     }
     h.run_steps(4);
     shoot(&mut h, "models_at_file");
@@ -1862,7 +1860,7 @@ fn model_transform() {
     // The setup chosen, as it is generated and played back: a part chosen
     // shows its layout alone.
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Setup("top".into());
+        doc.select(Selection::Setup("top".into()));
     }
     h.run_steps(2);
     h.state_mut().start_run(&ctx);
@@ -1903,7 +1901,7 @@ fn model_transform() {
     assert!(doc.machines("top", &copy));
     // The copy is chosen, and a model chosen is shown alone as its file has
     // it: the layout is chosen to see the copy beside the others.
-    doc.selection = Selection::Layout("block".into());
+    doc.select(Selection::Layout("block".into()));
     h.run_steps(2);
     h.state_mut()
         .focus_for_snapshot(glam::DVec3::new(60.0, 28.0, 5.0), 100.0);
@@ -2027,7 +2025,7 @@ fn layouts_pass(mut h: Harness<'static, App>, path: &Path, tag: &str) {
     h.ctx
         .data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 1usize));
     let doc = h.state_mut().doc_for_snapshot().unwrap();
-    doc.selection = Selection::Setup("four".into());
+    doc.select(Selection::Setup("four".into()));
     doc.active = Some("four".into());
     settle(&mut h);
     assert_whole(&h, "one place");
@@ -2044,7 +2042,7 @@ fn layouts_pass(mut h: Harness<'static, App>, path: &Path, tag: &str) {
     shot(&mut h, "places_four");
 
     let doc = h.state_mut().doc_for_snapshot().unwrap();
-    doc.selection = Selection::Setup("two".into());
+    doc.select(Selection::Setup("two".into()));
     doc.active = Some("two".into());
     settle(&mut h);
     h.run_steps(4);
@@ -2071,7 +2069,7 @@ fn layouts_pass(mut h: Harness<'static, App>, path: &Path, tag: &str) {
 
     // A layout chosen after a setup: alone, in its own coordinates, fitted.
     let doc = h.state_mut().doc_for_snapshot().unwrap();
-    doc.selection = Selection::Layout("bricks".into());
+    doc.select(Selection::Layout("bricks".into()));
     settle(&mut h);
     h.run_steps(4);
     assert_whole(&h, "a layout alone");
@@ -2081,7 +2079,7 @@ fn layouts_pass(mut h: Harness<'static, App>, path: &Path, tag: &str) {
         // Its part chosen and Face up waiting: the face under the pointer
         // is lit, as in a setup.
         let doc = h.state_mut().doc_for_snapshot().unwrap();
-        doc.selection = Selection::Part("bricks".into(), "lego".into());
+        doc.select(Selection::Part("bricks".into(), "lego".into()));
         let lego = doc.part_model("bricks", "lego").unwrap().bounds;
         settle(&mut h);
         h.get_by_label("Face up…").click();
@@ -2111,7 +2109,7 @@ fn layouts_pass(mut h: Harness<'static, App>, path: &Path, tag: &str) {
     // as its file has it, fitted. Nothing waits for a pick: nothing is lit
     // under the pointer.
     let doc = h.state_mut().doc_for_snapshot().unwrap();
-    doc.selection = Selection::Model("hinge".into());
+    doc.select(Selection::Model("hinge".into()));
     settle(&mut h);
     h.run_steps(4);
     assert_whole(&h, "a model alone");
@@ -2123,7 +2121,7 @@ fn layouts_pass(mut h: Harness<'static, App>, path: &Path, tag: &str) {
     shot(&mut h, "model_in_two_layouts");
     if tall {
         let doc = h.state_mut().doc_for_snapshot().unwrap();
-        doc.selection = Selection::Part("bricks".into(), "hinge".into());
+        doc.select(Selection::Part("bricks".into(), "hinge".into()));
         settle(&mut h);
         shot(&mut h, "part_in_second_layout");
     }
@@ -3421,7 +3419,7 @@ boundary = {{ kind = "silhouette", containment = "outside", margin = 6.35 }}
     h.state_mut().open_job(&ctx, path);
     settle(&mut h);
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Operation("top".into(), 0);
+        doc.select(Selection::Operation("top".into(), 0));
     }
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 1_usize));
     h.run_steps(4);
@@ -3493,7 +3491,7 @@ passes = {{ stepdown = 3.0, feed = 1500.0 }}
     h.state_mut().open_job(&ctx, path);
     settle(&mut h);
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Operation("top".into(), 0);
+        doc.select(Selection::Operation("top".into(), 0));
     }
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 1_usize));
     h.run_steps(4);
@@ -3528,7 +3526,7 @@ passes = {{ stepdown = 3.0, feed = 1500.0 }}
     h.run_steps(4);
     shoot(&mut h, "lego_2d_face_passes");
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Operation("top".into(), 1);
+        doc.select(Selection::Operation("top".into(), 1));
     }
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 1_usize));
     h.run_steps(4);
@@ -4403,7 +4401,7 @@ passes = {{ stepdown = 12.7, fine_stepdown = 3.25 }}
     h.state_mut().open_job(&ctx, path);
     settle(&mut h);
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Operation("top".into(), 0);
+        doc.select(Selection::Operation("top".into(), 0));
     }
     // The Passes tab.
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 3_usize));
@@ -4456,7 +4454,7 @@ fn generating_as_it_goes() {
         h.step();
     }
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Operation("top".into(), 1);
+        doc.select(Selection::Operation("top".into(), 1));
         doc.active = Some("top".into());
     }
     // Under way, and then with the roughing made but the finish not.
@@ -5101,7 +5099,7 @@ fn fixtures() {
     h.state_mut().open_job(&ctx, path);
     settle(&mut h);
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.selection = Selection::Setup("top".into());
+        doc.select(Selection::Setup("top".into()));
         doc.active = Some("top".into());
         let p = doc.setups["top"].ready.as_ref().map(|l| l.prepared.clone());
         if let Some(Ok(p)) = p {
@@ -5279,7 +5277,7 @@ heights = {{ clearance = {{ ref = "stock-top", offset = 6.0 }} }}
         h.state_mut().open_job(&ctx, path);
         settle(&mut h);
         if let Some(doc) = h.state_mut().doc_for_snapshot() {
-            doc.selection = Selection::Setup("block".into());
+            doc.select(Selection::Setup("block".into()));
             doc.active = Some("block".into());
         }
         h.run_steps(2);
@@ -5507,4 +5505,137 @@ fn step_parts() {
     );
     h.run_steps(4);
     shoot(&mut h, "part_face_up");
+}
+
+/// What the view shows ([decision 0093]), on the example job, run: the
+/// model selected while its setup played back, and while it was analysed
+/// (the model's panel, the model alone, the setup paused); the job selected
+/// after the model (the view still the model, the caption saying so); a
+/// "go there" from the Checks window with the layout shown; the caption on
+/// an operation, dark and light; and the "as run on" choice on a job that
+/// writes its setup for two machines, dark and light.
+///
+/// [decision 0093]: ../../../docs/decisions/0093-what-is-shown.md
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn what_is_shown() {
+    use crate::document::{Selection, Showing};
+    let mut h = harness();
+    let ctx = h.ctx.clone();
+    h.state_mut()
+        .open_job(&ctx, repo("examples/rail-jig.camcraft"));
+    settle(&mut h);
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+    let (_, colors) = crate::ui::themes::BUNDLED
+        .iter()
+        .find(|(n, _)| *n == "white")
+        .unwrap();
+    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
+    let both = |h: &mut Harness<'_, App>, name: &str| {
+        h.run_steps(3);
+        shoot(h, name);
+        crate::ui::theme::set_palette(&ctx, light);
+        h.run_steps(3);
+        shoot(h, &format!("{name}_light"));
+        crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+        h.run_steps(3);
+    };
+    let select = |h: &mut Harness<'_, App>, s: Selection| {
+        h.state_mut().select_for_snapshot(s);
+        h.run_steps(4);
+    };
+    let showing = |h: &mut Harness<'_, App>| h.state_mut().doc_for_snapshot().unwrap().showing();
+
+    // Playing back part-way through roughing, playing; then the model
+    // selected: its panel, the model alone, and the setup paused.
+    h.state_mut().playback_for_snapshot(true);
+    h.state_mut().set_view_for_snapshot(0, 0.4, u32::MAX);
+    catch_up(&mut h, 60);
+    h.key_press(egui::Key::Space);
+    h.run_steps(3);
+    assert!(h.state_mut().playhead_for_snapshot().unwrap().1, "playing");
+    select(&mut h, Selection::Model("sled_base".into()));
+    assert_eq!(showing(&mut h), Some(Showing::Model("sled_base".into())));
+    let (left, playing) = h.state_mut().playhead_for_snapshot().unwrap();
+    assert!(!playing, "the setup left is paused");
+    shoot(&mut h, "shown_model_after_playback");
+
+    // The job selected after the model: its panel, the view still the model.
+    select(&mut h, Selection::Job);
+    assert_eq!(showing(&mut h), Some(Showing::Model("sled_base".into())));
+    both(&mut h, "shown_job_after_model");
+
+    // The setup selected again: where it was left.
+    select(&mut h, Selection::Setup("top".into()));
+    catch_up(&mut h, 60);
+    assert_eq!(h.state_mut().playhead_for_snapshot().unwrap().0, left);
+    shoot(&mut h, "shown_setup_again");
+
+    // Analysed, then the model selected: the model's panel, not the analysis.
+    h.state_mut().analyze_for_snapshot();
+    h.run_steps(4);
+    select(&mut h, Selection::Model("sled_base".into()));
+    shoot(&mut h, "shown_model_after_analyze");
+    select(&mut h, Selection::Setup("top".into()));
+    h.state_mut().playback_for_snapshot(true);
+    h.run_steps(3);
+
+    // The layout shown, the Checks window open: a "go there" selects the
+    // operation the move is in and shows its setup, brought in on the move.
+    select(&mut h, Selection::Layout("block".into()));
+    h.state_mut().checks_for_snapshot(true);
+    h.run_steps(4);
+    shoot(&mut h, "go_there_from_layout_before");
+    // Scrolled to the first finding at a move, then clicked.
+    let went = h
+        .get_all_by_label("go there")
+        .next()
+        .map(|go| go.scroll_to_me());
+    if went.is_some() {
+        h.run_steps(4);
+        h.get_all_by_label("go there").next().unwrap().click();
+        h.run_steps(4);
+        catch_up(&mut h, 60);
+        let doc = h.state_mut().doc_for_snapshot().unwrap();
+        assert!(
+            matches!(&doc.selection, Selection::Operation(s, _) if s == "top"),
+            "{:?}",
+            doc.selection
+        );
+        assert_eq!(doc.showing(), Some(Showing::Setup("top".into())));
+        shoot(&mut h, "go_there_from_layout");
+    } else {
+        println!("no finding at a move to go to");
+    }
+    h.state_mut().checks_for_snapshot(false);
+
+    // The caption on an operation, the job selected: dark and light.
+    select(&mut h, Selection::Operation("top".into(), 1));
+    select(&mut h, Selection::Job);
+    both(&mut h, "caption_operation");
+
+    // Written for two machines: the "as run on" choice under the view, on
+    // the first program's machine; then the other chosen, not yet generated
+    // for it.
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    let router = doc.job.machines["router"].clone();
+    doc.job.machines.insert("bench".into(), router);
+    let mut b = doc.job.outputs[0].clone();
+    b.name = "bench".into();
+    b.machine = "bench".into();
+    b.setups[0].file = Some("top_bench".into());
+    doc.job.outputs.push(b);
+    select(&mut h, Selection::Setup("top".into()));
+    both(&mut h, "run_on_two_machines");
+    h.get_by(|n| {
+        n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("router")
+    })
+    .click();
+    h.run_steps(3);
+    h.get_all_by_label("bench").last().unwrap().click();
+    h.run_steps(4);
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    assert_eq!(doc.shown_machine(0), Some("bench"));
+    shoot(&mut h, "run_on_other_machine");
 }

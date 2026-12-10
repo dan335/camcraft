@@ -64,7 +64,7 @@ fn app(name: &str) -> Harness<'static, App> {
         doc.rename_operation(&setup, i, name).unwrap();
     }
     doc.job.setups[0].operations[0].heights.clearance.offset = 11.5;
-    doc.selection = Selection::Operation(setup, 0);
+    doc.select(Selection::Operation(setup, 0));
     // Its model is made here, not read from a file: saved elsewhere, it is
     // not found there, which is not asked about.
     doc.asked_missing = true;

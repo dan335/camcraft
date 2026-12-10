@@ -144,6 +144,14 @@ pub struct SetupView {
     pub picked: crate::analyze::Picked,
     /// Playing back, what the panel on the right shows.
     pub panel: PanelTab,
+    /// The machine whose run is shown, where the setup is written for more
+    /// than one and one was chosen ([`super::Document::shown_machine`]): a
+    /// choice of its own, which selecting an NC program does not change.
+    pub run_on: Option<String>,
+    /// The bounds of what was shown when it was last left for something
+    /// else: shown again with other bounds, it is fitted again, keeping the
+    /// angle it is seen from.
+    pub left_bounds: Option<camcraft_geom::mesh::Aabb>,
 }
 
 /// Playing back, what the panel on the right shows: what the tool does under
@@ -269,6 +277,8 @@ impl Default for SetupView {
             },
             picked: crate::analyze::Picked::default(),
             panel: PanelTab::Info,
+            run_on: None,
+            left_bounds: None,
         }
     }
 }

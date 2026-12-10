@@ -2,7 +2,6 @@
 //! the steep descents; with the material shown, also how it is coloured.
 
 use eframe::egui;
-use glam::DVec3;
 
 use super::{go_to, jump_to, paths_fit, playing_back, showing_material, thousands};
 use crate::document::{RanSetup, SetupState, SetupView};
@@ -91,7 +90,7 @@ pub fn result(ui: &mut egui::Ui, state: &SetupState, m: Measure) {
 
 /// What to show, and the material when it is. Returns a point to bring the
 /// camera in on, when a steep descent is clicked.
-pub fn controls(ui: &mut egui::Ui, state: &mut SetupState, m: Measure) -> Option<(DVec3, f32)> {
+pub fn controls(ui: &mut egui::Ui, state: &mut SetupState, m: Measure) -> Option<super::GoneTo> {
     let back = playing_back(state);
     let material = showing_material(state);
     let fits = paths_fit(state);

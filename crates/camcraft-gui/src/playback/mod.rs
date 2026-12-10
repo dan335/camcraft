@@ -85,6 +85,22 @@ pub fn look(state: &SetupState) -> Look {
     }
 }
 
+/// The bounds of what the view shows of `state`: its part and its stock,
+/// laid out, or as last run. What tells whether what a setup, a layout or a
+/// model shows changed while something else was shown.
+pub fn bounds(state: &SetupState) -> Option<Aabb> {
+    let laid = state.ready.as_ref().and_then(|l| l.prepared.as_ref().ok());
+    let part = match (laid, &state.ran) {
+        (Some(p), _) => Some(p.model_bounds),
+        (None, Some(r)) => r.ran.prepared.part.bounds(),
+        (None, None) => None,
+    };
+    let stock = laid
+        .map(|p| p.stock_bounds())
+        .or_else(|| Aabb::union_all(&state.ran.as_ref()?.ran.result.stocks));
+    Aabb::union_all(part.iter().chain(&stock))
+}
+
 /// The operation of setup `name` that `selection` is, if it is one of its.
 pub fn selected_operation(selection: &Selection, name: &str) -> Option<usize> {
     match selection {
@@ -201,15 +217,36 @@ pub fn around(scene: &Scene, segment: usize) -> f32 {
     camcraft_geom::heightmap::narrow((diameter * AROUND).max(LEAST_AROUND))
 }
 
+/// Where a "go there" went: the playhead stands at the end of a move of
+/// operation `op`, which is selected, so the view shows its setup and the
+/// panel it ([decision 0093]); and the view is brought in on `at`, `around`
+/// round it.
+///
+/// [decision 0093]: ../../../../docs/decisions/0093-what-is-shown.md
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GoneTo {
+    /// The operation the move is in.
+    pub op: usize,
+    /// Where it ends.
+    pub at: DVec3,
+    /// How far round it the view shows ([`around`]).
+    pub around: f32,
+}
+
 /// Go to the end of `segment`, a move a finding or a mark is at: the
-/// playhead there, and where to bring the view in on and how far round it
-/// to show ([`around`]). The one way every "go there" goes to a move.
-pub(crate) fn go_to_move(state: &mut SetupState, segment: usize) -> Option<(DVec3, f32)> {
+/// playhead there; and the operation it is in, to select, and where to bring
+/// the view in on and how far round it to show ([`around`]). The one way
+/// every "go there" goes to a move.
+pub(crate) fn go_to_move(state: &mut SetupState, segment: usize) -> Option<GoneTo> {
     let scene = &state.ran.as_ref()?.scene;
-    let point = scene.segments.get(segment)?.b;
-    let around = around(scene, segment);
+    let s = scene.segments.get(segment)?;
+    let gone = GoneTo {
+        op: s.op as usize,
+        at: s.b,
+        around: around(scene, segment),
+    };
     go_to(state, segment + 1);
-    Some((point, around))
+    Some(gone)
 }
 
 /// Stop and stand after `shown` segments, playing back: under Analyze, it
@@ -253,23 +290,23 @@ pub fn pins(state: &SetupState) -> Vec<Marker> {
 }
 
 /// The mark on the path the pointer clicked, while the setup is played
-/// back: the playhead goes to the end of its move. Where to bring the view
-/// in on, and how far round it, where one was clicked.
-pub fn click_pin(state: &mut SetupState, event: Option<&PointerEvent>) -> Option<(DVec3, f32)> {
+/// back: the playhead goes to the end of its move. Where it went, where one
+/// was clicked.
+pub fn click_pin(state: &mut SetupState, event: Option<&PointerEvent>) -> Option<GoneTo> {
     let event = event.filter(|e| e.clicked)?;
     let pins = pins(state);
     let pin = Marker::under(&pins, &event.projector, event.pos)?;
     go_to_move(state, pin.goes_to.checked_sub(1)?)
 }
 
-/// Move the playhead to a steep descent, following the stock; where to look,
-/// and how far round it.
-pub fn jump_to(state: &mut SetupState, steep: Steep) -> Option<(DVec3, f32)> {
+/// Move the playhead to a steep descent, following the stock; where it went.
+pub fn jump_to(state: &mut SetupState, steep: Steep) -> Option<GoneTo> {
     go_to_move(state, steep.index)
 }
 
-/// What the viewport should draw for setup `name`, with `selection` the job's.
-pub fn content<'a>(state: &'a SetupState, name: &str, selection: &Selection) -> Content<'a> {
+/// What the viewport should draw for a setup, its operation `only` the one
+/// the view shows, if it shows one ([`crate::document::Document::shown_operation`]).
+pub fn content(state: &SetupState, only: Option<usize>) -> Content<'_> {
     let view = &state.view;
     let back = playing_back(state);
     let material = showing_material(state);
@@ -316,9 +353,8 @@ pub fn content<'a>(state: &'a SetupState, name: &str, selection: &Selection) -> 
     let (shown, ops, only) = if back {
         (view.at.shown, view.view.ops, None)
     } else {
-        // Setting up: the selection's toolpaths, all of them. An operation of
-        // this setup is its alone; anything else, the setup's.
-        let only = selected_operation(selection, name);
+        // Setting up: the toolpaths of the operation shown alone, or of the
+        // whole setup.
         let ops = only.map_or(u32::MAX, |i| {
             u32::try_from(i)
                 .ok()
@@ -383,19 +419,18 @@ pub fn content<'a>(state: &'a SetupState, name: &str, selection: &Selection) -> 
 mod tests {
     use super::*;
 
-    /// Setting up with an operation selected shows its toolpaths alone, however
-    /// far down the setup it is: past the 32 operations the mask holds too.
+    /// Setting up with an operation shown, its toolpaths alone, however far
+    /// down the setup it is: past the 32 operations the mask holds too; with
+    /// none, the setup's. Which operation is shown is the document's to say
+    /// ([`crate::document::Document::shown_operation`]), not the selection's.
     #[test]
-    fn a_selected_operation_shows_alone_wherever_it_is() {
+    fn a_shown_operation_shows_alone_wherever_it_is() {
         let state = SetupState::default();
         for i in [0, 31, 32, 40] {
-            let selected = Selection::Operation("top".into(), i);
-            assert_eq!(content(&state, "top", &selected).view.only, Some(i));
+            assert_eq!(content(&state, Some(i)).view.only, Some(i));
         }
-        let other = Selection::Operation("bottom".into(), 40);
-        assert_eq!(content(&state, "top", &other).view.only, None);
-        let setup = Selection::Setup("top".into());
-        assert_eq!(content(&state, "top", &setup).view.only, None);
+        assert_eq!(content(&state, None).view.only, None);
+        assert_eq!(content(&state, None).view.ops, u32::MAX);
     }
 
     /// Setting up, the material stands at the end of the operation selected,

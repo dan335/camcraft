@@ -88,6 +88,14 @@ mod tests_sheets;
     clippy::indexing_slicing,
     clippy::float_cmp
 )]
+mod tests_shown;
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::float_cmp
+)]
 mod tests_starts;
 mod variables;
 
@@ -328,13 +336,25 @@ pub struct Document {
     placing: BTreeMap<(String, String), ModelKey>,
     /// Its setups' state, by name.
     pub setups: BTreeMap<String, SetupState>,
-    /// What is selected in its tree.
+    /// What is selected in its tree: changed only through
+    /// [`Document::select`], which keeps the view with it.
     pub selection: Selection,
-    /// The setup the view shows, while no layout or model is chosen to be
-    /// shown alone ([`Document::showing`]).
+    /// The setup in hand: the one the view shows, or, while a layout or a
+    /// model is shown alone, the one it showed last. What the Setup and Add
+    /// menus, the checks and models added act on; what the view shows is
+    /// [`Document::showing`].
     pub active: Option<String>,
+    /// What the view shows, as last selected ([`alone`]): kept while
+    /// something with no shape is selected.
+    shown: Option<Showing>,
+    /// The operation of the setup shown that the view shows alone, where
+    /// one was selected last.
+    shown_op: Option<usize>,
     /// The layout or model shown alone, laid out ([`alone`]).
     pub alone: Option<Alone>,
+    /// How each layout or model shown alone before was looked at, for when
+    /// it is shown again.
+    alone_views: Vec<(Showing, SetupView)>,
     /// What has happened, for the log.
     pub log: Vec<(Level, String)>,
     /// Missing models have been asked about.
@@ -461,7 +481,7 @@ impl Document {
             ..camcraft_core::job::NcProgram::new(camcraft_core::job::DEFAULT_POST, NEW_MACHINE)
         });
         let mut doc = Self::opened(id, None, job);
-        doc.selection = Selection::Setup("Setup 1".into());
+        doc.select(Selection::Setup("Setup 1".into()));
         doc
     }
 
@@ -482,9 +502,12 @@ impl Document {
             parts: BTreeMap::new(),
             placing: BTreeMap::new(),
             setups: BTreeMap::new(),
+            shown: active.clone().map(Showing::Setup),
+            shown_op: None,
             selection,
             active,
             alone: None,
+            alone_views: Vec::new(),
             log: Vec::new(),
             asked_missing: false,
             seq: 0,
@@ -696,10 +719,7 @@ impl Document {
     /// it is now, and say the setting, if it was one.
     fn show_where(&mut self, was: &Job) -> Option<String> {
         let setting = history::change(was, &self.job).at.and_then(|at| {
-            if let Selection::Setup(s) | Selection::Operation(s, _) = &at.selection {
-                self.active = Some(s.clone());
-            }
-            self.selection = at.selection;
+            self.select(at.selection);
             at.setting
         });
         self.tidy_selection();
@@ -732,6 +752,7 @@ impl Document {
             if self.active.as_deref() == Some(from.as_str()) {
                 self.active = Some(to.clone());
             }
+            self.rename_shown(&Showing::Setup(from.clone()), Showing::Setup(to.clone()));
             self.selection = match &self.selection {
                 Selection::Setup(s) if *s == from => Selection::Setup(to),
                 Selection::Operation(s, i) if *s == from => Selection::Operation(to, *i),
@@ -760,6 +781,7 @@ impl Document {
         }
         self.setups
             .retain(|name, _| setups.contains(&name.as_str()));
+        self.tidy_shown();
     }
 }
 

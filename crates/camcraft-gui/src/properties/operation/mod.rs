@@ -196,11 +196,11 @@ pub(super) fn show(
     actions: &mut Vec<PropAction>,
 ) -> Option<OperationTab> {
     if doc.setup(setup).is_none() {
-        doc.selection = Selection::Setups;
+        doc.select(Selection::Setups);
         return None;
     }
     let Some(current) = doc.operation(setup, index).map(|o| o.name.clone()) else {
-        doc.selection = Selection::Setup(setup.to_string());
+        doc.select(Selection::Setup(setup.to_string()));
         return None;
     };
     let id = ui.id().with(("operation", setup, index));

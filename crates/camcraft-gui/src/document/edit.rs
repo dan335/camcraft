@@ -224,11 +224,25 @@ impl Document {
             });
             names.push(name);
         }
-        self.take_in(&names);
+        let taken = self.take_in(&names);
         if let Some(last) = names.last() {
-            self.selection = Selection::Model(last.clone());
+            self.select_taken_in(taken, last);
         }
         names
+    }
+
+    /// Select what model `name`, just added and taken in, `taken`, became:
+    /// its part in the layout it went into, or the setup made to hold it
+    /// where the job had none, so the view shows it where it stands.
+    pub(super) fn select_taken_in(&mut self, taken: Option<super::layouts::TakenIn>, name: &str) {
+        let selection = match taken {
+            Some(super::layouts::TakenIn {
+                setup: Some(setup), ..
+            }) => Selection::Setup(setup),
+            Some(super::layouts::TakenIn { layout, .. }) => Selection::Part(layout, name.into()),
+            None => Selection::Model(name.into()),
+        };
+        self.select(selection);
     }
 
     /// Add a box as a model, of a size to start from that its panel changes,
@@ -246,8 +260,8 @@ impl Document {
             body: None,
             units: None,
         });
-        self.take_in(std::slice::from_ref(&name));
-        self.selection = Selection::Model(name.clone());
+        let taken = self.take_in(std::slice::from_ref(&name));
+        self.select_taken_in(taken, &name);
         name
     }
 
@@ -267,7 +281,7 @@ impl Document {
         for n in names {
             self.set_machined(setup, n, true);
         }
-        self.selection = Selection::Setup(setup.to_string());
+        self.select(Selection::Setup(setup.to_string()));
     }
 
     /// Point model `name` at `file`, as when it has been found elsewhere.
@@ -314,6 +328,10 @@ impl Document {
             }
             self.note(Level::Info, said);
         }
+        self.rename_shown(
+            &super::Showing::Model(from.to_string()),
+            super::Showing::Model(to.clone()),
+        );
         self.selection = match &self.selection {
             Selection::Model(m) if m == from => Selection::Model(to),
             Selection::Part(l, m) if m == from => Selection::Part(l.clone(), to),
@@ -379,7 +397,7 @@ impl Document {
         if let Some(slot @ ModelSlot::Ready(..)) = self.models.get(name).cloned() {
             self.models.insert(new.clone(), slot);
         }
-        self.selection = Selection::Model(new.clone());
+        self.select(Selection::Model(new.clone()));
         Some(new)
     }
 
@@ -394,7 +412,7 @@ impl Document {
         self.models.remove(name);
         self.parts.retain(|(_, m), _| m != name);
         self.placing.retain(|(_, m), _| m != name);
-        self.selection = Selection::Models;
+        self.select(Selection::Models);
         let from = [listed("layout", &out.layouts), listed("setup", &out.setups)];
         let mut said = removed("model", name, &from);
         for (setup, fixture) in &out.fixtures {
@@ -486,7 +504,7 @@ impl Document {
         }
         self.job.setups.push(setup);
         write_new_setup(&mut self.job, &name);
-        self.show(&name);
+        self.select(Selection::Setup(name.clone()));
         name
     }
 
@@ -521,7 +539,7 @@ impl Document {
                 o.setups.push(entry);
             }
         }
-        self.show(&new);
+        self.select(Selection::Setup(new.clone()));
         Some(new)
     }
 
@@ -542,6 +560,10 @@ impl Document {
         if self.active.as_deref() == Some(from) {
             self.active = Some(to.clone());
         }
+        self.rename_shown(
+            &super::Showing::Setup(from.to_string()),
+            super::Showing::Setup(to.clone()),
+        );
         self.selection = match &self.selection {
             Selection::Setup(s) if s == from => Selection::Setup(to),
             Selection::Operation(s, i) if s == from => Selection::Operation(to, *i),
@@ -575,7 +597,8 @@ impl Document {
         if self.active.as_deref() == Some(name) {
             self.active = self.job.setups.first().map(|s| s.name.clone());
         }
-        self.selection = Selection::Setups;
+        self.select(Selection::Setups);
+        self.tidy_shown();
     }
 
     /// Move a setup up (`-1`) or down (`1`).
@@ -583,12 +606,6 @@ impl Document {
         if let Some(i) = self.setup_index(name) {
             shift(&mut self.job.setups, i, by);
         }
-    }
-
-    /// Show setup `name` in the view, and select it.
-    pub fn show(&mut self, name: &str) {
-        self.active = Some(name.to_string());
-        self.selection = Selection::Setup(name.to_string());
     }
 
     // ---- operations -----------------------------------------------------------
@@ -615,8 +632,7 @@ impl Document {
         let s = self.setup_mut(setup)?;
         s.operations.push(op);
         let i = s.operations.len() - 1;
-        self.active = Some(setup.to_string());
-        self.selection = Selection::Operation(setup.to_string(), i);
+        self.select(Selection::Operation(setup.to_string(), i));
         // Its settings worked out from its tool at once, not a frame later.
         self.work_out_expressions();
         Some(i)
@@ -653,7 +669,7 @@ impl Document {
             s.operations.iter().map(|o| o.name.as_str()),
         );
         s.operations.insert(index + 1, op);
-        self.selection = Selection::Operation(setup.to_string(), index + 1);
+        self.select(Selection::Operation(setup.to_string(), index + 1));
     }
 
     /// Remove an operation.
@@ -664,7 +680,7 @@ impl Document {
             let gone = s.operations.remove(index);
             self.job.remove_operation_refs(setup, &gone.name);
         }
-        self.selection = Selection::Setup(setup.to_string());
+        self.select(Selection::Setup(setup.to_string()));
     }
 
     /// Move operation `from` of `setup` so it is at `to`, the others closing up
@@ -684,6 +700,7 @@ impl Document {
         {
             *k = moved_index(*k, from, to);
         }
+        self.reorder_shown(setup, from, to);
     }
 
     /// Move operation `from` of setup `from_setup` to place `to` of setup
@@ -716,8 +733,7 @@ impl Document {
         op.name = free(&op.name, target.operations.iter().map(|o| o.name.as_str()));
         let to = to.min(target.operations.len());
         target.operations.insert(to, op);
-        self.show(to_setup);
-        self.selection = Selection::Operation(to_setup.to_string(), to);
+        self.select(Selection::Operation(to_setup.to_string(), to));
     }
 
     /// Move an operation up (`-1`) or down (`1`) within its setup.
@@ -725,7 +741,7 @@ impl Document {
         if let Some(s) = self.setup_mut(setup)
             && let Some(to) = shift(&mut s.operations, index, by)
         {
-            self.selection = Selection::Operation(setup.to_string(), to);
+            self.select(Selection::Operation(setup.to_string(), to));
         }
     }
 
