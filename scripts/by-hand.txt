@@ -28,3 +28,5 @@ camcraft-sim stock::carry::tests::at_the_cap
 camcraft-sim stock::carry::tests::precision_on_analytic_shapes
 camcraft-sim stock::carry::tests::flip_against_the_mirrored_cut
 camcraft-sim stock::sweep::tests::lowering_rows_timed
+camcraft-session layouts::crossings_measured
+camcraft-session layouts::leftover_listed

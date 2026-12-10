@@ -29,8 +29,16 @@
 //! so optimal is out of reach; greedy gets most of the benefit for a fraction of the
 //! complexity, and — the part that matters here — it is deterministic. Ties break on
 //! the original index, so the same input always yields the same program.
+//!
+//! # Blocks apart, one at a time
+//!
+//! Where a setup's blocks stand apart, an operation cuts each group of them
+//! whole before the next ([`by_groups`]): its passes are taken group by
+//! group, each group's in the order it would have them alone, and the
+//! groups one after another, the nearest next. The tool never goes back to
+//! a block it has left.
 
-use glam::DVec3;
+use glam::{DVec2, DVec3};
 
 use crate::path::toolpath::{
     Facts, Hand, Join, Lay, Move, MoveRole, PassRef, Toolpath, ToolpathError,
@@ -269,6 +277,87 @@ pub fn nearer_ends(path: &Toolpath) -> Result<(Toolpath, OrderReport), ToolpathE
     }
     report.travel_after_mm = travel(&ordered);
     Ok((joined(&ordered)?, report))
+}
+
+/// `path`'s passes cut group by group, as blocks apart are: each pass in the
+/// group of `boxes`, seen from above, nearest where it starts cutting, the
+/// first of two as near; the passes of each group in their order, put in
+/// order as `order` puts a path's; the group of the first pass first, then
+/// always the one whose box is nearest where the last ended. With one box or
+/// none, `path` as `order` puts it.
+///
+/// Nothing is moved from one level to another within a group, nor turned
+/// round, but as `order` does; only which group comes when. A strategy's
+/// passes in one group never depend on another's, the groups being apart by
+/// more than the tool reaches, so each is cut as it would be alone. As
+/// [`order_passes`], the input must still be unlinked; the first pass, the
+/// only one that may have no link, stays first.
+pub fn by_groups(
+    path: &Toolpath,
+    boxes: &[(DVec2, DVec2)],
+    order: impl Fn(&Toolpath) -> Result<(Toolpath, OrderReport), ToolpathError>,
+) -> Result<(Toolpath, OrderReport), ToolpathError> {
+    if boxes.len() < 2 {
+        return order(path);
+    }
+    let off = |k: usize, p: DVec2| {
+        boxes.get(k).map_or(f64::INFINITY, |&(lo, hi)| {
+            (lo - p).max(p - hi).max(DVec2::ZERO).length()
+        })
+    };
+    let nearest = |p: DVec2| {
+        (0..boxes.len())
+            .min_by(|&a, &b| off(a, p).total_cmp(&off(b, p)))
+            .unwrap_or(0)
+    };
+    let passes = split_passes(path);
+    let mut theirs: Vec<Toolpath> = vec![Toolpath::new(); boxes.len()];
+    let mut first = None;
+    for p in &passes {
+        // Where it starts cutting: past its link, where it has one.
+        let Some(at) = p.moves.get(p.joined).or(p.moves.first()) else {
+            continue;
+        };
+        let k = nearest(at.to.truncate());
+        first.get_or_insert(k);
+        if let Some(own) = theirs.get_mut(k) {
+            own.append_pass(p.as_pass())?;
+        }
+    }
+    let mut report = OrderReport {
+        passes: passes.len() as u64,
+        travel_before_mm: travel(&passes),
+        ..Default::default()
+    };
+    let mut out = Toolpath::new();
+    let mut left: Vec<usize> = (0..boxes.len()).collect();
+    let mut next = first.unwrap_or(0);
+    loop {
+        left.retain(|&k| k != next);
+        if let Some(own) = theirs.get(next).filter(|own| !own.is_empty()) {
+            let (ordered, r) = order(own)?;
+            report.reversed += r.reversed;
+            out.append_path(&ordered)?;
+        }
+        let Some(at) = out.end() else {
+            match left.first() {
+                Some(&k) => next = k,
+                None => break,
+            }
+            continue;
+        };
+        match left
+            .iter()
+            .copied()
+            .filter(|&k| theirs.get(k).is_some_and(|own| !own.is_empty()))
+            .min_by(|&a, &b| off(a, at.truncate()).total_cmp(&off(b, at.truncate())))
+        {
+            Some(k) => next = k,
+            None => break,
+        }
+    }
+    report.travel_after_mm = travel(&split_passes(&out));
+    Ok((out, report))
 }
 
 /// `passes`, one after another, each what it was told.

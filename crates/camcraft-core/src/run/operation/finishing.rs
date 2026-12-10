@@ -19,10 +19,9 @@ pub(super) fn parallel_paths(
     let band = steep_band_of(work, limit, slope_to)?;
     // Blocks apart, the sweep is the box round each group of them, so no
     // line runs over the air between.
-    let apart = (block_groups(work.blocks, work.tool.max_radius() + work.resolved.margin).len()
-        > 1)
-    .then(|| work.sweep_area())
-    .transpose()?;
+    let apart = (work.groups().len() > 1)
+        .then(|| work.sweep_area())
+        .transpose()?;
     let limit = match (limit, &apart) {
         (Some(l), Some(a)) => Some(l.intersection(a).map_err(in_op(name))?),
         (Some(l), None) => Some(l.clone()),

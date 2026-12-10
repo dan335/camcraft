@@ -36,6 +36,19 @@ impl Parts {
         Self { pieces }
     }
 
+    /// The parts that are `pieces`, each as it is, whether or not they meet:
+    /// the groups of a setup's blocks apart, each the box round its blocks.
+    pub fn of_pieces(pieces: Vec<Region>) -> Self {
+        let pieces = pieces
+            .into_iter()
+            .filter_map(|piece| {
+                let bounds = piece.bounds()?;
+                Some((piece, bounds))
+            })
+            .collect();
+        Self { pieces }
+    }
+
     /// How many parts there are.
     pub fn len(&self) -> usize {
         self.pieces.len()

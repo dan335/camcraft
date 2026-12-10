@@ -84,6 +84,11 @@ pub(super) struct AdaptiveAsked {
 /// Adaptive clearing of the stock's blocks, or with rest machining of what the
 /// operations before it left, a level each stepdown and one on each flat face,
 /// within the sweep and `limit`.
+///
+/// Blocks apart ([`Work::groups`]) are cleared apart: each group from its
+/// own top, within the box round it and the room past it, whole before the
+/// next, the nearest to where the last ended; so the tool never stays down
+/// across the air between them.
 pub(super) fn adaptive_paths(
     work: &Work<'_>,
     asked: AdaptiveAsked,
@@ -143,17 +148,48 @@ pub(super) fn adaptive_paths(
     };
     // Room past the stock's sides for the whole tool, so a pass can start
     // beside the block rather than going down into it.
-    let (lo, hi) = work.bounds;
-    let room =
-        work.tool.max_radius() + work.tool.cutter_radius() + r.margin.max(0.0) + job.tolerance;
-    let sweep = Region::rectangle(lo - DVec2::splat(room), hi + DVec2::splat(room));
-    let area = match limit {
-        Some(l) => sweep.intersection(l).map_err(in_op(name))?,
-        None => sweep,
+    let room = apart_room(work.tool, r.margin, job.tolerance);
+    let within = |(lo, hi): (DVec2, DVec2)| {
+        let sweep = Region::rectangle(lo - DVec2::splat(room), hi + DVec2::splat(room));
+        match limit {
+            Some(l) => sweep.intersection(l).map_err(in_op(name)),
+            None => Ok(sweep),
+        }
     };
     let base = *work.tool.base();
-    let (path, report) =
-        adaptive_rough(&mut reach, &area, work.blocks, &base, &params).map_err(in_op(name))?;
+    let groups = work.groups();
+    if groups.len() <= 1 {
+        let area = within(work.bounds)?;
+        let (path, report) =
+            adaptive_rough(&mut reach, &area, work.blocks, &base, &params).map_err(in_op(name))?;
+        tell_adaptive(&params, &report, warnings);
+        return Ok((path, report.passes, StrategyDetail::Adaptive(report)));
+    }
+    let mut path = Toolpath::new();
+    let mut report = AdaptiveReport::default();
+    group_by_group(work.blocks, &groups, &mut path, |k, path| {
+        let Some(g) = groups.get(k) else {
+            return Ok(());
+        };
+        let (lo, hi, stock_top) = group_box(work.blocks, g);
+        let area = within((lo, hi))?;
+        if area.area() <= 1e-9 {
+            return Ok(());
+        }
+        let (top, _) = r.heights.levels_3d(&HeightContext {
+            stock_top,
+            ..*work.heights
+        });
+        let own = AdaptiveParams {
+            top,
+            ..params.clone()
+        };
+        let (cut, got) =
+            adaptive_rough(&mut reach, &area, work.blocks, &base, &own).map_err(in_op(name))?;
+        path.append_path(&cut).map_err(in_op(name))?;
+        report += got;
+        Ok(())
+    })?;
     tell_adaptive(&params, &report, warnings);
     Ok((path, report.passes, StrategyDetail::Adaptive(report)))
 }
@@ -259,74 +295,91 @@ pub(super) fn adaptive_2d_paths(
 ) -> Result<Paths, RunError> {
     let name = work.name;
     let base = adaptive_params(work, &asked.shared);
-    // Each area's levels, from its top down, and the areas that share them.
     let stepdown = work.resolved.passes.stepdown;
-    let mut groups: Vec<(f64, Vec<f64>, Vec<Region>)> = Vec::new();
     let mut too_shallow = 0;
-    for area in areas {
-        // As many as reach the floor, or refused: never cut short of it.
-        if let Some(d) = stepdown {
-            crate::strategy::levels::within_most_levels(
-                "levels",
-                ((area.top - area.bottom) / d).ceil(),
-            )
-            .map_err(in_op(name))?;
-        }
-        let zs = crate::strategy::levels::stepped_levels(
-            area.top,
-            area.bottom,
-            stepdown,
-            asked.even_stepdowns,
-        );
-        if zs.is_empty() {
-            too_shallow += 1;
-            continue;
-        }
-        let same = |top: f64, levels: &[f64]| {
-            asked.order == ContourOrder::ByDepth
-                && (top - area.top).abs() < 1e-9
-                && levels.len() == zs.len()
-                && levels.iter().zip(&zs).all(|(a, b)| (a - b).abs() < 1e-9)
-        };
-        match groups
-            .iter_mut()
-            .find(|(top, levels, _)| same(*top, levels))
-        {
-            Some((_, _, regions)) => regions.push(area.region.clone()),
-            None => groups.push((area.top, zs, vec![area.region.clone()])),
-        }
-    }
-    if too_shallow > 0 {
-        warnings.push(format!(
-            "{too_shallow} area(s) have their floor at or above their top, and are not cut"
-        ));
-    }
     let mut path = Toolpath::new();
     let mut report = AdaptiveReport::default();
     let cutter = *work.tool.base();
     // Where the setup's fixtures keep its tool out, at each level: an island
     // it goes round as it goes round the pocket's own.
     let mut fixtures = work.fixtures_reach()?;
-    for (top, zs, regions) in &groups {
-        let room = Region::union_all(regions).map_err(in_op(name))?;
-        let levels: Vec<(f64, Region)> = match fixtures.as_mut() {
-            None => zs.iter().map(|&z| (z, room.clone())).collect(),
-            Some(reach) => zs
-                .iter()
-                .zip(reach.at_levels(zs).map_err(in_op(name))?)
-                .map(|(&z, kept)| Ok((z, kept.outside(&room)?)))
-                .collect::<Result<_, camcraft_geom::contour::RegionError>>()
-                .map_err(in_op(name))?,
+    // Blocks apart are cleared apart, each group's areas whole before the
+    // next's, the nearest next, so the tool never stays down across the air
+    // between them.
+    let blocks = work.groups();
+    let mut theirs: Vec<Vec<&Area>> = vec![Vec::new(); blocks.len()];
+    for area in areas {
+        if let Some(own) = theirs.get_mut(work.group_at(&blocks, &area.region)) {
+            own.push(area);
+        }
+    }
+    group_by_group(work.blocks, &blocks, &mut path, |k, path| {
+        let Some(areas) = theirs.get(k) else {
+            return Ok(());
         };
-        let params = AdaptiveParams {
-            top: *top,
-            bottom: zs.last().copied().unwrap_or(*top),
-            ..base.clone()
-        };
-        let (cut, r) =
-            adaptive_clear(&levels, work.blocks, &cutter, &params).map_err(in_op(name))?;
-        path.append_path(&cut).map_err(in_op(name))?;
-        report += r;
+        // Each area's levels, from its top down, and the areas that share
+        // them.
+        let mut groups: Vec<(f64, Vec<f64>, Vec<Region>)> = Vec::new();
+        for area in areas {
+            // As many as reach the floor, or refused: never cut short of it.
+            if let Some(d) = stepdown {
+                crate::strategy::levels::within_most_levels(
+                    "levels",
+                    ((area.top - area.bottom) / d).ceil(),
+                )
+                .map_err(in_op(name))?;
+            }
+            let zs = crate::strategy::levels::stepped_levels(
+                area.top,
+                area.bottom,
+                stepdown,
+                asked.even_stepdowns,
+            );
+            if zs.is_empty() {
+                too_shallow += 1;
+                continue;
+            }
+            let same = |top: f64, levels: &[f64]| {
+                asked.order == ContourOrder::ByDepth
+                    && (top - area.top).abs() < 1e-9
+                    && levels.len() == zs.len()
+                    && levels.iter().zip(&zs).all(|(a, b)| (a - b).abs() < 1e-9)
+            };
+            match groups
+                .iter_mut()
+                .find(|(top, levels, _)| same(*top, levels))
+            {
+                Some((_, _, regions)) => regions.push(area.region.clone()),
+                None => groups.push((area.top, zs, vec![area.region.clone()])),
+            }
+        }
+        for (top, zs, regions) in &groups {
+            let room = Region::union_all(regions).map_err(in_op(name))?;
+            let levels: Vec<(f64, Region)> = match fixtures.as_mut() {
+                None => zs.iter().map(|&z| (z, room.clone())).collect(),
+                Some(reach) => zs
+                    .iter()
+                    .zip(reach.at_levels(zs).map_err(in_op(name))?)
+                    .map(|(&z, kept)| Ok((z, kept.outside(&room)?)))
+                    .collect::<Result<_, camcraft_geom::contour::RegionError>>()
+                    .map_err(in_op(name))?,
+            };
+            let params = AdaptiveParams {
+                top: *top,
+                bottom: zs.last().copied().unwrap_or(*top),
+                ..base.clone()
+            };
+            let (cut, r) =
+                adaptive_clear(&levels, work.blocks, &cutter, &params).map_err(in_op(name))?;
+            path.append_path(&cut).map_err(in_op(name))?;
+            report += r;
+        }
+        Ok(())
+    })?;
+    if too_shallow > 0 {
+        warnings.push(format!(
+            "{too_shallow} area(s) have their floor at or above their top, and are not cut"
+        ));
     }
     tell_adaptive(&base, &report, warnings);
     Ok((path, report.passes, StrategyDetail::Adaptive2d(report)))
@@ -536,6 +589,41 @@ fn apart_from((lo, hi): (DVec2, DVec2), p: DVec2) -> f64 {
     (lo - p).max(p - hi).max(DVec2::ZERO).length()
 }
 
+/// `groups` of `blocks` cut one after another onto `path` by `each`, given
+/// each group's place among them: the first first, then always the one
+/// whose box is nearest where `path` then ends, seen from above, the first
+/// of two as near.
+pub(super) fn group_by_group(
+    blocks: &[(DVec2, DVec2, f64)],
+    groups: &[Vec<usize>],
+    path: &mut Toolpath,
+    mut each: impl FnMut(usize, &mut Toolpath) -> Result<(), RunError>,
+) -> Result<(), RunError> {
+    let mut left: Vec<usize> = (0..groups.len()).collect();
+    while !left.is_empty() {
+        let next = match path.end() {
+            None => 0,
+            Some(at) => {
+                let off = |k: usize| {
+                    groups.get(k).map_or(f64::INFINITY, |g| {
+                        let (lo, hi, _) = group_box(blocks, g);
+                        apart_from((lo, hi), at.truncate())
+                    })
+                };
+                (0..left.len())
+                    .min_by(|&a, &b| {
+                        let d = |i: usize| left.get(i).map_or(f64::INFINITY, |&k| off(k));
+                        d(a).total_cmp(&d(b))
+                    })
+                    .unwrap_or(0)
+            }
+        };
+        let k = left.remove(next);
+        each(k, path)?;
+    }
+    Ok(())
+}
+
 /// A 2D operation's areas: its outline, `outline`, which the tool's centre
 /// follows its radius and the stock to leave beside, or inside for a pocket,
 /// split into its pieces, each with its top and floor
@@ -554,51 +642,68 @@ pub(in crate::run) fn planar_areas(
     let (shape, picked) = picking
         .outline(outline, r.heights.measured_from_selection())
         .map_err(in_op(name))?;
-    // Without one, the stock: the box round it, or round each group of its
-    // blocks that are apart, so a pocket clears no air between them.
-    let shape = match shape {
-        Some(s) => s,
-        None => {
-            let blocks: Vec<(DVec2, DVec2, f64)> = prepared
-                .stocks
-                .iter()
-                .map(super::super::start::laid)
-                .collect();
-            let groups = block_groups(&blocks, tool.cutter_radius());
-            if groups.len() <= 1 {
-                let b = prepared.stock_bounds();
-                Region::rectangle(b.min.truncate(), b.max.truncate())
-            } else {
-                let boxes: Vec<Region> = groups
-                    .iter()
-                    .map(|g| {
-                        let (lo, hi, _) = group_box(&blocks, g);
-                        Region::rectangle(lo, hi)
-                    })
-                    .collect();
-                Region::union_all(&boxes).map_err(in_op(name))?
-            }
-        }
-    };
-    // 2D adaptive goes past a picked pocket's open sides.
-    let shape = if matches!(r.own, Own::Adaptive2d { .. }) && outline == Outline::Selection {
-        opened(&shape, prepared, tool.cutter_radius(), job.tolerance).map_err(in_op(name))?
-    } else {
-        shape
-    };
     let leave = r.passes.stock_to_leave;
     let offset = centre_offset(r, tool.cutter_radius());
-    let levels = |picks: Option<Picks>| r.heights.levels_2d(ctx, picks);
     let circles = level_circles(prepared, bodies);
-    let mut found = areas(
-        &shape,
-        &circles,
-        offset,
-        job.tolerance * 0.5,
-        &picked,
-        &levels,
-    )
-    .map_err(in_op(name))?;
+    // 2D adaptive goes past a picked pocket's open sides.
+    let opening = matches!(r.own, Own::Adaptive2d { .. }) && outline == Outline::Selection;
+    let open_sides = |shape: Region| {
+        if opening {
+            opened(&shape, prepared, tool.cutter_radius(), job.tolerance).map_err(in_op(name))
+        } else {
+            Ok(shape)
+        }
+    };
+    // Blocks apart are cut apart, each group from its own top: what of the
+    // outline lies at each, or without one the box round its blocks.
+    let blocks: Vec<(DVec2, DVec2, f64)> = prepared
+        .stocks
+        .iter()
+        .map(super::super::start::laid)
+        .collect();
+    let room = apart_room(tool, r.margin, job.tolerance);
+    let groups = block_groups(&blocks, room);
+    let shapes: Vec<(Region, HeightContext)> = if groups.len() <= 1 {
+        // Without one, the stock: the box round it.
+        let shape = match shape {
+            Some(s) => s,
+            None => {
+                let b = prepared.stock_bounds();
+                Region::rectangle(b.min.truncate(), b.max.truncate())
+            }
+        };
+        vec![(open_sides(shape)?, *ctx)]
+    } else {
+        let mut shapes = Vec::new();
+        for g in &groups {
+            let (lo, hi, stock_top) = group_box(&blocks, g);
+            let near = Region::rectangle(lo - DVec2::splat(room), hi + DVec2::splat(room));
+            let own = match &shape {
+                Some(s) => s.intersection(&near).map_err(in_op(name))?,
+                None => Region::rectangle(lo, hi),
+            };
+            let own = open_sides(own)?.intersection(&near).map_err(in_op(name))?;
+            if own.area() > 1e-9 {
+                shapes.push((own, HeightContext { stock_top, ..*ctx }));
+            }
+        }
+        shapes
+    };
+    let mut found = Vec::new();
+    for (shape, own) in &shapes {
+        let levels = |picks: Option<Picks>| r.heights.levels_2d(own, picks);
+        found.extend(
+            areas(
+                shape,
+                &circles,
+                offset,
+                job.tolerance * 0.5,
+                &picked,
+                &levels,
+            )
+            .map_err(in_op(name))?,
+        );
+    }
     if found.is_empty() {
         return Err(in_op(name)(FeatureError::TooWide {
             diameter: 2.0 * tool.cutter_radius(),

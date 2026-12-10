@@ -17,10 +17,10 @@
 use std::path::{Path, PathBuf};
 
 use camcraft_core::job::{Job, JobError, LayoutPlace, Origin, PointRef, Snap, Transform};
-use camcraft_core::path::toolpath::{MoveRole, starting_at};
+use camcraft_core::path::toolpath::{Move, MoveRole, starting_at};
 use camcraft_core::setup::frame::{Axis, Orientation};
 use camcraft_session::{Ran, load_models, models_of, parse_job, run_setup};
-use glam::DVec3;
+use glam::{DVec2, DVec3};
 
 /// The job: the hinge jig as its file has it in layout `flat`, and turned a
 /// quarter round and moved 200 mm along X in layout `turned`; a block round
@@ -443,9 +443,8 @@ fn removed(ran: &Ran) -> f64 {
 /// the one place's are, moved by its position: the cutting moves, for how
 /// high the tool lifts between them, and where a loop begins, depend on the
 /// material round about and where the tool comes from, which the other
-/// blocks change. Facing is not: it faces the
-/// box round every block, its passes spread evenly across all four, as it
-/// faces several blocks of one layout.
+/// blocks change. Facing is held apart
+/// (`facing_cuts_each_block_and_not_the_air_between`).
 #[test]
 fn one_layout_at_four_places_is_cut_at_each() {
     let job = placed();
@@ -673,4 +672,459 @@ fn what_several_places_cannot_do_is_refused() {
         matches!(e, JobError::MorphOnCopies { copies: 2, .. }),
         "{e:?}"
     );
+}
+
+/// The hinge jig at two places 80 mm apart, and an operation of each
+/// strategy that works over an area rather than a pick: each run on the
+/// blocks as they start, for [`crossings_measured`].
+const SWEEP: &str = r#"
+version = 4
+tolerance = 0.1
+
+[tools.flat-6]
+kind = "flat"
+diameter = 6.0
+number = 1
+flute_length = 40.0
+stickout = 50.0
+
+[tools.ball-6]
+kind = "ball"
+diameter = 6.0
+number = 2
+flute_length = 40.0
+stickout = 50.0
+
+[[model]]
+name = "jig"
+path = "hinge_jig.step"
+
+[[layout]]
+name = "flat"
+
+[[layout.part]]
+model = "jig"
+
+[[layout.stock]]
+name = "block"
+kind = "around-models"
+margin = [2.0, 2.0, 1.0]
+below = 2.0
+
+[[setup]]
+name = "two"
+
+[[setup.place]]
+layout = "flat"
+
+[[setup.place]]
+layout = "flat"
+position = [80.0, 0.0, 0.0]
+
+[[setup.operation]]
+name = "adaptive"
+strategy = "adaptive"
+tool = "flat-6"
+passes = { stepdown = 3.0, stepover = 1.5, feed = 1500.0 }
+
+[[setup.operation]]
+name = "pocket clearing"
+strategy = "pocket-clearing"
+tool = "flat-6"
+passes = { stepdown = 3.0, stepover = 2.0, feed = 1500.0 }
+
+[[setup.operation]]
+name = "2d adaptive"
+strategy = "adaptive-2d"
+tool = "flat-6"
+passes = { stepdown = 1.0, stepover = 1.5, feed = 1500.0 }
+heights = { bottom = { ref = "stock-top", offset = -2.0 } }
+
+[[setup.operation]]
+name = "2d pocket"
+strategy = "pocket"
+tool = "flat-6"
+passes = { stepdown = 1.0, stepover = 2.0, feed = 1500.0 }
+heights = { bottom = { ref = "stock-top", offset = -2.0 } }
+
+[[setup.operation]]
+name = "2d contour"
+strategy = "profile"
+tool = "flat-6"
+passes = { stepdown = 3.0, feed = 1500.0 }
+
+[[setup.operation]]
+name = "contour"
+strategy = "contour"
+tool = "flat-6"
+passes = { stepdown = 3.0, feed = 1500.0 }
+
+[[setup.operation]]
+name = "parallel"
+strategy = "parallel"
+tool = "ball-6"
+passes = { stepover = 2.0, feed = 1500.0 }
+
+[[setup.operation]]
+name = "scallop"
+strategy = "scallop"
+tool = "ball-6"
+passes = { stepover = 2.0, feed = 1500.0 }
+
+[[setup.operation]]
+name = "3d spiral"
+strategy = "3d-spiral"
+tool = "ball-6"
+passes = { stepover = 2.0, feed = 1500.0 }
+
+[[setup.operation]]
+name = "flat"
+strategy = "flat"
+tool = "flat-6"
+passes = { stepover = 2.0, feed = 1500.0 }
+
+[[setup.operation]]
+name = "ramp"
+strategy = "ramp"
+tool = "ball-6"
+passes = { stepdown = 2.0, feed = 1500.0 }
+
+[[setup.operation]]
+name = "pencil"
+strategy = "pencil"
+tool = "ball-6"
+passes = { feed = 1500.0 }
+"#;
+
+/// How often operation `op` of `ran` goes from cutting one group of blocks
+/// to cutting another, a group being blocks within 10 mm of each other seen
+/// from above, a cut counted for the group nearest it; and what it travels
+/// between, from the last cut in one to the first in the next: moves at a
+/// feed, their length in millimetres and their time in seconds, and rapids,
+/// their length. A cutting move that itself runs from one group to another
+/// is counted too, as travel at its feed. Last, of that travel, what is
+/// over a gap, farther than 3 mm (a 6 mm tool's radius) from every block
+/// seen from above: its length at a feed, and the lowest height of any move
+/// there, `None` where nothing went over one.
+fn crossings(ran: &Ran, op: usize) -> (usize, f64, f64, f64, f64, Option<f64>) {
+    let boxes: Vec<(DVec2, DVec2)> = ran
+        .result
+        .stocks
+        .iter()
+        .map(|b| (b.min.truncate(), b.max.truncate()))
+        .collect();
+    let apart =
+        |a: (DVec2, DVec2), b: (DVec2, DVec2)| (a.0 - b.1).max(b.0 - a.1).max(DVec2::ZERO).length();
+    // Each block's group: the least block it reaches, through the others.
+    let mut group: Vec<usize> = (0..boxes.len()).collect();
+    for _ in 0..boxes.len() {
+        for i in 0..boxes.len() {
+            for j in 0..boxes.len() {
+                if apart(boxes[i], boxes[j]) <= 10.0 {
+                    let g = group[i].min(group[j]);
+                    group[i] = g;
+                    group[j] = g;
+                }
+            }
+        }
+    }
+    let of = |p: DVec3| {
+        let q = p.truncate();
+        let k = (0..boxes.len())
+            .min_by(|&a, &b| apart(boxes[a], (q, q)).total_cmp(&apart(boxes[b], (q, q))))
+            .unwrap();
+        group[k]
+    };
+    // Of a move from `from`, the length over a gap and the lowest height
+    // there, sampled every half millimetre.
+    let over_gap = |from: DVec3, m: &Move| {
+        let (mut over, mut low) = (0.0, None::<f64>);
+        let mut at = from;
+        for p in m.chords(from, 0.001) {
+            let long = at.distance(p);
+            let n = (long / 0.5).ceil().max(1.0);
+            for k in 0..n as usize {
+                let mid = at.lerp(p, (k as f64 + 0.5) / n);
+                let q = mid.truncate();
+                if boxes.iter().all(|&b| apart(b, (q, q)) > 3.0) {
+                    over += long / n;
+                    low = Some(low.map_or(mid.z, |l: f64| l.min(mid.z)));
+                }
+            }
+            at = p;
+        }
+        (over, low)
+    };
+    let lower = |a: Option<f64>, b: Option<f64>| match (a, b) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    };
+    let moves = ran.result.operations[op].path.moves();
+    let (mut count, mut fed, mut time, mut rapid) = (0, 0.0, 0.0, 0.0);
+    let (mut gap_fed, mut gap_low) = (0.0, None::<f64>);
+    let (mut at, mut since) = (None::<usize>, (0.0, 0.0, 0.0));
+    let mut since_gap = (0.0, None::<f64>);
+    for (from, m) in starting_at(moves[0].to, moves) {
+        let long = m.length(from);
+        let (over, low) = over_gap(from, m);
+        if m.role != MoveRole::Cut {
+            if m.feed.is_some() {
+                since_gap.0 += over;
+            }
+            since_gap.1 = lower(since_gap.1, low);
+            match m.feed {
+                Some(f) => {
+                    since.0 += long;
+                    since.1 += long / f * 60.0;
+                }
+                None => since.2 += long,
+            }
+            continue;
+        }
+        let (g0, g1) = (of(from), of(m.to));
+        if at.is_some_and(|g| g != g0) {
+            count += 1;
+            fed += since.0;
+            time += since.1;
+            rapid += since.2;
+            gap_fed += since_gap.0;
+            gap_low = lower(gap_low, since_gap.1);
+        }
+        if g0 != g1 {
+            count += 1;
+            fed += long;
+            time += long / m.feed.unwrap() * 60.0;
+            gap_fed += over;
+            gap_low = lower(gap_low, low);
+        }
+        at = Some(g1);
+        since = (0.0, 0.0, 0.0);
+        since_gap = (0.0, None);
+    }
+    (count, fed, time, rapid, gap_fed, gap_low)
+}
+
+/// Each operation's crossings between groups of blocks apart
+/// ([`crossings`]), on the four-place held job, both setups, and on
+/// [`SWEEP`]'s operations at two places: a measurement, printed.
+/// `cargo test -p camcraft-session --test layouts crossings_measured -- --ignored --nocapture`
+#[test]
+#[ignore = "a measurement, run by hand: each operation's crossings between blocks apart"]
+fn crossings_measured() {
+    let file =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/jobs/four-places.camcraft");
+    let four = camcraft_session::read_job(&file).unwrap();
+    let loaded = load_models(&four, file.parent().unwrap(), &[0, 1]).unwrap();
+    let mut runs: Vec<(String, Ran)> = Vec::new();
+    for setup in 0..2 {
+        let ran = run_setup(&four, setup, &models_of(&loaded)).unwrap();
+        runs.push((format!("four-places {}", four.setups[setup].name), ran));
+    }
+    let sweep = parse_job(SWEEP, "sweep").unwrap();
+    sweep.validate().unwrap();
+    let loaded = load_models(&sweep, &here(), &[0]).unwrap();
+    runs.push((
+        "two places".into(),
+        run_setup(&sweep, 0, &models_of(&loaded)).unwrap(),
+    ));
+    for (what, ran) in &runs {
+        for (op, o) in ran.result.operations.iter().enumerate() {
+            let (count, fed, time, rapid, gap_fed, gap_low) = crossings(ran, op);
+            let top = ran
+                .result
+                .stocks
+                .iter()
+                .map(|b| b.max.z)
+                .fold(f64::MIN, f64::max);
+            let low = gap_low.map_or("nothing".into(), |z| {
+                format!("{:.1} mm over the highest block", z - top)
+            });
+            println!(
+                "{what}, {} ({}): {count} crossing(s); between groups {fed:.1} mm at a feed, \
+                 {time:.1} s, and {rapid:.1} mm at rapid; over a gap {gap_fed:.1} mm at a \
+                 feed, the lowest {low}",
+                o.name, o.strategy
+            );
+        }
+    }
+}
+
+/// Every place where the held jobs of layouts leave material more than the
+/// limit above the part (CC206), setup by setup, largest first: a
+/// measurement, printed, to say what each is.
+/// `cargo test -p camcraft-session --test layouts leftover_listed -- --ignored --nocapture`
+#[test]
+#[ignore = "a measurement, run by hand: where the held jobs of layouts leave material"]
+fn leftover_listed() {
+    for name in ["two-layouts", "four-places"] {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(format!("../../fixtures/jobs/{name}.camcraft"));
+        let job = camcraft_session::read_job(&file).unwrap();
+        let loaded = load_models(&job, file.parent().unwrap(), &[0, 1]).unwrap();
+        for setup in 0..job.setups.len() {
+            let ran = run_setup(&job, setup, &models_of(&loaded)).unwrap();
+            let r = &ran.result;
+            println!(
+                "{name}, {}: {} place(s) over {:.2} mm",
+                job.setups[setup].name,
+                r.leftover.len(),
+                r.leftover_limit
+            );
+            for l in &r.leftover {
+                println!(
+                    "  {:.2} mm2 from X{:.2} Y{:.2} to X{:.2} Y{:.2}, up to {:.2} mm",
+                    l.area_mm2, l.lo.x, l.lo.y, l.hi.x, l.hi.y, l.tallest_mm
+                );
+            }
+        }
+    }
+}
+
+/// Two layouts of the hinge jig whose blocks stand at different heights, the
+/// second 5 mm taller, at two places 80 mm apart, and two 2D operations over
+/// the whole stock, each cut half a millimetre down from the top.
+const HEIGHTS: &str = r#"
+version = 4
+tolerance = 0.1
+
+[tools.flat-6]
+kind = "flat"
+diameter = 6.0
+number = 1
+flute_length = 40.0
+stickout = 50.0
+
+[[model]]
+name = "jig"
+path = "hinge_jig.step"
+
+[[layout]]
+name = "low"
+
+[[layout.part]]
+model = "jig"
+
+[[layout.stock]]
+name = "block"
+kind = "around-models"
+margin = [2.0, 2.0, 1.0]
+below = 2.0
+
+[[layout]]
+name = "high"
+
+[[layout.part]]
+model = "jig"
+
+[[layout.stock]]
+name = "block"
+kind = "around-models"
+margin = [2.0, 2.0, 6.0]
+below = 2.0
+
+[[setup]]
+name = "both"
+
+[[setup.place]]
+layout = "low"
+
+[[setup.place]]
+layout = "high"
+position = [80.0, 0.0, 0.0]
+
+[[setup.operation]]
+name = "2d pocket"
+strategy = "pocket"
+tool = "flat-6"
+passes = { stepdown = 1.0, stepover = 2.0, feed = 1500.0 }
+heights = { bottom = { ref = "stock-top", offset = -0.5 } }
+
+[[setup.operation]]
+name = "2d adaptive"
+strategy = "adaptive-2d"
+tool = "flat-6"
+passes = { stepdown = 1.0, stepover = 1.5, feed = 1500.0 }
+heights = { bottom = { ref = "stock-top", offset = -0.5 } }
+"#;
+
+/// A 2D operation over blocks of different heights cuts each from its own
+/// top: over the lower block nothing is cut above its top, and something
+/// is cut at it; over the taller, its own top is cut.
+#[test]
+fn a_2d_operation_cuts_each_block_from_its_own_top() {
+    let job = parse_job(HEIGHTS, "heights").unwrap();
+    job.validate().unwrap();
+    let loaded = load_models(&job, &here(), &[0]).unwrap();
+    let ran = run_setup(&job, 0, &models_of(&loaded)).unwrap();
+    let blocks = &ran.result.stocks;
+    assert_eq!(blocks.len(), 2);
+    let (low, high) = (blocks[0], blocks[1]);
+    assert!(
+        (high.max.z - low.max.z - 5.0).abs() < 1e-6,
+        "{low:?} {high:?}"
+    );
+    let over = |(lo, hi): (DVec3, DVec3), p: DVec3| {
+        p.x >= lo.x - 3.0 && p.x <= hi.x + 3.0 && p.y >= lo.y - 3.0 && p.y <= hi.y + 3.0
+    };
+    for (op, o) in ran.result.operations.iter().enumerate() {
+        let moves = o.path.moves();
+        let cuts: Vec<DVec3> = starting_at(moves[0].to, moves)
+            .filter(|(_, m)| m.role == MoveRole::Cut)
+            .map(|(_, m)| m.to)
+            .collect();
+        let on_low: Vec<&DVec3> = cuts
+            .iter()
+            .filter(|p| over((low.min, low.max), **p))
+            .collect();
+        let on_high: Vec<&DVec3> = cuts
+            .iter()
+            .filter(|p| over((high.min, high.max), **p))
+            .collect();
+        assert!(
+            !on_low.is_empty() && !on_high.is_empty(),
+            "{}: {op}",
+            o.name
+        );
+        let highest = |ps: &[&DVec3]| ps.iter().map(|p| p.z).fold(f64::NEG_INFINITY, f64::max);
+        assert!(
+            highest(&on_low) <= low.max.z + 1e-6,
+            "{}: cut at {} over the lower block, whose top is {}",
+            o.name,
+            highest(&on_low),
+            low.max.z
+        );
+        assert!(
+            highest(&on_high) > low.max.z + 4.0,
+            "{}: the taller block is cut from {} only",
+            o.name,
+            highest(&on_high)
+        );
+    }
+}
+
+/// Each operation, of the four-place held job, both setups, and of
+/// [`SWEEP`]'s at two places, cuts each group of blocks apart whole before
+/// the next: it goes from one to another one time fewer than there are
+/// groups, and never at a feed across the gap but on its way off one block
+/// and onto the next.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn each_operation_cuts_blocks_apart_one_after_another() {
+    let file =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/jobs/four-places.camcraft");
+    let four = camcraft_session::read_job(&file).unwrap();
+    let loaded = load_models(&four, file.parent().unwrap(), &[0, 1]).unwrap();
+    let mut runs: Vec<(Ran, usize)> = Vec::new();
+    for setup in 0..2 {
+        runs.push((run_setup(&four, setup, &models_of(&loaded)).unwrap(), 4));
+    }
+    let sweep = parse_job(SWEEP, "sweep").unwrap();
+    let loaded = load_models(&sweep, &here(), &[0]).unwrap();
+    runs.push((run_setup(&sweep, 0, &models_of(&loaded)).unwrap(), 2));
+    for (ran, groups) in &runs {
+        for (op, o) in ran.result.operations.iter().enumerate() {
+            let (count, ..) = crossings(ran, op);
+            assert_eq!(count, groups - 1, "{} ({})", o.name, o.strategy);
+        }
+    }
 }

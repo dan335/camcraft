@@ -34,7 +34,7 @@ use crate::path::linker::{
     BetweenParts, ClearanceField, EntryKind, LinkParams, LinkReport, Material, Parts, Ramp,
     StayDown, Surface, cells_under, highest_under, link_watched,
 };
-use crate::path::ordering::{OrderReport, nearer_ends, order_passes};
+use crate::path::ordering::{OrderReport, by_groups, nearer_ends, order_passes};
 use crate::path::simadapt::{sim_moves, sim_moves_of};
 use crate::path::tabs::{TabParams, add_tabs};
 use crate::path::tangent::fit_tangent_arcs;
@@ -463,14 +463,48 @@ impl<'a> Work<'a> {
         )
     }
 
-    /// The sweep as a region: the box round each group of blocks that meet
-    /// once each is grown by the sweep's reach ([`block_groups`]), grown as
-    /// the sweep is, so a strategy that follows the part where the sweep
-    /// lets it runs nowhere over the air between blocks apart. One group,
-    /// one block or blocks that meet, is the sweep's box itself.
+    /// The setup's blocks in the groups it machines apart ([`block_groups`],
+    /// each grown by [`apart_room`]): one group where they all meet, or
+    /// where there are none.
+    pub(super) fn groups(&self) -> Vec<Vec<usize>> {
+        let groups = block_groups(
+            self.blocks,
+            apart_room(self.tool, self.resolved.margin, self.job.tolerance),
+        );
+        if groups.is_empty() {
+            vec![Vec::new()]
+        } else {
+            groups
+        }
+    }
+
+    /// Which of `groups` of its blocks `region` is cut in, by its place
+    /// among them: the one whose box is nearest the middle of the box round
+    /// it, seen from above, the first of two as near.
+    pub(super) fn group_at(&self, groups: &[Vec<usize>], region: &Region) -> usize {
+        let Some((lo, hi)) = region.bounds() else {
+            return 0;
+        };
+        let middle = (lo + hi) / 2.0;
+        let off = |k: usize| {
+            groups.get(k).map_or(f64::INFINITY, |g| {
+                let (lo, hi, _) = group_box(self.blocks, g);
+                (lo - middle).max(middle - hi).max(DVec2::ZERO).length()
+            })
+        };
+        (0..groups.len())
+            .min_by(|&a, &b| off(a).total_cmp(&off(b)))
+            .unwrap_or(0)
+    }
+
+    /// The sweep as a region: the box round each group of blocks it machines
+    /// apart ([`Work::groups`]), grown as the sweep is, so a strategy that
+    /// follows the part where the sweep lets it runs nowhere over the air
+    /// between blocks apart. One group, one block or blocks that meet, is the
+    /// sweep's box itself.
     fn sweep_area(&self) -> Result<Region, RunError> {
         let reach = self.tool.max_radius() + self.resolved.margin;
-        let groups = block_groups(self.blocks, reach);
+        let groups = self.groups();
         if groups.len() <= 1 {
             let (lo, hi) = self.sweep();
             return Ok(Region::rectangle(lo, hi));
@@ -484,6 +518,16 @@ impl<'a> Work<'a> {
             .collect();
         Region::union_all(&boxes).map_err(in_op(self.name))
     }
+}
+
+/// How far past each block the tool of an operation may stand while it
+/// clears or finishes it, its centre a whole tool off the block's side
+/// beyond the margin asked for: `tool`'s widest radius and its cutter's,
+/// the margin and the tolerance. Blocks further apart than twice this are
+/// machined apart, each group whole before the next: what the tool does at
+/// one never reaches the material of another.
+pub(super) fn apart_room(tool: &EffectiveTool, margin: f64, tolerance: f64) -> f64 {
+    tool.max_radius() + tool.cutter_radius() + margin.max(0.0) + tolerance
 }
 
 /// `blocks`, each its footprint's lower and upper corner and its top, in
@@ -914,17 +958,63 @@ fn clear_of_the_fixtures(
 /// before the outline that frees a part, a pocket's middle before its walls.
 /// One that keeps its own order, and cuts both ways, still takes each piece
 /// from its nearer end, as cut pieces go back and forth.
+///
+/// One that clears or finishes over an area cuts blocks apart group by
+/// group ([`Work::groups`], [`by_groups`]), each whole before the next, the
+/// nearest next: facing groups its own blocks, and what is cut along picks
+/// or at holes keeps the order it has.
 fn in_order(work: &Work<'_>, raw: Toolpath) -> Result<(Toolpath, OrderReport), RunError> {
     let (name, r) = (work.name, work.resolved);
     let (uses, reverses) = (r.uses, r.linking.reverses);
-    Ok(if r.linking.reorders {
-        let by_level = uses.depths != Depths::None;
-        order_passes(&raw, reverses, by_level).map_err(in_op(name))?
-    } else if uses.nearer_ends && reverses {
-        nearer_ends(&raw).map_err(in_op(name))?
-    } else {
-        (raw, OrderReport::default())
-    })
+    let order = |raw: &Toolpath| {
+        Ok(if r.linking.reorders {
+            let by_level = uses.depths != Depths::None;
+            order_passes(raw, reverses, by_level)?
+        } else if uses.nearer_ends && reverses {
+            nearer_ends(raw)?
+        } else {
+            (raw.clone(), OrderReport::default())
+        })
+    };
+    let groups = work.groups();
+    if groups.len() < 2 || !over_an_area(&r.own) {
+        return order(&raw).map_err(in_op(name));
+    }
+    let boxes: Vec<(DVec2, DVec2)> = groups
+        .iter()
+        .map(|g| {
+            let (lo, hi, _) = group_box(work.blocks, g);
+            (lo, hi)
+        })
+        .collect();
+    by_groups(&raw, &boxes, order).map_err(in_op(name))
+}
+
+/// Whether an operation of `own` clears or finishes over an area, rather
+/// than facing, or cutting along its picks or at holes in an order of its
+/// own: what is cut group by group where blocks stand apart.
+fn over_an_area(own: &Own) -> bool {
+    matches!(
+        own,
+        Own::Adaptive { .. }
+            | Own::Adaptive2d { .. }
+            | Own::PocketClearing { .. }
+            | Own::Pocket { .. }
+            | Own::Profile { .. }
+            | Own::Contour { .. }
+            | Own::Parallel { .. }
+            | Own::Scallop { .. }
+            | Own::Spiral3d { .. }
+            | Own::GrainFinish { .. }
+            | Own::Ramp { .. }
+            | Own::Pencil { .. }
+            | Own::Flat { .. }
+            | Own::Spiral { .. }
+            | Own::Radial { .. }
+            | Own::MorphedSpiral { .. }
+            | Own::Project { .. }
+            | Own::Morph { .. }
+    )
 }
 
 /// `ordered` with the operation's tabs on it, where it asks for them. Tabs
@@ -1523,6 +1613,15 @@ pub(super) fn cut_operation(
         parts: &parts,
         retract: retract_z,
     };
+    // From one group of blocks apart to another, never staying down and at
+    // the clearance height, over whatever stands between them that the job
+    // does not know of, as a clamp may.
+    let apart = blocks_apart(work);
+    let clearance = BetweenParts {
+        inner: &clearance,
+        parts: &apart,
+        retract: arrive_z,
+    };
 
     // Linked over the material as each pass leaves it, and cut into it as linked.
     let before = stock.volume();
@@ -1668,6 +1767,25 @@ fn traverses(
         Retraction::Full => (clearance.at_least(retract_z), Parts::default()),
     };
     Ok((clearance, parts, (arrive_z, retract_z)))
+}
+
+/// The groups of the setup's blocks that `work`'s operation machines apart
+/// ([`Work::groups`]), each the box round its blocks, as parts a link goes
+/// between ([`BetweenParts`]): none where they all meet.
+fn blocks_apart(work: &Work<'_>) -> Parts {
+    let groups = work.groups();
+    if groups.len() < 2 {
+        return Parts::default();
+    }
+    Parts::of_pieces(
+        groups
+            .iter()
+            .map(|g| {
+                let (lo, hi, _) = group_box(work.blocks, g);
+                Region::rectangle(lo, hi)
+            })
+            .collect(),
+    )
 }
 
 /// What an operation's `path` is worth a person's attention for once cut,
