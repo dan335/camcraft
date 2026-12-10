@@ -1,6 +1,6 @@
 # Progress
 
-camcraft 0.21.0, updated 2026-12-09.
+camcraft 0.21.0, updated 2026-12-10.
 
 What camcraft does: each of its 3-axis milling operations, and the settings,
 tools, setups and posts a job on a router or a small mill uses; then what comes next, what the
@@ -35,13 +35,13 @@ of work are [not planned](#not-planned).
 | [Shared settings](#shared-settings)           |   12 |       3 |
 | [Linking and entries](#linking-and-entries)   |    4 |       1 |
 | [Models](#models)                             |    5 |       2 |
-| [Setups and stock](#setups-and-stock)         |    6 |       3 |
+| [Setups and stock](#setups-and-stock)         |    6 |       4 |
 | [Tools](#tools)                               |    9 |       1 |
 | [Simulation and checks](#simulation-and-checks) |  7 |     1 |
 | [Posts and programs](#posts-and-programs)     |    7 |       2 |
 | [App](#app)                                   |    7 |       1 |
 | [Project](#project)                           |    4 |       1 |
-| **All**                                       |   67 |      41 |
+| **All**                                       |   67 |      42 |
 
 ## What is next
 
@@ -284,18 +284,24 @@ Roughly in the order they matter:
    model with its position, rotation and scale; a setup holds layouts at
    places on the bed, the same one more than once where wanted, so a model
    can stand differently in each setup and several of one board can be cut
-   at once. In five stages. Stages 2 and 3 are done: format 4, with its
+   at once. In five stages. Stages 2, 3 and 5 are done: format 4, with its
    step from format 3, layouts in the core, the session, the command line
    and the app; a setup holds its layouts at several places, each its own
    way up, and a setup that starts from it starts each place from what was
-   cut at it; no program moved. Next, stage 4, the app's editing of places.
+   cut at it; blocks apart are faced apart, and the gaps between them hold
+   no material; two held jobs, two layouts in two setups and one layout at
+   four places turned over; no older program moved. Stage 4, the app's
+   editing of places, is being built beside it. What is left after it is
+   the record's *Not done*: one program repeating a setup at several work
+   offsets, a model placed twice by hand in one layout, a path worked out
+   once and repeated at each place, a place at an angle.
 19. The work offset manager in the toolbar; tool libraries that carry holders.
 
 ## 2D operations
 
 | Feature              | Status      | Notes |
 |----------------------|-------------|-------|
-| Face                 | done        | Tested on `ops_block`. Direction, pass extension, stock offset, padding on each side, multiple depths. Every pass end runs on until its strip is cut, at any angle. Both ways turns from pass to pass along a half circle, at an angle two arcs and a straight, no further off than the pass extension ([0076](docs/decisions/0076-facing-turns-along-a-half-circle.md)). |
+| Face                 | done        | Tested on `ops_block`. Direction, pass extension, stock offset, padding on each side, multiple depths. Blocks that stand apart are faced each on its own, nearest next, no pass crossing a gap ([0091](docs/decisions/0091-layouts.md)). Every pass end runs on until its strip is cut, at any angle. Both ways turns from pass to pass along a half circle, at an angle two arcs and a straight, no further off than the pass extension ([0076](docs/decisions/0076-facing-turns-along-a-half-circle.md)). |
 | 2D Contour           | partial     | Tested on `ops_block`. Outside, inside or on; tabs; leads; helix, plunge or ramp in; finishing and spring passes (not yet on a held job); multiple depths; rings follow round edges as arcs ([0005](docs/decisions/0005-2d-profile-and-pocket.md), [0006](docs/decisions/0006-2d-linking-and-arcs.md)). |
 | 2D Pocket            | partial     | Tested on `ops_block`. Finishing passes with leads; helix, ramp or plunge in. |
 | 2D Adaptive Clearing | partial     | Tested on `ops_2d`'s pocket with an island and its notch open to two sides, the stock flush with the part there so the notch is open to air. A 2D pocket's areas, picked or the silhouette, each cleared by 3D adaptive's engine at the pocket's levels: to each floor in one, or multiple depths, whole or even; islands cut round; open pockets found where the outline runs along the part's edge, and entered from outside the stock; optimal load, minimum cutting radius, slot clearing, direction, order by depth or area, helix or plunge in, stay-down level, clearance and lift ([0024](docs/decisions/0024-chamfer-and-2d-adaptive.md)). |
@@ -401,6 +407,7 @@ operations.
 | Stock material and grain               | done        | A stock's kind of material, its wood from a list of species or its density, and which way its grain runs, in the job (`material`) and on its panel's Material card; the grain drawn on the stock's underside in the view. Every run in the app, and the command line with `--chips`, holds the chips to that kind's chart and notes walls cut against the grain (CC240) ([0061](docs/decisions/0061-what-the-stock-is-made-of.md)). |
 | Metal stock                            | partial     | Steel of four grades, wrought aluminium and brass as a stock's kind; their chips held to a window from published figures for the grade and the tool's material ([0083](docs/decisions/0083-metals.md), stage 1 of its stages 0 to 8). The machine's spindle and its checks (stage 2) and one file a tool (stage 6). Each move's power, torque and the bend of its tool from the metal's cutting force (stage 3), in the log, the JSON report, the readout and the Analyze tab: torque over the spindle's (CC251), a bend past camcraft's limit, 0.025 mm roughing or the tolerance finishing, which waits on the owner (CC252), and a surface speed outside the metal's band, a drill's for a drill (CC253), noted. Paths and defaults for metal (stage 5): new operations entering by helix or ramp at the metal's angle, roughing leaving 0.2 mm and conventional where the machine asks, a 0.01 mm tolerance, material left counted from 0.1 mm, a tool that cannot plunge failing a plunge into material (CC120), coolant the metal does not want noted (CC254), and finishing and spring passes on 2D profile and contour. Speeds and feeds from the material (stage 4): a preset says its material, a new operation takes its tool's for the stock's, and where there is none one is worked out, held to the spindle's range, half its torque, the tool's bend and the machine's fastest feed, checked against the MR-1's chart; the System library's tools for metal. Holes (stage 7): a drill's preset worked out by the revolution from the metal's drill figures and held to half the spindle's torque, pecks by depth, holes through drilled through, spotting and spot drills, a dwell posted as a pause in the control's unit. A held steel job (stage 8) is not started. Nothing camcraft writes has cut metal yet. |
 | Orientation                            | partial     | The 24 square ways a part sits. |
+| Layouts at places                      | partial     | A layout holds its parts and stocks; a setup holds layouts at places on the bed, each its own way up and position, the same one more than once; a setup turned over starts each place from what was cut at it; blocks apart are faced and finished apart; held by `fixtures/jobs/two-layouts.camcraft` and `fixtures/jobs/four-places.camcraft` ([0091](docs/decisions/0091-layouts.md)). The app does not yet add, move or remove a place. |
 
 ## Tools
 
@@ -462,7 +469,7 @@ operations.
 | Feature                                  | Status      | Notes |
 |------------------------------------------|-------------|-------|
 | Windows and Linux builds                 | done        | On [Releases](https://github.com/dan335/camcraft/releases), no installer. |
-| The same programs on any core count      | done        | A run works on the threads it is given; the determinism gate's tests each work on one thread and on eight and hold that they did, and golden tests hold the rail jig's, the sheet's, an `ops_3d` job's, `fixtures/jobs/passes.camcraft`'s, a made-up dish's 3D spiral's (`fixtures/jobs/dish.camcraft`), the grain finish's (`fixtures/jobs/grain.camcraft`), slot clearing's (`fixtures/jobs/slotted.camcraft`), the lego brick cut from both sides (`fixtures/jobs/two-sides.camcraft`) the basic operations' block held by fixtures (`fixtures/jobs/clamped.camcraft`) and a V-bit's Parallel round a face avoided (`fixtures/jobs/v-bit-avoid.camcraft`) whole programs to their SHA-256 both ways. Windows and Linux are recorded each on their own, their maths libraries rounding differently in the last bit; `scripts/golden-linux.ps1` runs Linux's in WSL ([0043](docs/decisions/0043-same-programs-on-any-core-count.md); the passes job, for tabs, corner feeds, the trims and ordering, [0046](docs/decisions/0046-passes-that-know-what-they-are.md)). |
+| The same programs on any core count      | done        | A run works on the threads it is given; the determinism gate's tests each work on one thread and on eight and hold that they did, and golden tests hold the rail jig's, the sheet's, an `ops_3d` job's, `fixtures/jobs/passes.camcraft`'s, a made-up dish's 3D spiral's (`fixtures/jobs/dish.camcraft`), the grain finish's (`fixtures/jobs/grain.camcraft`), slot clearing's (`fixtures/jobs/slotted.camcraft`), the lego brick cut from both sides (`fixtures/jobs/two-sides.camcraft`), the basic operations' block held by fixtures (`fixtures/jobs/clamped.camcraft`), a V-bit's Parallel round a face avoided (`fixtures/jobs/v-bit-avoid.camcraft`), one job posted for two machines (`fixtures/jobs/two-machines.camcraft`), five models in two layouts (`fixtures/jobs/two-layouts.camcraft`) and one layout at four places turned over (`fixtures/jobs/four-places.camcraft`) whole programs to their SHA-256 both ways. Windows and Linux are recorded each on their own, their maths libraries rounding differently in the last bit; `scripts/golden-linux.ps1` runs Linux's in WSL ([0043](docs/decisions/0043-same-programs-on-any-core-count.md); the passes job, for tabs, corner feeds, the trims and ordering, [0046](docs/decisions/0046-passes-that-know-what-they-are.md)). |
 | A saved job keeps its meaning            | partial     | A file means its format's defaults where it leaves a setting out: each format's, 1 to 3, are recorded, every setting of every strategy, and a test holds the code to the newest; an older format is read a step at a time, a newer one refused naming both; a saved job says which camcraft wrote it. |
 | The command line for programs and agents | done        | `--json` on `job`, `post` and `compare`: what was found as one JSON document on standard output, every check, operation, NC program and error, built from typed structs in the session, its keys held by a test; `camcraft picture`: a setup drawn as a PNG in software, with no window and no graphics card, the material coloured as the verifier judges it, the paths by what each move does, from above, a side, the corner or underneath, the same bytes on one thread as on eight ([0082](docs/decisions/0082-results-as-data-and-pictures-without-a-window.md), [docs/command-line.md](docs/command-line.md)). |
 | An everyday run and a full run           | done        | `scripts/check.sh` leaves to the full run (`--all`, `scripts/check.ps1`) the tests that take ten seconds or more on their own, ignored as slow, the golden ones among them; the full run runs every ignored test but `scripts/by-hand.txt`'s measurements, and its determinism gate reads the test gate's results rather than building every crate again to run its tests a second time. The full run also runs the examples in the API documentation. For a change to camcraft-core the everyday run took 375 to 477 s, from 1,205 to 1,221 s ([0068](docs/decisions/0068-an-everyday-run-and-a-full-run.md)). |

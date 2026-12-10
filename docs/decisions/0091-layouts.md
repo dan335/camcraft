@@ -439,11 +439,11 @@ four-place grid being 0.058 mm against 0.023 mm. Each place's cutting
 moves round the walls are the one place's moved by its position, to the
 micrometre; how high the tool lifts between them is not, for it depends
 on the material round about.
-Facing is not: it faces the box round every block, as it faces several
-blocks of one layout, so its passes spread evenly over all four and run on
-through the gaps between them. A boundary given as the box round the models
-is the box round every copy machined, as on a sheet. Neither is changed
-here.
+Facing was not: it faced the box round every block, as it faced several
+blocks of one layout, so its passes spread evenly over all four and ran on
+through the gaps between them; it was changed after this stage (below). A
+boundary given as the box round the models is the box round every copy
+machined, as on a sheet, and is not changed.
 
 **In the app**, until stage 4 edits places: a job with several places
 opens, is laid out, drawn, picked from and run, each copy where its place
@@ -452,6 +452,92 @@ a pick's point is saved where the model's file has it, whichever layout's
 copy was clicked). The setup's panel still sets the first place's layout
 and way up only, and nothing adds, moves or removes a place. The grain is
 drawn on the stock only where every place lays it alike.
+
+## As built, after stage 3: blocks apart, the gaps, the held jobs
+
+**Facing faces the stock, and blocks apart are faced apart.** Blocks whose
+footprints, each grown by as far as the facing runs past it (its stock
+offset, its padding where positive, its pass extension and the tool's
+radius), meet or overlap seen from above are one group. A group is faced
+as one, over the box round it and from its own top, exactly as one block
+or blocks that touch were faced before; groups apart are faced one after
+another, each whole before the next, the nearest next to where the last
+ended, linked as an operation links separate areas, so no cutting pass
+crosses a gap. A level too shallow to face is said per group top.
+Measured on the hinge jig at four places 70 mm apart
+(`facing_cuts_each_block_and_not_the_air_between`), the share of the
+facing's cutting length over no block, sampled every 0.25 mm: before,
+847.2 of 2,013.1 mm, 42.1 %, up to 12.4 mm from the nearest block; after,
+334.8 of 1,497.6 mm, 22.4 %, up to 3.0 mm, against 81.3 of 374.4 mm,
+21.7 %, for one block alone. What is left over air is each block's own
+run-off and turns past its sides, as on any block.
+
+**The other strategies that took the box round every block**, found by
+the uses of the stock's bounds and the sweep:
+
+- *A 2D operation given no outline* (`planar_areas`) took the box round
+  the stock: it now takes the boxes round the groups, grown by nothing,
+  the groups found with the cutter's radius, so a 2D pocket of the whole
+  stock clears no air between blocks apart.
+- *The finishes that follow the part* (parallel, scallop, contour, the 3D
+  spiral, the grain finish, flat, pencil, ramp, project, Morph, spiral and
+  radial: `finish_area`) took the sweep, the box round every block grown
+  by the tool's reach and the margin: they now take the box round each
+  group so grown. The parallel finish's lines, laid over the sweep, are
+  kept inside it the same way.
+- *Left as they are*: adaptive clearing, 3D and 2D, and pocket clearing
+  read the material and cut only where it stands, so their wider area
+  costs no cutting over air; the room past the stock's sides that 2D
+  adaptive keeps for a start beside the block is that, not an area to
+  cut. Fixtures are measured from the stock's box as a reference, not cut.
+  A 2D operation's top is the highest block's top: blocks of different
+  heights happen only with two layouts in one setup, and then the levels
+  above the lower block are cut over air; not changed, as no held or
+  example job has it and the pocket's own top can be set.
+
+One block, or blocks that meet, is laid out exactly as before: no held
+program moved, on Windows or on Linux.
+
+**A column outside every block holds nothing.** The simulator keeps each
+column's top in single precision and kept the floor in double: a column
+with nothing in it has its top at the floor, which read back up to a few
+ten-millionths of a millimetre above it, so every empty column, between
+blocks and wherever a cut went down to the floor, held a sliver of
+material that `camcraft picture` drew as a floor between the blocks. The
+floor is now kept as a top holds it, rounded once when the block is made,
+so an empty column holds nothing by construction. The four-place test
+asserts that none of the 760,983 columns between the blocks holds any
+material, before the first cut and after the last. The readers of a
+column's material (what the picture draws, whether material stands at a
+height, the volume, the comparison of two runs) differed only by those
+slivers, at the floor itself: no held program moved.
+
+**The held jobs** (`crates/camcraft-session/src/golden.rs`, and the store's
+edit tests), both of the public models:
+
+- `fixtures/jobs/two-layouts.camcraft`: five models in two layouts, a
+  setup each. *first* holds the hinge jig, the pocketed boss and the
+  engraving plate in one block; *second* holds the plate again, turned a
+  quarter round, with the dish and the cone in another. Each is faced,
+  roughed with adaptive clearing and its walls cut with contour. Every
+  check passes or notes: CC206 (material left above the part where the
+  rough and the walls, with one 6 mm cutter and no finish, leave it) and
+  CC247 (adaptive's guards).
+- `fixtures/jobs/four-places.camcraft`: the hinge jig in its block at four
+  places, the second a quarter turn round, faced, roughed and its walls
+  cut from above, then all four turned over, each starting from what was
+  cut at its own place, and the skin, the recess under the jig and the
+  last of the outside cut from below. Every check passes or notes: CC206
+  below (6.7 mm² in all, a strip under a millimetre wide along the
+  recess's wall at each place, which the rough leaves and no finish goes
+  down to) and CC247.
+
+Pictures of every setup were drawn with `camcraft picture` and looked at:
+the blocks stand where the files say, the second place turned; facing
+covers each block and goes between them by rapids; the roughing and walls
+keep to each block, linking between them; turned over, each place starts
+from what its own place left above, the quarter-turned place included,
+and only the skin and the recess are cut.
 
 ## Not done
 

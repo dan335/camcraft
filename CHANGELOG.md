@@ -27,6 +27,13 @@ the same notes at more length.
   grain block by block and a grain finish is refused. `camcraft picture`
   draws each block's box. The app runs and draws such a job; editing
   places in it comes next.
+- **Facing no longer cuts the air between blocks that stand apart.** It
+  faces each group of blocks that meet on its own, from that group's top,
+  and goes to the nearest next by a link: on four blocks 70 mm apart, the
+  share of its cutting over no block fell from 42 % to 22 %, what one
+  block alone has. A 2D operation given no outline, and the finishes that
+  follow the part, keep to the blocks the same way. One block, or blocks
+  that touch, are faced as before.
 - **Jobs are saved in format 4**, which 0.21.0 and the builds before it do
   not read. A job of an earlier format is read as format 4, every program
   posting as it did, and is written in format 4 when it is saved: setups
@@ -55,6 +62,10 @@ the same notes at more length.
 
 ### Fixed
 
+- **`camcraft picture` drew a thin floor between blocks that stand apart**,
+  and the simulator counted a sliver of material, a few ten-millionths of
+  a millimetre, in every column cut down to the bottom of the block. Such
+  a column now holds nothing. No program changes.
 - **A press drawn across a text field that did not have the keyboard selected
   the wrong part of it.** The field selected all of its text as the press
   brought the keyboard, and the drag then ran from the start of the text, so

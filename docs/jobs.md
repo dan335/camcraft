@@ -152,6 +152,55 @@ are read against the grain block by block, each the way its own place lays
 it (CC240), and a grain finish is refused (CC113): no one way runs along
 the grain in all of them.
 
+Blocks apart are machined apart. Facing faces each group of blocks on its
+own, over the box round that group and from its own top, a group being
+blocks that meet seen from above once each is grown by as far as the
+facing runs past it, and goes from each group to the nearest next with a
+link, as an operation goes between separate areas: no pass crosses the gap
+between two groups. A 2D operation given no outline works over the boxes
+round the groups, not the box round them all, and the finishes that follow the part
+(parallel, scallop, contour, the 3D spiral and the rest) keep to the box
+round each group grown by the tool's reach. Adaptive and pocket clearing
+already cut only where material stands. Blocks that meet, or one block,
+are machined as they always were.
+
+Turned over, a setup holds the same layouts as the setup it starts from,
+each as many times, and each place starts from what was cut at the same
+place of the same layout there, the first from the first. Four up, cut on
+top, then turned over where they stood
+(`fixtures/jobs/four-places.camcraft` in full, with
+`fixtures/jobs/two-layouts.camcraft` for two layouts in two setups):
+
+```toml
+[[setup]]
+name = "top"
+
+[[setup.place]]
+layout = "jig"
+
+[[setup.place]]
+layout = "jig"
+position = [70.0, 0.0, 0.0]
+orientation = { z = "+z", x = "+y" }
+
+# ... two more places, and the operations
+
+[[setup]]
+name = "bottom"
+starts_from = "top"
+
+[[setup.place]]
+layout = "jig"
+orientation = { z = "-z", x = "+x" }
+
+[[setup.place]]
+layout = "jig"
+position = [70.0, 0.0, 0.0]
+orientation = { z = "-z", x = "+y" }
+
+# ... the same two more, turned over
+```
+
 Format 4 ([decision 0091](decisions/0091-layouts.md)), read from 0.22.0:
 until then a model had its `transform`, a job its stocks, and a setup listed
 its models and stocks and its own `orientation`. A job of format 3 or before
@@ -726,6 +775,9 @@ lets each pass end at its place. `"climb"` or `"conventional"` cuts every
 pass one way, each run the full extension off at both ends, the linker
 bringing the tool back between
 ([decision 0076](decisions/0076-facing-turns-along-a-half-circle.md)).
+Where a setup's blocks stand apart, facing faces each group of them on its
+own, from its own top, nearest next, and no pass crosses a gap between
+them ([A job file](#a-job-file), decision 0091).
 
 **Bore and circular**
 ([decision 0022](decisions/0022-bore-and-circular.md)) cut round holes and bosses,
