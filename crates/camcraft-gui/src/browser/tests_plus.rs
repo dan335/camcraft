@@ -74,20 +74,47 @@ fn models_offer_files_or_a_box() {
     assert_eq!(h.state().1, [BrowserAction::AddModels]);
 }
 
-/// A layout's + opens its menu: a new stock, or a model, which is greyed while
-/// every model is in it already.
+/// A layout's groups each have a +: Stocks' adds a stock at once; Models'
+/// opens a menu of the job's models it does not lay, none here, the jig's
+/// one model being laid in it, and of model files, which go into the
+/// layout, chosen for them.
 #[test]
-fn a_layout_offers_a_stock_or_a_model() {
+fn a_layouts_groups_offer_a_stock_or_a_model() {
     let mut h = tree(360.0);
-    press(&mut h, "add a stock or a model");
+    press(&mut h, "New stock");
+    assert_eq!(h.state().0.job.layouts[0].stocks.len(), 2);
+    press(&mut h, "add a model");
     assert!(
-        h.get_by_label_contains("Add model")
+        h.get_by_label("No other model")
             .accesskit_node()
             .is_disabled(),
         "the jig's one model is in its layout already"
     );
-    press(&mut h, "New stock");
-    assert_eq!(h.state().0.job.layouts[0].stocks.len(), 2);
+    press(&mut h, "Add model files…");
+    assert_eq!(h.state().1, [BrowserAction::AddModels]);
+    assert_eq!(h.state().0.selection, Selection::Layout("block".into()));
+}
+
+/// With another model in the job, the Models group's + lays it in the
+/// layout, where its file puts it, and chooses it there.
+#[test]
+fn a_model_of_the_job_is_laid_from_the_models_group() {
+    let mut h = tree(360.0);
+    h.state_mut().0.add_box();
+    h.run_steps(2);
+    let added = h.state().0.job.models.last().unwrap().name.clone();
+    press(&mut h, "add a model");
+    let item = h
+        .get_all_by_label(&added)
+        .max_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+        .unwrap();
+    item.click();
+    h.run_steps(2);
+    assert!(h.state().0.job.layouts[0].holds(&added));
+    assert_eq!(
+        h.state().0.selection,
+        Selection::Part("block".into(), added)
+    );
 }
 
 /// A setup's + opens the groups of operations, as its right-click menu does.
@@ -129,21 +156,24 @@ fn the_plus_key() {
     h.run_steps(2);
     assert_eq!(h.state().0.job.setups.len(), setups + 1, "chosen");
 
-    h.state_mut().0.selection = Selection::Layout("block".into());
-    h.ctx.memory_mut(|m| {
-        if let Some(id) = m.focused() {
-            m.surrender_focus(id);
-        }
-    });
+    // A layout's group holding the keyboard: Stocks adds a stock at once,
+    // Models opens its menu.
+    h.get_by_label("Stocks").focus();
     h.run_steps(2);
     h.key_press(egui::Key::Plus);
     h.run_steps(2);
-    assert!(h.query_by_label("New stock").is_some(), "its menu is open");
-    h.key_press(egui::Key::ArrowDown);
-    h.run_steps(2);
-    h.key_press(egui::Key::Enter);
-    h.run_steps(2);
     assert_eq!(h.state().0.job.layouts[0].stocks.len(), 2, "New stock");
+    h.get_all_by_label("Models")
+        .max_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+        .unwrap()
+        .focus();
+    h.run_steps(2);
+    h.key_press(egui::Key::Plus);
+    h.run_steps(2);
+    assert!(
+        h.query_by_label("Add model files…").is_some(),
+        "its menu is open"
+    );
 }
 
 /// Every + is at the right end of the tree, in one column, past the end of
@@ -164,7 +194,8 @@ fn the_plusses_line_up_and_stay_in_sight() {
             "Add variable",
             "add models or a box",
             "New layout",
-            "add a stock or a model",
+            "New stock",
+            "add a model",
             "New setup",
             "Add NC program",
         ]

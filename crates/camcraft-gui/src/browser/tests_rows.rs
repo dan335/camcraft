@@ -35,6 +35,14 @@ fn lower<'h>(h: &'h Harness<'_, Document>, label: &'h str) -> egui_kittest::Node
         .unwrap()
 }
 
+/// The upper of the rows labelled `label`: the job's group, above a
+/// layout's of the same name.
+fn upper<'h>(h: &'h Harness<'_, Document>, label: &'h str) -> egui_kittest::Node<'h> {
+    h.get_all_by_label(label)
+        .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+        .unwrap()
+}
+
 /// A right-click on another setup's operation selects it, so the view shows
 /// its setup and the panel that operation, and its menu opens on it.
 #[test]
@@ -56,7 +64,7 @@ fn a_right_click_selects_its_row() {
     h.run_steps(2);
 
     // A group's heading: selected, the view left as it was.
-    h.get_by_label("Models").click_secondary();
+    upper(&h, "Models").click_secondary();
     h.run_steps(2);
     assert_eq!(h.state().selection, Selection::Models);
     assert_eq!(h.state().shown_setup(), Some("top copy"));
@@ -118,4 +126,55 @@ fn a_plus_selects_nothing() {
     );
     assert_eq!(h.state().selection, Selection::Setup("top".into()));
     assert_eq!(h.state().shown_setup(), Some("top"));
+}
+
+/// Click at `at`, as a pointer would, without asking what is there.
+fn click_at(h: &mut Harness<'_, Document>, at: egui::Pos2) {
+    h.hover_at(at);
+    h.run();
+    for pressed in [true, false] {
+        h.input_mut().events.push(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run();
+    }
+    h.run_steps(2);
+}
+
+/// A layout's two groups are there when they hold nothing, as a new
+/// layout's Models is, and fold and open as any group: folded, its rows go,
+/// and the group's row stays.
+#[test]
+fn a_layouts_groups_show_empty_and_fold() {
+    let mut h = tree();
+    h.state_mut().add_layout();
+    h.run_steps(2);
+    assert_eq!(h.get_all_by_label("Stocks").count(), 2);
+    assert_eq!(
+        h.get_all_by_label("Models").count(),
+        3,
+        "the job's, the jig's layout's and the new one's, empty"
+    );
+    assert_eq!(h.get_all_by_label("block").count(), 2, "layout and stock");
+    let stocks = h
+        .get_all_by_label("Stocks")
+        .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+        .unwrap()
+        .rect();
+    let selected = h.state().selection.clone();
+    // The twisty, left of the group's name.
+    let twisty = egui::pos2(stocks.left() - 8.0, stocks.center().y);
+    click_at(&mut h, twisty);
+    assert_eq!(
+        h.get_all_by_label("block").count(),
+        1,
+        "the stock folded away"
+    );
+    assert_eq!(h.get_all_by_label("Stocks").count(), 2);
+    assert_eq!(h.state().selection, selected, "folding selects nothing");
+    click_at(&mut h, twisty);
+    assert_eq!(h.get_all_by_label("block").count(), 2, "open again");
 }

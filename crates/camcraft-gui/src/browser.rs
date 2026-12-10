@@ -1,5 +1,5 @@
 //! The job's tree: the Job itself, with its unit beside it; Variables;
-//! Models, the shapes; Layouts, each with its stocks and its parts, each a
+//! Models, the shapes; Layouts, each with its Stocks and its Models, each a
 //! model where the layout places it ([decision 0091]); Setups, each with its
 //! operations; and NC programs, the job's programs for its machines, each
 //! with the setups it writes.
@@ -466,7 +466,7 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure) -> Vec<BrowserAct
     // First of the groups: everything below can read them.
     variables(ui, d, &edits, m);
     models(ui, d, &edits, &actions);
-    layouts(ui, d, &edits);
+    layouts(ui, d, (&edits, &actions));
     setups(ui, d, (&edits, &actions));
     outputs(ui, d, &edits, &actions);
     // The rest of the tree, empty, down to the foot of the column, or a row
@@ -674,10 +674,14 @@ fn models(
     );
 }
 
-/// The Layouts group: each layout, with its stocks and then its parts, each
-/// a model where the layout places it, a spinner while it is placed, and why
-/// not when it failed.
-fn layouts(ui: &mut egui::Ui, d: &Document, edits: &RefCell<Vec<Edit>>) {
+/// The Layouts group: each layout, with its groups of stocks and of models
+/// ([`layout_groups`]), each model where the layout places it, a spinner
+/// while it is placed, and why not when it failed.
+fn layouts(
+    ui: &mut egui::Ui,
+    d: &Document,
+    (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
+) {
     branch(
         ui,
         ("layouts", d.id),
@@ -703,40 +707,112 @@ fn layouts(ui: &mut egui::Ui, d: &Document, edits: &RefCell<Vec<Edit>>) {
                     ("layout", d.id, &l.name),
                     |ui| {
                         let selection = Selection::Layout(l.name.clone());
-                        with_plus(
-                            ui,
-                            d.selection == selection,
-                            |ui| row(ui, d, selection.clone(), &l.name, edits),
-                            Adds::Menu(
-                                "add a stock or a model",
-                                Box::new(|ui| layout_adds(ui, d, l, edits)),
-                            ),
-                        )
-                        .context_menu(|ui| layout_menu(ui, d, l, edits));
+                        row(ui, d, selection, &l.name, edits)
+                            .context_menu(|ui| layout_menu(ui, d, l, (edits, actions)));
                     },
-                    |ui| {
-                        for s in &l.stocks {
-                            stock_row(ui, d, &l.name, &s.name, edits);
-                        }
-                        for p in &l.parts {
-                            part_row(ui, d, &l.name, p, edits);
-                        }
-                    },
+                    |ui| layout_groups(ui, d, l, (edits, actions)),
                 );
             }
         },
     );
 }
 
-/// Layout `l`'s menu: a stock or a part added to it ([`layout_adds`]), a copy
-/// of it, and removing it, which says why not where a setup holds no other.
+/// Layout `l`'s two groups, Stocks and then Models, each with its + and
+/// shown when it holds nothing, folded and opened as any group is.
+fn layout_groups(
+    ui: &mut egui::Ui,
+    d: &Document,
+    l: &camcraft_core::job::Layout,
+    (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
+) {
+    let name = &l.name;
+    branch(
+        ui,
+        ("layout-stocks", d.id, name),
+        |ui| {
+            let add = || edits.borrow_mut().push(Edit::AddStock(name.clone()));
+            with_plus(
+                ui,
+                false,
+                |ui| {
+                    group_row(
+                        ui,
+                        name,
+                        "Stocks",
+                        "the blocks of material it is cut from",
+                        edits,
+                    )
+                },
+                Adds::One("New stock", Box::new(add)),
+            )
+            .context_menu(|ui| item(ui, "New stock", edits, || Edit::AddStock(name.clone())));
+        },
+        |ui| {
+            for s in &l.stocks {
+                stock_row(ui, d, name, &s.name, edits);
+            }
+        },
+    );
+    branch(
+        ui,
+        ("layout-models", d.id, name),
+        |ui| {
+            with_plus(
+                ui,
+                false,
+                |ui| {
+                    group_row(
+                        ui,
+                        name,
+                        "Models",
+                        "the models it lays, each where it stands",
+                        edits,
+                    )
+                },
+                Adds::Menu(
+                    "add a model",
+                    Box::new(|ui| model_adds(ui, d, l, (edits, actions))),
+                ),
+            )
+            .context_menu(|ui| model_adds(ui, d, l, (edits, actions)));
+        },
+        |ui| {
+            for p in &l.parts {
+                part_row(ui, d, name, p, edits);
+            }
+        },
+    );
+}
+
+/// The row of one of layout `layout`'s groups, reading `title`: a click or a
+/// right-click selects the layout, which is what its panel and the view
+/// show, there being nothing of the group's own to show.
+fn group_row(
+    ui: &mut egui::Ui,
+    layout: &str,
+    title: &str,
+    about: &str,
+    edits: &RefCell<Vec<Edit>>,
+) -> egui::Response {
+    let r = ui.selectable_label(false, title).on_hover_text(about);
+    if r.clicked() || r.secondary_clicked() {
+        edits
+            .borrow_mut()
+            .push(Edit::Select(Selection::Layout(layout.to_string())));
+    }
+    r
+}
+
+/// Layout `l`'s menu: a stock or a model added to it ([`layout_adds`]), a
+/// copy of it, and removing it, which says why not where a setup holds no
+/// other.
 fn layout_menu(
     ui: &mut egui::Ui,
     d: &Document,
     l: &camcraft_core::job::Layout,
-    edits: &RefCell<Vec<Edit>>,
+    (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
 ) {
-    layout_adds(ui, d, l, edits);
+    layout_adds(ui, d, l, (edits, actions));
     ui.separator();
     item(ui, "Duplicate", edits, || {
         Edit::DuplicateLayout(l.name.clone())
@@ -754,15 +830,27 @@ fn layout_menu(
     });
 }
 
-/// What can be added to layout `l`, in its menu and its +'s: a new stock, or
-/// a model of the job it does not hold yet as a part.
+/// What can be added to layout `l`, in its menu: a new stock, or a model
+/// ([`model_adds`]).
 fn layout_adds(
     ui: &mut egui::Ui,
     d: &Document,
     l: &camcraft_core::job::Layout,
-    edits: &RefCell<Vec<Edit>>,
+    (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
 ) {
     item(ui, "New stock", edits, || Edit::AddStock(l.name.clone()));
+    ui.menu_button("Add model", |ui| model_adds(ui, d, l, (edits, actions)));
+}
+
+/// What its Models group's + offers layout `l`, and its menu's *Add model*:
+/// each of the job's models it does not lay yet, laid where its file puts
+/// it, or model files, which go into the layout, chosen for them.
+fn model_adds(
+    ui: &mut egui::Ui,
+    d: &Document,
+    l: &camcraft_core::job::Layout,
+    (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
+) {
     let others: Vec<&str> = d
         .job
         .models
@@ -770,17 +858,28 @@ fn layout_adds(
         .map(|m| m.name.as_str())
         .filter(|m| !l.holds(m))
         .collect();
-    ui.add_enabled_ui(!others.is_empty(), |ui| {
-        ui.menu_button("Add model", |ui| {
-            for m in &others {
-                item(ui, m, edits, || {
-                    Edit::AddPart(l.name.clone(), (*m).to_string())
-                });
-            }
-        })
-        .response
-        .on_disabled_hover_text("every model of the job is in it already");
-    });
+    for m in &others {
+        item(ui, m, edits, || {
+            Edit::AddPart(l.name.clone(), (*m).to_string())
+        });
+    }
+    if others.is_empty() {
+        ui.add_enabled(false, egui::Button::new("No other model"))
+            .on_disabled_hover_text("every model of the job is in it already");
+    }
+    ui.separator();
+    if ui
+        .button("Add model files…")
+        .on_hover_text("reads them into the job and lays them in this layout")
+        .clicked()
+    {
+        // The files go into the layout in hand: this one, chosen for them.
+        edits
+            .borrow_mut()
+            .push(Edit::Select(Selection::Layout(l.name.clone())));
+        actions.borrow_mut().push(BrowserAction::AddModels);
+        ui.close();
+    }
 }
 
 /// The row of stock `stock` of layout `layout`.
@@ -799,7 +898,6 @@ fn stock_row(
         let (text, fault) = marked(d, &of, stock);
         let selection = Selection::Stock(layout.to_string(), stock.to_string());
         let mut r = row(ui, d, selection, text, edits);
-        beside(ui, "stock");
         if let Some(why) = fault {
             r = r.on_hover_text(why);
         }
@@ -814,8 +912,8 @@ fn stock_row(
     });
 }
 
-/// The row of layout `layout`'s part `p`: its model, and the sheet that lays
-/// it, where one does.
+/// The row of the model `p` laid in layout `layout`: its name, and the
+/// sheet that lays it, where one does.
 fn part_row(
     ui: &mut egui::Ui,
     d: &Document,
@@ -840,10 +938,14 @@ fn part_row(
             ui.add(egui::Spinner::new().size(10.0));
         }
         match &p.sheet {
-            Some(sheet) if p.copies > 1 => beside(ui, format!("{} on {sheet}", p.copies)),
-            Some(sheet) => beside(ui, format!("on {sheet}")),
-            None => beside(ui, "model"),
-        };
+            Some(sheet) if p.copies > 1 => {
+                beside(ui, format!("{} on {sheet}", p.copies));
+            }
+            Some(sheet) => {
+                beside(ui, format!("on {sheet}"));
+            }
+            None => {}
+        }
         let r = match slot {
             Some(ModelSlot::Failed { why, .. }) => r.on_hover_text(why),
             _ => match fault {
@@ -1751,11 +1853,12 @@ mod tests {
         assert_eq!(h.state().last().map(StrategySpec::name), Some("parallel"));
     }
 
-    /// Under Layouts, each layout, its stocks and then its parts, each part
-    /// saying it is one; a click on a part selects it in its layout, and on
-    /// the layout, the layout, which the view then shows.
+    /// Under Layouts, each layout, and under it its groups, Stocks and then
+    /// Models, each holding its own, untagged; a click on a model laid
+    /// selects it in its layout, on a group the layout, and on the layout the
+    /// layout, which the view then shows.
     #[test]
-    fn the_layouts_group_holds_each_layouts_stocks_and_parts() {
+    fn the_layouts_group_holds_each_layouts_stocks_and_models() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../examples/rail-jig.camcraft");
         let job = camcraft_session::read_job(&path).unwrap();
@@ -1773,18 +1876,27 @@ mod tests {
             at
         };
         let layouts = top(&h, "Layouts")[0];
-        // The layout and its stock, both "block", under Layouts.
+        // The layout and its stock, both "block", under Layouts, the stock in
+        // its layout's Stocks; the model laid in its layout's Models, the
+        // job's Models group above them all.
         let blocks = top(&h, "block");
         assert_eq!(blocks.len(), 2, "{blocks:?}");
-        assert!(layouts < blocks[0] && blocks[0] < blocks[1]);
-        // The model under Models, above; its part under its layout's stock.
+        let stocks = top(&h, "Stocks");
+        let models = top(&h, "Models");
+        assert_eq!((stocks.len(), models.len()), (1, 2));
         let sleds = top(&h, "sled_base");
         assert_eq!(sleds.len(), 2, "{sleds:?}");
-        assert!(sleds[0] < layouts && blocks[1] < sleds[1]);
+        assert!(models[0] < sleds[0] && sleds[0] < layouts);
+        assert!(layouts < blocks[0] && blocks[0] < stocks[0] && stocks[0] < blocks[1]);
+        assert!(blocks[1] < models[1] && models[1] < sleds[1]);
         assert!(
-            h.query_by_label("model").is_some(),
-            "the model laid says it is one"
+            h.query_by_label("stock").is_none() && h.query_by_label("model").is_none(),
+            "the groups say what each row is"
         );
+        h.get_by_label("Stocks").click();
+        h.run();
+        assert_eq!(h.state().selection, Selection::Layout("block".into()));
+        h.state_mut().select(Selection::Job);
 
         let part = h
             .get_all_by_label("sled_base")

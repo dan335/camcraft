@@ -114,7 +114,7 @@ The menu bar is now File and Edit, and the tree does more of the work:
   right-clicking it saves the job, shows its file in its folder or opens its
   log. The unit at the end of the job tabs is gone.
 - The Add menu is gone: a + at the right end of each row of the tree that
-  can have something added (Variables, Models, Layouts and each layout,
+  can have something added (Variables, Models, Layouts and each layout's groups,
   Setups and each setup, NC programs) adds it, or opens a menu of what it
   can, in the words of the row's right-click menu. The + key (or =) does the
   same for the row that has the keyboard, or the row selected. In a narrow
@@ -147,6 +147,11 @@ The menu bar is now File and Edit, and the tree does more of the work:
   model bracket to layout board*), the help and the checks' words. *Part*
   now means only the finished shape the cut is judged against. The job file
   still says `[[layout.part]]`.
+- Each layout's rows are in two groups, **Stocks** and **Models**, each
+  with its +: Stocks' adds a stock, Models' lays one of the job's models or
+  model files. The groups show when empty and fold like any group; a click
+  on one selects its layout. The quiet *stock* and *part* beside the rows
+  are gone.
 - The machine library's Motion tab is laid out as its Spindle tab: the same
   rows always, each saying *not said* until given, one **Start from…** menu
   that compares the four kinds of machine at a glance (their examples and

@@ -135,12 +135,13 @@ it shows its panel whether Simulate is on or not, and leaves the view as it
 was ([decision 0093](decisions/0093-what-is-shown.md)).
 
 A row that can have something added has a quiet + at the right end of the
-tree, the +'s in one column: Variables, Models, Layouts and each layout,
-Setups and each setup, and NC programs. Where the row adds one thing, the + adds
+tree, the +'s in one column: Variables, Models, Layouts and each layout's
+Stocks and Models, Setups and each setup, and NC programs. Where the row adds one thing, the + adds
 it at once and says which on hovering (*Add variable*, *New layout*, *New
-setup*, *Add NC program*); otherwise it opens a menu of what it adds, in the
+stock*, *New setup*, *Add NC program*); otherwise it opens a menu of what it adds, in the
 same words as the row's right-click menu: Models' *Add models…* and *Add
-box*, a layout's *New stock* and *Add model*, a setup's groups of operations.
+box*, a layout's Models' the job's models it does not lay and *Add model
+files…*, a setup's groups of operations.
 In a narrow tree a long name gives way to the +. From the keyboard, Space or
 Enter presses a + that has the keyboard, and the **+** key (or **=**, on the
 same key on many keyboards) presses the + of the row that has the keyboard,
@@ -150,17 +151,22 @@ the Setups row's right-click menu: no small picture says it without meaning
 something else in the app.
 
 Under the Job row five groups: Variables, first, since everything below can read them;
-Models, the shapes the job's files hold; Layouts, each layout with its
-stocks and then its models, each where it places it
-([decision 0091](decisions/0091-layouts.md)); Setups, each setup with its
+Models, the shapes the job's files hold; Layouts, each layout with two
+groups under it, Stocks, its blocks of material, and Models, the models
+it lays, each where it places it
+([decision 0091](decisions/0091-layouts.md),
+[decision 0094](decisions/0094-tree-groups-and-drag-and-drop.md)); Setups, each setup with its
 operations; and
 NC programs, the job's programs for its machines (its outputs, `[[output]]`
 in the job file), each with the setups it writes and the work offset of each ([decision 0075](decisions/0075-nc-programs.md)). A
-layout's model says beside it *model*, or, where a sheet lays it, *on* and the sheet's
+layout's two groups are shown when they hold nothing, and fold as any
+group does; a click on one selects its layout, there being nothing of the
+group's own to show. A model laid on a sheet says beside it *on* and the sheet's
 name, with how many copies before it where there are more than one (*4 on
 plywood*), and turns while it is placed. Right-click Layouts for *New
 layout*; a layout for *New stock*, *Add model* (any of the job's models it
-does not hold), *Duplicate* and *Remove*; a stock to duplicate or remove it;
+does not hold, or model files, which go into it), *Duplicate* and *Remove*;
+its Stocks for *New stock* and its Models for what its + offers; a stock to duplicate or remove it;
 a layout's model for *Take out of layout*. Selecting a model under Models
 shows it alone in the view, as its file has it; selecting a layout, one of
 its stocks or one of its models shows that layout alone, in its own
