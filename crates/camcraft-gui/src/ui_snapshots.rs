@@ -278,7 +278,11 @@ fn main_window_after_a_run() {
     h.state_mut().escape_for_snapshot();
 
     // The work zero, picked on a hole: the pointer over its rim offers the
-    // centre, and a click puts the work zero there.
+    // centre, and a click puts the work zero there. Arming selects the
+    // setup, whose panel is wider than the operation's, so the view narrows:
+    // armed again once it has, for where the rim is on the screen now.
+    let _ = h.state_mut().arm_work_zero_for_snapshot();
+    h.run_steps(3);
     let (rim, centre) = h
         .state_mut()
         .arm_work_zero_for_snapshot()
@@ -2844,21 +2848,20 @@ fn analyze_tab() {
     h.set_size(egui::vec2(1400.0, 1250.0));
     h.run_steps(3);
 
-    // The lower part of the tab: the time by chip and the flags.
+    // The lower part of the column beside the graphs: the time by chip and
+    // the flags; the graphs scrolled to their foot.
     scroll(&mut h, 100_000.0);
+    scroll_side(&mut h, 100_000.0);
     shoot(&mut h, "analyze_lower");
+    scroll(&mut h, 0.0);
     // Whether the path makes sense, under the figures.
-    scroll(&mut h, 280.0);
+    scroll_side(&mut h, 420.0);
     shoot(&mut h, "analyze_sense");
     // A note's show me: the playhead goes to its move.
-    scroll(&mut h, 100_000.0);
     let before = h.state_mut().playhead_for_snapshot().unwrap().0;
-    let shown = h
-        .get_all_by_label("show me")
-        .next()
-        .map(|show| show.click());
-    if shown.is_some() {
-        h.run_steps(2);
+    let shown = h.query_all_by_label("show me").next().is_some();
+    if shown {
+        click_beside(&mut h, "show me");
         catch_up(&mut h, 60);
         let after = h.state_mut().playhead_for_snapshot().unwrap().0;
         println!("show me: playhead from {before:?} to {after:?}");
@@ -2867,7 +2870,7 @@ fn analyze_tab() {
     } else {
         println!("no finding at a move to show");
     }
-    scroll(&mut h, 0.0);
+    scroll_side(&mut h, 0.0);
 
     // In inches.
     h.state_mut()
@@ -2903,10 +2906,41 @@ fn analyze_harness(name: &str, finish: f64, op: usize) -> Harness<'static, App> 
     h
 }
 
-/// Scroll the Analyze tab to `y` points down.
+/// Scroll the graphs in the dock opened to `y` points down.
 fn scroll_analyze(h: &mut Harness<'_, App>, y: f32) {
     h.ctx
         .data_mut(|d| d.insert_temp(egui::Id::new("analyze-scroll"), y));
+    h.run_steps(3);
+}
+
+/// Scroll the column beside the graphs, what is at the playhead, what is
+/// read, the figures, the time by chip and the flags, to `y` points down.
+fn scroll_side(h: &mut Harness<'_, App>, y: f32) {
+    h.ctx
+        .data_mut(|d| d.insert_temp(egui::Id::new("analyze-side-scroll"), y));
+    h.run_steps(3);
+}
+
+/// Scroll the column beside the graphs to the first thing labelled `label`
+/// in it, into the middle of what is in sight, and click it: a click lands
+/// only on what is in sight.
+fn click_beside(h: &mut Harness<'_, App>, label: &str) {
+    let r = h.get_all_by_label(label).next().unwrap().rect();
+    let (view, top) = h
+        .ctx
+        .data(|d| d.get_temp::<(egui::Rect, f32)>(egui::Id::new("analyze-side-view")))
+        .expect("the column beside the graphs is drawn");
+    scroll_side(
+        h,
+        (view.top() - top + r.center().y - view.center().y).max(0.0),
+    );
+    let r = h.get_all_by_label(label).next().unwrap().rect();
+    let (view, _) = h
+        .ctx
+        .data(|d| d.get_temp::<(egui::Rect, f32)>(egui::Id::new("analyze-side-view")))
+        .unwrap();
+    assert!(view.contains(r.center()), "{label}: {r:?} out of {view:?}");
+    h.get_all_by_label(label).next().unwrap().click();
     h.run_steps(3);
 }
 
@@ -2916,7 +2950,7 @@ fn scroll_analyze(h: &mut Harness<'_, App>, y: f32) {
 fn analyze_two_bits() {
     let mut h = analyze_harness("analyze-two-bits", 3.175, 1);
     shoot(&mut h, "analyze_two_bits");
-    scroll_analyze(&mut h, 100_000.0);
+    scroll_side(&mut h, 100_000.0);
     shoot(&mut h, "analyze_two_bits_lower");
 }
 
@@ -2933,8 +2967,7 @@ fn analyze_compare() {
     h.state_mut()
         .select_for_snapshot(Selection::Operation("top".into(), 0));
     h.run_steps(3);
-    h.get_by_label("keep to compare").click();
-    h.run_steps(3);
+    click_beside(&mut h, "keep to compare");
     assert!(h.state_mut().doc_for_snapshot().unwrap().kept.is_some());
     // The stepover from 3 mm to 2.5, made again.
     let doc = h.state_mut().doc_for_snapshot().unwrap();
@@ -2969,9 +3002,10 @@ fn analyze_compare() {
     shoot(&mut h, "analyze_kept");
     scroll_analyze(&mut h, 700.0);
     shoot(&mut h, "analyze_kept_graphs");
-    scroll_analyze(&mut h, 100_000.0);
+    scroll_side(&mut h, 100_000.0);
     shoot(&mut h, "analyze_kept_lower");
     scroll_analyze(&mut h, 0.0);
+    scroll_side(&mut h, 0.0);
 
     let (_, colors) = crate::ui::themes::BUNDLED
         .iter()
@@ -2993,16 +3027,15 @@ fn analyze_compare() {
     h.run_steps(3);
 
     // Dropped; then the two operations side by side.
-    h.get_by_label("drop").click();
-    h.run_steps(3);
+    click_beside(&mut h, "drop");
     assert!(h.state_mut().doc_for_snapshot().unwrap().kept.is_none());
     // The same, with nothing kept: what keeping costs a frame.
     println!("a frame with nothing kept: {:.2} ms", frames(&mut h));
     h.state_mut()
         .select_for_snapshot(Selection::Setup("top".into()));
     h.run_steps(3);
-    h.get_by_label("side by side").click();
-    h.run_steps(3);
+    click_beside(&mut h, "side by side");
+    scroll_side(&mut h, 0.0);
     shoot(&mut h, "analyze_side_by_side");
     scroll_analyze(&mut h, 700.0);
     shoot(&mut h, "analyze_side_by_side_graphs");
@@ -3223,7 +3256,9 @@ tool = "rough-6-flat"
 
 /// The README's picture (`docs/images/app.png`): the app in a window sixteen
 /// by nine, 1920 by 1080 pixels, playing a job back part-way, so the material
-/// is seen half cut with the cutter in it and the readout beside it. Two jobs
+/// is seen half cut with the cutter in it, and under it the dock opened, the
+/// graphs on the timeline's time and what the tool does at the playhead
+/// beside them. Two jobs
 /// are drawn, each of operations the owner has reviewed, so nothing in the
 /// tree is marked untested: the made-up dish half-way through its 3D spiral,
 /// smooth inside and still in terraces outside, and the clamped block
@@ -3326,6 +3361,7 @@ fn readme_picture() {
         settle(&mut h);
         h.state_mut().start_run(&ctx);
         settle(&mut h);
+        crate::dock::set_opened(&ctx, true);
         for note in &h.state().outcome().unwrap().notes {
             println!("{name}: {note}");
         }
@@ -5635,7 +5671,8 @@ fn what_is_shown() {
 
 /// No text in the dock over another's: every label, button, box and tab
 /// drawn in it apart from every other, `what` saying when. Text painted in
-/// a graph is not seen by this.
+/// a graph is not seen by this, and what is scrolled out of sight is found
+/// where it would be: the dock is checked with its columns at their top.
 fn dock_text_apart(h: &mut Harness<'_, App>, what: &str) {
     use egui::accesskit::Role;
     use egui_kittest::kittest::NodeT as _;
@@ -5745,25 +5782,33 @@ fn the_dock() {
 
     // A reading kept, roughing's, and finishing's read against it.
     select(&mut h, Selection::Operation("top".into(), 0));
-    h.get_by_label("keep to compare").click();
-    h.run_steps(3);
+    click_beside(&mut h, "keep to compare");
     select(&mut h, Selection::Operation("top".into(), 1));
     both(&mut h, "dock_compared");
+    // Held apart from the column's top: scrolled, what is scrolled out of
+    // sight is still found where it would be, over the line.
+    scroll_side(&mut h, 0.0);
     dock_text_apart(&mut h, "compared");
-    h.get_by_label("drop").click();
-    h.run_steps(3);
+    click_beside(&mut h, "drop");
+    scroll_side(&mut h, 0.0);
     select(&mut h, Selection::Setup("top".into()));
 
-    // Narrow: the sections are tabs, the transport's row wraps.
+    // Narrow: the graphs, what is at the playhead and the figures are
+    // tabs over the timeline, the transport's row wraps.
     h.set_size(egui::vec2(1100.0, 820.0));
     h.run_steps(4);
+    catch_up(&mut h, 60);
     shoot(&mut h, "dock_narrow");
     dock_text_apart(&mut h, "narrow");
-    h.get_by_label("Analysis").click();
+    h.get_by_label("At the playhead").click();
+    h.run_steps(4);
+    shoot(&mut h, "dock_narrow_playhead");
+    dock_text_apart(&mut h, "narrow, at the playhead");
+    h.get_by_label("Figures").click();
     h.run_steps(4);
     shoot(&mut h, "dock_narrow_analysis");
-    dock_text_apart(&mut h, "narrow, the analysis");
-    h.get_by_label("At the playhead").click();
+    dock_text_apart(&mut h, "narrow, the figures");
+    h.get_by_label("Over time").click();
     // At the app's least width the panels leave the middle about 120
     // points, too few for the transport's buttons: what is drawn runs past
     // it, clipped, so it is looked at, not held apart.

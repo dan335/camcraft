@@ -1,6 +1,9 @@
-//! The tab as drawn, in the panel on the right: the operations read, the
-//! figures, the graphs on one time axis with the playhead through them all,
-//! the time cutting by chip thickness, and the checks' findings.
+//! The analysis as drawn, in the dock under the view opened ([`crate::dock`]):
+//! the operations read, the figures, the graphs under the timeline on its
+//! time axis with the playhead through them all, the time cutting by chip
+//! thickness, and the checks' findings. Each is drawn by a function of its
+//! own, so the dock lays them out by its width; [`prepare`] works out what
+//! they draw first.
 
 pub(super) mod bars;
 mod comparison;
@@ -26,77 +29,93 @@ use crate::view::scene::{OpPower, OpSpan, Scene};
 
 use comparison::Asked;
 
-/// Room on a graph's left for its scale.
-const GUTTER: f32 = 44.0;
+/// Room on a graph's left for its scale: where the timeline starts too,
+/// while the graphs are under it.
+pub const GUTTER: f32 = 44.0;
 
 /// How tall a graph's plot is.
 const PLOT: f32 = 56.0;
 
-/// The thinnest a graph's plot is drawn, however narrow the panel.
+/// The thinnest a graph's plot is drawn, however narrow the dock.
 const LEAST_PLOT: f32 = 80.0;
 
 /// Cubic millimetres in a cubic inch.
 const MM3_PER_IN3: f64 = 16_387.064;
 
-/// The tab, for the setup `state`, with `tree` the operation of this setup
-/// selected in the tree, if one is, in `m`'s units. Returns where to bring the
-/// view in on, and how far round it to show, where a finding was asked to be
-/// shown.
-pub fn show(
+/// Work out what the analysis of setup `state` draws, where it has a run:
+/// what is read following `tree`, the operation of this setup selected in
+/// the tree if one is; set against `kept` where a reading is kept; its
+/// graphs `plot` points across, their gutter left out; in `m`'s units.
+/// Again only where any of those changed.
+pub fn prepare(
+    state: &mut SetupState,
+    kept: Option<&Kept>,
+    tree: Option<usize>,
+    plot: f32,
+    m: Measure,
+) -> Option<()> {
+    state.view.picked.follow(tree);
+    let count = state.ran.as_ref()?.scene.ops.len();
+    analysis(state)?;
+    let pair = kept.is_none() && compare::side_by_side(&state.view.picked, count);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let total = plot.max(LEAST_PLOT).round() as usize;
+    let (ran, analysis) = (state.ran.as_ref()?, state.analysis.as_mut()?);
+    let key = ViewKey {
+        total,
+        pair,
+        kept: kept.map(|k| k.at),
+        measure: m,
+    };
+    if analysis.view.as_ref().is_none_or(|v| v.key != key) {
+        analysis.view = Some(Prepared::of(analysis, &ran.scene, kept, key));
+    }
+    Some(())
+}
+
+/// What the graphs are drawn along, once [`prepare`]d: the operations read,
+/// end to end, and how long the graphs' width is, in seconds. The timeline
+/// over them is drawn along the same.
+pub fn along(state: &SetupState) -> Option<(&Axis, f64)> {
+    let v = state.analysis.as_ref()?.view.as_ref()?;
+    Some((&v.axis, v.length))
+}
+
+/// The analysis's heading, the operations read, a button each, and what is
+/// read said; then keeping a reading to compare, or dropping it. For setup
+/// `state`, named `setup`, `kept` the job's reading kept.
+pub fn reading(
     ui: &mut egui::Ui,
     state: &mut SetupState,
     (kept, setup): (&mut Option<Kept>, &str),
-    tree: Option<usize>,
-    m: Measure,
-) -> Option<crate::playback::GoneTo> {
-    state.view.picked.follow(tree);
+) {
     ui.horizontal(|ui| {
         ui.label(widgets::section_label("Analyze"))
             .help(&app::ANALYZE);
     });
-    let count = state.ran.as_ref()?.scene.ops.len();
+    let Some(count) = state.ran.as_ref().map(|r| r.scene.ops.len()) else {
+        return;
+    };
     operations(ui, state, count);
-    analysis(state)?;
+    if analysis(state).is_none() {
+        return;
+    }
     match comparison::comparing(ui, state, kept.as_ref(), count) {
         Some(Asked::Keep) => {
-            let ran = state.ran.as_ref()?;
-            *kept = Some(Kept::of(state.analysis.as_ref()?, &ran.scene, setup));
+            if let (Some(ran), Some(a)) = (state.ran.as_ref(), state.analysis.as_ref()) {
+                *kept = Some(Kept::of(a, &ran.scene, setup));
+            }
         }
         Some(Asked::Drop) => *kept = None,
         None => {}
     }
-    let pair = kept.is_none() && compare::side_by_side(&state.view.picked, count);
-    let at = state.view.at;
-    let width = (ui.available_width() - GUTTER).max(LEAST_PLOT);
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let total = width.round() as usize;
-    let (ran, analysis) = (state.ran.as_ref()?, state.analysis.as_mut()?);
-    let scene = &ran.scene;
-    let key = ViewKey {
-        total,
-        pair,
-        kept: kept.as_ref().map(|k| k.at),
-        measure: m,
-    };
-    if analysis.view.as_ref().is_none_or(|v| v.key != key) {
-        analysis.view = Some(Prepared::of(analysis, scene, kept.as_ref(), key));
-    }
-    let v = analysis.view.as_ref()?;
+}
 
-    widgets::section(ui, "Figures");
-    match &v.against {
-        Some(a) => {
-            let first = match kept.as_ref() {
-                Some(k) => format!("kept, {}", widgets::elapsed(k.at)),
-                None => a.first.clone(),
-            };
-            comparison::compared(ui, &v.table, (&first, &a.second));
-        }
-        None => figures::figures(ui, &v.figures, &v.sense),
-    }
-
-    widgets::section(ui, "Over time");
-    let now = scene.time_of(at);
+/// What every graph of `state`'s prepared analysis is drawn against.
+fn frame(state: &SetupState, m: Measure) -> Option<(Frame<'_>, &Prepared)> {
+    let scene = &state.ran.as_ref()?.scene;
+    let v = state.analysis.as_ref()?.view.as_ref()?;
+    let now = scene.time_of(state.view.at);
     let frame = Frame {
         axis: &v.axis,
         scene,
@@ -104,8 +123,8 @@ pub fn show(
         m,
         summary: &v.summary,
         length: v.length,
-        total,
-        share: pair,
+        total: v.key.total,
+        share: v.key.pair,
         other: v
             .other
             .as_ref()
@@ -119,19 +138,59 @@ pub fn show(
                 playhead: a.axis.as_ref().and_then(|x| x.on_axis(now)),
             }),
     };
-    let mut go = graphs::graphs(ui, &frame, &v.cols);
+    Some((frame, v))
+}
 
-    widgets::section(ui, "Time by chip");
-    bars::chip_bars(ui, &frame);
+/// The figures, and whether the path makes sense; set against the reading
+/// `kept`, or the first of two operations side by side, where it is.
+pub fn figures(ui: &mut egui::Ui, state: &SetupState, kept: Option<&Kept>) {
+    let Some(v) = state.analysis.as_ref().and_then(|a| a.view.as_ref()) else {
+        return;
+    };
+    widgets::section(ui, "Figures");
+    match &v.against {
+        Some(a) => {
+            let first = match kept {
+                Some(k) => format!("kept, {}", widgets::elapsed(k.at)),
+                None => a.first.clone(),
+            };
+            comparison::compared(ui, &v.table, (&first, &a.second));
+        }
+        None => figures::figures(ui, &v.figures, &v.sense),
+    }
+}
 
-    widgets::section(ui, "Flags");
-    let shown = flags::flags(ui, &state.analysis.as_ref()?.flags);
-
-    if let Some(t) = go.take() {
-        let ran = state.ran.as_ref()?;
+/// The graphs over time, one under the other, the playhead through them
+/// all, as wide as the plot [`prepare`] was given with the gutter; a click
+/// or a drag on one stands the playhead there, as on the timeline.
+pub fn over_time(ui: &mut egui::Ui, state: &mut SetupState, m: Measure) {
+    let go = {
+        let Some((f, v)) = frame(state, m) else {
+            return;
+        };
+        graphs::graphs(ui, &f, &v.cols)
+    };
+    if let Some(t) = go
+        && let Some(ran) = state.ran.as_ref()
+    {
         let to = ran.scene.locate(t);
         transport::stand(state, to);
     }
+}
+
+/// The time cutting by chip thickness, and the checks' findings in what is
+/// read. Where a finding's *show me* went.
+pub fn chips_and_flags(
+    ui: &mut egui::Ui,
+    state: &mut SetupState,
+    m: Measure,
+) -> Option<crate::playback::GoneTo> {
+    if let Some((f, _)) = frame(state, m) {
+        widgets::section(ui, "Time by chip");
+        bars::chip_bars(ui, &f);
+    }
+    widgets::section(ui, "Flags");
+    let shown = flags::flags(ui, &state.analysis.as_ref()?.flags);
     show_flag(state, shown?)
 }
 

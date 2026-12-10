@@ -1,6 +1,6 @@
-//! The graphs, one under the other on one time axis, with the operations
-//! named where each starts, the playhead through them all and the time
-//! under them.
+//! The graphs, one under the other on one time axis, under the timeline
+//! that names the operations on the same axis, the playhead through them
+//! all and the time under them.
 
 use camcraft_core::load::{State, chip_known, deeper_than};
 use eframe::egui;
@@ -56,15 +56,14 @@ pub(super) fn tick(v: f64) -> String {
     format!("{v:.places$}")
 }
 
-/// The graphs, one under the other on the axis, with the operations named
-/// where each starts, the playhead through them all and the time under them.
-/// Returns the program's time clicked or dragged to.
+/// The graphs, one under the other on the axis, the playhead through them
+/// all and the time under them; the timeline over them names the
+/// operations. Returns the program's time clicked or dragged to.
 pub(super) fn graphs(ui: &mut egui::Ui, f: &Frame<'_>, cols: &Columns) -> Option<f64> {
     if f.length <= 0.0 {
         ui.label(widgets::hint_text("Nothing to read: no moves."));
         return None;
     }
-    names_lane(ui, f);
     if let Some(o) = &f.other {
         legend(ui, o, f.share);
     }
@@ -181,75 +180,6 @@ fn x_of(f: &Frame<'_>, plot: egui::Rect, a: f64) -> f32 {
     #[allow(clippy::cast_possible_truncation)]
     let share = (a / f.length).clamp(0.0, 1.0) as f32;
     plot.left() + plot.width() * share
-}
-
-/// The operations named over the graphs, each where it starts.
-fn names_lane(ui: &mut egui::Ui, f: &Frame<'_>) {
-    let (plot, _) = plot_rect(ui, 16.0, egui::Sense::hover());
-    let painter = ui.painter_at(plot.expand2(egui::vec2(0.0, 1.0)));
-    // Two operations side by side, each over the whole axis: both named,
-    // now's on the left as it is drawn solid, the other's on the right in
-    // its colour.
-    if let Some(o) = f.other.as_ref().filter(|_| f.share) {
-        let half = plot.width() / 2.0 - 6.0;
-        for (text, color, at, align) in [
-            (
-                o.now,
-                theme::text_2(),
-                plot.left() + 3.0,
-                egui::Align2::LEFT_CENTER,
-            ),
-            (
-                o.label,
-                other_color(),
-                plot.right() - 3.0,
-                egui::Align2::RIGHT_CENTER,
-            ),
-        ] {
-            let galley = egui::WidgetText::from(
-                egui::RichText::new(text)
-                    .size(theme::TEXT_XS)
-                    .color(theme::egui_color(color)),
-            )
-            .into_galley(
-                ui,
-                Some(egui::TextWrapMode::Truncate),
-                half,
-                egui::TextStyle::Body,
-            );
-            let rect = align.anchor_size(egui::pos2(at, plot.center().y), galley.size());
-            painter.galley(rect.min, galley, theme::egui_color(color));
-        }
-        return;
-    }
-    let sections = &f.axis.sections;
-    for (k, s) in sections.iter().enumerate() {
-        let a = x_of(f, plot, s.at);
-        let b = sections
-            .get(k + 1)
-            .map_or(plot.right(), |n| x_of(f, plot, n.at));
-        let Some(op) = f.op(s.op) else { continue };
-        let text = egui::RichText::new(format!("{}. {}", s.op + 1, op.name))
-            .size(theme::TEXT_XS)
-            .color(theme::egui_color(theme::text_2()));
-        let galley = egui::WidgetText::from(text).into_galley(
-            ui,
-            Some(egui::TextWrapMode::Truncate),
-            (b - a - 6.0).max(12.0),
-            egui::TextStyle::Body,
-        );
-        painter.line_segment(
-            [egui::pos2(a, plot.top()), egui::pos2(a, plot.bottom())],
-            egui::Stroke::new(1.0, theme::egui_color(theme::text_3())),
-        );
-        if b - a > 18.0 {
-            painter.galley(
-                egui::pos2(a + 3.0, plot.center().y - galley.size().y / 2.0),
-                galley,
-                theme::egui_color(theme::text_2()),
-            );
-        }
-    }
 }
 
 /// The colour a column's bar is drawn in, from the stage-1 classes where its

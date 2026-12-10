@@ -72,7 +72,7 @@ topics! {
     READ_TIME: "Time",
         "Where the playhead is in the program, of how long it all takes: on the NC program's machine where it says how it moves, else at the feeds asked.";
     ANALYZE: "Analyze",
-        "What the tool does over the operations read: figures, graphs on one time line, the time cutting by chip thickness, and what the checks found.";
+        "What the tool does over the operations read: figures, graphs under the timeline on its time, the time cutting by chip thickness, and what the checks found.";
     AN_OPERATIONS: "Operations",
         "Which operations are read, end to end in machine order. An operation selected in the tree is read alone; anything else, the whole setup.";
     AN_TIME: "Time",

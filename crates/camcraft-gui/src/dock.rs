@@ -5,13 +5,14 @@
 //!   (generated, out of date, generating and how far, not generated), a
 //!   Generate button where it is not generated or out of date and nothing is
 //!   generating, and which machine's run it shows.
-//! - Simulate on: the line, then the timeline and the transport.
-//! - On and opened: under the timeline, what the tool does at the playhead
-//!   and the analysis of what is read, side by side, or tabs where the dock
-//!   is too narrow for both. Opened by a control on the line or a double
-//!   click on the timeline; as tall as its top edge is dragged, at most two
-//!   thirds of the view, which is kept, as whether it is opened, per
-//!   computer.
+//! - Simulate on: the line, then the transport and the timeline.
+//! - On and opened (stage 3): the timeline along what the analysis reads,
+//!   the graphs directly under it on its time axis, and beside them what the
+//!   tool does at the playhead, what is read, the figures, the time by chip
+//!   and the flags; or tabs where the dock is too narrow for both. Opened by
+//!   a control on the line or a double click on the timeline; as tall as its
+//!   top edge is dragged, at most two thirds of the view, which is kept, as
+//!   whether it is opened, per computer.
 //!
 //! A model or a layout shown, the line says it has no program.
 //!
@@ -19,10 +20,11 @@
 
 use eframe::egui;
 
-use crate::document::{Document, Showing, Status};
+use crate::analyze;
+use crate::document::{Document, SetupState, Showing, Status};
 use crate::help::Help;
 use crate::help::topics::app;
-use crate::playback::transport::{self, RunOn};
+use crate::playback::transport::{self, Along, RunOn};
 use crate::playback::{self, GoneTo, playing_back};
 use crate::ui::measure::Measure;
 use crate::ui::theme;
@@ -35,11 +37,15 @@ const OPENED_LEAST: f32 = 220.0;
 /// The most of the view's height an opened dock takes.
 const OPENED_MOST: f32 = 2.0 / 3.0;
 
-/// How wide the column of what is at the playhead is, side by side.
-const AT_PLAYHEAD: f32 = 300.0;
+/// How wide the column beside the graphs is: what is at the playhead, what
+/// is read, the figures, the time by chip and the flags.
+const SIDE: f32 = 300.0;
 
-/// The least width the analysis is given beside it; narrower, tabs.
-const ANALYSIS_LEAST: f32 = 380.0;
+/// The least width the graphs are given beside it; narrower, tabs.
+const GRAPHS_LEAST: f32 = 360.0;
+
+/// The gap between the graphs and the column beside them, a rule down it.
+const GAP: f32 = 17.0;
 
 /// What opens the dock says, and what closes it.
 pub const OPEN: &str =
@@ -112,14 +118,16 @@ pub fn show(
             return;
         };
         ui.add_space(theme::SPACE_2);
-        if transport::transport(ui, state, m) {
-            set_opened(ui.ctx(), !open);
-        }
-        if open {
-            ui.add_space(theme::SPACE_2);
-            if let Some(gone) = sections(ui, doc, name, m) {
-                asked.push(Asked::GoneTo(name.to_string(), gone));
+        transport::controls(ui, state, m);
+        ui.add_space(theme::SPACE_2);
+        if !open {
+            if transport::timeline(ui, state, None) {
+                set_opened(ui.ctx(), true);
             }
+            return;
+        }
+        if let Some(gone) = opened_dock(ui, doc, name, m) {
+            asked.push(Asked::GoneTo(name.to_string(), gone));
         }
     };
     let _drawn = if open {
@@ -274,74 +282,103 @@ fn state_said(ui: &mut egui::Ui, doc: &Document, name: &str) -> Option<String> {
     clicked.then(|| name.to_string())
 }
 
-/// Opened, under the timeline: what the tool does at the playhead, and the
-/// analysis of what is read, side by side where there is room, else tabs.
-/// Where a "go there" in them went.
-fn sections(ui: &mut egui::Ui, doc: &mut Document, name: &str, m: Measure) -> Option<GoneTo> {
+/// Opened, under the transport: the timeline along what the analysis
+/// reads, inset by the graphs' gutter, and the graphs directly under it on
+/// its time axis, so the playhead is one line through them all; beside
+/// them, what is at the playhead, what is read, the figures, the time by
+/// chip and the flags. Too narrow for both, tabs over the timeline. Where a
+/// "go there" in them went.
+fn opened_dock(ui: &mut egui::Ui, doc: &mut Document, name: &str, m: Measure) -> Option<GoneTo> {
     let on = doc.simulating();
     let tree = playback::selected_operation(&doc.selection, name);
     let state = doc.setups.get_mut(name)?;
     let kept = &mut doc.kept;
     let width = ui.available_width();
-    if width >= AT_PLAYHEAD + ANALYSIS_LEAST {
-        let height = ui.available_height();
-        ui.horizontal_top(|ui| {
-            ui.allocate_ui_with_layout(
-                egui::vec2(AT_PLAYHEAD, height),
-                egui::Layout::top_down(egui::Align::Min),
-                |ui| {
-                    ui.set_min_size(egui::vec2(AT_PLAYHEAD, height));
-                    at_playhead(ui, state, m, on);
-                },
-            );
-            ui.separator();
-            ui.vertical(|ui| analysis(ui, state, (kept, name), tree, m))
-                .inner
-        })
-        .inner
-    } else {
-        let mut tab = ui
-            .data_mut(|d| d.get_persisted::<usize>(tab_id()))
-            .unwrap_or(0);
-        let tabs = [
-            widgets::Tab::new("At the playhead"),
-            widgets::Tab::new("Analysis"),
-        ];
-        if widgets::tabs(ui, &mut tab, &tabs) {
-            ui.data_mut(|d| d.insert_persisted(tab_id(), tab));
+    let wide = width >= GRAPHS_LEAST + GAP + SIDE;
+    let main = if wide { width - GAP - SIDE } else { width };
+    analyze::prepare(state, kept.as_ref(), tree, main - analyze::GUTTER, m);
+    let along = analyze::along(state).map(|(axis, length)| Along {
+        axis: axis.clone(),
+        length,
+        inset: analyze::GUTTER,
+    });
+    let ctx = ui.ctx().clone();
+    let timeline = |ui: &mut egui::Ui, state: &mut SetupState| {
+        if transport::timeline(ui, state, along.as_ref()) {
+            set_opened(&ctx, false);
         }
-        ui.add_space(theme::SPACE_2);
-        if tab == 0 {
+    };
+    if wide {
+        let height = ui.available_height();
+        let spacing = ui.spacing().item_spacing;
+        return ui
+            .horizontal_top(|ui| {
+                // The columns side by side exactly, a gap with a rule down
+                // it between; inside each, the spacing as everywhere.
+                ui.spacing_mut().item_spacing.x = 0.0;
+                ui.allocate_ui_with_layout(
+                    egui::vec2(main, height),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| {
+                        ui.spacing_mut().item_spacing = spacing;
+                        ui.set_min_size(egui::vec2(main, height));
+                        timeline(ui, state);
+                        graphs(ui, state, m);
+                    },
+                );
+                let (gap, _) =
+                    ui.allocate_exact_size(egui::vec2(GAP, height), egui::Sense::hover());
+                ui.painter().vline(
+                    gap.center().x,
+                    gap.y_range(),
+                    egui::Stroke::new(1.0, theme::egui_color(theme::border())),
+                );
+                ui.allocate_ui_with_layout(
+                    egui::vec2(SIDE, height),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| {
+                        ui.spacing_mut().item_spacing = spacing;
+                        ui.set_min_size(egui::vec2(SIDE, height));
+                        side(ui, state, (kept, name), m, on, true)
+                    },
+                )
+                .inner
+            })
+            .inner;
+    }
+    let mut tab = ui
+        .data_mut(|d| d.get_persisted::<usize>(tab_id()))
+        .unwrap_or(0);
+    let tabs = [
+        widgets::Tab::new("Over time"),
+        widgets::Tab::new("At the playhead"),
+        widgets::Tab::new("Figures"),
+    ];
+    if widgets::tabs(ui, &mut tab, &tabs) {
+        ui.data_mut(|d| d.insert_persisted(tab_id(), tab));
+    }
+    ui.add_space(theme::SPACE_2);
+    timeline(ui, state);
+    match tab {
+        1 => {
             at_playhead(ui, state, m, on);
             None
-        } else {
-            analysis(ui, state, (kept, name), tree, m)
+        }
+        2 => side(ui, state, (kept, name), m, on, false),
+        _ => {
+            graphs(ui, state, m);
+            None
         }
     }
 }
 
-/// What the tool does at the playhead, under its heading, scrolled.
-fn at_playhead(ui: &mut egui::Ui, state: &crate::document::SetupState, m: Measure, on: bool) {
-    ui.label(widgets::section_label("At the playhead"));
-    egui::ScrollArea::vertical()
-        .id_salt("dock-at-playhead")
-        .auto_shrink([false, false])
-        .show(ui, |ui| playback::info(ui, state, m, on));
-}
-
-/// The analysis of what is read, scrolled.
-fn analysis(
-    ui: &mut egui::Ui,
-    state: &mut crate::document::SetupState,
-    (kept, name): (&mut Option<crate::analyze::Kept>, &str),
-    tree: Option<usize>,
-    m: Measure,
-) -> Option<GoneTo> {
+/// The graphs over time, scrolled, under the timeline.
+fn graphs(ui: &mut egui::Ui, state: &mut SetupState, m: Measure) {
     #[allow(unused_mut)]
     let mut area = egui::ScrollArea::vertical()
         .id_salt("analyze")
         .auto_shrink([false, false]);
-    // A picture asks for the analysis scrolled down.
+    // A picture asks for the graphs scrolled down.
     #[cfg(all(test, feature = "ui-snapshots"))]
     if let Some(y) = ui
         .ctx()
@@ -350,8 +387,8 @@ fn analysis(
         area = area.vertical_scroll_offset(y);
     }
     area.show(ui, |ui| {
-        // What of it is in sight, and where its top is, for a picture to
-        // scroll a graph into view before it points at it.
+        // What of them is in sight, and where their top is, for a picture
+        // to scroll a graph into view before it points at it.
         #[cfg(all(test, feature = "ui-snapshots"))]
         ui.data_mut(|d| {
             d.insert_temp(
@@ -359,7 +396,63 @@ fn analysis(
                 (ui.clip_rect(), ui.max_rect().top()),
             );
         });
-        crate::analyze::show(ui, state, (kept, name), tree, m)
+        analyze::over_time(ui, state, m);
+    });
+}
+
+/// What is at the playhead, where `playhead`, then what is read and keeping
+/// a reading to compare, the figures, the time by chip and the flags,
+/// scrolled. Where a flag's *show me* went.
+fn side(
+    ui: &mut egui::Ui,
+    state: &mut SetupState,
+    (kept, name): (&mut Option<crate::analyze::Kept>, &str),
+    m: Measure,
+    on: bool,
+    playhead: bool,
+) -> Option<GoneTo> {
+    #[allow(unused_mut)]
+    let mut area = egui::ScrollArea::vertical()
+        .id_salt("dock-side")
+        .auto_shrink([false, false]);
+    // A picture asks for it scrolled down.
+    #[cfg(all(test, feature = "ui-snapshots"))]
+    if let Some(y) = ui
+        .ctx()
+        .data_mut(|d| d.remove_temp::<f32>(egui::Id::new("analyze-side-scroll")))
+    {
+        area = area.vertical_scroll_offset(y);
+    }
+    area.show(ui, |ui| {
+        // What of it is in sight, and where its top is, for a picture to
+        // scroll a button into view before it clicks it.
+        #[cfg(all(test, feature = "ui-snapshots"))]
+        ui.data_mut(|d| {
+            d.insert_temp(
+                egui::Id::new("analyze-side-view"),
+                (ui.clip_rect(), ui.max_rect().top()),
+            );
+        });
+        ui.add_space(theme::SPACE_1);
+        if playhead {
+            ui.label(widgets::section_label("At the playhead"));
+            playback::info(ui, state, m, on);
+            ui.add_space(theme::SPACE_3);
+        }
+        analyze::reading(ui, state, (kept, name));
+        analyze::figures(ui, state, kept.as_ref());
+        analyze::chips_and_flags(ui, state, m)
     })
     .inner
+}
+
+/// What the tool does at the playhead, under its heading, scrolled.
+fn at_playhead(ui: &mut egui::Ui, state: &SetupState, m: Measure, on: bool) {
+    egui::ScrollArea::vertical()
+        .id_salt("dock-at-playhead")
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.label(widgets::section_label("At the playhead"));
+            playback::info(ui, state, m, on);
+        });
 }

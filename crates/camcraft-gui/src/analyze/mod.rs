@@ -1,12 +1,13 @@
-//! The Analyze tab: what the tool does over one operation, several or the
-//! whole setup, read top to bottom in the panel on the right while the view
-//! plays back as it does under Playback ([decision 0057]).
+//! The analysis: what the tool does over one operation, several or the
+//! whole setup, in the dock under the view opened while the setup is
+//! simulated ([decision 0057], and [decision 0093] for where it is now).
 //!
-//! What the tab shows is worked out once for each run, selection and width
+//! What it shows is worked out once for each run, selection and width
 //! ([`Analysis`]), not each frame: the figures, the time axis, and each
 //! measure a pixel column at a time ([`series`]).
 //!
 //! [decision 0057]: ../../../../docs/decisions/0057-the-analyze-tab.md
+//! [decision 0093]: ../../../../docs/decisions/0093-what-is-shown.md
 
 pub mod compare;
 mod panel;
@@ -19,9 +20,9 @@ use crate::document::SetupState;
 use crate::playback::finding_segment;
 use crate::view::scene::Scene;
 pub use compare::Kept;
-pub use panel::show;
 #[cfg(test)]
 pub(crate) use panel::show_flag;
+pub use panel::{GUTTER, along, chips_and_flags, figures, over_time, prepare, reading};
 use series::{Axis, Columns};
 use summary::Summary;
 

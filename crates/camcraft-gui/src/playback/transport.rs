@@ -12,6 +12,7 @@ use camcraft_session::Ran;
 use camcraft_session::checks::Level;
 use eframe::egui;
 
+use crate::analyze::series::Axis;
 use crate::document::{Document, Look, SetupState, Transport};
 use crate::help::Help;
 use crate::help::topics::app;
@@ -353,12 +354,11 @@ pub fn run_on(ui: &mut egui::Ui, run_on: &RunOn) -> Option<String> {
     changed.then_some(chosen)
 }
 
-/// The transport of setup `state`, simulated: the timeline, then the
-/// buttons, where the program stands, and how it plays, and the move under
-/// way. Whether the timeline was double-clicked, which opens the dock.
-pub fn transport(ui: &mut egui::Ui, state: &mut SetupState, m: Measure) -> bool {
-    let opened = timeline(ui, state);
-    ui.add_space(theme::SPACE_2);
+/// The transport of setup `state`, simulated: the buttons, where the
+/// program stands, and how it plays; then the move under way. The timeline
+/// is drawn under them ([`timeline`]), so the graphs of the dock opened lie
+/// directly under it.
+pub fn controls(ui: &mut egui::Ui, state: &mut SetupState, m: Measure) {
     let mut commands = Vec::new();
     // Too narrow for the buttons and how it plays on one row, they wrap,
     // how it plays after the clock rather than at the right.
@@ -438,7 +438,6 @@ pub fn transport(ui: &mut egui::Ui, state: &mut SetupState, m: Measure) -> bool 
     for c in commands {
         apply(state, c);
     }
-    opened
 }
 
 /// The least width the transport's buttons and how it plays share one row
@@ -545,41 +544,86 @@ fn move_readout(ui: &mut egui::Ui, state: &SetupState, m: Measure) {
     );
 }
 
-/// The program as a strip, one span per operation as long as it takes to run,
-/// with what the checks found marked on it and the playhead. Click or drag to go
-/// anywhere. Whether it was double-clicked.
-fn timeline(ui: &mut egui::Ui, state: &mut SetupState) -> bool {
+/// What the timeline is drawn along: the operations it shows, end to end
+/// in machine order, how long its width is in seconds, and how far in from
+/// the left of the row it starts. Closed, the dock's is the whole program
+/// across the row; opened, the analysis's, inset by the graphs' gutter, so
+/// the timeline and the graphs under it share one time axis.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Along {
+    pub axis: Axis,
+    pub length: f64,
+    pub inset: f32,
+}
+
+impl Along {
+    /// The whole program of `scene`, across the row.
+    pub fn program(scene: &Scene) -> Self {
+        let ops: Vec<usize> = (0..scene.ops.len()).collect();
+        let axis = Axis::of(scene, &ops);
+        Self {
+            length: axis.length,
+            axis,
+            inset: 0.0,
+        }
+    }
+}
+
+/// The program as a strip along `along` (or the whole program), one span
+/// per operation as long as it takes to run, with what the checks found
+/// marked on it and the playhead. Click or drag to go anywhere on it.
+/// Whether it was double-clicked.
+pub fn timeline(ui: &mut egui::Ui, state: &mut SetupState, along: Option<&Along>) -> bool {
     let Some(ran) = state.ran.as_ref() else {
         return false;
     };
     let scene = &ran.scene;
+    let whole;
+    let along = match along {
+        Some(a) => a,
+        None => {
+            whole = Along::program(scene);
+            &whole
+        }
+    };
     let height = 22.0;
-    let (rect, response) = ui.allocate_exact_size(
+    let (row, response) = ui.allocate_exact_size(
         egui::vec2(ui.available_width(), height),
         egui::Sense::click_and_drag(),
     );
-    let total = scene.total_time();
-    if total <= 0.0 {
+    // Where it was drawn, for the pictures to point at.
+    #[cfg(all(test, feature = "ui-snapshots"))]
+    ui.data_mut(|d| d.insert_temp(egui::Id::new("timeline"), row));
+    let rect = egui::Rect::from_min_max(egui::pos2(row.left() + along.inset, row.top()), row.max);
+    let length = along.length;
+    if length <= 0.0 || rect.width() <= 0.0 {
         return false;
     }
-    let x_of = |t: f64| rect.left() + rect.width() * narrow((t / total).clamp(0.0, 1.0));
-    let time_at = |x: f32| f64::from((x - rect.left()) / rect.width().max(1.0)) * total;
+    let axis = &along.axis;
+    let x_on = |a: f64| rect.left() + rect.width() * narrow((a / length).clamp(0.0, 1.0));
+    let x_of = |t: f64| axis.on_axis(t).map(x_on);
+    let on_axis_at =
+        |x: f32| f64::from(((x - rect.left()) / rect.width().max(1.0)).clamp(0.0, 1.0)) * length;
     let painter = ui.painter_at(rect);
     let radius = egui::CornerRadius::same(theme::RADIUS_SM);
     painter.rect_filled(rect, radius, theme::egui_color(theme::surface_2()));
 
-    for (i, op) in scene.ops.iter().enumerate() {
-        let a = x_of(scene.time_of(Playhead::at(op.first)));
-        let b = x_of(scene.time_of(Playhead::at(op.first + op.count)));
+    for s in &axis.sections {
+        let Some(op) = scene.ops.get(s.op) else {
+            continue;
+        };
+        let a = x_on(s.at);
+        let b = x_on(s.at + (s.end - s.start));
         let span = egui::Rect::from_x_y_ranges(a..=b, rect.y_range()).shrink2(egui::vec2(0.5, 0.0));
-        let fill = if i % 2 == 0 {
+        let fill = if s.op % 2 == 0 {
             theme::surface_3()
         } else {
             theme::border()
         };
         painter.rect_filled(span, radius, theme::egui_color(fill));
         if span.width() > 40.0 {
-            let text = egui::RichText::new(format!("{}. {}", i + 1, op.name)).size(theme::TEXT_XS);
+            let text =
+                egui::RichText::new(format!("{}. {}", s.op + 1, op.name)).size(theme::TEXT_XS);
             let galley = egui::WidgetText::from(text).into_galley(
                 ui,
                 Some(egui::TextWrapMode::Truncate),
@@ -591,13 +635,23 @@ fn timeline(ui: &mut egui::Ui, state: &mut SetupState) -> bool {
         }
     }
 
-    // Done so far, tinted.
-    let now = x_of(scene.time_of(state.view.at));
-    let done = egui::Rect::from_x_y_ranges(rect.left()..=now, rect.y_range());
+    // Done so far, tinted: up to the playhead where it is on the axis, or
+    // the operations shown that end before it.
+    let t = scene.time_of(state.view.at);
+    let done = axis.on_axis(t).unwrap_or_else(|| {
+        axis.sections
+            .iter()
+            .filter(|s| s.end <= t)
+            .map(|s| s.at + (s.end - s.start))
+            .fold(0.0, f64::max)
+    });
+    let done = egui::Rect::from_x_y_ranges(rect.left()..=x_on(done), rect.y_range());
     painter.rect_filled(done, radius, theme::accent_subtle().color());
 
     for (at, mark) in &ran.marks {
-        let x = x_of(scene.time_of(Playhead::at(*at)));
+        let Some(x) = x_of(scene.time_of(Playhead::at(*at))) else {
+            continue;
+        };
         let color = match mark {
             Mark::Fail => theme::err(),
             Mark::Warn => theme::warn(),
@@ -611,36 +665,39 @@ fn timeline(ui: &mut egui::Ui, state: &mut SetupState) -> bool {
         );
     }
 
-    let accent = theme::egui_color(theme::accent());
-    painter.line_segment(
-        [egui::pos2(now, rect.top()), egui::pos2(now, rect.bottom())],
-        egui::Stroke::new(2.0, accent),
-    );
-    painter.add(egui::Shape::convex_polygon(
-        vec![
-            egui::pos2(now - 5.0, rect.top()),
-            egui::pos2(now + 5.0, rect.top()),
-            egui::pos2(now, rect.top() + 6.0),
-        ],
-        accent,
-        egui::Stroke::NONE,
-    ));
+    // The playhead, where it is in an operation shown.
+    if let Some(now) = x_of(t) {
+        let accent = theme::egui_color(theme::accent());
+        painter.line_segment(
+            [egui::pos2(now, rect.top()), egui::pos2(now, rect.bottom())],
+            egui::Stroke::new(2.0, accent),
+        );
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                egui::pos2(now - 5.0, rect.top()),
+                egui::pos2(now + 5.0, rect.top()),
+                egui::pos2(now, rect.top() + 6.0),
+            ],
+            accent,
+            egui::Stroke::NONE,
+        ));
+    }
 
-    if let Some(pos) = response.hover_pos() {
-        let hovered = scene.locate(time_at(pos.x));
-        let op = scene
-            .segments
-            .get(hovered.shown)
-            .and_then(|s| scene.ops.get(s.op as usize))
+    if let Some(pos) = response.hover_pos().filter(|p| rect.contains(*p)) {
+        let a = on_axis_at(pos.x);
+        let time = axis.in_program(a);
+        let op = axis
+            .section_at(a)
+            .and_then(|s| scene.ops.get(s.op))
             .map_or("", |o| o.name.as_str());
         response
             .clone()
-            .on_hover_text_at_pointer(format!("{}  {op}", clock(time_at(pos.x))));
+            .on_hover_text_at_pointer(format!("{}  {op}", clock(time)));
     }
     if (response.is_pointer_button_down_on() || response.clicked())
         && let Some(pos) = response.interact_pointer_pos()
     {
-        let to = scene.locate(time_at(pos.x));
+        let to = scene.locate(axis.in_program(on_axis_at(pos.x)));
         stand(state, to);
     }
     response.double_clicked()
