@@ -281,6 +281,102 @@ on Linux.
    picture of its paths; the app's and the command line's documents,
    CHANGELOG and PROGRESS.
 
+## As built, stage 2
+
+The file is format 4, as sketched above, with these keys settled:
+
+- `[[model]]` is a shape only: `name`, `path` or `box`, `body`, `units`,
+  and formulas for its box and body. It has no `transform`.
+- `[[layout]]` has a `name` unique in the job. Its `[[layout.part]]` has
+  `model`, `transform` and its formulas, and for a part a sheet arranges
+  `sheet`, `copies` and `turns`. A model is a part of a layout at most once.
+  Its `[[layout.stock]]` is a stock as before, its name unique in its
+  layout, its `models` naming parts of the layout, none meaning all of them.
+  A sheet has no list of parts.
+- `[[setup.place]]` has `layout`, `orientation` (the setup's way up until
+  now) and `position`. The setup's `models` narrows what it machines, none
+  meaning every part; the parts it does not machine stand as material, and
+  CC225 says so, as it said of a sheet's. The setup no longer has its own
+  `orientation` or stocks, and names no model outside its layout
+  (`NotAPart`).
+- Until stage 3 a setup has exactly one place, at position zero
+  (`Places`, `PlaceMoved`); a setup with none, or naming a layout the job
+  does not have, is refused (`NoLayout`, `UnknownLayout`).
+- `starts_from` names a setup holding the same layout (`StartOtherLayout`).
+- A model fixture has its own `transform`, on the bed in the setup's turned
+  frame. Left out, the fixture stands as its file has it, whatever way up
+  the setup is.
+
+New refusals of a layout: two stocks of one name in it (`DuplicateStock`),
+a model a part twice (`RepeatedPart`), a part on a sheet the layout does
+not have (`UnknownSheet`), and copies or turns on a part no sheet lays
+(`OffSheet`).
+
+The record of a posted program is taken of the new shape under a new name
+(`camcraft NC program setup, 2`), and so are the session's stage keys
+(`camcraft stage 2`): each place's way up and position, the setup's
+narrowing, and each layout's parts with their transforms, sheets, copies,
+turns and whether they stand only as material, and its stocks.
+
+**Rules that no longer have a reason and are gone:**
+
+- *A model on two sheets*: a model may be a part of two layouts, so on two
+  sheets; within one layout it is a part once (`RepeatedPart`), so on one
+  sheet.
+- *A sheet a setup does not use*: a setup holds its layout's sheets with
+  their parts.
+- *A fixture that is a part, on a sheet, or inside a stock*: a fixture
+  stands at its own transform, apart from any part of the same model, so a
+  model may be both a part and a fixture (a cut part holding the next). A
+  fixture where a part stands is caught by the fixture clearances as any
+  other is. A block is around its layout's parts, never a fixture.
+- *A block shared along `starts_from` around other models*
+  (`StartOtherBlocks`): a stock is its layout's, one block in every setup
+  holding the layout.
+- *A setup naming a stock the job does not have*: a setup names no stocks.
+
+**A part on a sheet with a position** is still refused (`PlacedBySheet`),
+not dropped: the sheet decides where it lies, and a number in a job that
+does nothing is better refused than silently ignored.
+
+**The step from format 3** groups setups by the blocks they cut: a setup
+joins the one its `starts_from` names where both name the same stocks;
+others that start from fresh blocks group where they name the same stocks
+around the same models (a sheet's parts counted as its own). A stock no
+setup uses becomes a layout of its own. **A layout is named** after its
+only stock where that name is free, else after its first setup, with a
+number added where the name is taken (`spare`, `spare 2`). A setup whose
+models are fewer than its layout's parts says which. A setup that listed no
+models could not run before; it now machines every part of its layout.
+Refused with a message saying what to change: a setup naming a stock the
+job does not have, and a model twice in one group's sheets.
+
+**In the app**, as the plan says, with these choices where it changed what
+was there:
+
+- *Picking a stock by clicking it in the view is gone.* It chose which of
+  the job's stocks a setup used; a setup's stocks are now its layout's, so
+  there is nothing to choose. A stock is chosen in the tree.
+- *A model fixture may be any of the job's models.* The list left out the
+  setup's own models while a fixture could not be a part; it stands at its
+  own transform now, so a part cut in one setup may hold the next. A new
+  model fixture takes the transform of that model's part in the setup's
+  layout, where it has one, so it is drawn where the part stands.
+- *A sheet part's copies and turns are edited on both panels*, the sheet's
+  (a row for each of its parts, as before) and the part's, as the same
+  setting.
+- A setup's panel never lets the last part it machines be taken out: an
+  empty list means every part.
+- The faces of a part the setup does not machine are drawn faint and are
+  not picked from, as a model outside the setup was before; a pick already
+  on one stays valid.
+
+**Adding a model to a job** that already has layouts makes it a part of the
+layout of the setup in hand, where its file puts it, and adds it to that
+setup's narrowing if the setup narrows. A job with no layout gets one
+holding it (*Layout 1*), a block around it (*Stock 1*), and the setup in
+hand holds that layout if it holds none, else a new setup does.
+
 ## Not done
 
 - **An NC program that repeats a setup at several work offsets**, for

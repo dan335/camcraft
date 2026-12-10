@@ -5,18 +5,13 @@
 A job (`.camcraft`, TOML) has three groups, and its NC programs.
 `examples/rail-jig.camcraft` is the reference job.
 
-- **Models**: design files, referenced by path relative to the job file (with `/`
-  between folders on every system), never copied in. A STEP file states its own
-  units; an STL needs `units = "mm"` or `"inch"`. Each may have a `transform`, a
-  position, rotation and scale: `position` where the file's origin goes,
-  `rotation` in degrees about the job's X, then Y, then Z, about that origin, and
-  `scale` along the file's X, Y and Z, more than zero (never mirrored), for
-  example `transform = { position = [60.0, 5.0, 0.0], rotation = [0.0, 0.0, 30.0],
-  scale = [1.5, 1.5, 1.5] }`. Everything past loading sees the model where it is
-  placed; a pick's point stays where the file has it, so picks move with their
-  model. A model may be a box the job describes in place of a file: `box =
+- **Models**: shapes, each a design file or a box, and nothing more: where
+  one stands is its layouts' to say. A file is referenced by path relative
+  to the job file (with `/` between folders on every system), never copied
+  in. A STEP file states its own units; an STL needs `units = "mm"` or
+  `"inch"`. A model may be a box the job describes in place of a file: `box =
   [300.0, 150.0, 25.0]`, its size along X, Y and Z in millimetres, each above
-  zero, its corner of least X, Y and Z at the origin before the `transform`.
+  zero, its corner of least X, Y and Z at the origin.
   It has no `path` and no `units`; a model has a file or is a box, never both
   and never neither. A box is loaded, picked from and cut as a model read
   from a file is: a board to flatten or cut to size needs no drawing.
@@ -37,21 +32,35 @@ A job (`.camcraft`, TOML) has three groups, and its NC programs.
   is shown in the app wherever its parts are listed; the job keys a part by
   its number, which the file's order keeps, not by that name, which a file
   need not give nor keep apart.
-- **Stocks**: blocks of material in the job's coordinates, either around models (by
-  name, or the setup's own when none are named) with margins, a fixed box, or a
-  sheet that arranges its parts on itself (below). A
-  fixed box has a size and, on each axis, a place against the same models:
-  centred, offset from the low or high side, or at
-  a coordinate. So it follows the models when they move. A top and a bottom
-  setup share one block
-  and see it from each side.
-- **Setups**, in the order they are machined: which models and stocks each
-  includes (by name), orientation (the 24 square ways a part
-  sits) and work zero (the model's, a point on the stock or model box, or a point
-  picked on a model, plus an offset), and its operations. Everything past making it ready
-  (`core::setup::prepare`) is in the setup's own frame, so strategies, linker,
-  simulator and post never see a rotation. With the default orientation and work
-  zero, a run is bit-identical to before setups existed. A setup can be cut on
+- **Layouts** ([decision 0091](decisions/0091-layouts.md)): material and the
+  parts laid out in it, each named, the name its own in the job.
+  - Its **parts** (`[[layout.part]]`) are models placed in it, each by
+    `model` and its `transform`, a position, rotation and scale: `position`
+    where the file's origin goes, `rotation` in degrees about the job's X,
+    then Y, then Z, about that origin, and `scale` along the file's X, Y and
+    Z, more than zero (never mirrored), for example `transform = { position =
+    [60.0, 5.0, 0.0], rotation = [0.0, 0.0, 30.0], scale = [1.5, 1.5, 1.5]
+    }`. Everything past loading sees the part where it is placed; a pick's
+    point stays where the file has it, so picks move with their part. A model
+    is a part of a layout at most once, and may be a part of several
+    layouts, placed differently in each.
+  - Its **stocks** (`[[layout.stock]]`) are blocks of material in the
+    layout's coordinates, each named, the name its own in the layout: around
+    parts (those its `models` names, or every part of the layout when none
+    are named) with margins, a fixed box, or a sheet that arranges parts on
+    itself (below). A fixed box has a size and, on each axis, a place against
+    the same parts: centred, offset from the low or high side, or at a
+    coordinate. So it follows the parts when they move. A top and a bottom
+    setup holding the same layout share its blocks and see them from each
+    side.
+- **Setups**, in the order they are machined: the layout each holds
+  (`[[setup.place]]`, below), what of it it machines, work zero (the
+  model's, a point on the stock or model box, or a point picked on a model,
+  plus an offset), and its operations. Everything past making it ready
+  (`core::setup::prepare`) is in the setup's own frame, so strategies,
+  linker, simulator and post never see a rotation. With the default
+  orientation and work zero, a run is bit-identical to before setups
+  existed. A setup can be cut on
   any machine: what is a particular machine's is an NC program's. A setup
   starts from fresh blocks of its stocks, or from what another setup left of
   them (`starts_from`, [below](#where-a-setups-material-starts)), and may
@@ -61,6 +70,55 @@ A job (`.camcraft`, TOML) has three groups, and its NC programs.
   machine the job is cut on, each naming its machine, whose post its programs
   are written with, the work offset each setup is cut at there, its folder
   and how its files are named, and the setups and operations it writes.
+
+```toml
+[[model]]
+name = "bracket"
+path = "bracket.step"
+
+[[layout]]
+name = "board"
+
+[[layout.part]]
+model = "bracket"
+transform = { position = [60.0, 5.0, 0.0], rotation = [0.0, 0.0, 30.0] }
+
+[[layout.stock]]
+name = "block"
+kind = "around-models"
+margin = [2.0, 2.0, 2.0]
+
+[[setup]]
+name = "top"
+
+[[setup.place]]
+layout = "board"
+orientation = { z = "+z", x = "+x" }
+```
+
+**What a setup holds** is said by its place (`[[setup.place]]`): `layout`,
+the layout it cuts, and `orientation`, which way up the layout is on the
+machine, one of the 24 square ways a part sits (the default, `+z` up and
+`+x` along X, when left out). A place has a `position` too, where on the
+bed the layout stands; this build cuts one place a setup, at position zero,
+and refuses a setup with none, with more than one, with one moved, or with
+one naming a layout the job does not have, saying what to change. A setup
+machines every part of its layout unless its `models` narrows it, `models =
+["bracket"]`, naming parts of the layout; the parts it does not machine
+stand in the material, neither machined nor checked, and CC225 says so.
+
+Format 4 ([decision 0091](decisions/0091-layouts.md)), read from 0.22.0:
+until then a model had its `transform`, a job its stocks, and a setup listed
+its models and stocks and its own `orientation`. A job of format 3 or before
+is read as format 4 by one step that keeps every program as it was: setups
+that cut the same blocks (joined by `starts_from`, or naming the same stocks
+around the same models) become one layout, named after its only stock, else
+after its first setup, numbered where the name is taken; each model is a
+part with its transform; a setup that cut fewer models than its layout has
+says which. A model no layout, stock or fixture uses loses its transform,
+and the note on reading says where it stood. A job the step cannot read
+faithfully is refused, saying what to change. Builds before 0.22.0 do not
+read format 4.
 
 A job may also have **variables** (`[variables]`, [Variables](#variables)),
 names given numbers or formulas that any of its settings' formulas read, and a
@@ -94,14 +152,18 @@ a part, the sheet or a setting changes, and is never written in the file.
 - `seat`, the face the parts stand on: `"bottom"` (the default) stands each by
   its lowest point on the sheet's bottom face, to be cut out of the sheet;
   `"top"` puts its highest point at the sheet's top.
-- `parts`, the models it lays, each once, in order: `{ model = "bracket" }`,
-  with `copies` (1, up to 1000) and `rotation`, the part's grain, used instead
-  of the sheet's (`"none"` or `"half-turn"` keeps it running the way the part
-  is drawn).
 
-A model on a sheet keeps its own rotation and scale, which say which way up it
+A sheet has no list of parts: it lays the parts of its layout that name it,
+in the layout's order. Such a part (`[[layout.part]]`) says `sheet`, the
+sheet's name, with `copies` (1, up to 1000) and `turns`, the part's grain,
+used instead of the sheet's `rotation` (`"none"` or `"half-turn"` keeps it
+running the way the part is drawn). Until format 4 the sheet listed its
+parts, and a part's turns were its `rotation`.
+
+A part on a sheet keeps its own rotation and scale, which say which way up it
 stands; its outline seen from above, holes and all, is what is laid. Its
-position must be zero: the sheet places it. Each copy is the model turned about
+position must be zero: the sheet places it, and a position given is refused
+rather than ignored. Each copy is the part turned about
 Z and moved, and seated by the seat. Parts are never nearer each other than the
 spacing, nor the edge than the border, and may stand up to a quarter of the
 spacing further apart; a smaller part can stand in a larger one's hole. A copy
@@ -116,7 +178,7 @@ on every run and on the command line with `--chips`. Left out, the chips are
 held to hardwood's chart and the run says it assumed so.
 
 ```toml
-[[stock]]
+[[layout.stock]]
 name = "block"
 kind = "around-models"
 material = { kind = "hardwood", species = "hard-maple", grain = "x" }
@@ -150,7 +212,7 @@ material = { kind = "hardwood", species = "hard-maple", grain = "x" }
   `"x"`, `"y"`, or an angle in degrees from X towards Y. Then the checks
   note walls cut against it (CC240).
 
-A metal takes no `species`, `density` or `grain`. A setup's stocks must all
+A metal takes no `species`, `density` or `grain`. A layout's stocks must all
 say the same material, of the same grade.
 
 ```toml
@@ -177,31 +239,40 @@ Material left (CC206) is counted in a metal from two simulation cells or
 0.1 mm, whichever is more, rather than wood's 1 mm.
 
 ```toml
-[[stock]]
+[[layout]]
+name = "sheet"
+
+[[layout.part]]
+model = "bracket"
+sheet = "sheet"
+copies = 6
+
+[[layout.part]]
+model = "side"
+sheet = "sheet"
+turns = "half-turn"
+
+[[layout.stock]]
 name = "sheet"
 kind = "arranged"
 size = [2440.0, 1220.0, 18.0]
 spacing = 12.0
 rotation = { step = 15.0 }
-parts = [
-  { model = "bracket", copies = 6 },
-  { model = "side", rotation = "half-turn" },
-]
 ```
 
-A setup that uses the sheet machines the parts it lists, every copy of each; the
-sheet's other parts stand on it as material, neither machined nor checked
-(CC225). A setup that lists a model on a sheet must use that sheet. A pick on
-such a model is on every copy, so one pick cuts them all, and an operation runs
-along its picks copy by copy, each copy's in the order picked; picks only on a
-model with no copy placed say so. The job refuses a model on two sheets, a part
-of a model it does not have or listed twice, copies outside 1 to 1000, a size
-not more than zero, a spacing or border below zero, a border that leaves no room,
-a step outside 1 to 180 degrees, a position on a model a sheet places, a setup
-that machines a sheet's model without using the sheet, a work zero picked on a
-model its sheet lays more than once (the pick is on every copy, so it is no one
-place: put it on the stock), and a Morph whose curves are picked on one (Morph
-cannot yet morph across copies).
+A setup holding the layout machines the parts it machines, every copy of
+each; the sheet's other parts stand on it as material, neither machined nor
+checked (CC225). A pick on such a part is on every copy, so one pick cuts
+them all, and an operation runs along its picks copy by copy, each copy's in
+the order picked; picks only on a part with no copy placed say so. The job
+refuses a sheet the layout does not have, copies or turns on a part no sheet
+lays, copies outside 1 to 1000, a size not more than zero, a spacing or
+border below zero, a border that leaves no room, a step outside 1 to 180
+degrees, a position on a part a sheet places, a work zero picked on a part
+its sheet lays more than once (the pick is on every copy, so it is no one
+place: put it on the stock), and a Morph whose curves are picked on one
+(Morph cannot yet morph across copies). A model may be laid on sheets of two
+layouts, each laying it its own way.
 
 An operation has a strategy (parallel, scallop, 3D spiral, contour, ramp, pencil, project, morph, flat, spiral,
 radial or morphed spiral finishing, adaptive clearing, pocket clearing, a 2D profile, a 2D
@@ -1477,9 +1548,10 @@ top one cut, so it is planned and checked against the material really there
 ```toml
 [[setup]]
 name = "bottom"
-models = ["part"]
-stocks = ["block"]
 starts_from = "top"
+
+[[setup.place]]
+layout = "board"
 orientation = { z = "-z", x = "+x" }
 ```
 
@@ -1490,8 +1562,9 @@ orientation = { z = "-z", x = "+x" }
   before it. Otherwise setups run in the file's order.
 - Refused: a name that is not one of the job's setups, a setup that starts
   from itself or a chain that comes back round (the error names the setups
-  round it), and two setups, one starting from the other, that do not use the
-  same stocks: a setup can start only from what was cut out of its own blocks.
+  round it), and two setups, one starting from the other, that do not hold
+  the same layout: a setup can start only from what was cut out of its own
+  layout's blocks.
 - In the app, the setup's panel sets it under **Starts from**, offering only
   the setups the job takes. Renaming a setup in the app renames it wherever a
   setup starts from it; removing it starts those setups from fresh blocks,
@@ -1519,11 +1592,8 @@ How the material is carried:
   its columns past a block's edge; a column there takes what was left at the
   nearest point of the block, so where the earlier setup cut the block's edge
   away, no wall stands past it.
-- The stocks must be the same blocks in the model's place in both setups.
-  A block around models is around the models of each setup, so two setups
-  that machine other models get other blocks from it, and the run is
-  refused, naming the stock: name the models the stock is around, so it is
-  one block for both. A block's margins are in the model's heights, so a
+- The blocks are their layout's, so they are the same in both setups,
+  whatever each machines. A block's margins are in the parts' heights, so a
   setup turned over has the same block.
 - A run of a setup that sets `starts_from` without the material it starts
   from is refused, saying which setup's it was not given; it never runs from
@@ -1670,11 +1740,16 @@ model = "vise"
   - `"cylinder"`: `diameter`, above zero. It is held as a many-sided post
     drawn round its circle, never inside it, and no more than the job's
     tolerance outside it;
-  - `"model"`: `model`, one of the job's models, where its own `transform`
-    puts it, turned into the setup's frame as the setup's parts are. It
-    keeps its own shape, so a part between a vise's jaws can be reached
-    between them. It may not be one of the setup's models, nor a model one
-    of the setup's stocks is built around, nor one a sheet lays.
+  - `"model"`: `model`, one of the job's models, and its own `transform`,
+    where it stands on the bed: in the setup's frame as the part sits on the
+    machine, from the origin of the layout as the setup turns it, before
+    work zero is taken. Left out, the fixture stands as its file has it,
+    whatever way up the setup is. It keeps its own shape, so a part between
+    a vise's jaws can be reached between them. It stands apart from any part
+    of the same model, so a model may be both a part and a fixture: a part
+    cut in one setup can hold the next. Until format 4 such a fixture stood
+    where its model's transform put it, turned with the setup; a job read
+    from then is given the transform that keeps it there.
 - `x` and `y`, for a box or a cylinder: where the middle of its footprint is
   along the setup's X and Y, as the part sits on the machine. `{ from =
   "center" }` is halfway along the box round the setup's stock blocks;
@@ -1711,10 +1786,11 @@ clicking on the stock, and drawn in the view with their clearances
 
 A setting can be worked out from an expression, a formula, kept under
 `expressions` with the setting's place in the file as its key. An operation
-keeps them, and so do a stock (a sheet too), a model and a setup:
+keeps them, and so do a stock (a sheet too), a model, a layout's part and a
+setup:
 
 ```toml
-[[stock]]
+[[layout.stock]]
 name = "blank"
 kind = "fixed-box"
 size = [114.3, 88.9, 38.1]
@@ -1730,8 +1806,9 @@ expressions = { "size.2" = "stock_height", "z.offset" = "stock_height - target_h
 ```
 
 A stock's are of its shape (its size, margins, placing, a sheet's corner,
-spacing, border and its parts' copies), not of its material; a model's are its
-box, its `body` and its `transform`; a setup's its work zero (`origin.offset.2`). A tool,
+spacing and border), not of its material; a model's are its box and its
+`body`; a part's its `transform`, and on a sheet its `copies` and
+`turns.step`; a setup's its work zero (`origin.offset.2`). A tool,
 a machine and a material keep none, nor does the job's tolerance.
 
 The setting still holds the number, so the file reads the same without them;
@@ -2788,7 +2865,7 @@ with.
 | CC222 | note    | a bore's or circular's passes past a hole's middle left out      |
 | CC223 | warn    | an engraving cuts into the part: its shape is sunk less deep     |
 | CC224 | warn    | a thread's helical lead goes below a hole's floor                |
-| CC225 | warn    | a sheet holds parts the setup neither machines nor checks        |
+| CC225 | warn    | its layout or a sheet holds parts the setup neither machines nor checks |
 | CC226 | warn    | the tool cuts into the stock to leave it was asked to keep       |
 | CC227 | warn    | a 3D spiral turns sharply, crossing an edge that is no rim flat  |
 | CC228 | warn    | a 3D spiral farther from itself a revolution before than the stepover |

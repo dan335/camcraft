@@ -29,8 +29,9 @@ same program.
   check is refused, and camcraft says why.
 - **Playback:** watch the material come off move by move, and read what each
   cut asks of the tool.
-- **Setups and fixtures:** several setups to a job, a part turned over among
-  them, and the clamps, screws and vises the toolpaths go round.
+- **Layouts, setups and fixtures:** a layout places models as parts in their
+  material, each its own way; several setups to a job, a layout turned over
+  among them, and the clamps, screws and vises the toolpaths go round.
 - **Sheets:** a sheet lays its parts out on itself, copies of a part too, and
   cuts them out.
 - **Tools and materials:** a built-in library of router bits and tools for

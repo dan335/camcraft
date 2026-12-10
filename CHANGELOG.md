@@ -6,6 +6,42 @@ the same notes at more length.
 
 ## Unreleased
 
+### Changed
+
+- **A job has layouts: material and the parts laid out in it.** A model is
+  now only a shape, a file or a box. A layout holds parts, each a model
+  placed where the layout puts it, and the stocks around them, so one
+  model can lie one way in one layout and another way in the next. A setup
+  holds one layout, the way up it is on the machine, and may machine only
+  some of its parts, the others standing in the material. Its stocks are
+  its layout's, so a top and a bottom setup of one layout always share
+  their blocks.
+- **Jobs are saved in format 4**, which 0.21.0 and the builds before it do
+  not read. A job of an earlier format is read as format 4, every program
+  posting as it did, and is written in format 4 when it is saved: setups
+  that cut the same blocks become one layout, and the note on reading says
+  what was moved where.
+- **Every NC program posted by an earlier build reads as needing to be
+  posted again**, once: what is recorded of a posted program is taken of
+  the job's new shape. Posting it again writes the same program.
+- **A model used as a fixture has a transform of its own**, where it stands
+  on the bed, apart from where any layout places the model. So one model
+  can be a part in one setup and hold the next. A job read from an earlier
+  format keeps each such fixture where it stood.
+- **In the app**, the tree has a Layouts group, each layout with its stocks
+  and its parts, in place of the Stocks group, and Models lists shapes
+  only. A part has a panel of its own for where it stands: its position,
+  rotation and scale, Face up… and Face down…, and its copies and turns on
+  a sheet. A setup chooses its layout, which way up it stands and which of
+  the layout's parts it machines, never none. A model added goes into the
+  layout of the setup in hand; in a job with no layout it gets a layout, a
+  block around it and a setup. Picking a setup's stock by clicking it in
+  the view is gone: a setup's stocks are its layout's. A model fixture may
+  be any of the job's models, and has its own position and rotation.
+- A few rules that held sheets and fixtures apart are gone, as layouts make
+  them needless: a model may be laid on sheets of two layouts, and may be a
+  part and a fixture both.
+
 ### Fixed
 
 - **A press drawn across a text field that did not have the keyboard selected

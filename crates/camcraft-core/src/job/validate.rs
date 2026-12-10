@@ -436,7 +436,7 @@ impl Job {
             }
         };
         let layout = self.layout_for(setup)?;
-        if place.position != [0.0; 3] {
+        if place.position.iter().any(|v| *v != 0.0) {
             return Err(JobError::PlaceMoved {
                 setup: name.clone(),
                 layout: place.layout.clone(),
