@@ -172,6 +172,9 @@ pub struct Stock {
     /// The top of each column: always the highest material in it, or the
     /// floor where it holds none.
     field: HeightMap,
+    /// The floor, as the field holds a height ([`held_floor`]): a column
+    /// with nothing in it, its top at the floor, holds exactly that, and so
+    /// holds nothing.
     floor: f64,
     /// What lies beneath the tops, shared by every copy and never changed by
     /// a cut; `None` is solid from each top down to the floor, as every stock
@@ -413,6 +416,15 @@ pub(crate) fn laid_span(lo: f64, hi: f64, o: f64, pitch: f64, n: u32) -> (u32, u
 /// they are added in, do not depend on how many threads there are.
 const VOLUME_CELLS: usize = 1 << 14;
 
+/// `floor` as a column's top holds it: the field keeps each height in single
+/// precision, so a top set to the floor reads back as this, and a floor
+/// kept any finer would see a sliver of material, up to a few ten-millionths
+/// of a millimetre, in every column with none: between separate blocks,
+/// and wherever a cut went down to the floor.
+fn held_floor(floor: f64) -> f64 {
+    f64::from(narrow(floor))
+}
+
 impl Stock {
     /// A rectangular block covering `[min, max]`, its top at `top`.
     pub fn block(
@@ -427,7 +439,7 @@ impl Stock {
         }
         Ok(Self {
             field: HeightMap::covering(min, max, pitch, top)?,
-            floor,
+            floor: held_floor(floor),
             under: None,
         })
     }
@@ -510,7 +522,7 @@ impl Stock {
         }
         Self {
             field,
-            floor,
+            floor: held_floor(floor),
             under: None,
         }
     }

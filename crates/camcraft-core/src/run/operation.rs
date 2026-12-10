@@ -462,6 +462,68 @@ impl<'a> Work<'a> {
             dvec2(hi.x + reach, hi.y + reach),
         )
     }
+
+    /// The sweep as a region: the box round each group of blocks that meet
+    /// once each is grown by the sweep's reach ([`block_groups`]), grown as
+    /// the sweep is, so a strategy that follows the part where the sweep
+    /// lets it runs nowhere over the air between blocks apart. One group,
+    /// one block or blocks that meet, is the sweep's box itself.
+    fn sweep_area(&self) -> Result<Region, RunError> {
+        let reach = self.tool.max_radius() + self.resolved.margin;
+        let groups = block_groups(self.blocks, reach);
+        if groups.len() <= 1 {
+            let (lo, hi) = self.sweep();
+            return Ok(Region::rectangle(lo, hi));
+        }
+        let boxes: Vec<Region> = groups
+            .iter()
+            .map(|g| {
+                let (lo, hi, _) = group_box(self.blocks, g);
+                Region::rectangle(lo - DVec2::splat(reach), hi + DVec2::splat(reach))
+            })
+            .collect();
+        Region::union_all(&boxes).map_err(in_op(self.name))
+    }
+}
+
+/// `blocks`, each its footprint's lower and upper corner and its top, in
+/// groups: two whose footprints, each grown by `grow`, meet or overlap seen
+/// from above are in one group, and so is a block that meets any of a
+/// group's. Each group's blocks in their order, and the groups in the order
+/// of their first blocks: one group where every block meets the next.
+pub(super) fn block_groups(blocks: &[(DVec2, DVec2, f64)], grow: f64) -> Vec<Vec<usize>> {
+    let meet = |a: &(DVec2, DVec2, f64), b: &(DVec2, DVec2, f64)| {
+        let g = 2.0 * grow;
+        a.0.x <= b.1.x + g && b.0.x <= a.1.x + g && a.0.y <= b.1.y + g && b.0.y <= a.1.y + g
+    };
+    // Block by block, with every group so far that it meets.
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    for (i, b) in blocks.iter().enumerate() {
+        let (meeting, apart): (Vec<Vec<usize>>, Vec<Vec<usize>>) =
+            groups.into_iter().partition(|g| {
+                g.iter()
+                    .any(|&k| blocks.get(k).is_some_and(|a| meet(a, b)))
+            });
+        let mut joined: Vec<usize> = meeting.into_iter().flatten().collect();
+        joined.push(i);
+        joined.sort_unstable();
+        groups = apart;
+        groups.push(joined);
+    }
+    groups.sort_unstable_by_key(|g| g.first().copied());
+    groups
+}
+
+/// The box round the blocks `group` names among `blocks`, seen from above,
+/// and the highest of their tops.
+pub(super) fn group_box(blocks: &[(DVec2, DVec2, f64)], group: &[usize]) -> (DVec2, DVec2, f64) {
+    group
+        .iter()
+        .filter_map(|&i| blocks.get(i))
+        .fold(
+            (DVec2::splat(f64::INFINITY), DVec2::splat(f64::NEG_INFINITY), f64::NEG_INFINITY),
+            |(lo, hi, top), b| (lo.min(b.0), hi.max(b.1), top.max(b.2)),
+        )
 }
 
 /// Which of the part's flat faces a strategy has a level at

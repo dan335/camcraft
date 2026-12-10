@@ -68,6 +68,35 @@ fn two_boxes_are_their_union() {
     ));
 }
 
+/// A floor no single-precision height is, as a run's, a millimetre under a
+/// block whose bottom is not a round number: a column between two blocks
+/// holds no material at all, not a sliver of the difference, and neither
+/// does one cut down to the floor; the material counted is the blocks'.
+#[test]
+fn nothing_stands_where_no_block_is() {
+    let floor = -21.137_254_901_960_7;
+    assert_ne!(f64::from(floor as f32), floor, "a floor single precision rounds");
+    let a = (dvec2(0.0, 0.0), dvec2(10.0, 10.0), 5.0);
+    let b = (dvec2(20.0, 0.0), dvec2(30.0, 10.0), 5.0);
+    let mut s = Stock::from_boxes(&[a, b], floor, 0.5).unwrap();
+    // Cells 0.5 mm apart from the first block's corner: (30, 10) is 15, 5.
+    assert_eq!(s.intervals(30, 10).count(), 0, "the gap holds nothing");
+    let alone = |(lo, hi, top)| Stock::block(lo, hi, top, floor, 0.5).unwrap().volume();
+    assert!((s.volume() - (alone(a) + alone(b))).abs() < 1e-6, "{}", s.volume());
+    // Cut right through the first block, to under the floor.
+    let moves = [
+        (dvec3(5.0, -5.0, floor - 2.0), MoveClass::Rapid),
+        (dvec3(5.0, 15.0, floor - 2.0), MoveClass::MayCut),
+    ]
+    .map(|(to, class)| SimMove {
+        to,
+        class,
+        arc: None,
+    });
+    s.apply(&moves, &Flat(2.0));
+    assert_eq!(s.intervals(10, 10).count(), 0, "cut through holds nothing");
+}
+
 #[test]
 fn rejects_an_inverted_block() {
     let e = Stock::block(dvec2(0.0, 0.0), dvec2(1.0, 1.0), 0.0, 5.0, 0.5);

@@ -6,7 +6,13 @@
 //! place's position, and a setup that starts from it starts each place
 //! from what was cut at it.
 
-#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss
+)]
 
 use std::path::{Path, PathBuf};
 
@@ -343,6 +349,84 @@ fn same_cuts(a: &[(DVec3, DVec3)], b: &[(DVec3, DVec3)]) -> Result<(), String> {
     Ok(())
 }
 
+/// Of operation `op` of `ran`, the length of its cutting moves in all, the
+/// length over no block, seen from above, and the furthest any point of them
+/// is from every block, in millimetres: each move a micrometre from its arc,
+/// taken a quarter millimetre at a time.
+fn over_air(ran: &Ran, op: usize) -> (f64, f64, f64) {
+    let blocks = &ran.result.stocks;
+    let off = |p: DVec3| {
+        blocks
+            .iter()
+            .map(|b| {
+                let d = (b.min.truncate() - p.truncate())
+                    .max(p.truncate() - b.max.truncate())
+                    .max(glam::DVec2::ZERO);
+                d.length()
+            })
+            .fold(f64::INFINITY, f64::min)
+    };
+    let moves = ran.result.operations[op].path.moves();
+    let (mut all, mut air, mut furthest) = (0.0, 0.0, 0.0_f64);
+    for (from, m) in starting_at(moves[0].to, moves) {
+        if m.role != MoveRole::Cut {
+            continue;
+        }
+        let mut at = from;
+        for p in m.chords(from, 0.001) {
+            let long = at.distance(p);
+            let n = (long / 0.25).ceil().max(1.0);
+            for k in 0..n as usize {
+                let (a, b) = (k as f64 / n, (k + 1) as f64 / n);
+                let mid = at.lerp(p, (a + b) / 2.0);
+                all += long / n;
+                if off(mid) > 0.0 {
+                    air += long / n;
+                }
+                furthest = furthest.max(off(at.lerp(p, b)));
+            }
+            at = p;
+        }
+    }
+    (all, air, furthest)
+}
+
+/// Facing four blocks apart faces each and runs over none of the air
+/// between them: no cutting move is further from every block than the tool
+/// reaches past a block's side, its radius and its pass extension, the
+/// radius again; and the share of its cutting length over no block is what
+/// one block's is, its passes run on past its sides.
+#[test]
+fn facing_cuts_each_block_and_not_the_air_between() {
+    let job = placed();
+    let one = run(&job, 0);
+    let step = apart(&one);
+    let at = [[0.0, 0.0, 0.0], [step, 0.0, 0.0], [0.0, step, 0.0], [step, step, 0.0]];
+    let mut four = job.clone();
+    four.setups[0].places = at.iter().map(|&p| place("flat", p, UP)).collect();
+    four.setups[1].places = at.iter().map(|&p| place("flat", p, UP.flipped())).collect();
+    let ran = run(&four, 0);
+    let (all1, air1, far1) = over_air(&one, 0);
+    let (all4, air4, far4) = over_air(&ran, 0);
+    eprintln!(
+        "facing over no block: one place {:.1} of {:.1} mm, {:.1} %, at most {far1:.3} mm off; \
+         four places {:.1} of {:.1} mm, {:.1} %, at most {far4:.3} mm off",
+        air1,
+        all1,
+        100.0 * air1 / all1,
+        air4,
+        all4,
+        100.0 * air4 / all4
+    );
+    assert!(ran.passed(), "{:?}", ran.checks);
+    // The tool's radius, 3, and its pass extension, as much again.
+    assert!(far4 <= 6.0 + 1e-6, "{far4}");
+    assert!(
+        (air4 / all4 - air1 / all1).abs() < 0.02,
+        "{air4} of {all4} against {air1} of {all1}"
+    );
+}
+
 /// The volume of material a run removed, in cubic millimetres.
 fn removed(ran: &Ran) -> f64 {
     let k = &ran.result.keyframes;
@@ -389,13 +473,12 @@ fn one_layout_at_four_places_is_cut_at_each() {
     );
     assert!((v4 / (4.0 * v1) - 1.0).abs() < 0.01, "{v1} and {v4}");
 
-    // No material between the blocks, at the start or the end, but for the
-    // rounding of a height kept in single precision: a sliver a column of
-    // which the picture draws as a floor.
+    // Nothing at all between the blocks, at the start or the end: a column
+    // no block covers holds no piece of material, not even a sliver.
     for (when, k) in [("start", 0), ("end", ran.result.keyframes.len() - 1)] {
         let stock = ran.result.keyframes[k].unpack().unwrap();
         let field = stock.top();
-        let (mut gap, mut thick, mut flat) = (0, 0.0_f64, 0);
+        let (mut gap, mut thick, mut pieces) = (0, 0.0_f64, 0);
         for iy in 0..field.ny() {
             for ix in 0..field.nx() {
                 let p =
@@ -412,20 +495,15 @@ fn one_layout_at_four_places_is_cut_at_each() {
                 gap += 1;
                 for (lo, hi) in stock.intervals(ix, iy) {
                     thick = thick.max(hi - lo);
-                    if hi - lo <= 0.0 {
-                        flat += 1;
-                    }
+                    pieces += 1;
                 }
             }
         }
         eprintln!(
-            "between the blocks at the {when}: {gap} columns, the thickest piece {thick} mm, \
-             {flat} pieces of no height"
+            "between the blocks at the {when}: {gap} columns, {pieces} pieces of material, the \
+             thickest {thick} mm"
         );
-        assert!(
-            thick < 1e-5,
-            "material between the blocks at the {when}: {thick} mm"
-        );
+        assert_eq!(pieces, 0, "between the blocks at the {when}, {thick} mm thick");
     }
 
     let want = cuts_at(&one, 1, 0, DVec3::ZERO);

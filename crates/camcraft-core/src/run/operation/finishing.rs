@@ -17,6 +17,18 @@ pub(super) fn parallel_paths(
     let (sweep_lo, sweep_hi) = work.sweep();
     let (_, slope_to) = work.slopes();
     let band = steep_band_of(work, limit, slope_to)?;
+    // Blocks apart, the sweep is the box round each group of them, so no
+    // line runs over the air between.
+    let apart = (block_groups(work.blocks, work.tool.max_radius() + work.resolved.margin).len()
+        > 1)
+    .then(|| work.sweep_area())
+    .transpose()?;
+    let limit = match (limit, &apart) {
+        (Some(l), Some(a)) => Some(l.intersection(a).map_err(in_op(name))?),
+        (Some(l), None) => Some(l.clone()),
+        (None, a) => a.clone(),
+    };
+    let limit = limit.as_ref();
     let kept = match &band {
         Some(band) => Some(
             limit
@@ -125,8 +137,7 @@ pub(super) fn finish_area(
     contact: bool,
 ) -> Result<Region, RunError> {
     let name = work.name;
-    let (sweep_lo, sweep_hi) = work.sweep();
-    let mut area = Region::rectangle(sweep_lo, sweep_hi);
+    let mut area = work.sweep_area()?;
     if contact {
         area = area.intersection(&work.contact()?).map_err(in_op(name))?;
     }

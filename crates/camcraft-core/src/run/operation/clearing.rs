@@ -430,6 +430,12 @@ fn fixtures_at_floors(work: &Work<'_>, areas: &[Area]) -> Result<Vec<Region>, Ru
 /// the passes at `angle`, cut the way `direction` says, and their tool centre
 /// run on `pass_extension` past the faced area (as resolved: the tool's
 /// radius, just clear, where the operation gives none).
+///
+/// Blocks apart are faced apart: those whose footprints, each grown by as
+/// far as the facing reaches past a side, meet seen from above are one
+/// group ([`block_groups`]), faced over the box round it from its own top,
+/// as one block is; a group is faced whole before the next, the nearest to
+/// where the last ended, so no pass runs across the air between them.
 pub(super) fn face_paths(
     work: &Work<'_>,
     (angle, direction): (f64, FaceDirection),
@@ -437,32 +443,94 @@ pub(super) fn face_paths(
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
     let (name, r) = (work.name, work.resolved);
-    let area = faced_area(work.bounds, stock_offset, &padding).map_err(in_op(name))?;
-    let (top, bottom) = r.heights.levels_3d(work.heights);
-    let params = FaceParams {
-        area,
-        angle: angle.to_radians(),
-        stepover: r.passes.stepover,
-        extension: pass_extension,
-        radius: work.tool.cutter_radius(),
-        levels: LevelsAsked {
-            top,
-            bottom: bottom + r.passes.stock_to_leave.axial,
-            stepdown: r.passes.stepdown,
-        },
-        direction,
-        clockwise: r.tool.clockwise,
-        feed: r.feeds.feed,
-        held: Held::of(&padding),
+    let radius = work.tool.cutter_radius();
+    // As far as the tool reaches past a side of a block it faces.
+    let past = stock_offset
+        + [padding.left, padding.right, padding.front, padding.back]
+            .into_iter()
+            .fold(0.0, f64::max)
+        + pass_extension
+        + radius;
+    let groups = block_groups(work.blocks, past);
+    let params = |bounds: (DVec2, DVec2), heights: &HeightContext| {
+        let area = faced_area(bounds, stock_offset, &padding).map_err(in_op(name))?;
+        let (top, bottom) = r.heights.levels_3d(heights);
+        Ok::<_, RunError>(FaceParams {
+            area,
+            angle: angle.to_radians(),
+            stepover: r.passes.stepover,
+            extension: pass_extension,
+            radius,
+            levels: LevelsAsked {
+                top,
+                bottom: bottom + r.passes.stock_to_leave.axial,
+                stepdown: r.passes.stepdown,
+            },
+            direction,
+            clockwise: r.tool.clockwise,
+            feed: r.feeds.feed,
+            held: Held::of(&padding),
+        })
     };
-    let (path, report) = face(&params).map_err(in_op(name))?;
-    if report.too_shallow > 0 {
+    // One group, one block or blocks that meet, is faced as the setup's
+    // stock always was.
+    let faced: Vec<FaceParams> = if groups.len() <= 1 {
+        vec![params(work.bounds, work.heights)?]
+    } else {
+        groups
+            .iter()
+            .map(|g| {
+                let (lo, hi, top) = group_box(work.blocks, g);
+                params(
+                    (lo, hi),
+                    &HeightContext {
+                        stock_top: top,
+                        ..*work.heights
+                    },
+                )
+            })
+            .collect::<Result<_, _>>()?
+    };
+    let mut path = Toolpath::new();
+    let mut report = PlanarReport::default();
+    let mut left: Vec<&FaceParams> = faced.iter().collect();
+    let mut shallow = Vec::new();
+    while !left.is_empty() {
+        // The first group first; then the nearest to where the last ended.
+        let next = match path.end() {
+            None => 0,
+            Some(at) => (0..left.len())
+                .min_by(|&a, &b| {
+                    let off = |k: usize| left.get(k).map_or(f64::INFINITY, |p| apart_from(p.area, at.truncate()));
+                    off(a).total_cmp(&off(b))
+                })
+                .unwrap_or(0),
+        };
+        let p = left.remove(next);
+        let (own, r) = face(p).map_err(in_op(name))?;
+        path.append_path(&own).map_err(in_op(name))?;
+        if r.too_shallow > 0 {
+            shallow.push(p.levels.top);
+        }
+        report.areas += r.areas;
+        report.too_shallow += r.too_shallow;
+        report.rings += r.rings;
+        report.levels = report.levels.max(r.levels);
+        report.passes += r.passes;
+        report.no_room_to_lead += r.no_room_to_lead;
+    }
+    for top in shallow {
         warnings.push(format!(
-            "the bottom is not below the top, {:.3} mm, so nothing is faced",
-            params.levels.top
+            "the bottom is not below the top, {top:.3} mm, so nothing is faced"
         ));
     }
     Ok((path, report.passes, StrategyDetail::Face(report)))
+}
+
+/// How far point `p` is from the box `(lo, hi)` seen from above: nought
+/// inside it.
+fn apart_from((lo, hi): (DVec2, DVec2), p: DVec2) -> f64 {
+    (lo - p).max(p - hi).max(DVec2::ZERO).length()
 }
 
 /// A 2D operation's areas: its outline, `outline`, which the tool's centre
@@ -483,10 +551,29 @@ pub(in crate::run) fn planar_areas(
     let (shape, picked) = picking
         .outline(outline, r.heights.measured_from_selection())
         .map_err(in_op(name))?;
-    let shape = shape.unwrap_or_else(|| {
-        let b = prepared.stock_bounds();
-        Region::rectangle(b.min.truncate(), b.max.truncate())
-    });
+    // Without one, the stock: the box round it, or round each group of its
+    // blocks that are apart, so a pocket clears no air between them.
+    let shape = match shape {
+        Some(s) => s,
+        None => {
+            let blocks: Vec<(DVec2, DVec2, f64)> =
+                prepared.stocks.iter().map(super::super::start::laid).collect();
+            let groups = block_groups(&blocks, tool.cutter_radius());
+            if groups.len() <= 1 {
+                let b = prepared.stock_bounds();
+                Region::rectangle(b.min.truncate(), b.max.truncate())
+            } else {
+                let boxes: Vec<Region> = groups
+                    .iter()
+                    .map(|g| {
+                        let (lo, hi, _) = group_box(&blocks, g);
+                        Region::rectangle(lo, hi)
+                    })
+                    .collect();
+                Region::union_all(&boxes).map_err(in_op(name))?
+            }
+        }
+    };
     // 2D adaptive goes past a picked pocket's open sides.
     let shape = if matches!(r.own, Own::Adaptive2d { .. }) && outline == Outline::Selection {
         opened(&shape, prepared, tool.cutter_radius(), job.tolerance).map_err(in_op(name))?
