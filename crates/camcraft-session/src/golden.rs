@@ -1,11 +1,13 @@
 //! Whole programs held byte for byte.
 //!
-//! Eleven jobs, the two examples, `fixtures/jobs/ops-3d.camcraft`,
+//! Thirteen jobs, the two examples, `fixtures/jobs/ops-3d.camcraft`,
 //! `fixtures/jobs/passes.camcraft`, `fixtures/jobs/dish.camcraft`,
 //! `fixtures/jobs/grain.camcraft`, `fixtures/jobs/slotted.camcraft`,
 //! `fixtures/jobs/two-sides.camcraft`, `fixtures/jobs/clamped.camcraft`,
-//! `fixtures/jobs/v-bit-avoid.camcraft` and
-//! `fixtures/jobs/two-machines.camcraft`, are each loaded, run, checked and
+//! `fixtures/jobs/v-bit-avoid.camcraft`,
+//! `fixtures/jobs/two-machines.camcraft`,
+//! `fixtures/jobs/two-layouts.camcraft` and
+//! `fixtures/jobs/four-places.camcraft`, are each loaded, run, checked and
 //! posted as `camcraft job --out` posts them, each setup after those it
 //! starts from ([`run_setups`]), once on
 //! one thread and once on eight ([`Threads`]). The two must post the same
@@ -23,7 +25,7 @@
 //! it holds one thread to agreeing with eight, says once that none are
 //! recorded there and how to record them, and passes.
 //!
-//! The eleven are `#[ignore]`d for the time they take: the full run
+//! The thirteen are `#[ignore]`d for the time they take: the full run
 //! (`scripts/check.sh --all`, `scripts/check.ps1`) runs them with every other
 //! ignored test, and its determinism gate holds that each ran and passed, by
 //! the names in `scripts/determinism.txt`; `scripts/golden.sh` runs them alone.
@@ -480,6 +482,26 @@ fn two_machines_programs() {
 #[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
 fn v_bit_avoid_programs() {
     holds("v-bit-avoid", "fixtures/jobs/v-bit-avoid.camcraft");
+}
+
+/// Five models in two layouts, a setup each: the hinge jig, the boss and
+/// the engraving plate in one block, the plate again turned a quarter
+/// round with the dish and the cone in another; each faced, roughed and
+/// its walls cut (decision 0091).
+#[test]
+#[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
+fn two_layouts_programs() {
+    holds("two-layouts", "fixtures/jobs/two-layouts.camcraft");
+}
+
+/// One layout, the hinge jig in its block, at four places, the second a
+/// quarter turn round: cut from above, then all four turned over and cut
+/// from below, each place starting from what was cut at it; the facing
+/// faces each block apart (decision 0091).
+#[test]
+#[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
+fn four_places_programs() {
+    holds("four-places", "fixtures/jobs/four-places.camcraft");
 }
 
 /// A program names this build on the line its profile puts it, in every

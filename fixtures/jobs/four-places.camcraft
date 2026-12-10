@@ -1,0 +1,145 @@
+# One layout at four places, then turned over (decision 0091): the hinge jig
+# (fixtures/step/README.md) in its block, set down four times on the bed,
+# the second of them a quarter turn round, and cut from above: the blocks
+# faced, each roughed and its walls cut down to 3 mm above the jig's
+# bottom. Then all four turned over and cut from below, each starting from
+# what was cut at its own place: the skin under each faced off, the
+# recess under it cleared and the last of its outside cut. Whole programs
+# posted from this job are held byte for byte
+# (crates/camcraft-session/src/golden.rs).
+
+version = 4
+tolerance = 0.05
+
+[tools.flat-6]
+kind = "flat"
+diameter = 6.0
+number = 1
+rpm = 18000
+flute_length = 40.0
+shank_diameter = 6.0
+stickout = 50.0
+comment = "6mm flat"
+
+[[model]]
+name = "jig"
+path = "../step/hinge_jig.step"
+
+# The jig as its file has it, in a block 4 mm larger round it, 1 mm over
+# it and 2 mm under it.
+[[layout]]
+name = "jig"
+
+[[layout.part]]
+model = "jig"
+
+[[layout.stock]]
+name = "block"
+kind = "around-models"
+margin = [4.0, 4.0, 1.0]
+below = 2.0
+
+# From above: four blocks 70 mm apart in a square, the second turned a
+# quarter round.
+[[setup]]
+name = "top"
+
+[[setup.place]]
+layout = "jig"
+
+[[setup.place]]
+layout = "jig"
+orientation = { z = "+z", x = "+y" }
+position = [70.0, 0.0, 0.0]
+
+[[setup.place]]
+layout = "jig"
+position = [0.0, 70.0, 0.0]
+
+[[setup.place]]
+layout = "jig"
+position = [70.0, 70.0, 0.0]
+
+[[setup.operation]]
+name = "face"
+strategy = "face"
+tool = "flat-6"
+passes = { stepover = 4.0, feed = 1500.0 }
+
+[[setup.operation]]
+name = "rough"
+strategy = "adaptive"
+tool = "flat-6"
+passes = { stepover = 1.5, stepdown = 4.0, feed = 1500.0, stock_to_leave = { radial = 0.3, axial = 0.0 } }
+heights = { bottom = { ref = "model-bottom", offset = 3.0 } }
+
+[[setup.operation]]
+name = "walls"
+strategy = "contour"
+tool = "flat-6"
+passes = { stepdown = 2.0, feed = 1200.0 }
+heights = { bottom = { ref = "model-bottom", offset = 3.0 } }
+
+# From below: the four turned over where they stood, each place continuing
+# the same place above, the second still a quarter round. The rough clears
+# what is left, the skin under the jig and the recess in one arm of its
+# underside; the walls are cut 4 mm down from the jig's bottom, now its
+# top, a millimetre past where the top's cuts stopped.
+[[setup]]
+name = "bottom"
+starts_from = "top"
+
+[[setup.place]]
+layout = "jig"
+orientation = { z = "-z", x = "+x" }
+
+[[setup.place]]
+layout = "jig"
+orientation = { z = "-z", x = "+y" }
+position = [70.0, 0.0, 0.0]
+
+[[setup.place]]
+layout = "jig"
+orientation = { z = "-z", x = "+x" }
+position = [0.0, 70.0, 0.0]
+
+[[setup.place]]
+layout = "jig"
+orientation = { z = "-z", x = "+x" }
+position = [70.0, 70.0, 0.0]
+
+[[setup.operation]]
+name = "face"
+strategy = "face"
+tool = "flat-6"
+passes = { stepover = 4.0, feed = 1500.0 }
+
+[[setup.operation]]
+name = "rough"
+strategy = "adaptive"
+tool = "flat-6"
+passes = { stepover = 1.5, stepdown = 4.0, feed = 1500.0, stock_to_leave = { radial = 0.3, axial = 0.0 } }
+
+[[setup.operation]]
+name = "walls"
+strategy = "contour"
+tool = "flat-6"
+passes = { stepdown = 2.0, feed = 1200.0 }
+heights = { bottom = { ref = "model-top", offset = -4.0 } }
+
+# Posted for the router, the top at work offset G54 and the bottom at G55.
+[[output]]
+name = "masso"
+machine = "router"
+
+[[output.setup]]
+name = "top"
+wcs = 54
+
+[[output.setup]]
+name = "bottom"
+wcs = 55
+
+# The machine it is cut on, whose post the programs are written with.
+[machines.router]
+post = "masso"

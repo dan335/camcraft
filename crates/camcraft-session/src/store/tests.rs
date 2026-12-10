@@ -128,7 +128,7 @@ fn a_run_for_another_machine_is_kept_where_the_machine_changes_nothing() {
 
 /// Every job held to its programs: its file, by where it is in the
 /// repository.
-const HELD: [&str; 10] = [
+const HELD: [&str; 12] = [
     "examples/rail-jig.camcraft",
     "examples/sheet.camcraft",
     "fixtures/jobs/ops-3d.camcraft",
@@ -139,6 +139,8 @@ const HELD: [&str; 10] = [
     "fixtures/jobs/two-sides.camcraft",
     "fixtures/jobs/clamped.camcraft",
     "fixtures/jobs/v-bit-avoid.camcraft",
+    "fixtures/jobs/two-layouts.camcraft",
+    "fixtures/jobs/four-places.camcraft",
 ];
 
 /// Every setup of `job` run for each machine it is generated for, as the
@@ -689,4 +691,16 @@ fn edits_hold_on_clamped() {
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn edits_hold_on_v_bit_avoid() {
     edits_hold(HELD[9]);
+}
+
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn edits_hold_on_two_layouts() {
+    edits_hold(HELD[10]);
+}
+
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn edits_hold_on_four_places() {
+    edits_hold(HELD[11]);
 }

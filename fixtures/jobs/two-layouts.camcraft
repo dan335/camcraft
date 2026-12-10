@@ -1,0 +1,152 @@
+# Five models in two layouts, a setup each (decision 0091): the first
+# setup machines the hinge jig, the boss and the engraving plate
+# (fixtures/step/README.md, fixtures/stl/README.md) in one block; the
+# second machines the plate again, turned a quarter round and set down
+# elsewhere, with the dish and the cone in another block. Each faced,
+# roughed and its walls cut. Whole programs posted from this job are held
+# byte for byte (crates/camcraft-session/src/golden.rs).
+
+version = 4
+tolerance = 0.05
+
+[tools.flat-6]
+kind = "flat"
+diameter = 6.0
+number = 1
+rpm = 18000
+flute_length = 40.0
+shank_diameter = 6.0
+stickout = 50.0
+comment = "6mm flat"
+
+[[model]]
+name = "jig"
+path = "../step/hinge_jig.step"
+
+[[model]]
+name = "boss"
+path = "../stl/boss-pocket.stl"
+units = "mm"
+
+[[model]]
+name = "plate"
+path = "../step/ops_engrave.step"
+
+[[model]]
+name = "dish"
+path = "../stl/dish.stl"
+units = "mm"
+
+[[model]]
+name = "cone"
+path = "../step/cone_point.step"
+
+# The jig, the boss beside it and the plate behind them, in one block.
+[[layout]]
+name = "first"
+
+[[layout.part]]
+model = "jig"
+
+[[layout.part]]
+model = "boss"
+transform = { position = [70.0, 0.0, 0.0] }
+
+[[layout.part]]
+model = "plate"
+transform = { position = [0.0, 70.0, 0.0] }
+
+[[layout.stock]]
+name = "block"
+kind = "around-models"
+margin = [6.0, 6.0, 1.0]
+below = 2.0
+
+# The plate a quarter turn round, with the dish and the cone beside it, in
+# a block of its own.
+[[layout]]
+name = "second"
+
+[[layout.part]]
+model = "plate"
+transform = { position = [0.0, 0.0, 0.0], rotation = [0.0, 0.0, 90.0] }
+
+[[layout.part]]
+model = "dish"
+transform = { position = [50.0, 0.0, 0.0] }
+
+[[layout.part]]
+model = "cone"
+transform = { position = [50.0, 50.0, 0.0] }
+
+[[layout.stock]]
+name = "block"
+kind = "around-models"
+margin = [6.0, 6.0, 1.0]
+below = 2.0
+
+[[setup]]
+name = "first"
+
+[[setup.place]]
+layout = "first"
+
+[[setup.operation]]
+name = "face"
+strategy = "face"
+tool = "flat-6"
+passes = { stepover = 4.0, feed = 1500.0 }
+
+[[setup.operation]]
+name = "rough"
+strategy = "adaptive"
+tool = "flat-6"
+passes = { stepover = 1.5, stepdown = 4.0, feed = 1500.0, stock_to_leave = { radial = 0.3, axial = 0.2 } }
+
+[[setup.operation]]
+name = "walls"
+strategy = "contour"
+tool = "flat-6"
+passes = { stepdown = 2.0, feed = 1200.0 }
+
+[[setup]]
+name = "second"
+
+[[setup.place]]
+layout = "second"
+
+[[setup.operation]]
+name = "face"
+strategy = "face"
+tool = "flat-6"
+passes = { stepover = 4.0, feed = 1500.0 }
+
+[[setup.operation]]
+name = "rough"
+strategy = "adaptive"
+tool = "flat-6"
+passes = { stepover = 1.5, stepdown = 4.0, feed = 1500.0, stock_to_leave = { radial = 0.3, axial = 0.2 } }
+
+[[setup.operation]]
+name = "walls"
+strategy = "contour"
+tool = "flat-6"
+passes = { stepdown = 2.0, feed = 1200.0 }
+
+# Posted for the router, the first setup at work offset G54 and the second
+# at G55.
+[[output]]
+name = "masso"
+machine = "router"
+
+[[output.setup]]
+name = "first"
+wcs = 54
+
+[[output.setup]]
+name = "second"
+wcs = 55
+
+# The machine it is cut on, whose post the programs are written with.
+[machines.router]
+post = "masso"
