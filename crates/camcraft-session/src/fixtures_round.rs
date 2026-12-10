@@ -181,7 +181,17 @@ fn off_reach(p: DVec2, z: f64) -> f64 {
 /// millimetres: each a block 15 mm thick along the stock's whole length and
 /// more, its top 8 mm under the stock's, and on its outer half a step 4 mm
 /// higher.
+///
+/// Every test of this module reads the file, several at once and in several
+/// runs at once, so it is written once a run, under another name and then
+/// renamed, and not at all where it is already there as it should be: a
+/// reader never meets a file half written.
 fn vise_stl(dir: &Path) -> PathBuf {
+    static WRITTEN: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    WRITTEN.get_or_init(|| write_vise_stl(dir)).clone()
+}
+
+fn write_vise_stl(dir: &Path) -> PathBuf {
     let jaw = |s: f64| {
         let low = cuboid(dvec3(-60.0, 40.0, 0.0), dvec3(60.0, 55.0, 12.0));
         let high = cuboid(dvec3(-60.0, 47.5, 0.0), dvec3(60.0, 55.0, 16.0));
@@ -204,7 +214,17 @@ fn vise_stl(dir: &Path) -> PathBuf {
     }
     text.push_str("endsolid vise\n");
     let path = dir.join("vise.stl");
-    std::fs::write(&path, text).unwrap();
+    let as_it_should_be = || std::fs::read_to_string(&path).ok().as_deref() == Some(text.as_str());
+    if !as_it_should_be() {
+        let fresh = dir.join(format!("vise-{}.stl.new", std::process::id()));
+        std::fs::write(&fresh, &text).unwrap();
+        // Another run may have put the file there in the meantime: that is as
+        // good, and only a file that is still wrong is a failure.
+        if let Err(e) = std::fs::rename(&fresh, &path) {
+            let _ = std::fs::remove_file(&fresh);
+            assert!(as_it_should_be(), "{}: {e}", path.display());
+        }
+    }
     path
 }
 
