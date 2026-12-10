@@ -318,6 +318,98 @@ fn tree_rows() {
     }
 }
 
+/// Drag and drop in the tree ([decision 0094]): the jig's job with a second
+/// layout and a copy of its setup, each layout's Stocks and Models groups,
+/// on the default palette and a light one; then, the pointer held, the jig's
+/// stock carried over the second layout's Stocks group, lit, and the same
+/// with Ctrl held, the carried label marked as a copy; an operation
+/// carried between two rows of the copy, the line where it would go; and the
+/// jig's model carried onto the layout it is laid in already, refused, the
+/// pointer saying why.
+///
+/// [decision 0094]: ../../../docs/decisions/0094-tree-groups-and-drag-and-drop.md
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn tree_drag() {
+    use crate::document::Selection;
+
+    let mut h = harness_of(egui::vec2(1400.0, 800.0), 1.0);
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut()
+        .open_job(&ctx, repo("examples/rail-jig.camcraft"));
+    settle(&mut h);
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.add_layout();
+        doc.duplicate_setup("top");
+        doc.select(Selection::Setup("top".into()));
+    }
+    settle(&mut h);
+    shoot(&mut h, "tree_drag_groups");
+    let (_, colors) = crate::ui::themes::BUNDLED
+        .iter()
+        .find(|(n, _)| *n == "catppuccin-latte")
+        .unwrap();
+    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
+    crate::ui::theme::set_palette(&ctx, light);
+    h.run_steps(3);
+    shoot(&mut h, "tree_drag_groups_light");
+    crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+    h.run_steps(3);
+    let job = h.state_mut().doc_for_snapshot().unwrap().job.clone();
+
+    // The rows of a label, top to bottom.
+    let rows = |h: &Harness<'_, App>, label: &str| -> Vec<egui::Rect> {
+        let mut r: Vec<egui::Rect> = h.get_all_by_label(label).map(|n| n.rect()).collect();
+        r.sort_by(|a, b| a.top().total_cmp(&b.top()));
+        r
+    };
+    // Held from `from` to `to`, a shot taken there, then put down with Esc.
+    let carry = |h: &mut Harness<'_, App>, from: egui::Pos2, to: egui::Pos2, name: &str| {
+        h.hover_at(from);
+        h.run_steps(1);
+        h.drag_at(from);
+        h.run_steps(1);
+        for step in 1..=8_u8 {
+            h.hover_at(from.lerp(to, f32::from(step) / 8.0));
+            h.run_steps(1);
+        }
+        h.run_steps(2);
+        shoot(h, name);
+        h.key_press(egui::Key::Escape);
+        h.run_steps(1);
+        h.drop_at(to);
+        h.run_steps(2);
+    };
+
+    // The jig's stock, under its layout's row of the same name, over the
+    // new layout's Stocks group.
+    let stock = rows(&h, "block")[1].center();
+    let stocks = rows(&h, "Stocks")[1].center();
+    carry(&mut h, stock, stocks, "tree_drag_stock_over_stocks");
+    // The same with Ctrl held: a copy, marked so.
+    h.event(egui::Event::ModifiersChanged(egui::Modifiers::CTRL));
+    carry(&mut h, stock, stocks, "tree_drag_stock_copy");
+    h.event(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
+    h.run_steps(1);
+
+    // `top`'s finish over the top half of its copy's rough: before it.
+    let finish = rows(&h, "2. finish")[0].center();
+    let rough = rows(&h, "1. rough")[1];
+    let before = egui::pos2(rough.center().x, rough.top() + 2.0);
+    carry(&mut h, finish, before, "tree_drag_operation_line");
+
+    // The job's model onto the layout it is laid in already.
+    let model = rows(&h, "sled_base")[0].center();
+    let layout = rows(&h, "block")[0].center();
+    carry(&mut h, model, layout, "tree_drag_refused");
+    assert_eq!(
+        h.state_mut().doc_for_snapshot().unwrap().job,
+        job,
+        "Esc put each down where it was"
+    );
+}
+
 /// The router jig from STEP with the example job, run: the view a person gets
 /// after pressing Run.
 #[test]

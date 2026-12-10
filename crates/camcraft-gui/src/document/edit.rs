@@ -735,6 +735,9 @@ impl Document {
             return;
         }
         let mut op = source.operations.remove(from);
+        // No longer the setup's, it is no longer listed in what its NC
+        // programs write of it.
+        self.job.remove_operation_refs(from_setup, &op.name);
         let Some(target) = self.job.setups.get_mut(ti) else {
             return;
         };

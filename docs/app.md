@@ -165,9 +165,13 @@ group's own to show. A model laid on a sheet says beside it *on* and the sheet's
 name, with how many copies before it where there are more than one (*4 on
 plywood*), and turns while it is placed. Right-click Layouts for *New
 layout*; a layout for *New stock*, *Add model* (any of the job's models it
-does not hold, or model files, which go into it), *Duplicate* and *Remove*;
-its Stocks for *New stock* and its Models for what its + offers; a stock to duplicate or remove it;
-a layout's model for *Take out of layout*. Selecting a model under Models
+does not hold, or model files, which go into it), *Duplicate*, *Place in*
+a setup, *Move up*, *Move down* and *Remove*;
+its Stocks for *New stock* and its Models for what its + offers; a stock to
+duplicate it, move or copy it to another layout (*Move to*, *Copy to*) or
+remove it; a layout's model to move or copy it to another layout or for
+*Take out of layout*; one of the job's models for *Lay in* a layout, *Move
+up* and *Move down*. Selecting a model under Models
 shows it alone in the view, as its file has it; selecting a layout, one of
 its stocks or one of its models shows that layout alone, in its own
 coordinates, its blocks and every model; selecting a setup, or one of its operations, shows the setup
@@ -199,9 +203,43 @@ caption says what is shown. While Simulate is on, the operation the playhead
 is in has a small light mark before its dot, the timeline's playhead in
 small (*the playhead is in this operation* on hovering): it follows the
 playhead as it plays or is moved, and playing never changes what is
-selected. Operations drag to a new place, in their setup
-or another. Selecting a setup shows all its toolpaths, an operation only its
+selected. Selecting a setup shows all its toolpaths, an operation only its
 own.
+
+Rows are dragged to where they go
+([decision 0094](decisions/0094-tree-groups-and-drag-and-drop.md)):
+
+| Drag | Onto | Does |
+|---|---|---|
+| a stock | another layout, its Stocks, or between its stocks | moves it there |
+| a layout's model | another layout, or its Models | moves it, where it stands |
+| one of the job's models | a layout, or its Models | lays it there, as *Add model* does |
+| a layout | a setup | places it clear of the others, as *Add place* does |
+| an operation | between its setup's rows | puts it there |
+| an operation | another setup, or between its rows | moves it there |
+| a setup | between setups | puts it there |
+| a layout, or one of the job's models | between its own kind | puts it there |
+
+With Ctrl held, a stock, a layout's model or an operation is copied rather
+than moved, and the label that follows the pointer has a small + on it. A
+name the target has already is given the next one free, as *Duplicate*
+does: a stock moved takes *Stock 2* where there is a *Stock 1*, a copy
+*Stock 1 copy*. A drag starts only once the pointer has plainly moved, so a
+click still selects and a double-click still renames; nothing is selected
+until it is dropped, and then what was dropped is. A line between rows
+shows where it would go between them, a row or group lit that it would go
+into; a folded group opens when the pointer rests on it, and the tree
+scrolls when the pointer is near its top or foot. Where nothing would take
+it, nothing lights and the pointer says not here; where something will not,
+the reason is under the label (*layout 'block' has model 'sled_base'
+already*), and said in the log if it is let go there. Escape, or letting go
+anywhere else, puts it down where it was. A layout's own stocks and models
+keep their order, which counts: the first stock says the material, and a
+sheet lays its models in it. Each drop is one step to undo, named for what
+it did (*Undo move stock block to layout Layout 2*). Every drag has its way
+by the keyboard: Shift+F10 opens the menu of the row that has the keyboard,
+and its *Move to*, *Copy to*, *Lay in*, *Place in*, *Move up* and *Move
+down* do the same; the arrows and Enter go through it.
 
 Each NC program has a dot of its own: filled in the Ok colour when it has
 been output and the job still makes what was written, hollow in the Warn

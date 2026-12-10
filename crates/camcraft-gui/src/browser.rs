@@ -25,7 +25,7 @@ use eframe::egui;
 
 use crate::document::progress::{Doing, Part};
 use crate::document::{
-    Document, Level, ModelSlot, OpStatus, Selection, Status, nothing_to_generate,
+    Carry, Document, Level, ModelSlot, OpStatus, Selection, Status, nothing_to_generate,
 };
 use crate::help::{Help as _, topics};
 use crate::progress;
@@ -35,6 +35,8 @@ use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, hint_text};
 use crate::view::scene::clock;
+
+mod drag;
 
 /// Something the tree asks the app to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,8 +96,35 @@ enum Edit {
     DuplicateOperation(String, usize),
     RemoveOperation(String, usize),
     MoveOperation(String, usize, isize),
-    /// An operation, by setup and place, to a setup and place.
-    MoveOperationTo(String, usize, String, usize),
+    /// An operation, by setup and place, moved or copied to a setup and
+    /// place.
+    CarryOperation {
+        from: (String, usize),
+        to: (String, usize),
+        carry: Carry,
+    },
+    /// A stock, by layout and name, moved or copied to a layout, before its
+    /// stock at that place or after its last.
+    MoveStock {
+        from: (String, String),
+        to: (String, Option<usize>),
+        carry: Carry,
+    },
+    /// A model laid in a layout, by layout and model, moved or copied to a
+    /// layout.
+    MoveLaid {
+        from: (String, String),
+        to: String,
+        carry: Carry,
+    },
+    /// Place a layout in a setup: the setup's name, the layout's.
+    PlaceLayout(String, String),
+    /// A setup, a layout or one of the job's models to a place in its list.
+    MoveSetupTo(String, usize),
+    MoveLayoutTo(String, usize),
+    MoveModelTo(String, usize),
+    /// A drop refused, and why: said in the log.
+    Refused(String),
     /// Turn an operation on or off.
     SetEnabled(String, usize, bool),
     RemoveModel(String),
@@ -355,9 +384,14 @@ fn branch(
     body: impl FnOnce(&mut egui::Ui),
 ) {
     let id = ui.make_persistent_id(id);
-    egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, true)
-        .show_header(ui, header)
-        .body(body);
+    let shown =
+        egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, true)
+            .show_header(ui, header);
+    let open = shown.is_open();
+    let (_, head, _) = shown.body(body);
+    if !open {
+        drag::open_after_rest(ui, id, head.response.rect);
+    }
 }
 
 /// A row without children, lined up with those that have them. Returns where
@@ -373,84 +407,6 @@ fn leaf(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) -> egui::Rect {
     egui::Rect::from_x_y_ranges(ui.max_rect().x_range(), line.y_range())
 }
 
-/// An operation being dragged to a new place, in its setup or another.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct DraggedOp {
-    setup: String,
-    index: usize,
-    /// What it is called, shown by the pointer.
-    label: String,
-}
-
-/// Operation `index` of `setup`, whose row is `line`, as somewhere to drop one:
-/// over its top half before it, its bottom half after it, with a line where it
-/// would go. Returns the move, once let go.
-fn drop_target(ui: &egui::Ui, setup: &str, index: usize, line: egui::Rect) -> Option<Edit> {
-    let ctx = ui.ctx();
-    egui::DragAndDrop::payload::<DraggedOp>(ctx)?;
-    let pointer = ctx.pointer_interact_pos()?;
-    if !line.contains(pointer) {
-        return None;
-    }
-    let after = pointer.y > line.center().y;
-    let y = if after { line.bottom() } else { line.top() };
-    ui.painter().hline(
-        line.x_range(),
-        y,
-        egui::Stroke::new(2.0, theme::egui_color(theme::accent())),
-    );
-    let dragged = dropped(ui)?;
-    // The gap it goes into, counted, in its own setup, before it is taken out.
-    let gap = index + usize::from(after);
-    let to = if dragged.setup == setup && gap > dragged.index {
-        gap - 1
-    } else {
-        gap
-    };
-    (dragged.setup != setup || to != dragged.index)
-        .then(|| Edit::MoveOperationTo(dragged.setup.clone(), dragged.index, setup.to_string(), to))
-}
-
-/// Setup `setup`, whose row is `line` and which has `count` operations, as
-/// somewhere to drop one: at its end, outlined while held over it.
-fn setup_drop(ui: &egui::Ui, setup: &str, count: usize, line: egui::Rect) -> Option<Edit> {
-    let ctx = ui.ctx();
-    egui::DragAndDrop::payload::<DraggedOp>(ctx)?;
-    if !ctx.pointer_interact_pos().is_some_and(|p| line.contains(p)) {
-        return None;
-    }
-    ui.painter().rect_stroke(
-        line,
-        theme::RADIUS_SM,
-        egui::Stroke::new(1.5, theme::egui_color(theme::accent())),
-        egui::StrokeKind::Inside,
-    );
-    let dragged = dropped(ui)?;
-    Some(Edit::MoveOperationTo(
-        dragged.setup.clone(),
-        dragged.index,
-        setup.to_string(),
-        count,
-    ))
-}
-
-/// What was let go this frame, if an operation was being dragged.
-fn dropped(ui: &egui::Ui) -> Option<std::sync::Arc<DraggedOp>> {
-    let ctx = ui.ctx();
-    if !ctx.input(|i| i.pointer.any_released()) {
-        return None;
-    }
-    egui::DragAndDrop::take_payload::<DraggedOp>(ctx)
-}
-
-/// The operation being dragged, named by the pointer, over everything.
-fn drag_label(ui: &egui::Ui) {
-    if let Some(dragged) = egui::DragAndDrop::payload::<DraggedOp>(ui.ctx()) {
-        let font = theme::font(ui.style(), egui::TextStyle::Body);
-        widgets::drag_label(ui.ctx(), &dragged.label, font);
-    }
-}
-
 /// The tree for `doc`, its variables' values shown in `m`, down to the foot
 /// of `ui`: what it asks the app to do.
 pub fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure) -> Vec<BrowserAction> {
@@ -461,6 +417,7 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure) -> Vec<BrowserAct
     // A row too long for a narrow tree is shortened, not let run past its
     // edge, where it would push the +'s out of sight.
     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+    drag::begin(ui.ctx());
 
     job(ui, d, (&edits, &actions));
     // First of the groups: everything below can read them.
@@ -484,7 +441,7 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure) -> Vec<BrowserAct
         edits.borrow_mut().push(Edit::Select(Selection::Job));
     }
 
-    drag_label(ui);
+    drag::end(ui);
     for edit in edits.into_inner() {
         apply(ui.ctx(), doc, edit);
     }
@@ -632,8 +589,8 @@ fn models(
             .context_menu(adds);
         },
         |ui| {
-            for m in &d.job.models {
-                leaf(ui, |ui| {
+            for (k, m) in d.job.models.iter().enumerate() {
+                let line = leaf(ui, |ui| {
                     let slot = d.models.get(&m.name);
                     let (text, fault) = marked(d, &ExpressionOf::Model(m.name.clone()), &m.name);
                     let text = match slot {
@@ -653,10 +610,33 @@ fn models(
                             None => r.on_hover_text(&m.path),
                         },
                     };
-                    r.context_menu(|ui| {
+                    let r = drag::carry(r, drag::Dragged::Model(m.name.clone()), m.name.clone());
+                    row_menu(&r, |ui| {
                         item(ui, "Duplicate", edits, || {
                             Edit::DuplicateModel(m.name.clone())
                         });
+                        let layouts: Vec<&str> =
+                            d.job.layouts.iter().map(|l| l.name.as_str()).collect();
+                        to_menu(
+                            ui,
+                            "Lay in",
+                            &layouts,
+                            |l| {
+                                let edit = if d.job.layout(l).is_some_and(|x| x.holds(&m.name)) {
+                                    Err(format!("layout '{l}' has it already"))
+                                } else {
+                                    Ok(Edit::AddPart((*l).to_string(), m.name.clone()))
+                                };
+                                ((*l).to_string(), edit)
+                            },
+                            edits,
+                        );
+                        up_down(
+                            ui,
+                            (k, d.job.models.len()),
+                            |to| Edit::MoveModelTo(m.name.clone(), to),
+                            edits,
+                        );
                         // A box has no file to show or to find.
                         if m.box_size.is_none() {
                             item(ui, file_manager::SHOW, actions, || {
@@ -669,6 +649,11 @@ fn models(
                         item(ui, "Remove", edits, || Edit::RemoveModel(m.name.clone()));
                     });
                 });
+                if let Some(edit) = drag::drop_on(ui, line, |what, after, _| {
+                    drag::onto_model(k, what, after, d)
+                }) {
+                    edits.borrow_mut().push(edit);
+                }
             }
         },
     );
@@ -701,14 +686,23 @@ fn layouts(
             });
         },
         |ui| {
-            for l in &d.job.layouts {
+            for (k, l) in d.job.layouts.iter().enumerate() {
                 branch(
                     ui,
                     ("layout", d.id, &l.name),
                     |ui| {
+                        let width = ui.max_rect().x_range();
                         let selection = Selection::Layout(l.name.clone());
-                        row(ui, d, selection, &l.name, edits)
-                            .context_menu(|ui| layout_menu(ui, d, l, (edits, actions)));
+                        let r = row(ui, d, selection, &l.name, edits);
+                        let r =
+                            drag::carry(r, drag::Dragged::Layout(l.name.clone()), l.name.clone());
+                        row_menu(&r, |ui| layout_menu(ui, d, (k, l), (edits, actions)));
+                        let line = egui::Rect::from_x_y_ranges(width, r.rect.y_range());
+                        if let Some(edit) = drag::drop_on(ui, line, |what, after, carry| {
+                            drag::onto_layout((&l.name, k), what, (after, carry), d)
+                        }) {
+                            edits.borrow_mut().push(edit);
+                        }
                     },
                     |ui| layout_groups(ui, d, l, (edits, actions)),
                 );
@@ -730,8 +724,9 @@ fn layout_groups(
         ui,
         ("layout-stocks", d.id, name),
         |ui| {
+            let width = ui.max_rect().x_range();
             let add = || edits.borrow_mut().push(Edit::AddStock(name.clone()));
-            with_plus(
+            let r = with_plus(
                 ui,
                 false,
                 |ui| {
@@ -744,12 +739,23 @@ fn layout_groups(
                     )
                 },
                 Adds::One("New stock", Box::new(add)),
-            )
-            .context_menu(|ui| item(ui, "New stock", edits, || Edit::AddStock(name.clone())));
+            );
+            r.context_menu(|ui| item(ui, "New stock", edits, || Edit::AddStock(name.clone())));
+            let line = egui::Rect::from_x_y_ranges(width, r.rect.y_range());
+            if let Some(edit) = drag::drop_on(ui, line, |what, _, carry| {
+                drag::into_stocks(name, what, carry, d)
+            }) {
+                edits.borrow_mut().push(edit);
+            }
         },
         |ui| {
-            for s in &l.stocks {
-                stock_row(ui, d, name, &s.name, edits);
+            for (i, s) in l.stocks.iter().enumerate() {
+                let line = stock_row(ui, d, (name, &s.name), edits);
+                if let Some(edit) = drag::drop_on(ui, line, |what, after, carry| {
+                    drag::onto_stock((name, &s.name, i), what, (after, carry), d)
+                }) {
+                    edits.borrow_mut().push(edit);
+                }
             }
         },
     );
@@ -757,7 +763,8 @@ fn layout_groups(
         ui,
         ("layout-models", d.id, name),
         |ui| {
-            with_plus(
+            let width = ui.max_rect().x_range();
+            let r = with_plus(
                 ui,
                 false,
                 |ui| {
@@ -773,12 +780,23 @@ fn layout_groups(
                     "add a model",
                     Box::new(|ui| model_adds(ui, d, l, (edits, actions))),
                 ),
-            )
-            .context_menu(|ui| model_adds(ui, d, l, (edits, actions)));
+            );
+            r.context_menu(|ui| model_adds(ui, d, l, (edits, actions)));
+            let line = egui::Rect::from_x_y_ranges(width, r.rect.y_range());
+            if let Some(edit) = drag::drop_on(ui, line, |what, _, carry| {
+                drag::into_models(name, what, carry, d)
+            }) {
+                edits.borrow_mut().push(edit);
+            }
         },
         |ui| {
             for p in &l.parts {
-                part_row(ui, d, name, p, edits);
+                let line = part_row(ui, d, name, p, edits);
+                if let Some(edit) = drag::drop_on(ui, line, |what, _, _| {
+                    drag::onto_laid((name, &p.model), what)
+                }) {
+                    edits.borrow_mut().push(edit);
+                }
             }
         },
     );
@@ -803,13 +821,14 @@ fn group_row(
     r
 }
 
-/// Layout `l`'s menu: a stock or a model added to it ([`layout_adds`]), a
-/// copy of it, and removing it, which says why not where a setup holds no
-/// other.
+/// Layout `l`, `k` of the job's, its menu: a stock or a model added to it
+/// ([`layout_adds`]), a copy of it, placing it in a setup and moving it up or
+/// down, as dragging it does, and removing it, which says why not where a
+/// setup holds no other.
 fn layout_menu(
     ui: &mut egui::Ui,
     d: &Document,
-    l: &camcraft_core::job::Layout,
+    (k, l): (usize, &camcraft_core::job::Layout),
     (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
 ) {
     layout_adds(ui, d, l, (edits, actions));
@@ -817,6 +836,26 @@ fn layout_menu(
     item(ui, "Duplicate", edits, || {
         Edit::DuplicateLayout(l.name.clone())
     });
+    let setups: Vec<&str> = d.job.setups.iter().map(|s| s.name.as_str()).collect();
+    to_menu(
+        ui,
+        "Place in",
+        &setups,
+        |setup| {
+            let edit = match d.place_refused(setup, &l.name) {
+                Some(why) => Err(why),
+                None => Ok(Edit::PlaceLayout((*setup).to_string(), l.name.clone())),
+            };
+            ((*setup).to_string(), edit)
+        },
+        edits,
+    );
+    up_down(
+        ui,
+        (k, d.job.layouts.len()),
+        |to| Edit::MoveLayoutTo(l.name.clone(), to),
+        edits,
+    );
     let kept = d.layout_kept(&l.name);
     ui.add_enabled_ui(kept.is_none(), |ui| {
         let r = ui.button("Remove");
@@ -882,14 +921,15 @@ fn model_adds(
     }
 }
 
-/// The row of stock `stock` of layout `layout`.
+/// The row of stock `stock` of layout `layout`, carried to another
+/// layout; its menu moves or copies it there too. Where it is, across the
+/// tree.
 fn stock_row(
     ui: &mut egui::Ui,
     d: &Document,
-    layout: &str,
-    stock: &str,
+    (layout, stock): (&str, &str),
     edits: &RefCell<Vec<Edit>>,
-) {
+) -> egui::Rect {
     leaf(ui, |ui| {
         let of = ExpressionOf::Stock {
             layout: layout.to_string(),
@@ -901,26 +941,60 @@ fn stock_row(
         if let Some(why) = fault {
             r = r.on_hover_text(why);
         }
-        r.context_menu(|ui| {
+        let what = drag::Dragged::Stock(layout.to_string(), stock.to_string());
+        let r = drag::carry(r, what, stock.to_string());
+        row_menu(&r, |ui| {
             item(ui, "Duplicate", edits, || {
                 Edit::DuplicateStock(layout.to_string(), stock.to_string())
             });
+            let others = other_layouts(d, layout);
+            for (label, carry) in [("Move to", Carry::Move), ("Copy to", Carry::Copy)] {
+                to_menu(
+                    ui,
+                    label,
+                    &others,
+                    |to| {
+                        let edit = match d.stock_move_refused(layout, stock, to, carry) {
+                            Some(why) => Err(why),
+                            None => Ok(Edit::MoveStock {
+                                from: (layout.to_string(), stock.to_string()),
+                                to: ((*to).to_string(), None),
+                                carry,
+                            }),
+                        };
+                        ((*to).to_string(), edit)
+                    },
+                    edits,
+                );
+            }
             item(ui, "Remove", edits, || {
                 Edit::RemoveStock(layout.to_string(), stock.to_string())
             });
         });
-    });
+    })
+}
+
+/// The job's layouts but `layout`, by name: where a stock or a model laid in
+/// it may be moved or copied to.
+fn other_layouts<'d>(d: &'d Document, layout: &str) -> Vec<&'d str> {
+    d.job
+        .layouts
+        .iter()
+        .map(|l| l.name.as_str())
+        .filter(|l| *l != layout)
+        .collect()
 }
 
 /// The row of the model `p` laid in layout `layout`: its name, and the
-/// sheet that lays it, where one does.
+/// sheet that lays it, where one does. Carried to another layout; its menu
+/// moves or copies it there too. Where it is, across the tree.
 fn part_row(
     ui: &mut egui::Ui,
     d: &Document,
     layout: &str,
     p: &camcraft_core::job::LayoutPart,
     edits: &RefCell<Vec<Edit>>,
-) {
+) -> egui::Rect {
     leaf(ui, |ui| {
         let slot = d.part_slot(layout, p);
         let of = ExpressionOf::Part {
@@ -956,12 +1030,34 @@ fn part_row(
                 )),
             },
         };
-        r.context_menu(|ui| {
+        let what = drag::Dragged::Laid(layout.to_string(), p.model.clone());
+        let r = drag::carry(r, what, p.model.clone());
+        row_menu(&r, |ui| {
+            let others = other_layouts(d, layout);
+            for (label, carry) in [("Move to", Carry::Move), ("Copy to", Carry::Copy)] {
+                to_menu(
+                    ui,
+                    label,
+                    &others,
+                    |to| {
+                        let edit = match d.laid_move_refused(layout, &p.model, to) {
+                            Some(why) => Err(why),
+                            None => Ok(Edit::MoveLaid {
+                                from: (layout.to_string(), p.model.clone()),
+                                to: (*to).to_string(),
+                                carry,
+                            }),
+                        };
+                        ((*to).to_string(), edit)
+                    },
+                    edits,
+                );
+            }
             item(ui, "Take out of layout", edits, || {
                 Edit::RemovePart(layout.to_string(), p.model.clone())
             });
         });
-    });
+    })
 }
 
 /// The Setups group: each setup with its operations. Its menu adds a setup
@@ -996,19 +1092,21 @@ fn setups(
             });
         },
         |ui| {
-            for s in &d.job.setups {
-                setup(ui, d, s, (edits, actions));
+            for (k, s) in d.job.setups.iter().enumerate() {
+                setup(ui, d, (k, s), (edits, actions));
             }
         },
     );
 }
 
-/// One setup: where it stands and how far a run has got, then its operations,
-/// each somewhere to drop one being dragged.
+/// One setup, `k` of the job's: where it stands and how far a run has got,
+/// then its operations. Its row is carried to another place among the
+/// setups, and takes a setup, an operation or a layout let go on it; each
+/// operation's row takes an operation let go before or after it.
 fn setup(
     ui: &mut egui::Ui,
     d: &Document,
-    s: &Setup,
+    (k, s): (usize, &Setup),
     (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
 ) {
     let name = s.name.clone();
@@ -1033,9 +1131,13 @@ fn setup(
                 |ui| setup_row(ui, d, &name, edits, actions),
                 Adds::Menu("add an operation", Box::new(adds)),
             );
-            r.context_menu(|ui| setup_menu(ui, d, &name, (edits, actions)));
+            let r = drag::carry(r, drag::Dragged::Setup(name.clone()), name.clone());
+            row_menu(&r, |ui| setup_menu(ui, d, &name, (edits, actions)));
             let line = egui::Rect::from_x_y_ranges(width, r.rect.y_range());
-            if let Some(edit) = setup_drop(ui, &name, s.operations.len(), line) {
+            let count = s.operations.len();
+            if let Some(edit) = drag::drop_on(ui, line, |what, after, carry| {
+                drag::onto_setup((&name, k, count), what, (after, carry), d)
+            }) {
                 edits.borrow_mut().push(edit);
             }
         },
@@ -1045,7 +1147,9 @@ fn setup(
                 let status = statuses.get(i).copied().unwrap_or(OpStatus::NotRun);
                 let time = op_time(d, &name, i, status);
                 let line = operation_row(ui, d, (&name, i, status, time), op, edits);
-                if let Some(edit) = drop_target(ui, &name, i, line) {
+                if let Some(edit) = drag::drop_on(ui, line, |what, after, carry| {
+                    drag::onto_operation((&name, i), what, (after, carry))
+                }) {
                     edits.borrow_mut().push(edit);
                 }
             }
@@ -1270,13 +1374,8 @@ fn operation_row(
             shown,
             edits,
         )
-        .interact(egui::Sense::drag())
         .on_hover_text(hover);
-        r.dnd_set_drag_payload(DraggedOp {
-            setup: name.to_string(),
-            index: i,
-            label: text,
-        });
+        let r = drag::carry(r, drag::Dragged::Operation(name.to_string(), i), text);
         if !op.strategy.reviewed() {
             beside(ui, UNTESTED_TAG).on_hover_text(untested_hover());
         }
@@ -1288,7 +1387,7 @@ fn operation_row(
         {
             beside(ui, clock(t)).on_hover_text(hover);
         }
-        r.context_menu(|ui| operation_menu(ui, name, i, op, edits));
+        row_menu(&r, |ui| operation_menu(ui, d, (name, i), op, edits));
     });
     if playhead_in(d, name) == Some(i) {
         playhead_mark(ui, egui::pos2(dot - 6.0, line.center().y));
@@ -1337,11 +1436,12 @@ fn playhead_mark(ui: &mut egui::Ui, at: egui::Pos2) {
     r.on_hover_text(PLAYHEAD_HERE);
 }
 
-/// An operation's menu: turn it off or on, duplicate, move or delete it.
+/// An operation's menu: turn it off or on, duplicate, move or delete it, and
+/// move or copy it to another setup, as dragging it there does.
 fn operation_menu(
     ui: &mut egui::Ui,
-    name: &str,
-    i: usize,
+    d: &Document,
+    (name, i): (&str, usize),
     op: &Operation,
     edits: &RefCell<Vec<Edit>>,
 ) {
@@ -1369,6 +1469,29 @@ fn operation_menu(
     item(ui, "Move down", edits, || {
         Edit::MoveOperation(name.to_string(), i, 1)
     });
+    let others: Vec<(String, usize)> = d
+        .job
+        .setups
+        .iter()
+        .filter(|s| s.name != name)
+        .map(|s| (s.name.clone(), s.operations.len()))
+        .collect();
+    for (label, carry) in [("Move to", Carry::Move), ("Copy to", Carry::Copy)] {
+        to_menu(
+            ui,
+            label,
+            &others,
+            |(setup, count)| {
+                let edit = Edit::CarryOperation {
+                    from: (name.to_string(), i),
+                    to: (setup.clone(), *count),
+                    carry,
+                };
+                (setup.clone(), Ok(edit))
+            },
+            edits,
+        );
+    }
     item(ui, "Delete", edits, || {
         Edit::RemoveOperation(name.to_string(), i)
     });
@@ -1712,8 +1835,38 @@ fn apply(ctx: &egui::Context, doc: &mut Document, edit: Edit) {
         Edit::SetEnabled(s, i, on) => {
             doc.set_enabled(&s, i, on);
         }
-        Edit::MoveOperationTo(from_setup, from, to_setup, to) => {
-            doc.move_operation_to(&from_setup, from, &to_setup, to);
+        Edit::CarryOperation { from, to, carry } => {
+            doc.carry_operation((&from.0, from.1), (&to.0, to.1), carry);
+        }
+        Edit::MoveStock { from, to, carry } => {
+            if let Err(why) = doc.move_stock((&from.0, &from.1), (&to.0, to.1), carry) {
+                doc.note(Level::Warn, format!("Stock '{}' stayed: {why}.", from.1));
+            }
+        }
+        Edit::MoveLaid { from, to, carry } => {
+            if let Err(why) = doc.move_laid((&from.0, &from.1), &to, carry) {
+                doc.note(Level::Warn, format!("Model '{}' stayed: {why}.", from.1));
+            }
+        }
+        Edit::PlaceLayout(setup, layout) => {
+            if let Err(why) = doc.place_layout(&setup, &layout) {
+                doc.note(
+                    Level::Warn,
+                    format!("Layout '{layout}' was not placed in setup '{setup}': {why}."),
+                );
+            }
+        }
+        Edit::MoveSetupTo(n, to) => {
+            doc.move_setup_to(&n, to);
+        }
+        Edit::MoveLayoutTo(n, to) => {
+            doc.move_layout_to(&n, to);
+        }
+        Edit::MoveModelTo(n, to) => {
+            doc.move_model_to(&n, to);
+        }
+        Edit::Refused(why) => {
+            doc.note(Level::Warn, format!("Nothing moved: {why}."));
         }
         Edit::RemoveModel(n) => {
             doc.remove_model(&n);
@@ -1761,6 +1914,10 @@ mod tests_plus;
 #[cfg(all(test, feature = "ui-snapshots"))]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests_rows;
+
+#[cfg(all(test, feature = "ui-snapshots"))]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod tests_drag;
 
 #[cfg(all(test, feature = "ui-snapshots"))]
 #[allow(
@@ -2002,6 +2159,140 @@ fn item<T>(ui: &mut egui::Ui, label: &str, queue: &RefCell<Vec<T>>, then: impl F
     if ui.button(label).clicked() {
         queue.borrow_mut().push(then());
         ui.close();
+    }
+}
+
+/// Row `r`'s menu, `items`: opened by a right-click, at the pointer, or by
+/// Shift+F10 while the row holds the keyboard, under the row; gone through
+/// with the arrows and Enter either way.
+fn row_menu(r: &egui::Response, items: impl FnOnce(&mut egui::Ui)) {
+    let ctx = &r.ctx;
+    let id = egui::Popup::default_response_id(r);
+    let by_key = id.with("by key");
+    if r.has_focus() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::SHIFT, egui::Key::F10)) {
+        egui::Popup::open_id(ctx, id);
+        ctx.data_mut(|d| {
+            d.insert_temp(by_key, true);
+            d.insert_temp(by_key.with("opening"), true);
+        });
+    }
+    let keyed = egui::Popup::is_id_open(ctx, id)
+        && ctx.data(|d| d.get_temp::<bool>(by_key)).unwrap_or(false);
+    if keyed {
+        let opening = by_key.with("opening");
+        egui::Popup::menu(r).show(|ui| {
+            keys_into(ui, opening);
+            items(ui);
+        });
+    } else {
+        ctx.data_mut(|d| d.remove::<bool>(by_key));
+        egui::Popup::context_menu(r).show(|ui| {
+            arrows_stay_in(ui);
+            items(ui);
+        });
+    }
+}
+
+/// Opened by a key, as `opened` says, a menu takes the keyboard: its first
+/// item that can be chosen holds it, the one after a mark at its top given
+/// the keyboard and passing it on. Not while the menu is first measured,
+/// unseen, when its items take no keyboard. Then the arrows stay in it
+/// ([`arrows_stay_in`]).
+fn keys_into(ui: &mut egui::Ui, opened: egui::Id) {
+    let first = ui.data(|d| d.get_temp::<bool>(opened)).unwrap_or(false);
+    if first && !ui.is_sizing_pass() {
+        let mark = opened.with("mark");
+        ui.memory_mut(|m| {
+            m.request_focus(mark);
+            m.move_focus(egui::FocusDirection::Next);
+        });
+        let at = egui::Rect::from_min_size(ui.cursor().min, egui::Vec2::ZERO);
+        ui.interact(at, mark, egui::Sense::focusable_noninteractive());
+        ui.data_mut(|d| d.remove::<bool>(opened));
+    }
+    arrows_stay_in(ui);
+}
+
+/// In a menu holding the keyboard, the up and down arrows go through its
+/// items in order, as in any menu, rather than to whatever is nearest on
+/// the screen, which may be a row of the tree under it.
+fn arrows_stay_in(ui: &egui::Ui) {
+    let ctx = ui.ctx();
+    let here = ctx
+        .memory(|m| m.focused())
+        .and_then(|id| ctx.read_response(id))
+        .is_some_and(|r| r.layer_id == ui.layer_id());
+    if !here {
+        return;
+    }
+    let pressed = |key| ctx.input(|i| i.modifiers.is_none() && i.key_pressed(key));
+    if pressed(egui::Key::ArrowDown) {
+        ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::Next));
+    } else if pressed(egui::Key::ArrowUp) {
+        ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::Previous));
+    }
+}
+
+/// A submenu called `label` of `targets`, the places a row's command moves
+/// or copies it to, as dragging it there does: each an item named as
+/// `each` says, making its edit, or greyed with why not. Greyed itself where
+/// there is nowhere to put it.
+fn to_menu<T>(
+    ui: &mut egui::Ui,
+    label: &str,
+    targets: &[T],
+    each: impl Fn(&T) -> (String, Result<Edit, String>),
+    edits: &RefCell<Vec<Edit>>,
+) {
+    // Opened by Enter, its first place holds the keyboard.
+    let opened = egui::Id::new(("to menu opened by a key", label));
+    ui.add_enabled_ui(!targets.is_empty(), |ui| {
+        let r = ui
+            .menu_button(label, |ui| {
+                keys_into(ui, opened);
+                for t in targets {
+                    let (name, edit) = each(t);
+                    match edit {
+                        Ok(edit) => {
+                            if ui.button(&name).clicked() {
+                                edits.borrow_mut().push(edit);
+                                ui.close();
+                            }
+                        }
+                        Err(why) => {
+                            ui.add_enabled(false, egui::Button::new(&name))
+                                .on_disabled_hover_text(why);
+                        }
+                    }
+                }
+            })
+            .response
+            .on_disabled_hover_text("there is nowhere else to put it");
+        if r.clicked() && r.has_focus() {
+            ui.data_mut(|d| d.insert_temp(opened, true));
+        }
+    });
+}
+
+/// Items to move the row at `index` of a list of `len` up or down it, each
+/// greyed at its end of the list, making the edit `to` makes of the place it
+/// goes to.
+fn up_down(
+    ui: &mut egui::Ui,
+    (index, len): (usize, usize),
+    to: impl Fn(usize) -> Edit,
+    edits: &RefCell<Vec<Edit>>,
+) {
+    for (label, by) in [("Move up", -1_isize), ("Move down", 1)] {
+        let at = index.checked_add_signed(by).filter(|t| *t < len);
+        if ui
+            .add_enabled(at.is_some(), egui::Button::new(label))
+            .clicked()
+            && let Some(at) = at
+        {
+            edits.borrow_mut().push(to(at));
+            ui.close();
+        }
     }
 }
 

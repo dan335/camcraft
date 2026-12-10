@@ -21,6 +21,7 @@ mod fixtures;
 mod follow;
 mod history;
 mod layouts;
+mod moves;
 mod outputs;
 mod parts;
 pub mod progress;
@@ -59,6 +60,14 @@ mod tests_keys;
     clippy::float_cmp
 )]
 mod tests_layouts;
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::float_cmp
+)]
+mod tests_moves;
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
@@ -141,6 +150,7 @@ pub use edit::{Load, Wanted, is_stl, made_in};
 pub use fixtures::{NEW_ABOVE, NEW_BOX, NEW_CYLINDER, NewFixture, fixture_default};
 use history::Step;
 pub use layouts::{Given, put_on_sheet};
+pub use moves::Carry;
 
 use crate::undo::History;
 pub use outputs::OutputState;
@@ -684,6 +694,29 @@ impl Document {
             self.history.record(Step {
                 job: before,
                 change,
+            });
+        }
+    }
+
+    /// Note the edit since the last as one step to undo called `what`, shown
+    /// at `at`: for a command whose own name says more than the two jobs'
+    /// difference would, as a stock moved to another layout is one move, not
+    /// a stock deleted from one layout and added to another. What was edited
+    /// before the command is a step of its own, taken first
+    /// ([`Document::checkpoint`]).
+    pub(super) fn step_called(&mut self, what: String, at: Option<Selection>) {
+        self.work_out_expressions();
+        if self.job != self.checkpoint {
+            let before = std::mem::replace(&mut self.checkpoint, self.job.clone());
+            self.history.record(Step {
+                job: before,
+                change: history::Change {
+                    what,
+                    at: at.map(|selection| history::Place {
+                        selection,
+                        setting: None,
+                    }),
+                },
             });
         }
     }

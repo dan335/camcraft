@@ -744,15 +744,33 @@ pub fn list_row_background(ui: &egui::Ui, rect: egui::Rect, selected: bool, hove
 /// What is being dragged, named in `font` by the pointer and over everything, on
 /// a raised surface as an open menu is.
 pub fn drag_label(ctx: &egui::Context, text: &str, font: egui::FontId) {
+    ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+    drag_label_marked(ctx, text, font, false, None);
+}
+
+/// [`drag_label`], marked: with a small + at its top right where a copy is
+/// dropped (`copy`), and under it, quiet and in the error colour, why the
+/// place under the pointer will not take it (`refused`). Sets no cursor:
+/// the caller says what letting go would do.
+pub fn drag_label_marked(
+    ctx: &egui::Context,
+    text: &str,
+    font: egui::FontId,
+    copy: bool,
+    refused: Option<&str>,
+) {
     let Some(at) = ctx.pointer_interact_pos() else {
         return;
     };
-    ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
     let painter = ctx.layer_painter(egui::LayerId::new(
         egui::Order::Tooltip,
         egui::Id::new("drag label"),
     ));
-    let galley = painter.layout_no_wrap(text.to_string(), font, theme::egui_color(theme::text_1()));
+    let galley = painter.layout_no_wrap(
+        text.to_string(),
+        font.clone(),
+        theme::egui_color(theme::text_1()),
+    );
     let rect = egui::Rect::from_min_size(
         at + egui::vec2(12.0, 4.0),
         galley.size() + egui::vec2(12.0, 6.0),
@@ -769,6 +787,40 @@ pub fn drag_label(ctx: &egui::Context, text: &str, font: egui::FontId) {
         galley,
         theme::egui_color(theme::text_1()),
     );
+    if copy {
+        // A copy's mark, as a file manager puts on a file dropped as a copy.
+        let centre = rect.right_top();
+        painter.circle_filled(centre, 6.5, theme::egui_color(theme::accent()));
+        let (w, c) = (3.5, theme::egui_color(theme::bg()));
+        let stroke = egui::Stroke::new(1.5, c);
+        painter.hline(centre.x - w..=centre.x + w, centre.y, stroke);
+        painter.vline(centre.x, centre.y - w..=centre.y + w, stroke);
+    }
+    if let Some(why) = refused {
+        let size = font.size * 0.85;
+        let galley = painter.layout(
+            why.to_string(),
+            egui::FontId::new(size, font.family),
+            theme::egui_color(theme::err()),
+            320.0,
+        );
+        let under = egui::Rect::from_min_size(
+            rect.left_bottom() + egui::vec2(0.0, 3.0),
+            galley.size() + egui::vec2(12.0, 6.0),
+        );
+        painter.rect(
+            under,
+            theme::RADIUS_SM,
+            theme::egui_color(theme::surface_raised()),
+            egui::Stroke::new(1.0, theme::egui_color(theme::border_strong())),
+            egui::StrokeKind::Inside,
+        );
+        painter.galley(
+            under.min + egui::vec2(6.0, 3.0),
+            galley,
+            theme::egui_color(theme::err()),
+        );
+    }
 }
 
 /// One tab in [`tabs`].

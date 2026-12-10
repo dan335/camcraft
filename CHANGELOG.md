@@ -152,6 +152,20 @@ The menu bar is now File and Edit, and the tree does more of the work:
   model files. The groups show when empty and fold like any group; a click
   on one selects its layout. The quiet *stock* and *part* beside the rows
   are gone.
+- Rows of the tree are dragged to where they go
+  ([decision 0094](docs/decisions/0094-tree-groups-and-drag-and-drop.md)):
+  a stock or a layout's model to another layout, one of the job's models
+  into a layout, a layout onto a setup to place it there, an operation
+  within its setup or to another, and setups, layouts and the job's models
+  into a new order. Ctrl held copies a stock, a model or an operation. A
+  line shows where it would go between rows, a lit row where it would go
+  in; a folded group opens when the pointer rests on it, the tree scrolls
+  near its ends, and where something will not take it the label says why.
+  Escape puts it down. Each drop is one step to undo, named for it. The
+  rows' menus do the same (*Move to*, *Copy to*, *Lay in*, *Place in*,
+  *Move up*, *Move down*), and Shift+F10 opens the menu of the row that has
+  the keyboard. An operation moved to another setup leaves the first
+  setup's NC programs.
 - The machine library's Motion tab is laid out as its Spindle tab: the same
   rows always, each saying *not said* until given, one **Start from…** menu
   that compares the four kinds of machine at a glance (their examples and
