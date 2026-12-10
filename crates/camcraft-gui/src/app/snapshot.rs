@@ -88,6 +88,13 @@ impl App {
         self.opening = Some(super::opening::OpenFailed::new(path.to_path_buf(), &e));
     }
 
+    /// A line in the app's own log, as a library or a preference that could
+    /// not be read puts there with no job open. Only the snapshot harness asks.
+    pub fn log_for_snapshot(&mut self, text: &str) {
+        self.log
+            .push((crate::document::Level::Warn, text.to_string()));
+    }
+
     /// Select operation `op` of the showing setup, make its boundary a selection,
     /// and click the longest edge along the bottom of its first model into it, as
     /// a click in the view does. Whether anything was picked. Only the snapshot

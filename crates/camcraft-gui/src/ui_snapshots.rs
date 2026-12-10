@@ -178,11 +178,13 @@ fn top_line() {
     let mut h = harness_of(egui::vec2(1400.0, 800.0), 1.0);
     h.run_steps(3);
     shoot(&mut h, "top_line_start");
-    // A job that is not there: the app's own log has a line, and its Log
-    // button shows beside Tools.
+    // A job that is not there, said under the list, and a line in the app's
+    // own log: its Log button shows beside Tools.
     let ctx = h.ctx.clone();
     h.state_mut()
         .open_job(&ctx, output_dir().join("no-such-job.camcraft"));
+    h.state_mut()
+        .log_for_snapshot("a file in the shared folder could not be read");
     settle(&mut h);
     press(&mut h, "Log");
     shoot(&mut h, "top_line_start_log");
