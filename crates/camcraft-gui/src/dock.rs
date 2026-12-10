@@ -337,7 +337,7 @@ fn state_said(ui: &mut egui::Ui, doc: &Document, name: &str, m: Measure) -> Opti
         },
         Status::Stale if unfit => (
             "Out of date: shown as designed until it is generated again.".into(),
-            Some("The part, the stock or the layout changed since it was generated.".into()),
+            Some("A model, the stock or the layout changed since it was generated.".into()),
         ),
         Status::Stale => (
             "Out of date: what shows was made before the setup changed.".into(),

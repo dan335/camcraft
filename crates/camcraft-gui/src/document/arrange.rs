@@ -276,7 +276,7 @@ impl Document {
                         return Some(format!("sheet '{}' cannot be arranged: {e}", stock.name));
                     }
                     Laid::Waiting(_) => {
-                        return Some(format!("'{}' waits for its parts to load", stock.name));
+                        return Some(format!("'{}' waits for its models to load", stock.name));
                     }
                 },
             }

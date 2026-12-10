@@ -708,7 +708,7 @@ fn layouts(ui: &mut egui::Ui, d: &Document, edits: &RefCell<Vec<Edit>>) {
                             d.selection == selection,
                             |ui| row(ui, d, selection.clone(), &l.name, edits),
                             Adds::Menu(
-                                "add a stock or a part",
+                                "add a stock or a model",
                                 Box::new(|ui| layout_adds(ui, d, l, edits)),
                             ),
                         )
@@ -771,7 +771,7 @@ fn layout_adds(
         .filter(|m| !l.holds(m))
         .collect();
     ui.add_enabled_ui(!others.is_empty(), |ui| {
-        ui.menu_button("Add part", |ui| {
+        ui.menu_button("Add model", |ui| {
             for m in &others {
                 item(ui, m, edits, || {
                     Edit::AddPart(l.name.clone(), (*m).to_string())
@@ -779,7 +779,7 @@ fn layout_adds(
             }
         })
         .response
-        .on_disabled_hover_text("every model of the job is a part of it already");
+        .on_disabled_hover_text("every model of the job is in it already");
     });
 }
 
@@ -842,7 +842,7 @@ fn part_row(
         match &p.sheet {
             Some(sheet) if p.copies > 1 => beside(ui, format!("{} on {sheet}", p.copies)),
             Some(sheet) => beside(ui, format!("on {sheet}")),
-            None => beside(ui, "part"),
+            None => beside(ui, "model"),
         };
         let r = match slot {
             Some(ModelSlot::Failed { why, .. }) => r.on_hover_text(why),
@@ -1782,8 +1782,8 @@ mod tests {
         assert_eq!(sleds.len(), 2, "{sleds:?}");
         assert!(sleds[0] < layouts && blocks[1] < sleds[1]);
         assert!(
-            h.query_by_label("part").is_some(),
-            "the part says it is one"
+            h.query_by_label("model").is_some(),
+            "the model laid says it is one"
         );
 
         let part = h

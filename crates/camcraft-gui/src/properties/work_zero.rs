@@ -47,7 +47,7 @@ impl On {
             On::Stock => "the stock",
             On::ModelBox => "the models' box",
             On::ModelZero => "the model's own zero",
-            On::Picked => "a point picked on the part",
+            On::Picked => "a point picked on a model",
         }
     }
 }
@@ -117,7 +117,7 @@ pub(super) fn show(
                 }
                 Origin::Point { .. } => picked_row(ui, origin, picks),
                 Origin::ModelOrigin { .. } => {
-                    hint(ui, "Where the design's own zero is, turned with the part.");
+                    hint(ui, "Where the design's own zero is, turned with the model.");
                 }
             }
             ui.add_space(theme::SPACE_3);

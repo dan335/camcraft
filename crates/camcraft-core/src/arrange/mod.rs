@@ -277,7 +277,7 @@ pub enum ArrangeError {
     },
     /// A part asks for no copy, or for more than a sheet lays.
     #[error(
-        "'{model}' asks for {copies} copies, and a part is from 1 to {} copies",
+        "'{model}' asks for {copies} copies, and a model is from 1 to {} copies",
         crate::job::MOST_COPIES
     )]
     Copies {

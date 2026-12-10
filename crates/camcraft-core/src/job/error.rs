@@ -191,7 +191,7 @@ pub enum JobError {
     },
     /// A setup or a stock names a model that is not a part of the layout it
     /// is of.
-    #[error("{owner} names model '{model}', which is not a part of layout '{layout}'")]
+    #[error("{owner} names model '{model}', which is not in layout '{layout}'")]
     NotAPart {
         /// What names it: a setup or a stock.
         owner: String,
@@ -202,8 +202,8 @@ pub enum JobError {
     },
     /// A layout has one model as a part twice.
     #[error(
-        "layout '{layout}' has model '{model}' as a part twice: a model is a part of a layout \
-         once; give the part more copies on a sheet, or put the other in a layout of its own"
+        "layout '{layout}' has model '{model}' twice: a model is in a layout once; give it \
+         more copies on a sheet, or put the other in a layout of its own"
     )]
     RepeatedPart {
         /// The layout.
@@ -213,8 +213,8 @@ pub enum JobError {
     },
     /// A part names a sheet its layout does not have.
     #[error(
-        "part '{model}' of layout '{layout}' is on sheet '{sheet}', which is not a stock of the \
-         layout that arranges its parts"
+        "model '{model}' of layout '{layout}' is on sheet '{sheet}', which is not a stock of the \
+         layout that arranges its models"
     )]
     UnknownSheet {
         /// The layout.
@@ -227,8 +227,8 @@ pub enum JobError {
     /// A part on no sheet says how many copies or which turns, which only a
     /// sheet lays.
     #[error(
-        "part '{model}' of layout '{layout}' is on no sheet, and says its copies or turns, which \
-         only a sheet lays: put it on a sheet, or take them out"
+        "model '{model}' of layout '{layout}' is on no sheet, and says its copies or turns, \
+         which only a sheet lays: put it on a sheet, or take them out"
     )]
     OffSheet {
         /// The layout.
@@ -315,7 +315,7 @@ pub enum JobError {
         fixture: String,
     },
     /// A setup machines no model.
-    #[error("setup '{0}' has no model: its layout has no part, or it machines none of them")]
+    #[error("setup '{0}' has no model: its layout has none, or it machines none of them")]
     NoModels(String),
     /// A setup has no stock.
     #[error("setup '{0}' has no stock: its layout has none")]
@@ -420,8 +420,8 @@ pub enum JobError {
     },
     /// A pick names a model that is not a part of the setup's layout.
     #[error(
-        "{owner} was picked on model '{model}', which is not a part of the layout setup \
-         '{setup}' holds"
+        "{owner} was picked on model '{model}', which is not in the layout setup '{setup}' \
+         holds"
     )]
     PickedFromOtherModel {
         /// Which setup.
@@ -460,7 +460,7 @@ pub enum JobError {
     },
     /// A sheet asks for no copy of a part, or for more than a sheet lays.
     #[error(
-        "stock '{stock}' asks for {copies} copies of '{model}': a part is from 1 to {} copies",
+        "stock '{stock}' asks for {copies} copies of '{model}': a model is from 1 to {} copies",
         MOST_COPIES
     )]
     Copies {
@@ -495,7 +495,7 @@ pub enum JobError {
     /// several copies they are two on each.
     #[error(
         "operation '{op}': Morph cannot yet morph across copies, and its curves are picked on \
-         '{model}', which {how} it: give the part one copy, or make each copy a model of its \
+         '{model}', which {how} it: give the model one copy, or make each copy a model of its \
          own with a Morph of its own"
     )]
     MorphOnCopies {
@@ -512,7 +512,7 @@ pub enum JobError {
     /// nothing: the sheet places it. Refused rather than not read, so that
     /// no number in a job is one that does nothing.
     #[error(
-        "part '{model}' has a position, {position:?}, which does nothing: sheet '{stock}' \
+        "model '{model}' has a position, {position:?}, which does nothing: sheet '{stock}' \
          places it; its position must be zero"
     )]
     PlacedBySheet {

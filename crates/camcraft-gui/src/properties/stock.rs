@@ -291,7 +291,7 @@ fn models_list(
             title,
             topic: None,
             all,
-            empty: "Every part of its layout.",
+            empty: "Every model of its layout.",
             pick: None,
             more: None,
             withheld: None,
@@ -324,7 +324,7 @@ fn kind_choice(ui: &mut egui::Ui, spec: &mut StockSpec, fit: Option<Aabb>) {
             ),
             (
                 StockSpec::Arranged(Arranged::new(NEW_SHEET)),
-                "A sheet that lays its parts out on itself",
+                "A sheet that lays its models out on itself",
             ),
         ];
         for (choice, why) in choices {
@@ -522,7 +522,7 @@ fn placement(
 /// and its corners in model coordinates.
 fn corners(ui: &mut egui::Ui, placed: Option<&Placement>, m: Measure) {
     let Some(p) = placed else {
-        hint(ui, "Its size shows once its layout's parts are loaded.");
+        hint(ui, "Its size shows once its layout's models are loaded.");
         return;
     };
     let point = |p: DVec3| {

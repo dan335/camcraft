@@ -45,7 +45,7 @@ selected that has a shape: a model, a layout or a setup
 - A *go there* (a check, a steep descent, a flag's *show me*, a mark on the
   path) selects the operation the move is in, so the view shows its setup
   and the panel that operation, then goes to the move as before.
-- A model added from a file selects the part it became, shown in its
+- A model added from a file is selected as its layout lays it, shown in its
   layout, or the setup made for it, not the bare model. A box added still
   selects the model, whose panel has its size.
 - Selecting an NC program no longer changes which machine's run a setup
@@ -141,6 +141,12 @@ The menu bar is now File and Edit, and the tree does more of the work:
   what is selected.
 - The tree's Outputs group is called **NC programs**, on its panel and in
   the setup panel's link too; the job file still says `[[output]]`.
+- A model laid in a layout is called a model wherever the app shows it: the
+  layout's rows and its panel (headed *Model*), *Add model*, the setup
+  panel's **Models** tab with *Models machined*, the steps to undo (*add
+  model bracket to layout board*), the help and the checks' words. *Part*
+  now means only the finished shape the cut is judged against. The job file
+  still says `[[layout.part]]`.
 - The machine library's Motion tab is laid out as its Spindle tab: the same
   rows always, each saying *not said* until given, one **Start from…** menu
   that compares the four kinds of machine at a glance (their examples and

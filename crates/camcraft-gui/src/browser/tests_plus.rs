@@ -74,17 +74,17 @@ fn models_offer_files_or_a_box() {
     assert_eq!(h.state().1, [BrowserAction::AddModels]);
 }
 
-/// A layout's + opens its menu: a new stock, or a part, which is greyed while
-/// every model is a part of it already.
+/// A layout's + opens its menu: a new stock, or a model, which is greyed while
+/// every model is in it already.
 #[test]
-fn a_layout_offers_a_stock_or_a_part() {
+fn a_layout_offers_a_stock_or_a_model() {
     let mut h = tree(360.0);
-    press(&mut h, "add a stock or a part");
+    press(&mut h, "add a stock or a model");
     assert!(
-        h.get_by_label_contains("Add part")
+        h.get_by_label_contains("Add model")
             .accesskit_node()
             .is_disabled(),
-        "the jig's one model is a part of its layout already"
+        "the jig's one model is in its layout already"
     );
     press(&mut h, "New stock");
     assert_eq!(h.state().0.job.layouts[0].stocks.len(), 2);
@@ -164,7 +164,7 @@ fn the_plusses_line_up_and_stay_in_sight() {
             "Add variable",
             "add models or a box",
             "New layout",
-            "add a stock or a part",
+            "add a stock or a model",
             "New setup",
             "Add NC program",
         ]

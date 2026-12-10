@@ -34,7 +34,7 @@ const PARTS: usize = 0;
 const POSITION: usize = 1;
 
 /// Why a place cannot be copied yet.
-const WAIT: &str = "waits until its parts have loaded, to place the copy clear of the others";
+const WAIT: &str = "waits until its models have loaded, to place the copy clear of the others";
 
 /// What a place's card asks for, done once the form is put back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -99,7 +99,7 @@ pub(super) fn show(
     let overlap = ready
         .filter(|l| l.overlap)
         .and_then(|l| l.prepared.as_ref().err().cloned());
-    let why_not = (!laid_out).then_some("give the setup's layout a part and a stock first");
+    let why_not = (!laid_out).then_some("give the setup's layout a model and a stock first");
     let layout_names: Vec<String> = doc.job.layouts.iter().map(|l| l.name.clone()).collect();
     // Its layouts' parts, at any place, and those it machines.
     let part_names = doc.setup_parts(name);
@@ -144,7 +144,7 @@ pub(super) fn show(
     let mut asked = None;
 
     let tabs = [
-        Tab::new("Parts")
+        Tab::new("Models")
             .count(machined.len())
             .flagged(machined.is_empty() || stock_names.iter().all(|(_, s)| s.is_empty())),
         Tab::new("Position")
@@ -173,10 +173,10 @@ pub(super) fn show(
                 ui,
                 &Names {
                     id: id.with("models"),
-                    title: "Parts machined",
+                    title: "Models machined",
                     topic: None,
                     all: &part_names,
-                    empty: "Its layouts have no parts yet: add models to machine them.",
+                    empty: "Its layouts have no models yet: add some to machine them.",
                     pick: Some((
                         Slot::Models {
                             setup: name.to_string(),

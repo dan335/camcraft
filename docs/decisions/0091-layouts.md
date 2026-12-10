@@ -4,6 +4,17 @@
 built in five stages, as the *As built* sections say. No program held
 before it moved. · **Milestone:** 0.22.0
 
+**The word, since.** This record calls a model laid in a layout a *part*,
+as the job file's key does (`[[layout.part]]`). The app does not: since
+2026-12-10, in the tree, the panels, the help, the steps to undo and the
+checks' words, a model laid in a layout is a *model*, and *part* means
+only the finished shape the cut is judged against, as in *below the part*
+or *Verified*. The owner asked for one word for one thing: a person adds a
+model and finds it under a layout, and was given a second name for it
+there. The key and the code's names (`LayoutPart`, `parts`) stay, so no
+job file changes. Where this record says *part* of a layout, read *a model
+laid in it*.
+
 ## Question
 
 A job has five models and two setups. The first setup cuts models 1, 2 and

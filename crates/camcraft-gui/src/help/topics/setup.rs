@@ -5,7 +5,7 @@ topics! {
     PLACE: "Place",
         "A spot on the bed where the setup stands a layout, one way up. Add places to cut one layout several times, or several layouts, in one program.";
     LAYOUT: "Layout",
-        "The layout this place holds: its parts where it places them, and its stocks. The setup machines its parts and cuts its stocks.";
+        "The layout this place holds: its models where it places them, and its stocks. The setup machines its models and cuts its stocks.";
     PLACE_POSITION: "Position",
         "How far this place's blocks are moved on the bed along X, Y and Z. Blocks of two places may not overlap seen from above: leave room for clamps.";
     STARTS_FROM: "Starts from",

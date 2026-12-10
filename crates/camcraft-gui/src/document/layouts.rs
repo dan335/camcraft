@@ -651,8 +651,8 @@ impl Document {
         };
         self.select(Selection::Layout(layout.to_string()));
         let mut said = format!("Removed stock '{name}' of layout '{layout}'.");
-        if let Some(parts) = edit::listed("part", &freed) {
-            said += &format!(" Its {parts} stand where their transforms put them now.");
+        if let Some(models) = edit::listed("model", &freed) {
+            said += &format!(" Its {models} stand where their transforms put them now.");
         }
         self.note(Level::Info, said);
     }

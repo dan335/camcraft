@@ -126,7 +126,7 @@ impl Slot {
                 "Click a corner, a round edge for its centre, or a point on the stock · Esc to stop"
             }
             Slot::Models { .. } => {
-                "Click parts to machine them in the setup or not · Esc or Done to finish"
+                "Click models to machine them in the setup or not · Esc or Done to finish"
             }
             Slot::PlaceFixture { .. } => {
                 "Click on the stock, or the table beside it, where the fixture's middle goes · Esc to stop"

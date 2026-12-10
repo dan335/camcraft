@@ -406,7 +406,7 @@ fn faults_say_whose_and_where() {
     assert!(whose.contains(&("model 'board'".into(), "box.1".into())));
     assert!(whose.contains(&("stock 'blank' of layout 'blank'".into(), "size.0".into())));
     assert!(whose.contains(&(
-        "part 'board' of layout 'blank'".into(),
+        "model 'board' of layout 'blank'".into(),
         "transform.position.0".into()
     )));
     let reads_x = faults

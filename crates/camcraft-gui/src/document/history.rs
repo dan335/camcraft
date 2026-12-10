@@ -69,14 +69,24 @@ pub fn change(before: &Job, after: &Job) -> Change {
             )
         })
     };
+    // A model laid in a layout or taken out of one, said with the layout, as
+    // the same model may be laid in several: "add model bracket to layout
+    // board".
     let parts = || {
         same_layouts(before, after).find_map(|(b, a)| {
-            named_list(
-                "part",
+            let mut c = named_list(
+                "model",
                 &names(&b.parts, |p| &p.model),
                 &names(&a.parts, |p| &p.model),
                 |name| Some(Selection::Part(a.name.clone(), name.to_string())),
-            )
+            )?;
+            let to = match c.what.split(' ').next() {
+                Some("add") => "to",
+                Some("delete") => "from",
+                _ => "in",
+            };
+            c.what = format!("{} {to} layout {}", c.what, a.name);
+            Some(c)
         })
     };
     if let Some(c) = models.or_else(layouts).or_else(stocks).or_else(parts) {
@@ -175,7 +185,7 @@ pub fn change(before: &Job, after: &Job) -> Change {
                     found.extend(settings_change(
                         b,
                         a,
-                        &format!("part {}", a.model),
+                        &format!("model {} in layout {}", a.model, al.name),
                         Some(Selection::Part(al.name.clone(), a.model.clone())),
                         |p| a.expressions.contains_key(p),
                     ));
@@ -694,9 +704,23 @@ mod tests {
         let mut moved = before.clone();
         moved.layouts[0].parts[0].transform.position[0] = 5.0;
         let c = change(&before, &moved);
+        assert!(
+            c.what.ends_with(" of model part in layout bed"),
+            "{}",
+            c.what
+        );
         assert_eq!(
             c.at.map(|p| p.selection),
             Some(Selection::Part("bed".into(), "part".into()))
+        );
+        // A model laid in a layout, or taken out of it, is said with the
+        // layout: the same model may be laid in another.
+        let mut out = before.clone();
+        out.layouts[0].parts.clear();
+        assert_eq!(change(&out, &before).what, "add model part to layout bed");
+        assert_eq!(
+            change(&before, &out).what,
+            "delete model part from layout bed"
         );
         let mut renamed = before.clone();
         renamed.models[0].name = "bracket".into();

@@ -344,7 +344,7 @@ pub(super) fn model(
     if layouts.is_empty() {
         hint(ui, "No layout places it.");
     } else {
-        hint(ui, &format!("A part of {}.", layouts.join(", ")));
+        hint(ui, &format!("Laid in {}.", layouts.join(", ")));
     }
 }
 
@@ -407,7 +407,7 @@ pub(super) fn part(
     let what = Selection::Part(layout.to_string(), model.to_string());
     if header(
         ui,
-        "Part",
+        "Model",
         ui.id().with(("part", layout, model)),
         model,
         (doc, what),

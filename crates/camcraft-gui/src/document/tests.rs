@@ -1596,7 +1596,7 @@ fn a_stock_is_removed_from_its_layout() {
     let after = removed_then_undone(
         &mut doc,
         |d| d.remove_stock("sheet", "sheet"),
-        "Removed stock 'sheet' of layout 'sheet'. Its parts 'plate' and 'block' stand where \
+        "Removed stock 'sheet' of layout 'sheet'. Its models 'plate' and 'block' stand where \
          their transforms put them now.",
     );
     assert!(after.layouts[0].parts.iter().all(|p| p.sheet.is_none()));
@@ -1618,7 +1618,7 @@ fn a_setup_left_with_no_model_forgets_its_run() {
     assert!(!crate::playback::paths_fit(state));
     assert_eq!(
         doc.cannot_generate("top", None).as_deref(),
-        Some("setup 'top' has no model: its layout has no part, or it machines none of them")
+        Some("setup 'top' has no model: its layout has none, or it machines none of them")
     );
 }
 

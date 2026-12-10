@@ -167,9 +167,9 @@ pub fn show(
             group(
                 ui,
                 "Layouts",
-                "Where the models stand, each a part placed by its layout, and the blocks of \
-                 material they are cut from. A setup stands layouts at its places, each the way \
-                 up it chooses.",
+                "Where the models stand, each placed by its layout, and the blocks of material \
+                 they are cut from. A setup stands layouts at its places, each the way up it \
+                 chooses.",
                 doc.job
                     .layouts
                     .is_empty()
@@ -202,7 +202,7 @@ pub fn show(
             group(
                 ui,
                 "Setups",
-                "Each setup holds the part one way on the machine, and runs from its own \
+                "Each setup holds the work one way on the machine, and runs from its own \
                  stock. A setup's + adds operations; right-click it to generate it.",
                 doc.job
                     .setups
@@ -319,7 +319,7 @@ fn layout(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
         &format!(
             "{} and {}, each a model where this layout places it.",
             count(stocks, "stock", "stocks"),
-            count(parts, "part", "parts")
+            count(parts, "model", "models")
         ),
     );
     ui.add_space(theme::SPACE_3);
@@ -335,7 +335,7 @@ fn layout(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
     form(ui, "layout-part", |ui| {
         widgets::row(ui, &crate::help::topics::model::ADD_PART, |ui| {
             let shown = if others.is_empty() {
-                "every model is a part"
+                "every model is in it"
             } else {
                 "choose a model"
             };
@@ -375,7 +375,7 @@ fn layout(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
             Some(Icon::Copy),
             "Duplicate",
         )
-        .on_hover_text("a copy of it, with its stocks and its parts where it places them")
+        .on_hover_text("a copy of it, with its stocks, and its models where it places them")
         .clicked()
         {
             asked = Some(LayoutAsk::Duplicate);
@@ -391,7 +391,7 @@ fn layout(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
                 )
             })
             .inner
-            .on_hover_text("remove it, its stocks and its parts: their models stay in the job");
+            .on_hover_text("remove it and its stocks: its models stay in the job");
         if remove.clicked() {
             asked = Some(LayoutAsk::Remove);
         }

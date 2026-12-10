@@ -84,7 +84,7 @@ pub enum MorphError {
     /// on every copy, so they are two on each, and a morph is between two.
     #[error(
         "Morph cannot yet morph across copies, and its curves are picked on '{model}', which \
-         stands {copies} times: give the part one copy, or make each copy a model of its own \
+         stands {copies} times: give the model one copy, or make each copy a model of its own \
          with a Morph of its own"
     )]
     Copies {

@@ -6,37 +6,37 @@ use crate::help::figures::{Gap, Margin, Packing};
 
 topics! {
     SHAPE: "Shape",
-        "Around models grows a box round the parts by margins. A fixed box is a size you give, placed against them. A sheet lays its parts out on itself.";
+        "Around models grows a box round the models by margins. A fixed box is a size you give, placed against them. A sheet lays its models out on itself.";
     SHEET_SIZE: "Size",
         "The sheet's length along X, width along Y and thickness, as bought.";
     CORNER: "Corner",
-        "Where the sheet's front-left bottom corner is, whatever its parts.";
+        "Where the sheet's front-left bottom corner is, whatever its models.";
     SPACING: "Spacing",
-        "The least gap between two parts, seen from above. Leave at least the cutter's width to cut between them.",
+        "The least gap between two models, seen from above. Leave at least the cutter's width to cut between them.",
         Figure::SheetGap(Gap::Spacing);
     BORDER: "Border",
-        "The least gap between a part and the sheet's edge, seen from above.",
+        "The least gap between a model and the sheet's edge, seen from above.",
         Figure::SheetGap(Gap::Border);
     ROTATION: "Rotation",
-        "The turns about Z a part may be laid at to fit. None keeps every part as it stands, for grain that must run one way.";
+        "The turns about Z a model may be laid at to fit. None keeps every model as it stands, for grain that must run one way.";
     STEP: "Step",
-        "A part may be turned by any whole number of this many degrees.";
+        "A model may be turned by any whole number of this many degrees.";
     FROM: "Pack from",
-        "The corner parts are laid from first, seen from above: the front is towards −Y, the left towards −X.",
+        "The corner models are laid from first, seen from above: the front is towards −Y, the left towards −X.",
         Figure::Packing(Packing::From);
     ALONG: "Along",
-        "The direction the sheet is used up in: parts fill across it first, so an offcut is left whole at the far end.",
+        "The direction the sheet is used up in: models fill across it first, so an offcut is left whole at the far end.",
         Figure::Packing(Packing::Along);
     SEAT: "Seat",
-        "Bottom stands each part on the sheet's bottom face, to be cut out of it. Top puts its highest point on the sheet's top.";
-    PARTS: "Parts",
-        "The parts the sheet lays out, each where it fits. Its sheet places a part, so it keeps no position of its own. In one layout a part is on one sheet only.";
+        "Bottom stands each model on the sheet's bottom face, to be cut out of it. Top puts its highest point on the sheet's top.";
+    PARTS: "Models",
+        "The models the sheet lays out, each where it fits. Its sheet places a model, so it keeps no position of its own. In one layout a model is on one sheet only.";
     COPIES: "Copies",
-        "How many of this part the sheet lays. What is picked on one copy is picked on every copy. Copies with no room are left out; the rest are cut.";
+        "How many of this model the sheet lays. What is picked on one copy is picked on every copy. Copies with no room are left out; the rest are cut.";
     GRAIN: "Grain",
-        "The turns this part may take instead of the sheet's. None, or a half turn, keeps its grain running the way the part is drawn.";
+        "The turns this model may take instead of the sheet's. None, or a half turn, keeps its grain running the way the model is drawn.";
     GRAIN_STEP: "Grain step",
-        "This part's copies may be turned by any whole number of this many degrees.";
+        "This model's copies may be turned by any whole number of this many degrees.";
     SIZE: "Size",
         "How long the block is along each axis.";
     POSITION: "Position",

@@ -70,7 +70,7 @@ impl fmt::Display for ExpressionOf {
         match self {
             Self::Variable(n) => write!(f, "variable '{n}'"),
             Self::Model(n) => write!(f, "model '{n}'"),
-            Self::Part { layout, model } => write!(f, "part '{model}' of layout '{layout}'"),
+            Self::Part { layout, model } => write!(f, "model '{model}' of layout '{layout}'"),
             Self::Stock { layout, stock } => write!(f, "stock '{stock}' of layout '{layout}'"),
             Self::Setup(n) => write!(f, "setup '{n}'"),
             Self::Operation { setup, index } => {
@@ -363,7 +363,7 @@ impl Trial {
 fn scope_name(scope: Scope) -> &'static str {
     match scope {
         Scope::Model => "a model's",
-        Scope::Part => "a part's",
+        Scope::Part => "a laid model's",
         Scope::Stock => "a stock's",
         Scope::Setup => "a setup's",
         Scope::Operation => "an operation's",

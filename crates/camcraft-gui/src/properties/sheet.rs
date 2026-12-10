@@ -926,10 +926,10 @@ pub(super) fn turns_choice(
     };
     let mut choices = Vec::new();
     if sheet.is_some() {
-        choices.push((None, "Turned as the sheet allows its parts"));
+        choices.push((None, "Turned as the sheet allows its models"));
     }
     choices.extend([
-        (Some(Rotation::None), "Each part as it stands"),
+        (Some(Rotation::None), "Each model as it stands"),
         (
             Some(Rotation::HalfTurn),
             "As it stands, or turned half round",

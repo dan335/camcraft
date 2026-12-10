@@ -33,24 +33,25 @@ A job (`.camcraft`, TOML) has three groups, and its NC programs.
   its number, which the file's order keeps, not by that name, which a file
   need not give nor keep apart.
 - **Layouts** ([decision 0091](decisions/0091-layouts.md)): material and the
-  parts laid out in it, each named, the name its own in the job.
-  - Its **parts** (`[[layout.part]]`) are models placed in it, each by
+  models laid out in it, each named, the name its own in the job.
+  - Its **models**, each a model laid in the layout, are its
+    `[[layout.part]]` tables, each by
     `model` and its `transform`, a position, rotation and scale: `position`
     where the file's origin goes, `rotation` in degrees about the layout's X,
     then Y, then Z, about that origin, and `scale` along the file's X, Y and
     Z, more than zero (never mirrored), for example `transform = { position =
     [60.0, 5.0, 0.0], rotation = [0.0, 0.0, 30.0], scale = [1.5, 1.5, 1.5]
-    }`. Everything past loading sees the part where it is placed; a pick's
-    point stays where the file has it, so picks move with their part. A model
-    is a part of a layout at most once, and may be a part of several
+    }`. Everything past loading sees the model where it is placed; a pick's
+    point stays where the file has it, so picks move with their model. A model
+    is laid in a layout at most once, and may be laid in several
     layouts, placed differently in each.
   - Its **stocks** (`[[layout.stock]]`) are blocks of material in the
     layout's coordinates, each named, the name its own in the layout: around
-    parts (those its `models` names, or every part of the layout when none
-    are named) with margins, a fixed box, or a sheet that arranges parts on
+    models (those its `models` names, or every model of the layout when none
+    are named) with margins, a fixed box, or a sheet that arranges models on
     itself (below). A fixed box has a size and, on each axis, a place against
-    the same parts: centred, offset from the low or high side, or at a
-    coordinate. So it follows the parts when they move. A top and a bottom
+    the same models: centred, offset from the low or high side, or at a
+    coordinate. So it follows the models when they move. A top and a bottom
     setup holding the same layout share its blocks and see them from each
     side.
 - **Setups**, in the order they are machined: the layouts each holds, each
@@ -125,12 +126,12 @@ orientation = { z = "+z", x = "+y" }
 
 A setup with no place, a place naming a layout the job does not have, or a
 position out of range is refused, and so is a setup's `models`, or a
-stock's, naming a model that is not a part of its layouts. Laid out, two
+stock's, naming a model that is not in its layouts. Laid out, two
 places whose blocks overlap seen from above are refused, naming both: move
 one by its position until they are clear. Every stock of every layout a setup holds is one material.
-A setup machines every part of the layouts it holds, at every place, unless
-its `models` narrows it, `models = ["bracket"]`, naming parts of its
-layouts: the narrowing holds at every place. The parts it does not machine
+A setup machines every model of the layouts it holds, at every place, unless
+its `models` narrows it, `models = ["bracket"]`, naming models of its
+layouts: the narrowing holds at every place. The models it does not machine
 stand in the material, neither machined nor checked, and CC225 says so.
 
 **The work zero is one for the setup**, whatever its places. From the
@@ -213,8 +214,8 @@ its models and stocks and its own `orientation`. A job of format 3 or before
 is read as format 4 by one step that keeps every program as it was: setups
 that cut the same blocks (joined by `starts_from`, or naming the same stocks
 around the same models) become one layout, named after its only stock, else
-after its first setup, numbered where the name is taken; each model is a
-part with its transform; a setup that cut fewer models than its layout has
+after its first setup, numbered where the name is taken; each model is
+laid in it with its transform; a setup that cut fewer models than its layout has
 says which. A model no setup, stock or fixture uses loses its transform,
 and the note on reading says where it stood. A job the step cannot read
 faithfully is refused, saying what to change. Builds before 0.22.0 do not
@@ -227,49 +228,49 @@ numbers without a unit are read ([Expressions](#expressions)).
 
 **An arranged sheet** (`kind = "arranged"`,
 [decision 0031](decisions/0031-arranged-sheets.md)) is a sheet of a fixed size
-where it is, which lays its parts out on itself: where each copy of each part
+where it is, which lays its models out on itself: where each copy of each model
 stands is worked out from their shapes and the sheet's settings, again whenever
-a part, the sheet or a setting changes, and is never written in the file.
+a model, the sheet or a setting changes, and is never written in the file.
 `examples/sheet.camcraft` is one. Its settings:
 
 - `size`, its length along X, width along Y and thickness, each more than zero.
   It has no default: a sheet is the size it is bought at.
 - `corner`, its front-left bottom corner in the layout's coordinates, wherever
-  its parts are; the origin when left out.
-- `spacing` (10 mm), the least gap between two parts seen from above, and
-  `border` (10 mm), the least gap between a part and the sheet's edge. Neither
+  its models are; the origin when left out.
+- `spacing` (10 mm), the least gap between two models seen from above, and
+  `border` (10 mm), the least gap between a model and the sheet's edge. Neither
   may be below zero, and twice the border must be less than the sheet's length
-  and its width. Leave at least the cutter's width between parts to cut out
+  and its width. Leave at least the cutter's width between models to cut out
   between them.
-- `rotation`, the turns about Z a part may be laid at: `"none"`, `"half-turn"`,
+- `rotation`, the turns about Z a model may be laid at: `"none"`, `"half-turn"`,
   `"quarter-turns"` (the default), or `{ step = 15.0 }`, every whole number of a
   step of 1 to 180 degrees.
 - `from`, the corner packing starts from, seen from above, the front towards −Y
   and the left towards −X: `"front-left"` (the default), `"front-right"`,
   `"back-left"` or `"back-right"`.
 - `along`, the axis the sheet is used up along, `"x"` (the default) or `"y"`:
-  parts fill across it first, so what is left over is whole at the far end.
-- `seat`, the face the parts stand on: `"bottom"` (the default) stands each by
+  models fill across it first, so what is left over is whole at the far end.
+- `seat`, the face the models stand on: `"bottom"` (the default) stands each by
   its lowest point on the sheet's bottom face, to be cut out of the sheet;
   `"top"` puts its highest point at the sheet's top.
 
-A sheet has no list of parts: it lays the parts of its layout that name it,
-in the layout's order. Such a part (`[[layout.part]]`) says `sheet`, the
-sheet's name, with `copies` (1, up to 1000) and `turns`, the part's grain,
+A sheet has no list of models: it lays the models of its layout that name it,
+in the layout's order. Such a model (`[[layout.part]]`) says `sheet`, the
+sheet's name, with `copies` (1, up to 1000) and `turns`, the model's grain,
 used instead of the sheet's `rotation` (`"none"` or `"half-turn"` keeps it
-running the way the part is drawn). Until format 4 the sheet listed its
-parts, and a part's turns were its `rotation`.
+running the way the model is drawn). Until format 4 the sheet listed its
+models, and a model's turns were its `rotation`.
 
-A part on a sheet keeps its own rotation and scale, which say which way up it
+A model on a sheet keeps its own rotation and scale, which say which way up it
 stands; its outline seen from above, holes and all, is what is laid. Its
 position must be zero: the sheet places it, and a position given is refused
-rather than ignored. Each copy is the part turned about
-Z and moved, and seated by the seat. Parts are never nearer each other than the
+rather than ignored. Each copy is the model turned about
+Z and moved, and seated by the seat. Models are never nearer each other than the
 spacing, nor the edge than the border, and may stand up to a quarter of the
-spacing further apart; a smaller part can stand in a larger one's hole. A copy
+spacing further apart; a smaller model can stand in a larger one's hole. A copy
 there is no room for is left out, and CC109 fails until it fits; the rest are
-placed and cut. One sheet lays out its own parts only: nothing goes on to a
-second sheet, and no part can be placed by hand.
+placed and cut. One sheet lays out its own models only: nothing goes on to a
+second sheet, and no model can be placed by hand.
 
 **What a stock is made of** ([decision 0061](decisions/0061-what-the-stock-is-made-of.md))
 is said by its optional `material`, which moves no path and no program: it is
@@ -360,15 +361,15 @@ spacing = 12.0
 rotation = { step = 15.0 }
 ```
 
-A setup holding the layout machines the parts it machines, every copy of
-each; the sheet's other parts stand on it as material, neither machined nor
-checked (CC225). A pick on such a part is on every copy, so one pick cuts
+A setup holding the layout machines the models it machines, every copy of
+each; the sheet's other models stand on it as material, neither machined nor
+checked (CC225). A pick on such a model is on every copy, so one pick cuts
 them all, and an operation runs along its picks copy by copy, each copy's in
-the order picked; picks only on a part with no copy placed say so. The job
-refuses a sheet the layout does not have, copies or turns on a part no sheet
+the order picked; picks only on a model with no copy placed say so. The job
+refuses a sheet the layout does not have, copies or turns on a model no sheet
 lays, copies outside 1 to 1000, a size not more than zero, a spacing or
 border below zero, a border that leaves no room, a step outside 1 to 180
-degrees, a position on a part a sheet places, a work zero picked on a part
+degrees, a position on a model a sheet places, a work zero picked on a model
 its setup stands more than once, laid twice by its sheet or standing at two
 places (the pick is on every copy, so it is no one place: put it on the
 stock), and a Morph whose curves are picked on one (Morph cannot yet morph
