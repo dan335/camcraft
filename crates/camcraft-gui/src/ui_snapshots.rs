@@ -216,6 +216,14 @@ fn top_line() {
     shoot(&mut h, "top_line_narrow_settings");
 }
 
+/// The job's Models row in the tree: the topmost of the rows so called, a
+/// layout's Models group being under its layout.
+fn job_models_row<'h, S>(h: &'h Harness<'_, S>) -> egui_kittest::Node<'h> {
+    h.get_all_by_label("Models")
+        .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+        .expect("the tree has a Models row")
+}
+
 /// The tree's +'s: a new job with Models chosen, the view saying where a
 /// model is added; the router jig's whole tree, and the Models row's +
 /// opened; then a setup with a long name, the left column made narrow, the
@@ -227,7 +235,7 @@ fn tree_plus() {
     h.run_steps(2);
     h.state_mut().new_job();
     h.run_steps(4);
-    h.get_by_label("Models").click();
+    job_models_row(&h).click();
     h.run_steps(4);
     shoot(&mut h, "tree_plus_empty_job");
 
@@ -766,7 +774,7 @@ fn nc_programs() {
 
     // The tree's empty space, clicked: the job's own panel. The tree is
     // scrolled to its end first, where that space is.
-    let tree = h.get_by_label("Models").rect().center();
+    let tree = job_models_row(&h).rect().center();
     h.hover_at(tree);
     h.input_mut().events.push(egui::Event::MouseWheel {
         unit: egui::MouseWheelUnit::Point,

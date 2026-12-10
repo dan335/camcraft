@@ -115,9 +115,10 @@ and could be built later: a setup dropped on an NC program adds it to that
 program, as the program's own list does.
 
 **While generating.** None of the commands a drop runs is refused while
-setups are generating, so no drop is. Each marks the setups it changes as
-needing to be generated again, as any edit does; none changes a program
-silently.
+setups are generating, so no drop is: a drop is an edit like any other.
+A run under way is stopped from the first of its operations the drop
+changed, those before it going on, and the setups it changes need
+generating again, as after any edit; none changes a program silently.
 
 ## Why
 

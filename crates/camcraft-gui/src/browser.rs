@@ -2179,52 +2179,49 @@ fn row_menu(r: &egui::Response, items: impl FnOnce(&mut egui::Ui)) {
     let keyed = egui::Popup::is_id_open(ctx, id)
         && ctx.data(|d| d.get_temp::<bool>(by_key)).unwrap_or(false);
     if keyed {
-        let opening = by_key.with("opening");
         egui::Popup::menu(r).show(|ui| {
-            keys_into(ui, opening);
+            keys_into(ui, by_key);
             items(ui);
         });
     } else {
-        ctx.data_mut(|d| d.remove::<bool>(by_key));
-        egui::Popup::context_menu(r).show(|ui| {
-            arrows_stay_in(ui);
-            items(ui);
-        });
+        keys_gone(ctx, by_key);
+        egui::Popup::context_menu(r).show(items);
     }
 }
 
-/// Opened by a key, as `opened` says, a menu takes the keyboard: its first
-/// item that can be chosen holds it, the one after a mark at its top given
-/// the keyboard and passing it on. Not while the menu is first measured,
-/// unseen, when its items take no keyboard. Then the arrows stay in it
-/// ([`arrows_stay_in`]).
-fn keys_into(ui: &mut egui::Ui, opened: egui::Id) {
-    let first = ui.data(|d| d.get_temp::<bool>(opened)).unwrap_or(false);
+/// A menu opened by a key, its flags kept under `keys`: `keys.with
+/// ("opening")` set as it opens, the keyboard handed into it once it shows,
+/// and `keys.with("held")` while it has been. It takes the keyboard: its
+/// first item that can be chosen holds it, the one after a mark at its top
+/// given the keyboard and passing it on. Not while the menu is first
+/// measured, unseen, when its items take no keyboard. Then the up and down
+/// arrows go through its items in order, as in any menu, rather than to
+/// whatever is nearest on the screen, which may be a row of the tree under
+/// it.
+///
+/// Only egui's memory of the keyboard is read, never a widget's response:
+/// working one out for a field typed into elsewhere would take the keyboard
+/// from it before it could keep what is typed.
+fn keys_into(ui: &mut egui::Ui, keys: egui::Id) {
+    let (opening, held) = (keys.with("opening"), keys.with("held"));
+    let first = ui.data(|d| d.get_temp::<bool>(opening)).unwrap_or(false);
     if first && !ui.is_sizing_pass() {
-        let mark = opened.with("mark");
+        let mark = keys.with("mark");
         ui.memory_mut(|m| {
             m.request_focus(mark);
             m.move_focus(egui::FocusDirection::Next);
         });
         let at = egui::Rect::from_min_size(ui.cursor().min, egui::Vec2::ZERO);
         ui.interact(at, mark, egui::Sense::focusable_noninteractive());
-        ui.data_mut(|d| d.remove::<bool>(opened));
+        ui.data_mut(|d| {
+            d.remove::<bool>(opening);
+            d.insert_temp(held, true);
+        });
     }
-    arrows_stay_in(ui);
-}
-
-/// In a menu holding the keyboard, the up and down arrows go through its
-/// items in order, as in any menu, rather than to whatever is nearest on
-/// the screen, which may be a row of the tree under it.
-fn arrows_stay_in(ui: &egui::Ui) {
-    let ctx = ui.ctx();
-    let here = ctx
-        .memory(|m| m.focused())
-        .and_then(|id| ctx.read_response(id))
-        .is_some_and(|r| r.layer_id == ui.layer_id());
-    if !here {
+    if !ui.data(|d| d.get_temp::<bool>(held)).unwrap_or(false) {
         return;
     }
+    let ctx = ui.ctx();
     let pressed = |key| ctx.input(|i| i.modifiers.is_none() && i.key_pressed(key));
     if pressed(egui::Key::ArrowDown) {
         ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::Next));
@@ -2245,11 +2242,10 @@ fn to_menu<T>(
     edits: &RefCell<Vec<Edit>>,
 ) {
     // Opened by Enter, its first place holds the keyboard.
-    let opened = egui::Id::new(("to menu opened by a key", label));
+    let keys = egui::Id::new(("to menu opened by a key", label));
     ui.add_enabled_ui(!targets.is_empty(), |ui| {
-        let r = ui
-            .menu_button(label, |ui| {
-                keys_into(ui, opened);
+        let shown = ui.menu_button(label, |ui| {
+            keys_into(ui, keys);
                 for t in targets {
                     let (name, edit) = each(t);
                     match edit {
@@ -2265,12 +2261,25 @@ fn to_menu<T>(
                         }
                     }
                 }
-            })
+            });
+        if shown.inner.is_none() {
+            keys_gone(ui.ctx(), keys);
+        }
+        let r = shown
             .response
             .on_disabled_hover_text("there is nowhere else to put it");
         if r.clicked() && r.has_focus() {
-            ui.data_mut(|d| d.insert_temp(opened, true));
+            ui.data_mut(|d| d.insert_temp(keys.with("opening"), true));
         }
+    });
+}
+
+/// A menu whose flags are kept under `keys` ([`keys_into`]) is closed, or
+/// opened by the pointer: the keyboard is not in it.
+fn keys_gone(ctx: &egui::Context, keys: egui::Id) {
+    ctx.data_mut(|d| {
+        d.remove::<bool>(keys);
+        d.remove::<bool>(keys.with("held"));
     });
 }
 

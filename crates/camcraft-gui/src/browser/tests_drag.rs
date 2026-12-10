@@ -389,6 +389,33 @@ fn a_folded_group_opens_after_a_rest() {
     assert_eq!(rows(&h, "Stock 2").len(), 1, "open: the moved one shows");
 }
 
+/// While a setup is generating, a drag is let go as the command it runs is,
+/// which generating does not refuse: the operation is moved, and the run
+/// under way is stopped from the first operation the move changed, as after
+/// any edit, to be generated again.
+#[test]
+fn a_drag_while_generating_is_an_edit_like_any_other() {
+    use camcraft_core::control::Control;
+    let mut h = tree();
+    let setup = setup_name(&h, 0);
+    h.state_mut().started(&setup, Control::new(2), &[]);
+    h.run_steps(2);
+    assert_eq!(
+        h.state().status(&setup),
+        crate::document::Status::Running
+    );
+    let from = nth(&h, "2. finish", 0).center();
+    let onto = nth(&h, "1. rough", 0);
+    drag(&mut h, from, top_of(onto));
+    assert_eq!(ops(&h, 0), ["finish", "rough"]);
+    h.state().stop_changed_runs();
+    let stopped = h.state().setups[&setup]
+        .running
+        .as_ref()
+        .map(|r| r.control.stopped_from());
+    assert_eq!(stopped, Some(Some(0)), "stopped from the first it changed");
+}
+
 // ---- the keyboard ----------------------------------------------------------
 
 /// Row `label`, the `n`th of that name from the top, given the keyboard,
