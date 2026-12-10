@@ -532,3 +532,12 @@ simulated with the cut stock compared, a layout alone and a model alone,
 dark and light, and at the least window, holding its text apart;
 `the_dock` takes each state of the dock at the three sizes. Every picture
 of the window was taken again, the layout having moved.
+
+## As built, the tree
+
+The three things of the plan that are the tree's, left by stages 1 to 3:
+
+- **A right-click selects its row**, as a click does, through
+  `Document::select`, and then opens its menu: a command on another setup's
+  operation shows that setup and that operation's panel first. The + at a
+  row's end, which adds to it, selects nothing.

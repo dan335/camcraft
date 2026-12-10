@@ -103,11 +103,22 @@ fn the_menu_bar_is_file_and_edit() {
     assert_eq!(bar, ["File", "Edit"]);
 }
 
-/// Right-click the button saying `row` and click `item` in its menu.
+/// Right-click the button saying `row` and click `item` in its menu. The
+/// right-click selects the row, so its panel may have a button saying `item`
+/// too: the menu's is the one nearest the row.
 fn from_menu(h: &mut Harness<'_, App>, row: &str, item: &str) {
+    let at = button(h, row).rect().center();
     button(h, row).click_secondary();
     h.run_steps(3);
-    button(h, item).click();
+    h.query_all_by(|n| {
+        n.role() == egui::accesskit::Role::Button && n.label().as_deref() == Some(item)
+    })
+    .min_by(|a, b| {
+        let d = |n: &egui_kittest::Node<'_>| n.rect().center().distance(at);
+        d(a).total_cmp(&d(b))
+    })
+    .unwrap()
+    .click();
     h.run_steps(3);
 }
 

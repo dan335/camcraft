@@ -182,9 +182,11 @@ the rest of the tool against the material, the times and the chips on that
 machine. Only an operation that keeps the shank and holder clear (its Shaft
 and Holder not off) or feeds from the cut, and those after it, is worked out
 for each. Its dot is whichever of its runs asks most to be looked at, and beside it
-the tree says which machine's run the view shows (*on router*). Right-click adds,
-duplicates, moves up or down, removes, and turns an operation off or on; a model
-not found can be found elsewhere. Operations drag to a new place, in their setup
+the tree says which machine's run the view shows (*on router*). A right-click
+selects its row, as a click does, then opens its menu, so the panel and the
+view are what the menu's command is about; the menu adds, duplicates, moves
+up or down, removes, and turns an operation off or on; a model not found can
+be found elsewhere. A + selects nothing. Operations drag to a new place, in their setup
 or another. Selecting a setup shows all its toolpaths, an operation only its
 own.
 

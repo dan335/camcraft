@@ -131,6 +131,9 @@ The menu bar is now File and Edit, and the tree does more of the work:
   button beside Tools); a setup's checks from its menu, the **Checks**
   button on its panel beside where it stands, or its dot where they warned
   or were refused. The theme is chosen in Settings.
+- A right-click on a row of the tree selects it, then opens its menu, so a
+  command on another setup's operation shows that setup and that operation
+  first. A + selects nothing.
 - The tree's Outputs group is called **NC programs**, on its panel and in
   the setup panel's link too; the job file still says `[[output]]`.
 - The machine library's Motion tab is laid out as its Spindle tab: the same

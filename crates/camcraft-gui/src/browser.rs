@@ -8,7 +8,8 @@
 //! Job row, or a click on the tree's empty space, selects the job itself.
 //! The + at the right end of a row that can have something added adds it, or
 //! opens a menu of what it can; the + key does the same for the row chosen.
-//! Right-click adds too, and copies, moves and removes. Each
+//! The + selects nothing. A right-click selects its row, then opens its menu,
+//! which adds too, and copies, moves and removes. Each
 //! setup shows where it stands: not run, running, verified, with warnings,
 //! refused, or out of date since it ran, for whichever of its machines asks
 //! most to be looked at. Each NC program shows whether it has been output
@@ -239,7 +240,11 @@ fn beside(ui: &mut egui::Ui, text: impl Into<String>) -> egui::Response {
     ui.label(hint_text(text).size(theme::TEXT_SM))
 }
 
-/// A row reading `text` that selects `selection`.
+/// A row reading `text` that selects `selection`, clicked or right-clicked:
+/// a right-click selects it before its menu acts, so the panel and the view
+/// are what the menu's command is about ([decision 0093]).
+///
+/// [decision 0093]: ../../../docs/decisions/0093-what-is-shown.md
 fn row(
     ui: &mut egui::Ui,
     doc: &Document,
@@ -248,7 +253,7 @@ fn row(
     edits: &RefCell<Vec<Edit>>,
 ) -> egui::Response {
     let r = ui.selectable_label(doc.selection == selection, text);
-    if r.clicked() {
+    if r.clicked() || r.secondary_clicked() {
         edits.borrow_mut().push(Edit::Select(selection));
     }
     r
@@ -1558,6 +1563,10 @@ fn apply(ctx: &egui::Context, doc: &mut Document, edit: Edit) {
 #[cfg(all(test, feature = "ui-snapshots"))]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests_plus;
+
+#[cfg(all(test, feature = "ui-snapshots"))]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod tests_rows;
 
 #[cfg(all(test, feature = "ui-snapshots"))]
 #[allow(

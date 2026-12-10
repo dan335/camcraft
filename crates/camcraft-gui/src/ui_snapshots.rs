@@ -258,6 +258,35 @@ fn tree_plus() {
     shoot(&mut h, "tree_plus_narrow");
 }
 
+/// The tree's rows and what they do: with the jig's setup and a copy of it,
+/// `top` shown, a right-click on the copy's first operation, which selects
+/// it, the view on the copy and the panel the operation's, its menu open.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn tree_rows() {
+    use crate::document::Selection;
+
+    let mut h = harness_of(egui::vec2(1400.0, 800.0), 1.0);
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut()
+        .open_job(&ctx, repo("examples/rail-jig.camcraft"));
+    settle(&mut h);
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.duplicate_setup("top");
+        doc.select(Selection::Setup("top".into()));
+    }
+    h.run_steps(4);
+    h.get_all_by_label("1. rough")
+        .max_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+        .unwrap()
+        .click_secondary();
+    h.run_steps(4);
+    shoot(&mut h, "tree_right_click");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+}
+
 /// The router jig from STEP with the example job, run: the view a person gets
 /// after pressing Run.
 #[test]
