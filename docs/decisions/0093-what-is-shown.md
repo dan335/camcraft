@@ -265,9 +265,10 @@ shown lands in the setup's coordinates. On the Analyze tab, *show me*
 selecting its operation narrows the reading to that operation, as the tree
 selecting it does.
 
-**A model added** selects the part it became in its layout, or the setup
-made for it where the job had none; added from a setup's panel, the setup
-stays selected.
+**A model added** from a file selects the part it became in its layout,
+or the setup made for it where the job had none; added from a setup's
+panel, the setup stays selected. A box added selects the model, whose panel
+has its size.
 
 **Which machine's run** is kept with the setup's view (`SetupView::run_on`),
 chosen under the view beside *as run on*, offered only where the setup is
@@ -301,5 +302,6 @@ again.
 - A machine chosen under *as run on* whose run is not generated yet shows
   the setup as designed, Playback greyed, as an out-of-date run does; stage
   2's Simulate, never dropped, is the answer.
-- *Add box* selects the part the box became, as any model added does; the
-  box's size is on the model's panel, a click away.
+- *Add box* selects the model, not the part it became (corrected after
+  stage 1 was handed back): a box's size is the first thing set, and it is
+  on the model's panel. A model from a file selects its part.

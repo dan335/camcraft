@@ -45,8 +45,9 @@ selected that has a shape: a model, a layout or a setup
 - A *go there* (a check, a steep descent, a flag's *show me*, a mark on the
   path) selects the operation the move is in, so the view shows its setup
   and the panel that operation, then goes to the move as before.
-- A model added selects the part it became, shown in its layout, or the
-  setup made for it, not the bare model.
+- A model added from a file selects the part it became, shown in its
+  layout, or the setup made for it, not the bare model. A box added still
+  selects the model, whose panel has its size.
 - Selecting an NC program no longer changes which machine's run a setup
   shows. Where a setup is written for more than one machine, *as run on*
   under the view chooses it; an NC program's panel has a link for each of

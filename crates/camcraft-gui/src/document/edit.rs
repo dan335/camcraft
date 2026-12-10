@@ -247,6 +247,8 @@ impl Document {
 
     /// Add a box as a model, of a size to start from that its panel changes,
     /// a part of the layout of the setup in hand ([`Document::take_in`]).
+    /// The model is selected, not the part it became, as a model from a file
+    /// is: a box's size, the first thing set, is on the model's panel.
     /// Returns the name given.
     pub fn add_box(&mut self) -> String {
         /// A board 300 by 150 and 25 thick, millimetres.
@@ -260,8 +262,14 @@ impl Document {
             body: None,
             units: None,
         });
-        let taken = self.take_in(std::slice::from_ref(&name));
-        self.select_taken_in(taken, &name);
+        // A setup made to hold it is the one in hand, the model shown.
+        if let Some(made) = self
+            .take_in(std::slice::from_ref(&name))
+            .and_then(|t| t.setup)
+        {
+            self.active = Some(made);
+        }
+        self.select(Selection::Model(name.clone()));
         name
     }
 

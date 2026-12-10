@@ -2691,7 +2691,7 @@ fn a_job_with_an_untested_operation_opens_and_runs() {
 }
 
 /// Add box adds a box as a model with a size to start from, as a part of
-/// the layout of the setup in hand, the part selected; a second gets a name of its own;
+/// the layout of the setup in hand, the model selected; a second gets a name of its own;
 /// and a job saved elsewhere leaves a box, which has no file, as it is.
 #[test]
 fn a_box_is_added_as_a_model_with_no_file() {
@@ -2702,11 +2702,8 @@ fn a_box_is_added_as_a_model_with_no_file() {
     let def = doc.job.models.iter().find(|m| m.name == first).unwrap();
     assert!(def.path.is_empty());
     assert!(def.box_size.is_some_and(|s| s.iter().all(|v| *v > 0.0)));
-    // The part it became is selected, shown in its layout (decision 0093).
-    assert_eq!(
-        doc.selection,
-        Selection::Part("Layout 1".into(), second.clone())
-    );
+    // The model is selected, whose panel has its size (decision 0093).
+    assert_eq!(doc.selection, Selection::Model(second.clone()));
     let parts: Vec<&str> = doc.job.layouts[0].models().collect();
     assert_eq!(parts, [first.as_str(), second.as_str()]);
     assert!(doc.job.setups[0].models.is_empty(), "it machines them all");

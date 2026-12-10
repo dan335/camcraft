@@ -178,23 +178,42 @@ fn a_setup_left_is_paused_and_shown_again_where_it_was() {
     assert!(doc.setups[&first].view.transport.playing);
 }
 
-/// A model added becomes a part of the layout in hand, which is selected,
-/// so the view shows it where it stands; in a job with no layout, the setup
-/// made for it is.
+/// A model added from a file becomes a part of the layout in hand, which is
+/// selected, so the view shows it where it stands; in a job with no layout,
+/// the setup made for it is. A box added selects the model, whose panel has
+/// its size.
 #[test]
 fn a_model_added_selects_the_part_it_became() {
+    let file = |name: &str| ModelDef {
+        expressions: Default::default(),
+        box_size: None,
+        body: None,
+        name: name.into(),
+        path: format!("{name}.stl"),
+        units: None,
+    };
     let (mut doc, setup) = with_plate();
     doc.select(Selection::Setup(setup.clone()));
-    let b = doc.add_box();
-    assert_eq!(doc.selection, Selection::Part("Layout 1".into(), b));
+    doc.job.models.push(file("q"));
+    let taken = doc.take_in(&["q".to_string()]);
+    doc.select_taken_in(taken, "q");
+    assert_eq!(doc.selection, Selection::Part("Layout 1".into(), "q".into()));
     assert_eq!(doc.showing(), Some(Showing::Layout("Layout 1".into())));
 
     let mut bare = Document::opened(2, None, camcraft_core::job::Job::default());
-    let b = bare.add_box();
+    bare.job.models.push(file("q"));
+    let taken = bare.take_in(&["q".to_string()]);
+    bare.select_taken_in(taken, "q");
     let made = bare.job.setups[0].name.clone();
-    assert!(bare.job.layouts[0].holds(&b));
+    assert!(bare.job.layouts[0].holds("q"));
     assert_eq!(bare.selection, Selection::Setup(made.clone()));
     assert_eq!(bare.showing(), Some(Showing::Setup(made)));
+
+    doc.select(Selection::Setup(setup));
+    let b = doc.add_box();
+    assert!(doc.job.layouts[0].holds(&b));
+    assert_eq!(doc.selection, Selection::Model(b.clone()));
+    assert_eq!(doc.showing(), Some(Showing::Model(b)));
 }
 
 /// What is shown gone, the setup in hand is shown; an operation shown gone,

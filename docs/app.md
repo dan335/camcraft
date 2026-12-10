@@ -204,7 +204,8 @@ setup stands several layouts, since the first place is the one it is drawn
 from first; else the job's first layout. Where the setup in hand holds that
 layout and names the parts it machines, it names the new one too. The part
 it became is then selected, so the view shows it in its layout, or, where a
-setup was made for it, that setup. *Add model files…* in a setup's panel
+setup was made for it, that setup; a box added selects the model, whose
+panel has its size. *Add model files…* in a setup's panel
 adds to the layout at its first place, unless one of its layouts has the
 model already, and the setup stays selected. A new job is *Layout 1* with
 *Stock 1* round its parts, and *Setup 1* holding it, so the first model
