@@ -186,7 +186,7 @@ stocks = ["block"]
     let shape = |j: &Job| match &j.setups[0].fixtures[0].shape {
         FixtureShape::Model { model, transform } => {
             assert_eq!(model, "c");
-            transform.clone()
+            *transform
         }
         other => panic!("{other:?}"),
     };

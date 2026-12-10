@@ -495,7 +495,7 @@ fn declares(job: &Job, ran: &Ran, op: &str) -> usize {
         job,
         0,
         &ran.prepared,
-        &models.bodies(&job, 0),
+        &models.bodies(job, 0),
         &ran.result.operations,
     )
     .unwrap()[index]

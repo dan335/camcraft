@@ -176,7 +176,7 @@ fn a_format_two_job_posts_as_it_did() {
         .iter()
         .map(|o| crate::fingerprint::standing(&job, o, &dir))
         .collect();
-    use crate::fingerprint::Standing::{Current, OutOfDate};
+    use crate::fingerprint::Standing::OutOfDate;
     // Format 4 (decision 0091) takes the fingerprint of a setup's new
     // shape, so what any build before it posted reads as changed, once.
     let out_of_date = || OutOfDate(vec!["top".into()]);
