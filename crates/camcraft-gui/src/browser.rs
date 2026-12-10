@@ -47,6 +47,8 @@ pub enum BrowserAction {
     Show(String),
     /// Generate setup `name` again, as asked: whatever stopped it let go.
     Generate(String),
+    /// Generate every setup again, as asked.
+    GenerateAll,
     /// Stop generating setup `name`.
     Stop(String),
     /// Write NC program `name`'s programs.
@@ -710,7 +712,8 @@ fn part_row(
     });
 }
 
-/// The Setups group: each setup with its operations.
+/// The Setups group: each setup with its operations. Its menu adds a setup
+/// and generates them all; a setup's own generates it, or stops it.
 fn setups(
     ui: &mut egui::Ui,
     d: &Document,
@@ -723,6 +726,15 @@ fn setups(
             let r = row(ui, d, Selection::Setups, "Setups", edits);
             r.context_menu(|ui| {
                 item(ui, "New setup", edits, || Edit::AddSetup);
+                ui.separator();
+                if ui
+                    .button("Generate all again")
+                    .on_hover_text("generates every setup now, keeping what still stands")
+                    .clicked()
+                {
+                    actions.borrow_mut().push(BrowserAction::GenerateAll);
+                    ui.close();
+                }
             });
         },
         |ui| {

@@ -354,3 +354,120 @@ fn choosing_another_tool_keeps_what_is_typed() {
     assert_eq!(library.tools["broad"].diameter, 8.25);
     assert_eq!(library.tools["narrow"].diameter, 2.5);
 }
+
+/// Where the button saying `text` is.
+fn button_at(h: &Harness<'_, App>, text: &str) -> egui::Pos2 {
+    h.query_all_by(|n| {
+        n.role() == egui::accesskit::Role::Button && n.label().as_deref() == Some(text)
+    })
+    .next()
+    .map(|n| n.rect().center())
+    .unwrap_or_else(|| panic!("no {text} to click"))
+}
+
+/// Press and let go `button` at `at`, a frame each.
+fn press(h: &mut Harness<'_, App>, at: egui::Pos2, button: egui::PointerButton) {
+    h.hover_at(at);
+    h.step();
+    for pressed in [true, false] {
+        h.input_mut().events.push(egui::Event::PointerButton {
+            pos: at,
+            button,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.step();
+    }
+}
+
+/// Right-click the tree's row `row` and click `item` in its menu.
+fn from_menu(h: &mut Harness<'_, App>, row: &str, item: &str) {
+    let at = button_at(h, row);
+    press(h, at, egui::PointerButton::Secondary);
+    h.run_steps(2);
+    let at = button_at(h, item);
+    press(h, at, egui::PointerButton::Primary);
+}
+
+/// The clearance the run under way was sent, if a run is under way.
+fn running_clearance(h: &Harness<'_, App>) -> Option<f64> {
+    let state = h.state().docs[0].setups.values().next()?;
+    let running = state
+        .machines()
+        .into_iter()
+        .find_map(|m| state.run_for(m.as_deref()).running)?;
+    Some(running.job.setups[0].operations[0].heights.clearance.offset)
+}
+
+/// Generate again from a setup's menu in the tree while typing: the run is
+/// sent what was typed.
+#[test]
+fn generating_a_setup_from_the_tree_uses_what_is_typed() {
+    let mut h = app("tree-generate");
+    let setup = h.state().docs[0].job.setups[0].name.clone();
+    type_over(&mut h, "11.5 mm", "12.25");
+    from_menu(&mut h, &setup, "Generate again");
+    assert_eq!(
+        running_clearance(&h),
+        Some(TYPED),
+        "not sent what was typed"
+    );
+}
+
+/// Generate all again from the Setups row's menu while typing: the run is
+/// sent what was typed.
+#[test]
+fn generating_all_from_the_tree_uses_what_is_typed() {
+    let mut h = app("tree-generate-all");
+    type_over(&mut h, "11.5 mm", "12.25");
+    from_menu(&mut h, "Setups", "Generate all again");
+    assert_eq!(
+        running_clearance(&h),
+        Some(TYPED),
+        "not sent what was typed"
+    );
+}
+
+/// A setup being generated is stopped from its menu in the tree. A large
+/// block, so the run is still under way when it is stopped.
+#[test]
+fn stopping_from_the_tree() {
+    let mut h = app("tree-stop");
+    let doc = &mut h.state_mut().docs[0];
+    if let StockSpec::FixedBox(b) = &mut doc.job.layouts[0].stocks[0].spec {
+        b.size = [600.0, 600.0, 40.0];
+    }
+    let setup = doc.job.setups[0].name.clone();
+    h.run_steps(3);
+    from_menu(&mut h, &setup, "Generate again");
+    h.step();
+    let status = |h: &Harness<'_, App>| h.state().docs[0].status(&setup);
+    assert_eq!(
+        status(&h),
+        crate::document::Status::Running,
+        "not under way"
+    );
+    from_menu(&mut h, &setup, "Stop generating");
+    // The run lets go at its next step, and says so.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while status(&h) == crate::document::Status::Running {
+        assert!(std::time::Instant::now() < deadline, "never let go");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        h.step();
+    }
+    assert_eq!(status(&h), crate::document::Status::Stopped);
+}
+
+/// The menu bar has no Setup menu: generating is the tree's.
+#[test]
+fn the_menu_bar_has_no_setup_menu() {
+    let h = app("bar");
+    use egui_kittest::kittest::NodeT as _;
+    let bar: Vec<String> = h
+        .query_all_by(|n| n.role() == egui::accesskit::Role::Button)
+        .filter(|n| n.rect().top() < 30.0)
+        .filter_map(|n| n.accesskit_node().label())
+        .collect();
+    assert!(bar.contains(&"File".to_string()), "{bar:?}");
+    assert!(!bar.contains(&"Setup".to_string()), "{bar:?}");
+}

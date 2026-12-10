@@ -86,7 +86,9 @@ Display panel, the properties panel on the right, and the dock across the
 foot of the window under all three. The Add menu adds models, stocks (to the layout in hand), setups
 and operations; View opens
 the tool library, the machine library, the checks, the log and Settings in
-their own windows, and picks the theme; the Setup menu generates. Programs are written from the tree's Outputs group
+their own windows, and picks the theme. A setup is generated again, or
+stopped, from its right-click menu in the tree, and every setup from the
+Setups row's (*Generate all again*). Programs are written from the tree's Outputs group
 ([Posting](#posting)). Operations are in three groups, in the Add menu and
 a setup's right-click menu alike: 2D (face, 2D adaptive clearing, pocket,
 profile, slot, trace, thread, bore, circular, engrave, 2D chamfer), 3D
@@ -979,7 +981,7 @@ fresh block.
 A change to a setup that is being generated stops its run from the first
 operation the change touches: the ones before it go on and are kept, and the
 rest are generated again once editing settles. **Stop** (on the operation's
-panel, the setup's menu or the Setup menu) stops it outright; what it made
+panel, or the setup's menu in the tree) stops it outright; what it made
 stands, and it is generated again once it changes, or with **Generate again**.
 A run that fails marks the operation it failed at and is not tried again until
 the setup changes. Generating by itself can be turned off in Settings; then a

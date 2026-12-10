@@ -5,7 +5,7 @@ use eframe::egui;
 
 use super::{App, log_color};
 use crate::browser;
-use crate::document::{Selection, Status};
+use crate::document::Selection;
 use crate::file_dialog::FileRequest;
 use crate::ui::field::choice;
 use crate::ui::theme;
@@ -16,7 +16,6 @@ impl App {
         egui::MenuBar::new().ui(ui, |ui| {
             ui.menu_button("File", |ui| self.file_menu(ui));
             ui.menu_button("Edit", |ui| self.edit_menu(ui));
-            ui.menu_button("Setup", |ui| self.setup_menu(ui));
             ui.menu_button("Add", |ui| self.add_menu(ui));
             ui.menu_button("View", |ui| self.view_menu(ui));
         });
@@ -89,45 +88,6 @@ impl App {
         }
         if item(ui, "Redo", &redo, keys(egui::Key::Y)) {
             self.once_taken(&ctx, true, |app, ctx| app.redo(ctx));
-            ui.close();
-        }
-    }
-
-    /// Generate the showing setup or all of them, or stop generating, and post
-    /// their programs.
-    fn setup_menu(&mut self, ui: &mut egui::Ui) {
-        let ctx = ui.ctx().clone();
-        let id = self.doc().map(|d| d.id);
-        let active = self.doc().and_then(|d| d.active.clone());
-        let running = active
-            .as_ref()
-            .zip(self.doc())
-            .is_some_and(|(n, d)| d.status(n) == Status::Running);
-        if running {
-            if ui
-                .button("Stop generating")
-                .on_hover_text("what it has made stands; it generates again once it changes")
-                .clicked()
-                && let Some(name) = &active
-            {
-                self.stop_generating(name);
-                ui.close();
-            }
-        } else if ui
-            .add_enabled(active.is_some(), egui::Button::new("Generate again"))
-            .on_hover_text("generates the setup now, keeping what still stands")
-            .clicked()
-            && let Some(name) = active.clone()
-        {
-            self.once_taken(&ctx, false, move |app, ctx| app.generate(ctx, &name));
-            ui.close();
-        }
-        if ui
-            .add_enabled(id.is_some(), egui::Button::new("Generate all again"))
-            .on_hover_text("generates every setup now, keeping what still stands")
-            .clicked()
-        {
-            self.once_taken(&ctx, false, |app, ctx| app.generate_all(ctx));
             ui.close();
         }
     }

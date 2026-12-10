@@ -831,6 +831,7 @@ impl App {
             BrowserAction::Locate(name) => self.dialog.open(FileRequest::Locate(id, name)),
             BrowserAction::Show(name) => self.show_model(id, &name),
             BrowserAction::Generate(name) => self.generate(ctx, &name),
+            BrowserAction::GenerateAll => self.generate_all(ctx),
             BrowserAction::Stop(name) => self.stop_generating(&name),
             BrowserAction::Post(name) => self.post_outputs(ctx, id, &[name], false),
             BrowserAction::PostAll => self.post_all(ctx, id),

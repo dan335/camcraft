@@ -570,6 +570,15 @@ fn nc_programs() {
     shoot(&mut h, "nc_programs_job_row");
     h.key_press(egui::Key::Escape);
     h.run_steps(2);
+    // The Setups row's menu: a new setup, and every setup generated again.
+    h.get_by(|n| {
+        n.role() == egui::accesskit::Role::Button && n.label().as_deref() == Some("Setups")
+    })
+    .click_secondary();
+    h.run_steps(3);
+    shoot(&mut h, "nc_programs_setups_menu");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
 
     // Two setups written by Masso, the second some of its operations ticked
     // one by one, at G55 under a name of its own.
