@@ -75,14 +75,22 @@ fn two_boxes_are_their_union() {
 #[test]
 fn nothing_stands_where_no_block_is() {
     let floor = -21.137_254_901_960_7;
-    assert_ne!(f64::from(floor as f32), floor, "a floor single precision rounds");
+    assert_ne!(
+        f64::from(narrow(floor)),
+        floor,
+        "a floor single precision rounds"
+    );
     let a = (dvec2(0.0, 0.0), dvec2(10.0, 10.0), 5.0);
     let b = (dvec2(20.0, 0.0), dvec2(30.0, 10.0), 5.0);
     let mut s = Stock::from_boxes(&[a, b], floor, 0.5).unwrap();
     // Cells 0.5 mm apart from the first block's corner: (30, 10) is 15, 5.
     assert_eq!(s.intervals(30, 10).count(), 0, "the gap holds nothing");
     let alone = |(lo, hi, top)| Stock::block(lo, hi, top, floor, 0.5).unwrap().volume();
-    assert!((s.volume() - (alone(a) + alone(b))).abs() < 1e-6, "{}", s.volume());
+    assert!(
+        (s.volume() - (alone(a) + alone(b))).abs() < 1e-6,
+        "{}",
+        s.volume()
+    );
     // Cut right through the first block, to under the floor.
     let moves = [
         (dvec3(5.0, -5.0, floor - 2.0), MoveClass::Rapid),

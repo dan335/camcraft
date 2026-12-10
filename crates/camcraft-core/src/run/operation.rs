@@ -499,11 +499,9 @@ pub(super) fn block_groups(blocks: &[(DVec2, DVec2, f64)], grow: f64) -> Vec<Vec
     // Block by block, with every group so far that it meets.
     let mut groups: Vec<Vec<usize>> = Vec::new();
     for (i, b) in blocks.iter().enumerate() {
-        let (meeting, apart): (Vec<Vec<usize>>, Vec<Vec<usize>>) =
-            groups.into_iter().partition(|g| {
-                g.iter()
-                    .any(|&k| blocks.get(k).is_some_and(|a| meet(a, b)))
-            });
+        let (meeting, apart): (Vec<Vec<usize>>, Vec<Vec<usize>>) = groups
+            .into_iter()
+            .partition(|g| g.iter().any(|&k| blocks.get(k).is_some_and(|a| meet(a, b))));
         let mut joined: Vec<usize> = meeting.into_iter().flatten().collect();
         joined.push(i);
         joined.sort_unstable();
@@ -517,13 +515,14 @@ pub(super) fn block_groups(blocks: &[(DVec2, DVec2, f64)], grow: f64) -> Vec<Vec
 /// The box round the blocks `group` names among `blocks`, seen from above,
 /// and the highest of their tops.
 pub(super) fn group_box(blocks: &[(DVec2, DVec2, f64)], group: &[usize]) -> (DVec2, DVec2, f64) {
-    group
-        .iter()
-        .filter_map(|&i| blocks.get(i))
-        .fold(
-            (DVec2::splat(f64::INFINITY), DVec2::splat(f64::NEG_INFINITY), f64::NEG_INFINITY),
-            |(lo, hi, top), b| (lo.min(b.0), hi.max(b.1), top.max(b.2)),
-        )
+    group.iter().filter_map(|&i| blocks.get(i)).fold(
+        (
+            DVec2::splat(f64::INFINITY),
+            DVec2::splat(f64::NEG_INFINITY),
+            f64::NEG_INFINITY,
+        ),
+        |(lo, hi, top), b| (lo.min(b.0), hi.max(b.1), top.max(b.2)),
+    )
 }
 
 /// Which of the part's flat faces a strategy has a level at

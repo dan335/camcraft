@@ -501,7 +501,10 @@ pub(super) fn face_paths(
             None => 0,
             Some(at) => (0..left.len())
                 .min_by(|&a, &b| {
-                    let off = |k: usize| left.get(k).map_or(f64::INFINITY, |p| apart_from(p.area, at.truncate()));
+                    let off = |k: usize| {
+                        left.get(k)
+                            .map_or(f64::INFINITY, |p| apart_from(p.area, at.truncate()))
+                    };
                     off(a).total_cmp(&off(b))
                 })
                 .unwrap_or(0),
@@ -556,8 +559,11 @@ pub(in crate::run) fn planar_areas(
     let shape = match shape {
         Some(s) => s,
         None => {
-            let blocks: Vec<(DVec2, DVec2, f64)> =
-                prepared.stocks.iter().map(super::super::start::laid).collect();
+            let blocks: Vec<(DVec2, DVec2, f64)> = prepared
+                .stocks
+                .iter()
+                .map(super::super::start::laid)
+                .collect();
             let groups = block_groups(&blocks, tool.cutter_radius());
             if groups.len() <= 1 {
                 let b = prepared.stock_bounds();

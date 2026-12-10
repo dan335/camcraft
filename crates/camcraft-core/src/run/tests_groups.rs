@@ -45,7 +45,11 @@ fn a_block_between_two_joins_them() {
 /// A group's box is the box round its blocks, its top their highest.
 #[test]
 fn a_group_box_is_round_its_blocks() {
-    let blocks = [block(0.0, 0.0, 5.0), block(15.0, 20.0, 8.0), block(90.0, 0.0, 9.0)];
+    let blocks = [
+        block(0.0, 0.0, 5.0),
+        block(15.0, 20.0, 8.0),
+        block(90.0, 0.0, 9.0),
+    ];
     assert_eq!(
         group_box(&blocks, &[0, 1]),
         (dvec2(0.0, 0.0), dvec2(25.0, 30.0), 8.0)

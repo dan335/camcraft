@@ -401,7 +401,12 @@ fn facing_cuts_each_block_and_not_the_air_between() {
     let job = placed();
     let one = run(&job, 0);
     let step = apart(&one);
-    let at = [[0.0, 0.0, 0.0], [step, 0.0, 0.0], [0.0, step, 0.0], [step, step, 0.0]];
+    let at = [
+        [0.0, 0.0, 0.0],
+        [step, 0.0, 0.0],
+        [0.0, step, 0.0],
+        [step, step, 0.0],
+    ];
     let mut four = job.clone();
     four.setups[0].places = at.iter().map(|&p| place("flat", p, UP)).collect();
     four.setups[1].places = at.iter().map(|&p| place("flat", p, UP.flipped())).collect();
@@ -503,7 +508,10 @@ fn one_layout_at_four_places_is_cut_at_each() {
             "between the blocks at the {when}: {gap} columns, {pieces} pieces of material, the \
              thickest {thick} mm"
         );
-        assert_eq!(pieces, 0, "between the blocks at the {when}, {thick} mm thick");
+        assert_eq!(
+            pieces, 0,
+            "between the blocks at the {when}, {thick} mm thick"
+        );
     }
 
     let want = cuts_at(&one, 1, 0, DVec3::ZERO);
