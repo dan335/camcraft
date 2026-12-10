@@ -326,8 +326,7 @@ mod tests {
     /// out of its holder where given.
     fn job_of(kind: MaterialKind, stickout: Option<f64>) -> Job {
         let mut job = small_job();
-        let name = job.setups[0].stocks[0].clone();
-        let stock = job.stocks.iter_mut().find(|s| s.name == name).unwrap();
+        let stock = &mut job.layouts[0].stocks[0];
         stock.material = Some(Material::of(kind));
         let tool = job.setups[0].operations[0].tool.clone().unwrap();
         let tool = job.tools.get_mut(&tool).unwrap();
@@ -607,13 +606,7 @@ mod tests {
             found
         };
         let mut steel = small_job();
-        let name = steel.setups[0].stocks[0].clone();
-        steel
-            .stocks
-            .iter_mut()
-            .find(|s| s.name == name)
-            .unwrap()
-            .material = Some(Material::of(MaterialKind::Steel));
+        steel.layouts[0].stocks[0].material = Some(Material::of(MaterialKind::Steel));
         assert_eq!(checked(&steel), ["CC253"]);
         assert!(checked(&small_job()).is_empty());
     }

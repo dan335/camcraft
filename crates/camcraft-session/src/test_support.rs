@@ -73,7 +73,6 @@ fn hinge() -> ModelDef {
         name: "hinge".into(),
         path: fixture("hinge_jig.step").display().to_string(),
         units: None,
-        transform: Default::default(),
     }
 }
 
@@ -245,7 +244,7 @@ pub(crate) fn recheck_job(
         job.first_machine(0),
         (
             &ran.prepared,
-            &models.bodies(),
+            &models.bodies(job, 0),
             camcraft_core::arrange::Arrangement::none(),
         ),
         (&ops, &worked),
@@ -281,7 +280,7 @@ pub(crate) fn recheck_as(ran: &Ran, detail: camcraft_core::run::StrategyDetail) 
         job.first_machine(0),
         (
             &ran.prepared,
-            &models.bodies(),
+            &models.bodies(&job, 0),
             camcraft_core::arrange::Arrangement::none(),
         ),
         (&ops, &worked),

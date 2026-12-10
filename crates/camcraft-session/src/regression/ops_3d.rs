@@ -222,7 +222,7 @@ fn the_flats_are_the_level_planes() {
     let job = job("flat", "flat6", new);
     let loaded = load_models(&job, here(), &[0]).unwrap();
     let models = models_of(&loaded);
-    let prepared = camcraft_core::setup::prepare(&job, 0, &models.bodies()).unwrap();
+    let prepared = camcraft_core::setup::prepare(&job, 0, &models.bodies(&job, 0)).unwrap();
     let flats = prepared.flat_heights(job.tolerance, false);
     let with_tops = prepared.flat_heights(job.tolerance, true);
     let alone = camcraft_core::strategy::adaptive::flat_heights(&prepared.part, job.tolerance);

@@ -7,11 +7,12 @@
 //! SHA-256, with its own `what`, over what one piece is worked out from,
 //! written out as the fingerprint writes a job ([`crate::fingerprint`]):
 //!
-//! - `ground`: what shapes every cut of the setup: the tolerance; which
-//!   models and stocks it has, how the part sits, where its work zero is and
-//!   its fixtures; each stock's name and shape; and each model as the job
-//!   defines it but for where its file is, with what its file said when it
-//!   was loaded and where its copies stand.
+//! - `ground`: what shapes every cut of the setup: the tolerance; how each
+//!   of its places holds its layout, which of the parts it machines, where
+//!   its work zero is and its fixtures; each layout it holds, its parts as
+//!   they are placed, laid and stand, and its stocks by name and shape; and
+//!   each model as the job defines it but for where its file is, with what
+//!   its file said when it was loaded.
 //! - `ready`: the setup laid out: `ground`, its name and the setup it says
 //!   it starts from.
 //! - `starts`: the material it starts from: what each setup it starts from
@@ -53,8 +54,8 @@ use std::fmt;
 
 use camcraft_core::arrange::Stand;
 use camcraft_core::job::{
-    FixtureDef, Grain, Job, Machine, Material, ModelDef, Operation, Origin, Setup, StockSpec,
-    ToolSpec,
+    FixtureDef, Grain, Job, Layout, LayoutPart, LayoutPlace, Machine, Material, ModelDef,
+    Operation, Origin, Rotation, Setup, StockSpec, ToolSpec, Transform,
 };
 use camcraft_core::run::{
     grain_shapes, machine_shapes, narrowest_tool, reaches_passes, reaches_paths, start_shapes,
@@ -134,42 +135,112 @@ impl Writer {
 /// What every key's `what` begins with: changed with what goes into one, so
 /// no key made by an earlier build could be taken for one made now, were
 /// keys ever kept longer than a session.
-const WHAT: &str = "camcraft stage 1";
+const WHAT: &str = "camcraft stage 2";
 
 /// What shapes every cut of a setup ([`SetupKeys`]'s `ground`).
 #[derive(Debug, Serialize)]
 struct Ground<'a> {
     tolerance: f64,
+    places: Vec<PlaceGiven<'a>>,
     models: &'a [String],
-    stocks: &'a [String],
-    orientation: &'a Orientation,
     origin: &'a Origin,
     fixtures: &'a [FixtureDef],
-    stock_shapes: Vec<(&'a str, &'a StockSpec)>,
+    layouts: Vec<LayoutGiven<'a>>,
     model_defs: Vec<ModelGiven>,
 }
 
-/// A model as a run is given it: as the job defines it but for where its
-/// file is, whether it is loaded, what its file said when it was (none for
-/// a box), and where its copies stand, where that is known.
+/// How a setup holds a layout at one of its places: the layout's own is in
+/// [`LayoutGiven`], so a layout renamed is the same ground.
 #[derive(Debug, Serialize)]
-struct ModelGiven {
-    model: ModelDef,
-    loaded: bool,
-    content: Option<String>,
+struct PlaceGiven<'a> {
+    orientation: &'a Orientation,
+    position: &'a [f64; 3],
+}
+
+/// A layout a setup holds, as its cuts are shaped by it: its parts and its
+/// stocks, by name and shape. Every field of the layout is named, so one
+/// added to `Layout` has to be decided on here.
+#[derive(Debug, Serialize)]
+struct LayoutGiven<'a> {
+    parts: Vec<PartGiven<'a>>,
+    stocks: Vec<(&'a str, &'a StockSpec)>,
+}
+
+impl<'a> LayoutGiven<'a> {
+    fn of(layout: &'a Layout, models: &Models<'_>) -> Self {
+        let Layout {
+            // Its places say which they hold; it lays out the same whatever
+            // it is called.
+            name: _,
+            parts,
+            stocks,
+        } = layout;
+        Self {
+            parts: parts
+                .iter()
+                .map(|p| PartGiven::of(&layout.name, p, models))
+                .collect(),
+            stocks: stocks.iter().map(|s| (s.name.as_str(), &s.spec)).collect(),
+        }
+    }
+}
+
+/// A part of a layout as a run is given it: its model, where it is placed,
+/// the sheet that lays it, its copies and turns, and where its copies stand,
+/// where that is known. Every field of the part is named, so one added to
+/// `LayoutPart` has to be decided on here.
+#[derive(Debug, Serialize)]
+struct PartGiven<'a> {
+    model: &'a str,
+    transform: &'a Transform,
+    sheet: Option<&'a str>,
+    copies: u32,
+    turns: Option<&'a Rotation>,
     /// Each copy's turn in degrees and its offset.
     stands: Option<Vec<[f64; 4]>>,
 }
 
-impl ModelGiven {
-    fn of(def: &ModelDef, models: &Models<'_>) -> Self {
-        let loaded = models.get(&def.name);
-        let stands = models.arrangement().stands(&def.name).map(|stands| {
+impl<'a> PartGiven<'a> {
+    fn of(layout: &str, part: &'a LayoutPart, models: &Models<'_>) -> Self {
+        let LayoutPart {
+            model,
+            transform,
+            // What they come to is in the settings they work out, compared.
+            expressions: _,
+            sheet,
+            copies,
+            turns,
+        } = part;
+        let stands = models.arrangement().stands(layout, model).map(|stands| {
             stands
                 .iter()
                 .map(|s: &Stand| [s.turn.degrees(), s.offset.x, s.offset.y, s.offset.z])
                 .collect()
         });
+        Self {
+            model,
+            transform,
+            sheet: sheet.as_deref(),
+            copies: *copies,
+            turns: turns.as_ref(),
+            stands,
+        }
+    }
+}
+
+/// A model as a run is given it: as the job defines it but for where its
+/// file is, whether it is loaded, and what its file said when it was (none
+/// for a box).
+#[derive(Debug, Serialize)]
+struct ModelGiven {
+    model: ModelDef,
+    loaded: bool,
+    content: Option<String>,
+}
+
+impl ModelGiven {
+    fn of(def: &ModelDef, models: &Models<'_>) -> Self {
+        let loaded = models.get(&def.name);
         Self {
             model: ModelDef {
                 path: String::new(),
@@ -177,7 +248,6 @@ impl ModelGiven {
             },
             loaded: loaded.is_some(),
             content: loaded.and_then(|m| m.content.clone()),
-            stands,
         }
     }
 }
@@ -299,9 +369,10 @@ pub fn keys(
     let material = Writer::new(&format!("{WHAT} material"))
         .text(&MadeOf {
             stocks: setup
-                .stocks
+                .places
                 .iter()
-                .filter_map(|s| job.stock(s))
+                .filter_map(|p| job.layout(&p.layout))
+                .flat_map(|l| &l.stocks)
                 .map(|s| StockMaterial {
                     material: s.material.as_ref(),
                 })
@@ -461,11 +532,10 @@ fn ground(job: &Job, index: usize, setup: &Setup, models: &Models<'_>) -> Key {
     let Setup {
         // `ready`'s, which lays out the same whatever it is named.
         name: _,
+        places,
         models: model_names,
-        stocks,
         // What it starts from is the material's, not the ground's.
         starts_from: _,
-        orientation,
         origin,
         // What they come to is in the settings they work out, compared.
         expressions: _,
@@ -477,15 +547,20 @@ fn ground(job: &Job, index: usize, setup: &Setup, models: &Models<'_>) -> Key {
     Writer::new(&format!("{WHAT} ground"))
         .text(&Ground {
             tolerance: job.tolerance,
+            places: places
+                .iter()
+                .map(|p: &LayoutPlace| PlaceGiven {
+                    orientation: &p.orientation,
+                    position: &p.position,
+                })
+                .collect(),
             models: model_names,
-            stocks,
-            orientation,
             origin,
             fixtures,
-            stock_shapes: stocks
+            layouts: places
                 .iter()
-                .filter_map(|s| job.stock(s))
-                .map(|s| (s.name.as_str(), &s.spec))
+                .filter_map(|p| job.layout(&p.layout))
+                .map(|l| LayoutGiven::of(l, models))
                 .collect(),
             model_defs: job
                 .models_for(index)

@@ -148,13 +148,14 @@ const FORMAT_TWO_PROGRAMS: [(&str, &str); 3] = [
     ),
 ];
 
-/// A format-2 job read as format 3 (decision 0081) posts the very programs
-/// it posted, and reads as posted: the NC program that named no machine on a
+/// A format-2 job read as this build's (decisions 0081 and 0091) posts the
+/// very programs it posted: the NC program that named no machine on a
 /// machine that says nothing but its post, the one on the router with the
-/// router given its post, both still current; the one on the router with
-/// another post, on a copy of the router, which is another machine by name
-/// and so reads out of date, though it posts the same bytes. Saved in format
-/// 3 and read again, it is the same job, and posts the same.
+/// router given its post, and the one on the router with another post, on a
+/// copy of the router, which is another machine by name. Each reads as
+/// needing posting again, as every program posted before format 4 does,
+/// though it posts the same bytes. Saved in this build's format and read
+/// again, it is the same job, and posts the same.
 #[test]
 fn a_format_two_job_posts_as_it_did() {
     use sha2::{Digest, Sha256};
@@ -176,10 +177,13 @@ fn a_format_two_job_posts_as_it_did() {
         .map(|o| crate::fingerprint::standing(&job, o, &dir))
         .collect();
     use crate::fingerprint::Standing::{Current, OutOfDate};
+    // Format 4 (decision 0091) takes the fingerprint of a setup's new
+    // shape, so what any build before it posted reads as changed, once.
+    let out_of_date = || OutOfDate(vec!["top".into()]);
     assert_eq!(
         stands,
-        [Current, Current, OutOfDate(vec!["top".into()])],
-        "a format-2 job posted reads as posted, but for the copy"
+        [out_of_date(), out_of_date(), out_of_date()],
+        "a job posted before format 4 reads as needing posting again"
     );
 
     let posted = |job: &Job| -> Vec<(String, String)> {

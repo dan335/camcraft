@@ -5,8 +5,8 @@ use std::path::Path;
 
 use camcraft_core::arrange::Outcome;
 use camcraft_core::job::{
-    Arranged, Boundary, FeatureRef, Job, Operation, Outline, SheetPart, StockDef, StockSpec,
-    StrategySpec,
+    Arranged, Boundary, FeatureRef, Job, Layout, LayoutPart, Operation, Outline, StockDef,
+    StockSpec, StrategySpec,
 };
 use camcraft_core::run::StrategyDetail;
 
@@ -32,17 +32,21 @@ fn on_a_sheet(size: [f64; 3]) -> Job {
             ..hinge.clone()
         })
         .collect();
-    let mut sheet = Arranged::new(size);
-    sheet.parts = vec![SheetPart::of("a"), SheetPart::of("b")];
-    job.stocks = vec![StockDef {
-        expressions: Default::default(),
+    job.layouts = vec![Layout {
         name: "sheet".into(),
-        material: None,
-        spec: StockSpec::Arranged(sheet),
+        parts: vec![
+            LayoutPart::on_sheet("a", "sheet"),
+            LayoutPart::on_sheet("b", "sheet"),
+        ],
+        stocks: vec![StockDef {
+            expressions: Default::default(),
+            name: "sheet".into(),
+            material: None,
+            spec: StockSpec::Arranged(Arranged::new(size)),
+        }],
     }];
     let setup = &mut job.setups[0];
-    setup.models = vec!["a".into(), "b".into()];
-    setup.stocks = vec!["sheet".into()];
+    setup.places[0].layout = "sheet".into();
     setup.operations[0].passes.stepover = 4.0;
     setup.operations[0].boundary.kind = Boundary::Silhouette;
     job.validate().unwrap();
@@ -73,7 +77,7 @@ fn found(ran: &Ran, code: &str) -> Vec<(Level, String)> {
 fn a_sheet_is_run_and_held_to_its_parts() {
     let job = on_a_sheet([120.0, 80.0, 40.0]);
     let loaded = load_models(&job, Path::new("."), &[0]).unwrap();
-    let sheet = loaded.arrangement.sheet("sheet").unwrap();
+    let sheet = loaded.arrangement.sheet("sheet", "sheet").unwrap();
     assert!(sheet.left_out().next().is_none());
     let ran = run_setup(&job, 0, &models_of(&loaded)).unwrap();
     assert!(ran.passed(), "{:?}", ran.checks.failure_lines());
@@ -106,7 +110,7 @@ fn a_sheet_is_run_and_held_to_its_parts() {
     let loaded = load_models(&small, Path::new("."), &[0]).unwrap();
     let left: Vec<(String, Outcome)> = loaded
         .arrangement
-        .sheet("sheet")
+        .sheet("sheet", "sheet")
         .unwrap()
         .left_out()
         .flat_map(|p| p.copies.iter().map(|c| (p.model.clone(), c.outcome)))
@@ -175,12 +179,10 @@ fn a_sheet_is_run_and_held_to_its_parts() {
 #[test]
 fn copies_with_no_room_are_counted() {
     let mut job = on_a_sheet([120.0, 80.0, 40.0]);
-    if let StockSpec::Arranged(a) = &mut job.stocks[0].spec {
-        a.parts[0].copies = 6;
-    }
+    job.layouts[0].parts[0].copies = 6;
     job.validate().unwrap();
     let loaded = load_models(&job, Path::new("."), &[0]).unwrap();
-    let sheet = loaded.arrangement.sheet("sheet").unwrap();
+    let sheet = loaded.arrangement.sheet("sheet", "sheet").unwrap();
     let a = &sheet.parts()[0];
     let (placed, left) = (a.placed(), a.no_room());
     assert!(placed >= 1 && left >= 1, "{placed} placed, {left} left out");
@@ -228,9 +230,7 @@ fn copies_with_no_room_are_counted() {
 
     // All placed, the pass counts the copies.
     let mut roomy = on_a_sheet([400.0, 300.0, 40.0]);
-    if let StockSpec::Arranged(a) = &mut roomy.stocks[0].spec {
-        a.parts[0].copies = 3;
-    }
+    roomy.layouts[0].parts[0].copies = 3;
     let ran = run(&roomy);
     assert_eq!(
         found(&ran, "CC109"),
@@ -394,7 +394,8 @@ fn twenty_copies_timed() {
     let job = crate::parse_job(&crate::job_text(&job).unwrap(), "sheet").unwrap();
     let loaded = load_models(&job, Path::new("."), &[0]).unwrap();
     let body = &loaded.models["part"].body;
-    let named: BTreeMap<&str, &camcraft_geom::topology::Body> = [("part", body)].into();
+    let named: BTreeMap<(&str, &str), &camcraft_geom::topology::Body> =
+        [(("sheet", "part"), body)].into();
 
     let time = |what: &str, start: Instant| {
         println!("{what}: {:.3} s", start.elapsed().as_secs_f64());
@@ -407,10 +408,10 @@ fn twenty_copies_timed() {
     let start = Instant::now();
     arrange(&job, &named, &mut outlines, &Watch::default()).unwrap();
     time("(a) arrange again, its outline kept", start);
-    let sheet = arrangement.sheet("sheet").unwrap();
+    let sheet = arrangement.sheet("sheet", "sheet").unwrap();
     println!("    {:?} of the copies placed", sheet.placed());
 
-    let bodies = Bodies::arranged([("part", body)], &arrangement);
+    let bodies = Bodies::arranged([("part", body)], &arrangement, "sheet");
     let start = Instant::now();
     let prepared = prepare(&job, 0, &bodies).unwrap();
     time("(b) prepare, the copies merged", start);

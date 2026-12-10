@@ -1,5 +1,8 @@
 //! Models: which reader a file gets, what its numbers mean, and where a job's
-//! model files are.
+//! model files are. A model is loaded once, as its file has it; each part of
+//! a layout that places it elsewhere is that placed ([decision 0091]).
+//!
+//! [decision 0091]: ../../../docs/decisions/0091-layouts.md
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -7,7 +10,7 @@ use std::sync::Arc;
 
 use camcraft_core::arrange::{Arrangement, Laid, LaidSheet, Outcome, Outlines, arrange};
 use camcraft_core::control::Watch;
-use camcraft_core::job::{Job, LengthUnit, ModelDef, Transform};
+use camcraft_core::job::{Job, LayoutPart, LengthUnit, ModelDef, Transform};
 use camcraft_core::run::RunError;
 use camcraft_core::setup::Bodies;
 use camcraft_geom::mesh::{Aabb, TriMesh};
@@ -19,17 +22,19 @@ use glam::DVec3;
 use crate::fingerprint::content_of;
 use crate::{SessionError, fs};
 
-/// A model, loaded, placed and measured.
+/// A model, loaded and measured: as its file has it, or a part of a layout,
+/// placed where the layout puts it.
 ///
-/// Where its copies stand is not the model's: a model a sheet arranges stands
+/// Where its copies stand is not the model's: a part a sheet arranges stands
 /// where the job's [`Arrangement`] has it, which changes with the sheet while
 /// the body stays as it is.
 #[derive(Debug, Clone)]
 pub struct Model {
-    /// The triangles, in millimetres, and their faces, edges and vertices, where
-    /// the job places them: one body, however many copies of it stand.
+    /// The triangles, in millimetres, and their faces, edges and vertices,
+    /// where its file puts them or its part is placed: one body, however many
+    /// copies of it stand.
     pub body: Body,
-    /// The body's bounds, as the job places it.
+    /// The body's bounds, as it is placed.
     pub bounds: Aabb,
     /// The body where its file put it, to place it again from.
     pub file: Arc<Body>,
@@ -317,7 +322,7 @@ pub fn units_of(unit: Option<LengthUnit>) -> Option<Units> {
 }
 
 /// Load one of a job's models, found relative to `job_dir`, at the job's
-/// tolerance.
+/// tolerance, as its file has it.
 pub fn load_job_model(
     job_dir: &Path,
     model: &ModelDef,
@@ -336,83 +341,132 @@ pub fn load_job_model(
             load_model(&path, units_of(model.units), model.body, tolerance)
         }
     };
-    loaded
-        .and_then(|m| {
-            if model.transform == Transform::default() {
-                Ok(m)
-            } else {
-                m.placed(&model.transform)
-            }
-        })
+    loaded.map_err(|e| SessionError::InModel {
+        name: model.name.clone(),
+        source: Box::new(e),
+    })
+}
+
+/// Part `part` of `model`, as its file has it: the model itself where the
+/// part is where its file puts it, else the model placed, for `placed` to
+/// hold.
+pub fn place_part(model: &Model, part: &LayoutPart) -> Result<Option<Model>, SessionError> {
+    if part.transform == Transform::default() {
+        return Ok(None);
+    }
+    model
+        .placed(&part.transform)
+        .map(Some)
         .map_err(|e| SessionError::InModel {
-            name: model.name.clone(),
+            name: part.model.clone(),
             source: Box::new(e),
         })
 }
 
-/// A job's models, loaded, by name, and where the job's sheets stand them: what
-/// a run takes besides the job.
+/// A job's models, loaded, by name, its parts placed elsewhere than their
+/// files put them, by layout and model, and where the job's sheets stand
+/// them: what a run takes besides the job.
 ///
 /// Collected from name and model pairs, the job has no sheets, and each model
-/// stands once, where it is.
+/// is a part where its file puts it, standing once.
 #[derive(Debug, Clone)]
 pub struct Models<'a> {
-    loaded: BTreeMap<&'a str, &'a Model>,
+    files: BTreeMap<&'a str, &'a Model>,
+    placed: BTreeMap<(&'a str, &'a str), &'a Model>,
     arrangement: &'a Arrangement,
 }
 
 impl<'a> Models<'a> {
-    /// The models `loaded`, by name, standing where `arrangement` has them.
+    /// The models `files`, by name, as their files have them, standing where
+    /// `arrangement` has them.
     pub fn arranged(
-        loaded: impl IntoIterator<Item = (&'a str, &'a Model)>,
+        files: impl IntoIterator<Item = (&'a str, &'a Model)>,
         arrangement: &'a Arrangement,
     ) -> Self {
         Self {
-            loaded: loaded.into_iter().collect(),
+            files: files.into_iter().collect(),
+            placed: BTreeMap::new(),
             arrangement,
         }
     }
 
-    /// Model `name`, if it is loaded.
-    pub fn get(&self, name: &str) -> Option<&'a Model> {
-        self.loaded.get(name).copied()
+    /// The same, with `placed` the parts placed elsewhere than their files
+    /// put them, by layout and model.
+    #[must_use]
+    pub fn with_placed(
+        mut self,
+        placed: impl IntoIterator<Item = ((&'a str, &'a str), &'a Model)>,
+    ) -> Self {
+        self.placed.extend(placed);
+        self
     }
 
-    /// Where the job's sheets stand their models.
+    /// Model `name` as its file has it, if it is loaded.
+    pub fn get(&self, name: &str) -> Option<&'a Model> {
+        self.files.get(name).copied()
+    }
+
+    /// Layout `layout`'s part `part`, where it is placed: its model as its
+    /// file has it where the part is where its file puts it, else the part
+    /// placed, if it is given. `None` for a part placed elsewhere and not
+    /// given, which is never taken for its file's.
+    pub fn part(&self, layout: &str, part: &LayoutPart) -> Option<&'a Model> {
+        if part.transform == Transform::default() {
+            return self.get(&part.model);
+        }
+        self.placed.get(&(layout, part.model.as_str())).copied()
+    }
+
+    /// Where the job's sheets stand their parts.
     pub fn arrangement(&self) -> &'a Arrangement {
         self.arrangement
     }
 
-    /// The models as the engine takes them: each its body and where its
-    /// copies stand.
-    pub(crate) fn bodies(&self) -> Bodies<'a> {
-        Bodies::arranged(
-            self.loaded.iter().map(|(&n, &m)| (n, &m.body)),
-            self.arrangement,
-        )
+    /// Setup `index` of `job` as the engine takes it: each part of its
+    /// layout its body and where its copies stand, and each model as its
+    /// file has it, for its fixtures.
+    pub(crate) fn bodies(&self, job: &Job, index: usize) -> Bodies<'a> {
+        let layout = job.setups.get(index).and_then(|s| job.layout_of(s));
+        let parts = layout.into_iter().flat_map(|l| {
+            l.parts
+                .iter()
+                .filter_map(move |p| Some((p.model.as_str(), &self.part(&l.name, p)?.body)))
+        });
+        // Named by the files' own names, which live as long as the bodies.
+        let parts: Vec<(&'a str, &'a Body)> = parts
+            .filter_map(|(name, body)| Some((*self.files.get_key_value(name)?.0, body)))
+            .collect();
+        let name = layout.map_or("", |l| l.name.as_str());
+        Bodies::arranged(parts, self.arrangement, name)
+            .with_files(self.files.iter().map(|(&n, &m)| (n, &m.body)))
     }
 }
 
 impl<'a> FromIterator<(&'a str, &'a Model)> for Models<'a> {
-    /// Each model standing once, where it is.
+    /// Each model standing once, where its file puts it.
     fn from_iter<I: IntoIterator<Item = (&'a str, &'a Model)>>(models: I) -> Self {
         Self::arranged(models, Arrangement::none())
     }
 }
 
-/// A job's models loaded, by name, and its sheets arranged with them.
+/// A job's models loaded, by name, its parts placed, and its sheets arranged
+/// with them.
 #[derive(Debug, Clone)]
 pub struct Loaded {
-    /// Each model, by name.
+    /// Each model as its file has it, by name.
     pub models: BTreeMap<String, Model>,
+    /// Each part of a layout placed elsewhere than its file puts it, by
+    /// layout and model.
+    pub placed: BTreeMap<(String, String), Model>,
     /// Where the job's sheets stand their parts.
     pub arrangement: Arrangement,
 }
 
 /// Load every model the setups at `setups` use, each once however many use it,
-/// found relative to `job_dir` at the job's tolerance, by name; then arrange
-/// the job's sheets with them. A sheet those setups use that cannot be
-/// arranged is an error, named.
+/// found relative to `job_dir` at the job's tolerance, by name; place each
+/// part of their layouts that is placed elsewhere than its file puts it;
+/// then arrange the job's sheets with them. A sheet those setups use that
+/// cannot be arranged is an error, named.
 pub fn load_models(job: &Job, job_dir: &Path, setups: &[usize]) -> Result<Loaded, SessionError> {
     let mut models = BTreeMap::new();
     for &i in setups {
@@ -422,17 +476,31 @@ pub fn load_models(job: &Job, job_dir: &Path, setups: &[usize]) -> Result<Loaded
             }
         }
     }
-    let bodies: BTreeMap<&str, &Body> = models.iter().map(|(n, m)| (n.as_str(), &m.body)).collect();
-    let arrangement = arrange(job, &bodies, &mut Outlines::default(), &Watch::default())
-        .map_err(|_| SessionError::Run(RunError::Stopped))?;
-    let used: Vec<&str> = setups
+    let mut placed = BTreeMap::new();
+    let layouts: Vec<&str> = setups
         .iter()
         .filter_map(|&i| job.setups.get(i))
-        .flat_map(|s| s.stocks.iter().map(String::as_str))
+        .flat_map(|s| s.places.iter().map(|p| p.layout.as_str()))
         .collect();
+    for layout in job
+        .layouts
+        .iter()
+        .filter(|l| layouts.contains(&l.name.as_str()))
+    {
+        for part in &layout.parts {
+            let key = (layout.name.clone(), part.model.clone());
+            if let Some(model) = models.get(&part.model)
+                && !placed.contains_key(&key)
+                && let Some(p) = place_part(model, part)?
+            {
+                placed.insert(key, p);
+            }
+        }
+    }
+    let arrangement = arrange_loaded(job, &models, &placed)?;
     for sheet in arrangement.sheets() {
         if let Laid::Failed(e) = &sheet.laid
-            && used.contains(&sheet.stock.as_str())
+            && layouts.contains(&sheet.layout.as_str())
         {
             return Err(SessionError::Arrange {
                 stock: sheet.stock.clone(),
@@ -442,8 +510,34 @@ pub fn load_models(job: &Job, job_dir: &Path, setups: &[usize]) -> Result<Loaded
     }
     Ok(Loaded {
         models,
+        placed,
         arrangement,
     })
+}
+
+/// `job`'s sheets arranged with the parts loaded: `models` as their files
+/// have them, `placed` the parts placed elsewhere, by layout and model.
+fn arrange_loaded(
+    job: &Job,
+    models: &BTreeMap<String, Model>,
+    placed: &BTreeMap<(String, String), Model>,
+) -> Result<Arrangement, SessionError> {
+    let mut bodies: BTreeMap<(&str, &str), &Body> = BTreeMap::new();
+    for layout in &job.layouts {
+        for part in &layout.parts {
+            let key = (layout.name.clone(), part.model.clone());
+            let model = match placed.get(&key) {
+                Some(m) => Some(m),
+                None if part.transform == Transform::default() => models.get(&part.model),
+                None => None,
+            };
+            if let Some(m) = model {
+                bodies.insert((layout.name.as_str(), part.model.as_str()), &m.body);
+            }
+        }
+    }
+    arrange(job, &bodies, &mut Outlines::default(), &Watch::default())
+        .map_err(|_| SessionError::Run(RunError::Stopped))
 }
 
 impl Loaded {
@@ -467,6 +561,12 @@ pub fn models_of(loaded: &Loaded) -> Models<'_> {
     Models::arranged(
         loaded.models.iter().map(|(n, m)| (n.as_str(), m)),
         &loaded.arrangement,
+    )
+    .with_placed(
+        loaded
+            .placed
+            .iter()
+            .map(|((l, n), m)| ((l.as_str(), n.as_str()), m)),
     )
 }
 
@@ -606,26 +706,28 @@ mod tests {
         assert!(m.notes.iter().any(|n| n.starts_with("read STEP in inch")));
     }
 
-    /// A model is loaded where the job places it, and keeps where its file put it
-    /// to be placed again from.
+    /// A model is loaded where its file puts it; a part of it is placed where
+    /// its layout puts it, keeping the file's body to be placed again from,
+    /// and a part where the file puts it is the model as loaded.
     #[test]
-    fn a_model_loads_where_it_is_placed() {
-        let mut def = ModelDef {
+    fn a_part_is_placed_where_its_layout_puts_it() {
+        let def = ModelDef {
             expressions: Default::default(),
             box_size: None,
             body: None,
             name: "hinge".into(),
             path: fixture("hinge_jig.step").display().to_string(),
             units: None,
-            transform: Transform::default(),
         };
         let at_file = load_job_model(Path::new("/"), &def, 0.05).unwrap();
-        def.transform = Transform {
+        let mut part = camcraft_core::job::LayoutPart::of("hinge");
+        assert!(place_part(&at_file, &part).unwrap().is_none());
+        part.transform = Transform {
             position: [100.0, 0.0, 0.0],
             rotation: [0.0, 0.0, 90.0],
             scale: [2.0; 3],
         };
-        let placed = load_job_model(Path::new("/"), &def, 0.05).unwrap();
+        let placed = place_part(&at_file, &part).unwrap().unwrap();
         let (a, b) = (at_file.bounds.extent(), placed.bounds.extent());
         assert!(
             (b.x - 2.0 * a.y).abs() < 1e-6,
@@ -679,7 +781,6 @@ mod tests {
             name: "gone".into(),
             path: "nowhere/part.step".into(),
             units: None,
-            transform: Default::default(),
         };
         match load_job_model(Path::new("/tmp"), &m, 0.05) {
             Err(SessionError::ModelMissing { name, path }) => {
@@ -703,7 +804,6 @@ mod tests {
             name: "pin".into(),
             path: pins.display().to_string(),
             units: None,
-            transform: Default::default(),
         };
         let m = load_job_model(Path::new("/"), &def, 0.1).unwrap();
         assert_eq!(m.bodies.len(), 5);

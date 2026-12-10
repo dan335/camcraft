@@ -4,9 +4,9 @@
 use std::collections::BTreeMap;
 
 use camcraft_core::job::{
-    DEFAULT_POST, Height, HeightRef, Heights, Job, Linking, Machine, ModelDef, NcProgram,
-    Operation, OutputSetup, Passes, Setup, StockDef, StockSpec, StockToLeave, StrategySpec,
-    ToolKind, ToolSpec,
+    DEFAULT_POST, Height, HeightRef, Heights, Job, Layout, LayoutPart, Linking, Machine, ModelDef,
+    NcProgram, Operation, OutputSetup, Passes, Setup, StockDef, StockSpec, StockToLeave,
+    StrategySpec, ToolKind, ToolSpec,
 };
 
 /// A single finishing operation, described by its numbers rather than a file.
@@ -77,9 +77,19 @@ pub fn single_operation(spec: &FinishSpec, model: ModelDef) -> Job {
         comment: format!("{}mm {shape}", spec.diameter),
         ..ToolSpec::default()
     };
-    let mut setup = Setup::new("finish");
-    setup.models = vec![model.name.clone()];
-    setup.stocks = vec!["block".into()];
+    let mut layout = Layout::new("finish");
+    layout.parts.push(LayoutPart::of(model.name.clone()));
+    layout.stocks.push(StockDef {
+        expressions: Default::default(),
+        name: "block".into(),
+        material: None,
+        spec: StockSpec::AroundModels {
+            models: Vec::new(),
+            margin: [0.0; 3],
+            below: 0.0,
+        },
+    });
+    let mut setup = Setup::holding("finish", "finish");
     setup.operations = vec![Operation {
         name: "finish".into(),
         strategy: spec.strategy,
@@ -123,16 +133,7 @@ pub fn single_operation(spec: &FinishSpec, model: ModelDef) -> Job {
         tolerance: spec.tolerance,
         tools: BTreeMap::from([(TOOL.to_string(), tool)]),
         models: vec![model],
-        stocks: vec![StockDef {
-            expressions: Default::default(),
-            name: "block".into(),
-            material: None,
-            spec: StockSpec::AroundModels {
-                models: Vec::new(),
-                margin: [0.0; 3],
-                below: 0.0,
-            },
-        }],
+        layouts: vec![layout],
         setups: vec![setup],
         outputs: vec![NcProgram {
             setups: vec![OutputSetup {

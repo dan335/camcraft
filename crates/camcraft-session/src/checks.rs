@@ -531,25 +531,26 @@ fn setup_findings(
     out
 }
 
-/// What is found of each sheet `setup` uses, as `arrangement` laid it: every
-/// part it holds has room on it (CC109) and stands within its thickness
-/// (CC110), and the setup machines every part it holds, or says which it
-/// does not (CC225).
+/// What is found of each sheet of `setup`'s layout, as `arrangement` laid
+/// it: every part it holds has room on it (CC109) and stands within its
+/// thickness (CC110); and the setup machines every part of its layout, or
+/// says which it does not (CC225), a sheet's apart.
 ///
 /// Every part of the sheet is checked, not only those the setup machines: a
 /// sheet that leaves a part out is not the sheet the job describes, whichever
 /// setup cuts it.
 fn sheet_findings(job: &Job, setup: &Setup, arrangement: &Arrangement) -> Vec<Finding> {
     let mut out = Vec::new();
-    for stock in &setup.stocks {
-        let Some((def, a)) = job.stock(stock).and_then(|d| match &d.spec {
-            StockSpec::Arranged(a) => Some((d, a)),
-            StockSpec::AroundModels { .. } | StockSpec::FixedBox(_) => None,
-        }) else {
+    let Some(layout) = job.layout_of(setup) else {
+        return out;
+    };
+    let machined = setup.machined(layout);
+    for def in &layout.stocks {
+        let StockSpec::Arranged(a) = &def.spec else {
             continue;
         };
         let name = &def.name;
-        let parts = match arrangement.sheet(name).map(|s| &s.laid) {
+        let parts = match arrangement.sheet(&layout.name, name).map(|s| &s.laid) {
             Some(Laid::Done { parts, .. }) => parts,
             Some(Laid::Waiting(missing)) => {
                 out.push(finding(
@@ -678,11 +679,10 @@ fn sheet_findings(job: &Job, setup: &Setup, arrangement: &Arrangement) -> Vec<Fi
         }
 
         // CC225: parts on the sheet this setup leaves alone.
-        let unlisted: Vec<&str> = a
-            .parts
-            .iter()
+        let unlisted: Vec<&str> = layout
+            .sheet_parts(name)
             .map(|p| p.model.as_str())
-            .filter(|m| !setup.models.iter().any(|s| s == m))
+            .filter(|m| !machined.contains(m))
             .collect();
         if !unlisted.is_empty() {
             out.push(finding(
@@ -695,6 +695,26 @@ fn sheet_findings(job: &Job, setup: &Setup, arrangement: &Arrangement) -> Vec<Fi
                 "their programs are another setup's, or none".into(),
             ));
         }
+    }
+    // CC225: the layout's parts on no sheet this setup leaves alone.
+    let unlisted: Vec<&str> = layout
+        .parts
+        .iter()
+        .filter(|p| p.sheet.is_none())
+        .map(|p| p.model.as_str())
+        .filter(|m| !machined.contains(m))
+        .collect();
+    if !unlisted.is_empty() {
+        out.push(finding(
+            Level::Warn,
+            "CC225",
+            format!(
+                "layout '{}' holds {}, which this setup neither machines nor checks",
+                layout.name,
+                quoted(unlisted.iter().copied())
+            ),
+            "they stand as material: their programs are another setup's, or none".into(),
+        ));
     }
     out
 }

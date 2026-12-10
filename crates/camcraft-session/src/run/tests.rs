@@ -181,7 +181,9 @@ fn a_real_part_kept_to_a_picked_face() {
 /// is the placed corner, and the run verifies clean against all three.
 #[test]
 fn several_placed_models_are_cut_where_they_are() {
-    use camcraft_core::job::{Boundary, FeatureRef, ModelDef, Origin, PointRef, Snap, Transform};
+    use camcraft_core::job::{
+        Boundary, FeatureRef, LayoutPart, ModelDef, Origin, PointRef, Snap, Transform,
+    };
     use camcraft_core::path::toolpath::MoveRole;
     use camcraft_geom::topology::FaceKind;
     let mut job = small_job();
@@ -193,27 +195,37 @@ fn several_placed_models_are_cut_where_they_are() {
     ];
     job.models = places
         .iter()
-        .map(|&(name, position, rotation, scale)| ModelDef {
+        .map(|&(name, ..)| ModelDef {
             box_size: None,
             body: None,
             name: name.into(),
+            ..hinge.clone()
+        })
+        .collect();
+    let layout = job.layouts[0].name.clone();
+    job.layouts[0].parts = places
+        .iter()
+        .map(|&(name, position, rotation, scale)| LayoutPart {
             transform: Transform {
                 position,
                 rotation,
                 scale,
             },
-            ..hinge.clone()
+            ..LayoutPart::of(name)
         })
         .collect();
-    job.setups[0].models = places.iter().map(|p| p.0.to_string()).collect();
-    let loaded: Vec<_> = job
-        .models
+    let loaded = crate::load_models(&job, Path::new("."), &[0]).unwrap();
+    // Each part as its layout places it: the first where its file has it.
+    let parts: Vec<&crate::Model> = places
         .iter()
-        .map(|m| load_job_model(Path::new("."), m, job.tolerance).unwrap())
+        .map(|&(name, ..)| match name {
+            "a" => &loaded.models[name],
+            _ => &loaded.placed[&(layout.clone(), name.to_string())],
+        })
         .collect();
 
     // The highest flat face up, from the file, the same on every copy.
-    let file = &loaded[0].file;
+    let file = &loaded.models["a"].file;
     let (mesh, t) = (file.mesh(), file.topology());
     let face = t
         .faces()
@@ -257,13 +269,13 @@ fn several_placed_models_are_cut_where_they_are() {
     };
     job.validate().unwrap();
 
-    let models: Models<'_> = places.iter().map(|p| p.0).zip(&loaded).collect();
+    let models: Models<'_> = crate::models_of(&loaded);
     let ran = run_setup(&job, 0, &models).unwrap();
     assert!(ran.result.is_clean(), "{:?}", ran.warnings);
     let frame = ran.result.frame;
     // Corners are numbered by where they are, so the turned copy's differ:
     // the pick is found by its point.
-    let placed_corner = loaded[1]
+    let placed_corner = parts[1]
         .body
         .placement()
         .transform_point3(t.vertex(corner).unwrap().position);
@@ -276,7 +288,7 @@ fn several_placed_models_are_cut_where_they_are() {
         .filter(|m| m.role == MoveRole::Cut)
         .map(|m| m.to.truncate())
         .collect();
-    for (model, (name, ..)) in loaded.iter().zip(&places) {
+    for (model, (name, ..)) in parts.iter().zip(&places) {
         // The placed face's extent in the setup.
         let body = &model.body;
         let placed = body.topology().face(face).unwrap();
@@ -867,7 +879,7 @@ post = "masso"
     job.setups[0].operations = vec![fresh(&job, "face", "face", "flat6")];
     let job = read_back(&job);
     let loaded = load_models(&job, Path::new("."), &[0]).unwrap();
-    let board = &loaded.models["board"];
+    let board = &loaded.placed[&("blank".to_string(), "board".to_string())];
     assert_eq!(board.body.topology().faces().len(), 6);
     let (lo, hi) = board
         .mesh()
@@ -1250,7 +1262,7 @@ fn two_sided() -> Job {
     let mut bottom = job.setups[0].clone();
     bottom.name = "bottom".into();
     bottom.starts_from = Some("finish".into());
-    bottom.orientation = Orientation {
+    bottom.places[0].orientation = Orientation {
         z: Axis::NegZ,
         x: Axis::PosX,
     };

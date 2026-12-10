@@ -20,8 +20,8 @@
 //!   written, since each cuts the material the next one cuts and none after
 //!   it changes it; the tools those operations name, each under the number
 //!   the NC program's machine gives it ([`Job::tool_number_on`]), so a
-//!   machine's numbers put only its own NC programs out of date; the stocks the setup
-//!   starts from; and each model it is made from or a fixture of it is
+//!   machine's numbers put only its own NC programs out of date; the layouts the
+//!   setup holds, whole, their parts where they stand and their stocks; and each model it is made from or a fixture of it is
 //!   ([`Job::models_for`]), by its file's content, not its path or the file's
 //!   date, a box by its size. Which
 //!   library tool or machine each is (its `id`) decides nothing written and
@@ -35,7 +35,7 @@
 //!   that has loaded the job need read nothing to say where it stands;
 //! - of each setup it starts from ([`Job::starts`], decision 0079), which
 //!   made the material it is planned against: the setup whole, every
-//!   operation of it cutting what is carried, the tools they name, its stocks
+//!   operation of it cutting what is carried, the tools they name, its layouts
 //!   and models as the setup's own are, and the machine its run is for. A
 //!   setup that starts from fresh blocks has none, and its fingerprint is
 //!   what it was before setups could start from others.
@@ -71,8 +71,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use camcraft_core::job::{
-    Files, Job, Machine, ModelDef, NcProgram, Operation, OutputSetup, PostedOperation, Setup,
-    StockDef, ToolSpec,
+    Files, Job, Layout, Machine, ModelDef, NcProgram, Operation, OutputSetup, PostedOperation,
+    Setup, ToolSpec,
 };
 use camcraft_post::profile::Profile;
 use serde::Serialize;
@@ -96,7 +96,8 @@ struct Decides<'a> {
     /// fixtures with it, which it writes only where it has some.
     setup: Setup,
     tools: BTreeMap<&'a str, ToolSpec>,
-    stocks: Vec<&'a StockDef>,
+    /// The layouts it holds, whole.
+    layouts: Vec<&'a Layout>,
     models: Vec<ModelContent>,
     /// The setups it starts from ([`Job::starts`]), in the order they run:
     /// none for one that starts from fresh blocks, which leaves every
@@ -107,14 +108,14 @@ struct Decides<'a> {
 
 /// A setup the setup starts from, as it decides the material the setup
 /// starts from: whole, every operation of it cutting what is carried; the
-/// tools they name, its stocks and its models, as the setup's own are; and
+/// tools they name, its layouts and its models, as the setup's own are; and
 /// the machine its run is for ([`crate::start_machine`]).
 #[derive(Serialize)]
 struct Earlier<'a> {
     machine: Option<Named<'a, Machine>>,
     setup: Setup,
     tools: BTreeMap<&'a str, ToolSpec>,
-    stocks: Vec<&'a StockDef>,
+    layouts: Vec<&'a Layout>,
     models: Vec<ModelContent>,
 }
 
@@ -151,7 +152,9 @@ struct ModelContent {
 
 /// Version of [`Decides`]: changed whenever what goes into a fingerprint
 /// does, so no fingerprint recorded before reads as current after.
-const WHAT: &str = "camcraft NC program setup, 1";
+/// At 2 from layouts (decision 0091): a setup holds layouts, and a model is
+/// a shape alone.
+const WHAT: &str = "camcraft NC program setup, 2";
 
 /// The fingerprint of setup `entry` as NC program `output` of `job` writes
 /// it: the SHA-256, in hex, of everything that decides its files (see the
@@ -198,7 +201,7 @@ pub fn fingerprint_with(
     // material it cuts, and none after it changes what it writes.
     let last = entry.taken(&setup).last().map_or(0, |&i| i + 1);
     setup.operations.truncate(last);
-    let (tools, stocks, models) = what_it_uses(
+    let (tools, layouts, models) = what_it_uses(
         job,
         (index, &setup),
         Some(&output.machine),
@@ -210,13 +213,14 @@ pub fn fingerprint_with(
         .into_iter()
         .filter_map(|e| Some((e, job.setups.get(e)?)))
         .map(|(e, earlier)| {
-            let (tools, stocks, models) = what_it_uses(job, (e, earlier), None, job_dir, contents)?;
+            let (tools, layouts, models) =
+                what_it_uses(job, (e, earlier), None, job_dir, contents)?;
             let machine = crate::start_machine(job, e, Some(&output.machine));
             Ok(Earlier {
                 machine: named_machine(job, machine),
                 setup: earlier.clone(),
                 tools,
-                stocks,
+                layouts,
                 models,
             })
         })
@@ -245,7 +249,7 @@ pub fn fingerprint_with(
         tolerance: job.tolerance,
         setup,
         tools,
-        stocks,
+        layouts,
         models,
         starts_from,
     };
@@ -477,7 +481,7 @@ fn named_machine<'a>(job: &'a Job, name: Option<&'a str>) -> Option<Named<'a, Ma
 /// What setup `setup`, at `index` in `job`, uses as it decides a program:
 /// the tools its operations name, by name, each but for which library tool
 /// it is, and numbered as machine `machine` numbers it where one is given
-/// ([`Job::tool_number_on`]), its own number else; its stocks; and its
+/// ([`Job::tool_number_on`]), its own number else; its layouts; and its
 /// models, each by its file's content from `contents`. A tool numbered as
 /// its own is written as it always was, so a job whose machines give no
 /// numbers is fingerprinted as before they could.
@@ -491,7 +495,7 @@ fn what_it_uses<'a>(
 ) -> Result<
     (
         BTreeMap<&'a str, ToolSpec>,
-        Vec<&'a StockDef>,
+        Vec<&'a Layout>,
         Vec<ModelContent>,
     ),
     SessionError,
@@ -509,13 +513,17 @@ fn what_it_uses<'a>(
             (name.as_str(), it)
         })
         .collect();
-    let stocks = setup.stocks.iter().filter_map(|s| job.stock(s)).collect();
+    let layouts = setup
+        .places
+        .iter()
+        .filter_map(|p| job.layout(&p.layout))
+        .collect();
     let models = job
         .models_for(index)
         .into_iter()
         .map(|m| model_content(m, job_dir, contents))
         .collect::<Result<_, _>>()?;
-    Ok((tools, stocks, models))
+    Ok((tools, layouts, models))
 }
 
 /// Model `m` as it decides a program, its file found from `job_dir`.

@@ -56,11 +56,7 @@ pub struct Stock {
 impl Stock {
     /// Setup `s` of `job`, turned into its machine's axes by `frame`.
     pub fn of(job: &Job, s: &Setup, frame: &Frame) -> Self {
-        let material = s
-            .stocks
-            .first()
-            .and_then(|name| job.stock(name))
-            .and_then(|stock| stock.material);
+        let material = job.first_stock(s).and_then(|stock| stock.material);
         // The grain lies in the stock's XY: level in a setup that looks at
         // its top or its bottom, turned as the setup turns the part. A metal
         // has none.
@@ -582,8 +578,7 @@ mod tests {
         );
         // A grain is not read for a metal, even where a job were to give one.
         let mut job = crate::test_support::small_job();
-        let name = job.setups[0].stocks[0].clone();
-        let stock = job.stocks.iter_mut().find(|s| s.name == name).unwrap();
+        let stock = &mut job.layouts[0].stocks[0];
         stock.material = Some(Material {
             grain: Some(Grain::Along(GrainAxis::X)),
             ..Material::of(MaterialKind::Aluminium)
@@ -708,8 +703,7 @@ mod tests {
         use camcraft_core::job::{Grain, GrainAxis};
         use camcraft_core::setup::frame::{Axis, Orientation};
         let mut job = crate::test_support::small_job();
-        let name = job.setups[0].stocks[0].clone();
-        let stock = job.stocks.iter_mut().find(|s| s.name == name).unwrap();
+        let stock = &mut job.layouts[0].stocks[0];
         stock.material = Some(Material {
             grain: Some(Grain::Along(GrainAxis::X)),
             ..Material::of(MaterialKind::Hardwood)

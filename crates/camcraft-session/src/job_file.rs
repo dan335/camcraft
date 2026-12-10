@@ -29,6 +29,10 @@ pub struct JobFile {
     /// The format it was read from, where that is older than this build's:
     /// the file still is, until it is saved.
     pub read_from: Option<u32>,
+    /// What reading it as this build's format did that the person should
+    /// know ([`migrate::Step`]), each a sentence: none for a file of this
+    /// build's format.
+    pub notes: Vec<String>,
 }
 
 impl JobFile {
@@ -39,13 +43,18 @@ impl JobFile {
     }
 
     /// That file `name` was read from an older format, and which, where it
-    /// was.
+    /// was, with what reading it so did that the person should know.
     pub fn read_from_older(&self, name: &str) -> Option<String> {
         let from = self.read_from?;
-        Some(format!(
+        let mut said = format!(
             "{name} is a job of format {from}, read as format {JOB_VERSION}: it cuts as it \
              did, and the file is left as it is until it is saved, in format {JOB_VERSION}"
-        ))
+        );
+        for note in &self.notes {
+            said.push_str("; ");
+            said.push_str(note);
+        }
+        Some(said)
     }
 }
 
@@ -83,7 +92,8 @@ fn parse_job_by(text: &str, name: &str, formats: &Formats<'_>) -> Result<JobFile
     // The version first, so a file of another format is named for what it is
     // rather than refused over whichever field it lacks.
     let mut file: toml::Table = toml::from_str(text).map_err(parse)?;
-    let read_from = migrate::migrate_by(&mut file, formats)?;
+    let mut notes = Vec::new();
+    let read_from = migrate::migrate_by(&mut file, formats, &mut notes)?;
     // A file of this build's format is read from its own text, so what is
     // wrong in it is shown where it is; one taken through the steps, from
     // the text they leave, named as that.
@@ -114,7 +124,11 @@ fn parse_job_by(text: &str, name: &str, formats: &Formats<'_>) -> Result<JobFile
     // edited in the file since. One that cannot be worked out keeps what it
     // was saved with, and checking the setup says why.
     job.work_out_expressions();
-    Ok(JobFile { job, read_from })
+    Ok(JobFile {
+        job,
+        read_from,
+        notes,
+    })
 }
 
 /// The sections of an operation a setting may belong in.
@@ -191,9 +205,10 @@ mod tests {
     /// read from where that is not this build's: the examples, written in
     /// this build's format; the fixtures, kept in format 1 so that every
     /// program held from them is posted from a file read from format 1; and
-    /// the clamped block, in this build's, as format 1 has no fixtures; and
-    /// the block posted for two machines, in this build's, one machine giving
-    /// tools numbers of its own.
+    /// the clamped block, in format 3, as format 1 has no fixtures; and
+    /// the block posted for two machines, in format 3, one machine giving
+    /// tools numbers of its own. The fixtures stay in the formats they were
+    /// written in, so that each held program is posted through every step.
     const JOBS: [(&str, Option<u32>); 9] = [
         ("examples/rail-jig.camcraft", None),
         ("examples/sheet.camcraft", None),
@@ -202,8 +217,8 @@ mod tests {
         ("fixtures/jobs/dish.camcraft", Some(1)),
         ("fixtures/jobs/grain.camcraft", Some(1)),
         ("fixtures/jobs/slotted.camcraft", Some(1)),
-        ("fixtures/jobs/clamped.camcraft", None),
-        ("fixtures/jobs/two-machines.camcraft", None),
+        ("fixtures/jobs/clamped.camcraft", Some(3)),
+        ("fixtures/jobs/two-machines.camcraft", Some(3)),
     ];
 
     use crate::test_support::repo;
@@ -370,7 +385,7 @@ mod tests {
 
     /// A made-up format 0, whose operations' ramp angle was 4° where left
     /// out and whose tolerance was `tol`, read as this build's.
-    fn zero_to_one(file: &mut toml::Table) -> Result<(), String> {
+    fn zero_to_one(file: &mut toml::Table, _: &mut Vec<String>) -> Result<(), String> {
         if let Some(tol) = file.remove("tol") {
             file.insert("tolerance".into(), tol);
         }
@@ -387,6 +402,7 @@ mod tests {
             zero_to_one,
             migrate::FORMATS.steps[0],
             migrate::FORMATS.steps[1],
+            migrate::FORMATS.steps[2],
         ],
     };
 
@@ -448,14 +464,14 @@ mod tests {
             format!(
                 "version = {JOB_VERSION}\nunit = \"inch\"\n\
                  [variables]\nstock_height = {height}\n\
-                 [[stock]]\nname = \"blank\"\nkind = \"fixed-box\"\n\
+                 [[layout]]\nname = \"l\"\n[[layout.stock]]\nname = \"blank\"\nkind = \"fixed-box\"\n\
                  size = [100.0, 100.0, 25.4]\n\
                  x = {{ from = \"center\" }}\ny = {{ from = \"center\" }}\n\
                  z = {{ from = \"max\", offset = 0.0 }}\n\
                  expressions = {{ \"size.2\" = \"stock_height\" }}\n"
             )
         };
-        let height = |job: &Job| match &job.stocks[0].spec {
+        let height = |job: &Job| match &job.layouts[0].stocks[0].spec {
             camcraft_core::job::StockSpec::FixedBox(b) => b.size[2],
             other => panic!("{other:?}"),
         };

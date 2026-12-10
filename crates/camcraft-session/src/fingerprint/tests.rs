@@ -73,7 +73,7 @@ fn an_unchanged_job_keeps_its_fingerprint() {
     // What it is, held, so a fingerprint taken another way, or on another
     // system, is caught.
     assert_eq!(
-        first, "a1cb25e3fc3bc6c241b782a56c5065ae15ccc89594be8780cdc57a59af86af2b",
+        first, "0211ec80f42dda5581fb9639b4b5fd2db007cec31c865a205b76c19c656a3ee2",
         "the fingerprint of the example job moved: if what goes into it changed on \
          purpose, change WHAT, so none recorded before reads as current"
     );
@@ -117,7 +117,7 @@ fn a_built_in_post_is_taken_with_its_revision() {
     // `Builtin = "masso-inch"`: a fingerprint recorded then is not this one.
     assert_eq!(
         of(&job, &dir),
-        "4c38552df9e226ac8b87a573d889703634ad9f535ea29109e4e327bce97968b4",
+        "e003dd6ee43275270e5b7f016c96b6e60b9098271180274bfdbf00efb967317c",
         "the fingerprint of the example job posted in inches moved"
     );
     let _ = std::fs::remove_dir_all(&dir);
@@ -206,7 +206,7 @@ fn what_is_written_decides_the_fingerprint() {
         }),
         ("the tolerance", &|j| j.tolerance = 0.04),
         ("the stock", &|j| {
-            j.stocks[0].spec = camcraft_core::job::StockSpec::AroundModels {
+            j.layouts[0].stocks[0].spec = camcraft_core::job::StockSpec::AroundModels {
                 models: Vec::new(),
                 margin: [3.0; 3],
                 below: 0.0,
@@ -354,7 +354,7 @@ fn a_setup_is_fingerprinted_with_the_setups_it_starts_from() {
     let mut job = job_in(&dir);
     let mut bottom = job.setups[0].clone();
     bottom.name = "bottom".into();
-    bottom.orientation = Orientation {
+    bottom.places[0].orientation = Orientation {
         z: Axis::NegZ,
         x: Axis::PosX,
     };
@@ -446,6 +446,7 @@ fn a_setup_is_fingerprinted_with_its_fixtures() {
         name: "vise".into(),
         shape: FixtureShape::Model {
             model: "vise".into(),
+            transform: Default::default(),
         },
         clearance: FIXTURE_CLEARANCE,
     });

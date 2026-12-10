@@ -283,7 +283,7 @@ pub fn run_setup_from(
     })?;
     let keys = keys_from(job, (index, machine), models, from)?;
     let notes = first_notes(job, (index, machine), models)?;
-    let bodies = models.bodies();
+    let bodies = models.bodies(job, index);
     underway(Underway::Stage(Stage::Preparing));
     let prepared = match laid_out {
         LaidOut::Prepared(prepared) => prepared,
@@ -380,9 +380,11 @@ fn first_notes(
         job.tolerance,
         machine.map_or_else(String::new, |m| format!(", for machine '{m}'"))
     )];
-    for stock in &setup.stocks {
-        if let Some(sheet) = models.arrangement().sheet(stock) {
-            notes.extend(sheet_notes(sheet));
+    if let Some(layout) = job.layout_of(setup) {
+        for stock in &layout.stocks {
+            if let Some(sheet) = models.arrangement().sheet(&layout.name, &stock.name) {
+                notes.extend(sheet_notes(sheet));
+            }
         }
     }
     Ok(notes)
@@ -418,7 +420,7 @@ fn read_off(
     underway: &mut dyn FnMut(Underway),
 ) -> Result<Ran, SessionError> {
     let setup = job.setups.get(index).ok_or(JobError::NoSetups)?;
-    let bodies = models.bodies();
+    let bodies = models.bodies(job, index);
     // Each operation planned on the machine and its chips worked out once,
     // for the report and the checks alike.
     let motion = timing::motion_of(job, machine);

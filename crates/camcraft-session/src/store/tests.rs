@@ -374,7 +374,7 @@ fn edits_hold(file: &str) {
 
     // What the stocks are made of.
     let (changed, kept) = edited("the material", &|job| {
-        for stock in &mut job.stocks {
+        for stock in job.layouts.iter_mut().flat_map(|l| &mut l.stocks) {
             let was = stock
                 .material
                 .unwrap_or(Material::of(MaterialKind::Hardwood));
@@ -589,7 +589,7 @@ fn read_alone_timed() {
         let before = run_all(&job, &models, &mut store);
         let afresh = start.elapsed().as_secs_f64();
         let mut changed = job.clone();
-        for stock in &mut changed.stocks {
+        for stock in changed.layouts.iter_mut().flat_map(|l| &mut l.stocks) {
             let was = stock
                 .material
                 .unwrap_or(Material::of(MaterialKind::Hardwood));

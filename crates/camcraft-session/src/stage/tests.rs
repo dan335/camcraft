@@ -2,8 +2,8 @@ use std::path::Path;
 
 use camcraft_core::arrange::Arrangement;
 use camcraft_core::job::{
-    Coating, Coolant, FixtureDef, Grade, Grain, GrainAxis, Holder, HolderSegment, Material,
-    MaterialKind, ModelDef, Motion, Preset, SpindleDirection, StockSpec, StrategySpec,
+    Coating, Coolant, FixtureDef, Grade, Grain, GrainAxis, Holder, HolderSegment, LayoutPart,
+    Material, MaterialKind, ModelDef, Motion, Preset, SpindleDirection, StockSpec, StrategySpec,
     ToolMaterial,
 };
 use camcraft_core::setup::frame::{Axis, Orientation};
@@ -365,25 +365,34 @@ fn table() -> Vec<(&'static str, Edit, &'static [&'static str])> {
                 let mut other = j.models[0].clone();
                 other.name = "other".into();
                 j.models.push(other);
-                j.setups[0].models.push("other".into());
+                j.layouts[0].parts.push(LayoutPart::of("other"));
+                j.setups[0].models = vec![j.models[0].name.clone()];
             },
             EVERY_CUT,
         ),
         (
-            "setup stocks",
+            "setup models, every part named",
             |j| {
-                let mut other = j.stocks[0].clone();
-                other.name = "other".into();
-                j.stocks.push(other);
-                j.setups[0].stocks = vec!["other".into()];
+                let all = j.layouts[0].models().map(str::to_string).collect();
+                j.setups[0].models = all;
             },
             EVERY_CUT,
+        ),
+        (
+            "setup's layout, another the same",
+            |j| {
+                let mut other = j.layouts[0].clone();
+                other.name = "other".into();
+                j.layouts.push(other);
+                j.setups[0].places[0].layout = "other".into();
+            },
+            NOTHING,
         ),
         // Starts from: see `a_start_moves_what_reads_it`.
         (
             "setup orientation",
             |j| {
-                j.setups[0].orientation = Orientation {
+                j.setups[0].places[0].orientation = Orientation {
                     z: Axis::NegZ,
                     x: Axis::PosX,
                 }
@@ -434,9 +443,22 @@ fn table() -> Vec<(&'static str, Edit, &'static [&'static str])> {
         // The rest of what a run is read from.
         ("job tolerance", |j| j.tolerance = 0.02, EVERY_CUT),
         (
+            "layout name",
+            |j| {
+                j.layouts[0].name = "renamed".into();
+                j.setups[0].places[0].layout = "renamed".into();
+            },
+            NOTHING,
+        ),
+        (
+            "stock name",
+            |j| j.layouts[0].stocks[0].name = "renamed".into(),
+            EVERY_CUT,
+        ),
+        (
             "stock shape",
             |j| {
-                if let StockSpec::AroundModels { margin, .. } = &mut j.stocks[0].spec {
+                if let StockSpec::AroundModels { margin, .. } = &mut j.layouts[0].stocks[0].spec {
                     margin[2] = 5.0;
                 }
             },
@@ -444,13 +466,13 @@ fn table() -> Vec<(&'static str, Edit, &'static [&'static str])> {
         ),
         (
             "stock material",
-            |j| j.stocks[0].material = Some(Material::of(MaterialKind::Softwood)),
+            |j| j.layouts[0].stocks[0].material = Some(Material::of(MaterialKind::Softwood)),
             READ,
         ),
         (
             "stock grain",
             |j| {
-                j.stocks[0].material = Some(Material {
+                j.layouts[0].stocks[0].material = Some(Material {
                     grain: Some(Grain::Along(GrainAxis::Y)),
                     ..Material::of(MaterialKind::Hardwood)
                 });
@@ -474,9 +496,18 @@ fn table() -> Vec<(&'static str, Edit, &'static [&'static str])> {
             NOTHING,
         ),
         (
-            "model placed",
-            |j| j.models[0].transform.position = [1.0, 0.0, 0.0],
+            "part placed",
+            |j| j.layouts[0].parts[0].transform.position = [1.0, 0.0, 0.0],
             EVERY_CUT,
+        ),
+        (
+            "part expressions",
+            |j| {
+                j.layouts[0].parts[0]
+                    .expressions
+                    .insert("transform.position.0".into(), "0".into());
+            },
+            NOTHING,
         ),
     ]
 }
@@ -573,7 +604,7 @@ fn the_grain_moves_a_grain_finish() {
         j.setups[0].operations[1].strategy =
             StrategySpec::named(camcraft_core::job::GRAIN_FINISH).unwrap();
         j.setups[0].operations[1].passes.holder.mode = camcraft_core::job::HolderMode::Off;
-        j.stocks[0].material = Some(Material {
+        j.layouts[0].stocks[0].material = Some(Material {
             grain: Some(Grain::Along(GrainAxis::X)),
             ..Material::of(MaterialKind::Hardwood)
         });
@@ -581,7 +612,7 @@ fn the_grain_moves_a_grain_finish() {
     };
     let before = keys_of(&grained(), 0);
     let mut j = grained();
-    if let Some(m) = j.stocks[0].material.as_mut() {
+    if let Some(m) = j.layouts[0].stocks[0].material.as_mut() {
         m.grain = Some(Grain::Along(GrainAxis::Y));
     }
     assert_eq!(

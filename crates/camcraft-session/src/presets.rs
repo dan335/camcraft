@@ -994,11 +994,7 @@ pub fn made_in(job: &Job, index: usize) -> (Option<Material>, ForMachine<'_>) {
     let Some(setup) = job.setups.get(index) else {
         return (None, None);
     };
-    let material = setup
-        .stocks
-        .first()
-        .and_then(|s| job.stock(s))
-        .and_then(|s| s.material);
+    let material = job.first_stock(setup).and_then(|s| s.material);
     let machine = job
         .first_machine(index)
         .and_then(|name| job.machines.get_key_value(name))

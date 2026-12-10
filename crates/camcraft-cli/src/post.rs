@@ -36,7 +36,6 @@ fn flag_job(args: &PostArgs) -> Fallible<(JobSpec, Model)> {
         name: "model".into(),
         path: args.model.display().to_string(),
         units: args.units.map(UnitArg::length),
-        transform: Default::default(),
     };
     let job = single_operation(&finish_spec(args)?, def);
     Ok((job, model))

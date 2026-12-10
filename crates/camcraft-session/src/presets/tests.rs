@@ -1059,7 +1059,7 @@ fn the_panel_says_which_preset_and_why() {
 fn a_default_tool_on_the_mr1_in_steel_turns_as_it_can() {
     use crate::checks::Level;
     let mut job = crate::test_support::small_job();
-    job.stocks[0].material = Some(steel());
+    job.layouts[0].stocks[0].material = Some(steel());
     job.machines.insert("MR-1".into(), mr1());
     crate::test_support::cut_on(&mut job, "MR-1");
     let tool = ToolSpec::default();

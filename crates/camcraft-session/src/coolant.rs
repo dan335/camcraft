@@ -128,7 +128,7 @@ mod tests {
     fn the_checks_read_the_stocks_metal() {
         let codes = |kind: Option<MaterialKind>| {
             let mut job = small_job();
-            job.stocks[0].material = kind.map(Material::of);
+            job.layouts[0].stocks[0].material = kind.map(Material::of);
             for t in job.tools.values_mut() {
                 t.coolant = Coolant::Flood;
             }
