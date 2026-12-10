@@ -186,7 +186,9 @@ the tree says which machine's run the view shows (*on router*). A right-click
 selects its row, as a click does, then opens its menu, so the panel and the
 view are what the menu's command is about; the menu adds, duplicates, moves
 up or down, removes, and turns an operation off or on; a model not found can
-be found elsewhere. A + selects nothing. Operations drag to a new place, in their setup
+be found elsewhere. A + selects nothing. The setup the view shows has its
+name in bold; while a model or a layout is shown, none has, and the view's
+caption says what is shown. Operations drag to a new place, in their setup
 or another. Selecting a setup shows all its toolpaths, an operation only its
 own.
 

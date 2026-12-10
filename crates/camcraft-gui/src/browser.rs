@@ -943,10 +943,18 @@ fn setup(
     );
 }
 
+/// Whether setup `name`'s row is strong, its name in bold: it is the setup
+/// the view shows. None is while a layout or a model is shown, whatever
+/// setup is in hand: the view's caption says what is shown.
+fn strong(d: &Document, name: &str) -> bool {
+    d.shown_setup() == Some(name)
+}
+
 /// Setup `name`'s row, left of its +: its dot, which opens its checks where
-/// it warned or was refused, its name, strong while its run is the one shown,
-/// how far a run has got or how long it machines for, and which machine's run
-/// shows where it has more than one. Returns the name's response.
+/// it warned or was refused, its name, strong while the view shows it
+/// ([`strong`]), how far a run has got or how long it machines for, and
+/// which machine's run shows where it has more than one. Returns the name's
+/// response.
 fn setup_row(
     ui: &mut egui::Ui,
     d: &Document,
@@ -960,10 +968,13 @@ fn setup_row(
             .borrow_mut()
             .push(BrowserAction::ShowChecks(name.to_string()));
     }
-    let shown = d.active.as_deref() == Some(name);
     let (mut text, fault) = marked(d, &ExpressionOf::Setup(name.to_string()), name);
-    if shown {
-        text = text.strong();
+    // In bold, SemiBold: egui's strong is only a colour, and in the dark
+    // theme the ordinary text's.
+    if strong(d, name) {
+        text = text
+            .strong()
+            .family(egui::FontFamily::Name(theme::SEMIBOLD.into()));
     }
     let mut r = row(ui, d, Selection::Setup(name.to_string()), text, edits);
     if let Some(why) = fault {
@@ -1560,6 +1571,24 @@ fn apply(ctx: &egui::Context, doc: &mut Document, edit: Edit) {
     }
 }
 
+/// `draw` as a test's harness runs it, in the app's fonts: the first frame
+/// sets the design system, as the app does when it starts, and draws
+/// nothing; `draw` draws every frame after. The tree names a weight of its
+/// own for the setup shown, which egui's fonts alone do not have.
+#[cfg(all(test, feature = "ui-snapshots"))]
+fn themed<S>(mut draw: impl FnMut(&mut egui::Ui, &mut S)) -> impl FnMut(&mut egui::Ui, &mut S) {
+    let mut fonts = false;
+    move |ui, state| {
+        if fonts {
+            draw(ui, state);
+        } else {
+            theme::apply(ui.ctx());
+            ui.ctx().request_repaint();
+            fonts = true;
+        }
+    }
+}
+
 #[cfg(all(test, feature = "ui-snapshots"))]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests_plus;
@@ -1669,9 +1698,9 @@ mod tests {
         let job = camcraft_session::read_job(&path).unwrap();
         let doc = Document::opened(1, Some(path), job);
         let mut h = Harness::new_ui_state(
-            |ui, doc: &mut Document| {
+            themed(|ui, doc: &mut Document| {
                 show(ui, doc, Measure::Metric);
-            },
+            }),
             doc,
         );
         h.run();
@@ -1725,9 +1754,9 @@ mod tests {
         doc.duplicate_operation("top", 1);
         assert_eq!(names(&doc), ["rough", "finish", "finish copy"]);
         let mut h = Harness::new_ui_state(
-            |ui, doc: &mut Document| {
+            themed(|ui, doc: &mut Document| {
                 show(ui, doc, Measure::Metric);
-            },
+            }),
             doc,
         );
         h.run();

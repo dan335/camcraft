@@ -17,12 +17,12 @@ fn tree(width: f32) -> Harness<'static, (Document, Vec<BrowserAction>)> {
     let mut h = Harness::builder()
         .with_size(egui::vec2(width, 700.0))
         .build_ui_state(
-            |ui, (doc, actions): &mut (Document, Vec<BrowserAction>)| {
+            themed(|ui, (doc, actions): &mut (Document, Vec<BrowserAction>)| {
                 actions.extend(show(ui, doc, Measure::Metric));
-            },
+            }),
             (doc, Vec::new()),
         );
-    h.run_steps(2);
+    h.run_steps(3);
     h
 }
 

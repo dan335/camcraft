@@ -1,5 +1,6 @@
-//! What a row does beyond a click: a right-click selects it before its menu
-//! opens, and a + on it selects nothing.
+//! What a row does and says beyond a click: a right-click selects it before
+//! its menu opens, a + on it selects nothing, and the setup the view shows
+//! is the strong one.
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
@@ -18,12 +19,12 @@ fn tree() -> Harness<'static, Document> {
     let mut h = Harness::builder()
         .with_size(egui::vec2(360.0, 800.0))
         .build_ui_state(
-            |ui, doc: &mut Document| {
+            themed(|ui, doc: &mut Document| {
                 show(ui, doc, Measure::Metric);
-            },
+            }),
             doc,
         );
-    h.run_steps(2);
+    h.run_steps(3);
     h
 }
 
@@ -59,6 +60,49 @@ fn a_right_click_selects_its_row() {
     h.run_steps(2);
     assert_eq!(h.state().selection, Selection::Models);
     assert_eq!(h.state().shown_setup(), Some("top copy"));
+}
+
+/// The setup the view shows is the strong one, not the setup in hand: none
+/// while a model or a layout is shown, and the one shown still while the
+/// job, a heading or an NC program is selected, which leave the view as it
+/// was.
+#[test]
+fn the_setup_shown_is_strong() {
+    let mut h = tree();
+    let strong_ones = |h: &Harness<'_, Document>| -> Vec<&str> {
+        ["top", "top copy"]
+            .into_iter()
+            .filter(|s| strong(h.state(), s))
+            .collect()
+    };
+    assert_eq!(strong_ones(&h), ["top"]);
+    lower(&h, "1. rough").click();
+    h.run_steps(2);
+    assert_eq!(strong_ones(&h), ["top copy"], "its operation selected");
+    for (label, what) in [("sled_base", "a model"), ("block", "a layout")] {
+        h.get_all_by_label(label)
+            .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+            .unwrap()
+            .click();
+        h.run_steps(2);
+        assert!(h.state().active.is_some(), "a setup stays in hand");
+        assert!(strong_ones(&h).is_empty(), "{what} shown");
+    }
+    let click = |h: &Harness<'_, Document>, label: &str| {
+        h.query_all_by(|n| {
+            n.role() == egui::accesskit::Role::Button && n.label().as_deref() == Some(label)
+        })
+        .next()
+        .unwrap()
+        .click();
+    };
+    click(&h, "top");
+    h.run_steps(2);
+    for label in ["Job", "Variables", "masso"] {
+        click(&h, label);
+        h.run_steps(2);
+        assert_eq!(strong_ones(&h), ["top"], "{label} selected");
+    }
 }
 
 /// A +, clicked, opens what it adds and leaves the selection and the view

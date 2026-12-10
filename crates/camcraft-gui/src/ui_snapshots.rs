@@ -260,7 +260,8 @@ fn tree_plus() {
 
 /// The tree's rows and what they do: with the jig's setup and a copy of it,
 /// `top` shown, a right-click on the copy's first operation, which selects
-/// it, the view on the copy and the panel the operation's, its menu open.
+/// it, the view on the copy and the panel the operation's, its menu open;
+/// then the model shown, and no setup's row strong.
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn tree_rows() {
@@ -285,6 +286,13 @@ fn tree_rows() {
     shoot(&mut h, "tree_right_click");
     h.key_press(egui::Key::Escape);
     h.run_steps(2);
+
+    // The model shown: no setup's row strong, though `top copy` is in hand.
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.select(Selection::Model("sled_base".into()));
+    }
+    h.run_steps(4);
+    shoot(&mut h, "tree_model_shown");
 }
 
 /// The router jig from STEP with the example job, run: the view a person gets

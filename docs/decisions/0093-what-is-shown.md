@@ -541,3 +541,7 @@ The three things of the plan that are the tree's, left by stages 1 to 3:
   `Document::select`, and then opens its menu: a command on another setup's
   operation shows that setup and that operation's panel first. The + at a
   row's end, which adds to it, selects nothing.
+- **The setup shown is the one in bold**, `Document::shown_setup`, not the
+  setup in hand: while a model or a layout is shown no setup's row is bold,
+  though one stays in hand for the menus and the checks; the view's caption
+  says what is shown.

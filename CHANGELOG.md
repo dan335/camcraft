@@ -134,6 +134,8 @@ The menu bar is now File and Edit, and the tree does more of the work:
 - A right-click on a row of the tree selects it, then opens its menu, so a
   command on another setup's operation shows that setup and that operation
   first. A + selects nothing.
+- The setup in bold in the tree is the one the view shows; while a model or
+  a layout is shown, none is.
 - The tree's Outputs group is called **NC programs**, on its panel and in
   the setup panel's link too; the job file still says `[[output]]`.
 - The machine library's Motion tab is laid out as its Spindle tab: the same
