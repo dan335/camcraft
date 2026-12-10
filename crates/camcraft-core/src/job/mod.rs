@@ -535,21 +535,22 @@ impl Job {
         self.layouts.iter_mut().find(|l| l.name == name)
     }
 
-    /// The layout `setup` holds, where it names one the job has.
+    /// The layout `setup` holds at its first place, where it names one the
+    /// job has.
     pub fn layout_of(&self, setup: &Setup) -> Option<&Layout> {
         self.layout(setup.layout()?)
     }
 
-    /// The layout `setup` holds, as [`Job::layout_of`], or the error that
-    /// says it holds none the job has.
-    pub fn layout_for(&self, setup: &Setup) -> Result<&Layout, JobError> {
-        let name = setup
-            .layout()
-            .ok_or_else(|| JobError::NoLayout(setup.name.clone()))?;
-        self.layout(name).ok_or_else(|| JobError::UnknownLayout {
-            setup: setup.name.clone(),
-            layout: name.to_string(),
-        })
+    /// Every layout `setup` holds that the job has, each once, in the order
+    /// of its places.
+    pub fn layouts_of(&self, setup: &Setup) -> Vec<&Layout> {
+        let mut out: Vec<&Layout> = Vec::new();
+        for l in setup.places.iter().filter_map(|p| self.layout(&p.layout)) {
+            if !out.iter().any(|o| o.name == l.name) {
+                out.push(l);
+            }
+        }
+        out
     }
 
     /// Every stock of every layout, each with its layout, in the job's order.
@@ -729,8 +730,9 @@ impl Job {
         self.models.iter().find(|m| m.name == name)
     }
 
-    /// The first stock of `setup`'s layout, which says the material of all
-    /// of them (a setup's stocks all say the same material).
+    /// The first stock of the layout at `setup`'s first place, which says the
+    /// material of all of them (a setup's stocks, at every place, all say the
+    /// same material).
     pub fn first_stock(&self, setup: &Setup) -> Option<&StockDef> {
         self.layout_of(setup)?.stocks.first()
     }

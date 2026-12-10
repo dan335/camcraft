@@ -127,7 +127,7 @@ pub fn picture(args: PictureArgs, threads: &Threads) -> Fallible<usize> {
         budget: ran.result.verify_budget,
         leftover: ran.result.leftover_limit,
         paths: &paths,
-        stock_box: camcraft_geom::mesh::Aabb::union_all(&ran.result.stocks),
+        stock_boxes: &ran.result.stocks,
         fixtures: &ran.prepared.fixtures,
         caption: &caption,
     };

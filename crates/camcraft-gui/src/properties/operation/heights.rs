@@ -295,7 +295,10 @@ fn planes(doc: &Document, m: Measure, s: &Shown<'_>) -> Vec<Plane> {
     // How high the picks go, when a height is measured from them. One that
     // cannot be found leaves the height where it would be with none.
     let picked = if op.heights.measured_from_selection() || down_to_picks(op) {
-        let bodies = doc.bodies_of(doc.layout_of_setup(s.setup).unwrap_or_default());
+        let bodies = doc
+            .setup_index(s.setup)
+            .map(|i| doc.bodies_of_setup(i))
+            .unwrap_or_default();
         features::picks(&op.selection, prepared, &bodies, doc.job.tolerance)
             .ok()
             .flatten()

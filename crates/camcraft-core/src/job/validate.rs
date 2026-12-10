@@ -423,54 +423,54 @@ impl Job {
                 .map(|(_, op)| op)
         };
         let name = &setup.name;
-        // One layout, where it is, until a setup holds several (decision
-        // 0091, stage 3).
-        let place = match setup.places.as_slice() {
-            [] => return Err(JobError::NoLayout(name.clone())),
-            [one] => one,
-            many => {
-                return Err(JobError::Places {
-                    setup: name.clone(),
-                    places: many.len(),
-                });
-            }
-        };
-        let layout = self.layout_for(setup)?;
-        if place.position.iter().any(|v| *v != 0.0) {
-            return Err(JobError::PlaceMoved {
-                setup: name.clone(),
-                layout: place.layout.clone(),
-                position: place.position,
-            });
+        // Each place: a layout of the job, a square way up, a position.
+        if setup.places.is_empty() {
+            return Err(JobError::NoLayout(name.clone()));
         }
-        place
-            .orientation
-            .check()
-            .map_err(|source| JobError::BadOrientation {
-                setup: name.clone(),
-                source,
-            })?;
+        let mut layouts: Vec<&Layout> = Vec::with_capacity(setup.places.len());
+        for (k, place) in setup.places.iter().enumerate() {
+            layouts.push(
+                self.layout(&place.layout)
+                    .ok_or_else(|| JobError::UnknownLayout {
+                        setup: name.clone(),
+                        layout: place.layout.clone(),
+                    })?,
+            );
+            place
+                .orientation
+                .check()
+                .map_err(|source| JobError::BadOrientation {
+                    setup: name.clone(),
+                    source,
+                })?;
+            for (j, v) in place.position.into_iter().enumerate() {
+                limits::setup::OFFSET
+                    .check(format!("setup '{name}'.place.{}.position.{j}", k + 1), v)?;
+            }
+        }
+        let holds = |model: &str| layouts.iter().any(|l| l.holds(model));
         for (k, v) in setup.origin.offset().into_iter().enumerate() {
             limits::setup::OFFSET.check(format!("setup '{name}'.origin.offset.{k}"), v)?;
         }
-        if let Some(m) = setup.models.iter().find(|m| !layout.holds(m)) {
+        if let Some(m) = setup.models.iter().find(|m| !holds(m)) {
             self.known_models(&format!("setup '{name}'"), [m.as_str()])?;
             return Err(JobError::NotAPart {
                 owner: format!("setup '{name}'"),
                 model: m.clone(),
-                layout: layout.name.clone(),
+                layout: said_layouts(&layouts),
             });
         }
-        if setup.machined(layout).is_empty() {
+        if layouts.iter().all(|l| setup.machined(l).is_empty()) {
             return Err(JobError::NoModels(name.clone()));
         }
-        if layout.stocks.is_empty() {
+        if layouts.iter().any(|l| l.stocks.is_empty()) {
             return Err(JobError::NoStock(name.clone()));
         }
         self.check_starts(index)?;
         self.check_fixtures(index)?;
-        // Its chips are read against one material, of one grade.
-        let mut stocks = layout.stocks.iter();
+        // Its chips are read against one material, of one grade, whichever
+        // place a block is at.
+        let mut stocks = layouts.iter().flat_map(|l| l.stocks.iter());
         if let Some(first) = stocks.next()
             && let Some(other) = stocks.find(|s| s.material != first.material)
         {
@@ -483,8 +483,26 @@ impl Job {
         if setup.operations.is_empty() {
             return Err(JobError::NoOperations(name.clone()));
         }
+        // How many copies of `model` the setup stands, its sheets' and its
+        // places' together, and how that is said.
+        let standing = |model: &str| -> (u32, String) {
+            let mut copies = 0u32;
+            let mut sheets: Vec<&str> = Vec::new();
+            let mut at = 0;
+            for l in layouts.iter().filter(|l| l.holds(model)) {
+                let (n, sheet) = l.copies(model);
+                copies = copies.saturating_add(n);
+                at += 1;
+                sheets.extend(sheet);
+            }
+            let how = match sheets.as_slice() {
+                [sheet] if at == 1 => format!("stock '{sheet}' lays {copies} copies of"),
+                _ => format!("the setup's places stand {copies} copies of"),
+            };
+            (copies, how)
+        };
         let pick = |owner: String, model: &str, at: &[f64; 3]| {
-            if !layout.holds(model) {
+            if !holds(model) {
                 return Err(JobError::PickedFromOtherModel {
                     setup: name.clone(),
                     owner,
@@ -499,12 +517,12 @@ impl Job {
         if let Origin::Point { point, .. } = &setup.origin {
             pick(format!("setup '{name}' work zero"), &point.model, &point.at)?;
             // A pick is on every copy, and the work zero is one place.
-            if let (copies @ 2.., Some(stock)) = layout.copies(&point.model) {
+            if let (copies @ 2.., how) = standing(&point.model) {
                 return Err(JobError::ZeroOnCopies {
                     setup: name.clone(),
                     model: point.model.clone(),
                     copies,
-                    stock: stock.to_string(),
+                    how,
                 });
             }
         }
@@ -528,12 +546,12 @@ impl Job {
         // of several copies are two on each.
         for op in running().filter(|op| matches!(op.strategy, StrategySpec::Morph { .. })) {
             for r in op.selection.iter() {
-                if let (copies @ 2.., Some(stock)) = layout.copies(&r.model) {
+                if let (copies @ 2.., how) = standing(&r.model) {
                     return Err(JobError::MorphOnCopies {
                         op: format!("{name}/{}", op.name),
                         model: r.model.clone(),
                         copies,
-                        stock: stock.to_string(),
+                        how,
                     });
                 }
             }
@@ -612,6 +630,18 @@ pub(super) fn check_transform(
         }
     }
     Ok(())
+}
+
+/// The names of `layouts`, each once, as a sentence says them: `board`, or
+/// `board' or 'jig` inside the quotes a message puts round one.
+fn said_layouts(layouts: &[&Layout]) -> String {
+    let mut names: Vec<&str> = Vec::with_capacity(layouts.len());
+    for l in layouts {
+        if !names.contains(&l.name.as_str()) {
+            names.push(&l.name);
+        }
+    }
+    names.join("' or '")
 }
 
 /// Check sheet `a` can be arranged, `field` naming each of its settings: it

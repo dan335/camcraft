@@ -78,7 +78,7 @@ fn each_view_puts_a_corner_where_it_should() {
         budget: 0.05,
         leftover: camcraft_core::run::LEFTOVER_LIMIT,
         paths: &[],
-        stock_box: Some(block()),
+        stock_boxes: &[block()],
         fixtures: &[],
         caption: "corner",
     };
@@ -174,7 +174,7 @@ fn material_is_drawn_as_the_verifier_judges_it() {
         budget: 0.05,
         leftover: camcraft_core::run::LEFTOVER_LIMIT,
         paths: &paths,
-        stock_box: Some(block()),
+        stock_boxes: &[block()],
         fixtures: &[],
         caption: "hollow",
     };
@@ -225,7 +225,7 @@ fn a_fixture_is_drawn_with_its_clearance_where_it_is_seen() {
         budget: 0.05,
         leftover: camcraft_core::run::LEFTOVER_LIMIT,
         paths: &[],
-        stock_box: Some(block()),
+        stock_boxes: &[block()],
         fixtures: &fixtures,
         caption: "clamp",
     };
@@ -292,7 +292,7 @@ fn a_picture_too_low_to_draw_in_is_refused() {
         budget: 0.1,
         leftover: 1.0,
         paths: &[],
-        stock_box: Some(block()),
+        stock_boxes: &[block()],
         fixtures: &[],
         caption: "low",
     };

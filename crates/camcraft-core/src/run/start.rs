@@ -7,11 +7,16 @@
 //! A carried start is the setup's own fresh blocks, standing on their own
 //! bottoms and not on the floor a run lays a millimetre under them, less
 //! what every setup it starts from ([`Job::starts`]) removed, each read from
-//! its own last keyframe, blocks and frame, turned into this setup's frame
-//! and laid on this setup's grid ([`Stock::carried`]). The grid lies on the
-//! grid of the setup it names, the last of them, at the pitch it would have
-//! on its own or finer ([`lined_up`]), so that a flip is carried exactly in
-//! height; it keeps its own grid where none lines up.
+//! its own last keyframe and taken place by place: what an earlier setup
+//! removed within the blocks of one of its places, turned from that place's
+//! frame into the frame of the place here that holds the same layout, as
+//! many of that layout before it ([`Stock::carried`], [`matching`]). The
+//! grid lies on the grid of the setup it names, the last of them, as its
+//! first place is turned here, at the pitch it would have on its own or
+//! finer ([`lined_up`]), so that a flip of one place is carried exactly in
+//! height; the other places are read between that grid's columns, the
+//! material kept wherever any of them still had it. A setup keeps its own
+//! grid where none lines up.
 //!
 //! It is built once for what it was built from and kept with the setup as
 //! made ready ([`Prepared::carried_start`]): every run of the setup from the
@@ -32,16 +37,16 @@ use glam::DVec2;
 use super::pitch::{FINEST_PITCH, MAX_SIM_CELLS};
 use super::{Left, RunError};
 use crate::job::{Job, JobError};
-use crate::setup::Prepared;
-use crate::setup::frame::{Frame, between};
+use crate::setup::frame::between;
+use crate::setup::{Placed, Prepared};
 
 /// What a carried start was built from: each setup it starts from, by the
-/// very material it left (not a copy of it), its frame and its blocks, and
+/// very material it left (not a copy of it), its places and its blocks, and
 /// the pitch the setup would have on its own. Two keys are the same only
 /// where every material is the same one.
 #[derive(Debug, Clone)]
 pub(crate) struct StartKey {
-    from: Vec<(Arc<PackedStock>, Frame, Vec<Aabb>)>,
+    from: Vec<(Arc<PackedStock>, Vec<Placed>, Vec<Aabb>)>,
     own: u64,
 }
 
@@ -61,6 +66,25 @@ impl PartialEq for StartKey {
 /// setup's XY.
 pub(super) fn laid(b: &Aabb) -> (DVec2, DVec2, f64) {
     (b.min.truncate(), b.max.truncate(), b.max.z)
+}
+
+/// The place among `earlier`'s that place `k` among `later`'s continues:
+/// the one that holds the same layout, with as many places of that layout
+/// before it. A setup starts only from one that holds the same layouts as
+/// many times ([`Job::check_starts`]), so each place has one.
+pub(crate) fn matching(earlier: &[Placed], later: &[Placed], k: usize) -> Option<usize> {
+    let place = later.get(k)?;
+    let nth = later
+        .iter()
+        .take(k)
+        .filter(|p| p.layout == place.layout)
+        .count();
+    earlier
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.layout == place.layout)
+        .nth(nth)
+        .map(|(i, _)| i)
 }
 
 /// The material setup `index` of `job` starts from, laid out as `prepared`,
@@ -96,7 +120,7 @@ pub(super) fn carried(
     let key = StartKey {
         from: lefts
             .iter()
-            .map(|l| (Arc::clone(&l.material), l.frame, l.blocks.clone()))
+            .map(|l| (Arc::clone(&l.material), l.places.clone(), l.blocks.clone()))
             .collect(),
         own: own.to_bits(),
     };
@@ -105,22 +129,43 @@ pub(super) fn carried(
             .iter()
             .map(|l| l.material.unpack())
             .collect::<Result<Vec<Stock>, _>>()?;
-        let theirs: Vec<Vec<(DVec2, DVec2, f64)>> = lefts
+        // Each earlier setup's blocks, place by place, each with the place
+        // here that continues it.
+        /// A place there, the place here that continues it, and its blocks
+        /// as laid.
+        type Continued = (usize, usize, Vec<(DVec2, DVec2, f64)>);
+        let theirs: Vec<Vec<Continued>> = lefts
             .iter()
-            .map(|l| l.blocks.iter().map(laid).collect())
-            .collect();
-        let removed: Vec<Removed<'_>> = afters
-            .iter()
-            .zip(&theirs)
-            .zip(&lefts)
-            .map(|((after, blocks), l)| Removed {
-                after,
-                blocks,
-                turn: between(&l.frame, &prepared.frame),
+            .map(|l| {
+                (0..prepared.places.len())
+                    .filter_map(|k| {
+                        let i = matching(&l.places, &prepared.places, k)?;
+                        let blocks = l.places.get(i)?.blocks.clone();
+                        Some((i, k, l.blocks.get(blocks)?.iter().map(laid).collect()))
+                    })
+                    .collect()
             })
             .collect();
+        let mut removed: Vec<Removed<'_>> = Vec::new();
+        // The named setup's first place's, which the grid lines up with.
+        let mut named = None;
+        for ((after, places), l) in afters.iter().zip(&theirs).zip(&lefts) {
+            for (n, (i, k, blocks)) in places.iter().enumerate() {
+                let (Some(from), Some(to)) = (l.places.get(*i), prepared.places.get(*k)) else {
+                    continue;
+                };
+                if n == 0 {
+                    named = Some(removed.len());
+                }
+                removed.push(Removed {
+                    after,
+                    blocks,
+                    turn: between(&from.frame, &to.frame),
+                });
+            }
+        }
         // On the grid of the setup it names, where one lines up.
-        let fresh = match removed.last().and_then(|named| {
+        let fresh = match named.and_then(|n| removed.get(n)).and_then(|named| {
             lined_up(
                 named.after.top(),
                 &named.turn,

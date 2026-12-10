@@ -53,7 +53,7 @@ use crate::job::{
     Boundary, Containment, FeatureRef, MachiningBoundary, Operation, Outline, Picks, PointRef,
     Selection, Snap, Surfaces,
 };
-use crate::setup::{Bodies, Copies, Prepared};
+use crate::setup::{Bodies, Prepared, Seat};
 
 /// How a pick was found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -355,7 +355,8 @@ pub fn find_point(body: &Body, pick: &PointRef, tol: f64) -> Result<(DVec3, Foun
 pub struct Chain {
     /// The model it is on.
     pub model: String,
-    /// Which copy of the model, by its place among the model's stands.
+    /// Which copy of the model, by its place among its copies in the setup
+    /// ([`Prepared::seats`]).
     pub copy: usize,
     /// Its number there.
     pub edge: u32,
@@ -372,7 +373,8 @@ pub struct Chain {
 pub struct PickedFace {
     /// The model it is on.
     pub model: String,
-    /// Which copy of the model, by its place among the model's stands.
+    /// Which copy of the model, by its place among its copies in the setup
+    /// ([`Prepared::seats`]).
     pub copy: usize,
     /// Its number there.
     pub face: u32,
@@ -380,10 +382,24 @@ pub struct PickedFace {
     pub triangles: Vec<[DVec3; 3]>,
 }
 
-fn copies<'a>(bodies: &Bodies<'a>, model: &str) -> Result<Copies<'a>, FeatureError> {
-    bodies
-        .get(model)
-        .ok_or_else(|| FeatureError::NotLoaded(model.to_string()))
+/// Every copy of `model` where `prepared` stands one ([`Prepared::seats`]),
+/// and the body a pick on it is found on: the first copy's, or, where none
+/// stands, any of the model's bodies, as each numbers its faces and edges as
+/// its file does.
+fn seats<'a>(
+    prepared: &Prepared,
+    bodies: &Bodies<'a>,
+    model: &str,
+) -> Result<(&'a Body, Vec<Seat<'a>>), FeatureError> {
+    let seats = prepared
+        .seats(bodies, model)
+        .ok_or_else(|| FeatureError::NotLoaded(model.to_string()))?;
+    let body = seats
+        .first()
+        .map(|s| s.body)
+        .or_else(|| bodies.any(model))
+        .ok_or_else(|| FeatureError::NotLoaded(model.to_string()))?;
+    Ok((body, seats))
 }
 
 /// The picked faces, found, each once on every copy of its model: found on
@@ -394,10 +410,9 @@ fn picked_faces(
     bodies: &Bodies<'_>,
     job_tolerance: f64,
 ) -> Result<Vec<PickedFace>, FeatureError> {
-    let frame = &prepared.frame;
     let mut out: Vec<PickedFace> = Vec::new();
     for pick in &selection.faces {
-        let Copies { body, stands } = copies(bodies, &pick.model)?;
+        let (body, seats) = seats(prepared, bodies, &pick.model)?;
         let found = find_face(body, pick, tolerance(job_tolerance, body))?;
         // A face is on every copy or none, so it is seen once by its first.
         if out
@@ -406,24 +421,27 @@ fn picked_faces(
         {
             continue;
         }
-        let triangles: Vec<[DVec3; 3]> = body
-            .topology()
-            .face(found.index)
-            .map(|f| {
-                f.triangles
-                    .iter()
-                    .filter_map(|&t| body.mesh().triangle(t as usize))
-                    .collect()
-            })
-            .unwrap_or_default();
-        out.extend(stands.iter().enumerate().map(|(copy, stand)| {
+        // Each copy's from its own body: two layouts may place the model
+        // differently, and a face has the same number in each.
+        let triangles = |body: &Body| -> Vec<[DVec3; 3]> {
+            body.topology()
+                .face(found.index)
+                .map(|f| {
+                    f.triangles
+                        .iter()
+                        .filter_map(|&t| body.mesh().triangle(t as usize))
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        out.extend(seats.iter().enumerate().map(|(copy, seat)| {
             PickedFace {
                 model: pick.model.clone(),
                 copy,
                 face: found.index,
-                triangles: triangles
+                triangles: triangles(seat.body)
                     .iter()
-                    .map(|t| t.map(|p| frame.to_setup_as(stand, p)))
+                    .map(|t| t.map(|p| seat.to_setup(p)))
                     .collect(),
             }
         }));
@@ -444,7 +462,9 @@ pub fn group_faces(
     for (k, group) in surfaces.groups.iter().enumerate() {
         let mut faces: Vec<(String, u32)> = Vec::with_capacity(group.faces.len());
         for pick in &group.faces {
-            let body = copies(bodies, &pick.model)?.body;
+            let body = bodies
+                .any(&pick.model)
+                .ok_or_else(|| FeatureError::NotLoaded(pick.model.clone()))?;
             let face = (
                 pick.model.clone(),
                 find_face(body, pick, tolerance(job_tolerance, body))?.index,
@@ -475,10 +495,9 @@ pub fn picked_chains(
     bodies: &Bodies<'_>,
     job_tolerance: f64,
 ) -> Result<Vec<Chain>, FeatureError> {
-    let frame = &prepared.frame;
     let mut out: Vec<Chain> = Vec::new();
     for pick in &selection.edges {
-        let Copies { body, stands } = copies(bodies, &pick.model)?;
+        let (body, seats) = seats(prepared, bodies, &pick.model)?;
         let found = find_edge(body, pick, tolerance(job_tolerance, body))?;
         // An edge is on every copy or none, so it is seen once by its first.
         if out
@@ -490,18 +509,16 @@ pub fn picked_chains(
         let Some(edge) = body.topology().edge(found.index) else {
             continue;
         };
-        let points: Vec<DVec3> = body
-            .topology()
-            .edge_points(body.mesh(), found.index)
-            .collect();
-        out.extend(stands.iter().enumerate().map(|(copy, stand)| {
+        out.extend(seats.iter().enumerate().map(|(copy, seat)| {
             Chain {
                 model: pick.model.clone(),
                 copy,
                 edge: found.index,
-                points: points
-                    .iter()
-                    .map(|&p| frame.to_setup_as(stand, p))
+                points: seat
+                    .body
+                    .topology()
+                    .edge_points(seat.body.mesh(), found.index)
+                    .map(|p| seat.to_setup(p))
                     .collect(),
                 closed: edge.closed,
                 ends: edge.ends,

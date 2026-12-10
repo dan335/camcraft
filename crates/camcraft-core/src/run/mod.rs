@@ -116,7 +116,7 @@ use crate::load::plunges::PlungeWatch;
 use crate::load::{Reading, Recorder};
 use crate::path::simadapt::sim_moves;
 use crate::setup::features::{FeatureError, Picking, group_faces};
-use crate::setup::{Bodies, Prepared};
+use crate::setup::{Bodies, Level, Prepared};
 use crate::strategy::adaptive::rest::Earlier;
 use crate::strategy::morph_curves::MorphError;
 use crate::threads::Threads;
@@ -470,10 +470,11 @@ pub fn run_prepared_from(
         blocks: &blocks,
         heights: &ctx,
         machine,
-        // The grain lies in the stock's XY, turned as the setup turns it.
+        // The grain lies in the stock's XY, turned as each place turns its
+        // layout.
         grain: job
             .grain_of(setup)
-            .and_then(|g| prepared.frame.level(g.direction())),
+            .map_or(Level::One(None), |g| prepared.level(g.direction())),
         threads,
         started_from: &started_from,
         carried: carried.as_ref(),
@@ -554,7 +555,7 @@ pub fn run_prepared_from(
 
     Ok(SetupResult {
         setup: setup.name.clone(),
-        frame: prepared.frame,
+        places: prepared.places.clone(),
         operations,
         part,
         verify,
@@ -598,9 +599,10 @@ struct Shared<'a> {
     /// holds a tool that has no holder of its own, or on a tool changer
     /// stands above one.
     machine: Option<&'a Machine>,
-    /// A unit vector along its stock's grain in its level, where the stock
-    /// gives one and the setup looks down on its top or its bottom.
-    grain: Option<DVec2>,
+    /// How its places lay its stock's grain in its level: a unit vector
+    /// along it where the stock gives one and every place lays it alike,
+    /// looking down on its layout's top or its bottom.
+    grain: Level,
     /// What all of it is worked on.
     threads: &'a Threads,
     /// The setups whose material it starts from, by name.
@@ -676,7 +678,7 @@ impl<'a> Shared<'a> {
         // copies is on each: said, rather than left to read as more than two.
         if matches!(op.strategy, StrategySpec::Morph { .. })
             && let Some((model, copies)) = op.selection.iter().find_map(|r| {
-                let n = self.bodies.get(&r.model)?.stands.len();
+                let n = self.prepared.seats(self.bodies, &r.model)?.len();
                 (n > 1).then(|| (r.model.clone(), n))
             })
         {
@@ -807,7 +809,11 @@ impl<'a> Shared<'a> {
         if !(op.cuts_selection() || op.heights.measured_from_selection()) {
             return None;
         }
-        let unplaced = |model: &str| self.bodies.get(model).is_some_and(|c| c.stands.is_empty());
+        let unplaced = |model: &str| {
+            self.prepared
+                .seats(self.bodies, model)
+                .is_some_and(|seats| seats.is_empty())
+        };
         let mut picks = op.selection.iter().map(|r| r.model.as_str());
         let first = picks.next()?;
         (unplaced(first) && picks.all(unplaced)).then_some(first)
@@ -865,7 +871,7 @@ impl<'a> Shared<'a> {
         let mut keyframes = vec![first];
         let begun = SetupResult {
             setup: setup.name.clone(),
-            frame: self.prepared.frame,
+            places: self.prepared.places.clone(),
             operations: Vec::new(),
             part: Arc::new(base.clone().reaching(budget)),
             verify: Default::default(),

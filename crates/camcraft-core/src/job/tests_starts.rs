@@ -135,10 +135,25 @@ fn a_start_that_cannot_be_is_refused() {
     );
     assert_eq!(
         err.to_string(),
-        "setup 'bottom' starts from what setup 'top' left, and the two hold different \
-         layouts: a setup can start only from what was cut out of its own layout's blocks; give \
-         them the same layout, or start 'bottom' from fresh blocks"
+        "setup 'bottom' starts from what setup 'top' left, and the two do not hold the same \
+         layouts, each as many times: a setup can start only from what was cut out of its own \
+         layouts' blocks, each place from the place of the same layout; give them the same \
+         places, or start 'bottom' from fresh blocks"
     );
+    // The same layout, but twice where the earlier holds it once: refused.
+    other.setups[1].places[0].layout = "block".into();
+    let mut again = other.setups[1].places[0].clone();
+    again.position = [200.0, 0.0, 0.0];
+    other.setups[1].places.push(again.clone());
+    assert!(matches!(
+        other.validate(),
+        Err(JobError::StartOtherLayout { .. })
+    ));
+    // Twice in both: taken.
+    other.setups[0].places.push(again);
+    other.validate().unwrap();
+    other.setups[0].places.pop();
+    other.setups[1].places.pop();
     // The same layout turned another way up is the same layout, and what it
     // machines may differ.
     other.setups[1].places[0].layout = "block".into();

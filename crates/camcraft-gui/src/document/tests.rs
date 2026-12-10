@@ -339,7 +339,7 @@ fn a_lost_work_zero_still_shows_the_part() {
     doc.refresh_ready(&setup);
     let ready = doc.setups[&setup].ready.as_ref().unwrap();
     let p = ready.prepared.as_ref().unwrap();
-    assert!(p.frame.origin.length() < 1e-12);
+    assert!(p.places[0].frame.origin.length() < 1e-12);
     assert!(!ready.outline.is_empty());
     assert!(ready.outline.iter().all(|l| l.kind == OutlineKind::Stock));
 }

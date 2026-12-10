@@ -1900,7 +1900,7 @@ fn walls_against_the_grain_are_found_along_a_path() {
     let up = DVec2::from_angle(45.0_f64.to_radians());
     let down = DVec2::from_angle((-45.0_f64).to_radians());
     let cw = SpindleDirection::Clockwise;
-    let found = TearOut::of(&path, &met, up, cw, &s);
+    let found = TearOut::of(&path, &met, &Grains::One(Some(up)), cw, &s);
     assert!(found.in_material > 19.0, "{found:?}");
     assert!((found.conventional - found.in_material).abs() < 1e-9);
     assert!((found.share() - 1.0).abs() < 1e-9 && found.climbing == 0.0);
@@ -1908,14 +1908,32 @@ fn walls_against_the_grain_are_found_along_a_path() {
     assert_eq!(longest.at, 1);
     assert!((longest.length - found.conventional).abs() < 1e-9);
     assert!(longest.from.x < longest.to.x);
-    let with = TearOut::of(&path, &met, down, cw, &s);
+    let with = TearOut::of(&path, &met, &Grains::One(Some(down)), cw, &s);
     assert!(with.conventional == 0.0 && with.longest.is_none() && with.in_material > 19.0);
-    let ccw = TearOut::of(&path, &met, down, SpindleDirection::CounterClockwise, &s);
+    let ccw = TearOut::of(
+        &path,
+        &met,
+        &Grains::One(Some(down)),
+        SpindleDirection::CounterClockwise,
+        &s,
+    );
     assert!(ccw.conventional == 0.0 && (ccw.climbing - ccw.in_material).abs() < 1e-9);
     // A later pass of the operation took the wall away: no wall is kept.
     let cleared = stock(0.132, |_| -3.0);
-    let gone = TearOut::of(&path, &met, up, cw, &cleared);
+    let gone = TearOut::of(&path, &met, &Grains::One(Some(up)), cw, &cleared);
     assert!(gone.conventional == 0.0 && gone.longest.is_none() && gone.in_material > 19.0);
+    // Block by block, as places turned differently lay it: the walls are
+    // read against the grain of the block the cut is in, not the other's.
+    let near = (DVec2::splat(-1000.0), DVec2::splat(1000.0));
+    let far = (DVec2::splat(5000.0), DVec2::splat(6000.0));
+    let blocks = |here: DVec2, there: DVec2| {
+        Grains::ByBlock(vec![
+            (far.0, far.1, Some(there)),
+            (near.0, near.1, Some(here)),
+        ])
+    };
+    assert_eq!(TearOut::of(&path, &met, &blocks(up, down), cw, &s), found);
+    assert_eq!(TearOut::of(&path, &met, &blocks(down, up), cw, &s), with);
 }
 
 /// Round a disc, anticlockwise, the grain along X: the wall is on the
@@ -1940,7 +1958,13 @@ fn round_a_disc_two_opposite_quarters_are_against_the_grain() {
         path.feed_to(on(k), MoveRole::Cut, 2000.0).unwrap();
     }
     let (met, s) = swept(s, &path, 1);
-    let found = TearOut::of(&path, &met, DVec2::X, SpindleDirection::Clockwise, &s);
+    let found = TearOut::of(
+        &path,
+        &met,
+        &Grains::One(Some(DVec2::X)),
+        SpindleDirection::Clockwise,
+        &s,
+    );
     let round = std::f64::consts::TAU * r;
     // In material all the way round but the last few millimetres, where it
     // comes back to where it began cutting, already cut.

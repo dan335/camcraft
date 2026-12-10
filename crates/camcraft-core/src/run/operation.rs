@@ -41,7 +41,7 @@ use crate::path::tangent::fit_tangent_arcs;
 use crate::path::toolpath::{Move, Toolpath};
 use crate::path::trim::within_heights;
 use crate::setup::features::{Chain, FeatureError, Picking, picked_chains};
-use crate::setup::{Bodies, Prepared};
+use crate::setup::{Bodies, Level, Prepared};
 use crate::strategy::adaptive::rest::Earlier;
 use crate::strategy::adaptive::{
     AdaptiveParams, AdaptiveReport, Shallow, adaptive_clear, adaptive_rough, peak_heights,
@@ -151,10 +151,11 @@ pub(super) struct Work<'a> {
     /// above its holder: read only through [`Work::machine`], for its moves,
     /// and [`Work::held_on`], for what is read of them.
     pub(super) generated_for: Option<&'a Machine>,
-    /// A unit vector along the setup's stock's grain in the setup's level,
-    /// where the stock gives one and the setup looks down on its top or its
-    /// bottom: read only through [`Work::grain`].
-    pub(super) stock_grain: Option<DVec2>,
+    /// How the setup's places lay its stock's grain in the setup's level: a
+    /// unit vector along it where the stock gives one and every place lays
+    /// it alike, looking down on its layout's top or its bottom: read only
+    /// through [`Work::grain`].
+    pub(super) stock_grain: Level,
     /// The material the setup starts from, where it starts from what earlier
     /// setups left ([decision 0079]): what a clearing that starts from its
     /// blocks reads where they still hold material.
@@ -292,8 +293,12 @@ impl<'a> Work<'a> {
 
     /// The grain as the operation's moves may read it: along the stock's,
     /// where they follow it ([`grain_shapes`]); else none.
-    fn grain(&self) -> Option<DVec2> {
-        self.stock_grain.filter(|_| self.grain_shapes)
+    fn grain(&self) -> Level {
+        if self.grain_shapes {
+            self.stock_grain
+        } else {
+            Level::One(None)
+        }
     }
 
     /// Its tool held over the part as it meets it, to drop onto it.

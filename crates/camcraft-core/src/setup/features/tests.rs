@@ -522,7 +522,7 @@ fn a_pick_is_found_on_every_copy_where_it_stands() {
         edges: vec![edge_at(&body, [4.0, 0.0, 5.0])],
     };
     let found = Picked::find(&s, &prepared, &bodies, 0.01).unwrap();
-    let frame = &prepared.frame;
+    let frame = &prepared.places[0].frame;
     let face = s.faces[0].index;
     let triangles: Vec<[DVec3; 3]> = body
         .topology()

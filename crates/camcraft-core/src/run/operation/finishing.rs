@@ -257,12 +257,20 @@ pub(super) fn grain_paths(
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
     let (job, name) = (work.job, work.name);
-    let Some(grain) = work.grain() else {
-        let report = crate::strategy::grain_finish::GrainFinishReport {
-            refused: Some(Refused::NoGrain),
-            ..Default::default()
-        };
-        return Ok((Toolpath::new(), 0, StrategyDetail::GrainFinish(report)));
+    let grain = match work.grain() {
+        Level::One(Some(grain)) => grain,
+        other => {
+            let refused = if other == Level::Differs {
+                Refused::GrainDiffers
+            } else {
+                Refused::NoGrain
+            };
+            let report = crate::strategy::grain_finish::GrainFinishReport {
+                refused: Some(refused),
+                ..Default::default()
+            };
+            return Ok((Toolpath::new(), 0, StrategyDetail::GrainFinish(report)));
+        }
     };
     // Up to a tolerance past where the tool leaves the part, as the 3D
     // spiral's, whose rings it cuts.

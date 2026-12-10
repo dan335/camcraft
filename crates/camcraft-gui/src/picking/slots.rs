@@ -261,9 +261,8 @@ pub fn apply(
             doc.place_fixture(setup, fixture, at.truncate(), stock)
         }
         (Slot::Faces { setup, op }, Target::Face { model, face, at }) => {
-            let at = own(doc, setup, model, *at);
             doc.operation_mut(setup, *op).is_some_and(|o| {
-                toggle(&mut o.selection.faces, model, *face, at, |r| {
+                toggle(&mut o.selection.faces, model, *face, *at, |r| {
                     current(r, Kind::Face)
                 })
             })
@@ -274,7 +273,7 @@ pub fn apply(
             },
             Target::Face { model, face, at },
         ) => {
-            let at = own(doc, setup, model, *at);
+            let at = *at;
             doc.operation_mut(setup, *op).is_some_and(|o| {
                 let current = |r: &FeatureRef| current(r, Kind::Face);
                 // A face is in one group: picked into this one, it leaves any
@@ -294,28 +293,19 @@ pub fn apply(
         (
             Slot::Edges { setup, op } | Slot::Curves { setup, op } | Slot::Chains { setup, op },
             Target::Edge { model, edge, at },
-        ) => {
-            let at = own(doc, setup, model, *at);
-            doc.operation_mut(setup, *op).is_some_and(|o| {
-                toggle(&mut o.selection.edges, model, *edge, at, |r| {
-                    current(r, Kind::Edge)
-                })
+        ) => doc.operation_mut(setup, *op).is_some_and(|o| {
+            toggle(&mut o.selection.edges, model, *edge, *at, |r| {
+                current(r, Kind::Edge)
             })
-        }
+        }),
         (
             Slot::Edges { setup, op } | Slot::Curves { setup, op } | Slot::Chains { setup, op },
             Target::Loop { model, edges },
-        ) => {
-            let edges: Vec<(u32, DVec3)> = edges
-                .iter()
-                .map(|&(e, at)| (e, own(doc, setup, model, at)))
-                .collect();
-            doc.operation_mut(setup, *op).is_some_and(|o| {
-                toggle_loop(&mut o.selection.edges, model, &edges, |r| {
-                    current(r, Kind::Edge)
-                })
+        ) => doc.operation_mut(setup, *op).is_some_and(|o| {
+            toggle_loop(&mut o.selection.edges, model, edges, |r| {
+                current(r, Kind::Edge)
             })
-        }
+        }),
         (
             Slot::FaceUp {
                 layout,
@@ -329,7 +319,12 @@ pub fn apply(
             },
         ) => {
             if on == model {
-                doc.turn_face_up((layout, model), *face, *at, *down)
+                // Where the layout places the face clicked, which its file
+                // has at `at`.
+                let placed = doc
+                    .part_model(layout, model)
+                    .map_or(*at, |m| m.body.placement().transform_point3(*at));
+                doc.turn_face_up((layout, model), *face, placed, *down)
             } else {
                 doc.note(
                     crate::document::Level::Info,
@@ -340,14 +335,6 @@ pub fn apply(
         }
         _ => false,
     }
-}
-
-/// Where `at`, on `model` where setup `setup`'s layout places it, is in the
-/// model's own coordinates: where a pick is saved, so it moves with its part.
-fn own(doc: &Document, setup: &str, model: &str, at: DVec3) -> DVec3 {
-    doc.layout_of_setup(setup)
-        .and_then(|l| doc.part_model(l, model))
-        .map_or(at, |m| DVec3::from_array(features::unplaced(&m.body, at)))
 }
 
 /// What a click on `target` picks into `slot`: for a fixture's place, the
@@ -414,10 +401,12 @@ fn widened(
     let edges = run(scene, &model, edge)
         .into_iter()
         .map(|e| {
+            // Where the file has it, as the edge under the pointer is.
             let on = if e == edge {
                 at
             } else {
-                t.edge_middle(body.mesh(), e).unwrap_or(at)
+                t.edge_middle(body.mesh(), e)
+                    .map_or(at, |p| DVec3::from_array(features::unplaced(body, p)))
             };
             (e, on)
         })

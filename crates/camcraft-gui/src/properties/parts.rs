@@ -665,7 +665,7 @@ pub(super) fn model_sizes(doc: &Document, layout: &str) -> Vec<(String, glam::DV
     l.parts
         .iter()
         .filter_map(|p| {
-            let size = bodies.body(&p.model)?.mesh().bounds()?.extent();
+            let size = bodies.body(layout, &p.model)?.mesh().bounds()?.extent();
             Some((p.model.clone(), size))
         })
         .collect()
@@ -679,6 +679,6 @@ pub(super) fn all_model_bounds(doc: &Document, layout: &str) -> Option<camcraft_
         .layout(layout)?
         .parts
         .iter()
-        .filter_map(|p| bodies.get(&p.model)?.bounds())
+        .filter_map(|p| bodies.get(layout, &p.model)?.bounds())
         .reduce(|a, b| a.union(&b))
 }

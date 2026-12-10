@@ -424,7 +424,7 @@ fn read_off(
     // Each operation planned on the machine and its chips worked out once,
     // for the report and the checks alike.
     let motion = timing::motion_of(job, machine);
-    let stock = chips::Stock::of(job, setup, &result.frame);
+    let stock = chips::Stock::of(job, setup, &result.places, &result.stocks);
     let worked = threads.install(|| {
         Worked::all(
             &result.operations,

@@ -18,12 +18,14 @@ use camcraft_core::job::{
     Job, Material, MaterialKind, Motion, Setup, SpindleDirection, ToolMaterial,
 };
 use camcraft_core::load::power::{Beam, Law, Power};
-use camcraft_core::load::{AGAINST, Chips, Slots, State, TearOut, Unknown, slot_depth, slots};
+use camcraft_core::load::{
+    AGAINST, Chips, Grains, Slots, State, TearOut, Unknown, slot_depth, slots,
+};
 use camcraft_core::path::motion::{Planned, plan};
 use camcraft_core::run::{OperationResult, StrategyDetail};
-use camcraft_core::setup::frame::Frame;
+use camcraft_core::setup::{Placed, grains};
+use camcraft_geom::mesh::Aabb;
 use camcraft_sim::stock::PackedStock;
-use glam::DVec2;
 use rayon::prelude::*;
 
 use crate::checks::{Finding, Level};
@@ -40,10 +42,11 @@ pub struct Stock {
     /// What its stocks are made of, where they say: a setup's stocks are one
     /// material.
     pub material: Option<Material>,
-    /// A unit vector along the grain in the setup's level: nothing where the
+    /// Which way the grain runs in the setup's level: nothing where the
     /// stock gives no grain, or the setup looks at a side of the stock, where
-    /// the grain stands upright.
-    pub grain: Option<DVec2>,
+    /// the grain stands upright; block by block where its places lay it
+    /// different ways.
+    pub grain: Grains,
     /// Which way each operation's spindle turns, in order.
     pub spindles: Vec<SpindleDirection>,
     /// What each operation's tool is made of, where it says, in order.
@@ -54,16 +57,19 @@ pub struct Stock {
 }
 
 impl Stock {
-    /// Setup `s` of `job`, turned into its machine's axes by `frame`.
-    pub fn of(job: &Job, s: &Setup, frame: &Frame) -> Self {
+    /// Setup `s` of `job`, its layouts turned into its machine's axes at
+    /// `places`, whose blocks are `blocks`, as its run laid them
+    /// ([`SetupResult::places`](camcraft_core::run::SetupResult::places)).
+    pub fn of(job: &Job, s: &Setup, places: &[Placed], blocks: &[Aabb]) -> Self {
         let material = job.first_stock(s).and_then(|stock| stock.material);
         // The grain lies in the stock's XY: level in a setup that looks at
-        // its top or its bottom, turned as the setup turns the part. A metal
-        // has none.
-        let grain = material
+        // its top or its bottom, turned as each place turns its layout. A
+        // metal has none.
+        let along = material
             .filter(|m| !m.kind.is_metal())
             .and_then(|m| m.grain)
-            .and_then(|g| frame.level(g.direction()));
+            .map(|g| g.direction());
+        let grain = grains(places, blocks, along);
         let tools: Vec<_> = s.operations.iter().map(|op| job.tool_for(op)).collect();
         Self {
             material,
@@ -174,9 +180,10 @@ impl Worked {
             .enumerate()
             .map(|(i, op)| Self::of(op, i, motion, stock))
             .collect();
-        let Some(grain) = stock.grain else {
+        let grain = &stock.grain;
+        if grain.is_none() {
             return out;
-        };
+        }
         for (i, (worked, op)) in out.iter_mut().zip(operations).enumerate() {
             let Some(met) = op.engagement.as_deref() else {
                 continue;
@@ -445,7 +452,8 @@ fn tear_out(tear: &TearOut, diameter: f64) -> Option<Finding> {
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
     use camcraft_core::load::Place;
-    use glam::DVec3;
+    use camcraft_core::setup::frame::Frame;
+    use glam::{DVec2, DVec3};
 
     use super::*;
     use crate::test_support::small_op;
@@ -584,8 +592,8 @@ mod tests {
             ..Material::of(MaterialKind::Aluminium)
         });
         assert_eq!(
-            Stock::of(&job, &job.setups[0], &Frame::default()).grain,
-            None
+            Stock::of(&job, &job.setups[0], &one_place(Frame::default()), &[]).grain,
+            Grains::One(None)
         );
     }
 
@@ -713,7 +721,9 @@ mod tests {
                 orientation,
                 ..Frame::default()
             };
-            Stock::of(&job, &job.setups[0], &frame).grain
+            Stock::of(&job, &job.setups[0], &one_place(frame), &[])
+                .grain
+                .at(DVec2::ZERO)
         };
         let along = grain(Orientation::default()).unwrap();
         assert!((along - DVec2::X).length() < 1e-12);
@@ -731,11 +741,49 @@ mod tests {
             .is_none()
         );
         assert_eq!(
-            Stock::of(&job, &job.setups[0], &Frame::default())
+            Stock::of(&job, &job.setups[0], &one_place(Frame::default()), &[])
                 .spindles
                 .len(),
             1
         );
+        // Two places, the second turned a quarter: each block reads the
+        // grain its own place lays.
+        let turned = Frame {
+            orientation: Orientation {
+                z: Axis::PosZ,
+                x: Axis::PosY,
+            },
+            ..Frame::default()
+        };
+        let mut places = one_place(Frame::default());
+        places.extend(one_place(turned));
+        places[0].blocks = 0..1;
+        places[1].blocks = 1..2;
+        let blocks = [
+            Aabb {
+                min: DVec3::ZERO,
+                max: DVec3::new(10.0, 10.0, 5.0),
+            },
+            Aabb {
+                min: DVec3::new(20.0, 0.0, 0.0),
+                max: DVec3::new(30.0, 10.0, 5.0),
+            },
+        ];
+        let laid = Stock::of(&job, &job.setups[0], &places, &blocks).grain;
+        assert!((laid.at(DVec2::new(5.0, 5.0)).unwrap() - DVec2::X).length() < 1e-12);
+        let there = laid.at(DVec2::new(25.0, 5.0)).unwrap();
+        assert!(there.x.abs() < 1e-12 && (there.y.abs() - 1.0).abs() < 1e-12);
+    }
+
+    /// One place, its layout's way up as `frame` says.
+    fn one_place(frame: Frame) -> Vec<Placed> {
+        vec![Placed {
+            layout: "block".into(),
+            parts: Vec::new(),
+            frame,
+            position: DVec3::ZERO,
+            blocks: 0..0,
+        }]
     }
 
     /// The strategies that clear material, roughing and facing, are held to

@@ -282,6 +282,7 @@ impl Picking {
             .and_then(|f| f.triangles.first())
             .and_then(|&t| body.mesh().triangle(t as usize))
             .map(|[a, b, c]| (a + b + c) / 3.0)
+            .map(|p| glam::DVec3::from_array(camcraft_core::setup::features::unplaced(body, p)))
             .unwrap_or_default();
         let t = Target::Face {
             model: model.to_string(),
@@ -318,6 +319,7 @@ impl Picking {
         let at = body
             .topology()
             .edge_middle(body.mesh(), edge)
+            .map(|p| glam::DVec3::from_array(camcraft_core::setup::features::unplaced(body, p)))
             .unwrap_or_default();
         let t = slots::widen(
             scene,
@@ -369,7 +371,7 @@ impl Picking {
                                     _ => None,
                                 })
                                 .min_by(|x, y| x.distance(eye).total_cmp(&y.distance(eye)))?;
-                            Some((near, scene.frame.to_setup_as(&copy.stand, c.center)))
+                            Some((near, copy.to_setup(c.center)))
                         }
                         _ => None,
                     })
@@ -445,16 +447,25 @@ impl Picking {
             .as_ref()
             .is_none_or(|(d, k, _)| (*d, *k) != (doc.id, ready))
         {
-            // Its layout's parts, each placed where the layout puts it: any
+            // Its layouts' parts, each placed where its layout puts it: any
             // of them may be picked, machined or not. One on a sheet never
             // laid stands nowhere yet.
-            let layout = doc.layout_of_setup(setup).unwrap_or_default();
-            let bodies = doc.bodies_of(layout);
-            let parts = doc.job.layout(layout).map_or(&[][..], |l| &l.parts);
-            let loaded = parts.iter().filter_map(|p| {
-                let (model, bvh) = doc.part_slot(layout, p)?.loaded()?;
-                let stands = bodies.get(&p.model)?.stands.to_vec();
-                Some((p.model.clone(), model.clone(), bvh.clone(), stands))
+            let layouts = doc
+                .setup(setup)
+                .map(|s| doc.job.layouts_of(s))
+                .unwrap_or_default();
+            let loaded = layouts.iter().flat_map(|l| {
+                l.parts.iter().filter_map(|p| {
+                    let (model, bvh) = doc.part_slot(&l.name, p)?.loaded()?;
+                    let stands = doc.stands_shown(&l.name, &p.model)?.to_vec();
+                    Some((
+                        l.name.clone(),
+                        p.model.clone(),
+                        model.clone(),
+                        bvh.clone(),
+                        stands,
+                    ))
+                })
             });
             // Where a click would stand each box and cylinder, drawn there.
             let fixtures = doc

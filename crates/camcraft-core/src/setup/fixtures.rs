@@ -8,8 +8,9 @@
 //! cylinder is a prism drawn round its circle, never inside it, and no more
 //! than the job's tolerance outside it
 //! ([`camcraft_geom::synthetic::prism_round_circle`]). A model is placed by
-//! the fixture's own transform, on the bed: in the setup's turned frame, then
-//! measured from the work zero.
+//! the fixture's own transform, on the bed, where the setup's places stand
+//! their layouts turned and moved, then measured from the work zero
+//! ([`Prepared::origin`](super::Prepared::origin)). No place moves it.
 //!
 //! Nothing here touches the part: a fixture is not merged into it, its faces,
 //! its pieces or its bounds, so the part's shadow, its heights and its stock
@@ -120,7 +121,7 @@ fn mesh_of(
                 &placed
             };
             // On the bed already: the work zero alone is taken off.
-            let origin = prepared.frame.origin;
+            let origin = prepared.origin;
             Ok(body.mesh().mapped(|p| p - origin)?)
         }
     }

@@ -6,13 +6,11 @@ use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::topology::{Body as Model, EdgeCurve, EdgeKind};
 
 use super::*;
-use crate::arrange::Stand;
 use crate::cutter::dropcutter::DropCutter;
 use crate::cutter::tool::{Cone, Cutter};
 use crate::job::JobError;
-use crate::setup::Copies;
+use crate::setup::Seat;
 use crate::setup::features::{self, find_edge, find_face};
-use crate::setup::frame::Frame;
 use crate::strategy::chamfer::{ChamferEdge, ChamferError, ChamferParams, chamfer};
 use crate::strategy::curve::{Curve, Edge, Piece, join};
 use crate::strategy::engrave::{self, EngraveParams, Shape};
@@ -24,8 +22,8 @@ use crate::strategy::trace::{Beside, TraceError, TraceParams, trace};
 /// feature's number.
 type OnCopy = (String, usize, u32);
 
-/// Edge `index` of `body`, on its copy `copy` standing at `stand`, placed as
-/// the setup has it, as a piece of curve.
+/// Edge `index` of the body of `seat`, its model's copy `copy`, placed as
+/// the setup has that copy, as a piece of curve.
 ///
 /// Where the model carries the edge's exact curves, each piece as it exactly
 /// is: an arc of a circle lying level an arc about its centre; an arc of a
@@ -37,17 +35,17 @@ type OnCopy = (String, usize, u32);
 /// arc about the centre fitted to it, and anything else the lines through its
 /// points.
 pub(in crate::run) fn edge_curve(
-    (model, copy, stand): (&str, usize, &Stand),
-    body: &Model,
+    (model, copy): (&str, usize),
+    seat: &Seat<'_>,
     index: u32,
-    frame: &Frame,
     tol: f64,
 ) -> Option<Edge> {
+    let body = seat.body;
     let t = body.topology();
     let edge = t.edge(index)?;
     let points: Vec<DVec3> = t
         .edge_points(body.mesh(), index)
-        .map(|p| frame.to_setup_as(stand, p))
+        .map(|p| seat.to_setup(p))
         .collect();
     let first = *points.first()?;
     // The exact pieces' ends are the edge's own points, so this finds them all
@@ -55,7 +53,7 @@ pub(in crate::run) fn edge_curve(
     if let Some(curve) = edge
         .curves
         .as_deref()
-        .and_then(|exact| exact_curve(exact, &points, edge.closed, (frame, stand), tol))
+        .and_then(|exact| exact_curve(exact, &points, edge.closed, seat, tol))
     {
         return Some(Edge {
             model: model.to_string(),
@@ -68,9 +66,9 @@ pub(in crate::run) fn edge_curve(
     let mut pieces = Vec::new();
     match edge.kind {
         EdgeKind::Circle(c)
-            if level && frame.direction_to_setup_as(stand, c.normal).z.abs() >= 1.0 - 1.0e-6 =>
+            if level && seat.direction_to_setup(c.normal).z.abs() >= 1.0 - 1.0e-6 =>
         {
-            let centre = frame.to_setup_as(stand, c.center).truncate();
+            let centre = seat.to_setup(c.center).truncate();
             // How far round it turns, point by point.
             let mut ring = points.clone();
             if edge.closed {
@@ -118,10 +116,10 @@ fn exact_curve(
     pieces: &[EdgeCurve],
     points: &[DVec3],
     closed: bool,
-    (frame, stand): (&Frame, &Stand),
+    seat: &Seat<'_>,
     tol: f64,
 ) -> Option<Curve> {
-    let to = |p: DVec3| frame.to_setup_as(stand, p);
+    let to = |p: DVec3| seat.to_setup(p);
     let n = points.len();
     let at = |i: usize| points.get(i % n.max(1)).copied();
     // The point a piece ends at: the first of the edge's points after `from`
@@ -176,7 +174,7 @@ fn exact_curve(
                     let (sin, cos) = (arc.sweep * f).sin_cos();
                     arc.center + out_of * cos + arc.axis.cross(out_of) * sin
                 };
-                let upright = frame.direction_to_setup_as(stand, arc.axis).z.abs() >= 1.0 - 1.0e-6;
+                let upright = seat.direction_to_setup(arc.axis).z.abs() >= 1.0 - 1.0e-6;
                 if upright {
                     // Which way it turns seen from above, wherever the copy
                     // stands and however it is turned or mirrored.
@@ -215,16 +213,23 @@ fn exact_curve(
     })
 }
 
-/// The body `model` names, which operation `name` picked on, and where its
-/// copies stand.
+/// Model `model`, which operation `name` picked on: a body of it to find
+/// the pick on, and every copy of it where `prepared` stands one
+/// ([`Prepared::seats`]).
 pub(super) fn copies_of<'b>(
     name: &str,
+    prepared: &Prepared,
     bodies: &Bodies<'b>,
     model: &str,
-) -> Result<Copies<'b>, RunError> {
-    bodies
-        .get(model)
-        .ok_or_else(|| in_op(name)(FeatureError::NotLoaded(model.to_string())))
+) -> Result<(&'b Model, Vec<Seat<'b>>), RunError> {
+    let not_loaded = || in_op(name)(FeatureError::NotLoaded(model.to_string()));
+    let seats = prepared.seats(bodies, model).ok_or_else(not_loaded)?;
+    let body = seats
+        .first()
+        .map(|s| s.body)
+        .or_else(|| bodies.any(model))
+        .ok_or_else(not_loaded)?;
+    Ok((body, seats))
 }
 
 /// The tolerance the strategies that run along what is picked work to, and
@@ -278,12 +283,11 @@ fn picked_edge_ids(
     faces: bool,
 ) -> Result<Vec<PickedEdge>, RunError> {
     let name = named.name;
-    let frame = &prepared.frame;
     let tol = curve_tolerance(job);
     let mut found: Vec<(String, u32)> = Vec::new();
     if faces {
         for pick in &named.selection.faces {
-            let body = copies_of(name, bodies, &pick.model)?.body;
+            let (body, _) = copies_of(name, prepared, bodies, &pick.model)?;
             let face = find_face(body, pick, features::tolerance(job.tolerance, body))
                 .map_err(in_op(name))?;
             for &e in body
@@ -296,7 +300,7 @@ fn picked_edge_ids(
         }
     }
     for pick in &named.selection.edges {
-        let body = copies_of(name, bodies, &pick.model)?.body;
+        let (body, _) = copies_of(name, prepared, bodies, &pick.model)?;
         let edge =
             find_edge(body, pick, features::tolerance(job.tolerance, body)).map_err(in_op(name))?;
         found.push((pick.model.clone(), edge.index));
@@ -308,17 +312,17 @@ fn picked_edge_ids(
             seen.push((model, e));
         }
     }
-    let mut picked: Vec<(&str, u32, Copies<'_>)> = Vec::with_capacity(seen.len());
+    let mut picked: Vec<(&str, u32, Vec<Seat<'_>>)> = Vec::with_capacity(seen.len());
     for (model, e) in &seen {
-        picked.push((model, *e, copies_of(name, bodies, model)?));
+        picked.push((model, *e, copies_of(name, prepared, bodies, model)?.1));
     }
     let mut out: Vec<PickedEdge> = Vec::with_capacity(seen.len());
     for copy in 0..most_copies(picked.iter().map(|(.., c)| c)) {
-        for &(model, e, Copies { body, stands }) in &picked {
-            if let Some(stand) = stands.get(copy)
-                && let Some(edge) = edge_curve((model, copy, stand), body, e, frame, tol)
+        for (model, e, seats) in &picked {
+            if let Some(seat) = seats.get(copy)
+                && let Some(edge) = edge_curve((model, copy), seat, *e, tol)
             {
-                out.push(((model.to_string(), copy, e), edge));
+                out.push(((model.to_string(), copy, *e), edge));
             }
         }
     }
@@ -333,8 +337,8 @@ fn picked_edge_ids(
 /// So a part of several copies is cut a copy at a time, never one pick on
 /// every copy and then the next, which would cross the sheet once a pick; and
 /// a part of one copy is cut in the order picked, as it always was.
-fn most_copies<'c, 'b: 'c>(copies: impl Iterator<Item = &'c Copies<'b>>) -> usize {
-    copies.map(|c| c.stands.len()).max().unwrap_or(0)
+fn most_copies<'c, 'b: 'c>(copies: impl Iterator<Item = &'c Vec<Seat<'b>>>) -> usize {
+    copies.map(Vec::len).max().unwrap_or(0)
 }
 
 /// The slots a slot operation's picked edges and floors go round, in the
@@ -528,7 +532,7 @@ pub(in crate::run) fn chamfers_picked(
     // The faces the chamfered edges join, by model and copy.
     let mut joined: Vec<OnCopy> = Vec::new();
     for ((model, copy, e), _) in &picked {
-        let body = copies_of(name, bodies, model)?.body;
+        let (body, _) = copies_of(name, prepared, bodies, model)?;
         for &f in body
             .topology()
             .edge(*e)
@@ -583,9 +587,10 @@ fn part_side(curve: &Curve, cutter: &DropCutter<'_>, tol: f64) -> Result<bool, C
     }
 }
 
-/// How high `body`'s face `f` goes, in the setup's frame, on the copy
-/// standing at `stand`.
-fn face_top(body: &Model, f: u32, frame: &Frame, stand: &Stand) -> Option<f64> {
+/// How high face `f` of the body of `seat` goes, in the setup's frame, on
+/// that copy.
+fn face_top(seat: &Seat<'_>, f: u32) -> Option<f64> {
+    let body = seat.body;
     let mesh = body.mesh();
     let face = body.topology().face(f)?;
     face.triangles
@@ -593,7 +598,7 @@ fn face_top(body: &Model, f: u32, frame: &Frame, stand: &Stand) -> Option<f64> {
         .filter_map(|&t| mesh.triangles().get(t as usize))
         .flatten()
         .filter_map(|&v| mesh.vertices().get(v as usize))
-        .map(|&p| frame.to_setup_as(stand, p).z)
+        .map(|&p| seat.to_setup(p).z)
         .reduce(f64::max)
 }
 
@@ -610,60 +615,52 @@ pub(in crate::run) fn engravings_picked(
     bodies: &Bodies<'_>,
 ) -> Result<Vec<Shape>, RunError> {
     let name = named.name;
-    let frame = &prepared.frame;
     let tol = curve_tolerance(job);
     let mut loops: Vec<(Curve, f64)> = Vec::new();
     let mut taken: Vec<OnCopy> = Vec::new();
-    let mut add = |on: (&str, usize, &Stand), body: &Model, e: u32, out: &mut Vec<Edge>| {
+    let mut add = |on: (&str, usize), seat: &Seat<'_>, e: u32, out: &mut Vec<Edge>| {
         let id = (on.0.to_string(), on.1, e);
         if taken.contains(&id) {
             return;
         }
-        if let Some(edge) = edge_curve(on, body, e, frame, tol) {
+        if let Some(edge) = edge_curve(on, seat, e, tol) {
             out.push(edge);
         }
         taken.push(id);
     };
     // Each pick found once, on its model's body.
-    let mut faces: Vec<(&str, Copies<'_>, u32)> = Vec::new();
+    let mut faces: Vec<(&str, Vec<Seat<'_>>, u32)> = Vec::new();
     for pick in &named.selection.faces {
-        let copies = copies_of(name, bodies, &pick.model)?;
-        let face = find_face(
-            copies.body,
-            pick,
-            features::tolerance(job.tolerance, copies.body),
-        )
-        .map_err(in_op(name))?;
-        faces.push((&pick.model, copies, face.index));
+        let (body, seats) = copies_of(name, prepared, bodies, &pick.model)?;
+        let face =
+            find_face(body, pick, features::tolerance(job.tolerance, body)).map_err(in_op(name))?;
+        faces.push((&pick.model, seats, face.index));
     }
-    let mut picked_edges: Vec<(&str, Copies<'_>, u32)> = Vec::new();
+    let mut picked_edges: Vec<(&str, Vec<Seat<'_>>, u32)> = Vec::new();
     for pick in &named.selection.edges {
-        let copies = copies_of(name, bodies, &pick.model)?;
-        let edge = find_edge(
-            copies.body,
-            pick,
-            features::tolerance(job.tolerance, copies.body),
-        )
-        .map_err(in_op(name))?;
-        picked_edges.push((&pick.model, copies, edge.index));
+        let (body, seats) = copies_of(name, prepared, bodies, &pick.model)?;
+        let edge =
+            find_edge(body, pick, features::tolerance(job.tolerance, body)).map_err(in_op(name))?;
+        picked_edges.push((&pick.model, seats, edge.index));
     }
     let most = most_copies(faces.iter().chain(&picked_edges).map(|(_, c, _)| c));
     // Copy by copy: its faces' outlines, then the loops of its edges.
     for copy in 0..most {
-        for &(model, Copies { body, stands }, face) in &faces {
-            let Some(stand) = stands.get(copy) else {
+        for (model, seats, face) in &faces {
+            let (model, face) = (*model, *face);
+            let Some(seat) = seats.get(copy) else {
                 continue;
             };
-            let t = body.topology();
+            let t = seat.body.topology();
             // The outline, from the top of what stands round it there.
             let mut edges = Vec::new();
-            let mut top = face_top(body, face, frame, stand).unwrap_or(f64::NEG_INFINITY);
+            let mut top = face_top(seat, face).unwrap_or(f64::NEG_INFINITY);
             for &e in t.face(face).map_or(&[][..], |f| f.edges.as_slice()) {
-                add((model, copy, stand), body, e, &mut edges);
+                add((model, copy), seat, e, &mut edges);
                 // What stands round it: the faces it shares its edges with.
                 for &other in t.edge(e).map_or(&[][..], |e| e.faces.as_slice()) {
                     if other != face
-                        && let Some(z) = face_top(body, other, frame, stand)
+                        && let Some(z) = face_top(seat, other)
                     {
                         top = top.max(z);
                     }
@@ -672,9 +669,9 @@ pub(in crate::run) fn engravings_picked(
             loops.extend(join(&edges).into_iter().map(|c| (c, top)));
         }
         let mut edges = Vec::new();
-        for &(model, Copies { body, stands }, e) in &picked_edges {
-            if let Some(stand) = stands.get(copy) {
-                add((model, copy, stand), body, e, &mut edges);
+        for (model, seats, e) in &picked_edges {
+            if let Some(seat) = seats.get(copy) {
+                add((model, copy), seat, *e, &mut edges);
             }
         }
         for c in join(&edges) {

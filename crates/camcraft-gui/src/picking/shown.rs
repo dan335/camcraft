@@ -80,14 +80,11 @@ pub fn shown(
     let Some(s) = doc.setup(setup) else {
         return out;
     };
-    // Its layout's parts, machined or not, one its sheet had no room for
+    // Its layouts' parts, machined or not, one its sheet had no room for
     // among them: a pick on it is on nothing, and says so.
-    let bodies = Bodies::standing(
-        scene
-            .models
-            .iter()
-            .map(|m| (m.name(), m.body(), m.stands())),
-    );
+    let bodies = scene.models.iter().fold(Bodies::default(), |b, m| {
+        b.and_standing(m.layout(), [(m.name(), m.body(), m.stands())])
+    });
     let among = Among {
         bodies: &bodies,
         scene,
@@ -126,14 +123,13 @@ impl<'a> Among<'a, '_> {
     /// Pick `r`, found as `kind` on its model: the body it is on and its
     /// number there, or why not.
     fn find(&self, r: &FeatureRef, kind: Kind) -> Result<(&'a Body, u32), String> {
-        let copies = self
+        let seats = self
             .bodies
-            .get(&r.model)
+            .seats(&self.scene.places, &r.model)
             .ok_or_else(|| FeatureError::NotLoaded(r.model.clone()).to_string())?;
-        if copies.stands.is_empty() {
+        let Some(body) = seats.first().map(|s| s.body) else {
             return Err(FeatureError::NotPlaced(r.model.clone()).to_string());
-        }
-        let body = copies.body;
+        };
         let index = kind
             .find(body, r, self.tolerance)
             .map_err(|e| e.to_string())?;
@@ -146,11 +142,12 @@ impl<'a> Among<'a, '_> {
         let (scene, m) = (self.scene, self.m);
         // The work zero is one place, so it is found on a model only where the
         // model stands once, as laying the setup out finds it.
-        match self.bodies.standing_once(&point.model) {
-            Ok((body, stand)) => {
+        match self.bodies.standing_once(&scene.places, &point.model) {
+            Ok(seat) => {
+                let body = seat.body;
                 match features::find_point(body, point, features::tolerance(self.tolerance, body)) {
                     Ok((p, found)) => {
-                        h.markers.push(scene.frame.to_setup_as(stand, p));
+                        h.markers.push(seat.to_setup(p));
                         Ok(describe_point(
                             body,
                             &point.model,
@@ -183,12 +180,7 @@ impl<'a> Among<'a, '_> {
         for r in &sel.faces {
             out.faces.push(self.find(r, Kind::Face).map(|(body, face)| {
                 if group.is_none() {
-                    every_copy(
-                        &mut out.highlight,
-                        scene,
-                        self.bodies,
-                        (&r.model, body, face),
-                    );
+                    every_copy(&mut out.highlight, scene, self.bodies, (&r.model, face));
                 }
                 // A chamfer's face is its edges, each chamfered, and an
                 // engraving's its outline, engraved: drawn as picked.
@@ -295,12 +287,7 @@ impl<'a> Among<'a, '_> {
                         }
                     }
                     if group == Some(k) {
-                        every_copy(
-                            &mut out.highlight,
-                            scene,
-                            self.bodies,
-                            (&r.model, body, face),
-                        );
+                        every_copy(&mut out.highlight, scene, self.bodies, (&r.model, face));
                     }
                     Ok(describe_face(body, &r.model, face, m))
                 }));
@@ -421,18 +408,18 @@ fn boundary(
     }
 }
 
-/// Face `face` of `model`, whose body is `body`, drawn into `h` on every copy
-/// of the model among `bodies`: a pick is found once on the body, and means
-/// the face on every copy.
+/// Face `face` of `model` drawn into `h` on every copy of the model among
+/// `bodies`, at every place of `scene`, each on its own body: a pick is
+/// found once, and means the face on every copy.
 fn every_copy(
     h: &mut Highlight,
     scene: &PickScene,
     bodies: &Bodies<'_>,
-    (model, body, face): (&str, &Body, u32),
+    (model, face): (&str, u32),
 ) {
-    for stand in bodies.get(model).map_or(&[][..], |c| c.stands) {
-        let to_setup = |p: DVec3| scene.frame.to_setup_as(stand, p);
-        h.faces.extend(face_triangles(body, face, &to_setup));
+    for seat in bodies.seats(&scene.places, model).unwrap_or_default() {
+        let to_setup = |p: DVec3| seat.to_setup(p);
+        h.faces.extend(face_triangles(seat.body, face, &to_setup));
     }
 }
 

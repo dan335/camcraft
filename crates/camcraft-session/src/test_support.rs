@@ -220,7 +220,8 @@ fn worked(
     ops: &[camcraft_core::run::OperationResult],
 ) -> Vec<crate::chips::Worked> {
     let motion = crate::timing::motion_of(job, job.first_machine(0)).map(|(_, m)| m);
-    let stock = crate::chips::Stock::of(job, &job.setups[0], &ran.result.frame);
+    let stock =
+        crate::chips::Stock::of(job, &job.setups[0], &ran.result.places, &ran.result.stocks);
     crate::chips::Worked::all(ops, &ran.result.keyframes, motion, &stock)
 }
 

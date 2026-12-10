@@ -13,6 +13,7 @@ use glam::{DVec3, dvec3};
 
 use super::operation::{edge_curve, hole_bottom};
 use crate::arrange::Stand;
+use crate::setup::Seat;
 use crate::setup::features::Chain;
 use crate::setup::frame::Frame;
 use crate::strategy::curve::Piece;
@@ -348,6 +349,16 @@ fn an_arc_in_three_points_is_still_an_arc() {
     }
 }
 
+/// `body` standing once, where it is, in a frame that leaves it as it is.
+fn seat(body: &Body) -> Seat<'_> {
+    Seat {
+        place: 0,
+        body,
+        stand: Stand::default(),
+        frame: Frame::default(),
+    }
+}
+
 /// The plate with its hole's top rim exactly an ellipse 4 by 3.9, as the
 /// file's kernel might give an edge a circle fits, and the rim's number.
 fn ellipse_rim() -> (Body, u32) {
@@ -383,10 +394,9 @@ fn ellipse_rim() -> (Body, u32) {
 #[test]
 fn an_ellipse_edge_is_followed_as_an_ellipse() {
     let (body, rim) = ellipse_rim();
-    let frame = Frame::default();
     let tol = 0.01;
-    let on = ("plate", 0, &Stand::default());
-    let edge = edge_curve(on, &body, rim, &frame, tol).unwrap();
+    let on = ("plate", 0);
+    let edge = edge_curve(on, &seat(&body), rim, tol).unwrap();
     assert!(
         edge.curve
             .pieces
@@ -414,12 +424,12 @@ fn an_ellipse_edge_is_followed_as_an_ellipse() {
     assert!(edge.curve.pieces.len() > 32, "more points than the mesh's");
     // The fit alone: one arc about the circle the mesh's points fit.
     let fitted = plate(false);
-    let edge = edge_curve(on, &fitted, rim, &frame, tol).unwrap();
+    let edge = edge_curve(on, &seat(&fitted), rim, tol).unwrap();
     assert!(matches!(edge.curve.pieces.as_slice(), [Piece::Arc { .. }]));
     // An STL of the part follows it as the fit does.
     let stl = Body::derived(synthetic::plate_with_hole(HALF, THICK, RADIUS, 32));
     let rim = top_rims(&stl)[0];
-    let edge = edge_curve(on, &stl, rim, &frame, tol).unwrap();
+    let edge = edge_curve(on, &seat(&stl), rim, tol).unwrap();
     assert!(matches!(edge.curve.pieces.as_slice(), [Piece::Arc { .. }]));
 }
 
@@ -429,8 +439,8 @@ fn an_ellipse_edge_is_followed_as_an_ellipse() {
 fn a_circle_edge_is_one_exact_arc() {
     let body = exact(plate(false), bore());
     let rim = top_rims(&body)[0];
-    let on = ("plate", 0, &Stand::default());
-    let edge = edge_curve(on, &body, rim, &Frame::default(), 0.01).unwrap();
+    let on = ("plate", 0);
+    let edge = edge_curve(on, &seat(&body), rim, 0.01).unwrap();
     let [Piece::Arc { to, centre, sweep }] = edge.curve.pieces.as_slice() else {
         unreachable!("{:?}", edge.curve.pieces);
     };
@@ -438,7 +448,7 @@ fn a_circle_edge_is_one_exact_arc() {
     assert!(centre.length() < 1e-9);
     assert_eq!(sweep.abs(), std::f64::consts::TAU);
     // The way the fit's arc turns.
-    let fitted = edge_curve(on, &plate(false), rim, &Frame::default(), 0.01).unwrap();
+    let fitted = edge_curve(on, &seat(&plate(false)), rim, 0.01).unwrap();
     let [Piece::Arc { sweep: fit, .. }] = fitted.curve.pieces.as_slice() else {
         unreachable!();
     };

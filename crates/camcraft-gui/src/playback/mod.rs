@@ -43,7 +43,7 @@ pub fn paths_fit(state: &SetupState) -> bool {
         (Some(ran), Some(ready)) => ready
             .prepared
             .as_ref()
-            .is_ok_and(|p| p.frame == ran.ran.result.frame && p.stocks == ran.ran.result.stocks),
+            .is_ok_and(|p| p.places == ran.ran.result.places && p.stocks == ran.ran.result.stocks),
         (Some(_), None) => true,
         _ => false,
     }

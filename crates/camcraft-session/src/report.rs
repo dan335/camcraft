@@ -69,7 +69,7 @@ pub fn setup_report(job: &Job, index: usize, ran: &Ran, asked: bool) -> SetupRep
     let stock = job
         .setups
         .get(index)
-        .map(|s| Stock::of(job, s, &ran.result.frame))
+        .map(|s| Stock::of(job, s, &ran.result.places, &ran.result.stocks))
         .unwrap_or_default();
     let operations: Vec<OperationReport> = ran
         .result

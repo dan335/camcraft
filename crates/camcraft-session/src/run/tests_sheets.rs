@@ -352,7 +352,7 @@ fn a_pick_on_a_part_of_copies_cuts_every_copy() {
     // Each copy, where it stands: its pocket's floor bared, and the bore's
     // ring cut through its through hole, 16 across at (-55, 35).
     let stock = ran.result.keyframes.last().unwrap().unpack().unwrap();
-    let frame = &ran.prepared.frame;
+    let frame = &ran.prepared.places[0].frame;
     for piece in &ran.prepared.pieces {
         let at = |x: f64, y: f64| {
             let p = frame.to_setup_as(&piece.stand, glam::dvec3(x, y, 0.0));

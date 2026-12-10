@@ -82,7 +82,7 @@ impl Setup {
         }
     }
 
-    /// The layout of its first place, by name: the one it holds, for now.
+    /// The layout of its first place, by name.
     pub fn layout(&self) -> Option<&str> {
         self.places.first().map(|p| p.layout.as_str())
     }

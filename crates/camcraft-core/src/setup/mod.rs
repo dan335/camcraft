@@ -3,9 +3,20 @@
 //!
 //! Past this point everything is in the setup frame. Strategies, the linker, the
 //! simulator and the post never see a rotation or a model coordinate. The one way
-//! back is [`Prepared::frame`]: a pick is found on its own model, where its point
-//! is in model coordinates, and brought into the frame ([`crate::setup::features`]).
+//! back is each place's frame ([`Prepared::places`]): a pick is found on its own
+//! model, where its point is in model coordinates, and brought into the setup's
+//! frame where each copy stands ([`Seat`], [`crate::setup::features`]).
 //! [`Prepared::pieces`] names the copies the part was merged from.
+//!
+//! # Places
+//!
+//! A setup holds layouts at places on the bed (decision 0091): each turned its
+//! own way and moved to where it stands. Each place has its own frame, which
+//! takes its layout's coordinates into the setup's; the work zero is one for the
+//! setup. A place where it is, the only one of its setup, has the frame a setup
+//! had before places, and lays out bit for bit as it did. A model a layout holds
+//! stands once at each place that holds the layout, and its copies are numbered
+//! place by place.
 //!
 //! # Copies
 //!
@@ -40,6 +51,7 @@ pub mod frame;
 mod memo;
 
 use std::collections::BTreeMap;
+use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 
 use camcraft_geom::bvh::MeshBvh;
@@ -55,6 +67,7 @@ use crate::cutter::dropcutter::DropCutter;
 use crate::job::{
     Arranged, BoxOf, HeightContext, Job, JobError, Layout, Origin, Setup, StockDef, StockSpec,
 };
+use crate::load::Grains;
 use crate::run::StartKey;
 pub use faces::{Flatness, PartFace, PartFaces, flat_heights_said};
 pub(crate) use faces::{SAME_FLAT_TOLERANCES, merged_highest};
@@ -101,25 +114,30 @@ fn stood_bounds(mesh: &TriMesh, stand: &Stand) -> Option<Aabb> {
     Some(Aabb { min, max })
 }
 
-/// A setup's parts, by model, as the engine takes them: each its body, its
-/// model's placed where its layout puts it, in the layout's coordinates with
-/// its topology, and where each copy of it stands; and the models its
-/// fixtures are, as their files have them, for each fixture to place where
-/// it says.
+/// A setup's parts as the engine takes them: for each layout it holds, each
+/// part by model, its body (its model placed where the layout puts it, in
+/// the layout's coordinates, with its topology) and where each copy of it
+/// stands; and the models its fixtures are, as their files have them, for
+/// each fixture to place where it says.
 ///
-/// Collected from name and body pairs, each part stands once, where it is,
-/// and its body is its model's file's too.
+/// Parts given for no layout in particular ([`Bodies::standing`], or
+/// collected from name and body pairs) are the parts of every layout that
+/// has the model and was given none of its own: a model's file body is the
+/// body of a part of it placed where its file puts it.
 #[derive(Debug, Clone, Default)]
 pub struct Bodies<'a> {
-    parts: BTreeMap<&'a str, Copies<'a>>,
+    layouts: BTreeMap<String, BTreeMap<&'a str, Copies<'a>>>,
+    everywhere: BTreeMap<&'a str, Copies<'a>>,
     files: BTreeMap<&'a str, &'a Body>,
 }
 
 impl<'a> Bodies<'a> {
-    /// The parts named, each with its body and where its copies stand.
+    /// The parts named, each with its body and where its copies stand, the
+    /// same in every layout that has it.
     pub fn standing(models: impl IntoIterator<Item = (&'a str, &'a Body, &'a [Stand])>) -> Self {
         Self {
-            parts: models
+            layouts: BTreeMap::new(),
+            everywhere: models
                 .into_iter()
                 .map(|(name, body, stands)| (name, Copies { body, stands }))
                 .collect(),
@@ -136,11 +154,44 @@ impl<'a> Bodies<'a> {
         arrangement: &'a Arrangement,
         layout: &str,
     ) -> Self {
-        Self::standing(
-            loaded
+        Self::default().and_arranged(loaded, arrangement, layout)
+    }
+
+    /// The same, with layout `layout`'s parts added: for a setup that holds
+    /// several layouts.
+    #[must_use]
+    pub fn and_arranged(
+        mut self,
+        loaded: impl IntoIterator<Item = (&'a str, &'a Body)>,
+        arrangement: &'a Arrangement,
+        layout: &str,
+    ) -> Self {
+        let parts = loaded.into_iter().filter_map(|(name, body)| {
+            let stands = arrangement.stands(layout, name)?;
+            Some((name, Copies { body, stands }))
+        });
+        self.layouts
+            .entry(layout.to_string())
+            .or_default()
+            .extend(parts);
+        self
+    }
+
+    /// The same, with layout `layout`'s parts `models` added, each with its
+    /// body and where its copies stand: as [`Bodies::and_arranged`], where
+    /// what stands them is known already.
+    #[must_use]
+    pub fn and_standing(
+        mut self,
+        layout: &str,
+        models: impl IntoIterator<Item = (&'a str, &'a Body, &'a [Stand])>,
+    ) -> Self {
+        self.layouts.entry(layout.to_string()).or_default().extend(
+            models
                 .into_iter()
-                .filter_map(|(name, body)| Some((name, body, arrangement.stands(layout, name)?))),
-        )
+                .map(|(name, body, stands)| (name, Copies { body, stands })),
+        );
+        self
     }
 
     /// The same, with `files` the models the fixtures are, by name, each as
@@ -151,15 +202,32 @@ impl<'a> Bodies<'a> {
         self
     }
 
-    /// Part `name`'s body and where its copies stand, if it is loaded.
-    pub fn get(&self, name: &str) -> Option<Copies<'a>> {
-        self.parts.get(name).copied()
+    /// Layout `layout`'s part `name`: its body and where its copies stand,
+    /// if it is loaded.
+    pub fn get(&self, layout: &str, name: &str) -> Option<Copies<'a>> {
+        self.layouts
+            .get(layout)
+            .and_then(|parts| parts.get(name))
+            .or_else(|| self.everywhere.get(name))
+            .copied()
     }
 
-    /// Part `name`'s body, if it is loaded: the one body all its copies are
-    /// of, in the layout's coordinates, where no copy need stand.
-    pub fn body(&self, name: &str) -> Option<&'a Body> {
-        self.parts.get(name).map(|c| c.body)
+    /// Layout `layout`'s part `name`'s body, if it is loaded: the one body
+    /// all its copies are of, in the layout's coordinates, where no copy
+    /// need stand.
+    pub fn body(&self, layout: &str, name: &str) -> Option<&'a Body> {
+        self.get(layout, name).map(|c| c.body)
+    }
+
+    /// A body of model `name`, as some layout given places it: for finding
+    /// a pick's face or edge by its number, which each of the model's
+    /// bodies has as its file does, wherever it is placed.
+    pub fn any(&self, name: &str) -> Option<&'a Body> {
+        self.layouts
+            .values()
+            .find_map(|parts| parts.get(name))
+            .or_else(|| self.everywhere.get(name))
+            .map(|c| c.body)
     }
 
     /// Model `name` as its file has it, if it is given: what a fixture of it
@@ -168,25 +236,154 @@ impl<'a> Bodies<'a> {
         self.files.get(name).copied()
     }
 
-    /// The loaded parts' models' names, in order.
-    pub fn names(&self) -> impl Iterator<Item = &'a str> + '_ {
-        self.parts.keys().copied()
+    /// Every copy of model `name` where the setup laid out at `places`
+    /// stands one: place by place, and at each in the order its sheet
+    /// stands them, each with its body and its place's frame. `None` where
+    /// no place's layout has the model as a loaded part; none where each
+    /// that has it stands no copy.
+    pub fn seats(&self, places: &[Placed], name: &str) -> Option<Vec<Seat<'a>>> {
+        let mut held = false;
+        let mut out = Vec::new();
+        for (place, p) in places.iter().enumerate() {
+            if !p.parts.iter().any(|m| m == name) {
+                continue;
+            }
+            let Some(c) = self.get(&p.layout, name) else {
+                continue;
+            };
+            held = true;
+            out.extend(c.stands.iter().map(|&stand| Seat {
+                place,
+                body: c.body,
+                stand,
+                frame: p.frame,
+            }));
+        }
+        held.then_some(out)
     }
 
-    /// Model `name`'s body and its one stand, for a pick that must mean one
-    /// place, as the work zero does: refused where the model has no copy or
-    /// several, since which copy is first is no reason to pick it.
-    pub fn standing_once(&self, name: &str) -> Result<(&'a Body, &'a Stand), PrepareError> {
-        let c = self
-            .get(name)
+    /// Model `name`'s one copy where the setup laid out at `places` stands
+    /// it, for a pick that must mean one place, as the work zero does:
+    /// refused where the model stands nowhere or more than once, at one
+    /// place or across several, since which copy is first is no reason to
+    /// pick it.
+    pub fn standing_once(&self, places: &[Placed], name: &str) -> Result<Seat<'a>, PrepareError> {
+        let seats = self
+            .seats(places, name)
             .ok_or_else(|| FeatureError::NotLoaded(name.to_string()))?;
-        match c.stands {
-            [one] => Ok((c.body, one)),
+        match seats.as_slice() {
+            [one] => Ok(*one),
             many => Err(PrepareError::NotOnce {
                 model: name.to_string(),
                 copies: many.len(),
             }),
         }
+    }
+}
+
+/// One copy of a model where a setup stands it: at one of its places, and
+/// there where its sheet stands it, if a sheet does.
+#[derive(Debug, Clone, Copy)]
+pub struct Seat<'a> {
+    /// Which of the setup's places, by its order.
+    pub place: usize,
+    /// The body the copy is of, in its layout's coordinates.
+    pub body: &'a Body,
+    /// Where the copy stands in its layout.
+    pub stand: Stand,
+    /// How its place takes the layout's coordinates into the setup's.
+    pub frame: Frame,
+}
+
+impl Seat<'_> {
+    /// A point of its body in the setup's frame, where this copy has it.
+    pub fn to_setup(&self, p: DVec3) -> DVec3 {
+        self.frame.to_setup_as(&self.stand, p)
+    }
+
+    /// A direction of its body in the setup's frame, as this copy has it:
+    /// turned, never moved.
+    pub fn direction_to_setup(&self, v: DVec3) -> DVec3 {
+        self.frame.direction_to_setup_as(&self.stand, v)
+    }
+
+    /// The point of its body this copy has at setup point `q`.
+    pub fn to_model(&self, q: DVec3) -> DVec3 {
+        self.frame.to_model_as(&self.stand, q)
+    }
+}
+
+/// One of a setup's places, laid out: the layout it holds, the frame that
+/// layout's coordinates are taken into the setup's by, and which of the
+/// setup's blocks are its.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Placed {
+    /// The layout, by name.
+    pub layout: String,
+    /// The models of the layout's parts, in its order: what may stand at
+    /// the place.
+    pub parts: Vec<String>,
+    /// The layout's way up at the place, and the setup's work zero as the
+    /// layout stands there ([`Frame::origin`] is the work zero less the
+    /// place's position).
+    pub frame: Frame,
+    /// Where on the bed the place stands its layout, turned: its position,
+    /// as the job gives it.
+    pub position: DVec3,
+    /// Its blocks, by their places among the setup's
+    /// ([`Prepared::stocks`]).
+    pub blocks: Range<usize>,
+}
+
+/// How the places of a setup lay a direction of their layouts' XY in the
+/// setup's level ([`Prepared::level`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Level {
+    /// Every place lays it the same way: there, or nowhere where each looks
+    /// at a side of its layout, where the direction stands upright.
+    One(Option<DVec2>),
+    /// Places lay it different ways, as places turned differently do.
+    Differs,
+}
+
+/// How `places` lay direction `v` of their layouts' XY in the setup's level
+/// ([`Frame::level`]): one way where every place lays it alike, as one
+/// place does.
+pub fn level(places: &[Placed], v: DVec2) -> Level {
+    let mut each = places.iter().map(|p| p.frame.level(v));
+    let Some(first) = each.next() else {
+        return Level::One(None);
+    };
+    if each.all(|l| l == first) {
+        Level::One(first)
+    } else {
+        Level::Differs
+    }
+}
+
+/// How `places`, whose blocks are `blocks` ([`Prepared::stocks`]), lay a
+/// stock's grain along `grain`, in the stock's XY, where it gives one: one
+/// way where every place lays it alike, else block by block, each the way
+/// its place lays it.
+pub fn grains(places: &[Placed], blocks: &[Aabb], grain: Option<DVec2>) -> Grains {
+    let Some(grain) = grain else {
+        return Grains::One(None);
+    };
+    match level(places, grain) {
+        Level::One(g) => Grains::One(g),
+        Level::Differs => Grains::ByBlock(
+            places
+                .iter()
+                .flat_map(|p| {
+                    let g = p.frame.level(grain);
+                    blocks
+                        .get(p.blocks.clone())
+                        .unwrap_or_default()
+                        .iter()
+                        .map(move |b| (b.min.truncate(), b.max.truncate(), g))
+                })
+                .collect(),
+        ),
     }
 }
 
@@ -237,6 +434,21 @@ pub enum PrepareError {
     /// machine or to be around.
     #[error("no copy of {0} stands anywhere")]
     NoCopies(String),
+    /// Blocks of two of the setup's places overlap seen from above: the
+    /// material of one would be the other's too.
+    #[error(
+        "setup '{setup}' stands {first} and {second} where their blocks overlap, seen from \
+         above: move one of them, by its place's position, until its blocks are clear of the \
+         other's"
+    )]
+    PlacesOverlap {
+        /// The setup.
+        setup: String,
+        /// The first place, said as `place 1 (layout 'board')`.
+        first: String,
+        /// The second.
+        second: String,
+    },
     /// A box or cylinder fixture's top is not above the table it stands on.
     #[error(
         "fixture '{fixture}' stands no higher than the table, the stock's bottom: its top is \
@@ -264,10 +476,13 @@ fn standing(copies: &usize) -> String {
 pub struct Piece {
     /// The model, by name.
     pub model: String,
-    /// Which copy of it, by its place among the model's stands.
+    /// Which copy of it, by its place among the model's copies in the
+    /// setup, place by place ([`Bodies::seats`]).
     pub copy: usize,
-    /// Where the copy stands.
+    /// Where the copy stands in its layout.
     pub stand: Stand,
+    /// Which of the setup's places it stands at ([`Prepared::places`]).
+    pub place: usize,
 }
 
 /// A setup in its own frame.
@@ -288,10 +503,16 @@ pub struct Prepared {
     faces: PartFaces,
     /// Its bounds.
     pub model_bounds: Aabb,
-    /// Each stock block.
+    /// Each stock block, place by place.
     pub stocks: Vec<Aabb>,
-    /// How model coordinates became these.
-    pub frame: Frame,
+    /// Its places, in order: each the layout it holds and how that
+    /// layout's coordinates became these.
+    pub places: Vec<Placed>,
+    /// The work zero on the bed: where the setup's origin is in the
+    /// coordinates its places' layouts stand in, turned, each moved by its
+    /// place's position. Fixtures stand on the bed, and are measured from
+    /// it.
+    pub origin: DVec3,
     /// The setup's fixtures, each where it stands in this frame, in the
     /// setup's order: apart from the part, which is as it would be without
     /// them. A run keeps every move clear of them
@@ -318,6 +539,41 @@ impl Prepared {
     /// Whether the part was merged from a copy of model `model`.
     pub fn machines(&self, model: &str) -> bool {
         self.pieces.iter().any(|p| p.model == model)
+    }
+
+    /// Every copy of model `model` where this setup stands one, with
+    /// `bodies`, place by place ([`Bodies::seats`]).
+    pub fn seats<'a>(&self, bodies: &Bodies<'a>, model: &str) -> Option<Vec<Seat<'a>>> {
+        bodies.seats(&self.places, model)
+    }
+
+    /// Copy `copy` of model `model`, as [`Prepared::seats`] numbers them.
+    pub fn seat<'a>(&self, bodies: &Bodies<'a>, model: &str, copy: usize) -> Option<Seat<'a>> {
+        self.seats(bodies, model)?.get(copy).copied()
+    }
+
+    /// Where `piece` stands: its body from `bodies`, with its stand and its
+    /// place's frame.
+    pub fn seat_of<'a>(&self, bodies: &Bodies<'a>, piece: &Piece) -> Option<Seat<'a>> {
+        let place = self.places.get(piece.place)?;
+        Some(Seat {
+            place: piece.place,
+            body: bodies.body(&place.layout, &piece.model)?,
+            stand: piece.stand,
+            frame: place.frame,
+        })
+    }
+
+    /// How its places lay direction `v` of their layouts' XY in the
+    /// setup's level ([`Frame::level`]): one way where every place lays it
+    /// alike, as one place does.
+    pub fn level(&self, v: DVec2) -> Level {
+        level(&self.places, v)
+    }
+
+    /// Which place block `block` ([`Prepared::stocks`]) is of.
+    pub fn place_of_block(&self, block: usize) -> Option<usize> {
+        self.places.iter().position(|p| p.blocks.contains(&block))
     }
 
     /// The box around every stock block.
@@ -464,7 +720,7 @@ impl Prepared {
     /// stock, so it is kept for whatever setup lays out the same models turned
     /// the same way ([`Prepared::adopt_shadow`]), rather than cast again.
     pub fn turned_shadow(&self) -> Option<Shadow> {
-        let origin = self.frame.origin.truncate();
+        let origin = self.origin.truncate();
         self.shadow.get().map(|s| s.translated(origin))
     }
 
@@ -477,21 +733,26 @@ impl Prepared {
     /// The work zero only moves the part, and the shadow is cast from below
     /// all of it, so moved by as much it is the shadow the part casts.
     pub fn adopt_shadow(&self, turned: &Shadow) -> bool {
-        let origin = self.frame.origin.truncate();
+        let origin = self.origin.truncate();
         self.shadow.set(turned.translated(-origin)).is_ok()
     }
 }
 
-/// The box around every copy of the named models, in model coordinates. A
-/// model with no copy standing adds nothing, but some copy must stand.
-pub fn bounds_of(names: &[String], bodies: &Bodies<'_>) -> Result<Aabb, PrepareError> {
+/// The box around every copy of layout `layout`'s named parts, in its
+/// coordinates. A part with no copy standing adds nothing, but some copy
+/// must stand.
+pub fn bounds_of(
+    layout: &str,
+    names: &[String],
+    bodies: &Bodies<'_>,
+) -> Result<Aabb, PrepareError> {
     if names.is_empty() {
         return Err(JobError::NoModels(String::new()).into());
     }
     let mut out: Option<Aabb> = None;
     for n in names {
         let copies = bodies
-            .get(n.as_str())
+            .get(layout, n.as_str())
             .ok_or_else(|| PrepareError::NotLoaded(n.clone()))?;
         // What has no box has no geometry, however many copies of it stand.
         if copies.body.mesh().vertices().is_empty() {
@@ -513,9 +774,10 @@ fn quoted(names: &[String]) -> String {
     }
 }
 
-/// A stock block in its layout's coordinates. One around no named models is
-/// around what `all` gives, the box of every part of its layout.
+/// A stock block in layout `layout`'s coordinates. One around no named
+/// parts is around what `all` gives, the box of every part of the layout.
 fn block(
+    layout: &str,
     spec: &StockSpec,
     all: &dyn Fn() -> Result<Aabb, PrepareError>,
     bodies: &Bodies<'_>,
@@ -529,7 +791,7 @@ fn block(
             let around = if models.is_empty() {
                 all()?
             } else {
-                bounds_of(models, bodies)?
+                bounds_of(layout, models, bodies)?
             };
             Aabb {
                 min: DVec3::new(
@@ -548,7 +810,7 @@ fn block(
             let against = if b.models.is_empty() {
                 all()?
             } else {
-                bounds_of(&b.models, bodies)?
+                bounds_of(layout, &b.models, bodies)?
             };
             let ([px, py, pz], [sx, sy, sz]) = (b.place, b.size);
             let (lo, hi) = (against.min, against.max);
@@ -576,7 +838,8 @@ fn sheet_block(a: &Arranged) -> Aabb {
 }
 
 /// Stock `stock` of `layout`, a block in the layout's coordinates: one block,
-/// whichever setup holds the layout. `bodies` are the layout's parts.
+/// whichever setup holds the layout, at whichever place. `bodies` are the
+/// layout's parts.
 pub fn stock_block(
     layout: &Layout,
     stock: &StockDef,
@@ -584,9 +847,12 @@ pub fn stock_block(
 ) -> Result<Aabb, PrepareError> {
     match &stock.spec {
         StockSpec::Arranged(a) => Ok(sheet_block(a)),
-        spec @ (StockSpec::AroundModels { .. } | StockSpec::FixedBox(_)) => {
-            block(spec, &|| bounds_of(&parts_of(layout), bodies), bodies)
-        }
+        spec @ (StockSpec::AroundModels { .. } | StockSpec::FixedBox(_)) => block(
+            &layout.name,
+            spec,
+            &|| bounds_of(&layout.name, &parts_of(layout), bodies),
+            bodies,
+        ),
     }
 }
 
@@ -605,8 +871,24 @@ fn turn(o: Orientation, b: &Aabb) -> Aabb {
     }
 }
 
-/// Where stock `stock` of `layout` is in a setup's `frame`: for showing a
-/// stock in a setup that holds its layout, as it stands there.
+/// `v` moved by `by`: left as it is, bit for bit and its zeros' signs too,
+/// where `by` is nought, as a place at no position moves nothing.
+fn moved(v: DVec3, by: DVec3) -> DVec3 {
+    let shift = |a: f64, b: f64| if b == 0.0 { a } else { a + b };
+    DVec3::new(shift(v.x, by.x), shift(v.y, by.y), shift(v.z, by.z))
+}
+
+/// `b` moved by `by`, as [`moved`].
+fn moved_box(b: &Aabb, by: DVec3) -> Aabb {
+    Aabb {
+        min: moved(b.min, by),
+        max: moved(b.max, by),
+    }
+}
+
+/// Where stock `stock` of `layout` is in a setup at a place whose frame is
+/// `frame`: for showing a stock in a setup that holds its layout, as it
+/// stands there.
 pub fn stock_in_frame(
     layout: &Layout,
     stock: &StockDef,
@@ -617,62 +899,175 @@ pub fn stock_in_frame(
     Ok(b.translated(-frame.origin))
 }
 
-/// Where setup `index`'s part and stock are, in its own frame: its layout's
-/// parts it machines merged, each of its layout's stocks a block, all turned
-/// the way its place has the layout, and measured from its work zero.
-/// `bodies` are its layout's parts, and its fixtures' models.
+/// One of a setup's places as it is being laid out: its layout, the parts
+/// of it the setup machines, and its blocks, in the layout's coordinates.
+struct At<'j> {
+    place: &'j crate::job::LayoutPlace,
+    layout: &'j Layout,
+    machined: Vec<String>,
+    blocks: Vec<Aabb>,
+}
+
+impl At<'_> {
+    /// Its layout's way up.
+    fn turned(&self) -> Orientation {
+        self.place.orientation
+    }
+
+    /// Its position on the bed.
+    fn position(&self) -> DVec3 {
+        DVec3::from_array(self.place.position)
+    }
+
+    /// The place with its frame `frame`, its blocks `blocks` among the
+    /// setup's.
+    fn placed(&self, frame: Frame, blocks: Range<usize>) -> Placed {
+        Placed {
+            layout: self.layout.name.clone(),
+            parts: parts_of(self.layout),
+            frame,
+            position: self.position(),
+            blocks,
+        }
+    }
+}
+
+/// Where setup `index`'s part and stock are, in its own frame: at each of
+/// its places, the parts of its layout the setup machines merged, and each
+/// of the layout's stocks a block, all turned the way the place has the
+/// layout and moved to where it stands, and measured from the setup's work
+/// zero. `bodies` are its layouts' parts, and its fixtures' models.
+///
+/// A setup with one place where it is lays out exactly as a setup did
+/// before places: the place's frame is the setup's.
 pub fn prepare(job: &Job, index: usize, bodies: &Bodies<'_>) -> Result<Prepared, PrepareError> {
     let setup: &Setup = job.setups.get(index).ok_or(JobError::NoSetups)?;
-    let layout = job.layout_for(setup)?;
-    let o = setup
-        .places
-        .first()
-        .map(|p| p.orientation)
-        .unwrap_or_default();
-    o.check()?;
-    let machined: Vec<String> = setup
-        .machined(layout)
-        .into_iter()
-        .map(str::to_string)
-        .collect();
-    if machined.is_empty() {
+    if setup.places.is_empty() {
+        return Err(JobError::NoLayout(setup.name.clone()).into());
+    }
+    let mut at: Vec<At<'_>> = Vec::with_capacity(setup.places.len());
+    for place in &setup.places {
+        let layout = job
+            .layout(&place.layout)
+            .ok_or_else(|| JobError::UnknownLayout {
+                setup: setup.name.clone(),
+                layout: place.layout.clone(),
+            })?;
+        place.orientation.check()?;
+        let machined: Vec<String> = setup
+            .machined(layout)
+            .into_iter()
+            .map(str::to_string)
+            .collect();
+        let blocks = blocks_of(layout, setup, bodies)?;
+        at.push(At {
+            place,
+            layout,
+            machined,
+            blocks,
+        });
+    }
+    if at.iter().all(|a| a.machined.is_empty()) {
         return Err(JobError::NoModels(setup.name.clone()).into());
     }
 
-    // Each copy of each part it machines, in the setup's order.
+    // Each copy of each part it machines, place by place, in the setup's
+    // order, each model's copies numbered across the places.
     let mut pieces: Vec<(Piece, &Body)> = Vec::new();
-    for n in &machined {
-        let copies = bodies
-            .get(n.as_str())
-            .ok_or_else(|| PrepareError::NotLoaded(n.clone()))?;
-        pieces.extend(copies.stands.iter().enumerate().map(|(copy, &stand)| {
-            let piece = Piece {
-                model: n.clone(),
-                copy,
-                stand,
-            };
-            (piece, copies.body)
-        }));
+    let mut counted: BTreeMap<&str, usize> = BTreeMap::new();
+    for (place, a) in at.iter().enumerate() {
+        for n in &a.machined {
+            let copies = bodies
+                .get(&a.layout.name, n.as_str())
+                .ok_or_else(|| PrepareError::NotLoaded(n.clone()))?;
+            let first = counted.entry(n.as_str()).or_insert(0);
+            let from = *first;
+            *first += copies.stands.len();
+            pieces.extend(copies.stands.iter().enumerate().map(|(copy, &stand)| {
+                let piece = Piece {
+                    model: n.clone(),
+                    copy: from + copy,
+                    stand,
+                    place,
+                };
+                (piece, copies.body)
+            }));
+        }
     }
-    let model_box = bounds_of(&machined, bodies)?;
-    let blocks = blocks_of(layout, setup, bodies)?;
 
-    let turned_blocks: Vec<Aabb> = blocks.iter().map(|b| turn(o, b)).collect();
-    let turned_model = turn(o, &model_box);
-    let origin = work_zero(job, setup, o, bodies, &turned_blocks, turned_model)?;
-    let frame = Frame {
-        orientation: o,
-        origin,
-    };
+    // On the bed: each place's blocks and parts turned its way and moved to
+    // where it stands.
+    let mut on_bed: Vec<Aabb> = Vec::new();
+    let mut model_on_bed: Option<Aabb> = None;
+    for a in &at {
+        on_bed.extend(
+            a.blocks
+                .iter()
+                .map(|b| moved_box(&turn(a.turned(), b), a.position())),
+        );
+        if !a.machined.is_empty() {
+            let b = moved_box(
+                &turn(a.turned(), &bounds_of(&a.layout.name, &a.machined, bodies)?),
+                a.position(),
+            );
+            model_on_bed = Some(model_on_bed.map_or(b, |m| m.union(&b)));
+        }
+    }
+    let model_on_bed = model_on_bed.ok_or_else(|| JobError::NoModels(setup.name.clone()))?;
+    // The places as the bed has them, measured from no work zero: where a
+    // pick for the work zero is found.
+    let on_bed_places: Vec<Placed> = at
+        .iter()
+        .map(|a| {
+            a.placed(
+                Frame {
+                    orientation: a.turned(),
+                    origin: DVec3::ZERO,
+                },
+                0..0,
+            )
+        })
+        .collect();
+    let origin = work_zero(
+        job,
+        setup,
+        (&at, &on_bed_places),
+        bodies,
+        &on_bed,
+        model_on_bed,
+    )?;
+
+    // Each place's frame: the work zero less where the place stands.
+    let mut places: Vec<Placed> = Vec::with_capacity(at.len());
+    let mut stocks: Vec<Aabb> = Vec::new();
+    for a in &at {
+        let frame = Frame {
+            orientation: a.turned(),
+            origin: origin - a.position(),
+        };
+        let first = stocks.len();
+        stocks.extend(
+            a.blocks
+                .iter()
+                .map(|b| turn(a.turned(), b).translated(-frame.origin)),
+        );
+        places.push(a.placed(frame, first..stocks.len()));
+    }
+    apart(setup, &places, &stocks)?;
 
     // Each copy is taken into the frame alone, then they are merged: each point
     // is moved the same either way, so a model standing once where it is lays
     // out exactly as it would merged first and moved after.
+    let frame_of = |piece: &Piece| places.get(piece.place).map(|p| p.frame).unwrap_or_default();
     let laid: Vec<TriMesh> = pieces
         .iter()
-        .map(|(piece, body)| body.mesh().mapped(|p| frame.to_setup_as(&piece.stand, p)))
+        .map(|(piece, body)| {
+            let frame = frame_of(piece);
+            body.mesh().mapped(|p| frame.to_setup_as(&piece.stand, p))
+        })
         .collect::<Result<_, _>>()?;
     let faces = PartFaces::new(pieces.iter().map(|(piece, body)| {
+        let frame = frame_of(piece);
         (
             *body,
             faces::affine_of(|p| frame.to_setup_as(&piece.stand, p)),
@@ -691,11 +1086,9 @@ pub fn prepare(job: &Job, index: usize, bodies: &Bodies<'_>) -> Result<Prepared,
         pieces,
         faces,
         model_bounds,
-        stocks: turned_blocks
-            .iter()
-            .map(|b| b.translated(-origin))
-            .collect(),
-        frame,
+        stocks,
+        places,
+        origin,
         fixtures: Vec::new(),
         shadow: OnceLock::new(),
         bvh: OnceLock::new(),
@@ -706,6 +1099,41 @@ pub fn prepare(job: &Job, index: usize, bodies: &Bodies<'_>) -> Result<Prepared,
     // Placed against the stock and heights laid out without them.
     prepared.fixtures = fixtures::place(job, setup, &prepared, bodies)?;
     Ok(prepared)
+}
+
+/// How far two blocks of two places may reach into each other, seen from
+/// above, and still be apart: a touch, not an overlap.
+const TOUCH: f64 = 1.0e-9;
+
+/// Refused where blocks of two of `setup`'s `places` overlap seen from
+/// above. The simulator's blocks are columns down to its floor, and what a
+/// setup carries from another is taken block by block, so two places'
+/// blocks over one spot would be one material.
+fn apart(setup: &Setup, places: &[Placed], stocks: &[Aabb]) -> Result<(), PrepareError> {
+    let said = |k: usize| {
+        let layout = places.get(k).map_or("", |p| p.layout.as_str());
+        format!("place {} (layout '{layout}')", k + 1)
+    };
+    for (i, a) in places.iter().enumerate() {
+        for (j, b) in places.iter().enumerate().skip(i + 1) {
+            let meet = a.blocks.clone().filter_map(|x| stocks.get(x)).any(|p| {
+                b.blocks.clone().filter_map(|y| stocks.get(y)).any(|q| {
+                    p.min.x < q.max.x - TOUCH
+                        && q.min.x < p.max.x - TOUCH
+                        && p.min.y < q.max.y - TOUCH
+                        && q.min.y < p.max.y - TOUCH
+                })
+            });
+            if meet {
+                return Err(PrepareError::PlacesOverlap {
+                    setup: setup.name.clone(),
+                    first: said(i),
+                    second: said(j),
+                });
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Each of `layout`'s stock blocks, in its coordinates, for `setup`, which
@@ -719,31 +1147,35 @@ fn blocks_of(
     if layout.stocks.is_empty() {
         return Err(JobError::NoStock(setup.name.clone()).into());
     }
-    let all = || bounds_of(&parts_of(layout), bodies);
+    let all = || bounds_of(&layout.name, &parts_of(layout), bodies);
     layout
         .stocks
         .iter()
-        .map(|s| block(&s.spec, &all, bodies))
+        .map(|s| block(&layout.name, &s.spec, &all, bodies))
         .collect()
 }
 
-/// Where `setup`'s work zero is, with the part turned the way `o` has it: its
-/// blocks are `turned_blocks` and its models' box `turned_model`, both turned.
+/// Where `setup`'s work zero is on the bed, with each place's layout turned
+/// its way and moved to where it stands: its blocks there are `on_bed`, and
+/// the box round the parts it machines there `model_on_bed`. A point picked
+/// on a model is found where its one copy stands, `places` as the bed has
+/// them, each `at` its position.
 fn work_zero(
     job: &Job,
     setup: &Setup,
-    o: Orientation,
+    (at, places): (&[At<'_>], &[Placed]),
     bodies: &Bodies<'_>,
-    turned_blocks: &[Aabb],
-    turned_model: Aabb,
+    on_bed: &[Aabb],
+    model_on_bed: Aabb,
 ) -> Result<DVec3, PrepareError> {
     Ok(match &setup.origin {
         Origin::ModelOrigin { offset } => DVec3::from_array(*offset),
         Origin::Point { point, offset } => {
-            let (body, stand) = bodies.standing_once(&point.model)?;
-            let tol = features::tolerance(job.tolerance, body);
-            let (p, _) = features::find_point(body, point, tol)?;
-            o.apply(stand.point(p)) + DVec3::from_array(*offset)
+            let seat = bodies.standing_once(places, &point.model)?;
+            let tol = features::tolerance(job.tolerance, seat.body);
+            let (p, _) = features::find_point(seat.body, point, tol)?;
+            let position = at.get(seat.place).map_or(DVec3::ZERO, At::position);
+            moved(seat.to_setup(p), position) + DVec3::from_array(*offset)
         }
         &Origin::BoxPoint {
             of,
@@ -753,8 +1185,8 @@ fn work_zero(
             offset,
         } => {
             let b = match of {
-                BoxOf::Stock => Aabb::union_all(turned_blocks).unwrap_or(turned_model),
-                BoxOf::Model => turned_model,
+                BoxOf::Stock => Aabb::union_all(on_bed).unwrap_or(model_on_bed),
+                BoxOf::Model => model_on_bed,
             };
             DVec3::new(
                 x.pick(b.min.x, b.max.x),
@@ -773,3 +1205,12 @@ fn work_zero(
     clippy::panic
 )]
 mod tests;
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::float_cmp,
+    clippy::indexing_slicing,
+    clippy::panic
+)]
+mod tests_places;

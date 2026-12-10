@@ -156,7 +156,7 @@ fn a_flipped_setup_sees_the_underside() {
     // The model's bottom (z = 0) is now 1 mm under the stock top.
     assert_eq!(p.model_bounds.max.z, -1.0);
     // And the frame takes a model point to where it now is.
-    assert_eq!(p.frame.to_setup(dvec3(0.0, 0.0, 0.0)).z, -1.0);
+    assert_eq!(p.places[0].frame.to_setup(dvec3(0.0, 0.0, 0.0)).z, -1.0);
 }
 
 /// One block serves a top and a bottom setup: the same material, seen from
@@ -217,7 +217,8 @@ fn a_stock_in_frame_is_where_prepare_puts_it() {
         };
         let p = prepare(&j, 0, &meshes).unwrap();
         let layout = &j.layouts[0];
-        let placed = stock_in_frame(layout, &layout.stocks[0], &p.frame, &meshes).unwrap();
+        let placed =
+            stock_in_frame(layout, &layout.stocks[0], &p.places[0].frame, &meshes).unwrap();
         assert_eq!(placed, p.stocks[0]);
     }
 }
@@ -262,7 +263,7 @@ fn a_work_zero_on_a_picked_point() {
             j.setups[0].places[0].orientation = Orientation::default().flipped();
         }
         let p = prepare(&j, 0, &bodies).unwrap();
-        let centre = p.frame.to_setup(dvec3(0.0, 0.0, 5.0));
+        let centre = p.places[0].frame.to_setup(dvec3(0.0, 0.0, 5.0));
         assert!(centre.length() < 1e-9, "flipped {flipped}: {centre}");
     }
     // Picked on something that is not there: the setup is not laid out.
@@ -376,7 +377,7 @@ fn stood_box(mesh: &TriMesh, stand: &Stand) -> Aabb {
 fn a_model_collected_from_its_body_stands_once_where_it_is() {
     let body = Body::derived(brick());
     let collected: Bodies<'_> = [("m", &body)].into_iter().collect();
-    let copies = collected.get("m").unwrap();
+    let copies = collected.get("l", "m").unwrap();
     assert_eq!(copies.stands, [Stand::NONE]);
     let stood = Bodies::standing([("m", &body, &[Stand::NONE][..])]);
     let j = job(StockSpec::default());
@@ -414,7 +415,7 @@ fn every_copy_is_merged_into_the_part() {
         let want = brick()
             .triangle(0)
             .unwrap()
-            .map(|v| p.frame.to_setup_as(s, v));
+            .map(|v| p.places[0].frame.to_setup_as(s, v));
         assert_eq!(p.part.triangle(k).unwrap(), want, "copy {k}");
     }
     // The quarter turn takes (10, 20) to (-20, 10), exactly.
@@ -425,8 +426,8 @@ fn every_copy_is_merged_into_the_part() {
         .reduce(|a, b| a.union(&b))
         .unwrap();
     assert_eq!(p.model_bounds, all);
-    assert_eq!(bodies.get("m").unwrap().bounds(), Some(all));
-    assert_eq!(bounds_of(&["m".into()], &bodies).unwrap(), all);
+    assert_eq!(bodies.get("l", "m").unwrap().bounds(), Some(all));
+    assert_eq!(bounds_of("l", &["m".into()], &bodies).unwrap(), all);
     // The stock, around the models, is around every copy.
     let s = p.stocks[0];
     assert!(
@@ -460,7 +461,7 @@ fn a_model_with_no_copy_adds_nothing() {
     assert!(p.machines("m") && !p.machines("n"));
     assert_eq!(p.model_bounds, brick().bounds().unwrap());
     assert!(p.stocks[0].max.x < 100.0, "{:?}", p.stocks[0]);
-    assert_eq!(bodies.get("n").unwrap().bounds(), None);
+    assert_eq!(bodies.get("l", "n").unwrap().bounds(), None);
 
     j.setups[0].models = vec!["n".into()];
     let err = prepare(&j, 0, &bodies).unwrap_err();
@@ -512,9 +513,11 @@ fn a_work_zero_is_picked_on_a_model_that_stands_once() {
     let moved = [stand(90.0, dvec3(60.0, -10.0, 0.0))];
     let once = Bodies::standing([("m", &body, &moved[..])]);
     let p = prepare(&j, 0, &once).unwrap();
-    let centre = p.frame.to_setup_as(&moved[0], dvec3(0.0, 0.0, 5.0));
+    let centre = p.places[0]
+        .frame
+        .to_setup_as(&moved[0], dvec3(0.0, 0.0, 5.0));
     assert!(centre.length() < 1e-9, "{centre}");
-    assert_eq!(p.frame.origin, dvec3(60.0, -10.0, 5.0));
+    assert_eq!(p.places[0].frame.origin, dvec3(60.0, -10.0, 5.0));
 
     // With no copy of it, another model is what the setup machines.
     let other = Body::derived(brick());
@@ -604,7 +607,7 @@ fn a_setup_on_a_sheet_machines_its_parts_where_they_stand() {
     assert_eq!(Some(&[stood.stand][..]), arrangement.stands("l", "m"));
     // The part is the sheet's part where it stands, and the loose model where
     // it is.
-    let on_sheet = bodies.get("m").unwrap().bounds().unwrap();
+    let on_sheet = bodies.get("l", "m").unwrap().bounds().unwrap();
     assert!(
         on_sheet.min.x >= 110.0 - 1e-6 && on_sheet.max.x <= 290.0 + 1e-6,
         "{on_sheet:?}"
@@ -760,7 +763,7 @@ fn fixtures_stand_where_the_frame_says() {
                 .mesh()
                 .vertices()
                 .iter()
-                .map(|&q| q - p.frame.origin)
+                .map(|&q| q - p.places[0].frame.origin)
                 .collect();
             assert_eq!(vise_f.mesh.vertices(), &drawn[..], "{at}");
             assert_eq!(vise_f.mesh.triangles(), vise.mesh().triangles());
@@ -773,7 +776,7 @@ fn fixtures_stand_where_the_frame_says() {
             let p = prepare(&j, 0, &bodies).unwrap();
             let turned = &p.fixtures[2].mesh;
             for (v, &q) in turned.vertices().iter().zip(vise.mesh().vertices()) {
-                let want = p.frame.to_setup(q);
+                let want = p.places[0].frame.to_setup(q);
                 assert!(v.distance(want) < 1e-6, "{at}: {v} for {want}");
             }
             assert_eq!(turned.triangles(), vise.mesh().triangles());
@@ -806,7 +809,7 @@ fn fixtures_change_nothing_of_the_part() {
         assert_eq!(a.model_bounds, b.model_bounds);
         assert_eq!(a.stocks, b.stocks);
         assert_eq!(a.stock_bounds(), b.stock_bounds());
-        assert_eq!(a.frame, b.frame);
+        assert_eq!(a.places, b.places);
         assert_eq!(a.heights(), b.heights());
         assert_eq!(a.shadow().unwrap(), b.shadow().unwrap(), "{o:?}");
         assert!(!a.machines("vise"));

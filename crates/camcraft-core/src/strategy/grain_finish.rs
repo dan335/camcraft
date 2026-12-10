@@ -104,6 +104,9 @@ impl Default for GrainFinishParams {
 pub enum Refused {
     /// The stock does not say which way its grain runs.
     NoGrain,
+    /// The setup's places stand their layouts' grain different ways, as
+    /// places turned differently do, so there is no one way to cut along it.
+    GrainDiffers,
     /// A piece of the steep ground is no ring round gentler ground.
     NotRing {
         /// Where, seen from above: the piece's least and greatest corner.
@@ -128,6 +131,12 @@ impl std::fmt::Display for Refused {
                 "Grain finish cuts along the grain, and the stock does not say which way its \
                  grain runs. Set the grain in the stock's material; a metal has none, so \
                  finish it with 3D spiral."
+            ),
+            Refused::GrainDiffers => write!(
+                f,
+                "Grain finish cuts along the grain, and this setup's places stand the grain \
+                 different ways, so no one way runs along it in all of them. Turn the places \
+                 alike, or give each its own setup."
             ),
             Refused::NotRing {
                 within: (lo, hi),

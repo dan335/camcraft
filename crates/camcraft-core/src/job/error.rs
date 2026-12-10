@@ -189,33 +189,6 @@ pub enum JobError {
         /// Which layout.
         layout: String,
     },
-    /// A setup holds more than one layout, or one layout more than once,
-    /// which this build does not cut yet.
-    #[error(
-        "setup '{setup}' has {places} places: this build cuts one layout a setup, at one place; \
-         take the others out, or give each layout a setup of its own"
-    )]
-    Places {
-        /// Which setup.
-        setup: String,
-        /// How many places it has.
-        places: usize,
-    },
-    /// A setup stands its layout away from where the layout is, which this
-    /// build does not cut yet.
-    #[error(
-        "setup '{setup}' stands layout '{layout}' {position:?} mm from where it is: this build \
-         cuts a layout only where it is; set the place's position to zero, and move the work \
-         zero instead"
-    )]
-    PlaceMoved {
-        /// Which setup.
-        setup: String,
-        /// Which layout.
-        layout: String,
-        /// The place's position.
-        position: [f64; 3],
-    },
     /// A setup or a stock names a model that is not a part of the layout it
     /// is of.
     #[error("{owner} names model '{model}', which is not a part of layout '{layout}'")]
@@ -285,9 +258,10 @@ pub enum JobError {
     },
     /// A setup starts from a setup that holds another layout than it does.
     #[error(
-        "setup '{setup}' starts from what setup '{from}' left, and the two hold different \
-         layouts: a setup can start only from what was cut out of its own layout's blocks; give \
-         them the same layout, or start '{setup}' from fresh blocks"
+        "setup '{setup}' starts from what setup '{from}' left, and the two do not hold the same \
+         layouts, each as many times: a setup can start only from what was cut out of its own \
+         layouts' blocks, each place from the place of the same layout; give them the same \
+         places, or start '{setup}' from fresh blocks"
     )]
     StartOtherLayout {
         /// The setup that starts from the other.
@@ -497,41 +471,42 @@ pub enum JobError {
         /// How many it asks for.
         copies: u32,
     },
-    /// A setup's work zero is picked on a model its sheet lays more than
-    /// once: the pick is on every copy, so it is no one place, and which copy
-    /// the packer laid first is no reason to choose it.
+    /// A setup's work zero is picked on a model it stands more than once,
+    /// laid by a sheet or at several places: the pick is on every copy, so
+    /// it is no one place, and which copy is first is no reason to choose
+    /// it.
     #[error(
-        "setup '{setup}': the work zero is picked on '{model}', which stock '{stock}' lays \
-         {copies} copies of, so it is no one place: pick it on the stock, or on a model that \
-         stands once"
+        "setup '{setup}': the work zero is picked on '{model}', which {how} it, so it is no one \
+         place: pick it on the stock, or on a model that stands once"
     )]
     ZeroOnCopies {
         /// The setup.
         setup: String,
         /// The model.
         model: String,
-        /// How many copies its sheet lays.
+        /// How many copies the setup stands.
         copies: u32,
-        /// The sheet.
-        stock: String,
+        /// How they come to stand, as a sentence says it: `stock 'sheet'
+        /// lays 6 copies of`, or `the setup's places stand 2 copies of`.
+        how: String,
     },
-    /// A Morph's curves are picked on a model its sheet lays more than once:
-    /// a Morph lays its passes between two curves, and picked on several
-    /// copies they are two on each.
+    /// A Morph's curves are picked on a model its setup stands more than
+    /// once: a Morph lays its passes between two curves, and picked on
+    /// several copies they are two on each.
     #[error(
         "operation '{op}': Morph cannot yet morph across copies, and its curves are picked on \
-         '{model}', which stock '{stock}' lays {copies} copies of: give the part one copy, or \
-         make each copy a model of its own with a Morph of its own"
+         '{model}', which {how} it: give the part one copy, or make each copy a model of its \
+         own with a Morph of its own"
     )]
     MorphOnCopies {
         /// Which operation, as `setup/operation`.
         op: String,
         /// The model.
         model: String,
-        /// How many copies its sheet lays.
+        /// How many copies the setup stands.
         copies: u32,
-        /// The sheet.
-        stock: String,
+        /// How they come to stand, as [`JobError::ZeroOnCopies`] says it.
+        how: String,
     },
     /// A part a sheet arranges has a position of its own, which would do
     /// nothing: the sheet places it. Refused rather than not read, so that

@@ -1533,11 +1533,13 @@ fn a_bad_orientation_is_refused() {
     assert!(matches!(j.validate(), Err(JobError::BadOrientation { .. })));
 }
 
-/// A setup holds exactly one layout, where the layout is, for now; one that
-/// holds none, a layout the job does not have, more than one, or one moved,
-/// is refused, saying so.
+/// A setup holds one layout or more, each at a place of its own, a layout
+/// more than once where it is wanted more than once; one that holds none, a
+/// layout the job does not have, or one at a position out of range, is
+/// refused, saying so. A model standing at two places is two copies, so a
+/// work zero picked on it is no one place.
 #[test]
-fn a_setup_holds_one_layout_where_it_is() {
+fn a_setup_holds_its_layouts_at_places() {
     let mut j = sample();
     j.setups[0].places.clear();
     assert_eq!(j.validate(), Err(JobError::NoLayout("top".into())));
@@ -1550,29 +1552,78 @@ fn a_setup_holds_one_layout_where_it_is() {
             layout: "board".into()
         })
     );
+    // Twice, the second moved along: taken.
     let mut j = sample();
-    let again = j.setups[0].places[0].clone();
+    let mut again = j.setups[0].places[0].clone();
+    again.position = [100.0, 0.0, 0.0];
     j.setups[0].places.push(again);
+    j.validate().unwrap();
+    // A position no machine has room for: refused, naming the place.
+    j.setups[0].places[1].position = [f64::NAN, 0.0, 0.0];
+    let e = j.validate().unwrap_err();
+    assert!(e.to_string().contains("place.2.position.0"), "{e}");
+    // The work zero on a model that stands at both places.
+    j.setups[0].places[1].position = [100.0, 0.0, 0.0];
+    j.setups[0].origin = Origin::Point {
+        point: PointRef {
+            model: "part".into(),
+            snap: Snap::Vertex,
+            index: 0,
+            at: [0.0; 3],
+        },
+        offset: [0.0; 3],
+    };
     let e = j.validate().unwrap_err();
     assert_eq!(
         e,
-        JobError::Places {
+        JobError::ZeroOnCopies {
             setup: "top".into(),
-            places: 2
+            model: "part".into(),
+            copies: 2,
+            how: "the setup's places stand 2 copies of".into()
         }
     );
-    assert!(e.to_string().contains("one layout"), "{e}");
+    // At one place, it is one place.
+    j.setups[0].places.pop();
+    j.validate().unwrap();
+}
+
+/// A setup that holds two layouts machines the parts of either, and its
+/// stocks, at every place, are of one material.
+#[test]
+fn a_setup_of_two_layouts_is_of_one_material() {
     let mut j = sample();
-    j.setups[0].places[0].position = [100.0, 0.0, 0.0];
+    let mut other = j.layouts[0].clone();
+    other.name = "second".into();
+    j.layouts.push(other);
+    let mut place = LayoutPlace::of("second");
+    place.position = [0.0, 80.0, 0.0];
+    j.setups[0].places.push(place);
+    j.validate().unwrap();
+    // A narrowing to a model neither holds names both.
+    j.setups[0].models = vec!["stray".into()];
+    j.models.push(ModelDef {
+        expressions: Default::default(),
+        box_size: None,
+        body: None,
+        name: "stray".into(),
+        path: "stray.step".into(),
+        units: None,
+    });
     let e = j.validate().unwrap_err();
     assert_eq!(
         e,
-        JobError::PlaceMoved {
-            setup: "top".into(),
-            layout: "block".into(),
-            position: [100.0, 0.0, 0.0]
+        JobError::NotAPart {
+            owner: "setup 'top'".into(),
+            model: "stray".into(),
+            layout: "block' or 'second".into()
         }
     );
+    j.setups[0].models.clear();
+    j.models.pop();
+    j.layouts[1].stocks[0].material = Some(Material::of(MaterialKind::Mdf));
+    let e = j.validate().unwrap_err();
+    assert!(matches!(e, JobError::MixedMaterials { .. }), "{e}");
 }
 
 /// A layout's name is its own in the job, a stock's in its layout; a setup

@@ -704,20 +704,19 @@ pub(super) fn drill_paths(
 /// something else; where it does not, the circles fitted to the edges' points
 /// ([`Edge::circle`](camcraft_geom::topology::Edge::circle)).
 pub(super) fn level_circles(prepared: &Prepared, bodies: &Bodies<'_>) -> Vec<(DVec2, f64)> {
-    let frame = &prepared.frame;
     let mut out: Vec<(DVec2, f64)> = Vec::new();
     for piece in &prepared.pieces {
-        let Some(body) = bodies.body(&piece.model) else {
+        let Some(seat) = prepared.seat_of(bodies, piece) else {
             continue;
         };
-        for edge in body.topology().edges() {
+        for edge in seat.body.topology().edges() {
             let Some(c) = edge.circle() else {
                 continue;
             };
-            if frame.direction_to_setup_as(&piece.stand, c.normal).z.abs() < 1.0 - 1e-6 {
+            if seat.direction_to_setup(c.normal).z.abs() < 1.0 - 1e-6 {
                 continue;
             }
-            let centre = frame.to_setup_as(&piece.stand, c.center).truncate();
+            let centre = seat.to_setup(c.center).truncate();
             // The top and bottom of a round wall are the same circle from above.
             let known = out
                 .iter()
@@ -742,19 +741,13 @@ pub(in crate::run) fn drill_holes(
     let name = named.name;
     let chains =
         picked_chains(named.selection, prepared, bodies, job.tolerance).map_err(in_op(name))?;
-    // The body a chain was found on, and where its copy stands.
-    let on = |c: &Chain| {
-        let copies = bodies.get(&c.model)?;
-        Some((copies.body, copies.stands.get(c.copy)?))
-    };
+    // The body a chain was found on, where its copy stands.
+    let on = |c: &Chain| prepared.seat(bodies, &c.model, c.copy);
     // A rim's circle: the exact one where the model carries its curves.
     let circle = |c: &Chain| {
-        let (body, stand) = on(c)?;
-        let circle = body.topology().edge(c.edge)?.circle()?;
-        Some((
-            prepared.frame.to_setup_as(stand, circle.center),
-            circle.radius,
-        ))
+        let seat = on(c)?;
+        let circle = seat.body.topology().edge(c.edge)?.circle()?;
+        Some((seat.to_setup(circle.center), circle.radius))
     };
     // A Bottom height set goes for every hole. Left as it starts, each hole goes
     // to its own bottom: a blind hole to its floor, not through the part to
@@ -767,12 +760,12 @@ pub(in crate::run) fn drill_holes(
             return (op_bottom, false);
         }
         on(c)
-            .and_then(|(body, stand)| {
+            .and_then(|seat| {
                 hole_bottom(
                     c.edge,
-                    body,
-                    |p| prepared.frame.to_setup_as(stand, p).z,
-                    crate::setup::features::tolerance(job.tolerance, body),
+                    seat.body,
+                    |p| seat.to_setup(p).z,
+                    crate::setup::features::tolerance(job.tolerance, seat.body),
                 )
             })
             .unwrap_or((op_bottom, false))

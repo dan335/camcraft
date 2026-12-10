@@ -15,20 +15,21 @@ pub fn hovered(scene: &PickScene, target: &Target) -> Highlight {
     let mut h = Highlight::default();
     match target {
         Target::Face { model, face, .. } => {
-            if let Some(pm) = scene.model(model) {
+            for pm in scene.named(model) {
                 for c in &pm.copies {
-                    let to_setup = |p: DVec3| scene.frame.to_setup_as(&c.stand, p);
+                    let to_setup = |p: DVec3| c.to_setup(p);
                     h.faces.extend(face_triangles(pm.body(), *face, &to_setup));
                 }
             }
         }
         Target::Edge { model, edge, .. } => {
-            if let Some(pm) = scene.model(model) {
-                h.lines = model_edge_lines(pm, *edge, OutlineKind::Hover);
+            for pm in scene.named(model) {
+                h.lines
+                    .extend(model_edge_lines(pm, *edge, OutlineKind::Hover));
             }
         }
         Target::Loop { model, edges } => {
-            if let Some(pm) = scene.model(model) {
+            for pm in scene.named(model) {
                 for &(e, _) in edges {
                     h.lines.extend(model_edge_lines(pm, e, OutlineKind::Hover));
                 }
@@ -37,10 +38,8 @@ pub fn hovered(scene: &PickScene, target: &Target) -> Highlight {
         Target::Point { setup, point } => {
             h.markers.push(*setup);
             // A circle's centre is shown with its circle, so it is clear which.
-            if point.snap == Snap::CircleCenter
-                && let Some(pm) = scene.model(&point.model)
-            {
-                for c in &pm.copies {
+            if point.snap == Snap::CircleCenter {
+                for c in scene.named(&point.model).flat_map(|pm| &pm.copies) {
                     h.lines.extend(edge_lines(
                         c.edges.get(point.index as usize),
                         true,
@@ -62,8 +61,8 @@ pub fn hovered(scene: &PickScene, target: &Target) -> Highlight {
                 .collect();
         }
         Target::Model { model } => {
-            if let Some(pm) = scene.model(model) {
-                h.faces = every_copy(scene, pm).collect();
+            for pm in scene.named(model) {
+                h.faces.extend(every_copy(pm));
             }
         }
     }
@@ -78,7 +77,7 @@ pub fn ghosts(scene: &PickScene, slot: &Slot) -> Highlight {
     match slot {
         Slot::Models { .. } => {
             for m in scene.models.iter().filter(|m| !m.in_setup) {
-                h.faces.extend(every_copy(scene, m));
+                h.faces.extend(every_copy(m));
             }
         }
 
@@ -95,12 +94,12 @@ pub fn ghosts(scene: &PickScene, slot: &Slot) -> Highlight {
 }
 
 /// Every triangle of every copy of `pm`, in the setup's frame.
-fn every_copy<'a>(scene: &'a PickScene, pm: &'a PickModel) -> impl Iterator<Item = [Vec3; 3]> + 'a {
+fn every_copy(pm: &PickModel) -> impl Iterator<Item = [Vec3; 3]> + '_ {
     let mesh = pm.body().mesh();
     pm.copies.iter().flat_map(move |c| {
         (0..mesh.len())
             .filter_map(|t| mesh.triangle(t))
-            .map(move |t| t.map(|p| scene.frame.to_setup_as(&c.stand, p).as_vec3()))
+            .map(move |t| t.map(|p| c.to_setup(p).as_vec3()))
     })
 }
 

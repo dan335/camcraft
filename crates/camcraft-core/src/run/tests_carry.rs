@@ -230,7 +230,7 @@ fn the_bottom_starts_from_what_the_top_cut() {
     assert!(start.under().is_some(), "nothing carried");
     let checked = start.verify(&bottom.part, bottom.verify_budget, LEFTOVER_LIMIT);
     assert_eq!(checked.gouged, 0, "{checked:?}");
-    let frame = &bottom.frame;
+    let frame = &bottom.places[0].frame;
     // Under the plate: the block from its bottom (-1) to the plate's top.
     pieces_are(
         &model_pieces(&start, frame, 10.0, 10.0),
@@ -249,12 +249,12 @@ fn the_bottom_starts_from_what_the_top_cut() {
     // millimetre under the block, as every stock not carried.
     let left = top.keyframes.last().unwrap().unpack().unwrap();
     pieces_are(
-        &model_pieces(&left, &top.frame, 0.0, 0.0),
+        &model_pieces(&left, &top.places[0].frame, 0.0, 0.0),
         &[(-2.0, -1.5)],
         1e-4,
     );
     pieces_are(
-        &model_pieces(&left, &top.frame, -19.0, 0.0),
+        &model_pieces(&left, &top.places[0].frame, -19.0, 0.0),
         &[(-2.0, 4.0)],
         1e-4,
     );
@@ -304,7 +304,7 @@ fn a_rapid_through_what_the_top_cut_is_no_contact() {
     let (_, bottom) = ran();
     let fresh = fresh_bottom();
     let at = |z: f64| SimMove {
-        to: bottom.frame.to_setup(dvec3(0.0, 0.0, z)),
+        to: bottom.places[0].frame.to_setup(dvec3(0.0, 0.0, z)),
         class: MoveClass::Rapid,
         arc: None,
     };
@@ -334,7 +334,9 @@ fn the_grid_lies_on_the_top_grid_or_its_own() {
     for (ix, iy) in [(0, 0), (l.nx() - 1, l.ny() - 1), (l.nx() / 2, l.ny() / 3)] {
         let p = l.position(ix, iy).unwrap().extend(0.0);
         // In the top's frame: on a node of its grid.
-        let q = top.frame.to_setup(bottom.frame.to_model(p));
+        let q = top.places[0]
+            .frame
+            .to_setup(bottom.places[0].frame.to_model(p));
         for (v, o) in [(q.x, e.origin().x), (q.y, e.origin().y)] {
             let k = (v - o) / e.pitch();
             assert!((k - k.round()).abs() < 1e-9, "{k}");
@@ -342,16 +344,22 @@ fn the_grid_lies_on_the_top_grid_or_its_own() {
     }
     // Exact in height: under the plate the bottom of the material over the
     // void is the top's height there, turned over, to the f32 it is kept in.
-    let (bx, by) = column(&after, bottom.frame.to_setup(dvec3(10.0, 10.0, 0.0)));
-    let (tx, ty) = column(&before, top.frame.to_setup(dvec3(10.0, 10.0, 0.0)));
+    let (bx, by) = column(
+        &after,
+        bottom.places[0].frame.to_setup(dvec3(10.0, 10.0, 0.0)),
+    );
+    let (tx, ty) = column(
+        &before,
+        top.places[0].frame.to_setup(dvec3(10.0, 10.0, 0.0)),
+    );
     let h = before.top().get(tx, ty).unwrap();
     let raised = after
         .intervals(bx, by)
         .map(|(a, _)| a)
         .fold(f64::NEG_INFINITY, f64::max);
-    let turned = bottom
+    let turned = bottom.places[0]
         .frame
-        .to_setup(top.frame.to_model(dvec3(0.0, 0.0, h)))
+        .to_setup(top.places[0].frame.to_model(dvec3(0.0, 0.0, h)))
         .z;
     let ulp = f64::from((turned as f32).next_up() - turned as f32);
     assert!((raised - turned).abs() <= ulp, "{raised} against {turned}");
@@ -375,7 +383,11 @@ fn the_grid_lies_on_the_top_grid_or_its_own() {
     assert!((e.pitch() / FINEST_PITCH).fract() > 1e-6);
     assert_eq!(start.top().origin(), own.stock_min);
     assert!(start.under().is_some(), "carried all the same");
-    pieces_are(&model_pieces(&start, &own.frame, 0.0, 0.0), &[], 1e-4);
+    pieces_are(
+        &model_pieces(&start, &own.places[0].frame, 0.0, 0.0),
+        &[],
+        1e-4,
+    );
 }
 
 /// A block is its layout's, around every part of it where it names none, so
@@ -516,7 +528,7 @@ fn a_chain_of_three_starts_from_both() {
             .gouged
             == 0
     );
-    let at = |x: f64, y: f64, z: f64| solid(&start, &side.frame, dvec3(x, y, z));
+    let at = |x: f64, y: f64, z: f64| solid(&start, &side.places[0].frame, dvec3(x, y, z));
     assert!(at(0.0, -10.0, 2.0), "the plate");
     assert!(at(0.0, -10.0, 8.0), "the plate");
     assert!(!at(0.0, 0.0, 2.0), "the hole, from the top");
@@ -534,6 +546,107 @@ fn a_chain_of_three_starts_from_both() {
     );
     assert!((b.top().pitch() / s.top().pitch()).fract() > 1e-6);
     assert_eq!(s.top().origin(), side.stock_min);
+}
+
+/// Two places of the block, the top's and then the bottom's, turned over:
+/// each place of the bottom starts from what the top cut at its own place,
+/// as the one place of the one-place job does. The grid lies on the top's
+/// as the first place is turned; the second place is read between the
+/// top's columns. How far each is off the one-place start, column by column
+/// in model heights, is measured and printed (decision 0091, stage 3). The
+/// hole is left out: its boundary is
+/// the box round every model the setup machines, which two places make
+/// another box.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn each_place_starts_from_what_was_cut_at_it() {
+    let mut job = two_sides();
+    job.setups[0].operations.truncate(2);
+    let threads = Threads::all().unwrap();
+    let top_alone = run_from(&job, 0, &[], &threads).unwrap();
+    let one = run_from(&job, 1, &[top_alone.left().unwrap()], &threads).unwrap();
+    for s in &mut job.setups {
+        let mut second = s.places[0].clone();
+        second.position = [60.0, 0.0, 0.0];
+        s.places.push(second);
+    }
+    job.validate().unwrap();
+    let top = run_from(&job, 0, &[], &threads).unwrap();
+    let bottom = run_from(&job, 1, &[top.left().unwrap()], &threads).unwrap();
+    assert_eq!(bottom.places.len(), 2);
+    let start = bottom.keyframes[0].unpack().unwrap();
+    let alone = one.keyframes[0].unpack().unwrap();
+    assert_eq!(
+        start
+            .verify(&bottom.part, bottom.verify_budget, LEFTOVER_LIMIT)
+            .gouged,
+        0
+    );
+    // What was read by hand of the one place, at each.
+    for place in &bottom.places {
+        let frame = &place.frame;
+        pieces_are(
+            &model_pieces(&start, frame, 10.0, 10.0),
+            &[(-1.0, 10.0)],
+            1e-4,
+        );
+        pieces_are(
+            &model_pieces(&start, frame, -19.0, 0.0),
+            &[(-1.0, 4.0)],
+            1e-4,
+        );
+    }
+    // Column by column over the block, each place against the one place.
+    let mut worst = [0.0_f64; 2];
+    let mut differ = [0_usize; 2];
+    let mut off = [0_usize; 2];
+    let mut read = 0;
+    for i in -44..=44 {
+        for j in -44..=44 {
+            let (x, y) = (f64::from(i) * 0.5, f64::from(j) * 0.5);
+            let want = model_pieces(&alone, &one.places[0].frame, x, y);
+            read += 1;
+            for (k, place) in bottom.places.iter().enumerate() {
+                let got = model_pieces(&start, &place.frame, x, y);
+                if got.len() != want.len() {
+                    differ[k] += 1;
+                    continue;
+                }
+                let by = got
+                    .iter()
+                    .zip(&want)
+                    .map(|(g, w)| (g.0 - w.0).abs().max((g.1 - w.1).abs()))
+                    .fold(0.0, f64::max);
+                worst[k] = worst[k].max(by);
+                if by > 0.01 {
+                    off[k] += 1;
+                }
+            }
+        }
+    }
+    eprintln!(
+        "carried by place, of {read} columns 0.5 mm apart, against the one place's start at a \
+         {:.4} mm grid, the two places' at a {:.4} mm grid: place 1 (lined up) off by at most \
+         {:.6} mm, {} columns more than 0.01 mm off, {} of another count of pieces; place 2 \
+         (read between columns) off by at most {:.6} mm, {} columns more than 0.01 mm off, {} \
+         of another count",
+        alone.top().pitch(),
+        start.top().pitch(),
+        worst[0],
+        off[0],
+        differ[0],
+        worst[1],
+        off[1],
+        differ[1]
+    );
+    // The two grids differ, so a column at a wall the cuts left may read
+    // either side of it, as much as the wall is high (the band's floor at 4
+    // under the plate's top at 10): at the walls only, a few in a hundred.
+    for k in 0..2 {
+        assert_eq!(differ[k], 0, "place {}", k + 1);
+        assert!(off[k] * 20 < read, "place {}: {off:?} of {read}", k + 1);
+        assert!(worst[k] <= 6.0 + 1e-6, "place {}: {worst:?}", k + 1);
+    }
 }
 
 /// The carried start, and the run from it, are the same on one thread as
@@ -595,7 +708,7 @@ fn band_cuts(result: &SetupResult) -> Vec<DVec3> {
         .moves()
         .iter()
         .filter(|m| m.role == crate::path::toolpath::MoveRole::Cut)
-        .map(|m| result.frame.to_model(m.to))
+        .map(|m| result.places[0].frame.to_model(m.to))
         .collect()
 }
 
@@ -634,14 +747,14 @@ fn a_carried_band_cuts_only_what_stands(strategy: &str) {
         stray.first(),
         stray
             .first()
-            .map(|p| model_pieces(&start, &carried.frame, p.x, p.y))
+            .map(|p| model_pieces(&start, &carried.places[0].frame, p.x, p.y))
     );
     assert!(carried.operations[1].sim.removed_mm3 > 0.0, "{strategy}");
     // In the band, 4 and 6 mm out from the plate's side, nothing is left
     // under 8.
     let left = carried.keyframes.last().unwrap().unpack().unwrap();
     for x in [-19.0, -21.0] {
-        let pieces = model_pieces(&left, &carried.frame, x, 0.0);
+        let pieces = model_pieces(&left, &carried.places[0].frame, x, 0.0);
         assert!(
             pieces.iter().all(|&(a, _)| a >= 8.0 - 0.05),
             "{strategy} at {x}: {pieces:?}"
@@ -682,7 +795,10 @@ fn carried_band_drawn() {
                 let Some(from) = from else {
                     continue;
                 };
-                let (a, b) = (ran.frame.to_model(from), ran.frame.to_model(m.to));
+                let (a, b) = (
+                    ran.places[0].frame.to_model(from),
+                    ran.places[0].frame.to_model(m.to),
+                );
                 let _ = writeln!(
                     rows,
                     "{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:?}",

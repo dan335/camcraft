@@ -338,7 +338,7 @@ mod tests {
     /// What `job`'s first operation, `op`, is noted for of CC251 to CC253,
     /// on spindle `def` where given.
     fn noted(job: &Job, op: &OperationResult, def: Option<&Machine>) -> Vec<Finding> {
-        let stock = Stock::of(job, &job.setups[0], &Default::default());
+        let stock = Stock::of(job, &job.setups[0], &[], &[]);
         let worked = Worked::of(op, 0, None, &stock);
         let spec = job.setups[0].operations.first();
         findings(job, spec, op, &worked, None, def.map(|d| ("mill", d)))
@@ -445,7 +445,7 @@ mod tests {
             "{}",
             f.detail
         );
-        let stock = Stock::of(&long, &long.setups[0], &Default::default());
+        let stock = Stock::of(&long, &long.setups[0], &[], &[]);
         let worked = Worked::of(&op, 0, None, &stock);
         let p = worked.power.unwrap().unwrap();
         assert!(p.most_bend.unwrap().value > long.tolerance);
@@ -618,7 +618,7 @@ mod tests {
     fn the_report_says_the_power() {
         let job = job_of(MaterialKind::Steel, None);
         let op = small_op(Some(2), 5000);
-        let stock = Stock::of(&job, &job.setups[0], &Default::default());
+        let stock = Stock::of(&job, &job.setups[0], &[], &[]);
         let worked = Worked::of(&op, 0, None, &stock);
         let said = line(&op, &worked, (None, Some(&mill()))).unwrap();
         assert!(
@@ -645,7 +645,7 @@ mod tests {
             "{said}"
         );
         let wood = job_of(MaterialKind::Hardwood, None);
-        let stock = Stock::of(&wood, &wood.setups[0], &Default::default());
+        let stock = Stock::of(&wood, &wood.setups[0], &[], &[]);
         assert_eq!(
             line(&op, &Worked::of(&op, 0, None, &stock), (None, None)),
             None

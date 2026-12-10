@@ -218,14 +218,23 @@ impl Document {
     }
 }
 
-/// What a setup's part's shadow in its turned frame is cast from: how the part
-/// sits, and each part it machines in its order, as loaded and placed (its
-/// file, units, tolerance and placement, [`ModelKey`]), or `None` for one not
-/// loaded, and where its copies stand. Two setups made ready with the same cast the same
-/// shadow there, whatever their stock or work zero, which only moves it.
+/// What a setup's part's shadow on the bed is cast from: at each of its
+/// places, how its layout sits there and where (the position's bits), and
+/// each part it machines in its order, as loaded and placed (its file,
+/// units, tolerance and placement, [`ModelKey`]), or `None` for one not
+/// loaded, and where its copies stand. Two setups made ready with the same
+/// cast the same shadow there, whatever their stock or work zero, which only
+/// moves it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShadowKey {
+    places: Vec<PlaceShadow>,
+}
+
+/// What one place of a setup casts its shadow from ([`ShadowKey`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PlaceShadow {
     orientation: Orientation,
+    position: [u64; 3],
     models: Vec<(Option<ModelKey>, Option<Vec<Stand>>)>,
 }
 
@@ -1301,8 +1310,7 @@ impl Document {
             self.ready_key(index)?,
             self.ready_models().map(|(n, k)| (n, k.clone())).collect(),
         );
-        let layout = self.job.setups.get(index)?.layout().unwrap_or_default();
-        let meshes = self.bodies_of(layout);
+        let meshes = self.bodies_of_setup(index);
         let prepared = match prepare(&self.job, index, &meshes) {
             // A work zero picked on something no longer there: draw the part from
             // the model's own zero instead, without the axes, which would be a lie,
@@ -1336,12 +1344,21 @@ impl Document {
             p.adopt_shadow(&kept);
         }
         let state = self.setups.entry(name.to_string()).or_default();
+        // Its places' ways up and positions, and its work zero on the bed.
+        let laid = |p: &Prepared| {
+            let places: Vec<_> = p
+                .places
+                .iter()
+                .map(|q| (q.frame.orientation, q.position))
+                .collect();
+            (places, p.origin)
+        };
         let before = state
             .ready
             .as_ref()
             .and_then(|l| l.prepared.as_ref().ok())
-            .map(|p| p.frame);
-        let after = prepared.as_ref().ok().map(|p| p.frame);
+            .map(|p| laid(p));
+        let after = prepared.as_ref().ok().map(|p| laid(p));
         state.ready = Some(Ready {
             laid_from,
             exact,
@@ -1354,9 +1371,7 @@ impl Document {
             key: next_key(),
         });
         match (before, after) {
-            (Some(b), Some(a)) if b.orientation == a.orientation && b.origin != a.origin => {
-                Some(b.origin - a.origin)
-            }
+            (Some(b), Some(a)) if b.0 == a.0 && b.1 != a.1 => Some(b.1 - a.1),
             _ => None,
         }
     }
@@ -1436,26 +1451,30 @@ impl Document {
     /// What setup `index`'s part's shadow would be cast from now.
     fn shadow_key(&self, index: usize) -> Option<ShadowKey> {
         let setup = self.job.setups.get(index)?;
-        let place = setup.places.first()?;
-        let layout = self.job.layout(&place.layout)?;
-        // The parts the part is merged from, and only those: a part it
-        // stands as material but does not machine casts nothing, so one it
-        // takes to machining changes the key.
-        Some(ShadowKey {
-            orientation: place.orientation,
-            models: setup
-                .machined(layout)
-                .into_iter()
-                .filter_map(|name| layout.part(name))
-                .map(|part| {
-                    let stands = self
-                        .stands_now(&layout.name, &part.model)
-                        .map(<[Stand]>::to_vec);
-                    let key = self.part_slot(&layout.name, part).map(ModelSlot::key);
-                    (key.cloned(), stands)
-                })
-                .collect(),
-        })
+        let mut places = Vec::with_capacity(setup.places.len());
+        for place in &setup.places {
+            let layout = self.job.layout(&place.layout)?;
+            // The parts the part is merged from, and only those: a part it
+            // stands as material but does not machine casts nothing, so one
+            // it takes to machining changes the key.
+            places.push(PlaceShadow {
+                orientation: place.orientation,
+                position: place.position.map(f64::to_bits),
+                models: setup
+                    .machined(layout)
+                    .into_iter()
+                    .filter_map(|name| layout.part(name))
+                    .map(|part| {
+                        let stands = self
+                            .stands_now(&layout.name, &part.model)
+                            .map(<[Stand]>::to_vec);
+                        let key = self.part_slot(&layout.name, part).map(ModelSlot::key);
+                        (key.cloned(), stands)
+                    })
+                    .collect(),
+            });
+        }
+        (!places.is_empty()).then_some(ShadowKey { places })
     }
 
     /// The shadow kept for `key`, if one is.
@@ -1484,14 +1503,24 @@ impl Document {
     }
 
     /// Which way setup `index`'s stock's grain runs in its level, where the
-    /// stock says and the setup looks down on it, as a run reads it.
+    /// stock says and the setup looks down on it, as a run reads it: one way
+    /// where every place lays it alike, else none, as no one way is drawn.
     fn grain_of(&self, index: usize) -> Option<DVec2> {
         let setup = self.job.setups.get(index)?;
-        let frame = Frame {
-            orientation: setup.places.first()?.orientation,
-            origin: DVec3::ZERO,
-        };
-        frame.level(self.job.grain_of(setup)?.direction())
+        let along = self.job.grain_of(setup)?.direction();
+        let mut each = setup.places.iter().map(|p| {
+            Frame {
+                orientation: p.orientation,
+                origin: DVec3::ZERO,
+            }
+            .level(along)
+        });
+        let first = each.next()?;
+        if each.all(|g| g == first) {
+            first
+        } else {
+            None
+        }
     }
 
     /// Setup `name` as made ready, drawn again with its grain along `grain`, all

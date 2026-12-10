@@ -107,7 +107,7 @@ fn nothing_is_generated_while_a_sheet_is_arranged() {
     assert_eq!(stands.len(), 1);
     let b = doc
         .bodies_of("Layout 1")
-        .get("p")
+        .get("Layout 1", "p")
         .unwrap()
         .bounds()
         .unwrap();
@@ -131,7 +131,7 @@ fn nothing_is_generated_while_a_sheet_is_arranged() {
     assert_eq!(doc.setups[&setup].ready.as_ref().unwrap().key, laid);
     assert!(!doc.read_stands(0, &kept));
     assert!(
-        doc.bodies_of("Layout 1").get("p").is_some(),
+        doc.bodies_of("Layout 1").get("Layout 1", "p").is_some(),
         "shown where it was"
     );
 
@@ -271,10 +271,11 @@ fn a_pick_on_any_real_copy_is_one_pick_drawn_on_every_copy() {
     let scene = PickScene::new(
         &prepared,
         [(
+            "Layout 1".to_string(),
             "p".to_string(),
             model.clone(),
             bvh.clone(),
-            bodies.get("p").unwrap().stands.to_vec(),
+            bodies.get("Layout 1", "p").unwrap().stands.to_vec(),
         )],
         Vec::new(),
     );
@@ -284,7 +285,7 @@ fn a_pick_on_any_real_copy_is_one_pick_drawn_on_every_copy() {
     // the body's top face, whichever copy.
     let mut faces = Vec::new();
     for (k, stand) in stands.iter().enumerate() {
-        let on_top = prepared
+        let on_top = prepared.places[0]
             .frame
             .to_setup_as(stand, glam::dvec3(12.0, 12.0, 5.0));
         let hit = scene

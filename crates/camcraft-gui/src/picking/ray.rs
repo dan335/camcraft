@@ -30,9 +30,9 @@ use std::sync::Arc;
 
 use camcraft_core::arrange::Stand;
 use camcraft_core::job::{Along, PointRef, Snap};
-use camcraft_core::setup::Prepared;
 use camcraft_core::setup::features::{snap_point, unplaced};
 use camcraft_core::setup::frame::Frame;
+use camcraft_core::setup::{Placed, Prepared};
 use camcraft_geom::bvh::MeshBvh;
 use camcraft_geom::mesh::Aabb;
 use camcraft_geom::topology::Body;
@@ -82,8 +82,9 @@ pub enum Target {
         model: String,
         /// The face's number.
         face: u32,
-        /// Where on it, in the job's coordinates, on the model's body where it is
-        /// placed: where no copy need stand.
+        /// Where on it, where the model's file has it: where a pick is
+        /// saved, so it moves with its part, whichever layout's copy of it
+        /// was clicked.
         at: DVec3,
     },
     /// An edge of a model.
@@ -92,8 +93,7 @@ pub enum Target {
         model: String,
         /// The edge's number.
         edge: u32,
-        /// Where on it, in the job's coordinates, on the model's body where it is
-        /// placed: where no copy need stand.
+        /// Where on it, where the model's file has it, as a face's.
         at: DVec3,
     },
     /// A loop of a model's edges, end to end, as picking edges takes them: the
@@ -101,8 +101,9 @@ pub enum Target {
     Loop {
         /// The model.
         model: String,
-        /// Each edge's number, and where on it, in the job's coordinates: where the
-        /// pointer is on the one under it, the middle of the others.
+        /// Each edge's number, and where on it, where the model's file has
+        /// it: where the pointer is on the one under it, the middle of the
+        /// others.
         edges: Vec<(u32, DVec3)>,
     },
     /// A point on a model.
@@ -147,6 +148,8 @@ pub enum Target {
 /// setup made ready.
 pub struct PickModel {
     name: String,
+    /// The layout it is a part of: a model two layouts hold is two.
+    layout: String,
     /// Whether the setup machines it. One that does not is picked only whole, so
     /// its edges and points are not worked out.
     pub in_setup: bool,
@@ -156,18 +159,21 @@ pub struct PickModel {
     bvh: Arc<MeshBvh>,
     /// Which of its edges close on themselves.
     closed: Vec<bool>,
-    /// Where each copy stands, in order.
+    /// Where each copy stands in its layout, in order.
     stands: Vec<Stand>,
-    /// Each copy, in the order its model has them.
+    /// Each copy, place by place, at each in the order its model has them.
     pub copies: Vec<PickCopy>,
 }
 
 /// One copy of a model, as picking needs it: where it stands, and where its
 /// edges and points sit in the setup's frame. A copy of a model the setup does
-/// not machine has only its stand.
+/// not machine has only its stand and its place's frame.
 pub struct PickCopy {
-    /// Where it stands.
+    /// Where it stands in its layout.
     pub stand: Stand,
+    /// How the place it stands at takes its layout's coordinates into the
+    /// setup's.
+    pub frame: Frame,
     /// Each edge's points, in the setup's frame.
     pub edges: Vec<Vec<DVec3>>,
     /// Each vertex, in the setup's frame.
@@ -184,14 +190,32 @@ impl PickModel {
         &self.name
     }
 
+    /// The layout it is a part of.
+    pub fn layout(&self) -> &str {
+        &self.layout
+    }
+
     /// The model's triangles and topology: the one body its copies are of.
     pub fn body(&self) -> &Body {
         &self.model.body
     }
 
-    /// Where each copy of it stands.
+    /// Where each copy of it stands in its layout.
     pub fn stands(&self) -> &[Stand] {
         &self.stands
+    }
+}
+
+impl PickCopy {
+    /// A point of its model's body in the setup's frame, where this copy
+    /// has it.
+    pub fn to_setup(&self, p: DVec3) -> DVec3 {
+        self.frame.to_setup_as(&self.stand, p)
+    }
+
+    /// The point of its model's body this copy has at setup point `q`.
+    pub fn to_model(&self, q: DVec3) -> DVec3 {
+        self.frame.to_model_as(&self.stand, q)
     }
 }
 
@@ -210,9 +234,14 @@ pub struct Hit {
 
 /// A laid-out setup, ready to pick from.
 pub struct PickScene {
-    /// The setup's models, in its order, then the job's others.
+    /// The setup's models, in its order, then the job's others: each part
+    /// of each layout it holds.
     pub models: Vec<PickModel>,
-    /// How model coordinates became the setup's.
+    /// Its places, as it was laid out.
+    pub places: Vec<Placed>,
+    /// How its first place takes its layout's coordinates into the setup's:
+    /// where an edge is worked out where no copy need stand
+    /// ([`PickScene::body_edge`]).
     pub frame: Frame,
     /// The box around the setup's stock, in the setup's frame.
     pub stock: Option<Aabb>,
@@ -225,41 +254,49 @@ pub struct PickScene {
 }
 
 impl PickScene {
-    /// Ready `prepared` for picking, with its layout's parts as loaded and
-    /// placed, their indexes and where their copies stand. Parts it does not
-    /// machine come after its own. A part it machines stands where
-    /// `prepared` was laid out with it. Its box and cylinder fixtures'
-    /// outlines, `fixtures`, are shown where a click would stand one.
+    /// Ready `prepared` for picking, with the parts of each layout it holds
+    /// as loaded and placed, by layout and model, their indexes and where
+    /// their copies stand in their layouts. Parts it does not machine come
+    /// after its own, a copy of one at every place that holds its layout. A
+    /// part it machines stands where `prepared` was laid out with it. Its
+    /// box and cylinder fixtures' outlines, `fixtures`, are shown where a
+    /// click would stand one.
     pub fn new(
         prepared: &Prepared,
-        loaded: impl IntoIterator<Item = (String, Arc<Model>, Arc<MeshBvh>, Vec<Stand>)>,
+        loaded: impl IntoIterator<Item = (String, String, Arc<Model>, Arc<MeshBvh>, Vec<Stand>)>,
         fixtures: Vec<(String, Vec<glam::DVec2>)>,
     ) -> Self {
-        let frame = prepared.frame;
+        let places = prepared.places.clone();
+        let frame = places.first().map(|p| p.frame).unwrap_or_default();
         let mut loaded: Vec<_> = loaded.into_iter().collect();
-        loaded.sort_by_key(|(n, ..)| {
+        loaded.sort_by_key(|(l, n, ..)| {
             prepared
                 .pieces
                 .iter()
-                .position(|p| &p.model == n)
+                .position(|p| &p.model == n && places.get(p.place).is_some_and(|q| &q.layout == l))
                 .unwrap_or(usize::MAX)
         });
         let models = loaded
             .into_iter()
-            .map(|(name, model, bvh, stands)| {
+            .map(|(layout, name, model, bvh, stands)| {
                 if !prepared.machines(&name) {
-                    let copies = stands
+                    let copies = places
                         .iter()
-                        .map(|&stand| PickCopy {
-                            stand,
-                            edges: Vec::new(),
-                            vertices: Vec::new(),
-                            centres: Vec::new(),
-                            middles: Vec::new(),
+                        .filter(|q| q.layout == layout)
+                        .flat_map(|q| {
+                            stands.iter().map(|&stand| PickCopy {
+                                stand,
+                                frame: q.frame,
+                                edges: Vec::new(),
+                                vertices: Vec::new(),
+                                centres: Vec::new(),
+                                middles: Vec::new(),
+                            })
                         })
                         .collect();
                     return PickModel {
                         name,
+                        layout,
                         in_setup: false,
                         model,
                         bvh,
@@ -268,22 +305,27 @@ impl PickScene {
                         copies,
                     };
                 }
-                // Where the part was laid out with it.
-                let stands: Vec<Stand> = prepared
+                // Where the part was laid out with it, at each place that
+                // holds its layout.
+                let seats: Vec<(Stand, Frame)> = prepared
                     .pieces
                     .iter()
                     .filter(|p| p.model == name)
-                    .map(|p| p.stand)
+                    .filter_map(|p| {
+                        let q = places.get(p.place).filter(|q| q.layout == layout)?;
+                        Some((p.stand, q.frame))
+                    })
                     .collect();
                 let body = &model.body;
                 let (mesh, t) = (body.mesh(), body.topology());
                 let ids = 0..u32::try_from(t.edges().len()).unwrap_or(u32::MAX);
-                let copies = stands
+                let copies = seats
                     .iter()
-                    .map(|&stand| {
+                    .map(|&(stand, frame)| {
                         let to = |p: DVec3| frame.to_setup_as(&stand, p);
                         PickCopy {
                             stand,
+                            frame,
                             edges: ids
                                 .clone()
                                 .map(|e| t.edge_points(mesh, e).map(to).collect())
@@ -302,6 +344,7 @@ impl PickScene {
                     .collect();
                 PickModel {
                     name,
+                    layout,
                     in_setup: true,
                     closed: t.edges().iter().map(|e| e.closed).collect(),
                     model,
@@ -314,6 +357,7 @@ impl PickScene {
         let size = prepared.model_bounds.extent().length();
         Self {
             models,
+            places,
             frame,
             stock: Some(prepared.stock_bounds()),
             fixtures,
@@ -321,9 +365,16 @@ impl PickScene {
         }
     }
 
-    /// The model called `name`.
+    /// The model called `name`: the first layout's part of it, whose body
+    /// has the faces and edges every part of it has, by number.
     pub fn model(&self, name: &str) -> Option<&PickModel> {
         self.models.iter().find(|m| m.name == name)
+    }
+
+    /// Every part of model `name`, one for each layout that has it: a pick
+    /// of it means it on every copy of each.
+    pub fn named<'s>(&'s self, name: &'s str) -> impl Iterator<Item = &'s PickModel> + 's {
+        self.models.iter().filter(move |m| m.name == name)
     }
 
     /// Edge `edge` of `pm`'s body in the setup's frame, as its own transform
@@ -355,8 +406,8 @@ impl PickScene {
             .filter(|(_, m)| all || m.in_setup)
             .flat_map(|(model, m)| {
                 m.copies.iter().enumerate().filter_map(move |(copy, c)| {
-                    let om = self.frame.to_model_as(&c.stand, o);
-                    let dm = self.frame.to_model_as(&c.stand, o + d) - om;
+                    let om = c.to_model(o);
+                    let dm = c.to_model(o + d) - om;
                     let hit = m.bvh.cast_ray(m.body().mesh(), om, dm, max)?;
                     Some(Hit {
                         model,
@@ -539,17 +590,18 @@ impl PickScene {
                 index,
                 // Saved where the model's file puts it, so it moves with the model,
                 // and wherever its copies stand.
-                at: unplaced(m.body(), self.frame.to_model_as(&c.stand, setup)),
+                at: unplaced(m.body(), c.to_model(setup)),
             },
             setup,
         }
     }
 
-    /// Setup point `p`, on copy `copy` of `m`, on the model's body where it is
-    /// placed: where the copy has it, taken back to where no copy need stand.
+    /// Setup point `p`, on copy `copy` of `m`, where the model's file has
+    /// it: taken back to where no copy need stand, and from where its layout
+    /// places it.
     fn on_body(&self, m: &PickModel, copy: usize, p: DVec3) -> Option<DVec3> {
         let c = m.copies.get(copy)?;
-        Some(self.frame.to_model_as(&c.stand, p))
+        Some(DVec3::from_array(unplaced(m.body(), c.to_model(p))))
     }
 
     /// The nearest edge on the screen within reach of `cursor` that is not hidden:

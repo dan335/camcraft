@@ -282,7 +282,7 @@ fn what_means_one_place_is_refused_on_a_part_of_several_copies() {
             setup: "top".into(),
             model: "bracket".into(),
             copies: 3,
-            stock: "sheet".into()
+            how: "stock 'sheet' lays 3 copies of".into()
         }
     );
     assert!(e.to_string().contains("pick it on the stock"), "{e}");
@@ -308,7 +308,7 @@ fn what_means_one_place_is_refused_on_a_part_of_several_copies() {
             op: "top/morph".into(),
             model: "side".into(),
             copies: 2,
-            stock: "sheet".into()
+            how: "stock 'sheet' lays 2 copies of".into()
         }
     );
     assert!(

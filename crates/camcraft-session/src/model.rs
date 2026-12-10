@@ -422,23 +422,29 @@ impl<'a> Models<'a> {
         self.arrangement
     }
 
-    /// Setup `index` of `job` as the engine takes it: each part of its
-    /// layout its body and where its copies stand, and each model as its
-    /// file has it, for its fixtures.
+    /// Setup `index` of `job` as the engine takes it: each part of each
+    /// layout it holds its body, as that layout places it, and where its
+    /// copies stand, and each model as its file has it, for its fixtures.
     pub(crate) fn bodies(&self, job: &Job, index: usize) -> Bodies<'a> {
-        let layout = job.setups.get(index).and_then(|s| job.layout_of(s));
-        let parts = layout.into_iter().flat_map(|l| {
-            l.parts
+        let mut bodies = Bodies::default();
+        for l in job
+            .setups
+            .get(index)
+            .map(|s| job.layouts_of(s))
+            .unwrap_or_default()
+        {
+            // Named by the files' own names, which live as long as the bodies.
+            let parts: Vec<(&'a str, &'a Body)> = l
+                .parts
                 .iter()
-                .filter_map(move |p| Some((p.model.as_str(), &self.part(&l.name, p)?.body)))
-        });
-        // Named by the files' own names, which live as long as the bodies.
-        let parts: Vec<(&'a str, &'a Body)> = parts
-            .filter_map(|(name, body)| Some((*self.files.get_key_value(name)?.0, body)))
-            .collect();
-        let name = layout.map_or("", |l| l.name.as_str());
-        Bodies::arranged(parts, self.arrangement, name)
-            .with_files(self.files.iter().map(|(&n, &m)| (n, &m.body)))
+                .filter_map(|p| {
+                    let body = &self.part(&l.name, p)?.body;
+                    Some((*self.files.get_key_value(p.model.as_str())?.0, body))
+                })
+                .collect();
+            bodies = bodies.and_arranged(parts, self.arrangement, &l.name);
+        }
+        bodies.with_files(self.files.iter().map(|(&n, &m)| (n, &m.body)))
     }
 }
 

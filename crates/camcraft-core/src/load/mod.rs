@@ -45,7 +45,7 @@ pub use chips::{
     ByState, Chips, MoveChip, Place, STATES, Slots, THICKNESS_STEP, Unknown, side_lead, slots,
 };
 pub use engagement::{Engagement, Met, Reading, Recorder, Walls, chip_known, deeper_than};
-pub use grain::{AGAINST, Stretch, TearOut, against, noted};
+pub use grain::{AGAINST, Grains, Stretch, TearOut, against, noted};
 pub use window::{SLOT_DEPTH, State, Window, slot_depth, taken};
 
 #[cfg(test)]

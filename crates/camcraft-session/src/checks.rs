@@ -1688,7 +1688,7 @@ fn spiral_3d(
 fn grain_finish(op: &OperationResult, r: &GrainFinishReport, out: &mut Vec<Finding>) {
     if let Some(refused) = &r.refused {
         let code = match refused {
-            Refused::NoGrain => "CC113",
+            Refused::NoGrain | Refused::GrainDiffers => "CC113",
             Refused::NotRing { .. } => "CC114",
         };
         out.push(finding(

@@ -458,6 +458,28 @@ impl App {
             .is_some_and(crate::stock::live::LiveStock::settled)
     }
 
+    /// Why the playback material does not stand at the playhead, said for a
+    /// snapshot that waits too long. Only the snapshot harness asks.
+    pub fn live_why_for_snapshot(&mut self) -> String {
+        let Some(s) = self.state_for_snapshot() else {
+            return "no setup showing".into();
+        };
+        let fit = crate::playback::paths_fit(s);
+        let ran = s.ran.is_some();
+        let places = match (&s.ran, &s.ready) {
+            (Some(r), Some(ready)) => match ready.prepared.as_ref() {
+                Ok(p) => format!(
+                    "ready places {:?} stocks {:?}; ran places {:?} stocks {:?}",
+                    p.places, p.stocks, r.ran.result.places, r.ran.result.stocks
+                ),
+                Err(e) => format!("not ready: {e}"),
+            },
+            _ => "no ready or no run".into(),
+        };
+        let live = s.live.as_ref().map(|l| (l.caught_up(), l.settled()));
+        format!("ran {ran}, paths fit {fit}, live (caught up, settled) {live:?}; {places}")
+    }
+
     /// Open or close the Checks window, as the View menu does. Only the
     /// snapshot harness asks.
     pub fn checks_for_snapshot(&mut self, open: bool) {

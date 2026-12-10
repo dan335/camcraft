@@ -72,7 +72,13 @@ fn laid_out() -> (PickScene, Arc<Model>, Prepared) {
     let prepared = prepare(&j, 0, &bodies).unwrap();
     let scene = PickScene::new(
         &prepared,
-        [("p".to_string(), model.clone(), bvh, WHERE_IT_IS.to_vec())],
+        [(
+            "bed".to_string(),
+            "p".to_string(),
+            model.clone(),
+            bvh,
+            WHERE_IT_IS.to_vec(),
+        )],
         Vec::new(),
     );
     (scene, model, prepared)
@@ -252,8 +258,20 @@ fn others_are_picked_only_whole() {
     let scene = PickScene::new(
         &prepared,
         [
-            ("q".to_string(), q, bvh.clone(), WHERE_IT_IS.to_vec()),
-            ("p".to_string(), p, bvh, WHERE_IT_IS.to_vec()),
+            (
+                "bed".to_string(),
+                "q".to_string(),
+                q,
+                bvh.clone(),
+                WHERE_IT_IS.to_vec(),
+            ),
+            (
+                "bed".to_string(),
+                "p".to_string(),
+                p,
+                bvh,
+                WHERE_IT_IS.to_vec(),
+            ),
         ],
         Vec::new(),
     );
@@ -330,7 +348,13 @@ fn picks_on_placed_models_are_saved_where_their_file_has_them() {
         });
         let m = Arc::new(at_file.placed(&transform).unwrap());
         let bvh = Arc::new(MeshBvh::new(m.mesh()));
-        loaded.push((name.to_string(), m, bvh, WHERE_IT_IS.to_vec()));
+        loaded.push((
+            "bed".to_string(),
+            name.to_string(),
+            m,
+            bvh,
+            WHERE_IT_IS.to_vec(),
+        ));
     }
     held_by_top(&mut j, &["p", "q"]);
     for (part, (_, transform)) in j.layouts[0].parts.iter_mut().zip(places) {
@@ -338,12 +362,12 @@ fn picks_on_placed_models_are_saved_where_their_file_has_them() {
     }
     let bodies: Bodies<'_> = loaded
         .iter()
-        .map(|(n, m, ..)| (n.as_str(), &m.body))
+        .map(|(_, n, m, ..)| (n.as_str(), &m.body))
         .collect();
     let prepared = prepare(&j, 0, &bodies).unwrap();
-    let (p, q) = (loaded[0].1.clone(), loaded[1].1.clone());
+    let (p, q) = (loaded[0].2.clone(), loaded[1].2.clone());
     let scene = PickScene::new(&prepared, loaded, Vec::new());
-    let to_setup = |at: DVec3| prepared.frame.to_setup(at);
+    let to_setup = |at: DVec3| prepared.places[0].frame.to_setup(at);
 
     let mut c = Camera::framing(Vec3::new(0.0, 0.0, 5.0), 90.0);
     c.pitch = 1.5;
@@ -360,14 +384,14 @@ fn picks_on_placed_models_are_saved_where_their_file_has_them() {
     else {
         unreachable!("no face");
     };
+    // Where q's file has the point clicked: as it is saved.
     assert_eq!(model, "q");
-    assert!(at.distance(clicked) < 0.05, "{at}");
+    assert!(at.distance(dvec3(12.0, 12.0, 5.0)) < 0.05, "{at}");
     let saved = FeatureRef {
         model,
         index: face,
-        at: camcraft_core::setup::features::unplaced(&q.body, at),
+        at: at.to_array(),
     };
-    assert!(DVec3::from(saved.at).distance(dvec3(12.0, 12.0, 5.0)) < 0.05);
     assert_eq!(find_face(&q.body, &saved, 0.01).unwrap().index, face);
 
     // p's rim, turned and halved: its centre is at p's position, 2.5 up.
@@ -425,7 +449,13 @@ fn a_pick_on_a_copy_is_saved_on_the_body() {
     let bvh = Arc::new(MeshBvh::new(two.mesh()));
     let scene = PickScene::new(
         &prepared,
-        [("p".to_string(), two.clone(), bvh, stands.clone())],
+        [(
+            "bed".to_string(),
+            "p".to_string(),
+            two.clone(),
+            bvh,
+            stands.clone(),
+        )],
         Vec::new(),
     );
     assert_eq!(scene.models[0].copies.len(), 2);

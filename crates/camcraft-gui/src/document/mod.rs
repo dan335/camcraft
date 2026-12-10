@@ -394,6 +394,36 @@ impl Document {
         )
     }
 
+    /// Setup `index`'s parts loaded, as [`Document::bodies_of`] has each
+    /// layout's, for every layout it holds at any of its places.
+    pub fn bodies_of_setup(&self, index: usize) -> Bodies<'_> {
+        let layouts = self
+            .job
+            .setups
+            .get(index)
+            .map(|s| self.job.layouts_of(s))
+            .unwrap_or_default();
+        let mut bodies = Bodies::default();
+        for l in layouts {
+            bodies = bodies.and_standing(
+                &l.name,
+                l.parts.iter().filter_map(|p| {
+                    let m = self.part_slot(&l.name, p)?.model()?;
+                    Some((
+                        p.model.as_str(),
+                        &m.body,
+                        self.stands_shown(&l.name, &p.model)?,
+                    ))
+                }),
+            );
+        }
+        bodies.with_files(
+            self.models
+                .iter()
+                .filter_map(|(n, slot)| Some((n.as_str(), &slot.model()?.body))),
+        )
+    }
+
     /// A new, empty job: one layout with one stock around whatever models are
     /// added, and one setup holding it, its formulas' bare numbers in `unit`,
     /// the one the app shows; and one NC program writing the setup, on the

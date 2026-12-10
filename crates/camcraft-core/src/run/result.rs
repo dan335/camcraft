@@ -15,7 +15,7 @@ use crate::load::Engagement;
 use crate::load::plunges::Plunges;
 use crate::path::linker::LinkReport;
 use crate::path::toolpath::Toolpath;
-use crate::setup::frame::Frame;
+use crate::setup::Placed;
 use crate::strategy::adaptive::AdaptiveReport;
 use crate::strategy::chamfer::ChamferReport;
 use crate::strategy::drilling::DrillReport;
@@ -331,8 +331,9 @@ impl OperationResult {
 pub struct SetupResult {
     /// Which setup.
     pub setup: String,
-    /// How model coordinates became the setup's.
-    pub frame: Frame,
+    /// Its places, in order: each its layout, how that layout's coordinates
+    /// became the setup's, and which of its blocks are the place's.
+    pub places: Vec<Placed>,
     /// Each operation, in order.
     pub operations: Vec<OperationResult>,
     /// The part the setup was supposed to produce, shared with whatever replays
@@ -379,9 +380,9 @@ pub struct SetupResult {
 pub struct Left {
     /// Which setup, by name.
     pub setup: String,
-    /// How model coordinates became its own.
-    pub frame: Frame,
-    /// Each of its blocks of stock, fresh, in its frame.
+    /// Its places, in order, as [`SetupResult::places`].
+    pub places: Vec<Placed>,
+    /// Each of its blocks of stock, fresh, in its frame, place by place.
     pub blocks: Vec<Aabb>,
     /// The material when its last operation was done: its last keyframe,
     /// shared, not copied.
@@ -390,12 +391,12 @@ pub struct Left {
 
 impl SetupResult {
     /// What it left, for a setup that starts from it: its last keyframe,
-    /// its frame and its blocks. `None` for a result with no keyframes,
+    /// its places and its blocks. `None` for a result with no keyframes,
     /// which no run gives.
     pub fn left(&self) -> Option<Left> {
         Some(Left {
             setup: self.setup.clone(),
-            frame: self.frame,
+            places: self.places.clone(),
             blocks: self.stocks.clone(),
             material: Arc::clone(self.keyframes.last()?),
         })

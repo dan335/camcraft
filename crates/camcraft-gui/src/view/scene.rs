@@ -267,7 +267,8 @@ impl Scene {
         let fixtures = Fixtures::of(fixtures);
         let timed = camcraft_session::timing::motion_of(job, machine);
         let machine = job.machine(machine);
-        let material = camcraft_session::chips::Stock::of(job, setup, &result.frame).material;
+        let material =
+            camcraft_session::chips::Stock::of(job, setup, &result.places, &result.stocks).material;
         let mut scene = Self {
             machine: timed.map(|(name, _)| name.to_string()),
             material,

@@ -351,7 +351,7 @@ fn rows_of(name: &str, file: &Path) -> Vec<Row> {
         &ran.result.operations,
         &ran.result.keyframes,
         crate::timing::motion_of(&spec, ran.machine.as_deref()).map(|(_, m)| m),
-        &crate::chips::Stock::of(&spec, setup, &ran.result.frame),
+        &crate::chips::Stock::of(&spec, setup, &ran.result.places, &ran.result.stocks),
     );
     let carded = Instant::now();
     let plain = threads.install(|| {

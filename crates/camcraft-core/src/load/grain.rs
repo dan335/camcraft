@@ -76,6 +76,52 @@ pub struct Stretch {
     pub length: f64,
 }
 
+/// Which way the grain runs in a setup's level, where a setup's places lay
+/// it ([decision 0091]): one way over all of it where every place lays it
+/// alike, as one place does; else block by block, each block of stock the
+/// way its own place lays it.
+///
+/// [decision 0091]: ../../../../docs/decisions/0091-layouts.md
+#[derive(Debug, Clone, PartialEq)]
+pub enum Grains {
+    /// The same everywhere: a unit vector along it, or nothing where the
+    /// stock gives no grain or the places look at its sides.
+    One(Option<DVec2>),
+    /// Block by block: each block's footprint, its least and greatest
+    /// corner seen from above, with the grain along it there.
+    ByBlock(Vec<(DVec2, DVec2, Option<DVec2>)>),
+}
+
+impl Default for Grains {
+    fn default() -> Self {
+        Self::One(None)
+    }
+}
+
+impl Grains {
+    /// Whether there is no grain anywhere to read walls against.
+    pub fn is_none(&self) -> bool {
+        match self {
+            Self::One(g) => g.is_none(),
+            Self::ByBlock(blocks) => blocks.iter().all(|(.., g)| g.is_none()),
+        }
+    }
+
+    /// The grain at `p`, seen from above: the block's it lies in, or the
+    /// nearest block's where it lies in none, as the tool's tip outside a
+    /// block does.
+    pub fn at(&self, p: DVec2) -> Option<DVec2> {
+        match self {
+            Self::One(g) => *g,
+            Self::ByBlock(blocks) => blocks
+                .iter()
+                .map(|&(lo, hi, g)| (p.clamp(lo, hi).distance_squared(p), g))
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .and_then(|(_, g)| g),
+        }
+    }
+}
+
 /// What a path's walls come to against the grain.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct TearOut {
@@ -91,8 +137,8 @@ pub struct TearOut {
 
 impl TearOut {
     /// The walls `path` cuts, as `met` read them, that still stand in
-    /// `after`, the material when the operation is done, against a grain
-    /// along `grain`, a unit vector in the path's level, with its spindle
+    /// `after`, the material when the operation is done, against the grain
+    /// `grain` lays where each is cut, in the path's level, with its spindle
     /// turning `spindle`.
     ///
     /// A wall a later pass of the same operation cuts away, as a clearing
@@ -102,7 +148,7 @@ impl TearOut {
     pub fn of(
         path: &Toolpath,
         met: &Engagement,
-        grain: DVec2,
+        grain: &Grains,
         spindle: SpindleDirection,
         after: &Stock,
     ) -> Self {
@@ -148,7 +194,14 @@ impl TearOut {
                     .map(DVec3::truncate)
                     .filter(|d| d.length() > LEVEL)
                     .map(DVec2::normalize);
-                let Some(along) = level.filter(|d| noted(against(grain, *d, spindle))) else {
+                // The grain where the tool is: one way, or its block's.
+                let here = match grain {
+                    Grains::One(g) => *g,
+                    Grains::ByBlock(_) => grain.at(m.point_at(from, t).truncate()),
+                };
+                let Some(along) =
+                    level.filter(|d| here.is_some_and(|grain| noted(against(grain, *d, spindle))))
+                else {
                     close(&mut open, &mut out);
                     continue;
                 };

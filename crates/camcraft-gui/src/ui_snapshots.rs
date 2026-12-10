@@ -70,7 +70,11 @@ fn catch_up(harness: &mut Harness<'_, App>, secs: u64) {
     let deadline = Instant::now() + Duration::from_secs(secs);
     harness.run_steps(2);
     while !harness.state_mut().live_caught_up_for_snapshot() {
-        assert!(Instant::now() < deadline, "the material never caught up");
+        assert!(
+            Instant::now() < deadline,
+            "the material never caught up: {}",
+            harness.state_mut().live_why_for_snapshot()
+        );
         std::thread::sleep(Duration::from_millis(20));
         harness.step();
     }

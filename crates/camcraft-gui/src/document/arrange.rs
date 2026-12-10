@@ -181,7 +181,7 @@ impl Document {
     /// Where each copy of layout `layout`'s part of model `name` stands, to
     /// draw it: as now, or while its sheet is being arranged, as it was last
     /// laid, so it is not lost from view meanwhile.
-    pub(super) fn stands_shown(&self, layout: &str, name: &str) -> Option<&[Stand]> {
+    pub(crate) fn stands_shown(&self, layout: &str, name: &str) -> Option<&[Stand]> {
         if let Some(now) = self.stands_now(layout, name) {
             return Some(now);
         }
@@ -198,20 +198,22 @@ impl Document {
             .find_map(|a| a.stands(layout, name))
     }
 
-    /// What each sheet of the layout setup `index` holds is laid from now.
+    /// What each sheet of each layout setup `index` holds is laid from now.
     fn setup_sheets(&self, index: usize) -> Vec<SheetKey> {
-        let Some(layout) = self
+        let layouts = self
             .job
             .setups
             .get(index)
-            .and_then(|s| self.job.layout_of(s))
-        else {
-            return Vec::new();
-        };
-        layout
-            .stocks
-            .iter()
-            .filter_map(|s| self.sheet_key(layout, s))
+            .map(|s| self.job.layouts_of(s))
+            .unwrap_or_default();
+        layouts
+            .into_iter()
+            .flat_map(|layout| {
+                layout
+                    .stocks
+                    .iter()
+                    .filter_map(move |s| self.sheet_key(layout, s))
+            })
             .collect()
     }
 
@@ -244,20 +246,19 @@ impl Document {
         keys.is_empty() || self.laying(&keys).is_some()
     }
 
-    /// Why setup `index` waits for its layout's sheets, if it does: one being
+    /// Why setup `index` waits for its layouts' sheets, if it does: one being
     /// arranged, or one that cannot be.
     pub(super) fn sheets_hold_back(&self, index: usize) -> Option<String> {
-        let layout = self
-            .job
-            .setups
-            .get(index)
-            .and_then(|s| self.job.layout_of(s))?;
+        let layouts = self.job.layouts_of(self.job.setups.get(index)?);
         let keys = self.setup_sheets(index);
         if keys.is_empty() {
             return None;
         }
         let mut sheets = Vec::new();
-        for stock in &layout.stocks {
+        for (layout, stock) in layouts
+            .iter()
+            .flat_map(|l| l.stocks.iter().map(move |s| (*l, s)))
+        {
             match self.sheet_now(&layout.name, &stock.name) {
                 SheetNow::NotASheet => continue,
                 SheetNow::Arranging => {

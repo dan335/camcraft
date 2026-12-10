@@ -141,7 +141,7 @@ fn a_real_part_kept_to_a_picked_face() {
     let models: Models<'_> = [("hinge", &model)].into_iter().collect();
     let ran = run_setup(&job, 0, &models).unwrap();
     assert!(ran.result.is_clean(), "{:?}", ran.warnings);
-    let frame = ran.result.frame;
+    let frame = ran.result.places[0].frame;
     assert!(frame.to_setup(position).length() < 1e-9);
 
     // The face's extent in the setup, which every cut must keep over.
@@ -272,7 +272,7 @@ fn several_placed_models_are_cut_where_they_are() {
     let models: Models<'_> = crate::models_of(&loaded);
     let ran = run_setup(&job, 0, &models).unwrap();
     assert!(ran.result.is_clean(), "{:?}", ran.warnings);
-    let frame = ran.result.frame;
+    let frame = ran.result.places[0].frame;
     // Corners are numbered by where they are, so the turned copy's differ:
     // the pick is found by its point.
     let placed_corner = parts[1]

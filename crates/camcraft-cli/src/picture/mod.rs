@@ -156,8 +156,8 @@ pub struct Scene<'a> {
     pub leftover: f64,
     /// The paths, in the order they are cut.
     pub paths: &'a [&'a Toolpath],
-    /// The box round the stock.
-    pub stock_box: Option<Aabb>,
+    /// Each block of stock, its box: each stock of each of its places.
+    pub stock_boxes: &'a [Aabb],
     /// The setup's fixtures, where it stands each in its frame.
     pub fixtures: &'a [PlacedFixture],
     /// The legend's first line: what the picture is of.
@@ -318,8 +318,8 @@ fn extent(scene: &Scene<'_>, options: &Options, camera: &Camera) -> Option<(DVec
         points.extend(corners(&b));
     }
     if options.fit == Fit::All {
-        if let Some(b) = scene.stock_box {
-            points.extend(corners(&b));
+        for b in scene.stock_boxes {
+            points.extend(corners(b));
         }
         if options.shown.fixtures {
             for f in scene.fixtures {
@@ -446,10 +446,10 @@ pub fn draw(scene: &Scene<'_>, options: &Options) -> Result<Canvas, String> {
     // picture is shown at half its size, where a line one pixel wide, as
     // every other row of a facing, falls between the pixels kept.
     let thin = (width / 800).max(1);
-    if options.shown.outline
-        && let Some(b) = scene.stock_box
-    {
-        draw_outline(&mut canvas, &frame, &b, thin);
+    if options.shown.outline {
+        for b in scene.stock_boxes {
+            draw_outline(&mut canvas, &frame, b, thin);
+        }
     }
     if options.shown.fixtures {
         draw_clearances(&mut canvas, &frame, scene.fixtures, thin);

@@ -514,7 +514,7 @@ fn placement(
         .into_iter()
         .map(str::to_string)
         .collect();
-    let part = camcraft_core::setup::bounds_of(&around, &bodies).ok();
+    let part = camcraft_core::setup::bounds_of(&l.name, &around, &bodies).ok();
     Some(Placement { stock: block, part })
 }
 

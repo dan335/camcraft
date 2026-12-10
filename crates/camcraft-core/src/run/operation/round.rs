@@ -6,12 +6,10 @@ use camcraft_geom::topology::{Face, FaceSurface, Facing};
 use super::clearing::level_leads;
 use super::curves::copies_of;
 use super::*;
-use crate::arrange::Stand;
 use crate::job::BoreDown;
 use crate::job::ThreadHand;
-use crate::setup::Copies;
+use crate::setup::Seat;
 use crate::setup::features::{self, find_face};
-use crate::setup::frame::Frame;
 use crate::strategy::round::{
     Down, ExactWall, Levels, RoundParams, Wall, bore, circular, nearest_first, rounds,
 };
@@ -205,13 +203,12 @@ pub(in crate::run) fn round_walls(
     ctx: &HeightContext,
 ) -> Result<Vec<Round>, RunError> {
     let name = named.name;
-    let frame = &prepared.frame;
     let mut walls: Vec<Wall> = Vec::new();
     // A face is on every copy or none, so each is seen once for them all.
     let mut seen: Vec<(&str, u32)> = Vec::new();
     let mut tol = job.tolerance.max(0.01);
     for pick in &named.selection.faces {
-        let Copies { body, stands } = copies_of(name, bodies, &pick.model)?;
+        let (body, seats) = copies_of(name, prepared, bodies, &pick.model)?;
         let near = features::tolerance(job.tolerance, body);
         tol = tol.max(near);
         let found = find_face(body, pick, near).map_err(in_op(name))?;
@@ -219,31 +216,31 @@ pub(in crate::run) fn round_walls(
             continue;
         }
         seen.push((&pick.model, found.index));
-        let t = body.topology();
-        let Some(face) = t.face(found.index) else {
-            continue;
-        };
-        // Each copy's wall, where the copy stands.
-        for stand in stands {
+        // Each copy's wall, where the copy stands, from its own body.
+        for seat in &seats {
+            let t = seat.body.topology();
+            let Some(face) = t.face(found.index) else {
+                continue;
+            };
             let circles = face
                 .edges
                 .iter()
                 .filter_map(|&e| {
                     let c = t.edge(e)?.circle()?;
                     Some((
-                        frame.to_setup_as(stand, c.center),
+                        seat.to_setup(c.center),
                         c.radius,
-                        frame.direction_to_setup_as(stand, c.normal).z.abs() >= 1.0 - 1.0e-6,
+                        seat.direction_to_setup(c.normal).z.abs() >= 1.0 - 1.0e-6,
                     ))
                 })
                 .collect();
             let triangles = face
                 .triangles
                 .iter()
-                .filter_map(|&i| body.mesh().triangle(i as usize))
-                .map(|tri| tri.map(|p| frame.to_setup_as(stand, p)))
+                .filter_map(|&i| seat.body.mesh().triangle(i as usize))
+                .map(|tri| tri.map(|p| seat.to_setup(p)))
                 .collect();
-            let exact = face.surface.map(|_| exact_wall(face, frame, stand));
+            let exact = face.surface.map(|_| exact_wall(face, seat));
             walls.push(Wall {
                 model: pick.model.clone(),
                 face: found.index,
@@ -271,9 +268,9 @@ pub(in crate::run) fn round_walls(
 }
 
 /// What `face`, whose model carries its surface, exactly is as a round wall,
-/// on a copy standing at `stand`, in the setup's frame.
-fn exact_wall(face: &Face, frame: &Frame, stand: &Stand) -> ExactWall {
-    let upright = |axis| frame.direction_to_setup_as(stand, axis).z.abs() >= 1.0 - 1.0e-6;
+/// on the copy `seat`, in the setup's frame.
+fn exact_wall(face: &Face, seat: &Seat<'_>) -> ExactWall {
+    let upright = |axis| seat.direction_to_setup(axis).z.abs() >= 1.0 - 1.0e-6;
     match face.surface {
         Some(FaceSurface::Cylinder {
             origin,
@@ -281,7 +278,7 @@ fn exact_wall(face: &Face, frame: &Frame, stand: &Stand) -> ExactWall {
             radius,
             facing,
         }) if upright(axis) => ExactWall::Cylinder {
-            at: frame.to_setup_as(stand, origin).truncate(),
+            at: seat.to_setup(origin).truncate(),
             radius,
             boss: facing == Facing::Away,
         },
