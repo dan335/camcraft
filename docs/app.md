@@ -118,9 +118,14 @@ operations; and
 Outputs, the job's NC programs, each with the setups it writes and the work
 offset of each ([decision 0075](decisions/0075-nc-programs.md)). A part's
 row says beside it *part*, or *on sheet* and how many copies where a sheet
-lays it, and turns while it is placed. Right-click a layout for *New stock*,
-a stock to duplicate or remove it. Selecting a layout, one of its stocks or
-one of its parts shows that layout in the view. Each variable
+lays it, and turns while it is placed. Right-click Layouts for *New
+layout*; a layout for *New stock*, *Add part* (any of the job's models it
+does not hold), *Duplicate* and *Remove*; a stock to duplicate or remove it;
+a part for *Take out of layout*. Selecting a model shows it alone in the
+view, as its file has it; selecting a layout, one of its stocks or one of
+its parts shows that layout alone, in its own coordinates, its blocks and
+every part; selecting a setup, or one of its operations, shows the setup
+with every place ([The view](#the-view)). Each variable
 shows what it comes to beside its name, and is red, with why on hovering,
 where it cannot be worked out; right-click Variables to add one, a variable
 to rename or delete it. A model, part, stock, setup or operation with a formula
@@ -184,15 +189,37 @@ machine's results as they were.
 A model added is a part of a layout. In a job with no layout it makes one,
 *Layout 1* (or the next number free), holding it, with a block around its
 parts, *Stock 1*, held by the setup in hand where that holds no layout, or
-else by a new setup. Otherwise it is a part of the layout of the setup in
-hand (the one selected, or one of whose operations is, else the active one,
-else the first), where its file puts it; where that setup names the parts it
-machines, it names the new one too. A new job is *Layout 1* with *Stock 1*
-round its parts, and *Setup 1* holding it, so the first model added is a part
-of it and machined.
+else by a new setup. Otherwise it is a part of the layout in hand, where its
+file puts it: the layout selected, or whose stock or part is; else the
+layout at the first place of the setup in hand (the one selected, or one of
+whose operations is, else the active one, else the first), even where that
+setup stands several layouts, since the first place is the one it is drawn
+from first; else the job's first layout. Where the setup in hand holds that
+layout and names the parts it machines, it names the new one too. *Add model
+files…* in a setup's panel adds to the layout at its first place, unless
+one of its layouts has the model already. A new job is *Layout 1* with
+*Stock 1* round its parts, and *Setup 1* holding it, so the first model
+added is a part of it and machined.
+
+A model already in the job is made a part of another layout with *Add part*
+in that layout's panel or menu: it is not read again, stands where its file
+puts it, and has its own transform there, so one model may stand one way in
+one layout and another way in the next. *Take out of layout*, in a part's
+panel or menu, takes the part out of its layout and leaves the model in the
+job and in any other layout; a setup that holds the layout stops naming the
+model, and its picks on it go, where none of its places holds it any more.
+*New layout* makes *Layout n* (the next number free) with one stock, *Stock
+1*. *Duplicate* copies a layout with its stocks and its parts, each where it
+places it, as *name copy*, after it. *Remove* takes a layout away with its
+stocks and parts, their models staying in the job; each setup that holds it
+beside other layouts loses the places that hold it, and the log names them.
+A layout that some setup holds and nothing else is not removed: its Remove
+is greyed, and the menu and its panel say which setups hold no other, since
+a setup must stand something.
 
 Removing a model removes it however it is used: it is taken out of every
-layout that places it and every setup that names it among the parts it
+layout that places it (the log names each layout that loses a part) and
+every setup that names it among the parts it
 machines, with every pick on it (faces, edges and surface groups'
 faces its operations picked, and a work zero picked on it, which goes back to
 the design's own zero), and out of every stock that names it (a box placed
@@ -292,7 +319,8 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   panel says *placed by sheet 'sheet'* in its place, its rotation and scale
   say which way up it stands, and its copies and the turns it may take (as
   the sheet, or its own) are on it, as they are on the sheet's panel. Under
-  them, which setups machine it.
+  them, *Take out of layout*, and which setups machine it. A model's own
+  panel has only its shape, and says which layouts it is a part of.
 
   **Face up…** and **Face down…**, in a part's panel, wait for a click on a
   flat face of that part in the view, and turn the part so that face
@@ -309,8 +337,11 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   it waits its button is lit and the view says what it waits for; Esc, or
   the button again, stops it. Both are buttons, so Tab reaches them and
   Enter or Space presses them.
-- **Layout**: its name, how many stocks and parts it has, *New stock*, and
-  which setups hold it.
+- **Layout**: its name, how many stocks and parts it has, **Add part**, a
+  choice of the job's models it does not hold, and *New stock*,
+  *Duplicate* and *Remove* (greyed, with why under it, while a setup holds
+  it and no other layout), and which setups hold it. **Layouts**, the
+  group, has *New layout*.
 - **Stock**: one of its layout's, laid out as the tool library lays out a
   tool. Its shape is around models, a fixed box or an arranged sheet, and it
   is around, or placed against, its layout's parts, or those of them it
@@ -373,20 +404,23 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   chip*, the Analyze tab and the checks, CC238 and the walls against the
   grain, CC240, follow the new material.
 - **Setup**, on tabs:
-  - *Parts*: its **Layout**, chosen from the job's (another one machines
-    every part of it), then **Parts machined**, a card of the layout's parts
-    it machines, each with a remove button but the last, since a setup
-    machines something; a part taken out takes its picks in the setup with
-    it, as removing it from the job does. Add lists the layout's others;
-    **Select in view…** picks them in the view, where the layout's other
-    parts show faintly. Under it, a line naming the layout's stocks it is cut
-    from. Then **Starts from**: *A fresh block*, or what one of the
-    job's other setups left ([decision 0079](decisions/0079-material-beneath-the-top.md)).
-    It offers only the setups the job takes: not the setup itself, not one
-    that starts from it, however far back, and not one holding another
-    layout. Set,
-    a line under it says the setup is simulated, checked and played back from
-    what that setup left, and generated after it. A copy of a setup starts
+  - *Parts*: **Parts machined**, a card of the parts of every layout it
+    holds, each model once, that it machines, each with a remove button but
+    the last, since a setup machines something; a part taken out takes its
+    picks in the setup with it, as removing it from the job does. It holds
+    at every place: a model machined is machined at each place whose layout
+    has it, and with more than one place a line under the card says so. Add
+    lists its layouts' others; **Select in view…** picks them in the view,
+    where the other parts show faintly. Under it, a line naming the stocks
+    it is cut from, each layout's. Then **Starts from**: *A fresh block*, or
+    what one of the job's other setups left
+    ([decision 0079](decisions/0079-material-beneath-the-top.md)). It offers
+    only the setups the job takes: not the setup itself, not one that starts
+    from it, however far back, and not one that does not hold the same
+    layouts, each as many times. Set, a line under it says the setup is
+    simulated, checked and played back from what that setup left of each
+    block, and generated after it; where the job refuses the start, as after
+    a place is added to one of the two, the reason is said there instead. A copy of a setup starts
     where its original does; a new setup, and the setting put back, starts
     from a fresh block. Under that, **Fixtures**
     ([decision 0080](decisions/0080-fixtures.md)), the clamps, screws and
@@ -419,10 +453,30 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     of date. The card under the pointer, or holding the field being edited,
     is lit in the view, its fixture drawn in the amber of picked faces. A model renamed or removed says in the log which
     fixtures went with it.
-  - *Position*: which way up its layout is (the 24 square ways, with Turn
-    over), and work zero,
-    chosen from a small top view of the box with a height, or picked on the part,
-    with its offset folded away.
+  - *Position*, its count the number of places: its **places**, a card
+    each, *Place 1*, *Place 2* and on ([decision 0091](decisions/0091-layouts.md)).
+    A place is one spot on the bed where the setup stands a layout, one way
+    up. Its card has the **Layout** it holds, chosen from the job's (another
+    chosen, the place holds it the same way up where it was, and the setup
+    stops naming models no place holds now); **As drawn** and **Turn over**;
+    **Up (Z)**, which of the layout's faces is on top, and **Along X**,
+    which quarter turn it then stands at; and its **Position**, X, Y and Z,
+    how far its blocks are moved on the bed, in the job's unit. A position
+    takes a number only: the job keeps no formula for it. The card's
+    **Remove** takes the place away, never the last one (greyed, saying
+    why); its **Duplicate**, and **Add place** under the cards (which copies
+    the last place), add a place holding the same layout the same way up,
+    moved along X so that its blocks stand 10 mm clear of the rightmost
+    block of the setup, at a whole millimetre, put last (the order of the
+    places is the order its copies are numbered in, and what a setup that
+    starts from this one continues place by place). Both wait, greyed, until
+    the setup's parts have loaded, since the blocks must be measured. Where
+    two places' blocks overlap seen from above, the setup is not laid out,
+    the tab is flagged and the reason, naming both places, is said under the
+    cards. Each change is one step to undo. Then work zero, chosen from a
+    small top view of the box with a height, or picked on the part, with its
+    offset folded away: one for the setup, on the bed; a point picked on a
+    model that stands at more than one place is refused, and says so.
   Above the tabs, a line names the NC programs that write it, each a link to
   its panel, or says that none does, with a link to Outputs; and, where it is
   cut on more than one machine, which machine's run the view shows.
@@ -953,6 +1007,22 @@ not known, and never asks: one that would need asking, or whose writing
 failed, waits until the job changes.
 
 ## The view
+
+What the view shows follows the tree's selection
+([decision 0091](decisions/0091-layouts.md)). A setup, or one of its
+operations, is shown with every place: each block where its place stands it,
+each copy of a part in it, turned its place's way. A layout, or one of its
+stocks or parts, is shown alone in the layout's own coordinates, as the
+layout is drawn, its axes at the models' own zero: its blocks and every
+part, with no setup's toolpaths and no transport bar. A model is shown alone
+as its file has it, with no block. Hovering lights what is under the pointer
+in each, and *Face up…* and *Face down…* pick on the layout shown; the
+setup's picks (work zero, faces, edges) are made with the setup shown. Each
+keeps its own camera while it is shown; a layout or a model shown again is
+framed afresh. A setup that cannot be laid out draws nothing, and the view
+says why in a line: *Two of its places overlap: move one under Position*, or
+*It cannot be laid out: its panel says why*; with nothing laid out yet, *Add
+a model to the job to see it here*.
 
 The view has three modes for each setup, switched by the **Setup**,
 **Playback** and **Analyze** tabs on the bar under it. Each setup keeps its own mode, camera and playhead.
