@@ -1,15 +1,21 @@
-//! The job model: models, stocks and setups, each setup an ordered list of
-//! operations sharing one stock.
+//! The job model: models, layouts and setups, each setup an ordered list of
+//! operations sharing its layout's blocks.
 //!
 //! This is the contract between a person and the engine. A job keeps three
-//! groups:
+//! groups ([decision 0091]):
 //!
-//! - **Models**: the design files it machines, referenced by path relative to the
-//!   job file, never copied in.
-//! - **Stocks**: blocks of material, in model coordinates. A block is a physical
-//!   thing, so a top and a bottom setup share one and each sees it from its side.
-//! - **Setups**: how the part sits on the machine and where its work zero is, which
-//!   models and stocks it includes (by name), and its operations.
+//! - **Models**: the shapes it machines, each a design file referenced by path
+//!   relative to the job file, never copied in, or a box. A model stands
+//!   nowhere by itself.
+//! - **Layouts** ([`Layout`]): blocks of material and the parts laid out in
+//!   them, each part a model and where it stands, in the layout's own
+//!   coordinates. A block is a physical thing, so a top and a bottom setup
+//!   hold one layout and each sees it from its side.
+//! - **Setups**: the layouts each holds on the machine, which way up and where
+//!   ([`LayoutPlace`]), where its work zero is, which of the parts it
+//!   machines, and its operations.
+//!
+//! [decision 0091]: ../../../../docs/decisions/0091-layouts.md
 //!
 //! And its **NC programs** ([`NcProgram`]): everything of a particular machine,
 //! its post, the machine itself, the work offset each setup is cut at there, and
@@ -37,9 +43,9 @@
 //! pass never re-cuts what roughing already cleared. Rest machining is not a
 //! feature here; it is the consequence of that ordering.
 //!
-//! A setup starts from fresh blocks of its stocks, or, where it says so
+//! A setup starts from fresh blocks of its layout, or, where it says so
 //! ([`Setup::starts_from`]), from what another setup of the job left of the
-//! same stocks: a bottom setup from what the top one cut. The setup it names
+//! same layout: a bottom setup from what the top one cut. The setup it names
 //! runs first, wherever it is listed ([`Job::run_order`]), and may itself start
 //! from another. Its run starts from its own fresh blocks less what every
 //! setup it starts from ([`Job::starts`]) removed, each as it ran
@@ -112,6 +118,7 @@ pub mod face_up;
 mod fixture;
 mod geometry;
 mod heights;
+mod layout;
 pub mod limits;
 mod linking;
 mod machine;
@@ -159,6 +166,14 @@ mod tests_fixtures;
     clippy::panic,
     clippy::indexing_slicing
 )]
+mod tests_layouts;
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::float_cmp,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
 mod tests_metal;
 #[cfg(test)]
 #[allow(
@@ -195,12 +210,13 @@ pub use geometry::{
     SurfaceGroup, Surfaces,
 };
 pub use heights::{Height, HeightContext, HeightRef, Heights, Picks};
+pub use layout::{Layout, LayoutPart, LayoutPlace};
 pub use linking::{Entry, LeadSizes, Leads, Linking, Retraction, SLOT_RAMP_STEPDOWN};
 pub use machine::{DEFAULT_POST, Machine, MachineFault, Motion, MotionFault, SpindleFault};
 pub use material::{Family, Grade, Grain, GrainAxis, Material, MaterialKind, Species, named};
 pub use model::{
-    Arranged, FixedBox, LengthUnit, MOST_COPIES, ModelDef, Place, Rotation, Seat, SheetPart,
-    StockDef, StockSpec, Transform,
+    Arranged, FixedBox, LengthUnit, MOST_COPIES, ModelDef, Place, Rotation, Seat, StockDef,
+    StockSpec, Transform,
 };
 pub use operation::{
     METAL_STOCK_TO_LEAVE, MadeFor, Operation, chamfer_reach, engrave_flank, full_width,
@@ -234,7 +250,7 @@ pub use uses::{Curves, Depths, HelixSize, Holes, KeepsClear, Leave, Links, Reach
 
 /// The job file format this build writes. It reads every one before it too,
 /// each as this one ([`migrate`]).
-pub const JOB_VERSION: u32 = 3;
+pub const JOB_VERSION: u32 = 4;
 
 /// Which camcraft saved a job file, as the file says: `"camcraft 0.11.0"`.
 ///
@@ -300,12 +316,12 @@ pub struct Job {
     /// The machines its NC programs cut on, by name: copies, as its tools are.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub machines: BTreeMap<String, Machine>,
-    /// The design files machined.
+    /// The shapes machined: design files, and boxes.
     #[serde(default, rename = "model")]
     pub models: Vec<ModelDef>,
-    /// Blocks of material.
-    #[serde(default, rename = "stock")]
-    pub stocks: Vec<StockDef>,
+    /// Material and the parts laid out in it.
+    #[serde(default, rename = "layout", skip_serializing_if = "Vec::is_empty")]
+    pub layouts: Vec<Layout>,
     /// Setups, in the order they are machined.
     #[serde(default, rename = "setup")]
     pub setups: Vec<Setup>,
@@ -326,7 +342,7 @@ impl Default for Job {
             tools: BTreeMap::new(),
             machines: BTreeMap::new(),
             models: Vec::new(),
-            stocks: Vec::new(),
+            layouts: Vec::new(),
             setups: Vec::new(),
             outputs: Vec::new(),
         }
@@ -370,8 +386,8 @@ fn yes() -> bool {
 pub struct TakenOutOf {
     /// The setups that machined it or had a pick on it.
     pub setups: Vec<String>,
-    /// The stocks that named it.
-    pub stocks: Vec<String>,
+    /// The layouts it was a part of.
+    pub layouts: Vec<String>,
     /// The fixtures that were it, which went with it: each its setup's name
     /// and its own.
     pub fixtures: Vec<(String, String)>,
@@ -379,21 +395,21 @@ pub struct TakenOutOf {
 
 impl Job {
     /// Everything that names model `from` names model `to` instead, for when a
-    /// model is renamed: the setups, stocks and fixtures it is in, and every
-    /// pick on it.
+    /// model is renamed: the layouts, stocks, setups and fixtures it is in,
+    /// and every pick on it.
     pub fn rename_model_refs(&mut self, from: &str, to: &str) {
         let rename = |names: &mut Vec<String>| {
             for n in names.iter_mut().filter(|n| *n == from) {
                 *n = to.to_string();
             }
         };
-        for stock in &mut self.stocks {
-            stock.spec.rename_model(from, to);
+        for layout in &mut self.layouts {
+            layout.rename_model(from, to);
         }
         for setup in &mut self.setups {
             rename(&mut setup.models);
             for f in &mut setup.fixtures {
-                if let FixtureShape::Model { model } = &mut f.shape
+                if let FixtureShape::Model { model, .. } = &mut f.shape
                     && model == from
                 {
                     *model = to.to_string();
@@ -418,9 +434,9 @@ impl Job {
 
     /// Remove model `name`, and take it out of everything that names it, so
     /// the job is left with nothing that names it: each setup, as
-    /// [`Setup::take_model_out`] takes it out, and each stock, as
-    /// [`StockSpec::remove_model`] does; and a fixture that is the model
-    /// goes with it, being nothing without it. What it was taken out of, or
+    /// [`Setup::take_model_out`] takes it out, and each layout, as
+    /// [`Layout::remove_model`] does; and a fixture that is the model goes
+    /// with it, being nothing without it. What it was taken out of, or
     /// `None` where the job has no such model.
     pub fn remove_model(&mut self, name: &str) -> Option<TakenOutOf> {
         let i = self.models.iter().position(|m| m.name == name)?;
@@ -432,10 +448,10 @@ impl Job {
             .iter_mut()
             .filter_map(|s| s.take_model_out(name).then(|| s.name.clone()))
             .collect();
-        let stocks = self
-            .stocks
+        let layouts = self
+            .layouts
             .iter_mut()
-            .filter_map(|s| s.spec.remove_model(name).then(|| s.name.clone()))
+            .filter_map(|l| l.remove_model(name).then(|| l.name.clone()))
             .collect();
         let mut fixtures = Vec::new();
         for s in &mut self.setups {
@@ -449,68 +465,98 @@ impl Job {
         }
         Some(TakenOutOf {
             setups,
-            stocks,
+            layouts,
             fixtures,
         })
     }
 
-    /// Remove stock `name`, and take it out of every setup that starts from
-    /// it. The setups it was taken out of, or `None` where the job has no
-    /// such stock.
-    pub fn remove_stock(&mut self, name: &str) -> Option<Vec<String>> {
-        let i = self.stocks.iter().position(|s| s.name == name)?;
-        self.stocks.remove(i);
-        let setups = self
-            .setups
+    /// Remove stock `stock` of layout `layout`: the parts its sheet arranged
+    /// stand where their transforms put them, one copy each. The models of
+    /// those parts, or `None` where the job has no such stock.
+    pub fn remove_stock(&mut self, layout: &str, stock: &str) -> Option<Vec<String>> {
+        let l = self.layout_mut(layout)?;
+        let i = l.stocks.iter().position(|s| s.name == stock)?;
+        l.stocks.remove(i);
+        let mut freed = Vec::new();
+        for p in l
+            .parts
             .iter_mut()
-            .filter(|s| s.stocks.iter().any(|x| x == name))
-            .map(|s| {
-                s.stocks.retain(|x| x != name);
-                s.name.clone()
-            })
-            .collect();
-        Some(setups)
+            .filter(|p| p.sheet.as_deref() == Some(stock))
+        {
+            p.sheet = None;
+            p.copies = 1;
+            p.turns = None;
+            p.expressions
+                .retain(|k, _| k != "copies" && !k.starts_with("turns."));
+            freed.push(p.model.clone());
+        }
+        Some(freed)
     }
 
-    /// What names model `name`, said as "setup 'top'", "stock 'block'" or
-    /// "fixture 'vise' of setup 'top'".
+    /// What names model `name`, said as "layout 'board'", "stock 'block' of
+    /// layout 'board'", "setup 'top'" or "fixture 'vise' of setup 'top'".
     pub fn model_users(&self, name: &str) -> Vec<String> {
+        let layouts = self
+            .layouts
+            .iter()
+            .filter(|l| l.holds(name))
+            .map(|l| format!("layout '{}'", l.name));
+        let stocks = self.layouts.iter().flat_map(|l| {
+            l.stocks
+                .iter()
+                .filter(|s| s.spec.models().contains(&name))
+                .map(|s| format!("stock '{}' of layout '{}'", s.name, l.name))
+        });
         let setups = self
             .setups
             .iter()
             .filter(|s| s.models.iter().any(|m| m == name))
             .map(|s| format!("setup '{}'", s.name));
-        let stocks = self
-            .stocks
-            .iter()
-            .filter(|s| s.spec.models().contains(&name))
-            .map(|s| format!("stock '{}'", s.name));
         let fixtures = self.setups.iter().flat_map(|s| {
             s.fixtures
                 .iter()
                 .filter(|f| f.model() == Some(name))
                 .map(|f| format!("fixture '{}' of setup '{}'", f.name, s.name))
         });
-        setups.chain(stocks).chain(fixtures).collect()
+        layouts
+            .chain(stocks)
+            .chain(setups)
+            .chain(fixtures)
+            .collect()
     }
 
-    /// The sheet that arranges model `name`, if one does: the first of the
-    /// job's arranged stocks to list it, as only one may.
-    pub fn sheet_of(&self, name: &str) -> Option<(&StockDef, &Arranged)> {
-        self.stocks.iter().find_map(|s| match &s.spec {
-            StockSpec::Arranged(a) if a.holds(name) => Some((s, a)),
-            _ => None,
+    /// The layout called `name`.
+    pub fn layout(&self, name: &str) -> Option<&Layout> {
+        self.layouts.iter().find(|l| l.name == name)
+    }
+
+    /// The layout called `name`, to change.
+    pub fn layout_mut(&mut self, name: &str) -> Option<&mut Layout> {
+        self.layouts.iter_mut().find(|l| l.name == name)
+    }
+
+    /// The layout `setup` holds, where it names one the job has.
+    pub fn layout_of(&self, setup: &Setup) -> Option<&Layout> {
+        self.layout(setup.layout()?)
+    }
+
+    /// The layout `setup` holds, as [`Job::layout_of`], or the error that
+    /// says it holds none the job has.
+    pub fn layout_for(&self, setup: &Setup) -> Result<&Layout, JobError> {
+        let name = setup
+            .layout()
+            .ok_or_else(|| JobError::NoLayout(setup.name.clone()))?;
+        self.layout(name).ok_or_else(|| JobError::UnknownLayout {
+            setup: setup.name.clone(),
+            layout: name.to_string(),
         })
     }
 
-    /// How many copies of model `name` the job asks for, and the sheet that
-    /// lays them: as many as its sheet's part says, or one, on no sheet, for a
-    /// model no sheet arranges.
-    pub fn copies_asked(&self, name: &str) -> (u32, Option<&StockDef>) {
-        match self.sheet_of(name) {
-            Some((def, a)) => (a.part(name).map_or(1, |p| p.copies), Some(def)),
-            None => (1, None),
-        }
+    /// Every stock of every layout, each with its layout, in the job's order.
+    pub fn stocks(&self) -> impl Iterator<Item = (&Layout, &StockDef)> {
+        self.layouts
+            .iter()
+            .flat_map(|l| l.stocks.iter().map(move |s| (l, s)))
     }
 
     /// The tool an operation names, if it names one the job has.
@@ -683,17 +729,17 @@ impl Job {
         self.models.iter().find(|m| m.name == name)
     }
 
-    /// The stock called `name`.
-    pub fn stock(&self, name: &str) -> Option<&StockDef> {
-        self.stocks.iter().find(|s| s.name == name)
+    /// The first stock of `setup`'s layout, which says the material of all
+    /// of them (a setup's stocks all say the same material).
+    pub fn first_stock(&self, setup: &Setup) -> Option<&StockDef> {
+        self.layout_of(setup)?.stocks.first()
     }
 
     /// Which way the grain of `setup`'s stock runs, in the stock's XY, where
     /// its first stock says (a setup's stocks all say the same material):
     /// what a grain finish lays its lines along, and walls are read against.
     pub fn grain_of(&self, setup: &Setup) -> Option<Grain> {
-        let stock = self.stock(setup.stocks.first()?)?;
-        stock.material?.grain
+        self.first_stock(setup)?.material?.grain
     }
 
     /// The metal `setup`'s stock is, where its first stock says it is one
@@ -702,15 +748,14 @@ impl Job {
     ///
     /// [`Metal::of`]: crate::load::metal::Metal::of
     pub fn metal_of(&self, setup: &Setup) -> Option<&'static crate::load::metal::Metal> {
-        let material = self.stock(setup.stocks.first()?)?.material?;
+        let material = self.first_stock(setup)?.material?;
         crate::load::metal::Metal::of(material.kind, material.grade)
     }
 
     /// Whether any of its stocks is a metal.
     pub fn has_metal_stock(&self) -> bool {
-        self.stocks
-            .iter()
-            .any(|s| s.material.is_some_and(|m| m.kind.is_metal()))
+        self.stocks()
+            .any(|(_, s)| s.material.is_some_and(|m| m.kind.is_metal()))
     }
 
     /// The tolerance a job starts with, as it is now: [`METAL_TOLERANCE`]
@@ -737,16 +782,15 @@ impl Job {
         true
     }
 
-    /// Every model setup `index` needs loaded: its own, those its stocks are
-    /// built around, and those its fixtures are. Each once, in the job's
-    /// order.
+    /// Every model setup `index` needs loaded: the parts of its layout, and
+    /// those its fixtures are. Each once, in the job's order.
     pub fn models_for(&self, index: usize) -> Vec<&ModelDef> {
         let Some(setup) = self.setups.get(index) else {
             return Vec::new();
         };
-        let mut want: BTreeSet<&str> = setup.models.iter().map(String::as_str).collect();
-        for s in setup.stocks.iter().filter_map(|s| self.stock(s)) {
-            want.extend(s.spec.models());
+        let mut want: BTreeSet<&str> = BTreeSet::new();
+        for layout in setup.places.iter().filter_map(|p| self.layout(&p.layout)) {
+            want.extend(layout.models());
         }
         want.extend(setup.fixtures.iter().filter_map(FixtureDef::model));
         self.models

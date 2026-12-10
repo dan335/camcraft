@@ -1,8 +1,9 @@
 //! A model that is a whole file of several bodies, split into a model for each.
 //!
 //! Each part is a model of the same file naming its body
-//! ([`ModelDef::body`]), placed as the whole was, so it stays where it was;
-//! and wherever the job named the whole, it names the parts. A face picked on
+//! ([`ModelDef::body`]); in each layout the whole was a part of, each is a
+//! part placed as the whole was, so it stays where it was; and wherever the
+//! job named the whole, it names the parts. A face picked on
 //! the whole is carried to the part that holds it: the whole file's faces are
 //! its bodies' in turn, each body's numbered from nought in the same order, so
 //! face `n` of the whole is face `n - first` of the body whose faces start at
@@ -14,7 +15,7 @@
 
 use std::ops::Range;
 
-use super::{FeatureRef, Job, ModelDef, Origin, SheetPart, StockSpec};
+use super::{FeatureRef, Job, Layout, ModelDef, Origin, StockSpec};
 
 /// One body a model is split into.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,8 +67,8 @@ impl Job {
             ..whole.clone()
         });
         self.models.splice(i..=i, defs);
-        for stock in &mut self.stocks {
-            stock.spec.split_model(name, &names);
+        for layout in &mut self.layouts {
+            layout.split_model(name, &names);
         }
         for setup in &mut self.setups {
             if let Some(at) = setup.models.iter().position(|m| m == name) {
@@ -142,32 +143,36 @@ fn carried<'a>(r: &FeatureRef, parts: &'a [Part]) -> Option<(&'a Part, u32)> {
     Some((part, r.index - part.faces.start))
 }
 
+impl Layout {
+    /// Hold models `parts` wherever it holds model `whole`, in its place:
+    /// for a model split into its parts. Each part is placed as the whole
+    /// was, with its formulas, and on a sheet laid as the whole was, as many
+    /// copies with the same grain; each stock names the parts where it named
+    /// the whole.
+    pub fn split_model(&mut self, whole: &str, parts: &[String]) {
+        if let Some(at) = self.parts.iter().position(|p| p.model == whole)
+            && let Some(was) = self.parts.get(at).cloned()
+        {
+            let each = parts.iter().map(|name| super::LayoutPart {
+                model: name.clone(),
+                ..was.clone()
+            });
+            self.parts.splice(at..=at, each);
+        }
+        for s in &mut self.stocks {
+            s.spec.split_model(whole, parts);
+        }
+    }
+}
+
 impl StockSpec {
     /// Name models `parts` wherever it names model `whole`, in its place:
-    /// for a model split into its parts. On a sheet each part is laid as the
-    /// whole was, as many copies with the same grain.
+    /// for a model split into its parts.
     pub fn split_model(&mut self, whole: &str, parts: &[String]) {
-        match self {
-            StockSpec::AroundModels { models, .. }
-            | StockSpec::FixedBox(super::FixedBox { models, .. }) => {
-                if let Some(at) = models.iter().position(|m| m == whole) {
-                    models.splice(at..=at, parts.iter().cloned());
-                }
-            }
-            StockSpec::Arranged(a) => {
-                if let Some(at) = a.parts.iter().position(|p| p.model == whole) {
-                    let laid = a
-                        .parts
-                        .get(at)
-                        .cloned()
-                        .unwrap_or_else(|| SheetPart::of(whole));
-                    let each = parts.iter().map(|name| SheetPart {
-                        model: name.clone(),
-                        ..laid.clone()
-                    });
-                    a.parts.splice(at..=at, each);
-                }
-            }
+        if let Some(models) = self.models_mut()
+            && let Some(at) = models.iter().position(|m| m == whole)
+        {
+            models.splice(at..=at, parts.iter().cloned());
         }
     }
 }

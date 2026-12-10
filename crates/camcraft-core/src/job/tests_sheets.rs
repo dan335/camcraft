@@ -1,13 +1,13 @@
-//! Arranged sheets in a job file: their shape, their defaults, and what is
-//! refused.
+//! Arranged sheets in a job file: their shape, their defaults, the parts of
+//! their layout they lay, and what is refused.
 
 use super::*;
 use crate::arrange::{Corner, Direction};
 
-/// A job of a sheet holding `bracket` and `side`, and a setup machining both
-/// on it.
+/// A job of a layout whose sheet lays `bracket` and `side`, and a setup
+/// holding it.
 const SHEET: &str = r#"
-version = 3
+version = 4
 tolerance = 0.05
 
 [tools.flat6]
@@ -22,22 +22,33 @@ path = "bracket.step"
 [[model]]
 name = "side"
 path = "side.step"
-transform = { rotation = [90.0, 0.0, 0.0] }
 
 [[model]]
 name = "jig"
 path = "jig.step"
 
-[[stock]]
+[[layout]]
+name = "sheet"
+
+[[layout.part]]
+model = "bracket"
+sheet = "sheet"
+
+[[layout.part]]
+model = "side"
+sheet = "sheet"
+transform = { rotation = [90.0, 0.0, 0.0] }
+
+[[layout.stock]]
 name = "sheet"
 kind = "arranged"
 size = [2440.0, 1220.0, 18.0]
-parts = [{ model = "bracket" }, { model = "side" }]
 
 [[setup]]
 name = "top"
-models = ["bracket", "side"]
-stocks = ["sheet"]
+
+[[setup.place]]
+layout = "sheet"
 
 [[setup.operation]]
 name = "cut"
@@ -52,10 +63,15 @@ fn sheet_job() -> Job {
 }
 
 fn sheet(j: &mut Job) -> &mut Arranged {
-    let StockSpec::Arranged(a) = &mut j.stocks[0].spec else {
+    let StockSpec::Arranged(a) = &mut j.layouts[0].stocks[0].spec else {
         panic!("not a sheet");
     };
     a
+}
+
+/// Part `i` of the job's layout.
+fn part(j: &mut Job, i: usize) -> &mut LayoutPart {
+    &mut j.layouts[0].parts[i]
 }
 
 /// Left out, a sheet's settings are its defaults: at the origin, 10 apart and
@@ -65,13 +81,7 @@ fn a_sheet_left_out_has_its_defaults() {
     let mut j = sheet_job();
     j.validate().unwrap();
     let a = sheet(&mut j).clone();
-    assert_eq!(
-        a,
-        Arranged {
-            parts: vec![SheetPart::of("bracket"), SheetPart::of("side")],
-            ..Arranged::new([2440.0, 1220.0, 18.0])
-        }
-    );
+    assert_eq!(a, Arranged::new([2440.0, 1220.0, 18.0]));
     assert_eq!(a.corner, [0.0; 3]);
     assert_eq!((a.spacing, a.border), (10.0, 10.0));
     assert_eq!(a.rotation, Rotation::QuarterTurns);
@@ -109,11 +119,11 @@ fn a_sheet_reads_back_as_written() {
             from: Corner::BackRight,
             along: Direction::Y,
             seat: Seat::Top,
-            parts: vec![SheetPart::of("side"), SheetPart::of("bracket")],
         };
-        let text = toml::to_string(&j.stocks[0]).unwrap();
+        let stock = &j.layouts[0].stocks[0];
+        let text = toml::to_string(stock).unwrap();
         let again: StockDef = toml::from_str(&text).unwrap();
-        assert_eq!(again, j.stocks[0], "{text}");
+        assert_eq!(&again, stock, "{text}");
         assert!(text.contains("from = \"back-right\""), "{text}");
         assert!(text.contains("along = \"y\""), "{text}");
         assert!(text.contains("seat = \"top\""), "{text}");
@@ -141,79 +151,80 @@ fn a_sheet_reads_back_as_written() {
         );
         assert!(toml::from_str::<Job>(&text).is_err(), "{wrong}");
     }
-    // A part has its model, its copies and its grain, and nothing else.
-    let text = SHEET.replace("{ model = \"side\" }", "{ model = \"side\", count = 2 }");
+    // A part says what a part says, and nothing else.
+    let text = SHEET.replace("model = \"side\"\n", "model = \"side\"\ncount = 2\n");
+    assert!(toml::from_str::<Job>(&text).is_err());
+    // A sheet lists no parts: they are its layout's that name it.
+    let text = SHEET.replace(
+        "kind = \"arranged\"\n",
+        "kind = \"arranged\"\nparts = [{ model = \"bracket\" }]\n",
+    );
     assert!(toml::from_str::<Job>(&text).is_err());
 }
 
-/// A part's copies and grain read as a person writes them, and are written
+/// A part's copies and turns read as a person writes them, and are written
 /// back the same: each left out where it is as a part starts, one copy turned
 /// as its sheet allows.
 #[test]
-fn a_parts_copies_and_grain_read_back_as_written() {
-    let text = SHEET.replace(
-        "parts = [{ model = \"bracket\" }, { model = \"side\" }]",
-        "parts = [{ model = \"bracket\", copies = 6 }, { model = \"side\", rotation = \"half-turn\" }]",
-    );
+fn a_parts_copies_and_turns_read_back_as_written() {
+    let text = SHEET
+        .replace(
+            "model = \"bracket\"\nsheet = \"sheet\"\n",
+            "model = \"bracket\"\nsheet = \"sheet\"\ncopies = 6\n",
+        )
+        .replace(
+            "model = \"side\"\nsheet = \"sheet\"\n",
+            "model = \"side\"\nsheet = \"sheet\"\nturns = \"half-turn\"\n",
+        );
     let mut j: Job = toml::from_str(&text).unwrap();
     j.validate().unwrap();
-    let parts = sheet(&mut j).parts.clone();
     assert_eq!(
-        parts,
-        [
-            SheetPart {
-                copies: 6,
-                ..SheetPart::of("bracket")
-            },
-            SheetPart {
-                rotation: Some(Rotation::HalfTurn),
-                ..SheetPart::of("side")
-            },
-        ]
-    );
-    assert_eq!(j.copies_asked("bracket").0, 6);
-    assert_eq!(j.copies_asked("side").0, 1);
-    assert_eq!(j.copies_asked("jig"), (1, None));
-
-    let written = toml::to_string(&j.stocks[0]).unwrap();
-    assert!(written.contains("copies = 6"), "{written}");
-    assert!(written.contains("rotation = \"half-turn\""), "{written}");
-    assert!(!written.contains("copies = 1"), "{written}");
-    assert_eq!(toml::from_str::<StockDef>(&written).unwrap(), j.stocks[0]);
-    // A step of its own, as the sheet's is written.
-    sheet(&mut j).parts[1].rotation = Some(Rotation::Step(30.0));
-    let written = toml::to_string(&j.stocks[0]).unwrap();
-    assert!(written.contains("step = 30.0"), "{written}");
-    assert_eq!(toml::from_str::<StockDef>(&written).unwrap(), j.stocks[0]);
-    // One copy, turned as the sheet allows, is written as a part always was.
-    let plain = sheet_job();
-    let written = toml::to_string(&plain.stocks[0]).unwrap();
-    assert!(!written.contains("copies"), "{written}");
-    assert_eq!(
-        written.matches("rotation").count(),
-        1,
-        "the sheet's: {written}"
-    );
-
-    // A copy of a model on the sheet is a copy of its part: as many copies,
-    // with the same grain.
-    j.stocks[0].spec.copy_model("bracket", "bracket copy");
-    assert_eq!(
-        sheet(&mut j).parts[2],
-        SheetPart {
+        j.layouts[0].parts[0],
+        LayoutPart {
             copies: 6,
-            ..SheetPart::of("bracket copy")
+            ..LayoutPart::on_sheet("bracket", "sheet")
         }
     );
+    assert_eq!(
+        j.layouts[0].parts[1],
+        LayoutPart {
+            turns: Some(Rotation::HalfTurn),
+            transform: Transform {
+                rotation: [90.0, 0.0, 0.0],
+                ..Transform::default()
+            },
+            ..LayoutPart::on_sheet("side", "sheet")
+        }
+    );
+    let layout = &j.layouts[0];
+    assert_eq!(layout.copies("bracket"), (6, Some("sheet")));
+    assert_eq!(layout.copies("side").0, 1);
+    assert_eq!(layout.copies("jig"), (1, None));
+
+    let written = toml::to_string(&j.layouts[0]).unwrap();
+    assert!(written.contains("copies = 6"), "{written}");
+    assert!(written.contains("turns = \"half-turn\""), "{written}");
+    assert!(!written.contains("copies = 1"), "{written}");
+    assert_eq!(toml::from_str::<Layout>(&written).unwrap(), j.layouts[0]);
+    // A step of its own, as the sheet's is written.
+    part(&mut j, 1).turns = Some(Rotation::Step(30.0));
+    let written = toml::to_string(&j.layouts[0]).unwrap();
+    assert!(written.contains("step = 30.0"), "{written}");
+    assert_eq!(toml::from_str::<Layout>(&written).unwrap(), j.layouts[0]);
+    // One copy, turned as the sheet allows, is written as a part always was.
+    let plain = sheet_job();
+    let written = toml::to_string(&plain.layouts[0]).unwrap();
+    assert!(!written.contains("copies"), "{written}");
+    assert!(!written.contains("turns ="), "{written}");
 }
 
 /// A part asking for no copy, or for more than a sheet lays, is refused, and
-/// says how many it may have; so is a grain by a step that is not one.
+/// says how many it may have; so are turns by a step that is not one.
 #[test]
-fn a_parts_copies_and_grain_are_held_to_what_a_sheet_lays() {
+fn a_parts_copies_and_turns_are_held_to_what_a_sheet_lays() {
     let mut j = sheet_job();
     for copies in [0, MOST_COPIES + 1] {
-        sheet(&mut j).parts[0].copies = copies;
+        part(&mut j, 0).copies = copies;
         let e = j.validate().unwrap_err();
         assert_eq!(
             e,
@@ -230,19 +241,19 @@ fn a_parts_copies_and_grain_are_held_to_what_a_sheet_lays() {
         );
     }
     for copies in [1, MOST_COPIES] {
-        sheet(&mut j).parts[0].copies = copies;
+        part(&mut j, 0).copies = copies;
         j.validate().unwrap();
     }
     for step in [0.5, 181.0, f64::NAN] {
-        sheet(&mut j).parts[1].rotation = Some(Rotation::Step(step));
+        part(&mut j, 1).turns = Some(Rotation::Step(step));
         match j.validate().unwrap_err() {
             JobError::BadValue { field, .. } => {
-                assert_eq!(field, "stock 'sheet'.parts.1.rotation.step");
+                assert_eq!(field, "layout 'sheet' part 'side'.turns.step");
             }
             other => panic!("{other}"),
         }
     }
-    sheet(&mut j).parts[1].rotation = Some(Rotation::Step(180.0));
+    part(&mut j, 1).turns = Some(Rotation::Step(180.0));
     j.validate().unwrap();
 }
 
@@ -263,7 +274,7 @@ fn what_means_one_place_is_refused_on_a_part_of_several_copies() {
         offset: [0.0; 3],
     };
     j.validate().unwrap();
-    sheet(&mut j).parts[0].copies = 3;
+    part(&mut j, 0).copies = 3;
     let e = j.validate().unwrap_err();
     assert_eq!(
         e,
@@ -289,7 +300,7 @@ fn what_means_one_place_is_refused_on_a_part_of_several_copies() {
     }];
     j.setups[0].operations.push(morph);
     j.validate().unwrap();
-    sheet(&mut j).parts[1].copies = 2;
+    part(&mut j, 1).copies = 2;
     let e = j.validate().unwrap_err();
     assert_eq!(
         e,
@@ -311,35 +322,37 @@ fn what_means_one_place_is_refused_on_a_part_of_several_copies() {
     j.validate().unwrap();
 }
 
-/// What the sheet names follows its models: a rename, a copy made with one,
-/// what has to let go of one, and what a setup needs loaded.
+/// What the layout names follows its models: a rename, what has to let go of
+/// one, and what a setup needs loaded.
 #[test]
-fn a_sheet_names_its_models() {
+fn a_layout_names_its_models() {
     let mut j = sheet_job();
-    assert_eq!(j.stocks[0].spec.models(), ["bracket", "side"]);
-    assert_eq!(j.model_users("side"), ["setup 'top'", "stock 'sheet'"]);
+    assert!(j.layouts[0].models().eq(["bracket", "side"]));
+    assert_eq!(j.model_users("side"), ["layout 'sheet'"]);
     j.rename_model_refs("side", "panel");
-    assert_eq!(j.stocks[0].spec.models(), ["bracket", "panel"]);
-    j.stocks[0].spec.copy_model("bracket", "bracket copy");
-    j.stocks[0].spec.copy_model("jig", "jig copy");
-    assert_eq!(
-        j.stocks[0].spec.models(),
-        ["bracket", "panel", "bracket copy"]
+    assert!(j.layouts[0].models().eq(["bracket", "panel"]));
+    assert_eq!(j.layouts[0].parts[1].sheet.as_deref(), Some("sheet"));
+    assert!(
+        j.layouts[0]
+            .sheet_parts("sheet")
+            .map(|p| &p.model)
+            .eq(["bracket", "panel"])
     );
-    assert_eq!(
-        j.sheet_of("panel").map(|(s, _)| s.name.as_str()),
-        Some("sheet")
-    );
-    assert_eq!(j.sheet_of("jig").map(|(s, _)| s.name.as_str()), None);
-    // A setup needs every part of its sheet, as every one decides where the
-    // others stand.
+    // A setup needs every part of its layout, as every one decides where
+    // the others stand, or stands as material: what it machines narrows
+    // nothing it loads.
     let mut j = sheet_job();
     j.setups[0].models = vec!["bracket".into()];
+    j.validate().unwrap();
     let wanted: Vec<&str> = j.models_for(0).iter().map(|m| m.name.as_str()).collect();
     assert_eq!(wanted, ["bracket", "side"]);
+    assert_eq!(j.setups[0].machined(&j.layouts[0]), ["bracket"]);
+    j.setups[0].models.clear();
+    assert_eq!(j.setups[0].machined(&j.layouts[0]), ["bracket", "side"]);
 }
 
-/// Each way a sheet can be wrong is refused, naming what is wrong.
+/// Each way a sheet or its parts can be wrong is refused, naming what is
+/// wrong.
 #[test]
 fn a_sheet_that_cannot_be_arranged_is_refused() {
     let refused = |change: &dyn Fn(&mut Job)| {
@@ -386,34 +399,58 @@ fn a_sheet_that_cannot_be_arranged_is_refused() {
     }
 
     assert_eq!(
-        refused(&|j| sheet(j).parts.push(SheetPart::of("ghost"))),
+        refused(&|j| j.layouts[0]
+            .parts
+            .push(LayoutPart::on_sheet("ghost", "sheet"))),
         JobError::UnknownModel {
-            owner: "stock 'sheet'".into(),
+            owner: "layout 'sheet'".into(),
             model: "ghost".into()
         }
     );
     assert_eq!(
-        refused(&|j| sheet(j).parts.push(SheetPart::of("side"))),
+        refused(&|j| j.layouts[0].parts.push(LayoutPart::of("side"))),
         JobError::RepeatedPart {
-            stock: "sheet".into(),
+            layout: "sheet".into(),
             model: "side".into()
         }
     );
-    let e = refused(&|j| {
-        let mut other = j.stocks[0].clone();
-        other.name = "offcut".into();
-        j.stocks.push(other);
-    });
     assert_eq!(
-        e,
-        JobError::OnTwoSheets {
-            model: "bracket".into(),
-            first: "sheet".into(),
-            second: "offcut".into()
+        refused(&|j| j.layouts[0]
+            .parts
+            .push(LayoutPart::on_sheet("jig", "offcut"))),
+        JobError::UnknownSheet {
+            layout: "sheet".into(),
+            model: "jig".into(),
+            sheet: "offcut".into()
         }
     );
+    // Copies and turns are a sheet's to lay: off one, they would do nothing.
+    for change in [
+        &(|p: &mut LayoutPart| p.copies = 2) as &dyn Fn(&mut LayoutPart),
+        &|p: &mut LayoutPart| p.turns = Some(Rotation::HalfTurn),
+    ] {
+        let e = refused(&|j| {
+            let mut jig = LayoutPart::of("jig");
+            change(&mut jig);
+            j.layouts[0].parts.push(jig);
+        });
+        assert_eq!(
+            e,
+            JobError::OffSheet {
+                layout: "sheet".into(),
+                model: "jig".into()
+            }
+        );
+    }
+    // The same model laid by a sheet of another layout as well is two parts,
+    // each its own.
+    let mut j = sheet_job();
+    let mut other = j.layouts[0].clone();
+    other.name = "offcut".into();
+    j.layouts.push(other);
+    j.validate().unwrap();
     // Its sheet places it: a position would do nothing.
-    let e = refused(&|j| j.models[1].transform.position = [10.0, 0.0, 0.0]);
+    let e = refused(&|j| part(j, 1).transform.position = [10.0, 0.0, 0.0]);
     assert_eq!(
         e,
         JobError::PlacedBySheet {
@@ -425,29 +462,17 @@ fn a_sheet_that_cannot_be_arranged_is_refused() {
     assert!(e.to_string().contains("does nothing"), "{e}");
     // Its own rotation and scale say which face is up, and stay its own.
     let mut j = sheet_job();
-    j.models[1].transform.scale = [2.0; 3];
+    part(&mut j, 1).transform.scale = [2.0; 3];
     j.validate().unwrap();
-    // A model the sheet does not hold may stand anywhere.
-    j.models[2].transform.position = [10.0, 0.0, 0.0];
-    j.validate().unwrap();
-
-    let e = refused(&|j| {
-        j.stocks.push(StockDef {
-            expressions: Default::default(),
-            name: "block".into(),
-            material: None,
-            spec: StockSpec::default(),
-        });
-        j.setups[0].stocks = vec!["block".into()];
+    // A part no sheet lays may stand anywhere.
+    j.layouts[0].parts.push(LayoutPart {
+        transform: Transform {
+            position: [10.0, 0.0, 0.0],
+            ..Transform::default()
+        },
+        ..LayoutPart::of("jig")
     });
-    assert_eq!(
-        e,
-        JobError::SheetNotUsed {
-            setup: "top".into(),
-            model: "bracket".into(),
-            stock: "sheet".into()
-        }
-    );
+    j.validate().unwrap();
 }
 
 /// `sheet_job` with picks on `side` and on `bracket`: a face and an edge
@@ -479,18 +504,24 @@ fn picked_job() -> Job {
         },
         offset: [0.0; 3],
     };
+    j.setups[0].models = vec!["bracket".into(), "side".into()];
     j.validate().unwrap();
     j
 }
 
-/// Taken out of a setup's list alone, as the Parts tab's x once did, a
-/// model leaves picks the setup cannot read, and it no longer runs; taken
-/// out as `take_model_out` does, its picks go with it, the others stay,
-/// the work zero goes back to the design's own, and it runs.
+/// Left out of what a setup machines, a model is still a part of its layout,
+/// and a pick on it still reads; taken out as `take_model_out` does, its
+/// picks go with it, the others stay, the work zero goes back to the
+/// design's own, and it runs. A pick on a model no layout of the setup holds
+/// is refused.
 #[test]
 fn a_model_taken_out_of_a_setup_takes_its_picks_with_it() {
     let mut j = picked_job();
     j.setups[0].models.retain(|m| m != "side");
+    j.check_setup(0).unwrap();
+    if let Origin::Point { point, .. } = &mut j.setups[0].origin {
+        point.model = "jig".into();
+    }
     assert!(
         matches!(j.check_setup(0), Err(JobError::PickedFromOtherModel { .. })),
         "{:?}",
@@ -514,14 +545,16 @@ fn a_model_taken_out_of_a_setup_takes_its_picks_with_it() {
     assert!(!j.setups[0].take_model_out("side"));
 }
 
-/// A model removed from the job goes from every setup and stock that names
-/// it, its picks with it, and the job stays valid; a sheet no longer lays
-/// it, nor its copies; a box placed against it is placed against the rest.
+/// A model removed from the job goes from every layout, stock and setup that
+/// names it, its picks with it, and the job stays valid; a sheet no longer
+/// lays it, nor its copies; a box placed against it is placed against the
+/// rest.
 #[test]
 fn a_model_removed_leaves_nothing_naming_it() {
     let mut j = picked_job();
-    sheet(&mut j).parts[1].copies = 3;
-    j.stocks.push(StockDef {
+    part(&mut j, 1).copies = 3;
+    j.layouts[0].parts.push(LayoutPart::of("jig"));
+    j.layouts[0].stocks.push(StockDef {
         expressions: Default::default(),
         name: "box".into(),
         material: None,
@@ -533,31 +566,41 @@ fn a_model_removed_leaves_nothing_naming_it() {
     });
     let out = j.remove_model("side").unwrap();
     assert_eq!(out.setups, ["top"]);
-    assert_eq!(out.stocks, ["sheet", "box"]);
+    assert_eq!(out.layouts, ["sheet"]);
     assert!(j.model("side").is_none());
-    assert_eq!(j.stocks[0].spec.models(), ["bracket"]);
-    assert_eq!(j.stocks[1].spec.models(), ["jig"]);
+    assert!(j.layouts[0].models().eq(["bracket", "jig"]));
+    assert_eq!(j.layouts[0].stocks[1].spec.models(), ["jig"]);
     assert!(j.model_users("side").is_empty());
     j.validate().unwrap();
-    // Named by a stock alone: removed, and taken out of it.
+    // A part alone: removed, and taken out of its stock.
     let out = j.remove_model("jig").unwrap();
     assert!(out.setups.is_empty());
-    assert_eq!(out.stocks, ["box"]);
-    assert!(j.stocks[1].spec.models().is_empty());
+    assert_eq!(out.layouts, ["sheet"]);
+    assert!(j.layouts[0].stocks[1].spec.models().is_empty());
     assert!(j.remove_model("jig").is_none(), "not in the job");
 }
 
-/// A stock removed goes from every setup that starts from it.
+/// A sheet removed lets go of its parts, which stand where their transforms
+/// put them, one copy each; a layout with no stock left is refused.
 #[test]
-fn a_stock_removed_leaves_no_setup_naming_it() {
+fn a_stock_removed_frees_its_parts() {
     let mut j = sheet_job();
-    j.setups.push(Setup {
-        name: "bottom".into(),
-        ..j.setups[0].clone()
-    });
-    assert_eq!(j.remove_stock("sheet").unwrap(), ["top", "bottom"]);
-    assert!(j.stocks.is_empty());
-    assert!(j.setups.iter().all(|s| s.stocks.is_empty()));
+    part(&mut j, 0).copies = 4;
+    part(&mut j, 1).turns = Some(Rotation::None);
+    part(&mut j, 0)
+        .expressions
+        .insert("copies".into(), "2 * 2".into());
+    assert_eq!(
+        j.remove_stock("sheet", "sheet").unwrap(),
+        ["bracket", "side"]
+    );
+    let layout = &j.layouts[0];
+    assert!(layout.stocks.is_empty());
+    assert!(layout.parts.iter().all(|p| p.sheet.is_none()
+        && p.copies == 1
+        && p.turns.is_none()
+        && p.expressions.is_empty()));
     assert!(matches!(j.check_setup(0), Err(JobError::NoStock(_))));
-    assert!(j.remove_stock("sheet").is_none());
+    assert!(j.remove_stock("sheet", "sheet").is_none());
+    assert!(j.remove_stock("nowhere", "sheet").is_none());
 }

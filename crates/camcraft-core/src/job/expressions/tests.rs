@@ -279,16 +279,18 @@ pub(super) fn owners_job(unit: LengthUnit) -> Job {
         box_size: Some([1.0, 1.0, 1.0]),
         body: None,
         units: None,
-        transform: crate::job::Transform::default(),
+        expressions: formulas(&[("box.0", "x"), ("box.1", "y"), ("box.2", "target_height")]),
+    });
+    let mut layout = crate::job::Layout::new("blank");
+    layout.parts.push(crate::job::LayoutPart {
         expressions: formulas(&[
-            ("box.0", "x"),
-            ("box.1", "y"),
-            ("box.2", "target_height"),
             ("transform.position.0", "-x / 2"),
             ("transform.rotation.2", "90"),
         ]),
+        ..crate::job::LayoutPart::of("board")
     });
-    job.stocks.push(StockDef {
+    job.layouts.push(layout);
+    job.layouts[0].stocks.push(StockDef {
         name: "blank".into(),
         material: None,
         expressions: formulas(&[
@@ -318,12 +320,10 @@ pub(super) fn owners_job(unit: LengthUnit) -> Job {
         "stock_height / target_height * 9000".into(),
     );
     job.setups.push(Setup {
-        models: vec!["board".into()],
-        stocks: vec!["blank".into()],
         origin: Origin::stock_corner(),
         expressions: formulas(&[("origin.offset.2", "-(stock_height - target_height)")]),
         operations: vec![op],
-        ..Setup::new("top")
+        ..Setup::holding("top", "blank")
     });
     job
 }
@@ -339,9 +339,10 @@ fn each_kind_of_thing_keeps_formulas() {
     let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
     let m = &job.models[0];
     assert_eq!(m.box_size, Some([101.6, 76.2, 19.05]));
-    assert!(near(m.transform.position[0], -50.8));
-    assert_eq!(m.transform.rotation[2], 90.0, "degrees, not inches");
-    let StockSpec::FixedBox(b) = &job.stocks[0].spec else {
+    let part = &job.layouts[0].parts[0];
+    assert!(near(part.transform.position[0], -50.8));
+    assert_eq!(part.transform.rotation[2], 90.0, "degrees, not inches");
+    let StockSpec::FixedBox(b) = &job.layouts[0].stocks[0].spec else {
         panic!()
     };
     assert_eq!(b.size, [114.3, 88.9, 38.1]);
@@ -403,7 +404,11 @@ fn faults_say_whose_and_where() {
     );
     assert!(whose.contains(&("model 'board'".into(), "box.0".into())));
     assert!(whose.contains(&("model 'board'".into(), "box.1".into())));
-    assert!(whose.contains(&("stock 'blank'".into(), "size.0".into())));
+    assert!(whose.contains(&("stock 'blank' of layout 'blank'".into(), "size.0".into())));
+    assert!(whose.contains(&(
+        "part 'board' of layout 'blank'".into(),
+        "transform.position.0".into()
+    )));
     let reads_x = faults
         .iter()
         .find(|f| f.setting == "box.0")
@@ -447,7 +452,7 @@ fn faults_say_whose_and_where() {
 
     // A stock may not read a tool's value.
     let mut job = owners_job(LengthUnit::Inch);
-    job.stocks[0]
+    job.layouts[0].stocks[0]
         .expressions
         .insert("size.2".into(), "tool_diameter".into());
     let faults = job.work_out_expressions();
@@ -509,8 +514,11 @@ fn renaming_a_variable() {
         job.variables["half"],
         Variable::Formula("h / 2 + stock_heights".into())
     );
-    assert_eq!(job.stocks[0].expressions["size.2"], "h");
-    assert_eq!(job.stocks[0].expressions["z.offset"], "h - target_height");
+    assert_eq!(job.layouts[0].stocks[0].expressions["size.2"], "h");
+    assert_eq!(
+        job.layouts[0].stocks[0].expressions["z.offset"],
+        "h - target_height"
+    );
     assert_eq!(
         job.setups[0].expressions["origin.offset.2"],
         "-(h - target_height)"
@@ -550,7 +558,7 @@ fn removing_a_variable_that_is_read() {
     let faults = job.work_out_expressions();
     assert_eq!(faults.len(), job.readers_of("stock_height").len());
     assert!(faults.iter().all(|f| f.message.contains("`stock_height`")));
-    assert_eq!(job.stocks, before.stocks);
+    assert_eq!(job.layouts, before.layouts);
     assert_eq!(job.setups, before.setups);
 }
 

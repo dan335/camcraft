@@ -7,7 +7,7 @@
 # against a thicker blank without editing a number, and still reads correctly in six
 # months. Absolute values are available but have to be asked for.
 
-version = 3
+version = 4
 tolerance = 0.05
 
 [tools.rough-6-flat]
@@ -24,21 +24,32 @@ number = 2
 rpm = 18000
 comment = "6mm ball"
 
-# Models are found relative to this file.
+# Models are found relative to this file. A model is a shape alone: where it
+# stands is said by the layouts it is a part of.
 [[model]]
 name = "sled_base"
 path = "../fixtures/step/sled_base.step"
 
+# A layout: the part where its file puts it, and the block it is cut from.
+[[layout]]
+name = "block"
+
+[[layout.part]]
+model = "sled_base"
+
 # The block: the model plus 2 mm around and 3 mm on top.
-[[stock]]
+[[layout.stock]]
 name = "block"
 kind = "around-models"
 margin = [2.0, 2.0, 3.0]
 
+# The setup holds the layout, the way it is drawn, and machines every part of
+# it.
 [[setup]]
 name = "top"
-models = ["sled_base"]
-stocks = ["block"]
+
+[[setup.place]]
+layout = "block"
 
 [[setup.operation]]
 name = "rough"

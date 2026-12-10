@@ -216,7 +216,7 @@ fn an_edge_that_could_be_several_is_refused() {
 }
 
 fn laid_out(body: &Body) -> Prepared {
-    use crate::job::{Job, ModelDef, Setup, StockDef, StockSpec};
+    use crate::job::{Job, Layout, LayoutPart, ModelDef, Setup, StockDef, StockSpec};
     let mut j = Job::default();
     j.models.push(ModelDef {
         expressions: Default::default(),
@@ -225,18 +225,17 @@ fn laid_out(body: &Body) -> Prepared {
         name: "p".into(),
         path: "p.stl".into(),
         units: None,
-        transform: Default::default(),
     });
-    j.stocks.push(StockDef {
+    let mut layout = Layout::new("l");
+    layout.parts.push(LayoutPart::of("p"));
+    layout.stocks.push(StockDef {
         expressions: Default::default(),
         name: "s".into(),
         material: None,
         spec: StockSpec::default(),
     });
-    let mut setup = Setup::new("top");
-    setup.models = vec!["p".into()];
-    setup.stocks = vec!["s".into()];
-    j.setups.push(setup);
+    j.layouts.push(layout);
+    j.setups.push(Setup::holding("top", "l"));
     let bodies: Bodies<'_> = [("p", body)].into_iter().collect();
     crate::setup::prepare(&j, 0, &bodies).unwrap()
 }
@@ -486,7 +485,7 @@ fn three_stands() -> [Stand; 3] {
 
 /// The plate laid out standing at each of `stands`.
 fn laid_out_standing(body: &Body, stands: &[Stand]) -> Prepared {
-    use crate::job::{Job, ModelDef, Setup, StockDef, StockSpec};
+    use crate::job::{Job, Layout, LayoutPart, ModelDef, Setup, StockDef, StockSpec};
     let mut j = Job::default();
     j.models.push(ModelDef {
         expressions: Default::default(),
@@ -495,18 +494,17 @@ fn laid_out_standing(body: &Body, stands: &[Stand]) -> Prepared {
         name: "p".into(),
         path: "p.stl".into(),
         units: None,
-        transform: Default::default(),
     });
-    j.stocks.push(StockDef {
+    let mut layout = Layout::new("l");
+    layout.parts.push(LayoutPart::of("p"));
+    layout.stocks.push(StockDef {
         expressions: Default::default(),
         name: "s".into(),
         material: None,
         spec: StockSpec::default(),
     });
-    let mut setup = Setup::new("top");
-    setup.models = vec!["p".into()];
-    setup.stocks = vec!["s".into()];
-    j.setups.push(setup);
+    j.layouts.push(layout);
+    j.setups.push(Setup::holding("top", "l"));
     crate::setup::prepare(&j, 0, &Bodies::standing([("p", body, stands)])).unwrap()
 }
 

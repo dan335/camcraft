@@ -67,7 +67,7 @@ fn a_setup_given_no_start_is_refused() {
     let mut bottom = job.setups[0].clone();
     bottom.name = "bottom".into();
     bottom.starts_from = Some("top".into());
-    bottom.orientation = crate::setup::frame::Orientation {
+    bottom.places[0].orientation = crate::setup::frame::Orientation {
         z: crate::setup::frame::Axis::NegZ,
         x: crate::setup::frame::Axis::PosX,
     };
@@ -256,7 +256,7 @@ fn an_empty_model_is_refused() {
 #[test]
 fn a_flipped_setup_machines_the_underside() {
     let mut job: Job = toml::from_str(JOB).unwrap();
-    job.setups[0].orientation = crate::setup::frame::Orientation::default().flipped();
+    job.setups[0].places[0].orientation = crate::setup::frame::Orientation::default().flipped();
     let dome = dome().mapped(|p| p + glam::dvec3(0.0, 0.0, 3.0)).unwrap();
     let result = run_job(&job, &dome).unwrap();
     assert!((result.heights.model_top - 5.0).abs() < 1e-6);
@@ -285,7 +285,7 @@ fn each_setup_starts_from_its_own_stock() {
 #[test]
 fn two_blocks_are_one_stock() {
     let mut job: Job = toml::from_str(JOB).unwrap();
-    job.stocks = vec![
+    job.layouts[0].stocks = vec![
         crate::job::StockDef {
             expressions: Default::default(),
             name: "left".into(),
@@ -305,7 +305,6 @@ fn two_blocks_are_one_stock() {
             )),
         },
     ];
-    job.setups[0].stocks = vec!["left".into(), "right".into()];
     let result = run_job(&job, &dome()).unwrap();
     assert_eq!(result.stocks.len(), 2);
     assert_eq!(result.heights.stock_top, 10.0);
@@ -1288,7 +1287,7 @@ fn roughing_keeps_to_the_silhouette() {
     let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
     let mut job: Job = toml::from_str(JOB).unwrap();
     job.setups[0].operations.retain(|op| op.name == "rough");
-    job.stocks[0].spec = StockSpec::AroundModels {
+    job.layouts[0].stocks[0].spec = StockSpec::AroundModels {
         models: vec![],
         margin: [20.0, 20.0, 2.0],
         below: 0.0,
@@ -1361,7 +1360,7 @@ fn in_a_sheet(strategy: StrategySpec, body: &Body) -> (Job, SetupResult) {
     use crate::job::StockSpec;
     let mut job: Job = toml::from_str(JOB).unwrap();
     job.setups[0].operations.retain(|op| op.name == "rough");
-    job.stocks[0].spec = StockSpec::AroundModels {
+    job.layouts[0].stocks[0].spec = StockSpec::AroundModels {
         models: vec![],
         margin: [10.0, 10.0, 0.0],
         below: 0.0,
@@ -1430,7 +1429,7 @@ fn a_pocket_with_finishing_passes_verifies() {
         conventional: false,
     };
     let (mut job, _) = in_a_sheet(pocket, &body);
-    job.stocks[0].spec = crate::job::StockSpec::AroundModels {
+    job.layouts[0].stocks[0].spec = crate::job::StockSpec::AroundModels {
         models: vec![],
         margin: [0.0, 0.0, 0.0],
         below: 0.0,
@@ -1490,7 +1489,7 @@ fn a_pocket_is_cleared_to_its_picked_floor() {
         conventional: false,
     };
     let (mut job, _) = in_a_sheet(pocket, &body);
-    job.stocks[0].spec = crate::job::StockSpec::AroundModels {
+    job.layouts[0].stocks[0].spec = crate::job::StockSpec::AroundModels {
         models: vec![],
         margin: [0.0, 0.0, 0.0],
         below: 0.0,
@@ -1615,7 +1614,7 @@ fn stock_to_leave_moves_a_2d_cut_and_an_offset_does_not() {
         conventional: false,
     };
     let (mut job, _) = in_a_sheet(pocket, &step);
-    job.stocks[0].spec = crate::job::StockSpec::AroundModels {
+    job.layouts[0].stocks[0].spec = crate::job::StockSpec::AroundModels {
         models: vec![],
         margin: [0.0, 0.0, 0.0],
         below: 0.0,
@@ -1786,7 +1785,7 @@ fn a_pocket_leaves_stock_on_its_walls() {
         conventional: false,
     };
     let (mut job, _) = in_a_sheet(pocket, &body);
-    job.stocks[0].spec = crate::job::StockSpec::AroundModels {
+    job.layouts[0].stocks[0].spec = crate::job::StockSpec::AroundModels {
         models: vec![],
         margin: [0.0, 0.0, 0.0],
         below: 0.0,
@@ -1873,7 +1872,7 @@ fn facing_takes_the_stock_down_to_the_part() {
     let plate = Body::derived(synthetic::plate_with_hole(20.0, 5.0, 4.0, 48));
     let mut job: Job = toml::from_str(JOB).unwrap();
     job.setups[0].operations.retain(|op| op.name == "rough");
-    job.stocks[0].spec = StockSpec::AroundModels {
+    job.layouts[0].stocks[0].spec = StockSpec::AroundModels {
         models: vec![],
         margin: [10.0, 10.0, 3.0],
         below: 0.0,
@@ -1953,7 +1952,7 @@ fn a_facing_turn_loads_the_tool_no_more_than_a_pass() {
     let threads = Threads::all().unwrap();
     let mut job: Job = toml::from_str(JOB).unwrap();
     job.setups[0].operations.retain(|op| op.name == "rough");
-    job.stocks[0].spec = StockSpec::AroundModels {
+    job.layouts[0].stocks[0].spec = StockSpec::AroundModels {
         models: vec![],
         margin: [10.0, 10.0, 2.0],
         below: 0.0,
@@ -2035,7 +2034,7 @@ fn facing_is_padded_side_by_side() {
     let plate = Body::derived(synthetic::plate_with_hole(20.0, 5.0, 4.0, 48));
     let mut job: Job = toml::from_str(JOB).unwrap();
     job.setups[0].operations.retain(|op| op.name == "rough");
-    job.stocks[0].spec = StockSpec::AroundModels {
+    job.layouts[0].stocks[0].spec = StockSpec::AroundModels {
         models: vec![],
         margin: [10.0, 10.0, 3.0],
         below: 0.0,
@@ -2200,7 +2199,7 @@ fn adaptive_clears_what_zlevel_roughing_does() {
     let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
     let removed = |mut job: Job| {
         job.setups[0].operations.retain(|op| op.name == "rough");
-        job.stocks[0].spec = StockSpec::AroundModels {
+        job.layouts[0].stocks[0].spec = StockSpec::AroundModels {
             models: vec![],
             margin: [8.0, 8.0, 2.0],
             below: 0.0,
@@ -2591,7 +2590,7 @@ fn a_pockets_corners_are_slowed_and_it_still_verifies() {
         conventional: false,
     };
     let (mut job, _) = in_a_sheet(pocket, &body);
-    job.stocks[0].spec = crate::job::StockSpec::AroundModels {
+    job.layouts[0].stocks[0].spec = crate::job::StockSpec::AroundModels {
         models: vec![],
         margin: [0.0, 0.0, 0.0],
         below: 0.0,
@@ -2784,7 +2783,7 @@ fn clearing_keeps_the_holder_off_the_part_by_the_region_it_clears() {
 /// The test job, its stock a block exactly the size of the model it is run on.
 fn flush_stock() -> Job {
     let mut job: Job = toml::from_str(JOB).unwrap();
-    job.stocks[0].spec = crate::job::StockSpec::AroundModels {
+    job.layouts[0].stocks[0].spec = crate::job::StockSpec::AroundModels {
         models: vec![],
         margin: [0.0, 0.0, 0.0],
         below: 0.0,

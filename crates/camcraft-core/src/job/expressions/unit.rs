@@ -439,7 +439,7 @@ impl Job {
         (readings, wants)
     }
 
-    /// Every formula of the job's models, stocks, setups and operations, in
+    /// Every formula of the job's models, parts, stocks, setups and operations, in
     /// the order of [`Job::formula_maps_mut`], worked out with `values`, and
     /// written again where `writing` is given.
     fn formulas_of(&self, values: &VariableValues, writing: Option<Writing<'_>>) -> Vec<Formula> {
@@ -462,16 +462,23 @@ impl Job {
             );
             map += 1;
         }
-        for s in &self.stocks {
-            of_thing(
-                s,
-                &ExpressionOf::Stock(s.name.clone()),
-                map,
-                &names,
-                writing,
-                &mut out,
-            );
-            map += 1;
+        for layout in &self.layouts {
+            for part in &layout.parts {
+                let of = ExpressionOf::Part {
+                    layout: layout.name.clone(),
+                    model: part.model.clone(),
+                };
+                of_thing(part, &of, map, &names, writing, &mut out);
+                map += 1;
+            }
+            for s in &layout.stocks {
+                let of = ExpressionOf::Stock {
+                    layout: layout.name.clone(),
+                    stock: s.name.clone(),
+                };
+                of_thing(s, &of, map, &names, writing, &mut out);
+                map += 1;
+            }
         }
         for setup in &self.setups {
             let of = ExpressionOf::Setup(setup.name.clone());
@@ -493,12 +500,15 @@ impl Job {
         out
     }
 
-    /// The formulas of each model, stock, setup and operation, in that
-    /// order, each setup's operations after it.
+    /// The formulas of each model, each layout's parts and stocks, each
+    /// setup and operation, in that order, each setup's operations after it.
     fn formula_maps_mut(&mut self) -> Vec<&mut BTreeMap<String, String>> {
         let mut out: Vec<&mut BTreeMap<String, String>> = Vec::new();
         out.extend(self.models.iter_mut().map(|m| &mut m.expressions));
-        out.extend(self.stocks.iter_mut().map(|s| &mut s.expressions));
+        for layout in &mut self.layouts {
+            out.extend(layout.parts.iter_mut().map(|p| &mut p.expressions));
+            out.extend(layout.stocks.iter_mut().map(|s| &mut s.expressions));
+        }
         for setup in &mut self.setups {
             out.push(&mut setup.expressions);
             out.extend(setup.operations.iter_mut().map(|o| &mut o.expressions));

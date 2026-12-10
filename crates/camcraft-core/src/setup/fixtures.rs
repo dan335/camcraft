@@ -7,8 +7,9 @@
 //! to its top, which is measured as a height is ([`HeightContext`]). A
 //! cylinder is a prism drawn round its circle, never inside it, and no more
 //! than the job's tolerance outside it
-//! ([`camcraft_geom::synthetic::prism_round_circle`]). A model is taken into
-//! the frame as a part is, each copy of it where it stands.
+//! ([`camcraft_geom::synthetic::prism_round_circle`]). A model is placed by
+//! the fixture's own transform, on the bed: in the setup's turned frame, then
+//! measured from the work zero.
 //!
 //! Nothing here touches the part: a fixture is not merged into it, its faces,
 //! its pieces or its bounds, so the part's shadow, its heights and its stock
@@ -18,8 +19,8 @@ use camcraft_geom::mesh::{Aabb, TriMesh};
 use camcraft_geom::synthetic::{cuboid, prism_round_circle};
 use glam::{DVec2, DVec3};
 
-use super::{Bodies, PrepareError, Prepared, quoted};
-use crate::job::{FixtureDef, FixturePlace, FixtureShape, Height, Job, Setup};
+use super::{Bodies, PrepareError, Prepared};
+use crate::job::{FixtureDef, FixturePlace, FixtureShape, Height, Job, Setup, Transform};
 
 /// One of a setup's fixtures, placed in the setup's frame.
 #[derive(Debug, Clone, PartialEq)]
@@ -29,8 +30,7 @@ pub struct PlacedFixture {
     /// How near any move may come to it, in millimetres, sideways and above.
     pub clearance: f64,
     /// Where it stands, in the setup's frame: a closed mesh, wound outward,
-    /// for a box or a cylinder; the model's own mesh, every copy of it, for a
-    /// model.
+    /// for a box or a cylinder; the model's own mesh, placed, for a model.
     pub mesh: TriMesh,
 }
 
@@ -102,29 +102,26 @@ fn mesh_of(
                 job.tolerance,
             ))
         }
-        FixtureShape::Model { model } => {
-            let copies = bodies
-                .get(model)
+        FixtureShape::Model { model, transform } => {
+            let file = bodies
+                .file(model)
                 .ok_or_else(|| PrepareError::NotLoaded(model.clone()))?;
             // No triangles is nothing to keep clear of, whatever its corners.
-            if copies.body.mesh().is_empty() {
+            if file.mesh().is_empty() {
                 return Err(PrepareError::EmptyModel(model.clone()));
             }
-            let laid: Vec<TriMesh> = copies
-                .stands
-                .iter()
-                .map(|stand| {
-                    let frame = &prepared.frame;
-                    copies.body.mesh().mapped(|p| frame.to_setup_as(stand, p))
-                })
-                .collect::<Result<_, _>>()?;
-            match <[TriMesh; 1]>::try_from(laid) {
-                Ok([one]) => Ok(one),
-                Err(laid) if laid.is_empty() => {
-                    Err(PrepareError::NoCopies(quoted(std::slice::from_ref(model))))
-                }
-                Err(laid) => Ok(TriMesh::merged(&laid.iter().collect::<Vec<_>>())?),
-            }
+            // Placed as a part is ([`camcraft_geom::topology::Body::placed`]),
+            // so one at the transform a part had stands where the part did.
+            let placed;
+            let body = if *transform == Transform::default() {
+                file
+            } else {
+                placed = file.placed(transform.matrix())?;
+                &placed
+            };
+            // On the bed already: the work zero alone is taken off.
+            let origin = prepared.frame.origin;
+            Ok(body.mesh().mapped(|p| p - origin)?)
         }
     }
 }

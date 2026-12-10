@@ -3,7 +3,7 @@ use crate::cutter::tool::{Cutter, ToolProfile};
 use crate::setup::frame::{Axis, Orientation};
 
 const SAMPLE: &str = r#"
-version = 3
+version = 4
 tolerance = 0.02
 
 [tools.rough-6-flat]
@@ -22,15 +22,22 @@ number = 2
 name = "part"
 path = "part.step"
 
-[[stock]]
+[[layout]]
+name = "block"
+
+[[layout.part]]
+model = "part"
+
+[[layout.stock]]
 name = "block"
 kind = "around-models"
 margin = [2.0, 2.0, 1.0]
 
 [[setup]]
 name = "top"
-models = ["part"]
-stocks = ["block"]
+
+[[setup.place]]
+layout = "block"
 
 [[setup.operation]]
 name = "rough"
@@ -76,20 +83,24 @@ fn parses_a_complete_job() {
 #[test]
 fn defaults_fill_in_what_is_omitted() {
     let minimal = r#"
-version = 3
+version = 4
 [tools.t]
 kind = "ball"
 diameter = 6.0
 [[model]]
 name = "m"
 path = "m.step"
-[[stock]]
+[[layout]]
+name = "l"
+[[layout.part]]
+model = "m"
+[[layout.stock]]
 name = "s"
 kind = "around-models"
 [[setup]]
 name = "top"
-models = ["m"]
-stocks = ["s"]
+[[setup.place]]
+layout = "l"
 [[setup.operation]]
 name = "finish"
 strategy = "parallel"
@@ -100,7 +111,10 @@ tool = "t"
     assert_eq!(j.tolerance, 0.01);
     assert!(j.outputs.is_empty());
     let setup = &j.setups[0];
-    assert_eq!(setup.orientation, Orientation::default());
+    assert_eq!(setup.places[0].orientation, Orientation::default());
+    assert_eq!(setup.places[0].position, [0.0; 3]);
+    assert!(setup.models.is_empty(), "every part of its layout");
+    assert_eq!(j.layouts[0].parts[0], LayoutPart::of("m"));
     assert_eq!(setup.origin, Origin::default());
     let op = setup.operations.first().unwrap();
     assert_eq!(op.passes.stepover, 1.0);
@@ -116,7 +130,7 @@ tool = "t"
 #[test]
 fn a_job_round_trips() {
     let mut j = sample();
-    j.stocks.push(StockDef {
+    j.layouts[0].stocks.push(StockDef {
         expressions: Default::default(),
         name: "plate".into(),
         material: None,
@@ -129,17 +143,19 @@ fn a_job_round_trips() {
         name: "stl".into(),
         path: "../meshes/other.stl".into(),
         units: Some(LengthUnit::Inch),
+    });
+    j.layouts[0].parts.push(LayoutPart {
         transform: Transform {
             position: [10.0, -20.0, 0.5],
             rotation: [90.0, 0.0, -45.0],
             scale: [1.0, 1.0, 2.0],
         },
+        ..LayoutPart::of("stl")
     });
-    let mut bottom = Setup::new("bottom");
-    bottom.models = vec!["part".into(), "stl".into()];
-    bottom.stocks = vec!["block".into(), "plate".into()];
+    let mut bottom = Setup::holding("bottom", "block");
+    bottom.models = vec!["stl".into(), "part".into()];
     bottom.starts_from = Some("top".into());
-    bottom.orientation = Orientation {
+    bottom.places[0].orientation = Orientation {
         z: Axis::NegZ,
         x: Axis::PosY,
     };
@@ -150,7 +166,7 @@ fn a_job_round_trips() {
         z: Along::Max,
         offset: [0.0, 0.0, -1.5],
     };
-    j.stocks.push(StockDef {
+    j.layouts[0].stocks.push(StockDef {
         expressions: Default::default(),
         name: "board".into(),
         material: None,
@@ -204,8 +220,14 @@ fn a_job_round_trips() {
     let plain = toml::to_string(&sample()).unwrap();
     assert!(!plain.contains("starts_from"), "{plain}");
     assert!(!plain.contains("orientation"), "{plain}");
+    assert!(!plain.contains("position"), "{plain}");
     assert!(!plain.contains("below"), "{plain}");
     assert!(!plain.contains("transform"), "{plain}");
+    assert!(!plain.contains("copies"), "{plain}");
+    assert!(
+        plain.contains("[[setup.place]]\nlayout = \"block\""),
+        "{plain}"
+    );
     assert!(
         !plain.contains("wcs") && !plain.contains("post ="),
         "{plain}"
@@ -389,16 +411,16 @@ fn nc_programs_follow_their_setups() {
 #[test]
 fn a_fixed_box_is_written_with_a_place_on_each_axis() {
     let mut j = sample();
-    j.stocks.push(StockDef {
+    j.layouts[0].stocks.push(StockDef {
         expressions: Default::default(),
         name: "board".into(),
         material: None,
         spec: StockSpec::FixedBox(FixedBox::centred([10.0, 10.0, 10.0])),
     });
-    let text = toml::to_string(&j.stocks[1]).unwrap();
+    let text = toml::to_string(&j.layouts[0].stocks[1]).unwrap();
     assert!(text.contains("from = \"center\""), "{text}");
     let again: StockDef = toml::from_str(&text).unwrap();
-    assert_eq!(again, j.stocks[1]);
+    assert_eq!(again, j.layouts[0].stocks[1]);
 }
 
 /// A setting the format does not have is refused, wherever it is written: an
@@ -425,7 +447,24 @@ fn unknown_settings_are_refused() {
         "margin = [2.0, 2.0, 1.0]\n",
         "margin = [2.0, 2.0, 1.0]\nsize = 3.0\n",
     );
-    refused("version = 3\n", "version = 3\nunits = \"mm\"\n");
+    refused("version = 4\n", "version = 4\nunits = \"mm\"\n");
+    // A model is a shape: where it stands is a part's.
+    refused(
+        "path = \"part.step\"\n",
+        "path = \"part.step\"\ntransform = { position = [1.0, 0.0, 0.0] }\n",
+    );
+    refused(
+        "model = \"part\"\n",
+        "model = \"part\"\nrotation = \"none\"\n",
+    );
+    refused(
+        "layout = \"block\"\n",
+        "layout = \"block\"\nstocks = [\"block\"]\n",
+    );
+    refused(
+        "name = \"top\"\n",
+        "name = \"top\"\norientation = { z = \"-z\" }\n",
+    );
     refused("wcs = 54\n", "wcs = 54\npost = \"masso\"\n");
     // An NC program's post is its machine's.
     refused(
@@ -439,7 +478,7 @@ fn unknown_settings_are_refused() {
     );
     refused(
         "margin = [2.0, 2.0, 1.0]\n",
-        "margin = [2.0, 2.0, 1.0]\n[[stock]]\nname = \"b\"\nkind = \"fixed-box\"\nsize = [1.0, 1.0, 1.0]\n\
+        "margin = [2.0, 2.0, 1.0]\n[[layout.stock]]\nname = \"b\"\nkind = \"fixed-box\"\nsize = [1.0, 1.0, 1.0]\n\
          x = { from = \"center\", offset = 3.0 }\ny = { from = \"center\" }\nz = { from = \"center\" }\n",
     );
     // What is written where it belongs still reads.
@@ -615,7 +654,7 @@ fn a_fixed_box_without_a_place_on_each_axis_is_refused() {
 #[test]
 fn a_fixed_box_is_checked() {
     let mut j = sample();
-    j.stocks.push(StockDef {
+    j.layouts[0].stocks.push(StockDef {
         expressions: Default::default(),
         name: "board".into(),
         material: None,
@@ -629,7 +668,7 @@ fn a_fixed_box_is_checked() {
         }),
     });
     assert!(matches!(j.validate(), Err(JobError::BadValue { .. })));
-    j.stocks[1].spec = StockSpec::FixedBox(FixedBox {
+    j.layouts[0].stocks[1].spec = StockSpec::FixedBox(FixedBox {
         models: vec!["nothing".into()],
         ..FixedBox::centred([10.0, 10.0, 10.0])
     });
@@ -722,7 +761,7 @@ fn a_stocks_material_reads_back_as_written() {
 fn a_stocks_material_is_checked() {
     let mut j = sample();
     let mut with = |m: Material| {
-        j.stocks[0].material = Some(m);
+        j.layouts[0].stocks[0].material = Some(m);
         j.validate()
     };
     let maple = Material {
@@ -756,16 +795,15 @@ fn a_stocks_material_is_checked() {
         ..maple
     };
     assert!(matches!(with(askew), Err(JobError::BadValue { .. })));
-    j.stocks[0].material = Some(maple);
-    j.stocks.push(StockDef {
+    j.layouts[0].stocks[0].material = Some(maple);
+    j.layouts[0].stocks.push(StockDef {
         expressions: Default::default(),
         name: "board".into(),
         material: None,
         spec: StockSpec::FixedBox(FixedBox::centred([10.0, 10.0, 10.0])),
     });
-    j.setups[0].stocks.push("board".into());
     assert!(matches!(j.validate(), Err(JobError::MixedMaterials { .. })));
-    j.stocks[1].material = Some(maple);
+    j.layouts[0].stocks[1].material = Some(maple);
     assert!(j.validate().is_ok());
 }
 
@@ -775,7 +813,7 @@ fn a_stocks_material_is_checked() {
 fn a_metal_stock_is_checked() {
     let mut j = sample();
     let mut with = |m: Material| {
-        j.stocks[0].material = Some(m);
+        j.layouts[0].stocks[0].material = Some(m);
         j.validate()
     };
     let steel = Material::of(MaterialKind::Steel);
@@ -824,16 +862,15 @@ fn a_metal_stock_is_checked() {
         let said = found.unwrap_err().to_string();
         assert!(said.contains("leave"), "{said}");
     }
-    j.stocks[0].material = Some(steel);
-    j.stocks.push(StockDef {
+    j.layouts[0].stocks[0].material = Some(steel);
+    j.layouts[0].stocks.push(StockDef {
         expressions: Default::default(),
         name: "bar".into(),
         material: Some(graded),
         spec: StockSpec::FixedBox(FixedBox::centred([10.0, 10.0, 10.0])),
     });
-    j.setups[0].stocks.push("bar".into());
     assert!(matches!(j.validate(), Err(JobError::MixedMaterials { .. })));
-    j.stocks[1].material = Some(steel);
+    j.layouts[0].stocks[1].material = Some(steel);
     assert!(j.validate().is_ok());
 }
 
@@ -1402,22 +1439,31 @@ fn unusable_values_are_rejected_up_front() {
     }
 }
 
-/// Setups and stocks name what they use, and a name that is not there, or is
-/// there twice, stops the job.
+/// Layouts, setups and stocks name what they use, and a name that is not
+/// there, or is there twice, stops the job.
 #[test]
 fn references_must_resolve() {
     let cases = [
-        (r#"models = ["part"]"#, r#"models = ["nope"]"#),
-        (r#"stocks = ["block"]"#, r#"stocks = ["nope"]"#),
-        (r#"models = ["part"]"#, "models = []"),
-        (r#"stocks = ["block"]"#, "stocks = []"),
+        ("model = \"part\"\n", "model = \"nope\"\n"),
+        ("layout = \"block\"\n", "layout = \"nope\"\n"),
+        ("[[setup.place]]\nlayout = \"block\"\n", ""),
+        (
+            "name = \"top\"\n\n[[setup.place]]",
+            "name = \"top\"\nmodels = [\"nope\"]\n\n[[setup.place]]",
+        ),
+        ("[[layout.part]]\nmodel = \"part\"\n", ""),
+        (
+            "[[layout.stock]]\nname = \"block\"\nkind = \"around-models\"\nmargin = [2.0, 2.0, 1.0]\n",
+            "",
+        ),
     ];
     for (from, to) in cases {
-        let j: Job = toml::from_str(&SAMPLE.replace(from, to)).unwrap();
+        assert!(SAMPLE.contains(from), "{from}");
+        let j: Job = toml::from_str(&SAMPLE.replacen(from, to, 1)).unwrap();
         assert!(j.validate().is_err(), "{to} should be rejected");
     }
     let mut j = sample();
-    j.stocks[0].spec = StockSpec::AroundModels {
+    j.layouts[0].stocks[0].spec = StockSpec::AroundModels {
         models: vec!["ghost".into()],
         margin: [0.0; 3],
         below: 0.0,
@@ -1441,7 +1487,9 @@ fn one_setup_is_checked_on_its_own() {
     j.setups.push(Setup::new("bottom"));
     j.check_common().unwrap();
     j.check_setup(0).unwrap();
-    assert_eq!(j.check_setup(1), Err(JobError::NoModels("bottom".into())));
+    assert_eq!(j.check_setup(1), Err(JobError::NoLayout("bottom".into())));
+    j.setups[1].places.push(LayoutPlace::of("block"));
+    j.check_setup(1).unwrap_err();
     assert!(j.validate().is_err());
 }
 
@@ -1454,21 +1502,21 @@ fn a_setup_with_no_operations_is_refused() {
     assert_eq!(j.validate(), Err(JobError::NoSetups));
 }
 
-/// A model is placed anywhere, turned any way and scaled by anything more than
+/// A part is placed anywhere, turned any way and scaled by anything more than
 /// nothing; a flattened or mirrored one is refused, by name.
 #[test]
-fn a_model_transform_must_be_a_real_one() {
+fn a_part_transform_must_be_a_real_one() {
     let mut j = sample();
-    j.models[0].transform = Transform {
+    j.layouts[0].parts[0].transform = Transform {
         position: [1.0e4, -3.0, 0.0],
         rotation: [0.0, 180.0, 30.0],
         scale: [0.5, 0.5, 0.5],
     };
     assert_eq!(j.validate(), Ok(()));
     for scale in [0.0, -1.0, f64::NAN] {
-        j.models[0].transform.scale = [1.0, scale, 1.0];
+        j.layouts[0].parts[0].transform.scale = [1.0, scale, 1.0];
         assert!(
-            matches!(&j.validate(), Err(JobError::BadValue { field, .. }) if field == "model 'part'.transform.scale"),
+            matches!(&j.validate(), Err(JobError::BadValue { field, .. }) if field == "layout 'block' part 'part'.transform.scale"),
             "{scale}: {:?}",
             j.validate()
         );
@@ -1478,14 +1526,114 @@ fn a_model_transform_must_be_a_real_one() {
 #[test]
 fn a_bad_orientation_is_refused() {
     let mut j = sample();
-    j.setups[0].orientation = Orientation {
+    j.setups[0].places[0].orientation = Orientation {
         z: Axis::PosX,
         x: Axis::NegX,
     };
     assert!(matches!(j.validate(), Err(JobError::BadOrientation { .. })));
 }
 
-/// A setup needs its own models and those its stocks are around.
+/// A setup holds exactly one layout, where the layout is, for now; one that
+/// holds none, a layout the job does not have, more than one, or one moved,
+/// is refused, saying so.
+#[test]
+fn a_setup_holds_one_layout_where_it_is() {
+    let mut j = sample();
+    j.setups[0].places.clear();
+    assert_eq!(j.validate(), Err(JobError::NoLayout("top".into())));
+    let mut j = sample();
+    j.setups[0].places[0].layout = "board".into();
+    assert_eq!(
+        j.validate(),
+        Err(JobError::UnknownLayout {
+            setup: "top".into(),
+            layout: "board".into()
+        })
+    );
+    let mut j = sample();
+    let again = j.setups[0].places[0].clone();
+    j.setups[0].places.push(again);
+    let e = j.validate().unwrap_err();
+    assert_eq!(
+        e,
+        JobError::Places {
+            setup: "top".into(),
+            places: 2
+        }
+    );
+    assert!(e.to_string().contains("one layout"), "{e}");
+    let mut j = sample();
+    j.setups[0].places[0].position = [100.0, 0.0, 0.0];
+    let e = j.validate().unwrap_err();
+    assert_eq!(
+        e,
+        JobError::PlaceMoved {
+            setup: "top".into(),
+            layout: "block".into(),
+            position: [100.0, 0.0, 0.0]
+        }
+    );
+}
+
+/// A layout's name is its own in the job, a stock's in its layout; a setup
+/// machines parts of its layout only, and a stock is around them only.
+#[test]
+fn names_in_a_layout_are_its_own() {
+    let mut j = sample();
+    j.layouts.push(Layout::new("block"));
+    assert!(matches!(j.validate(), Err(JobError::DuplicateName { .. })));
+    let mut j = sample();
+    let again = j.layouts[0].stocks[0].clone();
+    j.layouts[0].stocks.push(again);
+    assert_eq!(
+        j.validate(),
+        Err(JobError::DuplicateStock {
+            layout: "block".into(),
+            name: "block".into()
+        })
+    );
+    // The same stock's name in another layout is that layout's own.
+    let mut j = sample();
+    let mut other = j.layouts[0].clone();
+    other.name = "other".into();
+    j.layouts.push(other);
+    j.validate().unwrap();
+
+    j.models.push(ModelDef {
+        expressions: Default::default(),
+        box_size: None,
+        body: None,
+        name: "spare".into(),
+        path: "spare.step".into(),
+        units: None,
+    });
+    j.setups[0].models = vec!["spare".into()];
+    assert_eq!(
+        j.validate(),
+        Err(JobError::NotAPart {
+            owner: "setup 'top'".into(),
+            model: "spare".into(),
+            layout: "block".into()
+        })
+    );
+    j.setups[0].models.clear();
+    j.layouts[0].stocks[0].spec = StockSpec::AroundModels {
+        models: vec!["spare".into()],
+        margin: [0.0; 3],
+        below: 0.0,
+    };
+    assert_eq!(
+        j.validate(),
+        Err(JobError::NotAPart {
+            owner: "stock 'block'".into(),
+            model: "spare".into(),
+            layout: "block".into()
+        })
+    );
+}
+
+/// A setup needs every part of its layout, those its stocks are around among
+/// them, whether it machines them or not.
 #[test]
 fn a_setup_needs_the_models_its_stock_is_around() {
     let mut j = sample();
@@ -1496,9 +1644,10 @@ fn a_setup_needs_the_models_its_stock_is_around() {
         name: "fixture".into(),
         path: "fixture.step".into(),
         units: None,
-        transform: Default::default(),
     });
-    j.stocks[0].spec = StockSpec::AroundModels {
+    j.layouts[0].parts.push(LayoutPart::of("fixture"));
+    j.setups[0].models = vec!["part".into()];
+    j.layouts[0].stocks[0].spec = StockSpec::AroundModels {
         models: vec!["fixture".into()],
         margin: [0.0; 3],
         below: 0.0,
@@ -2204,13 +2353,14 @@ fn renaming_a_model_carries_its_picks() {
     );
 }
 
-/// A model is named by the setups it is in and by stocks of either kind
-/// placed against it: renaming it renames it in all of them, and while any
-/// names it, it is in use.
+/// A model is named by the layouts it is a part of, the setups that name it
+/// and by stocks of either kind placed against it: renaming it renames it in
+/// all of them, and while any names it, it is in use.
 #[test]
 fn renaming_a_model_carries_its_setups_and_stocks() {
     let mut j = picked();
-    j.stocks.push(StockDef {
+    j.setups[0].models = vec!["part".into()];
+    j.layouts[0].stocks.push(StockDef {
         expressions: Default::default(),
         name: "board".into(),
         material: None,
@@ -2219,7 +2369,7 @@ fn renaming_a_model_carries_its_setups_and_stocks() {
             ..FixedBox::centred([10.0, 10.0, 10.0])
         }),
     });
-    j.stocks.push(StockDef {
+    j.layouts[0].stocks.push(StockDef {
         expressions: Default::default(),
         name: "around".into(),
         material: None,
@@ -2231,12 +2381,18 @@ fn renaming_a_model_carries_its_setups_and_stocks() {
     });
     assert_eq!(
         j.model_users("part"),
-        ["setup 'top'", "stock 'board'", "stock 'around'"]
+        [
+            "layout 'block'",
+            "stock 'board' of layout 'block'",
+            "stock 'around' of layout 'block'",
+            "setup 'top'"
+        ]
     );
     j.rename_model_refs("part", "bracket");
     assert!(j.model_users("part").is_empty());
     assert_eq!(j.setups[0].models, ["bracket"]);
-    for s in &j.stocks[1..] {
+    assert!(j.layouts[0].models().eq(["bracket"]));
+    for s in &j.layouts[0].stocks[1..] {
         assert_eq!(s.spec.models(), ["bracket"]);
     }
 }
@@ -3999,7 +4155,7 @@ fn a_bad_value_names_its_field_and_range() {
     ));
     // Zero is a margin, not a mistake; below it is.
     let mut j = sample();
-    let StockSpec::AroundModels { margin, .. } = &mut j.stocks[0].spec else {
+    let StockSpec::AroundModels { margin, .. } = &mut j.layouts[0].stocks[0].spec else {
         panic!("the sample's stock is around its models");
     };
     margin[0] = -1.0;

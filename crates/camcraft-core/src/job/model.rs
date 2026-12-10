@@ -1,7 +1,8 @@
-//! The models a job machines and the blocks of material it starts from.
+//! The models a job machines, as shapes, and the blocks of material its
+//! layouts hold ([`super::Layout`]).
 
 use camcraft_geom::turn::Turn;
-use glam::{DAffine3, DQuat, DVec3};
+use glam::{DAffine3, DMat3, DQuat, DVec3, EulerRot};
 use serde::{Deserialize, Serialize};
 
 use std::collections::BTreeMap;
@@ -9,6 +10,7 @@ use std::collections::BTreeMap;
 use super::Material;
 use super::is_default;
 use crate::arrange::{Corner, Direction};
+use crate::setup::frame::Orientation;
 
 /// Units for a file that does not say, as an STL does not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
@@ -41,11 +43,14 @@ impl LengthUnit {
     }
 }
 
-/// One model: a design file, or a box the job itself describes.
+/// One model: a design file, or a box the job itself describes. It is a
+/// shape alone and stands nowhere: each layout it is a part of places it
+/// ([`super::LayoutPart`]).
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ModelDef {
-    /// Name, unique in the job; setups and stocks refer to it by this.
+    /// Name, unique in the job; layouts, stocks, setups and fixtures refer
+    /// to it by this.
     pub name: String,
     /// The file, relative to the job file's folder, with `/` between folders. An
     /// absolute path is allowed. Empty for a box, which has no file: a model
@@ -53,7 +58,7 @@ pub struct ModelDef {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub path: String,
     /// A box this long in X, Y and Z, millimetres, in place of a file: its
-    /// corner of least X, Y and Z at the origin, before the transform. A board
+    /// corner of least X, Y and Z at the origin, before a part's transform. A board
     /// to be flattened or cut to size needs no drawing made elsewhere.
     #[serde(default, rename = "box", skip_serializing_if = "Option::is_none")]
     pub box_size: Option<[f64; 3]>,
@@ -68,11 +73,8 @@ pub struct ModelDef {
     /// guessed. STEP carries its own units.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub units: Option<LengthUnit>,
-    /// Where it sits in the job, from where its file put it.
-    #[serde(default, skip_serializing_if = "is_default")]
-    pub transform: Transform,
-    /// Settings worked out from formulas, each by its place
-    /// (`"transform.position.2" = "stock_height"`), as an operation's are
+    /// Settings worked out from formulas, each by its place (`"box.2" =
+    /// "board_thickness"`), as an operation's are
     /// ([`Operation::expressions`](super::Operation::expressions)).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub expressions: BTreeMap<String, String>,
@@ -87,17 +89,18 @@ impl ModelDef {
     }
 }
 
-/// Where a model sits in the job: its file's points scaled, then turned, then
-/// moved. Everything past loading sees the model where this puts it; only picks
-/// keep the file's coordinates, so they move with it.
+/// Where a part sits in its layout: its model's file's points scaled, then
+/// turned, then moved. Everything past loading sees the part where this puts
+/// it; only picks keep the file's coordinates, so they move with it. A model
+/// that is a fixture has one of its own, on the bed.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 #[serde(default)]
 pub struct Transform {
     /// Where the file's origin goes, millimetres.
     pub position: [f64; 3],
-    /// Turns about the job's X, then Y, then Z, in degrees, about the file's
-    /// origin.
+    /// Turns about the layout's X, then Y, then Z, in degrees, about the
+    /// file's origin.
     pub rotation: [f64; 3],
     /// How much larger along the file's X, Y and Z. Never mirrored: a scale
     /// must be more than zero.
@@ -116,16 +119,39 @@ impl Default for Transform {
 }
 
 impl Transform {
-    /// From the file's coordinates to the job's.
+    /// From the file's coordinates to the layout's.
     pub fn matrix(&self) -> DAffine3 {
-        let [x, y, z] = self.rotation.map(f64::to_radians);
-        let turn =
-            DQuat::from_rotation_z(z) * DQuat::from_rotation_y(y) * DQuat::from_rotation_x(x);
         DAffine3::from_scale_rotation_translation(
             DVec3::from_array(self.scale),
-            turn,
+            self.turn(),
             DVec3::from_array(self.position),
         )
+    }
+
+    /// Its rotation, as one turn.
+    fn turn(&self) -> DQuat {
+        let [x, y, z] = self.rotation.map(f64::to_radians);
+        DQuat::from_rotation_z(z) * DQuat::from_rotation_y(y) * DQuat::from_rotation_x(x)
+    }
+
+    /// The same, then turned the way `orientation` sits: where this put
+    /// something, as a setup of that way up has it. Its scale is as it was;
+    /// its position and angles are worked out, so a point it places may
+    /// differ from the point turned in the last bits of a number.
+    pub fn turned(&self, orientation: Orientation) -> Self {
+        let [x, y, z] = [orientation.x, orientation.y(), orientation.z].map(|a| a.vector());
+        // The axes are the rows of the turn, as `Orientation::apply` takes
+        // a point's part along each.
+        let rows = DMat3::from_cols(x, y, z).transpose();
+        let turn = DQuat::from_mat3(&rows) * self.turn();
+        let (rz, ry, rx) = turn.to_euler(EulerRot::ZYX);
+        Self {
+            position: orientation
+                .apply(DVec3::from_array(self.position))
+                .to_array(),
+            rotation: [rx, ry, rz].map(f64::to_degrees),
+            scale: self.scale,
+        }
     }
 }
 
@@ -156,8 +182,8 @@ pub struct StockDef {
 pub enum StockSpec {
     /// A box around models, grown by a margin.
     AroundModels {
-        /// The models it is around, by name. Empty means the models of whichever
-        /// setup uses it.
+        /// The models it is around, by name, each a part of its layout. Empty
+        /// means every part of its layout.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         models: Vec<String>,
         /// Extra material each side in X and Y, and on top in Z.
@@ -172,13 +198,13 @@ pub enum StockSpec {
     },
     /// A box of a fixed size, placed against models.
     FixedBox(FixedBox),
-    /// A sheet of a fixed size where it is, which arranges its parts on
-    /// itself.
+    /// A sheet of a fixed size where it is, which arranges on itself the
+    /// parts of its layout that name it.
     Arranged(Arranged),
 }
 
 impl Default for StockSpec {
-    /// Around the setup's models, as the block a new job starts with.
+    /// Around its layout's parts, as the block a new job starts with.
     fn default() -> Self {
         StockSpec::AroundModels {
             models: Vec::new(),
@@ -189,16 +215,16 @@ impl Default for StockSpec {
 }
 
 impl StockSpec {
-    /// The models it names, by name, in order: those a box is placed against,
-    /// where empty means the models of whichever setup uses it, or those a
-    /// sheet arranges.
+    /// The models it names, by name, in order: those a box is around or
+    /// placed against, where empty means every part of its layout. A sheet
+    /// names none: its parts name it.
     pub fn models(&self) -> Vec<&str> {
         match self {
             StockSpec::AroundModels { models, .. }
             | StockSpec::FixedBox(FixedBox { models, .. }) => {
                 models.iter().map(String::as_str).collect()
             }
-            StockSpec::Arranged(a) => a.parts.iter().map(|p| p.model.as_str()).collect(),
+            StockSpec::Arranged(_) => Vec::new(),
         }
     }
 
@@ -210,58 +236,51 @@ impl StockSpec {
         }
     }
 
-    /// Stop naming model `name`, for when it is removed: a box placed
-    /// against it no longer is, and is placed against the rest it names, or,
-    /// naming none, the models of whichever setup uses it; a sheet no longer
-    /// lays it, nor its copies. Whether it named it.
+    /// Stop naming model `name`, for when it is no longer a part of its
+    /// layout: a box placed against it no longer is, and is placed against
+    /// the rest it names, or, naming none, every part of its layout. Whether
+    /// it named it.
     pub fn remove_model(&mut self, name: &str) -> bool {
-        let before = self.models().len();
-        match self {
-            StockSpec::AroundModels { models, .. }
-            | StockSpec::FixedBox(FixedBox { models, .. }) => models.retain(|m| m != name),
-            StockSpec::Arranged(a) => a.parts.retain(|p| p.model != name),
+        match self.models_mut() {
+            Some(models) => {
+                let before = models.len();
+                models.retain(|m| m != name);
+                models.len() != before
+            }
+            None => false,
         }
-        self.models().len() != before
     }
 
     /// Name model `copy` too wherever it names model `of`, after the names it
-    /// has: for a copy of a model, made with it. On a sheet the copy is a
-    /// copy of the part too, as many copies with the same grain: the same
-    /// shape cut from the same board.
+    /// has: for a copy of a part, made with it.
     pub fn copy_model(&mut self, of: &str, copy: &str) {
+        if let Some(models) = self.models_mut()
+            && models.iter().any(|m| m == of)
+        {
+            models.push(copy.to_string());
+        }
+    }
+
+    /// The models it names, to change: none for a sheet, which names none.
+    pub fn models_mut(&mut self) -> Option<&mut Vec<String>> {
         match self {
             StockSpec::AroundModels { models, .. }
-            | StockSpec::FixedBox(FixedBox { models, .. }) => {
-                if models.iter().any(|m| m == of) {
-                    models.push(copy.to_string());
-                }
-            }
-            StockSpec::Arranged(a) => {
-                if let Some(part) = a.part(of) {
-                    let part = SheetPart {
-                        model: copy.to_string(),
-                        ..part.clone()
-                    };
-                    a.parts.push(part);
-                }
-            }
+            | StockSpec::FixedBox(FixedBox { models, .. }) => Some(models),
+            StockSpec::Arranged(_) => None,
         }
     }
 
     /// Every name it holds, to change.
-    fn names_mut(&mut self) -> Box<dyn Iterator<Item = &mut String> + '_> {
-        match self {
-            StockSpec::AroundModels { models, .. }
-            | StockSpec::FixedBox(FixedBox { models, .. }) => Box::new(models.iter_mut()),
-            StockSpec::Arranged(a) => Box::new(a.parts.iter_mut().map(|p| &mut p.model)),
-        }
+    fn names_mut(&mut self) -> impl Iterator<Item = &mut String> + '_ {
+        self.models_mut().into_iter().flatten()
     }
 }
 
 /// A sheet of material of a fixed size, at a corner of its own, that arranges
-/// its parts on itself: where each stands is worked out from their shapes and
-/// these settings, and is never written down
-/// ([`crate::arrange::arrange`]).
+/// on itself the parts of its layout that name it
+/// ([`LayoutPart::sheet`](super::LayoutPart::sheet)): where each stands is
+/// worked out from their shapes and these settings, and is never written
+/// down ([`crate::arrange::arrange`]).
 ///
 /// Left out of its file, the corner is the origin, parts are kept 10 mm apart
 /// and 10 mm in from the edge, may be turned by quarter turns, are packed from
@@ -295,10 +314,6 @@ pub struct Arranged {
     /// Which face of the sheet the parts stand on.
     #[serde(default)]
     pub seat: Seat,
-    /// The models it arranges, in order: each as many copies as it asks, as
-    /// it stands by its own rotation and scale, with no position of its own.
-    #[serde(default)]
-    pub parts: Vec<SheetPart>,
 }
 
 fn default_spacing() -> f64 {
@@ -322,37 +337,8 @@ impl Arranged {
             from: Corner::default(),
             along: Direction::default(),
             seat: Seat::default(),
-            parts: Vec::new(),
         }
     }
-
-    /// Whether it arranges model `name`.
-    pub fn holds(&self, name: &str) -> bool {
-        self.parts.iter().any(|p| p.model == name)
-    }
-
-    /// Its part of model `name`, if it arranges it.
-    pub fn part(&self, name: &str) -> Option<&SheetPart> {
-        self.parts.iter().find(|p| p.model == name)
-    }
-}
-
-/// One of the models a sheet arranges, how many copies of it, and the turns
-/// they may take.
-///
-/// Left out of its file, a part is one copy, turned as its sheet allows.
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct SheetPart {
-    /// The model, by name.
-    pub model: String,
-    /// How many copies of it the sheet lays: from one to [`MOST_COPIES`].
-    #[serde(default = "one", skip_serializing_if = "is_one")]
-    pub copies: u32,
-    /// The turns its copies may be laid at, used instead of the sheet's: its
-    /// grain, where it must run one way. `None` for the sheet's.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rotation: Option<Rotation>,
 }
 
 /// The most copies of one part a sheet lays.
@@ -369,25 +355,14 @@ pub struct SheetPart {
 /// router's work, or a slip, and is refused rather than laid for a minute.
 pub const MOST_COPIES: u32 = 1000;
 
-fn one() -> u32 {
+pub(super) fn one() -> u32 {
     1
 }
 
 // Serde's `skip_serializing_if` hands the field by reference.
 #[allow(clippy::trivially_copy_pass_by_ref)]
-fn is_one(n: &u32) -> bool {
+pub(super) fn is_one(n: &u32) -> bool {
     *n == 1
-}
-
-impl SheetPart {
-    /// Model `name`, as a part: one copy, turned as its sheet allows.
-    pub fn of(name: &str) -> Self {
-        Self {
-            model: name.to_string(),
-            copies: 1,
-            rotation: None,
-        }
-    }
 }
 
 /// Which face of its sheet a part stands on.
@@ -516,14 +491,15 @@ impl<'de> serde::de::Visitor<'de> for RotationVisitor {
 }
 
 /// A block of a fixed size, as a board bought to size is: on each axis it is
-/// placed against the box of the models, so it follows them when they move.
+/// placed against the box of its layout's parts, or of those it names, so it
+/// follows them when they move.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(from = "FixedBoxFile", into = "FixedBoxFile")]
 pub struct FixedBox {
     /// Its size along X, Y and Z.
     pub size: [f64; 3],
-    /// The models it is placed against, by name. Empty means the models of
-    /// whichever setup uses it.
+    /// The models it is placed against, by name, each a part of its layout.
+    /// Empty means every part of its layout.
     pub models: Vec<String>,
     /// Where it sits on X, Y and Z.
     pub place: [Place; 3],

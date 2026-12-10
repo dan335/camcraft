@@ -9,8 +9,6 @@
 //!
 //! [decision 0079]: ../../../../docs/decisions/0079-material-beneath-the-top.md
 
-use std::collections::BTreeSet;
-
 use super::{Job, JobError, Setup};
 
 impl Job {
@@ -84,12 +82,14 @@ impl Job {
 
     /// Check setup `index` can start where it says: from fresh blocks, or
     /// from a setup of the job, by a chain that does not come back round,
-    /// each setup of which uses the same stocks as the one it starts from.
-    /// The app asks it of each setup a setup might start from, to offer only
-    /// those the job would take.
+    /// each setup of which holds the same layouts, as many times each, as
+    /// the one it starts from. The app asks it of each setup a setup might
+    /// start from, to offer only those the job would take.
     pub fn check_starts(&self, index: usize) -> Result<(), JobError> {
-        fn stocks(s: &Setup) -> BTreeSet<&str> {
-            s.stocks.iter().map(String::as_str).collect()
+        fn layouts(s: &Setup) -> Vec<&str> {
+            let mut held: Vec<&str> = s.places.iter().map(|p| p.layout.as_str()).collect();
+            held.sort_unstable();
+            held
         }
         let mut later = self.setups.get(index).ok_or(JobError::NoSetups)?;
         for earlier in self
@@ -98,8 +98,8 @@ impl Job {
             .rev()
             .filter_map(|&i| self.setups.get(i))
         {
-            if stocks(earlier) != stocks(later) {
-                return Err(JobError::StartOtherStocks {
+            if layouts(earlier) != layouts(later) {
+                return Err(JobError::StartOtherLayout {
                     setup: later.name.clone(),
                     from: earlier.name.clone(),
                 });

@@ -4,11 +4,12 @@
 use super::*;
 
 /// A job of setups `setups`, each `(name, starts_from)`, in that order, every
-/// one machining the part from the block with one operation.
+/// one holding layout `block`, the part in a block, with one operation; and
+/// a layout `plank` of the part in another block.
 fn job_of(setups: &[(&str, Option<&str>)]) -> Job {
     let mut text = String::from(
         r#"
-version = 3
+version = 4
 
 [tools.t]
 kind = "flat"
@@ -18,21 +19,33 @@ diameter = 6.0
 name = "part"
 path = "part.step"
 
-[[stock]]
+[[layout]]
+name = "block"
+
+[[layout.part]]
+model = "part"
+
+[[layout.stock]]
 name = "block"
 kind = "around-models"
 
-[[stock]]
+[[layout]]
+name = "plank"
+
+[[layout.part]]
+model = "part"
+
+[[layout.stock]]
 name = "plank"
 kind = "around-models"
 "#,
     );
     for (name, from) in setups {
-        text +=
-            &format!("\n[[setup]]\nname = \"{name}\"\nmodels = [\"part\"]\nstocks = [\"block\"]\n");
+        text += &format!("\n[[setup]]\nname = \"{name}\"\n");
         if let Some(from) = from {
             text += &format!("starts_from = \"{from}\"\n");
         }
+        text += "\n[[setup.place]]\nlayout = \"block\"\n";
         text += "\n[[setup.operation]]\nname = \"finish\"\nstrategy = \"parallel\"\ntool = \"t\"\n";
     }
     toml::from_str(&text).unwrap()
@@ -111,31 +124,34 @@ fn a_start_that_cannot_be_is_refused() {
     );
 
     let mut other = job_of(&[("top", None), ("bottom", Some("top"))]);
-    other.setups[1].stocks = vec!["block".into(), "plank".into()];
+    other.setups[1].places[0].layout = "plank".into();
     let err = other.validate().unwrap_err();
     assert_eq!(
         err,
-        JobError::StartOtherStocks {
+        JobError::StartOtherLayout {
             setup: "bottom".into(),
             from: "top".into()
         }
     );
     assert_eq!(
         err.to_string(),
-        "setup 'bottom' starts from what setup 'top' left, and the two use different stocks: a \
-         setup can start only from what was cut out of its own stocks; give them the same \
-         stocks, or start 'bottom' from fresh blocks"
+        "setup 'bottom' starts from what setup 'top' left, and the two hold different \
+         layouts: a setup can start only from what was cut out of its own layout's blocks; give \
+         them the same layout, or start 'bottom' from fresh blocks"
     );
-    // The same stocks listed in another order are the same stocks.
-    other.setups[0].stocks = vec!["plank".into(), "block".into()];
+    // The same layout turned another way up is the same layout, and what it
+    // machines may differ.
+    other.setups[1].places[0].layout = "block".into();
+    other.setups[1].places[0].orientation = crate::setup::frame::Orientation::default().flipped();
+    other.setups[1].models = vec!["part".into()];
     other.validate().unwrap();
 
     // Further down a chain: the pair that differ is named.
     let mut chain = job_of(&[("a", None), ("b", Some("a")), ("c", Some("b"))]);
-    chain.setups[0].stocks = vec!["plank".into()];
+    chain.setups[0].places[0].layout = "plank".into();
     assert_eq!(
         chain.check_setup(2).unwrap_err(),
-        JobError::StartOtherStocks {
+        JobError::StartOtherLayout {
             setup: "b".into(),
             from: "a".into()
         }

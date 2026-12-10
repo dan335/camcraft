@@ -50,11 +50,10 @@ const BOTTOM: f64 = 1.0;
 
 /// The job, its operation's settings as `own` gives them after its name.
 fn job(own: &str) -> Job {
-    toml::from_str(&JOB.replace(
+    crate::testing::read(&JOB.replace(
         "strategy = \"3d-spiral\"\n",
         &format!("strategy = \"3d-spiral\"\n{own}\n"),
     ))
-    .unwrap()
 }
 
 /// The bowl's job, its operation's settings as `own` gives them, run.
@@ -399,7 +398,7 @@ fn faces_and_both_ways_are_refused() {
         "{JOB}\n[[setup.operation.surfaces.group]]\naction = \"avoid\"\n\n\
          [[setup.operation.surfaces.group.faces]]\nmodel = \"bowl\"\nindex = 0\nat = [1.0, 0.0, 2.0]\n"
     );
-    let grouped: Job = toml::from_str(&grouped).unwrap();
+    let grouped: Job = crate::testing::read(&grouped);
     let e = grouped.validate().unwrap_err().to_string();
     assert!(
         e.contains("surface groups") && e.contains("3d-spiral"),

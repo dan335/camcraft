@@ -58,8 +58,11 @@ impl Quantity {
 /// The kinds of thing that keep formulas for their settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Scope {
-    /// A model: a box's size, where it is put.
+    /// A model: a box's size, which body of its file.
     Model,
+    /// A part of a layout: where it is put, its copies on a sheet and their
+    /// turns.
+    Part,
     /// A stock, or a sheet.
     Stock,
     /// A setup: its work zero.
@@ -71,15 +74,18 @@ pub enum Scope {
 use Quantity::{Angle, Count, Length, Ratio};
 
 /// A model's.
-const MODEL: &[(&str, Quantity)] = &[
-    ("box", Length),
-    ("body", Count),
+const MODEL: &[(&str, Quantity)] = &[("box", Length), ("body", Count)];
+
+/// A part's.
+const PART: &[(&str, Quantity)] = &[
     ("transform.position", Length),
     ("transform.rotation", Angle),
     ("transform.scale", Ratio),
+    ("copies", Count),
+    ("turns.step", Angle),
 ];
 
-/// A stock's, of each kind, and a sheet's parts'. Not its material's.
+/// A stock's, of each kind. Not its material's.
 const STOCK: &[(&str, Quantity)] = &[
     ("margin", Length),
     ("below", Length),
@@ -94,8 +100,6 @@ const STOCK: &[(&str, Quantity)] = &[
     ("spacing", Length),
     ("border", Length),
     ("rotation.step", Angle),
-    ("parts.copies", Count),
-    ("parts.rotation.step", Angle),
 ];
 
 /// A setup's: its work zero.
@@ -155,6 +159,7 @@ fn operation_settings() -> Vec<(String, Quantity)> {
 pub fn settings(scope: Scope) -> Vec<(String, Quantity)> {
     let table = match scope {
         Scope::Model => MODEL,
+        Scope::Part => PART,
         Scope::Stock => STOCK,
         Scope::Setup => SETUP,
         Scope::Operation => return operation_settings(),
@@ -168,6 +173,7 @@ pub fn of(scope: Scope, path: &str) -> Option<Quantity> {
     let key = general(path);
     let table = match scope {
         Scope::Model => MODEL,
+        Scope::Part => PART,
         Scope::Stock => STOCK,
         Scope::Setup => SETUP,
         Scope::Operation => return operation(&key),

@@ -99,7 +99,7 @@ fn job(block: Block, top: f64) -> Job {
     job.setups[0].operations.retain(|op| op.name == "rough");
     job.tools.get_mut("rough").unwrap().diameter = TOOL_DIAMETER;
     let m = block.margin();
-    job.stocks[0].spec = StockSpec::AroundModels {
+    job.layouts[0].stocks[0].spec = StockSpec::AroundModels {
         models: vec![],
         margin: [m.x, m.y, STOCK_TOP - top],
         below: 0.0,
@@ -435,7 +435,7 @@ fn following_the_part_is_clean_and_a_gross_gouge_is_found_on_a_sheet() {
 fn a_cut_into_a_through_holes_wall_is_a_gouge() {
     let plate = synthetic::plate_with_hole(20.0, 10.0, 5.0, 64);
     let mut job = job(Block::Small, 10.0);
-    job.stocks[0].spec = StockSpec::AroundModels {
+    job.layouts[0].stocks[0].spec = StockSpec::AroundModels {
         models: vec![],
         margin: [5.0, 5.0, 2.0],
         below: 0.0,
@@ -471,7 +471,7 @@ fn faced_through_a_rib(budgets: f64) -> Checked {
     let mut job: Job = toml::from_str(JOB).unwrap();
     job.setups[0].operations.retain(|op| op.name == "rough");
     let margin = 10.0;
-    job.stocks[0].spec = StockSpec::AroundModels {
+    job.layouts[0].stocks[0].spec = StockSpec::AroundModels {
         models: vec![],
         margin: [margin, margin, 3.0],
         below: 0.0,

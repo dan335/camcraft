@@ -5,13 +5,13 @@
 # Where each copy stands is worked out from the parts' shapes and the sheet's
 # settings every time the job is run or opened, and is written nowhere here:
 # `camcraft job` logs it. The plates may turn by quarter turns, the sheet's
-# default; the blocks have a grain of their own and keep the way they are drawn.
+# default; the blocks have turns of their own and keep the way they are drawn.
 # Each pick is made once, on the model, and cuts every copy.
 #
 # The app writes this file when you save; comments written by hand do not survive
 # a save from the app.
 
-version = 3
+version = 4
 tolerance = 0.05
 
 [tools.flat-6]
@@ -34,8 +34,7 @@ shank_diameter = 6.0
 stickout = 45.0
 comment = "6mm drill"
 
-# Models are found relative to this file. A model on a sheet has no position:
-# the sheet places it.
+# Models are found relative to this file: each a shape alone.
 [[model]]
 name = "plate"
 path = "../fixtures/step/ops_2d.step"
@@ -44,25 +43,38 @@ path = "../fixtures/step/ops_2d.step"
 name = "block"
 path = "../fixtures/step/ops_block.step"
 
+# The layout: the board, and its parts. A part on a sheet has no position: the
+# sheet places it.
+[[layout]]
+name = "sheet"
+
+[[layout.part]]
+model = "plate"
+sheet = "sheet"
+copies = 3
+
+[[layout.part]]
+model = "block"
+sheet = "sheet"
+copies = 2
+turns = "none"
+
 # The board, from the origin. Parts at least 12 mm apart, room for the 6 mm
 # cutter between them, and 10 mm in from its edge; packed from the front-left
 # corner along X, standing on its bottom face.
-[[stock]]
+[[layout.stock]]
 name = "sheet"
 kind = "arranged"
 size = [520.0, 260.0, 20.0]
 spacing = 12.0
-parts = [
-  { model = "plate", copies = 3 },
-  { model = "block", copies = 2, rotation = "none" },
-]
 
 # Work zero at the board's front-left corner, on its top.
 [[setup]]
 name = "top"
-models = ["plate", "block"]
-stocks = ["sheet"]
 origin = { kind = "box-point", of = "stock", x = "min", y = "min", z = "max" }
+
+[[setup.place]]
+layout = "sheet"
 
 # The plate's pocket with an island, picked by its floor.
 [[setup.operation]]

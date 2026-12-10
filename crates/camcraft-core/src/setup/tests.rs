@@ -1,8 +1,10 @@
 use super::*;
-use crate::job::{Along, FixedBox, ModelDef, Place, StockDef};
+use crate::job::{Along, FixedBox, Layout, LayoutPart, ModelDef, Place, StockDef};
 use crate::setup::frame::{Axis, Orientation};
 use glam::dvec3;
 
+/// A job of model `m`, a part of layout `l` with stock `s`, and a setup
+/// holding it.
 fn job(stock: StockSpec) -> Job {
     let mut j = Job::default();
     j.models.push(ModelDef {
@@ -12,18 +14,17 @@ fn job(stock: StockSpec) -> Job {
         name: "m".into(),
         path: "m.stl".into(),
         units: None,
-        transform: Default::default(),
     });
-    j.stocks.push(StockDef {
+    let mut layout = Layout::new("l");
+    layout.parts.push(LayoutPart::of("m"));
+    layout.stocks.push(StockDef {
         expressions: Default::default(),
         name: "s".into(),
         material: None,
         spec: stock,
     });
-    let mut s = Setup::new("top");
-    s.models = vec!["m".into()];
-    s.stocks = vec!["s".into()];
-    j.setups.push(s);
+    j.layouts.push(layout);
+    j.setups.push(Setup::holding("top", "l"));
     j
 }
 
@@ -97,7 +98,8 @@ fn a_fixed_box_is_placed_against_the_models() {
     assert_eq!(b.max, dvec3(21.0, 31.0, 6.5));
 }
 
-/// One placed against named models is placed against them, not the setup's.
+/// One placed against named models is placed against them, not those the
+/// setup machines.
 #[test]
 fn a_fixed_box_can_be_placed_against_named_models() {
     let body = Body::derived(brick());
@@ -114,13 +116,14 @@ fn a_fixed_box_can_be_placed_against_named_models() {
         name: "n".into(),
         path: "n.stl".into(),
         units: None,
-        transform: Default::default(),
     });
+    j.layouts[0].parts.push(LayoutPart::of("n"));
+    j.setups[0].models = vec!["m".into()];
     let b = prepare(&j, 0, &meshes).unwrap().stocks[0];
     assert_eq!(b.min, dvec3(100.0, 0.0, -1.0));
     assert_eq!(b.max, dvec3(110.0, 20.0, 5.0));
     assert_eq!(
-        stock_block(&j.stocks[0].spec, &["m".into()], &meshes).unwrap(),
+        stock_block(&j.layouts[0], &j.layouts[0].stocks[0], &meshes).unwrap(),
         b
     );
 }
@@ -136,7 +139,7 @@ fn a_flipped_setup_sees_the_underside() {
         [-1.0, -1.0, -1.0],
         [12.0, 22.0, 7.0],
     )));
-    j.setups[0].orientation = Orientation::default().flipped();
+    j.setups[0].places[0].orientation = Orientation::default().flipped();
     j.setups[0].origin = Origin::BoxPoint {
         of: BoxOf::Stock,
         x: Along::Center,
@@ -170,7 +173,7 @@ fn two_setups_share_one_block() {
     });
     let mut bottom = j.setups[0].clone();
     bottom.name = "bottom".into();
-    bottom.orientation = Orientation {
+    bottom.places[0].orientation = Orientation {
         z: Axis::NegZ,
         x: Axis::PosX,
     };
@@ -201,7 +204,7 @@ fn a_stock_in_frame_is_where_prepare_puts_it() {
         StockSpec::FixedBox(FixedBox::at([-5.0, -5.0, -1.0], [30.0, 40.0, 9.0])),
     ] {
         let mut j = job(spec.clone());
-        j.setups[0].orientation = Orientation {
+        j.setups[0].places[0].orientation = Orientation {
             z: Axis::NegZ,
             x: Axis::PosX,
         };
@@ -213,7 +216,8 @@ fn a_stock_in_frame_is_where_prepare_puts_it() {
             offset: [1.0, 0.0, 0.5],
         };
         let p = prepare(&j, 0, &meshes).unwrap();
-        let placed = stock_in_frame(&spec, &j.setups[0].models, &p.frame, &meshes).unwrap();
+        let layout = &j.layouts[0];
+        let placed = stock_in_frame(layout, &layout.stocks[0], &p.frame, &meshes).unwrap();
         assert_eq!(placed, p.stocks[0]);
     }
 }
@@ -255,7 +259,7 @@ fn a_work_zero_on_a_picked_point() {
     };
     for flipped in [false, true] {
         if flipped {
-            j.setups[0].orientation = Orientation::default().flipped();
+            j.setups[0].places[0].orientation = Orientation::default().flipped();
         }
         let p = prepare(&j, 0, &bodies).unwrap();
         let centre = p.frame.to_setup(dvec3(0.0, 0.0, 5.0));
@@ -295,8 +299,8 @@ fn pieces_name_the_models_merged_in_order() {
         name: "n".into(),
         path: "n.stl".into(),
         units: None,
-        transform: Default::default(),
     });
+    j.layouts[0].parts.push(LayoutPart::of("n"));
     j.setups[0].models = vec!["n".into(), "m".into()];
     let p = prepare(&j, 0, &bodies).unwrap();
     assert_eq!(p.part.len(), 3);
@@ -448,8 +452,8 @@ fn a_model_with_no_copy_adds_nothing() {
         name: "n".into(),
         path: "n.stl".into(),
         units: None,
-        transform: Default::default(),
     });
+    j.layouts[0].parts.push(LayoutPart::of("n"));
     j.setups[0].models = vec!["m".into(), "n".into()];
     let p = prepare(&j, 0, &bodies).unwrap();
     assert_eq!(p.part, brick());
@@ -465,13 +469,18 @@ fn a_model_with_no_copy_adds_nothing() {
         "{err}"
     );
     assert_eq!(err.to_string(), "no copy of 'n' stands anywhere");
-    let around_n = StockSpec::AroundModels {
-        models: vec!["n".into()],
-        margin: [1.0; 3],
-        below: 0.0,
+    let around_n = StockDef {
+        expressions: Default::default(),
+        name: "around n".into(),
+        material: None,
+        spec: StockSpec::AroundModels {
+            models: vec!["n".into()],
+            margin: [1.0; 3],
+            below: 0.0,
+        },
     };
     assert!(matches!(
-        stock_block(&around_n, &["m".into()], &bodies),
+        stock_block(&j.layouts[0], &around_n, &bodies),
         Err(PrepareError::NoCopies(_))
     ));
 }
@@ -516,9 +525,8 @@ fn a_work_zero_is_picked_on_a_model_that_stands_once() {
         name: "n".into(),
         path: "n.stl".into(),
         units: None,
-        transform: Default::default(),
     });
-    j.setups[0].models.push("n".into());
+    j.layouts[0].parts.push(LayoutPart::of("n"));
     let two = [Stand::NONE, moved[0]];
     let one = [Stand::NONE];
     for (stands, copies) in [(&[][..], 0), (&two[..], 2)] {
@@ -545,20 +553,24 @@ fn a_work_zero_is_picked_on_a_model_that_stands_once() {
 }
 
 /// A setup on an arranged sheet: its stock is the sheet, where it is however
-/// its parts stand; it machines the models it lists, each where the
-/// arrangement stands it, and a model listed with no room on the sheet adds
-/// nothing. A model no sheet holds stands where it is beside them.
+/// its parts stand; it machines its layout's parts, each where the
+/// arrangement stands it, and a part with no room on the sheet adds
+/// nothing. A part no sheet lays stands where it is beside them.
 #[test]
 fn a_setup_on_a_sheet_machines_its_parts_where_they_stand() {
     use crate::arrange::{Outlines, arrange};
     use crate::control::Watch;
-    use crate::job::{Arranged, SheetPart};
+    use crate::job::Arranged;
     use camcraft_geom::synthetic::cuboid;
 
     let mut sheet = Arranged::new([200.0, 100.0, 18.0]);
     sheet.corner = [100.0, 50.0, -18.0];
-    sheet.parts = vec![SheetPart::of("m"), SheetPart::of("big")];
     let mut j = job(StockSpec::Arranged(sheet));
+    j.layouts[0].parts = vec![
+        LayoutPart::on_sheet("m", "s"),
+        LayoutPart::on_sheet("big", "s"),
+        LayoutPart::of("loose"),
+    ];
     for name in ["big", "loose"] {
         j.models.push(ModelDef {
             expressions: Default::default(),
@@ -567,23 +579,21 @@ fn a_setup_on_a_sheet_machines_its_parts_where_they_stand() {
             name: name.into(),
             path: format!("{name}.stl"),
             units: None,
-            transform: Default::default(),
         });
     }
-    j.setups[0].models = vec!["m".into(), "big".into(), "loose".into()];
     let m = Body::derived(cuboid(DVec3::ZERO, dvec3(40.0, 30.0, 10.0)));
     let big = Body::derived(cuboid(DVec3::ZERO, dvec3(500.0, 30.0, 10.0)));
     let loose = Body::derived(cuboid(dvec3(-50.0, -50.0, -5.0), dvec3(-40.0, -40.0, 0.0)));
     let loaded = [("m", &m), ("big", &big), ("loose", &loose)];
     let arrangement = arrange(
         &j,
-        &loaded.iter().copied().collect(),
+        &loaded.iter().map(|&(n, b)| (("l", n), b)).collect(),
         &mut Outlines::default(),
         &Watch::default(),
     )
     .unwrap();
-    assert_eq!(arrangement.stands("big"), Some(&[][..]), "too large");
-    let bodies = Bodies::arranged(loaded, &arrangement);
+    assert_eq!(arrangement.stands("l", "big"), Some(&[][..]), "too large");
+    let bodies = Bodies::arranged(loaded, &arrangement, "l");
     let p = prepare(&j, 0, &bodies).unwrap();
 
     assert_eq!(p.stocks[0].min, dvec3(100.0, 50.0, -18.0));
@@ -591,7 +601,7 @@ fn a_setup_on_a_sheet_machines_its_parts_where_they_stand() {
     assert!(p.machines("m") && !p.machines("big") && p.machines("loose"));
     let stood = &p.pieces[0];
     assert_eq!(stood.model, "m");
-    assert_eq!(Some(&[stood.stand][..]), arrangement.stands("m"));
+    assert_eq!(Some(&[stood.stand][..]), arrangement.stands("l", "m"));
     // The part is the sheet's part where it stands, and the loose model where
     // it is.
     let on_sheet = bodies.get("m").unwrap().bounds().unwrap();
@@ -620,7 +630,6 @@ fn fixtured(stock: StockSpec) -> Job {
         name: "vise".into(),
         path: "vise.stl".into(),
         units: None,
-        transform: Default::default(),
     });
     let top = |reference, offset| Height { reference, offset };
     j.setups[0].fixtures = vec![
@@ -649,6 +658,7 @@ fn fixtured(stock: StockSpec) -> Job {
             name: "vise".into(),
             shape: FixtureShape::Model {
                 model: "vise".into(),
+                transform: Default::default(),
             },
             clearance: 0.0,
         },
@@ -683,8 +693,10 @@ fn every_orientation() -> Vec<Orientation> {
 /// and at Y30 from the work zero; the screw a prism round its 6 mm circle,
 /// 15 mm past the stock's right side and halfway along it, from the stock's
 /// bottom to Z4, never inside the circle and within the job's tolerance
-/// outside it; and the vise the model, every point of it where the frame
-/// puts the model's.
+/// outside it; and the vise the model, standing on the bed where its own
+/// transform puts it, the work zero taken off, whichever way the part is
+/// turned: as drawn with none, and with the setup's way up as its transform,
+/// as a file of format 3 is read, where the frame puts the model's.
 #[test]
 fn fixtures_stand_where_the_frame_says() {
     let (part, vise) = part_and_vise();
@@ -697,7 +709,7 @@ fn fixtures_stand_where_the_frame_says() {
                 margin: [3.0, 4.0, 2.0],
                 below: 1.0,
             });
-            j.setups[0].orientation = o;
+            j.setups[0].places[0].orientation = o;
             j.setups[0].origin = origin.clone();
             let p = prepare(&j, 0, &bodies).unwrap();
             let s = p.stock_bounds();
@@ -742,16 +754,29 @@ fn fixtures_stand_where_the_frame_says() {
                 assert!(side.abs() < 1e-9, "{at}: side {k} {side}");
             }
 
-            // The vise: the model's own points, where the frame has them.
+            // The vise: the model's own points, on the bed as drawn.
             assert_eq!((vise_f.name.as_str(), vise_f.clearance), ("vise", 0.0));
-            let want: Vec<DVec3> = vise
+            let drawn: Vec<DVec3> = vise
                 .mesh()
                 .vertices()
                 .iter()
-                .map(|&q| p.frame.to_setup(q))
+                .map(|&q| q - p.frame.origin)
                 .collect();
-            assert_eq!(vise_f.mesh.vertices(), &want[..], "{at}");
+            assert_eq!(vise_f.mesh.vertices(), &drawn[..], "{at}");
             assert_eq!(vise_f.mesh.triangles(), vise.mesh().triangles());
+            // Turned as the setup is, where the frame has the model's.
+            if let crate::job::FixtureShape::Model { transform, .. } =
+                &mut j.setups[0].fixtures[2].shape
+            {
+                *transform = crate::job::Transform::default().turned(o);
+            }
+            let p = prepare(&j, 0, &bodies).unwrap();
+            let turned = &p.fixtures[2].mesh;
+            for (v, &q) in turned.vertices().iter().zip(vise.mesh().vertices()) {
+                let want = p.frame.to_setup(q);
+                assert!(v.distance(want) < 1e-6, "{at}: {v} for {want}");
+            }
+            assert_eq!(turned.triangles(), vise.mesh().triangles());
         }
     }
 }
@@ -765,7 +790,7 @@ fn fixtures_change_nothing_of_the_part() {
     let bodies: Bodies<'_> = [("m", &part), ("vise", &vise)].into_iter().collect();
     for o in every_orientation() {
         let mut with = fixtured(StockSpec::FixedBox(FixedBox::centred([30.0, 40.0, 9.0])));
-        with.setups[0].orientation = o;
+        with.setups[0].places[0].orientation = o;
         with.setups[0].origin = Origin::stock_corner();
         let mut without = with.clone();
         without.setups[0].fixtures.clear();

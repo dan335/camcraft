@@ -105,7 +105,7 @@ pub(crate) fn dome() -> TriMesh {
 /// a ball in parallel passes; traverses 6 mm over the stock. Its model is called
 /// `dome`, for the tests to supply.
 pub(crate) const JOB: &str = r#"
-version = 3
+version = 4
 tolerance = 0.05
 
 [tools.rough]
@@ -123,15 +123,22 @@ name = "dome"
 path = "dome.stl"
 units = "mm"
 
-[[stock]]
+[[layout]]
+name = "block"
+
+[[layout.part]]
+model = "dome"
+
+[[layout.stock]]
 name = "block"
 kind = "around-models"
 margin = [1.0, 1.0, 2.0]
 
 [[setup]]
 name = "top"
-models = ["dome"]
-stocks = ["block"]
+
+[[setup.place]]
+layout = "block"
 
 [[setup.operation]]
 name = "rough"
@@ -147,6 +154,23 @@ tool = "finish"
 passes = { stepover = 0.8, feed = 2000.0 }
 heights = { clearance = { ref = "stock-top", offset = 6.0 } }
 "#;
+
+/// The job `text` says, read as a job file is: one of an older format taken
+/// through the migration's steps ([`crate::job::migrate`]), so a test whose
+/// subject is not the format keeps the text it was written in. What is
+/// wrong, as text.
+pub(crate) fn try_read(text: &str) -> Result<crate::job::Job, String> {
+    let mut file: toml::Table = toml::from_str(text).map_err(|e| e.to_string())?;
+    crate::job::migrate::migrate(&mut file, &mut Vec::new()).map_err(|e| e.to_string())?;
+    let text = toml::to_string(&file).map_err(|e| e.to_string())?;
+    toml::from_str(&text).map_err(|e| e.to_string())
+}
+
+/// [`try_read`], of a job that reads.
+#[allow(clippy::unwrap_used)]
+pub(crate) fn read(text: &str) -> crate::job::Job {
+    try_read(text).unwrap()
+}
 
 /// A ball of radius `r`, leaving nothing.
 #[allow(clippy::unwrap_used)]

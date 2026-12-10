@@ -57,7 +57,7 @@ faces = [ { model = "part", index = 7, at = [4.0, 5.0, 6.0] } ]
 "#;
 
 fn grouped() -> Job {
-    toml::from_str(GROUPED).unwrap()
+    crate::testing::read(GROUPED)
 }
 
 fn op(j: &mut Job) -> &mut Operation {
@@ -75,7 +75,7 @@ fn surface_groups_are_read_and_written_as_the_job_file_has_them() {
     assert_eq!(s.groups[1].faces[0].index, 7);
     j.validate().unwrap();
     let written = toml::to_string(&j).unwrap();
-    assert_eq!(toml::from_str::<Job>(&written).unwrap(), j);
+    assert_eq!(crate::testing::read(&written), j);
     // What is as it starts is left out: the second group's radial, the first's axial.
     assert_eq!(written.matches("radial").count(), 1, "{written}");
     assert_eq!(written.matches("axial").count(), 1, "{written}");

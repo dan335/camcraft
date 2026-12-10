@@ -170,13 +170,98 @@ pub enum JobError {
         /// One that differs from it.
         second: String,
     },
-    /// A setup names a stock the job does not have.
-    #[error("setup '{setup}' uses stock '{stock}', which is not in the job")]
-    UnknownStock {
+    /// Two stocks of one layout share a name.
+    #[error("layout '{layout}' has two stocks called '{name}': give each a name of its own")]
+    DuplicateStock {
+        /// The layout.
+        layout: String,
+        /// The name.
+        name: String,
+    },
+    /// A setup holds no layout.
+    #[error("setup '{0}' holds no layout: choose the layout it cuts")]
+    NoLayout(String),
+    /// A setup holds a layout the job does not have.
+    #[error("setup '{setup}' holds layout '{layout}', which is not in the job")]
+    UnknownLayout {
         /// Which setup.
         setup: String,
-        /// Which stock.
-        stock: String,
+        /// Which layout.
+        layout: String,
+    },
+    /// A setup holds more than one layout, or one layout more than once,
+    /// which this build does not cut yet.
+    #[error(
+        "setup '{setup}' has {places} places: this build cuts one layout a setup, at one place; \
+         take the others out, or give each layout a setup of its own"
+    )]
+    Places {
+        /// Which setup.
+        setup: String,
+        /// How many places it has.
+        places: usize,
+    },
+    /// A setup stands its layout away from where the layout is, which this
+    /// build does not cut yet.
+    #[error(
+        "setup '{setup}' stands layout '{layout}' {position:?} mm from where it is: this build \
+         cuts a layout only where it is; set the place's position to zero, and move the work \
+         zero instead"
+    )]
+    PlaceMoved {
+        /// Which setup.
+        setup: String,
+        /// Which layout.
+        layout: String,
+        /// The place's position.
+        position: [f64; 3],
+    },
+    /// A setup or a stock names a model that is not a part of the layout it
+    /// is of.
+    #[error("{owner} names model '{model}', which is not a part of layout '{layout}'")]
+    NotAPart {
+        /// What names it: a setup or a stock.
+        owner: String,
+        /// The model.
+        model: String,
+        /// The layout.
+        layout: String,
+    },
+    /// A layout has one model as a part twice.
+    #[error(
+        "layout '{layout}' has model '{model}' as a part twice: a model is a part of a layout \
+         once; give the part more copies on a sheet, or put the other in a layout of its own"
+    )]
+    RepeatedPart {
+        /// The layout.
+        layout: String,
+        /// The model.
+        model: String,
+    },
+    /// A part names a sheet its layout does not have.
+    #[error(
+        "part '{model}' of layout '{layout}' is on sheet '{sheet}', which is not a stock of the \
+         layout that arranges its parts"
+    )]
+    UnknownSheet {
+        /// The layout.
+        layout: String,
+        /// The part's model.
+        model: String,
+        /// The sheet it names.
+        sheet: String,
+    },
+    /// A part on no sheet says how many copies or which turns, which only a
+    /// sheet lays.
+    #[error(
+        "part '{model}' of layout '{layout}' is on no sheet, and says its copies or turns, which \
+         only a sheet lays: put it on a sheet, or take them out"
+    )]
+    OffSheet {
+        /// The layout.
+        layout: String,
+        /// The part's model.
+        model: String,
     },
     /// A setup starts from a setup the job does not have.
     #[error(
@@ -198,13 +283,13 @@ pub enum JobError {
         /// starts from itself.
         setups: Vec<String>,
     },
-    /// A setup starts from a setup that uses other stocks than it does.
+    /// A setup starts from a setup that holds another layout than it does.
     #[error(
-        "setup '{setup}' starts from what setup '{from}' left, and the two use different stocks: \
-         a setup can start only from what was cut out of its own stocks; give them the same \
-         stocks, or start '{setup}' from fresh blocks"
+        "setup '{setup}' starts from what setup '{from}' left, and the two hold different \
+         layouts: a setup can start only from what was cut out of its own layout's blocks; give \
+         them the same layout, or start '{setup}' from fresh blocks"
     )]
-    StartOtherStocks {
+    StartOtherLayout {
         /// The setup that starts from the other.
         setup: String,
         /// The setup it starts from.
@@ -255,55 +340,11 @@ pub enum JobError {
         /// The fixture.
         fixture: String,
     },
-    /// A fixture is a model the setup machines.
-    #[error(
-        "fixture '{fixture}' of setup '{setup}' is model '{model}', which the setup machines: a \
-         model is cut or kept clear of, not both; take it out of the setup's models, or make \
-         the fixture of another model"
-    )]
-    FixtureIsPart {
-        /// The setup.
-        setup: String,
-        /// The fixture.
-        fixture: String,
-        /// The model.
-        model: String,
-    },
-    /// A fixture is a model one of the setup's stocks is built around. (Its
-    /// model is the fixture's: three names at most, so that every error a
-    /// run can give stays small.)
-    #[error(
-        "fixture '{fixture}' of setup '{setup}' is a model stock '{stock}' is built around, so \
-         the block would take in what stands beside it on the table; build the stock round the \
-         setup's parts only, or make the fixture of another model"
-    )]
-    FixtureInStock {
-        /// The setup.
-        setup: String,
-        /// The fixture.
-        fixture: String,
-        /// The stock built around its model.
-        stock: String,
-    },
-    /// A fixture is a model a sheet lays as one of its parts.
-    #[error(
-        "fixture '{fixture}' of setup '{setup}' is a model sheet '{stock}' lays as one of its \
-         parts; a fixture stands once, where its model's transform puts it: take the model off \
-         the sheet, or make the fixture of another model"
-    )]
-    FixtureOnSheet {
-        /// The setup.
-        setup: String,
-        /// The fixture.
-        fixture: String,
-        /// The sheet that lays its model.
-        stock: String,
-    },
     /// A setup machines no model.
-    #[error("setup '{0}' has no model")]
+    #[error("setup '{0}' has no model: its layout has no part, or it machines none of them")]
     NoModels(String),
     /// A setup has no stock.
-    #[error("setup '{0}' has no stock")]
+    #[error("setup '{0}' has no stock: its layout has none")]
     NoStock(String),
     /// The job has no setups.
     #[error("job has no setups")]
@@ -403,8 +444,11 @@ pub enum JobError {
         /// What is wrong.
         source: ToolFieldError,
     },
-    /// A pick names a model the setup does not machine.
-    #[error("{owner} was picked on model '{model}', which setup '{setup}' does not machine")]
+    /// A pick names a model that is not a part of the setup's layout.
+    #[error(
+        "{owner} was picked on model '{model}', which is not a part of the layout setup \
+         '{setup}' holds"
+    )]
     PickedFromOtherModel {
         /// Which setup.
         setup: String,
@@ -439,15 +483,6 @@ pub enum JobError {
     NothingToMachine {
         /// Which operation, as `setup/operation`.
         op: String,
-    },
-    /// A sheet lists one model twice: it is one part, which says how many
-    /// copies of it to lay.
-    #[error("stock '{stock}' lists model '{model}' twice: give the one part more copies")]
-    RepeatedPart {
-        /// The sheet.
-        stock: String,
-        /// The model.
-        model: String,
     },
     /// A sheet asks for no copy of a part, or for more than a sheet lays.
     #[error(
@@ -498,44 +533,19 @@ pub enum JobError {
         /// The sheet.
         stock: String,
     },
-    /// Two sheets arrange one model, which can stand on only one.
+    /// A part a sheet arranges has a position of its own, which would do
+    /// nothing: the sheet places it. Refused rather than not read, so that
+    /// no number in a job is one that does nothing.
     #[error(
-        "model '{model}' is on stock '{first}' and on stock '{second}': it can be on one sheet"
-    )]
-    OnTwoSheets {
-        /// The model.
-        model: String,
-        /// The sheet that lists it first.
-        first: String,
-        /// The other.
-        second: String,
-    },
-    /// A model a sheet arranges has a position of its own, which would do
-    /// nothing: the sheet places it.
-    #[error(
-        "model '{model}' has a position, {position:?}, which does nothing: stock '{stock}' \
+        "part '{model}' has a position, {position:?}, which does nothing: sheet '{stock}' \
          places it; its position must be zero"
     )]
     PlacedBySheet {
-        /// The model.
+        /// The part's model.
         model: String,
         /// Its position.
         position: [f64; 3],
         /// The sheet that arranges it.
-        stock: String,
-    },
-    /// A setup machines a model a sheet arranges, without that sheet: the
-    /// model stands only on it.
-    #[error(
-        "setup '{setup}' machines '{model}', which stock '{stock}' arranges, and does not use \
-         that stock"
-    )]
-    SheetNotUsed {
-        /// The setup.
-        setup: String,
-        /// The model.
-        model: String,
-        /// The sheet.
         stock: String,
     },
     /// Two different tools the job uses share one tool number. The machine would

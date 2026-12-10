@@ -30,7 +30,7 @@ pub use variables::{Variable, VariableValues, variable_name_fault};
 
 use super::quantity::{self, Quantity, Scope};
 use super::settings::{Number, at, number_kind, number_kind_uncached, put};
-use super::{Job, ModelDef, Operation, Setup, StockDef, StockSpec, ToolKind, ToolSpec};
+use super::{Job, LayoutPart, ModelDef, Operation, Setup, StockDef, StockSpec, ToolKind, ToolSpec};
 use crate::job::expr::{Amount, Expr, Value};
 
 /// Whose a formula is.
@@ -38,10 +38,22 @@ use crate::job::expr::{Amount, Expr, Value};
 pub enum ExpressionOf {
     /// The job's variable, by name.
     Variable(String),
-    /// A model, by name.
+    /// A model, by name: its box, its body.
     Model(String),
-    /// A stock, by name.
-    Stock(String),
+    /// A part of a layout: where it stands, its copies.
+    Part {
+        /// Its layout, by name.
+        layout: String,
+        /// Its model, by name.
+        model: String,
+    },
+    /// A stock of a layout.
+    Stock {
+        /// Its layout, by name.
+        layout: String,
+        /// The stock, by name.
+        stock: String,
+    },
     /// A setup, by name: its own settings, its work zero.
     Setup(String),
     /// An operation, by its setup's name and its place in it, from zero.
@@ -58,7 +70,8 @@ impl fmt::Display for ExpressionOf {
         match self {
             Self::Variable(n) => write!(f, "variable '{n}'"),
             Self::Model(n) => write!(f, "model '{n}'"),
-            Self::Stock(n) => write!(f, "stock '{n}'"),
+            Self::Part { layout, model } => write!(f, "part '{model}' of layout '{layout}'"),
+            Self::Stock { layout, stock } => write!(f, "stock '{stock}' of layout '{layout}'"),
             Self::Setup(n) => write!(f, "setup '{n}'"),
             Self::Operation { setup, index } => {
                 write!(f, "operation {} of setup '{setup}'", index + 1)
@@ -350,6 +363,7 @@ impl Trial {
 fn scope_name(scope: Scope) -> &'static str {
     match scope {
         Scope::Model => "a model's",
+        Scope::Part => "a part's",
         Scope::Stock => "a stock's",
         Scope::Setup => "a setup's",
         Scope::Operation => "an operation's",
@@ -425,6 +439,14 @@ impl Keeps for ModelDef {
     fn formulas(&self) -> &BTreeMap<String, String> {
         &self.expressions
     }
+}
+
+impl Keeps for LayoutPart {
+    const SCOPE: Scope = Scope::Part;
+
+    fn formulas(&self) -> &BTreeMap<String, String> {
+        &self.expressions
+    }
 
     fn table(&self) -> Option<Table> {
         let mut t = Table::try_from(self).ok()?;
@@ -433,6 +455,9 @@ impl Keeps for ModelDef {
                 "transform".into(),
                 Toml::Table(Table::try_from(self.transform).ok()?),
             );
+        }
+        if self.sheet.is_some() && !t.contains_key("copies") {
+            t.insert("copies".into(), Toml::Integer(i64::from(self.copies)));
         }
         Some(t)
     }
@@ -593,7 +618,7 @@ impl Job {
 
     /// Work out every formula into its setting: the variables first, in the
     /// order their reading of each other needs ([`Job::variable_values`]),
-    /// then each model's, stock's, setup's and operation's, each reading the
+    /// then each model's, part's, stock's, setup's and operation's, each reading the
     /// variables, the tolerance and, an operation's, its own settings and its
     /// tool. Returns those that could not be.
     pub fn work_out_expressions(&mut self) -> Vec<ExpressionFault> {
@@ -628,9 +653,28 @@ impl Job {
             let worked = work_out(m, &names);
             say(&|| ExpressionOf::Model(m.name.clone()), worked);
         }
-        for s in &mut self.stocks {
-            let worked = work_out(s, &names);
-            say(&|| ExpressionOf::Stock(s.name.clone()), worked);
+        for layout in &mut self.layouts {
+            let name = &layout.name;
+            for part in &mut layout.parts {
+                let worked = work_out(part, &names);
+                say(
+                    &|| ExpressionOf::Part {
+                        layout: name.clone(),
+                        model: part.model.clone(),
+                    },
+                    worked,
+                );
+            }
+            for s in &mut layout.stocks {
+                let worked = work_out(s, &names);
+                say(
+                    &|| ExpressionOf::Stock {
+                        layout: name.clone(),
+                        stock: s.name.clone(),
+                    },
+                    worked,
+                );
+            }
         }
         for setup in &mut self.setups {
             let worked = work_out_setup(setup, &names);
@@ -678,7 +722,8 @@ impl Job {
     }
 
     /// Why each formula setup `index` is cut from cannot be worked out: its
-    /// models', its stocks', its own and those of its operations `runs`
+    /// models', its layout's parts' and stocks', its own and those of its
+    /// operations `runs`
     /// says run, worked out on copies, so the job is not changed. Each
     /// operation's by its place.
     pub fn setup_expression_faults(
@@ -715,10 +760,22 @@ impl Job {
                 );
             }
         }
-        for s in setup.stocks.iter().filter_map(|s| self.stock(s)) {
-            if !s.expressions.is_empty() {
+        for layout in setup.places.iter().filter_map(|p| self.layout(&p.layout)) {
+            for part in layout.parts.iter().filter(|p| !p.expressions.is_empty()) {
                 say(
-                    ExpressionOf::Stock(s.name.clone()),
+                    ExpressionOf::Part {
+                        layout: layout.name.clone(),
+                        model: part.model.clone(),
+                    },
+                    work_out(&mut part.clone(), &names),
+                );
+            }
+            for s in layout.stocks.iter().filter(|s| !s.expressions.is_empty()) {
+                say(
+                    ExpressionOf::Stock {
+                        layout: layout.name.clone(),
+                        stock: s.name.clone(),
+                    },
                     work_out(&mut s.clone(), &names),
                 );
             }
@@ -756,7 +813,10 @@ impl Job {
     pub fn has_expressions(&self) -> bool {
         !self.variables.is_empty()
             || self.models.iter().any(|m| !m.expressions.is_empty())
-            || self.stocks.iter().any(|s| !s.expressions.is_empty())
+            || self.layouts.iter().any(|l| {
+                l.parts.iter().any(|p| !p.expressions.is_empty())
+                    || l.stocks.iter().any(|s| !s.expressions.is_empty())
+            })
             || self.setups.iter().any(|s| {
                 !s.expressions.is_empty() || s.operations.iter().any(|o| !o.expressions.is_empty())
             })
@@ -788,12 +848,21 @@ impl Job {
                 &m.expressions,
             );
         }
-        for s in &self.stocks {
-            each(
-                &mut out,
-                &ExpressionOf::Stock(s.name.clone()),
-                &s.expressions,
-            );
+        for layout in &self.layouts {
+            for part in &layout.parts {
+                let of = ExpressionOf::Part {
+                    layout: layout.name.clone(),
+                    model: part.model.clone(),
+                };
+                each(&mut out, &of, &part.expressions);
+            }
+            for s in &layout.stocks {
+                let of = ExpressionOf::Stock {
+                    layout: layout.name.clone(),
+                    stock: s.name.clone(),
+                };
+                each(&mut out, &of, &s.expressions);
+            }
         }
         for setup in &self.setups {
             let of = ExpressionOf::Setup(setup.name.clone());
@@ -862,8 +931,13 @@ impl Job {
         for m in &mut self.models {
             rename(&mut m.expressions);
         }
-        for s in &mut self.stocks {
-            rename(&mut s.expressions);
+        for layout in &mut self.layouts {
+            for part in &mut layout.parts {
+                rename(&mut part.expressions);
+            }
+            for s in &mut layout.stocks {
+                rename(&mut s.expressions);
+            }
         }
         for setup in &mut self.setups {
             rename(&mut setup.expressions);

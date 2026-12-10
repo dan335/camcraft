@@ -1,5 +1,7 @@
-//! A job's sheets arranged: where each part of each of its arranged stocks
-//! stands, from the part's body and its sheet's settings.
+//! A job's sheets arranged: where each part each of its layouts' arranged
+//! stocks lays stands, from the part's body and its sheet's settings. Each
+//! layout's sheets are its own: a model on sheets of two layouts is laid on
+//! each, as each layout places it.
 //!
 //! A part is laid by its outline: its body as it stands by its own rotation
 //! and scale, seen from above ([`silhouette`]). Casting one is the slow part,
@@ -29,7 +31,7 @@ use rayon::prelude::*;
 
 use super::{ArrangeError, Direction, Outcome, Part, Sheet, Stand, WHERE_IT_IS, pack};
 use crate::control::{Stopped, Watch, share};
-use crate::job::{Arranged, Job, MOST_COPIES, Seat, StockSpec};
+use crate::job::{Arranged, Job, LayoutPart, MOST_COPIES, Seat, StockSpec};
 use crate::must;
 use crate::setup::features::silhouette;
 
@@ -117,13 +119,14 @@ impl Outlines {
 
 /// Where every part of a job's sheets stands, and how each sheet was laid.
 ///
-/// It is the one record of where a model on a sheet stands: the bodies are
-/// the models', as loaded, and an arrangement only says where their copies
-/// go.
+/// It is the one record of where a part on a sheet stands: the bodies are
+/// the parts', as loaded and placed, and an arrangement only says where their
+/// copies go.
 #[derive(Debug, Clone, Default)]
 pub struct Arrangement {
-    /// Where each copy of each model on a sheet laid out stands, by model.
-    stands: BTreeMap<String, Vec<Stand>>,
+    /// Where each copy of each part on a sheet laid out stands, by its
+    /// layout and its model.
+    stands: BTreeMap<(String, String), Vec<Stand>>,
     /// Each of the job's arranged stocks, in the job's order.
     sheets: Vec<LaidSheet>,
 }
@@ -131,6 +134,8 @@ pub struct Arrangement {
 /// How one sheet was laid.
 #[derive(Debug, Clone)]
 pub struct LaidSheet {
+    /// Its layout, by name.
+    pub layout: String,
     /// The stock, by name.
     pub stock: String,
     /// The models it arranges, in its order.
@@ -233,24 +238,26 @@ impl Arrangement {
         &self.sheets
     }
 
-    /// Sheet `stock`, if the job had one so named.
-    pub fn sheet(&self, stock: &str) -> Option<&LaidSheet> {
-        self.sheets.iter().find(|s| s.stock == stock)
+    /// Sheet `stock` of layout `layout`, if the job had one so named.
+    pub fn sheet(&self, layout: &str, stock: &str) -> Option<&LaidSheet> {
+        self.sheets
+            .iter()
+            .find(|s| s.layout == layout && s.stock == stock)
     }
 
-    /// Where each copy of model `name` stands: each copy its sheet placed, in
-    /// copy order, none of those it had no room for; once, where it is, for a
-    /// model no
-    /// sheet arranges. `None` for one on a sheet that was not laid, waiting
-    /// for a body or failed, which stands nowhere yet.
-    pub fn stands(&self, name: &str) -> Option<&[Stand]> {
-        if let Some(stands) = self.stands.get(name) {
+    /// Where each copy of layout `layout`'s part of model `name` stands: each
+    /// copy its sheet placed, in copy order, none of those it had no room
+    /// for; once, where it is, for a part no sheet arranges. `None` for one
+    /// on a sheet that was not laid, waiting for a body or failed, which
+    /// stands nowhere yet.
+    pub fn stands(&self, layout: &str, name: &str) -> Option<&[Stand]> {
+        if let Some(stands) = self.stands.get(&(layout.to_string(), name.to_string())) {
             return Some(stands);
         }
         let on_a_sheet = self
             .sheets
             .iter()
-            .any(|s| s.models.iter().any(|m| m == name));
+            .any(|s| s.layout == layout && s.models.iter().any(|m| m == name));
         (!on_a_sheet).then_some(WHERE_IT_IS)
     }
 }
@@ -279,9 +286,9 @@ impl LaidSheet {
     }
 }
 
-/// Every arranged stock of `job` laid, with the bodies `bodies` as loaded,
-/// by model, each where its own rotation and scale place it, with no
-/// position of its own. A sheet some of whose parts' bodies are not given
+/// Every arranged stock of `job`'s layouts laid, with the bodies `bodies` of
+/// their parts as loaded, by layout and model, each where its part's
+/// rotation and scale place it, with no position of its own. A sheet some of whose parts' bodies are not given
 /// is not laid, and says which it waits for; one that cannot be laid says
 /// why. The same job and bodies lay out the same, on any number of threads.
 ///
@@ -290,23 +297,32 @@ impl LaidSheet {
 /// stops it short of every sheet.
 pub fn arrange(
     job: &Job,
-    bodies: &BTreeMap<&str, &Body>,
+    bodies: &BTreeMap<(&str, &str), &Body>,
     outlines: &mut Outlines,
     watch: &Watch,
 ) -> Result<Arrangement, Stopped> {
-    let sheets: Vec<(&str, &Arranged)> = job
-        .stocks
-        .iter()
-        .filter_map(|s| match &s.spec {
-            StockSpec::Arranged(a) => Some((s.name.as_str(), a)),
+    let sheets: Vec<(&str, &str, &Arranged, Vec<&LayoutPart>)> = job
+        .stocks()
+        .filter_map(|(l, s)| match &s.spec {
+            StockSpec::Arranged(a) => Some((
+                l.name.as_str(),
+                s.name.as_str(),
+                a,
+                l.sheet_parts(&s.name).collect(),
+            )),
             StockSpec::AroundModels { .. } | StockSpec::FixedBox(_) => None,
         })
         .collect();
     let mut out = Arrangement::default();
     let mut used = 0;
-    for (k, &(stock, a)) in sheets.iter().enumerate() {
+    for (k, (layout, stock, a, parts)) in sheets.iter().enumerate() {
         let part = watch.part(share(k, sheets.len()), share(k + 1, sheets.len()));
-        let laid = match lay(a, bodies, outlines, &part) {
+        let theirs: BTreeMap<&str, &Body> = bodies
+            .iter()
+            .filter(|((l, _), _)| l == layout)
+            .map(|(&(_, m), &b)| (m, b))
+            .collect();
+        let laid = match lay(a, parts, &theirs, outlines, &part) {
             Ok(laid) => laid,
             Err(ArrangeError::Stopped(stopped)) => return Err(stopped),
             Err(e) => Laid::Failed(e),
@@ -315,12 +331,14 @@ pub fn arrange(
             // One outline for each part, however many copies of it.
             used += parts.len();
             for p in parts {
-                out.stands.insert(p.model.clone(), p.stands().collect());
+                let key = ((*layout).to_string(), p.model.clone());
+                out.stands.insert(key, p.stands().collect());
             }
         }
         out.sheets.push(LaidSheet {
-            stock: stock.to_string(),
-            models: a.parts.iter().map(|p| p.model.clone()).collect(),
+            layout: (*layout).to_string(),
+            stock: (*stock).to_string(),
+            models: parts.iter().map(|p| p.model.clone()).collect(),
             laid,
         });
     }
@@ -330,16 +348,18 @@ pub fn arrange(
     Ok(out)
 }
 
-/// Sheet `a` laid with `bodies`, telling `watch`.
+/// Sheet `a` laid with its parts `parts`, in its order, their bodies
+/// `bodies` by model, telling `watch`.
 fn lay(
     a: &Arranged,
+    parts: &[&LayoutPart],
     bodies: &BTreeMap<&str, &Body>,
     outlines: &mut Outlines,
     watch: &Watch,
 ) -> Result<Laid, ArrangeError> {
-    let mut given: Vec<&Body> = Vec::with_capacity(a.parts.len());
+    let mut given: Vec<&Body> = Vec::with_capacity(parts.len());
     let mut missing: Vec<String> = Vec::new();
-    for p in &a.parts {
+    for p in parts {
         match bodies.get(p.model.as_str()) {
             Some(body) => given.push(body),
             None => missing.push(p.model.clone()),
@@ -353,15 +373,15 @@ fn lay(
         must: "from 1 to 180 degrees",
     })?;
     // Each part's turns: its grain where it has one, the sheet's where not.
-    let mut turns: Vec<Vec<Turn>> = Vec::with_capacity(a.parts.len());
-    for p in &a.parts {
+    let mut turns: Vec<Vec<Turn>> = Vec::with_capacity(parts.len());
+    for p in parts {
         if !(1..=MOST_COPIES).contains(&p.copies) {
             return Err(ArrangeError::Copies {
                 model: p.model.clone(),
                 copies: p.copies,
             });
         }
-        turns.push(match p.rotation {
+        turns.push(match p.turns {
             Some(grain) => grain
                 .turns()
                 .ok_or_else(|| ArrangeError::Grain(p.model.clone()))?,
@@ -369,7 +389,7 @@ fn lay(
         });
     }
     let shapes = outlines_of(&given, outlines, &watch.part(0.0, 0.2))?;
-    for (p, shape) in a.parts.iter().zip(&shapes) {
+    for (p, shape) in parts.iter().zip(&shapes) {
         if shape.area() <= 0.0 {
             return Err(ArrangeError::NoOutline(p.model.clone()));
         }
@@ -400,7 +420,7 @@ fn lay(
     // the copies of a part one after another in their order.
     let packed: Vec<Part> = turns
         .iter()
-        .zip(&a.parts)
+        .zip(parts)
         .enumerate()
         .flat_map(|(shape, (turns, p))| {
             (0..p.copies).map(move |_| Part {
@@ -414,8 +434,8 @@ fn lay(
     // Seated on the sheet by the body's own lowest or highest point: a turn
     // about Z moves neither.
     let (bottom, top) = (z, z + thickness);
-    let mut laid = Vec::with_capacity(a.parts.len());
-    for ((p, body), shape) in a.parts.iter().zip(&given).zip(&shapes) {
+    let mut laid = Vec::with_capacity(parts.len());
+    for ((p, body), shape) in parts.iter().zip(&given).zip(&shapes) {
         let b = body
             .mesh()
             .bounds()

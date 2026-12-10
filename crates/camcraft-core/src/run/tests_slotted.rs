@@ -46,7 +46,7 @@ pub(super) fn boss() -> Body {
 /// A 6 mm flat roughing it with an Adaptive, kept to 8 mm round its
 /// silhouette, in a block 10 mm bigger all round: slot clearing as `slot`.
 fn job(slot: bool) -> Job {
-    toml::from_str(&format!(
+    crate::testing::read(&format!(
         r#"
 version = 3
 tolerance = 0.05
@@ -82,7 +82,6 @@ heights = {{ clearance = {{ ref = "stock-top", offset = 6.0 }}, bottom = {{ ref 
 boundary = {{ kind = "silhouette", containment = "outside", margin = 8.0 }}
 "#
     ))
-    .unwrap()
 }
 
 /// Slot clearing goes into the channel round the boss and into the pocket

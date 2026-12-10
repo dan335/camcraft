@@ -1,6 +1,8 @@
-//! Where a setup's material starts: fresh blocks of its stocks, or what the
-//! setups it starts from left of them, carried into its frame ([decision
-//! 0079]).
+//! Where a setup's material starts: fresh blocks of its layout's stocks, or
+//! what the setups it starts from, which hold the same layout, left of them,
+//! carried into its frame ([decision 0079], [decision 0091]). A stock is one
+//! block whichever setup holds its layout, so the blocks are the same in
+//! each by what they are.
 //!
 //! A carried start is the setup's own fresh blocks, standing on their own
 //! bottoms and not on the floor a run lays a millimetre under them, less
@@ -19,6 +21,7 @@
 //! cutting it again.
 //!
 //! [decision 0079]: ../../../../docs/decisions/0079-material-beneath-the-top.md
+//! [decision 0091]: ../../../../docs/decisions/0091-layouts.md
 
 use std::sync::Arc;
 
@@ -29,8 +32,8 @@ use glam::DVec2;
 use super::pitch::{FINEST_PITCH, MAX_SIM_CELLS};
 use super::{Left, RunError};
 use crate::job::{Job, JobError};
+use crate::setup::Prepared;
 use crate::setup::frame::{Frame, between};
-use crate::setup::{Bodies, Prepared, other_blocks};
 
 /// What a carried start was built from: each setup it starts from, by the
 /// very material it left (not a copy of it), its frame and its blocks, and
@@ -60,19 +63,18 @@ pub(super) fn laid(b: &Aabb) -> (DVec2, DVec2, f64) {
     (b.min.truncate(), b.max.truncate(), b.max.z)
 }
 
-/// The material setup `index` of `job` starts from, laid out as `prepared`
-/// from `bodies`, its blocks `blocks` on `floor`, at `own`, the pitch it
-/// would have on its own: carried from what each setup it starts from left,
-/// found among `from` by name. `None` for a setup that starts from fresh
-/// blocks, whatever `from` holds.
+/// The material setup `index` of `job` starts from, laid out as `prepared`,
+/// its blocks `blocks` on `floor`, at `own`, the pitch it would have on its
+/// own: carried from what each setup it starts from left, found among `from`
+/// by name. `None` for a setup that starts from fresh blocks, whatever
+/// `from` holds.
 ///
 /// A setup it starts from that is not among `from` is
-/// [`RunError::StartNotMade`]; a stock that is another block in the two,
-/// [`RunError::StartOtherBlocks`].
+/// [`RunError::StartNotMade`].
 pub(super) fn carried(
     job: &Job,
     index: usize,
-    (prepared, bodies): (&Prepared, &Bodies<'_>),
+    prepared: &Prepared,
     from: &[Left],
     (blocks, floor, own): (&[(DVec2, DVec2, f64)], f64, f64),
 ) -> Result<Option<Arc<Stock>>, RunError> {
@@ -91,13 +93,6 @@ pub(super) fn carried(
         })?);
     }
     lefts.reverse();
-    if let Some((earlier, stock)) = other_blocks(job, index, bodies)? {
-        return Err(RunError::StartOtherBlocks {
-            setup: setup.name.clone(),
-            from: earlier,
-            stock,
-        });
-    }
     let key = StartKey {
         from: lefts
             .iter()

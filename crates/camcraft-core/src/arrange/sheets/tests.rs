@@ -5,10 +5,13 @@ use camcraft_geom::topology::Body;
 use glam::{DVec3, dvec3};
 
 use super::*;
-use crate::job::{MOST_COPIES, ModelDef, Rotation, SheetPart, StockDef};
+use crate::job::{Layout, LayoutPart, MOST_COPIES, ModelDef, Rotation, StockDef};
 
-/// A job with a sheet `size` from `corner` holding `parts`, and a model for
-/// each part.
+/// The layout every job here has.
+const L: &str = "l";
+
+/// A job with a layout whose sheet `size` from `corner` lays `parts`, and a
+/// model for each part.
 fn job(size: [f64; 3], corner: [f64; 3], parts: &[&str]) -> Job {
     let mut j = Job::default();
     for p in parts {
@@ -19,23 +22,27 @@ fn job(size: [f64; 3], corner: [f64; 3], parts: &[&str]) -> Job {
             name: (*p).to_string(),
             path: format!("{p}.stl"),
             units: None,
-            transform: Default::default(),
         });
     }
     let mut sheet = Arranged::new(size);
     sheet.corner = corner;
-    sheet.parts = parts.iter().map(|p| SheetPart::of(p)).collect();
-    j.stocks.push(StockDef {
+    let mut layout = Layout::new(L);
+    layout.parts = parts
+        .iter()
+        .map(|p| LayoutPart::on_sheet(*p, "sheet"))
+        .collect();
+    layout.stocks.push(StockDef {
         expressions: Default::default(),
         name: "sheet".into(),
         material: None,
         spec: StockSpec::Arranged(sheet),
     });
+    j.layouts.push(layout);
     j
 }
 
 fn sheet_mut(j: &mut Job) -> &mut Arranged {
-    let StockSpec::Arranged(a) = &mut j.stocks[0].spec else {
+    let StockSpec::Arranged(a) = &mut j.layouts[0].stocks[0].spec else {
         panic!("not a sheet");
     };
     a
@@ -46,8 +53,8 @@ fn block(min: DVec3, max: DVec3) -> Body {
     Body::derived(cuboid(min, max))
 }
 
-fn bodies<'a>(named: &'a [(&'a str, Body)]) -> BTreeMap<&'a str, &'a Body> {
-    named.iter().map(|(n, b)| (*n, b)).collect()
+fn bodies<'a>(named: &'a [(&'a str, Body)]) -> BTreeMap<(&'a str, &'a str), &'a Body> {
+    named.iter().map(|(n, b)| ((L, *n), b)).collect()
 }
 
 fn done(a: &Arrangement) -> (&[PartLaid], f64, f64) {
@@ -125,7 +132,7 @@ fn parts_stand_inside_their_sheet_on_its_bottom() {
             .iter()
             .fold((points[0], points[0]), |(l, h), v| (l.min(*v), h.max(*v)));
         assert!(olo.distance(plo.truncate()) < 1e-3 && ohi.distance(phi.truncate()) < 1e-3);
-        assert_eq!(a.stands(&p.model), Some(&[s][..]));
+        assert_eq!(a.stands(L, &p.model), Some(&[s][..]));
     }
     let far = parts
         .iter()
@@ -192,9 +199,9 @@ fn parts_left_out_say_why_and_stand_nowhere() {
     assert!(parts[1..].iter().any(|p| outcome(p) == Outcome::NoRoom));
     let left: Vec<&str> = a.sheets()[0].left_out().map(|p| p.model.as_str()).collect();
     assert_eq!(left.len(), 2);
-    assert_eq!(a.stands("big"), Some(&[][..]));
+    assert_eq!(a.stands(L, "big"), Some(&[][..]));
     for p in parts.iter().filter(|p| outcome(p) == Outcome::NoRoom) {
-        assert_eq!(a.stands(&p.model), Some(&[][..]));
+        assert_eq!(a.stands(L, &p.model), Some(&[][..]));
         assert!(p.copies[0].outline.is_none());
     }
 }
@@ -205,9 +212,9 @@ fn parts_left_out_say_why_and_stand_nowhere() {
 #[test]
 fn a_sheet_waits_for_its_bodies() {
     let mut j = job([200.0, 100.0, 18.0], [0.0; 3], &["a", "b"]);
-    let mut other = Arranged::new([100.0, 100.0, 10.0]);
-    other.parts = vec![SheetPart::of("c")];
-    j.stocks.push(StockDef {
+    let other = Arranged::new([100.0, 100.0, 10.0]);
+    j.layouts[0].parts.push(LayoutPart::on_sheet("c", "other"));
+    j.layouts[0].stocks.push(StockDef {
         expressions: Default::default(),
         name: "other".into(),
         material: None,
@@ -228,11 +235,14 @@ fn a_sheet_waits_for_its_bodies() {
         Laid::Waiting(missing) => assert_eq!(missing, &["b"]),
         other => panic!("{other:?}"),
     }
-    assert_eq!(a.stands("a"), None);
-    assert_eq!(a.stands("b"), None);
-    assert_eq!(a.stands("loose"), Some(WHERE_IT_IS));
-    assert!(matches!(a.sheet("other").unwrap().laid, Laid::Done { .. }));
-    assert_eq!(a.stands("c").map(<[Stand]>::len), Some(1));
+    assert_eq!(a.stands(L, "a"), None);
+    assert_eq!(a.stands(L, "b"), None);
+    assert_eq!(a.stands(L, "loose"), Some(WHERE_IT_IS));
+    assert!(matches!(
+        a.sheet(L, "other").unwrap().laid,
+        Laid::Done { .. }
+    ));
+    assert_eq!(a.stands(L, "c").map(<[Stand]>::len), Some(1));
 }
 
 /// A sheet that cannot be laid says why, and its models stand nowhere; the
@@ -253,7 +263,7 @@ fn a_sheet_that_cannot_be_laid_says_why() {
         Laid::Failed(e) => assert!(e.to_string().contains("step between turns"), "{e}"),
         other => panic!("{other:?}"),
     }
-    assert_eq!(a.stands("a"), None);
+    assert_eq!(a.stands(L, "a"), None);
     sheet_mut(&mut j).rotation = Rotation::None;
     sheet_mut(&mut j).border = 60.0;
     let a = arrange(
@@ -381,8 +391,8 @@ fn outlines_merged_are_kept_latest() {
 }
 
 /// Model `name`'s part on the sheet of `j`.
-fn part_mut<'a>(j: &'a mut Job, name: &str) -> &'a mut SheetPart {
-    sheet_mut(j)
+fn part_mut<'a>(j: &'a mut Job, name: &str) -> &'a mut LayoutPart {
+    j.layouts[0]
         .parts
         .iter_mut()
         .find(|p| p.model == name)
@@ -406,7 +416,7 @@ fn every_copy_of_a_part_is_laid() {
     let p = &parts[0];
     assert_eq!((p.copies.len(), p.placed(), p.no_room()), (5, 5, 0));
     let stands: Vec<Stand> = p.stands().collect();
-    assert_eq!(a.stands("a"), Some(stands.as_slice()));
+    assert_eq!(a.stands(L, "a"), Some(stands.as_slice()));
     assert_eq!(a.sheets()[0].placed(), (5, 5));
     assert!(a.sheets()[0].left_out().next().is_none());
     // Apart by the spacing, every two of them.
@@ -447,7 +457,7 @@ fn copies_with_no_room_are_left_out_and_the_rest_placed() {
         assert_eq!(matches!(c.outcome, Outcome::Placed(_)), k < placed, "{k}");
         assert_eq!(c.outline.is_some(), k < placed, "{k}");
     }
-    assert_eq!(a.stands("a").map(<[Stand]>::len), Some(placed));
+    assert_eq!(a.stands(L, "a").map(<[Stand]>::len), Some(placed));
     assert_eq!(a.sheets()[0].placed(), (2, 4));
     let left: Vec<&str> = a.sheets()[0].left_out().map(|p| p.model.as_str()).collect();
     assert_eq!(left, ["a"]);
@@ -488,7 +498,7 @@ fn a_parts_grain_limits_its_copies_turns() {
     let mut j = job([100.0, 400.0, 18.0], [0.0; 3], &["free", "grain"]);
     part_mut(&mut j, "free").copies = 2;
     part_mut(&mut j, "grain").copies = 2;
-    part_mut(&mut j, "grain").rotation = Some(Rotation::None);
+    part_mut(&mut j, "grain").turns = Some(Rotation::None);
     let named = [
         ("free", block(DVec3::ZERO, dvec3(150.0, 20.0, 5.0))),
         ("grain", block(DVec3::ZERO, dvec3(150.0, 20.0, 5.0))),
@@ -506,12 +516,12 @@ fn a_parts_grain_limits_its_copies_turns() {
         assert!([90.0, 270.0].contains(&s.turn.degrees()), "{s:?}");
     }
     assert_eq!(parts[1].too_large(), 2);
-    assert_eq!(a.stands("grain"), Some(&[][..]));
+    assert_eq!(a.stands(L, "grain"), Some(&[][..]));
 
     // Half round at most: on a sheet long enough, turned by none or a half.
     let mut j = job([400.0, 400.0, 18.0], [0.0; 3], &["grain"]);
     part_mut(&mut j, "grain").copies = 6;
-    part_mut(&mut j, "grain").rotation = Some(Rotation::HalfTurn);
+    part_mut(&mut j, "grain").turns = Some(Rotation::HalfTurn);
     let named = [("grain", block(DVec3::ZERO, dvec3(150.0, 20.0, 5.0)))];
     let a = arrange(
         &j,
@@ -525,7 +535,7 @@ fn a_parts_grain_limits_its_copies_turns() {
     assert!(p.stands().all(|s| [0.0, 180.0].contains(&s.turn.degrees())));
 
     // A grain by a step that is not one says whose it is.
-    part_mut(&mut j, "grain").rotation = Some(Rotation::Step(0.5));
+    part_mut(&mut j, "grain").turns = Some(Rotation::Step(0.5));
     let a = arrange(
         &j,
         &bodies(&named),
@@ -538,7 +548,7 @@ fn a_parts_grain_limits_its_copies_turns() {
         other => panic!("{other:?}"),
     }
     // So does a part asking for more copies than a sheet lays.
-    part_mut(&mut j, "grain").rotation = None;
+    part_mut(&mut j, "grain").turns = None;
     part_mut(&mut j, "grain").copies = MOST_COPIES + 1;
     let a = arrange(
         &j,

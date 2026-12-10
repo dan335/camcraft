@@ -410,9 +410,7 @@ pub fn run_prepared_planned(
 /// Its first keyframe is the material carried from them ([`start`]), built
 /// once for the same material left and kept with `prepared`: a run from the
 /// same `Prepared`, from the same material, starts from the very same stock, so
-/// an operation it keeps ([`Plan::Keep`]) is put back. A stock that is
-/// another block in this setup than in one it starts from is
-/// [`RunError::StartOtherBlocks`].
+/// an operation it keeps ([`Plan::Keep`]) is put back.
 #[allow(clippy::too_many_arguments)]
 pub fn run_prepared_from(
     job: &Job,
@@ -435,15 +433,8 @@ pub fn run_prepared_from(
     let own_pitch = sim_pitch(job.tolerance, hi - lo, narrowest);
     let blocks: Vec<(DVec2, DVec2, f64)> = prepared.stocks.iter().map(start::laid).collect();
     let floor = ctx.stock_bottom - 1.0;
-    let carried = threads.install(|| {
-        start::carried(
-            job,
-            index,
-            (prepared, bodies),
-            from,
-            (&blocks, floor, own_pitch),
-        )
-    })?;
+    let carried = threads
+        .install(|| start::carried(job, index, prepared, from, (&blocks, floor, own_pitch)))?;
     let started_from: Vec<String> = match carried {
         Some(_) => job
             .starts(index)?

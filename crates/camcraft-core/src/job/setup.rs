@@ -1,13 +1,13 @@
-//! A setup: how the part sits on the machine, where its work zero is, and what
-//! it machines. What is a particular machine's, its post, work offset and
-//! the machine itself, is an NC program's ([`super::NcProgram`]).
+//! A setup: the layouts it holds on the machine, each at a place, where its
+//! work zero is, and what it machines. What is a particular machine's, its
+//! post, work offset and the machine itself, is an NC program's
+//! ([`super::NcProgram`]).
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{FixtureDef, Operation, PointRef, is_default};
-use crate::setup::frame::Orientation;
+use super::{FixtureDef, Layout, LayoutPlace, Operation, PointRef, is_default};
 
 /// How a part is held and machined from one side.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
@@ -15,24 +15,28 @@ use crate::setup::frame::Orientation;
 pub struct Setup {
     /// Name, unique in the job. Programs are named after it.
     pub name: String,
-    /// The job's models this setup machines, by name.
-    #[serde(default)]
+    /// The layouts it holds, each where it stands and which way up
+    /// ([`LayoutPlace`], [decision 0091]). For now a setup holds one, where
+    /// it is: the job's check refuses more, or one moved.
+    ///
+    /// [decision 0091]: ../../../../docs/decisions/0091-layouts.md
+    #[serde(default, rename = "place", skip_serializing_if = "Vec::is_empty")]
+    pub places: Vec<LayoutPlace>,
+    /// The models it machines, by name, in the order its part is merged in,
+    /// each a part of its layouts. Empty, the default, is every part, in its
+    /// layout's order. The parts it does not machine stand as material,
+    /// neither machined nor checked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub models: Vec<String>,
-    /// The job's stocks this setup starts from, by name.
-    #[serde(default)]
-    pub stocks: Vec<String>,
     /// The setup of the job, by name, whose material this one starts from:
-    /// its stocks as that setup left them, not fresh blocks. Unset, the
-    /// default, is fresh blocks. The setup it names uses the same stocks,
+    /// its blocks as that setup left them, not fresh blocks. Unset, the
+    /// default, is fresh blocks. The setup it names holds the same layout,
     /// runs first wherever it is listed, and may itself start from another
     /// ([decision 0079]).
     ///
     /// [decision 0079]: ../../../../docs/decisions/0079-material-beneath-the-top.md
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub starts_from: Option<String>,
-    /// Which model directions become the machine's Z and X.
-    #[serde(default, skip_serializing_if = "is_default")]
-    pub orientation: Orientation,
     /// Where the work zero is.
     #[serde(default, skip_serializing_if = "is_default")]
     pub origin: Origin,
@@ -55,18 +59,51 @@ pub struct Setup {
 }
 
 impl Setup {
-    /// An empty setup with the usual defaults.
+    /// An empty setup with the usual defaults, holding no layout.
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
+            places: Vec::new(),
             models: Vec::new(),
-            stocks: Vec::new(),
             starts_from: None,
-            orientation: Orientation::default(),
             origin: Origin::default(),
             expressions: BTreeMap::new(),
             fixtures: Vec::new(),
             operations: Vec::new(),
+        }
+    }
+
+    /// An empty setup holding layout `layout` at one place, where it is, the
+    /// way it is drawn.
+    pub fn holding(name: impl Into<String>, layout: impl Into<String>) -> Self {
+        Self {
+            places: vec![LayoutPlace::of(layout)],
+            ..Self::new(name)
+        }
+    }
+
+    /// The layout of its first place, by name: the one it holds, for now.
+    pub fn layout(&self) -> Option<&str> {
+        self.places.first().map(|p| p.layout.as_str())
+    }
+
+    /// Whether it holds layout `name` at any of its places.
+    pub fn holds(&self, name: &str) -> bool {
+        self.places.iter().any(|p| p.layout == name)
+    }
+
+    /// The models it machines of `layout`'s parts, in the order its part is
+    /// merged in: those it names that are parts of it, or, naming none,
+    /// every part in the layout's order.
+    pub fn machined<'a>(&'a self, layout: &'a Layout) -> Vec<&'a str> {
+        if self.models.is_empty() {
+            layout.models().collect()
+        } else {
+            self.models
+                .iter()
+                .map(String::as_str)
+                .filter(|m| layout.holds(m))
+                .collect()
         }
     }
 

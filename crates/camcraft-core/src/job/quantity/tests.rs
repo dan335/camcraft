@@ -4,7 +4,7 @@ use toml::{Table, Value as Toml};
 
 use super::*;
 use crate::job::settings::{Number, at, number_kind_uncached, put};
-use crate::job::{JOB_VERSION, Job, LengthUnit, ModelDef, Operation, Setup, StockDef};
+use crate::job::{JOB_VERSION, Job, LayoutPart, LengthUnit, ModelDef, Operation, Setup, StockDef};
 
 /// The probes of the record of this build's format's defaults, each by its
 /// title with the keys it may have.
@@ -30,6 +30,7 @@ fn record() -> Vec<(String, Vec<String>)> {
 }
 
 const MODEL: &str = "name = \"m\"\npath = \"m.step\"";
+const PART: &str = "model = \"m\"";
 const AROUND: &str = "name = \"s\"\nkind = \"around-models\"";
 const SHEET: &str = "name = \"s\"\nkind = \"arranged\"\nsize = [100.0, 100.0, 10.0]";
 const SETUP: &str = "name = \"s\"";
@@ -85,9 +86,13 @@ fn place(title: &str) -> Option<Option<(Scope, Vec<&'static str>, String)>> {
         | "fixture place max"
         | "fixture place at" => None,
         "A model" => Some((Scope::Model, vec![""], MODEL.into())),
-        "A model's transform, given empty" => {
-            Some((Scope::Model, vec!["transform."], MODEL.into()))
-        }
+        // A layout is its name and what it holds, each its own.
+        "A layout" => None,
+        "A layout's part" => Some((Scope::Part, vec![""], PART.into())),
+        "A part's transform, given empty" => Some((Scope::Part, vec!["transform."], PART.into())),
+        // A place takes no formulas yet: this build holds it where its
+        // layout is (decision 0091).
+        "A setup's place" => None,
         "A stock" | "stock kind around-models" => Some((Scope::Stock, vec![""], AROUND.into())),
         "stock kind fixed-box" | "fixed box place center" => Some((
             Scope::Stock,
@@ -110,11 +115,6 @@ fn place(title: &str) -> Option<Option<(Scope, Vec<&'static str>, String)>> {
             fixed("{ from = \"at\", coordinate = 0.0 }"),
         )),
         "stock kind arranged" => Some((Scope::Stock, vec![""], SHEET.into())),
-        "A sheet's part" => Some((
-            Scope::Stock,
-            vec!["parts.0."],
-            format!("{SHEET}\nparts = [{{ model = \"m\" }}]"),
-        )),
         "A setup" => Some((Scope::Setup, vec![""], SETUP.into())),
         "work zero model-origin" => Some((
             Scope::Setup,
@@ -193,9 +193,9 @@ fn beyond_the_record() -> Vec<(Scope, &'static str, String)> {
             format!("{SHEET}\nrotation = {{ step = 15.0 }}"),
         ),
         (
-            Scope::Stock,
-            "parts.0.rotation.step",
-            format!("{SHEET}\nparts = [{{ model = \"m\", rotation = {{ step = 15.0 }} }}]"),
+            Scope::Part,
+            "turns.step",
+            format!("{PART}\nsheet = \"s\"\nturns = {{ step = 15.0 }}"),
         ),
         (
             Scope::Setup,
@@ -256,6 +256,7 @@ fn beyond_the_record() -> Vec<(Scope, &'static str, String)> {
 fn kind(scope: Scope, table: &Table, path: &str) -> Option<Number> {
     match scope {
         Scope::Model => number_kind_uncached::<ModelDef>(table, path),
+        Scope::Part => number_kind_uncached::<LayoutPart>(table, path),
         Scope::Stock => number_kind_uncached::<StockDef>(table, path),
         Scope::Setup => number_kind_uncached::<Setup>(table, path),
         Scope::Operation => number_kind_uncached::<Operation>(table, path),
@@ -267,6 +268,7 @@ fn reads(scope: Scope, table: &Table) -> bool {
     let t = Toml::Table(table.clone());
     match scope {
         Scope::Model => t.try_into::<ModelDef>().is_ok(),
+        Scope::Part => t.try_into::<LayoutPart>().is_ok(),
         Scope::Stock => t.try_into::<StockDef>().is_ok(),
         Scope::Setup => t.try_into::<Setup>().is_ok(),
         Scope::Operation => t.try_into::<Operation>().is_ok(),
@@ -368,7 +370,13 @@ fn the_tables_have_every_number_setting() {
     let found = every_number_setting();
     let have: BTreeSet<(Scope, String)> =
         found.iter().map(|f| (f.scope, general(&f.path))).collect();
-    for scope in [Scope::Model, Scope::Stock, Scope::Setup, Scope::Operation] {
+    for scope in [
+        Scope::Model,
+        Scope::Part,
+        Scope::Stock,
+        Scope::Setup,
+        Scope::Operation,
+    ] {
         for (path, _) in settings(scope) {
             assert!(
                 have.contains(&(scope, path.clone())),
@@ -398,10 +406,19 @@ fn every_number_setting_takes_a_formula() {
                 m.expressions = formula();
                 job.models.push(m);
             }
+            Scope::Part => {
+                let mut p: LayoutPart = file.try_into().unwrap();
+                p.expressions = formula();
+                let mut layout = crate::job::Layout::new("l");
+                layout.parts.push(p);
+                job.layouts.push(layout);
+            }
             Scope::Stock => {
                 let mut s: StockDef = file.try_into().unwrap();
                 s.expressions = formula();
-                job.stocks.push(s);
+                let mut layout = crate::job::Layout::new("l");
+                layout.stocks.push(s);
+                job.layouts.push(layout);
             }
             Scope::Setup => {
                 let mut s: Setup = file.try_into().unwrap();
@@ -420,7 +437,8 @@ fn every_number_setting_takes_a_formula() {
         assert!(faults.is_empty(), "{:?} {}: {faults:?}", f.scope, f.path);
         let table = match f.scope {
             Scope::Model => Table::try_from(&job.models[0]),
-            Scope::Stock => Table::try_from(&job.stocks[0]),
+            Scope::Part => Table::try_from(&job.layouts[0].parts[0]),
+            Scope::Stock => Table::try_from(&job.layouts[0].stocks[0]),
             Scope::Setup => Table::try_from(&job.setups[0]),
             Scope::Operation => Table::try_from(&job.setups[0].operations[0]),
         }

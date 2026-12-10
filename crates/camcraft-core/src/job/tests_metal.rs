@@ -39,7 +39,7 @@ rough_conventional = true
 "#;
 
 fn job() -> Job {
-    toml::from_str(JOB).unwrap()
+    crate::testing::read(JOB)
 }
 
 /// A new operation of the strategy called `name`, made in setup 0 of `job`.
@@ -142,7 +142,7 @@ fn a_file_says_what_a_metal_started_an_operation_with() {
     let text = toml::to_string(&job).unwrap();
     let wood = text.replace("kind = \"steel\"", "kind = \"hardwood\"");
     assert_ne!(wood, text);
-    let read: Job = toml::from_str(&wood).unwrap();
+    let read: Job = crate::testing::read(&wood);
     assert_eq!(read.setups[0].operations[0], op);
     // In wood, a new one starts as it always has.
     let wood_op = Operation::fresh_for(
@@ -171,9 +171,9 @@ fn material_left_is_counted_finer_in_a_metal() {
     let setup = job.setups[0].clone();
     assert_eq!(leftover_limit(&job, &setup, 0.02), 0.1);
     assert_eq!(leftover_limit(&job, &setup, 0.08), 0.16);
-    job.stocks[0].material = Some(Material::of(MaterialKind::Hardwood));
+    job.layouts[0].stocks[0].material = Some(Material::of(MaterialKind::Hardwood));
     assert_eq!(leftover_limit(&job, &setup, 0.08), LEFTOVER_LIMIT);
-    job.stocks[0].material = None;
+    job.layouts[0].stocks[0].material = None;
     assert_eq!(leftover_limit(&job, &setup, 0.08), LEFTOVER_LIMIT);
 }
 
@@ -195,7 +195,7 @@ fn a_stock_made_a_metal_takes_a_metals_tolerance() {
     assert!(!job.fit_tolerance_to_metal());
     assert_eq!(job.tolerance, 0.05);
     job.setups[0].operations.clear();
-    job.stocks[0].material = Some(Material::of(MaterialKind::Hardwood));
+    job.layouts[0].stocks[0].material = Some(Material::of(MaterialKind::Hardwood));
     assert!(!job.fit_tolerance_to_metal());
     assert_eq!(job.starting_tolerance(), NEW_JOB_TOLERANCE);
 }

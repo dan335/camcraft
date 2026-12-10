@@ -6,8 +6,8 @@ use super::entries::{self, Entry};
 use super::limits;
 use super::{
     Arranged, Boundary, CutDirection, Depths, ExpressionOf, FixedBox, Grain, JOB_VERSION, Job,
-    JobError, Machine, Material, Operation, Origin, Retraction, Rotation, StockSpec, StockToLeave,
-    StrategySpec, SurfaceAction, ToolSpec,
+    JobError, Layout, Machine, Material, Operation, Origin, Retraction, Rotation, StockSpec,
+    StockToLeave, StrategySpec, SurfaceAction, ToolSpec, Transform,
 };
 use crate::must::FINITE;
 
@@ -125,8 +125,8 @@ impl Job {
     }
 
     /// Check what every setup depends on: the format, the tolerance, the tools,
-    /// the names, and the stocks. A setup still being written does not fail this,
-    /// so another setup can run.
+    /// the names, the models, and the layouts with their parts and stocks. A
+    /// setup still being written does not fail this, so another setup can run.
     pub fn check_common(&self) -> Result<(), JobError> {
         if self.version != JOB_VERSION {
             return Err(JobError::UnsupportedVersion(self.version));
@@ -191,43 +191,101 @@ impl Job {
                     });
                 }
             }
-            let t = &model.transform;
-            let field = |f: &str| format!("model '{}'.transform.{f}", model.name);
-            let values = [
-                ("position", &t.position, limits::model::POSITION),
-                ("rotation", &t.rotation, limits::model::ROTATION),
-                ("scale", &t.scale, limits::model::SCALE),
-            ];
-            for (f, vs, range) in values {
-                for &v in vs {
-                    range.check(field(f), v)?;
+        }
+        unique("layout", self.layouts.iter().map(|l| l.name.as_str()))?;
+        unique("setup", self.setups.iter().map(|s| s.name.as_str()))?;
+        self.layouts.iter().try_for_each(|l| self.check_layout(l))?;
+
+        self.check_tool_numbers()
+    }
+
+    /// Check layout `layout`: each part a model of the job's, once, at a
+    /// transform in range, on a sheet of the layout's where it names one,
+    /// and saying copies or turns only there; each stock named once, naming
+    /// only parts of the layout, of a material that can be and a shape
+    /// that can be built.
+    fn check_layout(&self, layout: &Layout) -> Result<(), JobError> {
+        let of = &layout.name;
+        let mut seen = BTreeSet::new();
+        for part in &layout.parts {
+            self.known_models(&format!("layout '{of}'"), [part.model.as_str()])?;
+            if !seen.insert(part.model.as_str()) {
+                return Err(JobError::RepeatedPart {
+                    layout: of.clone(),
+                    model: part.model.clone(),
+                });
+            }
+            check_transform(&part.transform, |f| {
+                format!("layout '{of}' part '{}'.transform.{f}", part.model)
+            })?;
+            match &part.sheet {
+                Some(sheet) => {
+                    let arranges = layout
+                        .stock(sheet)
+                        .is_some_and(|s| matches!(s.spec, StockSpec::Arranged(_)));
+                    if !arranges {
+                        return Err(JobError::UnknownSheet {
+                            layout: of.clone(),
+                            model: part.model.clone(),
+                            sheet: sheet.clone(),
+                        });
+                    }
+                    if !limits::stock::COPIES.holds(f64::from(part.copies)) {
+                        return Err(JobError::Copies {
+                            stock: sheet.clone(),
+                            model: part.model.clone(),
+                            copies: part.copies,
+                        });
+                    }
+                    // Its grain is held to what the sheet's turns are.
+                    if let Some(Rotation::Step(step)) = part.turns {
+                        limits::stock::STEP.check(
+                            format!("layout '{of}' part '{}'.turns.step", part.model),
+                            step,
+                        )?;
+                    }
+                    if part.transform.position.iter().any(|v| *v != 0.0) {
+                        return Err(JobError::PlacedBySheet {
+                            model: part.model.clone(),
+                            position: part.transform.position,
+                            stock: sheet.clone(),
+                        });
+                    }
                 }
+                None if part.copies != 1 || part.turns.is_some() => {
+                    return Err(JobError::OffSheet {
+                        layout: of.clone(),
+                        model: part.model.clone(),
+                    });
+                }
+                None => {}
             }
         }
-        unique("stock", self.stocks.iter().map(|s| s.name.as_str()))?;
-        unique("setup", self.setups.iter().map(|s| s.name.as_str()))?;
-
-        // Which sheet arranges each model, so another that does too is caught.
-        let mut sheet_of: BTreeMap<&str, &str> = BTreeMap::new();
-        for stock in &self.stocks {
+        let mut names = BTreeSet::new();
+        for stock in &layout.stocks {
+            if stock.name.trim().is_empty() {
+                return Err(JobError::NoName { what: "stock" });
+            }
+            if !names.insert(stock.name.as_str()) {
+                return Err(JobError::DuplicateStock {
+                    layout: of.clone(),
+                    name: stock.name.clone(),
+                });
+            }
             let field = |f: &str| format!("stock '{}'.{f}", stock.name);
             self.known_models(&format!("stock '{}'", stock.name), stock.spec.models())?;
+            if let Some(m) = stock.spec.models().into_iter().find(|m| !layout.holds(m)) {
+                return Err(JobError::NotAPart {
+                    owner: format!("stock '{}'", stock.name),
+                    model: m.to_string(),
+                    layout: of.clone(),
+                });
+            }
             if let Some(material) = &stock.material {
                 check_material(&stock.name, material, &field)?;
             }
             match &stock.spec {
-                StockSpec::Arranged(a) => {
-                    self.check_sheet(&stock.name, a, &field)?;
-                    for model in stock.spec.models() {
-                        if let Some(first) = sheet_of.insert(model, &stock.name) {
-                            return Err(JobError::OnTwoSheets {
-                                model: model.to_string(),
-                                first: first.to_string(),
-                                second: stock.name.clone(),
-                            });
-                        }
-                    }
-                }
+                StockSpec::Arranged(a) => check_sheet(a, &field)?,
                 StockSpec::AroundModels { margin, below, .. } => {
                     for v in margin {
                         limits::stock::MARGIN.check(field("margin"), *v)?;
@@ -244,8 +302,7 @@ impl Job {
                 }
             }
         }
-
-        self.check_tool_numbers()
+        Ok(())
     }
 
     /// Check the numbers tools are posted under: each machine's
@@ -366,7 +423,27 @@ impl Job {
                 .map(|(_, op)| op)
         };
         let name = &setup.name;
-        setup
+        // One layout, where it is, until a setup holds several (decision
+        // 0091, stage 3).
+        let place = match setup.places.as_slice() {
+            [] => return Err(JobError::NoLayout(name.clone())),
+            [one] => one,
+            many => {
+                return Err(JobError::Places {
+                    setup: name.clone(),
+                    places: many.len(),
+                });
+            }
+        };
+        let layout = self.layout_for(setup)?;
+        if place.position != [0.0; 3] {
+            return Err(JobError::PlaceMoved {
+                setup: name.clone(),
+                layout: place.layout.clone(),
+                position: place.position,
+            });
+        }
+        place
             .orientation
             .check()
             .map_err(|source| JobError::BadOrientation {
@@ -376,28 +453,24 @@ impl Job {
         for (k, v) in setup.origin.offset().into_iter().enumerate() {
             limits::setup::OFFSET.check(format!("setup '{name}'.origin.offset.{k}"), v)?;
         }
-        if setup.models.is_empty() {
+        if let Some(m) = setup.models.iter().find(|m| !layout.holds(m)) {
+            self.known_models(&format!("setup '{name}'"), [m.as_str()])?;
+            return Err(JobError::NotAPart {
+                owner: format!("setup '{name}'"),
+                model: m.clone(),
+                layout: layout.name.clone(),
+            });
+        }
+        if setup.machined(layout).is_empty() {
             return Err(JobError::NoModels(name.clone()));
         }
-        self.known_models(
-            &format!("setup '{name}'"),
-            setup.models.iter().map(String::as_str),
-        )?;
-        if setup.stocks.is_empty() {
+        if layout.stocks.is_empty() {
             return Err(JobError::NoStock(name.clone()));
-        }
-        for s in &setup.stocks {
-            if self.stock(s).is_none() {
-                return Err(JobError::UnknownStock {
-                    setup: name.clone(),
-                    stock: s.clone(),
-                });
-            }
         }
         self.check_starts(index)?;
         self.check_fixtures(index)?;
         // Its chips are read against one material, of one grade.
-        let mut stocks = setup.stocks.iter().filter_map(|s| self.stock(s));
+        let mut stocks = layout.stocks.iter();
         if let Some(first) = stocks.next()
             && let Some(other) = stocks.find(|s| s.material != first.material)
         {
@@ -407,23 +480,11 @@ impl Job {
                 second: other.name.clone(),
             });
         }
-        // A model a sheet arranges stands only on that sheet.
-        for model in &setup.models {
-            if let Some((sheet, _)) = self.sheet_of(model)
-                && !setup.stocks.contains(&sheet.name)
-            {
-                return Err(JobError::SheetNotUsed {
-                    setup: name.clone(),
-                    model: model.clone(),
-                    stock: sheet.name.clone(),
-                });
-            }
-        }
         if setup.operations.is_empty() {
             return Err(JobError::NoOperations(name.clone()));
         }
         let pick = |owner: String, model: &str, at: &[f64; 3]| {
-            if !setup.models.iter().any(|m| m == model) {
+            if !layout.holds(model) {
                 return Err(JobError::PickedFromOtherModel {
                     setup: name.clone(),
                     owner,
@@ -438,12 +499,12 @@ impl Job {
         if let Origin::Point { point, .. } = &setup.origin {
             pick(format!("setup '{name}' work zero"), &point.model, &point.at)?;
             // A pick is on every copy, and the work zero is one place.
-            if let (copies @ 2.., Some(stock)) = self.copies_asked(&point.model) {
+            if let (copies @ 2.., Some(stock)) = layout.copies(&point.model) {
                 return Err(JobError::ZeroOnCopies {
                     setup: name.clone(),
                     model: point.model.clone(),
                     copies,
-                    stock: stock.name.clone(),
+                    stock: stock.to_string(),
                 });
             }
         }
@@ -467,21 +528,22 @@ impl Job {
         // of several copies are two on each.
         for op in running().filter(|op| matches!(op.strategy, StrategySpec::Morph { .. })) {
             for r in op.selection.iter() {
-                if let (copies @ 2.., Some(stock)) = self.copies_asked(&r.model) {
+                if let (copies @ 2.., Some(stock)) = layout.copies(&r.model) {
                     return Err(JobError::MorphOnCopies {
                         op: format!("{name}/{}", op.name),
                         model: r.model.clone(),
                         copies,
-                        stock: stock.name.clone(),
+                        stock: stock.to_string(),
                     });
                 }
             }
         }
 
         running().try_for_each(|op| op.check(name, &self.tools))?;
-        // Each setting as its formula has it, the setup's models', stocks'
-        // and own among them: one that cannot be worked out holds what it
-        // last came to, which may be stale.
+        // Each setting as its formula has it, the setup's models', its
+        // layout's parts' and stocks', and its own among them: one that
+        // cannot be worked out holds what it last came to, which may be
+        // stale.
         if let Some(f) = self.setup_expression_faults(index, runs).into_iter().next() {
             let of = match &f.of {
                 ExpressionOf::Operation { index: i, .. } => format!(
@@ -531,71 +593,55 @@ impl Job {
             None => Ok(()),
         }
     }
+}
 
-    /// Check sheet `stock`, `a`, can be arranged, `field` naming each of its
-    /// settings: it has a size, its spacing and border are distances, the
-    /// border leaves room inside it, its step and each part's are steps, it
-    /// lists each part once and asks for from one to [`MOST_COPIES`](super::MOST_COPIES) copies
-    /// of it, and no part has a position its sheet would only replace.
-    fn check_sheet(
-        &self,
-        stock: &str,
-        a: &Arranged,
-        field: &dyn Fn(&str) -> String,
-    ) -> Result<(), JobError> {
-        for v in a.size {
-            limits::stock::SIZE.check(field("size"), v)?;
+/// Check `t` is numbers each in its range, `field` naming each of its
+/// settings: a part's transform, or a fixture's.
+pub(super) fn check_transform(
+    t: &Transform,
+    field: impl Fn(&str) -> String,
+) -> Result<(), JobError> {
+    let values = [
+        ("position", &t.position, limits::model::POSITION),
+        ("rotation", &t.rotation, limits::model::ROTATION),
+        ("scale", &t.scale, limits::model::SCALE),
+    ];
+    for (f, vs, range) in values {
+        for &v in vs {
+            range.check(field(f), v)?;
         }
-        for v in a.corner {
-            limits::stock::CORNER.check(field("corner"), v)?;
-        }
-        limits::stock::SPACING.check(field("spacing"), a.spacing)?;
-        limits::stock::BORDER.check(field("border"), a.border)?;
-        // Within its range, and against the sheet's size, which its range
-        // alone cannot say.
-        if 2.0 * a.border >= a.size[0].min(a.size[1]) {
-            return Err(bad(
-                field("border"),
-                a.border,
-                "less than half the sheet's length and its width",
-            ));
-        }
-        let step = |r: Rotation, at: String| match r {
-            Rotation::Step(step) => limits::stock::STEP.check(at, step),
-            _ => Ok(()),
-        };
-        step(a.rotation, field("rotation.step"))?;
-        let mut seen = BTreeSet::new();
-        for (k, part) in a.parts.iter().enumerate() {
-            if !seen.insert(part.model.as_str()) {
-                return Err(JobError::RepeatedPart {
-                    stock: stock.to_string(),
-                    model: part.model.clone(),
-                });
-            }
-            if !limits::stock::COPIES.holds(f64::from(part.copies)) {
-                return Err(JobError::Copies {
-                    stock: stock.to_string(),
-                    model: part.model.clone(),
-                    copies: part.copies,
-                });
-            }
-            // Its grain is held to what the sheet's turns are.
-            if let Some(r) = part.rotation {
-                step(r, field(&format!("parts.{k}.rotation.step")))?;
-            }
-            if let Some(m) = self.model(&part.model)
-                && m.transform.position.iter().any(|v| *v != 0.0)
-            {
-                return Err(JobError::PlacedBySheet {
-                    model: part.model.clone(),
-                    position: m.transform.position,
-                    stock: stock.to_string(),
-                });
-            }
-        }
-        Ok(())
     }
+    Ok(())
+}
+
+/// Check sheet `a` can be arranged, `field` naming each of its settings: it
+/// has a size, its spacing and border are distances, the border leaves room
+/// inside it, and its step is a step. Its parts are its layout's to check
+/// ([`Job::check_layout`]).
+fn check_sheet(a: &Arranged, field: &dyn Fn(&str) -> String) -> Result<(), JobError> {
+    for v in a.size {
+        limits::stock::SIZE.check(field("size"), v)?;
+    }
+    for v in a.corner {
+        limits::stock::CORNER.check(field("corner"), v)?;
+    }
+    limits::stock::SPACING.check(field("spacing"), a.spacing)?;
+    limits::stock::BORDER.check(field("border"), a.border)?;
+    // Within its range, and against the sheet's size, which its range
+    // alone cannot say.
+    if 2.0 * a.border >= a.size[0].min(a.size[1]) {
+        return Err(bad(
+            field("border"),
+            a.border,
+            "less than half the sheet's length and its width",
+        ));
+    }
+    let step = |r: Rotation, at: String| match r {
+        Rotation::Step(step) => limits::stock::STEP.check(at, step),
+        _ => Ok(()),
+    };
+    step(a.rotation, field("rotation.step"))?;
+    Ok(())
 }
 
 /// `field`'s `value`, which is not `range`.

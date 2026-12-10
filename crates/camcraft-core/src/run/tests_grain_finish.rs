@@ -10,7 +10,7 @@ use crate::strategy::grain_finish::{GrainFinishReport, Refused};
 /// The 3D spiral's bowl job, its operation a grain finish, its stock's
 /// material `material`.
 fn job(material: &str) -> Job {
-    toml::from_str(&format!(
+    crate::testing::read(&format!(
         r#"
 version = 3
 tolerance = 0.05
@@ -44,7 +44,6 @@ passes = {{ stepover = 0.8, feed = 2000.0 }}
 heights = {{ clearance = {{ ref = "stock-top", offset = 6.0 }}, bottom = {{ ref = "model-bottom", offset = 1.0 }} }}
 "#
     ))
-    .unwrap()
 }
 
 /// The bowl's job with `material`, run.

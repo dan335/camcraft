@@ -50,14 +50,20 @@
 //!   that cuts as before.
 //!
 //! A step says what it could not do as an error, which refuses the file
-//! naming the format it was read from; it never guesses. Each step has a
+//! naming the format it was read from; it never guesses. What it did that the
+//! person should know, a setting dropped that did nothing, it says in a note,
+//! shown with the word that the file was read from an older format. Each step has a
 //! test of its own that a file of the old format reads, after it, as the
 //! same job.
 
-use super::{JOB_VERSION, JobError};
+use std::collections::BTreeSet;
 
-/// One step: a file of a format read as the next.
-pub type Step = fn(&mut toml::Table) -> Result<(), String>;
+use super::{JOB_VERSION, JobError, Transform};
+use crate::setup::frame::Orientation;
+
+/// One step: a file of a format read as the next, with a note for each thing
+/// it did that the person should know.
+pub type Step = fn(&mut toml::Table, &mut Vec<String>) -> Result<(), String>;
 
 /// The formats this build reads, and the steps between them.
 #[derive(Debug, Clone, Copy)]
@@ -78,7 +84,7 @@ impl Formats<'_> {
 }
 
 /// The steps from each older format to the next, oldest first.
-const STEPS: &[Step] = &[setups_to_nc_programs, to_format_three];
+const STEPS: &[Step] = &[setups_to_nc_programs, to_format_three, to_layouts];
 
 /// Format 1 to 2: what was a particular machine's moved out of the setups
 /// into NC programs ([`super::NcProgram`]).
@@ -94,7 +100,7 @@ const STEPS: &[Step] = &[setups_to_nc_programs, to_format_three];
 /// writes them all as the old `programs` said, into the job file's folder
 /// (format 1 said no folder: each was asked for when posting). So every
 /// program is written as it was, under the same name.
-fn setups_to_nc_programs(file: &mut toml::Table) -> Result<(), String> {
+fn setups_to_nc_programs(file: &mut toml::Table, _: &mut Vec<String>) -> Result<(), String> {
     if file.contains_key("output") {
         return Err("a format-1 job has no `output`".into());
     }
@@ -359,10 +365,556 @@ fn unread_finishing_dropped(file: &mut toml::Table) {
 
 /// Format 2 to 3, whole: [`posts_to_machines`], then
 /// [`unread_finishing_dropped`].
-fn to_format_three(file: &mut toml::Table) -> Result<(), String> {
+fn to_format_three(file: &mut toml::Table, _: &mut Vec<String>) -> Result<(), String> {
     posts_to_machines(file)?;
     unread_finishing_dropped(file);
     Ok(())
+}
+
+/// Format 3 to 4: a model is a shape, a layout holds the stocks and the
+/// parts laid out in them, and a setup holds a layout at a place
+/// ([decision 0091], its section "As built, stage 2", says each rule and why).
+///
+/// The setups go into groups that cut the same blocks. A setup that starts
+/// from another goes with it, where the two use the same stocks; setups that
+/// start from fresh blocks go together where they use the same stocks, in
+/// the same order, each the same block: a sheet, a block around the models
+/// it names, or, around none named, around the same models. Each group is a
+/// layout:
+///
+/// - its stocks are the group's, copied: a sheet without its `parts`; a
+///   block around no models named naming the models of the group's setups
+///   that start from fresh blocks, where those are not all the layout's
+///   parts;
+/// - its parts are each sheet's parts in the sheet's order, then the models
+///   of its setups, in the job's order, then those its stocks name, each
+///   once, with its model's transform and the formulas of it; a sheet's part
+///   names the sheet, with its copies, and its `rotation` as `turns`;
+/// - each setup holds it at one place, the way up it had, and names the
+///   models it machines (`models`) where they are not all the layout's parts
+///   in the layout's order, so its part is merged as it was.
+///
+/// A stock no setup used is a layout of its own, with what it names or
+/// lays. A layout is named after its stock, where it has one and the name is
+/// free, else after its first setup, numbered where that is taken.
+///
+/// A model that is a fixture takes its model's transform as the fixture's
+/// own, on the bed: turned by the setup's way up where that is not the
+/// default. A model in no layout and no fixture keeps no transform, and a
+/// note says where it stood.
+///
+/// A setup naming a stock the job does not have is refused, saying what to
+/// change: what that block was cannot be read.
+///
+/// [decision 0091]: ../../../../docs/decisions/0091-layouts.md
+fn to_layouts(file: &mut toml::Table, notes: &mut Vec<String>) -> Result<(), String> {
+    let mut models = take_list(file, "model")?;
+    let stocks = take_list(file, "stock")?;
+    let setups: Vec<OldSetup> = setups_mut(file)
+        .map(|s| OldSetup::read(s))
+        .collect::<Result<_, _>>()?;
+    let stock = |name: &str| stocks.iter().find(|s| named(s) == Some(name));
+    for s in &setups {
+        if let Some(gone) = s.stocks.iter().find(|n| stock(n).is_none()) {
+            return Err(format!(
+                "setup '{}' uses stock '{gone}', which the job does not have: take it out of the \
+                 setup's stocks, or add the stock",
+                s.name
+            ));
+        }
+    }
+    let parents = parents(&setups);
+    let root = |mut i: usize| {
+        while let Some(p) = parents.get(i).copied().flatten() {
+            i = p;
+        }
+        i
+    };
+
+    // The setups, each in the group of the setup it starts from by a chain,
+    // the one that starts from fresh blocks.
+    let mut groups: Vec<Group> = Vec::new();
+    for i in 0..setups.len() {
+        let r = root(i);
+        let Some(head) = setups.get(r) else {
+            continue;
+        };
+        let key = blocks_of(head, &stock);
+        let found = groups
+            .iter_mut()
+            .find(|g| g.heads.contains(&r) || (!key.is_empty() && g.blocks == key));
+        match found {
+            Some(g) => {
+                if !g.heads.contains(&r) {
+                    g.heads.push(r);
+                }
+                g.members.push(i);
+            }
+            None => groups.push(Group {
+                blocks: key,
+                heads: vec![r],
+                members: vec![i],
+            }),
+        }
+    }
+
+    let model_table = |name: &str| models.iter().find(|m| named(m) == Some(name)).cloned();
+    let mut layouts: Vec<toml::Table> = Vec::new();
+    let mut taken: Vec<String> = Vec::new();
+    // Each setup's layout, by its place, and the models of its parts.
+    let mut held: Vec<Option<(String, Vec<String>)>> = vec![None; setups.len()];
+    for g in &groups {
+        let Some(first) = g.heads.first().and_then(|&r| setups.get(r)) else {
+            continue;
+        };
+        let machined: Vec<&str> = g
+            .members
+            .iter()
+            .filter_map(|&i| setups.get(i))
+            .flat_map(|s| s.models.iter().map(String::as_str))
+            .collect();
+        let (layout, parts) = layout_of(
+            &first.stocks,
+            &first.models,
+            &machined,
+            &stock,
+            &model_table,
+        )?;
+        let name = layout_name(&layout, &first.name, &taken);
+        taken.push(name.clone());
+        for &i in &g.members {
+            if let Some(slot) = held.get_mut(i) {
+                *slot = Some((name.clone(), parts.clone()));
+            }
+        }
+        layouts.push(with_name(layout, &name));
+    }
+    // A stock no setup used: a layout of its own.
+    for s in &stocks {
+        let Some(name) = named(s) else {
+            return Err("a stock has no name".into());
+        };
+        if setups.iter().any(|x| x.stocks.iter().any(|n| n == name)) {
+            continue;
+        }
+        let (layout, _) = layout_of(&[name.to_string()], &[], &[], &stock, &model_table)?;
+        let called = layout_name(&layout, name, &taken);
+        taken.push(called.clone());
+        layouts.push(with_name(layout, &called));
+    }
+
+    // The setups, each holding its layout at one place.
+    let mut fixed: Vec<String> = Vec::new();
+    for (setup, (old, held)) in setups_mut(file).zip(setups.iter().zip(&held)) {
+        let orientation = setup.remove("orientation");
+        setup.remove("stocks");
+        setup.remove("models");
+        let Some((layout, parts)) = held else {
+            continue;
+        };
+        let mut place = toml::Table::new();
+        place.insert("layout".into(), layout.clone().into());
+        if let Some(o) = &orientation {
+            place.insert("orientation".into(), o.clone());
+        }
+        setup.insert(
+            "place".into(),
+            toml::Value::Array(vec![toml::Value::Table(place)]),
+        );
+        if old.models != *parts {
+            setup.insert(
+                "models".into(),
+                toml::Value::Array(old.models.iter().cloned().map(Into::into).collect()),
+            );
+        }
+        for f in tables_mut(setup.get_mut("fixture")) {
+            if f.get("shape").and_then(toml::Value::as_str) != Some("model") {
+                continue;
+            }
+            let Some(model) = f.get("model").and_then(toml::Value::as_str) else {
+                continue;
+            };
+            fixed.push(model.to_string());
+            let transform = model_table(model).and_then(|m| m.get("transform").cloned());
+            if let Some(t) = on_the_bed(transform, orientation.as_ref())? {
+                f.insert("transform".into(), t);
+            }
+        }
+    }
+
+    // The models, each a shape alone.
+    let in_layouts: Vec<String> = layouts
+        .iter()
+        .flat_map(|l| tables(l.get("part")))
+        .filter_map(|p| named_model(p).map(str::to_string))
+        .collect();
+    for m in &mut models {
+        let transform = m.remove("transform");
+        if let Some(toml::Value::Table(e)) = m.get_mut("expressions") {
+            e.retain(|k, _| !k.starts_with("transform."));
+            if e.is_empty() {
+                m.remove("expressions");
+            }
+        }
+        let name = named(m).unwrap_or_default().to_string();
+        let used = in_layouts.contains(&name) || fixed.contains(&name);
+        if let (false, Some(t)) = (used, transform) {
+            notes.push(format!(
+                "model '{name}' is in no setup, stock or fixture: the place it was put at, {t}, \
+                 is dropped, as a model is now a shape and a layout places it"
+            ));
+        }
+    }
+    put_list(file, "model", models);
+    put_list(file, "layout", layouts);
+    Ok(())
+}
+
+/// A format-3 setup as the step reads it.
+#[derive(Debug, Clone)]
+struct OldSetup {
+    name: String,
+    models: Vec<String>,
+    stocks: Vec<String>,
+    starts_from: Option<String>,
+}
+
+impl OldSetup {
+    fn read(t: &toml::Table) -> Result<Self, String> {
+        let name = named(t).ok_or("a setup has no name")?.to_string();
+        let list = |key: &str| -> Result<Vec<String>, String> {
+            match t.get(key) {
+                None => Ok(Vec::new()),
+                Some(toml::Value::Array(a)) => a
+                    .iter()
+                    .map(|v| v.as_str().map(str::to_string))
+                    .collect::<Option<_>>()
+                    .ok_or_else(|| format!("setup '{name}': `{key}` is not a list of names")),
+                Some(_) => Err(format!("setup '{name}': `{key}` is not a list of names")),
+            }
+        };
+        Ok(Self {
+            models: list("models")?,
+            stocks: list("stocks")?,
+            starts_from: t
+                .get("starts_from")
+                .and_then(toml::Value::as_str)
+                .map(str::to_string),
+            name,
+        })
+    }
+
+    fn stock_set(&self) -> BTreeSet<&str> {
+        self.stocks.iter().map(String::as_str).collect()
+    }
+}
+
+/// One group of setups that cut the same blocks: each block by its stock's
+/// name and what it is around ([`blocks_of`]), none for a setup of no stock,
+/// which is a group of its own; the setups of it that start from fresh
+/// blocks; and all its setups, in the job's order, each by its place.
+struct Group {
+    blocks: Vec<(String, Option<BTreeSet<String>>)>,
+    heads: Vec<usize>,
+    members: Vec<usize>,
+}
+
+/// The setup each setup starts from, by its place, where it is one of the
+/// job's of the same stocks, and not round a loop: where it is not, the
+/// setup is taken as one that starts from fresh blocks, keeping what it
+/// says, and the job's check refuses it as it did.
+fn parents(setups: &[OldSetup]) -> Vec<Option<usize>> {
+    let mut parents: Vec<Option<usize>> = setups
+        .iter()
+        .map(|s| {
+            let from = s.starts_from.as_deref()?;
+            let j = setups.iter().position(|x| x.name == from)?;
+            setups
+                .get(j)
+                .is_some_and(|e| e.stock_set() == s.stock_set())
+                .then_some(j)
+        })
+        .collect();
+    for i in 0..setups.len() {
+        let mut path = vec![i];
+        let mut at = i;
+        while let Some(p) = parents.get(at).copied().flatten() {
+            if let Some(k) = path.iter().position(|&x| x == p) {
+                for &x in path.iter().skip(k) {
+                    if let Some(slot) = parents.get_mut(x) {
+                        *slot = None;
+                    }
+                }
+                break;
+            }
+            path.push(p);
+            at = p;
+        }
+    }
+    parents
+}
+
+/// The blocks `setup` cuts, each by its stock's name and, for a block
+/// around models, the models it is around: those it names, or the setup's.
+/// A sheet's are its own, whatever setup uses it.
+fn blocks_of<'a>(
+    setup: &OldSetup,
+    stock: &impl Fn(&str) -> Option<&'a toml::Table>,
+) -> Vec<(String, Option<BTreeSet<String>>)> {
+    setup
+        .stocks
+        .iter()
+        .map(|name| {
+            let around = stock(name).and_then(|s| {
+                if s.get("kind").and_then(toml::Value::as_str) == Some("arranged") {
+                    return None;
+                }
+                let named = names_in(s.get("models"));
+                Some(if named.is_empty() {
+                    setup.models.iter().cloned().collect()
+                } else {
+                    named.into_iter().collect()
+                })
+            });
+            (name.clone(), around)
+        })
+        .collect()
+}
+
+/// A layout of the stocks named `stocks`, its blocks around no models named
+/// being around `around`, its parts as [`to_layouts`] says, `machined` the
+/// models of its setups in the job's order; and the models of its parts, in
+/// its order.
+fn layout_of<'a>(
+    stocks: &[String],
+    around: &[String],
+    machined: &[&str],
+    stock: &impl Fn(&str) -> Option<&'a toml::Table>,
+    model: &impl Fn(&str) -> Option<toml::Table>,
+) -> Result<(toml::Table, Vec<String>), String> {
+    let mut copied: Vec<toml::Table> = Vec::new();
+    // Each part: its model, and what is said of it beside its transform.
+    let mut parts: Vec<(String, toml::Table, toml::Table)> = Vec::new();
+    let add = |parts: &mut Vec<(String, toml::Table, toml::Table)>, m: &str| {
+        if !parts.iter().any(|(n, ..)| n == m) {
+            parts.push((m.to_string(), toml::Table::new(), toml::Table::new()));
+        }
+    };
+    for name in stocks {
+        let Some(mut s) = stock(name).cloned() else {
+            continue;
+        };
+        if s.get("kind").and_then(toml::Value::as_str) == Some("arranged") {
+            let laid = match s.remove("parts") {
+                None => Vec::new(),
+                Some(toml::Value::Array(a)) => a,
+                Some(_) => return Err(format!("stock '{name}': `parts` is not a list")),
+            };
+            for (k, p) in laid.iter().enumerate() {
+                let p = p
+                    .as_table()
+                    .ok_or_else(|| format!("stock '{name}': a part is not a table"))?;
+                let m = named_model(p)
+                    .ok_or_else(|| format!("stock '{name}': a part names no model"))?;
+                let mut said = toml::Table::new();
+                said.insert("sheet".into(), name.clone().into());
+                if let Some(c) = p.get("copies") {
+                    said.insert("copies".into(), c.clone());
+                }
+                if let Some(r) = p.get("rotation") {
+                    said.insert("turns".into(), r.clone());
+                }
+                let mut formulas = toml::Table::new();
+                if let Some(toml::Value::Table(e)) = s.get_mut("expressions") {
+                    for (from, to) in [("copies", "copies"), ("rotation.step", "turns.step")] {
+                        if let Some(f) = e.remove(&format!("parts.{k}.{from}")) {
+                            formulas.insert(to.into(), f);
+                        }
+                    }
+                }
+                if parts.iter().any(|(n, ..)| n == m) {
+                    // Which the job's check refused, as it does a part twice
+                    // in a layout.
+                    return Err(format!(
+                        "model '{m}' is a part of sheet '{name}' and of another sheet of the \
+                         same setups, or of the one twice: keep it on one sheet, once, and give \
+                         that part more copies"
+                    ));
+                }
+                parts.push((m.to_string(), said, formulas));
+            }
+            if let Some(toml::Value::Table(e)) = s.get_mut("expressions") {
+                e.retain(|k, _| !k.starts_with("parts."));
+                if e.is_empty() {
+                    s.remove("expressions");
+                }
+            }
+        }
+        copied.push(s);
+    }
+    for m in machined {
+        add(&mut parts, m);
+    }
+    for s in &copied {
+        for m in names_in(s.get("models")) {
+            add(&mut parts, &m);
+        }
+    }
+    let order: Vec<String> = parts.iter().map(|(n, ..)| n.clone()).collect();
+    let all: BTreeSet<&str> = order.iter().map(String::as_str).collect();
+    let mut once: Vec<String> = Vec::new();
+    for m in around {
+        if !once.contains(m) {
+            once.push(m.clone());
+        }
+    }
+    let theirs: BTreeSet<&str> = once.iter().map(String::as_str).collect();
+    for s in &mut copied {
+        let is_sheet = s.get("kind").and_then(toml::Value::as_str) == Some("arranged");
+        if !is_sheet && names_in(s.get("models")).is_empty() && !once.is_empty() && theirs != all {
+            s.insert(
+                "models".into(),
+                toml::Value::Array(once.iter().cloned().map(Into::into).collect()),
+            );
+        }
+    }
+    let mut layout = toml::Table::new();
+    let parts: Vec<toml::Value> = parts
+        .into_iter()
+        .map(|(m, mut said, mut formulas)| {
+            let def = model(&m);
+            if let Some(t) = def.as_ref().and_then(|d| d.get("transform")) {
+                said.insert("transform".into(), t.clone());
+            }
+            if let Some(toml::Value::Table(e)) = def.as_ref().and_then(|d| d.get("expressions")) {
+                for (k, v) in e.iter().filter(|(k, _)| k.starts_with("transform.")) {
+                    formulas.insert(k.clone(), v.clone());
+                }
+            }
+            if !formulas.is_empty() {
+                said.insert("expressions".into(), toml::Value::Table(formulas));
+            }
+            said.insert("model".into(), m.into());
+            toml::Value::Table(said)
+        })
+        .collect();
+    if !parts.is_empty() {
+        layout.insert("part".into(), toml::Value::Array(parts));
+    }
+    if !copied.is_empty() {
+        layout.insert(
+            "stock".into(),
+            toml::Value::Array(copied.into_iter().map(toml::Value::Table).collect()),
+        );
+    }
+    Ok((layout, order))
+}
+
+/// What layout `layout` is called: its one stock's name where it has one
+/// stock and the name is not `taken`, else `first`, the name of its first
+/// setup or of its stock, numbered where that is taken.
+fn layout_name(layout: &toml::Table, first: &str, taken: &[String]) -> String {
+    let stocks: Vec<&toml::Table> = tables(layout.get("stock")).collect();
+    if let [one] = stocks.as_slice()
+        && let Some(name) = named(one)
+        && !taken.iter().any(|t| t == name)
+    {
+        return name.to_string();
+    }
+    numbered(first, |n| taken.iter().any(|t| t == n))
+}
+
+/// `layout` with `name` first.
+fn with_name(layout: toml::Table, name: &str) -> toml::Table {
+    let mut t = toml::Table::new();
+    t.insert("name".into(), name.into());
+    t.extend(layout);
+    t
+}
+
+/// The transform of a model that is a fixture, `transform` its model's, on
+/// the bed of a setup that is the way up `orientation` says: the model's own
+/// where that is the default, else turned by it, the turn put into its
+/// angles. `None` for a model at no transform the default way up.
+fn on_the_bed(
+    transform: Option<toml::Value>,
+    orientation: Option<&toml::Value>,
+) -> Result<Option<toml::Value>, String> {
+    let o: Orientation = match orientation {
+        None => Orientation::default(),
+        Some(v) => v
+            .clone()
+            .try_into()
+            .map_err(|e| format!("a setup's orientation cannot be read: {e}"))?,
+    };
+    if o == Orientation::default() {
+        return Ok(transform);
+    }
+    let t: Transform = match &transform {
+        None => Transform::default(),
+        Some(v) => v
+            .clone()
+            .try_into()
+            .map_err(|e| format!("a model's transform cannot be read: {e}"))?,
+    };
+    let turned = t.turned(o);
+    toml::Value::try_from(turned)
+        .map(Some)
+        .map_err(|e| format!("a fixture's transform cannot be written: {e}"))
+}
+
+/// The name a table gives itself.
+fn named(t: &toml::Table) -> Option<&str> {
+    t.get("name").and_then(toml::Value::as_str)
+}
+
+/// The model a part or a sheet's part names.
+fn named_model(t: &toml::Table) -> Option<&str> {
+    t.get("model").and_then(toml::Value::as_str)
+}
+
+/// The names in a list of them, where `value` is one.
+fn names_in(value: Option<&toml::Value>) -> Vec<String> {
+    value
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str().map(str::to_string))
+        .collect()
+}
+
+/// The tables of an array of tables, if `value` is one.
+fn tables(value: Option<&toml::Value>) -> impl Iterator<Item = &toml::Table> {
+    value
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(toml::Value::as_table)
+}
+
+/// Take the array of tables `key` out of `file`: none where it has none.
+fn take_list(file: &mut toml::Table, key: &str) -> Result<Vec<toml::Table>, String> {
+    match file.remove(key) {
+        None => Ok(Vec::new()),
+        Some(toml::Value::Array(a)) => a
+            .into_iter()
+            .map(|v| match v {
+                toml::Value::Table(t) => Ok(t),
+                _ => Err(format!("a `{key}` is not a table")),
+            })
+            .collect(),
+        Some(_) => Err(format!("`{key}` is not a list of tables")),
+    }
+}
+
+/// Put `list` into `file` as the array of tables `key`, where it has any.
+fn put_list(file: &mut toml::Table, key: &str, list: Vec<toml::Table>) {
+    if !list.is_empty() {
+        file.insert(
+            key.into(),
+            toml::Value::Array(list.into_iter().map(toml::Value::Table).collect()),
+        );
+    }
 }
 
 /// Every format this build reads, from format 1 to [`JOB_VERSION`].
@@ -377,15 +929,19 @@ const _: () = assert!(STEPS.len() + 1 == JOB_VERSION as usize);
 /// Read the TOML of job file `file` as this build's format: unchanged if it
 /// is, taken through every step from its format to this one if it is older.
 /// Says the format it was read from when it was older, and refuses one newer
-/// than this build. A file whose version is not a whole number is left for
-/// reading it as a job to refuse.
-pub fn migrate(file: &mut toml::Table) -> Result<Option<u32>, JobError> {
-    migrate_by(file, &FORMATS)
+/// than this build; puts the steps' notes in `notes`. A file whose version is
+/// not a whole number is left for reading it as a job to refuse.
+pub fn migrate(file: &mut toml::Table, notes: &mut Vec<String>) -> Result<Option<u32>, JobError> {
+    migrate_by(file, &FORMATS, notes)
 }
 
 /// [`migrate`] with `formats` for the ones this build reads: for a test that
 /// drives a made-up old format through a made-up step.
-pub fn migrate_by(file: &mut toml::Table, formats: &Formats<'_>) -> Result<Option<u32>, JobError> {
+pub fn migrate_by(
+    file: &mut toml::Table,
+    formats: &Formats<'_>,
+    notes: &mut Vec<String>,
+) -> Result<Option<u32>, JobError> {
     let current = formats.current();
     let Some(version) = file
         .get("version")
@@ -409,7 +965,7 @@ pub fn migrate_by(file: &mut toml::Table, formats: &Formats<'_>) -> Result<Optio
         .iter()
         .skip((version - formats.oldest) as usize)
     {
-        step(file).map_err(|why| JobError::Migration {
+        step(file, notes).map_err(|why| JobError::Migration {
             from: version,
             at,
             why,
@@ -475,7 +1031,7 @@ mod tests {
 
     /// A made-up format 1 to 2: the ramp angle a file left out was 2°, and is
     /// 3° in format 2; and the job's `tol` is `tolerance`.
-    fn one_to_two(file: &mut toml::Table) -> Result<(), String> {
+    fn one_to_two(file: &mut toml::Table, _: &mut Vec<String>) -> Result<(), String> {
         if let Some(tol) = file.remove("tol") {
             file.insert("tolerance".into(), tol);
         }
@@ -486,12 +1042,12 @@ mod tests {
     }
 
     /// A made-up format 2 to 3, which says it was there.
-    fn two_to_three(file: &mut toml::Table) -> Result<(), String> {
+    fn two_to_three(file: &mut toml::Table, _: &mut Vec<String>) -> Result<(), String> {
         file.insert("three".into(), true.into());
         Ok(())
     }
 
-    fn refuses(_: &mut toml::Table) -> Result<(), String> {
+    fn refuses(_: &mut toml::Table, _: &mut Vec<String>) -> Result<(), String> {
         Err("a pass it cannot read".into())
     }
 
@@ -517,7 +1073,7 @@ mod tests {
     #[test]
     fn an_old_format_is_read_step_by_step() {
         let mut f = file(OLD);
-        assert_eq!(migrate_by(&mut f, &MADE_UP), Ok(Some(1)));
+        assert_eq!(migrate_by(&mut f, &MADE_UP, &mut Vec::new()), Ok(Some(1)));
         assert_eq!(f["version"].as_integer(), Some(3));
         assert_eq!(f["tolerance"].as_float(), Some(0.02));
         assert!(!f.contains_key("tol"));
@@ -529,7 +1085,7 @@ mod tests {
 
         // From format 2, the second step alone.
         let mut f = file("version = 2\ntol = 0.02\n");
-        assert_eq!(migrate_by(&mut f, &MADE_UP), Ok(Some(2)));
+        assert_eq!(migrate_by(&mut f, &MADE_UP, &mut Vec::new()), Ok(Some(2)));
         assert_eq!(f["version"].as_integer(), Some(3));
         assert!(f.contains_key("tol"), "the first step is not run again");
     }
@@ -539,7 +1095,7 @@ mod tests {
     fn the_newest_format_is_left_alone() {
         let mut f = file("version = 3\ntol = 0.02\n");
         let before = f.clone();
-        assert_eq!(migrate_by(&mut f, &MADE_UP), Ok(None));
+        assert_eq!(migrate_by(&mut f, &MADE_UP, &mut Vec::new()), Ok(None));
         assert_eq!(f, before);
     }
 
@@ -547,7 +1103,7 @@ mod tests {
     /// older than the oldest, or a step that cannot read it, is refused too.
     #[test]
     fn what_cannot_be_read_is_refused() {
-        let err = migrate_by(&mut file("version = 4\n"), &MADE_UP).unwrap_err();
+        let err = migrate_by(&mut file("version = 4\n"), &MADE_UP, &mut Vec::new()).unwrap_err();
         assert_eq!(err, JobError::NewerVersion { file: 4, build: 3 });
         let said = err.to_string();
         assert!(
@@ -556,7 +1112,7 @@ mod tests {
         );
         assert!(said.contains("newer camcraft"), "{said}");
         assert_eq!(
-            migrate_by(&mut file("version = 0\n"), &MADE_UP),
+            migrate_by(&mut file("version = 0\n"), &MADE_UP, &mut Vec::new()),
             Err(JobError::UnsupportedVersion(0))
         );
         let failing = Formats {
@@ -564,7 +1120,7 @@ mod tests {
             steps: &[one_to_two, refuses],
         };
         assert_eq!(
-            migrate_by(&mut file(OLD), &failing),
+            migrate_by(&mut file(OLD), &failing, &mut Vec::new()),
             Err(JobError::Migration {
                 from: 1,
                 at: 2,
@@ -579,9 +1135,12 @@ mod tests {
     fn this_build_reads_its_own_format() {
         assert_eq!((FORMATS.oldest, FORMATS.current()), (1, JOB_VERSION));
         let mut f = file(&format!("version = {JOB_VERSION}\n"));
-        assert_eq!(migrate(&mut f), Ok(None));
+        assert_eq!(migrate(&mut f, &mut Vec::new()), Ok(None));
         assert_eq!(
-            migrate(&mut file(&format!("version = {}\n", JOB_VERSION + 1))),
+            migrate(
+                &mut file(&format!("version = {}\n", JOB_VERSION + 1)),
+                &mut Vec::new()
+            ),
             Err(JobError::NewerVersion {
                 file: JOB_VERSION + 1,
                 build: JOB_VERSION
@@ -614,7 +1173,7 @@ strategy = \"pocket\"
             "version = 2
 {OPS}"
         ));
-        assert_eq!(migrate(&mut f), Ok(Some(2)));
+        assert_eq!(migrate(&mut f, &mut Vec::new()), Ok(Some(2)));
         let had: Vec<(bool, bool)> = operations_mut(&mut f)
             .map(|op| {
                 let passes = op.get("passes").and_then(toml::Value::as_table);
@@ -630,7 +1189,7 @@ strategy = \"pocket\"
             "version = {JOB_VERSION}
 {OPS}"
         ));
-        assert_eq!(migrate(&mut f), Ok(None));
+        assert_eq!(migrate(&mut f, &mut Vec::new()), Ok(None));
         assert!(operations_mut(&mut f).all(|op| {
             op["passes"]
                 .as_table()
@@ -653,7 +1212,7 @@ strategy = \"pocket\"
              [[setup]]\nname = \"end\"\npost = \"machines/my-mill.toml\"\n\
              [[setup]]\nname = \"again\"\nwcs = 56\n",
         );
-        assert_eq!(migrate_by(&mut f, &TO_TWO), Ok(Some(1)));
+        assert_eq!(migrate_by(&mut f, &TO_TWO, &mut Vec::new()), Ok(Some(1)));
         assert_eq!(f["version"].as_integer(), Some(2));
         // Each NC program's name, and its setups' names and work offsets.
         type Written = Vec<(String, Vec<(String, Option<i64>)>)>;
@@ -700,8 +1259,10 @@ strategy = \"pocket\"
             }
         }
         // Read as a job of this build's format, every setting is where it has
-        // it: the posts on the machines, by the next step.
+        // it: the posts on the machines, by the next step, and its setups
+        // each holding a layout, by the one after.
         posts_to_machines(&mut f).unwrap();
+        to_layouts(&mut f, &mut Vec::new()).unwrap();
         f.insert("version".into(), i64::from(JOB_VERSION).into());
         let job: crate::job::Job = toml::Value::Table(f).try_into().unwrap();
         job.check_outputs().unwrap();
@@ -720,11 +1281,11 @@ strategy = \"pocket\"
         // A job with no setups has no NC programs; one that is not text is
         // refused.
         let mut f = file("version = 1\ntolerance = 0.02\n");
-        assert_eq!(migrate(&mut f), Ok(Some(1)));
+        assert_eq!(migrate(&mut f, &mut Vec::new()), Ok(Some(1)));
         assert!(!f.contains_key("output"));
         let mut f = file("version = 1\n[[setup]]\nname = \"s\"\npost = 3\n");
         assert!(matches!(
-            migrate(&mut f),
+            migrate(&mut f, &mut Vec::new()),
             Err(JobError::Migration { from: 1, at: 1, .. })
         ));
     }
@@ -777,8 +1338,8 @@ strategy = \"pocket\"
              [[output]]\nname = \"e\"\npost = \"masso\"\n\
              [[output]]\nname = \"g\"\nmachine = \"router\"\npost = \"grbl\"\n",
         );
-        assert_eq!(migrate(&mut f), Ok(Some(2)));
-        assert_eq!(f["version"].as_integer(), Some(3));
+        assert_eq!(migrate(&mut f, &mut Vec::new()), Ok(Some(2)));
+        assert_eq!(f["version"].as_integer(), Some(i64::from(JOB_VERSION)));
         let named = machines_named(&f);
         let said =
             |t: &toml::Table, k: &str| t.get(k).and_then(toml::Value::as_str).map(str::to_string);
@@ -843,7 +1404,7 @@ strategy = \"pocket\"
              [[output]]\nname = \"a\"\nmachine = \"router\"\npost = \"centroid-avid\"\n\
              [[output]]\nname = \"b\"\nmachine = \"router\"\n",
         );
-        migrate(&mut f).unwrap();
+        migrate(&mut f, &mut Vec::new()).unwrap();
         let named = machines_named(&f);
         let ids: Vec<(&str, Option<&str>)> = named
             .iter()
@@ -859,7 +1420,7 @@ strategy = \"pocket\"
     #[test]
     fn a_machine_not_there_is_refused() {
         let mut f = file("version = 2\n[[output]]\nname = \"a\"\nmachine = \"gone\"\n");
-        let err = migrate(&mut f).unwrap_err();
+        let err = migrate(&mut f, &mut Vec::new()).unwrap_err();
         assert!(
             matches!(&err, JobError::Migration { from: 2, at: 2, why } if why.contains("gone")),
             "{err:?}"

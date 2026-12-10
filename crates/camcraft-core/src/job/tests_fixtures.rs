@@ -19,7 +19,7 @@ fn fixture(j: &mut Job, i: usize) -> &mut FixtureDef {
 fn read(fixtures: &str) -> Result<Job, toml::de::Error> {
     let text = format!(
         r#"
-version = 3
+version = 4
 
 [tools.t]
 kind = "flat"
@@ -37,14 +37,21 @@ path = "vise.step"
 name = "jig"
 box = [10.0, 10.0, 10.0]
 
-[[stock]]
+[[layout]]
+name = "block"
+
+[[layout.part]]
+model = "part"
+
+[[layout.stock]]
 name = "block"
 kind = "around-models"
 
 [[setup]]
 name = "top"
-models = ["part"]
-stocks = ["block"]
+
+[[setup.place]]
+layout = "block"
 {fixtures}
 [[setup.operation]]
 name = "finish"
@@ -293,55 +300,86 @@ fn a_fixture_that_cannot_be_is_refused() {
          from the work zero (absolute)"
     );
 
-    // The model: one of the job's, not a part, not in a stock, not on a sheet.
-    let err = refused(&|j| fixture(j, 2).shape = FixtureShape::Model { model: "x".into() });
+    // The model: one of the job's, standing where a real transform of its
+    // own puts it.
+    let err = refused(&|j| {
+        fixture(j, 2).shape = FixtureShape::Model {
+            model: "x".into(),
+            transform: Transform::default(),
+        }
+    });
     assert_eq!(
         err.to_string(),
         "fixture 'vise' of setup 'top' uses model 'x', which is not in the job"
     );
     let err = refused(&|j| {
-        fixture(j, 2).shape = FixtureShape::Model {
-            model: "part".into(),
-        };
+        if let FixtureShape::Model { transform, .. } = &mut fixture(j, 2).shape {
+            transform.scale = [1.0, 0.0, 1.0];
+        }
     });
-    assert_eq!(
-        err.to_string(),
-        "fixture 'vise' of setup 'top' is model 'part', which the setup machines: a model is \
-         cut or kept clear of, not both; take it out of the setup's models, or make the fixture \
-         of another model"
+    assert!(
+        matches!(&err, JobError::BadValue { field, .. } if field == "setup 'top' fixture 'vise'.transform.scale"),
+        "{err:?}"
     );
-    let err = refused(&|j| {
-        j.stocks[0].spec = StockSpec::AroundModels {
-            models: vec!["part".into(), "vise".into()],
-            margin: [2.0; 3],
-            below: 0.0,
-        };
-    });
-    assert_eq!(
-        err.to_string(),
-        "fixture 'vise' of setup 'top' is a model stock 'block' is built around, so the block \
-         would take in what stands beside it on the table; build the stock round the setup's \
-         parts only, or make the fixture of another model"
-    );
-    let err = refused(&|j| {
-        let mut sheet = Arranged::new([400.0, 300.0, 18.0]);
-        sheet.parts.push(SheetPart::of("jig"));
-        j.stocks.push(StockDef {
+    // It stands at its own transform, apart from any part of the same
+    // model: a part's model, one a block is around, one a sheet lays, may
+    // each be a fixture too, as a part cut before may hold the next.
+    for model in ["part", "jig"] {
+        let mut j = job_with(THREE);
+        j.layouts[0]
+            .parts
+            .push(LayoutPart::on_sheet("jig", "sheet"));
+        j.layouts[0].stocks.push(StockDef {
             name: "sheet".into(),
             material: None,
             expressions: Default::default(),
-            spec: StockSpec::Arranged(sheet),
+            spec: StockSpec::Arranged(Arranged::new([400.0, 300.0, 18.0])),
         });
-        fixture(j, 2).shape = FixtureShape::Model {
-            model: "jig".into(),
+        j.layouts[0].stocks[0].spec = StockSpec::AroundModels {
+            models: vec!["part".into()],
+            margin: [2.0; 3],
+            below: 0.0,
         };
-    });
-    assert_eq!(
-        err.to_string(),
-        "fixture 'vise' of setup 'top' is a model sheet 'sheet' lays as one of its parts; a \
-         fixture stands once, where its model's transform puts it: take the model off the \
-         sheet, or make the fixture of another model"
+        fixture(&mut j, 2).shape = FixtureShape::Model {
+            model: model.into(),
+            transform: Transform {
+                position: [-60.0, 0.0, 0.0],
+                ..Transform::default()
+            },
+        };
+        j.validate().unwrap();
+    }
+}
+
+/// A model fixture's transform is read and written as a part's is, and left
+/// out where it is none.
+#[test]
+fn a_model_fixtures_transform_reads_back() {
+    let text = THREE.replace(
+        "model = \"vise\"\n",
+        "model = \"vise\"\ntransform = { position = [-40.0, 0.0, 0.0], rotation = [0.0, 0.0, 90.0] }\n",
     );
+    let j = job_with(&text);
+    j.validate().unwrap();
+    assert_eq!(
+        j.setups[0].fixtures[2].shape,
+        FixtureShape::Model {
+            model: "vise".into(),
+            transform: Transform {
+                position: [-40.0, 0.0, 0.0],
+                rotation: [0.0, 0.0, 90.0],
+                ..Transform::default()
+            }
+        }
+    );
+    let written = toml::to_string(&j).unwrap();
+    assert!(
+        written.contains("[setup.fixture.transform]") || written.contains("transform = {"),
+        "{written}"
+    );
+    assert_eq!(toml::from_str::<Job>(&written).unwrap(), j);
+    let plain = toml::to_string(&job_with(THREE)).unwrap();
+    assert!(!plain.contains("transform"), "{plain}");
 }
 
 /// A fixture's model renamed is renamed in the fixture; removed, the
@@ -357,6 +395,7 @@ fn a_fixture_follows_its_model() {
         name: "jig".into(),
         shape: FixtureShape::Model {
             model: "vise".into(),
+            transform: Transform::default(),
         },
         clearance: FIXTURE_CLEARANCE,
     });
@@ -386,7 +425,7 @@ fn a_fixture_follows_its_model() {
         ]
     );
     assert!(out.setups.is_empty(), "no setup machined it: {out:?}");
-    assert!(out.stocks.is_empty());
+    assert!(out.layouts.is_empty());
     let left = |s: &Setup| {
         s.fixtures
             .iter()

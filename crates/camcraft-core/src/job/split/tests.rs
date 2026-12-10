@@ -1,11 +1,11 @@
 use super::*;
 use crate::job::StockSpec;
 
-/// A job of one file of three bodies, `house`, on a sheet and in a box,
-/// machined by one setup whose operation picks faces 2 and 9 of it, one in
-/// a surface group.
+/// A job of one file of three bodies, `house`, a part on a sheet that a box
+/// is also around, machined by one setup whose operation picks faces 2 and 9
+/// of it, one in a surface group.
 const HOUSE: &str = r#"
-version = 3
+version = 4
 tolerance = 0.05
 
 [tools.flat6]
@@ -16,19 +16,29 @@ number = 1
 [[model]]
 name = "house"
 path = "house.step"
-transform = { rotation = [90.0, 0.0, 0.0] }
 
 [[model]]
 name = "other"
 path = "other.step"
 
-[[stock]]
+[[layout]]
+name = "sheet"
+
+[[layout.part]]
+model = "house"
+sheet = "sheet"
+copies = 2
+transform = { rotation = [90.0, 0.0, 0.0] }
+
+[[layout.part]]
+model = "other"
+
+[[layout.stock]]
 name = "sheet"
 kind = "arranged"
 size = [2440.0, 1220.0, 18.0]
-parts = [{ model = "house", copies = 2 }]
 
-[[stock]]
+[[layout.stock]]
 name = "block"
 kind = "around-models"
 models = ["other", "house"]
@@ -36,7 +46,9 @@ models = ["other", "house"]
 [[setup]]
 name = "top"
 models = ["house", "other"]
-stocks = ["sheet"]
+
+[[setup.place]]
+layout = "sheet"
 
 [[setup.operation]]
 name = "finish"
@@ -91,20 +103,22 @@ fn a_split_model_is_its_parts_everywhere() {
     for (m, body) in j.models.iter().zip(1..=3) {
         assert_eq!(m.body, Some(body));
         assert_eq!(m.path, "house.step");
-        assert_eq!(m.transform.rotation, [90.0, 0.0, 0.0]);
+    }
+    for p in &j.layouts[0].parts[..3] {
+        assert_eq!(p.transform.rotation, [90.0, 0.0, 0.0]);
     }
     assert_eq!(j.setups[0].models, ["wall", "roof", "floor", "other"]);
-    let StockSpec::Arranged(sheet) = &j.stocks[0].spec else {
-        panic!("not a sheet");
-    };
-    let laid: Vec<(&str, u32)> = sheet
-        .parts
-        .iter()
+    assert!(matches!(
+        j.layouts[0].stocks[0].spec,
+        StockSpec::Arranged(_)
+    ));
+    let laid: Vec<(&str, u32)> = j.layouts[0]
+        .sheet_parts("sheet")
         .map(|p| (p.model.as_str(), p.copies))
         .collect();
     assert_eq!(laid, [("wall", 2), ("roof", 2), ("floor", 2)]);
     assert_eq!(
-        j.stocks[1].spec.models(),
+        j.layouts[0].stocks[1].spec.models(),
         ["other", "wall", "roof", "floor"]
     );
     let op = &j.setups[0].operations[0];

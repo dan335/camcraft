@@ -208,7 +208,7 @@ impl Cuts {
 fn a_bowl_is_finished_in_one_family_of_rings() {
     let body = bowl();
     let bodies: Bodies<'_> = [("bowl", &body)].into_iter().collect();
-    let job: Job = toml::from_str(JOB).unwrap();
+    let job: Job = crate::testing::read(JOB);
     let result = same_on_one_and_eight(&job, &bodies);
     let op = &result.operations[0];
     let path = &op.path;
@@ -399,7 +399,7 @@ fn outside_in_no_ring_rolls_over_the_rim() {
 fn no_ring_rolls_over_the_rim(order: &str) {
     let body = wide_bowl();
     let bodies: Bodies<'_> = [("bowl", &body)].into_iter().collect();
-    let job: Job = toml::from_str(&JOB.replace("inside-out", order)).unwrap();
+    let job: Job = crate::testing::read(&JOB.replace("inside-out", order));
     let result = run_setup(&job, 0, &bodies).unwrap();
     let op = &result.operations[0];
     assert_eq!(result.verify.gouged, 0);
@@ -480,7 +480,7 @@ fn no_group_cut(order: &str) -> Job {
         .split("[[setup.operation.surfaces.group]]")
         .next()
         .unwrap();
-    toml::from_str(&text.replace("inside-out", order)).unwrap()
+    crate::testing::read(&text.replace("inside-out", order))
 }
 
 /// How high the egg bowl's floor is: 4 under its rim.
@@ -906,7 +906,7 @@ fn down_a_bulge_the_rings_reach_where_the_tool_leaves_it() {
 fn down_a_bulge(order: &str) {
     let body = bulging();
     let bodies: Bodies<'_> = [("bowl", &body)].into_iter().collect();
-    let job: Job = toml::from_str(&JOB.replace("inside-out", order)).unwrap();
+    let job: Job = crate::testing::read(&JOB.replace("inside-out", order));
     let result = run_setup(&job, 0, &bodies).unwrap();
     let op = &result.operations[0];
     assert_eq!(result.verify.gouged, 0);
@@ -975,7 +975,7 @@ fn down_a_bulge(order: &str) {
 fn outside_in_the_rings_start_where_the_level_rings_end() {
     let body = bowl();
     let bodies: Bodies<'_> = [("bowl", &body)].into_iter().collect();
-    let job: Job = toml::from_str(&JOB.replace("inside-out", "outside-in")).unwrap();
+    let job: Job = crate::testing::read(&JOB.replace("inside-out", "outside-in"));
     let result = run_setup(&job, 0, &bodies).unwrap();
     let op = &result.operations[0];
     assert_eq!(result.verify.gouged, 0);
@@ -1090,7 +1090,7 @@ fn rings_blend_into_where_the_tool_leaves_a_tilted_bulge() {
     for order in ["inside-out", "outside-in"] {
         let body = tilted();
         let bodies: Bodies<'_> = [("bowl", &body)].into_iter().collect();
-        let job: Job = toml::from_str(&JOB.replace("inside-out", order)).unwrap();
+        let job: Job = crate::testing::read(&JOB.replace("inside-out", order));
         let result = run_setup(&job, 0, &bodies).unwrap();
         let op = &result.operations[0];
         assert_eq!(result.verify.gouged, 0, "{order}");
@@ -1232,7 +1232,7 @@ fn up_an_upright_wall_the_rings_reach_its_top() {
     for degrees in [90.0, 89.0, 87.0, 85.0] {
         let body = cup(degrees);
         let bodies: Bodies<'_> = [("bowl", &body)].into_iter().collect();
-        let job: Job = toml::from_str(JOB).unwrap();
+        let job: Job = crate::testing::read(JOB);
         let result = run_setup(&job, 0, &bodies).unwrap();
         let op = &result.operations[0];
         assert_eq!(result.verify.gouged, 0, "{degrees}°");

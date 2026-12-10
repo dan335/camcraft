@@ -13,7 +13,6 @@ use glam::{DVec3, dvec3};
 use super::pitch::FINEST_PITCH;
 use super::replay::{Live, Position, Replay};
 use super::*;
-use crate::job::StockSpec;
 use crate::setup::frame::{Axis, Frame, Orientation};
 use crate::setup::prepare;
 use crate::testing::flat;
@@ -24,7 +23,7 @@ use crate::testing::flat;
 /// bottom, and the hole cut right through. From the bottom, turned over: the
 /// block faced to the plate, and the band cleared to 5 mm under its top.
 const TWO_SIDES: &str = r#"
-version = 3
+version = 4
 tolerance = 0.05
 
 [tools.flat-6]
@@ -37,7 +36,13 @@ name = "plate"
 path = "plate.stl"
 units = "mm"
 
-[[stock]]
+[[layout]]
+name = "block"
+
+[[layout.part]]
+model = "plate"
+
+[[layout.stock]]
 name = "block"
 kind = "around-models"
 margin = [8.0, 8.0, 1.0]
@@ -45,8 +50,9 @@ below = 1.0
 
 [[setup]]
 name = "top"
-models = ["plate"]
-stocks = ["block"]
+
+[[setup.place]]
+layout = "block"
 
 [[setup.operation]]
 name = "face"
@@ -72,9 +78,10 @@ boundary = { kind = "bounding-box", containment = "center", margin = -12.0 }
 
 [[setup]]
 name = "bottom"
-models = ["plate"]
-stocks = ["block"]
 starts_from = "top"
+
+[[setup.place]]
+layout = "block"
 orientation = { z = "-z", x = "+x" }
 
 [[setup.operation]]
@@ -371,21 +378,27 @@ fn the_grid_lies_on_the_top_grid_or_its_own() {
     pieces_are(&model_pieces(&start, &own.frame, 0.0, 0.0), &[], 1e-4);
 }
 
-/// A stock that is another block in the bottom than in the top is refused,
-/// and says how to make it one: around no models named, it is around each
-/// setup's own, and the top machines a pin beside the plate that the bottom
-/// does not. A block's margins are in the model's heights, whichever way up
-/// a setup has it, so turning it over alone never makes another block. A
-/// run given nothing, or what another setup left, is refused as given
-/// nothing to start from.
+/// A block is its layout's, around every part of it where it names none, so
+/// it is one block in every setup holding the layout, whatever each
+/// machines: the top machines a pin beside the plate that the bottom leaves
+/// alone, and the bottom starts from what the top left, the pin standing in
+/// it as material. A run given nothing, or what another setup left, is
+/// refused as given nothing to start from.
 #[test]
-fn a_start_from_other_blocks_or_none_is_refused() {
+fn a_start_is_from_one_block_and_none_is_refused() {
     let (top, _) = ran();
     let text = TWO_SIDES
-        .replacen(r#"models = ["plate"]"#, r#"models = ["plate", "pin"]"#, 1)
         .replace(
-            "[[stock]]",
-            "[[model]]\nname = \"pin\"\npath = \"pin.stl\"\nunits = \"mm\"\n\n[[stock]]",
+            "[[layout]]",
+            "[[model]]\nname = \"pin\"\npath = \"pin.stl\"\nunits = \"mm\"\n\n[[layout]]",
+        )
+        .replace(
+            "model = \"plate\"\n",
+            "model = \"plate\"\n\n[[layout.part]]\nmodel = \"pin\"\n",
+        )
+        .replace(
+            "starts_from = \"top\"\n",
+            "starts_from = \"top\"\nmodels = [\"plate\"]\n",
         );
     let job: Job = toml::from_str(&text).unwrap();
     job.validate().unwrap();
@@ -399,27 +412,14 @@ fn a_start_from_other_blocks_or_none_is_refused() {
     let bodies: Bodies<'_> = [("plate", &plate), ("pin", &pin)].into_iter().collect();
     let threads = Threads::all().unwrap();
     let laid = |i: usize| prepare(&job, i, &bodies).unwrap();
-    let other = run_laid_out(&job, 0, (&laid(0), &[]), &bodies, &[], &threads).unwrap();
+    let (first, second) = (laid(0), laid(1));
+    assert!(first.machines("pin") && !second.machines("pin"));
+    // The same block, turned over: as long, as wide and as thick.
+    let extent = |p: &crate::setup::Prepared| p.stocks[0].max - p.stocks[0].min;
+    assert!(extent(&first).distance(extent(&second)) < 1e-9);
+    let other = run_laid_out(&job, 0, (&first, &[]), &bodies, &[], &threads).unwrap();
     let from = [other.left().unwrap()];
-    let err = run_laid_out(&job, 1, (&laid(1), &from), &bodies, &[], &threads).unwrap_err();
-    assert!(
-        matches!(&err, RunError::StartOtherBlocks { setup, from, stock }
-            if setup == "bottom" && from == "top" && stock == "block"),
-        "{err}"
-    );
-    assert_eq!(
-        err.to_string(),
-        "setup 'bottom' starts from what 'top' left, but stock 'block' is not the same \
-         block in the two: it is around each setup's own models. Name the models it is \
-         around in the stock, so that it is one block for both"
-    );
-
-    let mut job = two_sides();
-    let StockSpec::AroundModels { below, .. } = &mut job.stocks[0].spec else {
-        unreachable!()
-    };
-    *below = 2.0;
-    assert_eq!(crate::setup::other_blocks(&job, 1, &bodies).unwrap(), None);
+    run_laid_out(&job, 1, (&second, &from), &bodies, &[], &threads).unwrap();
 
     let job = two_sides();
     let mut elsewhere = top.left().unwrap();
@@ -489,7 +489,7 @@ fn a_chain_of_three_starts_from_both() {
     let mut side = job.setups[1].clone();
     side.name = "side".into();
     side.starts_from = Some("bottom".into());
-    side.orientation = Orientation {
+    side.places[0].orientation = Orientation {
         z: Axis::NegY,
         x: Axis::PosX,
     };

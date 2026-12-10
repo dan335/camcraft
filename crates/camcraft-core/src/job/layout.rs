@@ -1,0 +1,235 @@
+//! A layout: material, and the parts laid out in it ([decision 0091]).
+//!
+//! A model is a shape alone. A layout owns its stocks and its parts: each
+//! part a model and where it is in the layout's own coordinates, its
+//! position, rotation and scale. A part a sheet arranges has no position of
+//! its own: the sheet says where each of its copies stands. A model may be a
+//! part of any number of layouts, placed as each says, and of one layout
+//! once. A setup holds layouts on the machine, each at a place
+//! ([`LayoutPlace`]).
+//!
+//! Every stock is worked out from its layout's parts: a block around them,
+//! or around those it names, a box placed against them, or a sheet that
+//! places those that name it. So a stock is one block, the same in every
+//! setup that holds its layout.
+//!
+//! [decision 0091]: ../../../../docs/decisions/0091-layouts.md
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use super::model::{Rotation, Transform, is_one, one};
+use super::{StockDef, StockSpec, is_default};
+use crate::setup::frame::Orientation;
+
+/// Material and the parts laid out in it.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Layout {
+    /// Name, unique in the job; a setup's places name it.
+    pub name: String,
+    /// Its parts, in order: what a setup that holds it machines, unless it
+    /// says which, and the order its part is merged in.
+    #[serde(default, rename = "part", skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<LayoutPart>,
+    /// Its blocks of material, each named uniquely within it.
+    #[serde(default, rename = "stock", skip_serializing_if = "Vec::is_empty")]
+    pub stocks: Vec<StockDef>,
+}
+
+impl Layout {
+    /// An empty layout called `name`.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            parts: Vec::new(),
+            stocks: Vec::new(),
+        }
+    }
+
+    /// Its part of model `model`, if the model is one.
+    pub fn part(&self, model: &str) -> Option<&LayoutPart> {
+        self.parts.iter().find(|p| p.model == model)
+    }
+
+    /// Its part of model `model`, to change, if the model is one.
+    pub fn part_mut(&mut self, model: &str) -> Option<&mut LayoutPart> {
+        self.parts.iter_mut().find(|p| p.model == model)
+    }
+
+    /// Whether model `model` is one of its parts.
+    pub fn holds(&self, model: &str) -> bool {
+        self.part(model).is_some()
+    }
+
+    /// Its parts' models, in its order.
+    pub fn models(&self) -> impl Iterator<Item = &str> {
+        self.parts.iter().map(|p| p.model.as_str())
+    }
+
+    /// Its stock called `name`.
+    pub fn stock(&self, name: &str) -> Option<&StockDef> {
+        self.stocks.iter().find(|s| s.name == name)
+    }
+
+    /// Its stock called `name`, to change.
+    pub fn stock_mut(&mut self, name: &str) -> Option<&mut StockDef> {
+        self.stocks.iter_mut().find(|s| s.name == name)
+    }
+
+    /// The parts sheet `stock` arranges, in its order: those that name it.
+    pub fn sheet_parts<'a>(&'a self, stock: &'a str) -> impl Iterator<Item = &'a LayoutPart> {
+        self.parts
+            .iter()
+            .filter(move |p| p.sheet.as_deref() == Some(stock))
+    }
+
+    /// How many copies of model `model` it asks for, and the sheet that lays
+    /// them: as many as its part says, or one, on no sheet, for a part no
+    /// sheet arranges or a model that is no part of it.
+    pub fn copies(&self, model: &str) -> (u32, Option<&str>) {
+        match self.part(model) {
+            Some(LayoutPart {
+                sheet: Some(sheet),
+                copies,
+                ..
+            }) if self.stock(sheet).is_some() => (*copies, Some(sheet.as_str())),
+            _ => (1, None),
+        }
+    }
+
+    /// The models a block of `spec` is worked out from: those it names, or,
+    /// naming none, every part; for a sheet, its parts.
+    pub fn block_models<'a>(&'a self, stock: &'a StockDef) -> Vec<&'a str> {
+        match &stock.spec {
+            StockSpec::Arranged(_) => self
+                .sheet_parts(&stock.name)
+                .map(|p| p.model.as_str())
+                .collect(),
+            spec => {
+                let named = spec.models();
+                if named.is_empty() {
+                    self.models().collect()
+                } else {
+                    named
+                }
+            }
+        }
+    }
+
+    /// Stop holding model `model`: its part goes, and every stock stops
+    /// naming it. Whether it held it.
+    pub fn remove_model(&mut self, model: &str) -> bool {
+        let before = self.parts.len();
+        self.parts.retain(|p| p.model != model);
+        for s in &mut self.stocks {
+            s.spec.remove_model(model);
+        }
+        self.parts.len() != before
+    }
+
+    /// Name model `to` wherever it names model `from`.
+    pub fn rename_model(&mut self, from: &str, to: &str) {
+        for p in self.parts.iter_mut().filter(|p| p.model == from) {
+            p.model = to.to_string();
+        }
+        for s in &mut self.stocks {
+            s.spec.rename_model(from, to);
+        }
+    }
+
+    /// Name sheet `to` wherever its parts name sheet `from`, for when the
+    /// stock is renamed.
+    pub fn rename_sheet(&mut self, from: &str, to: &str) {
+        for p in self
+            .parts
+            .iter_mut()
+            .filter(|p| p.sheet.as_deref() == Some(from))
+        {
+            p.sheet = Some(to.to_string());
+        }
+    }
+}
+
+/// One part of a layout: a model, and where it is.
+///
+/// Left out of its file, a part is where its model's file puts it, on no
+/// sheet, one copy.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct LayoutPart {
+    /// The model, by name.
+    pub model: String,
+    /// Where it is in the layout, from where its file puts it. A part a
+    /// sheet arranges has no position: its rotation and scale only are
+    /// read, and the sheet stands each copy.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub transform: Transform,
+    /// Settings worked out from formulas, each by its place
+    /// (`"transform.position.2" = "stock_height"`), as an operation's are
+    /// ([`Operation::expressions`](super::Operation::expressions)).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub expressions: BTreeMap<String, String>,
+    /// The sheet of its layout that arranges it, by its stock's name; none
+    /// for a part that stands where its transform puts it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sheet: Option<String>,
+    /// How many copies of it its sheet lays: from one to
+    /// [`MOST_COPIES`](super::MOST_COPIES). One, off a sheet.
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub copies: u32,
+    /// The turns its copies may be laid at, used instead of its sheet's: its
+    /// grain, where it must run one way. `None` for the sheet's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turns: Option<Rotation>,
+}
+
+impl LayoutPart {
+    /// Model `model` as a part where its file puts it.
+    pub fn of(model: impl Into<String>) -> Self {
+        Self {
+            model: model.into(),
+            transform: Transform::default(),
+            expressions: BTreeMap::new(),
+            sheet: None,
+            copies: 1,
+            turns: None,
+        }
+    }
+
+    /// Model `model` as a part sheet `sheet` arranges: one copy, turned as
+    /// the sheet allows.
+    pub fn on_sheet(model: impl Into<String>, sheet: impl Into<String>) -> Self {
+        Self {
+            sheet: Some(sheet.into()),
+            ..Self::of(model)
+        }
+    }
+}
+
+/// Where a setup holds a layout: which way up, and where on the bed.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct LayoutPlace {
+    /// The layout, by name.
+    pub layout: String,
+    /// Which of the layout's directions become the machine's Z and X.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub orientation: Orientation,
+    /// Where it stands on the bed, turned, in millimetres from where it
+    /// would stand at none.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub position: [f64; 3],
+}
+
+impl LayoutPlace {
+    /// Layout `layout`, the way it was drawn, where it is.
+    pub fn of(layout: impl Into<String>) -> Self {
+        Self {
+            layout: layout.into(),
+            orientation: Orientation::default(),
+            position: [0.0; 3],
+        }
+    }
+}

@@ -1,0 +1,297 @@
+# What an operation of strategy drill resolves to
+
+Written by `CAMCRAFT_RECORD_RESOLVED=1 cargo test -p camcraft-core --lib job::resolve`, and held to the code by that test: see `crates/camcraft-core/src/job/resolve.rs`. Every reference tool is 6 mm across; a tool the operation cannot use has no column. Numbers are rounded to a billionth; `none` is off.
+
+## The settings it uses
+
+```text
+Uses {
+    boundary: false,
+    surfaces: false,
+    outline: false,
+    holes: Some(
+        Rims,
+    ),
+    curves: None,
+    stepover: false,
+    load: false,
+    feed: false,
+    stock_to_leave: None,
+    depths: None,
+    fine_stepdown: false,
+    tabs: false,
+    finishing: false,
+    links: Own,
+    stay_down: false,
+    cut_step: false,
+    reach: Tools(
+        0,
+    ),
+    helix: Tool,
+    lead_radius: false,
+    ramp: false,
+    entries: [],
+    leads: false,
+    reorder: false,
+    nearer_ends: false,
+    top: None,
+    bottom: Some(
+        ModelBottom,
+    ),
+    rest: false,
+    smoothing: false,
+    tangent_arcs: false,
+    feed_optimization: false,
+    clears: false,
+    fixtures: Whole,
+}
+```
+
+## Named by its strategy and a tool alone, as a job file may
+
+| setting | flat | flat, flutes unsaid | drill 135° | drill, angle unsaid |
+|---|---|---|---|---|
+| tool.diameter | 6 | 6 | 6 | 6 |
+| tool.radius | 3 | 3 | 3 | 3 |
+| tool.corner | 0 | 0 | 0 | 0 |
+| tool.flute_length | 20 | 12 | 12 | 12 |
+| tool.point_angle | none | none | 135 | 118 |
+| tool.clockwise | true | true | true | true |
+| kept_on_right | true | true | true | true |
+| one_way | false | false | false | false |
+| slopes | [0, 90] | [0, 90] | [0, 90] | [0, 90] |
+| margin | 0 | 0 | 0 | 0 |
+| feeds.feed | 1200 | 1200 | 1200 | 1200 |
+| feeds.plunge | 300 | 300 | 300 | 300 |
+| feeds.retract | 1500 | 1500 | 1500 | 1500 |
+| feeds.ramp | 720 | 720 | 720 | 720 |
+| feeds.rpm | 18000 | 18000 | 18000 | 18000 |
+| passes.stepover | 1 | 1 | 1 | 1 |
+| passes.stepdown | none | none | none | none |
+| passes.fine_stepdown | none | none | none | none |
+| passes.stock_to_leave.radial | 0 | 0 | 0 | 0 |
+| passes.stock_to_leave.axial | 0 | 0 | 0 | 0 |
+| passes.max_cut_step | 0.5 | 0.5 | 0.5 | 0.5 |
+| passes.tabs | none | none | none | none |
+| passes.finishing | none | none | none | none |
+| passes.smoothing | none | none | none | none |
+| passes.feed_optimization | none | none | none | none |
+| linking.safe_distance | 2 | 2 | 2 | 2 |
+| linking.retraction | minimum | minimum | minimum | minimum |
+| linking.reorders | false | false | false | false |
+| linking.reverses | false | false | false | false |
+| linking.stay_down | 0 | 0 | 0 | 0 |
+| linking.lead_in | 0 | 0 | 0 | 0 |
+| linking.lead_out | 0 | 0 | 0 | 0 |
+| linking.leads_off_the_part | false | false | false | false |
+| linking.leads | none | none | none | none |
+| linking.entry | none | none | none | none |
+| linking.linker_entry | ramp | ramp | ramp | ramp |
+| linking.linker_ramps | false | false | false | false |
+| linking.ramp_where_no_helix | true | true | true | true |
+| linking.ramp_angle | 2 | 2 | 2 | 2 |
+| linking.helix_diameter | 5.4 | 5.4 | 5.4 | 5.4 |
+| linking.least_helix_diameter | 1.35 | 1.35 | 1.35 | 1.35 |
+| linking.ramp_stepdown | 6 | 6 | 6 | 6 |
+| linking.slot_ramp_stepdown | 2 | 2 | 2 | 2 |
+| heights.clearance.ref | stock-top | stock-top | stock-top | stock-top |
+| heights.clearance.offset | 10 | 10 | 10 | 10 |
+| heights.retract.ref | stock-top | stock-top | stock-top | stock-top |
+| heights.retract.offset | 5 | 5 | 5 | 5 |
+| heights.top.Own | model-top | model-top | model-top | model-top |
+| heights.bottom.Own | model-bottom | model-bottom | model-bottom | model-bottom |
+| heights.lowest_pick | false | false | false | false |
+| own | Drill | Drill | Drill | Drill |
+| own.pecks | Off | Off | Off | Off |
+| own.peck_given | none | none | none | none |
+| own.dwell | none | none | none | none |
+| own.past_far_face | none | none | none | none |
+| own.spot | none | none | none | none |
+
+## New, as the app makes one, in wood
+
+| setting | flat | flat, flutes unsaid | drill 135° | drill, angle unsaid |
+|---|---|---|---|---|
+| tool.diameter | 6 | 6 | 6 | 6 |
+| tool.radius | 3 | 3 | 3 | 3 |
+| tool.corner | 0 | 0 | 0 | 0 |
+| tool.flute_length | 20 | 12 | 12 | 12 |
+| tool.point_angle | none | none | 135 | 118 |
+| tool.clockwise | true | true | true | true |
+| kept_on_right | true | true | true | true |
+| one_way | false | false | false | false |
+| slopes | [0, 90] | [0, 90] | [0, 90] | [0, 90] |
+| margin | 0 | 0 | 0 | 0 |
+| feeds.feed | 1200 | 1200 | 1200 | 1200 |
+| feeds.plunge | 300 | 300 | 300 | 300 |
+| feeds.retract | 1500 | 1500 | 1500 | 1500 |
+| feeds.ramp | 720 | 720 | 720 | 720 |
+| feeds.rpm | 18000 | 18000 | 18000 | 18000 |
+| passes.stepover | 1 | 1 | 1 | 1 |
+| passes.stepdown | none | none | none | none |
+| passes.fine_stepdown | none | none | none | none |
+| passes.stock_to_leave.radial | 0 | 0 | 0 | 0 |
+| passes.stock_to_leave.axial | 0 | 0 | 0 | 0 |
+| passes.max_cut_step | 0.5 | 0.5 | 0.5 | 0.5 |
+| passes.tabs | none | none | none | none |
+| passes.finishing | none | none | none | none |
+| passes.smoothing | none | none | none | none |
+| passes.feed_optimization | none | none | none | none |
+| linking.safe_distance | 2 | 2 | 2 | 2 |
+| linking.retraction | minimum | minimum | minimum | minimum |
+| linking.reorders | false | false | false | false |
+| linking.reverses | false | false | false | false |
+| linking.stay_down | 0 | 0 | 0 | 0 |
+| linking.lead_in | 0 | 0 | 0 | 0 |
+| linking.lead_out | 0 | 0 | 0 | 0 |
+| linking.leads_off_the_part | false | false | false | false |
+| linking.leads | none | none | none | none |
+| linking.entry | none | none | none | none |
+| linking.linker_entry | ramp | ramp | ramp | ramp |
+| linking.linker_ramps | false | false | false | false |
+| linking.ramp_where_no_helix | true | true | true | true |
+| linking.ramp_angle | 2 | 2 | 2 | 2 |
+| linking.helix_diameter | 5.4 | 5.4 | 5.4 | 5.4 |
+| linking.least_helix_diameter | 1.35 | 1.35 | 1.35 | 1.35 |
+| linking.ramp_stepdown | 6 | 6 | 6 | 6 |
+| linking.slot_ramp_stepdown | 2 | 2 | 2 | 2 |
+| heights.clearance.ref | stock-top | stock-top | stock-top | stock-top |
+| heights.clearance.offset | 15 | 15 | 15 | 15 |
+| heights.retract.ref | stock-top | stock-top | stock-top | stock-top |
+| heights.retract.offset | 5 | 5 | 5 | 5 |
+| heights.top.Own | model-top | model-top | model-top | model-top |
+| heights.bottom.Own | model-bottom | model-bottom | model-bottom | model-bottom |
+| heights.lowest_pick | false | false | false | false |
+| own | Drill | Drill | Drill | Drill |
+| own.pecks | Off | Off | Off | Off |
+| own.peck_given | none | none | none | none |
+| own.dwell | none | none | none | none |
+| own.past_far_face | 1 | 1 | 2.242640687 | 2.802581857 |
+| own.spot | none | none | none | none |
+
+## New, as the app makes one, in aluminium
+
+| setting | flat | flat, flutes unsaid | drill 135° | drill, angle unsaid |
+|---|---|---|---|---|
+| tool.diameter | 6 | 6 | 6 | 6 |
+| tool.radius | 3 | 3 | 3 | 3 |
+| tool.corner | 0 | 0 | 0 | 0 |
+| tool.flute_length | 20 | 12 | 12 | 12 |
+| tool.point_angle | none | none | 135 | 118 |
+| tool.clockwise | true | true | true | true |
+| kept_on_right | true | true | true | true |
+| one_way | false | false | false | false |
+| slopes | [0, 90] | [0, 90] | [0, 90] | [0, 90] |
+| margin | 0 | 0 | 0 | 0 |
+| feeds.feed | 1200 | 1200 | 1200 | 1200 |
+| feeds.plunge | 300 | 300 | 300 | 300 |
+| feeds.retract | 1500 | 1500 | 1500 | 1500 |
+| feeds.ramp | 720 | 720 | 720 | 720 |
+| feeds.rpm | 18000 | 18000 | 18000 | 18000 |
+| passes.stepover | 1 | 1 | 1 | 1 |
+| passes.stepdown | none | none | none | none |
+| passes.fine_stepdown | none | none | none | none |
+| passes.stock_to_leave.radial | 0 | 0 | 0 | 0 |
+| passes.stock_to_leave.axial | 0 | 0 | 0 | 0 |
+| passes.max_cut_step | 0.5 | 0.5 | 0.5 | 0.5 |
+| passes.tabs | none | none | none | none |
+| passes.finishing | none | none | none | none |
+| passes.smoothing | none | none | none | none |
+| passes.feed_optimization | none | none | none | none |
+| linking.safe_distance | 2 | 2 | 2 | 2 |
+| linking.retraction | minimum | minimum | minimum | minimum |
+| linking.reorders | false | false | false | false |
+| linking.reverses | false | false | false | false |
+| linking.stay_down | 0 | 0 | 0 | 0 |
+| linking.lead_in | 0 | 0 | 0 | 0 |
+| linking.lead_out | 0 | 0 | 0 | 0 |
+| linking.leads_off_the_part | false | false | false | false |
+| linking.leads | none | none | none | none |
+| linking.entry | none | none | none | none |
+| linking.linker_entry | ramp | ramp | ramp | ramp |
+| linking.linker_ramps | false | false | false | false |
+| linking.ramp_where_no_helix | true | true | true | true |
+| linking.ramp_angle | 2 | 2 | 2 | 2 |
+| linking.helix_diameter | 5.4 | 5.4 | 5.4 | 5.4 |
+| linking.least_helix_diameter | 1.35 | 1.35 | 1.35 | 1.35 |
+| linking.ramp_stepdown | 6 | 6 | 6 | 6 |
+| linking.slot_ramp_stepdown | 2 | 2 | 2 | 2 |
+| heights.clearance.ref | stock-top | stock-top | stock-top | stock-top |
+| heights.clearance.offset | 15 | 15 | 15 | 15 |
+| heights.retract.ref | stock-top | stock-top | stock-top | stock-top |
+| heights.retract.offset | 5 | 5 | 5 | 5 |
+| heights.top.Own | model-top | model-top | model-top | model-top |
+| heights.bottom.Own | model-bottom | model-bottom | model-bottom | model-bottom |
+| heights.lowest_pick | false | false | false | false |
+| own | Drill | Drill | Drill | Drill |
+| own.pecks | ByDepth | ByDepth | ByDepth | ByDepth |
+| own.pecks.peck | 6 | 6 | 6 | 6 |
+| own.pecks.diameter | 6 | 6 | 6 | 6 |
+| own.peck_given | none | none | none | none |
+| own.dwell | none | none | none | none |
+| own.past_far_face | 1 | 1 | 2.242640687 | 2.802581857 |
+| own.spot | none | none | none | none |
+
+## New, as the app makes one, in steel
+
+| setting | flat | flat, flutes unsaid | drill 135° | drill, angle unsaid |
+|---|---|---|---|---|
+| tool.diameter | 6 | 6 | 6 | 6 |
+| tool.radius | 3 | 3 | 3 | 3 |
+| tool.corner | 0 | 0 | 0 | 0 |
+| tool.flute_length | 20 | 12 | 12 | 12 |
+| tool.point_angle | none | none | 135 | 118 |
+| tool.clockwise | true | true | true | true |
+| kept_on_right | true | true | true | true |
+| one_way | false | false | false | false |
+| slopes | [0, 90] | [0, 90] | [0, 90] | [0, 90] |
+| margin | 0 | 0 | 0 | 0 |
+| feeds.feed | 1200 | 1200 | 1200 | 1200 |
+| feeds.plunge | 300 | 300 | 300 | 300 |
+| feeds.retract | 1500 | 1500 | 1500 | 1500 |
+| feeds.ramp | 720 | 720 | 720 | 720 |
+| feeds.rpm | 18000 | 18000 | 18000 | 18000 |
+| passes.stepover | 1 | 1 | 1 | 1 |
+| passes.stepdown | none | none | none | none |
+| passes.fine_stepdown | none | none | none | none |
+| passes.stock_to_leave.radial | 0 | 0 | 0 | 0 |
+| passes.stock_to_leave.axial | 0 | 0 | 0 | 0 |
+| passes.max_cut_step | 0.5 | 0.5 | 0.5 | 0.5 |
+| passes.tabs | none | none | none | none |
+| passes.finishing | none | none | none | none |
+| passes.smoothing | none | none | none | none |
+| passes.feed_optimization | none | none | none | none |
+| linking.safe_distance | 2 | 2 | 2 | 2 |
+| linking.retraction | minimum | minimum | minimum | minimum |
+| linking.reorders | false | false | false | false |
+| linking.reverses | false | false | false | false |
+| linking.stay_down | 0 | 0 | 0 | 0 |
+| linking.lead_in | 0 | 0 | 0 | 0 |
+| linking.lead_out | 0 | 0 | 0 | 0 |
+| linking.leads_off_the_part | false | false | false | false |
+| linking.leads | none | none | none | none |
+| linking.entry | none | none | none | none |
+| linking.linker_entry | ramp | ramp | ramp | ramp |
+| linking.linker_ramps | false | false | false | false |
+| linking.ramp_where_no_helix | true | true | true | true |
+| linking.ramp_angle | 2 | 2 | 2 | 2 |
+| linking.helix_diameter | 5.4 | 5.4 | 5.4 | 5.4 |
+| linking.least_helix_diameter | 1.35 | 1.35 | 1.35 | 1.35 |
+| linking.ramp_stepdown | 6 | 6 | 6 | 6 |
+| linking.slot_ramp_stepdown | 2 | 2 | 2 | 2 |
+| heights.clearance.ref | stock-top | stock-top | stock-top | stock-top |
+| heights.clearance.offset | 15 | 15 | 15 | 15 |
+| heights.retract.ref | stock-top | stock-top | stock-top | stock-top |
+| heights.retract.offset | 5 | 5 | 5 | 5 |
+| heights.top.Own | model-top | model-top | model-top | model-top |
+| heights.bottom.Own | model-bottom | model-bottom | model-bottom | model-bottom |
+| heights.lowest_pick | false | false | false | false |
+| own | Drill | Drill | Drill | Drill |
+| own.pecks | ByDepth | ByDepth | ByDepth | ByDepth |
+| own.pecks.peck | 6 | 6 | 6 | 6 |
+| own.pecks.diameter | 6 | 6 | 6 | 6 |
+| own.peck_given | none | none | none | none |
+| own.dwell | none | none | none | none |
+| own.past_far_face | 1 | 1 | 2.242640687 | 2.802581857 |
+| own.spot | none | none | none | none |
+

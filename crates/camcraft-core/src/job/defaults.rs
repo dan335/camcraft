@@ -42,9 +42,9 @@ use super::{
     Heights, Holder, HolderClearance, HolderMode, JOB_VERSION, Job, Leads, LengthUnit, Linking,
     Machine, MachiningBoundary, ModelDef, ModelSurfaces, Motion, Operation, Outline, PassOrder,
     Passes, Place, Preset, ProfileSide, ProjectDirection, RadialDirection, Retraction, Seat,
-    Selection, SheetPart, Snap, SpindleDirection, StockSpec, StockToLeave, StrategySpec,
-    SurfaceAction, SurfaceGroup, Surfaces, TabShape, Tabs, ThreadHand, ToolKind, ToolMaterial,
-    ToolSpec, Transform,
+    Selection, Snap, SpindleDirection, StockSpec, StockToLeave, StrategySpec, SurfaceAction,
+    SurfaceGroup, Surfaces, TabShape, Tabs, ThreadHand, ToolKind, ToolMaterial, ToolSpec,
+    Transform,
 };
 use crate::arrange::{Corner, Direction};
 use crate::job::{Along, BoxOf, Files, NcProgram, Origin, OutputSetup};
@@ -214,10 +214,12 @@ fn every_variant<T: DeserializeOwned + Debug>(
 fn record() -> Record {
     let mut r = Record::default();
 
-    r.text += "# A job's own settings, and its models, stocks, setups, NC programs, tools and machines\n\n";
+    r.text += "# A job's own settings, and its models, layouts, setups, NC programs, tools and machines\n\n";
     r.probe::<Job>("A job", &format!("version = {JOB_VERSION}"));
     r.probe::<ModelDef>("A model", "name = \"m\"\npath = \"m.step\"");
-    r.probe::<Transform>("A model's transform, given empty", "");
+    r.probe::<super::Layout>("A layout", "name = \"l\"");
+    r.probe::<super::LayoutPart>("A layout's part", "model = \"m\"");
+    r.probe::<Transform>("A part's transform, given empty", "");
     r.probe::<super::StockDef>("A stock", "name = \"s\"\nkind = \"around-models\"");
     r.probe::<super::Material>("A stock's material, its kind alone", "kind = \"hardwood\"");
     every_variant::<StockSpec>(
@@ -245,8 +247,8 @@ fn record() -> Record {
             ("at", "coordinate = 0.0"),
         ],
     );
-    r.probe::<SheetPart>("A sheet's part", "model = \"m\"");
     r.probe::<super::Setup>("A setup", "name = \"s\"");
+    r.probe::<super::LayoutPlace>("A setup's place", "layout = \"l\"");
     r.probe::<FixtureDef>(
         "A setup's fixture",
         "name = \"f\"\nshape = \"model\"\nmodel = \"m\"",
@@ -490,9 +492,9 @@ fn an_empty_section_means_what_leaving_it_out_does() {
         .unwrap();
         assert_eq!(given, left_out, "{section} = {{}}");
     }
-    let model: ModelDef = toml::from_str("name = \"m\"\npath = \"m\"").unwrap();
-    let given: ModelDef = toml::from_str("name = \"m\"\npath = \"m\"\ntransform = {}").unwrap();
-    assert_eq!(given, model, "transform = {{}}");
+    let part: super::LayoutPart = toml::from_str("model = \"m\"").unwrap();
+    let given: super::LayoutPart = toml::from_str("model = \"m\"\ntransform = {}").unwrap();
+    assert_eq!(given, part, "transform = {{}}");
 }
 
 /// The names serde gives are read from its messages: a name or key it does

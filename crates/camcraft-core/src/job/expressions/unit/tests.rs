@@ -196,13 +196,18 @@ fn what_reads_no_unit_is_left_as_it_is() {
         box_size: Some([10.0, 10.0, 10.0]),
         body: None,
         units: None,
-        transform: crate::job::Transform::default(),
+        expressions: Default::default(),
+    });
+    let mut layout = crate::job::Layout::new("l");
+    layout.parts.push(crate::job::LayoutPart {
         expressions: [(
             "transform.rotation.2".to_string(),
             "90 / flutes".to_string(),
         )]
         .into(),
+        ..crate::job::LayoutPart::of("board")
     });
+    job.layouts.push(layout);
     assert!(job.work_out_expressions().is_empty());
     let before = job.clone();
     let change = job.change_unit(Inch);
@@ -588,7 +593,8 @@ fn every_job_comes_to_what_it_did() {
         bore.expressions
             .insert("stepovers".into(), random.expression_reading(2, &readers));
         job.setups[0].operations.push(bore);
-        job.stocks.push(StockDef {
+        let mut layout = crate::job::Layout::new("l");
+        layout.stocks.push(StockDef {
             name: "blank".into(),
             material: None,
             expressions: [("size.0".to_string(), random.expression_reading(3, &names))].into(),
@@ -608,13 +614,17 @@ fn every_job_comes_to_what_it_did() {
             box_size: Some([10.0, 10.0, 10.0]),
             body: None,
             units: None,
-            transform: crate::job::Transform::default(),
+            expressions: Default::default(),
+        });
+        layout.parts.push(crate::job::LayoutPart {
             expressions: [(
                 "transform.rotation.2".to_string(),
                 random.expression_reading(2, &names),
             )]
             .into(),
+            ..crate::job::LayoutPart::of("board")
         });
+        job.layouts.push(layout);
         let _ = job.work_out_expressions();
         let before = job.clone();
         let change = job.change_unit(if unit == Mm { Inch } else { Mm });

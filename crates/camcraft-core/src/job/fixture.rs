@@ -6,8 +6,8 @@
 //! the machine: moving the clamps is another setup, which may start from what
 //! the first left ([`Setup::starts_from`]). It is a box or a cylinder
 //! standing from the table up to its top, entered by its size and where it
-//! stands, or one of the job's models, where its own transform puts it
-//! ([decision 0080]).
+//! stands, or one of the job's models, where the fixture's own transform puts
+//! it on the bed ([decision 0080], [decision 0091]).
 //!
 //! The job reads a fixture, checks it, and the setup places it
 //! ([`crate::setup::Prepared::fixtures`]). The moves between cuts keep clear
@@ -17,12 +17,13 @@
 //! left uncut (decision 0080).
 //!
 //! [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
+//! [decision 0091]: ../../../../docs/decisions/0091-layouts.md
 
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Height, HeightRef, Job, JobError, Setup, is_default};
+use super::{Height, HeightRef, Job, JobError, Setup, Transform, is_default};
 
 /// How far every move keeps from a fixture whose file does not say, in
 /// millimetres, sideways and above: a clamp is never placed to the
@@ -53,7 +54,7 @@ impl FixtureDef {
     /// The model it is, for a fixture made of one.
     pub fn model(&self) -> Option<&str> {
         match &self.shape {
-            FixtureShape::Model { model } => Some(model),
+            FixtureShape::Model { model, .. } => Some(model),
             FixtureShape::Box { .. } | FixtureShape::Cylinder { .. } => None,
         }
     }
@@ -96,11 +97,16 @@ pub enum FixtureShape {
         /// How high it stands.
         top: Height,
     },
-    /// One of the job's models, where its transform puts it, taken into the
-    /// setup's frame as its parts are.
+    /// One of the job's models, where its transform puts it on the bed: in
+    /// the setup's turned frame, as a layout at a place at no position has
+    /// its parts, before the work zero is taken off. Whether the model is a
+    /// part of the setup's layout, or of any, has nothing to do with it.
     Model {
         /// The model, by name.
         model: String,
+        /// Where it stands on the bed, from where its file puts it.
+        #[serde(default, skip_serializing_if = "is_default")]
+        transform: Transform,
     },
 }
 
@@ -157,9 +163,8 @@ impl Job {
     /// Check setup `index`'s fixtures can be placed: each named, and once in
     /// the setup; each box and cylinder a size, a place and a top that are
     /// numbers, its size above zero, its top measured from something a
-    /// fixture has; each model one of the job's, which the setup does not
-    /// machine, none of its stocks is built around, and no sheet lays; and
-    /// every clearance at least zero.
+    /// fixture has; each model one of the job's, at a transform that is
+    /// numbers in range; and every clearance at least zero.
     pub fn check_fixtures(&self, index: usize) -> Result<(), JobError> {
         let setup = self.setups.get(index).ok_or(JobError::NoSetups)?;
         let mut seen = BTreeSet::new();
@@ -186,7 +191,17 @@ impl Job {
         use super::limits::fixture::{ANGLE, CLEARANCE, DIAMETER, PLACE, SIZE, TOP_OFFSET};
         CLEARANCE.check(field("clearance"), f.clearance)?;
         let (x, y, top) = match &f.shape {
-            FixtureShape::Model { model } => return self.check_fixture_model(setup, f, model),
+            FixtureShape::Model { model, transform } => {
+                if self.model(model).is_none() {
+                    return Err(JobError::UnknownModel {
+                        owner: format!("fixture '{}' of setup '{}'", f.name, setup.name),
+                        model: model.clone(),
+                    });
+                }
+                return super::validate::check_transform(transform, |k| {
+                    field(&format!("transform.{k}"))
+                });
+            }
             FixtureShape::Box {
                 size,
                 angle,
@@ -220,51 +235,6 @@ impl Job {
             return Err(JobError::FixtureTopFromSelection {
                 setup: setup.name.clone(),
                 fixture: f.name.clone(),
-            });
-        }
-        Ok(())
-    }
-
-    /// Check fixture `f` of `setup`, of model `model`, names a model it may
-    /// be: one of the job's, which the setup does not machine, none of its
-    /// stocks is built around, and no sheet lays.
-    fn check_fixture_model(
-        &self,
-        setup: &Setup,
-        f: &FixtureDef,
-        model: &str,
-    ) -> Result<(), JobError> {
-        let (name, fixture) = (setup.name.clone(), f.name.clone());
-        if self.model(model).is_none() {
-            return Err(JobError::UnknownModel {
-                owner: format!("fixture '{fixture}' of setup '{name}'"),
-                model: model.to_string(),
-            });
-        }
-        if setup.models.iter().any(|m| m == model) {
-            return Err(JobError::FixtureIsPart {
-                setup: name,
-                fixture,
-                model: model.to_string(),
-            });
-        }
-        if let Some((sheet, _)) = self.sheet_of(model) {
-            return Err(JobError::FixtureOnSheet {
-                setup: name,
-                fixture,
-                stock: sheet.name.clone(),
-            });
-        }
-        let around = setup
-            .stocks
-            .iter()
-            .filter_map(|s| self.stock(s))
-            .find(|s| s.spec.models().contains(&model));
-        if let Some(stock) = around {
-            return Err(JobError::FixtureInStock {
-                setup: name,
-                fixture,
-                stock: stock.name.clone(),
             });
         }
         Ok(())

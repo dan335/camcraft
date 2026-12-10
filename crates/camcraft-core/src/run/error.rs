@@ -39,24 +39,6 @@ pub enum RunError {
         /// The setup it starts from.
         from: String,
     },
-    /// A setup that starts from what another left, a stock of which is
-    /// another block in the two setups: one around the models with none
-    /// named is around each setup's own, so two setups of other models have
-    /// other blocks, and what one left is not the material the other
-    /// starts from.
-    #[error(
-        "setup '{setup}' starts from what '{from}' left, but stock '{stock}' is not the same \
-         block in the two: it is around each setup's own models. Name the models it is \
-         around in the stock, so that it is one block for both"
-    )]
-    StartOtherBlocks {
-        /// The setup.
-        setup: String,
-        /// The setup it starts from, directly or through another.
-        from: String,
-        /// The stock.
-        stock: String,
-    },
     /// The setup's models and stock could not be laid out.
     #[error(transparent)]
     Prepare(#[from] PrepareError),
