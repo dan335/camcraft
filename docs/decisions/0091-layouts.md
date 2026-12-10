@@ -485,15 +485,12 @@ the uses of the stock's bounds and the sweep:
   by the tool's reach and the margin: they now take the box round each
   group so grown. The parallel finish's lines, laid over the sweep, are
   kept inside it the same way.
-- *Left as they are*: adaptive clearing, 3D and 2D, and pocket clearing
-  read the material and cut only where it stands, so their wider area
-  costs no cutting over air; the room past the stock's sides that 2D
-  adaptive keeps for a start beside the block is that, not an area to
-  cut. Fixtures are measured from the stock's box as a reference, not cut.
-  A 2D operation's top is the highest block's top: blocks of different
-  heights happen only with two layouts in one setup, and then the levels
-  above the lower block are cut over air; not changed, as no held or
-  example job has it and the pocket's own top can be set.
+- *Left as they were at first*: adaptive clearing, 3D and 2D, and pocket
+  clearing read the material and cut only where it stands, so their wider
+  area cost no cutting over air; but they went from block to block and
+  back, and a 2D operation's top was the highest block's. Both are now
+  changed (below, *Blocks apart, one after another*). Fixtures are
+  measured from the stock's box as a reference, not cut.
 
 One block, or blocks that meet, is laid out exactly as before: no held
 program moved, on Windows or on Linux.
@@ -519,18 +516,16 @@ edit tests), both of the public models:
   setup each. *first* holds the hinge jig, the pocketed boss and the
   engraving plate in one block; *second* holds the plate again, turned a
   quarter round, with the dish and the cone in another. Each is faced,
-  roughed with adaptive clearing and its walls cut with contour. Every
-  check passes or notes: CC206 (material left above the part where the
-  rough and the walls, with one 6 mm cutter and no finish, leave it) and
-  CC247 (adaptive's guards).
+  roughed with adaptive clearing and its walls cut with contour, and the
+  second finished with a 3D spiral (added after stage 5, below). Every
+  check passes or notes: CC206 (material left above the part where no
+  tool named reaches) and CC247 (adaptive's guards).
 - `fixtures/jobs/four-places.camcraft`: the hinge jig in its block at four
   places, the second a quarter turn round, faced, roughed and its walls
   cut from above, then all four turned over, each starting from what was
   cut at its own place, and the skin, the recess under the jig and the
-  last of the outside cut from below. Every check passes or notes: CC206
-  below (6.7 mm² in all, a strip under a millimetre wide along the
-  recess's wall at each place, which the rough leaves and no finish goes
-  down to) and CC247.
+  last of the outside cut from below, its floor finished flat (added
+  after stage 5, below). Every check passes or notes: CC247.
 
 Pictures of every setup were drawn with `camcraft picture` and looked at:
 the blocks stand where the files say, the second place turned; facing
@@ -538,6 +533,119 @@ covers each block and goes between them by rapids; the roughing and walls
 keep to each block, linking between them; turned over, each place starts
 from what its own place left above, the quarter-turned place included,
 and only the skin and the recess are cut.
+
+## As built, after stage 5: blocks apart, one after another
+
+**What was wrong.** Seen in the held four-place job's pictures, the rough
+cleared a level of one block, went at the feed through the air to
+another, and came back later: an order no one cutting four blocks wants,
+and a link at depth across a gap where a clamp nobody modelled may stand.
+Measured before the change, per operation, how often the tool went from
+cutting one group of blocks to cutting another, and what it travelled
+between (from the last cut in one to the first in the next), on the
+four-place job and on a test job of the hinge jig at two places 80 mm
+apart running every operation over an area
+(`crossings_measured`, run by hand):
+
+| Job, operation                 | Crossings before | At a feed before | Crossings after | At a feed after |
+|--------------------------------|-----------------:|-----------------:|----------------:|----------------:|
+| four places, top: face         | 3                | 179.9 mm, 12.1 s | 3               | 179.9 mm, 12.1 s |
+| four places, top: rough        | 37               | 1,916.3 mm, 77.6 s | 3             | 12.0 mm, 1.4 s  |
+| four places, top: walls        | 48               | 280.2 mm, 27.4 s | 3               | 17.5 mm, 1.7 s  |
+| four places, bottom: face      | 3                | 237.2 mm, 15.9 s | 3               | 237.2 mm, 15.9 s |
+| four places, bottom: rough     | 18               | 1,025.9 mm, 42.0 s | 3             | 12.0 mm, 1.4 s  |
+| four places, bottom: walls     | 6                | 35.0 mm, 3.4 s   | 3               | 17.5 mm, 1.7 s  |
+| two places: adaptive           | 13               | 728.7 mm, 30.4 s | 1               | 4.0 mm, 0.5 s   |
+| two places: pocket clearing    | 15               | 161.9 mm, 13.7 s | 1               | 4.0 mm, 0.5 s   |
+| two places: 2D adaptive        | 4                | 679.1 mm, 46.1 s | 1               | 102.9 mm, 7.0 s |
+| two places: contour            | 12               | 70.0 mm, 6.6 s   | 1               | 5.8 mm, 0.6 s   |
+| two places: scallop            | 29               | 169.3 mm, 16.1 s | 1               | 5.8 mm, 0.6 s   |
+
+The 2D pocket, the 2D contour, parallel, the 3D spiral, flat, ramp and
+pencil crossed once before and once after. "At a feed" counts every move
+at a feed between the two cuts, the leads, ramps and descents beside
+each block included; after the change none of it is over a gap: farther
+than a 6 mm tool's radius from every block, the only moves at a feed are
+adaptive's descents to its first level beside the next block, 2 mm a
+crossing, and facing's run-off, 0.4 mm in all, and every other move over
+a gap is a rapid at the clearance height, 10 mm over the highest block.
+The 2D adaptive's 102.9 mm is its ramp down beside the second block, over
+the block's edge, not over the gap.
+
+**What was built.** A group is what facing's groups are, blocks that meet
+seen from above once each is grown by the tool's reach past it (its
+diameter, the stock it leaves, the boundary's margin and the
+tolerance), so
+copies on one sheet, one block, are one group and blocks that touch are
+one too.
+
+- *The order.* Every operation over an area, the clearings, the 2D
+  operations and the finishes that follow the part, puts each pass with
+  the group nearest its start and orders the groups' passes group by
+  group (`path::ordering::by_groups`): the first pass's group first, then
+  the group nearest where the last one ended, each put in order within
+  itself as before. Drilling, boring, circular, threads, slots, traces,
+  the 2D chamfer and engraving keep their own order: what they cut is a
+  feature, not an area.
+- *Adaptive clearing* cannot be put in order afterwards, as its links
+  stay down inside a pass; it now clears each group on its own, over the
+  box round it grown by the tool's reach and from that group's top, the
+  nearest next, and its report sums the groups'. 2D adaptive does the
+  same with the areas over each group.
+- *Between groups* the linker treats the boxes round the groups as
+  separate parts (decision 0006's `BetweenParts`): a way from one to
+  another never stays down, it goes up to the clearance height and across
+  by a rapid.
+- *A 2D operation's top* over blocks apart of different heights is each
+  group's own top: its areas are cut per group, each from that group's
+  top, so nothing is cut above the lower block. With an outline, the
+  outline is cut over each group it reaches. Tested with two layouts in
+  one setup, one block 5 mm taller than the other
+  (`a_2d_operation_cuts_each_block_from_its_own_top`): no cut over the
+  lower block is above its top, and the taller is cut from its own.
+
+The test `each_operation_cuts_blocks_apart_one_after_another` holds every
+operation of both jobs to groups − 1 crossings. One group is cut exactly
+as before: the eleven older held jobs, the sheet's copies among them,
+post the same programs on Windows and on Linux. The four-place job's
+programs moved, and were recorded anew with its finish (below).
+
+**Pictures**, drawn with `camcraft picture`, from above, after the rough:
+on all four blocks, above and below, the rough's links keep to each
+block and the only lines across the gaps are rapids, four blocks one
+after another. Inside each recess below there are short rapids along the
+recess's edge where adaptive lifts between passes in the narrow recess;
+that is adaptive's own and not changed here.
+
+**The held jobs finished.** Neither held job ran a 3D finish over blocks
+apart, so nothing but unit tests held the finishes' keeping to each group.
+
+- *four-places*: from below, the rough now leaves 0.2 mm on the floors
+  and a flat finish with the 6 mm cutter takes the recess's floor down to
+  size, block by block; it removes 222 mm³ over the four. With it
+  CC206 notes nothing: the strip less than a millimetre wide that was
+  left along the recess at each place (6.7 mm² in all, up to 9.44 mm
+  high) is cut by the finish's passes round the floor. A flat finish
+  from above was tried first and taken out: from above the jig's only
+  flat faces are its tops, which facing cuts, and it removed nothing.
+- *two-layouts*: the second setup ends with a 3D spiral with a 4 mm ball
+  (stepover 0.8 mm) over its block, the dish's slopes and the cone and
+  the 0.2 mm the rough leaves on the plate's floors; 10.6 minutes asked.
+  What CC206 still notes, place by place (`leftover_listed`, run by
+  hand), is only what the tools named cannot reach. First setup, 178.5
+  mm² in 9 places: the plate's L, 4 mm wide and 3 mm deep, which no 6 mm
+  cutter enters (155.1 mm², up to 3.2 mm, the rough's 0.2 mm on top of
+  the 3 mm); the triangle's three corners (10.1, 3.9 and 3.8 mm²) and
+  the rectangle's four (1.4 to 1.5 mm² each), sharp corners a 3 mm
+  radius leaves; and one cell within the L's box, 0.02 mm². Second setup, 161.9
+  mm² in 27 places: the same L (140.5 mm², up to 3.0 mm) and corners,
+  turned, which the 4 mm ball cannot enter either, and 0.6 mm² along the
+  foot of the dish's steep inner wall, up to 1.5 mm, seen in the plan
+  picture as a thin line there: most likely where the wall meets the
+  floor in a tighter round than the ball's 2 mm radius (the dish's own
+  round there was not measured). The dish's slopes
+  and the cone have nothing over the limit. The L-shaped band in the
+  second setup's plan picture is that L.
 
 ## Not done
 

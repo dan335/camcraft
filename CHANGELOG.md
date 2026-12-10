@@ -29,11 +29,23 @@ the same notes at more length.
   places in it comes next.
 - **Facing no longer cuts the air between blocks that stand apart.** It
   faces each group of blocks that meet on its own, from that group's top,
-  and goes to the nearest next by a link: on four blocks 70 mm apart, the
+  and goes to the nearest next: on four blocks 70 mm apart, the
   share of its cutting over no block fell from 42 % to 22 %, what one
   block alone has. A 2D operation given no outline, and the finishes that
   follow the part, keep to the blocks the same way. One block, or blocks
   that touch, are faced as before.
+- **Blocks that stand apart are each cut whole, one after another.**
+  Adaptive clearing, 3D and 2D, pocket clearing, contour and scallop used
+  to go from block to block and back, level by level, some with links at
+  the feed across the gaps: on four blocks 70 mm apart the rough crossed
+  between blocks 37 times, 1.9 m of the travel between them at the feed.
+  Now each block, or each group of blocks that meet, is cut whole before
+  the next, the nearest next, and the tool goes between them by a rapid
+  at the clearance height: three crossings for four blocks, each by a
+  rapid. A 2D operation over blocks of different heights starts each from
+  its own top, so it cuts no air above the lower one. One block, blocks
+  that touch and copies on one sheet are cut as before; no program of
+  them changes.
 - **Jobs are saved in format 4**, which 0.21.0 and the builds before it do
   not read. A job of an earlier format is read as format 4, every program
   posting as it did, and is written in format 4 when it is saved: setups

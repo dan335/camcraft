@@ -152,17 +152,22 @@ are read against the grain block by block, each the way its own place lays
 it (CC240), and a grain finish is refused (CC113): no one way runs along
 the grain in all of them.
 
-Blocks apart are machined apart. Facing faces each group of blocks on its
-own, over the box round that group and from its own top, a group being
-blocks that meet seen from above once each is grown by as far as the
-facing runs past it, and goes from each group to the nearest next with a
-link, as an operation goes between separate areas: no pass crosses the gap
-between two groups. A 2D operation given no outline works over the boxes
-round the groups, not the box round them all, and the finishes that follow the part
-(parallel, scallop, contour, the 3D spiral and the rest) keep to the box
-round each group grown by the tool's reach. Adaptive and pocket clearing
-already cut only where material stands. Blocks that meet, or one block,
-are machined as they always were.
+Blocks apart are machined apart. A group is blocks that meet seen from
+above once each is grown by as far as the operation's tool reaches past
+it (for facing, as far as the facing runs past it). Every operation that
+works over an area, the clearings, the 2D operations and the finishes
+that follow the part, cuts one group whole before the next, the nearest
+next, and goes between them by a rapid at the clearance height: no pass
+and no link at a feed crosses the gap between two groups. Facing faces
+each group over the box round it and from its own top. Adaptive clearing,
+3D and 2D, clears each group on its own, from that group's top. A 2D
+operation given no outline works over the boxes round the groups, and a
+2D operation's areas over a group start from that group's top, so with
+blocks of different heights nothing is cut above the lower one. The
+finishes that follow the part (parallel, scallop, contour, the 3D spiral
+and the rest) keep to the box round each group grown by the tool's
+reach. Copies on one sheet are one block, one group, and are cut as they
+always were, as are blocks that meet, or one block.
 
 Turned over, a setup holds the same layouts as the setup it starts from,
 each as many times, and each place starts from what was cut at the same
@@ -776,8 +781,8 @@ pass one way, each run the full extension off at both ends, the linker
 bringing the tool back between
 ([decision 0076](decisions/0076-facing-turns-along-a-half-circle.md)).
 Where a setup's blocks stand apart, facing faces each group of them on its
-own, from its own top, nearest next, and no pass crosses a gap between
-them ([A job file](#a-job-file), decision 0091).
+own, from its own top, nearest next, and goes between them by a rapid at
+the clearance height ([A job file](#a-job-file), decision 0091).
 
 **Bore and circular**
 ([decision 0022](decisions/0022-bore-and-circular.md)) cut round holes and bosses,
