@@ -119,7 +119,7 @@ pub fn show(
         // clipped beside it.
         #[cfg(all(test, feature = "ui-snapshots"))]
         ui.data_mut(|d| d.insert_temp(egui::Id::new("dock-ui"), ui.unique_id()));
-        line(ui, doc, setup.as_deref(), run_on, back, &mut asked);
+        line(ui, doc, (setup.as_deref(), run_on), back, m, &mut asked);
         let Some(name) = setup.as_deref() else {
             return;
         };
@@ -168,9 +168,9 @@ pub fn show(
 fn line(
     ui: &mut egui::Ui,
     doc: &mut Document,
-    setup: Option<&str>,
-    run_on: Option<&RunOn>,
+    (setup, run_on): (Option<&str>, Option<&RunOn>),
     back: bool,
+    m: Measure,
     asked: &mut Vec<Asked>,
 ) {
     let ctx = ui.ctx().clone();
@@ -186,7 +186,7 @@ fn line(
             }
             ui.add_space(theme::SPACE_3);
             match (setup, doc.showing()) {
-                (Some(name), _) => return state_said(ui, doc, name),
+                (Some(name), _) => return state_said(ui, doc, name, m),
                 (None, Some(Showing::Model(_))) => alone(ui, "A model"),
                 (None, Some(Showing::Layout(_))) => alone(ui, "A layout"),
                 _ => {}
@@ -223,7 +223,7 @@ fn alone(ui: &mut egui::Ui, what: &str) {
 /// generated; and a Generate button where it is not generated or out of
 /// date, and nothing is generating. The setup to generate, where it was
 /// clicked.
-fn state_said(ui: &mut egui::Ui, doc: &Document, name: &str) -> Option<String> {
+fn state_said(ui: &mut egui::Ui, doc: &Document, name: &str, m: Measure) -> Option<String> {
     let status = doc.status(name);
     let state = doc.setups.get(name);
     let unfit = state.is_some_and(playback::out_of_date);
@@ -270,6 +270,13 @@ fn state_said(ui: &mut egui::Ui, doc: &Document, name: &str) -> Option<String> {
     if let Some(hover) = hover {
         said.on_hover_text(hover);
     }
+    if matches!(
+        status,
+        Status::Verified | Status::Warnings | Status::Refused
+    ) && let Some(state) = state
+    {
+        run_result(ui, state, m);
+    }
     let wants = matches!(
         status,
         Status::NotRun | Status::Stale | Status::Stopped | Status::Failed
@@ -292,6 +299,47 @@ fn state_said(ui: &mut egui::Ui, doc: &Document, name: &str) -> Option<String> {
         .on_disabled_hover_text(why_not.unwrap_or_default())
         .clicked();
     clicked.then(|| name.to_string())
+}
+
+/// What the last run of `state` found, beside *Generated.*: verified, or
+/// what is wrong, and the rapid moves through the stock, by operation on
+/// hover. Each operation's time is in the tree, and every check in its
+/// window.
+fn run_result(ui: &mut egui::Ui, state: &SetupState, m: Measure) {
+    let Some(ran) = &state.ran else {
+        return;
+    };
+    let result = &ran.ran.result;
+    let v = &result.verify;
+    if result.is_clean() {
+        ui.colored_label(widgets::Level::Ok.color(), "Verified: no gouges.");
+    } else {
+        ui.colored_label(
+            widgets::Level::Err.color(),
+            format!(
+                "NOT verified: {} gouged column(s), deepest {}.",
+                camcraft_session::checks::thousands(v.gouged),
+                m.length(v.deepest_gouge_mm, 3)
+            ),
+        );
+    }
+    let rapids: Vec<String> = result
+        .operations
+        .iter()
+        .filter(|o| o.sim.rapid_contacts > 0)
+        .map(|o| format!("{}: {}", o.name, o.sim.rapid_contacts))
+        .collect();
+    let n: u64 = result.operations.iter().map(|o| o.sim.rapid_contacts).sum();
+    if n > 0 {
+        ui.colored_label(
+            widgets::Level::Err.color(),
+            format!(
+                "{} rapid move(s) through the stock.",
+                camcraft_session::checks::thousands(n)
+            ),
+        )
+        .on_hover_text(rapids.join("\n"));
+    }
 }
 
 /// Opened, under the transport: the timeline along what the analysis
@@ -454,7 +502,7 @@ fn side(
         }
         analyze::reading(ui, state, (kept, name));
         analyze::figures(ui, state, kept.as_ref());
-        analyze::chips_and_flags(ui, state, m)
+        analyze::chips_and_flags(ui, state, m, on)
     })
     .inner
 }

@@ -28,7 +28,13 @@ topics! {
     CAPTION: "What the view shows",
         "What the view shows, named. Selecting the job or a group leaves the view on it. Click to select it again.";
     SIMULATE: "Simulate",
-        "Shows each setup cut as far as its playhead, with the cutter, and the timeline under the view. For the whole job. M switches; Space plays.";
+        "Shows each setup cut as far as its playhead, with the cutter, and the timeline in the dock. For the whole job. M switches; Space plays.";
+    DISPLAY: "Display",
+        "What is drawn in the view and how, for what it shows. Shut, a legend stays while the toolpaths or the cut stock are coloured by something to read.";
+    SHOW_BLOCKS: "Blocks' outline",
+        "Shows the edges of the layout's blocks.";
+    SHOW_AXES: "Axes",
+        "Shows the models' own X0 Y0 Z0, where the layout or the model is drawn from.";
     SHOW_PART: "Part",
         "Shows the part being machined.";
     SHOW_STOCK: "Stock outline",
@@ -133,4 +139,6 @@ topics! {
         "The second less the first, and where a figure is a quantity, that as a share of the first. A number with its sign, not a judgement.";
     FLAGS: "Flags",
         "What the checks found in the operations read. Show me takes the playhead to the move a finding is at.";
+    STEEP: "Steep descents",
+        "Cutting moves in the operations read that drop further than the run allows while barely moving across, deepest first.";
 }

@@ -20,7 +20,6 @@ mod parts;
 mod post;
 mod prompts;
 mod shown;
-mod side;
 #[cfg(all(test, feature = "ui-snapshots"))]
 mod snapshot;
 
@@ -787,7 +786,12 @@ impl App {
         };
         let id = doc.id;
         let was = doc.chosen();
-        let actions = side::tree_above(ui, |ui| browser::show(ui, doc, m));
+        let actions = egui::ScrollArea::vertical()
+            .id_salt("browser")
+            .auto_shrink([false, false])
+            .show(ui, |ui| browser::show(ui, doc, m))
+            .inner
+            .actions;
         // Something else chosen while a field is typed into: the panel, and
         // the view, are drawn once more as they were, for the field to take
         // what is typed and let the keyboard go, and the choice is made after
@@ -797,29 +801,6 @@ impl App {
             doc.put_back(was);
             to
         });
-        let mut focus = None;
-        // The setup's, while it is what the view shows: nothing of a setup
-        // hidden behind a layout or a model alone.
-        let shown = doc.shown_setup().map(str::to_string);
-        let on = doc.simulating();
-        egui::CentralPanel::default().show(ui, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                // A layout or a model shown alone: the dock says it has no
-                // program.
-                let Some(name) = shown.clone() else {
-                    return;
-                };
-                let state = doc.setups.entry(name.clone()).or_default();
-                if state.ran.is_some() {
-                    playback::result(ui, state, m);
-                    ui.separator();
-                }
-                focus = playback::controls(ui, state, m, on).or(focus);
-            });
-        });
-        if let (Some(gone), Some(setup)) = (focus, shown) {
-            self.gone_to(&ctx, id, setup, gone);
-        }
         if let Some(to) = chosen {
             self.once_taken(&ctx, true, move |app, _| {
                 if let Some(doc) = app.find(id) {
@@ -1312,17 +1293,46 @@ impl App {
             Some(doc) => crate::dock::show(ui, doc, run_on.as_ref(), m),
             None => Vec::new(),
         };
+        // Drawn before the panel beside the view, the dock is asked before
+        // a field there has given up what is typed in it: each is done once
+        // it has, as the tree's are.
+        let Some(id) = self.docs.get(self.active).map(|d| d.id) else {
+            return;
+        };
         for a in asked {
-            match a {
-                crate::dock::Asked::Generate(setup) => self.generate(&ctx, &setup),
-                crate::dock::Asked::RunOn(machine) => self.choose_run_on(&machine),
-                crate::dock::Asked::GoneTo(setup, gone) => {
-                    if let Some(id) = self.docs.get(self.active).map(|d| d.id) {
-                        self.gone_to(&ctx, id, setup, gone);
-                    }
-                }
-            }
+            self.once_taken(&ctx, false, move |app, ctx| match a {
+                crate::dock::Asked::Generate(setup) => app.generate(ctx, &setup),
+                crate::dock::Asked::RunOn(machine) => app.choose_run_on(&machine),
+                crate::dock::Asked::GoneTo(setup, gone) => app.gone_to(ctx, id, setup, gone),
+            });
         }
+    }
+
+    /// The Display panel's button under the caption, at `caption`'s foot,
+    /// or the corner of the view `view` where there is none, and the panel
+    /// or the legend under it, for what the view shows ([`crate::display`]).
+    /// Whether the pointer is over any of it.
+    fn display(&mut self, ui: &egui::Ui, view: egui::Rect, caption: Option<egui::Rect>) -> bool {
+        use crate::display::What;
+        let at = caption.map_or(view.min + egui::vec2(theme::SPACE_3, theme::SPACE_3), |r| {
+            r.left_bottom() + egui::vec2(0.0, theme::SPACE_2)
+        });
+        let Some(doc) = self.docs.get_mut(self.active) else {
+            return false;
+        };
+        let on = doc.simulating();
+        let Some(showing) = doc.showing() else {
+            return false;
+        };
+        let what = match &showing {
+            Showing::Setup(_) => What::Setup { on },
+            Showing::Layout(_) => What::Layout,
+            Showing::Model(_) => What::Model,
+        };
+        let Some(state) = state_of(doc, &showing) else {
+            return false;
+        };
+        crate::display::show(ui, (view, at), state, what)
     }
 
     /// The middle of the window, with a job open: the view.
@@ -1361,7 +1371,9 @@ impl App {
             self.gone_to(&ctx, id, setup, gone);
         }
         // What is shown, named in the view's corner; a click selects it.
-        let captioned = self.caption(ui, view_rect);
+        // Under it, the Display panel's button, and the panel or the legend.
+        let (captioned, caption) = self.caption(ui, view_rect);
+        let displayed = self.display(ui, view_rect, caption);
         // A frame with a GPU that drew the material uploads whatever of
         // it changed; one that did not leaves it for one that does.
         if drew_live
@@ -1374,8 +1386,9 @@ impl App {
                 ctx.request_repaint();
             }
         }
-        // A click that went to a mark, or to the caption, picks nothing.
-        let event = event.filter(|_| clicked.is_none() && !captioned);
+        // A click that went to a mark, the caption or the Display panel
+        // picks nothing.
+        let event = event.filter(|_| clicked.is_none() && !captioned && !displayed);
         if let Some(doc) = self.docs.get_mut(self.active)
             && self.picking.pointer(doc, event)
         {

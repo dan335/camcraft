@@ -68,10 +68,15 @@ impl App {
 
     /// The caption in the view's top left corner, in `rect`: what the view
     /// shows, named; a click selects it again. Whether the pointer was on it,
-    /// so a click there picks nothing in the view.
-    pub(super) fn caption(&mut self, ui: &mut egui::Ui, rect: egui::Rect) -> bool {
+    /// so a click there picks nothing in the view, and where it is, for the
+    /// Display panel's button to stand under it.
+    pub(super) fn caption(
+        &mut self,
+        ui: &mut egui::Ui,
+        rect: egui::Rect,
+    ) -> (bool, Option<egui::Rect>) {
         let Some((text, selection)) = self.doc().and_then(Document::shown_caption) else {
-            return false;
+            return (false, None);
         };
         let at = rect.min + egui::vec2(theme::SPACE_3, theme::SPACE_3);
         let response = egui::Area::new(egui::Id::new("view-caption"))
@@ -100,7 +105,10 @@ impl App {
         {
             doc.select(selection);
         }
-        response.hovered() || response.clicked()
+        (
+            response.hovered() || response.clicked(),
+            Some(response.rect),
+        )
     }
 
     /// The machines the setup the view shows is written for, and the one
@@ -131,9 +139,6 @@ impl App {
         }
     }
 }
-
-/// Under the tree, while a layout or a model is shown alone: no setup's
-/// controls, only what is shown and that it has no program.
 
 #[cfg(all(test, feature = "ui-snapshots"))]
 #[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]

@@ -4556,10 +4556,12 @@ fn generating_as_it_goes() {
     shoot(&mut h, "regenerated_the_finish");
 }
 
-/// The left column's tree as tall as its rows need, up to its share of the
-/// column: a job of one setup, and one of five with three NC programs, in a
-/// window as small as the app lets it be and in one the size it opens at;
-/// then, in the larger, the divider dragged up, and the tree kept there.
+/// The left column's tree, the whole column ([decision 0093], stage 4): a
+/// job of one setup, and one of five with three NC programs, in a window as
+/// small as the app lets it be and in one the size it opens at, the dock
+/// under it all.
+///
+/// [decision 0093]: ../../../docs/decisions/0093-what-is-shown.md
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn tree_panel() {
@@ -4608,50 +4610,6 @@ fn tree_panel() {
             settle(&mut h);
             h.run_steps(4);
             shoot(&mut h, &format!("tree_{which}_job_{window}_window"));
-            if which != "large" || window != "opening" {
-                continue;
-            }
-            // The divider dragged up by 120 points.
-            let divider = ctx
-                .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("tree-divider")))
-                .unwrap();
-            let from = divider.center();
-            let to = from - egui::vec2(0.0, 120.0);
-            h.hover_at(from);
-            h.run();
-            h.input_mut().events.push(egui::Event::PointerButton {
-                pos: from,
-                button: egui::PointerButton::Primary,
-                pressed: true,
-                modifiers: egui::Modifiers::NONE,
-            });
-            h.run();
-            for k in 1..=6_u8 {
-                let at = from + (to - from) * (f32::from(k) / 6.0);
-                h.input_mut().events.push(egui::Event::PointerMoved(at));
-                h.run();
-            }
-            h.input_mut().events.push(egui::Event::PointerButton {
-                pos: to,
-                button: egui::PointerButton::Primary,
-                pressed: false,
-                modifiers: egui::Modifiers::NONE,
-            });
-            h.run_steps(4);
-            let now = ctx
-                .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("tree-divider")))
-                .unwrap();
-            assert!(
-                // The tree reaches to the pointer; the divider is below it.
-                (now.top() - to.y).abs() < 2.0,
-                "the divider stayed where it was dragged: {now:?}, not {to:?}"
-            );
-            assert!(
-                ctx.data_mut(|d| d.get_persisted::<f32>(egui::Id::new("tree-share")))
-                    .is_some(),
-                "where it was dragged to is kept with the window's layout"
-            );
-            shoot(&mut h, "tree_large_job_divider_dragged_up");
         }
     }
 }
@@ -5207,6 +5165,8 @@ fn fixtures() {
     catch_up(&mut h, 300);
     println!("caught up in {:.1} s", waited.elapsed().as_secs_f64());
     shoot(&mut h, "fixtures_playback");
+    h.get_by_label(crate::display::DISPLAY).click();
+    h.run_steps(2);
     h.get_by_label("fixtures").click();
     h.run_steps(2);
     catch_up(&mut h, 60);
@@ -5711,6 +5671,168 @@ fn dock_text_apart(h: &mut Harness<'_, App>, what: &str) {
         "{what}: {} texts in the dock, none over another",
         texts.len()
     );
+}
+
+/// No text in the Display panel, or in its button and the legend under it,
+/// over another: `what` names the state, for the failure.
+fn display_text_apart(h: &mut Harness<'_, App>, what: &str) {
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::NodeT as _;
+    h.run_steps(2);
+    let shown = h
+        .ctx
+        .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("display-rect")))
+        .expect("the Display button is drawn");
+    let texts: Vec<(String, egui::Rect)> = h
+        .query_all_by(|n| {
+            matches!(
+                n.role(),
+                Role::Label | Role::Button | Role::CheckBox | Role::ComboBox | Role::RadioButton
+            )
+        })
+        .map(|n| (n.accesskit_node().label().unwrap_or_default(), n.rect()))
+        .filter(|(_, r)| r.width() > 0.0 && shown.contains_rect(*r))
+        .collect();
+    assert!(
+        !texts.is_empty(),
+        "{what}: nothing found in the Display panel"
+    );
+    for (i, (a, ra)) in texts.iter().enumerate() {
+        for (b, rb) in texts.iter().skip(i + 1) {
+            assert!(
+                !ra.shrink(0.5).intersects(rb.shrink(0.5)),
+                "{what}: '{a}' {ra:?} over '{b}' {rb:?}"
+            );
+        }
+    }
+    println!(
+        "{what}: {} texts in the Display panel, none over another",
+        texts.len()
+    );
+}
+
+/// The view's Display panel ([decision 0093], stage 4), on the example job:
+/// shut and open, for the setup as designed, coloured by depth with the
+/// legend left in the corner when shut, simulated with the cut stock
+/// compared, a layout alone and a model alone; dark and light, at the size
+/// the window opens at and the least; no text in it over another.
+///
+/// [decision 0093]: ../../../docs/decisions/0093-what-is-shown.md
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn the_display_panel() {
+    use crate::document::Selection;
+    use crate::stock::stock_view::ColorMode;
+    use crate::view::shading::ColorBy;
+    let mut h = harness();
+    let ctx = h.ctx.clone();
+    h.state_mut()
+        .open_job(&ctx, repo("examples/rail-jig.camcraft"));
+    settle(&mut h);
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+    let (_, colors) = crate::ui::themes::BUNDLED
+        .iter()
+        .find(|(n, _)| *n == "white")
+        .unwrap();
+    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
+    let both = |h: &mut Harness<'_, App>, name: &str| {
+        h.run_steps(3);
+        shoot(h, name);
+        display_text_apart(h, name);
+        crate::ui::theme::set_palette(&ctx, light);
+        h.run_steps(3);
+        shoot(h, &format!("{name}_light"));
+        crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+        h.run_steps(3);
+    };
+    let select = |h: &mut Harness<'_, App>, s: Selection| {
+        h.state_mut().select_for_snapshot(s);
+        h.run_steps(4);
+    };
+    let toggle = |h: &mut Harness<'_, App>| {
+        h.get_by_label(crate::display::DISPLAY).click();
+        h.run_steps(3);
+    };
+    let view = |h: &mut Harness<'_, App>| {
+        let doc = h.state_mut().doc_for_snapshot().unwrap();
+        doc.setups.get_mut("top").unwrap().view.clone()
+    };
+
+    // The setup as designed: shut, the button alone; open.
+    select(&mut h, Selection::Setup("top".into()));
+    assert!(!crate::display::is_open(&ctx));
+    both(&mut h, "display_shut");
+    toggle(&mut h);
+    assert!(crate::display::is_open(&ctx), "the button opens it");
+    both(&mut h, "display_open");
+    // A box in it does what it says: the work zero hidden, and back.
+    assert!(view(&mut h).view.origin);
+    h.get_by_label("work zero").click();
+    h.run_steps(2);
+    assert!(!view(&mut h).view.origin, "the box hides the work zero");
+    h.get_by_label("work zero").click();
+    h.run_steps(2);
+
+    // Coloured by depth: its legend in the panel, and left in the corner
+    // when it is shut.
+    {
+        let doc = h.state_mut().doc_for_snapshot().unwrap();
+        doc.setups.get_mut("top").unwrap().view.view.color_by = ColorBy::Depth;
+    }
+    both(&mut h, "display_open_depth");
+    toggle(&mut h);
+    assert!(!crate::display::is_open(&ctx));
+    both(&mut h, "display_shut_legend");
+
+    // Simulated, the cut stock compared with the part: shut, both legends;
+    // open, the cutter, each operation and the cut stock too.
+    h.state_mut().playback_for_snapshot(true);
+    h.state_mut().set_view_for_snapshot(0, 0.6, u32::MAX);
+    {
+        let doc = h.state_mut().doc_for_snapshot().unwrap();
+        doc.setups.get_mut("top").unwrap().view.transport.color = ColorMode::Compare;
+    }
+    catch_up(&mut h, 120);
+    both(&mut h, "display_simulating_shut");
+    toggle(&mut h);
+    catch_up(&mut h, 60);
+    assert!(
+        h.query_by_label("cutter").is_some(),
+        "simulated, the cutter"
+    );
+    both(&mut h, "display_simulating_open");
+    {
+        let doc = h.state_mut().doc_for_snapshot().unwrap();
+        let v = &mut doc.setups.get_mut("top").unwrap().view;
+        v.view.color_by = ColorBy::Kind;
+        v.transport.color = ColorMode::Material;
+    }
+    h.state_mut().doc_for_snapshot().unwrap().simulate(false);
+    h.run_steps(3);
+
+    // A layout alone: its blocks' outline and its axes; a model alone: its
+    // axes. Simulate means nothing to either.
+    select(&mut h, Selection::Layout("block".into()));
+    settle(&mut h);
+    assert!(h.query_by_label("blocks' outline").is_some());
+    assert!(h.query_by_label("toolpaths").is_none());
+    both(&mut h, "display_layout");
+    select(&mut h, Selection::Model("sled_base".into()));
+    settle(&mut h);
+    assert!(h.query_by_label("axes").is_some());
+    assert!(h.query_by_label("blocks' outline").is_none());
+    both(&mut h, "display_model");
+
+    // The setup again at the least window: the panel scrolls in what is
+    // left of the view, its text still apart.
+    select(&mut h, Selection::Setup("top".into()));
+    h.set_size(egui::vec2(820.0, 520.0));
+    h.run_steps(4);
+    shoot(&mut h, "display_least");
+    display_text_apart(&mut h, "least");
+    toggle(&mut h);
+    shoot(&mut h, "display_least_shut");
 }
 
 /// The dock under the view ([decision 0093], stage 2), on the example job:

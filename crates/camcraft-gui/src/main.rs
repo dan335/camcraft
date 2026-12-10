@@ -12,6 +12,7 @@
 mod analyze;
 mod app;
 mod browser;
+mod display;
 mod dock;
 mod file_dialog;
 mod libraries;

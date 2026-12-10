@@ -5,19 +5,18 @@
 //! material cut as far as it and the cutter there. And in both, what its last
 //! run did and its steep descents.
 //!
-//! The playhead, the camera and what is ticked under Show are each setup's,
-//! kept in its [`SetupState`]; whether it is simulated is the job's, passed
-//! in as `on`.
+//! The playhead, the camera and what is ticked in the view's Display panel
+//! are each setup's, kept in its [`SetupState`]; whether it is simulated is
+//! the job's, passed in as `on`.
 //!
-//! Here is what is kept up each frame and what the viewport is given; the panel on
-//! the left is [`show_panel`], the dock under the view [`crate::dock`], and
-//! the checks window [`checks_window`].
+//! Here is what is kept up each frame and what the viewport is given; the
+//! Display panel is [`crate::display`], the dock across the foot of the
+//! window [`crate::dock`], and the checks window [`checks_window`].
 //!
 //! [decision 0093]: ../../../../docs/decisions/0093-what-is-shown.md
 
 mod checks_window;
 pub(crate) mod readout;
-mod show_panel;
 pub(crate) mod transport;
 
 use camcraft_core::run::replay::Position;
@@ -34,7 +33,6 @@ use crate::view::viewport::{Content, Marker, NO_MODEL, PointerEvent, StockRef, S
 
 pub use checks_window::checks;
 pub use readout::info;
-pub use show_panel::{controls, result};
 
 /// `12345` as `12,345`, as counts are printed ([`camcraft_session::checks::thousands`]).
 pub fn thousands(n: usize) -> String {
@@ -373,6 +371,17 @@ pub fn content(state: &SetupState, only: Option<usize>, on: bool) -> Content<'_>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Going to a move stops there, as every jump does, rather than playing
+    /// on into the next.
+    #[test]
+    fn going_to_a_move_stops_there() {
+        let mut state = SetupState::default();
+        state.view.transport.playing = true;
+        super::go_to(&mut state, 12);
+        assert!(!state.view.transport.playing);
+        assert_eq!(state.view.at, crate::view::scene::Playhead::at(12));
+    }
 
     /// Setting up with an operation shown, its toolpaths alone, however far
     /// down the setup it is: past the 32 operations the mask holds too; with

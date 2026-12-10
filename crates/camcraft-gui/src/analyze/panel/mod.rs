@@ -184,13 +184,23 @@ pub fn chips_and_flags(
     ui: &mut egui::Ui,
     state: &mut SetupState,
     m: Measure,
+    on: bool,
 ) -> Option<crate::playback::GoneTo> {
     if let Some((f, _)) = frame(state, m) {
         widgets::section(ui, "Time by chip");
         bars::chip_bars(ui, &f);
     }
     widgets::section(ui, "Flags");
-    let shown = flags::flags(ui, &state.analysis.as_ref()?.flags);
+    let analysis = state.analysis.as_ref()?;
+    let shown = flags::flags(ui, &analysis.flags);
+    flags::marks(ui, crate::playback::pins(state, on).len());
+    let steep = state
+        .ran
+        .as_ref()
+        .and_then(|ran| flags::steep(ui, ran, &analysis.key.1, m));
+    if let Some(s) = steep {
+        return crate::playback::jump_to(state, s);
+    }
     show_flag(state, shown?)
 }
 
