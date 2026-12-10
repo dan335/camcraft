@@ -239,13 +239,26 @@ fn a_model_is_a_part_of_two_layouts() {
         .collect();
     assert_eq!(holding, ["Layout 1", other.as_str()]);
 
+    doc.checkpoint();
     assert!(doc.remove_part(&other, "p"));
     assert!(doc.job.model("p").is_some(), "the model stays");
     assert!(doc.job.layout("Layout 1").unwrap().holds("p"));
     assert!(!doc.job.layout(&other).unwrap().holds("p"));
     assert!(!doc.parts.contains_key(&(other.clone(), "p".into())));
+    // Taking it out is one step to undo, and adding it one more.
+    doc.checkpoint();
+    doc.undo();
+    assert!(doc.job.layout(&other).unwrap().holds("p"));
+    doc.redo();
+    assert!(!doc.job.layout(&other).unwrap().holds("p"));
+    assert!(doc.add_part(&other, "p"));
+    doc.checkpoint();
+    doc.undo();
+    assert!(!doc.job.layout(&other).unwrap().holds("p"));
+    doc.redo();
+    assert!(doc.job.layout(&other).unwrap().holds("p"));
 
-    doc.add_part(&other, "p");
+    doc.checkpoint();
     doc.remove_model("p");
     let said = &doc.log.last().unwrap().1;
     assert!(said.contains("layouts 'Layout 1' and 'Layout 2'"), "{said}");
