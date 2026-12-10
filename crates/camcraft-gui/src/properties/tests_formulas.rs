@@ -179,7 +179,8 @@ fn a_formula_typed_into_a_field_is_kept() {
     h.ctx
         .data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 1_usize));
     h.run();
-    type_into(&mut h, 0, "-target_height");
+    // After its one place's position, X, Y and Z, which take numbers only.
+    type_into(&mut h, 3, "-target_height");
     let added: Vec<_> = formulas(h.state())
         .into_iter()
         .filter(|f| !before.contains(f))

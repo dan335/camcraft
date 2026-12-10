@@ -165,7 +165,8 @@ fn escape_stops_a_face_up_waiting() {
         .own_libraries_for_snapshot(&dir.join("libraries"));
     let (mut doc, _) = crate::document::with_plate();
     doc.asked_missing = true;
-    doc.selection = crate::document::Selection::Model("p".into());
+    // Face up is on the part's panel: the model's has only its shape.
+    doc.selection = crate::document::Selection::Part("Layout 1".into(), "p".into());
     let id = doc.id;
     let app = h.state_mut();
     app.docs.push(doc);

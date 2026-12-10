@@ -429,6 +429,75 @@ impl App {
         self.viewport.cube_point_for_snapshot(region)
     }
 
+    /// Whether what the view shows, a setup with every place, a layout or a
+    /// model alone, is whole in it: every corner of the box round its parts
+    /// and blocks (a model's alone) drawn inside the view. Why not, where not.
+    /// Only the snapshot harness asks.
+    pub fn shown_whole_for_snapshot(&self) -> Result<camcraft_geom::mesh::Aabb, String> {
+        use crate::document::Showing;
+        let doc = self.doc().ok_or("no job")?;
+        let showing = doc.showing().ok_or("nothing shown")?;
+        let prepared = doc
+            .shown_state()
+            .and_then(|s| s.ready.as_ref())
+            .and_then(|r| r.prepared.as_ref().ok())
+            .ok_or("not laid out")?;
+        let b = match showing {
+            Showing::Model(_) => prepared.model_bounds,
+            _ => prepared.model_bounds.union(&prepared.stock_bounds()),
+        };
+        let corners = self.corners_on_screen_for_snapshot(b);
+        if corners.len() == 8 && corners.iter().all(|(_, inside)| *inside) {
+            Ok(b)
+        } else {
+            Err(format!(
+                "{showing:?}: {b:?} drawn at {corners:?} in {:?}",
+                self.viewport.rect()
+            ))
+        }
+    }
+
+    /// Where `p`, in the coordinates of what is shown, is drawn on the
+    /// screen. Only the snapshot harness asks.
+    pub fn screen_point_for_snapshot(&self, p: glam::DVec3) -> Option<egui::Pos2> {
+        let rect = self.viewport.rect()?;
+        let aspect = rect.width() / rect.height().max(1.0);
+        let camera = self.viewport.camera();
+        crate::view::camera::Projector::new(camera.view_projection(aspect), rect).screen(p)
+    }
+
+    /// What the view lights as under the pointer, if anything. Only the
+    /// snapshot harness asks.
+    pub fn hovered_for_snapshot(&self) -> Option<crate::picking::ray::Target> {
+        self.picking.hovered_for_snapshot().cloned()
+    }
+
+    /// Where the corners of `b` are drawn, and whether each is inside the
+    /// view; those behind the eye are left out. Only the snapshot harness
+    /// asks.
+    pub fn corners_on_screen_for_snapshot(
+        &self,
+        b: camcraft_geom::mesh::Aabb,
+    ) -> Vec<(egui::Pos2, bool)> {
+        let Some(rect) = self.viewport.rect() else {
+            return Vec::new();
+        };
+        let camera = self.viewport.camera();
+        let aspect = rect.width() / rect.height().max(1.0);
+        let proj = crate::view::camera::Projector::new(camera.view_projection(aspect), rect);
+        (0..8)
+            .filter_map(|k| {
+                let pick = |bit: i32, lo: f64, hi: f64| if k & bit == 0 { lo } else { hi };
+                let p = glam::DVec3::new(
+                    pick(1, b.min.x, b.max.x),
+                    pick(2, b.min.y, b.max.y),
+                    pick(4, b.min.z, b.max.z),
+                );
+                proj.screen(p).map(|s| (s, rect.contains(s)))
+            })
+            .collect()
+    }
+
     /// The view's camera. Only the snapshot harness asks.
     pub fn camera_for_snapshot(&self) -> crate::view::camera::Camera {
         self.viewport.camera()

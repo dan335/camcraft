@@ -1901,22 +1901,27 @@ fn model_transform() {
     let gap = c.min.x - b.max.x;
     assert!((10.0..11.0).contains(&gap), "{b:?} {c:?}");
     assert!(doc.machines("top", &copy));
+    // The copy is chosen, and a model chosen is shown alone as its file has
+    // it: the layout is chosen to see the copy beside the others.
+    doc.selection = Selection::Layout("block".into());
+    h.run_steps(2);
     h.state_mut()
         .focus_for_snapshot(glam::DVec3::new(60.0, 28.0, 5.0), 100.0);
     h.run_steps(4);
     shoot(&mut h, "models_duplicated");
 }
 
-/// Layouts at several places: a setup standing one layout at four places,
-/// three added by Add place, its places' panel and the view; a setup
-/// standing two layouts; a layout chosen, shown alone in its own
-/// coordinates; and a model that is a part of two layouts, its panel and
-/// the model alone.
+/// Layouts at several places, in a tall and narrow window and in a wide and
+/// low one: a setup standing one layout at one place, then at four, three
+/// added by Add place, its places' panel and the view; a setup standing two
+/// layouts; a layout chosen, shown alone in its own coordinates, a part's
+/// face lit under the pointer while Face up waits; and a model that is a
+/// part of two layouts, its panel and the model alone. Each time what is
+/// shown is whole in the view: framed afresh when it is newly shown, and
+/// fitted again when a place is added.
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn layouts_at_places() {
-    use crate::document::Selection;
-
     let dir = output_dir().join("layouts-at-places");
     std::fs::create_dir_all(&dir).unwrap();
     let job = format!(
@@ -1989,11 +1994,34 @@ position = [160.0, 0.0, 0.0]
     );
     let path = dir.join("layouts-at-places.camcraft");
     std::fs::write(&path, job).unwrap();
+    // Tall and narrow, as the other pictures are; then wide and low.
+    let tall = harness();
+    layouts_pass(tall, &path, "");
+    let wide = harness_of(egui::vec2(2200.0, 760.0), 1.0);
+    layouts_pass(wide, &path, "_wide");
+}
 
-    let mut h = harness();
+/// What is shown is whole in the view: every corner of the box round it
+/// drawn inside it. `what` says which picture.
+fn assert_whole(h: &Harness<'_, App>, what: &str) {
+    match h.state().shown_whole_for_snapshot() {
+        Ok(b) => println!("{what}: whole, {b:?}"),
+        Err(why) => panic!("{what}: not whole in the view: {why}"),
+    }
+}
+
+/// [`layouts_at_places`] in the window `h` has, the job at `path`; each
+/// picture's name ends with `tag`. The overlap, the hover and the part's
+/// panel are pictured in the tall window only.
+fn layouts_pass(mut h: Harness<'static, App>, path: &Path, tag: &str) {
+    use crate::document::Selection;
+    use crate::picking::ray::Target;
+
+    let shot = |h: &mut Harness<'_, App>, name: &str| shoot(h, &format!("{name}{tag}"));
+    let tall = tag.is_empty();
     h.run_steps(2);
     let ctx = h.ctx.clone();
-    h.state_mut().open_job(&ctx, path);
+    h.state_mut().open_job(&ctx, path.to_path_buf());
     settle(&mut h);
     // Its places' panel, where they are added.
     h.ctx
@@ -2001,81 +2029,104 @@ position = [160.0, 0.0, 0.0]
     let doc = h.state_mut().doc_for_snapshot().unwrap();
     doc.selection = Selection::Setup("four".into());
     doc.active = Some("four".into());
+    settle(&mut h);
+    assert_whole(&h, "one place");
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
     for _ in 0..3 {
         assert!(doc.add_place("four").is_some(), "its blocks are measured");
     }
     settle(&mut h);
-    let doc = h.state_mut().doc_for_snapshot().unwrap();
-    // Every block it lays, said, and the box round them all.
-    let laid = |doc: &crate::document::Document, setup: &str| {
-        let ready = doc.setups[setup].ready.as_ref().unwrap();
-        let prepared = ready.prepared.as_ref().unwrap();
-        for place in &prepared.places {
-            println!(
-                "{setup}: {} at {:?}: blocks {:?}",
-                place.layout,
-                place.position,
-                &prepared.stocks[place.blocks.clone()]
-            );
-        }
-        prepared.stock_bounds()
-    };
-    let all = laid(doc, "four");
-    println!("four places: {:?}", doc.job.setups[0].places);
-    // The view is tall and narrow: the box's whole diagonal fits across it.
-    h.state_mut()
-        .focus_for_snapshot(all.center(), all.extent().as_vec3().length());
     h.run_steps(4);
-    shoot(&mut h, "places_four");
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    println!("four places: {:?}", doc.job.setups[0].places);
+    // Fitted again, the three blocks added are in sight.
+    assert_whole(&h, "four places");
+    shot(&mut h, "places_four");
 
     let doc = h.state_mut().doc_for_snapshot().unwrap();
     doc.selection = Selection::Setup("two".into());
     doc.active = Some("two".into());
     settle(&mut h);
-    let doc = h.state_mut().doc_for_snapshot().unwrap();
-    for (layout, model) in [("jig", "hinge"), ("bricks", "lego"), ("bricks", "hinge")] {
-        println!(
-            "{layout} {model}: {:?}",
-            doc.part_model(layout, model).map(|m| m.bounds)
-        );
-    }
-    let all = laid(doc, "two");
-    h.state_mut()
-        .focus_for_snapshot(all.center(), all.extent().as_vec3().length());
     h.run_steps(4);
-    shoot(&mut h, "places_two_layouts");
+    assert_whole(&h, "two layouts");
+    shot(&mut h, "places_two_layouts");
 
-    // Two places overlapping: said under them.
-    let doc = h.state_mut().doc_for_snapshot().unwrap();
-    doc.job.setups[1].places[1].position = [10.0, 0.0, 0.0];
-    settle(&mut h);
-    let doc = h.state_mut().doc_for_snapshot().unwrap();
-    let ready = doc.setups["two"].ready.as_ref().unwrap();
-    println!(
-        "overlap: {:?}, {}",
-        ready.prepared.as_ref().err(),
-        ready.overlap
-    );
-    assert!(ready.overlap, "the blocks overlap");
-    shoot(&mut h, "places_overlap");
-    let doc = h.state_mut().doc_for_snapshot().unwrap();
-    doc.job.setups[1].places[1].position = [160.0, 0.0, 0.0];
+    if tall {
+        // Two places overlapping: said under them, and in the view.
+        let doc = h.state_mut().doc_for_snapshot().unwrap();
+        doc.job.setups[1].places[1].position = [10.0, 0.0, 0.0];
+        settle(&mut h);
+        let doc = h.state_mut().doc_for_snapshot().unwrap();
+        let ready = doc.setups["two"].ready.as_ref().unwrap();
+        println!(
+            "overlap: {:?}, {}",
+            ready.prepared.as_ref().err(),
+            ready.overlap
+        );
+        assert!(ready.overlap, "the blocks overlap");
+        shot(&mut h, "places_overlap");
+        let doc = h.state_mut().doc_for_snapshot().unwrap();
+        doc.job.setups[1].places[1].position = [160.0, 0.0, 0.0];
+    }
 
-    // A layout chosen: alone, in its own coordinates.
+    // A layout chosen after a setup: alone, in its own coordinates, fitted.
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
     doc.selection = Selection::Layout("bricks".into());
     settle(&mut h);
-    shoot(&mut h, "layout_alone");
+    h.run_steps(4);
+    assert_whole(&h, "a layout alone");
+    shot(&mut h, "layout_alone");
+
+    if tall {
+        // Its part chosen and Face up waiting: the face under the pointer
+        // is lit, as in a setup.
+        let doc = h.state_mut().doc_for_snapshot().unwrap();
+        doc.selection = Selection::Part("bricks".into(), "lego".into());
+        let lego = doc.part_model("bricks", "lego").unwrap().bounds;
+        settle(&mut h);
+        h.get_by_label("Face up…").click();
+        h.run_steps(4);
+        let top = glam::DVec3::new(
+            (lego.min.x + lego.max.x) / 2.0,
+            (lego.min.y + lego.max.y) / 2.0,
+            lego.max.z,
+        );
+        let at = h.state().screen_point_for_snapshot(top).unwrap();
+        h.input_mut().events.push(egui::Event::PointerMoved(at));
+        h.run_steps(4);
+        let lit = h.state().hovered_for_snapshot();
+        println!("under the pointer at {at:?}: {lit:?}");
+        assert!(
+            matches!(&lit, Some(Target::Face { model, .. }) if model == "lego"),
+            "{lit:?}"
+        );
+        shot(&mut h, "layout_alone_hover");
+        h.key_press(egui::Key::Escape);
+        h.run_steps(2);
+        h.input_mut().events.push(egui::Event::PointerGone);
+        h.run_steps(2);
+    }
 
     // A model in two layouts: its panel names both, and it is shown alone,
-    // as its file has it.
+    // as its file has it, fitted. Nothing waits for a pick: nothing is lit
+    // under the pointer.
     let doc = h.state_mut().doc_for_snapshot().unwrap();
     doc.selection = Selection::Model("hinge".into());
     settle(&mut h);
-    shoot(&mut h, "model_in_two_layouts");
-    let doc = h.state_mut().doc_for_snapshot().unwrap();
-    doc.selection = Selection::Part("bricks".into(), "hinge".into());
-    settle(&mut h);
-    shoot(&mut h, "part_in_second_layout");
+    h.run_steps(4);
+    assert_whole(&h, "a model alone");
+    let middle = h.state().shown_whole_for_snapshot().unwrap().center();
+    let at = h.state().screen_point_for_snapshot(middle).unwrap();
+    h.input_mut().events.push(egui::Event::PointerMoved(at));
+    h.run_steps(4);
+    assert_eq!(h.state().hovered_for_snapshot(), None);
+    shot(&mut h, "model_in_two_layouts");
+    if tall {
+        let doc = h.state_mut().doc_for_snapshot().unwrap();
+        doc.selection = Selection::Part("bricks".into(), "hinge".into());
+        settle(&mut h);
+        shot(&mut h, "part_in_second_layout");
+    }
 }
 
 /// The tool manager, rendered from its real UI: the library with a fully

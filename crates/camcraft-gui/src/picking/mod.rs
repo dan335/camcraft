@@ -338,6 +338,13 @@ impl Picking {
         slots::apply(doc, &slot, &t, current)
     }
 
+    /// What is lit as under the pointer, if anything. Only the snapshot
+    /// harness asks.
+    #[cfg(all(test, feature = "ui-snapshots"))]
+    pub fn hovered_for_snapshot(&self) -> Option<&Target> {
+        self.hovered.as_ref().map(|(t, ..)| t)
+    }
+
     /// Where the view is in the window: the snapshot harness keeps it up to date.
     #[cfg(all(test, feature = "ui-snapshots"))]
     pub fn view_for_snapshot(&mut self, rect: egui::Rect) {
