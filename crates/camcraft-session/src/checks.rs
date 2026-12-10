@@ -625,14 +625,14 @@ fn sheet_findings(job: &Job, setup: &Setup, arrangement: &Arrangement) -> Vec<Fi
             let placed: usize = parts.iter().map(PartLaid::placed).sum();
             let message = match parts.as_slice() {
                 _ if placed == parts.len() => {
-                    format!("sheet '{name}' holds all {placed} of its parts")
+                    format!("sheet '{name}' holds all {placed} of its models")
                 }
                 [one] => format!(
                     "sheet '{name}' holds all {placed} copies of '{}'",
                     one.model
                 ),
                 _ => format!(
-                    "sheet '{name}' holds all {placed} copies of its {} parts",
+                    "sheet '{name}' holds all {placed} copies of its {} models",
                     parts.len()
                 ),
             };
@@ -661,7 +661,7 @@ fn sheet_findings(job: &Job, setup: &Setup, arrangement: &Arrangement) -> Vec<Fi
                         "CC110",
                         format!("{which} stands {by:.3} mm {side} sheet '{name}'"),
                         format!(
-                            "the sheet is {:.3} mm thick and the part {:.3} mm tall",
+                            "the sheet is {:.3} mm thick and the model {:.3} mm tall",
                             a.size[2],
                             high - low
                         ),
@@ -673,7 +673,7 @@ fn sheet_findings(job: &Job, setup: &Setup, arrangement: &Arrangement) -> Vec<Fi
             out.push(finding(
                 Level::Pass,
                 "CC110",
-                format!("every part on sheet '{name}' stands within its thickness"),
+                format!("every model on sheet '{name}' stands within its thickness"),
                 String::new(),
             ));
         }
