@@ -2246,22 +2246,22 @@ fn to_menu<T>(
     ui.add_enabled_ui(!targets.is_empty(), |ui| {
         let shown = ui.menu_button(label, |ui| {
             keys_into(ui, keys);
-                for t in targets {
-                    let (name, edit) = each(t);
-                    match edit {
-                        Ok(edit) => {
-                            if ui.button(&name).clicked() {
-                                edits.borrow_mut().push(edit);
-                                ui.close();
-                            }
-                        }
-                        Err(why) => {
-                            ui.add_enabled(false, egui::Button::new(&name))
-                                .on_disabled_hover_text(why);
+            for t in targets {
+                let (name, edit) = each(t);
+                match edit {
+                    Ok(edit) => {
+                        if ui.button(&name).clicked() {
+                            edits.borrow_mut().push(edit);
+                            ui.close();
                         }
                     }
+                    Err(why) => {
+                        ui.add_enabled(false, egui::Button::new(&name))
+                            .on_disabled_hover_text(why);
+                    }
                 }
-            });
+            }
+        });
         if shown.inner.is_none() {
             keys_gone(ui.ctx(), keys);
         }

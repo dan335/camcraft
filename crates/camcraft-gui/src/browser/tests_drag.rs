@@ -400,10 +400,7 @@ fn a_drag_while_generating_is_an_edit_like_any_other() {
     let setup = setup_name(&h, 0);
     h.state_mut().started(&setup, Control::new(2), &[]);
     h.run_steps(2);
-    assert_eq!(
-        h.state().status(&setup),
-        crate::document::Status::Running
-    );
+    assert_eq!(h.state().status(&setup), crate::document::Status::Running);
     let from = nth(&h, "2. finish", 0).center();
     let onto = nth(&h, "1. rough", 0);
     drag(&mut h, from, top_of(onto));
