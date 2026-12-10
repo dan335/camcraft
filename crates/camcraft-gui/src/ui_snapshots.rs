@@ -184,20 +184,22 @@ fn main_window_after_a_run() {
     h.run_steps(2);
     shoot(&mut h, "after_run");
 
-    // Setting up, M shows the material in place of the part, as the setup
-    // leaves it, and with roughing selected, as roughing does; M again, the
-    // part.
+    // M switches Simulate: the material as far as the playhead, a first run
+    // at its start; finishing selected, the playhead goes to its end, the
+    // whole cut. M again, the setup as designed.
     h.key_press(egui::Key::M);
     catch_up(&mut h, 60);
-    shoot(&mut h, "setup_material");
+    assert!(h.state_mut().doc_for_snapshot().unwrap().simulating());
+    shoot(&mut h, "simulate_at_start");
     let doc = h.state_mut().doc_for_snapshot().unwrap();
     let selected = doc.selection.clone();
-    doc.select(crate::document::Selection::Operation("top".into(), 0));
+    doc.select(crate::document::Selection::Operation("top".into(), 1));
     catch_up(&mut h, 60);
-    shoot(&mut h, "setup_material_after_rough");
+    shoot(&mut h, "simulate_finish_selected");
     h.state_mut().doc_for_snapshot().unwrap().select(selected);
     h.key_press(egui::Key::M);
     h.run_steps(2);
+    assert!(!h.state_mut().doc_for_snapshot().unwrap().simulating());
 
     // Played back with the toolpaths: part-way through roughing, with the cutter
     // where the playhead stands.
@@ -2555,8 +2557,9 @@ fn cut_analysis() {
     }
 
     // On a cut part-way through roughing, the toolpaths drawn as they always
-    // are: the panel's Info tab says what the tool does there.
+    // are: the dock opened says what the tool does there.
     h.state_mut().playback_for_snapshot(true);
+    crate::dock::set_opened(&ctx, true);
     let cutting = |s: &crate::view::scene::Segment| {
         s.op == 0
             && s.ends_at > 600.0
@@ -2589,16 +2592,14 @@ fn cut_analysis() {
     h.set_size(egui::vec2(1400.0, 1250.0));
     h.run_steps(3);
 
-    // The Properties tab, the roughing selected in the tree: its panel, as
-    // setting up, with its footer.
+    // The roughing selected in the tree, the playhead in it: it stays, and
+    // the panel on the right is the roughing's, with its footer.
+    let before = h.state_mut().playhead_for_snapshot().unwrap().0;
     h.state_mut()
         .select_for_snapshot(crate::document::Selection::Operation("top".into(), 0));
-    h.state_mut()
-        .panel_for_snapshot(crate::document::PanelTab::Properties);
     h.run_steps(3);
+    assert_eq!(h.state_mut().playhead_for_snapshot().unwrap().0, before);
     shoot(&mut h, "playback_properties");
-    h.state_mut()
-        .panel_for_snapshot(crate::document::PanelTab::Info);
     h.state_mut()
         .select_for_snapshot(crate::document::Selection::Setup("top".into()));
 
@@ -2725,7 +2726,7 @@ fn analyze_tab() {
     let playing = frames(&mut h);
     h.state_mut()
         .select_for_snapshot(Selection::Setup("top".into()));
-    h.state_mut().analyze_for_snapshot();
+    h.state_mut().analyze_for_snapshot(&ctx);
     let first = Instant::now();
     h.step();
     let built = first.elapsed().as_secs_f64() * 1000.0;
@@ -2736,14 +2737,6 @@ fn analyze_tab() {
     );
     let _ = h.render();
     shoot(&mut h, "analyze_setup");
-
-    // What the tool does under the playhead, at the top of the tab, folded,
-    // and open again.
-    h.get_by_label("AT THE PLAYHEAD").click();
-    h.run_steps(4);
-    shoot(&mut h, "analyze_at_playhead_folded");
-    h.get_by_label("AT THE PLAYHEAD").click();
-    h.run_steps(4);
 
     // One operation, selected in the tree.
     h.state_mut()
@@ -2903,7 +2896,7 @@ fn analyze_harness(name: &str, finish: f64, op: usize) -> Harness<'static, App> 
     h.state_mut().playback_for_snapshot(false);
     h.state_mut()
         .select_for_snapshot(Selection::Setup("top".into()));
-    h.state_mut().analyze_for_snapshot();
+    h.state_mut().analyze_for_snapshot(&ctx);
     h.state_mut().set_view_for_snapshot(op, 0.3, u32::MAX);
     catch_up(&mut h, 60);
     let _ = h.render();
@@ -2952,7 +2945,7 @@ fn analyze_compare() {
         h.state_mut().doc_for_snapshot().unwrap().kept.is_some(),
         "a kept reading outlives a run made again"
     );
-    h.state_mut().analyze_for_snapshot();
+    h.state_mut().analyze_for_snapshot(&ctx);
     h.state_mut().set_view_for_snapshot(0, 0.3, u32::MAX);
     catch_up(&mut h, 60);
     // The material drawn again after the run outlasts the renderer's wait
@@ -3039,7 +3032,7 @@ fn analyze_no_flutes() {
     h.state_mut().playback_for_snapshot(false);
     h.state_mut()
         .select_for_snapshot(Selection::Setup("top".into()));
-    h.state_mut().analyze_for_snapshot();
+    h.state_mut().analyze_for_snapshot(&ctx);
     h.state_mut().set_view_for_snapshot(0, 0.3, u32::MAX);
     catch_up(&mut h, 60);
     let _ = h.render();
@@ -5430,7 +5423,7 @@ fn metal_power() {
     h.state_mut().playback_for_snapshot(false);
     h.state_mut()
         .select_for_snapshot(Selection::Setup("top".into()));
-    h.state_mut().analyze_for_snapshot();
+    h.state_mut().analyze_for_snapshot(&ctx);
     h.run_steps(3);
     catch_up(&mut h, 60);
     let _ = h.render();
@@ -5573,7 +5566,7 @@ fn what_is_shown() {
     shoot(&mut h, "shown_setup_again");
 
     // Analysed, then the model selected: the model's panel, not the analysis.
-    h.state_mut().analyze_for_snapshot();
+    h.state_mut().analyze_for_snapshot(&ctx);
     h.run_steps(4);
     select(&mut h, Selection::Model("sled_base".into()));
     shoot(&mut h, "shown_model_after_analyze");
@@ -5638,4 +5631,181 @@ fn what_is_shown() {
     let doc = h.state_mut().doc_for_snapshot().unwrap();
     assert_eq!(doc.shown_machine(0), Some("bench"));
     shoot(&mut h, "run_on_other_machine");
+}
+
+/// No text in the dock over another's: every label, button, box and tab
+/// drawn in it apart from every other, `what` saying when. Text painted in
+/// a graph is not seen by this.
+fn dock_text_apart(h: &mut Harness<'_, App>, what: &str) {
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::NodeT as _;
+    h.run_steps(2);
+    let dock = h
+        .ctx
+        .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("dock-rect")))
+        .expect("the dock is drawn");
+    let texts: Vec<(String, egui::Rect)> = h
+        .query_all_by(|n| {
+            matches!(
+                n.role(),
+                Role::Label | Role::Button | Role::CheckBox | Role::ComboBox | Role::Tab
+            )
+        })
+        .map(|n| (n.accesskit_node().label().unwrap_or_default(), n.rect()))
+        .filter(|(_, r)| r.width() > 0.0 && dock.contains_rect(*r))
+        .collect();
+    assert!(!texts.is_empty(), "{what}: nothing found in the dock");
+    for (i, (a, ra)) in texts.iter().enumerate() {
+        for (b, rb) in texts.iter().skip(i + 1) {
+            assert!(
+                !ra.shrink(0.5).intersects(rb.shrink(0.5)),
+                "{what}: '{a}' {ra:?} over '{b}' {rb:?}"
+            );
+        }
+    }
+    println!(
+        "{what}: {} texts in the dock, none over another",
+        texts.len()
+    );
+}
+
+/// The dock under the view ([decision 0093], stage 2), on the example job:
+/// Simulate off; on; on and opened; an operation selected with the
+/// playhead in it, and outside it; a reading kept and compared; too narrow
+/// for its sections side by side, tabs; the app's least width; out of date after an edit, what
+/// still stands kept; a setup not generated; a model shown with Simulate
+/// on. Dark and light, and no text in the dock over another at the window's
+/// size and a narrow one.
+///
+/// [decision 0093]: ../../../docs/decisions/0093-what-is-shown.md
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn the_dock() {
+    use crate::document::{Selection, Status};
+    let mut h = harness();
+    let ctx = h.ctx.clone();
+    h.state_mut()
+        .open_job(&ctx, repo("examples/rail-jig.camcraft"));
+    settle(&mut h);
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+    let (_, colors) = crate::ui::themes::BUNDLED
+        .iter()
+        .find(|(n, _)| *n == "white")
+        .unwrap();
+    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
+    let both = |h: &mut Harness<'_, App>, name: &str| {
+        h.run_steps(3);
+        shoot(h, name);
+        crate::ui::theme::set_palette(&ctx, light);
+        h.run_steps(3);
+        shoot(h, &format!("{name}_light"));
+        crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+        h.run_steps(3);
+    };
+    let select = |h: &mut Harness<'_, App>, s: Selection| {
+        h.state_mut().select_for_snapshot(s);
+        h.run_steps(4);
+    };
+    let playhead = |h: &mut Harness<'_, App>| h.state_mut().playhead_for_snapshot().unwrap().0;
+
+    // Off: the line alone, the setup as designed.
+    select(&mut h, Selection::Setup("top".into()));
+    both(&mut h, "dock_off");
+    dock_text_apart(&mut h, "off");
+
+    // On: the timeline and the transport, part-way through roughing.
+    h.state_mut().playback_for_snapshot(false);
+    h.state_mut().set_view_for_snapshot(0, 0.4, u32::MAX);
+    catch_up(&mut h, 60);
+    both(&mut h, "dock_on");
+    dock_text_apart(&mut h, "on");
+
+    // Opened from its control on the line.
+    h.get_by_label(crate::dock::OPEN).click();
+    h.run_steps(4);
+    assert!(crate::dock::opened(&ctx));
+    catch_up(&mut h, 60);
+    both(&mut h, "dock_opened");
+    dock_text_apart(&mut h, "opened");
+
+    // Roughing selected, the playhead in it: it stays.
+    let before = playhead(&mut h);
+    select(&mut h, Selection::Operation("top".into(), 0));
+    assert_eq!(playhead(&mut h), before, "in it, it stays");
+    catch_up(&mut h, 60);
+    shoot(&mut h, "dock_operation_inside");
+    // Finishing selected, the playhead outside it: to its end, the end of
+    // the program.
+    select(&mut h, Selection::Operation("top".into(), 1));
+    let end = playhead(&mut h);
+    assert!(end.shown > before.shown && end.fraction == 0.0, "{end:?}");
+    catch_up(&mut h, 60);
+    shoot(&mut h, "dock_operation_outside");
+
+    // A reading kept, roughing's, and finishing's read against it.
+    select(&mut h, Selection::Operation("top".into(), 0));
+    h.get_by_label("keep to compare").click();
+    h.run_steps(3);
+    select(&mut h, Selection::Operation("top".into(), 1));
+    both(&mut h, "dock_compared");
+    dock_text_apart(&mut h, "compared");
+    h.get_by_label("drop").click();
+    h.run_steps(3);
+    select(&mut h, Selection::Setup("top".into()));
+
+    // Narrow: the sections are tabs, the transport's row wraps.
+    h.set_size(egui::vec2(1100.0, 820.0));
+    h.run_steps(4);
+    shoot(&mut h, "dock_narrow");
+    dock_text_apart(&mut h, "narrow");
+    h.get_by_label("Analysis").click();
+    h.run_steps(4);
+    shoot(&mut h, "dock_narrow_analysis");
+    dock_text_apart(&mut h, "narrow, the analysis");
+    h.get_by_label("At the playhead").click();
+    // At the app's least width the panels leave the middle about 120
+    // points, too few for the transport's buttons: what is drawn runs past
+    // it, clipped, so it is looked at, not held apart.
+    h.set_size(egui::vec2(820.0, 520.0));
+    h.run_steps(4);
+    shoot(&mut h, "dock_least");
+    h.set_size(egui::vec2(1400.0, 1250.0));
+    h.run_steps(4);
+    h.get_by_label(crate::dock::CLOSE).click();
+    h.run_steps(3);
+    assert!(!crate::dock::opened(&ctx));
+
+    // Finishing edited, generated by itself off: roughing still stands and
+    // is shown, the dock says the program is out of date and offers
+    // Generate, Simulate still on.
+    h.state_mut().set_view_for_snapshot(0, 0.6, u32::MAX);
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    doc.job.setups[0].operations[1].passes.stepover *= 0.8;
+    h.run_steps(4);
+    catch_up(&mut h, 60);
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    assert!(doc.simulating());
+    assert_eq!(doc.status("top"), Status::Stale);
+    both(&mut h, "dock_out_of_date");
+    dock_text_apart(&mut h, "out of date");
+    assert!(h.query_by_label("Generate").is_some(), "Generate offered");
+
+    // A setup not generated: its own playhead, the dock says so.
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    let second = doc.add_setup();
+    select(&mut h, Selection::Setup(second.clone()));
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    assert_eq!(doc.status(&second), Status::NotRun);
+    both(&mut h, "dock_not_generated");
+    dock_text_apart(&mut h, "not generated");
+
+    // A model shown, Simulate on: it has no program.
+    select(&mut h, Selection::Model("sled_base".into()));
+    assert!(h.state_mut().doc_for_snapshot().unwrap().simulating());
+    both(&mut h, "dock_model");
+    dock_text_apart(&mut h, "a model");
+    h.set_size(egui::vec2(820.0, 520.0));
+    h.run_steps(4);
+    dock_text_apart(&mut h, "a model, narrow");
 }

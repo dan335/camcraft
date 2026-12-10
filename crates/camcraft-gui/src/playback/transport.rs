@@ -1,6 +1,6 @@
-//! Playing a setup's program: the bar under the view, its keys, and the clock.
-//! The bar also switches the view between setting the setup up and playing it
-//! back; only playing back does the rest of it show, and the keys work.
+//! Playing a setup's program: the transport in the dock under the view
+//! ([`crate::dock`]), its keys, and the clock. Only while the setup shown is
+//! simulated does it show, and do the keys but M and Space work.
 //!
 //! Everything moves the one [`Playhead`]. Playing advances it by machining time at
 //! the chosen speed, a frame at a time; the buttons, the timeline and the keys set
@@ -12,10 +12,10 @@ use camcraft_session::Ran;
 use camcraft_session::checks::Level;
 use eframe::egui;
 
-use crate::document::{Look, SetupState, Transport, ViewMode};
+use crate::document::{Document, Look, SetupState, Transport};
 use crate::help::Help;
 use crate::help::topics::app;
-use crate::playback::{self, finding_segment, playing_back, thousands};
+use crate::playback::{finding_segment, playing_back, thousands};
 use crate::ui::field::choice;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
@@ -137,6 +137,8 @@ fn play(state: &mut SetupState, reverse: bool) {
 pub fn stand(state: &mut SetupState, at: Playhead) {
     state.view.transport.playing = false;
     state.view.at = at;
+    // Moved: where it stood before an edit is let go.
+    state.view.resume = None;
 }
 
 /// What a button or key asks for.
@@ -162,6 +164,8 @@ enum Command {
 }
 
 fn apply(state: &mut SetupState, command: Command) {
+    // Moved: where it stood before an edit is let go.
+    state.view.resume = None;
     let Some(scene) = state.ran.as_ref().map(|r| &r.scene) else {
         return;
     };
@@ -215,28 +219,38 @@ fn apply(state: &mut SetupState, command: Command) {
     }
 }
 
-/// Keys, unless a widget has the keyboard: Space plays and pauses; J, K and L
-/// shuttle back, pause and forward, J or L again going faster; Left and Right
-/// step a move, a hundred with Shift; Up and Down go to the previous and next
-/// operation; Home and End; `[` and `]` change the speed. Only while playing
-/// back, but for Space, which starts it if it can, and setting up, M, which
-/// switches between the part and the material.
-pub fn keys(ctx: &egui::Context, state: &mut SetupState) {
-    if state.ran.is_none() || ctx.memory(|m| m.focused().is_some()) {
+/// Keys of job `doc`, unless a widget has the keyboard: M switches Simulate;
+/// Space plays and pauses, switching Simulate on first where it was off.
+/// While the setup shown is simulated: J, K and L shuttle back, pause and
+/// forward, J or L again going faster; Left and Right step a move, a hundred
+/// with Shift; Up and Down go to the previous and next operation; Home and
+/// End; `[` and `]` change the speed.
+pub fn keys(ctx: &egui::Context, doc: &mut Document) {
+    if ctx.memory(|m| m.focused().is_some()) {
         return;
     }
-    if !playing_back(state) {
-        let (space, m) = ctx.input(|i| {
-            let plain = |k| i.key_pressed(k) && !i.modifiers.command;
-            (plain(egui::Key::Space), plain(egui::Key::M))
-        });
-        if space && playback::paths_fit(state) {
-            playback::set_mode(state, ViewMode::Playback);
-            apply(state, Command::Play { reverse: false });
-        }
-        if m {
-            state.view.material = !state.view.material;
-        }
+    let (space, m) = ctx.input(|i| {
+        let plain = |k| i.key_pressed(k) && !i.modifiers.command;
+        (plain(egui::Key::Space), plain(egui::Key::M))
+    });
+    if m {
+        doc.simulate(!doc.simulating());
+    }
+    let was = doc.simulating();
+    if space && !was {
+        doc.simulate(true);
+    }
+    let Some(name) = doc.shown_setup().map(str::to_string) else {
+        return;
+    };
+    let Some(state) = doc.setups.get_mut(&name) else {
+        return;
+    };
+    if !playing_back(state, true) {
+        return;
+    }
+    if space && !was {
+        apply(state, Command::Play { reverse: false });
         return;
     }
     let commands = ctx.input(|i| {
@@ -266,8 +280,9 @@ pub fn keys(ctx: &egui::Context, state: &mut SetupState) {
     }
 }
 
-/// Move the playhead on by the time since the last frame, while playing.
-pub fn tick(ctx: &egui::Context, state: &mut SetupState) {
+/// Move the playhead on by the time since the last frame, while playing,
+/// Simulate `on`.
+pub fn tick(ctx: &egui::Context, state: &mut SetupState, on: bool) {
     let Transport {
         playing,
         reverse,
@@ -279,7 +294,7 @@ pub fn tick(ctx: &egui::Context, state: &mut SetupState) {
     if !playing {
         return;
     }
-    let Some(ran) = state.ran.as_ref().filter(|_| playing_back(state)) else {
+    let Some(ran) = state.ran.as_ref().filter(|_| playing_back(state, on)) else {
         state.view.transport.playing = false;
         return;
     };
@@ -314,8 +329,6 @@ pub fn tick(ctx: &egui::Context, state: &mut SetupState) {
     ctx.request_repaint();
 }
 
-/// The bar: whether the setup is being set up or played back, and playing back,
-/// the timeline, then the buttons, where the program stands, and how it plays.
 /// The machines a setup is written for, where more than one: its run on
 /// each differs, and which is shown is a choice of its own
 /// ([`crate::document::Document::run_on`]).
@@ -327,72 +340,30 @@ pub struct RunOn {
     pub chosen: String,
 }
 
-/// The bar under the view, for setup `state`: setting up, playing back or
-/// analyzing, and playing back, the transport; and, where the setup is
-/// written for more than one machine, `run_on`, which is shown. The machine
-/// chosen, where another was.
-pub fn bar(
-    ui: &mut egui::Ui,
-    state: &mut SetupState,
-    m: Measure,
-    run_on: Option<&RunOn>,
-) -> Option<String> {
-    let can = playback::paths_fit(state);
-    let mut chose = None;
-    ui.horizontal(|ui| {
-        let mut page = match state.view.mode {
-            _ if !playing_back(state) => 0,
-            ViewMode::Analyze => 2,
-            _ => 1,
-        };
-        let changed = widgets::tabs(
-            ui,
-            &mut page,
-            &[
-                widgets::Tab::new("Setup"),
-                widgets::Tab::new("Playback").enabled(can),
-                widgets::Tab::new("Analyze").enabled(can),
-            ],
-        );
-        if changed {
-            playback::set_mode(
-                state,
-                match page {
-                    0 => ViewMode::Setup,
-                    1 => ViewMode::Playback,
-                    _ => ViewMode::Analyze,
-                },
-            );
-        }
-        if playback::out_of_date(state) {
-            ui.add_space(theme::SPACE_3);
-            ui.label(widgets::hint_text(
-                "Out of date: it plays back once it is generated again.",
-            ));
-        }
-        if let Some(run_on) = run_on {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let mut chosen = run_on.chosen.clone();
-                if choice::select(ui, "run-on", &mut chosen, &run_on.machines, |m| {
-                    widgets::mono(m, theme::TEXT_SM)
-                })
-                .help(&app::RUN_ON)
-                .changed()
-                {
-                    chose = Some(chosen);
-                }
-                ui.label(widgets::hint_text("as run on"));
-            });
-        }
-    });
-    if !playing_back(state) {
-        return chose;
-    }
-    ui.add_space(theme::SPACE_2);
-    timeline(ui, state);
+/// "as run on" and its choice of `run_on`'s machines: the machine chosen,
+/// where another was.
+pub fn run_on(ui: &mut egui::Ui, run_on: &RunOn) -> Option<String> {
+    let mut chosen = run_on.chosen.clone();
+    let changed = choice::select(ui, "run-on", &mut chosen, &run_on.machines, |m| {
+        widgets::mono(m, theme::TEXT_SM)
+    })
+    .help(&app::RUN_ON)
+    .changed();
+    ui.label(widgets::hint_text("as run on"));
+    changed.then_some(chosen)
+}
+
+/// The transport of setup `state`, simulated: the timeline, then the
+/// buttons, where the program stands, and how it plays, and the move under
+/// way. Whether the timeline was double-clicked, which opens the dock.
+pub fn transport(ui: &mut egui::Ui, state: &mut SetupState, m: Measure) -> bool {
+    let opened = timeline(ui, state);
     ui.add_space(theme::SPACE_2);
     let mut commands = Vec::new();
-    ui.horizontal(|ui| {
+    // Too narrow for the buttons and how it plays on one row, they wrap,
+    // how it plays after the clock rather than at the right.
+    let wide = ui.available_width() >= ONE_ROW;
+    let mut row = |ui: &mut egui::Ui| {
         ui.spacing_mut().item_spacing.x = theme::SPACE_1;
         let t = state.view.transport;
         let mut on = |r: egui::Response, c: Command| {
@@ -449,45 +420,63 @@ pub fn bar(
         on(icon(ui, Icon::ChevronLast, "End (End)"), Command::End);
         ui.add_space(theme::SPACE_3);
         clock_readout(ui, state);
-
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.spacing_mut().item_spacing.x = theme::SPACE_3;
-            let paths = &mut state.view.looks.of_mut(Look::Playback).toolpaths;
-            let variant = if *paths {
-                Variant::Secondary
-            } else {
-                Variant::Ghost
-            };
-            if widgets::button(ui, variant, Size::Sm, None, "toolpaths")
-                .on_hover_text("the toolpaths, as far as the playhead")
-                .clicked()
-            {
-                *paths = !*paths;
-            }
-            let t = &mut state.view.transport;
-            let stops = usize::from(t.stop_at_problems) + usize::from(t.stop_at_op_end);
-            ui.menu_button(format!("stops ({stops})"), |ui| {
-                choice::toggle(ui, &mut t.stop_at_problems, "at problems")
-                    .help(&app::STOP_AT_PROBLEMS);
-                choice::toggle(ui, &mut t.stop_at_op_end, "at the end of each operation")
-                    .help(&app::STOP_AT_OPERATION_END);
-            })
-            .response
-            .on_hover_text("where playing pauses by itself");
-            ui.scope(|ui| {
-                ui.spacing_mut().combo_width = 72.0;
-                choice::select(ui, "speed", &mut t.speed, &SPEEDS, |s| {
-                    widgets::mono(speed_label(*s), theme::TEXT_SM)
-                })
-                .help(&app::SPEED);
+        if wide {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                how_it_plays(ui, state);
             });
-        });
-    });
+        } else {
+            ui.add_space(theme::SPACE_3);
+            how_it_plays(ui, state);
+        }
+    };
+    if wide {
+        ui.horizontal(|ui| row(ui));
+    } else {
+        ui.horizontal_wrapped(|ui| row(ui));
+    }
     move_readout(ui, state, m);
     for c in commands {
         apply(state, c);
     }
-    chose
+    opened
+}
+
+/// The least width the transport's buttons and how it plays share one row
+/// in, how it plays at the right.
+const ONE_ROW: f32 = 640.0;
+
+/// How it plays: the toolpaths, where playing stops by itself, and the
+/// speed.
+fn how_it_plays(ui: &mut egui::Ui, state: &mut SetupState) {
+    ui.spacing_mut().item_spacing.x = theme::SPACE_3;
+    let paths = &mut state.view.looks.of_mut(Look::Playback).toolpaths;
+    let variant = if *paths {
+        Variant::Secondary
+    } else {
+        Variant::Ghost
+    };
+    if widgets::button(ui, variant, Size::Sm, None, "toolpaths")
+        .on_hover_text("the toolpaths, as far as the playhead")
+        .clicked()
+    {
+        *paths = !*paths;
+    }
+    let t = &mut state.view.transport;
+    let stops = usize::from(t.stop_at_problems) + usize::from(t.stop_at_op_end);
+    ui.menu_button(format!("stops ({stops})"), |ui| {
+        choice::toggle(ui, &mut t.stop_at_problems, "at problems").help(&app::STOP_AT_PROBLEMS);
+        choice::toggle(ui, &mut t.stop_at_op_end, "at the end of each operation")
+            .help(&app::STOP_AT_OPERATION_END);
+    })
+    .response
+    .on_hover_text("where playing pauses by itself");
+    ui.scope(|ui| {
+        ui.spacing_mut().combo_width = 72.0;
+        choice::select(ui, "speed", &mut t.speed, &SPEEDS, |s| {
+            widgets::mono(speed_label(*s), theme::TEXT_SM)
+        })
+        .help(&app::SPEED);
+    });
 }
 
 /// The clock, and whether the material has caught up with it.
@@ -495,16 +484,20 @@ fn clock_readout(ui: &mut egui::Ui, state: &SetupState) {
     let Some(scene) = state.ran.as_ref().map(|r| &r.scene) else {
         return;
     };
-    ui.label(widgets::mono(
-        format!(
-            "{} / {}",
-            clock(scene.time_of(state.view.at)),
-            clock(scene.total_time())
-        ),
-        theme::TEXT_SM,
-    ))
+    // One line, never broken: too narrow for the row, it goes under it.
+    ui.add(
+        egui::Label::new(widgets::mono(
+            format!(
+                "{} / {}",
+                clock(scene.time_of(state.view.at)),
+                clock(scene.total_time())
+            ),
+            theme::TEXT_SM,
+        ))
+        .extend(),
+    )
     .on_hover_text(scene.time_hover(scene.asked_time()));
-    let behind = playing_back(state) && state.live.as_ref().is_some_and(|l| !l.caught_up());
+    let behind = state.live.as_ref().is_some_and(|l| !l.caught_up());
     if behind {
         ui.label(
             egui::RichText::new("cutting…")
@@ -554,10 +547,10 @@ fn move_readout(ui: &mut egui::Ui, state: &SetupState, m: Measure) {
 
 /// The program as a strip, one span per operation as long as it takes to run,
 /// with what the checks found marked on it and the playhead. Click or drag to go
-/// anywhere.
-fn timeline(ui: &mut egui::Ui, state: &mut SetupState) {
+/// anywhere. Whether it was double-clicked.
+fn timeline(ui: &mut egui::Ui, state: &mut SetupState) -> bool {
     let Some(ran) = state.ran.as_ref() else {
-        return;
+        return false;
     };
     let scene = &ran.scene;
     let height = 22.0;
@@ -567,7 +560,7 @@ fn timeline(ui: &mut egui::Ui, state: &mut SetupState) {
     );
     let total = scene.total_time();
     if total <= 0.0 {
-        return;
+        return false;
     }
     let x_of = |t: f64| rect.left() + rect.width() * narrow((t / total).clamp(0.0, 1.0));
     let time_at = |x: f32| f64::from((x - rect.left()) / rect.width().max(1.0)) * total;
@@ -650,6 +643,7 @@ fn timeline(ui: &mut egui::Ui, state: &mut SetupState) {
         let to = scene.locate(time_at(pos.x));
         stand(state, to);
     }
+    response.double_clicked()
 }
 
 #[cfg(test)]

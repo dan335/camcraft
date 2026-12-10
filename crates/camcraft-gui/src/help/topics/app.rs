@@ -27,8 +27,8 @@ topics! {
         "Which machine's run of the setup is shown, where its NC programs write it for more than one. Each machine may cut it otherwise.";
     CAPTION: "What the view shows",
         "What the view shows, named. Selecting the job or a group leaves the view on it. Click to select it again.";
-    SHOW_MATERIAL: "Part or cut stock",
-        "Shows the stock as cut by the selected operation, or by the whole setup. M switches.";
+    SIMULATE: "Simulate",
+        "Shows each setup cut as far as its playhead, with the cutter, and the timeline under the view. For the whole job. M switches; Space plays.";
     SHOW_PART: "Part",
         "Shows the part being machined.";
     SHOW_STOCK: "Stock outline",

@@ -802,9 +802,6 @@ pub struct Tab<'a> {
     /// Something inside needs attention: an error dot after the label, so a
     /// problem on a tab not showing is still seen.
     pub flagged: bool,
-    /// Whether it can be chosen. One that cannot is drawn faded, as anything
-    /// disabled is, and takes no click.
-    pub enabled: bool,
 }
 
 impl<'a> Tab<'a> {
@@ -813,13 +810,7 @@ impl<'a> Tab<'a> {
             label,
             count: None,
             flagged: false,
-            enabled: true,
         }
-    }
-
-    pub fn enabled(mut self, enabled: bool) -> Self {
-        self.enabled = enabled;
-        self
     }
 
     pub fn count(mut self, n: usize) -> Self {
@@ -834,15 +825,14 @@ impl<'a> Tab<'a> {
 }
 
 /// Underline tabs, as `Tabs.jsx`: a hairline under the row, and a 2 px amber
-/// bar under the tab showing. A tab that cannot be chosen is faded. Returns
-/// whether the selection changed.
+/// bar under the tab showing. Returns whether the selection changed.
 pub fn tabs(ui: &mut egui::Ui, selected: &mut usize, tabs: &[Tab<'_>]) -> bool {
     let mut changed = false;
     let top = ui.cursor().min.y;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         for (i, tab) in tabs.iter().enumerate() {
-            ui.add_enabled_ui(tab.enabled, |ui| {
+            ui.scope(|ui| {
                 let on = *selected == i;
                 let label = galley(ui, medium(tab.label, CONTROL_TEXT));
                 let count = tab
@@ -856,7 +846,7 @@ pub fn tabs(ui: &mut egui::Ui, selected: &mut usize, tabs: &[Tab<'_>]) -> bool {
                 response.widget_info(|| {
                     egui::WidgetInfo::selected(
                         egui::WidgetType::SelectableLabel,
-                        tab.enabled,
+                        true,
                         on,
                         tab.label,
                     )

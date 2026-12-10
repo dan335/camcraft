@@ -14,7 +14,6 @@ use crate::help::topics::app as topics;
 use crate::playback::GoneTo;
 use crate::playback::transport::RunOn;
 use crate::ui::theme;
-use crate::ui::widgets;
 use crate::worker::DocId;
 
 /// Where a "go there" brings the view in on: `at`, `around` round it, once
@@ -34,6 +33,10 @@ impl App {
     /// in on the move once it shows the setup, in the setup's own
     /// coordinates.
     pub(super) fn gone_to(&mut self, ctx: &egui::Context, id: DocId, setup: String, gone: GoneTo) {
+        // Going there is to see it cut there.
+        if let Some(doc) = self.find(id) {
+            doc.simulate(true);
+        }
         self.focus = Some(Focus {
             id,
             setup: setup.clone(),
@@ -131,20 +134,6 @@ impl App {
 
 /// Under the tree, while a layout or a model is shown alone: no setup's
 /// controls, only what is shown and that it has no program.
-pub(super) fn alone_note(ui: &mut egui::Ui, doc: &Document) {
-    let what = match doc.showing() {
-        Some(Showing::Model(_)) => "A model",
-        Some(Showing::Layout(_)) => "A layout",
-        _ => return,
-    };
-    widgets::hint(
-        ui,
-        &format!(
-            "{what} has no program of its own. Select a setup, or one of its operations, to see \
-             it cut."
-        ),
-    );
-}
 
 #[cfg(all(test, feature = "ui-snapshots"))]
 #[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]

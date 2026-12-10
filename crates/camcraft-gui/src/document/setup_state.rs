@@ -22,28 +22,6 @@ use crate::view::camera::Camera;
 use crate::view::scene::{Playhead, Scene};
 use crate::view::viewport::{Highlight, Outline, View};
 
-/// What the view is for: setting the setup up, playing its program back, or
-/// reading what it does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum ViewMode {
-    /// The part, the stock's outline, and the selection's toolpaths in full.
-    #[default]
-    Setup,
-    /// The material cut as far as the playhead, the cutter there, and the
-    /// transport.
-    Playback,
-    /// Played back as under [`ViewMode::Playback`], with what the operations
-    /// read do in the panel on the right ([`crate::analyze`]).
-    Analyze,
-}
-
-impl ViewMode {
-    /// Whether it plays the program back.
-    pub fn plays_back(self) -> bool {
-        matches!(self, ViewMode::Playback | ViewMode::Analyze)
-    }
-}
-
 /// A setup's last run, and what is drawn from it.
 #[derive(Debug, Clone)]
 pub struct RanSetup {
@@ -126,24 +104,20 @@ pub struct SetupView {
     pub framing: u64,
     /// Where the program stands: what the timeline, the keys and playback move.
     pub at: Playhead,
+    /// The time in the program, in seconds, the playhead stood at before an
+    /// edit cut its run back short of it: where it stands again once a new
+    /// run reaches it. Let go once it is reached, or the playhead is moved.
+    pub resume: Option<f64>,
     /// Playing, and how.
     pub transport: Transport,
-    /// Setting up, or playing back.
-    pub mode: ViewMode,
     /// The cutter at the playhead.
     pub show_cutter: bool,
-    /// Setting up, the material as the selection leaves it, in place of the
-    /// part, the stock's outline and work zero: what an edit does to the cut,
-    /// where its toolpaths are hard to read.
-    pub material: bool,
     /// What each look shows of the part and the toolpaths.
     pub looks: Looks,
     /// What to draw.
     pub view: View,
-    /// The operations the Analyze tab reads.
+    /// The operations the analysis reads.
     pub picked: crate::analyze::Picked,
-    /// Playing back, what the panel on the right shows.
-    pub panel: PanelTab,
     /// The machine whose run is shown, where the setup is written for more
     /// than one and one was chosen ([`super::Document::shown_machine`]): a
     /// choice of its own, which selecting an NC program does not change.
@@ -154,25 +128,12 @@ pub struct SetupView {
     pub left_bounds: Option<camcraft_geom::mesh::Aabb>,
 }
 
-/// Playing back, what the panel on the right shows: what the tool does under
-/// the playhead, or the selection's properties, as setting up.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum PanelTab {
-    /// What the tool does under the playhead ([`crate::playback::info`]).
-    #[default]
-    Info,
-    /// What is selected in the tree, as setting up.
-    Properties,
-}
-
 /// The ways a setup is looked at, each showing its own things.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Look {
-    /// Setting up, the part.
+    /// As designed: the part, Simulate off.
     Part,
-    /// Setting up, the stock as the selection leaves it cut.
-    CutStock,
-    /// Playing the program back.
+    /// Simulated: the material cut as far as the playhead.
     Playback,
 }
 
@@ -183,29 +144,26 @@ pub struct Shown {
     pub toolpaths: bool,
 }
 
-/// What each look shows. Setting up the part, the part and its toolpaths;
-/// the cut stock and playing back, the material alone until more is asked
-/// for, the material being what they are for.
+/// What each look shows. As designed, the part and its toolpaths;
+/// simulated, the material alone until more is asked for, the material being
+/// what it is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Looks {
     part: Shown,
-    cut_stock: Shown,
     playback: Shown,
 }
 
 impl Default for Looks {
     fn default() -> Self {
-        let material_alone = Shown {
-            part: false,
-            toolpaths: false,
-        };
         Self {
             part: Shown {
                 part: true,
                 toolpaths: true,
             },
-            cut_stock: material_alone,
-            playback: material_alone,
+            playback: Shown {
+                part: false,
+                toolpaths: false,
+            },
         }
     }
 }
@@ -215,7 +173,6 @@ impl Looks {
     pub fn of(&self, look: Look) -> Shown {
         match look {
             Look::Part => self.part,
-            Look::CutStock => self.cut_stock,
             Look::Playback => self.playback,
         }
     }
@@ -224,7 +181,6 @@ impl Looks {
     pub fn of_mut(&mut self, look: Look) -> &mut Shown {
         match look {
             Look::Part => &mut self.part,
-            Look::CutStock => &mut self.cut_stock,
             Look::Playback => &mut self.playback,
         }
     }
@@ -266,17 +222,15 @@ impl Default for SetupView {
             camera: None,
             framing: next_key(),
             at: Playhead::default(),
+            resume: None,
             transport: Transport::default(),
-            mode: ViewMode::Setup,
             show_cutter: true,
-            material: false,
             looks: Looks::default(),
             view: View {
                 stock: true,
                 ..View::default()
             },
             picked: crate::analyze::Picked::default(),
-            panel: PanelTab::Info,
             run_on: None,
             left_bounds: None,
         }
@@ -526,15 +480,22 @@ impl SetupState {
 
     /// Show `ran` as its run: what a run has made so far, or all of it. A
     /// setup shown for the first time plays back from its first move, every
-    /// operation visible; one shown again, as each change is generated, keeps
-    /// its playhead where it was, as far as the new run goes.
+    /// operation visible; one shown again, as each change is generated, has
+    /// its playhead at the same time in the program as before the change
+    /// ([`SetupView::resume`]), as far as the new run goes, paused.
     pub fn show_run(&mut self, ran: RanSetup) {
         self.store.keep(&ran.keys, &ran.ran.result);
-        let first = self.ran.is_none();
-        let end = ran.scene.segments.len();
+        let now = self.ran.as_ref().map(|r| r.scene.time_of(self.view.at));
+        let want = self.view.resume.or(now);
+        let scene = &ran.scene;
+        let total = scene.total_time();
+        let end = scene.segments.len();
+        let at = want.map(|t| scene.locate(t.min(total)));
+        // Short of it, the time asked for is kept for the run to come.
+        self.view.resume = self.view.resume.filter(|t| *t > total);
         // The material stays, drawn until the new run's takes its place.
         self.ran = Some(ran);
-        self.fit_view(first, end);
+        self.fit_view(at, end);
     }
 
     /// Keep `ran` as its run for its fields' machine, not shown: the view
@@ -544,15 +505,19 @@ impl SetupState {
         self.ran = Some(ran);
     }
 
-    /// The view made to fit a run `end` segments long, `first` shown.
-    fn fit_view(&mut self, first: bool, end: usize) {
+    /// The view made to fit a run `end` segments long: the playhead `at`
+    /// the time it stood at, paused; or, the first shown, at its start with
+    /// every operation visible.
+    fn fit_view(&mut self, at: Option<Playhead>, end: usize) {
         let view = &mut self.view;
-        if first {
-            view.at = Playhead::default();
-            view.transport.playing = false;
-            view.view.ops = u32::MAX;
-        } else if view.at.shown > end {
-            view.at = Playhead::at(end);
+        view.transport.playing = false;
+        match at {
+            Some(at) if at.shown <= end => view.at = at,
+            Some(_) => view.at = Playhead::at(end),
+            None => {
+                view.at = Playhead::default();
+                view.view.ops = u32::MAX;
+            }
         }
     }
 
@@ -561,6 +526,10 @@ impl SetupState {
     /// under Show are kept. Its passes stay kept, to link again.
     pub fn forget_run(&mut self) {
         self.store.cut_back(self.machine.as_deref(), 0);
+        // Where it stood, for the new run to come back to.
+        if let Some(t) = self.ran.as_ref().map(|r| r.scene.time_of(self.view.at)) {
+            self.view.resume.get_or_insert(t);
+        }
         self.ran = None;
         self.live = None;
         self.outgoing = None;
@@ -597,11 +566,16 @@ impl SetupState {
             self.forget_run();
             return;
         }
+        let was = self.ran.as_ref().map(|r| r.scene.time_of(self.view.at));
         self.trim_run(kept);
         let end = self.ran.as_ref().map_or(0, |r| r.scene.segments.len());
         let view = &mut self.view;
         if view.at.shown >= end {
             view.at = Playhead::at(end);
+            // Where it stood, for the new run to come back to.
+            if let Some(t) = was {
+                view.resume.get_or_insert(t);
+            }
         }
         view.transport.playing = false;
     }

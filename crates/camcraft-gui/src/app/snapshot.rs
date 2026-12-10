@@ -259,11 +259,13 @@ impl App {
         state.view.view.roles = roles;
     }
 
-    /// Play back, the material cut as far as the playhead, with the toolpaths
+    /// Simulate, the material cut as far as the playhead, with the toolpaths
     /// too if `paths`. Only the snapshot harness asks.
     pub fn playback_for_snapshot(&mut self, paths: bool) {
+        if let Some(doc) = self.doc_mut() {
+            doc.simulate(true);
+        }
         if let Some(state) = self.state_for_snapshot() {
-            crate::playback::set_mode(state, crate::document::ViewMode::Playback);
             state.view.view.roles = u32::MAX;
             state
                 .view
@@ -347,7 +349,7 @@ impl App {
         let state = self.state_for_snapshot()?;
         let aspect = rect.width() / rect.height().max(1.0);
         let proj = crate::view::camera::Projector::new(camera.view_projection(aspect), rect);
-        crate::playback::pins(state)
+        crate::playback::pins(state, true)
             .into_iter()
             .filter_map(|p| proj.screen(p.at))
             .filter(|p| rect.shrink(4.0).contains(*p))
@@ -367,20 +369,13 @@ impl App {
         proj.screen(b.min + (b.max - b.min) * at)
     }
 
-    /// Show `tab` in the panel on the right while playing back. Only the
-    /// snapshot harness asks.
-    pub fn panel_for_snapshot(&mut self, tab: crate::document::PanelTab) {
-        if let Some(state) = self.state_for_snapshot() {
-            state.view.panel = tab;
+    /// Simulate, with the dock under the view opened: what is at the
+    /// playhead, and the analysis. Only the snapshot harness asks.
+    pub fn analyze_for_snapshot(&mut self, ctx: &egui::Context) {
+        if let Some(doc) = self.doc_mut() {
+            doc.simulate(true);
         }
-    }
-
-    /// Analyze the showing setup: the tab beside Playback. Only the snapshot
-    /// harness asks.
-    pub fn analyze_for_snapshot(&mut self) {
-        if let Some(state) = self.state_for_snapshot() {
-            crate::playback::set_mode(state, crate::document::ViewMode::Analyze);
-        }
+        crate::dock::set_opened(ctx, true);
     }
 
     /// Select `selection` in the tree. Only the snapshot harness asks.
@@ -413,13 +408,13 @@ impl App {
     /// Only the snapshot harness asks.
     pub fn first_pin_for_snapshot(&mut self) -> Option<glam::DVec3> {
         let state = self.state_for_snapshot()?;
-        crate::playback::pins(state).first().map(|p| p.at)
+        crate::playback::pins(state, true).first().map(|p| p.at)
     }
 
-    /// Back to setting up. Only the snapshot harness asks.
+    /// Simulate off: the view as designed. Only the snapshot harness asks.
     pub fn setup_for_snapshot(&mut self) {
-        if let Some(state) = self.state_for_snapshot() {
-            crate::playback::set_mode(state, crate::document::ViewMode::Setup);
+        if let Some(doc) = self.doc_mut() {
+            doc.simulate(false);
         }
     }
 

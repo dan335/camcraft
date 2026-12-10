@@ -98,6 +98,7 @@ impl Document {
         if let Some((showing, op)) = Showing::of(&selection) {
             self.show(showing, op);
         }
+        self.playhead_to(&selection);
         self.selection = selection;
     }
 

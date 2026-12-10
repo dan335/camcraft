@@ -150,12 +150,12 @@ fn a_choice_put_off_puts_back_the_view_too() {
 }
 
 /// A setup left, for a layout, a model or another setup, is paused, not
-/// played unseen; shown again, it is where it was left, its mode kept.
+/// played unseen; shown again, it is where it was left, Simulate kept.
 #[test]
 fn a_setup_left_is_paused_and_shown_again_where_it_was() {
     let (mut doc, first, second) = two_setups();
+    doc.simulate(true);
     let state = doc.setups.entry(first.clone()).or_default();
-    state.view.mode = ViewMode::Playback;
     state.view.at = crate::view::scene::Playhead::at(7);
     state.view.transport.playing = true;
     for away in [
@@ -168,7 +168,7 @@ fn a_setup_left_is_paused_and_shown_again_where_it_was() {
         doc.select(away.clone());
         let view = &doc.setups[&first].view;
         assert!(!view.transport.playing, "{away:?}");
-        assert_eq!(view.mode, ViewMode::Playback, "{away:?}");
+        assert!(doc.simulating(), "{away:?}");
         assert_eq!(view.at, crate::view::scene::Playhead::at(7), "{away:?}");
     }
     // Something with no shape selected leaves it playing: it is still shown.
@@ -197,7 +197,10 @@ fn a_model_added_selects_the_part_it_became() {
     doc.job.models.push(file("q"));
     let taken = doc.take_in(&["q".to_string()]);
     doc.select_taken_in(taken, "q");
-    assert_eq!(doc.selection, Selection::Part("Layout 1".into(), "q".into()));
+    assert_eq!(
+        doc.selection,
+        Selection::Part("Layout 1".into(), "q".into())
+    );
     assert_eq!(doc.showing(), Some(Showing::Layout("Layout 1".into())));
 
     let mut bare = Document::opened(2, None, camcraft_core::job::Job::default());

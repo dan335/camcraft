@@ -14,12 +14,12 @@ use crate::view::viewport::OutlineKind;
 /// What the worker hands back for a run of `job`'s first setup, its models found
 /// from `dir`: what the run made, with its toolpaths laid out for drawing.
 /// Start a run of setup `name`, as the app does, generating everything.
-fn start(doc: &mut Document, name: &str) -> u64 {
+pub(super) fn start(doc: &mut Document, name: &str) -> u64 {
     let operations = doc.setup(name).map_or(0, |s| s.operations.len());
     doc.started(name, Control::new(operations), &[])
 }
 
-fn ran_zero(job: &Job, dir: &Path) -> Result<(Ran, Scene), SessionError> {
+pub(super) fn ran_zero(job: &Job, dir: &Path) -> Result<(Ran, Scene), SessionError> {
     let ran = crate::test_jobs::run_setup_zero(job, dir);
     let scene = Scene::build(
         job,
@@ -32,7 +32,7 @@ fn ran_zero(job: &Job, dir: &Path) -> Result<(Ran, Scene), SessionError> {
 
 /// The example, cutting the small fixture so a test runs quickly, with its
 /// models found from the folder returned.
-fn quick_example() -> (Document, PathBuf) {
+pub(super) fn quick_example() -> (Document, PathBuf) {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
     let text = std::fs::read_to_string(dir.join("rail-jig.camcraft")).unwrap();
     let text = text.replace("sled_base.step", "hinge_jig.step");
@@ -1158,171 +1158,6 @@ fn a_changed_operation_takes_its_toolpath_with_it() {
     doc.undo();
     doc.invalidate_changed_operations();
     assert_eq!(ops(&doc), 1, "undoing the copy leaves what was before it");
-}
-
-/// Setting up draws the selection's toolpaths in full over the part and the
-/// stock's outline; playing back, the material and the cutter as far as the
-/// playhead, the toolpaths only when asked for; and with nothing to play back,
-/// the view goes back to setting up.
-#[test]
-fn the_view_sets_up_or_plays_back() {
-    use crate::playback::{
-        content, out_of_date, paths_fit, playing_back, set_mode, settle_mode, showing_material,
-    };
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
-    let text = std::fs::read_to_string(dir.join("rail-jig.camcraft")).unwrap();
-    let text = text.replace("sled_base.step", "hinge_jig.step");
-    let job = camcraft_session::parse_job(&text, "rail-jig").unwrap();
-    let mut doc = Document::opened(1, Some(dir.join("rail-jig.camcraft")), job);
-    let none = doc.setups.entry("top".into()).or_default();
-    assert!(
-        !paths_fit(none) && !out_of_date(none),
-        "nothing to play back, nothing to say"
-    );
-    let seq = start(&mut doc, "top");
-    let ran = ran_zero(&doc.job, &dir);
-    doc.finished(seq, ran);
-    let whole = doc.setups["top"].ran.as_ref().unwrap().scene.segments.len();
-
-    let state = doc.setups.get_mut("top").unwrap();
-    assert_eq!(
-        state.view.at,
-        Playhead::default(),
-        "a new run plays back from its first move, the stock uncut"
-    );
-    state.view.at = Playhead::at(3);
-    let c = content(state, None);
-    assert!(c.stock.is_none() && c.view.cutter.is_none());
-    assert!(c.view.part && c.view.stock && c.view.roles != 0);
-    assert_eq!(
-        (c.view.shown, c.view.ops),
-        (whole, u32::MAX),
-        "all, in full"
-    );
-    // The operation shown: the document's to say (`Document::shown_operation`).
-    let finish = Some(1);
-    assert_eq!(content(state, finish).view.ops, 0b10, "the one shown");
-
-    // The material asked for while setting up: in place of the part, its
-    // stock's outline and work zero.
-    state.view.material = true;
-    assert!(showing_material(state) && !playing_back(state));
-    let c = content(state, finish);
-    assert!(!c.view.part && !c.view.stock && !c.view.origin);
-    assert!(c.view.cutter.is_none());
-    assert_eq!(c.view.roles, 0, "no toolpaths over it until asked for");
-    state.view.looks.of_mut(Look::CutStock).toolpaths = true;
-    let c = content(state, finish);
-    assert!(c.view.roles != 0 && c.view.ops == 0b10, "the one shown's");
-    state.view.material = false;
-
-    assert!(paths_fit(state) && !out_of_date(state));
-    set_mode(state, ViewMode::Playback);
-    assert!(playing_back(state));
-    let c = content(state, finish);
-    assert_eq!(c.view.shown, 3, "as far as the playhead");
-    assert_eq!(
-        c.view.ops,
-        u32::MAX,
-        "every operation, whatever is selected"
-    );
-    assert!(c.view.cutter.is_some());
-    assert!(!c.view.part && c.view.roles == 0, "the material alone");
-    state.view.looks.of_mut(Look::Playback).toolpaths = true;
-    assert_ne!(content(state, finish).view.roles, 0);
-
-    state.view.transport.playing = true;
-    set_mode(state, ViewMode::Setup);
-    assert!(!state.view.transport.playing, "setting up pauses");
-    set_mode(state, ViewMode::Playback);
-
-    // The roughing changed: nothing is left to play back.
-    doc.job.setups[0].operations[0].passes.feed += 100.0;
-    doc.invalidate_changed_operations();
-    let state = doc.setups.get_mut("top").unwrap();
-    assert!(!playing_back(state) && !paths_fit(state));
-    settle_mode(state);
-    assert_eq!(state.view.mode, ViewMode::Setup);
-}
-
-/// Playing back, the panel on the right has its Info and Properties tabs,
-/// Info first; the tab chosen is kept through a click in the tree, playing
-/// again and analyzing, until the setup is set up again. Setting up and
-/// analyzing, it has none.
-#[test]
-fn the_panel_says_what_the_tool_does_playing_back() {
-    use crate::playback::{panel_tabs, set_mode};
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
-    let text = std::fs::read_to_string(dir.join("rail-jig.camcraft")).unwrap();
-    let text = text.replace("sled_base.step", "hinge_jig.step");
-    let job = camcraft_session::parse_job(&text, "rail-jig").unwrap();
-    let mut doc = Document::opened(1, Some(dir.join("rail-jig.camcraft")), job);
-    let seq = start(&mut doc, "top");
-    let ran = ran_zero(&doc.job, &dir);
-    doc.finished(seq, ran);
-    let state = doc.setups.get_mut("top").unwrap();
-    assert!(!panel_tabs(state), "setting up, no tabs");
-
-    set_mode(state, ViewMode::Playback);
-    assert!(panel_tabs(state));
-    assert_eq!(state.view.panel, PanelTab::Info, "played back, Info first");
-
-    state.view.panel = PanelTab::Properties;
-    doc.select(Selection::Operation("top".into(), 0));
-    let state = doc.setups.get_mut("top").unwrap();
-    assert_eq!(
-        state.view.panel,
-        PanelTab::Properties,
-        "kept through the tree"
-    );
-    // Space while it plays back asks for Playback again.
-    set_mode(state, ViewMode::Playback);
-    assert_eq!(state.view.panel, PanelTab::Properties, "kept playing again");
-
-    set_mode(state, ViewMode::Analyze);
-    assert!(!panel_tabs(state), "analyzing, the panel is the tab");
-    set_mode(state, ViewMode::Playback);
-    assert_eq!(
-        state.view.panel,
-        PanelTab::Properties,
-        "kept through Analyze"
-    );
-
-    set_mode(state, ViewMode::Setup);
-    assert!(!panel_tabs(state));
-    set_mode(state, ViewMode::Playback);
-    assert_eq!(state.view.panel, PanelTab::Info, "played back anew, Info");
-}
-
-/// Analyzing plays back as Playback does, a finding shown from the tab takes
-/// the playhead to the end of its move and stays on the tab, and a run out of
-/// date sends it back to setting up.
-#[test]
-fn analyzing_plays_back() {
-    use crate::playback::{playing_back, set_mode, settle_mode};
-    let (mut doc, dir) = quick_example();
-    let seq = start(&mut doc, "top");
-    let ran = ran_zero(&doc.job, &dir);
-    doc.finished(seq, ran);
-    let state = doc.setups.get_mut("top").unwrap();
-    set_mode(state, ViewMode::Analyze);
-    assert!(playing_back(state));
-    let segment = 40;
-    let at = state.ran.as_ref().unwrap().scene.segments[segment].b;
-    let gone = crate::analyze::show_flag(state, segment).unwrap();
-    let (point, around) = (gone.at, gone.around);
-    assert_eq!(point, at);
-    let op = state.ran.as_ref().unwrap().scene.segments[segment].op as usize;
-    assert_eq!(gone.op, op, "the operation the move is in, to select");
-    // The place in its surroundings: some tool diameters round it.
-    assert!(around >= 25.0, "{around}");
-    assert_eq!(state.view.at, Playhead::at(segment + 1));
-    assert_eq!(state.view.mode, ViewMode::Analyze, "it stays on the tab");
-    doc.job.setups[0].operations[0].passes.feed += 100.0;
-    doc.invalidate_changed_operations();
-    let state = doc.setups.get_mut("top").unwrap();
-    settle_mode(state);
-    assert_eq!(state.view.mode, ViewMode::Setup);
 }
 
 /// A reading kept to compare with belongs to the document: it outlives a

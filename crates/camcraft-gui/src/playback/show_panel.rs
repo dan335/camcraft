@@ -3,7 +3,7 @@
 
 use eframe::egui;
 
-use super::{go_to, jump_to, paths_fit, playing_back, showing_material, thousands};
+use super::{jump_to, playing_back, thousands};
 use crate::document::{RanSetup, SetupState, SetupView};
 use crate::help::Help;
 use crate::help::topics::app;
@@ -88,41 +88,26 @@ pub fn result(ui: &mut egui::Ui, state: &SetupState, m: Measure) {
     }
 }
 
-/// What to show, and the material when it is. Returns a point to bring the
-/// camera in on, when a steep descent is clicked.
-pub fn controls(ui: &mut egui::Ui, state: &mut SetupState, m: Measure) -> Option<super::GoneTo> {
-    let back = playing_back(state);
-    let material = showing_material(state);
-    let fits = paths_fit(state);
-    let view = &mut state.view;
+/// What to show, Simulate `on` or off, and the material when it is shown.
+/// Where a steep descent clicked went.
+pub fn controls(
+    ui: &mut egui::Ui,
+    state: &mut SetupState,
+    m: Measure,
+    on: bool,
+) -> Option<super::GoneTo> {
+    let back = playing_back(state, on);
     ui.label(section_label("Show"));
-    if !back {
-        // Setting up, the part with what places it, or the material in its
-        // place; the material once there is a run to show it from.
-        ui.add_enabled_ui(fits, |ui| {
-            choice::segmented(
-                ui,
-                &mut view.material,
-                &[(false, "part"), (true, "cut stock")],
-            )
-            .help(&app::SHOW_MATERIAL);
-        });
-        if view.material && !fits {
-            ui.label(hint_text("Generate to see the cut stock."));
-        }
-    }
-    let look = super::look(state);
+    let look = super::look(state, on);
     let has_fixtures = state
         .ready
         .as_ref()
         .and_then(|l| l.prepared.as_ref().ok())
         .is_some_and(|p| !p.fixtures.is_empty());
     let view = &mut state.view;
-    if back || !material {
-        choice::toggle(ui, &mut view.looks.of_mut(look).part, "part").help(&app::SHOW_PART);
-        choice::toggle(ui, &mut view.view.stock, "stock outline").help(&app::SHOW_STOCK);
-        choice::toggle(ui, &mut view.view.origin, "work zero").help(&app::SHOW_WORK_ZERO);
-    }
+    choice::toggle(ui, &mut view.looks.of_mut(look).part, "part").help(&app::SHOW_PART);
+    choice::toggle(ui, &mut view.view.stock, "stock outline").help(&app::SHOW_STOCK);
+    choice::toggle(ui, &mut view.view.origin, "work zero").help(&app::SHOW_WORK_ZERO);
     // Only for a setup with some: a box that shows nothing says nothing.
     if has_fixtures {
         choice::toggle(ui, &mut view.view.fixtures, "fixtures").help(&app::SHOW_FIXTURES);
@@ -135,11 +120,8 @@ pub fn controls(ui: &mut egui::Ui, state: &mut SetupState, m: Measure) -> Option
     }
     choice::toggle(ui, &mut view.looks.of_mut(look).toolpaths, "toolpaths")
         .help(&app::SHOW_TOOLPATHS);
-    // Stopping there, as every other jump does, rather than playing on.
-    if let Some(end) = toolpaths(ui, view, &ran.scene, back) {
-        go_to(state, end);
-    }
-    let marked = super::pins(state).len();
+    toolpaths(ui, view, &ran.scene, back);
+    let marked = super::pins(state, on).len();
     if marked > 0 {
         ui.add_space(theme::SPACE_2);
         ui.add(
@@ -151,7 +133,7 @@ pub fn controls(ui: &mut egui::Ui, state: &mut SetupState, m: Measure) -> Option
         )
         .help(&app::FINDINGS_ON_PATH);
     }
-    if material {
+    if back {
         ui.separator();
         self::material(ui, state);
     }
@@ -161,11 +143,10 @@ pub fn controls(ui: &mut egui::Ui, state: &mut SetupState, m: Measure) -> Option
 }
 
 /// What the toolpaths are coloured by, with a legend of what each colour
-/// means where it is a measure; then the toolpaths by role, and playing back,
-/// by operation, each with its count. Setting up, the selection says which
-/// operations'. Where to go, when an operation's "go to end" is clicked: the
-/// moves shown then.
-fn toolpaths(ui: &mut egui::Ui, view: &mut SetupView, scene: &Scene, back: bool) -> Option<usize> {
+/// means where it is a measure; then the toolpaths by role, and simulated,
+/// by operation, each with its count. As designed, the selection says which
+/// operations'. An operation is gone to by selecting it in the tree.
+fn toolpaths(ui: &mut egui::Ui, view: &mut SetupView, scene: &Scene, back: bool) {
     ui.add_space(theme::SPACE_2);
     let by = color_by(ui, view, scene);
     ui.add_space(theme::SPACE_2);
@@ -188,7 +169,6 @@ fn toolpaths(ui: &mut egui::Ui, view: &mut SetupView, scene: &Scene, back: bool)
             |_| {},
         );
     }
-    let mut jump = None;
     if back && scene.ops.len() > 1 {
         ui.add_space(4.0);
         for (i, op) in scene.ops.iter().enumerate() {
@@ -196,25 +176,10 @@ fn toolpaths(ui: &mut egui::Ui, view: &mut SetupView, scene: &Scene, back: bool)
                 ui,
                 op.count,
                 |ui| bit(ui, &mut view.view.ops, i, format!("{}. {}", i + 1, op.name)),
-                |ui| {
-                    let go = widgets::button(
-                        ui,
-                        widgets::Variant::Ghost,
-                        widgets::Size::Sm,
-                        None,
-                        "go to end",
-                    );
-                    if go
-                        .on_hover_text("show everything up to the end of this operation")
-                        .clicked()
-                    {
-                        jump = Some(op.first + op.count);
-                    }
-                },
+                |_| {},
             );
         }
     }
-    jump
 }
 
 /// `n` marks, as the panel counts them: `1 mark`, `3 marks`.
@@ -404,7 +369,7 @@ fn steep(ui: &mut egui::Ui, ran: &RanSetup, m: Measure) -> Option<Steep> {
 
 #[cfg(test)]
 mod tests {
-    use crate::document::{SetupState, ViewMode};
+    use crate::document::SetupState;
     use crate::view::scene::Playhead;
 
     #[test]
@@ -432,16 +397,14 @@ mod tests {
         );
     }
 
-    /// Going to an operation's end stops there, as the other jumps do, rather
-    /// than playing on into the next.
+    /// Going to a move stops there, as every jump does, rather than playing
+    /// on into the next.
     #[test]
-    fn going_to_an_operations_end_stops_there() {
+    fn going_to_a_move_stops_there() {
         let mut state = SetupState::default();
-        state.view.mode = ViewMode::Playback;
         state.view.transport.playing = true;
-        super::go_to(&mut state, 12);
+        crate::playback::go_to(&mut state, 12);
         assert!(!state.view.transport.playing);
         assert_eq!(state.view.at, Playhead::at(12));
-        assert_eq!(state.view.mode, ViewMode::Playback);
     }
 }

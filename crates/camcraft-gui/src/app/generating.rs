@@ -174,44 +174,6 @@ fn said(
     asked
 }
 
-/// Over the setup's view, what is drawn of a run that is not all there is:
-/// one still generating, shown as far as it has got, or one made before the
-/// setup changed.
-pub(super) fn banner(ui: &mut egui::Ui, status: Status, share: Option<f64>) {
-    let text = match status {
-        Status::Running => match share {
-            Some(share) => format!("Generating: {:.0}%.", share * 100.0),
-            None => "Generating: laying out the part and stock.".into(),
-        },
-        Status::Stale => {
-            "Out of date: what shows was made before the setup changed. It generates again \
-             as soon as editing settles."
-                .into()
-        }
-        Status::Stopped => {
-            "Stopped: what shows is as far as it got. It generates again once it changes.".into()
-        }
-        Status::Failed => {
-            "Generating it failed: what shows is as far as it got. See the log.".into()
-        }
-        Status::NotRun | Status::Verified | Status::Warnings | Status::Refused => return,
-    };
-    // Under way is no finding: said quietly, beside a spinner.
-    if status == Status::Running {
-        ui.horizontal_wrapped(|ui| {
-            ui.spinner();
-            ui.label(hint_text(text));
-        });
-    } else {
-        let level = match status {
-            Status::Failed => widgets::Level::Err,
-            _ => widgets::Level::Warn,
-        };
-        widgets::diagnostic(ui, level, &text, |_| {});
-    }
-    ui.add_space(6.0);
-}
-
 #[cfg(all(test, feature = "ui-snapshots"))]
 #[allow(clippy::unwrap_used)]
 mod tests {

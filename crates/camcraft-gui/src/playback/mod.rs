@@ -1,14 +1,19 @@
-//! Looking at a setup, in one of two modes. Setting up: the part, the stock's
-//! outline and the selection's toolpaths in full, or in place of the part, the
-//! material as the selection leaves it. Playing back: the playhead through its
-//! program in machine order, the material cut as far as it and the cutter
-//! there. And in both, what its last run did and its steep descents.
+//! Looking at a setup, as designed or simulated, as the job's Simulate switch
+//! says ([`crate::document::Document::simulating`], [decision 0093]). As
+//! designed: the part, the stock's outline and the selection's toolpaths in
+//! full. Simulated: the playhead through its program in machine order, the
+//! material cut as far as it and the cutter there. And in both, what its last
+//! run did and its steep descents.
 //!
-//! All of it is per setup, kept in its [`SetupState`], so each setup of each open
-//! job keeps its own mode and place.
+//! The playhead, the camera and what is ticked under Show are each setup's,
+//! kept in its [`SetupState`]; whether it is simulated is the job's, passed
+//! in as `on`.
 //!
 //! Here is what is kept up each frame and what the viewport is given; the panel on
-//! the left is [`show_panel`], and the checks window [`checks_window`].
+//! the left is [`show_panel`], the dock under the view [`crate::dock`], and
+//! the checks window [`checks_window`].
+//!
+//! [decision 0093]: ../../../../docs/decisions/0093-what-is-shown.md
 
 mod checks_window;
 pub(crate) mod readout;
@@ -21,7 +26,7 @@ use camcraft_session::checks::{Finding, Level};
 use eframe::egui;
 use glam::DVec3;
 
-use crate::document::{Look, PanelTab, Selection, SetupState, Shown, ViewMode};
+use crate::document::{Look, Selection, SetupState, Shown};
 use crate::stock::live::{Goal, LiveStock};
 use crate::ui::theme;
 use crate::view::scene::{Playhead, Scene, Steep};
@@ -49,16 +54,11 @@ pub fn paths_fit(state: &SetupState) -> bool {
     }
 }
 
-/// Whether the setup is being played back: asked for, and its last run laid out
-/// as the setup is now. Otherwise it is being set up.
-pub fn playing_back(state: &SetupState) -> bool {
-    state.view.mode.plays_back() && paths_fit(state)
-}
-
-/// Whether the panel on the right has its Info and Properties tabs: playing
-/// back, and not analyzing, whose tab the panel is.
-pub fn panel_tabs(state: &SetupState) -> bool {
-    state.view.mode == ViewMode::Playback && playing_back(state)
+/// Whether the setup is simulated: Simulate `on`, and its last run laid out
+/// as the setup is now. Otherwise it is shown as designed, until a run that
+/// fits comes, with Simulate still on.
+pub fn playing_back(state: &SetupState, on: bool) -> bool {
+    on && paths_fit(state)
 }
 
 /// Whether its run is out of date: it has one, laid out as the setup no longer
@@ -67,19 +67,10 @@ pub fn out_of_date(state: &SetupState) -> bool {
     state.ran.is_some() && !paths_fit(state)
 }
 
-/// Whether the material is shown: playing back, or setting up with it asked
-/// for and a run laid out as the setup is now to show it from. Otherwise the
-/// part is.
-pub fn showing_material(state: &SetupState) -> bool {
-    playing_back(state) || (state.view.material && paths_fit(state))
-}
-
-/// How the setup is being looked at.
-pub fn look(state: &SetupState) -> Look {
-    if playing_back(state) {
+/// How the setup is being looked at, Simulate `on` or off.
+pub fn look(state: &SetupState, on: bool) -> Look {
+    if playing_back(state, on) {
         Look::Playback
-    } else if showing_material(state) {
-        Look::CutStock
     } else {
         Look::Part
     }
@@ -109,55 +100,23 @@ pub fn selected_operation(selection: &Selection, name: &str) -> Option<usize> {
     }
 }
 
-/// Where the material should stand. Playing back, at the playhead; setting
-/// up, at the end of operation `only`, or of the setup. An end is a keyframe of
-/// the run, so it is put back rather than cut.
-fn goal(state: &SetupState, scene: &Scene, only: Option<usize>) -> Goal {
-    let (at, fraction) = if playing_back(state) {
-        scene.target(state.view.at)
-    } else {
-        // Past the run's last operation, as one edited and not yet generated
-        // again is, is the end of the last it has.
-        let end = Position {
-            op: only.unwrap_or(usize::MAX),
-            moves: usize::MAX,
-        };
-        (end, 0.0)
-    };
+/// Where the material should stand: at the playhead.
+fn goal(state: &SetupState, scene: &Scene) -> Goal {
+    let (at, fraction): (Position, f64) = scene.target(state.view.at);
     Goal { at, fraction }
 }
 
-/// Back to setting up, once there is nothing that fits to play back: a run
-/// forgotten, or the setup laid out otherwise since.
-pub fn settle_mode(state: &mut SetupState) {
-    if state.view.mode.plays_back() && !playing_back(state) {
-        set_mode(state, ViewMode::Setup);
-    }
-}
-
-/// Set it up, or play it back; setting up pauses playing.
-pub fn set_mode(state: &mut SetupState, mode: ViewMode) {
-    // Played back from setting up, the panel says what the tool does first.
-    if mode.plays_back() && !state.view.mode.plays_back() {
-        state.view.panel = PanelTab::Info;
-    }
-    state.view.mode = mode;
-    if mode == ViewMode::Setup {
-        state.view.transport.playing = false;
-    }
-}
-
 /// Keep the material where it should stand ([`goal`]), while it is shown,
-/// with `only` the operation selected. Not shown, it is kept for showing again
-/// while it is of the last run, and let go once it is not.
-pub fn follow_stock(ctx: &egui::Context, state: &mut SetupState, only: Option<usize>) {
+/// Simulate `on`. Not shown, it is kept for showing again while it is of the
+/// last run, and let go once it is not.
+pub fn follow_stock(ctx: &egui::Context, state: &mut SetupState, on: bool) {
     let current = |s: &SetupState| {
         s.live
             .as_ref()
             .zip(s.ran.as_ref())
             .is_some_and(|(l, r)| l.scene_key == r.scene_key)
     };
-    if !showing_material(state) {
+    if !playing_back(state, on) {
         if !current(state) {
             state.live = None;
             state.outgoing = None;
@@ -178,7 +137,7 @@ pub fn follow_stock(ctx: &egui::Context, state: &mut SetupState, only: Option<us
     let Some(ran) = &state.ran else {
         return;
     };
-    let goal = goal(state, &ran.scene, only);
+    let goal = goal(state, &ran.scene);
     if let Some(live) = &mut state.live {
         live.seek(goal);
         live.poll();
@@ -249,20 +208,18 @@ pub(crate) fn go_to_move(state: &mut SetupState, segment: usize) -> Option<GoneT
     Some(gone)
 }
 
-/// Stop and stand after `shown` segments, playing back: under Analyze, it
-/// stays there.
+/// Stop and stand after `shown` segments. Simulate is switched on by the app
+/// where a "go there" asks ([`GoneTo`]).
 pub(crate) fn go_to(state: &mut SetupState, shown: usize) {
     transport::stand(state, Playhead::at(shown));
-    if !state.view.mode.plays_back() {
-        set_mode(state, ViewMode::Playback);
-    }
 }
 
 /// What the checks found at a move of the setup's last run, as marks on the
-/// path, each where the move it is at ends, while it is played back: failures
-/// in the error's colour, warnings in the warning's, notes in the text's.
-pub fn pins(state: &SetupState) -> Vec<Marker> {
-    let Some(ran) = state.ran.as_ref().filter(|_| playing_back(state)) else {
+/// path, each where the move it is at ends, while it is simulated, Simulate
+/// `on`: failures in the error's colour, warnings in the warning's, notes in
+/// the text's.
+pub fn pins(state: &SetupState, on: bool) -> Vec<Marker> {
+    let Some(ran) = state.ran.as_ref().filter(|_| playing_back(state, on)) else {
         return Vec::new();
     };
     let scene = &ran.scene;
@@ -289,12 +246,12 @@ pub fn pins(state: &SetupState) -> Vec<Marker> {
         .collect()
 }
 
-/// The mark on the path the pointer clicked, while the setup is played
-/// back: the playhead goes to the end of its move. Where it went, where one
-/// was clicked.
-pub fn click_pin(state: &mut SetupState, event: Option<&PointerEvent>) -> Option<GoneTo> {
+/// The mark on the path the pointer clicked, while the setup is simulated,
+/// Simulate `on`: the playhead goes to the end of its move. Where it went,
+/// where one was clicked.
+pub fn click_pin(state: &mut SetupState, event: Option<&PointerEvent>, on: bool) -> Option<GoneTo> {
     let event = event.filter(|e| e.clicked)?;
-    let pins = pins(state);
+    let pins = pins(state, on);
     let pin = Marker::under(&pins, &event.projector, event.pos)?;
     go_to_move(state, pin.goes_to.checked_sub(1)?)
 }
@@ -305,11 +262,12 @@ pub fn jump_to(state: &mut SetupState, steep: Steep) -> Option<GoneTo> {
 }
 
 /// What the viewport should draw for a setup, its operation `only` the one
-/// the view shows, if it shows one ([`crate::document::Document::shown_operation`]).
-pub fn content(state: &SetupState, only: Option<usize>) -> Content<'_> {
+/// the view shows, if it shows one ([`crate::document::Document::shown_operation`]),
+/// Simulate `on` or off.
+pub fn content(state: &SetupState, only: Option<usize>, on: bool) -> Content<'_> {
     let view = &state.view;
-    let back = playing_back(state);
-    let material = showing_material(state);
+    let back = playing_back(state, on);
+    let material = back;
     let scene = state.ran.as_ref().filter(|_| paths_fit(state));
     let cutter = scene
         .filter(|_| back && view.show_cutter)
@@ -349,7 +307,7 @@ pub fn content(state: &SetupState, only: Option<usize>) -> Content<'_> {
     let Shown {
         part: show_part,
         toolpaths: show_paths,
-    } = view.looks.of(look(state));
+    } = view.looks.of(look(state, on));
     let (shown, ops, only) = if back {
         (view.at.shown, view.view.ops, None)
     } else {
@@ -364,9 +322,6 @@ pub fn content(state: &SetupState, only: Option<usize>) -> Content<'_> {
         let all = scene.map_or(0, |r| r.scene.segments.len());
         (all, ops, only)
     };
-    // Setting up, the material stands for the stock: its outline and work zero
-    // go with the part. Playing back, they are as ticked.
-    let outlined = back || !material;
     // Nothing laid out: why, where the setup cannot be.
     let empty = match &state.ready {
         Some(r) if r.overlap => "Two of its places overlap: move one under Position",
@@ -388,8 +343,8 @@ pub fn content(state: &SetupState, only: Option<usize>) -> Content<'_> {
         stock,
         view: View {
             part: show_part,
-            stock: view.view.stock && outlined,
-            origin: view.view.origin && outlined,
+            stock: view.view.stock,
+            origin: view.view.origin,
             // Standing on the table whatever is shown of the stock.
             fixtures: view.view.fixtures,
             roles: if show_paths { view.view.roles } else { 0 },
@@ -399,7 +354,7 @@ pub fn content(state: &SetupState, only: Option<usize>) -> Content<'_> {
             cutter,
             color_by: view.view.color_by,
         },
-        marks: pins(state),
+        marks: pins(state, on),
         tint: None,
         selection: None,
         hover: None,
@@ -426,28 +381,12 @@ mod tests {
     #[test]
     fn a_shown_operation_shows_alone_wherever_it_is() {
         let state = SetupState::default();
-        for i in [0, 31, 32, 40] {
-            assert_eq!(content(&state, Some(i)).view.only, Some(i));
+        for on in [false, true] {
+            for i in [0, 31, 32, 40] {
+                assert_eq!(content(&state, Some(i), on).view.only, Some(i));
+            }
+            assert_eq!(content(&state, None, on).view.only, None);
+            assert_eq!(content(&state, None, on).view.ops, u32::MAX);
         }
-        assert_eq!(content(&state, None).view.only, None);
-        assert_eq!(content(&state, None).view.ops, u32::MAX);
-    }
-
-    /// Setting up, the material stands at the end of the operation selected,
-    /// or with none, of the setup: past the last there is, which the replay
-    /// takes as the end of the last.
-    #[test]
-    fn the_material_stands_where_the_selection_ends() {
-        let state = SetupState::default();
-        let scene = Scene::default();
-        let end = |op| Goal {
-            at: Position {
-                op,
-                moves: usize::MAX,
-            },
-            fraction: 0.0,
-        };
-        assert_eq!(goal(&state, &scene, Some(1)), end(1));
-        assert_eq!(goal(&state, &scene, None), end(usize::MAX));
     }
 }

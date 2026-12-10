@@ -359,10 +359,11 @@ fn findings_at(state: &SetupState, moves: [Option<usize>; 2]) -> Vec<&Finding> {
         .collect()
 }
 
-/// What the tool does under the playhead, while the setup is played back: a
-/// label and its figure to a row, each row in its place whatever the move.
-pub fn info(ui: &mut egui::Ui, state: &SetupState, m: Measure) {
-    if !playing_back(state) {
+/// What the tool does under the playhead, while the setup is simulated,
+/// Simulate `on`: a label and its figure to a row, each row in its place
+/// whatever the move.
+pub fn info(ui: &mut egui::Ui, state: &SetupState, m: Measure, on: bool) {
+    if !playing_back(state, on) {
         return;
     }
     let Some(ran) = &state.ran else {

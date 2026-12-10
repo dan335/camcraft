@@ -29,11 +29,9 @@ use std::path::{Path, PathBuf};
 use camcraft_session::{Posting, SessionError};
 use eframe::egui;
 
-use crate::analyze;
 use crate::browser::{self, BrowserAction};
 use crate::document::{
-    Document, Level, Load, ModelSlot, PanelTab, Selection, Showing, Status, ViewMode, Wanted,
-    next_key,
+    Document, Level, Load, ModelSlot, Selection, Showing, Status, Wanted, next_key,
 };
 use crate::file_dialog::{self, AppFileDialog, FileRequest, Finished, SaveTo};
 use crate::libraries;
@@ -803,23 +801,20 @@ impl App {
         // The setup's, while it is what the view shows: nothing of a setup
         // hidden behind a layout or a model alone.
         let shown = doc.shown_setup().map(str::to_string);
+        let on = doc.simulating();
         egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
+                // A layout or a model shown alone: the dock says it has no
+                // program.
                 let Some(name) = shown.clone() else {
-                    shown::alone_note(ui, doc);
                     return;
                 };
-                let status = doc.status(&name);
-                let share = doc.generated_share(&name);
                 let state = doc.setups.entry(name.clone()).or_default();
-                if state.ran.is_some() || status == Status::Running {
-                    generating::banner(ui, status, share);
-                }
                 if state.ran.is_some() {
                     playback::result(ui, state, m);
                     ui.separator();
                 }
-                focus = playback::controls(ui, state, m).or(focus);
+                focus = playback::controls(ui, state, m, on).or(focus);
             });
         });
         if let (Some(gone), Some(setup)) = (focus, shown) {
@@ -859,75 +854,8 @@ impl App {
             return;
         };
         let id = doc.id;
-        // Analyzing the setup the view shows, the tab in place of the
-        // properties; not while a layout or a model is shown alone.
-        if let Some(name) = doc.shown_setup().map(str::to_string)
-            && let Some(state) = doc.setups.get_mut(&name)
-            && state.view.mode == ViewMode::Analyze
-            && playback::playing_back(state)
-        {
-            let tree = playback::selected_operation(&doc.selection, &name);
-            // What the tool does under the playhead, above what scrolls, so it
-            // stays in sight as the tab is read; folded, kept folded.
-            egui::CollapsingHeader::new(widgets::section_label("At the playhead"))
-                .id_salt("analyze-at-playhead")
-                .default_open(true)
-                .show(ui, |ui| playback::info(ui, state, m));
-            ui.add_space(theme::SPACE_2);
-            #[allow(unused_mut)]
-            let mut area = egui::ScrollArea::vertical()
-                .id_salt("analyze")
-                .auto_shrink([false, false]);
-            // A picture asks for the panel scrolled down.
-            #[cfg(all(test, feature = "ui-snapshots"))]
-            if let Some(y) = ctx.data_mut(|d| d.remove_temp::<f32>(egui::Id::new("analyze-scroll")))
-            {
-                area = area.vertical_scroll_offset(y);
-            }
-            let focus = area
-                .show(ui, |ui| {
-                    // What of the tab is in sight, and where its top is, for a
-                    // picture to scroll a graph into view before it points at it.
-                    #[cfg(all(test, feature = "ui-snapshots"))]
-                    ui.data_mut(|d| {
-                        d.insert_temp(
-                            egui::Id::new("analyze-view"),
-                            (ui.clip_rect(), ui.max_rect().top()),
-                        );
-                    });
-                    analyze::show(ui, state, (&mut doc.kept, &name), tree, m)
-                })
-                .inner;
-            if let Some(gone) = focus {
-                self.gone_to(&ctx, id, name, gone);
-            }
-            return;
-        }
-        // Playing back the setup the view shows, the panel has two tabs: what
-        // the tool does under the playhead, and the selection's properties,
-        // as setting up. Which is kept through clicks in the tree.
-        if let Some(name) = doc.shown_setup().map(str::to_string)
-            && let Some(state) = doc.setups.get_mut(&name)
-            && playback::panel_tabs(state)
-        {
-            let mut page = usize::from(state.view.panel == PanelTab::Properties);
-            let tabs = [widgets::Tab::new("Info"), widgets::Tab::new("Properties")];
-            if widgets::tabs(ui, &mut page, &tabs) {
-                state.view.panel = if page == 0 {
-                    PanelTab::Info
-                } else {
-                    PanelTab::Properties
-                };
-            }
-            ui.add_space(theme::SPACE_3);
-            if state.view.panel == PanelTab::Info {
-                egui::ScrollArea::vertical()
-                    .id_salt("playback-info")
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| playback::info(ui, state, m));
-                return;
-            }
-        }
+        // Always the selected thing's panel: nothing of the simulation is
+        // drawn here ([`crate::dock`]).
         let picks = ViewPicks {
             armed: self.picking.armed(id),
             shown: self.picking.shown(id),
@@ -1302,12 +1230,13 @@ impl App {
                 Showing::Setup(name) => d.shown_operation(name),
                 _ => None,
             };
-            Some((d.shown_state()?, showing, only))
+            Some((d.shown_state()?, showing, only, d.simulating()))
         });
         let mut content = match shown {
-            Some((state, Showing::Setup(_), only)) => playback::content(state, only),
-            Some((state, showing, _)) => {
-                let mut c = playback::content(state, None);
+            Some((state, Showing::Setup(_), only, on)) => playback::content(state, only, on),
+            Some((state, showing, ..)) => {
+                // A layout or a model has no program: as designed.
+                let mut c = playback::content(state, None, false);
                 if matches!(showing, Showing::Model(_)) {
                     c.stock_box = None;
                 }
@@ -1330,6 +1259,8 @@ impl App {
             return;
         };
         doc.tidy_selection();
+        // M and Space, whatever is shown; the rest while a setup plays.
+        transport::keys(ctx, doc);
         // A layout or a model chosen is laid out to be shown alone.
         doc.refresh_alone();
         let Some(name) = doc.active.clone() else {
@@ -1360,39 +1291,37 @@ impl App {
                 Request::Shadow { prepared },
             );
         }
-        let only = doc.shown_operation(&name);
-        // It plays only while it is what the view shows: its keys, its clock
-        // and its material. A layout or a model shown alone, it waits paused
-        // where it was left ([`Document::select`]).
+        // It plays only while it is what the view shows: its clock and its
+        // material. A layout or a model shown alone, it waits paused where
+        // it was left ([`Document::select`]).
         let shown = doc.shown_setup() == Some(name.as_str());
+        let on = doc.simulating();
         let state = doc.setups.entry(name).or_default();
-        playback::settle_mode(state);
         if shown {
-            transport::keys(ctx, state);
-            transport::tick(ctx, state);
-            playback::follow_stock(ctx, state, only);
+            transport::tick(ctx, state, on);
+            playback::follow_stock(ctx, state, on);
         }
     }
 
-    /// The middle of the window, with a job open: the transport bar under the
-    /// view, and the view.
+    /// The middle of the window, with a job open: the dock under the view
+    /// ([`crate::dock`]), and the view.
     fn centre(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame, m: Measure) {
         let ctx = ui.ctx().clone();
         let run_on = self.run_on_choice();
-        let mut chose = None;
-        if let Some(state) = self.shown_setup_mut() {
-            egui::Panel::bottom("transport")
-                .frame(
-                    egui::Frame::new()
-                        .fill(theme::egui_color(theme::surface_1()))
-                        .inner_margin(egui::Margin::symmetric(8, 6)),
-                )
-                .show(ui, |ui| {
-                    chose = transport::bar(ui, state, m, run_on.as_ref())
-                });
-        }
-        if let Some(machine) = chose {
-            self.choose_run_on(&machine);
+        let asked = match self.docs.get_mut(self.active) {
+            Some(doc) => crate::dock::show(ui, doc, run_on.as_ref(), m),
+            None => Vec::new(),
+        };
+        for a in asked {
+            match a {
+                crate::dock::Asked::Generate(setup) => self.generate(&ctx, &setup),
+                crate::dock::Asked::RunOn(machine) => self.choose_run_on(&machine),
+                crate::dock::Asked::GoneTo(setup, gone) => {
+                    if let Some(id) = self.docs.get(self.active).map(|d| d.id) {
+                        self.gone_to(&ctx, id, setup, gone);
+                    }
+                }
+            }
         }
         let view_rect = ui.available_rect_before_wrap();
         #[cfg(all(test, feature = "ui-snapshots"))]
@@ -1413,10 +1342,11 @@ impl App {
         let event = viewport.show(ui, frame.wgpu_render_state(), &content);
         drop(content);
         self.viewport = viewport;
-        // Playing back, a mark on the path clicked goes there.
+        // Simulated, a mark on the path clicked goes there.
         let mut clicked = None;
+        let on = self.doc().is_some_and(Document::simulating);
         if let Some(state) = self.shown_setup_mut() {
-            clicked = playback::click_pin(state, event.as_ref());
+            clicked = playback::click_pin(state, event.as_ref(), on);
         }
         if let Some(gone) = clicked
             && let Some(doc) = self.docs.get(self.active)

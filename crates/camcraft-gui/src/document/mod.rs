@@ -25,6 +25,7 @@ mod outputs;
 mod parts;
 mod run;
 mod setup_state;
+mod simulate;
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
@@ -96,6 +97,14 @@ mod tests_shown;
     clippy::indexing_slicing,
     clippy::float_cmp
 )]
+mod tests_simulate;
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::float_cmp
+)]
 mod tests_starts;
 mod variables;
 
@@ -128,8 +137,7 @@ use crate::undo::History;
 pub use outputs::OutputState;
 pub use run::{OpStatus, Status, nothing_to_generate, waiting_for};
 pub use setup_state::{
-    Halt, Look, OpWork, PanelTab, RanSetup, Ready, Running, SetupState, SetupView, Shown,
-    Transport, ViewMode,
+    Halt, Look, OpWork, RanSetup, Ready, Running, SetupState, SetupView, Shown, Transport,
 };
 #[cfg(test)]
 pub(crate) use tests::{load_all, with_pins, with_plate};
@@ -355,6 +363,9 @@ pub struct Document {
     /// How each layout or model shown alone before was looked at, for when
     /// it is shown again.
     alone_views: Vec<(Showing, SetupView)>,
+    /// Whether the job is simulated ([`simulate`]): the job's, not a
+    /// setup's, and not saved.
+    simulate: bool,
     /// What has happened, for the log.
     pub log: Vec<(Level, String)>,
     /// Missing models have been asked about.
@@ -508,6 +519,7 @@ impl Document {
             active,
             alone: None,
             alone_views: Vec::new(),
+            simulate: false,
             log: Vec::new(),
             asked_missing: false,
             seq: 0,
