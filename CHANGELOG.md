@@ -6,16 +6,25 @@ the same notes at more length.
 
 ## Unreleased
 
-### Changed
+A job has layouts ([decision 0091](docs/decisions/0091-layouts.md)): a
+model is only a shape, a layout is material and the parts laid out in it,
+and a setup holds layouts at places on the bed. So one model can stand one
+way in one setup and another way in the next, and a board can be cut four
+at a time, one layout at four places. Blocks that stand apart are each cut
+whole, one after another, with a rapid between them and no pass or link at
+a feed across the gap. No program held by 0.21.0 moves. Two things to
+know before moving to this version: a job it saves is in format 4, which
+0.21.0 and the builds before it do not read; and every NC program posted
+by an earlier build reads, once, as needing to be posted again.
 
 - **A job has layouts: material and the parts laid out in it.** A model is
   now only a shape, a file or a box. A layout holds parts, each a model
   placed where the layout puts it, and the stocks around them, so one
   model can lie one way in one layout and another way in the next. A setup
-  holds one layout, the way up it is on the machine, and may machine only
-  some of its parts, the others standing in the material. Its stocks are
-  its layout's, so a top and a bottom setup of one layout always share
-  their blocks.
+  holds layouts, each the way up it stands on the machine (next note), and
+  may machine only some of their parts, the others standing in the
+  material. Its stocks are its layouts', so a top and a bottom setup of one
+  layout always share their blocks.
 - **A setup can hold layouts at several places** (`[[setup.place]]`, each
   with a position on the bed and a way up): a board cut four at a time is
   one layout at four places, and two different layouts can be cut in one
@@ -46,13 +55,17 @@ the same notes at more length.
   that touch and copies on one sheet are cut as before; no program of
   them changes.
 - **Jobs are saved in format 4**, which 0.21.0 and the builds before it do
-  not read. A job of an earlier format is read as format 4, every program
-  posting as it did, and is written in format 4 when it is saved: setups
-  that cut the same blocks become one layout, and the note on reading says
-  what was moved where.
+  not read. A job of an earlier format is read as format 4 by a step that
+  changes nothing it cuts, and is written in format 4 when it is saved:
+  setups that cut the same blocks become one layout, and the note on
+  reading says what was moved where. For a file written by hand: a model
+  has no `transform`, its parts have; a sheet no longer lists its `parts`,
+  a part names its `sheet`; and a sheet part's `rotation` is now `turns`.
 - **Every NC program posted by an earlier build reads as needing to be
   posted again**, once: what is recorded of a posted program is taken of
-  the job's new shape. Posting it again writes the same program.
+  the job's new shape. Posting it again writes the same program, but where
+  it cuts blocks that stand apart, which are now cut one after another
+  (above).
 - **A model used as a fixture has a transform of its own**, where it stands
   on the bed, apart from where any layout places the model. So one model
   can be a part in one setup and hold the next. A job read from an earlier
@@ -61,12 +74,13 @@ the same notes at more length.
   and its parts, in place of the Stocks group, and Models lists shapes
   only. A part has a panel of its own for where it stands: its position,
   rotation and scale, Face up… and Face down…, and its copies and turns on
-  a sheet. A setup chooses its layout, which way up it stands and which of
-  the layout's parts it machines, never none. A model added goes into the
-  layout of the setup in hand; in a job with no layout it gets a layout, a
-  block around it and a setup. Picking a setup's stock by clicking it in
-  the view is gone: a setup's stocks are its layout's. A model fixture may
-  be any of the job's models, and has its own position and rotation.
+  a sheet. A setup's Parts tab says which of its layouts' parts it
+  machines, never none; which layouts it holds and which way up each
+  stands are its places' (next note). A model added goes into the layout
+  of the setup in hand; in a job with no layout it gets a layout, a block
+  around it and a setup. Picking a setup's stock by clicking it in the view
+  is gone: a setup's stocks are its layouts'. A model fixture may be any of
+  the job's models, and has its own position and rotation.
 - **In the app, a setup's Position tab lists its places**, each with its
   layout, which face is up and which quarter turn, and its position on the
   bed. Add place and a place's Duplicate stand a copy of a layout 10 mm
@@ -79,12 +93,13 @@ the same notes at more length.
   model shows it alone, as its file has it; choosing a layout, or one of
   its stocks or parts, shows that layout alone in its own coordinates; a
   setup is shown with every place.
+- **The view fits what it shows by its width and its height both.** It
+  fitted by height only, so a row of blocks, or anything wide, was cut off
+  at the sides in a view taller than it is wide. Until it is orbited,
+  panned or zoomed, it fits again when the view changes shape.
 - A few rules that held sheets and fixtures apart are gone, as layouts make
   them needless: a model may be laid on sheets of two layouts, and may be a
   part and a fixture both.
-
-### Fixed
-
 - **`camcraft picture` drew a thin floor between blocks that stand apart**,
   and the simulator counted a sliver of material, a few ten-millionths of
   a millimetre, in every column cut down to the bottom of the block. Such

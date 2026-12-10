@@ -36,7 +36,7 @@ A job (`.camcraft`, TOML) has three groups, and its NC programs.
   parts laid out in it, each named, the name its own in the job.
   - Its **parts** (`[[layout.part]]`) are models placed in it, each by
     `model` and its `transform`, a position, rotation and scale: `position`
-    where the file's origin goes, `rotation` in degrees about the job's X,
+    where the file's origin goes, `rotation` in degrees about the layout's X,
     then Y, then Z, about that origin, and `scale` along the file's X, Y and
     Z, more than zero (never mirrored), for example `transform = { position =
     [60.0, 5.0, 0.0], rotation = [0.0, 0.0, 30.0], scale = [1.5, 1.5, 1.5]
@@ -124,9 +124,10 @@ orientation = { z = "+z", x = "+y" }
 ```
 
 A setup with no place, a place naming a layout the job does not have, or a
-position out of range is refused. Laid out, two places whose blocks overlap
-seen from above are refused, naming both: move one by its position until
-they are clear. Every stock of every layout a setup holds is one material.
+position out of range is refused, and so is a setup's `models`, or a
+stock's, naming a model that is not a part of its layouts. Laid out, two
+places whose blocks overlap seen from above are refused, naming both: move
+one by its position until they are clear. Every stock of every layout a setup holds is one material.
 A setup machines every part of the layouts it holds, at every place, unless
 its `models` narrows it, `models = ["bracket"]`, naming parts of its
 layouts: the narrowing holds at every place. The parts it does not machine
@@ -214,7 +215,7 @@ that cut the same blocks (joined by `starts_from`, or naming the same stocks
 around the same models) become one layout, named after its only stock, else
 after its first setup, numbered where the name is taken; each model is a
 part with its transform; a setup that cut fewer models than its layout has
-says which. A model no layout, stock or fixture uses loses its transform,
+says which. A model no setup, stock or fixture uses loses its transform,
 and the note on reading says where it stood. A job the step cannot read
 faithfully is refused, saying what to change. Builds before 0.22.0 do not
 read format 4.
@@ -233,8 +234,8 @@ a part, the sheet or a setting changes, and is never written in the file.
 
 - `size`, its length along X, width along Y and thickness, each more than zero.
   It has no default: a sheet is the size it is bought at.
-- `corner`, its front-left bottom corner in the job's coordinates, wherever the
-  models are; the origin when left out.
+- `corner`, its front-left bottom corner in the layout's coordinates, wherever
+  its parts are; the origin when left out.
 - `spacing` (10 mm), the least gap between two parts seen from above, and
   `border` (10 mm), the least gap between a part and the sheet's edge. Neither
   may be below zero, and twice the border must be less than the sheet's length
@@ -1944,8 +1945,9 @@ trigonometric functions, their arguments split by `;` or `,`. Expressions read
 the settings as they stand, and are worked out in turns until none changes, so
 one may read what another sets. An expression that cannot be worked out, or
 that reads a variable that cannot be, stops the setup it belongs to (that of
-a model it machines, a stock it starts from, the setup's own, or an
-operation of it that runs) from running, and says whose it is and why.
+a model it machines, a part or a stock of a layout it holds, the setup's
+own, or an operation of it that runs) from running, and says whose it is
+and why.
 
 **Units.** A number may take a length unit (`2mm`, `0.1in`, `1cm`, `1m`,
 `1ft`), and is then a length. A number without one is bare, and is read in
@@ -2020,12 +2022,13 @@ number it last came to. A variable that nothing reads stops nothing.
 
 In the app the variables are the first root of the tree, edited in a table of
 their own, and a formula is typed straight into any number field of a stock,
-a model, a setup or an operation ([the app](app.md#variables)). A job made new
-in the app takes the unit the app shows; one opened keeps its own.
+a model, a part, a setup or an operation ([the app](app.md#variables)). A
+job made new in the app takes the unit the app shows; one opened keeps its
+own.
 
 ### Format
 
-A job file says which format it is written in, `version = 3`. What a file of a
+A job file says which format it is written in, `version = 4`. What a file of a
 format means never changes: what it says and, for every setting it leaves out,
 the default that format gives it
 ([decision 0047](decisions/0047-a-saved-job-keeps-its-meaning.md)). Leaving a
@@ -2033,11 +2036,11 @@ setting out is how a job is written by hand, and how the app saves one, which
 writes a setting only when it is not its default; either way it means *this
 format's* default, never a later camcraft's.
 
-So the defaults are part of the format. Format 3's are recorded in
-`crates/camcraft-core/job-defaults/version-3.txt`, and format 2's and 1's are
-kept in `version-2.txt` and `version-1.txt`: what the least a file may
-say of each thing reads as, every setting of it, each strategy's own among
-them. A test holds the code to the record, so a default cannot change, nor a
+So the defaults are part of the format. Format 4's are recorded in
+`crates/camcraft-core/job-defaults/version-4.txt`, and format 3's, 2's and
+1's are kept in `version-3.txt`, `version-2.txt` and `version-1.txt`: what
+the least a file may say of each thing reads as, every setting of it, each
+strategy's own among them. A test holds the code to the record, so a default cannot change, nor a
 setting be added with one, without saying what files already written mean by
 it. A change that makes an old file cut otherwise (a default changed, a key
 renamed, or a setting added whose default cuts otherwise than files did
@@ -2089,11 +2092,32 @@ on a 2D profile, where format 2 read them only on a 2D pocket. A format-2
 contour or profile that had the table, which did nothing there, is read
 without it, and cuts as it did.
 
+Format 4 made a job of layouts ([decision 0091](decisions/0091-layouts.md)).
+A model is a shape: it lost its `transform`, and the formulas of it. The
+job's stocks went into layouts (`[[layout]]`, each with a `name`): a layout
+has its stocks (`[[layout.stock]]`, whose `models` name parts of it) and its
+parts (`[[layout.part]]`: `model`, `transform` and the formulas of it, and
+for a part a sheet lays, `sheet`, `copies` and `turns`). A sheet no longer
+lists its `parts`, and what was a sheet part's `rotation` is its `turns`. A
+setup lost its `stocks` and its `orientation`: it holds layouts at places
+(`[[setup.place]]`: `layout`, `orientation` and `position`), and its
+`models`, where given, names which of their parts it machines. A model
+fixture has a `transform` of its own, on the bed. A format-3 file is read
+as format 4 by the step [A job file](#a-job-file) describes: setups that
+cut the same blocks become one layout, each setup holding it at one place
+the way up it was, and a model used as a fixture takes its model's
+transform as the fixture's own, turned by the setup's way up. The step
+keeps every part and block where it stood and every operation as it was.
+A program recorded as posted reads as needing to be posted again, once,
+since the record is now taken of the job's new shape; posting it again
+writes the same program, but where the setup cuts blocks that stand apart,
+which are now cut one after another.
+
 A saved job says which camcraft wrote it, on the line after its format:
 
 ```toml
-version = 3
-written_by = "camcraft 0.18.0"
+version = 4
+written_by = "camcraft 0.22.0"
 ```
 
 It is for the person reading the file. Nothing reads it for meaning, and no
@@ -3384,8 +3408,12 @@ that says nothing else but its post as no machine, whatever its name) and `files
 `file` and `operations`; the job's tolerance; the setup with its operations up to the last
 one written (each one before it cuts the material it cuts), the tools they
 name, each under the number the machine gives it
-([Tool numbers on each machine](#tool-numbers-on-each-machine)), the stocks it starts from, and each model by its file's content as it
-was loaded, not its path or date, a box by its size. Not the camcraft that
+([Tool numbers on each machine](#tool-numbers-on-each-machine)), the layouts
+it holds, whole, their parts where they stand and their stocks, and each
+model it is made from or a fixture of it is, by its file's content as it was
+loaded, not its path or date, a box by its size; and each setup it starts
+from, with its operations, their tools, its layouts and models, and the
+machine its run is for. Not the camcraft that
 posted it. An NC program is current when every setup it writes has the
 fingerprint `posted` says, out of date when any has another, and not output
 when none says one. It needs no run: it is known once the job is read and its

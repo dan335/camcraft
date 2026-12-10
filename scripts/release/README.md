@@ -4,8 +4,9 @@ Releases carry builds for Windows and Linux, x86-64, made by hand from a
 Windows machine with WSL's Ubuntu (glibc 2.39). macOS builds from source.
 
 1. **Version.** Set `version` in the workspace `Cargo.toml`, and each internal
-   crate's `version` under `[workspace.dependencies]`, and the README's
-   "Version" line and the tags in its *Using the engine* example, and add the release to `CHANGELOG.md`. Bring
+   crate's `version` under `[workspace.dependencies]`, and the tags in the
+   README's *Using the engine in another program* example, and add the
+   release to `CHANGELOG.md`. Bring
    `PROGRESS.md` up to date: its version and date, each row the release
    changed, and the summary's counts. Commit as "Release X.Y.Z".
 2. **Gates.** The full run, `bash scripts/check.sh --all` (or
@@ -47,7 +48,7 @@ Windows machine with WSL's Ubuntu (glibc 2.39). macOS builds from source.
    for Windows is reused:
 
    ```sh
-   git clone /mnt/d/rust/camcraft ~/camcraft-release-src && cd ~/camcraft-release-src
+   git clone /mnt/<drive>/<the checkout> ~/camcraft-release-src && cd ~/camcraft-release-src
    RUSTFLAGS="--remap-path-prefix=$HOME=~"        cargo build --release --locked -p camcraft-cli -p camcraft-gui
    scripts/release/package.sh X.Y.Z "$OUT" target "$OUT/THIRD-PARTY-x86_64-unknown-linux-gnu.txt"
    ```

@@ -5,6 +5,29 @@ Where a note below says "local main" or names a branch (`cut-analysis`,
 went out in a release by 0.15.0, and the history was begun again on
 2026-12-01 as one commit, so commits named before that date name nothing.
 
+## State, 2026-12-10, before release 0.22.0
+
+What went in since 0.19.0 (releases 0.20.0 and 0.21.0, and layouts for
+0.22.0), none of it listed below before; CHANGELOG.md has each in full:
+
+- **0.20.0**: a machine numbers the job's tools as its changer keeps them
+  (decision 0075, amended); a V-bit or chamfer mill keeps clear of faces
+  avoided ([decision 0087](docs/decisions/0087-one-tool-described-once.md),
+  stage 1); each operation setting described once
+  ([decision 0085](docs/decisions/0085-an-operation-resolved.md)); a run
+  kept by what each stage is made from
+  ([decision 0086](docs/decisions/0086-a-run-is-kept-by-what-each-stage-is-made-from.md)).
+- **0.21.0**: one field for every input, what is typed taken on Enter, Tab
+  or leaving ([decision 0088](docs/decisions/0088-what-is-typed-is-taken-first.md),
+  [decision 0089](docs/decisions/0089-one-field-for-every-input.md)); a
+  job shown in its own unit; a model may be one body of its file, and Face
+  up… and Face down…
+  ([decision 0090](docs/decisions/0090-a-model-may-be-one-body-of-its-file.md)).
+- **Layouts** ([decision 0091](docs/decisions/0091-layouts.md)), all five
+  stages, for 0.22.0: job format 4; a setup holds layouts at places on the
+  bed; blocks apart cut one after another; two new held jobs. Left: the
+  record's *Not done*.
+
 ## State, 2026-12-07, at release 0.19.0
 
 What went in since 0.17.0 (releases 0.18.0 and 0.19.0, the same day), none
@@ -542,6 +565,9 @@ is reasoned from the code and wants a test or a measurement first.
     `Operation::resolve`, and what it gives for each strategy with the
     reference tools is recorded (`crates/camcraft-core/job-resolved/`) and
     held by a test, as the defaults are. The rest is item 11.
+    State, 2026-12-10: the job file is format 4 (decision 0091, layouts),
+    read from format 3 through a third step, its defaults recorded beside
+    the others.
 11. **One description of each setting.** A setting is written by hand in about
     ten places (the file, defaults, validation twice, the engine's parameters,
     the panel, help, the docs). Change: one declared entry a setting, the rest
@@ -626,7 +652,7 @@ is reasoned from the code and wants a test or a measurement first.
 15. **Proof of identical output.** DONE on local main 2026-11-21 (decision
     0043): a run works on the threads it is given, each determinism test
     really runs on one thread and on eight, whole programs of three jobs
-    (nine by 2026-12-07) are
+    (nine by 2026-12-07, thirteen by 2026-12-10) are
     held by checksum for Windows and for Linux, and `scripts/golden-linux.ps1`
     runs the Linux side in WSL. Found: output was already identical on any
     core count; Windows and Linux differ in five of eleven programs because

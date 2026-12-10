@@ -30,7 +30,7 @@ topics! {
     SEAT: "Seat",
         "Bottom stands each part on the sheet's bottom face, to be cut out of it. Top puts its highest point on the sheet's top.";
     PARTS: "Parts",
-        "The models the sheet lays out, each where it fits. Its sheet places a part, so it keeps no position of its own. A model goes on one sheet only.";
+        "The parts the sheet lays out, each where it fits. Its sheet places a part, so it keeps no position of its own. In one layout a part is on one sheet only.";
     COPIES: "Copies",
         "How many of this part the sheet lays. What is picked on one copy is picked on every copy. Copies with no room are left out; the rest are cut.";
     GRAIN: "Grain",

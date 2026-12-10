@@ -1,7 +1,10 @@
 # 0086 — A run is kept by what each stage is made from, written in one place
 
 **Status:** decided, 2026-12-08 (TODO.md item 12, stages 1 and 3; stages 2
-and 4 the same day); built the same day. No program moves. · **Milestone:** 0.20.0
+and 4 the same day); built the same day. No program moves. Since
+[decision 0091](0091-layouts.md) the key called `layout` below is `ready`,
+and `ground` is made from the setup's places and the layouts they hold. ·
+**Milestone:** 0.20.0
 
 ## Question
 

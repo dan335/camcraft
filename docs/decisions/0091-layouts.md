@@ -1,8 +1,8 @@
 # 0091 — Layouts: material and the parts laid out in it
 
-**Status:** decided, 2026-12-09, the plan the owner approved that day.
-Nothing of it is built. No program held before it may move at any stage. ·
-**Milestone:** none yet
+**Status:** decided, 2026-12-09, the plan the owner approved that day;
+built in five stages, as the *As built* sections say. No program held
+before it moved. · **Milestone:** 0.22.0
 
 ## Question
 
@@ -316,7 +316,10 @@ The record of a posted program is taken of the new shape under a new name
 (`camcraft NC program setup, 2`), and so are the session's stage keys
 (`camcraft stage 2`): each place's way up and position, the setup's
 narrowing, and each layout's parts with their transforms, sheets, copies,
-turns and whether they stand only as material, and its stocks.
+turns and whether they stand only as material, and its stocks. The stage
+key [decision 0086](0086-a-run-is-kept-by-what-each-stage-is-made-from.md)
+calls `layout` is `ready`, and its `ground` is made from each place and
+each layout the setup holds.
 
 **Rules that no longer have a reason and are gone:**
 

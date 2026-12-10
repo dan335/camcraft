@@ -219,7 +219,7 @@ fn first(setting: &str) -> &str {
     setting.split(',').next().unwrap_or(setting).trim()
 }
 
-/// Whether the setting at `path` is in a list of things (a sheet's part, a
+/// Whether the setting at `path` is in a list of things (a setup's place, a
 /// surface group): its place, which would name its formula, moves when one
 /// before it is taken out.
 fn in_a_list(path: &str) -> bool {

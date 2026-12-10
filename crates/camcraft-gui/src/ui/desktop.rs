@@ -176,7 +176,7 @@ red = "#f7768e"
     /// Omarchy 4's place first, then Omarchy 3's.
     #[test]
     fn the_theme_is_looked_for_where_each_omarchy_keeps_it() {
-        let [four, three] = theme_files(Path::new("/home/dan"));
+        let [four, three] = theme_files(Path::new("/home/me"));
         assert!(four.ends_with(".local/state/omarchy/current/theme/colors.toml"));
         assert!(three.ends_with(".config/omarchy/current/theme/colors.toml"));
     }

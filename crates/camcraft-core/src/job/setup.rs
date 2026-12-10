@@ -16,8 +16,8 @@ pub struct Setup {
     /// Name, unique in the job. Programs are named after it.
     pub name: String,
     /// The layouts it holds, each where it stands and which way up
-    /// ([`LayoutPlace`], [decision 0091]). For now a setup holds one, where
-    /// it is: the job's check refuses more, or one moved.
+    /// ([`LayoutPlace`], [decision 0091]): one or more, of one layout or of
+    /// several, each its own way up and at its own position.
     ///
     /// [decision 0091]: ../../../../docs/decisions/0091-layouts.md
     #[serde(default, rename = "place", skip_serializing_if = "Vec::is_empty")]

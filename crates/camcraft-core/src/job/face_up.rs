@@ -1,14 +1,15 @@
-//! Turning a model so that one of its faces is up: the rotation that brings
-//! the face's outward normal to +Z, as a model's [`Transform`] holds it, and
-//! where the model then goes so that it stays where it was.
+//! Turning a part so that one of its faces is up: the rotation that brings
+//! the face's outward normal to +Z, as a part's [`Transform`] holds it, and
+//! where the part then goes so that it stays where it was.
 //!
-//! A model's rotation is about the job's X, then Y, then Z, about its file's
-//! origin. The normal is brought into the XZ plane by a turn about X, then up
-//! by a turn about Y, and no turn about Z is made: one is never needed. A
-//! direction along an axis comes out in whole quarter turns, exactly.
+//! A part's rotation is about its layout's X, then Y, then Z, about its
+//! file's origin. The normal is brought into the XZ plane by a turn about X,
+//! then up by a turn about Y, and no turn about Z is made: one is never
+//! needed. A direction along an axis comes out in whole quarter turns,
+//! exactly.
 //!
 //! The rotation is about the file's origin, so a part far from it would swing
-//! away: the model is moved so that the centre of its box keeps its X and Y,
+//! away: the part is moved so that the centre of its box keeps its X and Y,
 //! and its lowest point its height.
 
 use glam::{DAffine3, DVec3};
@@ -24,7 +25,7 @@ const NONE: f64 = 1e-9;
 /// number: what is left of one worked out through sines.
 const WHOLE: f64 = 1e-9;
 
-/// The rotation, in degrees about the job's X, then Y, then Z, as
+/// The rotation, in degrees about the layout's X, then Y, then Z, as
 /// [`Transform::rotation`] holds it, that turns direction `normal` straight
 /// up; its turn about Z is none. `None` for a direction of no length, or not
 /// finite.
@@ -53,7 +54,7 @@ fn tidy(degrees: f64) -> f64 {
 
 /// Transform `t` turned so that direction `normal`, in the model's file's
 /// coordinates, points up, scaled as `t` scales it; `None` where `normal` is
-/// no direction. Where `placed`, the model has a position of its own, and is
+/// no direction. Where `placed`, the part has a position of its own, and is
 /// moved so that it stays where it was: the centre of the box round `points`,
 /// the file's points, keeps its X and Y, and the lowest of them its height. On
 /// a sheet, which places its parts, it is not moved.

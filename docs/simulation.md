@@ -22,7 +22,8 @@ What lies beneath is how a later setup is to start from what earlier ones left: 
 pocket cut from the top is, seen from underneath, a bottom above the floor; a slot
 along a side, seen from its end, a void. The simulator builds such a start
 (`Stock::carried`): the later setup's own fresh blocks, less what each earlier
-setup removed, from its own grid, turned into the later frame
+setup removed at each of its places, from its own grid, turned from that
+place's frame into the frame of the place here that continues it
 (`core::setup::frame::between`), and only where the earlier blocks truly are.
 The blocks stand on their own bottoms: the floor, a millimetre under them so
 that a cut through reads as through, holds no material in a carried start, and
@@ -35,11 +36,13 @@ line across the earlier grid, over by at most one earlier cell along it where it
 lies on an earlier row. So a carrying setup's grid is laid on the earlier one's
 (`lined_up`): its nodes the earlier nodes turned, at the earlier pitch or a whole
 division of it no coarser than the setup's own, within the cell cap and no finer
-than 0.02 mm, or its own grid when none is.
+than 0.02 mm, or its own grid when none is. It is laid as the earlier setup's
+first place is turned here; with several places, the others are read between
+its columns, the material kept wherever any column had it.
 
 A run builds one for a setup that starts from what others left (`starts_from`,
 `core::run::run_prepared_from`), from the last keyframe each of them ended with,
-its frame and its blocks (`SetupResult::left`), the grid laid on that of the
+its places and its blocks (`SetupResult::left`), the grid laid on that of the
 setup it names. It is built once for the same material left and kept with the
 setup as made ready (`Prepared`), so a run again from it as made ready starts from the
 very same stock, shares what lies beneath it, and puts back an operation it

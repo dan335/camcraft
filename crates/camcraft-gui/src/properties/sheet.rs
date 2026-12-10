@@ -421,7 +421,7 @@ pub(crate) fn chosen_id(doc: DocId, layout: &str, stock: &str) -> egui::Id {
 pub(super) struct Context<'a> {
     /// The job.
     pub doc: DocId,
-    /// The sheet's layout.
+    /// The layout the sheet is a stock of, by name.
     pub layout: &'a str,
     /// The sheet's name in it.
     pub stock: &'a str,

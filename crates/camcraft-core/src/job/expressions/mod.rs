@@ -1,11 +1,11 @@
-//! Settings worked out from formulas. A stock, a model, a setup and an
-//! operation each keep theirs in `expressions`, a setting named by its place
-//! in the job file ([`super::settings`]) and the formula it is worked out
-//! from ([`crate::job::expr`]). Any formula reads the job's variables
-//! ([`Variable`]) and its tolerance by name; an operation's reads its tool and
-//! its own settings too ([`Operation::expression_value`]). The setting itself
-//! still holds the number, as a job file without formulas has it, so
-//! everything that reads a job reads it as before.
+//! Settings worked out from formulas. A stock, a model, a layout's part, a
+//! setup and an operation each keep theirs in `expressions`, a setting named
+//! by its place in the job file ([`super::settings`]) and the formula it is
+//! worked out from ([`crate::job::expr`]). Any formula reads the job's
+//! variables ([`Variable`]) and its tolerance by name; an operation's reads
+//! its tool and its own settings too ([`Operation::expression_value`]). The
+//! setting itself still holds the number, as a job file without formulas has
+//! it, so everything that reads a job reads it as before.
 //!
 //! A bare number a formula comes to is put into a length or a feed in the
 //! job's unit ([`Job::unit`]), and taken in it where it meets a length

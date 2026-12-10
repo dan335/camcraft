@@ -537,10 +537,10 @@ fn on_sheet(
 }
 
 /// Where layout `layout`'s part of model `name` sits: its position, its
-/// rotation about the job's X, then Y, then Z, and its scale, uniform unless
-/// unlocked. On a sheet, `sheet`, the sheet places it: its rotation and scale
-/// say which face is up, and it has no position to give. Its numbers may keep
-/// formulas, the part's, `kept`, each at `transform.` and its place.
+/// rotation about the layout's X, then Y, then Z, and its scale, uniform
+/// unless unlocked. On a sheet, `sheet`, the sheet places it: its rotation and
+/// scale say which face is up, and it has no position to give. Its numbers may
+/// keep formulas, the part's, `kept`, each at `transform.` and its place.
 fn transform(
     ui: &mut egui::Ui,
     m: Measure,

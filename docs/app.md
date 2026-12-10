@@ -117,8 +117,9 @@ stocks and then its parts, the models it places with where it places them
 operations; and
 Outputs, the job's NC programs, each with the setups it writes and the work
 offset of each ([decision 0075](decisions/0075-nc-programs.md)). A part's
-row says beside it *part*, or *on sheet* and how many copies where a sheet
-lays it, and turns while it is placed. Right-click Layouts for *New
+row says beside it *part*, or, where a sheet lays it, *on* and the sheet's
+name, with how many copies before it where there are more than one (*4 on
+plywood*), and turns while it is placed. Right-click Layouts for *New
 layout*; a layout for *New stock*, *Add part* (any of the job's models it
 does not hold), *Duplicate* and *Remove*; a stock to duplicate or remove it;
 a part for *Take out of layout*. Selecting a model shows it alone in the
@@ -777,9 +778,10 @@ one step to undo.
 
 ## Formulas in fields
 
-Every number field of a stock, a sheet, a model, a setup and an operation can
-keep a formula for the setting it edits; each number of a row of several (a
-position's X, Y and Z, a height's offset) keeps its own.
+Every number field of a stock, a sheet, a model, a part, a setup's work zero
+and an operation can keep a formula for the setting it edits; each number of
+a row of several (a position's X, Y and Z, a height's offset) keeps its own.
+A place's position and a fixture's fields keep none.
 
 - **At rest**, a field keeping a formula shows what it comes to, in the unit
   the app shows, with an *ƒ* before it. Hovering it shows the formula and
@@ -804,8 +806,9 @@ position's X, Y and Z, a height's offset) keeps its own.
   no variable 'stock_hieght'*), and the setting keeps its value. Where the
   only trouble is one name no variable has, *Make it…* makes that variable,
   asking its value. A field that can keep no formula refuses one with why: a
-  tool in the library, which has no variables; a part of a sheet or a surface
-  group, places in a list, which move as one before them goes.
+  tool in the library, which has no variables; a setup's place, a fixture or
+  a surface group, each one of a list, whose number in it changes when one
+  before it goes.
 - **A formula kept that cannot be worked out** (a variable it reads deleted)
   leaves its field showing the number it last came to, marked as refused text
   is, with why under it, and the thing it belongs to red in the tree; a setup
@@ -841,10 +844,11 @@ picks only while a slot is armed by its button in the panel (**Select in
 view…**); otherwise a click does nothing. Hovering lights what a click would pick,
 and a slot being picked into brings its tab forward. Choosing another tab stops
 picking. Legends under the picks name what the view draws. On an arranged
-sheet, a click on any copy of a part picks the model's own face, edge or
-corner: one pick, the same whichever copy was clicked, drawn on every copy and
-cut on every copy. A work zero picked on a part of several copies is no one
-place, and is refused.
+sheet, or where a setup stands a layout at several places, a click on any
+copy of a part picks the model's own face, edge or corner: one pick, the same
+whichever copy was clicked, drawn on every copy and cut on every copy. A work
+zero picked on a part that stands more than once is no one place, and is
+refused.
 
 - The work zero takes a corner, a round edge's centre or an edge's middle on a
   model, or a corner, edge or side of the stock.
