@@ -5683,12 +5683,22 @@ fn display_text_apart(h: &mut Harness<'_, App>, what: &str) {
         .ctx
         .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("display-rect")))
         .expect("the Display button is drawn");
+    // Drawn in the button, the panel or the legend, not in a panel under
+    // them, as at the least window, where the view is narrower than it.
+    let inside: Vec<_> = h
+        .ctx
+        .data(|d| d.get_temp::<Vec<egui::Id>>(egui::Id::new("display-uis")))
+        .unwrap_or_default()
+        .iter()
+        .map(|id| id.accesskit_id())
+        .collect();
     let texts: Vec<(String, egui::Rect)> = h
         .query_all_by(|n| {
             matches!(
                 n.role(),
                 Role::Label | Role::Button | Role::CheckBox | Role::ComboBox | Role::RadioButton
-            )
+            ) && std::iter::successors(n.parent(), |p| p.parent())
+                .any(|p| inside.contains(&p.locate().0))
         })
         .map(|n| (n.accesskit_node().label().unwrap_or_default(), n.rect()))
         .filter(|(_, r)| r.width() > 0.0 && shown.contains_rect(*r))

@@ -82,6 +82,7 @@ pub fn show(
         .fixed_pos(at)
         .constrain_to(view)
         .show(&ctx, |ui| {
+            drawn_in(ui);
             let color = if open {
                 theme::text_1()
             } else {
@@ -132,6 +133,26 @@ pub fn show(
     button.hovered() || button.clicked() || over.zip(pointer).is_some_and(|(r, p)| r.contains(p))
 }
 
+/// Where the button, the panel or the legend is drawn, for a picture to
+/// tell what is in them from what is under them: nothing outside the
+/// pictures.
+#[cfg_attr(
+    not(all(test, feature = "ui-snapshots")),
+    allow(unused_variables, clippy::missing_const_for_fn)
+)]
+fn drawn_in(ui: &egui::Ui) {
+    #[cfg(all(test, feature = "ui-snapshots"))]
+    {
+        let id = ui.unique_id();
+        ui.data_mut(|d| {
+            let uis = d.get_temp_mut_or_default::<Vec<egui::Id>>(egui::Id::new("display-uis"));
+            if !uis.contains(&id) {
+                uis.push(id);
+            }
+        });
+    }
+}
+
 /// The ground the button and the panel are drawn on: the panel's, a little
 /// see-through shut, so the view shows through it.
 fn ground(open: bool) -> egui::Color32 {
@@ -157,8 +178,12 @@ fn card(
     egui::Area::new(egui::Id::new(id))
         .order(egui::Order::Middle)
         .fixed_pos(at)
-        .constrain_to(view)
+        // Within the view's height; across, where the least window leaves
+        // the view narrower than the panel, over the panel beside it
+        // rather than cut off.
+        .constrain_to(view.with_max_x(ctx.content_rect().right()))
         .show(ctx, |ui| {
+            drawn_in(ui);
             // An area is laid out in the size it had last: room to grow
             // into, as what it holds grows, down to the foot of the view.
             ui.set_max_height((view.bottom() - FOOT - at.y).max(80.0));
@@ -168,12 +193,7 @@ fn card(
                 .corner_radius(theme::RADIUS_SM)
                 .inner_margin(egui::Margin::same(8))
                 .show(ui, |ui| {
-                    // No wider than the view leaves it, at the least window.
-                    ui.set_width(
-                        WIDTH
-                            .min(view.width() - 2.0 * theme::SPACE_3 - 16.0)
-                            .max(96.0),
-                    );
+                    ui.set_width(WIDTH);
                     add(ui);
                 });
         })
