@@ -1,7 +1,6 @@
 //! The top of the window and the window with no job: the menu bar, the job tabs,
 //! and the start screen.
 
-use camcraft_core::job::LengthUnit;
 use eframe::egui;
 
 use super::{App, log_color};
@@ -221,7 +220,6 @@ impl App {
         let mut close = None;
         let mut chosen = None;
         let mut new = false;
-        let mut to_job = false;
         ui.horizontal(|ui| {
             for (i, doc) in self.docs.iter().enumerate() {
                 let mut title = doc.title();
@@ -244,34 +242,7 @@ impl App {
             if widgets::icon_button(ui, widgets::Icon::Plus, "new job").clicked() {
                 new = true;
             }
-            // The unit of the job showing, at the end of the line: what its
-            // lengths are shown and typed in, and the way to where it changes.
-            if let Some(doc) = self.docs.get(self.active) {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let (unit, name) = match doc.job.unit {
-                        LengthUnit::Mm => ("mm", "millimetres"),
-                        LengthUnit::Inch => ("in", "inches"),
-                    };
-                    let r = ui
-                        .add(egui::Button::new(widgets::mono(unit, theme::TEXT_SM)).frame(false))
-                        .on_hover_text(format!(
-                            "This job's lengths are in {name}. Click to change it at the top of \
-                             the Job panel."
-                        ));
-                    if r.clicked() {
-                        to_job = true;
-                    }
-                    ui.label(widgets::hint_text("Unit").size(theme::TEXT_SM));
-                });
-            }
         });
-        if to_job && let Some(id) = self.doc().map(|d| d.id) {
-            self.once_taken(&ctx, true, move |app, _| {
-                if let Some(doc) = app.find(id) {
-                    doc.selection = crate::document::Selection::Job;
-                }
-            });
-        }
         // Each once what is typed into a field of the job showing is taken.
         if let Some(id) = chosen {
             self.once_taken(&ctx, true, move |app, _| {

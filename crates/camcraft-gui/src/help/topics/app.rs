@@ -1,12 +1,14 @@
 //! Help beyond the panels' own: names, the job, settings and playback.
 
 topics! {
+    JOB: "Job",
+        "The job itself, its unit beside it. Chosen, its panel shows the unit lengths are in, its file, tolerance and tools. Right-click to save it.";
     NAME: "Name",
         "What it is called in the tree. No two of the same kind may share a name.";
     TOLERANCE: "Tolerance",
         "How closely toolpaths follow the part. Smaller is more accurate but slower to work out.";
     UNITS: "Units for new jobs",
-        "The unit a new job starts in and the libraries show. A job shows its own unit, chosen at the top of its Job panel. Files and programs stay in millimetres.";
+        "The unit a new job starts in and the libraries show. A job shows its own, beside its Job row and chosen on its panel. Files and programs stay in millimetres.";
     DECIMALS: "Decimals shown",
         "The most places a length shows, in millimetres and in inches. Zeros after the last that counts are left off; typed into, a field shows all of its value.";
     DRAG: "Drag to change",

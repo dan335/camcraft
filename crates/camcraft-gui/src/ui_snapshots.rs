@@ -456,10 +456,11 @@ fn two_setups_in_tabs() {
     shoot(&mut h, "close_unsaved_prompt");
 }
 
-/// The job's NC programs ([decision 0075]): the tree's four roots, an NC
+/// The job's NC programs ([decision 0075]): the tree's Job row and its
+/// groups, an NC
 /// program in each of the three states its dot shows (output and current, out
 /// of date, not output yet); the Job panel, reached by clicking the tree's
-/// empty space; an NC program's panel writing one setup, and two, one of them
+/// empty space; the Job row chosen, with its menu; an NC program's panel writing one setup, and two, one of them
 /// some of its operations ticked one by one; and a setup's panel with the line
 /// that names the NC programs writing it.
 ///
@@ -552,6 +553,23 @@ fn nc_programs() {
         "the tree's empty space selects the job"
     );
     shoot(&mut h, "nc_programs_job_panel");
+
+    // The Job row, at the top of the tree, chosen: its unit beside it, and
+    // its menu.
+    h.hover_at(tree);
+    h.input_mut().events.push(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, 2000.0),
+        phase: egui::TouchPhase::Move,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.run_steps(3);
+    h.get_by(|n| n.role() == egui::accesskit::Role::Button && n.label().as_deref() == Some("Job"))
+        .click_secondary();
+    h.run_steps(3);
+    shoot(&mut h, "nc_programs_job_row");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
 
     // Two setups written by Masso, the second some of its operations ticked
     // one by one, at G55 under a name of its own.
@@ -756,8 +774,8 @@ fn output_panel_long() {
 /// them reading itself in red; a stock's panel and an operation's with a
 /// field keeping a formula; the job's panel with its unit. The job is in
 /// inches, the app shows millimetres.
-/// The Job panel with the job's unit at its top, and the unit at the end of
-/// the job tabs, in a job in millimetres and then the same job changed to
+/// The Job panel with the job's unit at its top, and the unit beside the
+/// tree's Job row, in a job in millimetres and then the same job changed to
 /// inches by its chooser, its formulas written with their unit.
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]

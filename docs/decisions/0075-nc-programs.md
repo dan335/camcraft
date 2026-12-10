@@ -316,3 +316,14 @@ no program could post them under one number. It may refuse a pair one
 machine leaves alike though that machine posts only one of them; the
 per-machine check would pass it, and renumbering the job's own is the way
 out.
+
+## Amended 2026-12-10: the tree has a row for the job
+
+The owner asked for the job's own row at the top of the tree, in place of
+the unit at the end of the job tabs, which chose the job but did not show
+its panel while playing back with the Info tab or analyzing. The Job row
+comes first, its unit beside
+it, with no twisty; choosing it shows the job's panel, which since
+[decision 0093](0093-what-is-shown.md) is so whatever else is on. A click
+on the tree's empty space still
+selects the job. "The tree has no row for the job" above no longer holds.

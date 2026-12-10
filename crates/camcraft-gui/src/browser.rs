@@ -1,11 +1,12 @@
-//! The job's tree: Models, the shapes; Layouts, each with its stocks and its
-//! parts, each a model where the layout places it ([decision 0091]); Setups,
-//! each with its operations; and Outputs, the job's NC programs, each with
-//! the setups it writes.
+//! The job's tree: the Job itself, with its unit beside it; Variables;
+//! Models, the shapes; Layouts, each with its stocks and its parts, each a
+//! model where the layout places it ([decision 0091]); Setups, each with its
+//! operations; and Outputs, the job's NC programs, each with the setups it
+//! writes.
 //!
-//! Clicking selects, and the properties panel edits what is selected; a click
-//! on the tree's empty space selects the job itself, whose panel shows with
-//! nothing else selected. Right-click adds, copies, moves and removes. Each
+//! Clicking selects, and the properties panel edits what is selected; the
+//! Job row, or a click on the tree's empty space, selects the job itself.
+//! Right-click adds, copies, moves and removes. Each
 //! setup shows where it stands: not run, running, verified, with warnings,
 //! refused, or out of date since it ran, for whichever of its machines asks
 //! most to be looked at. Each NC program shows whether it has been output
@@ -16,13 +17,14 @@
 
 use std::cell::RefCell;
 
-use camcraft_core::job::{ExpressionOf, Operation, Setup, StrategySpec};
+use camcraft_core::job::{ExpressionOf, LengthUnit, Operation, Setup, StrategySpec};
 use camcraft_core::run::Stage;
 use eframe::egui;
 
 use crate::document::{
     Document, Level, ModelSlot, OpStatus, OpWork, Selection, Status, nothing_to_generate,
 };
+use crate::help::{Help as _, topics};
 use crate::properties::output_dot;
 use crate::ui::file_manager;
 use crate::ui::measure::Measure;
@@ -33,6 +35,10 @@ use crate::view::scene::clock;
 /// Something the tree asks the app to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BrowserAction {
+    /// Save the job.
+    Save,
+    /// Show the job's file in the system's file manager.
+    ShowJob,
     /// Pick model files to add.
     AddModels,
     /// Find model `name`'s file.
@@ -342,7 +348,8 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure) -> Tree {
     let edits = RefCell::new(Vec::new());
     let d: &Document = doc;
 
-    // First: everything below can read them.
+    job(ui, d, (&edits, &actions));
+    // First of the groups: everything below can read them.
     variables(ui, d, &edits, m);
     models(ui, d, &edits, &actions);
     layouts(ui, d, &edits);
@@ -358,7 +365,7 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure) -> Tree {
     );
     let (_, space) = ui.allocate_exact_size(rest, egui::Sense::click());
     if space
-        .on_hover_text("the job: its file, tolerance and tools")
+        .on_hover_text("the job: its unit, file, tolerance and tools")
         .clicked()
     {
         edits.borrow_mut().push(Edit::Select(Selection::Job));
@@ -372,6 +379,45 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure) -> Tree {
         actions: actions.into_inner(),
         height,
     }
+}
+
+/// The job's own row, above the groups and lined up with them, with no
+/// twisty: the job is everything below it. Its unit is said beside it, and
+/// its panel is where the unit is changed. Its menu saves the job and shows
+/// its file in its folder.
+fn job(
+    ui: &mut egui::Ui,
+    d: &Document,
+    (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
+) {
+    leaf(ui, |ui| {
+        let r = row(ui, d, Selection::Job, "Job", edits).help(&topics::app::JOB);
+        beside(
+            ui,
+            match d.job.unit {
+                LengthUnit::Mm => "mm",
+                LengthUnit::Inch => "in",
+            },
+        );
+        r.context_menu(|ui| {
+            let save = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::S);
+            if ui
+                .add(egui::Button::new("Save").shortcut_text(ui.ctx().format_shortcut(&save)))
+                .clicked()
+            {
+                actions.borrow_mut().push(BrowserAction::Save);
+                ui.close();
+            }
+            if ui
+                .add_enabled(d.path.is_some(), egui::Button::new(file_manager::SHOW))
+                .on_disabled_hover_text("not saved yet")
+                .clicked()
+            {
+                actions.borrow_mut().push(BrowserAction::ShowJob);
+                ui.close();
+            }
+        });
+    });
 }
 
 /// The least of the tree's empty space below its rows, where a click shows

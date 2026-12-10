@@ -158,3 +158,10 @@ keeps the units written.
   no formulas.
 - Renaming a variable marks the NC programs that read it as out of date.
 - Those two are the owner's to decide, and not part of this work.
+
+## Amended 2026-12-10: where the unit is shown
+
+The job's unit is no longer shown at the end of the job tabs: it is said
+beside the Job row at the top of the tree, which shows the job's panel
+where it is chosen ([decision 0075](0075-nc-programs.md), amended the same
+day).

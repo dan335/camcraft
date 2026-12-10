@@ -22,6 +22,14 @@ mod prompts;
 mod shown;
 #[cfg(all(test, feature = "ui-snapshots"))]
 mod snapshot;
+#[cfg(all(test, feature = "ui-snapshots"))]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+mod tests_job;
 
 use std::path::{Path, PathBuf};
 
@@ -817,6 +825,8 @@ impl App {
     /// Do what the tree asked of job `id`.
     fn browser_action(&mut self, ctx: &egui::Context, id: DocId, a: BrowserAction) {
         match a {
+            BrowserAction::Save => self.save_job(id, None),
+            BrowserAction::ShowJob => self.show_job_file(id),
             BrowserAction::AddModels => self.dialog.open(FileRequest::AddModels(id, None)),
             BrowserAction::Locate(name) => self.dialog.open(FileRequest::Locate(id, name)),
             BrowserAction::Show(name) => self.show_model(id, &name),
@@ -1131,6 +1141,22 @@ impl App {
 
     /// Show model `name` of job `id` in the system's file manager, and say so
     /// on the job if that could not be done.
+    /// Show job `id`'s file in its folder, in the system's file manager.
+    fn show_job_file(&mut self, id: DocId) {
+        let Some(doc) = self.find(id) else {
+            return;
+        };
+        let Some(path) = doc.path.clone() else {
+            return;
+        };
+        if let Err(e) = crate::ui::file_manager::show(&path) {
+            doc.note(
+                Level::Error,
+                format!("the job's file could not be shown in its folder: {e}"),
+            );
+        }
+    }
+
     fn show_model(&mut self, id: u64, name: &str) {
         let Some(doc) = self.find(id) else {
             return;

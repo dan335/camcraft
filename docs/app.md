@@ -110,7 +110,13 @@ Every operation that was planned is built.
 
 ## The tree
 
-Five groups: Variables, first, since everything below can read them;
+First the Job row, the job itself, with its unit beside it in quiet text
+(*mm* or *in*) and no twisty; choosing it shows the job's panel, where the
+unit is changed, and right-clicking it offers *Save* and *Show in folder*
+(its file, once saved). It is the tree's first row, so the arrow keys reach
+it from Variables, and Enter or Space chooses it. As anything chosen does,
+it shows its panel whether Simulate is on or not, and leaves the view as it
+was ([decision 0093](decisions/0093-what-is-shown.md)). Under it five groups: Variables, first, since everything below can read them;
 Models, the shapes the job's files hold; Layouts, each layout with its
 stocks and then its parts, the models it places with where it places them
 ([decision 0091](decisions/0091-layouts.md)); Setups, each setup with its
@@ -131,10 +137,8 @@ shows what it comes to beside its name, and is red, with why on hovering,
 where it cannot be worked out; right-click Variables to add one, a variable
 to rename or delete it. A model, part, stock, setup or operation with a formula
 that cannot be worked out is red too, with which setting and why on
-hovering. There is no
-row for the job itself: a click on the tree's empty space, below its last
-row, selects the job, and with nothing else selected the panel is the job's
-(its file, tolerance and tools).
+hovering. A click on the tree's empty space, below its last row, selects
+the job too.
 The tree has the whole left column, down to the dock, and scrolls where its
 rows need more.
 Each setup and each operation has its own status dot (not run, running with
@@ -275,7 +279,7 @@ finds how the sheet was laid at once.
 ## Properties
 
 The properties panel only edits; what the tree and its menus do is not repeated in
-it. With nothing selected it is the job's: at its top the job's unit,
+it. With the Job row selected it is the job's: at its top the job's unit,
 millimetres or inches, then its file, its tolerance and the tools in it. In a job whose stock is a metal the tolerance's hint says its
 default, 0.01 mm, is the metal's: a stock made a metal before the job has an
 operation takes it, unless the tolerance is finer, and the panel says so.
@@ -772,7 +776,7 @@ they last came to. Each of these is one step to undo, named for the variable.
 The job's unit is the unit the job is shown and read in: its panels' fields,
 the view's readouts, the dock, and a number without a unit in a
 formula. It is chosen at the top of the Job panel, millimetres or inches,
-and shown at the end of the line of job tabs, which goes to it when clicked.
+and said beside the Job row at the top of the tree.
 The file and the programs stay in millimetres, so the choice changes nothing
 in the job: changed, the old unit is written into each formula and variable
 that read a number in it (`stock_height - 6` becomes `stock_height - 6mm`,

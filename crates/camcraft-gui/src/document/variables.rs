@@ -212,11 +212,14 @@ impl Document {
             LengthUnit::Mm => "millimetres",
             LengthUnit::Inch => "inches",
         };
+        let carry = match change.rewritten.len() {
+            1 => "now carries its unit, so it comes",
+            _ => "now carry their unit, so each comes",
+        };
         self.note(
             Level::Info,
             format!(
-                "the job's unit is now {unit}: {} now carry their unit, so each comes to \
-                 what it did (`{}` is now `{}`)",
+                "the job's unit is now {unit}: {} {carry} to what it did (`{}` is now `{}`)",
                 counted.join(" and "),
                 first.before,
                 first.after
