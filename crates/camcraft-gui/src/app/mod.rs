@@ -1303,9 +1303,9 @@ impl App {
         }
     }
 
-    /// The middle of the window, with a job open: the dock under the view
-    /// ([`crate::dock`]), and the view.
-    fn centre(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame, m: Measure) {
+    /// The dock across the foot of the window ([`crate::dock`]), and what it
+    /// asks done.
+    fn dock(&mut self, ui: &mut egui::Ui, m: Measure) {
         let ctx = ui.ctx().clone();
         let run_on = self.run_on_choice();
         let asked = match self.docs.get_mut(self.active) {
@@ -1323,6 +1323,11 @@ impl App {
                 }
             }
         }
+    }
+
+    /// The middle of the window, with a job open: the view.
+    fn centre(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame, m: Measure) {
+        let ctx = ui.ctx().clone();
         let view_rect = ui.available_rect_before_wrap();
         #[cfg(all(test, feature = "ui-snapshots"))]
         let rect = view_rect;
@@ -1519,6 +1524,8 @@ impl eframe::App for App {
         if self.docs.is_empty() {
             egui::CentralPanel::default().show(ui, |ui| self.start_screen(ui));
         } else {
+            // The dock first, so it runs the window's width under the panels.
+            self.dock(ui, m);
             egui::Panel::left("side")
                 .resizable(true)
                 .default_size(320.0)

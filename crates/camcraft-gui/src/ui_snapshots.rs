@@ -5681,12 +5681,19 @@ fn dock_text_apart(h: &mut Harness<'_, App>, what: &str) {
         .ctx
         .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("dock-rect")))
         .expect("the dock is drawn");
+    // Drawn in the dock, not in a panel above it scrolled out of sight
+    // behind it.
+    let inside = h
+        .ctx
+        .data(|d| d.get_temp::<egui::Id>(egui::Id::new("dock-ui")))
+        .expect("the dock is drawn")
+        .accesskit_id();
     let texts: Vec<(String, egui::Rect)> = h
         .query_all_by(|n| {
             matches!(
                 n.role(),
                 Role::Label | Role::Button | Role::CheckBox | Role::ComboBox | Role::Tab
-            )
+            ) && std::iter::successors(n.parent(), |p| p.parent()).any(|p| p.locate().0 == inside)
         })
         .map(|n| (n.accesskit_node().label().unwrap_or_default(), n.rect()))
         .filter(|(_, r)| r.width() > 0.0 && dock.contains_rect(*r))
@@ -5793,28 +5800,48 @@ fn the_dock() {
     scroll_side(&mut h, 0.0);
     select(&mut h, Selection::Setup("top".into()));
 
-    // Narrow: the graphs, what is at the playhead and the figures are
-    // tabs over the timeline, the transport's row wraps.
-    h.set_size(egui::vec2(1100.0, 820.0));
-    h.run_steps(4);
-    catch_up(&mut h, 60);
-    shoot(&mut h, "dock_narrow");
-    dock_text_apart(&mut h, "narrow");
-    h.get_by_label("At the playhead").click();
-    h.run_steps(4);
-    shoot(&mut h, "dock_narrow_playhead");
-    dock_text_apart(&mut h, "narrow, at the playhead");
-    h.get_by_label("Figures").click();
-    h.run_steps(4);
-    shoot(&mut h, "dock_narrow_analysis");
-    dock_text_apart(&mut h, "narrow, the figures");
-    h.get_by_label("Over time").click();
-    // At the app's least width the panels leave the middle about 120
-    // points, too few for the transport's buttons: what is drawn runs past
-    // it, clipped, so it is looked at, not held apart.
-    h.set_size(egui::vec2(820.0, 520.0));
-    h.run_steps(4);
-    shoot(&mut h, "dock_least");
+    // A narrow window, the graphs and the column still side by side; the
+    // app's least, the graphs, what is at the playhead and the figures tabs
+    // over the timeline. Each state of the dock in each, held apart.
+    for (size, name) in [
+        (egui::vec2(1100.0, 820.0), "narrow"),
+        (egui::vec2(820.0, 520.0), "least"),
+    ] {
+        h.set_size(size);
+        h.run_steps(4);
+        catch_up(&mut h, 60);
+        shoot(&mut h, &format!("dock_{name}"));
+        dock_text_apart(&mut h, name);
+        if name == "least" {
+            h.get_by_label("At the playhead").click();
+            h.run_steps(4);
+            shoot(&mut h, "dock_least_playhead");
+            dock_text_apart(&mut h, "least, at the playhead");
+            h.get_by_label("Figures").click();
+            h.run_steps(4);
+            shoot(&mut h, "dock_least_figures");
+            dock_text_apart(&mut h, "least, the figures");
+            h.get_by_label("Over time").click();
+            h.run_steps(3);
+        } else {
+            assert!(
+                h.query_by_label("Over time").is_none(),
+                "{name}: side by side, no tabs"
+            );
+        }
+        h.get_by_label(crate::dock::CLOSE).click();
+        h.run_steps(3);
+        shoot(&mut h, &format!("dock_{name}_on"));
+        dock_text_apart(&mut h, &format!("{name}, on"));
+        h.state_mut().doc_for_snapshot().unwrap().simulate(false);
+        h.run_steps(3);
+        shoot(&mut h, &format!("dock_{name}_off"));
+        dock_text_apart(&mut h, &format!("{name}, off"));
+        h.state_mut().doc_for_snapshot().unwrap().simulate(true);
+        h.run_steps(3);
+        h.get_by_label(crate::dock::OPEN).click();
+        h.run_steps(3);
+    }
     h.set_size(egui::vec2(1400.0, 1250.0));
     h.run_steps(4);
     h.get_by_label(crate::dock::CLOSE).click();

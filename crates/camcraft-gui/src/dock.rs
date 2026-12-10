@@ -1,5 +1,6 @@
-//! The dock under the view ([decision 0093], stage 2): one piece, drawn by
-//! [`show`] from the job, in three states.
+//! The dock across the foot of the window, under the tree, the view and the
+//! panel ([decision 0093], stages 2 and 3): one piece, drawn by [`show`] from
+//! the job, in three states.
 //!
 //! - Simulate off: one thin line: the switch, what the setup shown is
 //!   (generated, out of date, generating and how far, not generated), a
@@ -11,8 +12,8 @@
 //!   tool does at the playhead, what is read, the figures, the time by chip
 //!   and the flags; or tabs where the dock is too narrow for both. Opened by
 //!   a control on the line or a double click on the timeline; as tall as its
-//!   top edge is dragged, at most two thirds of the view, which is kept, as
-//!   whether it is opened, per computer.
+//!   top edge is dragged, at most two thirds of the window, which is kept,
+//!   as whether it is opened, per computer.
 //!
 //! A model or a layout shown, the line says it has no program.
 //!
@@ -34,15 +35,22 @@ use crate::ui::widgets::{self, Size, Variant};
 /// few rows of what is under them.
 const OPENED_LEAST: f32 = 220.0;
 
-/// The most of the view's height an opened dock takes.
+/// The most of the window's height an opened dock takes.
 const OPENED_MOST: f32 = 2.0 / 3.0;
 
-/// How wide the column beside the graphs is: what is at the playhead, what
-/// is read, the figures, the time by chip and the flags.
-const SIDE: f32 = 300.0;
+/// How wide the column beside the graphs is, in a dock `width` wide: what is
+/// at the playhead, what is read, the figures, the time by chip and the
+/// flags. A third of the dock, wide enough for its rows whole, and no wider.
+fn side_width(width: f32) -> f32 {
+    (width * 0.34).clamp(SIDE_LEAST, SIDE_MOST)
+}
+
+/// The least and the most the column beside the graphs is.
+const SIDE_LEAST: f32 = 340.0;
+const SIDE_MOST: f32 = 460.0;
 
 /// The least width the graphs are given beside it; narrower, tabs.
-const GRAPHS_LEAST: f32 = 360.0;
+const GRAPHS_LEAST: f32 = 480.0;
 
 /// The gap between the graphs and the column beside them, a rule down it.
 const GAP: f32 = 17.0;
@@ -84,9 +92,9 @@ pub fn set_opened(ctx: &egui::Context, open: bool) {
     ctx.data_mut(|d| d.insert_persisted(opened_id(), open));
 }
 
-/// The dock, at the bottom of `ui`, the middle of the window, for job `doc`,
-/// with `run_on` the machines its setup shown is run on where more than one.
-/// What it asks.
+/// The dock, across the foot of `ui`, the window, before the panels at its
+/// sides are, for job `doc`, with `run_on` the machines its setup shown is
+/// run on where more than one. What it asks.
 pub fn show(
     ui: &mut egui::Ui,
     doc: &mut Document,
@@ -107,6 +115,10 @@ pub fn show(
         .inner_margin(egui::Margin::symmetric(8, 6));
     let mut asked = Vec::new();
     let body = |ui: &mut egui::Ui| {
+        // What is drawn in it, for a picture to tell it from what is
+        // clipped beside it.
+        #[cfg(all(test, feature = "ui-snapshots"))]
+        ui.data_mut(|d| d.insert_temp(egui::Id::new("dock-ui"), ui.unique_id()));
         line(ui, doc, setup.as_deref(), run_on, back, &mut asked);
         let Some(name) = setup.as_deref() else {
             return;
@@ -134,7 +146,7 @@ pub fn show(
         egui::Panel::bottom("dock-opened")
             .frame(frame)
             .resizable(true)
-            .default_size(view * 0.45)
+            .default_size(view * 0.4)
             .size_range(OPENED_LEAST.min(view * OPENED_MOST)..=view * OPENED_MOST)
             .show(ui, body)
     } else {
@@ -294,8 +306,9 @@ fn opened_dock(ui: &mut egui::Ui, doc: &mut Document, name: &str, m: Measure) ->
     let state = doc.setups.get_mut(name)?;
     let kept = &mut doc.kept;
     let width = ui.available_width();
-    let wide = width >= GRAPHS_LEAST + GAP + SIDE;
-    let main = if wide { width - GAP - SIDE } else { width };
+    let beside = side_width(width);
+    let wide = width >= GRAPHS_LEAST + GAP + beside;
+    let main = if wide { width - GAP - beside } else { width };
     analyze::prepare(state, kept.as_ref(), tree, main - analyze::GUTTER, m);
     let along = analyze::along(state).map(|(axis, length)| Along {
         axis: axis.clone(),
@@ -334,11 +347,11 @@ fn opened_dock(ui: &mut egui::Ui, doc: &mut Document, name: &str, m: Measure) ->
                     egui::Stroke::new(1.0, theme::egui_color(theme::border())),
                 );
                 ui.allocate_ui_with_layout(
-                    egui::vec2(SIDE, height),
+                    egui::vec2(beside, height),
                     egui::Layout::top_down(egui::Align::Min),
                     |ui| {
                         ui.spacing_mut().item_spacing = spacing;
-                        ui.set_min_size(egui::vec2(SIDE, height));
+                        ui.set_min_size(egui::vec2(beside, height));
                         side(ui, state, (kept, name), m, on, true)
                     },
                 )
