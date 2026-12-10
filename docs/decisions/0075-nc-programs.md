@@ -327,3 +327,11 @@ it, with no twisty; choosing it shows the job's panel, which since
 [decision 0093](0093-what-is-shown.md) is so whatever else is on. A click
 on the tree's empty space still
 selects the job. "The tree has no row for the job" above no longer holds.
+
+## Amended 2026-12-10: the group is called NC programs
+
+What a person reads now says **NC programs** where it said Outputs: the
+tree's group, its panel, and the setup panel's link to it. The job file keeps
+`[[output]]`, and the code keeps its names (`Selection::Outputs`, the
+core's `outputs`), so nothing in a job or a program changes. "Outputs" above
+names the same group.

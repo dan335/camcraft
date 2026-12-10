@@ -1,8 +1,8 @@
 //! The job's tree: the Job itself, with its unit beside it; Variables;
 //! Models, the shapes; Layouts, each with its stocks and its parts, each a
 //! model where the layout places it ([decision 0091]); Setups, each with its
-//! operations; and Outputs, the job's NC programs, each with the setups it
-//! writes.
+//! operations; and NC programs, the job's programs for its machines, each
+//! with the setups it writes.
 //!
 //! Clicking selects, and the properties panel edits what is selected; the
 //! Job row, or a click on the tree's empty space, selects the job itself.
@@ -992,8 +992,8 @@ fn setup_row(
     r
 }
 
-/// The Outputs group: each NC program, where it stands, and the setups it
-/// writes.
+/// The NC programs group (the job's outputs, `[[output]]` in its file): each
+/// NC program, where it stands, and the setups it writes.
 fn outputs(
     ui: &mut egui::Ui,
     d: &Document,
@@ -1008,7 +1008,7 @@ fn outputs(
             with_plus(
                 ui,
                 d.selection == Selection::Outputs,
-                |ui| row(ui, d, Selection::Outputs, "Outputs", edits),
+                |ui| row(ui, d, Selection::Outputs, "NC programs", edits),
                 Adds::One("Add NC program", Box::new(add)),
             )
             .context_menu(|ui| {

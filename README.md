@@ -75,7 +75,7 @@ cargo run --release -- examples/rail-jig.camcraft
 
 That opens the example job in the app. It generates the toolpaths by itself
 as soon as the models load. Read the checks, play the program back, then post
-it from its NC program in the tree's Outputs group.
+it from its NC program in the tree's NC programs group.
 
 The command line does the same without a window. From a download it is
 `camcraft`; from source, `cargo run --release -p camcraft-cli --` in its

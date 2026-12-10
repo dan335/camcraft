@@ -100,7 +100,7 @@ in it. A setup's checks open from its right-click menu, from the
 with warnings*), or by clicking its dot in the tree where they warned or
 failed; the Checks window shows the setup showing. A setup is generated again, or
 stopped, from its right-click menu in the tree, and every setup from the
-Setups row's (*Generate all again*). Programs are written from the tree's Outputs group
+Setups row's (*Generate all again*). Programs are written from the tree's NC programs group
 ([Posting](#posting)). Operations are in three groups, in a setup's + and
 its right-click menu alike: 2D (face, 2D adaptive clearing, pocket,
 profile, slot, trace, thread, bore, circular, engrave, 2D chamfer), 3D
@@ -134,7 +134,7 @@ was ([decision 0093](decisions/0093-what-is-shown.md)).
 
 A row that can have something added has a quiet + at the right end of the
 tree, the +'s in one column: Variables, Models, Layouts and each layout,
-Setups and each setup, and Outputs. Where the row adds one thing, the + adds
+Setups and each setup, and NC programs. Where the row adds one thing, the + adds
 it at once and says which on hovering (*Add variable*, *New layout*, *New
 setup*, *Add NC program*); otherwise it opens a menu of what it adds, in the
 same words as the row's right-click menu: Models' *Add models…* and *Add
@@ -152,8 +152,8 @@ Models, the shapes the job's files hold; Layouts, each layout with its
 stocks and then its parts, the models it places with where it places them
 ([decision 0091](decisions/0091-layouts.md)); Setups, each setup with its
 operations; and
-Outputs, the job's NC programs, each with the setups it writes and the work
-offset of each ([decision 0075](decisions/0075-nc-programs.md)). A part's
+NC programs, the job's programs for its machines (its outputs, `[[output]]`
+in the job file), each with the setups it writes and the work offset of each ([decision 0075](decisions/0075-nc-programs.md)). A part's
 row says beside it *part*, or, where a sheet lays it, *on* and the sheet's
 name, with how many copies before it where there are more than one (*4 on
 plywood*), and turns while it is placed. Right-click Layouts for *New
@@ -208,7 +208,7 @@ is loaded again and its toolpaths follow it. Until a model it is made from
 has loaded, or where one failed to load, the dot is grey: not known.
 Right-click an NC
 program to post it, show its folder, duplicate it, move it up or down, or
-delete it; right-click Outputs to add one or post them all. Renaming or
+delete it; right-click NC programs to add one or post them all. Renaming or
 deleting a setup or an operation carries through the NC programs that write
 it, as part of the same edit.
 
@@ -518,9 +518,9 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     offset folded away: one for the setup, on the bed; a point picked on a
     model that stands at more than one place is refused, and says so.
   Above the tabs, a line names the NC programs that write it, each a link to
-  its panel, or says that none does, with a link to Outputs; and, where it is
-  cut on more than one machine, which machine's run the view shows, chosen
-  under the view beside *as run on*.
+  its panel, or says that none does, with a link to NC programs; and, where
+  it is cut on more than one machine, which machine's run the view shows,
+  chosen under the view beside *as run on*.
 - **NC program**: everything of one machine
   ([decision 0075](decisions/0075-nc-programs.md)), read top to bottom as
   what it writes, for which machine, where, and whether that is current.
@@ -1029,8 +1029,8 @@ under the flags in the dock opened, each with *show me*, and work the same way.
 
 ## Posting
 
-Programs are written by NC program, from the Outputs group: an NC program's
-**Post** (on its panel or its right-click menu), or **Post all** on Outputs.
+Programs are written by NC program, from the NC programs group: an NC program's
+**Post** (on its panel or its right-click menu), or **Post all** on NC programs.
 Each writes the same programs, under the same names, into its own folder, as
 `camcraft job --post` does, from each setup's run for its machine, which must be
 generated and up to date: all of an NC program's setups or none. An NC program

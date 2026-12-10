@@ -231,9 +231,9 @@ pub fn show(
             let mut add = false;
             group(
                 ui,
-                "Outputs",
-                "The job's NC programs: one for each machine, each with its post, its folder and \
-                 the setups it writes. The + beside Outputs in the tree adds one.",
+                "NC programs",
+                "The job's programs: one for each machine, each with its post, its folder and \
+                 the setups it writes. The + beside NC programs in the tree adds one.",
                 doc.job.outputs.is_empty().then_some((
                     Icon::Plus,
                     "No NC programs yet",
@@ -1093,7 +1093,7 @@ mod tests {
             ),
             ("setup's position", Selection::Setup(setup.clone()), Some(1)),
             ("NC program", Selection::Output("masso".into()), None),
-            ("Outputs", Selection::Outputs, None),
+            ("NC programs", Selection::Outputs, None),
             ("layout", Selection::Layout("Layout 1".into()), None),
             (
                 "stock",

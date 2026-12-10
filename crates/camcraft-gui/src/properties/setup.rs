@@ -406,7 +406,8 @@ fn places(
 
 /// Which NC programs write setup `name`, each a link that selects it, and,
 /// where it is generated for more than one machine, which it is shown as
-/// generated for; or that none writes it, with a way to the Outputs group.
+/// generated for; or that none writes it, with a way to the NC programs
+/// group.
 fn written_by(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
     let writers: Vec<String> = doc.job.outputs_of(name).map(|o| o.name.clone()).collect();
     let mut go = None;
@@ -416,7 +417,7 @@ fn written_by(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
             ui.label(widgets::hint_text(
                 "No NC program writes this setup: tick it in one under ",
             ));
-            if ui.link("Outputs").clicked() {
+            if ui.link("NC programs").clicked() {
                 go = Some(Selection::Outputs);
             }
             ui.label(widgets::hint_text("."));
