@@ -81,9 +81,9 @@ back to that file. On Linux the dialog needs a file chooser portal
 `zenity`. With neither, no dialog appears, and the app cannot tell that from
 Cancel: rfd, which shows the dialog, answers both alike.
 
-The window is the job's tree on the left with the Show panel under it, the
-view in the middle with the transport under it, and the properties panel on
-the right. The Add menu adds models, stocks (to the layout in hand), setups
+The window is the job's tree on the left, the view in the middle with its
+Display panel, the properties panel on the right, and the dock across the
+foot of the window under all three. The Add menu adds models, stocks (to the layout in hand), setups
 and operations; View opens
 the tool library, the machine library, the checks, the log and Settings in
 their own windows, and picks the theme; the Setup menu generates. Programs are written from the tree's Outputs group
@@ -135,13 +135,8 @@ hovering. There is no
 row for the job itself: a click on the tree's empty space, below its last
 row, selects the job, and with nothing else selected the panel is the job's
 (its file, tolerance and tools).
-The tree is as tall as its rows need, with a little empty space below
-them, so a small job leaves the rest of the left column to what is under it;
-it grows as rows are added, up to six tenths of the column, and scrolls past
-that. The divider under it drags up or down to set how far it may reach,
-leaving what is below room for the run's result and the Show box;
-where it was dragged to is remembered between sessions, as the panels'
-widths are.
+The tree has the whole left column, down to the dock, and scrolls where its
+rows need more.
 Each setup and each operation has its own status dot (not run, running with
 progress, verified, warnings, refused, out of date, turned off). A setup cut on
 more than one machine (its NC programs name more than one) is generated for
@@ -995,7 +990,7 @@ The checks window lists the findings of the setup in hand by operation, under
 a HALT banner when anything fails; a click on one at a move selects the
 operation the move is in, so the view shows its setup, switches Simulate on,
 takes the playhead there and flies the camera there. **Steep descents** are listed deepest first
-in the Show panel, and work the same way.
+under the flags in the dock opened, each with *show me*, and work the same way.
 
 ## Posting
 
@@ -1079,6 +1074,23 @@ foreshortened; from anywhere else, **perspective**. Orbiting away from a
 straight view is perspective again at once. Straight down, +Y is up the screen
 and the front at the bottom. Picking works the same in both.
 
+**Display**, a quiet button under the caption, opens a panel laid over the
+view at that corner, taking no room from it; it is shut again by the same
+button, and whether it is open is kept on this computer
+([decision 0093](decisions/0093-what-is-shown.md)). It holds what is drawn
+in the view and how, for what the view shows, and nothing else. For a setup:
+the part, the stock's outline, the work zero, the fixtures where the setup
+has some, the toolpaths, what they are coloured by with its legend, and the
+kinds of move, each with its count and a box to hide it; simulating, also
+the cutter, each operation's toolpaths with its count, and how the cut stock
+is coloured, *stock* or *compare*, with its legend. For a layout shown
+alone, its blocks' outline and its axes; for a model, its axes. Shut, while
+the toolpaths are coloured by a measure or the cut stock is compared with
+the part, the legend stays under the button, so the colours can still be
+read; coloured by the kind of move, the colours are the moves' own and
+nothing stays. What the run found is on the dock's line, and the marks on
+the path and the steep descents are under its flags.
+
 **Simulate off**, the view shows the setup as designed: the part, the
 stock's outline, and the selection's toolpaths in full, coloured by move
 role or by what the tool does on each move (an operation's alone, or the
@@ -1089,8 +1101,8 @@ its height planes only on its Heights tab.
 **Simulate on**, the view shows the material as it stands at the playhead,
 and the job's own cutter there, hidden by the material and part in front of
 it. The toolpaths (as far as the playhead) and the part are off until asked
-for, with the toolpaths button on the dock or the Show panel, which also has
-toggles by role and by operation. Selecting an operation takes the playhead
+for, with the toolpaths button on the dock or the Display panel, which also
+has toggles by kind of move and by operation. Selecting an operation takes the playhead
 to its end, unless it already stands in it, so what an operation leaves is
 seen by selecting it. Simulating needs a run laid out as the setup is now:
 until there is one, the view shows the setup as designed and the dock says
@@ -1109,7 +1121,7 @@ until the new run comes.
 violet of their own, neither part nor material, as designed and simulated,
 each with an outline round it at its top as far out as its clearance: its
 footprint seen from above grown by the clearance (a model fixture's
-footprint is the outline that wraps it). The *fixtures* box in the Show
+footprint is the outline that wraps it). The *fixtures* box in the Display
 panel, there only for a setup with some, hides them. They cannot be picked
 and do not stop a pick of the part or the stock; while something else is
 being picked they are not drawn. The moves between cuts go over them, and
@@ -1147,11 +1159,15 @@ between, to find them by.
 
 ## Simulate and the dock
 
-The dock under the view is one strip
+The dock is one strip across the foot of the window, under the tree, the
+view and the properties panel, as wide as the window
 ([decision 0093](decisions/0093-what-is-shown.md)). Simulate off, it is one
 line: the switch; what the setup shown is, *Generated*, *Out of date*,
 *Generating: 42%*, *Not generated*, *Stopped* or *Generating it failed*,
-each saying more on hover; *Generate* where it is not generated or out of
+each saying more on hover; beside *Generated*, what its run found,
+*Verified: no gouges.*, or in red *NOT verified* with how many columns it
+gouged and the deepest, and how many rapid moves went through the stock,
+by operation on hover; *Generate* where it is not generated or out of
 date and no setup of the job is generating; and at the right *as run on*,
 where the setup is written for more than one machine. A model or a layout
 shown, the line says it has no program of its own.
@@ -1170,8 +1186,8 @@ there is kept from the run.
 **Opened**, by the arrow at the line's right or a double click on the
 timeline, the dock holds also what the tool does at the playhead and the
 analysis ([The analysis](#the-analysis)). Its height is dragged at its top
-edge, at most two thirds of the view; that height, and whether the dock is
-opened, are kept on this computer. A double click on the timeline, or the
+edge, at most two thirds of the window; that height, and whether the dock
+is opened, are kept on this computer. A double click on the timeline, or the
 arrow, closes it again.
 
 **Selecting an operation** while simulating takes the playhead to it: where
@@ -1221,7 +1237,11 @@ straight down, is *not worked out*, and one going straight down bends
 nothing ([jobs.md](jobs.md#what-cutting-a-metal-asks)); the time, *12:40 of 28:06*, on
 the machine or at the feeds asked; where the tool's tip is, *X12.40 Y-3.00 Z-6.20 mm*; and how many things the checks
 found at the move, each then shown under the rows as the checks window
-shows it. In air the cutting rows are a dash and the chip says *in air*; a
+shows it. In air the cutting rows are a dash and the chip says *in air*. A
+fed move shorter than a hundredth of a millimetre, as a path has where it
+turns, says *it moves 0.001 mm, too little to cut*, or *it does not move*,
+not *in air*: the run reads what is ahead of the tool along a move, and
+such a move has nothing ahead though the tool stands in the material. A
 tool that does not say its flutes, or an operation with no spindle speed,
 says so where its chip would be. Every row keeps its place whatever the
 move, so they do not jump as it plays, and each explains itself on hover.
@@ -1229,7 +1249,7 @@ The panel on the right stays the selected thing's. Nothing of it is drawn
 over the view, where it hid the path it spoke of; the marks on the path, the
 legend and the line on how to move the view stay there.
 
-*Colour by*, in the Show panel over the toolpaths, colours them by the kind
+*Colour by*, in the Display panel over the toolpaths, colours them by the kind
 of move, as they always were; by the chip, thin, in the window or thick; by
 the speed reached against the feed asked, at it, slowed, or under half of
 it; or by the depth of cut against the bit's diameter, up to a quarter, half,
@@ -1256,10 +1276,12 @@ ends, and the graphs over time lie directly under it on the same time axis,
 so a time is at one place across the timeline and every graph: the playhead
 is one line through them all, and a click or a drag on a graph moves it as
 one on the timeline does. Closed, the timeline is the whole program again.
-Beside the graphs a column scrolls of its own: *At the playhead*, the
-operations read, the figures, the time by chip and the flags. Where the
-dock is too narrow for both, three tabs over the timeline, *Over time*, *At
-the playhead* and *Figures*, show one at a time.
+Beside the graphs a column scrolls of its own, a third of the dock's width
+(340 to 460 points), so what is at the playhead is whole at the window's
+size: *At the playhead*, the operations read, the figures, the time by chip
+and the flags. Where the window is too narrow to leave the graphs 480
+points beside it, three tabs over the timeline, *Over time*, *At the
+playhead* and *Figures*, show one at a time.
 
 A button for each operation reads it too or leaves it out, and *all* reads
 the setup again; what the buttons pick stands until the tree's selection
@@ -1299,14 +1321,21 @@ selected.* What it holds:
   the moves in it is drawn faint, so one move's peak is never lost, and
   their mean over the time in it as a line, so the level reads. In air the
   cutting graphs leave a gap, and the speed leaves out rapids; where an
-  operation has no chips, its stretch of the chip graph says why. The
+  operation has no chips, the chip graph says why once over each run of
+  operations with the same reason, or, where that stretch is too narrow to
+  be read, in a line under the graph naming them. The
   playhead is a line through them all, edged so it stands out on either
   palette. Click or drag on a graph to move it; hover to read the time and
   the figure there.
 - **Time by chip**: the share of the time cutting with the chip at each
   thickness, the window marked.
 - **Flags**: what the checks found in the operations read, each at a move
-  with *show me*, which takes the playhead there.
+  with *show me*, which takes the playhead there; how many marks they put on
+  the path in the view, each clicked to go there; and the steep descents of
+  the operations read, cutting moves that drop further than the run allows
+  while barely moving across, a line for each operation with how many and
+  the deepest against what it allowed, then each, deepest first (the fifty
+  deepest), with *show me*.
 
 Each label and graph explains itself on hover. Nothing in the analysis
 fails a job.
@@ -1331,8 +1360,8 @@ the other. No colour says which is better: a difference
 is a number with its sign.
 
 Every way of going to a move, *show me* in the dock, *go there* in the
-checks window, a mark clicked on the path, a steep descent in the Show
-panel, switches Simulate on and selects the operation the move is in, so
+checks window, a mark clicked on the path, a steep descent under the flags,
+switches Simulate on and selects the operation the move is in, so
 the view shows its setup cut to the move and the panel that operation (the
 analysis reading it alone), and frames the move
 the same way: some of its tool's diameters round it, so the place is seen

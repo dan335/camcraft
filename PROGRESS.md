@@ -178,7 +178,7 @@ Roughly in the order they matter:
    app reads it on every run, says what the tool does under the playhead and
    colours the path by its chip, the speed reached or the depth of cut
    ([decision 0056](docs/decisions/0056-what-the-tool-did-in-the-app.md),
-   stage 1), and its analysis, in the dock under the view, gives figures,
+   stage 1), and its analysis, in the dock across the window, gives figures,
    graphs on the timeline's time axis and the flags for the operations
    chosen
    ([decision 0057](docs/decisions/0057-the-analyze-tab.md)), and whether
@@ -308,11 +308,12 @@ Roughly in the order they matter:
    *go there* selecting its operation, a model added selecting its part,
    and the machine whose run is shown a choice of its own. Stages 2 and 3
    are done: one Simulate switch for the job in place of each setup's three
-   tabs, the panel always the selection's, a dock under the view with the
-   transport, what is at the playhead and the analysis, its graphs under
-   the timeline on one time axis. Next: a right-click selecting its row,
-   and the tree marking the operation the playhead is in (the tree's
-   work); then the Show box on the view (stage 4).
+   tabs, the panel always the selection's, a dock with the transport, what
+   is at the playhead and the analysis, its graphs under the timeline on
+   one time axis. Stage 4 is done: the dock the window's width, and the
+   Show box the view's Display panel, the tree the whole left column. Next:
+   a right-click selecting its row, and the tree marking the operation the
+   playhead is in (the tree's work).
 20. The work offset manager in the toolbar; tool libraries that carry holders.
 
 ## 2D operations
@@ -450,7 +451,7 @@ operations.
 | Gouge check                              | done        | Nothing is posted that cuts into the part: CC112 asks whether the cutter, shrunk by the tolerance, keeps out of the part itself along every move it feeds on, exactly, triangle by triangle, with no grid and nothing sampled, at any stock size; chamfers and threads cut into it as the job declares them; and what lays moves on the part asks the same question as it lays them ([0045](docs/decisions/0045-a-gouge-check-on-the-part-itself.md)). CC107, the material on its grid, is a second opinion ([simulation.md](docs/simulation.md#what-each-check-can-see)). The note of material left over (CC206) is read across as CC107 is, so the top of a steep wall is not counted as material left on its face (2026-12-03). |
 | Rapid, plunge and feed checks            | done        | CC101 to CC106, among the failures, which run CC101 to CC120; the warnings and notes run CC201 to CC254, and CC299 ([jobs.md](docs/jobs.md#checks)). CC111 fails a program inside an avoided face's clearance. |
 | Shank, holder and spindle nose check     | done        | CC108; against a setup's fixtures, each kept its clearance away, CC117. |
-| Playback                                 | done        | Simulate, one switch for the job: move by move, with the cut stock and the whole tool; the transport and the timeline in the dock under the view, and opened, what the tool does at the playhead; the path coloured by its chip, the speed reached or the depth of cut, and what the checks found marked on it ([0056](docs/decisions/0056-what-the-tool-did-in-the-app.md), [0093](docs/decisions/0093-what-is-shown.md)). |
+| Playback                                 | done        | Simulate, one switch for the job: move by move, with the cut stock and the whole tool; the transport and the timeline in the dock across the window, and opened, what the tool does at the playhead; the path coloured by its chip, the speed reached or the depth of cut, and what the checks found marked on it ([0056](docs/decisions/0056-what-the-tool-did-in-the-app.md), [0093](docs/decisions/0093-what-is-shown.md)). |
 | Cut stock while setting up               | done        | Selecting an operation while simulating takes the playhead to its end, showing what it leaves; an edit keeps the simulation and what still stands ([0093](docs/decisions/0093-what-is-shown.md)). |
 | Machining time                           | done        | On the machine the setup is generated for, an NC program's, as its planner would move it, where the job says how it moves; otherwise length over feed, rapids at an assumed 5000 mm/min ([0053](docs/decisions/0053-how-a-machine-moves.md), [0075](docs/decisions/0075-nc-programs.md)). The app edits how a machine moves in the machine library ([0077](docs/decisions/0077-jobs-follow-their-libraries.md)). |
 | Chip thickness                           | partial     | The chip each tooth takes on every move, at the speed the machine reaches, from what of the tool the simulated material holds, against a maker's window for the bit's diameter in what the stock is made of (hardwood assumed where it does not say); the run says the shares below, inside and above it and the largest, and notes rubbing where an operation clears material (CC238), deep full-width cuts (CC239) and, where the stock gives its grain, walls cut conventional against it (CC240) ([0054](docs/decisions/0054-the-chip-a-tooth-takes.md), [0061](docs/decisions/0061-what-the-stock-is-made-of.md)). The app reads it on every run, shows it under the playhead, colours the path by it ([0056](docs/decisions/0056-what-the-tool-did-in-the-app.md)) and graphs it over time under the timeline in the dock ([0057](docs/decisions/0057-the-analyze-tab.md)), and measures from it whether each path makes sense, noting CC241 to CC246 ([0058](docs/decisions/0058-does-the-path-make-sense.md)); the command line when asked (`camcraft job --chips`). Not yet: a user's own window; power and force from the stock's density. |
@@ -481,7 +482,7 @@ operations.
 | View cube                                | done        | |
 | Millimetres or inches                    | done        | Each job is shown and read in its own unit, chosen on its Job panel; changing it writes the old unit into its formulas so nothing moves. New jobs and the libraries take Settings' *Units for new jobs*. |
 | Themes                                   | partial     | Omarchy's, bundled or your own ([0018](docs/decisions/0018-themes.md)). |
-| What the view shows                      | partial     | The view shows the thing selected, or the last selected that has a shape, and a caption names it; nothing of a hidden setup is on screen or playing; a *go there* selects its operation; which machine's run a setup shows is chosen under the view. One Simulate switch for the job; the panel always the selection's; a dock under the view with the setup's state, the transport, what is at the playhead and the analysis, its graphs on the timeline's axis. Stages 1 to 3 of [0093](docs/decisions/0093-what-is-shown.md); the Show box on the view is its stage 4. |
+| What the view shows                      | partial     | The view shows the thing selected, or the last selected that has a shape, and a caption names it; nothing of a hidden setup is on screen or playing; a *go there* selects its operation; which machine's run a setup shows is chosen under the view. One Simulate switch for the job; the panel always the selection's; a dock across the window with the setup's state and the run's result, the transport, what is at the playhead and the analysis, its graphs on the timeline's axis; the view's Display panel, what is drawn and how for what it shows, a legend left in its corner when shut. Stages 1 to 4 of [0093](docs/decisions/0093-what-is-shown.md). |
 | Shared folder                            | done        | One folder in Settings for the tool and machine libraries, the machines' post files, your own themes and the settings the same everywhere, so every computer that uses it has the same; a folder with a file uses it, one without gets this computer's, nothing is written over another computer's change, and one that cannot be reached leaves this computer's own in use ([0092](docs/decisions/0092-the-shared-folder.md)). |
 
 ## Project

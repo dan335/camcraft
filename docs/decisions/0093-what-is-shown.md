@@ -1,8 +1,9 @@
 # 0093 — What the view, the panel and the dock show
 
 **Status:** decided, 2026-12-10, the plan the owner approved that day; to be
-built in five stages. Stages 1 to 3 are built, as their *As built* sections
-say. It overturns in part
+built in five stages. Stages 1 to 4 are built, as their *As built* sections
+say; the dock was made as wide as the window after stage 3 (*As built,
+stage 4*). It overturns in part
 [decision 0056](0056-what-the-tool-did-in-the-app.md)
 (the panel's *Info* and *Properties* tabs while playing back),
 [decision 0057](0057-the-analyze-tab.md) (Analyze a mode of each setup, its
@@ -323,7 +324,8 @@ shows the part and not the material, as it did before
 (`Picking::decorate`).
 
 **The dock** is `crate::dock`, one function, `dock::show`, fed by the
-document, drawn as a panel at the bottom of the middle of the window:
+document, drawn as a panel at the bottom of the middle of the window (since
+stage 4, of the whole window: *As built, stage 4*):
 
 - Simulate off: one line, the switch, what the setup shown is (*Generated*,
   *Out of date*, *Generating: 42%*, *Not generated*, *Stopped*, *Generating
@@ -334,8 +336,8 @@ document, drawn as a panel at the bottom of the middle of the window:
 - On and opened (the arrow at the line's right, or a double click on the
   timeline): *At the playhead* and the analysis, laid out as stage 3 says.
   Its height is dragged at its top edge, egui keeping it per computer with
-  the window's layout, and it takes at most two thirds of the view; whether
-  it is opened is kept the same way.
+  the window's layout, and it takes at most two thirds of the view (of the
+  window, since stage 4); whether it is opened is kept the same way.
 - A model or a layout shown: the line says it has no program of its own and
   to select a setup or one of its operations to see it cut. The note stage 1
   put under the tree is this line now.
@@ -371,7 +373,7 @@ standing, or that lays the setup out otherwise, shows the setup as designed
 until the new run comes, Simulate still on, so the material comes back by
 itself.
 
-**The Show box** keeps its place under the tree. Its *part / cut stock* is
+**The Show box** keeps its place under the tree (until stage 4). Its *part / cut stock* is
 gone, and so is each operation's *go to end*: selecting the operation does
 that now. The outline, work zero and part toggles are offered whether
 simulated or not.
@@ -386,7 +388,8 @@ button, box or tab in the dock lies over another at the window's size
 (1400 by 1250 points) and at a narrow one (1100 by 820). At the app's least
 width (820) the panels leave the middle about 120 points, too few for the
 transport's buttons, which run past it, clipped: that is pictured
-(`dock_least`), not held apart.
+(`dock_least`), not held apart. (Since stage 4 the dock is the window's
+width, and every state is held apart at the least width too.)
 
 ## As built, stage 3
 
@@ -416,12 +419,12 @@ timeline is the reading now on that axis. Two operations side by side are
 each drawn over their own whole length, as before; the timeline is the
 solid one's.
 
-**Beside the graphs**, a column 300 points wide, after a gap with a rule
-down it: *At the playhead*, the operations read with *keep to compare*, the
+**Beside the graphs**, a column 300 points wide (since stage 4, a third of
+the dock, 340 to 460 points), after a gap with a rule down it: *At the playhead*, the operations read with *keep to compare*, the
 figures and whether the path makes sense (set against what is kept in
 columns, as before), the time by chip and the flags, scrolled on its own.
-Where the dock is narrower than the graphs' least (360 points), the gap and
-that column, three tabs over the timeline, *Over time*, *At the playhead*
+Where the dock is narrower than the graphs' least (360 points; 480 since
+stage 4), the gap and that column, three tabs over the timeline, *Over time*, *At the playhead*
 and *Figures*, the timeline under them in each.
 
 **Pictures.** Every picture the Analyze tab had is still taken, in the dock
@@ -448,3 +451,84 @@ the fold. The README's picture is taken with the dock opened, and
 - What is read and *keep to compare* sit in the column beside the graphs,
   under *At the playhead*, as the plan's order has it; in a short dock they
   are scrolled to.
+
+## As built, stage 4
+
+**The dock spans the window.** Looking at stage 3 opened, the owner found
+the analysis cramped: the dock was only as wide as the view, about 700 of a
+1400-point window, so the graphs had some 320 points, a note in them
+wrapped a word a line, and *At the playhead* was cut off while the panel on
+the right stood half empty. The dock is now drawn first, across the foot of
+the whole window, and the tree and the panel on the right end above it, in
+every state, as a timeline does in any program that has one. Opened, the
+column beside the graphs is a third of the dock, 340 to 460 points, so
+*At the playhead* is whole at the window's size; the graphs take the rest.
+The tabs are for a window that leaves the graphs under 480 points, not for
+the default one. Its height is still dragged at its top edge, at most two
+thirds of the window now. At the app's least width the transport's buttons
+fit on one row, and the picture test holds every state of the dock apart
+at the default size, a narrow window (1100 points) and the least (820).
+
+**The Show box becomes the view's Display panel** (`crate::display`). It
+left the place under the tree, and the tree has the whole left column,
+scrolling where its rows need more; the divider between them went with it.
+A quiet *Display* button stands under the view's caption, in its top left
+corner, clear of the house and the cube; it opens a panel laid over the
+view at that corner, taking no room from it, and shuts it; open or shut is
+kept per computer. Where the view is narrower than the panel (some 120
+points at the least window), the panel lies over the properties beside it
+rather than being cut off. It holds what is drawn and how, for what the view shows,
+and only that:
+
+- a setup as designed: the part, the stock's outline, the work zero, the
+  fixtures where it has some, the toolpaths, what they are coloured by with
+  its legend, and the kinds of move with their counts;
+- simulated, also the cutter, each operation's toolpaths with its count,
+  and the cut stock's colours (*stock* or *compare*) with their legend;
+- a layout shown alone, its blocks' outline and its axes, and a model alone
+  its axes, which could not be changed at all before.
+
+What was under the tree and is not about drawing went where it belongs: the
+run's result (*Verified: no gouges.*, or what is wrong, and the rapid moves
+through the stock) to the dock's line beside *Generated*; the note on the
+marks on the path and the list of steep descents to the dock's flags, each
+descent with *show me*, for the operations read, as the flags are. The list
+gives the fifty deepest and says how many more.
+
+**The legend with the panel shut.** While the toolpaths are coloured by a
+measure, or the cut stock is compared with the part, a small legend, the
+panel's own rows without their boxes, stays under the button in the view's
+corner, so the colours can be read without opening it. Coloured by the kind
+of move the colours are the moves' own, and nothing stays.
+
+**Three faults seen in the pictures.**
+
+- *chip: in air* on a cutting move at 2,000 mm/min in the rough of the
+  example, a tool that does not say its flutes. It was not about the
+  flutes: the move under the playhead was 1 µm long (the program's
+  `X75.696 Y132.781` then `X75.695`), and the scene holds moves of no
+  length at all, which the post leaves out. The run reads what is ahead of
+  the tool along a move; a move of almost nothing has nothing ahead, so it
+  was read as meeting nothing, and the panel called that *in air* though the
+  tool stood 3 mm deep in the material, as the moves either side say. A fed
+  move shorter than a hundredth of a millimetre now says *none: it moves
+  0.001 mm, too little to cut*, or *it does not move*. Of the example
+  rough's 309,127 fed moves, 33,013 are read as meeting nothing; those of
+  real length are in air or cut nothing new. Why the path holds moves of a
+  micron or none is the path's to answer, not the app's: no program changes
+  here.
+- *no chips: the tool does not say its flutes* was written in every
+  operation's stretch of the chip graph, a word a line in a narrow one. It
+  is said once for each run of operations with the same reason, over that
+  stretch, and where the stretch is under 150 points, in a line under the
+  graph naming the operations.
+- The transport's buttons ran past a dock as wide as the view at the least
+  window. With the dock the window's width they keep one row there (the row
+  still wraps under 640 points), and the picture test holds them apart.
+
+**Pictures.** `the_display_panel` takes the panel shut and open for the
+setup as designed, coloured by depth with the legend left when shut,
+simulated with the cut stock compared, a layout alone and a model alone,
+dark and light, and at the least window, holding its text apart;
+`the_dock` takes each state of the dock at the three sizes. Every picture
+of the window was taken again, the layout having moved.

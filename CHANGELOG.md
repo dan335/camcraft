@@ -81,6 +81,32 @@ Properties tabs, and *part / cut stock* in the Show box are gone.
   stays in view, the dock says *out of date*, and the new run comes back to
   the time the playhead stood at, paused. No program changes.
 
+The dock runs the whole width of the window, under the tree, the view and
+the panel, and the Show box under the tree is now the view's **Display**
+panel (stage 4 of the same decision).
+
+- Opened, the dock's graphs take the window's width, and the column beside
+  them, what is at the playhead and the analysis's figures, is wide enough
+  for its rows whole. Its tabs are only for a narrow window. It is at most
+  two thirds of the window's height.
+- The tree has the whole left column. **Display**, a button under the
+  view's caption, opens a panel over the corner of the view with what is
+  drawn and how: for a setup the part, the stock outline, the work zero, the
+  fixtures, the toolpaths and what colours them, with their legend and
+  counts; simulating, also the cutter, each operation and the cut stock's
+  colours; for a layout shown alone its blocks' outline and axes, and for a
+  model its axes, which could not be hidden before. Open or shut is kept on
+  this computer.
+- Shut, while the toolpaths are coloured by a measure or the cut stock is
+  compared with the part, the legend stays in the view's corner.
+- *Verified: no gouges.*, or what is wrong, is on the dock's line beside
+  *Generated*; the marks on the path and the steep descents are under the
+  dock's flags, each descent with *show me*.
+- *At the playhead* no longer says *in air* on a cutting move of a micron or
+  none, as a path has where it turns: it says the move takes too little to
+  cut. The chip graph says why an operation has no chips once for operations
+  alike, not in each one's stretch. No program changes.
+
 ## 0.22.0 — 2026-12-10
 
 A job has layouts ([decision 0091](docs/decisions/0091-layouts.md)): a
