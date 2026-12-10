@@ -323,8 +323,9 @@ impl Document {
     /// Add a copy of place `k` of setup `setup` after its last: the same
     /// layout the same way up, moved along X by as much as puts its blocks
     /// [`PLACE_GAP`] to the right of every block the setup stands, rounded
-    /// up to a whole millimetre. Its index, or `None` where there is no such
-    /// place or the blocks cannot be measured yet.
+    /// up to a whole millimetre; the view fits the setup again. Its index, or
+    /// `None` where there is no such place or the blocks cannot be measured
+    /// yet.
     pub fn duplicate_place(&mut self, setup: &str, k: usize) -> Option<usize> {
         let index = self.setup_index(setup)?;
         let boxes = self.place_boxes(index);
@@ -339,7 +340,11 @@ impl Document {
         let x = copy.position[0] + (right - own.min.x) + PLACE_GAP;
         copy.position[0] = x.ceil();
         s.places.push(copy);
-        Some(s.places.len() - 1)
+        let added = s.places.len() - 1;
+        // The app chose where it stands: the view fits the setup again, so
+        // the new block is seen.
+        self.state_mut(setup).view.framing = super::next_key();
+        Some(added)
     }
 
     /// Remove place `k` of setup `setup`, never its last: what it machines

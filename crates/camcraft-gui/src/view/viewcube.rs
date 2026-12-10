@@ -372,7 +372,7 @@ mod tests {
     }
 
     fn framing() -> Camera {
-        Camera::framing(Vec3::ZERO, 50.0)
+        Camera::framing(Vec3::ZERO, Vec3::splat(29.0), 1.0)
     }
 
     /// Every one of the 26 places turns the view to look from it: orthographic

@@ -103,6 +103,10 @@ pub struct Viewport {
     gpu: Option<Gpu>,
     /// The framing key the camera was last framed for.
     framed: Option<u64>,
+    /// The camera as last fitted, and the view's width over height then:
+    /// while the camera is still so, untouched, it fits again when the
+    /// view's shape changes.
+    fitted: Option<(Camera, f32)>,
     /// A turn under way.
     turn: Option<Turn>,
     /// Where the view was last drawn.
@@ -120,9 +124,10 @@ struct Turn {
 impl Default for Viewport {
     fn default() -> Self {
         Self {
-            camera: Camera::framing(Vec3::ZERO, 50.0),
+            camera: Camera::framing(Vec3::ZERO, Vec3::splat(30.0), 1.0),
             gpu: None,
             framed: None,
+            fitted: None,
             turn: None,
             rect: None,
         }
@@ -145,6 +150,7 @@ impl Viewport {
     /// `framing` afresh when there is none.
     pub fn use_camera(&mut self, camera: Option<Camera>, framing: u64) {
         self.turn = None;
+        self.fitted = None;
         match camera {
             Some(c) => {
                 self.camera = c;
@@ -162,7 +168,14 @@ impl Viewport {
     /// Bring the view in on `point`, keeping the angle it is seen from.
     pub fn focus(&mut self, point: DVec3, radius: f32) {
         self.turn = None;
-        self.camera.focus(Vec3::from(v3(point)), radius);
+        let aspect = self.aspect();
+        self.camera.focus(Vec3::from(v3(point)), radius, aspect);
+    }
+
+    /// The view's width over its height, where it was last drawn; square
+    /// before it has been.
+    fn aspect(&self) -> f32 {
+        self.rect.map_or(1.0, |r| r.width() / r.height().max(1.0))
     }
 
     /// Where on the screen the view cube turns to `region`. Only the snapshot
@@ -222,7 +235,7 @@ impl Viewport {
             }
             Action::Home => {
                 let mut home = self.camera;
-                home.reset();
+                home.reset(self.aspect());
                 self.turn_to(ui, home);
             }
         }
@@ -270,16 +283,47 @@ impl Viewport {
         let gpu = self.gpu.get_or_insert_with(|| Gpu::new(rs));
         gpu.upload(rs, content);
 
-        // Frame each newly opened model once, with its stock; after that the view
-        // is the person's, though it can always reach all the stock.
-        if let Some(b) = Aabb::union_all(content.part_bounds.iter().chain(&content.stock_box)) {
+        // Fit what is shown, the part with its stock and the fixtures drawn,
+        // whole in the view, wide or tall, each time it is framed afresh:
+        // something newly shown from the first view's angle, the same thing
+        // framed again (a place added) from the angle it is seen at. In
+        // between the view is the person's, though it can always reach it all.
+        let fixtures: Vec<Aabb> = content
+            .fixtures
+            .filter(|_| content.view.fixtures)
+            .map(|(_, f)| f.iter().filter_map(|f| f.mesh.bounds()).collect())
+            .unwrap_or_default();
+        let shown = content
+            .part_bounds
+            .iter()
+            .chain(&content.stock_box)
+            .chain(&fixtures);
+        if let Some(b) = Aabb::union_all(shown) {
             let centre = Vec3::from(v3(b.center()));
-            let radius = narrow(b.extent().length() * 0.5);
+            let half = Vec3::from(v3(b.extent() * 0.5));
+            let reach = half.length();
             if self.framed != Some(content.framing) && content.part.is_some() {
-                self.camera = Camera::framing(centre, radius);
+                if self.framed.is_some() {
+                    self.camera.fit(centre, half, aspect);
+                } else {
+                    self.camera = Camera::framing(centre, half, aspect);
+                }
                 self.framed = Some(content.framing);
+                self.camera.cover(reach);
+                self.fitted = Some((self.camera, aspect));
+            } else if let Some((camera, was)) = self.fitted
+                && camera == self.camera
+                && self.turn.is_none()
+                && (was - aspect).abs() > 1e-3
+            {
+                // Not moved since it was fitted, and the view is another
+                // shape now (the window resized, a panel widened): fit it
+                // again.
+                self.camera.fit_again(aspect);
+                self.camera.cover(reach);
+                self.fitted = Some((self.camera, aspect));
             }
-            self.camera.cover(radius);
+            self.camera.cover(reach);
         }
 
         let ppp = ui.ctx().pixels_per_point();

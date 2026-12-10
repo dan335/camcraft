@@ -1,7 +1,27 @@
 use super::*;
 
+/// A camera framing the cube round `centre` whose corners are `radius` from
+/// it, in a square view.
+fn around(centre: Vec3, radius: f32) -> Camera {
+    Camera::framing(centre, Vec3::splat(radius / 3f32.sqrt()), 1.0)
+}
+
 fn cam() -> Camera {
-    Camera::framing(Vec3::new(10.0, 20.0, 5.0), 50.0)
+    around(Vec3::new(10.0, 20.0, 5.0), 50.0)
+}
+
+/// Where corner `k` (0 to 7) of the box round `centre` of half sizes `half`
+/// is drawn by `c` in a view of width over height `aspect`, and whether it is
+/// in front of the eye and inside the depth range.
+fn corner_on_screen(c: &Camera, aspect: f32, centre: Vec3, half: Vec3, k: i32) -> (Vec2, bool) {
+    let s = |bit: i32, v: f32| if k & bit == 0 { -v } else { v };
+    let p = centre + Vec3::new(s(1, half.x), s(2, half.y), s(4, half.z));
+    let clip = c.view_projection(aspect) * p.extend(1.0);
+    let ndc = clip.truncate() / clip.w;
+    (
+        Vec2::new(ndc.x, ndc.y),
+        clip.w > 0.0 && (0.0..=1.0).contains(&ndc.z),
+    )
 }
 
 /// World +Z must point up on screen from any orbit. Getting this wrong would
@@ -20,26 +40,53 @@ fn z_is_up_on_screen() {
     }
 }
 
-/// The framing view fits the part: every corner of its bounding cube lands on
-/// screen and in front of the eye.
+/// The framing view fits what is shown whole, whatever its shape and the
+/// view's: a block, a row of places, a tall part and a sheet, in a tall and
+/// narrow view, a square one and a wide and low one. Every corner lands on
+/// the screen, in front of the eye, and the box fills the view across or up
+/// and down, not lost in the middle of it.
 #[test]
-fn the_framing_view_shows_the_whole_part() {
-    let c = cam();
-    let m = c.view_projection(16.0 / 9.0);
-    let r = 50.0 / 3f32.sqrt();
-    for corner in 0..8 {
-        let s = |bit: i32| if corner & bit == 0 { -r } else { r };
-        let p = c.centre + Vec3::new(s(1), s(2), s(4));
-        let clip = m * p.extend(1.0);
-        assert!(clip.w > 0.0, "corner behind the eye");
-        let ndc = clip.truncate() / clip.w;
+fn the_framing_view_shows_the_whole_of_what_is_shown() {
+    let centre = Vec3::new(40.0, -12.0, 6.0);
+    let shapes = [
+        ("block", Vec3::new(30.0, 25.0, 15.0)),
+        ("row of places", Vec3::new(140.0, 20.0, 18.0)),
+        ("tall part", Vec3::new(10.0, 12.0, 80.0)),
+        ("sheet", Vec3::new(1220.0, 610.0, 9.0)),
+    ];
+    for aspect in [0.45, 1.0, 16.0 / 9.0, 3.2] {
+        for (name, half) in shapes {
+            let c = Camera::framing(centre, half, aspect);
+            let mut widest = 0.0_f32;
+            for k in 0..8 {
+                let (ndc, in_front) = corner_on_screen(&c, aspect, centre, half, k);
+                assert!(in_front, "{name} at {aspect}: corner {k} behind or clipped");
+                assert!(
+                    ndc.x.abs() <= 1.0 && ndc.y.abs() <= 1.0,
+                    "{name} at {aspect}: corner {k} off screen at {ndc:?}"
+                );
+                widest = widest.max(ndc.x.abs()).max(ndc.y.abs());
+            }
+            assert!(widest > 0.8, "{name} at {aspect}: fills only {widest}");
+        }
+    }
+}
+
+/// Fitting again keeps the angle the view is seen from, and fits the box
+/// whole: a place added to a setup turned to look from the top is seen
+/// from the top, all of it.
+#[test]
+fn fitting_again_keeps_the_angle() {
+    let mut c = cam().turned_to(Vec3::new(0.3, -0.2, 1.0));
+    let (yaw, pitch) = (c.yaw, c.pitch);
+    let (centre, half, aspect) = (Vec3::new(80.0, 0.0, 0.0), Vec3::new(110.0, 20.0, 18.0), 0.5);
+    c.fit(centre, half, aspect);
+    assert_eq!((c.yaw, c.pitch), (yaw, pitch));
+    for k in 0..8 {
+        let (ndc, in_front) = corner_on_screen(&c, aspect, centre, half, k);
         assert!(
-            ndc.x.abs() <= 1.0 && ndc.y.abs() <= 1.0,
-            "corner off screen: {ndc:?}"
-        );
-        assert!(
-            (0.0..=1.0).contains(&ndc.z),
-            "corner outside depth range: {ndc:?}"
+            in_front && ndc.x.abs() <= 1.0 && ndc.y.abs() <= 1.0,
+            "{k}: {ndc:?}"
         );
     }
 }
@@ -50,7 +97,7 @@ fn reset_returns_to_the_framing_view() {
     c.orbit(200.0, -80.0);
     c.pan(40.0, 12.0, 600.0);
     c.zoom(300.0);
-    c.reset();
+    c.reset(1.0);
     assert_eq!(c, cam());
 }
 
@@ -58,7 +105,7 @@ fn reset_returns_to_the_framing_view() {
 /// and never shrinks what it can reach.
 #[test]
 fn covering_a_sheet_reaches_all_of_it() {
-    let mut c = Camera::framing(Vec3::ZERO, 60.0);
+    let mut c = around(Vec3::ZERO, 60.0);
     c.cover(2000.0);
     c.cover(10.0);
     for _ in 0..200 {
@@ -73,7 +120,7 @@ fn covering_a_sheet_reaches_all_of_it() {
 #[test]
 fn zoom_and_pan_limits_scale_with_the_part() {
     for radius in [12.5_f32, 200.0] {
-        let mut c = Camera::framing(Vec3::ZERO, radius);
+        let mut c = around(Vec3::ZERO, radius);
         for _ in 0..200 {
             c.zoom(1000.0);
         }
@@ -89,7 +136,7 @@ fn zoom_and_pan_limits_scale_with_the_part() {
 #[test]
 fn the_projector_and_the_ray_agree() {
     use eframe::egui::vec2;
-    let mut c = Camera::framing(Vec3::new(0.0, 0.0, 2.5), 40.0);
+    let mut c = around(Vec3::new(0.0, 0.0, 2.5), 40.0);
     c.pitch = 1.5;
     c.yaw = -FRAC_PI_2;
     let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0));
@@ -109,11 +156,26 @@ fn focus_centres_the_point_and_keeps_the_angle() {
     let mut c = cam();
     let (yaw, pitch) = (c.yaw, c.pitch);
     let p = Vec3::new(20.0, 25.0, 0.0);
-    c.focus(p, 5.0);
+    c.focus(p, 5.0, 1.5);
     assert_eq!((c.yaw, c.pitch), (yaw, pitch));
     let clip = c.view_projection(1.5) * p.extend(1.0);
     let ndc = clip.truncate() / clip.w;
     assert!(ndc.x.abs() < 1e-4 && ndc.y.abs() < 1e-4, "{ndc:?}");
+}
+
+/// Focusing in a tall and narrow view keeps what is focused on whole across
+/// it, not only up and down.
+#[test]
+fn focus_fits_a_narrow_view_across() {
+    let mut c = cam();
+    let (p, radius, aspect) = (Vec3::new(20.0, 25.0, 0.0), 5.0, 0.4);
+    c.focus(p, radius, aspect);
+    let (_, right, up) = c.basis();
+    for edge in [p + right * radius, p - right * radius, p + up * radius] {
+        let clip = c.view_projection(aspect) * edge.extend(1.0);
+        let ndc = clip.truncate() / clip.w;
+        assert!(ndc.x.abs() <= 1.0 && ndc.y.abs() <= 1.0, "{ndc:?}");
+    }
 }
 
 /// A point drawn at some place on the screen lies on the ray through that
@@ -276,7 +338,7 @@ fn a_turn_goes_the_short_way_and_arrives() {
 
 #[test]
 fn a_degenerate_part_still_gives_a_usable_camera() {
-    let c = Camera::framing(Vec3::ZERO, 0.0);
+    let c = Camera::framing(Vec3::ZERO, Vec3::ZERO, 1.0);
     assert!(c.distance.is_finite() && c.distance > 0.0);
     assert!(c.view_projection(1.0).is_finite());
 }

@@ -1019,7 +1019,16 @@ as its file has it, with no block. Hovering lights what is under the pointer
 in each, and *Face up…* and *Face down…* pick on the layout shown; the
 setup's picks (work zero, faces, edges) are made with the setup shown. Each
 keeps its own camera while it is shown; a layout or a model shown again is
-framed afresh. A setup that cannot be laid out draws nothing, and the view
+framed afresh. Framed, what is shown (the part, the blocks and the fixtures
+drawn) is fitted whole in the view, across it and up and down both, from
+the front right and above, whether the window is tall and narrow or wide and
+low; the house and R fit it so again. Until the view is orbited, panned or
+zoomed, it fits again whenever its own shape changes, as when the window is
+resized or the panel beside it widens. *Add place* and a place's *Duplicate*
+fit the setup again, from the angle it is seen at, since the app chose where
+the new block stands; a position typed, or a model added, leaves the view
+where it is, the person having chosen what moved (a model is not yet loaded
+when it is added), though zooming out and panning always reach it all. A setup that cannot be laid out draws nothing, and the view
 says why in a line: *Two of its places overlap: move one under Position*, or
 *It cannot be laid out: its panel says why*; with nothing laid out yet, *Add
 a model to the job to see it here*.

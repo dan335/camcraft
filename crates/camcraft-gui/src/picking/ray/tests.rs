@@ -86,7 +86,7 @@ fn laid_out() -> (PickScene, Arc<Model>, Prepared) {
 
 /// Looking straight down on the plate from above, 800 by 600 points.
 fn looking_down() -> (Camera, Projector, f32) {
-    let mut c = Camera::framing(Vec3::new(0.0, 0.0, 2.5), 40.0);
+    let mut c = Camera::framing(Vec3::new(0.0, 0.0, 2.5), Vec3::splat(23.0), 1.0);
     c.pitch = 1.5;
     c.yaw = -std::f32::consts::FRAC_PI_2;
     let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0));
@@ -97,7 +97,7 @@ fn looking_down() -> (Camera, Projector, f32) {
 /// Looking straight down on the plate, orthographically, as the view cube's
 /// Top does.
 fn straight_down() -> (Camera, Projector, f32) {
-    let c = Camera::framing(Vec3::new(0.0, 0.0, 2.5), 40.0).turned_to(Vec3::Z);
+    let c = Camera::framing(Vec3::new(0.0, 0.0, 2.5), Vec3::splat(23.0), 1.0).turned_to(Vec3::Z);
     assert!(c.orthographic());
     let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0));
     let aspect = 800.0 / 600.0;
@@ -369,7 +369,7 @@ fn picks_on_placed_models_are_saved_where_their_file_has_them() {
     let scene = PickScene::new(&prepared, loaded, Vec::new());
     let to_setup = |at: DVec3| prepared.places[0].frame.to_setup(at);
 
-    let mut c = Camera::framing(Vec3::new(0.0, 0.0, 5.0), 90.0);
+    let mut c = Camera::framing(Vec3::new(0.0, 0.0, 5.0), Vec3::splat(52.0), 1.0);
     c.pitch = 1.5;
     c.yaw = -std::f32::consts::FRAC_PI_2;
     let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0));
@@ -460,7 +460,7 @@ fn a_pick_on_a_copy_is_saved_on_the_body() {
     );
     assert_eq!(scene.models[0].copies.len(), 2);
 
-    let mut c = Camera::framing(Vec3::new(30.0, 0.0, 2.5), 110.0);
+    let mut c = Camera::framing(Vec3::new(30.0, 0.0, 2.5), Vec3::splat(64.0), 1.0);
     c.pitch = 1.5;
     c.yaw = -std::f32::consts::FRAC_PI_2;
     let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0));

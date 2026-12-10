@@ -40,45 +40,91 @@ pub struct Camera {
     pub pitch: f32,
     /// Vertical field of view, radians.
     pub fov_y: f32,
-    /// The part's centre and radius, which the limits are scaled to.
+    /// The middle of what it frames, and its half sizes along X, Y and Z:
+    /// what [`reset`](Self::reset) fits again.
     centre: Vec3,
+    half: Vec3,
+    /// The radius round the centre the limits are scaled to.
     radius: f32,
 }
 
+/// Room left round what is fitted, as a share of its size on the screen.
+const ROOM: f32 = 1.1;
+
 impl Camera {
-    /// A camera framing a sphere of `radius` around `centre`, from the front right
-    /// and above, looking down on it: the view the part is first shown in.
-    pub fn framing(centre: Vec3, radius: f32) -> Self {
-        let radius = if radius.is_finite() && radius > 0.0 {
-            radius
-        } else {
-            1.0
-        };
+    /// A camera framing a box, its middle `centre` and its half sizes `half`,
+    /// from the front right and above, looking down on it: the view the part
+    /// is first shown in. The box is whole in a view of width over height
+    /// `aspect`, tall and narrow or wide and low.
+    pub fn framing(centre: Vec3, half: Vec3, aspect: f32) -> Self {
         let fov_y = 40.0_f32.to_radians();
-        Self {
+        let mut camera = Self {
             target: centre,
-            // Far enough that the whole sphere fits the vertical field of view,
-            // with a little room.
-            distance: radius / (fov_y * 0.5).sin() * 1.15,
+            distance: 1.0,
             yaw: (-1.7_f32).atan2(1.4),
             pitch: 0.5,
             fov_y,
             centre,
-            radius,
-        }
+            half: Vec3::ONE,
+            radius: 1.0,
+        };
+        camera.fit(centre, half, aspect);
+        camera
     }
 
-    /// Look at `point` from where the view already is, close enough that a sphere
-    /// of `radius` around it fills the view. The limits stay the part's.
-    pub fn focus(&mut self, point: Vec3, radius: f32) {
+    /// Fit a box, its middle `centre` and its half sizes `half`, whole in a
+    /// view of width over height `aspect`, turned as the view is now: looking
+    /// at its middle from as near as lets every corner in, across and up and
+    /// down both, with a little room. What the limits are scaled to becomes it.
+    pub fn fit(&mut self, centre: Vec3, half: Vec3, aspect: f32) {
+        let half = if half.is_finite() && half.max_element() > 0.0 {
+            half.max(Vec3::splat(half.max_element() * 1e-3))
+        } else {
+            Vec3::ONE
+        };
+        let radius = half.length();
+        self.centre = centre;
+        self.half = half;
+        self.radius = radius;
+        self.target = centre;
+        let (forward, right, up) = self.basis();
+        let tan_y = (self.fov_y * 0.5).tan();
+        let tan_x = tan_y * aspect.max(1e-3);
+        // Each corner, at depth `z` beyond the middle, is in the view where it
+        // is no further across than the view is wide at its depth, nor further
+        // up or down than it is high.
+        let mut distance = radius * 1.05;
+        for k in 0..8 {
+            let sign = |bit: i32, v: f32| if k & bit == 0 { -v } else { v };
+            let corner = Vec3::new(sign(1, half.x), sign(2, half.y), sign(4, half.z));
+            let (x, y, z) = (corner.dot(right), corner.dot(up), corner.dot(forward));
+            distance = distance
+                .max(x.abs() * ROOM / tan_x - z)
+                .max(y.abs() * ROOM / tan_y - z);
+        }
+        self.distance = distance;
+    }
+
+    /// Fit what it last fitted again, turned as it is, in a view of width
+    /// over height `aspect`: for a view whose shape has changed.
+    pub fn fit_again(&mut self, aspect: f32) {
+        self.fit(self.centre, self.half, aspect);
+    }
+
+    /// Look at `point` from where the view already is, close enough that a
+    /// sphere of `radius` around it fills a view of width over height
+    /// `aspect`, across and up and down both. The limits stay the part's.
+    pub fn focus(&mut self, point: Vec3, radius: f32, aspect: f32) {
         let radius = if radius.is_finite() && radius > 0.0 {
             radius
         } else {
             self.radius * 0.1
         };
+        // The narrower of the two fields of view.
+        let tan_y = (self.fov_y * 0.5).tan();
+        let half_angle = tan_y.min(tan_y * aspect.max(1e-3)).atan();
         self.target = point;
-        self.distance =
-            (radius / (self.fov_y * 0.5).sin()).clamp(self.radius * 0.05, self.radius * 20.0);
+        self.distance = (radius / half_angle.sin()).clamp(self.radius * 0.05, self.radius * 20.0);
     }
 
     /// Let the view reach a scene of `radius`: zoom out, pan and see that far,
@@ -98,9 +144,12 @@ impl Camera {
         }
     }
 
-    /// Back to the framing view.
-    pub fn reset(&mut self) {
-        *self = Self::framing(self.centre, self.radius);
+    /// Back to the framing view of what it frames, in a view of width over
+    /// height `aspect`. How far it may zoom out and pan stays as it is.
+    pub fn reset(&mut self, aspect: f32) {
+        let reach = self.radius;
+        *self = Self::framing(self.centre, self.half, aspect);
+        self.cover(reach);
     }
 
     /// Where the eye is.
