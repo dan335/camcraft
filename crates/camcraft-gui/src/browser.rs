@@ -433,8 +433,9 @@ fn drag_label(ui: &egui::Ui) {
     }
 }
 
-/// The tree for `doc`, its variables' values shown in `m`.
-pub fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure) -> Tree {
+/// The tree for `doc`, its variables' values shown in `m`, down to the foot
+/// of `ui`: what it asks the app to do.
+pub fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure) -> Vec<BrowserAction> {
     // Both halves of each branch add to these, so they are shared, not borrowed.
     let actions = RefCell::new(Vec::new());
     let edits = RefCell::new(Vec::new());
@@ -450,10 +451,9 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure) -> Tree {
     layouts(ui, d, &edits);
     setups(ui, d, (&edits, &actions));
     outputs(ui, d, &edits, &actions);
-    // The rows, the space before the next thing laid out, and the least of
-    // the empty space.
-    let height = ui.min_rect().height() + ui.spacing().item_spacing.y + BLANK;
-    // The rest of the tree, empty: clicked, the job itself.
+    // The rest of the tree, empty, down to the foot of the column, or a row
+    // and a half below the last where the rows scroll: clicked, the job
+    // itself.
     let rest = egui::vec2(
         ui.available_width(),
         ui.available_height().clamp(BLANK, 4000.0),
@@ -470,10 +470,7 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure) -> Tree {
     for edit in edits.into_inner() {
         apply(ui.ctx(), doc, edit);
     }
-    Tree {
-        actions: actions.into_inner(),
-        height,
-    }
+    actions.into_inner()
 }
 
 /// The job's own row, above the groups and lined up with them, with no
@@ -527,15 +524,6 @@ fn job(
 /// The least of the tree's empty space below its rows, where a click shows
 /// the job: a row and a half.
 const BLANK: f32 = 36.0;
-
-/// The tree, drawn.
-pub struct Tree {
-    /// What it asks the app to do.
-    pub actions: Vec<BrowserAction>,
-    /// How tall it is, its rows and the least of the empty space below them
-    /// ([`BLANK`]): the height that shows it all.
-    pub height: f32,
-}
 
 /// The Variables group: each variable, what it comes to beside it in `m`, and
 /// in red, with why on hovering, where it cannot be worked out.

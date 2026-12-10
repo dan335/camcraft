@@ -4476,7 +4476,7 @@ fn settings_window() {
         ("settings_window_changed", changed, true),
         ("settings_window_unreached", gone, false),
     ] {
-        for (shade, palette) in [("", Palette::CAMCRAFT), ("_light", light.clone())] {
+        for (shade, palette) in [("", Palette::CAMCRAFT), ("_light", light)] {
             let shared = Shared::for_snapshot(settings.shared_folder.clone(), there);
             let mut h = Harness::builder()
                 .with_size(egui::vec2(620.0, 640.0))
@@ -4488,7 +4488,7 @@ fn settings_window() {
                         move |ui, s: &mut Settings| {
                             if !fonts {
                                 crate::ui::theme::apply(ui.ctx());
-                                crate::ui::theme::set_palette(ui.ctx(), palette.clone());
+                                crate::ui::theme::set_palette(ui.ctx(), palette);
                                 fonts = true;
                                 return;
                             }

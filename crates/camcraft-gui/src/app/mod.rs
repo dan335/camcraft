@@ -806,8 +806,7 @@ impl App {
             .id_salt("browser")
             .auto_shrink([false, false])
             .show(ui, |ui| browser::show(ui, doc, m))
-            .inner
-            .actions;
+            .inner;
         // Something else chosen while a field is typed into: the panel, and
         // the view, are drawn once more as they were, for the field to take
         // what is typed and let the keyboard go, and the choice is made after
