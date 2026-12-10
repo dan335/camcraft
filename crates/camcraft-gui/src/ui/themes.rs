@@ -175,7 +175,10 @@ pub fn folder() -> Option<PathBuf> {
 
 /// The themes folder [`keep_in`] says, where it is not this computer's own.
 fn shared() -> Option<PathBuf> {
-    SHARED.read().unwrap_or_else(PoisonError::into_inner).clone()
+    SHARED
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
 }
 
 /// Where the palette `name` is in `folder`: a file of its own first, then a

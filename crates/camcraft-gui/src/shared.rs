@@ -255,7 +255,10 @@ impl Shared {
         if let Some(folder) = reach.reached() {
             let filled = fill(&places, &self.places);
             for failed in filled.failed {
-                said.push((Level::Error, format!("not copied to the shared folder: {failed}")));
+                said.push((
+                    Level::Error,
+                    format!("not copied to the shared folder: {failed}"),
+                ));
             }
             if !filled.copied.is_empty() {
                 said.push((

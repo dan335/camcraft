@@ -10,10 +10,8 @@ use crate::ui::measure::Measure;
 /// A folder of the test's own, empty: a run before this one may have had the
 /// same process id, and left its own behind.
 fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "camcraft-gui-shared-{}-{name}",
-        std::process::id()
-    ));
+    let dir =
+        std::env::temp_dir().join(format!("camcraft-gui-shared-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -108,7 +106,12 @@ impl Computer {
 }
 
 fn tools_in(path: &Path) -> Vec<String> {
-    Library::load(path).unwrap().root.tools.into_keys().collect()
+    Library::load(path)
+        .unwrap()
+        .root
+        .tools
+        .into_keys()
+        .collect()
 }
 
 /// A folder chosen with nothing in it gets this computer's tools, machines,
@@ -127,7 +130,10 @@ fn an_empty_folder_chosen_gets_this_computers() {
     first.settings.shared_folder = Some(folder.clone());
     first.frame(false);
     assert!(first.errors().is_empty(), "{:?}", first.said);
-    assert_eq!(first.tools.path(), Some(folder.join("tools.toml").as_path()));
+    assert_eq!(
+        first.tools.path(),
+        Some(folder.join("tools.toml").as_path())
+    );
     assert_eq!(
         first.machines.path(),
         Some(folder.join("machines.toml").as_path())
@@ -235,7 +241,10 @@ fn the_folder_gone_and_back() {
         Some(dir.join("one").join("tools.toml").as_path())
     );
     assert!(computer.has_tool("mine") && !computer.has_tool("shared one"));
-    assert_eq!(computer.settings.shared_folder.as_deref(), Some(folder.as_path()));
+    assert_eq!(
+        computer.settings.shared_folder.as_deref(),
+        Some(folder.as_path())
+    );
     computer.add_tool("while away");
     computer.settings.drag = false;
     computer.frame(false);
@@ -245,11 +254,17 @@ fn the_folder_gone_and_back() {
     computer.frame(true);
     assert!(computer.errors().is_empty(), "{:?}", computer.said);
     assert!(
-        computer.said.iter().any(|(_, s)| s.contains("can be reached again")),
+        computer
+            .said
+            .iter()
+            .any(|(_, s)| s.contains("can be reached again")),
         "{:?}",
         computer.said
     );
-    assert_eq!(computer.tools.path(), Some(folder.join("tools.toml").as_path()));
+    assert_eq!(
+        computer.tools.path(),
+        Some(folder.join("tools.toml").as_path())
+    );
     assert!(computer.has_tool("shared one") && !computer.has_tool("while away"));
     assert_eq!(tools_in(&folder.join("tools.toml")), ["mine", "shared one"]);
     assert_eq!(
@@ -286,8 +301,8 @@ fn preferences_follow_another_computer() {
     b.frame(false);
     assert!(b.errors().is_empty(), "{:?}", b.said);
     assert!(!b.settings.drag && !b.settings.generate);
-    let kept = Preferences::read(&std::fs::read_to_string(folder.join("settings.toml")).unwrap())
-        .unwrap();
+    let kept =
+        Preferences::read(&std::fs::read_to_string(folder.join("settings.toml")).unwrap()).unwrap();
     assert!(!kept.drag && !kept.generate);
     assert_eq!(kept.measure, Measure::Imperial);
 }

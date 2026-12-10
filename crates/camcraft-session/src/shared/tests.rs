@@ -5,10 +5,7 @@ use camcraft_core::job::Machine;
 /// A folder of the test's own, empty: a run before this one may have had the
 /// same process id, and left its own behind.
 fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "camcraft-shared-{}-{name}",
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("camcraft-shared-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -100,7 +97,10 @@ fn the_variables_are_over_the_folder() {
     std::fs::create_dir_all(dir.join("own")).unwrap();
     std::fs::write(own.tools.as_ref().unwrap(), "# mine\n").unwrap();
     let filled = fill(&tools, &own);
-    assert!(filled.copied.is_empty() && filled.failed.is_empty(), "{filled:?}");
+    assert!(
+        filled.copied.is_empty() && filled.failed.is_empty(),
+        "{filled:?}"
+    );
     assert!(!folder.join("tools.toml").exists());
 }
 
@@ -112,7 +112,13 @@ fn the_variables_are_over_the_folder() {
 fn a_folder_without_them_gets_this_computers() {
     let dir = scratch("fill");
     let own = own_in(&dir.join("own"));
-    let data = own.machines.as_ref().unwrap().parent().unwrap().to_path_buf();
+    let data = own
+        .machines
+        .as_ref()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_path_buf();
     std::fs::create_dir_all(&data).unwrap();
     std::fs::write(own.tools.as_ref().unwrap(), "# my tools\n").unwrap();
     let mine = data.join("profiles").join("mine.toml");
@@ -145,7 +151,13 @@ fn a_folder_without_them_gets_this_computers() {
         "# my tools\n"
     );
     assert!(folder.join("themes").join("dawn.toml").is_file());
-    assert!(folder.join("themes").join("dusk").join("colors.toml").is_file());
+    assert!(
+        folder
+            .join("themes")
+            .join("dusk")
+            .join("colors.toml")
+            .is_file()
+    );
     let there = folder.join("profiles").join("mine.toml");
     assert_eq!(std::fs::read_to_string(&there).unwrap(), "# a profile\n");
     assert!(!folder.join("elsewhere.toml").exists());
@@ -163,7 +175,13 @@ fn a_folder_without_them_gets_this_computers() {
 fn a_folder_with_them_keeps_its_own() {
     let dir = scratch("keep");
     let own = own_in(&dir.join("own"));
-    let data = own.machines.as_ref().unwrap().parent().unwrap().to_path_buf();
+    let data = own
+        .machines
+        .as_ref()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_path_buf();
     std::fs::create_dir_all(&data).unwrap();
     std::fs::write(own.tools.as_ref().unwrap(), "# this computer's\n").unwrap();
     std::fs::write(own.machines.as_ref().unwrap(), "# this computer's\n").unwrap();

@@ -251,7 +251,11 @@ impl Places {
             return own;
         };
         let in_folder = |name: &str, env: &str, own: Option<PathBuf>| {
-            if set(env) { own } else { Some(folder.join(name)) }
+            if set(env) {
+                own
+            } else {
+                Some(folder.join(name))
+            }
         };
         Self {
             tools: in_folder(TOOLS, LIBRARY_ENV, own.tools),

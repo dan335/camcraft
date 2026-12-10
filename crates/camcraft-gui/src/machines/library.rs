@@ -19,9 +19,7 @@ use crate::undo::Edited;
 pub(super) fn read(path: PathBuf) -> Result<(MachineLibrary, Kept), String> {
     let file = Kept::read(path).map_err(|e| e.to_string())?;
     let library = match file.text() {
-        Some(text) => {
-            MachineLibrary::from_text(text, file.path()).map_err(|e| e.to_string())?
-        }
+        Some(text) => MachineLibrary::from_text(text, file.path()).map_err(|e| e.to_string())?,
         None => MachineLibrary::default(),
     };
     Ok((library, file))
@@ -179,9 +177,8 @@ impl MachineManager {
         }
         let Some(path) = path else {
             self.file = None;
-            self.library_error = Some(
-                camcraft_session::library::machines::MachineLibraryError::NoHome.to_string(),
-            );
+            self.library_error =
+                Some(camcraft_session::library::machines::MachineLibraryError::NoHome.to_string());
             return Ok(());
         };
         let (library, file) = read(path.clone())

@@ -582,7 +582,13 @@ fn the_library_is_kept_where_it_is_moved() {
     assert!(tools.contains_key("y") && !tools.contains_key("x"));
     assert!(first.library.edited.folders.contains_key(SYSTEM));
     add(&mut first, "x2");
-    assert!(Library::load(&shared).unwrap().root.tools.contains_key("x2"));
+    assert!(
+        Library::load(&shared)
+            .unwrap()
+            .root
+            .tools
+            .contains_key("x2")
+    );
     assert!(!Library::load(&own).unwrap().root.tools.contains_key("x2"));
     assert!(Library::load(&own).unwrap().root.tools.contains_key("x"));
 

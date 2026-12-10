@@ -282,13 +282,11 @@ impl ToolManager {
         }
         let Some(path) = path else {
             self.file = None;
-            self.library_error = Some(
-                camcraft_session::library::LibraryError::NoHome.to_string(),
-            );
+            self.library_error = Some(camcraft_session::library::LibraryError::NoHome.to_string());
             return Ok(());
         };
-        let (library, file) = read(path.clone())
-            .map_err(|e| format!("the tool library stays where it is: {e}"))?;
+        let (library, file) =
+            read(path.clone()).map_err(|e| format!("the tool library stays where it is: {e}"))?;
         self.take(library, file);
         self.message = Some(Message::ok(format!("kept in {}", path.display())));
         Ok(())

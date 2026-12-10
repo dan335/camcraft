@@ -14,13 +14,13 @@ use eframe::egui;
 use serde::{Deserialize, Serialize};
 
 use crate::help::topics::app;
+use crate::shared::Shared;
 use crate::ui::field;
 use crate::ui::field::choice;
 use crate::ui::form::Form;
 use crate::ui::measure::Measure;
 use crate::ui::themes::{self, Choice};
 use crate::ui::widgets;
-use crate::shared::Shared;
 
 /// What is remembered.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -16,7 +16,7 @@ topics! {
     GENERATE: "Generate",
         "Works out each setup's toolpaths by itself as soon as an edit settles, keeping what still stands. Off, a setup is generated only when asked.";
     SHARED_FOLDER: "Shared folder",
-        "A folder for what should be the same on every computer you use: your tools, machines, themes and these settings. Choose the same folder, on a shared drive or a synced one, on each; what it already holds is used, and what it lacks is copied in from this computer. Nothing changed on another computer is written over. The arrow keeps everything on this computer again.";
+        "Your tools, machines, themes and these settings, the same on every computer that uses this folder. Nothing another computer changed is written over.";
     STOP_AT_PROBLEMS: "Stop at problems",
         "Pauses playback on reaching a failed check, a warning or a steep descent.";
     STOP_AT_OPERATION_END: "Stop at each operation's end",

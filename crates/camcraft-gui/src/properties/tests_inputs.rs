@@ -195,7 +195,11 @@ fn drawing<'a, S: 'a>(
 fn every_input_of_settings_is_a_field() {
     let mut h = drawing(crate::settings::Settings::default(), |ui, settings| {
         let mut open = true;
-        settings.show(&ui.ctx().clone(), &mut open, &crate::shared::Shared::default());
+        settings.show(
+            &ui.ctx().clone(),
+            &mut open,
+            &crate::shared::Shared::default(),
+        );
     });
     let mut wrong = Vec::new();
     let seen = strays(&mut h, "Settings", false, &mut wrong);
