@@ -6,6 +6,14 @@ drives camcraft: what `--json` writes, key by key, and how `camcraft picture`
 draws a setup with no window and no graphics card
 ([decision 0082](decisions/0082-results-as-data-and-pictures-without-a-window.md)).
 
+The command line reads no tool library, no machine library and none of the
+app's settings: a job file holds every tool and machine it uses, and the
+same file gives the same programs on any computer. The app finds the
+libraries in its [shared folder](app.md#shared-folder) where one is chosen,
+otherwise in this computer's app-data folder, and `CAMCRAFT_TOOL_LIBRARY` and
+`CAMCRAFT_MACHINE_LIBRARY`, where set, say where each file is instead; only
+the app reads them.
+
 ## Results as JSON
 
 ```sh

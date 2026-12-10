@@ -2495,8 +2495,8 @@ leaves out (flute length, stickout, shank diameter) is assumed and said
 (CC216).
 
 The person's own machines are kept in a machine library beside the tool
-library (`machines.toml` in the same app-data folder, or wherever
-`CAMCRAFT_MACHINE_LIBRARY` points), the same `[machines.<name>]` tables a job
+library (`machines.toml` in the same app-data folder or the app's shared
+folder, or wherever `CAMCRAFT_MACHINE_LIBRARY` points), the same `[machines.<name>]` tables a job
 has, the built-in machines shown beside them as the System machines. The app
 puts the machine an NC program chooses into the job, from the library or the
 built-in ones, as it puts tools: the job's copy of the same machine, by its

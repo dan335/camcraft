@@ -4,6 +4,32 @@ What changed in each release, newest first. Each release's page
 ([Releases](https://github.com/dan335/camcraft/releases)) has the downloads and
 the same notes at more length.
 
+## Unreleased
+
+Settings' **Tool library** is now **Shared folder**: one folder for what
+should be the same on every computer you use camcraft on
+([decision 0092](docs/decisions/0092-the-shared-folder.md)). It holds the
+tool library, the machine library with the post files its machines name
+beside it, your own themes, and the settings that are the same everywhere
+(units, decimals, dragging, generating, the theme). Where the folder is, and
+the window's size and layout, stay each computer's own.
+
+- A folder that holds a file uses it; one without gets this computer's copy.
+  The folder you kept the tool library in becomes the shared folder, and the
+  rest is copied into it as the app starts.
+- Nothing is written over a file another computer changed since it was read
+  here. The machine library now keeps this rule as the tool library did, is
+  read again as its window opens, and has **Read again**. A setting changed
+  on two computers keeps both changes.
+- Changes made on another computer are taken up as the app comes to the
+  front and as Settings opens.
+- A folder that cannot be reached is said in the Log and in Settings, and
+  this computer's own copies are used until it is back; what was changed
+  here meanwhile is not written over the folder's files.
+- `CAMCRAFT_TOOL_LIBRARY` and `CAMCRAFT_MACHINE_LIBRARY` still say where
+  their library is, over the folder. The command line reads no library and
+  no setting, as before. No program changes.
+
 ## 0.22.0 — 2026-12-10
 
 A job has layouts ([decision 0091](docs/decisions/0091-layouts.md)): a

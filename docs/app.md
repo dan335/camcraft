@@ -1284,18 +1284,15 @@ is seen with what is round it.
 **View → Tool library** opens the per-user library, which saves itself as you edit. It is
 one file, `tools.toml`, in the person's app-data folder
 (`%APPDATA%\camcraft\data` on Windows, `~/.local/share/camcraft` on Linux,
-`~/Library/Application Support/camcraft` on macOS), or in the folder chosen
-under **Tool library** in Settings, or wherever `CAMCRAFT_TOOL_LIBRARY`
-points, which is over both. The folder chosen may be one several computers
-share: a folder that already holds a library is used as it is, so each
-computer pointed at it has the same tools, and a folder with none gets this
-computer's. Each computer writes the whole file, so the library is never
-written over a file changed since it was read here: the edit stays unsaved,
-the status line says so, and **Read again** takes what the other computer
-wrote (losing what was not saved). The library is also read again, when
-nothing here is unsaved, as its window or a tool picker opens. The arrow
-beside the setting puts the library back in the app-data folder, where the
-file it had there still is. Tools are grouped in
+`~/Library/Application Support/camcraft` on macOS), or in the
+[shared folder](#shared-folder) where one is chosen, or wherever
+`CAMCRAFT_TOOL_LIBRARY` points, which is over both. Each computer writes the
+whole file, so the library is never written over a file changed since it was
+read here: the edit stays unsaved, the status line says so, and **Read
+again** takes what the other computer wrote (losing what was not saved). The
+library is also read again, when nothing here is unsaved, as its window or a
+tool picker opens, and, with a shared folder, as the app comes to the front.
+Tools are grouped in
 folders that nest (a folder per machine, say); drag a tool onto a folder, or use
 Move to. Tools carry the detail a cut needs: flutes, lengths, shank, stickout,
 holder, material, whether it cuts at its centre (*Centre cutting*: said no, a
@@ -1391,10 +1388,15 @@ the work offset manager.
 ## Machine library
 
 **View → Machine library** opens the person's machines
-(`machines.toml` in the app-data folder, where `tools.toml` is unless another
-folder is chosen for it, or wherever `CAMCRAFT_MACHINE_LIBRARY` points), which saves itself as you edit, by the tool
+(`machines.toml` beside `tools.toml`, in the app-data folder or the
+[shared folder](#shared-folder), or wherever `CAMCRAFT_MACHINE_LIBRARY`
+points), which saves itself as you edit, by the tool
 library's rule: once an edit is finished and every machine checks clean, with
 undo and redo ([decision 0055](decisions/0055-a-library-of-machines.md)).
+As the tool library is, it is never written over a file another computer
+changed since it was read here (**Read again** on its status line takes
+theirs), and it is read again, where nothing is unsaved, as its window opens
+and, with a shared folder, as the app comes to the front.
 The machines are listed on the left, the person's own under *My machines* and
 the built-in ones under *System*, read-only; **Copy to my machines** copies one
 out to change. **New machine** starts one with nothing said; a right-click on
@@ -1482,6 +1484,47 @@ The Tool tab's **Renumber**, for a tool that follows the library, gives the
 library's tool the new number, which every job that has it follows. What an
 operation copied from a tool's preset stays the operation's.
 
+## Shared folder
+
+Settings' **Shared folder** is one folder for what should be the same on
+every computer you use camcraft on: a folder on a shared drive or one a sync
+service keeps alike, chosen on each computer
+([decision 0092](decisions/0092-the-shared-folder.md)). It holds:
+
+- `tools.toml`, the tool library;
+- `machines.toml`, the machine library, with the profile files its machines
+  name by a relative path beside it;
+- `themes`, your own themes;
+- `settings.toml`: units, decimals, dragging, generating and the theme.
+
+Where the folder is, and the window's size and layout, stay each computer's
+own. With none chosen, everything is kept on this computer, as before.
+
+- **A folder that holds a file uses it**, so a second computer pointed at it
+  has the first one's tools, machines, themes and settings.
+- **A folder without one gets this computer's copy**, and the Log lists what
+  was copied. This computer's own copies stay where they were; the arrow
+  beside the setting goes back to them, as they were left.
+- **Nothing is written over a file another computer changed** since it was
+  read here. The libraries say so and keep the edit unsaved until **Read
+  again**; a setting changed on both computers keeps both changes, this
+  computer's on top where the same one was changed.
+- **Changes made elsewhere are taken up** as the app comes to the front and
+  as Settings opens, where nothing here is unsaved.
+- **A folder that cannot be reached** (a drive not plugged in, a network
+  folder not there) is said in the Log, which opens, and in Settings, and
+  this computer's own copies are used meanwhile. When it is back its files
+  are used again; what was changed here meanwhile stays in this computer's
+  copies, never written over the folder's.
+- **Choosing another folder** first saves each library where it is; one with
+  an edit that cannot be saved there is not moved, and the Log says why.
+
+`CAMCRAFT_TOOL_LIBRARY` and `CAMCRAFT_MACHINE_LIBRARY` are over the folder:
+the library one names stays where it points, and Settings says so. A tool
+library folder chosen in an earlier camcraft becomes the shared folder, and
+the rest is copied into it as the app starts. The command line reads neither
+library nor these settings ([command line](command-line.md)).
+
 ## Themes
 
 Settings' **Theme** chooses the window's colours. *System*, the default,
@@ -1491,7 +1534,8 @@ switched, a light theme light. Elsewhere *System* is the design system's,
 dark, as *camcraft* is everywhere. Then come the 23 themes Omarchy ships,
 bundled in the app (`assets/themes/`, as Omarchy has them). Last are your
 own: palette files in Omarchy's `colors.toml` format, kept in camcraft's
-themes folder (**Themes folder** opens it), a `name.toml`, or an Omarchy
+themes folder (**Themes folder** opens it; it is the shared folder's
+`themes` where one is chosen), a `name.toml`, or an Omarchy
 theme's folder dropped in as it is. The one chosen is watched too.
 **View → Theme** lists the same. The surfaces, hairlines, text and accent are
 the theme's; what says something keeps the design system's colours: the

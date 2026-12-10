@@ -39,9 +39,9 @@ of work are [not planned](#not-planned).
 | [Tools](#tools)                               |    9 |       1 |
 | [Simulation and checks](#simulation-and-checks) |  7 |     1 |
 | [Posts and programs](#posts-and-programs)     |    7 |       2 |
-| [App](#app)                                   |    7 |       1 |
+| [App](#app)                                   |    8 |       1 |
 | [Project](#project)                           |    4 |       1 |
-| **All**                                       |   68 |      41 |
+| **All**                                       |   69 |      41 |
 
 ## What is next
 
@@ -423,7 +423,7 @@ operations.
 | Shank, neck and holder                  | done        | Built-in ER, BT30 and ISO30 holders; five built-in spindles, a tool changer's body checked above each holder. |
 | Speed and feed presets                  | done        | Surface speed and chip load shown beside them. A preset may say the material it is for, and a new operation takes the one for its stock's; in a metal the tool has none for, one is worked out from the metal, the tool and the machine's spindle ([0083](docs/decisions/0083-metals.md), stage 4). A tool may say its coating. |
 | System library                          | done        | Twenty-three common inch router bits, 1/32" to 2", with presets per material, each but sign foam's saying its material; and seventy-one tools for metal, carbide end mills and bull noses, HSS drills, chamfer mills and HSS and carbide spot drills, metric and inch, whose presets are worked out in the job. |
-| Tool library, in folders, with undo     | done        | Kept in a folder chosen in Settings, which several computers can share; never written over a file changed since it was read. A job's copy of a library tool follows it in the app, every field, by an id the two share; a job made before ids is linked by name as it opens ([0077](docs/decisions/0077-jobs-follow-their-libraries.md)). |
+| Tool library, in folders, with undo     | done        | Kept in the shared folder where one is chosen, which several computers can share; never written over a file changed since it was read. A job's copy of a library tool follows it in the app, every field, by an id the two share; a job made before ids is linked by name as it opens ([0077](docs/decisions/0077-jobs-follow-their-libraries.md)). |
 | Tool libraries imported from CSV        | done        | As tool makers publish them. |
 | Thread mills                            | partial     | Single-profile: a tooth of its profile angle one pitch tall on a neck as narrow as its root; imported from a library's CSV with its pitch and profile. |
 | Machines of one's own                   | done        | A machine library beside the tool library, the built-in spindles as its read-only System machines, each machine its post, nose and motion, edited there only; an NC program puts the one it is cut on into the job, whose copy follows it ([0055](docs/decisions/0055-a-library-of-machines.md), [0075](docs/decisions/0075-nc-programs.md), [0077](docs/decisions/0077-jobs-follow-their-libraries.md)). A machine may give the fastest feed a program asks of it ([0070](docs/decisions/0070-feed-from-the-cut.md)), edited on its Motion tab. A machine may say what its spindle does, its slowest and fastest speed, its power and the speed it has all of it from, whether it reverses, the coolant it has and whether it roughs conventional, edited on its Spindle tab: a speed outside its range fails (CC118), a tool turning counter-clockwise on a spindle that cannot reverse fails (CC119), coolant it lacks is noted (CC250); a cut in a metal asking more torque than it has is noted (CC251). The System machines have the Langmuir MR-1 gantry mill with its maker's figures, and a benchtop mill and a machining centre to start from. New operations that clear rough conventional where it says `rough_conventional`. |
@@ -467,6 +467,7 @@ operations.
 | View cube                                | done        | |
 | Millimetres or inches                    | done        | Each job is shown and read in its own unit, chosen on its Job panel; changing it writes the old unit into its formulas so nothing moves. New jobs and the libraries take Settings' *Units for new jobs*. |
 | Themes                                   | partial     | Omarchy's, bundled or your own ([0018](docs/decisions/0018-themes.md)). |
+| Shared folder                            | done        | One folder in Settings for the tool and machine libraries, the machines' post files, your own themes and the settings the same everywhere, so every computer that uses it has the same; a folder with a file uses it, one without gets this computer's, nothing is written over another computer's change, and one that cannot be reached leaves this computer's own in use ([0092](docs/decisions/0092-the-shared-folder.md)). |
 
 ## Project
 
