@@ -136,6 +136,9 @@ The menu bar is now File and Edit, and the tree does more of the work:
   first. A + selects nothing.
 - The setup in bold in the tree is the one the view shows; while a model or
   a layout is shown, none is.
+- While Simulate is on, the operation the playhead is in has a small mark
+  on its row in the tree, which follows the playhead; playing never changes
+  what is selected.
 - The tree's Outputs group is called **NC programs**, on its panel and in
   the setup panel's link too; the job file still says `[[output]]`.
 - The machine library's Motion tab is laid out as its Spindle tab: the same

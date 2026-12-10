@@ -545,3 +545,11 @@ The three things of the plan that are the tree's, left by stages 1 to 3:
   setup in hand: while a model or a layout is shown no setup's row is bold,
   though one stays in hand for the menus and the checks; the view's caption
   says what is shown.
+- **The operation the playhead is in is marked** on its row
+  (`Document::playhead_operation`), while Simulate is on and its setup is
+  shown and simulated: a small triangle, the timeline's playhead in small,
+  in the gap before the operation's dot, which says what it is on hovering.
+  It is in the text's colour, not the accent: the accent is the warning
+  dot's colour, and in a picture the mark beside a warned operation's dot
+  read as one orange shape with it. It follows the playhead; the selection
+  does not.

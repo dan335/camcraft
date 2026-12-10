@@ -1114,8 +1114,9 @@ fn op_time(d: &Document, name: &str, i: usize, status: OpStatus) -> Option<(f64,
 
 /// Operation `i` of setup `name`, `op`: where it stands, `status`, its name,
 /// a tag when it is untested, a warning when it has no tool, its machining
-/// time, `time`, once it is made, and its menu. It drags to a new place.
-/// Returns where its row is.
+/// time, `time`, once it is made, and its menu. It drags to a new place, and
+/// has the playhead's mark before its dot while the playhead is in it
+/// ([`playhead_in`]). Returns where its row is.
 fn operation_row(
     ui: &mut egui::Ui,
     d: &Document,
@@ -1123,7 +1124,9 @@ fn operation_row(
     op: &Operation,
     edits: &RefCell<Vec<Edit>>,
 ) -> egui::Rect {
-    leaf(ui, |ui| {
+    let mut dot = 0.0;
+    let line = leaf(ui, |ui| {
+        dot = ui.cursor().min.x;
         op_marker(ui, status);
         let tool = op.tool.as_deref().unwrap_or("no tool");
         let text = format!("{}. {}", i + 1, op.name);
@@ -1169,7 +1172,52 @@ fn operation_row(
             beside(ui, clock(t)).on_hover_text(hover);
         }
         r.context_menu(|ui| operation_menu(ui, name, i, op, edits));
-    })
+    });
+    if playhead_in(d, name) == Some(i) {
+        playhead_mark(ui, egui::pos2(dot - 6.0, line.center().y));
+    }
+    line
+}
+
+/// What the playhead's mark on an operation's row says, on hovering it.
+pub(crate) const PLAYHEAD_HERE: &str = "the playhead is in this operation";
+
+/// The operation of setup `name` whose row has the playhead's mark: the one
+/// the playhead stands in ([`Document::playhead_operation`]), while Simulate
+/// is on, the view shows the setup and it is simulated. Playing moves the
+/// mark, never the selection.
+fn playhead_in(d: &Document, name: &str) -> Option<usize> {
+    let simulated = d.simulating()
+        && d.shown_setup() == Some(name)
+        && d.setups
+            .get(name)
+            .is_some_and(|s| crate::playback::playing_back(s, true));
+    simulated.then(|| d.playhead_operation(name)).flatten()
+}
+
+/// The playhead's mark, centred on `at` in the gap before an operation's
+/// dot: the timeline's playhead in small, a triangle pointing at the row,
+/// which says what it is on hovering. It is in the text's colour, not the
+/// accent: the accent is the warning dot's colour, and the two stand side by
+/// side.
+fn playhead_mark(ui: &mut egui::Ui, at: egui::Pos2) {
+    let rect = egui::Rect::from_center_size(at, egui::vec2(5.0, 8.0));
+    ui.painter().add(egui::Shape::convex_polygon(
+        vec![
+            rect.left_top(),
+            egui::pos2(rect.right(), rect.center().y),
+            rect.left_bottom(),
+        ],
+        theme::egui_color(theme::text_1()),
+        egui::Stroke::NONE,
+    ));
+    let r = ui.interact(
+        rect.expand(3.0),
+        ui.id().with("playhead-mark"),
+        egui::Sense::hover(),
+    );
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, PLAYHEAD_HERE));
+    r.on_hover_text(PLAYHEAD_HERE);
 }
 
 /// An operation's menu: turn it off or on, duplicate, move or delete it.

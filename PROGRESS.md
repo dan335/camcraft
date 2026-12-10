@@ -311,9 +311,10 @@ Roughly in the order they matter:
    tabs, the panel always the selection's, a dock with the transport, what
    is at the playhead and the analysis, its graphs under the timeline on
    one time axis. Stage 4 is done: the dock the window's width, and the
-   Show box the view's Display panel, the tree the whole left column. Next:
-   a right-click selecting its row, and the tree marking the operation the
-   playhead is in (the tree's work).
+   Show box the view's Display panel, the tree the whole left column. The
+   tree's part is done too: a right-click selects its row, the setup shown
+   is the one in bold, and the operation the playhead is in is marked.
+   Next: generating shown in the dock, as bars.
 20. The work offset manager in the toolbar; tool libraries that carry holders.
 
 ## 2D operations

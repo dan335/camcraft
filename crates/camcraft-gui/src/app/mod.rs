@@ -38,6 +38,9 @@ mod tests_job;
     clippy::indexing_slicing
 )]
 mod tests_top;
+#[cfg(all(test, feature = "ui-snapshots"))]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod tests_tree;
 
 use std::path::{Path, PathBuf};
 

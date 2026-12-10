@@ -72,7 +72,7 @@ pub(super) fn app(name: &str, unit: LengthUnit) -> Harness<'static, App> {
 }
 
 /// Step until the worker is done and what it sent back has landed.
-fn settle(h: &mut Harness<'_, App>) {
+pub(super) fn settle(h: &mut Harness<'_, App>) {
     let deadline = Instant::now() + Duration::from_secs(300);
     loop {
         h.step();

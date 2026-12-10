@@ -188,7 +188,11 @@ view are what the menu's command is about; the menu adds, duplicates, moves
 up or down, removes, and turns an operation off or on; a model not found can
 be found elsewhere. A + selects nothing. The setup the view shows has its
 name in bold; while a model or a layout is shown, none has, and the view's
-caption says what is shown. Operations drag to a new place, in their setup
+caption says what is shown. While Simulate is on, the operation the playhead
+is in has a small light mark before its dot, the timeline's playhead in
+small (*the playhead is in this operation* on hovering): it follows the
+playhead as it plays or is moved, and playing never changes what is
+selected. Operations drag to a new place, in their setup
 or another. Selecting a setup shows all its toolpaths, an operation only its
 own.
 

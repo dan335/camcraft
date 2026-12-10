@@ -261,7 +261,8 @@ fn tree_plus() {
 /// The tree's rows and what they do: with the jig's setup and a copy of it,
 /// `top` shown, a right-click on the copy's first operation, which selects
 /// it, the view on the copy and the panel the operation's, its menu open;
-/// then the model shown, and no setup's row strong.
+/// then the model shown, and no setup's row strong; then `top` simulated,
+/// the playhead's mark on its operations' rows in turn.
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn tree_rows() {
@@ -293,6 +294,28 @@ fn tree_rows() {
     }
     h.run_steps(4);
     shoot(&mut h, "tree_model_shown");
+
+    // `top` generated and simulated: the playhead's mark on the row of the
+    // operation it is in, part-way through roughing, then finishing, the
+    // selection staying on the setup.
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.select(Selection::Setup("top".into()));
+    }
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+    h.state_mut().playback_for_snapshot(false);
+    for (op, at, name) in [
+        (0, 0.4, "tree_playhead_rough"),
+        (1, 0.5, "tree_playhead_finish"),
+    ] {
+        h.state_mut().set_view_for_snapshot(op, at, u32::MAX);
+        h.run_steps(4);
+        assert_eq!(
+            h.state_mut().doc_for_snapshot().unwrap().selection,
+            Selection::Setup("top".into())
+        );
+        shoot(&mut h, name);
+    }
 }
 
 /// The router jig from STEP with the example job, run: the view a person gets
