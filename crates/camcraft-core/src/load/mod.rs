@@ -16,7 +16,9 @@
 //!
 //! The chips are measured against the window a bit of its diameter wants
 //! in the stock's kind of material ([`Window`]); where the stock gives a
-//! grain, the walls cut against it are found ([`TearOut`]); in a metal, the
+//! grain, how each stretch of a path meets it where it makes a surface, on
+//! slopes as on walls, is read ([`GrainReading`], decision 0097), and the
+//! walls cut against it are found ([`TearOut`]); in a metal, the
 //! power and torque each move asks of the spindle and how far it bends the
 //! tool are worked out from the metal's cutting force ([`power`]), wood
 //! having no figure a power could be read from (decision 0083). Where a
@@ -45,7 +47,10 @@ pub use chips::{
     ByState, Chips, MoveChip, Place, STATES, Slots, THICKNESS_STEP, Unknown, side_lead, slots,
 };
 pub use engagement::{Engagement, Met, Reading, Recorder, Walls, chip_known, deeper_than};
-pub use grain::{AGAINST, Grains, Stretch, TearOut, against, noted};
+pub use grain::{
+    AGAINST, Band, GrainFigures, GrainReading, Grains, Lean, Meeting, Stretch, TearOut, Travel,
+    edge_way, lean,
+};
 pub use window::{SLOT_DEPTH, State, Window, slot_depth, taken};
 
 #[cfg(test)]

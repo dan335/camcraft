@@ -1866,27 +1866,275 @@ fn the_side_says_which_side_leaves_a_wall() {
     assert_eq!(down, Walls::default());
 }
 
+/// The rule CC240 was first written with (decision 0061), kept as the
+/// reference the measure is held to on upright walls: how far, in degrees, a
+/// wall along `line` is turned from the grain the way that cuts against it
+/// with a spindle turning `spindle`, nothing where it is cut with it.
+fn wall_turned_against(grain: DVec2, line: DVec2, spindle: SpindleDirection) -> f64 {
+    // From the grain to the line, anticlockwise, in (−90°, 90°].
+    let mut turned = grain.perp_dot(line).atan2(grain.dot(line)).to_degrees();
+    if turned > 90.0 {
+        turned -= 180.0;
+    } else if turned <= -90.0 {
+        turned += 180.0;
+    }
+    let clockwise = match spindle {
+        SpindleDirection::Clockwise => -turned,
+        SpindleDirection::CounterClockwise => turned,
+    };
+    clockwise.max(0.0)
+}
+
+/// The other way round.
+fn other(spindle: SpindleDirection) -> SpindleDirection {
+    match spindle {
+        SpindleDirection::Clockwise => SpindleDirection::CounterClockwise,
+        SpindleDirection::CounterClockwise => SpindleDirection::Clockwise,
+    }
+}
+
+/// `(g · s)(g · n)`, the sign the measure reads, at a surface whose normal is
+/// `n`.
+fn signed(grain: DVec2, n: DVec3, spindle: SpindleDirection) -> f64 {
+    edge_way(n, spindle).map_or(0.0, |s| grain.dot(s) * grain.dot(n.truncate()))
+}
+
+/// The measure agrees with the rule CC240 was first written with on every
+/// upright wall: for every wall's line, a twentieth of a degree apart all
+/// the way round, both sides of it, grains along X, along Y, at 30° and
+/// against X, and both spindle turns, the sign it reads is the old rule's,
+/// against where the old rule turns the wall clockwise-for-the-spindle and
+/// with where it turns it the other way; and a wall it calls against is one
+/// the old rule notes, 20° to 80°, and with one the old rule notes for the
+/// other spindle. Only within a millionth of a degree of a bound, where the
+/// two work the angle out by different sums, is either let differ.
+#[test]
+fn the_measure_agrees_with_the_wall_rule_everywhere() {
+    let grains = [
+        DVec2::X,
+        DVec2::Y,
+        DVec2::from_angle(30.0_f64.to_radians()),
+        -DVec2::X,
+    ];
+    let noted = |d: f64| (AGAINST.0..=AGAINST.1).contains(&d);
+    let near_a_bound = |d: f64| (d - AGAINST.0).abs() < 1e-6 || (d - AGAINST.1).abs() < 1e-6;
+    let mut checked = 0;
+    for spindle in [SpindleDirection::Clockwise, SpindleDirection::CounterClockwise] {
+        for grain in grains {
+            for k in 0..7200 {
+                let line = DVec2::from_angle((f64::from(k) * 0.05).to_radians());
+                let old = wall_turned_against(grain, line, spindle);
+                let mirror = wall_turned_against(grain, line, other(spindle));
+                for n in [line.perp(), -line.perp()] {
+                    let n = n.extend(0.0);
+                    let m = signed(grain, n, spindle);
+                    if m.abs() > 1e-12 {
+                        assert_eq!(m < 0.0, old > 0.0, "{grain} {line} {spindle:?}");
+                    }
+                    if near_a_bound(old) || near_a_bound(mirror) {
+                        continue;
+                    }
+                    let band = lean(grain, n, spindle).band;
+                    let expected = if noted(old) {
+                        Band::Against
+                    } else if noted(mirror) {
+                        Band::With
+                    } else {
+                        Band::Neutral
+                    };
+                    assert_eq!(band, expected, "{grain} {line} {spindle:?} {old} {mirror}");
+                    checked += 1;
+                }
+            }
+        }
+    }
+    assert!(checked > 100_000);
+}
+
 /// A wall's line turned clockwise from the grain is cut against it with a
-/// clockwise spindle, whichever way along it the tool goes and whichever way
-/// along the grain is given; anticlockwise, with it; a counter-clockwise
-/// spindle the other way round. Along and square across the grain, neither.
+/// clockwise spindle, whichever way along it the tool goes, whichever side
+/// of it the tool is on and whichever way along the grain is given;
+/// anticlockwise, with it; a counter-clockwise spindle the other way round.
+/// Along and square across the grain, neither. Its strength is `sin 2α`.
 #[test]
 fn a_wall_turned_clockwise_from_the_grain_is_against_it() {
     let cw = SpindleDirection::Clockwise;
     let ccw = SpindleDirection::CounterClockwise;
     let at = |deg: f64| DVec2::from_angle(deg.to_radians());
+    let wall = |line: DVec2| line.perp().extend(0.0);
     let x = DVec2::X;
     for line in [at(-30.0), at(150.0)] {
         for grain in [x, -x] {
-            assert!((against(grain, line, cw) - 30.0).abs() < 1e-9);
-            assert_eq!(against(grain, line, ccw), 0.0);
+            for n in [wall(line), -wall(line)] {
+                let found = lean(grain, n, cw);
+                assert_eq!(found.band, Band::Against);
+                assert!((found.strength - 60.0_f64.to_radians().sin()).abs() < 1e-9);
+                assert_eq!(lean(grain, n, ccw).band, Band::With);
+            }
         }
     }
-    assert_eq!(against(x, at(30.0), cw), 0.0);
-    assert!((against(x, at(30.0), ccw) - 30.0).abs() < 1e-9);
-    assert_eq!(against(x, x, cw), 0.0);
-    assert_eq!(against(x, DVec2::Y, cw), 0.0);
-    assert!(!noted(10.0) && noted(20.0) && noted(45.0) && noted(80.0) && !noted(85.0));
+    assert_eq!(lean(x, wall(at(30.0)), cw).band, Band::With);
+    assert_eq!(lean(x, wall(at(30.0)), ccw).band, Band::Against);
+    assert_eq!(lean(x, wall(x), cw), Lean::default());
+    assert_eq!(lean(x, wall(DVec2::Y), cw).band, Band::Neutral);
+    assert!(lean(x, wall(DVec2::Y), cw).strength < 1e-12);
+    let band = |deg: f64| lean(x, wall(at(-deg)), cw).band;
+    assert_eq!(band(10.0), Band::Neutral);
+    assert_eq!(band(20.0 + 1e-9), Band::Against);
+    assert_eq!(band(45.0), Band::Against);
+    assert_eq!(band(80.0 - 1e-9), Band::Against);
+    assert_eq!(band(85.0), Band::Neutral);
+}
+
+/// On a surface sloping `φ` from level whose normal points `θ` from the grain,
+/// seen from above, the measure reads `−½ sin φ sin 2θ`: its strength is
+/// `sin φ |sin 2θ|`, nothing on level ground, and its band is against where
+/// that is below nothing and the fibres run out at 20° or more within 80° of
+/// the edge's way; the same for either way along the grain.
+#[test]
+fn a_slope_reads_half_its_sine_by_twice_its_turn() {
+    let cw = SpindleDirection::Clockwise;
+    for grain_deg in [0.0_f64, 30.0, 90.0] {
+        let grain = DVec2::from_angle(grain_deg.to_radians());
+        for phi in [0.0_f64, 10.0, 30.0, 45.0, 60.0, 89.0] {
+            for k in 0..72 {
+                let theta = f64::from(k) * 5.0 + 2.5;
+                let (p, t) = (phi.to_radians(), (theta + grain_deg).to_radians());
+                let n = dvec3(p.sin() * t.cos(), p.sin() * t.sin(), p.cos());
+                let expected = -0.5 * p.sin() * (2.0 * theta.to_radians()).sin();
+                let found = lean(grain, n, cw);
+                assert!((found.strength - 2.0 * expected.abs()).abs() < 1e-9);
+                assert_eq!(found, lean(-grain, n, cw));
+                let dive = (p.sin() * theta.to_radians().cos()).abs().asin().to_degrees();
+                let turned = theta.to_radians().sin().abs().acos().to_degrees();
+                let banded = dive >= AGAINST.0 && turned <= AGAINST.1;
+                let band = match (banded, expected) {
+                    (false, _) => Band::Neutral,
+                    (true, e) if e < 0.0 => Band::Against,
+                    (true, _) => Band::With,
+                };
+                assert_eq!(found.band, band, "{grain_deg} {phi} {theta}");
+            }
+        }
+    }
+    assert_eq!(lean(DVec2::X, DVec3::Z, cw), Lean::default());
+}
+
+/// Round a boss and inside a hollow alike, the grain along X and the spindle
+/// clockwise, the surface is against the grain in the same two quarters by
+/// where it is round the middle: between +X and +Y, and opposite; with it in
+/// the two between; upright or sloping.
+#[test]
+fn round_a_boss_and_in_a_hollow_the_same_quarters_are_against() {
+    let cw = SpindleDirection::Clockwise;
+    for phi in [90.0_f64, 60.0] {
+        let p = phi.to_radians();
+        for k in 0..36 {
+            let at = f64::from(k) * 10.0 + 5.0;
+            let a = at.to_radians();
+            let out = dvec3(a.cos() * p.sin(), a.sin() * p.sin(), p.cos());
+            let boss = lean(DVec2::X, out, cw).band;
+            let into = dvec3(-a.cos() * p.sin(), -a.sin() * p.sin(), p.cos());
+            let hollow = lean(DVec2::X, into, cw).band;
+            assert_eq!(boss, hollow, "{phi} {at}");
+            let quarter = (at / 90.0).floor();
+            if (35.0..=55.0).contains(&(at % 90.0)) {
+                let expected = if quarter % 2.0 == 0.0 {
+                    Band::Against
+                } else {
+                    Band::With
+                };
+                assert_eq!(boss, expected, "{phi} {at}");
+            }
+        }
+    }
+}
+
+/// With a clockwise spindle the edge moves counter-clockwise round an
+/// outside wall, and the travel then says how it meets the surface: going
+/// the way the edge goes, conventional, as a tool going anticlockwise round
+/// a boss, the boss on its left, cuts conventional; against it, climbing;
+/// square to it, or straight down, across.
+#[test]
+fn the_travel_says_how_the_edge_meets_the_surface() {
+    let cw = SpindleDirection::Clockwise;
+    // A boss's wall on its +X side: the edge goes +Y, counter-clockwise.
+    let s = edge_way(DVec3::X, cw).unwrap();
+    assert!((s - DVec2::Y).length() < 1e-12);
+    assert_eq!(
+        edge_way(DVec3::X, SpindleDirection::CounterClockwise),
+        Some(-s)
+    );
+    assert_eq!(edge_way(DVec3::Z, cw), None);
+    assert_eq!(Travel::of(s, Some(DVec2::Y)), Travel::Conventional);
+    assert_eq!(Travel::of(s, Some(-DVec2::Y)), Travel::Climbing);
+    assert_eq!(Travel::of(s, Some(DVec2::X)), Travel::Across);
+    assert_eq!(Travel::of(s, None), Travel::Across);
+    // The tool at the boss's +X side going +Y has the boss on its left:
+    // conventional, as the sides say for a clockwise spindle.
+    assert!(!cw.keeps_on_right(true));
+}
+
+/// A ball finishing a slope of 45° along its level line, the grain at 45° to
+/// it: the ground under it is read where the ball touches it, up the slope
+/// from its tip, the slope's own normal within a few degrees; against the
+/// grain all along, at the measure's strength, `sin 45°`; conventional going
+/// the way the edge goes, climbing going back. With a counter-clockwise
+/// spindle, with the grain. A flat end on level ground is neither.
+#[test]
+fn a_ball_on_a_slope_reads_the_slope() {
+    let phi = 45.0_f64.to_radians();
+    // The slope rises along +Y, 0.5 mm left on it to take.
+    let s = stock(0.1, |p| (p.y * phi.tan()).clamp(-30.0, 8.0) + 0.5);
+    let tip_z = R / phi.cos() - R;
+    let along = |from: f64, to: f64| {
+        let mut path = Toolpath::new();
+        path.rapid_to(dvec3(from, 0.0, tip_z)).unwrap();
+        for k in 1..=40 {
+            let x = from + (to - from) * f64::from(k) / 40.0;
+            path.feed_to(dvec3(x, 0.0, tip_z), MoveRole::Cut, 2000.0)
+                .unwrap();
+        }
+        path
+    };
+    let grain = Grains::One(Some(DVec2::from_angle(45.0_f64.to_radians())));
+    let cw = SpindleDirection::Clockwise;
+    let normal = dvec3(0.0, -phi.sin(), phi.cos());
+    // The normal read where the ball touches, at a sample in the middle.
+    let (met, after) = swept_by(ball(), s.clone(), &along(-10.0, 10.0), 1);
+    let read = super::grain::ground(&after, &ball(), dvec3(0.0, 0.0, tip_z)).unwrap();
+    assert!(read.angle_between(normal).to_degrees() < 3.0, "{read}");
+    let reading = GrainReading::of(&along(-10.0, 10.0), &met, &grain, cw, &after, &ball());
+    let f = reading.figures;
+    assert!(f.in_material > 15.0, "{f:?}");
+    assert!((f.against - f.in_material).abs() < 1e-9, "{f:?}");
+    assert!((f.conventional - f.against).abs() < 1e-9, "{f:?}");
+    let middle = reading.of_move(20).unwrap();
+    assert_eq!((middle.band, middle.travel), (Band::Against, Travel::Conventional));
+    assert!((middle.strength() - phi.sin()).abs() < 0.05, "{middle:?}");
+    let ccw = GrainReading::of(
+        &along(-10.0, 10.0),
+        &met,
+        &grain,
+        SpindleDirection::CounterClockwise,
+        &after,
+        &ball(),
+    );
+    assert!((ccw.figures.with - ccw.figures.in_material).abs() < 1e-9);
+    let (met, after) = swept_by(ball(), s, &along(10.0, -10.0), 1);
+    let back = GrainReading::of(&along(10.0, -10.0), &met, &grain, cw, &after, &ball());
+    assert!((back.figures.climbing - back.figures.in_material).abs() < 1e-9);
+    // A flat end taking 0.5 mm off a strip of level ground narrower than
+    // itself, leaving no wall.
+    let level = stock(0.1, |p| if p.y.abs() < 2.0 { 0.5 } else { 0.0 });
+    let mut path = Toolpath::new();
+    path.rapid_to(dvec3(-10.0, 0.0, 0.0)).unwrap();
+    path.feed_to(dvec3(10.0, 0.0, 0.0), MoveRole::Cut, 2000.0)
+        .unwrap();
+    let (met, after) = swept(level, &path, 1);
+    let flat_reading = GrainReading::of(&path, &met, &grain, cw, &after, &flat());
+    let f = flat_reading.figures;
+    assert!(f.in_material > 15.0 && (f.neutral - f.in_material).abs() < 1e-9, "{f:?}");
 }
 
 /// Along a side cut with its wall on the left, the grain at 45° to it: cut
