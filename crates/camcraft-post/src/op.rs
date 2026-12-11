@@ -17,7 +17,7 @@
 //! turns in. The engine only makes arcs a three-axis machine can cut
 //! ([`principal`]), and one that is not is refused rather than guessed at.
 
-use camcraft_core::job::{Coolant, SpindleDirection};
+use camcraft_core::job::{Coolant, Origin, SpindleDirection};
 use camcraft_core::path::toolpath::{Arc, Lay, Move, MoveKind, MoveRole, Toolpath, principal};
 use camcraft_core::strategy::drilling::{
     Back, DrillParams, Hole, Pecks, RETRACT_GAP, drill_hole, hole_bottoms,
@@ -54,6 +54,15 @@ pub enum Op {
     /// End of the current operation's output, before what ends the program
     /// or comes between it and the next.
     SectionEnd,
+    /// Where the work zero of the operations that follow is, and on which
+    /// work offset, for the operator to read before cutting: before the first
+    /// operation, and again before one whose work zero or offset is another.
+    WorkZero {
+        /// Work offset, 54 for `G54`.
+        wcs: u8,
+        /// Where its zero is, as the setup says.
+        origin: Origin,
+    },
     /// Set the program units.
     Units(ProgramUnits),
     /// Select a work offset, 54 for `G54`.
@@ -170,6 +179,10 @@ pub struct ProgramSpec {
     /// posted as its moves: a dwell after the move that reaches its bottom
     /// ([`camcraft_core::strategy::drilling::hole_bottoms`]).
     pub hole_dwell: Option<f64>,
+    /// Where the setup's work zero is, said in the program before the
+    /// operation where it is not what the one before was cut at
+    /// ([`Op::WorkZero`]); none says nothing.
+    pub work_zero: Option<Origin>,
 }
 
 /// How a drilling operation's holes are written as canned cycles: the holes
@@ -200,6 +213,7 @@ impl Default for ProgramSpec {
             units: ProgramUnits::Mm,
             drill: None,
             hole_dwell: None,
+            work_zero: None,
         }
     }
 }
@@ -247,6 +261,9 @@ pub fn lower(path: &Toolpath, spec: &ProgramSpec) -> Result<Vec<Op>, LowerError>
 /// holding each, in order, as [`lower`] would each alone, but for what comes
 /// between two of them ([decision 0074]).
 ///
+/// Before the first, and before one cut at another work offset or zero,
+/// where its work zero is ([`Op::WorkZero`]), where its spec says.
+///
 /// Between two, the tool always goes straight up clear of everything first,
 /// so nothing goes across from one's end to the next one's start at a height
 /// only checked inside one of them. Then, for another tool, what begins every
@@ -274,6 +291,14 @@ pub fn lower_all(parts: &[(&Toolpath, &ProgramSpec)]) -> Result<Vec<Op>, LowerEr
     out.push(Op::Units(first.units));
     let mut before: Option<&ProgramSpec> = None;
     for (path, spec) in parts {
+        if let Some(origin) = &spec.work_zero
+            && before.is_none_or(|b| (b.wcs, &b.work_zero) != (spec.wcs, &spec.work_zero))
+        {
+            out.push(Op::WorkZero {
+                wcs: spec.wcs,
+                origin: origin.clone(),
+            });
+        }
         out.push(Op::SectionStart {
             op_name: spec.op_name.clone(),
             tool: spec.tool,

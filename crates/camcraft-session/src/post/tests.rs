@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 use super::*;
 use crate::test_support::run_small;
 use crate::{load_models, parse_job, run_setup};
-use camcraft_core::job::{Coolant, FeedOptimization, JobError, SpindleDirection};
+use camcraft_core::job::{Coolant, FeedOptimization, JobError, Origin, SpindleDirection};
 
 #[test]
 fn program_names_are_numbered_and_file_safe() {
@@ -132,7 +132,8 @@ posted = "fd722ecc3426137200dcdc849925c46663d056d856efc9dd05f1163bf5d0e978"
 
 /// The SHA-256 of each program camcraft 0.16.1 posted of
 /// [`FORMAT_TWO_POSTED`], by where it wrote it, its line naming the build
-/// left out.
+/// left out, and the lines saying its work zero that a program has had since
+/// (decision 0100) left out of this build's.
 const FORMAT_TWO_PROGRAMS: [(&str, &str); 3] = [
     (
         "top-01-face.nc",
@@ -221,6 +222,7 @@ fn a_format_two_job_posts_as_it_did() {
                     .text
                     .split_inclusive('\n')
                     .filter(|l| !l.contains(crate::BUILD_NAME))
+                    .filter(|l| !l.starts_with("(Work zero G") && !l.starts_with("(Touch off Z"))
                     .collect();
                 let hash = Sha256::digest(held.as_bytes())
                     .iter()
@@ -643,7 +645,8 @@ fn one_program_is_its_operations_for_every_post() {
             if what == "other tools" && profile.tool_change == ToolChangeStyle::None {
                 continue;
             }
-            let moves = frames::one_program_is_its_operations("top", 54, ran, &profile);
+            let moves =
+                frames::one_program_is_its_operations("top", 54, &Origin::default(), ran, &profile);
             assert!(moves > 1000, "{what} for {name}: {moves} moves compared");
         }
     }
@@ -681,7 +684,7 @@ fn a_control_with_no_tool_change_gets_a_file_for_each_tool() {
         let p = plan(&job, &ran, &job_dir).unwrap();
         assert_eq!(names(&p), want, "{files:?}");
         for (g, op) in p.programs.iter().zip(&ran.result.operations) {
-            let spec = program_spec(op, 54, &profile);
+            let spec = program_spec(op, 54, &job.setups[0].origin, &profile);
             readback::check(&g.text, &op.path, &spec, &profile)
                 .unwrap_or_else(|e| panic!("{} does not read back: {e}", g.path.display()));
             assert!(
@@ -861,7 +864,7 @@ fn a_file_for_each_tool_keeps_the_setups_order() {
         let ops: Vec<&OperationResult> = g.ops.iter().map(|n| by_name(n)).collect();
         let specs: Vec<ProgramSpec> = ops
             .iter()
-            .map(|op| program_spec(op, 54, &profile))
+            .map(|op| program_spec(op, 54, &job.setups[0].origin, &profile))
             .collect();
         let parts: Vec<_> = ops.iter().map(|op| &*op.path).zip(&specs).collect();
         readback::check_all(&g.text, &parts, &profile)
@@ -933,7 +936,7 @@ fn one_program_needs_a_safe_retract() {
     let mut profile = load_profile("masso", None).unwrap();
     profile.safe_retract.clear();
     let ops: Vec<&OperationResult> = ran.result.operations.iter().collect();
-    let err = setup_program(&ops, 54, &profile, "top").unwrap_err();
+    let err = setup_program(&ops, 54, &Origin::default(), &profile, "top").unwrap_err();
     assert!(err.to_string().contains("no safe retract"), "{err}");
 }
 
@@ -1072,7 +1075,12 @@ fn a_setup_is_generated_for_each_machine_it_is_cut_on() {
             .iter()
             .find(|(n, _)| n.as_deref() == Some(own))
             .unwrap();
-        let spec = program_spec(&ran.result.operations[0], 54, &profile);
+        let spec = program_spec(
+            &ran.result.operations[0],
+            54,
+            &job.setups[0].origin,
+            &profile,
+        );
         camcraft_post::readback::check(&g.text, path(own), &spec, &profile).unwrap();
         assert!(
             camcraft_post::readback::check(&g.text, path(other), &spec, &profile).is_err(),
@@ -1089,7 +1097,7 @@ fn a_program_renders_from_a_run() {
     let ran = run_small();
     let profile = load_profile("masso", None).unwrap();
     let op = ran.result.operations.first().unwrap();
-    let (text, report) = program(op, 54, &profile, "01-finish").unwrap();
+    let (text, report) = program(op, 54, &Origin::default(), &profile, "01-finish").unwrap();
     assert!(text.contains("G54"));
     assert!(report.motion_blocks > 10);
     let word = |w: &str| text.split_whitespace().any(|x| x == w);
@@ -1161,10 +1169,10 @@ fn holes_are_cycles_only_where_the_profile_takes_them() {
     let ran = drilled_holes("", "", "");
     let plain = &ran.result.operations[0];
     let mut profile = load_profile("masso", None).unwrap();
-    let (moves, _) = program(plain, 54, &profile, "01-holes").unwrap();
+    let (moves, _) = program(plain, 54, &Origin::default(), &profile, "01-holes").unwrap();
     assert!(!moves.contains("G81"), "{moves}");
     profile.drill_cycles = true;
-    let (cycles, _) = program(plain, 54, &profile, "01-holes").unwrap();
+    let (cycles, _) = program(plain, 54, &Origin::default(), &profile, "01-holes").unwrap();
     assert!(cycles.contains("G81 X-55. Y35. Z0. R22."), "{cycles}");
     // The second from where the path stops coming down at rapid: its R
     // plane, as the first's, a pass that starts clear of the part being come
@@ -1174,7 +1182,14 @@ fn holes_are_cycles_only_where_the_profile_takes_them() {
     assert!(cycles.contains("G80"), "{cycles}");
 
     let pecked = drilled_holes("", "peck = 4.0", "");
-    let (cycles, _) = program(&pecked.result.operations[0], 54, &profile, "01-holes").unwrap();
+    let (cycles, _) = program(
+        &pecked.result.operations[0],
+        54,
+        &Origin::default(),
+        &profile,
+        "01-holes",
+    )
+    .unwrap();
     assert!(cycles.contains("G83 X-55. Y35. Z0. R22. Q4."), "{cycles}");
 
     // A report saying it pecks where its path does not: what is posted is
@@ -1183,7 +1198,7 @@ fn holes_are_cycles_only_where_the_profile_takes_them() {
     if let StrategyDetail::Drill(r) = &mut said.detail {
         r.peck = Some(4.0);
     }
-    let (text, _) = program(&said, 54, &profile, "01-holes").unwrap();
+    let (text, _) = program(&said, 54, &Origin::default(), &profile, "01-holes").unwrap();
     assert!(!text.contains("G8"), "{text}");
 }
 
@@ -1197,9 +1212,15 @@ fn a_dwell_of_nothing_posts_as_none() {
     for peck in ["", "peck = 4.0\n"] {
         let posted = |dwell: &str| {
             let ran = drilled_holes("", &format!("{peck}{dwell}"), "");
-            program(&ran.result.operations[0], 54, &profile, "01-holes")
-                .unwrap()
-                .0
+            program(
+                &ran.result.operations[0],
+                54,
+                &Origin::default(),
+                &profile,
+                "01-holes",
+            )
+            .unwrap()
+            .0
         };
         let none = posted("");
         assert!(none.contains("G81") || none.contains("G83"), "{none}");
@@ -1243,7 +1264,7 @@ fn a_tools_direction_and_coolant_are_posted() {
     let mut op = ran.result.operations.first().unwrap().clone();
     op.spindle = SpindleDirection::CounterClockwise;
     op.coolant = Coolant::Mist;
-    let (text, _) = program(&op, 54, &profile, "01-finish").unwrap();
+    let (text, _) = program(&op, 54, &Origin::default(), &profile, "01-finish").unwrap();
     let word = |w: &str| text.split_whitespace().any(|x| x == w);
     assert!(word("M4") && !word("M3"), "{text}");
     assert!(word("M7") && word("M9"), "{text}");
@@ -1262,11 +1283,12 @@ fn reads_back_for_every_post(job: &Job, index: usize, ran: &Ran) -> usize {
             let (text, _) = program(
                 op,
                 DEFAULT_WCS,
+                &setup.origin,
                 &profile,
                 &program_name(&setup.name, i, &op.name),
             )
             .unwrap();
-            let spec = program_spec(op, DEFAULT_WCS, &profile);
+            let spec = program_spec(op, DEFAULT_WCS, &setup.origin, &profile);
             if let Err(p) = camcraft_post::readback::check(&text, &op.path, &spec, &profile) {
                 panic!("{} posted for {name} does not read back: {p}", op.name);
             }
@@ -1443,7 +1465,7 @@ linking = {{ plunge_feed = 300.0 }}
     assert!(report.holes.iter().all(|h| h.retract() < stock_top - 1.0));
     let mut profile = load_profile("masso", None).unwrap();
     profile.drill_cycles = true;
-    let (text, _) = program(op, 54, &profile, "01-drill").unwrap();
+    let (text, _) = program(op, 54, &Origin::default(), &profile, "01-drill").unwrap();
     assert_eq!(text.matches(" R27.").count(), 2, "{text}");
     assert!(!text.contains(" R22."), "{text}");
 }
@@ -1487,7 +1509,7 @@ fn a_hole_the_holder_skips_gets_no_cycle() {
 
     let mut profile = load_profile("masso", None).unwrap();
     profile.drill_cycles = true;
-    let (text, _) = program(op, 54, &profile, "01-drill").unwrap();
+    let (text, _) = program(op, 54, &Origin::default(), &profile, "01-drill").unwrap();
     // Down into a hole: a move to below the top, over its centre.
     let down_at = |x: f64, y: f64| {
         readback::read(&text)

@@ -86,6 +86,7 @@ pub fn spec() -> ProgramSpec {
         units: ProgramUnits::Mm,
         drill: None,
         hole_dwell: None,
+        work_zero: None,
     }
 }
 

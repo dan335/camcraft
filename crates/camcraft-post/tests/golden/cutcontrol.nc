@@ -2,6 +2,8 @@
 (camcraft 1.2.3+0123abc)
 G90 G94 G17
 G21
+(Work zero G54: stock, front left corner, bottom)
+(Touch off Z on the bed.)
 (finish - parallel - T3 G54)
 M5
 G53 G0 Z0

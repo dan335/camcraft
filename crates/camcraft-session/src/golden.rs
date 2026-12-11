@@ -56,7 +56,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Once;
 
-use camcraft_core::job::Job;
+use camcraft_core::job::{Job, Origin};
 use camcraft_core::threads::Threads;
 use camcraft_post::profile::Profile;
 use camcraft_post::render::build_line;
@@ -208,7 +208,13 @@ fn posted_job(spec: &Job, dir: &Path, threads: &Threads) -> (BTreeMap<String, Po
                 .position(|s| s.name == entry.name)
                 .unwrap();
             let ran = run_of(i, Some(&output.machine)).unwrap();
-            one_program_is_its_operations(&entry.file_name(), entry.wcs, ran, &profile);
+            one_program_is_its_operations(
+                &entry.file_name(),
+                entry.wcs,
+                &spec.setups[i].origin,
+                ran,
+                &profile,
+            );
         }
     }
     let outputs: Vec<_> = spec.outputs.iter().collect();
@@ -564,7 +570,9 @@ fn a_program_names_its_build_and_hashes_without_it() {
     let op = ran.result.operations.first().unwrap();
     for name in Profile::builtin_names() {
         let profile = Profile::builtin(name).unwrap().unwrap();
-        let text = crate::program(op, 54, &profile, "01-finish").unwrap().0;
+        let text = crate::program(op, 54, &Origin::default(), &profile, "01-finish")
+            .unwrap()
+            .0;
         let at = profile
             .header
             .iter()
@@ -586,7 +594,7 @@ fn a_program_names_its_build_and_hashes_without_it() {
         // Posted by another build, it hashes the same; changed anywhere
         // else, it does not.
         let other = "9.9.9+fedcba9.dirty";
-        let spec = crate::post::program_spec(op, 54, &profile);
+        let spec = crate::post::program_spec(op, 54, &Origin::default(), &profile);
         let ops = camcraft_post::op::lower(&op.path, &spec).unwrap();
         let (again, _) = camcraft_post::render::render(&ops, &profile, "01-finish", other).unwrap();
         assert_ne!(again, text, "{name}");

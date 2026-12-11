@@ -3671,9 +3671,10 @@ Each built-in profile says its `revision`, a whole number raised whenever
 what it writes for the same path changes; a test holds each to its golden
 file. A program's fingerprint takes a built-in post by its name and, above
 1, its revision, so a setup posted by a build whose post wrote otherwise
-reads as out of date. The three inch profiles are at 2, from 0.19.1's feed
-words, so a setup posted with one by 0.19.1 or a build before it reads as
-out of date; every other is at 1. A profile file needs none: its whole content is
+reads as out of date. The three inch profiles are at 3, raised by 0.19.1's
+feed words and by the lines saying where the work zero is, every other at 2,
+raised by those lines, so a setup posted by a build before either reads as
+out of date. A profile file needs none: its whole content is
 fingerprinted.
 
 Every built-in profile's program begins with its name and, on the second line,
@@ -3684,6 +3685,31 @@ the build's tracked files differed from that commit, and the version alone,
 archive. It is the build a saved job's `written_by` names, and what
 `camcraft --version` says. The Centroid profiles' comments hold no `+`, so
 theirs reads `(CAMCRAFT 0.11.1 A1B2C3D)`.
+
+Under the header, before the first operation, every program says where its
+work zero is, on which work offset, so the operator reads it before cutting
+([decision 0100](decisions/0100-the-program-says-its-work-zero.md)):
+
+```text
+(Work zero G54: stock, front left corner, bottom)
+(Touch off Z on the bed.)
+```
+
+The place comes first: a point of the setup's box (`stock` or `models' box`;
+a corner such as `front left corner`, the `middle of the front edge`, or the
+`centre`; then `top`, `halfway up` or `bottom`), `the model's own zero`, or a
+point picked on a model (`a corner of model bracket`, `the centre of a round
+edge of model bracket`, `the middle of an edge of model bracket`). A zero
+moved by an offset says so after it in the program's unit: `, moved X1.5 Y0
+Z-2 mm`. Where Z is zeroed on the stock's bottom or top, a second line says
+what to touch it off on, `Touch off Z on the bed.` or `Touch off Z on the top
+of the stock.`, and where the offset moves Z, how far from there Z0 is:
+`Touch off Z on the bed and set Z0 2 mm above it.` A program holding more than
+one operation says it again before one cut at another offset or zero, which
+no posting makes today (one program holds one setup). The lines are the
+profile's own comments, cleaned as every comment is: the Centroid profiles
+write them in capitals without the colon or the apostrophe, and a model's
+name with a bracket in it has the profile's stand-in, `[`, in its place.
 
 The Masso profiles number blocks from `N10` in fives, comments not, never past
 five digits: after `N99995` the numbering starts again from `N10` (a profile's
@@ -3789,7 +3815,8 @@ name = "top"
 ```
 
 The one program is each operation's own program in order, the header, units,
-end and footer written once and the block numbers running on. Between two
+the work zero's lines, end and footer written once and the block numbers
+running on. Between two
 operations, after the last one's moves
 ([decision 0074](decisions/0074-one-program-for-a-setup.md)):
 

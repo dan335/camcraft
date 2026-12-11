@@ -6,7 +6,7 @@
 //!
 //! [decision 0074]: ../../../../docs/decisions/0074-one-program-for-a-setup.md
 
-use camcraft_core::job::{Coolant, SpindleDirection};
+use camcraft_core::job::{Coolant, Origin, SpindleDirection};
 use camcraft_core::run::OperationResult;
 use camcraft_post::op::ProgramSpec;
 use camcraft_post::profile::{Profile, ToolChangeStyle};
@@ -152,6 +152,7 @@ fn plane_in<'l>(lines: &[&'l str]) -> &'l str {
 pub(crate) fn one_program_is_its_operations(
     setup: &str,
     wcs: u8,
+    origin: &Origin,
     ran: &Ran,
     profile: &Profile,
 ) -> usize {
@@ -167,7 +168,7 @@ pub(crate) fn one_program_is_its_operations(
     }
     let ops: Vec<&OperationResult> = made.iter().map(|&(_, op)| op).collect();
     let name = setup_program_name(setup);
-    let (one, _) = setup_program(&ops, wcs, profile, &name)
+    let (one, _) = setup_program(&ops, wcs, origin, profile, &name)
         .unwrap_or_else(|e| panic!("setup '{setup}' for {}: {e}", profile.name));
     let whose = format!("setup '{setup}' as one program for {}", profile.name);
     let one_lines = lines(&one);
@@ -175,7 +176,7 @@ pub(crate) fn one_program_is_its_operations(
     let one_moves = moves(&one_steps);
     let specs: Vec<ProgramSpec> = ops
         .iter()
-        .map(|op| program_spec(op, wcs, profile))
+        .map(|op| program_spec(op, wcs, origin, profile))
         .collect();
 
     // Where each operation begins: its comment, from one.
@@ -202,7 +203,7 @@ pub(crate) fn one_program_is_its_operations(
     let mut last_alone: Option<String> = None;
     for (n, &(k, op)) in made.iter().enumerate() {
         let alone_name = program_name(setup, k, &op.name);
-        let (alone, _) = program(op, wcs, profile, &alone_name).unwrap();
+        let (alone, _) = program(op, wcs, origin, profile, &alone_name).unwrap();
         let alone_steps = readback::read(&alone).unwrap();
         let alone_end = last_stop(&alone_steps);
         let mine: Vec<(usize, &Motion)> = moves(&alone_steps)

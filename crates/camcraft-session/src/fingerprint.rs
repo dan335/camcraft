@@ -46,10 +46,11 @@
 //! post's revision was raised ([`Profile::revision`]; a test of the post
 //! crate holds each to its held program), and the fingerprint changes with
 //! it. A revision of 1 is left out, so a setup posted before posts had
-//! revisions, by a post still at 1, reads as it did; the inch profiles are
-//! at 2 from 0.19.1's feed words, so a setup posted with one by 0.19.1 or a
-//! build before it reads as out of date. 0.19.0's drilling dwell came before revisions, and is not
-//! told. When a setup's files
+//! revisions, by a post still at 1, reads as it did; the inch profiles were
+//! raised to 2 by 0.19.1's feed words, and every built-in profile once more
+//! by the lines saying where the work zero is (decision 0100), so a setup
+//! posted by a build before those reads as out of date. 0.19.0's drilling
+//! dwell came before revisions, and is not told. When a setup's files
 //! are written, its fingerprint is recorded in the NC program's entry for it
 //! (`posted`); the NC program is current when every setup it writes has the
 //! fingerprint recorded, out of date when any has another, and not output when

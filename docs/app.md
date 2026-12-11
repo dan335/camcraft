@@ -677,6 +677,11 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     A job file that leaves the work zero out uses the model's zero, as
     before.
 
+    Every program posted says, under its header, where its work zero is and
+    where Z0 is against the bed and the top of the stock, the same words the
+    command line's post writes, for example `(Z0 is on the bed, under the
+    stock. Touch off Z on the bed.)`.
+
   Above the tabs, a line names the NC programs that write it, each a link to
   its panel, or says that none does, with a link to NC programs; and, where
   it is cut on more than one machine, which machine's run the view shows,

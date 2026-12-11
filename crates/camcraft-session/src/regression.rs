@@ -112,7 +112,7 @@ pub(crate) fn measure(job: &Job, ran: &Ran, op: &str) -> Measured {
     let made = &ran.result.operations[index];
     let material = ran.result.keyframes[index + 1].unpack().unwrap();
     let (profile, wcs) = setup_post(job, 0, ran.machine.as_deref(), here()).unwrap();
-    let (text, _) = program(made, wcs, &profile, op).unwrap();
+    let (text, _) = program(made, wcs, &job.setups[0].origin, &profile, op).unwrap();
     dump(job, op, &text);
     let posted = figures(&readback::read(&text).unwrap());
     let verify = material.verify(

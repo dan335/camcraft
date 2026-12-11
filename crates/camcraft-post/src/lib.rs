@@ -19,3 +19,4 @@ pub mod op;
 pub mod profile;
 pub mod readback;
 pub mod render;
+pub mod work_zero;

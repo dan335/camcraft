@@ -277,6 +277,11 @@ impl<'a> Writer<'a> {
                 self.comment(&format!("{op_name} - {strategy} - T{tool} G{wcs}"));
             }
             Op::SectionEnd => {}
+            Op::WorkZero { wcs, origin } => {
+                for line in crate::work_zero::lines(*wcs, origin, self.inches) {
+                    self.comment(&line);
+                }
+            }
             Op::Units(u) => {
                 self.raw(match u {
                     ProgramUnits::Mm => "G21",

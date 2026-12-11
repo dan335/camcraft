@@ -73,7 +73,7 @@ fn an_unchanged_job_keeps_its_fingerprint() {
     // What it is, held, so a fingerprint taken another way, or on another
     // system, is caught.
     assert_eq!(
-        first, "0211ec80f42dda5581fb9639b4b5fd2db007cec31c865a205b76c19c656a3ee2",
+        first, "1221ae15de385ee1cd7aa8e5f39e5e1df1d1ff5de2414e2f5957da44c89caae6",
         "the fingerprint of the example job moved: if what goes into it changed on \
          purpose, change WHAT, so none recorded before reads as current"
     );
@@ -81,11 +81,12 @@ fn an_unchanged_job_keeps_its_fingerprint() {
     let _ = std::fs::remove_dir_all(&moved);
 }
 
-/// A built-in post is taken by its name and, above 1, its revision: the
-/// example job posted with Masso, at 1, is fingerprinted as before posts had
-/// revisions (the held fingerprint above); posted with Masso in inches, at 2
-/// since 0.19.1 changed its feed words, the post is taken with its revision,
-/// so a setup posted with it by a build before reads as out of date.
+/// A built-in post is taken by its name and, above 1, its revision: Masso in
+/// inches, at 3 since 0.19.1 changed its feed words and the program came to
+/// say its work zero, is taken with its revision, so a setup posted with it
+/// by a build before reads as out of date; Masso, at 2 since the same, too
+/// (the held fingerprint above). A post at 1 is taken by its name alone, as
+/// every built-in post was before posts had revisions.
 #[test]
 fn a_built_in_post_is_taken_with_its_revision() {
     let dir = scratch("revision");
@@ -95,7 +96,7 @@ fn a_built_in_post_is_taken_with_its_revision() {
     }
     let revised = Post::Revised {
         name: "masso-inch",
-        revision: 2,
+        revision: 3,
     };
     #[derive(Serialize)]
     struct Of<'a> {
@@ -103,7 +104,7 @@ fn a_built_in_post_is_taken_with_its_revision() {
     }
     assert_eq!(
         toml::to_string(&Of { post: revised }).unwrap().trim(),
-        "[post.Revised]\nname = \"masso-inch\"\nrevision = 2"
+        "[post.Revised]\nname = \"masso-inch\"\nrevision = 3"
     );
     assert_eq!(
         toml::to_string(&Of {
@@ -117,7 +118,7 @@ fn a_built_in_post_is_taken_with_its_revision() {
     // `Builtin = "masso-inch"`: a fingerprint recorded then is not this one.
     assert_eq!(
         of(&job, &dir),
-        "e003dd6ee43275270e5b7f016c96b6e60b9098271180274bfdbf00efb967317c",
+        "3b4e06708dbcbcc37c2a4068c16c558b3086cff846012f38b5e148f1a3f2c54a",
         "the fingerprint of the example job posted in inches moved"
     );
     let _ = std::fs::remove_dir_all(&dir);

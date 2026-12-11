@@ -6,6 +6,22 @@ the same notes at more length.
 
 ## Unreleased
 
+**Every program says where its work zero is.** Two comment lines under
+the program's header say where the zero is, on which work offset, and where
+Z0 is against the stock, in numbers you can check with the tool. Where Z0 is
+on the bed or on the top of the stock, they say which to touch off on:
+
+```text
+(Work zero G54: the model's own zero, X2 Y2 mm from the stock's front left corner)
+(Z0 is on the bed, under the stock. Touch off Z on the bed.)
+```
+
+So a program zeroed on the top is not touched off on the bed by mistake,
+which cuts a stock's thickness too deep, whatever kind of work zero its setup
+has. Every program changes by these two lines and nothing else. Every
+built-in post's revision is raised, so a setup posted by an earlier build
+shows as out of date: post it again.
+
 **A new setup is zeroed on the bed.** Its work zero is now at the bottom,
 front-left corner of the stock, where the stock sits on the bed, not on its
 top. Touch the tool off on the bed. The same corner is used when you change

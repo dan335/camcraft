@@ -411,7 +411,8 @@ fn rows_of(name: &str, file: &Path) -> Vec<Row> {
         // Its program as posted, for timing on a machine's own planner.
         let (mut program_bytes, mut feed_words) = (0, 0);
         if let Ok((profile, wcs)) = crate::setup_post(&spec, 0, ran.machine.as_deref(), &dir)
-            && let Ok((text, _)) = crate::program(op, wcs, &profile, &op.name)
+            && let Ok((text, _)) =
+                crate::program(op, wcs, &spec.setups[0].origin, &profile, &op.name)
         {
             program_bytes = text.len();
             feed_words = feed_words_in(&text);
