@@ -599,3 +599,152 @@ fn which_operations_changed_is_told_from_the_job() {
     assert_eq!(entry(&again), entry(&posted));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// What camcraft 0.23.0 wrote, posting the 3D test part roughed and
+/// finished by two scallops, one leaving its direction out and one asked
+/// to climb, before format 5 made a scallop climb unless asked (decision
+/// 0096): its record of what was posted is as it wrote it, its model's path
+/// the repository's.
+const POSTED_IN_FORMAT_FOUR: &str = r#"version = 4
+written_by = "camcraft 0.23.0+3dcec59"
+tolerance = 0.05
+
+[tools.ball-6]
+kind = "ball"
+diameter = 6.0
+number = 2
+rpm = 18000
+comment = "6mm ball"
+flute_length = 20.0
+shank_diameter = 6.0
+stickout = 22.5
+
+[tools.flat-6]
+kind = "flat"
+diameter = 6.0
+number = 1
+rpm = 18000
+comment = "6mm flat"
+flute_length = 20.0
+shank_diameter = 6.0
+stickout = 22.5
+
+[machines.masso]
+
+[[model]]
+name = "part"
+path = "fixtures/step/ops_3d.step"
+
+[[layout]]
+name = "block"
+
+[[layout.part]]
+model = "part"
+
+[[layout.stock]]
+name = "block"
+kind = "around-models"
+margin = [5.0, 5.0, 0.0]
+
+[[setup]]
+name = "top"
+
+[[setup.place]]
+layout = "block"
+
+[[setup.operation]]
+name = "rough"
+strategy = "adaptive"
+tool = "flat-6"
+
+[setup.operation.heights.clearance]
+ref = "stock-top"
+offset = 6.0
+
+[setup.operation.passes]
+stepover = 2.0
+stepdown = 6.0
+feed = 1500.0
+max_cut_step = 0.5
+
+[setup.operation.passes.stock_to_leave]
+radial = 0.5
+axial = 0.5
+
+[[setup.operation]]
+name = "scallop"
+strategy = "scallop"
+tool = "ball-6"
+
+[setup.operation.heights.clearance]
+ref = "stock-top"
+offset = 6.0
+
+[setup.operation.passes]
+stepover = 1.0
+feed = 1500.0
+max_cut_step = 0.5
+
+[[setup.operation]]
+name = "scallop-climb"
+strategy = "scallop"
+direction = "climb"
+tool = "ball-6"
+
+[setup.operation.heights.clearance]
+ref = "stock-top"
+offset = 6.0
+
+[setup.operation.passes]
+stepover = 1.0
+feed = 1500.0
+max_cut_step = 0.5
+
+[[output]]
+name = "masso"
+machine = "masso"
+
+[[output.setup]]
+name = "top"
+posted = "5a5b5d187329a1603e4ad6f6a0baf3d1f0052c33ccfc2cbed24b4bf731a7e86c"
+
+[[output.setup.posted_operation]]
+name = "rough"
+fingerprint = "8576b44d5dfd3df3e2316c5697fc697625c33412a6924fdff8a2cf8f49c77dbc"
+
+[[output.setup.posted_operation]]
+name = "scallop"
+fingerprint = "774a6d56868ed5ba18873ede8e0b01054186b1858389a09ab6601abebe07ffa3"
+
+[[output.setup.posted_operation]]
+name = "scallop-climb"
+fingerprint = "cab35b9f96c705b834c1707c09c4ec5ce31a9eefb62c599f465345fa1e87ccf5"
+"#;
+
+/// A setup posted before format 5 with a scallop in it reads as needing
+/// posting again, once (decision 0096): its record was taken of the job as
+/// format 4 writes it, which leaves out a scallop's both ways and writes its
+/// climb, and format 5 writes the one and leaves out the other. Both
+/// scallops read as changed, the roughing not; recorded anew, it is current.
+#[test]
+fn a_setup_posted_with_a_scallop_before_format_five_reads_as_changed_once() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut job = parse_job(POSTED_IN_FORMAT_FOUR, "posted").unwrap();
+    let entry = job.outputs[0].setups[0].clone();
+    assert_eq!(
+        standing(&job, &job.outputs[0], &dir),
+        Standing::OutOfDate(vec!["top".into()])
+    );
+    assert_eq!(
+        operations_changed(&job, &entry),
+        Changed::Operations {
+            changed: vec!["scallop".into(), "scallop-climb".into()],
+            added: Vec::new(),
+            removed: Vec::new(),
+            moved: Vec::new(),
+        }
+    );
+    job.outputs[0].setups[0].posted =
+        Some(fingerprint(&job, &job.outputs[0], &entry, &dir).unwrap());
+    assert_eq!(standing(&job, &job.outputs[0], &dir), Standing::Current);
+}
