@@ -177,10 +177,10 @@ it holds anything, a small picture of what kind of thing it is, its name;
 then, at the right end of the tree, in columns, its second-rank words (a
 time, a machine, *untested*, *no tool*), its status, and its +. The
 pictures are in the text's own colour, colour being kept for status: a
-variable's *x*; a box for a model, wherever it stands; a wall of blocks for a
-stock; panels for a layout; three axes for a setup; for an operation its
-family's, layers for clearing, a wave for a finish over the surface, a
-curve for one along an outline in 2D, a ringed dot for holes; and a page
+variable's sliders, a named number to change; a box for a model, wherever it stands; a wall of blocks for a
+stock; panels for a layout; three axes with arrowheads for a setup; for an operation its
+family's, layers for clearing, a mountain for a finish over the surface, a
+curve for one along an outline in 2D, a drill for holes; and a page
 of code for an NC program. An operation's place stands quiet before its
 name.
 

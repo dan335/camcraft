@@ -61,25 +61,28 @@ pub enum Icon {
     /// Stop: Lucide's square.
     Square,
     /// The tree's pictures of what a row is ([`crate::browser`]): a
-    /// variable, Lucide's variable.
+    /// variable, a named number to change: Lucide's sliders-horizontal
+    /// (its variable, an x in brackets, read as text).
     Variable,
     /// A model: Lucide's box.
     Model,
-    /// A stock, a block of material: Lucide's brick-wall, told from a
+    /// A stock: Lucide's brick-wall, told from a
     /// model's box at a glance.
     Stock,
     /// A layout, models laid on stock: Lucide's layout-dashboard.
     Layout,
-    /// A setup, the part on the machine with its work zero: Lucide's
-    /// axis-3d.
+    /// A setup, the stock on the machine with its work zero: Lucide's
+    /// move-3d, three axes with arrowheads.
     Setup,
     /// An operation that clears, in levels: Lucide's layers.
     Clearing,
-    /// One that finishes a surface: Lucide's waves.
+    /// One that finishes a surface: Lucide's mountain, a surface's peaks
+    /// (its waves read as a sign).
     Finishing,
     /// One that follows an outline in 2D: Lucide's spline.
     Outline,
-    /// One that makes a hole: Lucide's circle-dot.
+    /// One that makes a hole: Lucide's drill (its circle-dot read as a
+    /// radio button).
     Holes,
     /// An NC program: Lucide's file-code.
     NcProgram,
@@ -114,15 +117,15 @@ impl Icon {
             Icon::ChevronFirst => '\u{e243}',
             Icon::ChevronLast => '\u{e244}',
             Icon::MousePointerClick => '\u{e120}',
-            Icon::Variable => '\u{e473}',
+            Icon::Variable => '\u{e29a}',
             Icon::Model => '\u{e061}',
             Icon::Stock => '\u{e581}',
             Icon::Layout => '\u{e1c1}',
-            Icon::Setup => '\u{e2fe}',
+            Icon::Setup => '\u{e2e5}',
             Icon::Clearing => '\u{e529}',
-            Icon::Finishing => '\u{e283}',
+            Icon::Finishing => '\u{e231}',
             Icon::Outline => '\u{e38b}',
-            Icon::Holes => '\u{e345}',
+            Icon::Holes => '\u{e58d}',
             Icon::NcProgram => '\u{e0c3}',
         }
     }

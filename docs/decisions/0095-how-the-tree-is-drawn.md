@@ -69,6 +69,15 @@ layout has the model's picture: it is the same model, as decision 0094 gave
 it one word. The status colours stay for status: no picture is coloured but
 a red one where its row is at fault.
 
+*Note, 2026-12-11.* Four of these were changed after the owner asked what
+the variable's *(x)* was: each picture was looked at alone at the size it is
+drawn, without its name. The *(x)* read as text; a variable now has sliders,
+a named number to change. The setup's axes read as a chart's corner; it now
+has three axes with arrowheads. The finish's waves read as a sign (≋); it
+now has a mountain, a surface's peaks. The hole's ringed dot read as a radio
+button, a control; it now has a drill. The box, the wall, the panels, the
+layers, the curve and the file of code were kept.
+
 **Status in one column.** A setup's, an operation's and an NC program's
 status stand in one column at the right end of the tree, just left of the +,
 the same way on every row; each says what it is on hovering, a setup's
